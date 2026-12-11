@@ -17,19 +17,20 @@ import type {
 import {
   failureReasons,
   NO_TURN_INPUTS,
-  recordPmRejection,
   rungSteps,
   runPmTurn,
   setupPmTurn,
 } from "../ladder.js";
 import { planCheckLadderNote, planCheckPmBrief } from "../prompts.js";
+import { storeTurnSnapshot } from "../turn-snapshot.js";
 import {
   introducedFindings,
   readTasks,
   reconcileTurn,
-  scopeWriteFindings,
   unfixedBaseline,
 } from "../reconcile.js";
+import { recordPmRejection } from "../reject.js";
+import { scopeWriteFindings } from "../rules.js";
 import { openTaskTexts, refreshBulletRevisions } from "../plan-bullets.js";
 import { scopeEpic } from "../scope.js";
 import { PLAN_CHECK_ROUTES_STEP } from "../steps.js";
@@ -44,7 +45,7 @@ import {
   cancelRoutes,
   decisionFindings,
   heldSlugs,
-  planCheckDecision,
+  planCheckDecisionOf,
 } from "../validation.js";
 import { concernTexts } from "../concern-fold.js";
 import {
@@ -243,26 +244,9 @@ async function planCheckWriteFindings(
       fixed: depFix.depFixed,
       amendsUsed: used,
       parkAmends: runtime.limits.parkAmends ?? DEFAULT_PARK_AMENDS,
-      held: await heldSlugs(runtime),
+      held: await heldSlugs(runtime.store),
     }),
   ];
-}
-
-function planCheckDecisionOf(
-  followUps: readonly PlanCheckFollowUp[],
-  actionOf: ReadonlyMap<string, PlanCheckRouteEntry["action"]>,
-): Map<string, StallDecision> {
-  const decisionOf = new Map<string, StallDecision>();
-  for (const item of followUps) {
-    if (item.kind === "new") continue;
-    decisionOf.set(
-      item.slug,
-      actionOf.get(item.slug) === "leave"
-        ? "leave"
-        : planCheckDecision(item.kind),
-    );
-  }
-  return decisionOf;
 }
 
 function planCheckProvenanceFindings(
@@ -339,6 +323,7 @@ export async function runPlanCheckPm(
       ...NO_TURN_INPUTS,
       planChecks: brief,
     });
+    await storeTurnSnapshot(runtime, result.record.seq, setup.taskSnapshot);
     const outcome = result.outcome;
     const findings = await validatePlanCheckTurn(
       runtime,
@@ -359,7 +344,7 @@ export async function runPlanCheckPm(
       );
     }
     const reasons = failureReasons(outcome, introduced, result.record);
-    const exit = await rejectPlanCheckRung(
+    const settled = await rejectPlanCheckRung(
       runtime,
       opts,
       round,
@@ -367,8 +352,8 @@ export async function runPlanCheckPm(
       setup,
       result,
     );
-    if (exit) return exit;
-    failure = reasons;
+    if (settled.exit) return settled.exit;
+    failure = settled.failure;
   }
   await recordPlanCheckFailure(runtime, opts.iteration, failure.join("; "));
   return { status: "exhausted", continued: [], left };
@@ -386,8 +371,8 @@ async function rejectPlanCheckRung(
   reasons: string[],
   setup: PmTurnSetup,
   result: AgentTurnResult,
-): Promise<PlanCheckPmResult | undefined> {
-  await recordPmRejection(
+): Promise<{ exit: PlanCheckPmResult | undefined; failure: string[] }> {
+  const detail = await recordPmRejection(
     runtime,
     opts.iteration,
     round,
@@ -395,16 +380,17 @@ async function rejectPlanCheckRung(
     setup.snapshot,
     scopeEpic(opts.scope ?? { kind: "goal" }),
   );
+  const failure = detail;
   const stop = outageStopOf(classifyTurn(result));
-  if (!stop) return undefined;
+  if (!stop) return { exit: undefined, failure };
   await recordPlanCheckFailure(
     runtime,
     opts.iteration,
-    reasons.join("; "),
+    failure.join("; "),
     round,
   );
   const left = [...new Set(opts.followUps.map((item) => item.slug))].sort();
-  return { status: "infra", stop, continued: [], left };
+  return { exit: { status: "infra", stop, continued: [], left }, failure };
 }
 
 /** Commits the accepted routes and returns what dispatch resumes or leaves. */

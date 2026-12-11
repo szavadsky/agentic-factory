@@ -409,6 +409,13 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "none",
   },
   {
+    name: "pm_edit_rules",
+    level: "iteration",
+    meaning:
+      "The PM edit rules for this turn's mode from the one rule table the validator enforces, one `- [pm/<id>] <rule>` line per rule.",
+    sample: "dry-run pm_edit_rules",
+  },
+  {
     name: "pm_mode",
     level: "iteration",
     meaning:
@@ -696,6 +703,13 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
     meaning:
       "Gate timeout or cannot-start failure evidence for this incident turn, `none` during goal-start ingestion.",
     sample: "dry-run incident_evidence",
+  },
+  {
+    name: "intent_edit_rules",
+    level: "turn",
+    meaning:
+      "The intent turn's edit-scope rule from the one rule table: edit only the intent file, never the pointer note.",
+    sample: "dry-run intent_edit_rules",
   },
   {
     name: "last_call",

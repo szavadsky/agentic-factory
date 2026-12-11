@@ -1,6 +1,6 @@
 import type { LiveAgents, SessionRef } from "../../harness/types.js";
 import { type AgentTurnResult, runAgentTurn } from "../agent.js";
-import { formatStop, makeCause } from "../cause.js";
+import { formatStop } from "../cause.js";
 import {
   boundaryTarget,
   compactSession,
@@ -10,7 +10,6 @@ import { hasStopFile } from "../launch-bounds.js";
 import { KERNEL_TURN_STEPS } from "../outcome.js";
 import { kernelStepOutcomeSchema } from "../outcome-schemas.js";
 import { formatPlanList } from "../plan-file.js";
-import { scriptMeta } from "../record.js";
 import { resumableRef } from "../sessions.js";
 import type {
   AliasConfig,
@@ -32,12 +31,12 @@ import {
   graphFindings,
   introducedFindings,
   readTasks,
-  restoreTurn,
-  scopeWriteFindings,
   snapshotPlans,
   snapshotTurn,
   unfixedBaseline,
 } from "./reconcile.js";
+import { recordPmRejection } from "./reject.js";
+import { scopeWriteFindings } from "./rules.js";
 import { pmScopeKey, scopeEpic, scopePlanFile } from "./scope.js";
 import type {
   PmMandate,
@@ -207,7 +206,7 @@ export async function runPm(
       );
     }
     const reasons = failureReasons(outcome, introduced, result.record);
-    const exit = await endFailedRung(
+    const settled = await endFailedRung(
       runtime,
       opts,
       setup.snapshot,
@@ -218,8 +217,8 @@ export async function runPm(
       result,
       rungs,
     );
-    if (exit) return exit;
-    failure = reasons;
+    if (settled.exit) return settled.exit;
+    failure = settled.failure;
   }
 
   return { status: "exhausted", rungs };
@@ -311,18 +310,26 @@ async function endFailedRung(
   reasons: string[],
   result: AgentTurnResult,
   rungs: PmRung[],
-): Promise<PmRun | undefined> {
-  await rejectPmRung(runtime, opts, snapshot, target, round, reasons, rungs);
+): Promise<{ exit: PmRun | undefined; failure: string[] }> {
+  const failure = await rejectPmRung(
+    runtime,
+    opts,
+    snapshot,
+    target,
+    round,
+    reasons,
+    rungs,
+  );
+  let exit: PmRun | undefined;
   if (result.record.stop?.kind === "infra") {
-    return { status: "infra", stop: result.record.stop, rungs };
-  }
-  if (
+    exit = { status: "infra", stop: result.record.stop, rungs };
+  } else if (
     result.outcome?.status === "blocked" &&
     rung.mandate.startsWith("escalated")
   ) {
-    return { status: "asked", outcome: result.outcome, rungs };
+    exit = { status: "asked", outcome: result.outcome, rungs };
   }
-  return undefined;
+  return { exit, failure };
 }
 
 /**
@@ -371,14 +378,8 @@ async function rejectPmRung(
   round: number,
   reasons: string[],
   rungs: PmRung[],
-): Promise<void> {
-  rungs.push({
-    round,
-    alias: target.alias,
-    model: target.model.id,
-    failure: reasons.join("; "),
-  });
-  await recordPmRejection(
+): Promise<string[]> {
+  const detail = await recordPmRejection(
     runtime,
     opts.iteration,
     round,
@@ -386,25 +387,13 @@ async function rejectPmRung(
     snapshot,
     scopeEpic(opts.scope ?? { kind: "goal" }),
   );
-}
-
-/** The failed-turn record every PM route writes before its rollback. */
-export async function recordPmRejection(
-  runtime: KernelRuntime,
-  iteration: number,
-  round: number,
-  reasons: string[],
-  snapshot: TurnSnapshot,
-  architect?: string,
-): Promise<void> {
-  await runtime.store.appendRecord(
-    scriptMeta(iteration, "pm-validate", {
-      round,
-      ...(architect ? { architect } : {}),
-    }),
-    { ok: false, cause: makeCause("invalid-outcome", reasons.join("; ")) },
-  );
-  await restoreTurn(runtime, snapshot);
+  rungs.push({
+    round,
+    alias: target.alias,
+    model: target.model.id,
+    failure: detail.join("; "),
+  });
+  return detail;
 }
 
 /** A rung handles one kind of turn; every list it does not handle is `none`. */

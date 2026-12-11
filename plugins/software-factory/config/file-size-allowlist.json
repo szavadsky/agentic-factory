@@ -1,9 +1,12 @@
 {
   "src/cli/dispatch/spec.ts": "split-dispatch-spec",
   "src/kernel/agent/chain.ts": "split-chain",
+  "src/kernel/intent.ts": "split-intent",
   "src/kernel/launch-phases.ts": "split-launch-phases",
+  "src/kernel/pm/routes/steer.ts": "split-steer-route",
   "src/kernel/prompt-var-registry.ts": "split-prompt-var-registry",
   "src/kernel/prompts.ts": "split-prompts",
+  "src/kernel/types/config.ts": "split-config-types",
   "src/kernel/types/records.ts": "split-records",
   "test/cli/self-improve.test.ts": "split-self-improve-test",
   "test/harness/acpx-turn-liveness.test.ts": "split-acpx-turn-liveness",

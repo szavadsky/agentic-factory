@@ -179,6 +179,7 @@ async function restoresMergedTaskFinishedSpikePMPart2(
 ) {
   const { before } = scope;
   fake.script((req, ctx) => {
+    expect(req.prompt).toContain("[pm/frozen-readonly] A task whose status is");
     for (const slug of ["alpha", "probe"]) {
       fs.appendFileSync(
         path.join(runtime.store.tasksDir, `${slug}.md`),
@@ -195,8 +196,12 @@ async function restoresMergedTaskFinishedSpikePMPart2(
     return fakeTurnResult(req);
   });
   fake.script((req, ctx) => {
-    expect(req.prompt).toContain('frozen task "alpha" was edited; restored');
-    expect(req.prompt).toContain('frozen task "probe" was edited; restored');
+    expect(req.prompt).toContain(
+      '[pm/frozen-readonly] frozen task "alpha" was edited; restored',
+    );
+    expect(req.prompt).toContain(
+      '[pm/frozen-readonly] frozen task "probe" was edited; restored',
+    );
     for (const slug of ["alpha", "probe"]) {
       expect(
         fs.readFileSync(
@@ -235,8 +240,12 @@ async function restoresMergedTaskFinishedSpikePMPart3(
   const records = await runtime.store.listRecords();
   const reconcile = records.find((r) => r.step === "pm-reconcile");
   expect(reconcile?.ok).toBe(false);
-  expect(causeText(reconcile?.cause)).toContain('frozen task "alpha"');
-  expect(causeText(reconcile?.cause)).toContain('frozen task "probe"');
+  expect(causeText(reconcile?.cause)).toContain(
+    '[pm/frozen-readonly] frozen task "alpha"',
+  );
+  expect(causeText(reconcile?.cause)).toContain(
+    '[pm/frozen-readonly] frozen task "probe"',
+  );
 }
 
 function registerPMTurnReconciliationPart1(): void {

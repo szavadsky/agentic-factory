@@ -5,14 +5,17 @@ import { appendCancel } from "../record.js";
 import { doneWhen } from "../task-material.js";
 import { parseTaskFile } from "../tasks.js";
 import type {
+  ArtifactStore,
   KernelRuntime,
   PlanCheckFollowUp,
+  PlanCheckRouteEntry,
   StallDecision,
   State,
   StepRecord,
   TaskFile,
   TaskTypeDefinition,
 } from "../types.js";
+import { pmRuleFinding } from "./rules.js";
 import { PLAN_CHECK_ROUTES_STEP, STALL_ROUTES_STEP } from "./steps.js";
 
 /**
@@ -43,10 +46,10 @@ export function amendsUsed(
  * file; answering the steer lifts every slug it held.
  */
 export async function heldSlugs(
-  runtime: KernelRuntime,
+  store: ArtifactStore,
 ): Promise<Map<string, string>> {
-  const { holds } = await readHolds(runtime.store);
-  const inbox = await scanInbox(runtime.store, { settleMs: 0 });
+  const { holds } = await readHolds(store);
+  const inbox = await scanInbox(store, { settleMs: 0 });
   const pending = new Set(inbox.map((steer) => steer.id));
   const held = new Map<string, string>();
   for (const hold of holds) {
@@ -101,6 +104,27 @@ export function planCheckDecision(
 ): StallDecision {
   return kind === "missing-dep" || kind === "unmerged" ? "replace" : kind;
 }
+
+/**
+ * The decider's decision per follow-up slug: a `new` follow-up has no parked
+ * slug to decide, an explicit leave stays a leave, and every other kind maps
+ * through planCheckDecision.
+ */
+export function planCheckDecisionOf(
+  followUps: readonly PlanCheckFollowUp[],
+  actionOf: ReadonlyMap<string, PlanCheckRouteEntry["action"]>,
+): Map<string, StallDecision> {
+  const decisions = new Map<string, StallDecision>();
+  for (const followUp of followUps) {
+    if (followUp.kind === "new") continue;
+    const action = actionOf.get(followUp.slug);
+    decisions.set(
+      followUp.slug,
+      action === "leave" ? "leave" : planCheckDecision(followUp.kind),
+    );
+  }
+  return decisions;
+}
 /** The revision a task file declares, or undefined when it does not parse. */
 function declaredRevision(
   text: string | undefined,
@@ -119,7 +143,12 @@ interface DecisionInput {
   slugs: string[];
   decisionOf: ReadonlyMap<string, StallDecision>;
   state: State;
-  before: ReadonlyMap<string, string>;
+  /**
+   * The pre-turn snapshot of each slug's task file. The post-hoc `validate`
+   * caller reads the snapshot stored beside the record, and skips the edit
+   * checks when none was stored.
+   */
+  before: ReadonlyMap<string, string> | undefined;
   texts: ReadonlyMap<string, string>;
   bySlug: ReadonlyMap<string, TaskFile>;
   taskTypes: Record<string, TaskTypeDefinition> | undefined;
@@ -179,7 +208,10 @@ function boundDecisionFindings(
       status === "cancelled"
     ) {
       findings.push(
-        `slug "${slug}" is ${status}; ${decision} is refused: merged or finished work is history and a cancelled slug is spent`,
+        pmRuleFinding(
+          "bound-decision",
+          `slug "${slug}" is ${status}; ${decision} is refused: merged or finished work is history and a cancelled slug is spent`,
+        ),
       );
     }
     if (decision === "amend") {
@@ -200,7 +232,10 @@ function amendBudgetFindings(
   if (used < input.parkAmends) return [];
   overBound.add(slug);
   return [
-    `slug "${slug}" already spent ${used} of ${input.parkAmends} amend(s) this iteration (limits.parkAmends); amend is refused: leave it for the architect, or replace, split or cancel it`,
+    pmRuleFinding(
+      "amend-budget",
+      `slug "${slug}" already spent ${used} of ${input.parkAmends} amend(s) this iteration (limits.parkAmends); amend is refused: leave it for the architect, or replace, split or cancel it`,
+    ),
   ];
 }
 
@@ -214,16 +249,20 @@ function heldAmendFindings(
   if (owner === undefined) return [];
   overBound.add(slug);
   return [
-    `slug "${slug}" is held by steer "${owner}"; amend is refused: steer "${owner}" is still pending, so leave it for the architect or cancel it`,
+    pmRuleFinding(
+      "held-amend",
+      `slug "${slug}" is held by steer "${owner}"; amend is refused: steer "${owner}" is still pending, so leave it for the architect or cancel it`,
+    ),
   ];
 }
 
 /** Only an amend may edit a task file, and it must bump its revision. */
 function editDecisionFindings(input: DecisionInput): string[] {
   const findings: string[] = [];
+  if (input.before === undefined) return findings;
   for (const [slug, original] of input.before) {
     const problem = taskEditProblem(input, slug, original);
-    if (problem) findings.push(problem);
+    if (problem) findings.push(pmRuleFinding("amend-edits", problem));
   }
   return findings;
 }
@@ -254,11 +293,15 @@ function unchangedAmendFindings(
   overBound: ReadonlySet<string>,
 ): string[] {
   const findings: string[] = [];
+  if (input.before === undefined) return findings;
   for (const slug of input.slugs) {
     if (input.decisionOf.get(slug) !== "amend" || overBound.has(slug)) continue;
     if (input.texts.get(slug) === input.before.get(slug)) {
       findings.push(
-        `slug "${slug}" is amended but its file is unchanged; write the amended brief and bump "revision"`,
+        pmRuleFinding(
+          "amend-changes",
+          `slug "${slug}" is amended but its file is unchanged; write the amended brief and bump "revision"`,
+        ),
       );
     }
   }
@@ -277,10 +320,14 @@ function createdTaskFindings(
   for (const made of [...input.created].sort((a, b) =>
     a.slug.localeCompare(b.slug),
   )) {
-    findings.push(
-      ...(made.base !== undefined
+    const madeFindings =
+      made.base !== undefined
         ? baseTaskFindings(input, made, made.base, claimedBy)
-        : freshTaskFindings(input, made, replaced, claimedBy)),
+        : freshTaskFindings(input, made, replaced, claimedBy);
+    findings.push(
+      ...madeFindings.map((finding) =>
+        pmRuleFinding("new-task-claim", finding),
+      ),
     );
   }
   return findings;
@@ -381,12 +428,18 @@ function replaceClaimFindings(
 ): string[] {
   if (claims.length === 0) {
     return [
-      `slug "${slug}" is replaced but has no task; write one with base: ${slug}`,
+      pmRuleFinding(
+        "replace-one",
+        `slug "${slug}" is replaced but has no task; write one with base: ${slug}`,
+      ),
     ];
   }
   return claims.length > 1
     ? [
-        `slug "${slug}" has ${claims.length} tasks (${claims.join(", ")}); replace writes exactly one`,
+        pmRuleFinding(
+          "replace-one",
+          `slug "${slug}" has ${claims.length} tasks (${claims.join(", ")}); replace writes exactly one`,
+        ),
       ]
     : [];
 }
@@ -395,7 +448,10 @@ function splitClaimFindings(slug: string, claims: readonly string[]): string[] {
   if (claims.length >= 2) return [];
   const count = claims.length === 0 ? "nothing" : `${claims.length} task`;
   return [
-    `slug "${slug}" is split into ${count}; split writes at least two, each with base: ${slug}`,
+    pmRuleFinding(
+      "split-many",
+      `slug "${slug}" is split into ${count}; split writes at least two, each with base: ${slug}`,
+    ),
   ];
 }
 
@@ -407,7 +463,10 @@ function noWriteClaimFindings(
   if (claims.length === 0) return [];
   const action = decision === "cancel" ? "cancelled" : "left";
   return [
-    `slug "${slug}" was ${action} but gained ${claims.join(", ")}; ${decision} writes no task`,
+    pmRuleFinding(
+      "no-write-route",
+      `slug "${slug}" was ${action} but gained ${claims.join(", ")}; ${decision} writes no task`,
+    ),
   ];
 }
 /** A cancelled park becomes a kernel cancel record: the slug stays spent. */

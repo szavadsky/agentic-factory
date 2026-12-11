@@ -321,6 +321,8 @@ export interface RunConfig {
     epicConsults?: number;
     /** Resume attempts limit; default 2. */
     resumeAttempts?: number;
+    /** Amends one parked slug may receive per iteration; absent uses the default. */
+    parkAmends?: number;
     turns?: number;
     wallMinutes?: number;
     /** Optional launch USD bound across iterations. */

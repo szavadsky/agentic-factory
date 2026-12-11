@@ -17,7 +17,9 @@ import {
   unannotatedSections,
 } from "./intent-slugs.js";
 import type { IntentSourceFile } from "./intent-slugs-types.js";
+import { recordIntentRevert } from "./intent-revert.js";
 import { formatSteerTurn, type Steer } from "./mailbox.js";
+import { INTENT_EDIT_RULE, intentRuleFinding } from "./pm/rules.js";
 import {
   classifyTurn,
   outageStopOf,
@@ -152,6 +154,10 @@ function latestIntentRecord(
 }
 
 interface IntentTurn {
+  /** The kernel iteration the turn runs in. */
+  iteration: number;
+  /** The steer id; absent on a triage turn, which is neither a task nor a steer. */
+  slug?: string;
   /** The goal's pointer note; never edited when it names a repo source. */
   notePath: string;
   noteBefore: string;
@@ -192,9 +198,31 @@ async function settleIntent(
     !noteChanged &&
     foreign.length === 0;
   if (!carried) {
-    if (after !== turn.before) fs.writeFileSync(turn.file, turn.before, "utf8");
-    if (noteChanged) fs.writeFileSync(turn.notePath, turn.noteBefore, "utf8");
+    const restored: string[] = [];
+    if (after !== turn.before) {
+      fs.writeFileSync(turn.file, turn.before, "utf8");
+      restored.push(turn.rel);
+    }
+    if (noteChanged) {
+      fs.writeFileSync(turn.notePath, turn.noteBefore, "utf8");
+      restored.push(INTENT_FILE);
+    }
     await revertForeignChanges(runtime, foreign);
+    restored.push(...foreign);
+    const rels = [...new Set(restored)].sort();
+    if (rels.length === 0) return {};
+    const reason =
+      foreign.length > 0
+        ? `the intent turn may edit only ${turn.rel}`
+        : noteChanged
+          ? "the goal note is a pointer; leave it untouched"
+          : `only a delivered outcome keeps its edit (status ${outcome?.status ?? "none"})`;
+    await recordIntentRevert(runtime.store, {
+      iteration: turn.iteration,
+      slug: turn.slug,
+      restored: rels,
+      reason,
+    });
     return {};
   }
   const diff = unifiedDiff(turn.before, after, turn.rel);
@@ -274,13 +302,19 @@ async function intentFindings(
     // stray edit; the source edit is left for the retry to keep or redo.
     fs.writeFileSync(turn.notePath, turn.noteBefore, "utf8");
     return [
-      "the goal note is a pointer; leave it untouched and edit the repo file it names",
+      intentRuleFinding(
+        "the goal note is a pointer; leave it untouched and edit the repo file it names",
+      ),
     ];
   }
   const foreign = await foreignChanges(runtime, turn);
   return foreign.length === 0
     ? []
-    : [`the intent turn changed ${foreign.join(", ")}; edit only ${turn.rel}`];
+    : [
+        intentRuleFinding(
+          `the intent turn changed ${foreign.join(", ")}; edit only ${turn.rel}`,
+        ),
+      ];
 }
 
 /** What one intent-agent turn carries: a routed steer, or the front's triage note. */
@@ -329,6 +363,8 @@ async function runIntentTurn(
     (entry) => entry.path,
   );
   const turn: IntentTurn = {
+    iteration,
+    ...(request.slug ? { slug: request.slug } : {}),
     notePath,
     noteBefore,
     file,
@@ -357,6 +393,7 @@ async function runIntentTurn(
         intent_path: file,
         steer: request.steer,
         annotate: annotate ? "true" : "false",
+        intent_edit_rules: INTENT_EDIT_RULE.text,
         triage_note: request.triageNote?.(before) ?? "",
       },
       expectation: KERNEL_TURN_STEPS.intent,

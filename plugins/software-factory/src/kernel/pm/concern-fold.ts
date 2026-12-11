@@ -6,6 +6,7 @@
 
 import { recordedConcernId } from "../../core/concerns.js";
 import type { StepRecord } from "../types.js";
+import { pmRuleFinding } from "./rules.js";
 
 /**
  * The validity ask a folded task's brief carries after the concern text,
@@ -57,13 +58,19 @@ export function foldBriefFindings(
     const text = collapseWhitespace(texts.get(key) ?? "");
     if (text && !brief.includes(text)) {
       findings.push(
-        `task "${slug}" folds ${key} but its brief carries no concern text; carry the text with the validity ask`,
+        pmRuleFinding(
+          "fold-brief",
+          `task "${slug}" folds ${key} but its brief carries no concern text; carry the text with the validity ask`,
+        ),
       );
     }
   }
   if (!brief.includes(FOLD_VALIDITY_ASK)) {
     findings.push(
-      `task "${slug}" folds a concern but its brief carries no validity ask ("${FOLD_VALIDITY_ASK}")`,
+      pmRuleFinding(
+        "fold-brief",
+        `task "${slug}" folds a concern but its brief carries no validity ask ("${FOLD_VALIDITY_ASK}")`,
+      ),
     );
   }
   return findings;

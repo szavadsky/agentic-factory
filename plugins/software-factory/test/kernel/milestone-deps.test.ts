@@ -167,7 +167,7 @@ function depFixPart(): void {
     );
     expect(depFixed).toEqual(new Set());
     expect(findings).toEqual([
-      'task "release" drops live dependencies (m1); only deps on missing or cancelled tasks or milestones go',
+      '[pm/dep-fix] task "release" drops live dependencies (m1); only deps on missing or cancelled tasks or milestones go',
     ]);
   });
 

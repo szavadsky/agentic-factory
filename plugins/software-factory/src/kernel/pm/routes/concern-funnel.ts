@@ -2,6 +2,7 @@ import { concernProvenance } from "../../mailbox.js";
 import { parseTaskFile } from "../../tasks.js";
 import type { State, TaskFile, TaskTypeDefinition } from "../../types.js";
 import { foldBriefFindings } from "../concern-fold.js";
+import { pmRuleFinding } from "../rules.js";
 import type { ConcernWrites } from "./concern-funnel-types.js";
 
 function declaredConcerns(
@@ -34,12 +35,18 @@ function filedFindings(task: TaskFile, gained: readonly string[]): string[] {
   const findings: string[] = [];
   if (task.milestone === undefined) {
     findings.push(
-      `concern follow-up "${task.slug}" names no milestone; file it under the plan milestone whose direction it serves, or forward the concern`,
+      pmRuleFinding(
+        "concern-filed",
+        `concern follow-up "${task.slug}" names no milestone; file it under the plan milestone whose direction it serves, or forward the concern`,
+      ),
     );
   }
   if (gained.length === 0) {
     findings.push(
-      `concern follow-up "${task.slug}" cites no concern; list the concern key in "concerns:"`,
+      pmRuleFinding(
+        "concern-filed",
+        `concern follow-up "${task.slug}" cites no concern; list the concern key in "concerns:"`,
+      ),
     );
   }
   return findings;
@@ -72,13 +79,19 @@ export function concernWrites(input: WriteInput): ConcernWrites {
       const status = input.state.tasks[task.slug]?.status;
       if (status !== "pending" && status !== "ready") {
         writes.findings.push(
-          `task "${task.slug}" is ${status ?? "unknown"}; a concern folds only into a pending task`,
+          pmRuleFinding(
+            "fold-pending",
+            `task "${task.slug}" is ${status ?? "unknown"}; a concern folds only into a pending task`,
+          ),
         );
       }
     }
     for (const key of gained.filter((gain) => !input.keys.has(gain))) {
       writes.findings.push(
-        `task "${task.slug}" cites "${key}", which is neither an open concern nor a debt id; cite a listed key`,
+        pmRuleFinding(
+          "concern-key",
+          `task "${task.slug}" cites "${key}", which is neither an open concern nor a debt id; cite a listed key`,
+        ),
       );
     }
     writes.findings.push(

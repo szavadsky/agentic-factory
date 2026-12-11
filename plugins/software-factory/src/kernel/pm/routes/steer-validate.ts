@@ -17,7 +17,8 @@ import {
   selfHoldProblem,
   stallHoldProblem,
 } from "../holds.js";
-import { reconcileTurn, scopeWriteFindings } from "../reconcile.js";
+import { reconcileTurn } from "../reconcile.js";
+import { scopeWriteFindings } from "../rules.js";
 import { registeredEpicNames, scopeEpic, steerEpicOf } from "../scope.js";
 import type { PlanSnapshot, PmScope, SteerRouteEntry } from "../types.js";
 import { steerWriteFindings } from "./steer-writes.js";

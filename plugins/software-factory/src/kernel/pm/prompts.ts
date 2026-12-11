@@ -28,6 +28,7 @@ import type {
 import { integrationHead, taskBranchName } from "../worktree.js";
 import { concernTexts, FOLD_VALIDITY_ASK } from "./concern-fold.js";
 import { isFrozenStatus } from "./reconcile.js";
+import { pmRulesPrompt } from "./rules.js";
 import { registeredEpicNames, scopeEpic } from "./scope.js";
 import type { PlanSnapshot, PmMandate, PmScope, PmTurnMode } from "./types.js";
 import { amendsUsed } from "./validation.js";
@@ -83,6 +84,7 @@ export function pmTurnVars(
     plan_checks: input.planChecks,
     concerns: input.concerns,
     fold_validity_ask: FOLD_VALIDITY_ASK,
+    pm_edit_rules: pmRulesPrompt(input.mode),
   };
   defineLazyPromptVar(vars, "existing_tasks", () =>
     existingTasks(opts.state, input.tasks),

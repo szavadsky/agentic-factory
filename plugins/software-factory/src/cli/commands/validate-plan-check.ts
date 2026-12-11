@@ -19,7 +19,7 @@ import type { Outcome, ProcessConfig } from "../../kernel/types.js";
  * Outside a record directory (or when the records tree maps to no goal) returns
  * undefined.
  */
-async function recordLocation(
+export async function recordLocation(
   abs: string,
 ): Promise<{ recordsDir: string; goalDir: string } | undefined> {
   const recordDir = outcomeRecordDir(abs);
@@ -46,7 +46,7 @@ function recordPlans(goalDir: string): string[] {
  * The goal's tasks and records beside an outcome, minus the outcome's own
  * record: it is the proposal, not a resolution of the concerns it names.
  */
-async function recordGoalTree(
+export async function recordGoalTree(
   abs: string,
   location: { recordsDir: string; goalDir: string },
   process: ProcessConfig,
@@ -64,6 +64,7 @@ async function recordGoalTree(
   ]);
   const current = path.basename(outcomeRecordDir(abs) ?? path.dirname(abs));
   return {
+    store,
     records: records.filter(
       (record) => recordDirName(record.seq, record) !== current,
     ),
