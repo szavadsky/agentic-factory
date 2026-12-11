@@ -11,7 +11,6 @@ import type {
   ConcernScope,
   ForwardedConcern,
   HandledConcern,
-  MarkedConcern,
 } from "./types.js";
 
 /** The pack audience's filter: a subarchitect's concerns go upward only. */
@@ -120,50 +119,6 @@ export function partitionConcerns(
   return { open, handled };
 }
 
-/**
- * Every concern the checker judges: open and PM-handled alike, each carrying
- * the PM's mark. Addressed concerns are done and excluded, as are the
- * free-text `forward` lines, debt (the register owns it), FYI entries and
- * dismissed concerns.
- */
-export function markedConcerns(
-  records: readonly StepRecord[],
-  scope: ConcernScope = {},
-): MarkedConcern[] {
-  const { concerns, dispositions, aliases } = deriveConcerns(records, {
-    tasks: scope.tasks,
-    holds: scope.holds,
-    includeRaise: audienceFilter(scope),
-  });
-  const refs = refsById(aliases);
-  const marked: MarkedConcern[] = [];
-  for (const concern of concerns.values()) {
-    if (
-      concern.kind === "forward" ||
-      concern.kind === "debt" ||
-      concern.calibration === "fyi"
-    )
-      continue;
-    const disposition = dispositions.get(concern.id);
-    if (disposition?.kind === "addressed") continue;
-    const forwarded = toForwarded(concern, refs.get(concern.id));
-    if (disposition?.kind === "task") {
-      marked.push({
-        concern: forwarded,
-        mark: `folded into ${disposition.slug}`,
-      });
-    } else if (disposition?.kind === "dismissed") {
-      marked.push({
-        concern: forwarded,
-        mark: `closed as stale: ${disposition.reason}`,
-      });
-    } else {
-      marked.push({ concern: forwarded, mark: undefined });
-    }
-  }
-  return marked;
-}
-
 /** The concerns that reach the architect; see `partitionConcerns`. */
 export function forwardedConcerns(
   records: readonly StepRecord[],
@@ -173,19 +128,23 @@ export function forwardedConcerns(
 }
 
 /**
- * Every open concern, deduplicated by identity: the forwarded set without the
- * free-text `forward` lines, which are remarks, not concerns the PM judges,
- * and without debt, which its register owns. A hold with `closed` retires
- * the concern its name carries.
+ * Every undisposed concern, deduplicated by identity: no standing disposition,
+ * or a follow-up/plan-checker/architect/duplicate disposition still travelling.
+ * The forwarded set minus the free-text `forward` lines, which are remarks,
+ * not concerns the PM judges, and minus debt, which its register owns. A hold
+ * with `closed` retires the concern its name carries. With an audience, only
+ * the concerns sent to that audience's recipient travel.
  */
 export function openConcerns(
   records: readonly StepRecord[],
   tasks?: readonly TaskFile[],
   holds?: ConcernScope["holds"],
+  audience?: ConcernScope["audience"],
 ): ForwardedConcern[] {
   const scope: ConcernScope = {};
   if (tasks !== undefined) scope.tasks = tasks;
   if (holds !== undefined) scope.holds = holds;
+  if (audience !== undefined) scope.audience = audience;
   return forwardedConcerns(records, scope).filter(
     (concern) => concern.kind !== "forward",
   );

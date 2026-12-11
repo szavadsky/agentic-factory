@@ -1,7 +1,11 @@
 import { logger } from "../core/logger.js";
 import { runAgentTurn } from "./agent.js";
 import { formatCause, makeCause } from "./cause.js";
-import type { PlanCheckPack } from "./context-pack.js";
+import {
+  contextPackRelPath,
+  epicContextPackRelPath,
+  type PlanCheckPack,
+} from "./context-pack.js";
 import { openEpicTask } from "./derive.js";
 import { boundaryTarget } from "./flow-context.js";
 import { readHolds, type Hold } from "./mailbox.js";
@@ -217,8 +221,10 @@ export function planCheckBrief(
   return lines.join("\n");
 }
 
-/** The PM's holds for the checker's brief, empty on read error so a corrupt hold never blocks the check. */
-async function checkHolds(store: ArtifactStore): Promise<readonly Hold[]> {
+/** The PM's holds for the checker brief and offline plan-check validation, empty on read error so a corrupt hold never blocks the check. */
+export async function checkHolds(
+  store: ArtifactStore,
+): Promise<readonly Hold[]> {
   try {
     return (await readHolds(store)).holds;
   } catch (err) {
@@ -246,8 +252,14 @@ export function planCheckVars(
     checkout: runtime.paths.goalCheckout,
     tasks_dir: runtime.store.tasks.dir,
     existing_tasks: planCheckBrief(opts.state, tasks, opts.epic),
-    open_concerns: openConcernLines(records, tasks, holds),
+    open_concerns: openConcernLines(records, tasks, holds, opts.epic),
     gate_record_path: gateRecord ?? "none recorded",
+    pack_path: runtime.store.pathOf({
+      area: "goal",
+      rel: opts.epic
+        ? epicContextPackRelPath(opts.iteration, opts.epic)
+        : contextPackRelPath(opts.iteration),
+    }),
   };
 }
 
@@ -370,7 +382,7 @@ export async function runPlanCheck(
         validatePlanCheck(
           texts,
           outcome,
-          briefConcernIds(records, tasks),
+          briefConcernIds(records, tasks, holds, opts.epic),
           new Set(
             Object.keys(opts.state.tasks).concat(tasks.map((t) => t.slug)),
           ),

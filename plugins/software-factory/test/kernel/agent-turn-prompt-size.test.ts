@@ -43,6 +43,8 @@ const pmVars = {
   holds_dir: "/g/mailbox/holds",
   stalls: "none",
   plan_checks: "none",
+  pack_path: "/g/iterations/1/context-pack.md",
+  pm_edit_rules: "",
   fold_validity_ask: FOLD_VALIDITY_ASK,
 };
 

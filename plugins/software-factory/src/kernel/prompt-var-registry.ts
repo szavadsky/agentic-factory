@@ -302,7 +302,8 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
   {
     name: "concerns",
     level: "iteration",
-    meaning: "Open concerns no wave-end turn has marked yet, one per line.",
+    meaning:
+      "Undisposed concerns no wave-end turn has judged yet, plus the debts to close or own, one per line.",
     sample: "none",
   },
   {
@@ -337,7 +338,7 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
     name: "existing_tasks",
     level: "iteration",
     meaning:
-      "Existing task files as `- slug | status | hash | deps: a,b` lines (`none` when empty), so a turn never re-issues a slug.",
+      "Open task files as `- slug | status | hash | deps: a,b` lines (`none` when no open task), so a turn never re-issues an open slug; closed tasks are history in the pack.",
     sample: "none",
   },
   {
@@ -378,7 +379,7 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
     name: "open_concerns",
     level: "iteration",
     meaning:
-      "Open concerns with id, kind, calibration, source and holds that no merged follow-up or earlier check has answered, `none` when empty.",
+      "Undisposed concerns sent to this checker, with id, kind, calibration, source and holds, `none` when empty; disposed concerns leave the prompt and stay in the pack and records.",
     sample: "dry-run open_concerns",
   },
   {

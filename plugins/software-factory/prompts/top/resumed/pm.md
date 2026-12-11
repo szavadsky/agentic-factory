@@ -34,7 +34,8 @@ PM: plans → task files + dependency graph, continuing this session. Planning a
   {{plans}}
 - plan diff: {{plan_diff}}
 - tasks directory: `{{tasks_dir}}`
-- existing task files with status: `{{existing_tasks}}`
+- context pack (full lists and history): `{{pack_path}}`
+- open task files with status: `{{existing_tasks}}`
 - validator findings: `{{repair}}` — empty on the first ask
 - pending steers: `{{steers}}`
 - holds directory: `{{holds_dir}}`

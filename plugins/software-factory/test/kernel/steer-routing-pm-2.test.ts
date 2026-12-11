@@ -175,8 +175,7 @@ function steerPMRoutingPart3() {
           }),
         );
         harness.script((req, ctx) => {
-          expect(req.prompt).toContain("- alpha | merged");
-          expect(req.prompt).toContain("frozen (read-only)");
+          expect(req.prompt).not.toContain("- alpha | merged");
           fs.appendFileSync(
             path.join(runtime.store.tasksDir, "alpha.md"),
             "\nPM broke frozen.\n",

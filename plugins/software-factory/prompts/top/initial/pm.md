@@ -61,7 +61,7 @@ Each entry carries raw cause and detail, record paths, kept branch, spent turns,
 
 {% include 'rules/task-contract' %}
 
-`concerns` lists open concerns nobody has marked yet, then the debt register. Mark each concern one way:
+`concerns` lists the undisposed concerns nobody has judged yet, then the debts to close or own; disposed items and full lists are in the pack at `{{pack_path}}`. Mark each concern one way:
 
 - `fold`—local to a bona fide overlapping pending or ready task: add its id to that task's `concerns:`; its brief carries the concern text with the ask `{{fold_validity_ask}}`.
 - `follow-up`—a new task for the milestone it serves: `source: "concern: <iteration>"`, `milestone`, `concerns: [<concern-id>]`, brief as a fold (concern text with the ask `{{fold_validity_ask}}`); `type: fact-finder` when only evidence answers whether a decision above is needed — its outcome raises the residual concern.
@@ -147,7 +147,8 @@ goal: false
   {{plans}}
 - plan diff: {{plan_diff}}
 - tasks directory: `{{tasks_dir}}`
-- existing task files with status: `{{existing_tasks}}`
+- context pack (full lists and history): {{pack_path}}
+- open task files with status: `{{existing_tasks}}`
 - validator findings: `{{repair}}` — empty on the first ask
 - pending steers: `{{steers}}`
 - holds directory: `{{holds_dir}}`

@@ -36,6 +36,7 @@
         "test/cli/usage.test.ts",
         "test/cli/validate-factory-2.test.ts",
         "test/cli/validate-factory.test.ts",
+        "test/cli/validate-plan-check-holds.test.ts",
         "test/cli/validate-plan-check-new.test.ts",
         "test/cli/validate-records-layout.test.ts",
         "test/cli/validate-rotation-policy.test.ts",
@@ -623,6 +624,7 @@
       "name": "plan-scenarios",
       "description": "Plan review and scenario behaviour: plan checks, PM reconciliation, delivery gates, long scenarios and incident repros.",
       "files": [
+        "test/kernel/checker-brief-decide-now.test.ts",
         "test/kernel/checker-concern-chain.test.ts",
         "test/kernel/concern-debt-funnel-pack.test.ts",
         "test/kernel/concern-debt-funnel.test.ts",

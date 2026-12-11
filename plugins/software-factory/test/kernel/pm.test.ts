@@ -82,8 +82,8 @@ async function marksMergedFinishedTasksFrozenReadPart2(
       req.prompt
         .split("\n")
         .find((candidate) => candidate.includes(`- ${slug} |`)) ?? "";
-    expect(line("alpha")).toContain("| frozen (read-only)");
-    expect(line("probe")).toContain("| frozen (read-only)");
+    expect(line("alpha")).toBe("");
+    expect(line("probe")).toBe("");
     expect(line("later")).not.toContain("frozen");
     fs.appendFileSync(
       path.join(runtime.store.tasksDir, "later.md"),
@@ -314,7 +314,7 @@ function registerPMTurnReconciliationPart2(): void {
     }
   });
 
-  it("marks merged and finished tasks frozen and read-only while pending tasks stay editable", async () => {
+  it("leaves merged and finished tasks out of the brief while pending tasks stay editable", async () => {
     const { root, runtime, fake, planPath } = await pmSetup();
     try {
       const scope1 = await marksMergedFinishedTasksFrozenReadPart1(

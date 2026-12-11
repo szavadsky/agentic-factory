@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { briefConcernIds } from "../../kernel/plan-check-concerns.js";
 import { derive } from "../../kernel/derive.js";
-import { validatePlanCheck } from "../../kernel/plan-check.js";
+import { checkHolds, validatePlanCheck } from "../../kernel/plan-check.js";
 import { existingPlans, registeredPlans } from "../../kernel/plan-file.js";
 import {
   createFolderStore,
@@ -82,13 +82,17 @@ export async function planCheckFindings(
   if (!location) return [];
   const plans = recordPlans(location.goalDir);
   if (plans.length === 0) return [];
-  const { records, tasks } = await recordGoalTree(abs, location, process);
+  const { store, records, tasks } = await recordGoalTree(
+    abs,
+    location,
+    process,
+  );
   const cites = (outcome.planCheck?.followUps ?? []).some(
     (followUp) => (followUp.concerns ?? []).length > 0,
   );
   const known =
     (outcome.planCheck?.concerns?.length ?? 0) > 0 || cites
-      ? briefConcernIds(records, tasks)
+      ? briefConcernIds(records, tasks, await checkHolds(store))
       : undefined;
   const state = derive(tasks, records, process.flows);
   const taken = new Set(

@@ -35,16 +35,6 @@ export interface ForwardedConcern {
   refs?: readonly string[];
 }
 
-/** One concern the checker judges, with the PM's mark when one stands. */
-export interface MarkedConcern {
-  concern: ForwardedConcern;
-  /**
-   * `folded into <task>` or `closed as stale: <reason>`; absent when the
-   * concern is open.
-   */
-  mark: string | undefined;
-}
-
 /** A concern the funnel handled below the architect: the pack lists it as one digest line. */
 export interface HandledConcern {
   id: string;

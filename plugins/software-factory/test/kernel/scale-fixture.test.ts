@@ -162,9 +162,31 @@ describe("customer-scale no-model fixture", () => {
       expect(doubled.counts.tasks).toBeGreaterThan(base.counts.tasks);
       expect(doubled.counts.records).toBeGreaterThan(base.counts.records);
       expect(doubled.counts.closedHistoryConcerns).toBeGreaterThan(0);
+      expect(doubled.bytes.planCheckerPrompt).toEqual(
+        base.bytes.planCheckerPrompt,
+      );
+      expect(doubled.bytes.pmPrompt).toEqual(base.bytes.pmPrompt);
       expect(doubled.openWork).toEqual(base.openWork);
     } finally {
       doubled.cleanup();
+    }
+  }, 120_000);
+
+  it("prompt bytes grow with the decide-now item count", async () => {
+    const smaller = await buildScaleFixture({ distinctConcerns: 250 });
+    try {
+      expect(smaller.counts.undisposedConcerns).toBeLessThan(
+        base.counts.undisposedConcerns,
+      );
+      expect(smaller.counts.undisposedTexts).toBeLessThan(
+        base.counts.undisposedTexts,
+      );
+      expect(smaller.bytes.planCheckerPrompt).toBeLessThan(
+        base.bytes.planCheckerPrompt,
+      );
+      expect(smaller.bytes.pmPrompt).toBeLessThan(base.bytes.pmPrompt);
+    } finally {
+      smaller.cleanup();
     }
   }, 120_000);
 });

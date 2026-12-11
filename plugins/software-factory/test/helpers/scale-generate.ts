@@ -247,7 +247,10 @@ function buildConcerns(
 }
 
 /** Generates base scale data, plus appended closed history when asked. */
-export function generateScaleData(doubleHistory: boolean): GeneratedScale {
+export function generateScaleData(
+  doubleHistory: boolean,
+  distinctConcerns = 1000,
+): GeneratedScale {
   const rng = scaleRng(0x51ca1e);
   const groups: Group[] = [
     ...Array<Group>(130).fill("merged"),
@@ -266,7 +269,7 @@ export function generateScaleData(doubleHistory: boolean): GeneratedScale {
   const { specs: poolSpecs, slots } = taskSpecs(built);
   const baseConcerns = buildConcerns(rng, slots, {
     count: 2700,
-    distinct: 1000,
+    distinct: distinctConcerns,
     reRaiseShare: 0.4,
     prefix: "scale concern",
   });

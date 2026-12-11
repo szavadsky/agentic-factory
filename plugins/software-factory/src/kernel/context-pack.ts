@@ -16,7 +16,6 @@ export {
 export {
   forwardedConcerns,
   heldByConcern,
-  markedConcerns,
   openConcernIds,
   openConcerns,
 } from "./context-pack/misc.js";

@@ -46,8 +46,13 @@ import {
   formatPlanList,
   planBullets,
 } from "../../src/kernel/plan-file.js";
+import {
+  unmarkedConcerns,
+  unmarkedDebts,
+  ownedDebts,
+} from "../../src/kernel/pm.js";
 import { NO_TURN_INPUTS } from "../../src/kernel/pm/ladder.js";
-import { pmTurnVars } from "../../src/kernel/pm/prompts.js";
+import { openConcernBrief, pmTurnVars } from "../../src/kernel/pm/prompts.js";
 import {
   builtinPrompts,
   loadPrompts,
@@ -96,6 +101,8 @@ export interface ScaleFixtureOptions {
   doubleHistory?: boolean;
   /** Sections the preparer pastes whole in the preparer-path pack; default none. */
   preparerSections?: readonly PackSection[];
+  /** Distinct base concern identities before dispositions (default 1000); smaller pools leave fewer undisposed decide-now items. */
+  distinctConcerns?: number;
 }
 
 export interface ScaleFixtureCounts {
@@ -177,7 +184,10 @@ export async function buildScaleFixture(
   const cleanup = () => fs.rmSync(dir, { recursive: true, force: true });
 
   try {
-    const data = generateScaleData(options.doubleHistory ?? false);
+    const data = generateScaleData(
+      options.doubleHistory ?? false,
+      options.distinctConcerns ?? 1000,
+    );
     const { records, state, tasks: allTasks, baseBuilt } = data;
     const planText = buildPlanText(baseBuilt);
     const epic = SCALE_EPICS[0]!;
@@ -315,11 +325,16 @@ export async function buildScaleFixture(
       },
     } as unknown as KernelRuntime;
     const plans = await readPlanDocuments(store);
+    const judged = new Set(data.holds.map((hold) => hold.steer));
+    /**
+     * The PM prompt that carries decide-now concerns/debts, mirroring
+     * `runStallPm` with no parks.
+     */
     const pmVars = pmTurnVars(
       runtime,
       { iteration: state.iteration, state },
       {
-        mode: "derive",
+        mode: "concerns",
         planList: formatPlanList(store.plans.existing()),
         planDiff: formatPlanDiff(
           [{ rel: "plan.md", text: planText }],
@@ -328,6 +343,11 @@ export async function buildScaleFixture(
         tasks: allTasks,
         repair: "",
         ...NO_TURN_INPUTS,
+        concerns: openConcernBrief(
+          await unmarkedConcerns(runtime, records, allTasks, judged),
+          await unmarkedDebts(runtime, records, allTasks, judged),
+          await ownedDebts(runtime, records, allTasks),
+        ),
       },
     );
     await writeIterationSummary(store, {
