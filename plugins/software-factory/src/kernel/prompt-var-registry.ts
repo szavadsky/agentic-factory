@@ -701,7 +701,7 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
     name: "incident_evidence",
     level: "turn",
     meaning:
-      "Gate timeout or cannot-start failure evidence for this incident turn, `none` during goal-start ingestion.",
+      "Gate timeout, cannot-start, or kernel-exception evidence for this incident turn, `none` during goal-start ingestion.",
     sample: "dry-run incident_evidence",
   },
   {

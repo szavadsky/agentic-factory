@@ -238,11 +238,12 @@ async function scriptCrashBudgetRelaunches(
   expect(state.tasks.alpha!.turns).toBe(2);
   expect(state.tasks.alpha!.phase).toBe("decide");
   expect(state.tasks.alpha!.park).toBeUndefined();
-  expect(state.tasks.alpha!.pendingSignal?.kind).toBe("infra-repeat");
+  expect(state.tasks.alpha!.pendingSignal?.kind).toBe("infra");
   expect(state.tasks.alpha!.pendingSignal?.evidence).toContain("twice");
   const third = await runDispatch(runtime, { ...noBound, iteration: 3 });
   expect(third.reason).toBe("boundary");
-  expect(harness.calls).toHaveLength(4);
+  // two throws, two one-time infra consults (two legs each against the unscripted fake), the decide turn and the stall PM.
+  expect(harness.calls).toHaveLength(8);
   records = await runtime.store.listRecords();
   const scriptCrashes = records.filter(
     (r) =>

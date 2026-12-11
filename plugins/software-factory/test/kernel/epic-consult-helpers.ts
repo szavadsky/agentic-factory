@@ -85,7 +85,7 @@ export function drainedState(
     running: new Map(),
     started: new Set(),
     infra: new Map(),
-    crashWaits: new Map(),
+    infraConsultedSlugs: new Set(),
     cancelled: false,
     epicDrains: new Map(),
     epicConsultsInFlight: new Set(),

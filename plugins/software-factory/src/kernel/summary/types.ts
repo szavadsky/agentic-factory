@@ -7,7 +7,7 @@ import type { IterationMetrics, SteerLatency } from "../metrics.js";
 import type { PriceTable } from "../pricing.js";
 import type {
   Cause,
-  CauseKind,
+  StoredCauseKind,
   GoalDecision,
   ReportDebt,
   State,
@@ -51,7 +51,7 @@ export interface SummaryInput {
 export interface SummaryTaskFacts {
   merged: string[];
   finished: string[];
-  parkedByKind: Map<CauseKind, { slug: string; detail: string }[]>;
+  parkedByKind: Map<StoredCauseKind, { slug: string; detail: string }[]>;
   pending: string[];
   parks: string[];
   cancelled: string[];

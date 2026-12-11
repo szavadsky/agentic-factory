@@ -19,7 +19,7 @@ import type { CauseKind, StepRecord } from "./types.js";
  */
 const MECHANICAL_PARK_KINDS: ReadonlySet<CauseKind> = new Set([
   "conflict",
-  "infra-repeat",
+  "infra",
   "overflow",
   "no-progress",
   "invalid-outcome",

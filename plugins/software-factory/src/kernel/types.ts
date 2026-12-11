@@ -66,6 +66,7 @@ export type {
   AdmittedTier,
   Cause,
   CauseKind,
+  StoredCauseKind,
   EpicState,
   GoalStatus,
   OpenDevCicdConcern,

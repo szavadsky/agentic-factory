@@ -9,11 +9,15 @@ import { derive } from "../../src/kernel/derive.js";
 import { iterationMetrics } from "../../src/kernel/metrics.js";
 import { appendPark } from "../../src/kernel/record.js";
 import { createFolderStore } from "../../src/kernel/store.js";
-import type { Cause, CauseKind, StepRecord } from "../../src/kernel/types.js";
+import type {
+  Cause,
+  StepRecord,
+  StoredCauseKind,
+} from "../../src/kernel/types.js";
 import { task } from "./helpers.js";
 
 /** Every legacy text shape a stored record carries, and the kind it becomes. */
-const LEGACY: Array<[text: string, kind: CauseKind, detail: string]> = [
+const LEGACY: Array<[text: string, kind: StoredCauseKind, detail: string]> = [
   ["gates: unit, lint", "gates", "unit, lint"],
   ["conflict: a.ts, b.ts", "conflict", "a.ts, b.ts"],
   ["base-conflict: a.ts", "base-conflict", "a.ts"],

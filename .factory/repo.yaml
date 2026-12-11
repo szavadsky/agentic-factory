@@ -142,6 +142,7 @@ semaphores:
 # the per-cause default the PM's stall turn reads before it decides a park; the
 # PM may choose any decision the park's records and branch support, and a cause
 # with no entry here is the architect's (`leave`)
+# legacy kinds (`infra-repeat`) validate but are read-only; no producer writes them
 parkRoutes:
   # a failed turn usually leaves its work on the kept branch
   failed:

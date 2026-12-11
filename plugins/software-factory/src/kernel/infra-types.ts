@@ -116,3 +116,9 @@ export interface InfraHandlingState {
   advisoryGates: Set<string>;
   blockedTaskTypes: Set<string>;
 }
+
+export interface KernelExceptionAdjudication {
+  incident?: InfraIncident;
+  infra?: { cause: InfraCause; details?: string };
+  cancelled?: boolean;
+}

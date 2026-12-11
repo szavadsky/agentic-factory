@@ -7,11 +7,7 @@ import { makeCause } from "./cause.js";
 import { INFRA_REDISPATCH_DELAYS_MS } from "./dispatch-start.js";
 import { drainsOf } from "./dispatch-state.js";
 import type { DispatchResult, DispatchState } from "./dispatch-types.js";
-import {
-  classifyInfraFault,
-  hasOutageFault,
-  retryableInfraFaults,
-} from "./fault-class.js";
+import { hasOutageFault, retryableInfraFaults } from "./fault-class.js";
 import { stopFileCause, waitForInfraRetry } from "./launch-bounds.js";
 
 /** One wave result: the reason and turns, plus the epic drains when any. */
@@ -74,11 +70,9 @@ export async function maybeWaitForInfra(
     sleep: state.sleep,
   });
   if (waited === "retry") {
-    for (const { slug, fault } of retryable) {
+    for (const { fault } of retryable) {
       fault.due = true;
       fault.retries += 1;
-      if (classifyInfraFault(fault.cause) === "crash")
-        state.crashWaits.set(slug, (state.crashWaits.get(slug) ?? 0) + 1);
     }
     return "continue";
   }

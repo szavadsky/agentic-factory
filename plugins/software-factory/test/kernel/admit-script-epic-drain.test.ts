@@ -31,7 +31,7 @@ function dispatchState(over: Partial<DispatchState>): DispatchState {
     running: new Map(),
     started: new Set(),
     infra: new Map(),
-    crashWaits: new Map(),
+    infraConsultedSlugs: new Set(),
     cancelled: false,
     drain: undefined,
     epicDrains: new Map(),

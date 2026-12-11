@@ -8,8 +8,6 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import type { SessionRef, TurnRequest } from "../../src/harness/types.js";
-import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { runFront } from "../../src/kernel/front.js";
@@ -18,6 +16,7 @@ import type { KernelRuntime, State } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
+import { fakeSession, scriptBiggerFront } from "./infra-turn-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -40,23 +39,6 @@ function makeTmpDir(prefix: string): string {
   return makeTmp(prefix);
 }
 
-function fakeSession(
-  id: string,
-  dir: string | undefined,
-  req: TurnRequest,
-): SessionRef {
-  return {
-    harness: "fake",
-    id,
-    dir,
-    cwd: req.cwd,
-    model: req.model,
-    lastRequestStartedAt: new Date().toISOString(),
-    retentionTier: "short",
-    compacted: false,
-  };
-}
-
 async function emptyState(runtime: KernelRuntime): Promise<State> {
   return derive([], [], runtime.configs.process.flows);
 }
@@ -70,30 +52,6 @@ function writeInfraYaml(
     infraPath(goalDir),
     yaml.stringify({ gates, incident }),
     "utf8",
-  );
-}
-
-function scriptBiggerFront(harness: FakeHarness, goalDir: string): void {
-  // An annotated intent keeps these turns on infra, not slug triage.
-  fs.writeFileSync(
-    path.join(goalDir, "intent.md"),
-    "# Goal\n\n[[Demo]] Test goal.\n",
-    "utf8",
-  );
-  harness.script(
-    (req, ctx) => {
-      const pack = path.join(goalDir, contextPackRelPath(1));
-      fs.mkdirSync(path.dirname(pack), { recursive: true });
-      fs.writeFileSync(pack, "# Front pack\n\nindex\n", "utf8");
-      fs.writeFileSync(
-        path.join(goalDir, "class.yaml"),
-        "class: bigger\n",
-        "utf8",
-      );
-      ctx.writeOutcome(outcome({ summary: "classified bigger" }));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "front" }) },
   );
 }
 

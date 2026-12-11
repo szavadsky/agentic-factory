@@ -8,7 +8,7 @@ import {
   unknownCommitMessageParams,
 } from "../commit-message.js";
 import { stallDecisionSchema } from "../types/outcome.js";
-import { causeKindSchema } from "../types/state.js";
+import { storedCauseKindSchema } from "../types/state.js";
 import { semaphoreDeclarationsSchema } from "./semaphore-schema.js";
 
 export const packageRoot = fileURLToPath(new URL("../../..", import.meta.url));
@@ -189,7 +189,9 @@ export const repoConfigSchema = z
      * Per-cause defaults for the PM's park decision, keyed by the closed cause
      * vocabulary; a cause the repo names no route for is the architect's.
      */
-    parkRoutes: z.partialRecord(causeKindSchema, parkRouteSchema).optional(),
+    parkRoutes: z
+      .partialRecord(storedCauseKindSchema, parkRouteSchema)
+      .optional(),
     cleanliness: z
       .object({
         maxFileSizeBytes: z.number().int().positive().optional(),

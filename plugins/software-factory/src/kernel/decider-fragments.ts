@@ -15,7 +15,7 @@ export const DECIDER_FRAGMENT_KEYS: readonly string[] = [
   "change-requests-exhausted",
   "gates-task",
   "gates-merge",
-  "infra-repeat",
+  "infra",
   "conflict",
   "no-progress",
   "overflow",
@@ -36,7 +36,7 @@ export function deciderSignalKey(
     case "empty-diff":
     case "round-limit":
     case "change-requests-exhausted":
-    case "infra-repeat":
+    case "infra":
     case "conflict":
     case "no-progress":
     case "overflow":

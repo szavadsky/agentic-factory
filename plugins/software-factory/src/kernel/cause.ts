@@ -2,6 +2,7 @@ import {
   type Cause,
   type CauseKind,
   type StepRecord,
+  type StoredCauseKind,
   causeSchema,
 } from "./types.js";
 
@@ -71,7 +72,7 @@ export function formatCause(cause: Cause): string {
 
 interface LegacyPrefix {
   prefix: string;
-  kind: CauseKind;
+  kind: StoredCauseKind;
 }
 
 /** String prefixes records written before typed causes carry, longest first. */
@@ -107,7 +108,7 @@ const LEGACY_PREFIXES: readonly LegacyPrefix[] = [
  * Legacy causes whose whole text is the cause, with no `kind: detail` shape.
  * Each rule keeps the text as the detail so rendering never loses it.
  */
-const LEGACY_TEXT: readonly { pattern: RegExp; kind: CauseKind }[] = [
+const LEGACY_TEXT: readonly { pattern: RegExp; kind: StoredCauseKind }[] = [
   { pattern: /^task file\s/i, kind: "quarantine" },
   {
     pattern: /^(?:removed from the plan|superseded by|skipped)\b/i,

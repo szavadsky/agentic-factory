@@ -135,7 +135,9 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
 - `parkRoutes` is advice, not a rule: the kernel carries no per-cause default,
   the PM's stall brief renders the repo's route for the park's cause, and a
   cause with no entry is the architect's (`leave`). The PM may choose any
-  decision the park's records and branch support.
+  decision the park's records and branch support. Legacy cause kinds
+  (`infra-repeat`) stay accepted read-only in routes, record parsing and the
+  `records --cause` filter; no producer writes them.
 - `commitMessageTemplate` configures the squash commit message landed on the
   goal branch for every merged task (including steward- and conflict-resolved
   landings, whose commits sit on the task branch and reach the goal branch only
@@ -511,7 +513,11 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   review, pack preparer, intent carry, epic checker, steward, front) waits out
   the infra pause and reruns the same turn, so the step's result is the rerun's;
   a step that never ran keeps its infra record and ends the launch resumably
-  instead of recording done. Known limitation: `wallMinutes` sets both the
+  instead of recording done. A deterministic kernel exception in dispatch is
+  not wait-retried (the crash bound and the `infra-repeat` park are gone); it
+  goes to the infra agent once with evidence — red parks the task blocked,
+  prescribed retry reseeds/reloads and retries once, anything else stops the
+  launch resumably. Known limitation: `wallMinutes` sets both the
   launch wall and the iteration wall (`iterationMinutes` overrides only the
   iteration wall).
 - `slowFastGate` sets the per-launch slow/fast mode: `mode` is `off`, `steer`

@@ -122,8 +122,9 @@ stands. A refused resume goes straight to the boundary at the next iteration.
 Under the goal lock every unended record is dead — recovery seals it `infra: crash`
 (adopting a completed ingestion outcome), recovery commits the
 interrupted turn's tree, and normal dispatch relaunches the step; a crash seal
-counts in derive like a reported crash, so the flow's infra-repeat accounting
-bounds a step that dies on every attempt.
+counts in derive like a reported crash, so the flow's crash-repeat accounting
+(two repeated stops on one step raise the `infra` signal) bounds a step that
+dies on every attempt.
 
 An iteration that died before its decision — inside the ingestion sequence —
 also resumes in place: a step whose turn already wrote a valid outcome and its

@@ -129,11 +129,11 @@ export interface DispatchState {
   started: Set<string>;
   infra: Map<string, InfraFault>;
   /**
-   * Wait-and-retry pauses a crash-class fault of each slug has consumed.
-   * Separate from the fault entry (a successful settle deletes that): an
-   * interleaved outage or a decider turn cannot zero the crash bound.
+   * Slugs whose kernel exception already spent this launch's one infra-agent
+   * consult. A repeat throw for such a slug stops resumably instead of
+   * consulting again: no recursion, no second turn.
    */
-  crashWaits: Map<string, number>;
+  infraConsultedSlugs: Set<string>;
   cancelled: boolean;
   drain?: Cause;
   /** Per-epic drains keyed by `TaskFile.epic`; empty unless the parallel-flow flag is on. */

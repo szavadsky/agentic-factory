@@ -102,6 +102,33 @@ export class BaseFollowConflictError extends Error {
   }
 }
 
+/** A merge refusal caused by two histories that share no ancestor. */
+export class UnrelatedHistoriesError extends GitError {
+  constructor(
+    command: string,
+    code: number,
+    stderr: string,
+    stdout: string,
+    readonly worktree: string,
+    readonly ref: string,
+  ) {
+    super(command, code, stderr, stdout);
+    this.name = "UnrelatedHistoriesError";
+  }
+}
+
+/** First unrelated-histories error in the cause chain, if any. */
+export function unrelatedHistoryOf(
+  err: unknown,
+): UnrelatedHistoriesError | undefined {
+  let current: unknown = err;
+  for (let depth = 0; depth < 10 && current instanceof Error; depth++) {
+    if (current instanceof UnrelatedHistoriesError) return current;
+    current = current.cause;
+  }
+  return undefined;
+}
+
 /** Clears a merge left in flight before it can block the next one; true when there was one. */
 export async function abortInFlightMerge(cwd: string): Promise<boolean> {
   const mergeHead = await git(
@@ -112,6 +139,16 @@ export async function abortInFlightMerge(cwd: string): Promise<boolean> {
   if (mergeHead.code !== 0) return false;
   await git(cwd, ["merge", "--abort"]);
   return true;
+}
+
+/** Rewinds a worktree onto `ref`, dropping any in-flight merge and untracked files. */
+export async function reseedWorktree(
+  worktree: string,
+  ref: string,
+): Promise<void> {
+  await abortInFlightMerge(worktree);
+  await git(worktree, ["reset", "--hard", ref]);
+  await git(worktree, ["clean", "-fd"]);
 }
 
 /**
@@ -133,6 +170,11 @@ export async function mergeRef(
     env,
   });
   if (merge.code === 0) return { ok: true };
+  const unrelated =
+    merge.code !== 0 &&
+    (merge.stderr + merge.stdout).includes(
+      "refusing to merge unrelated histories",
+    );
   const unmerged = await git(cwd, ["diff", "--name-only", "--diff-filter=U"], {
     allowFail: true,
   });
@@ -148,6 +190,16 @@ export async function mergeRef(
       { allowFail: true },
     );
     if (head.code !== 0 && paths.length === 0) {
+      if (unrelated) {
+        throw new UnrelatedHistoriesError(
+          `merge --no-edit ${ref}`,
+          merge.code,
+          merge.stderr,
+          merge.stdout,
+          cwd,
+          ref,
+        );
+      }
       throw new GitError(
         `merge --no-edit ${ref}`,
         merge.code,
@@ -159,6 +211,16 @@ export async function mergeRef(
   }
   const inFlight = await abortInFlightMerge(cwd);
   if (!inFlight && paths.length === 0) {
+    if (unrelated) {
+      throw new UnrelatedHistoriesError(
+        `merge --no-edit ${ref}`,
+        merge.code,
+        merge.stderr,
+        merge.stdout,
+        cwd,
+        ref,
+      );
+    }
     throw new GitError(
       `merge --no-edit ${ref}`,
       merge.code,

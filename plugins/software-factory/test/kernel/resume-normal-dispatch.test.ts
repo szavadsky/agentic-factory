@@ -30,7 +30,7 @@ import { outcome } from "./test-env.js";
 const BARE_CRASH = { kind: "infra", cause: "crash" } as const;
 
 describe("resume is normal dispatch", () => {
-  it("counts recovery-sealed crashes like reported ones toward infra-repeat", () => {
+  it("counts recovery-sealed crashes like reported ones toward the infra signal", () => {
     const agent = derive(
       [task("a")],
       [
@@ -40,7 +40,7 @@ describe("resume is normal dispatch", () => {
     );
     expect(agent.tasks.a!.turns).toBe(2);
     expect(agent.tasks.a!.pendingSignal).toEqual({
-      kind: "infra-repeat",
+      kind: "infra",
       evidence: "implement reported crash twice",
     });
 
@@ -52,10 +52,10 @@ describe("resume is normal dispatch", () => {
       ],
     );
     expect(scripted.tasks.a!.turns).toBe(2);
-    expect(scripted.tasks.a!.pendingSignal?.kind).toBe("infra-repeat");
+    expect(scripted.tasks.a!.pendingSignal?.kind).toBe("infra");
 
     // A scripted mirror of an agent attempt is the same attempt, not a new
-    // one: it must not double-count toward infra-repeat.
+    // one: it must not double-count toward the infra signal.
     const mirrored = derive(
       [task("a")],
       [
@@ -65,10 +65,10 @@ describe("resume is normal dispatch", () => {
       ],
     );
     expect(mirrored.tasks.a!.turns).toBe(2);
-    expect(mirrored.tasks.a!.pendingSignal?.kind).toBe("infra-repeat");
+    expect(mirrored.tasks.a!.pendingSignal?.kind).toBe("infra");
 
     // A step that dies every attempt stops at normal accounting, never a
-    // resume gate: decide parks on infra-repeat instead.
+    // resume gate: decide parks on the infra signal instead.
     const decide = derive(
       [task("a")],
       [
@@ -87,7 +87,7 @@ describe("resume is normal dispatch", () => {
       ],
     );
     expect(decide.tasks.a!.phase).toBe("parked");
-    expect(decide.tasks.a!.park?.kind).toBe("infra-repeat");
+    expect(decide.tasks.a!.park?.kind).toBe("infra");
   });
 
   it("recovery closes every unended record under the goal lock", async () => {

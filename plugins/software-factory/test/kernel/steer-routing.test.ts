@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import yaml from "yaml";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
@@ -10,6 +11,7 @@ import {
   spikeReportPath,
   spikeReportRef,
 } from "../../src/kernel/spike-report.js";
+import { infraPath } from "../../src/kernel/infra.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { cause, task } from "./helpers.js";
 import {
@@ -180,9 +182,27 @@ async function taskRedoWritesReworkTaskBaseNextPart2(
   // beta merged and both alpha and its branch-less retry parked: the
   // wave-end stall leaves them for the boundary.
   scriptStallLeave(harness, ["alpha", "alpha-retry"]);
-
+  harness.script(
+    (req, ctx) => {
+      fs.writeFileSync(
+        infraPath(runtime.store.goalDir),
+        yaml.stringify({
+          gates: [],
+          incident: { verdict: "infra", handling: "stop" },
+        }),
+        "utf8",
+      );
+      ctx.writeOutcome(outcome({ summary: "infra: stop" }));
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "infra" }) },
+  );
+  scriptStallLeave(harness, ["alpha", "alpha-retry"]);
   const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
-  expect(dispatched.reason).toBe("boundary");
+  // alpha-retry's unscripted implement turn is a kernel throw; the infra
+  // agent's stop verdict ends the dispatch resumably (the redo file and
+  // outbox answer already landed).
+  expect(dispatched.reason).toBe("infra");
 }
 
 async function taskRedoWritesReworkTaskBaseNextPart3(

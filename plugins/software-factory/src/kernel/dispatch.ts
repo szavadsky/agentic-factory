@@ -78,7 +78,7 @@ async function prepareDispatch(
         .map((r) => r.slug!),
     ),
     infra: new Map(),
-    crashWaits: new Map(),
+    infraConsultedSlugs: new Set(),
     cancelled: false,
     epicDrains: new Map(),
     epicConsultsInFlight: new Set(),

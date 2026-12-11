@@ -24,11 +24,11 @@ import type {
 } from "../metrics.js";
 import type {
   ArtifactStore,
-  CauseKind,
   Concern,
   GoalDecision,
   ReportDebt,
   StepRecord,
+  StoredCauseKind,
 } from "../types.js";
 import type { SummaryInput, SummaryStatus } from "./types.js";
 
@@ -191,8 +191,11 @@ export function concernLines(recs: StepRecord[], kind?: string): string[] {
 /** Parked tasks grouped by root-cause kind; rewording a detail never splits a group. */
 export function summaryParkedByKind(
   recs: StepRecord[],
-): Map<CauseKind, { slug: string; detail: string }[]> {
-  const parkedByKind = new Map<CauseKind, { slug: string; detail: string }[]>();
+): Map<StoredCauseKind, { slug: string; detail: string }[]> {
+  const parkedByKind = new Map<
+    StoredCauseKind,
+    { slug: string; detail: string }[]
+  >();
   for (const rec of recs) {
     if (rec.step !== "park" || !rec.endedAt || !rec.slug) continue;
     const kind = rec.cause?.kind ?? "unknown";
@@ -309,7 +312,10 @@ export function distanceDebtLines(open: readonly ReportDebt[]): string[] {
 }
 
 export function parkedCauseLines(
-  parkedByKind: ReadonlyMap<CauseKind, { slug: string; detail: string }[]>,
+  parkedByKind: ReadonlyMap<
+    StoredCauseKind,
+    { slug: string; detail: string }[]
+  >,
 ): string[] {
   if (parkedByKind.size === 0) return ["- none"];
   return [...parkedByKind.entries()]

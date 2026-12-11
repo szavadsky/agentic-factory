@@ -8,24 +8,10 @@ import type {
   TurnRequest,
   TurnResult,
 } from "../../src/harness/types.js";
-import { FakeHarness } from "../../src/harness/fake/index.js";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import { turnWithTimeout } from "../../src/kernel/agent/turn-timeout.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
-import { DEFAULT_INFRA_RETRY_MS } from "../../src/kernel/launch-bounds.js";
-import { fakeTurnIdentity } from "../../src/harness/fake/index.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createAcpxStub } from "../harness/acpx-stub.js";
-import { task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  scriptWork,
-  setupFlowRepo,
-  whenTurn,
-  writeTask,
-} from "./s2-helpers.js";
 
 /**
  * Fake omp RPC scripts. Env tunes the shape: FAKE_TOOL_START=1,
@@ -413,61 +399,4 @@ describe("probe kernel wall", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   }, 20_000);
-
-  it("a no-reply omp abort is re-dispatched once under the crash bound", async () => {
-    const { repo, goal } = setupFlowRepo({});
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.scriptResult(
-        {
-          stop: {
-            kind: "infra",
-            cause: "timeout",
-            details:
-              "no-progress timeout 150ms exceeded (probe: probe delivered, no reply within 150ms)",
-          },
-        },
-        { when: whenTurn({ slug: "alpha", step: "implement" }) },
-      );
-      scriptWork(harness);
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      runtime.configs.run.onInfra = "wait-and-retry";
-      await writeTask(runtime, task("alpha"));
-
-      const sleeps: number[] = [];
-      const result = await runDispatch(runtime, {
-        ...noBound,
-        iteration: 1,
-        sleep: async (ms: number) => {
-          sleeps.push(ms);
-        },
-      });
-
-      expect(result.reason).toBe("boundary");
-      expect(sleeps).toEqual([DEFAULT_INFRA_RETRY_MS]);
-      const implementTurns = harness.calls.filter((call) => {
-        const identity = fakeTurnIdentity(call);
-        return identity.slug === "alpha" && identity.step === "implement";
-      });
-      expect(implementTurns).toHaveLength(2);
-      const records = await runtime.store.listRecords();
-      const implementRecords = records.filter(
-        (r) => r.slug === "alpha" && r.step === "implement",
-      );
-      expect(implementRecords.map((r) => r.stop)).toEqual([
-        {
-          kind: "infra",
-          cause: "timeout",
-          details:
-            "no-progress timeout 150ms exceeded (probe: probe delivered, no reply within 150ms)",
-        },
-        { kind: "done" },
-      ]);
-      expect(records.some((r) => r.slug === "alpha" && r.step === "park")).toBe(
-        false,
-      );
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
 });

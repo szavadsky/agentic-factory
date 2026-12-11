@@ -307,7 +307,7 @@ function registerDerivePart53(): void {
 }
 
 function registerDerivePart54(): void {
-  it("treats killed like crash in applyAgentTurn (counts turns and signals infra-repeat)", () => {
+  it("treats killed like crash in applyAgentTurn (counts turns and signals infra)", () => {
     for (const infraCause of ["crash", "killed"] as const) {
       const stop = {
         kind: "infra",
@@ -332,7 +332,7 @@ function registerDerivePart54(): void {
       expect(second.tasks.a!.turns).toBe(2);
       expect(second.tasks.a!.phase).toBe("decide");
       expect(second.tasks.a!.pendingSignal).toEqual({
-        kind: "infra-repeat",
+        kind: "infra",
         evidence: `implement reported ${infraCause}: ${infraCause} externally twice`,
       });
 
@@ -344,7 +344,7 @@ function registerDerivePart54(): void {
         ],
       );
       expect(decideParked.tasks.a!.phase).toBe("parked");
-      expect(decideParked.tasks.a!.park?.kind).toBe("infra-repeat");
+      expect(decideParked.tasks.a!.park?.kind).toBe("infra");
     }
   });
 }
@@ -375,7 +375,7 @@ function registerDerivePart55(): void {
       expect(second.tasks.a!.turns).toBe(2);
       expect(second.tasks.a!.phase).toBe("decide");
       expect(second.tasks.a!.pendingSignal).toEqual({
-        kind: "infra-repeat",
+        kind: "infra",
         evidence: `implement reported ${infraCause}: pre-harness abort twice`,
       });
     }

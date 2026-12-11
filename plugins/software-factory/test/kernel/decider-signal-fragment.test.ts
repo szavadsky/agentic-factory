@@ -74,7 +74,7 @@ function sharedVerdict(key: string, other: string): boolean {
       "no-progress",
       "invalid-outcome",
     ],
-    ["infra-repeat", "overflow"],
+    ["infra", "overflow"],
     ["gates-merge", "conflict"],
   ];
   return groups.some((group) => group.includes(key) && group.includes(other));
@@ -119,10 +119,10 @@ describe("decider signal fragments", () => {
     },
     {
       signal: {
-        kind: "infra-repeat",
+        kind: "infra",
         evidence: "implement reported crash twice",
       },
-      key: "infra-repeat",
+      key: "infra",
     },
     {
       signal: {

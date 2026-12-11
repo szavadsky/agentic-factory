@@ -23,7 +23,7 @@ import type {
 } from "./flow.js";
 import type { StallDecision } from "./outcome.js";
 import type { ArtifactStore } from "./records.js";
-import type { CauseKind } from "./state.js";
+import type { StoredCauseKind } from "./state.js";
 import type { TaskTypeDefinition, TaskTypeGroup } from "./tasks.js";
 import type { InfraHandlingState } from "../infra-types.js";
 import type { ContainmentConfig } from "../worktree/types.js";
@@ -130,8 +130,8 @@ export interface ParkRouteConfig {
   exception: string;
 }
 
-/** The routes a repo declares, keyed by the closed cause vocabulary. */
-export type ParkRoutes = Partial<Record<CauseKind, ParkRouteConfig>>;
+/** The routes a repo declares, keyed by the stored cause vocabulary, including legacy kinds. */
+export type ParkRoutes = Partial<Record<StoredCauseKind, ParkRouteConfig>>;
 
 /** The project layout: `git` is this repo alone; an object names a registered backend and its layout file. */
 export interface GitBackEndConfig {

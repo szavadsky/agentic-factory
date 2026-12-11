@@ -7,7 +7,7 @@ import { countOutcomeRepairs } from "../harness/usage.js";
 import { isTimeoutOrCrashStop, makeCause } from "./cause.js";
 import { applyDecideTurn, checkTerminalStatus } from "./derive-task-decide.js";
 import { committedNothing } from "./derive-task-facts.js";
-import { recordInfraRepeat } from "./derive-task-gates.js";
+import { recordStepCrashRepeat } from "./derive-task-gates.js";
 import type {
   DeferredFix,
   ReduceContext,
@@ -62,13 +62,13 @@ export function applyAgentTurn(
 
   // Infra without a valid outcome: a timeout/crash/kill counts as a turn, its
   // second stop on one step raises the repeat signal; recovery-sealed crashes
-  // count like reported ones, and normal infra-repeat accounting bounds a step
+  // count like reported ones, and normal crash-repeat accounting bounds a step
   // that dies every attempt. Other infra stays free and resumable. An overflow
   // its de-novo retry did not cure is the overflow signal, never a park.
   if (isInfra && !hasOutcome) {
     if (stop?.cause === "overflow") raiseOverflowSignal(state, rec, stop);
     else if (isTimeoutOrCrash) {
-      recordInfraRepeat(state, rec.step, stop);
+      recordStepCrashRepeat(state, rec.step, stop);
       state.lastAgentCrashStep = rec.step;
     }
     return;
