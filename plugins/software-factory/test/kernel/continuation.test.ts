@@ -150,8 +150,8 @@ async function landsFlakeParkedKeptBranchNoNewPart1(
     summary: "the merged gate is red and the fix changed nothing",
     verdict: "reject",
   });
-  scriptStallLeave(harness, ["kept-flake"]);
   const runtime = await makeRuntime(repo, goal, { fake: harness });
+  scriptStallLeave(harness, ["kept-flake"], undefined, runtime);
   const file = task("kept-flake", { scope: ["feature.txt"] });
   await writeTask(runtime, file);
   writePlan(runtime, ["kept-flake"]);
@@ -197,7 +197,11 @@ async function landsFlakeParkedKeptBranchNoNewPart2(
     path.join(runtime.store.goalDir, contextPackRelPath(2)),
     "utf8",
   );
-  expect(pack).toContain("| kept-flake | merged |");
+  // Iteration 2 carries open work only; the merged state and kept-land
+  // record already prove the landing.
+  expect(pack).toContain("## Task status");
+  expect(pack).toContain("| (none yet) |");
+  expect(pack).not.toContain("| kept-flake | merged |");
 }
 
 async function leavesConflictedKeptBranchParkedPart1(
@@ -297,9 +301,9 @@ async function handsRedKeptBranchToStewardPart1(
     summary: "the red repeats on this tip; the steward owns the repair",
     verdict: "reject",
   });
-  scriptStallLeave(harness, ["kept-red"]);
   scriptStewardNoRepair(harness);
   const runtime = await makeRuntime(repo, goal, { fake: harness });
+  scriptStallLeave(harness, ["kept-red"], undefined, runtime);
   const file = task("kept-red", { scope: ["feature.txt"] });
   await writeTask(runtime, file);
   writePlan(runtime, ["kept-red"]);
@@ -444,8 +448,8 @@ function registerKeptLandPart3(): void {
         );
         return fakeTurnResult(req);
       });
-      scriptStallLeave(harness, ["kept-reject"]);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
+      scriptStallLeave(harness, ["kept-reject"], undefined, runtime);
       await writeTask(runtime, task("kept-reject", { scope: ["feature.txt"] }));
       writePlan(runtime, ["kept-reject"]);
 

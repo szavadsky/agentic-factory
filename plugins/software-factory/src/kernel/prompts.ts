@@ -919,14 +919,20 @@ export function shellQuote(word: string): string {
  * `process.execPath`) running the build's `bin/factory.ts validate`, both
  * absolute, so it runs from any task worktree and depends on neither PATH nor
  * the bin's exec bit. Resolved from the running build (packageRoot), never
- * from PATH or cwd. The optional path exists for tests; production always uses
- * the running build.
+ * from PATH or cwd. The optional `binPath` and `execPath` exist for tests;
+ * production always uses the running build. A `runConfigPath` appends
+ * `--run-config <path>` so the validation reads the launch's own run config.
  */
 export function validateCmd(
   binPath: string = path.join(packageRoot, "bin", "factory.ts"),
   execPath: string = process.execPath,
+  runConfigPath?: string,
 ): string {
-  return `${shellQuote(execPath)} ${shellQuote(binPath)} validate`;
+  const runConfigArg =
+    runConfigPath === undefined
+      ? ""
+      : ` --run-config ${shellQuote(runConfigPath)}`;
+  return `${shellQuote(execPath)} ${shellQuote(binPath)} validate${runConfigArg}`;
 }
 
 /**
@@ -982,7 +988,8 @@ export function promptEnv(
  * directory and default outcome schema path when a goal dir is given, task
  * type names from the process config, tier names from the run-config aliases,
  * and the checks and base-gate handoffs for renders whose turn carries no
- * record.
+ * record. The validate command names the launch's run config file when it
+ * exists, so a PM outcome is checked against the launch's own limits.
  */
 export function loadPrompts(
   process: ProcessConfig,
@@ -993,10 +1000,12 @@ export function loadPrompts(
     repo?: RepoConfig;
     env?: Record<string, string>;
     goalDir?: string;
+    /** The launch's run config file, read by `factory validate`. */
+    runConfigPath?: string;
   },
 ): PromptLibrary {
   const target = asLaunchTarget(targetOrRoot);
-  const { aliases, run, repo, env, goalDir } = options ?? {};
+  const { aliases, run, repo, env, goalDir, runConfigPath } = options ?? {};
   const schemasDir =
     goalDir === undefined ? undefined : goalSchemasDir(goalDir);
   const builtinDir = path.join(packageRoot, "prompts");
@@ -1036,6 +1045,10 @@ export function loadPrompts(
       "include/rules/clean-code": fs.readFileSync(codingRulesPath, "utf8"),
     };
   }
+  const runConfigFile =
+    runConfigPath !== undefined && fs.existsSync(runConfigPath)
+      ? runConfigPath
+      : undefined;
   return libraryFromLayers(
     [runLayer, repoLayer, processLayer, { dir: builtinDir }],
     {
@@ -1046,7 +1059,7 @@ export function loadPrompts(
       // A reviewer includes its author's body partial; the diff
       // reviewer's author is the implementer unless the turn names another.
       defaults: {
-        validate_cmd: validateCmd(),
+        validate_cmd: validateCmd(undefined, undefined, runConfigFile),
         schemas_dir: schemasDir ?? "",
         outcome_schema_path: outcomeSchemaPathForGoal(outcomeSchema, goalDir),
         author: DEFAULT_PROMPT_AUTHOR,

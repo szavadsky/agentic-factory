@@ -13,6 +13,7 @@ import {
   type FakeTurnHandler,
 } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
+import { runDispatch } from "../../src/kernel/dispatch.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runEpicCheckStage } from "../../src/kernel/dispatch-epic-check.js";
@@ -34,6 +35,7 @@ import { scriptMeta } from "../../src/kernel/record.js";
 import { createDrainController } from "../../src/kernel/signals.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
 import {
   alphaCheck,
   dispatchState,
@@ -41,8 +43,9 @@ import {
   progressChecker,
   sagaGoal,
 } from "./epic-drain-helpers.js";
-import { cause, task } from "./helpers.js";
+import { cause, causeText, task } from "./helpers.js";
 import { FINDINGS, reviewed } from "./plan-review-fixtures.js";
+import { ALPHA_PLAN, GOAL_PLAN } from "./saga-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -97,6 +100,20 @@ function scriptAuthOutages(harness: FakeHarness, when: ScriptWhen): void {
   for (let attempt = 0; attempt < 3; attempt++) {
     harness.script(authOutage(), { when });
   }
+}
+
+/** One closed goal plan-check record, spending a goal `planCheckRounds` round. */
+async function seedGoalCheck(runtime: KernelRuntime): Promise<void> {
+  await runtime.store.appendRecord(
+    { iteration: 0, step: PLAN_CHECK_STEP, round: 1, actor: "agent" },
+    {
+      stop: { kind: "done" },
+      outcome: outcome({
+        summary: "plan progresses",
+        planCheck: { verdict: "progress", evidence: [], followUps: [] },
+      }),
+    },
+  );
 }
 
 /** The agent records for one step, in order. */
@@ -261,6 +278,127 @@ describe("epic checker outage", () => {
       expectOutageAttemptsThenDone(checks);
     } finally {
       cleanupFlowRepo(ctx.repo);
+    }
+  }, 180_000);
+});
+
+describe("dispatch-side checker outage", () => {
+  it("an exhausted mid-iteration plan checker ends the wave as a resumable infra stop", async () => {
+    const { repo, goal } = setupFlowRepo({
+      aliases: ALIASES,
+      limits: { planCheckRounds: 2 },
+    });
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      // A missing dep keeps the task out of dispatch with its plan still open.
+      await writeTask(runtime, task("beta", { deps: ["gone"] }));
+      fs.writeFileSync(
+        path.join(runtime.store.goalDir, "plan.md"),
+        "# Plan\n\n- beta — Beta.\n",
+        "utf8",
+      );
+      scriptAuthOutages(harness, whenTurn({ step: PLAN_CHECK_STEP }));
+
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+
+      expect(result.reason).toBe("infra");
+      expect(result.infraOutage).toBe(true);
+      expect(causeText(result.cause)).toContain(
+        "plan checker stopped on infrastructure: auth: token outage",
+      );
+      const checks = await stepRecords(runtime, PLAN_CHECK_STEP);
+      expect(checks).toHaveLength(1);
+      expect(checks[0]?.outcome).toBeUndefined();
+      expect(checks[0]?.stop).toMatchObject({ kind: "infra", cause: "auth" });
+
+      // A relaunch resumes: the check the stop never closed runs again.
+      const second = new FakeHarness({ id: "fake" });
+      const relaunched = await makeRuntime(repo, goal, { fake: second });
+      second.script(progressChecker(), {
+        when: whenTurn({ step: PLAN_CHECK_STEP }),
+      });
+      const resumed = await runDispatch(relaunched, {
+        ...noBound,
+        iteration: 1,
+      });
+      expect(resumed.reason).not.toBe("infra");
+      const rerun = await stepRecords(relaunched, PLAN_CHECK_STEP);
+      expect(rerun).toHaveLength(2);
+      expect(rerun[1]?.stop?.kind).toBe("done");
+      expect(rerun[1]?.outcome?.planCheck?.verdict).toBe("progress");
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 180_000);
+
+  it("an exhausted epic checker ends the wave as a resumable infra stop", async () => {
+    const { repo, goal } = setupFlowRepo({
+      process: FLAG_ON,
+      aliases: ALIASES,
+      limits: { planCheckRounds: 2 },
+    });
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      fs.mkdirSync(path.join(runtime.store.goalDir, "epics"), {
+        recursive: true,
+      });
+      fs.writeFileSync(
+        path.join(runtime.store.goalDir, "plan.md"),
+        GOAL_PLAN,
+        "utf8",
+      );
+      fs.writeFileSync(
+        path.join(runtime.store.goalDir, "epics/alpha.md"),
+        ALPHA_PLAN,
+        "utf8",
+      );
+      // A missing dep keeps the task out of dispatch with its epic still open.
+      await writeTask(
+        runtime,
+        task("alpha.build", { epic: "alpha", deps: ["gone"] }),
+      );
+      // The goal's rounds are spent, so the wave end reaches the epics.
+      for (let round = 0; round < runtime.limits.planCheckRounds; round++)
+        await seedGoalCheck(runtime);
+      scriptAuthOutages(harness, alphaCheck);
+
+      const result = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 1,
+      });
+
+      expect(result.reason).toBe("infra");
+      expect(result.infraOutage).toBe(true);
+      expect(causeText(result.cause)).toContain(
+        "epic plan checker stopped on infrastructure: auth: token outage",
+      );
+      expect(result.drainedEpics).toBeUndefined();
+      const checks = (await stepRecords(runtime, PLAN_CHECK_STEP)).filter(
+        (record) => record.iteration === 1,
+      );
+      expect(checks.map((record) => record.architect)).toEqual(["alpha"]);
+      expect(checks[0]?.outcome).toBeUndefined();
+      expect(checks[0]?.stop).toMatchObject({ kind: "infra", cause: "auth" });
+
+      // A relaunch resumes: the epic checker keeps its unspent round.
+      const second = new FakeHarness({ id: "fake" });
+      const relaunched = await makeRuntime(repo, goal, { fake: second });
+      second.script(progressChecker(), { when: alphaCheck });
+      const resumed = await runDispatch(relaunched, {
+        ...noBound,
+        iteration: 1,
+      });
+      expect(resumed.reason).not.toBe("infra");
+      const rerun = (await stepRecords(relaunched, PLAN_CHECK_STEP)).filter(
+        (record) => record.iteration === 1,
+      );
+      expect(rerun).toHaveLength(2);
+      expect(rerun[1]?.stop?.kind).toBe("done");
+      expect(rerun[1]?.outcome?.planCheck?.verdict).toBe("progress");
+    } finally {
+      cleanupFlowRepo(repo);
     }
   }, 180_000);
 });

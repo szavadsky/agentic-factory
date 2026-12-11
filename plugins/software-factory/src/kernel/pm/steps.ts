@@ -10,6 +10,7 @@ import { hasStopFile } from "../launch-bounds.js";
 import type { KernelRuntime, PmFlowStep, State } from "../types.js";
 import { DEFAULT_PM_FLOW_STEPS } from "../types.js";
 import { NO_TURN_INPUTS, runPm } from "./ladder.js";
+import { closedTaskSlugs } from "./plan-bullet-edits.js";
 import { previousPlanBaseline } from "./plan-bullets.js";
 import { planDiffPrompt, pmTurnVars } from "./prompts.js";
 import { readTasks, snapshotPlans } from "./reconcile.js";
@@ -121,7 +122,11 @@ async function runPmFlowStep(
           .filter((before) => before.exists)
           .map((before) => before.plan),
       ),
-      planDiff: planDiffPrompt(plansBefore, previousScope ?? null),
+      planDiff: planDiffPrompt(
+        plansBefore,
+        previousScope ?? null,
+        closedTaskSlugs(opts.state),
+      ),
       tasks,
       repair: "",
       ...NO_TURN_INPUTS,

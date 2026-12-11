@@ -1,7 +1,7 @@
 /**
  * Dispositions for the scale fixture, applied to specs before records are
  * materialized: folds into open tasks (task `concerns:` cites), PM
- * stale-close holds with raising-seq watermarks, `debtClosed` entries on the
+ * stale-close holds, `debtClosed` entries on the
  * late architect records, and — for closed history only — merged-owner folds
  * (owner merged after the last raise, never a raiser) with hold fallback.
  * The funnel reads exactly these inputs, so "undisposed" counts are real.
@@ -52,13 +52,12 @@ export function applyDispositions(
   nonDebt.slice(0, foldCount).forEach(([key], i) => {
     foldInto(openOwners[i % openOwners.length]!, key);
   });
-  for (const [key, info] of nonDebt.slice(foldCount, foldCount + holdCount)) {
+  for (const [key] of nonDebt.slice(foldCount, foldCount + holdCount)) {
     holds.push({
       steer: key,
       slugs: [],
       goal: true,
       closed: "stale after review",
-      closedSeq: Math.max(...info.seqs),
     });
   }
 
@@ -117,7 +116,6 @@ export function applyDispositions(
           slugs: [],
           goal: true,
           closed: "stale after review",
-          closedSeq: maxSeq,
         });
       }
     });

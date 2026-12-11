@@ -1,0 +1,182 @@
+import { describe, expect, it } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { derive } from "../../src/kernel/derive.js";
+import { postSteer } from "../../src/kernel/mailbox.js";
+import { hasUnreadableArtifact } from "../../src/kernel/resume.js";
+import { expectDispatch } from "./e2e-helpers.js";
+import { script, task } from "./helpers.js";
+import { drainedAfterAlpha, goalStore } from "./resume-helpers.js";
+import {
+  cleanupFlowRepo,
+  makeRuntime,
+  setupFlowRepo,
+  whenTurn,
+  writeTask,
+} from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
+
+describe("hasUnreadableArtifact", () => {
+  it("reports a task or hold quarantine record from the resumed iteration", () => {
+    expect(
+      hasUnreadableArtifact(
+        [script(1, { iteration: 1, step: "task-quarantine" })],
+        1,
+      ),
+    ).toBe(true);
+    expect(
+      hasUnreadableArtifact(
+        [script(1, { iteration: 1, step: "hold-quarantine" })],
+        1,
+      ),
+    ).toBe(true);
+  });
+
+  it("ignores another iteration's quarantine and non-quarantine records", () => {
+    const records = [
+      script(1, { iteration: 2, step: "task-quarantine" }),
+      script(2, { iteration: 2, step: "hold-quarantine" }),
+      script(3, { iteration: 1, step: "resume" }),
+    ];
+    expect(hasUnreadableArtifact(records, 1)).toBe(false);
+  });
+});
+
+describe("resume is normal dispatch — the relaunch runs the next step", () => {
+  it("a plan check that summoned the architect runs the architect before any task turn", async () => {
+    const { repo, goalDir } = await drainedAfterAlpha();
+    try {
+      const store = goalStore(goalDir);
+      await store.appendRecord(
+        { iteration: 1, step: "plancheck", round: 1, actor: "agent" },
+        {
+          ok: true,
+          outcome: outcome({
+            summary: "plan needs the architect",
+            planCheck: {
+              verdict: "architect",
+              evidence: [],
+              followUps: [],
+              concerns: [],
+            },
+          }),
+        },
+      );
+      const before = derive(await store.listTasks(), await store.listRecords());
+      expect(before.interrupted).toBe(true);
+      expect(before.iteration).toBe(1);
+
+      const second = new FakeHarness({ id: "fake" });
+      second.script(
+        (req, ctx) => {
+          fs.appendFileSync(
+            path.join(goalDir, "plan.md"),
+            "\n## architect ruling after the plan check\n",
+            "utf8",
+          );
+          ctx.writeOutcome(
+            outcome({
+              summary: "the plan needs an architect",
+              decision: "blocked",
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "architect" }) },
+      );
+      await expectDispatch(
+        2,
+        ["run", "--repo", repo.dir, "--goal", "demo", "--iterations", "1"],
+        { harnesses: { fake: second } },
+      );
+
+      const records = await store.listRecords();
+      expect(
+        records.filter(
+          (r) =>
+            r.actor === "agent" && r.step === "architect" && r.iteration === 1,
+        ),
+      ).toHaveLength(2);
+      expect(records.filter((r) => r.slug === "beta")).toHaveLength(0);
+      expect(records.some((r) => r.step === "resume-refused")).toBe(false);
+    } finally {
+      repo.cleanup();
+    }
+  }, 120_000);
+
+  it("a resumed iteration whose ready work is held drains to the boundary", async () => {
+    const { repo, goalDir } = await drainedAfterAlpha();
+    try {
+      const store = goalStore(goalDir);
+      await postSteer(store, "s1", "Hold beta until the architect looks.");
+      fs.mkdirSync(path.join(goalDir, "mailbox/holds"), { recursive: true });
+      fs.writeFileSync(
+        path.join(goalDir, "mailbox/holds/s1.yaml"),
+        "slugs: [beta]\ngoal: false\n",
+        "utf8",
+      );
+
+      const second = new FakeHarness({ id: "fake" });
+      for (let i = 0; i < 4; i++) {
+        second.script((req, ctx) => {
+          ctx.writeOutcome(
+            outcome({ summary: "still going", decision: "continue" }),
+          );
+          return fakeTurnResult(req);
+        });
+      }
+      await expectDispatch(
+        3,
+        ["run", "--repo", repo.dir, "--goal", "demo", "--iterations", "1"],
+        { harnesses: { fake: second } },
+      );
+
+      const records = await store.listRecords();
+      expect(records.filter((r) => r.slug === "beta")).toHaveLength(0);
+      expect(
+        records.filter(
+          (r) =>
+            r.actor === "agent" && r.step === "architect" && r.iteration === 2,
+        ),
+      ).toHaveLength(1);
+      expect(records.some((r) => r.step === "resume-refused")).toBe(false);
+    } finally {
+      repo.cleanup();
+    }
+  }, 120_000);
+});
+
+describe("resume is normal dispatch — legacy records", () => {
+  it("derives a store that still holds a resume-refused record", async () => {
+    const { repo, goal } = setupFlowRepo();
+    try {
+      const runtime = await makeRuntime(repo, goal, {
+        fake: new FakeHarness({ id: "fake" }),
+      });
+      await writeTask(runtime, task("a"));
+      await runtime.store.appendRecord(
+        { iteration: 1, step: "resume-refused", round: 1, actor: "script" },
+        {
+          ok: false,
+          cause: {
+            kind: "resume",
+            detail: "iteration turn budget spent (2 of 2)",
+          },
+        },
+      );
+
+      const records = await runtime.store.listRecords();
+      expect(records.some((r) => r.step === "resume-refused")).toBe(true);
+      const state = derive(
+        await runtime.store.listTasks(),
+        records,
+        runtime.configs.process.flows,
+      );
+      expect(state.goal).toBe("active");
+      expect(state.tasks.a!.phase).toBe("implement");
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+});

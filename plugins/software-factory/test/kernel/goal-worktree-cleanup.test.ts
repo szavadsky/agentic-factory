@@ -146,13 +146,16 @@ describe("landed goals drop their worktrees", () => {
       commitIn(repo, landedCheckout, "landed.txt", "landed\n", "landed work");
       repo.git(["merge", "--no-ff", "factory/landed", "-m", "land landed"]);
 
-      expect(await removeLandedGoalWorktrees(runtime, "live")).toEqual([]);
+      expect(await removeLandedGoalWorktrees(runtime, "live")).toEqual({
+        removed: [],
+        kept: [],
+      });
       expect(fs.existsSync(liveCheckout)).toBe(true);
       expect(fs.existsSync(liveTask)).toBe(true);
-      const removed = await removeLandedGoalWorktrees(runtime, "landed");
+      const landed = await removeLandedGoalWorktrees(runtime, "landed");
       for (const wt of [landedCheckout, landedTask].map(canonicalPath)) {
         expect(fs.existsSync(wt)).toBe(false);
-        expect(removed).toContain(wt);
+        expect(landed.removed).toContain(wt);
       }
     } finally {
       cleanupFlowRepo(repo);
@@ -205,6 +208,9 @@ describe("landed goals drop their worktrees", () => {
       expect(fs.existsSync(canonicalPath(dirtyTask))).toBe(true);
       expect(fs.existsSync(canonicalPath(dirtyTaskClean))).toBe(false);
       expect(fs.existsSync(canonicalPath(dirtyCheckout))).toBe(false);
+      expect(out).toContain(
+        `kept worktree: ${canonicalPath(dirtyTask)} (uncommitted work)`,
+      );
       // Equal tip stays not-landed.
       expect(fs.existsSync(canonicalPath(freshCheckout))).toBe(true);
     } finally {
@@ -279,6 +285,9 @@ describe("landed goals drop their worktrees", () => {
       expect(fs.existsSync(canonicalPath(landedCheckout))).toBe(true);
       expect(out).not.toContain(
         `removed worktree: ${canonicalPath(landedCheckout)}`,
+      );
+      expect(out).toContain(
+        `kept worktree: ${canonicalPath(landedCheckout)} (uncommitted work)`,
       );
     } finally {
       cleanupFlowRepo(repo);

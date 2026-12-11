@@ -229,7 +229,7 @@ describe("E5 inverted — inherited red is matched per failing signature", () =>
           scope: ["task-broken.txt", "fix-1.txt", "fix-2.txt", "fix-3.txt"],
         }),
       ],
-      script: (harness) => {
+      script: (harness, ctx) => {
         // Each turn adds a file but keeps task-broken.txt, so every red repeats.
         const turns = [
           ["task-broken.txt", "Y\n", "feature broken implemented"],
@@ -250,7 +250,7 @@ describe("E5 inverted — inherited red is matched per failing signature", () =>
             "the task broke the package gate and the fixes did not restore it",
           verdict: "reject",
         });
-        scriptStallLeave(harness, ["task"]);
+        scriptStallLeave(harness, ["task"], undefined, () => ctx.runtime);
       },
       assert: ({ dispatch: result, records, state, runtime, repo }) => {
         expect(result.reason).toBe("boundary");
@@ -388,7 +388,7 @@ async function failsMergeWhoseNewFailureHidesPart3(
     },
     { when: whenTurn({ step: "steward" }) },
   );
-  scriptStallLeave(harness, ["task"]);
+  scriptStallLeave(harness, ["task"], undefined, runtime);
   const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
 

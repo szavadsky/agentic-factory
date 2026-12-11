@@ -34,3 +34,4 @@
 - gate commands: `{{gate_commands}}`
 - base gates: {{base_gates}} — {% include 'review/base-gates-record' %}
 - previous acceptance findings: `{{findings}}` — empty before the first acceptance
+  {% include 'turn/concern-carry' %}

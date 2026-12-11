@@ -22,7 +22,7 @@ import {
 import { outcome } from "./test-env.js";
 
 describe("resume guards — goal hold", () => {
-  it("a goal hold sends the relaunch to the boundary instead of resuming", async () => {
+  it("a goal hold drains the resumed dispatch to the boundary", async () => {
     const { repo, goalDir } = await drainedAfterAlpha();
     try {
       const store = goalStore(goalDir);
@@ -57,8 +57,8 @@ describe("resume guards — goal hold", () => {
 
       const records = await goalStore(goalDir).listRecords();
       const state = derive(await goalStore(goalDir).listTasks(), records);
-      // Boundary ran for iteration 2; the hold drained dispatch, so beta
-      // stayed ready instead of resuming in iteration 1.
+      // Boundary ran for iteration 2; the hold drained the resumed dispatch, so
+      // beta stayed ready in iteration 1.
       expect(
         records.filter(
           (r) =>
@@ -191,7 +191,7 @@ describe("resume guards — wall budget", () => {
             r.actor === "agent" && r.step === "architect" && r.iteration === 2,
         ).length,
       ).toBe(1);
-      // Nothing resumed in iteration 1: beta either landed in iteration 2 or
+      // Nothing ran in iteration 1: beta either landed in iteration 2 or
       // stayed undispatched behind the wall drain.
       expect(
         records.filter((r) => r.slug === "beta" && r.iteration === 1),

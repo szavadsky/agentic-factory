@@ -526,16 +526,17 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   review, pack preparer, intent carry, epic checker, steward, front) waits out
   the infra pause and reruns the same turn, so the step's result is the rerun's;
   a step that never ran keeps its infra record and ends the launch resumably
-  instead of recording done. A deterministic kernel exception in dispatch is
-  not wait-retried (the crash bound and the `infra-repeat` park are gone); it
-  goes to the infra agent once with evidence — red parks the task blocked,
-  prescribed retry reseeds/reloads and retries once, anything else stops the
-  launch resumably. Known limitation: `wallMinutes` sets both the
-  launch wall and the iteration wall (`iterationMinutes` overrides only the
-  iteration wall).
+  instead of recording done. A deterministic kernel exception in dispatch or
+  launch recovery is not wait-retried (the crash bound and the `infra-repeat`
+  park are gone); it goes to the infra agent once with evidence — red parks the
+  task blocked in dispatch while launch recovery stops resumably, a prescribed
+  retry reseeds/reloads and retries once (in recovery it reruns recovery),
+  anything else stops the launch resumably. Known limitation: `wallMinutes` sets
+  both the launch wall and the iteration wall (`iterationMinutes` overrides only
+  the iteration wall).
 - `slowFastGate` sets the per-launch slow/fast mode: `mode` is `off`, `steer`
   or `separate`, or a list of them that rotates so each launch takes the entry
-  after the last recorded one (each mode once); `slow.prompt` is the slow tier's prompt; `maxSeparateIterations` (default 3) caps how many iterations an open tester concern holds non-fix work in `separate`, after which the hold lifts and an architect concern is raised. A task names the concerns it fixes with `fixes: [<concern id>]`; a tester concern id is its failing gate plus test identity (the gate script when the report names no test identities), cited from the brief. Each
+  after the last recorded one (each mode once); `slow.prompt` is the slow tier's prompt; `maxSeparateIterations` (default 3) caps how many iterations an open tester concern holds non-fix work in `separate`, after which the hold lifts and an architect concern is raised. A failing-gate concern keeps its hold and pack line across architect turns and is not disposed there; a fix's merge or the cap lifts only the hold. A task names the concerns it fixes with `fixes: [<concern id>]`; a tester concern id is its failing gate plus test identity (the gate script when the report names no test identities), cited from the brief. Each
   launch writes its resolved mode as a `slow-fast-mode` record. Absent, the
   mode is `off` and nothing is recorded.
 - `limits.iterationUsd` drains dispatch once the iteration's priced spend
@@ -545,7 +546,9 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
 - `limits.parkAmends` (default 1) bounds how many times one parked slug may be
   amended in a single iteration; the PM's stall brief lists the amends already
   spent (`amends: <used> of <limit>`), and at the limit the park must be
-  replaced, split, cancelled or left for the architect.
+  replaced, split, cancelled or left for the architect. The PM prompt's
+  validate command names the launch's run config, so the PM's own turn-end
+  check reads the same bound.
 - `semaphores`: named semaphores bound what runs at once. Each layer declares the
   ones it owns as `{ name, max }` (`semaphores` in `.factory/repo.yaml`, the
   process config and the run config); names are global, so any layer references

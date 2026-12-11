@@ -1,5 +1,5 @@
 import type { TaskFile } from "../types.js";
-import type { PmRule, PmScope, PmTurnMode } from "./types.js";
+import type { PmRule, PmRuleId, PmScope, PmTurnMode } from "./types.js";
 
 /** Modes whose turns decide parked or checker-followed slugs. */
 const DECISION_MODES: readonly PmTurnMode[] = [
@@ -20,7 +20,7 @@ const FOLD_MODES: readonly PmTurnMode[] = [
 
 const PLAN_CHECK_MODES: readonly PmTurnMode[] = ["plan-check"];
 
-export const PM_RULES: readonly PmRule[] = [
+export const PM_RULES = [
   {
     id: "plan-read-only",
     text: "Never edit or create a plan file; only the architect edits the plan.",
@@ -135,7 +135,7 @@ export const PM_RULES: readonly PmRule[] = [
     modes: DECISION_MODES,
     text: "A new task must name its `base:` a slug this turn routes `replace` or `split`, or claim a replace park by keeping its done-when; it never continues a slug routed any other way.",
   },
-];
+] as const satisfies readonly PmRule[];
 
 /** The rule the intent turn's edits are judged by, stated in its prompt. */
 export const INTENT_EDIT_RULE: PmRule = {
@@ -144,7 +144,7 @@ export const INTENT_EDIT_RULE: PmRule = {
 };
 
 /** A validator finding naming its rule: `[pm/<id>] <detail>`. */
-export function pmRuleFinding(id: string, detail: string): string {
+export function pmRuleFinding(id: PmRuleId, detail: string): string {
   return `[pm/${id}] ${detail}`;
 }
 
@@ -155,9 +155,9 @@ export function intentRuleFinding(detail: string): string {
 
 /** The prompt lines for one mode: every rule that applies to it. */
 export function pmRulesPrompt(mode: PmTurnMode): string {
-  return PM_RULES.filter(
-    (rule) => rule.modes === undefined || rule.modes.includes(mode),
-  )
+  const rules: readonly PmRule[] = PM_RULES;
+  return rules
+    .filter((rule) => rule.modes === undefined || rule.modes.includes(mode))
     .map((rule) => `- [pm/${rule.id}] ${rule.text}`)
     .join("\n");
 }

@@ -7,37 +7,13 @@ import {
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
+import { recordedBaseGates } from "../../src/kernel/baseline.js";
+import { testRuntimeComparison } from "../../src/kernel/test-runtimes.js";
+import { recordDirName } from "../../src/kernel/store/folder-records.js";
 import { loadPromptLibrary } from "../../src/kernel/prompts.js";
 import { makeTmp } from "../helpers/tmp.js";
+import { sectionPackInput } from "./context-pack-fixtures.js";
 import { cause, script, task } from "./helpers.js";
-
-const tasks = [task("a"), task("b", { deps: ["a"] })];
-
-function sectionPackInput(): ContextPackInput {
-  return {
-    goal: "sections",
-    iteration: 2,
-    intentPath: "/goal/intent.md",
-    planPath: "/goal/plan.md",
-    checkout: "/wt/sections",
-    integrationBranch: "factory/sections",
-    headHash: "abcdef1234567890",
-    tasksDir: "/goal/tasks",
-    dataPath: "/goal/iterations/2/context-data.json",
-    tasks,
-    state: derive(tasks, []),
-    steers: [],
-    setup: [],
-    gates: [],
-    forwarded: [],
-    debts: [],
-    planCheck: {
-      iteration: 1,
-      verdict: "architect",
-      evidence: [{ item: "a", status: "missing", evidence: "no task file" }],
-    },
-  };
-}
 
 describe("collapsed pack sections", () => {
   it("points every section at a key the status data carries", () => {
@@ -156,7 +132,7 @@ function parkedPackInput(): ContextPackInput {
   const parked = [
     task("base", { epic: "auth" }),
     task("base-next", { base: "base", epic: "auth" }),
-    task("live"),
+    task("live", { epic: "ops" }),
   ];
   const records = [
     script(1, {
@@ -224,8 +200,30 @@ describe("pack park section", () => {
     });
 
     expect(pack).toContain(
-      "- `auth`: done — subarchitect no turn; 0 of 2 tasks open",
+      "- `auth`: done — subarchitect no turn; 0 open tasks",
     );
+  });
+
+  it("carries only the live park into the data's task, task file, and epic lists", () => {
+    const input = parkedPackInput();
+    const data = JSON.parse(renderContextData(input)) as {
+      tasks: { slug: string }[];
+      taskFiles: { slug: string }[];
+      epics: Record<string, { tasks: string[] }>;
+    };
+
+    expect(data.tasks.map((row) => row.slug)).toEqual(["live"]);
+    expect(data.taskFiles.map((row) => row.slug)).toEqual(["live"]);
+    expect(data.epics.auth!.tasks).toEqual([]);
+    expect(data.epics.ops!.tasks).toEqual(["live"]);
+
+    const pack = renderContextPack({ ...input, fullSections: PACK_SECTIONS });
+    const tasks = packSection(pack, SECTION_HEADINGS.tasks);
+    expect(tasks).toContain("| live | parked |");
+    expect(tasks).not.toContain("| base |");
+    const taskFiles = packSection(pack, SECTION_HEADINGS.taskFiles);
+    expect(taskFiles).toContain("- live.md");
+    expect(taskFiles).not.toContain("- base.md");
   });
 
   it("names only the live park in a collapsed pack's park summary", () => {
@@ -330,5 +328,63 @@ describe("context pack prompt fragments", () => {
     );
     expect(pack).toContain("## Custom debt register");
     expect(pack).toContain("(#debts)");
+  });
+});
+
+describe("context-data gate and runtime pointers", () => {
+  it("carries gate verdicts with record pointers and suite-level runtimes only", () => {
+    const perTest = (offset: number) =>
+      Object.fromEntries(
+        Array.from({ length: 200 }, (_, i) => [
+          `test/mod-${i}.test.ts > case ${i}`,
+          10 + i + offset,
+        ]),
+      );
+    const gateCheck = (runtimes: Record<string, number>) => ({
+      name: "tests",
+      ok: true,
+      summary: "pass",
+      output: "gate output body text",
+      fingerprint: "fp",
+      details: { testRuntimes: runtimes },
+    });
+    const records = [
+      script(1, {
+        iteration: 0,
+        step: "baseline",
+        base: "abc1234567890",
+        checks: [gateCheck(perTest(0))],
+      }),
+      script(2, {
+        iteration: 1,
+        slug: "t1",
+        step: "goal-head",
+        checks: [gateCheck(perTest(5))],
+      }),
+    ];
+    const input: ContextPackInput = {
+      ...sectionPackInput(),
+      baseGates: recordedBaseGates(records),
+      testRuntimes: testRuntimeComparison(records),
+    };
+    const json = renderContextData(input);
+    expect(json).not.toContain("gate output body text");
+    expect(json).not.toContain("test/mod-0.test.ts > case 0");
+    const data = JSON.parse(json);
+    const goalRecord = recordDirName(1, records[0]!);
+    const currentRecord = recordDirName(2, records[1]!);
+    expect(data.baseGates).toMatchObject({
+      record: goalRecord,
+      checks: [{ name: "tests", ok: true, summary: "pass" }],
+    });
+    expect(data.testRuntimes).toMatchObject({
+      goalStart: { record: goalRecord, testCount: 200 },
+      current: { record: currentRecord, testCount: 200 },
+      sharedTestCount: 200,
+      suiteWalls: [],
+    });
+    expect(data.testRuntimes.goalStart.tests).toBeUndefined();
+    expect(data.testRuntimes.rows).toBeUndefined();
+    expect(Buffer.byteLength(json)).toBeLessThan(8192);
   });
 });

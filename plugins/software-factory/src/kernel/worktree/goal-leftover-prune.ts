@@ -141,7 +141,8 @@ async function pruneOrphanDirs(
  * Startup backstop: removes other landed goals' worktrees and unregistered
  * leftover directories. The current goal, live or queued goals (branch missing
  * or unmerged, artifacts present, or lock held) and every registered worktree
- * of an orphan goal stay. Every removal is logged; returns the paths removed.
+ * of an orphan goal stay. Every removal and every kept tree with its reason is
+ * logged; returns the paths removed.
  */
 export async function pruneLandedAndLeftoverGoalWorktrees(
   runtime: CleanupRuntime,
@@ -164,9 +165,12 @@ export async function pruneLandedAndLeftoverGoalWorktrees(
     if (goalIsRunning(runtime, goal)) continue;
     if (goalHasArtifacts(artifactRoot, goal)) {
       const landed = await removeLandedGoalWorktrees(runtime, goal);
-      for (const wt of landed) {
+      for (const wt of landed.removed) {
         logger.info(`removed worktree: ${wt}`);
         removed.push(wt);
+      }
+      for (const kept of landed.kept) {
+        logger.info(`kept worktree: ${kept.path} (${kept.reason})`);
       }
       continue;
     }

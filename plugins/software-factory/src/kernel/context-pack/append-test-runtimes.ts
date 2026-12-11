@@ -75,6 +75,16 @@ function appendIncomparableRuntimes(
   );
 }
 
+/** The records holding the compared runs' full per-test lists; a joined tester run holds part. */
+function fullListRecords(
+  goalStart: TestRuntimeRun,
+  current: TestRuntimeRun,
+): string {
+  const records = [goalStart.record, current.record];
+  if (current.joinedRecord) records.push(current.joinedRecord);
+  return records.join(" and ");
+}
+
 export function appendTestRuntimes(
   lines: string[],
   input: ContextPackInput,
@@ -123,7 +133,7 @@ export function appendTestRuntimes(
   }
   if (rows.length > TEST_RUNTIME_ROW_CAP) {
     lines.push(
-      `- ... +${rows.length - TEST_RUNTIME_ROW_CAP} more tests (full list in context-data.json)`,
+      `- ... +${rows.length - TEST_RUNTIME_ROW_CAP} more tests (full list in records ${fullListRecords(goalStart, current)})`,
     );
   }
   appendSuiteWalls(lines, comparison.suiteWalls);

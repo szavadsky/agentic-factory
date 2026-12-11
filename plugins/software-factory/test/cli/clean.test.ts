@@ -4,6 +4,7 @@ import path from "node:path";
 import yaml from "yaml";
 import { dispatch } from "../../src/cli/dispatch.js";
 import { acquireRunLock } from "../../src/cli/lock.js";
+import { canonicalPath } from "../../src/core/fs.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { task } from "../kernel/helpers.js";
@@ -153,6 +154,41 @@ describe("factory clean", () => {
       expect(again.code).toBe(0);
       expect(again.out).toContain(
         "clean: 0 worktree(s), 0 temp file(s), 0 session run(s)",
+      );
+    } finally {
+      cleanupFlowRepo(goal.repo);
+    }
+  }, 60_000);
+
+  it("keeps a landed goal's dirty checkout and reports why", async () => {
+    const goal = setupFlowRepo({ goal: "clean-landed" });
+    try {
+      const runtime = await makeRuntime(goal.repo, goal.goal, {});
+      const checkout = runtime.paths.goalCheckout;
+      fs.writeFileSync(path.join(checkout, "landed.txt"), "landed\n");
+      goal.repo.git(["add", "landed.txt"], { cwd: checkout });
+      goal.repo.git(["commit", "-m", "landed work"], { cwd: checkout });
+      goal.repo.git([
+        "merge",
+        "--no-ff",
+        "-m",
+        `merge ${goal.goal}`,
+        `factory/${goal.goal}`,
+      ]);
+      fs.writeFileSync(path.join(checkout, "wip.txt"), "wip\n");
+
+      const result = await run([
+        "clean",
+        "--repo",
+        goal.repo.dir,
+        "--goal",
+        goal.goal,
+      ]);
+      expect(result.code).toBe(0);
+      expect(result.err).toBe("");
+      expect(fs.existsSync(checkout)).toBe(true);
+      expect(result.out).toContain(
+        `kept worktree: ${canonicalPath(checkout)} (uncommitted work)`,
       );
     } finally {
       cleanupFlowRepo(goal.repo);

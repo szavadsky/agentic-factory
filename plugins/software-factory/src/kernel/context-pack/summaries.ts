@@ -223,7 +223,7 @@ function summarizeCodeMap(input: ContextPackInput, view: ReportView): string {
   const count = input.codeMap?.length ?? 0;
   const entries = `${count} code-map ${count === 1 ? "entry" : "entries"}`;
   if (!input.scope) return entries;
-  return `${entries}; ${formatScope(input.scope, view.groups.open.length, input.tasks.length)}`;
+  return `${entries}; ${formatScope(input.scope, view.groups.open.length)}`;
 }
 
 /** Deterministic one-line summary for collapsed outside-changes section. */

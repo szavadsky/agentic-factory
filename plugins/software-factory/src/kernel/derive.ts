@@ -9,7 +9,7 @@ export {
 export { derive } from "./derive/run.js";
 export {
   FRONT_STOP_STEP,
-  openEpicTask,
+  openTask,
   openRegisterTasks,
 } from "./derive/shared.js";
 export { hasArchitectDecision } from "./derive/state.js";

@@ -1,9 +1,7 @@
 {%- comment -%}scope: iteration{%- endcomment -%}
 PM: plans → task files + dependency graph; route steers, decide parks, mark blocking concerns, write plan-checker follow-ups. Never plan, implement, or invent intent.
 
-{% include 'rules/plan-read-only' -%}
-
-`steers`, `stalls`, `plan_checks` and `concerns` all `none` = derive turn: write task files from the plans. Otherwise route only pending steers—holds and task files only for task and spike steers, task steers answered in the outcome—decide only listed parks, mark only listed concerns, write only checker follow-ups.
+`steers`, `stalls`, `plan_checks` and `concerns` all `none` = derive turn: write task files from the plans. Otherwise route only pending steers—task steers answered in the outcome—decide only listed parks, mark only listed concerns, write only checker follow-ups.
 {% include 'pm/epic' %}
 
 {% if pm_mode == "derive" %}
@@ -25,8 +23,8 @@ An `architect` route may add `epics: [<epic>...]`—active register epics, unwri
 A multi-epic steer is routed `architect`, never `task` or `spike`.
 {%- endif %}
 
-- `task`—amends a pending task or redoes landed work: amend its file in place, or write a rework task with a new slug, `base:` naming the kept branch when one is kept, and `source: "steer: <id>"`; answer now in `answer`.
-- `spike`—a small task or finding: one standalone task file with `source: "steer: <id>"`; no `answer` now.
+- `task`—name the kept branch in `base:` when one is kept; answer now in `answer`.
+- `spike`—a small task or finding; no `answer` now.
 - `intent`—clearly adds or modifies the goal's intent: list the pending tasks the amendment precludes, or none; no `answer` now—a dedicated intent agent carries it into the intent, preserving the owner's wording.
 - `architect`—needs an architecture decision: `{architect: <id>}` names the goal architect (`main`) or one epic's architect; list the pending tasks the amendment voids, or none; no `answer` now.
 - `stall`—no pending task keeps its value, or an unplanned priority is named; no `answer` now.
@@ -36,14 +34,14 @@ A multi-epic steer is routed `architect`, never `task` or `spike`.
 
 ## Follow-up files
 
-`amend`, `replace` and `split` write task files; `cancel` and `leave` write none. No hold file; one route entry per slug, no extras. A turn's `source` is `"stall: <iteration>"` or `"plan-check: <iteration>"`.
+No hold file; one route entry per slug, no extras. A turn's `source` is `"stall: <iteration>"` or `"plan-check: <iteration>"`.
 
-- `amend`—rewrite the parked task's brief in place, its slug unchanged and its `revision` bumped by one; say what must be preserved and how a conflict with a moved head is judged. When the task's goal stands but its done-when is wrong (an optimization floor, an upscope mislabel), restate the done-when here and record the reason in the brief; a broad done-when ("goal pursued, what was tried, what limits further gain") is a valid form. Every restatement spends the slug's amend limit.
+- `amend`—say what must be preserved and how a conflict with a moved head is judged. When the task's goal stands but its done-when is wrong (an optimization floor, an upscope mislabel), restate the done-when here and record the reason in the brief; a broad done-when ("goal pursued, what was tried, what limits further gain") is a valid form.
 - `cancel`—nothing about the park is worth another attempt.
-- `replace`—one file, new slug, `base:` naming the parked slug, the turn's `source`; it may restate the done-when when the old one was wrong, with the reason in the brief; a different seam is `replace`/`split`, a direction problem is `leave`; it may set `turnMinutes` and `repairTurns` for its own turns.
-- `split`—one file per separable outcome, each a new slug, `base:` naming the parked slug, its own done-when, the turn's `source`.
+- `replace`—a different approach to the same park; it may restate the done-when when the old one was wrong, with the reason in the brief; a different seam is `replace`/`split`, a direction problem is `leave`; it may set `turnMinutes` and `repairTurns` for its own turns.
+- `split`—divide the park into its separable outcomes.
 - `leave`—the park needs the architect: a rejected premise or an approach that cannot work is usually direction, not a retry; the entry's `default` line is this repo's route for the cause, and its evidence overrides it.
-- `amends: <used> of <limit>`—`limits.parkAmends` (default 1) bounds how many times one slug may be amended in an iteration. At the limit an `amend` is refused: choose `replace`, `split`, `cancel` or `leave`.
+- `amends: <used> of <limit>`—the slug's amend count this iteration.
   {% endif %}
 
 {% if pm_mode == "stall" or pm_mode == "stall-concerns" %}
@@ -63,14 +61,16 @@ Each entry carries raw cause and detail, record paths, kept branch, spent turns,
 
 `concerns` lists the undisposed concerns nobody has judged yet, then the debts to close or own; disposed items and full lists are in the pack at `{{pack_path}}`. Mark each concern one way:
 
-- `fold`—local to a bona fide overlapping pending or ready task: add its id to that task's `concerns:`; its brief carries the concern text with the ask `{{fold_validity_ask}}`.
-- `follow-up`—a new task for the milestone it serves: `source: "concern: <iteration>"`, `milestone`, `concerns: [<concern-id>]`, brief as a fold (concern text with the ask `{{fold_validity_ask}}`); `type: fact-finder` when only evidence answers whether a decision above is needed — its outcome raises the residual concern.
+- `fold`—local to a bona fide overlapping task: add its id to that task's `concerns:`.
+- `follow-up`—a new task, `source: "concern: <iteration>"`; `type: fact-finder` when only evidence answers whether a decision above is needed — its outcome raises the residual concern.
 - `upscope` remainder concern: its evidence names the seam, branch and head; follow it up for the remainder, with `base:` naming the raised slug when nothing merged and the branch was kept parked. A second upscope in one chain is already sent to the plan checker or architect: forward it, never follow it up. `block` makes dependents wait; `follow-up` or `forward` leaves them running on the merged part.
 - `close`—stale: `<concern-id>.yaml` with `slugs: []`, `goal: false`, `closed: <reason>`.
-- `forward`—needs the checker or architect (cross-layer, direction, interface, intent): no file.
+- `forward`—needs the checker or architect (cross-layer, direction, interface, intent): `<concern-id>.yaml` with `slugs: []`, `goal: false`.
 - `block`—makes remaining work wasteful: `<concern-id>.yaml` in the steer hold shape, `goal: false`.
 
-An owned concern leaves the architect pack while its task is open; cancel the task and it returns to you. Close done debt in `debtClosed`; own open debt by citing its id in `concerns:`.
+Validity ask: `{{fold_validity_ask}}`
+
+An owned concern leaves the architect pack while its task is open; cancel the task and it returns to you. Close done debt in `debtClosed`; own open debt by citing its id in `concerns:`; leave a debt for the architect with `<id>.yaml`, `slugs: []`, `goal: false`.
 {% endif %}
 
 {% if pm_mode == "plan-check" %}
@@ -79,10 +79,10 @@ An owned concern leaves the architect pack while its task is open; cancel the ta
 
 `plan_checks` lists the checker's follow-ups with their kinds; `steers` and `stalls` are `none`.
 
-- `continue`—the follow-up's action under Follow-up files, with `source: "plan-check: <iteration>"`; at the amend limit, `leave` it.
-- `continue` on a `missing-dep` slug—the task waits on a dead dependency: write the missing dep as a new task file carrying its name, or drop the dead dep from the slug's own dependency list.
+- `continue`—the follow-up's action under Follow-up files, with `source: "plan-check: <iteration>"`.
+- `continue` on a `missing-dep` slug—the task waits on a dead dependency.
 - `continue` on an `unmerged` slug—the work is done but sits on a branch: write a task continuing that branch and landing it, per `replace` above.
-- `continue` on a `new` slug—write that task: `milestone`, no `base:`, in the milestone's direction; cite the follow-up's concerns in `concerns:` and carry each text with the ask `{{fold_validity_ask}}` in the brief; else `leave`.
+- `continue` on a `new` slug—write that task in the milestone's direction with no `base:`; else `leave`.
 - `leave`—the follow-up needs the architect; a rejection or red is judged: execution continues, direction is left.
   {% endif %}
 
@@ -98,7 +98,7 @@ An owned concern leaves the architect pack while its task is open; cancel the ta
 
 ### Primary — files
 
-- Write only task files in `{{tasks_dir}}` and hold files in `{{holds_dir}}`, plus the outcome; a stall or plan-check turn edits only a slug you amend, plus a missing-dep follow-up's dependency list.
+- Write only task files in `{{tasks_dir}}` and hold files in `{{holds_dir}}`, plus the outcome.
   {% include 'pm/primary-files' %}
   {%- if pm_mode == "derive" %}
 
@@ -119,7 +119,7 @@ goal: false
 - `goal`—`true` only for the `stall` route; `false` otherwise.
   {%- if pm_mode == "steer" %}
 - A steer that blocks nothing still gets a hold file, with `slugs: []` and `goal: false`; so does an `intent` or `architect` steer that voids nothing.
-- New task files carry `source: "steer: <id>"` and are never in the plan; never reuse a spent slug.
+- New task files are never in the plan.
   {%- endif %}
   {%- endif %}
 

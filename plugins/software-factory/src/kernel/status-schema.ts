@@ -24,6 +24,7 @@ const concernKindSchema = z.enum([
   "uncertainty",
   "choice",
   "upscope",
+  "forward",
 ]);
 const calibrationSchema = z.enum(["fyi", "architect", "owner"]);
 const steerStateSchema = z.enum(["waiting", "routed", "answered", "processed"]);
@@ -40,18 +41,6 @@ const taskSchema = z
     commit: z.string().optional(),
     cause: causeSchema.optional(),
     supersededBy: z.string().optional(),
-    record: z.string().optional(),
-  })
-  .strict();
-
-const debtSchema = z
-  .object({
-    id: z.string().optional(),
-    text: z.string(),
-    evidence: z.string().optional(),
-    calibration: calibrationSchema,
-    source: z.string(),
-    iteration: z.number().int(),
     record: z.string().optional(),
   })
   .strict();
@@ -154,7 +143,7 @@ const distanceSchema = z
   .object({
     pending: z.array(z.string()),
     parks: z.array(z.string()),
-    openDebt: z.array(debtSchema),
+    openDebt: z.number().int(),
   })
   .strict();
 

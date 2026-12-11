@@ -72,7 +72,7 @@ describe("pack scope line", () => {
         debts: [],
       });
       expect(pack).toContain(
-        `Scope: ${scope.sourceFiles} source files (${scope.sourceLines} lines), ${scope.testFiles} test files (${scope.testLines} lines) under ${scope.roots.map((r) => `${r}/`).join(", ")}; 1 open of 4 plan tasks`,
+        `Scope: ${scope.sourceFiles} source files (${scope.sourceLines} lines), ${scope.testFiles} test files (${scope.testLines} lines) under ${scope.roots.map((r) => `${r}/`).join(", ")}; 1 open plan task`,
       );
     } finally {
       cleanupFlowRepo(repo);
@@ -108,7 +108,7 @@ describe("pack scope line", () => {
       debts: [],
     };
     const scopeLine =
-      "Scope: 2 source files (15 lines), 1 test file (7 lines) under src/; 2 open of 2 plan tasks";
+      "Scope: 2 source files (15 lines), 1 test file (7 lines) under src/; 2 open plan tasks";
     const full = renderContextPack({ ...input, fullSections: PACK_SECTIONS });
     expect(full).toContain(scopeLine);
     const collapsed = renderContextPack({ ...input, fullSections: [] });

@@ -18,7 +18,11 @@ import {
 import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
-import { fakeSession, scriptBiggerFront } from "./infra-turn-helpers.js";
+import {
+  fakeSession,
+  scriptBiggerFront,
+  scriptInfraVerdict,
+} from "./infra-turn-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -37,34 +41,6 @@ const INFRA_PROCESS = {
     { id: "infra", prompt: "infra", alias: "pm" },
   ],
 };
-
-interface InfraCapture {
-  calls: number;
-  prompt: string;
-}
-
-/** Scripts the infra turn: records the call, writes the incident verdict. */
-function scriptInfraVerdict(
-  harness: FakeHarness,
-  goalDir: string,
-  incident: Record<string, unknown>,
-  capture: InfraCapture,
-): void {
-  harness.script(
-    (req, ctx) => {
-      capture.calls += 1;
-      capture.prompt = req.prompt ?? "";
-      fs.writeFileSync(
-        infraPath(goalDir),
-        yaml.stringify({ gates: [], incident }),
-        "utf8",
-      );
-      ctx.writeOutcome(outcome({ summary: "kernel exception adjudicated" }));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "infra" }) },
-  );
-}
 
 /** An implement turn that throws like a kernel exception in dispatch. */
 function scriptThrowingImplement(

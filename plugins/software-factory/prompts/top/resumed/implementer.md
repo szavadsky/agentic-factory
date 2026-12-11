@@ -44,6 +44,7 @@ Treat the task as a seasoned engineer would: reach its goal inside the architect
 - gate commands: `{{gate_commands}}`
 - base gates: {{base_gates}} — {% include 'review/base-gates-record' %}
 - previous acceptance findings: `{{findings}}` — empty before the first acceptance
+  {% include 'turn/concern-carry' %}
   {%- if env_notes != '' %}
 - environment notes:
   {{ env_notes }}

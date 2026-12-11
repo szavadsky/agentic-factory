@@ -44,11 +44,6 @@ import { defaultSleep } from "./sleep.js";
 import type { Action, KernelRuntime, TaskFile } from "./types.js";
 
 export { INFRA_REDISPATCH_DELAYS_MS } from "./dispatch-start.js";
-export {
-  iterationSpend,
-  iterationStart,
-  settledTurns,
-} from "./dispatch-state.js";
 export type {
   DispatchOptions,
   DispatchResult,

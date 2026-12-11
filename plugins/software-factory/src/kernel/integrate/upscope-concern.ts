@@ -18,15 +18,21 @@ import { taskBranchName } from "../worktree.js";
 /** The script step the remainder concern records under. */
 export const UPSCOPE_CONCERN_STEP = "upscope-concern";
 
-/** The last agent record of `slug` that raised an upscope, if any. */
+/**
+ * The last agent record of `slug` in `round` that raised an upscope, if any.
+ * An earlier-round raise is stale: a later round completed the remainder in
+ * scope.
+ */
 export function upscopeRaiseOf(
   records: readonly StepRecord[],
   slug: string,
+  round: number,
 ): StepRecord | undefined {
   return records
     .filter(
       (rec) =>
         rec.slug === slug &&
+        rec.round === round &&
         rec.actor === "agent" &&
         rec.endedAt &&
         upscopeRaised(rec),
@@ -72,7 +78,7 @@ export async function recordUpscopeRemainder(
   round: number,
 ): Promise<void> {
   const records = await runtime.store.listRecords();
-  const raise = upscopeRaiseOf(records, task.slug);
+  const raise = upscopeRaiseOf(records, task.slug, round);
   if (!raise) return;
   const summary = raise.outcome?.summary ?? "no summary";
   const text = upscopeConcernText(task.slug, summary);

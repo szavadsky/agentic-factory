@@ -53,11 +53,10 @@ export interface DerivedConcern {
   firstIngestId?: string;
 }
 
-/** The minimal hold shape a disposition reads: a closed hold dismisses, a bare one passes on. */
+/** The minimal hold shape a disposition reads: a closed hold dismisses, a bare one sends it on. */
 export interface ConcernHoldRef {
   steer: string;
   closed?: string;
-  closedSeq?: number;
 }
 
 export interface ConcernDerivation {
@@ -84,4 +83,25 @@ export interface UndisposedConcern {
   source: string;
   occurrences: number;
   raisers: ConcernRaiser[];
+}
+
+/** One raise fact folded into a concern's derivation state. */
+export interface RaiseFact {
+  seq: number;
+  /** Step record that raised the concern. */
+  record: StepRecord;
+  evidenceKey: string;
+}
+
+/** Mutable per-identity derivation state the disposition steps fold records into. */
+export interface State {
+  derived: DerivedConcern;
+  facts: RaiseFact[];
+  disposition?: ConcernDisposition;
+  /** Evidence keys the addressing disposition covered; a later raise outside it reopens. */
+  addressedSnapshot?: Set<string>;
+  followUpSlug?: string;
+  followUpSeq?: number;
+  reopenedSeq?: number;
+  holdClosed?: boolean;
 }

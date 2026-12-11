@@ -11,6 +11,19 @@ import type {
   TaskTreeContext,
 } from "../types.js";
 
+/** What a worktree checks out: a branch (cut when missing) or a detached commit. */
+export type WorktreeTarget =
+  | { branch: string; startPoint?: string }
+  | { detach: string };
+
+export interface AddWorktreeOptions {
+  /** `git worktree add -q`: suppress the progress line. */
+  quiet?: boolean;
+  /** Return a failed add instead of throwing. */
+  allowFail?: boolean;
+  env?: Record<string, string | undefined>;
+}
+
 export type MergeAttempt = { ok: true } | { ok: false; paths: string[] };
 
 /**
@@ -179,3 +192,15 @@ export type CleanupRuntime = Pick<
   KernelRuntime,
   "paths" | "configs" | "repo" | "repos" | "repoPaths"
 >;
+
+/** A worktree left in place after cleanup, with the reason shown to the operator. */
+export interface KeptWorktree {
+  path: string;
+  reason: string;
+}
+
+/** What landed-goal cleanup removed and what it kept. */
+export interface LandedGoalCleanup {
+  removed: string[];
+  kept: KeptWorktree[];
+}

@@ -94,9 +94,6 @@ describe("relaunch after an interrupted turn", () => {
             r.stop?.kind === "infra",
         );
         expect(sealed?.orphan?.closedBy).toBe("recovery");
-        expect(
-          relaunched.records.some((r) => r.step === "resume-refused"),
-        ).toBe(false);
         expect(repo.git(["show", "factory/demo:beta.txt"]).stdout.trim()).toBe(
           "beta",
         );

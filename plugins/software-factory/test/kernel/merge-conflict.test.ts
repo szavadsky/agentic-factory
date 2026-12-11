@@ -49,9 +49,8 @@ function registerMergeConflictsPart1(): void {
       }
       // The dead leg leaves the conflict parked, so the wave-end stall PM
       // still decides it before the launch reports the fault.
-      scriptStallLeave(harness, ["task"]);
-
       const runtime = await makeRuntime(repo, goal, { fake: harness });
+      scriptStallLeave(harness, ["task"], undefined, runtime);
       const file = task("task", { scope: ["conflict.txt"] });
       await writeTask(runtime, file);
       await ensureTaskWorktree(runtime, file);
@@ -99,9 +98,8 @@ function registerMergeConflictsPart2(): void {
           stop: { kind: "refusal", details: "content policy" },
         }),
       );
-      scriptStallLeave(harness, ["task"]);
-
       const runtime = await makeRuntime(repo, goal, { fake: harness });
+      scriptStallLeave(harness, ["task"], undefined, runtime);
       const file = task("task", { scope: ["conflict.txt"] });
       await writeTask(runtime, file);
       await ensureTaskWorktree(runtime, file);
@@ -146,9 +144,8 @@ function registerMergeConflictsPart3(): void {
         ctx.writeOutcome(outcome({ summary: "steward could not resolve" }));
         return fakeTurnResult(req);
       });
-      scriptStallLeave(harness, ["task"]);
-
       const runtime = await makeRuntime(repo, goal, { fake: harness });
+      scriptStallLeave(harness, ["task"], undefined, runtime);
       const file = task("task", { scope: ["conflict.txt"] });
       await writeTask(runtime, file);
       await ensureTaskWorktree(runtime, file);

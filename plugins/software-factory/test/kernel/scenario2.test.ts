@@ -41,10 +41,10 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
         task("beta", { scope: ["beta.txt"] }),
         task("gamma", { deps: ["alpha"], scope: ["gamma.txt"] }),
       ],
-      script: (harness) => {
+      script: (harness, ctx) => {
         // alpha parks on its last-call rejection while beta merges: the
         // wave-end stall gets the park.
-        scriptStallLeave(harness, ["alpha"]);
+        scriptStallLeave(harness, ["alpha"], undefined, () => ctx.runtime);
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v1\n", "utf8");
           ctx.writeOutcome(

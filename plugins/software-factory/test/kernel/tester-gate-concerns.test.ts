@@ -342,7 +342,7 @@ describe("gate concern shape", () => {
     }
   }, 90_000);
 
-  it("holds the failing test identity, expires it on resolve, and honours fixes for the new failing identity", async () => {
+  it("keeps the hold across the architect turn and lifts it when the gate runs green", async () => {
     const dir = makeTmp("factory-gate-hold-");
     const goal = junitGoal("separate", dir);
     try {
@@ -366,6 +366,7 @@ describe("gate concern shape", () => {
       });
       expect(holdFiles()).toEqual([`separate-${concernId}.yaml`]);
 
+      // The plan-check resolve is the hold's exit.
       await runtime.store.appendRecord(scriptMeta(1, "plancheck"), {
         ok: true,
         outcome: planOutcome({
@@ -377,6 +378,16 @@ describe("gate concern shape", () => {
           },
         }),
       });
+      await syncSeparateHolds(runtime, {
+        iteration: 1,
+        tasks: await runtime.store.listTasks(),
+        records: await runtime.store.listRecords(),
+      });
+      expect(holdFiles()).toEqual([]);
+
+      // The next launch fails a new test case. A red gate's exits are a green
+      // goal-head run or a PM hold close, so the boundary architect's turn
+      // leaves the hold.
       await launchNth(goal, 2);
       const [, second] = await finishedTesters(goal);
       const [secondConcern] = second?.outcome?.concerns ?? [];
@@ -386,36 +397,33 @@ describe("gate concern shape", () => {
             secondConcern as RecordedConcern,
           )[0] ?? "")
         : "";
-      await writeTask(
-        runtime,
-        task("feat-a", { body: "Do feat-a.\nDone when: feat-a works." }),
-      );
-      await writeTask(
-        runtime,
-        task("fix-a", {
-          fixes: [secondId],
-          body: "Fix it.\nDone when: fix-a works.",
-        }),
-      );
+      // The second run fails a new test case: a new identity, not a re-raise.
+      expect(secondId).not.toBe(concernId);
       await syncSeparateHolds(runtime, {
         iteration: 2,
         tasks: await runtime.store.listTasks(),
         records: await runtime.store.listRecords(),
       });
-      expect(
-        second
-          ? concernIdentitiesForRecord(second, secondConcern as RecordedConcern)
-          : [],
-      ).toEqual([secondId]);
       expect(holdFiles()).toEqual([`separate-${secondId}.yaml`]);
-      expect(
-        yaml.parse(
-          fs.readFileSync(
-            path.join(holdsDir(runtime.store), holdFiles()[0] ?? ""),
-            "utf8",
-          ),
-        ).slugs,
-      ).toEqual(["feat-a"]);
+
+      await runtime.store.appendRecord(scriptMeta(2, "tester"), {
+        ok: true,
+        checks: [
+          {
+            name: "e2e",
+            ok: true,
+            summary: "pass",
+            output: "",
+            fingerprint: "ok",
+          },
+        ],
+      });
+      await syncSeparateHolds(runtime, {
+        iteration: 3,
+        tasks: await runtime.store.listTasks(),
+        records: await runtime.store.listRecords(),
+      });
+      expect(holdFiles()).toEqual([]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
       cleanup(goal);

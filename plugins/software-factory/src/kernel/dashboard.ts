@@ -381,7 +381,7 @@ function summaryOf(status: StatusDocument): DashboardSummary {
     concerns: {
       open: status.openConcerns.length,
       recorded: status.recordedConcerns,
-      debt: status.distance.openDebt.length,
+      debt: status.distance.openDebt,
     },
     packBytes: status.packBytes !== undefined ? count(status.packBytes) : null,
     steers: {

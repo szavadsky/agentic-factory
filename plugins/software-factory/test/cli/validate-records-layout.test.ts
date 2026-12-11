@@ -81,6 +81,32 @@ function stepOutcomePath(): void {
   );
 }
 
+function outcomeDirectoryKind(): void {
+  it(
+    "validates infra.yaml under outcome/ as an outcome",
+    withTmp(async (root) => {
+      const record = newLayoutGoal(root, "00012-i1-plancheck-r1");
+
+      const outcome = await runValidate(
+        writeFile(root, `${record}/outcome/infra.yaml`, ALPHA),
+      );
+      expect(outcome.code).toBe(0);
+      expect(outcome.out).toContain(": valid");
+    }),
+  );
+
+  it(
+    "validates infra.yaml outside outcome/ as infra config",
+    withTmp(async (root) => {
+      const infra = await runValidate(
+        writeFile(root, "artifacts/demo/infra.yaml", "gates: []\n"),
+      );
+      expect(infra.code).toBe(0);
+      expect(infra.out).toContain(": valid");
+    }),
+  );
+}
+
 function newLayoutConcerns(): void {
   it(
     "resolves concerns through a new-layout records marker",
@@ -429,6 +455,7 @@ function newLayoutEpicDelivery(): void {
 describe("factory validate: new-layout records", () => {
   newLayoutPlanBullets();
   stepOutcomePath();
+  outcomeDirectoryKind();
   declaredOutcomePath();
   deepDeclaredOutcomePath();
 

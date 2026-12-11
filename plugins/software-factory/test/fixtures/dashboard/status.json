@@ -77,17 +77,7 @@
   "distance": {
     "pending": ["pending1"],
     "parks": ["parked1"],
-    "openDebt": [
-      {
-        "id": "00002-i1-merged1-implement-r1#1",
-        "text": "Cache invalidation needs <follow-up>",
-        "evidence": "src/cache.ts",
-        "calibration": "architect",
-        "source": "merged1 implement r1",
-        "iteration": 1,
-        "record": "records/00002-i1-merged1-implement-r1"
-      }
-    ]
+    "openDebt": 1
   },
   "recordedConcerns": 3,
   "packBytes": 8412,

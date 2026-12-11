@@ -59,7 +59,6 @@ async function parksAfterRedMergedGateLetsOneGatePart1(
     summary: "the head is poisoned; keep the branch for the steward",
     verdict: "reject",
   });
-  scriptStallLeave(harness, ["task"]);
   // The wave-end kept-land re-runs the merge, reds again, and hands the branch
   // to the steward; its turn leaves the merged result as red as it found it.
   harness.script(
@@ -71,6 +70,7 @@ async function parksAfterRedMergedGateLetsOneGatePart1(
   );
 
   const runtime = await makeRuntime(repo, goal, { fake: harness });
+  scriptStallLeave(harness, ["task"], undefined, runtime);
   const file = task("task", {
     flow: "just-implement",
     scope: ["task.txt"],
@@ -381,7 +381,7 @@ describe("fix-turn no-progress debounce", () => {
     await runDispatchScenario({
       repo: { gates: [{ id: "lint", command: "echo lint-error; exit 1" }] },
       tasks: [task("task", { flow: "just-implement", scope: ["task.txt"] })],
-      script: (harness) => {
+      script: (harness, ctx) => {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
           ctx.writeOutcome(
@@ -405,7 +405,7 @@ describe("fix-turn no-progress debounce", () => {
           summary: "empty fix twice, still red",
           verdict: "reject",
         });
-        scriptStallLeave(harness, ["task"]);
+        scriptStallLeave(harness, ["task"], undefined, () => ctx.runtime);
       },
       assert: ({ dispatch, harness, records, state }) => {
         expect(dispatch.reason).toBe("boundary");

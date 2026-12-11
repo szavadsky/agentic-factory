@@ -113,11 +113,12 @@ export function pmTurnVars(
 export function planDiffPrompt(
   plansBefore: readonly PlanSnapshot[],
   previous: readonly PlanDocument[] | null,
+  closed: ReadonlySet<string> = new Set(),
 ): string {
   const current = plansBefore
     .filter((before) => before.exists)
     .map((before) => ({ rel: before.plan.rel, text: before.text }));
-  return formatPlanDiff(current, previous);
+  return formatPlanDiff(current, previous, closed);
 }
 
 function existingTaskLine(state: State, task: TaskFile): string {
@@ -208,11 +209,11 @@ export async function stallBrief(
 }
 
 /**
- * The open concerns a wave-end turn marks, one per identity: the id names the
- * hold file, and the rest is what the PM judges. Then the debt register the
- * PM may own or close, and the debts an open task already owns by citation
- * (no mark needed). `none` when no concern waits for a mark and no debt is
- * open or owned.
+ * The open concerns a concern turn disposes, one per identity: the id names
+ * the hold file, and the rest is what the PM judges. Then the debt register
+ * the PM may own, close or leave, and the debts an open task already owns by
+ * citation (no mark needed). `none` when no concern waits for a disposition
+ * and no debt is open or owned.
  */
 export function openConcernBrief(
   concerns: readonly ForwardedConcern[],
@@ -229,7 +230,7 @@ export function openConcernBrief(
   );
   if (debts.length > 0) {
     lines.push(
-      "debt register (cite an id in a task's `concerns:` to own it, or close it with `debtClosed`):",
+      "debt register (cite an id in a task's `concerns:` to own it, close it with `debtClosed`, or leave it with an empty `<id>.yaml`):",
       ...debts.map(debtRegisterLine),
     );
   }

@@ -374,14 +374,6 @@ async function twoRelaunchesResumeSameIterationPart5(
   expect(state.tasks.beta!.status).toBe("merged");
   expect(state.tasks.gamma!.status).toBe("merged");
 
-  const resumes = records.filter(
-    (r) => r.iteration === 1 && r.step === "resume",
-  );
-  expect(resumes.map((r) => r.outcome?.summary)).toEqual([
-    "resume attempt 1 of iteration 1",
-    "resume attempt 2 of iteration 1",
-  ]);
-  expect(records.some((r) => r.step === "resume-refused")).toBe(false);
   // One architect from the first launch, then the resuming pass's plan-check
   // gave its budget back: the closing boundary rules once in iteration 2.
   expect(

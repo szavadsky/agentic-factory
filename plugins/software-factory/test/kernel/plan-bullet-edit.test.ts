@@ -375,10 +375,10 @@ describe("bullets that are history or a sanctioned leave", () => {
     );
   });
 
-  it("reports nothing for a cancelled bullet", async () => {
+  it("reports nothing for a cancelled bullet collapsed to its leave line", async () => {
     await expectNoReturn(
       (plan) =>
-        `${plan.replace("Create alpha.", "Create alpha later.")}cancelled: alpha — spent\n`,
+        `${plan.replace("- alpha — Create alpha.\n  - order: at once.\n", "- alpha — cancelled.\n")}cancelled: alpha — spent\n`,
       (runtime) =>
         runtime.store.appendRecord(scriptMeta(1, "cancel", { slug: "alpha" }), {
           ok: true,

@@ -15,4 +15,4 @@ The bullet gives what, why and done-when; formalize the rest from it and the rep
 - Edges—non-obvious cases design and done-when imply: inputs, failure paths, boundaries. Never a new requirement.
 - Order—`deps`: tasks the bullet names as interfaces or predecessors, or a milestone it waits on as a whole; never its position.
 
-{% include 'rules/bullet-delete-cancels' %} Retire a task only through the plan's `cancelled: <slug> — reason` line, which records the cancellation and spends the slug. Replace or split an open task with that line plus the new bullets.
+{% include 'rules/bullet-delete-cancels' %} Replace or split an open task with the plan's `cancelled: <slug> — reason` line plus the new bullets.

@@ -2,6 +2,7 @@ import type { SessionRef, Stop } from "../../harness/types.js";
 import type { Steer } from "../mailbox.js";
 import type { PlanFile } from "../plan-file.js";
 import type { Outcome } from "../types.js";
+import type { PM_RULES } from "./rules.js";
 
 export type PmMandate =
   | "first"
@@ -31,6 +32,9 @@ export interface PmRule {
   text: string;
   modes?: readonly PmTurnMode[];
 }
+
+/** An id of a rule in {@link PM_RULES}. */
+export type PmRuleId = (typeof PM_RULES)[number]["id"];
 
 /**
  * Whose plan and tasks one PM run owns: the goal's own plan, or one epic's.

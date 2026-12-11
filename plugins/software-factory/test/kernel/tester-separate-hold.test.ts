@@ -19,7 +19,7 @@ import { renderTaskFile } from "../../src/kernel/tasks.js";
 import { startTester } from "../../src/kernel/tester.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
-import { mergedStatuses, scriptTask } from "./concerns-funnel-helpers.js";
+import { mergedStatuses, scriptTask } from "./concern-fixtures.js";
 import { cause, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -49,10 +49,11 @@ async function fixture(maxSeparateIterations?: number) {
     ...(maxSeparateIterations ? { maxSeparateIterations } : {}),
   };
   writePlan(runtime);
-  // The wave-end PM judges the open tester concern and passes it on.
+  // The concern turn judges the open tester concern and forwards it.
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "concern passed on" }));
+      writeHold(runtime, CONCERN_ID, []);
+      ctx.writeOutcome(outcome({ summary: "concern forwarded" }));
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "pm" }), fallback: true },
@@ -260,7 +261,8 @@ describe("separate hold on a tester concern", () => {
     writePlan(runtime);
     harness.script(
       (req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "concern passed on" }));
+        writeHold(runtime, CONCERN_ID, []);
+        ctx.writeOutcome(outcome({ summary: "concern forwarded" }));
         return fakeTurnResult(req);
       },
       { when: whenTurn({ step: "pm" }), fallback: true },

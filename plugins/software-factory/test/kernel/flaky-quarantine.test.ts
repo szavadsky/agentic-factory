@@ -15,7 +15,11 @@ import {
   readGateLedger,
   recordGateFlips,
 } from "../../src/kernel/gate-identity-ledger.js";
-import { newGateFailures, runGates } from "../../src/kernel/gates.js";
+import {
+  gateSignatures,
+  newGateFailures,
+  runGates,
+} from "../../src/kernel/gates.js";
 import { rerunGateSubset } from "../../src/kernel/infra-verdict.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import type { OpenDevCicdConcern } from "../../src/kernel/types.js";
@@ -376,6 +380,81 @@ describe("flaky-quarantine: repeated flips route once as flaky debt", () => {
         { task: task("task-c") },
       );
       expect(newGateFailures(stillRed, preexisting)).toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("flaky-quarantine: silent reds never quarantine", () => {
+  it("two flips open no debt and a later silent red still charges the task", async () => {
+    const root = makeTmp("factory-flaky-silent-");
+    const goalDir = path.join(root, "goal");
+    const recordsDir = path.join(root, "records");
+    try {
+      const runtime = makeRuntime(root, goalDir, recordsDir, [
+        { id: "tests", command: "bash gate.sh" },
+      ]);
+      await runtime.store.ensureLayout();
+      const gateDir = path.join(root, "gate");
+      fs.mkdirSync(gateDir, { recursive: true });
+      // Odd runs exit red without a line of output, so the run names no test.
+      fs.writeFileSync(
+        path.join(gateDir, "gate.sh"),
+        [
+          "c=$(cat .count 2>/dev/null || echo 0)",
+          "c=$((c + 1))",
+          'echo "$c" > .count',
+          "if [ $((c % 2)) -eq 1 ]; then",
+          "  exit 1",
+          "fi",
+          "",
+        ].join("\n"),
+      );
+      const flakes = async () =>
+        (await runtime.store.listRecords()).filter(
+          (r) => r.step === "gate-flake",
+        );
+      const debts = async () =>
+        (await runtime.store.listRecords()).filter((r) => r.step === "debt");
+
+      for (const [slug, flakeCount] of [
+        ["task-a", 1],
+        ["task-b", 2],
+      ] as const) {
+        const red = await runGates(runtime, gateDir);
+        expect(red).toHaveLength(1);
+        expect(red[0]!.ok).toBe(false);
+        expect(gateSignatures(red[0]!)).toEqual(new Set());
+        const flipped = await rerunGateSubset(
+          runtime,
+          gateDir,
+          `tree-${slug}`,
+          red,
+          new Set(["tests"]),
+          { meta: { iteration: 1, slug, round: 1 } },
+        );
+        expect(flipped[0]!.ok).toBe(true);
+        expect(await flakes()).toHaveLength(flakeCount);
+      }
+
+      // No quarantine entry exists, so a later silent red charges the task.
+      const later = await runGates(runtime, gateDir);
+      expect(later).toHaveLength(1);
+      expect(later[0]!.ok).toBe(false);
+      const preexisting = await preexistingWithLedger(
+        runtime.store,
+        await runtime.store.listRecords(),
+        new Set(),
+        { task: task("task-c") },
+      );
+      expect(newGateFailures(later, preexisting)).toHaveLength(1);
+      expect(await debts()).toHaveLength(0);
+      expect(
+        (await readGateLedger(runtime.store)).entries.filter(
+          (entry) => entry.state === "open",
+        ),
+      ).toEqual([]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

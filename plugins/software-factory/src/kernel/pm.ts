@@ -7,7 +7,7 @@ export { runPm } from "./pm/ladder.js";
 export { ownedDebts } from "./pm/holds.js";
 export {
   planBulletEditFindings,
-  staleMergedFindings,
+  staleClosedFindings,
 } from "./pm/plan-bullets.js";
 export { existingTasks } from "./pm/prompts.js";
 export {

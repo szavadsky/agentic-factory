@@ -234,6 +234,7 @@ describe("testRuntimeComparison", () => {
       seq: 1,
       iteration: 0,
       step: "baseline",
+      record: "00001-i0-a-baseline-r1",
       totalMs: 150,
       testCount: 2,
       tests: { "a.test.ts > a": 100, "old.test.ts > old": 50 },
@@ -306,6 +307,7 @@ describe("testRuntimeComparison", () => {
       seq: 3,
       iteration: 1,
       step: "merge",
+      record: "00003-i1-t1-merge-r1",
       totalMs: 140,
       testCount: 1,
       tests: { "a.test.ts > a": 140 },
@@ -343,7 +345,6 @@ describe("testRuntimeComparison", () => {
 
   it.each([
     ["workers", { workers: 4 }],
-    ["file count", { fileCount: 153 }],
     ["suite", { suite: "orchestration" }],
   ])("refuses a delta when the pair differs only in %s", (_field, override) => {
     const goalStartConditions = {

@@ -333,12 +333,6 @@ async function expectSagaDone(ctx: SagaE2ECtx): Promise<void> {
   expect(
     stewards[0]!.seq > records.find((record) => record.step === "park")!.seq,
   ).toBe(true);
-  // The relaunch resumed iteration 1, where the park was recorded.
-  expect(
-    records.filter(
-      (record) => record.step === "resume" && record.iteration === 1,
-    ),
-  ).toHaveLength(1);
   expect(
     records
       .filter((record) => record.slug === loser && record.actor === "agent")

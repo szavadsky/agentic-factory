@@ -25,6 +25,7 @@ import {
   previousPlanBaseline,
   storePlanBulletBaseline,
 } from "./plan-bullets.js";
+import { closedTaskSlugs } from "./plan-bullet-edits.js";
 import { planDiffPrompt, pmLadderNote, pmTurnVars } from "./prompts.js";
 import {
   cancelPlanNamed,
@@ -124,7 +125,11 @@ export async function setupPmTurn(
   const previousScope = previous?.plans.filter((plan) =>
     scopePlans.some((before) => before.plan.rel === plan.rel),
   );
-  const planDiff = planDiffPrompt(scopePlans, previousScope ?? null);
+  const planDiff = planDiffPrompt(
+    scopePlans,
+    previousScope ?? null,
+    closedTaskSlugs(opts.state),
+  );
   const taskSnapshot = snapshot.tasks;
   const baseline = await graphFindings(
     runtime,

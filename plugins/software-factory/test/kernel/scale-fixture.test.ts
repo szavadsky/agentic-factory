@@ -140,6 +140,13 @@ describe("customer-scale no-model fixture", () => {
     ] as const) {
       expect(base.bytes[key]).toBeLessThanOrEqual(100_000);
     }
+    // Full sections actually render (not vacuously collapsed-empty), and the
+    // fixture's code map scope line shows up in the full pack.
+    expect(base.bytes.architectPackPreparer).toBeGreaterThan(
+      base.bytes.architectPackFallback,
+    );
+    expect(base.texts.architectPackPreparer).toContain("Scope:");
+    expect(base.texts.architectPackPreparer).toContain("open plan tasks");
   });
 
   it("round-trips through the temp store's own readers", async () => {
@@ -166,14 +173,18 @@ describe("customer-scale no-model fixture", () => {
       expect(doubled.counts.tasks).toBeGreaterThan(base.counts.tasks);
       expect(doubled.counts.records).toBeGreaterThan(base.counts.records);
       expect(doubled.counts.closedHistoryConcerns).toBeGreaterThan(0);
-      for (const key of [
-        "architectPackPreparer",
-        "architectPackFallback",
-        "epicPack",
-      ] as const) {
-        expect(doubled.bytes[key]).toBe(base.bytes[key]);
-        expect(doubled.bytes[key]).toBeLessThanOrEqual(100_000);
-      }
+      // One-run render equality: packs re-rendered from doubled closed history
+      // in this run equal this run's base packs (closed history is excluded,
+      // not appended).
+      expect(base.doubledPackTexts.architectPackPreparer).toBe(
+        base.texts.architectPackPreparer,
+      );
+      expect(base.doubledPackTexts.epicPack).toBe(base.texts.epicPack);
+      expect(base.bytes.architectPackPreparer).toBeLessThanOrEqual(100_000);
+      expect(base.bytes.epicPack).toBeLessThanOrEqual(100_000);
+      // Closed-history slugs never leak into the doubled fixture's packs.
+      expect(doubled.texts.architectPackPreparer).not.toContain("scale-hist-");
+      expect(doubled.texts.epicPack).not.toContain("scale-hist-");
       expect(doubled.bytes.planCheckerPrompt).toEqual(
         base.bytes.planCheckerPrompt,
       );

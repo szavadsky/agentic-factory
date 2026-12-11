@@ -7,7 +7,10 @@ import {
   resetBaselineWorktree,
 } from "../../src/kernel/baseline-reuse.js";
 import { recoverLaunch } from "../../src/kernel/recovery.js";
-import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
+import {
+  ensureTaskWorktree,
+  prepareIntegrationCheckout,
+} from "../../src/kernel/worktree.js";
 import { removeWorktree } from "../../src/kernel/worktree/sweep.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { task } from "./helpers.js";
@@ -51,6 +54,60 @@ describe("stale worktree registrations", () => {
       expect(fs.existsSync(path.join(second.path, ".git"))).toBe(true);
       expect(repo.git(["rev-parse", "HEAD"], { cwd: second.path }).code).toBe(
         0,
+      );
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+
+  it("recreates a wrong-branch goal checkout whose registration survives a failed remove", async () => {
+    const { repo, goal } = setupFlowRepo();
+    try {
+      const runtime = await makeRuntime(repo, goal, {});
+      const checkout = runtime.paths.goalCheckout;
+      repo.git(["checkout", "-B", "operator-fix"], { cwd: checkout });
+      // A locked worktree makes `worktree remove --force` fail while its
+      // registration stays live; the add must clear both.
+      repo.git(["worktree", "lock", checkout]);
+      expect(
+        repo.git(["worktree", "remove", "--force", checkout], {
+          allowFail: true,
+        }).code,
+      ).not.toBe(0);
+
+      await prepareIntegrationCheckout(runtime);
+
+      expect(
+        repo
+          .git(["rev-parse", "--abbrev-ref", "HEAD"], { cwd: checkout })
+          .stdout.trim(),
+      ).toBe(runtime.paths.integrationBranch);
+      expect(registeredPaths(repo)).toContain(canonicalPath(checkout));
+      expect(fs.existsSync(path.join(checkout, ".git"))).toBe(true);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+
+  it("an add keeps a registration whose directory still exists", async () => {
+    const { repo, goal } = setupFlowRepo();
+    try {
+      const runtime = await makeRuntime(repo, goal, {});
+      const alpha = task("alpha");
+      const beta = task("beta");
+      await writeTask(runtime, alpha);
+      await writeTask(runtime, beta);
+      const live = await ensureTaskWorktree(runtime, alpha);
+      expect(live.error).toBeUndefined();
+      fs.writeFileSync(path.join(live.path, "work.txt"), "kept\n");
+
+      // Adding another tree prunes stale entries; this one has a directory
+      // with work, so it must survive untouched.
+      const other = await ensureTaskWorktree(runtime, beta);
+      expect(other.error).toBeUndefined();
+      expect(registeredPaths(repo)).toContain(canonicalPath(live.path));
+      expect(fs.readFileSync(path.join(live.path, "work.txt"), "utf8")).toBe(
+        "kept\n",
       );
     } finally {
       cleanupFlowRepo(repo);

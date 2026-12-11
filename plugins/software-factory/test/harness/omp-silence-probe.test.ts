@@ -315,6 +315,38 @@ describe("OmpHarness silence probe", () => {
     }
   }, 20_000);
 
+  it("a never-returning tool call ends at the abort tier", async () => {
+    const { harness, dir, cleanup } = probeHarness();
+    const log = path.join(dir, "steers.log");
+    try {
+      let elapsed = 0;
+      await withProbeEnv(
+        { FAKE_TOOL_START: "1", FAKE_STEER_LOG: log },
+        async () => {
+          const started = Date.now();
+          const result = await harness.turn({
+            model: { id: "local-host/lamp-mini-free" },
+            cwd: os.tmpdir(),
+            prompt: "wait",
+            timeouts: { responseMs: 450, noProgressMs: 450, abortMs: 1800 },
+          });
+          elapsed = Date.now() - started;
+          expect(result.stop).toEqual({
+            kind: "infra",
+            cause: "timeout",
+            details:
+              "abort timeout 1800ms exceeded (probe: probe delivered, awaiting reply)",
+          });
+        },
+      );
+      expect(elapsed).toBeGreaterThanOrEqual(1800);
+      expect(elapsed).toBeLessThan(15_000);
+      expect(steerMessages(dir)).toHaveLength(1);
+    } finally {
+      cleanup();
+    }
+  }, 20_000);
+
   it("an unparsed reply waits on without a second probe", async () => {
     const { harness, dir, cleanup } = probeHarness();
     const log = path.join(dir, "steers.log");

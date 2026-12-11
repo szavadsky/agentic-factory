@@ -14,6 +14,12 @@
  * merged-owner concerns, earlier iterations) after the base records; base
  * generation is identical between modes, so `openWork` deep-equals.
  *
+ * The preparer-path pack renders every section full by default (worst-case
+ * preparer), the packs carry a shallow code map + scope over synthetic checkout
+ * files, and `doubledPackTexts` re-renders the architect-full and epic packs
+ * from doubled-closed-history data with this run's paths, so equality compares
+ * two renders of one run.
+ *
  * Record files use the folder-store layout directly instead of `appendRecord`
  * (sealing ~1100 records takes ~5s/600; `listRecords`, `derive`, the funnel read the same files).
  */
@@ -24,12 +30,8 @@ import path from "node:path";
 import yaml from "yaml";
 import { resolveRepoManifest } from "../../src/kernel/config/manifest.js";
 import {
-  type ContextPackInput,
-  funnelSections,
-  goalDebtRecords,
   openConcerns,
   PACK_SECTIONS,
-  recordsForAudience,
   renderContextData,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
@@ -75,6 +77,11 @@ import {
   bulletLine,
   generateScaleData,
 } from "./scale-generate.js";
+import {
+  checkoutCodeMap,
+  doubledPackTexts as renderDoubledPackTexts,
+  scalePackInputs,
+} from "./scale-packs.js";
 import { SCALE_EPICS, writeRecordFiles } from "./scale-model.js";
 
 /** Historic goal-record concern lengths the fixture texts are sampled from. */
@@ -99,7 +106,7 @@ export type ScaleViewKey =
 export interface ScaleFixtureOptions {
   /** Append closed history (closed tasks, disposed concerns, earlier iterations). */
   doubleHistory?: boolean;
-  /** Sections the preparer pastes whole in the preparer-path pack; default none. */
+  /** Sections the preparer pastes whole in the preparer-path pack; default every section (`PACK_SECTIONS`: the worst-case preparer). */
   preparerSections?: readonly PackSection[];
   /** Distinct base concern identities before dispositions (default 1000); smaller pools leave fewer undisposed decide-now items. */
   distinctConcerns?: number;
@@ -152,6 +159,8 @@ export interface ScaleFixture {
   openWork: ScaleOpenWork;
   texts: Record<ScaleViewKey, string>;
   bytes: Record<ScaleViewKey, number>;
+  /** Packs re-rendered in this run from doubled-closed-history data under identical temp paths; when built with `doubleHistory` they equal the `texts` packs. Computed on first access, so consumers that never read it never pay the doubled generation + funnel. */
+  doubledPackTexts: { architectPackPreparer: string; epicPack: string };
   cleanup(): void;
 }
 
@@ -226,7 +235,6 @@ export async function buildScaleFixture(
             slugs: hold.slugs,
             goal: hold.goal,
             closed: hold.closed,
-            closedSeq: hold.closedSeq,
           }),
         ),
       ),
@@ -250,63 +258,23 @@ export async function buildScaleFixture(
       configDir: path.join(dir, ".factory"),
     });
 
-    const funnel = funnelSections({
-      concernRecords: records,
-      debtRecords: goalDebtRecords(records, allTasks, state.epics),
-      tasks: allTasks,
-      scope: { audience: { kind: "goal" }, holds: data.holds },
-      planText,
-    });
-    const architectInput: ContextPackInput = {
-      goal: "scale-fixture",
-      iteration: state.iteration,
-      intentPath: path.join(goalDir, "intent.md"),
-      planPath: path.join(goalDir, "plan.md"),
-      checkout: goalDir,
-      integrationBranch: "factory/scale-fixture",
-      headHash: "scalefixturehead0000000000000000000000000000",
+    const { codeMap, scope } = checkoutCodeMap(goalDir);
+    const packDeps = {
+      goalDir,
       tasksDir: store.tasks.dir,
-      dataPath: path.join(goalDir, "iterations/10/context-data.json"),
+      planText,
+      epicPlanText,
+      epic,
+      codeMap,
+      scope,
+    };
+
+    const { funnel, architectInput, epicInput } = scalePackInputs(packDeps, {
+      records,
       tasks: allTasks,
       state,
-      steers: [],
-      setup: [],
-      gates: [],
-      forwarded: funnel.forwarded,
-      debts: funnel.debts,
-      planCheck: {
-        iteration: 10,
-        verdict: "architect",
-        evidence: [
-          {
-            item: "scale-task-266",
-            status: "missing",
-            evidence: "synthetic evidence",
-          },
-        ],
-      },
-      fullSections: [],
-    };
-    const epicTasks = allTasks.filter((t) => t.epic === epic);
-    const epicFunnel = funnelSections({
-      concernRecords: records,
-      debtRecords: recordsForAudience(records, allTasks, {
-        kind: "epic",
-        epic,
-      }),
-      tasks: epicTasks,
-      scope: { audience: { kind: "epic", epic }, holds: data.holds },
-      planText: epicPlanText,
+      holds: data.holds,
     });
-    const epicInput: ContextPackInput = {
-      ...architectInput,
-      epic,
-      tasks: epicTasks,
-      planPath: path.join(goalDir, `epics/${epic}.md`),
-      forwarded: epicFunnel.forwarded,
-      debts: epicFunnel.debts,
-      fullSections: [],
-    };
     const configs = loadConfigs(dir);
     const promptLibrary = loadPrompts(configs.process, dir, {
       aliases: configs.run.aliases,
@@ -362,7 +330,10 @@ export async function buildScaleFixture(
     const prompts = builtinPrompts();
     const texts: Record<ScaleViewKey, string> = {
       architectPackPreparer: renderContextPack(
-        { ...architectInput, fullSections: options.preparerSections ?? [] },
+        {
+          ...architectInput,
+          fullSections: options.preparerSections ?? PACK_SECTIONS,
+        },
         prompts,
       ),
       architectPackFallback: renderContextPack(
@@ -414,6 +385,23 @@ export async function buildScaleFixture(
         enc.encode(text).length,
       ]),
     ) as Record<ScaleViewKey, number>;
+
+    let doubledPackTextsCache:
+      | { architectPackPreparer: string; epicPack: string }
+      | undefined;
+    const doubledPackTextsOf = () => {
+      doubledPackTextsCache ??= renderDoubledPackTexts(
+        packDeps,
+        { architectInput, epicInput },
+        {
+          doubleHistory: options.doubleHistory ?? false,
+          distinctConcerns: options.distinctConcerns ?? 1000,
+          preparerSections: options.preparerSections,
+          prompts,
+        },
+      );
+      return doubledPackTextsCache;
+    };
 
     const byStatus: Record<string, number> = {};
     const openRows: [string, string][] = [];
@@ -489,6 +477,9 @@ export async function buildScaleFixture(
       openWork,
       texts,
       bytes,
+      get doubledPackTexts() {
+        return doubledPackTextsOf();
+      },
       cleanup,
     };
   } catch (error) {

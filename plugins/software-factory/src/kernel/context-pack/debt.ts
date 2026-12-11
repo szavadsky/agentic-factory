@@ -29,6 +29,19 @@ export function visibleToAudience(
   return audience.kind === "epic" && audience.epic === epic;
 }
 
+/**
+ * Whether a pack shows this record to `audience`. A subarchitect's concerns
+ * travel upward to the goal architect, never back down as an epic's input.
+ */
+export function visibleToPackAudience(
+  record: StepRecord,
+  bySlug: ReadonlyMap<string, string>,
+  audience: ConcernAudience,
+): boolean {
+  if (record.step === "subarchitect" && audience.kind === "epic") return false;
+  return visibleToAudience(record, bySlug, audience);
+}
+
 /** The records one pack may read: everything `audience` is allowed to see. */
 export function recordsForAudience(
   records: readonly StepRecord[],
