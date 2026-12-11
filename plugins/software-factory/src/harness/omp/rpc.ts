@@ -2,12 +2,11 @@ import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { childEnv } from "../../core/env.js";
 import { logger } from "../../core/logger.js";
 import { hostOs } from "../../core/os/index.js";
+import { spawnErrorMessage } from "../../core/proc.js";
 import { newSeamId } from "../../core/seam-marker.js";
 import {
   captureSeamTree,
-  reapSeam,
-  reapSeamStrays,
-  reapSeamTree,
+  endSeam,
   trackSeamGroup,
 } from "../../core/seam-processes.js";
 import {
@@ -23,7 +22,7 @@ import {
   HARNESS_YIELD_GRACE_MS,
 } from "../exit.js";
 import { OmpRpcExit, OmpRpcProtocol, OmpRpcTimeout } from "./errors.js";
-import type { OmpRpcOptions } from "./types.js";
+import { DEFAULT_READY_TIMEOUT_MS, type OmpRpcOptions } from "./types.js";
 
 export type { OmpRpcOptions } from "./types.js";
 
@@ -81,6 +80,7 @@ export class OmpRpc {
     this.child = spawn(command.executable, command.args, {
       cwd: opts.cwd,
       detached: true,
+      windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
       env: childEnv({ allow: opts.envAllowlist, seam: this.seamId }),
     });
@@ -103,53 +103,53 @@ export class OmpRpc {
         this.exitResult = { code, signal };
         if (this.pid > 0) unregisterChildGroup(this.pid);
         const abnormal = signal !== null && signal !== undefined;
-        void this.reapSeam(abnormal).then(() => {
-          this.rejectWaiters(
-            new OmpRpcExit(
-              `omp RPC exited (code ${code ?? "null"}, signal ${signal ?? "none"})`,
-              code,
-              signal,
-              this.stderr(),
-            ),
-          );
+        // A loaded host can take longer for seam cleanup than a caller's frame
+        // timeout; the exit fact must win, so reject waiters before seam cleanup.
+        this.rejectWaiters(
+          new OmpRpcExit(
+            `omp RPC exited (code ${code ?? "null"}, signal ${signal ?? "none"})`,
+            code,
+            signal,
+            this.stderr(),
+          ),
+        );
+        void this.finishSeam(abnormal).then(() => {
           resolve({ code, signal });
         });
       };
       this.child.on("close", (code, signal) => finish(code, signal));
       this.child.on("error", (error) => {
-        this.stderrText = `${this.stderrText}\n${error.message}`.slice(
-          -this.maxStderrBytes,
-        );
+        this.stderrText =
+          `${this.stderrText}\n${spawnErrorMessage(error)}`.slice(
+            -this.maxStderrBytes,
+          );
         finish(null, null);
       });
     });
   }
 
   /**
-   * The seam's per-path ordering: a signalled end kills its whole tree first,
-   * then releases so lingering members are not self-exempted, then reaps
-   * strays under the worktree. `exited` resolves after it.
+   * Ends the seam once via the shared `endSeam` ordering; `exited` resolves
+   * after it.
    */
-  private async reapSeam(abnormal: boolean): Promise<void> {
+  private async finishSeam(abnormal: boolean): Promise<void> {
     if (this.seamReaped) return;
     this.seamReaped = true;
     const release = this.seamRelease;
     this.seamRelease = undefined;
-    try {
-      if (abnormal && this.pid > 1) {
-        await reapSeamTree(this.pid, this.seamCaptured);
-        await reapSeam(this.seamId);
-      }
-    } finally {
-      release?.();
-      await reapSeamStrays();
-    }
+    await endSeam({
+      seamId: this.seamId,
+      pid: this.pid,
+      captured: this.seamCaptured,
+      abnormal,
+      release,
+    });
   }
 
   /** Waits for the protocol ready frame; a launch failure surfaces stderr. */
   static async launch(
     opts: OmpRpcOptions,
-    readyTimeoutMs = 30_000,
+    readyTimeoutMs = DEFAULT_READY_TIMEOUT_MS,
   ): Promise<OmpRpc> {
     const rpc = new OmpRpc(opts);
     try {

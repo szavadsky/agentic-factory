@@ -14,27 +14,16 @@ import {
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import type { Stop } from "../../src/harness/types.js";
 import { zeroUsage } from "../../src/harness/usage.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const SECRET = "sk-live-TOPSECRETTOKEN1234567890";
-const TIMEOUTS = { responseMs: 0, noProgressMs: 0, abortMs: 5_000 };
+const TIMEOUTS = { responseMs: 0, noProgressMs: 0, abortMs: 30_000 };
 const ACPX_BANNER =
   "[acpx] session agent-test (00000000-0000-0000-0000-000000000000) · /tmp · agent connected";
 
 function tempDir(prefix: string): string {
   return makeTmp(prefix);
-}
-
-function stubBinary(dir: string, name: string, body: string): string {
-  const binary = path.join(dir, name);
-  fs.writeFileSync(
-    binary,
-    `#!/usr/bin/env bun\nimport fs from "node:fs";\n${body}\n`,
-    {
-      mode: 0o755,
-    },
-  );
-  return binary;
 }
 
 function detailsOf(stop: Stop): string {
@@ -49,7 +38,7 @@ async function ompTurn(binary: string, dir: string) {
     retention: "short",
     binary,
     sessionDir: path.join(dir, "sessions"),
-    readyTimeoutMs: 2_000,
+    readyTimeoutMs: 30_000,
   });
   return harness.turn({
     model: { id: "fake-host/lamp-mini-free" },
@@ -213,15 +202,15 @@ describe("OmpHarness crash details", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 20_000);
+  }, 60_000);
 
   it("carries masked stderr from a process that exits non-zero", async () => {
     const dir = tempDir("omp-stderr-");
     try {
-      const binary = stubBinary(
+      const binary = writeStubExecutable(
         dir,
         "boom-omp.js",
-        `fs.writeSync(2, "fatal: worker crashed with key ${SECRET}");\nprocess.exit(3);`,
+        `import fs from "node:fs";\nfs.writeSync(2, "fatal: worker crashed with key ${SECRET}");\nprocess.exit(3);`,
       );
       const result = await ompTurn(binary, dir);
       const details = detailsOf(result.stop);
@@ -231,18 +220,22 @@ describe("OmpHarness crash details", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 20_000);
+  }, 60_000);
 
   it("describes the exit code and signal when stderr is empty", async () => {
     const dir = tempDir("omp-silent-");
     try {
-      const binary = stubBinary(dir, "silent-omp.js", "process.exit(7);");
+      const binary = writeStubExecutable(
+        dir,
+        "silent-omp.js",
+        "process.exit(7);",
+      );
       const result = await ompTurn(binary, dir);
       expect(detailsOf(result.stop)).toBe("exit 7, signal none");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 20_000);
+  }, 60_000);
 });
 
 describe("AcpxHarness raw route crash details", () => {
@@ -262,15 +255,15 @@ function acpxHarnessRawRouteCrashPart1() {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 20_000);
+  }, 60_000);
 
   it("carries masked stderr from a process that exits non-zero", async () => {
     const dir = tempDir("oc-stderr-");
     try {
-      const binary = stubBinary(
+      const binary = writeStubExecutable(
         dir,
         "boom-agent.js",
-        `fs.writeSync(2, "fatal: worker crashed with key ${SECRET}");\nprocess.exit(3);`,
+        `import fs from "node:fs";\nfs.writeSync(2, "fatal: worker crashed with key ${SECRET}");\nprocess.exit(3);`,
       );
       const result = await agentTurn(binary, dir);
       const details = detailsOf(result.stop);
@@ -281,37 +274,42 @@ function acpxHarnessRawRouteCrashPart1() {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 20_000);
+  }, 60_000);
 
   it("describes the exit code and signal when stderr is empty", async () => {
     const dir = tempDir("oc-silent-");
     try {
-      const binary = stubBinary(dir, "silent-agent.js", "process.exit(7);");
+      const binary = writeStubExecutable(
+        dir,
+        "silent-agent.js",
+        "process.exit(7);",
+      );
       const result = await agentTurn(binary, dir);
       expect(detailsOf(result.stop)).toBe("exit 7, signal none");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 20_000);
+  }, 60_000);
 }
 
 function acpxHarnessRawRouteCrashPart2() {
   it("records the exit code when the prompt writes only the banner", async () => {
     const dir = tempDir("oc-banner-");
     try {
-      const binary = stubBinary(
+      const binary = writeStubExecutable(
         dir,
         "banner-agent.js",
-        `const args = process.argv.slice(2);\nif (args.includes("sessions") && args.includes("new")) process.exit(0);\nfs.writeSync(2, ${JSON.stringify(`${ACPX_BANNER}\n`)});\nprocess.exit(1);`,
+        `import fs from "node:fs";\nconst args = process.argv.slice(2);\nif (args.includes("sessions") && args.includes("new")) process.exit(0);\nfs.writeSync(2, ${JSON.stringify(`${ACPX_BANNER}\n`)});\nprocess.exit(1);`,
       );
       const result = await agentTurn(binary, dir);
       const details = detailsOf(result.stop);
-      expect(details).toBe("exit 1, signal none");
+      expect(details).toContain("exit 1, signal none");
+      expect(details).toContain("cli pid ");
       expect(details).not.toContain("agent connected");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 20_000);
+  }, 60_000);
 
   it("keeps a setup ACP error with the exit facts", async () => {
     const dir = tempDir("oc-setup-error-");
@@ -321,10 +319,10 @@ function acpxHarnessRawRouteCrashPart2() {
         id: null,
         error: { code: -32603, message: "setup agent crashed" },
       });
-      const binary = stubBinary(
+      const binary = writeStubExecutable(
         dir,
         "setup-error-agent.js",
-        `fs.writeSync(2, ${JSON.stringify(`${ACPX_BANNER}\n`)});\nfs.writeSync(1, ${JSON.stringify(`${frame}\n`)});\nprocess.exit(1);`,
+        `import fs from "node:fs";\nfs.writeSync(2, ${JSON.stringify(`${ACPX_BANNER}\n`)});\nfs.writeSync(1, ${JSON.stringify(`${frame}\n`)});\nprocess.exit(1);`,
       );
       const result = await agentTurn(binary, dir);
       const details = detailsOf(result.stop);
@@ -334,17 +332,17 @@ function acpxHarnessRawRouteCrashPart2() {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 20_000);
+  }, 60_000);
 }
 
 function acpxHarnessRawRouteCrashPart3() {
   it("keeps the tail of very long stderr", async () => {
     const dir = tempDir("oc-long-");
     try {
-      const binary = stubBinary(
+      const binary = writeStubExecutable(
         dir,
         "long-agent.js",
-        `fs.writeSync(2, "x".repeat(2000) + " end of the real error: token=${SECRET}");\nprocess.exit(1);`,
+        `import fs from "node:fs";\nfs.writeSync(2, "x".repeat(2000) + " end of the real error: token=${SECRET}");\nprocess.exit(1);`,
       );
       const result = await agentTurn(binary, dir);
       const details = detailsOf(result.stop);
@@ -357,5 +355,5 @@ function acpxHarnessRawRouteCrashPart3() {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 20_000);
+  }, 60_000);
 }

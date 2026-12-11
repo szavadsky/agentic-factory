@@ -15,6 +15,7 @@ import {
 /** The git toplevel of the checkout this script runs from. */
 function gitToplevel(): string {
   const res = spawnSync("git", ["rev-parse", "--show-toplevel"], {
+    windowsHide: true,
     cwd: path.join(path.dirname(import.meta.path), ".."),
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],

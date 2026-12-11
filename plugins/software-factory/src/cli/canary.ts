@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { logger } from "../core/logger.js";
 import type { Harness } from "../harness/types.js";
+import { aliasTiers } from "../kernel/alias-tiers.js";
 import {
   loadConfigs,
   resolveLaunchTarget,
@@ -57,6 +58,22 @@ function canaryBigger(parsed: ParsedArgs): boolean {
   return bigger;
 }
 
+/** Every effort the run config binds to the combination, across alias ladders. */
+function canaryEfforts(
+  aliases: ConfigBundle["run"]["aliases"],
+  combination: CanaryCombination,
+): string[] {
+  const efforts = new Set<string>();
+  for (const aliasName of Object.keys(aliases)) {
+    for (const tier of aliasTiers(aliases, aliasName)) {
+      if (tier.harness !== combination.harnessId) continue;
+      if (tier.model !== combination.modelId || !tier.effort) continue;
+      efforts.add(tier.effort);
+    }
+  }
+  return [...efforts];
+}
+
 /** The factory context a canary probe gets: the run's harnesses and session policy. */
 function canaryContext(
   configs: ConfigBundle,
@@ -83,6 +100,26 @@ function canaryContext(
   };
 }
 
+/**
+ * Removes a canary temp dir. A real acpx turn's queue owner may still hold the
+ * cwd for its TTL after the probe settles, so a locked dir is left and named
+ * instead of failing a probe that already passed.
+ */
+function removeCanaryDir(dir: string): void {
+  try {
+    fs.rmSync(dir, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    });
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code !== "EBUSY" && code !== "EPERM") throw err;
+    logger.warn(`canary left ${dir} (${code}): a queue owner still holds it`);
+  }
+}
+
 /** Injected harnesses, the registered factory, or the real adapters: as `run`. */
 async function canaryHarnesses(
   configs: ConfigBundle,
@@ -100,7 +137,7 @@ async function canaryHarnesses(
       sessionDir,
     };
   } catch (err) {
-    fs.rmSync(sessionDir, { recursive: true, force: true });
+    removeCanaryDir(sessionDir);
     throw err;
   }
 }
@@ -111,16 +148,18 @@ async function canaryTurn(
   combination: CanaryCombination,
   kind: string,
   cwd: string,
+  effort: string | undefined,
 ): Promise<string | undefined> {
   const result = await harness.turn({
     model: { id: combination.modelId },
+    ...(effort ? { effort } : {}),
     cwd,
     prompt: `canary ${kind}`,
     timeouts: { responseMs: 0, noProgressMs: 60_000, abortMs: 300_000 },
   });
-  return result.stop.kind === "done"
-    ? undefined
-    : `canary ${kind} stopped with ${result.stop.kind}`;
+  if (result.stop.kind === "done") return undefined;
+  const details = "details" in result.stop ? result.stop.details : undefined;
+  return `canary ${kind} stopped with ${result.stop.kind}${details ? `: ${details}` : ""}`;
 }
 
 /** Runs every canary goal in order; the first failure's reason ends the probe. */
@@ -129,10 +168,11 @@ async function canaryTurns(
   combination: CanaryCombination,
   bigger: boolean,
   cwd: string,
+  effort: string | undefined,
 ): Promise<string | undefined> {
   const kinds = bigger ? [...CANARY_KINDS, "bigger"] : [...CANARY_KINDS];
   for (const kind of kinds) {
-    const reason = await canaryTurn(harness, combination, kind, cwd);
+    const reason = await canaryTurn(harness, combination, kind, cwd, effort);
     if (reason) return reason;
   }
   return undefined;
@@ -159,15 +199,25 @@ export async function canaryCommand(
       throw new Error(`harness "${combination.harnessId}" is not registered`);
     }
     const label = `${combination.harnessId}/${combination.modelId}`;
-    const reason = await canaryTurns(harness, combination, bigger, cwd);
-    if (reason) {
-      logger.error(`canary ${label}: fail — ${reason}`);
-      return 1;
+    const efforts = canaryEfforts(configs.run.aliases, combination);
+    for (const effort of efforts.length > 0 ? efforts : [undefined]) {
+      const probe = effort ? `${label} effort ${effort}` : label;
+      const reason = await canaryTurns(
+        harness,
+        combination,
+        bigger,
+        cwd,
+        effort,
+      );
+      if (reason) {
+        logger.error(`canary ${probe}: fail — ${reason}`);
+        return 1;
+      }
+      logger.info(`canary ${probe}: pass`);
     }
-    logger.info(`canary ${label}: pass`);
     return 0;
   } finally {
-    fs.rmSync(cwd, { recursive: true, force: true });
-    if (sessionDir) fs.rmSync(sessionDir, { recursive: true, force: true });
+    removeCanaryDir(cwd);
+    if (sessionDir) removeCanaryDir(sessionDir);
   }
 }

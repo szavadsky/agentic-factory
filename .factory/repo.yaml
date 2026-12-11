@@ -19,12 +19,14 @@ setup:
   # install from the lockfile so every task branch gates on the same dependencies
   - bun install --cwd plugins/software-factory --frozen-lockfile --silent
 # Adjudication for dev-raised goal-branch CI/CD concerns (FeatureCICDConcern):
-# re-runs the fast gates in the raising worktree. Green closes the concern as
-# stale or transient; red routes it to the architect with the log. Inline shell,
-# no script file, so it also runs in worktrees forked before any helper lands.
+# re-runs the fast gates in the raising worktree: typecheck, lint and the
+# slot-admitted fast suite runner (no turbo, so it runs before bin-lookup). Green
+# closes the concern as stale or transient; red routes it to the architect with
+# the log. The kernel bounds it by the tests gate's timeoutSec. Inline shell, no
+# script file, so it also runs in worktrees forked before any helper lands.
 devPipeline:
   - >-
-    sh -c 'cd plugins/software-factory && { bun run typecheck && bun run lint && bun test; } > "$FACTORY_CICD_OUTCOME_PATH".log 2>&1 && printf "outcome: ok\nsummary: fast gates green in raising worktree; concern stale or transient\n" > "$FACTORY_CICD_OUTCOME_PATH" || printf "outcome: architect design needed\nsummary: fast gates red in raising worktree\n" > "$FACTORY_CICD_OUTCOME_PATH"'
+    sh -c 'cd plugins/software-factory && { bun run typecheck && bun run lint && bun scripts/run-tests.ts --suite fast; } > "$FACTORY_CICD_OUTCOME_PATH".log 2>&1 && printf "outcome: ok\nsummary: fast gates green in raising worktree; concern stale or transient\n" > "$FACTORY_CICD_OUTCOME_PATH" || printf "outcome: architect design needed\nsummary: fast gates red in raising worktree\n" > "$FACTORY_CICD_OUTCOME_PATH"'
 # the checks every task branch and the base run in this order; a base red is warned once, not fatal
 gates:
   - id: typecheck  # the compiler gate's name in reds and reruns; a type error anywhere fails the task

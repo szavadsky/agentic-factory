@@ -1,6 +1,7 @@
 /**
- * The Windows driver: the process table is a CIM query, group kill is
- * `taskkill /T`, and the shell is Git for Windows `sh` on PATH.
+ * The Windows driver: the process table is one
+ * `NtQuerySystemInformation(SystemProcessInformation)` call through `bun:ffi`;
+ * group kill is `taskkill /T`, and the shell is Git for Windows `sh` on PATH.
  *
  * Windows exposes neither a process's cwd nor its environment to other
  * processes, so `processes()` carries no `cwd`/`seam`: marker-based reaping
@@ -9,67 +10,213 @@
  * pid); `isGroupAlive` reads the leader, and `killGroup` takes the tree.
  */
 
+import { dlopen, FFIType } from "bun:ffi";
 import fs from "node:fs";
 import { logger } from "../logger.js";
 import { normalizedDirs, pathApi, priorityApi, signalApi } from "./shared.js";
-import type { Os, OsPrimitives, OsProcess } from "./types.js";
+import type {
+  Os,
+  OsPrimitives,
+  OsProcess,
+  WindowsProcessReader,
+  WindowsProcessRow,
+} from "./types.js";
 
 const POWERSHELL = "powershell.exe";
-const PROCESS_QUERY =
-  "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId," +
-  "@{n='CreationDate';e={if ($_.CreationDate) { $_.CreationDate.ToString('o') } else { '' }}} | " +
-  "ConvertTo-Csv -NoTypeInformation";
+/** The native table carries no boot token; this one query runs off the hot path. */
 const BOOT_QUERY =
   "(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToString('o')";
 
-/** A CIM query costs ~1 s, so start-time reads share one fresh table. */
-const START_TIME_CACHE_TTL_MS = 5_000;
+/** `SystemProcessInformation`: one entry per live process. */
+const SYSTEM_PROCESS_INFORMATION = 5;
+/** `STATUS_INFO_LENGTH_MISMATCH` (0xC0000004); the call then returns the needed length. */
+const STATUS_INFO_LENGTH_MISMATCH = -1073741820;
+/** ~450 processes fill ~800 KiB; a short buffer grows by the length the call reports. */
+const INITIAL_TABLE_BYTES = 1 << 20;
+const TABLE_HEADROOM_BYTES = 64 * 1024;
+/** x64 `SYSTEM_PROCESS_INFORMATION` offsets from the entry start. */
+const ENTRY_CREATE_TIME = 32;
+const ENTRY_PID = 80;
+const ENTRY_PPID = 88;
+/** Windows FILETIME ticks (100 ns since 1601-01-01 UTC) of the Unix epoch. */
+const FILETIME_UNIX_EPOCH = 116_444_736_000_000_000n;
+const TICKS_PER_MS = 10_000n;
+const TICKS_PER_SECOND = 10_000_000n;
+/** CIM keeps microseconds: floor the raw tick before formatting so tokens match. */
+const CIM_TICKS_PER_US = 10n;
+/** SYSTEMTIME: year, month, day-of-week, day, hour, minute, second, ms. */
+const SYSTEMTIME_FIELDS = 8;
 
-/** One `ConvertTo-Csv` row: three double-quoted fields, no embedded quotes. */
-function parseCsvRow(line: string): [string, string, string] | undefined {
-  if (!line.startsWith('"') || !line.endsWith('"')) return undefined;
-  const fields = line.slice(1, -1).split('","');
-  if (fields.length !== 3) return undefined;
-  const [pid, ppid, creation] = fields as [string, string, string];
-  return [pid.trim(), ppid.trim(), creation.trim()];
+/** The ntdll call shape; tests inject a fake without bun:ffi's symbol marker. */
+type NtQuery = (
+  infoClass: number,
+  buffer: Uint8Array,
+  length: number,
+  needed: Uint32Array,
+) => number;
+let ntQuery: NtQuery | undefined;
+let toLocalTime: ReturnType<typeof openKernel32> | undefined;
+
+/** The ntdll binding, opened on first use so a non-Windows test can build the driver. */
+function openNtdll() {
+  return dlopen("ntdll.dll", {
+    NtQuerySystemInformation: {
+      args: [FFIType.u32, FFIType.ptr, FFIType.u32, FFIType.ptr],
+      returns: FFIType.i32,
+    },
+  }).symbols.NtQuerySystemInformation;
 }
 
-function positiveInt(text: string): number | undefined {
-  if (!/^\d+$/.test(text)) return undefined;
-  const value = Number(text);
-  return Number.isSafeInteger(value) ? value : undefined;
+/** kernel32's timezone conversion, opened on first use for the same reason. */
+function openKernel32() {
+  return dlopen("kernel32.dll", {
+    SystemTimeToTzSpecificLocalTime: {
+      args: [FFIType.ptr, FFIType.ptr, FFIType.ptr],
+      returns: FFIType.i32,
+    },
+  }).symbols.SystemTimeToTzSpecificLocalTime;
 }
 
-/** The CIM process table; empty when the query cannot run or parses to nothing. */
-function windowsProcessTable(primitives: OsPrimitives): {
-  processes: OsProcess[];
-  creations: Map<number, string>;
-} {
-  const empty = { processes: [], creations: new Map<number, string>() };
-  let output: string;
-  try {
-    output = primitives.exec(POWERSHELL, [
-      "-NoProfile",
-      "-NonInteractive",
-      "-Command",
-      PROCESS_QUERY,
-    ]);
-  } catch {
-    return empty;
+/** The NTSTATUS in the driver's error text, unsigned and zero-padded. */
+function ntstatusText(status: number): string {
+  return `0x${(status >>> 0).toString(16).toUpperCase().padStart(8, "0")}`;
+}
+
+/** One SYSTEMTIME's civil time as epoch ms, by UTC arithmetic on its fields. */
+function systemTimeToEpochMs(fields: Uint16Array): number {
+  return Date.UTC(
+    fields[0] ?? 0,
+    (fields[1] ?? 1) - 1,
+    fields[3] ?? 1,
+    fields[4] ?? 0,
+    fields[5] ?? 0,
+    fields[6] ?? 0,
+  );
+}
+
+/**
+ * The host's offset from UTC at `epochMs`, in minutes east of UTC, computed by
+ * Windows with its own DST rules. The JS zone is not usable: `bun test` runs
+ * under UTC while CIM's token is local, and an inherited `TZ` would split them
+ * the same way.
+ */
+function windowsOffsetMinutes(epochMs: number): number {
+  const utc = new Date(epochMs);
+  const universal = new Uint16Array(SYSTEMTIME_FIELDS);
+  universal[0] = utc.getUTCFullYear();
+  universal[1] = utc.getUTCMonth() + 1;
+  universal[2] = utc.getUTCDay();
+  universal[3] = utc.getUTCDate();
+  universal[4] = utc.getUTCHours();
+  universal[5] = utc.getUTCMinutes();
+  universal[6] = utc.getUTCSeconds();
+  universal[7] = utc.getUTCMilliseconds();
+  const local = new Uint16Array(SYSTEMTIME_FIELDS);
+  toLocalTime ??= openKernel32();
+  if (toLocalTime(null, universal, local) === 0) {
+    throw new Error(
+      `SystemTimeToTzSpecificLocalTime failed for ${utc.toISOString()}`,
+    );
   }
-  const processes: OsProcess[] = [];
-  const creations = new Map<number, string>();
-  const [, ...rows] = output.split("\n");
-  for (const row of rows) {
-    const fields = parseCsvRow(row.trim());
-    if (fields === undefined) continue;
-    const pid = positiveInt(fields[0]);
-    const ppid = positiveInt(fields[1]);
-    if (pid === undefined || ppid === undefined) continue;
-    processes.push({ pid, ppid, pgid: pid });
-    if (fields[2] !== "") creations.set(pid, fields[2]);
+  return Math.round(
+    (systemTimeToEpochMs(local) - systemTimeToEpochMs(universal)) / 60_000,
+  );
+}
+
+/** Entries chain by `NextEntryOffset`; x64 fixes where the three fields sit. */
+function parseProcessTable(buffer: Uint8Array): WindowsProcessRow[] {
+  const view = new DataView(
+    buffer.buffer,
+    buffer.byteOffset,
+    buffer.byteLength,
+  );
+  const rows: WindowsProcessRow[] = [];
+  let offset = 0;
+  while (offset + ENTRY_PPID + 8 <= buffer.byteLength) {
+    rows.push({
+      pid: Number(view.getBigUint64(offset + ENTRY_PID, true)),
+      ppid: Number(view.getBigUint64(offset + ENTRY_PPID, true)),
+      createTicks: view.getBigUint64(offset + ENTRY_CREATE_TIME, true),
+    });
+    const next = view.getUint32(offset, true);
+    if (next === 0) break;
+    offset += next;
   }
-  return { processes, creations };
+  return rows;
+}
+
+/**
+ * The ntdll binding, opened once; an injected query never opens it.
+ */
+function nativeQuery(): NtQuery {
+  ntQuery ??= openNtdll();
+  return ntQuery;
+}
+
+/**
+ * One `SystemProcessInformation` read. A failed call throws naming the
+ * NTSTATUS; there is no CIM fallback, which would hide the latency the table
+ * exists to remove.
+ */
+export function readProcessTable(
+  query: NtQuery = nativeQuery(),
+): WindowsProcessRow[] {
+  let bytes = INITIAL_TABLE_BYTES;
+  for (;;) {
+    const buffer = new Uint8Array(bytes);
+    const needed = new Uint32Array(1);
+    const status = query(SYSTEM_PROCESS_INFORMATION, buffer, bytes, needed);
+    if (status === STATUS_INFO_LENGTH_MISMATCH) {
+      bytes = Math.max((needed[0] ?? 0) + TABLE_HEADROOM_BYTES, bytes * 2);
+      continue;
+    }
+    if (status !== 0) {
+      throw new Error(
+        `NtQuerySystemInformation(SystemProcessInformation) failed with NTSTATUS ${ntstatusText(status)}`,
+      );
+    }
+    return parseProcessTable(buffer);
+  }
+}
+
+function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+/**
+ * The CIM `CreationDate.ToString('o')` token for `ticks`: local wall clock at
+ * the creation instant, seven fractional digits, `offsetMinutes` east of UTC.
+ * CIM stores microseconds, so the raw 100 ns tick is floored first.
+ */
+export function cimStartToken(ticks: bigint, offsetMinutes: number): string {
+  const floored = ticks - (ticks % CIM_TICKS_PER_US);
+  const epochMs = Number((floored - FILETIME_UNIX_EPOCH) / TICKS_PER_MS);
+  const wall = new Date(epochMs + offsetMinutes * 60_000);
+  const fraction = String(floored % TICKS_PER_SECOND).padStart(7, "0");
+  const abs = Math.abs(offsetMinutes);
+  const sign = offsetMinutes < 0 ? "-" : "+";
+  return (
+    `${wall.getUTCFullYear()}-${pad2(wall.getUTCMonth() + 1)}-${pad2(wall.getUTCDate())}` +
+    `T${pad2(wall.getUTCHours())}:${pad2(wall.getUTCMinutes())}:${pad2(wall.getUTCSeconds())}` +
+    `.${fraction}${sign}${pad2(Math.floor(abs / 60))}:${pad2(abs % 60)}`
+  );
+}
+
+/** The creation instant in epoch ms; 0 ticks means the source did not report one. */
+function epochMsOf(ticks: bigint): number | undefined {
+  return ticks === 0n
+    ? undefined
+    : Number((ticks - FILETIME_UNIX_EPOCH) / TICKS_PER_MS);
+}
+
+/** The token for one row, or absent when the source reports no creation time. */
+function startToken(
+  row: WindowsProcessRow,
+  offsetMinutesAt: (epochMs: number) => number,
+): string | undefined {
+  const epochMs = epochMsOf(row.createTicks);
+  if (epochMs === undefined) return undefined;
+  return cimStartToken(row.createTicks, offsetMinutesAt(epochMs));
 }
 
 /** Liveness and tree kill. The leader stands for the group; `taskkill /T` takes the tree. */
@@ -127,35 +274,58 @@ function windowsSandboxApi(): Pick<
   };
 }
 
-/** The Windows driver over injected primitives. */
-export function windowsOs(primitives: OsPrimitives): Os {
-  let startTimes: { at: number; creations: Map<number, string> } | undefined;
+/** The Windows driver over injected primitives and process-table reader. */
+export function windowsOs(
+  primitives: OsPrimitives,
+  readTable: WindowsProcessReader = readProcessTable,
+  offsetMinutesAt: (epochMs: number) => number = windowsOffsetMinutes,
+): Os {
   let boot: string | undefined;
   let bootRead = false;
-  const creationOf = (pid: number): string | undefined => {
-    if (
-      startTimes === undefined ||
-      Date.now() - startTimes.at >= START_TIME_CACHE_TTL_MS
-    ) {
-      const table = windowsProcessTable(primitives);
-      startTimes = { at: Date.now(), creations: table.creations };
+  let tableFailureLogged = false;
+  let startFailureLogged = false;
+  const reportTableFailure = (err: unknown): void => {
+    if (tableFailureLogged) return;
+    tableFailureLogged = true;
+    logger.warn(
+      `could not read the Windows process table: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  };
+  const reportStartFailure = (err: unknown): void => {
+    if (startFailureLogged) return;
+    startFailureLogged = true;
+    logger.warn(
+      `could not read Windows process start times: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  };
+  const table = (): WindowsProcessRow[] | undefined => {
+    try {
+      return readTable();
+    } catch (err) {
+      reportTableFailure(err);
+      return undefined;
     }
-    return startTimes.creations.get(pid);
   };
   return {
-    processes: () => {
-      const table = windowsProcessTable(primitives);
-      startTimes = { at: Date.now(), creations: table.creations };
-      return table.processes;
-    },
+    processes: () =>
+      (table() ?? []).map((row) => {
+        const process: OsProcess = {
+          pid: row.pid,
+          ppid: row.ppid,
+          pgid: row.pid,
+        };
+        const startedAt = epochMsOf(row.createTicks);
+        if (startedAt !== undefined) process.startedAt = startedAt;
+        return process;
+      }),
     processStartTime: (pid) => {
       if (pid <= 0) return undefined;
+      const row = table()?.find((entry) => entry.pid === pid);
+      if (row === undefined) return undefined;
       try {
-        return creationOf(pid);
+        return startToken(row, offsetMinutesAt);
       } catch (err) {
-        logger.warn(
-          `could not read start time of pid ${pid}: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        reportStartFailure(err);
         return undefined;
       }
     },

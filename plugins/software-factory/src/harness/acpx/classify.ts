@@ -1,5 +1,6 @@
 import {
   exitWithDetails,
+  MAX_DETAILS_CHARS,
   lastNonBannerLine,
   scrubSecrets,
   withDetails,
@@ -7,8 +8,10 @@ import {
 import { isTransportFailure } from "../transport.js";
 import { probeTimeoutDetails } from "../silence-probe.js";
 import type { KillEvidence, Stop } from "../types.js";
+import { processTraceDetails } from "./turn/processes.js";
 import type {
   AcpxError,
+  AcpxProcessTrace,
   AcpxTurnClassificationInput,
   AcpxTurnSummary,
 } from "./types.js";
@@ -248,7 +251,7 @@ function killedStop(input: AcpxTurnClassificationInput): Stop {
  * and only a turn with no recognised result is judged from the exit facts.
  * SIGTERM/SIGINT with no result is the caller's cancellation.
  */
-export function classifyAcpxTurn(input: AcpxTurnClassificationInput): Stop {
+function classifyAcpxTurnBase(input: AcpxTurnClassificationInput): Stop {
   if (input.timedOut) {
     return {
       kind: "infra",
@@ -297,4 +300,31 @@ export function classifyAcpxTurn(input: AcpxTurnClassificationInput): Stop {
   return details
     ? { kind: "infra", cause: "crash", details }
     : { kind: "infra", cause: "crash" };
+}
+
+/** The turn's stop; a crash also carries the sampled process line naming whose exit came first. */
+export function classifyAcpxTurn(input: AcpxTurnClassificationInput): Stop {
+  return withProcessTrace(classifyAcpxTurnBase(input), input.attribution);
+}
+
+function withProcessTrace(
+  stop: Stop,
+  trace: AcpxProcessTrace | undefined,
+): Stop {
+  if (!trace || stop.kind !== "infra" || stop.cause !== "crash") return stop;
+  const text = processTraceDetails(trace);
+  if (!text) return stop;
+  if (!stop.details) return { ...stop, details: text };
+  const merged = `${stop.details}; ${text}`;
+  if (merged.length <= MAX_DETAILS_CHARS) return { ...stop, details: merged };
+  return { ...stop, details: cappedDetails(stop.details, text) };
+}
+
+/** Keeps the exit facts and the process line; the stderr/ACP text between them yields. */
+function cappedDetails(details: string, text: string): string {
+  const exit = /^exit [^:]+: /.exec(details)?.[0] ?? "";
+  const room = MAX_DETAILS_CHARS - exit.length - text.length - 3;
+  if (room < 1) return `${exit}…${text}`.slice(-MAX_DETAILS_CHARS);
+  const middle = details.slice(exit.length);
+  return `${exit}…${middle.slice(-room)}; ${text}`;
 }

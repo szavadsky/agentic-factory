@@ -13,6 +13,7 @@ import {
   textOf,
   type ParsedSource,
 } from "./ast.js";
+import { hostOs } from "../src/core/os/index.js";
 
 /** Expressions that root a path at the shipped package or repo tree. */
 const SHIPPED_ROOT_NAME =
@@ -369,9 +370,7 @@ function shippedReads(root: string, file: string): number[] {
     return false;
   };
   const namesShippedTree = (absolute: string): boolean =>
-    SHIPPED_IMPORT.test(
-      path.relative(root, absolute).split(path.sep).join("/"),
-    );
+    SHIPPED_IMPORT.test(hostOs().repoPath(path.relative(root, absolute)));
   const importsShipped = (spec: Node | null): boolean => {
     const specifier = spec ? stringArg(spec) : null;
     if (specifier === null || !specifier.startsWith(".")) return false;
@@ -422,7 +421,7 @@ export function testPolicyProblems(root: string): string[] {
   for (const file of collectTestFiles(path.join(root, "test"))) {
     const lines = shippedReads(root, file);
     if (lines.length === 0) continue;
-    const rel = path.relative(root, file).split(path.sep).join("/");
+    const rel = hostOs().repoPath(path.relative(root, file));
     problems.push(
       `test policy lint: ${rel}:${lines[0]} reads shipped config or prompt content; build a fixture instead`,
     );

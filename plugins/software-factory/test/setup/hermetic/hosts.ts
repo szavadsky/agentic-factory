@@ -13,6 +13,9 @@ const HARNESS_BINARIES = new Set([
   "tool-v",
 ]);
 
+/** A platform executable suffix a spawn family resolves by name. */
+const EXECUTABLE_SUFFIX = /\.(?:exe|cmd|bat|com)$/i;
+
 /** True for localhost, 127/8 and ::1 (brackets, case and trailing dot tolerated). */
 export function isLoopbackHostname(hostname: string): boolean {
   let host = hostname.trim().toLowerCase();
@@ -36,10 +39,22 @@ export function isLoopbackHostname(hostname: string): boolean {
   );
 }
 
-/** The harness binary a path or bare token names, by exact basename, if any. */
+/**
+ * The base name of a path or bare token, with any executable suffix dropped.
+ * On Windows a bare `acpx` resolves to `acpx.exe` through `PATH`.
+ */
+export function executableBase(token: string): string {
+  return path.basename(token).replace(EXECUTABLE_SUFFIX, "");
+}
+
+/**
+ * The harness binary a path or bare token names, by exact basename, if any.
+ * An executable suffix is dropped: on Windows a bare `acpx` resolves to
+ * `acpx.exe` through `PATH`.
+ */
 export function harnessName(token: string): string | undefined {
-  const base = path.basename(token);
-  return HARNESS_BINARIES.has(base) ? base : undefined;
+  const name = executableBase(token);
+  return HARNESS_BINARIES.has(name) ? name : undefined;
 }
 
 /** Tmp roots stubs may live under; tmp-repo falls back to /tmp, so do we. */
@@ -57,9 +72,12 @@ const tmpRoots: string[] = [
   ),
 ];
 
-/** True when a slash-carrying path resolves under a tmp root. */
+/**
+ * True when a path-carrying token resolves under a tmp root. A bare token
+ * names a PATH binary; Windows paths carry `\` where POSIX ones carry `/`.
+ */
 export function isTmpPath(file: string, cwd: string): boolean {
-  if (!file.includes("/")) return false;
+  if (!file.includes("/") && !file.includes("\\")) return false;
   const resolved = path.resolve(cwd, file);
   return tmpRoots.some(
     (root) => resolved === root || resolved.startsWith(`${root}${path.sep}`),

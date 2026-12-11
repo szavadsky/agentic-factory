@@ -117,7 +117,6 @@ export async function runAcpxTurn(
     req,
     model,
     wire,
-    base: [...globals, ...selection],
     globals,
     selection,
     resume,

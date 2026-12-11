@@ -25,7 +25,7 @@ aliases:
   pm:
     harness: opencode
     model: opencode-go/muse-ember-1.1-free
-    effort: null # opencode rejects effort on model-less sessions, same as qa
+    effort: max
     subscription: opencode-go-free
     fallbacks:
       - harness: omp
@@ -67,9 +67,9 @@ aliases:
     timeouts:
       abortMs: 14400000 # 4h: cap suite-heavy turns below the 6h default
     fallbacks:
-      - harness: pi
+      - harness: omp
         model: opencode-go/deepseek-v4.1-flash
-        effort: xhigh
+        effort: max
         subscription: opencode-go
       # Last: the omp leg every alias chain ends on (item 19); the pi leg
       # above keeps implementer moving through an omp-harness outage.
@@ -93,9 +93,9 @@ aliases:
     effort: max
     subscription: opencode-go-free
     fallbacks:
-      - harness: pi
+      - harness: omp
         model: opencode-go/deepseek-v4.1-flash
-        effort: xhigh
+        effort: max
         subscription: opencode-go
   reviewer:
     harness: pi
@@ -112,7 +112,7 @@ aliases:
   qa:
     harness: opencode
     model: opencode-go/muse-ember-1.1-free
-    # No effort: opencode rejects effort on model-less sessions and the factory sets it without --model (kernel fix steered; restore max with it).
+    effort: max
     subscription: opencode-go-free
     timeouts:
       abortMs: 14400000 # 4 h: same rule as implementer

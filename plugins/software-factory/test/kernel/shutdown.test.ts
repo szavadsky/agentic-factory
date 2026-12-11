@@ -3,12 +3,54 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
+import { hostOs } from "../../src/core/os/index.js";
 import {
   registerChildGroup,
   terminateAllChildGroups,
   unregisterChildGroup,
 } from "../../src/core/shutdown.js";
 import { createDrainController } from "../../src/kernel/signals.js";
+
+/** How long a survivor waits after the leader dies before recording it. */
+const SURVIVOR_GRACE_MS = 500;
+
+/**
+ * The grandchild records its own pid, then watches the leader: if it outlives
+ * the tree kill it writes the survived file one grace period after the
+ * leader's death, so the parent sweep's wait observes it without racing a
+ * fixed timer against a slow `taskkill`.
+ */
+const GRANDCHILD = [
+  'import fs from "node:fs";',
+  "const [pidFile, survivedFile] = process.argv.slice(1);",
+  "const parent = process.ppid;",
+  "fs.writeFileSync(pidFile, String(process.pid));",
+  "let diedAt = 0;",
+  "const timer = setInterval(() => {",
+  "  if (diedAt === 0) {",
+  "    try {",
+  "      process.kill(parent, 0);",
+  "      return;",
+  "    } catch {}",
+  "    diedAt = Date.now();",
+  "    return;",
+  "  }",
+  `  if (Date.now() - diedAt < ${SURVIVOR_GRACE_MS}) return;`,
+  "  clearInterval(timer);",
+  '  fs.writeFileSync(survivedFile, "alive");',
+  "}, 50);",
+].join("\n");
+
+/** The leader spawns the grandchild detached and stays alive for the sweep. */
+const LEADER = [
+  'import { spawn } from "node:child_process";',
+  "const [grandchildCode, pidFile, survivedFile] = process.argv.slice(1);",
+  'spawn(process.execPath, ["-e", grandchildCode, pidFile, survivedFile], {',
+  "  detached: true,",
+  '  stdio: "ignore",',
+  "});",
+  "setInterval(() => {}, 1000);",
+].join("\n");
 
 async function runShutdownSweepInChild(
   dir: string,
@@ -33,23 +75,33 @@ async function waitForFile(file, timeoutMs = 5000) {
   }
 }
 
-const dir = process.argv[1];
-const grandchildPid = process.argv[2];
-const grandchildSurvived = process.argv[3];
+/** Windows has no signals: a killed console child reports a nonzero exit code. */
+function killedBySweep(result) {
+  return result.signal === "SIGTERM" || (result.code !== null && result.code !== 0);
+}
 
-const script = [
-  \`sh -c 'echo \\$\\$ > "\${grandchildPid}"; sleep 1; echo alive > "\${grandchildSurvived}"' &\`,
-  "wait",
-].join("\\n");
-
-const running = runProcess({ cmd: ["bash", "-c", script], cwd: dir });
+const [dir, grandchildPid, grandchildSurvived] = process.argv.slice(1);
+const grandchildCode = ${JSON.stringify(GRANDCHILD)};
+const leaderCode = ${JSON.stringify(LEADER)};
+const running = runProcess({
+  cmd: [
+    process.execPath,
+    "-e",
+    leaderCode,
+    grandchildCode,
+    grandchildPid,
+    grandchildSurvived,
+  ],
+  cwd: dir,
+});
 await waitForFile(grandchildPid);
 await terminateAllChildGroups(200);
 const result = await running;
-if (result.signal !== "SIGTERM") {
+if (!killedBySweep(result)) {
   process.exit(2);
 }
-await sleep(1200);
+// A survivor records itself within one grace period of the leader's death.
+await sleep(2000);
 if (fs.existsSync(grandchildSurvived)) {
   process.exit(3);
 }
@@ -95,31 +147,24 @@ function childProcessGroupShutdownPart1() {
 
       expect(fs.existsSync(grandchildSurvived)).toBe(false);
 
-      let alive = true;
-      try {
-        process.kill(pid, 0);
-      } catch {
-        alive = false;
-      }
-      expect(alive).toBe(false);
+      expect(hostOs().isProcessAlive(pid)).toBe(false);
     } finally {
-      if (pid) {
-        try {
-          process.kill(pid, "SIGKILL");
-        } catch {
-          // Already dead: the assertion above is the test.
-        }
-      }
+      if (pid) hostOs().killGroup(pid, "SIGKILL");
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 }
 
 function childProcessGroupShutdownPart2() {
   it("sentinel child group survives shutdown sweep path and double-signal drain", async () => {
-    const sentinel = spawn("sleep", ["30"], { detached: true });
-    expect(sentinel.pid).toBeDefined();
-    const sentinelPid = sentinel.pid!;
+    const sentinel = spawn(
+      process.execPath,
+      ["-e", "setInterval(() => {}, 1000)"],
+      { detached: true, stdio: "ignore" },
+    );
+    const sentinelPid = sentinel.pid;
+    expect(sentinelPid).toBeDefined();
+    if (sentinelPid === undefined) throw new Error("sentinel did not spawn");
     registerChildGroup(sentinelPid);
 
     const dir = makeTmp("shutdown-sentinel-");
@@ -136,7 +181,7 @@ function childProcessGroupShutdownPart2() {
       expect(res.exitCode).toBe(0);
 
       // Sentinel survives the shutdown sweep
-      expect(process.kill(sentinelPid, 0)).toBe(true);
+      expect(hostOs().isProcessAlive(sentinelPid)).toBe(true);
 
       // 2. Run double-signal drain with recorder terminator
       let recordedGrace: number | undefined;
@@ -149,49 +194,47 @@ function childProcessGroupShutdownPart2() {
       expect(recordedGrace).toBe(500);
 
       // Sentinel survives the double-signal drain
-      expect(process.kill(sentinelPid, 0)).toBe(true);
+      expect(hostOs().isProcessAlive(sentinelPid)).toBe(true);
     } finally {
-      try {
-        process.kill(sentinelPid, "SIGKILL");
-      } catch {}
+      hostOs().killGroup(sentinelPid, "SIGKILL");
       unregisterChildGroup(sentinelPid);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 }
 
 function childProcessGroupShutdownPart3() {
   it("a pid that unregistered during the grace gets no SIGKILL", async () => {
-    const origKill = process.kill;
-    const killCalls: Array<{ pid: number; signal?: string | number }> = [];
+    const os = hostOs();
+    const originalKillGroup = os.killGroup;
+    const killCalls: Array<{ pgid: number; signal: NodeJS.Signals }> = [];
 
     const pid1 = 999901;
     const pid2 = 999902;
     registerChildGroup(pid1);
     registerChildGroup(pid2);
 
-    process.kill = ((pid: number, signal?: string | number) => {
-      killCalls.push({ pid, signal });
-      if (Math.abs(pid) === pid1 && signal === "SIGTERM") {
+    os.killGroup = (pgid, signal) => {
+      killCalls.push({ pgid, signal });
+      if (pgid === pid1 && signal === "SIGTERM") {
         unregisterChildGroup(pid1);
       }
-      return true;
-    }) as typeof process.kill;
+    };
 
     try {
       await terminateAllChildGroups(50);
 
       const pid1KillCalls = killCalls.filter(
-        (c) => Math.abs(c.pid) === pid1 && c.signal === "SIGKILL",
+        (c) => c.pgid === pid1 && c.signal === "SIGKILL",
       );
       expect(pid1KillCalls).toHaveLength(0);
 
       const pid2KillCalls = killCalls.filter(
-        (c) => Math.abs(c.pid) === pid2 && c.signal === "SIGKILL",
+        (c) => c.pgid === pid2 && c.signal === "SIGKILL",
       );
       expect(pid2KillCalls.length).toBeGreaterThan(0);
     } finally {
-      process.kill = origKill;
+      os.killGroup = originalKillGroup;
       unregisterChildGroup(pid1);
       unregisterChildGroup(pid2);
     }

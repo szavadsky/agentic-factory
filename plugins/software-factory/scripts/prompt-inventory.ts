@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Liquid } from "liquidjs";
+import { hostOs } from "../src/core/os/index.js";
 import { DECIDER_FRAGMENT_KEYS } from "../src/kernel/decider-fragments.js";
 import {
   projectTypesFromFragmentNames,
@@ -173,7 +174,7 @@ export function includedNames(fragment: PromptFragment): string[] {
 }
 
 function fragmentName(promptsDir: string, file: string): string {
-  const relative = path.relative(promptsDir, file).split(path.sep).join("/");
+  const relative = hostOs().repoPath(path.relative(promptsDir, file));
   return relative.endsWith(".md") ? relative.slice(0, -".md".length) : relative;
 }
 
@@ -200,7 +201,7 @@ function walkAddenda(root: string): PromptAddendum[] {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) visit(full);
       else if (isAddendumFile(entry.name)) {
-        const file = path.relative(root, full).split(path.sep).join("/");
+        const file = hostOs().repoPath(path.relative(root, full));
         found.push({ base: file.slice(0, -".addendum.md".length), file });
       }
     }
@@ -235,7 +236,7 @@ export function readPromptInventory(promptsDir: string): PromptInventory {
     );
     return {
       name: names[index] ?? fragmentName(root, file),
-      file: path.relative(root, file).split(path.sep).join("/"),
+      file: hostOs().repoPath(path.relative(root, file)),
       text,
       includes: [...new Set(raw.filter(isLiteralInclude).map(includeIdentity))],
       variants: promptVariants(text, names, {

@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parse } from "yaml";
 import { walkFiles } from "../src/core/files.js";
+import { hostOs } from "../src/core/os/index.js";
 
 /** The suite that holds the risk-covering tests inside the minimum budget. */
 const FAST_SUITE = "fast";
@@ -32,7 +33,7 @@ export function loadSuites(pkg: string): TestSuite[] {
 /** Every `*.test.ts` under `test/`, package-relative and sorted. */
 export function listTestFiles(pkg: string): string[] {
   return walkFiles(path.join(pkg, "test"), (file) => file.endsWith(".test.ts"))
-    .map((file) => path.relative(pkg, file).split(path.sep).join("/"))
+    .map((file) => hostOs().repoPath(path.relative(pkg, file)))
     .sort();
 }
 
@@ -120,6 +121,8 @@ export function omitSkipped(
 ): string[] {
   return files.filter(
     (file) =>
-      !skipped.some((test) => path.resolve(pkg, file).endsWith(`/${test}`)),
+      !skipped.some((test) =>
+        hostOs().repoPath(path.resolve(pkg, file)).endsWith(`/${test}`),
+      ),
   );
 }

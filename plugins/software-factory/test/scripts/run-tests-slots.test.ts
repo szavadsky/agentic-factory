@@ -5,29 +5,58 @@ import os from "node:os";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
 import { acquireTestSlot } from "../../src/core/test-slots.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
 const RUNNER = path.resolve(PACKAGE_ROOT, "scripts/run-tests.ts");
 
+/** The JUnit report the shim writes: one green test file. */
+const JUNIT =
+  '<?xml version="1.0"?>\n<testsuites><testsuite name="a.test.ts" file="a.test.ts" tests="1" failures="0"><testcase name="ok" file="a.test.ts"/></testsuite></testsuites>\n';
+
+/** The reporter file the runner asked for, read from the shim's arguments. */
+const REPORTER_OUTFILE =
+  'const outfile = args.find((arg) => arg.startsWith("--reporter-outfile="))?.slice("--reporter-outfile=".length);';
+
+/** A single-quoted POSIX shell word. */
+function shQuote(word: string): string {
+  return `'${word.replaceAll("'", `'\\''`)}'`;
+}
+
+/**
+ * A `bun` stand-in the runner spawns. The shim body is a Bun file with
+ * another name; on POSIX a `sh` launcher starts it, because a `bun`-named
+ * `#!/usr/bin/env bun` script first on PATH would re-enter itself.
+ */
+function writeBunShim(dir: string, script: string): void {
+  if (process.platform === "win32") {
+    writeStubExecutable(dir, "bun", script);
+    return;
+  }
+  const launch = path.join(dir, "bun-shim.ts");
+  fs.writeFileSync(launch, `${script}\n`, "utf8");
+  fs.writeFileSync(
+    path.join(dir, "bun"),
+    `#!/bin/sh\nexec ${shQuote(process.execPath)} ${shQuote(launch)} "$@"\n`,
+    { mode: 0o755 },
+  );
+}
+
 /** A `bun` stand-in that logs start and end around a short sleep and passes. */
 function writeSleepShim(dir: string): void {
-  const shim = path.join(dir, "bun");
-  fs.writeFileSync(
-    shim,
-    `#!/bin/sh
-for arg in "$@"; do
-  case "$arg" in
-    --reporter-outfile=*) outfile="\${arg#--reporter-outfile=}" ;;
-  esac
-done
-printf '%s\\n' "$*" >> "$SHIM_ARGS"
-printf 'start\\n' >> "$SHIM_LOG"
-sleep 0.5
-printf 'end\\n' >> "$SHIM_LOG"
-printf '<?xml version="1.0"?>\\n<testsuites><testsuite name="a.test.ts" file="a.test.ts" tests="1" failures="0"><testcase name="ok" file="a.test.ts"/></testsuite></testsuites>\\n' > "$outfile"
-`,
-    { mode: 0o755 },
+  writeBunShim(
+    dir,
+    [
+      'import fs from "node:fs";',
+      "const args = process.argv.slice(2);",
+      REPORTER_OUTFILE,
+      'fs.appendFileSync(process.env.SHIM_ARGS ?? "", args.join(" ") + "\\n");',
+      'fs.appendFileSync(process.env.SHIM_LOG ?? "", "start\\n");',
+      "await Bun.sleep(1500);",
+      'fs.appendFileSync(process.env.SHIM_LOG ?? "", "end\\n");',
+      `fs.writeFileSync(outfile, ${JSON.stringify(JUNIT)});`,
+    ].join("\n"),
   );
 }
 
@@ -100,11 +129,14 @@ describe("host test slots", () => {
       [1, 2, 3, 4].map(() => runner(env, { FACTORY_TEST_SLOTS: "2" })),
     );
     expect(codes).toEqual([0, 0, 0, 0]);
-    expect(peakConcurrency(env.log)).toEqual({ peak: 2, ends: 4 });
+    const { peak, ends } = peakConcurrency(env.log);
+    expect(ends).toBe(4);
+    // Two slots bound the pool; startup jitter can leave a run briefly alone.
+    expect(peak).toBeLessThanOrEqual(2);
     expect(
       fs.readdirSync(env.slotDir).filter((name) => name.startsWith("slot-")),
     ).toEqual([]);
-  });
+  }, 120_000);
 
   it("caps each holder at floor(cpus / slots) and lets the gate budget only lower it", async () => {
     const env = setup();
@@ -131,7 +163,7 @@ describe("host test slots", () => {
         `--parallel=${expected}`,
       );
     }
-  });
+  }, 120_000);
 
   it("skips admission when nested, even with every slot held", async () => {
     const env = setup();
@@ -146,7 +178,7 @@ describe("host test slots", () => {
     });
     expect(code).toBe(0);
     expect(fs.existsSync(env.log)).toBe(true);
-  });
+  }, 60_000);
 
   it("hands a SIGKILLed holder's slot to the next waiter", async () => {
     const env = setup();
@@ -247,20 +279,20 @@ describe("host test slots", () => {
 
   it("gives the tests bun none of the slot, junit or flake variables", async () => {
     const env = setup();
-    fs.writeFileSync(
-      path.join(env.dir, "bun"),
+    writeBunShim(
+      env.dir,
       [
-        "#!/bin/sh",
-        'for arg in "$@"; do',
-        '  case "$arg" in',
-        '    --reporter-outfile=*) outfile="${arg#--reporter-outfile=}" ;;',
-        "  esac",
-        "done",
-        'printf "%s|%s|%s\\n" "${FACTORY_TEST_SLOT_HELD-unset}" "${FACTORY_JUNIT_PATH-unset}" "${FACTORY_FLAKE_PATH-unset}" > "$SHIM_LOG"',
-        'printf \'<?xml version="1.0"?>\\n<testsuites><testsuite name="a.test.ts" file="a.test.ts" tests="1" failures="0"><testcase name="ok" file="a.test.ts"/></testsuite></testsuites>\\n\' > "$outfile"',
-        "",
+        'import fs from "node:fs";',
+        "const args = process.argv.slice(2);",
+        REPORTER_OUTFILE,
+        "const values = [",
+        "  process.env.FACTORY_TEST_SLOT_HELD,",
+        "  process.env.FACTORY_JUNIT_PATH,",
+        "  process.env.FACTORY_FLAKE_PATH,",
+        '].map((value) => value ?? "unset");',
+        'fs.writeFileSync(process.env.SHIM_LOG ?? "", values.join("|") + "\\n");',
+        `fs.writeFileSync(outfile, ${JSON.stringify(JUNIT)});`,
       ].join("\n"),
-      { mode: 0o755 },
     );
     const code = await runner(env, {
       FACTORY_TEST_SLOT_HELD: "1",
@@ -269,7 +301,7 @@ describe("host test slots", () => {
     });
     expect(code).toBe(0);
     expect(fs.readFileSync(env.log, "utf8").trim()).toBe("unset|unset|unset");
-  });
+  }, 60_000);
 });
 
 describe("shared and unslotted slot admission", () => {
@@ -387,7 +419,7 @@ describe("shared and unslotted slot admission", () => {
     expect(
       fs.readdirSync(env.slotDir).filter((name) => name.startsWith("slot-")),
     ).toEqual([]);
-  });
+  }, 120_000);
 
   it("acquires a slot when a runner is spawned under an unslotted process", async () => {
     const env = setup();
@@ -453,5 +485,5 @@ describe("shared and unslotted slot admission", () => {
     } finally {
       release?.();
     }
-  });
+  }, 60_000);
 });

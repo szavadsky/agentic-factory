@@ -16,6 +16,7 @@ import path from "node:path";
 import type { Node } from "oxc-parser";
 import { parseSource, textOf, type ParsedSource } from "./ast.js";
 import { walkFiles } from "../src/core/files.js";
+import { hostOs } from "../src/core/os/index.js";
 
 /** Bodies shorter than this are small enough to restate without a utility seam. */
 const MIN_BODY_CHARS = 100;
@@ -35,10 +36,6 @@ interface Helper {
   body: string;
 }
 
-function relative(root: string, file: string): string {
-  return path.relative(root, file).split(path.sep).join("/");
-}
-
 function normalizeBody(body: string): string {
   return body
     .replace(/\/\/[^\n]*/g, "")
@@ -56,7 +53,7 @@ function addHelper(
   body: Node,
 ): void {
   helpers.push({
-    file: relative(root, file),
+    file: hostOs().repoPath(path.relative(root, file)),
     name,
     body: normalizeBody(textOf(parsed, body)),
   });

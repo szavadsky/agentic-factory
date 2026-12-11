@@ -149,6 +149,7 @@ function artifactCheckout(): string | undefined {
     .replace(/["'\s]/g, "");
   if (!base) return undefined;
   const listed = spawnSync("git", ["worktree", "list", "--porcelain"], {
+    windowsHide: true,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
   });
@@ -173,6 +174,7 @@ function treeRoot(): string {
   const configured = process.env.FACTORY_TREE_ROOT;
   if (configured) return configured;
   const toplevel = spawnSync("git", ["rev-parse", "--show-toplevel"], {
+    windowsHide: true,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
   });
@@ -201,7 +203,11 @@ function runScript(
   args: readonly string[],
   cwd: string,
 ): number {
-  const result = spawnSync(command, [...args], { cwd, stdio: "inherit" });
+  const result = spawnSync(command, [...args], {
+    windowsHide: true,
+    cwd,
+    stdio: "inherit",
+  });
   if (result.error) {
     console.error(`gates: ${command}: ${result.error.message}`);
     return 127;

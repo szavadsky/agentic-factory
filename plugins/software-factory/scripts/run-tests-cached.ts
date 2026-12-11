@@ -114,6 +114,7 @@ const run = spawnSync(
     "--log-prefix=none",
   ],
   {
+    windowsHide: true,
     cwd: packageDir,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,

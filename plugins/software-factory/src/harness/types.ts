@@ -72,7 +72,7 @@ export type Stop =
    * `details` carries scrubbed, one-line harness error text capped at 501
    * characters, including a leading `…` when truncated. For an acpx crash the
    * exit code and signal are kept outside the cut, followed by the last
-   * non-banner stderr line, the last ACP error frame, or a synthetic cause.
+   * non-banner stderr line, the last ACP error frame, or a synthetic cause. When the turn sampled them, the CLI, queue-owner and agent pids with their exit-time liveness and the owner's last heartbeat follow as the last clause.
    * Other crash paths use stderr or fall back to their exit facts.
    * `protocol` is a harness stdout line that is not a frame; `details`
    * carries the malformed line.

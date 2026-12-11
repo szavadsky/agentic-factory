@@ -12,9 +12,9 @@ import http from "node:http";
 import https from "node:https";
 import net from "node:net";
 import os from "node:os";
-import path from "node:path";
 import { runProcess } from "../../src/core/proc.js";
 import { loadPriceTable } from "../../src/kernel/openrouter.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 import {
   drainViolations,
@@ -107,22 +107,19 @@ function allowancesPart2() {
 function allowancesPart3() {
   it("allows a harness-named stub by tmp path", () => {
     const dir = makeTmp("hermetic-stub-");
-    try {
-      for (const name of ["acpx", "omp"]) {
-        const binary = path.join(dir, name);
-        fs.writeFileSync(binary, "#!/bin/sh\necho stub-ok\n", {
-          mode: 0o755,
-        });
-        expect(execFileSync(binary, [], { encoding: "utf8" }).trim()).toBe(
-          "stub-ok",
-        );
-      }
-      expect(
-        execSync(`"${path.join(dir, "acpx")}"`, { encoding: "utf8" }).trim(),
-      ).toBe("stub-ok");
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+    const stubs: string[] = [];
+    for (const name of ["acpx", "omp"]) {
+      // A shebang script is unspawnable on Windows; the stub helper writes
+      // a real executable on every host.
+      const binary = writeStubExecutable(dir, name, 'console.log("stub-ok");');
+      stubs.push(binary);
+      expect(execFileSync(binary, [], { encoding: "utf8" }).trim()).toBe(
+        "stub-ok",
+      );
     }
+    expect(execSync(`"${stubs[0]}"`, { encoding: "utf8" }).trim()).toBe(
+      "stub-ok",
+    );
   });
 
   it("does not mistake stub-like names for harness binaries", () => {
@@ -131,6 +128,9 @@ function allowancesPart3() {
     expect(harnessName("/tmp/x/boom-tool-v.js")).toBeUndefined();
     expect(harnessName("omp")).toBe("omp");
     expect(harnessName("/usr/bin/tool-x")).toBe("tool-x");
+    // A bare `acpx` resolves to `acpx.exe` through PATH on Windows.
+    expect(harnessName("acpx.exe")).toBe("acpx");
+    expect(harnessName("/tmp/x/tool-x.EXE")).toBe("tool-x");
   });
 }
 
@@ -267,6 +267,24 @@ function refusalsPart3() {
     expect(drained.length).toBe(11);
     expect(new Set(drained.map((v) => v.kind))).toEqual(new Set(["spawn"]));
   });
+
+  it("refuses executable-suffixed shells and the bun family", () => {
+    expect(() => Bun.spawnSync([process.execPath, "x", "acpx"])).toThrow(
+      HermeticViolation,
+    );
+    expect(() => Bun.spawnSync(["bunx.exe", "acpx", "--version"])).toThrow(
+      HermeticViolation,
+    );
+    expect(() => Bun.spawnSync(["bash.exe", "-c", "acpx --version"])).toThrow(
+      HermeticViolation,
+    );
+    const drained = drainViolations();
+    expect(drained.map((v) => v.detail)).toEqual([
+      `${process.execPath} acpx`,
+      "bunx.exe acpx",
+      "acpx",
+    ]);
+  });
 }
 
 function refusalsPart4() {
@@ -287,6 +305,21 @@ function refusalsPart4() {
     }
     const drained = drainViolations();
     expect(drained.map((v) => v.detail)).toEqual(binaries);
+  });
+
+  it("refuses a harness token behind a PowerShell command line", () => {
+    // -NonInteractive contains a "c"; only -Command introduces the payload.
+    expect(() =>
+      Bun.spawnSync([
+        "powershell",
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "tool-z run",
+      ]),
+    ).toThrow(HermeticViolation);
+    const drained = drainViolations();
+    expect(drained.map((v) => v.detail)).toEqual(["tool-z"]);
   });
 
   it("refuses a harness spawn through the production runProcess seam", async () => {

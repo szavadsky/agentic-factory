@@ -207,12 +207,14 @@ export async function commitAll(
       return null;
     }
 
-    const commitArgs = ["commit", "-m", message];
+    // The message rides stdin so an unbounded changeSummary cannot exceed the
+    // Windows argv cap (no `-m` text on the command line).
+    const commitArgs = ["commit", "-F", "-"];
     if (opts?.allowEmpty || resolvingMerge) {
       commitArgs.push("--allow-empty");
     }
 
-    await git(wt, commitArgs, { env });
+    await git(wt, commitArgs, { env, input: message });
     const headRes = await git(wt, ["rev-parse", "HEAD"], { env });
     return headRes.stdout.trim();
   });

@@ -11,6 +11,7 @@ import { PromoteError, promotePin } from "../src/cli/commands/promote.js";
 /** The git toplevel of the checkout this script runs from. */
 function main(): number {
   const res = spawnSync("git", ["rev-parse", "--show-toplevel"], {
+    windowsHide: true,
     cwd: path.join(path.dirname(import.meta.path), ".."),
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],

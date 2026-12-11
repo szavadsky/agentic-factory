@@ -181,7 +181,7 @@ describe("commitStep single-repo head and tree spawns", () => {
     } finally {
       counter.restore();
     }
-  });
+  }, 90_000);
 
   it("reads HEAD and its tree when there is no commit", async () => {
     const repo = createTmpRepo();
@@ -199,7 +199,7 @@ describe("commitStep single-repo head and tree spawns", () => {
     } finally {
       counter.restore();
     }
-  });
+  }, 90_000);
 });
 
 describe("headTreePair", () => {

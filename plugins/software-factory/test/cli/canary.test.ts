@@ -9,8 +9,10 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { HarnessFactoryContext } from "../../src/kernel/launch.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
-/** A repo whose run config declares one harness entry and one alias. */
-function canaryRepo(): TmpRepo {
+/** A repo whose run config declares one harness entry and the given alias lines. */
+function canaryRepo(
+  aliases: string[] = ["  implementer: { harness: fake, model: fake-impl }"],
+): TmpRepo {
   const repo = createTmpRepo();
   const base = path.basename(repo.dir);
   repo.writeFile(
@@ -21,7 +23,7 @@ function canaryRepo(): TmpRepo {
     ".factory/run.yaml",
     [
       "aliases:",
-      "  implementer: { harness: fake, model: fake-impl }",
+      ...aliases,
       "harnesses:",
       "  fake:",
       "    binary: /bin/true",
@@ -70,6 +72,7 @@ function prompts(harness: FakeHarness): string[] {
 
 describe("factory canary", () => {
   registerCanaryFactory();
+  registerCanaryEfforts();
   registerCanaryBigger();
   registerCanaryFail();
   registerCanaryLogLevel();
@@ -104,7 +107,79 @@ function registerCanaryFactory(): void {
     } finally {
       repo.cleanup();
     }
-  });
+  }, 30_000);
+}
+
+function effortCalls(harness: FakeHarness): (string | undefined)[] {
+  return harness.calls.map((call) => call.effort);
+}
+
+function registerCanaryEfforts(): void {
+  it("runs every effort the run config binds to the combination, and none when unbound", async () => {
+    const repo = canaryRepo([
+      "  implementer: { harness: fake, model: fake-impl, effort: medium }",
+      "  reviewer:",
+      "    harness: fake",
+      "    model: fake-review",
+      "    fallbacks:",
+      "      - { model: fake-impl, effort: high }",
+      "      - { alias: implementer }",
+    ]);
+    try {
+      const bound = passingHarness();
+      const result = await capture(() =>
+        dispatch(["canary", "--repo", repo.dir, "fake/fake-impl"], {
+          harnesses: { fake: bound },
+        }),
+      );
+      expect(result.code).toBe(0);
+      expect(effortCalls(bound)).toEqual(["medium", "medium", "high", "high"]);
+      expect(result.out).toContain("canary fake/fake-impl effort medium: pass");
+      expect(result.out).toContain("canary fake/fake-impl effort high: pass");
+
+      const unbound = passingHarness();
+      const unboundResult = await capture(() =>
+        dispatch(["canary", "--repo", repo.dir, "fake/fake-other"], {
+          harnesses: { fake: unbound },
+        }),
+      );
+      expect(unboundResult.code).toBe(0);
+      expect(effortCalls(unbound)).toEqual([undefined, undefined]);
+      expect(unboundResult.out).toContain("canary fake/fake-other: pass");
+    } finally {
+      repo.cleanup();
+    }
+  }, 30_000);
+
+  it("fails the probe naming the combination and effort when a bound set is refused", async () => {
+    const repo = canaryRepo([
+      "  implementer: { harness: fake, model: fake-impl, effort: max }",
+    ]);
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      harness.script(
+        (req) =>
+          fakeTurnResult(req, {
+            stop: {
+              kind: "infra",
+              cause: "crash",
+              details: "effort not found: max",
+            },
+          }),
+        { when: (req) => req.effort === "max" },
+      );
+      const result = await capture(() =>
+        dispatch(["canary", "--repo", repo.dir, "fake/fake-impl"], {
+          harnesses: { fake: harness },
+        }),
+      );
+      expect(result.code).toBe(1);
+      expect(result.err).toContain("canary fake/fake-impl effort max: fail");
+      expect(result.err).toContain("effort not found: max");
+    } finally {
+      repo.cleanup();
+    }
+  }, 30_000);
 }
 
 function registerCanaryBigger(): void {

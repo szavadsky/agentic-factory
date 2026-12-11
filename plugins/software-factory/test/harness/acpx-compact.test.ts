@@ -94,14 +94,15 @@ function registerAcpxHarnessSessionCompactionPart1(): void {
       expect(command.summary.text).toContain("Compaction completed");
 
       const invocation = stub
-        .invocations()
-        .find((args) => args.at(-1) === "/compact")!;
+        .records()
+        .find((record) => record.prompt === "/compact")!.args;
       // No model prompt: no --model and the slash command is the only prompt.
       expect(invocation).not.toContain("--model");
       expect(invocation.slice(invocation.indexOf("-s"))).toEqual([
         "-s",
         first.session!.id,
-        "/compact",
+        "-f",
+        "-",
       ]);
     } finally {
       stub.cleanup();
@@ -146,15 +147,18 @@ function registerAcpxHarnessSessionCompactionPart2(): void {
       expect(second.session?.id).toBe(first.session!.id);
       expect(second.session?.compacted).toBe(true);
 
-      const calls = stub.invocations();
+      const records = stub.records();
+      const calls = records.map((record) => record.args);
       expect(
         calls.filter(
           (args) => args.includes("sessions") && args.includes("new"),
         ),
       ).toHaveLength(1);
-      const resumed = calls.filter((args) => args.at(-1)?.startsWith("second"));
+      const resumed = records.filter((record) =>
+        record.prompt?.startsWith("second"),
+      );
       expect(resumed).toHaveLength(1);
-      expect(resumed[0]![resumed[0]!.indexOf("-s") + 1]).toBe(
+      expect(resumed[0]!.args[resumed[0]!.args.indexOf("-s") + 1]).toBe(
         first.session!.id,
       );
     } finally {
@@ -191,14 +195,15 @@ function registerAcpxHarnessSessionCompactionPart3(): void {
       expect(compacted.session.id).toBe(first.session!.id);
 
       const invocation = stub
-        .invocations()
-        .find((args) => args.at(-1) === "/compact")!;
+        .records()
+        .find((record) => record.prompt === "/compact")!.args;
       expect(invocation).not.toContain("--model");
       expect(invocation.slice(invocation.indexOf("prompt"))).toEqual([
         "prompt",
         "-s",
         first.session!.id,
-        "/compact",
+        "-f",
+        "-",
       ]);
     } finally {
       stub.cleanup();
@@ -304,7 +309,7 @@ function registerAcpxHarnessSessionCompactionPart6(): void {
         /not configured for compaction/,
       );
       expect(
-        stub.invocations().filter((args) => args.at(-1) === "/compact"),
+        stub.records().filter((record) => record.prompt === "/compact"),
       ).toEqual([]);
     } finally {
       stub.cleanup();
@@ -328,11 +333,13 @@ function registerAcpxHarnessSessionCompactionPart7(): void {
       const first = await harness.turn(request(cwd, "first"));
       await harness.compact(first.session!);
 
-      const calls = stub.invocations();
+      const records = stub.records();
       expect(
-        calls.filter((args) => args.at(-1) === "/compact-now"),
+        records.filter((record) => record.prompt === "/compact-now"),
       ).not.toEqual([]);
-      expect(calls.filter((args) => args.at(-1) === "/compact")).toEqual([]);
+      expect(records.filter((record) => record.prompt === "/compact")).toEqual(
+        [],
+      );
     } finally {
       stub.cleanup();
     }
@@ -370,7 +377,7 @@ function registerAcpxHarnessSessionCompactionPart8(): void {
       );
       expect(compacted?.session.compacted).toBe(true);
       const compacts = () =>
-        stub.invocations().filter((args) => args.at(-1) === "/compact");
+        stub.records().filter((record) => record.prompt === "/compact");
       expect(compacts()).toHaveLength(1);
 
       clock.advance(10 * 60_000);

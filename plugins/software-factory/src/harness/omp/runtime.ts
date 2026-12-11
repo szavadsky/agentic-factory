@@ -9,6 +9,7 @@ import type { ModelRef } from "../types.js";
 import { writeOmpOverlay } from "./overlay.js";
 import { OmpRpc } from "./rpc.js";
 import {
+  DEFAULT_READY_TIMEOUT_MS,
   type OmpDirs,
   type OmpHarnessOptions,
   type OmpTurnOpaque,
@@ -42,7 +43,7 @@ export class OmpRuntime {
     this.envAllowlist = opts.envAllowlist ?? [];
     this.sandbox = opts.sandbox;
     this.recordsRoot = opts.recordsRoot;
-    this.readyTimeoutMs = opts.readyTimeoutMs ?? 30_000;
+    this.readyTimeoutMs = opts.readyTimeoutMs ?? DEFAULT_READY_TIMEOUT_MS;
     this.retention = opts.retention;
     this.lspConfig = opts.lspConfig;
   }

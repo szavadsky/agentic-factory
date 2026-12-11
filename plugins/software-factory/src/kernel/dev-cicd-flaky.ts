@@ -272,7 +272,7 @@ async function runFullSuite(
   timeoutSec: number,
   boundMs: number,
   identity: GateFailureIdentity,
-): Promise<ConcernRecovery | { error: string }> {
+): Promise<ConcernRecovery | DevPipelineError> {
   const result = await runFocusedTests(
     runtime,
     runnerDir,
@@ -312,7 +312,7 @@ async function confirmTarget(
   kind: CicdConcernKind,
   timeoutSec: number,
   boundMs: number,
-): Promise<TargetConfirmation | { error: string }> {
+): Promise<TargetConfirmation | DevPipelineError> {
   const policy = confirmPolicy(kind);
   let last: FocusedRun | undefined;
   let attempts = 0;
@@ -425,11 +425,11 @@ async function runFocusedTests(
   timeoutSec: number,
   kind: CicdConcernKind,
   boundMs: number,
-): Promise<FocusedRun | { error: string }> {
+): Promise<FocusedRun | DevPipelineError> {
   const effectiveTimeoutSec =
     kind === "too-slow"
       ? Math.min(timeoutSec, boundMs / 1000 + SLOW_TIMEOUT_SLACK_SEC)
-      : timeoutSec;
+      : Math.max(timeoutSec, boundMs / 1000 + SLOW_TIMEOUT_SLACK_SEC);
   // A private report keeps the run from writing the gate's declared JUnit path,
   // so the next gate cannot read a report this re-run left behind.
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "factory-flaky-"));
@@ -452,6 +452,7 @@ async function runFocusedTests(
       }
       return {
         error: `${kind} concern re-run timed out after ${effectiveTimeoutSec}s`,
+        couldNotStart: true,
       };
     }
     if (result.code === 0) {
