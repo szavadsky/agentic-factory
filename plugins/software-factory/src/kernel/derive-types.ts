@@ -59,7 +59,7 @@ export interface ReduceContext {
   steps: FlowStep[];
   flowIndex: Map<string, number>;
   firstStep: string;
-  /** Revision-owned window the loop reduces; strike counts scope to the seq prefix. */
+  /** Revision-owned window the loop reduces; launch counts scope to it. */
   owned: readonly StepRecord[];
 }
 

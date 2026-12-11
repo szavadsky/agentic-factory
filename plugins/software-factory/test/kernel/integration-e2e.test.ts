@@ -19,7 +19,7 @@ import {
 } from "./e2e-helpers.js";
 import { causeText } from "./helpers.js";
 import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
-import { singleStrikeReviewFlows } from "./single-strike-flows.js";
+import { oneChangeReviewFlows } from "./last-call-flows.js";
 import { outcome } from "./test-env.js";
 
 const PLAN_1 = `# Milestone 1
@@ -179,8 +179,8 @@ interface E2ECtx {
 /** Writes the run config and intent, then inits the goal through the CLI. */
 async function e2eInit(ctx: E2ECtx): Promise<void> {
   ctx.repo.writeFile(".factory/run.yaml", runYaml(ctx.repo.dir));
-  // Single-strike review: beta's reject parks, as before the strike budget.
-  const processYaml = yaml.stringify({ flows: singleStrikeReviewFlows() });
+  // one-change review: beta's reject parks on its second call.
+  const processYaml = yaml.stringify({ flows: oneChangeReviewFlows() });
   ctx.repo.writeFile(".factory/process.yaml", processYaml);
   const intentPath = path.join(ctx.repo.dir, "INTENT.md");
   fs.writeFileSync(

@@ -243,7 +243,7 @@ function registerDerivePart5(): void {
 }
 
 function registerDerivePart6(): void {
-  it("starts the next fix round on a reject below the strike bound", () => {
+  it("starts the next fix round on a round-1 reject", () => {
     const state = derive(
       [task("a")],
       [implement(1), doneCheck(2), review(3, "reject")],

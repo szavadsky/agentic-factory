@@ -23,11 +23,6 @@ import type { TaskMeta } from "./flow-types.js";
 import { isDecideStep, isLastDecideCall } from "./pending-signal.js";
 import { qaReportOf } from "./qa.js";
 import { appendDebt, appendPark } from "./record.js";
-import {
-  countRejectStrikes,
-  shouldParkOnReject,
-  strikeScopeFor,
-} from "./reject-strikes.js";
 import { isLastReviewCall, launchCounts } from "./review.js";
 import type {
   FlowDefinition,
@@ -185,11 +180,30 @@ async function settleOutcome(
   }
   if (step.qa) return qaStepOutcome(outcome);
   if (step.review) {
-    await reviewStepOutcome(runtime, step, state, meta, outcome, prior, record);
+    await reviewStepOutcome(
+      runtime,
+      task,
+      step,
+      flow,
+      state,
+      meta,
+      outcome,
+      prior,
+      record,
+    );
     return true;
   }
   if (step.adjudicate !== undefined) {
-    await adjudicateStepOutcome(runtime, step, meta, outcome, prior, record);
+    await adjudicateStepOutcome(
+      runtime,
+      task,
+      step,
+      flow,
+      meta,
+      outcome,
+      prior,
+      record,
+    );
     return true;
   }
   return false;
@@ -242,18 +256,23 @@ async function parkUpscope(
   );
 }
 
-// Settle counts prior plus the current record through the shared predicate;
-// the reducer counts the same strikes over its owned window.
-function countSettleStrikes(
+// The reducer owns the bound decision: a reject parks exactly when the
+// reduced task reports the review-rejected park for this turn's record.
+function rejectParked(
+  task: TaskFile,
+  flow: FlowDefinition,
   prior: readonly StepRecord[],
   record: StepRecord,
-): number {
-  return countRejectStrikes([...prior, record], strikeScopeFor(record));
+): boolean {
+  const recs = [...prior.filter((r) => r.slug === task.slug), record];
+  return reduceTask(task, recs, flow).park?.kind === "review-rejected";
 }
 
 async function reviewStepOutcome(
   runtime: KernelRuntime,
+  task: TaskFile,
   step: FlowStep,
+  flow: FlowDefinition,
   state: TaskState,
   meta: TaskMeta,
   outcome: StepRecord["outcome"],
@@ -266,7 +285,7 @@ async function reviewStepOutcome(
   );
   if (
     outcome?.verdict === "reject" &&
-    shouldParkOnReject(countSettleStrikes(prior, record), step)
+    rejectParked(task, flow, prior, record)
   ) {
     await appendPark(
       runtime.store,
@@ -291,7 +310,9 @@ async function reviewStepOutcome(
 
 async function adjudicateStepOutcome(
   runtime: KernelRuntime,
+  task: TaskFile,
   step: FlowStep,
+  flow: FlowDefinition,
   meta: TaskMeta,
   outcome: StepRecord["outcome"],
   prior: readonly StepRecord[],
@@ -299,7 +320,7 @@ async function adjudicateStepOutcome(
 ): Promise<void> {
   if (
     outcome?.verdict === "reject" &&
-    shouldParkOnReject(countSettleStrikes(prior, record), step)
+    rejectParked(task, flow, prior, record)
   ) {
     await appendPark(
       runtime.store,

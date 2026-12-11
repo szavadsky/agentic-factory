@@ -99,56 +99,82 @@ describe("review adjudication", () => {
   }, 60_000);
 
   it("parks a rejecting adjudicator and keeps the branch unmerged", async () => {
-    // Single-strike adjudication: one reject parks, as before the strike budget.
-    const flows = adjudicatedFlow("all", { adjudicateRejectStrikes: 1 });
+    // Adjudicator rejects reach the bound on the third cycle.
+    const flows = adjudicatedFlow("all", { changeRequests: 5 });
+    const cycles = [
+      { version: "v1", finding: "1. task.txt:1 must say v2" },
+      { version: "v2", finding: "1. task.txt:1 must say v3" },
+      { version: "v3", finding: "1. task.txt:1 still reads v3" },
+    ];
     await runDispatchScenario({
       repo: { process: { flows } },
       tasks: [task("task", { scope: ["task.txt"] })],
       script: (harness) => {
-        harness.script(
-          (req, ctx) => {
-            fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-            ctx.writeOutcome(
-              outcome({ summary: "v1", changeSummary: "add task.txt" }),
-            );
-            return fakeTurnResult(req);
-          },
-          { when: whenTurn({ step: "implement" }) },
-        );
-        harness.script(
-          (req, ctx) => {
-            ctx.writeOutcome(
-              outcome({
-                summary: "1. task.txt:1 must say v2",
-                verdict: "changes",
-                changeSummary: "request v2",
-              }),
-            );
-            return fakeTurnResult(req);
-          },
-          { when: whenTurn({ step: "review" }) },
-        );
-        harness.script(
-          (req, ctx) => {
-            expect(req.prompt).toContain("1. task.txt:1 must say v2");
-            ctx.writeOutcome(
-              outcome({
-                summary: "the work must not ship",
-                verdict: "reject",
-                changeSummary: "reject v1",
-              }),
-            );
-            return fakeTurnResult(req);
-          },
-          { when: whenTurn({ step: "adjudicate" }) },
-        );
+        cycles.forEach(({ version, finding }, index) => {
+          harness.script(
+            (req, ctx) => {
+              fs.writeFileSync(
+                path.join(req.cwd!, "task.txt"),
+                `${version}\n`,
+                "utf8",
+              );
+              ctx.writeOutcome(
+                outcome({
+                  summary: version,
+                  changeSummary: `write task.txt ${version}`,
+                }),
+              );
+              return fakeTurnResult(req);
+            },
+            { when: whenTurn({ step: "implement" }) },
+          );
+          harness.script(
+            (req, ctx) => {
+              ctx.writeOutcome(
+                outcome({
+                  summary: finding,
+                  verdict: "changes",
+                  changeSummary: `request ${
+                    cycles[index + 1]?.version ?? "the final fix"
+                  }`,
+                }),
+              );
+              return fakeTurnResult(req);
+            },
+            { when: whenTurn({ step: "review" }) },
+          );
+          harness.script(
+            (req, ctx) => {
+              expect(req.prompt).toContain(finding);
+              ctx.writeOutcome(
+                outcome({
+                  summary: "the work must not ship",
+                  verdict: "reject",
+                  changeSummary: `reject ${version}`,
+                }),
+              );
+              return fakeTurnResult(req);
+            },
+            { when: whenTurn({ step: "adjudicate" }) },
+          );
+        });
         scriptStallLeave(harness, ["task"]);
       },
       assert: ({ dispatch, records, state, repo }) => {
         expect(dispatch.reason).toBe("boundary");
         expect(
           agentRecords(records).map((r) => `${r.step} r${r.round}`),
-        ).toEqual(["implement r1", "review r1", "adjudicate r1"]);
+        ).toEqual([
+          "implement r1",
+          "review r1",
+          "adjudicate r1",
+          "implement r2",
+          "review r2",
+          "adjudicate r2",
+          "implement r3",
+          "review r3",
+          "adjudicate r3",
+        ]);
         const park = records.find(
           (r) => r.slug === "task" && r.step === "park",
         );

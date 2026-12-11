@@ -211,7 +211,8 @@ export function hasFallbackHop(
  * hop is a glitch launch too, because the turn left the tier. A genuine infra
  * stop is never a glitch: it keeps its own classification and stores no glitch
  * kind. A turn that delivered after a reminder delivered: its repair finding
- * is recorded, so it is no failure. A cancellation is the operator stopping
+ * is recorded, so it is no failure. A reject spends a change request like
+ * `changes`. A cancellation is the operator stopping
  * the turn, not the model failing.
  */
 export function launchKindOf(rec: {
@@ -224,7 +225,8 @@ export function launchKindOf(rec: {
 }): LaunchKind | undefined {
   if (isGlitchTurn(rec)) return "glitch";
   if (hasFallbackHop(rec.attempts)) return "glitch";
-  if (rec.outcome?.verdict === "changes") return "change-request";
+  if (rec.outcome?.verdict === "changes" || rec.outcome?.verdict === "reject")
+    return "change-request";
   if (qaReportOf(rec.outcome ?? undefined)?.verdict === "changes")
     return "qa-finding";
   if (rec.outcome?.status === "failed" || rec.outcome?.status === "blocked") {

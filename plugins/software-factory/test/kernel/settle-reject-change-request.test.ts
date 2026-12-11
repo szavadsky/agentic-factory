@@ -11,14 +11,21 @@ import type {
   TaskFile,
   TaskState,
 } from "../../src/kernel/types.js";
-import { review } from "./derive-builders.js";
+import { doneCheck, implement, review } from "./derive-builders.js";
 import { rec, task } from "./helpers.js";
+
+const implementStep: FlowStep = {
+  id: "implement",
+  prompt: "implementer",
+  alias: "implementer",
+};
 
 const reviewStep = (patch: Partial<FlowStep> = {}): FlowStep => ({
   id: "review",
   prompt: "reviewer",
   alias: "reviewer",
   review: true,
+  changeRequests: 2,
   ...patch,
 });
 
@@ -60,21 +67,20 @@ async function settleReject(
   capture: SettleCapture,
   opts: {
     task: TaskFile;
+    flow: FlowDefinition;
     step: FlowStep;
-    state: TaskState;
     prior: readonly StepRecord[];
     record: StepRecord;
   },
 ): Promise<void> {
-  const flow: FlowDefinition = { steps: [opts.step] };
   await handleStepResult(
     capture.runtime,
     opts.task,
     opts.step,
-    opts.state,
-    flow,
+    activeState(),
+    opts.flow,
     1,
-    "/tmp/settle-reject-strikes",
+    "/tmp/settle-reject-change-request",
     new Set(),
     opts.prior,
     opts.record,
@@ -88,11 +94,7 @@ const parks = (capture: SettleCapture): RecordEnd[] =>
     .filter(({ meta }) => meta.step === "park")
     .map(({ end }) => end);
 
-const adjudicateReject = (
-  seq: number,
-  round = 1,
-  patch: Partial<StepRecord> = {},
-): StepRecord =>
+const adjudicateReject = (seq: number, round = 1): StepRecord =>
   rec(seq, {
     step: "adjudicate",
     round,
@@ -103,82 +105,120 @@ const adjudicateReject = (
       forward: [],
       verdict: "reject",
     },
-    ...patch,
   });
 
-describe("settle parks rejects only at the strike bound", () => {
-  it("writes no park for a first review reject under the default bound", async () => {
+const reviewFlow = (step: FlowStep): FlowDefinition => ({
+  steps: [implementStep, step],
+});
+
+describe("settle parks rejects only on the last call", () => {
+  it("writes no park for a round-1 review reject", async () => {
     const capture = settleCapture();
+    const step = reviewStep();
     await settleReject(capture, {
       task: task("a"),
-      step: reviewStep(),
-      state: activeState(),
-      prior: [],
-      record: review(1, "reject"),
+      flow: reviewFlow(step),
+      step,
+      prior: [implement(1), doneCheck(2)],
+      record: review(3, "reject"),
     });
     expect(parks(capture)).toEqual([]);
   });
 
-  it("parks review-rejected once the default bound's second strike lands", async () => {
+  it("parks review-rejected for a last-call reject", async () => {
     const capture = settleCapture();
+    const step = reviewStep();
     await settleReject(capture, {
       task: task("a"),
-      step: reviewStep(),
-      state: activeState(),
-      prior: [review(1, "reject")],
-      record: review(2, "reject", 2),
+      flow: reviewFlow(step),
+      step,
+      prior: [
+        implement(1),
+        doneCheck(2),
+        review(3, "reject"),
+        implement(4, 2),
+        doneCheck(5),
+        review(6, "reject", 2),
+        implement(7, 3),
+        doneCheck(8),
+      ],
+      record: review(9, "reject", 3),
     });
     expect(parks(capture)).toHaveLength(1);
     expect(parks(capture)[0]!.cause?.kind).toBe("review-rejected");
   });
 
-  it("parks a single-strike review on its first reject, as before", async () => {
+  it("parks a bound-zero review on its first reject", async () => {
     const capture = settleCapture();
+    const step = reviewStep({ changeRequests: 0 });
     await settleReject(capture, {
       task: task("a"),
-      step: reviewStep({ rejectStrikes: 1 }),
-      state: activeState(),
-      prior: [],
-      record: review(1, "reject"),
+      flow: reviewFlow(step),
+      step,
+      prior: [implement(1), doneCheck(2)],
+      record: review(3, "reject"),
     });
     expect(parks(capture)).toHaveLength(1);
     expect(parks(capture)[0]!.cause?.kind).toBe("review-rejected");
   });
 
-  it("spends no strike on an old-revision reject", async () => {
+  it("writes no park for a first adjudicate reject", async () => {
     const capture = settleCapture();
+    const step = adjudicateStep();
     await settleReject(capture, {
-      task: task("a", { revision: 1 }),
-      step: reviewStep(),
-      state: activeState(),
-      prior: [review(1, "reject")],
-      record: { ...review(2, "reject"), revision: 1 },
+      task: task("a"),
+      flow: { steps: [implementStep, reviewStep(), step] },
+      step,
+      prior: [implement(1), doneCheck(2), review(3, "changes")],
+      record: adjudicateReject(4),
     });
     expect(parks(capture)).toEqual([]);
   });
 
-  it("writes no park for a first adjudicate reject under the default bound", async () => {
+  it("parks review-rejected once adjudicate rejects reach the bound", async () => {
     const capture = settleCapture();
+    const step = adjudicateStep();
     await settleReject(capture, {
       task: task("a"),
-      step: adjudicateStep(),
-      state: activeState(),
-      prior: [],
-      record: adjudicateReject(3),
-    });
-    expect(parks(capture)).toEqual([]);
-  });
-
-  it("parks review-rejected once the adjudicator's strikes reach the bound", async () => {
-    const capture = settleCapture();
-    await settleReject(capture, {
-      task: task("a"),
-      step: adjudicateStep(),
-      state: activeState(),
-      prior: [adjudicateReject(3)],
-      record: adjudicateReject(4, 2),
+      flow: { steps: [implementStep, reviewStep({ changeRequests: 5 }), step] },
+      step,
+      prior: [
+        implement(1),
+        doneCheck(2),
+        review(3, "changes"),
+        adjudicateReject(4),
+        implement(5, 2),
+        doneCheck(6),
+        review(7, "changes", 2),
+        adjudicateReject(8, 2),
+        implement(9, 3),
+        doneCheck(10),
+        review(11, "changes", 3),
+      ],
+      record: adjudicateReject(12, 3),
     });
     expect(parks(capture)).toHaveLength(1);
     expect(parks(capture)[0]!.cause?.kind).toBe("review-rejected");
+  });
+
+  it("writes no park for a validate review reject (adjudicator owns it)", async () => {
+    const capture = settleCapture();
+    const step = reviewStep();
+    const flow: FlowDefinition = {
+      steps: [
+        implementStep,
+        step,
+        { id: "review2", prompt: "reviewer", alias: "reviewer", review: true },
+        adjudicateStep({ iterateAuthor: true }),
+      ],
+    };
+    await settleReject(capture, {
+      task: task("a"),
+      flow,
+      step,
+      prior: [implement(1)],
+      record: review(2, "reject"),
+    });
+    expect(parks(capture)).toEqual([]);
   });
 });

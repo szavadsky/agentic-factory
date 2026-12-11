@@ -27,7 +27,9 @@ const implementReview = (
   },
 });
 
-const adjudicated = (): Record<string, FlowDefinition> => ({
+const adjudicated = (
+  reviewChangeRequests = 2,
+): Record<string, FlowDefinition> => ({
   "implement-review": {
     steps: [
       { id: "implement", prompt: "implementer", alias: "implementer" },
@@ -36,7 +38,7 @@ const adjudicated = (): Record<string, FlowDefinition> => ({
         prompt: "reviewer",
         alias: "reviewer",
         review: true,
-        changeRequests: 2,
+        changeRequests: reviewChangeRequests,
       },
       {
         id: "adjudicate",
@@ -49,10 +51,20 @@ const adjudicated = (): Record<string, FlowDefinition> => ({
   },
 });
 
-const validated = (iterateAuthor: boolean): Record<string, FlowDefinition> => ({
+const validated = (
+  iterateAuthor: boolean,
+  authorChangeRequests?: number,
+): Record<string, FlowDefinition> => ({
   "implement-review": {
     steps: [
-      { id: "implement", prompt: "implementer", alias: "implementer" },
+      {
+        id: "implement",
+        prompt: "implementer",
+        alias: "implementer",
+        ...(authorChangeRequests !== undefined
+          ? { changeRequests: authorChangeRequests }
+          : {}),
+      },
       {
         id: "review",
         prompt: "reviewer",
@@ -125,8 +137,8 @@ const parkRecord = (seq: number, revision: number, causeValue: Cause) =>
     startedAt: new Date(seq).toISOString(),
   });
 
-describe("reducer starts the fix round below the strike bound", () => {
-  it("starts the next fix round on a first review reject under the default bound", () => {
+describe("reducer reject spends the change-request bound", () => {
+  it("starts the next fix round on a round-1 review reject", () => {
     const state = derive(
       [task("a")],
       [implement(1), doneCheck(2), review(3, "reject")],
@@ -136,36 +148,10 @@ describe("reducer starts the fix round below the strike bound", () => {
     expect(state.tasks.a!.round).toBe(2);
     expect(state.tasks.a!.park).toBeUndefined();
     expect(state.tasks.a!.verdict).toBe("changes");
+    expect(state.tasks.a!.launches["review"]?.changeRequests).toBe(1);
   });
 
-  it("grants the replay call when the first reject arrives on the last call", () => {
-    const records = [
-      implement(1),
-      doneCheck(2),
-      review(3, "changes"),
-      implement(4, 2),
-      doneCheck(5),
-      review(6, "changes", 2),
-      implement(7, 3),
-      doneCheck(8),
-      review(9, "reject", 3),
-    ];
-    const rejected = derive([task("a")], records);
-    expect(rejected.tasks.a!.status).toBe("ready");
-    expect(rejected.tasks.a!.phase).toBe("implement");
-    expect(rejected.tasks.a!.round).toBe(4);
-    expect(rejected.tasks.a!.park).toBeUndefined();
-
-    const replayed = derive(
-      [task("a")],
-      [...records, implement(10, 4), doneCheck(11), review(12, "approve", 4)],
-    );
-    expect(replayed.tasks.a!.park).toBeUndefined();
-    expect(replayed.tasks.a!.pendingSignal).toBeUndefined();
-    expect(replayed.tasks.a!.phase).toBe("merge");
-  });
-
-  it("parks review-rejected once the default bound's second strike lands", () => {
+  it("parks on the last-call reject after two rejects spent the bound", () => {
     const state = derive(
       [task("a")],
       [
@@ -175,24 +161,46 @@ describe("reducer starts the fix round below the strike bound", () => {
         implement(4, 2),
         doneCheck(5),
         review(6, "reject", 2),
+        implement(7, 3),
+        doneCheck(8),
+        review(9, "reject", 3),
       ],
     );
-    expect(state.tasks.a!.status).toBe("ready");
     expect(state.tasks.a!.phase).toBe("parked");
     expect(causeText(state.tasks.a!.park)).toContain("review-rejected");
   });
 
-  it("parks a single-strike review on its first reject, as before", () => {
+  it("parks a bound-zero review on its first reject", () => {
     const state = derive(
       [task("a")],
       [implement(1), doneCheck(2), review(3, "reject")],
-      implementReview({ rejectStrikes: 1 }),
+      implementReview({ changeRequests: 0 }),
     );
     expect(state.tasks.a!.phase).toBe("parked");
     expect(causeText(state.tasks.a!.park)).toContain("review-rejected");
   });
 
-  it("spends no strike on an old-revision reject", () => {
+  it("counts changes and rejects against the one bound", () => {
+    const state = derive(
+      [task("a")],
+      [
+        implement(1),
+        doneCheck(2),
+        review(3, "changes"),
+        implement(4, 2),
+        doneCheck(5),
+        review(6, "reject", 2),
+        implement(7, 3),
+        doneCheck(8),
+        review(9, "reject", 3),
+      ],
+    );
+    expect(state.tasks.a!.phase).toBe("parked");
+    expect(causeText(state.tasks.a!.park)).toContain("review-rejected");
+    expect(state.tasks.a!.launches["review"]?.changeRequests).toBe(3);
+  });
+
+  it("ignores a pre-revision reject when counting the bound", () => {
     const state = derive(
       [task("a", { revision: 1 })],
       [
@@ -206,7 +214,7 @@ describe("reducer starts the fix round below the strike bound", () => {
   });
 });
 
-describe("reducer replays adjudicator rejects below the bound", () => {
+describe("reducer adjudicator rejects on the bound", () => {
   it("starts the next fix round on a first adjudicator reject", () => {
     const state = derive(
       [task("a")],
@@ -224,7 +232,7 @@ describe("reducer replays adjudicator rejects below the bound", () => {
     expect(state.tasks.a!.park).toBeUndefined();
   });
 
-  it("parks review-rejected once the adjudicator's strikes reach the bound", () => {
+  it("parks once adjudicator rejects reach its bound", () => {
     const state = derive(
       [task("a")],
       [
@@ -236,43 +244,60 @@ describe("reducer replays adjudicator rejects below the bound", () => {
         doneCheck(6),
         review(7, "changes", 2),
         adjudicateRecord(8, "reject", 2),
+        implement(9, 3),
+        doneCheck(10),
+        review(11, "changes", 3),
+        adjudicateRecord(12, "reject", 3),
       ],
-      adjudicated(),
+      adjudicated(5),
     );
     expect(state.tasks.a!.phase).toBe("parked");
     expect(causeText(state.tasks.a!.park)).toContain("review-rejected");
   });
 });
 
-describe("reducer replays validate rejects below the bound", () => {
-  it("starts the next fix round on a validate-run review reject", () => {
+describe("reducer validate rejects go to the adjudicator", () => {
+  it("advances a validate-run review reject to the next review", () => {
     const state = derive(
       [task("a")],
       [implement(1), namedReview(2, "review", "reject")],
       validated(true),
     );
-    expect(state.tasks.a!.status).toBe("ready");
-    expect(state.tasks.a!.phase).toBe("implement");
+    expect(state.tasks.a!.phase).toBe("review2");
     expect(state.tasks.a!.park).toBeUndefined();
   });
 
-  it("parks a validate-run review on its second reject", () => {
+  it("runs the adjudicator after the run when a review rejected", () => {
     const state = derive(
       [task("a")],
       [
         implement(1),
         namedReview(2, "review", "reject"),
-        implement(3, 2),
-        namedReview(4, "review", "reject", 2),
+        namedReview(3, "review2", "approve"),
       ],
       validated(true),
     );
-    expect(state.tasks.a!.phase).toBe("parked");
-    expect(causeText(state.tasks.a!.park)).toContain("review-rejected");
+    expect(state.tasks.a!.phase).toBe("adjudicate");
+    expect(state.tasks.a!.park).toBeUndefined();
+  });
+
+  it("advances past the run when the adjudicator approves a reject", () => {
+    const state = derive(
+      [task("a")],
+      [
+        implement(1),
+        namedReview(2, "review", "reject"),
+        namedReview(3, "review2", "approve"),
+        adjudicateRecord(4, "approve"),
+      ],
+      validated(true),
+    );
+    expect(state.tasks.a!.phase).toBe("merge");
+    expect(state.tasks.a!.park).toBeUndefined();
   });
 
   it.each([true, false])(
-    "starts the next fix round on a validate adjudicator reject with iterateAuthor %s",
+    "spends the author bound on a validate adjudicator reject (iterateAuthor %s)",
     (iterateAuthor) => {
       const state = derive(
         [task("a")],
@@ -287,10 +312,11 @@ describe("reducer replays validate rejects below the bound", () => {
       expect(state.tasks.a!.status).toBe("ready");
       expect(state.tasks.a!.phase).toBe("implement");
       expect(state.tasks.a!.park).toBeUndefined();
+      expect(state.tasks.a!.launches["implement"]?.changeRequests).toBe(1);
     },
   );
 
-  it("parks a validate adjudicator on its second reject", () => {
+  it("parks a validate adjudicator reject once the author bound is spent", () => {
     const state = derive(
       [task("a")],
       [
@@ -303,7 +329,7 @@ describe("reducer replays validate rejects below the bound", () => {
         namedReview(7, "review2", "approve", 2),
         adjudicateRecord(8, "reject", 2),
       ],
-      validated(true),
+      validated(true, 1),
     );
     expect(state.tasks.a!.phase).toBe("parked");
     expect(causeText(state.tasks.a!.park)).toContain("review-rejected");

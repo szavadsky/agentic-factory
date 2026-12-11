@@ -31,10 +31,9 @@ export const process = {
           id: "review",
           prompt: "reviewer",
           alias: "reviewer",
-          // Single-strike: the review reject parks, as before the strike budget.
+          // Last-call review parks on reject.
           review: true,
-          changeRequests: 2,
-          rejectStrikes: 1,
+          changeRequests: 0,
         },
       ],
     },

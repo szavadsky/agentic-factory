@@ -151,8 +151,6 @@ export const flowStepSchema = baseStepSchema
     iterateAuthor: z.boolean().optional(),
     /** Review, QA and checks steps: change requests honored before the last call. */
     changeRequests: z.number().int().nonnegative().optional(),
-    /** Review-reject strikes before the task parks; zero is refused, since never parking on reject leaves no exit. */
-    rejectStrikes: z.number().int().min(1).optional(),
     /** Aliases later attempts run on after failure-kind launches, in order. */
     alternates: z.array(z.string().min(1)).optional(),
     escalation: z

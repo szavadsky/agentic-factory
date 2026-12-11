@@ -102,7 +102,7 @@ export function applyDecideTurn(
     return;
   }
   if (verdict === "reject") {
-    // Single strike: the decider is the last-resort verdict on a mechanical
+    // One shot: the decider is the last-resort verdict on a mechanical
     // signal, no deeper budget can govern it, budgeting it would recurse.
     // A mechanical cause keeps its kind: it is what the steward and the PM
     // route by, and the decider's summary is the direction on top.

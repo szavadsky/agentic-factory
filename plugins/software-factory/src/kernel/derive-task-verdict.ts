@@ -168,7 +168,13 @@ function applyValidateAdjudicator(
     return;
   }
   if (verdict === "reject") {
-    applyReject(context, state, rec, step, outcome?.summary ?? "no summary");
+    const author = validateAuthorStep(context.steps);
+    applyReject(context, state, rec, author, outcome?.summary ?? "no summary");
+    if (state.phase !== "parked" && author !== undefined) {
+      const counts = state.launches[author.id] ?? emptyLaunches();
+      counts.changeRequests += 1;
+      state.launches[author.id] = counts;
+    }
     return;
   }
   if (verdict === "changes") {
@@ -219,12 +225,12 @@ export function applyReview(
 }
 
 /**
- * One validate-run review: a below-bound reject rewinds to the next fix round,
- * an at-bound one parks, and every other verdict advances to the next review.
+ * One validate-run review: every verdict advances to the next review, and a
+ * reject counts as structured findings so the run reaches its adjudicator.
  * After the run's last review the kernel skips the adjudicator when no review
- * reported structured findings, else runs it once. Non-reject verdicts never
- * rewind and never touch the task verdict: the kernel acts only on the
- * adjudicator's outcome.
+ * reported structured findings, else runs it once. Reviews never rewind and
+ * never touch the task verdict: the kernel acts only on the adjudicator's
+ * outcome.
  */
 function applyValidateReview(
   context: ReduceContext,
@@ -234,17 +240,9 @@ function applyValidateReview(
   idx: number,
   validate: { run: number[]; adjudicator: number },
 ): void {
-  if (outcome?.verdict === "reject") {
-    applyReject(
-      context,
-      state,
-      rec,
-      context.steps[idx],
-      outcome?.summary ?? "no summary",
-    );
-    return;
+  if (outcome?.verdict === "reject" || hasReviewFindings(outcome)) {
+    state.validateHasFindings = true;
   }
-  if (hasReviewFindings(outcome)) state.validateHasFindings = true;
   const last = validate.run[validate.run.length - 1]!;
   if (idx !== last) {
     state.stepIndex = idx + 1;

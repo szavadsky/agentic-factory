@@ -11,7 +11,7 @@ import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import { cleanupFlowRepo, makeRuntime, whenTurn } from "./s2-helpers.js";
-import { singleStrikeReviewFlows } from "./single-strike-flows.js";
+import { oneChangeReviewFlows } from "./last-call-flows.js";
 import { ALPHA_BODY, pmCalls, stallSetup } from "./stall-pm-helpers.js";
 import { outcome } from "./test-env.js";
 
@@ -336,9 +336,9 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart3(): void {
   }, 60_000);
 
   it("amends a parked task under its slug and resumes it on its kept branch", async () => {
-    // Single-strike review: alpha's reject parks, as before the strike budget.
+    // One-change review: alpha's reject parks on its second call.
     const { repo, goal, harness } = stallSetup({
-      process: { flows: singleStrikeReviewFlows() },
+      process: { flows: oneChangeReviewFlows() },
     });
     try {
       const scope1 = await amendsParkedTaskUnderSlugResumesPart1(

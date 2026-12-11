@@ -23,14 +23,13 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
                   prompt: "implementer",
                   alias: "implementer",
                 },
-                // Single-strike: the last-call reject parks, as before the strike budget.
+                // Last-call reject parks on second call.
                 {
                   id: "review",
                   prompt: "reviewer",
                   alias: "reviewer",
                   review: true,
                   changeRequests: 1,
-                  rejectStrikes: 1,
                 },
               ],
             },
