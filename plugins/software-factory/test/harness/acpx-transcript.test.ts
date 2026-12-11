@@ -23,6 +23,7 @@ describe("acpx transcript", () => {
   acpxTranscriptPart6();
   acpxTranscriptPart7();
   acpxTranscriptPart8();
+  acpxTranscriptPart9();
 });
 
 function acpxTranscriptPart1() {
@@ -324,5 +325,53 @@ function acpxTranscriptPart8() {
       },
     ]);
     expect(direct.adapterError?.code).toBe(503);
+  });
+}
+
+function acpxTranscriptPart9() {
+  it("tracks open tool calls until their terminal update", () => {
+    const parser = new AcpxTranscriptParser();
+    const update = (payload: Record<string, unknown>) =>
+      parser.feedLine(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: { sessionId: "s", update: payload },
+        }),
+      );
+
+    update({
+      sessionUpdate: "tool_call",
+      toolCallId: "t1",
+      status: "in_progress",
+    });
+    expect(parser.hasOpenToolCall()).toBe(true);
+
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "t1",
+      status: "in_progress",
+    });
+    expect(parser.hasOpenToolCall()).toBe(true);
+
+    update({ sessionUpdate: "tool_call", toolCallId: "t2" });
+    expect(parser.hasOpenToolCall()).toBe(true);
+
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "t1",
+      status: "completed",
+    });
+    expect(parser.hasOpenToolCall()).toBe(true);
+
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "t2",
+      status: "failed",
+    });
+    expect(parser.hasOpenToolCall()).toBe(false);
+
+    update({ sessionUpdate: "tool_call_update", toolCallId: "unknown" });
+    expect(parser.hasOpenToolCall()).toBe(false);
   });
 }

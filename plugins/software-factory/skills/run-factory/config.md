@@ -440,7 +440,7 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   `timeouts`; a fallback may name another alias. Every turn is bounded by
   three silence tiers — `responseMs` (no frame at all after the prompt, 5m),
   `noProgressMs` (no frame between frames, 20m) and `abortMs` (the whole
-  turn, 6h); a timeout stop names the tier that ended it. A flow step may
+  turn, 6h); a timeout stop names the tier that ended it. Silence while a tool call is open waits under the abort tier: the probe reply clock starts when the tool returns. A flow step may
   declare its own `timeouts` in `process.yaml`; alias bounds override the
   step's per tier, and `limits.timeouts` in `run.yaml` overrides both. The
   legacy `idleMs`/`wallMs` spellings still parse as `noProgressMs`/`abortMs`. A role's fallback chain walks
