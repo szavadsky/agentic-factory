@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { CheckResult } from "../core/checks/types.js";
 import { git } from "../core/git/exec.js";
+import { addWorktree } from "./worktree/add.js";
 import type { BaselineResult } from "./baseline-types.js";
 import { resolveGoalPaths } from "./config.js";
 import { isAdvisoryCheck } from "./gates.js";
@@ -46,19 +47,13 @@ export async function resetBaselineWorktree(
       allowFail: true,
     });
     if (reset.code === 0) return { ok: true };
-    await git(root, ["worktree", "remove", "--force", dir], {
-      allowFail: true,
-    });
-    fs.rmSync(dir, { recursive: true, force: true });
   }
-  // The directory may be missing while its registration remains (external
-  // delete, or the fs.rm fallback above orphaning it); prune clears the stale
-  // entry before the add refuses it as already registered.
-  await git(root, ["worktree", "prune"], { allowFail: true });
-  fs.mkdirSync(path.dirname(dir), { recursive: true });
-  const added = await git(root, ["worktree", "add", "--detach", dir, commit], {
-    allowFail: true,
-  });
+  const added = await addWorktree(
+    root,
+    dir,
+    { detach: commit },
+    { allowFail: true },
+  );
   return added.code === 0
     ? { ok: true }
     : { ok: false, error: added.stderr.trim() };

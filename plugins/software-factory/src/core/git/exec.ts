@@ -1,4 +1,5 @@
 import path from "node:path";
+import type { GitResult } from "./types.js";
 import { runProcess } from "../proc.js";
 
 export class GitError extends Error {
@@ -20,12 +21,6 @@ interface GitOptions {
   stripNewline?: boolean;
   /** Wall bound; a timed-out command fails like a nonzero exit. */
   timeoutSec?: number;
-}
-
-interface GitResult {
-  stdout: string;
-  stderr: string;
-  code: number;
 }
 
 const DEFAULT_FACTORY_IDENTITY: Record<string, string> = {
