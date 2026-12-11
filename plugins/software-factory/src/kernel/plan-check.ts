@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { logger } from "../core/logger.js";
 import { runAgentTurn } from "./agent.js";
 import { formatCause, makeCause } from "./cause.js";
@@ -246,6 +247,12 @@ export function planCheckVars(
   records: readonly StepRecord[],
   holds: readonly Hold[],
 ): Record<string, string> {
+  const packPath = runtime.store.pathOf({
+    area: "goal",
+    rel: opts.epic
+      ? epicContextPackRelPath(opts.iteration, opts.epic)
+      : contextPackRelPath(opts.iteration),
+  });
   return {
     iteration: String(opts.iteration),
     intent_path: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
@@ -255,12 +262,9 @@ export function planCheckVars(
     existing_tasks: planCheckBrief(opts.state, tasks, opts.epic),
     open_concerns: openConcernLines(records, tasks, holds, opts.epic),
     gate_record_path: gateRecord ?? "none recorded",
-    pack_path: runtime.store.pathOf({
-      area: "goal",
-      rel: opts.epic
-        ? epicContextPackRelPath(opts.iteration, opts.epic)
-        : contextPackRelPath(opts.iteration),
-    }),
+    // The boundary checker runs before writePack, so a not-yet-written pack
+    // names no path and the pasted brief is authoritative.
+    pack_path: fs.existsSync(packPath) ? packPath : "",
   };
 }
 

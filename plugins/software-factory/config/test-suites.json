@@ -630,6 +630,7 @@
       "files": [
         "test/kernel/checker-brief-decide-now.test.ts",
         "test/kernel/checker-concern-chain.test.ts",
+        "test/kernel/checker-prompt-paths.test.ts",
         "test/kernel/concern-debt-funnel-pack.test.ts",
         "test/kernel/concern-debt-funnel.test.ts",
         "test/kernel/concerns-funnel-2.test.ts",

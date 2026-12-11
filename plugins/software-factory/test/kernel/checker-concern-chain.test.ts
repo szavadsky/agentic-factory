@@ -151,7 +151,7 @@ describe("checker concern entries", () => {
 });
 
 describe("checker turn with PM marks", () => {
-  it("briefs the checker with only undisposed concerns and the pack path", async () => {
+  it("briefs the checker with only undisposed concerns", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -215,7 +215,6 @@ describe("checker turn with PM marks", () => {
       });
       expect(prompt).not.toContain(A_TEXT);
       expect(prompt).not.toContain(B_TEXT);
-      expect(prompt).toContain("context-pack.md");
     } finally {
       cleanupFlowRepo(repo);
     }
