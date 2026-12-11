@@ -67,8 +67,9 @@ function gateEnvDirs(
  * The directory names a gate declares in `env` that name something inside the
  * worktree. Absolute values, values that lexically escape the worktree, and
  * values that resolve to its root are skipped, since there is nothing inside it
- * to exclude; in-worktree subdirectories are kept as written. Mechanical
- * commits exclude these so generated artifacts never leak into a commit.
+ * to exclude; in-worktree subdirectories are kept as written. The root and
+ * escape checks ignore a trailing separator. Mechanical commits exclude these
+ * so generated artifacts never leak into a commit.
  */
 export function gateScratchDirs(
   gates: readonly Pick<GateConfig, "env">[],
@@ -79,11 +80,10 @@ export function gateScratchDirs(
     for (const dir of Object.values(gate.env)) {
       if (dir === "" || path.isAbsolute(dir)) continue;
       const normalized = path.normalize(dir);
-      if (
-        normalized === "." ||
-        normalized === ".." ||
-        normalized.startsWith(`..${path.sep}`)
-      ) {
+      const bare = normalized.endsWith(path.sep)
+        ? normalized.slice(0, -1)
+        : normalized;
+      if (bare === "." || bare === ".." || bare.startsWith(`..${path.sep}`)) {
         continue;
       }
       dirs.add(dir);

@@ -201,6 +201,7 @@
         "test/kernel/gate-identity-ledger-siblings.test.ts",
         "test/kernel/gate-identity-ledger.test.ts",
         "test/kernel/gate-load.test.ts",
+        "test/kernel/gate-scratch-dirs.test.ts",
         "test/kernel/glitch-turns.test.ts",
         "test/kernel/import-order.test.ts",
         "test/kernel/inherited-red-merge.test.ts",
