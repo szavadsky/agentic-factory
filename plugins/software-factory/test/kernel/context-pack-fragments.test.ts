@@ -159,7 +159,7 @@ function parkedPackInput(): ContextPackInput {
   const parked = [
     task("base", { epic: "auth" }),
     task("base-next", { base: "base", epic: "auth" }),
-    task("live"),
+    task("live", { epic: "ops" }),
   ];
   const records = [
     script(1, {
@@ -229,6 +229,28 @@ describe("pack park section", () => {
     expect(pack).toContain(
       "- `auth`: done — subarchitect no turn; 0 open tasks",
     );
+  });
+
+  it("carries only the live park into the data's task, task file, and epic lists", () => {
+    const input = parkedPackInput();
+    const data = JSON.parse(renderContextData(input)) as {
+      tasks: { slug: string }[];
+      taskFiles: { slug: string }[];
+      epics: Record<string, { tasks: string[] }>;
+    };
+
+    expect(data.tasks.map((row) => row.slug)).toEqual(["live"]);
+    expect(data.taskFiles.map((row) => row.slug)).toEqual(["live"]);
+    expect(data.epics.auth!.tasks).toEqual([]);
+    expect(data.epics.ops!.tasks).toEqual(["live"]);
+
+    const pack = renderContextPack({ ...input, fullSections: PACK_SECTIONS });
+    const tasks = packSection(pack, SECTION_HEADINGS.tasks);
+    expect(tasks).toContain("| live | parked |");
+    expect(tasks).not.toContain("| base |");
+    const taskFiles = packSection(pack, SECTION_HEADINGS.taskFiles);
+    expect(taskFiles).toContain("- live.md");
+    expect(taskFiles).not.toContain("- base.md");
   });
 
   it("names only the live park in a collapsed pack's park summary", () => {

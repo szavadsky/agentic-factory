@@ -4,6 +4,7 @@ import { makeCause } from "../cause.js";
 import type { PromptLibrary } from "../prompts.js";
 import { builtinPrompts } from "../prompts.js";
 import { reportView } from "../report-view.js";
+import { openTask } from "../derive.js";
 import type { ReportView, TaskFile } from "../types.js";
 import type { CheckResult } from "../../core/checks/types.js";
 import type { BaseGateState, RepoBaseGateState } from "../baseline-types.js";
@@ -393,7 +394,7 @@ function contextTestRuntimes(comparison: TestRuntimeComparison | undefined) {
 export function renderContextData(input: ContextPackInput): string {
   const view = packView(input);
   const openSlugs = new Set(
-    [...view.groups.open, ...view.groups.allParked].map((task) => task.slug),
+    view.tasks.filter((task) => openTask(task)).map((task) => task.slug),
   );
   const deps = taskDeps(input.tasks);
   const steers = contextSteers(input);

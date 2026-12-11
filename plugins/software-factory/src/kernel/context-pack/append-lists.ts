@@ -1,6 +1,6 @@
 /** The small list sections: steers, PM answers, intent changes, spike findings, task files. */
 
-import { openEpicTask } from "../derive.js";
+import { openTask } from "../derive.js";
 import { spikeReportPath } from "../spike-report.js";
 import { SECTION_HEADINGS } from "./append.js";
 import type { ContextPackInput } from "./types.js";
@@ -81,7 +81,7 @@ export function appendTaskFiles(
   // One host path, not repeated on every row.
   lines.push(`- directory: ${input.tasksDir}`);
   for (const task of [...input.tasks]
-    .filter((task) => openEpicTask(input.state.tasks[task.slug]))
+    .filter((task) => openTask(input.state.tasks[task.slug]))
     .sort((a, b) => a.slug.localeCompare(b.slug))) {
     lines.push(`- ${task.slug}.md`);
   }

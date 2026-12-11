@@ -2,7 +2,7 @@
 
 import { formatCause } from "../cause.js";
 import type { OpenDebt } from "../derive.js";
-import { openEpicTask } from "../derive.js";
+import { openTask } from "../derive.js";
 import { renderInfraSection } from "../infra.js";
 import type { WasteSpikeProposal } from "../metrics/types.js";
 import type { PromptLibrary } from "../prompts.js";
@@ -137,7 +137,7 @@ function epicSummarySuffix(name: string, input: ContextPackInput): string {
 function epicStatusLine(name: string, input: ContextPackInput): string {
   const epic = input.state.epics[name]!;
   const open = epic.tasks.filter((slug) =>
-    openEpicTask(input.state.tasks[slug]),
+    openTask(input.state.tasks[slug]),
   ).length;
   return `- \`${name}\`: ${epic.done ? "done" : "open"} — subarchitect ${epic.decision ?? "no turn"}; ${open} open ${open === 1 ? "task" : "tasks"}${epicSummarySuffix(name, input)}`;
 }
@@ -155,13 +155,7 @@ export function appendTaskStatus(
     "| slug | status | kind | round | turns | deps | commit |",
     "|---|---|---|---|---|---|---|",
   );
-  const open = rows.filter(
-    (row) =>
-      row.status === "pending" ||
-      row.status === "ready" ||
-      row.status === "running" ||
-      (row.status === "parked" && !row.supersededBy),
-  );
+  const open = rows.filter((row) => openTask(row));
   for (const row of open)
     lines.push(
       `| ${row.slug} | ${row.status} | ${row.kind} | ${row.round} | ${row.turns} | ${(deps.get(row.slug) ?? []).join(",") || "-"} | ${short(row.commit)} |`,

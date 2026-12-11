@@ -7,7 +7,7 @@ import {
   epicContextPackRelPath,
   type PlanCheckPack,
 } from "./context-pack.js";
-import { openEpicTask } from "./derive.js";
+import { openTask } from "./derive.js";
 import { boundaryTarget } from "./flow-context.js";
 import { readHolds, type Hold } from "./mailbox.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
@@ -110,7 +110,7 @@ export function validatePlanCheck(
 /** Non-terminal task slugs, sorted: the work a boundary still owes the goal. */
 export function openWork(state: State): string[] {
   return Object.entries(state.tasks)
-    .filter(([, task]) => openEpicTask(task))
+    .filter(([, task]) => openTask(task))
     .map(([slug]) => slug)
     .sort();
 }
