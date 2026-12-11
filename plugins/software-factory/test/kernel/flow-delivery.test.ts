@@ -29,7 +29,7 @@ describe("delivery guard", () => {
     await runDispatchScenario({
       tasks: [task("task", { scope: ["task.txt"] })],
       script: (harness) => {
-        // No edit: a branch with no diff gets no rescue, so the turn parks.
+        // No edit and no outcome: the turn parks as failed delivery.
         harness.script((req) => fakeTurnResult(req, { text: "nothing" }));
         scriptStallLeave(harness, ["task"]);
         harness.script((req) => fakeTurnResult(req, { text: "still nothing" }));
@@ -133,7 +133,7 @@ describe("delivery guard", () => {
     await runDispatchScenario({
       tasks: [task("task", { scope: ["task.txt"], repairTurns: 0 })],
       script: (harness) => {
-        // No edit: a branch with no diff gets no rescue, so the turn parks.
+        // No edit and no outcome: the turn parks as failed delivery.
         harness.script((req) => fakeTurnResult(req, { text: "nothing" }));
         scriptStallLeave(harness, ["task"]);
       },

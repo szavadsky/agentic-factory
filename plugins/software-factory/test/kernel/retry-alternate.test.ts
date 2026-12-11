@@ -192,7 +192,7 @@ async function runsAmendedRetryNextAlternateAfterPart1(
 ) {
   const harness = new FakeHarness({ id: "fake" });
   const implement = whenTurn({ slug: "task", step: "implement" });
-  // No edit: a branch with no diff gets no rescue, so the turn parks.
+  // No edit and no outcome: the turn parks as failed delivery.
   harness.script((req) => fakeTurnResult(req, { text: "nothing" }), {
     when: implement,
   });

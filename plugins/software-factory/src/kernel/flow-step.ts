@@ -48,7 +48,7 @@ import type {
   TaskFile,
   TaskState,
 } from "./types.js";
-import { containmentSnapshot, headSha } from "./worktree.js";
+import { containmentSnapshot } from "./worktree.js";
 
 interface StepDeps {
   runtime: KernelRuntime;
@@ -144,8 +144,8 @@ async function initialConflict(
  * merge is committed and recorded as the turn's baseline. A conflict on a
  * productive (dev) step stays in flight for this turn to resolve; a verdict
  * turn cannot edit the tree it judges, so the flow gets one extra dev turn
- * instead. An already-contained head merges nothing, and a dirty tree is left
- * to its writer.
+ * instead. An already-contained head merges nothing, a dirty tree is committed
+ * by the sync first.
  */
 async function syncTurn(run: StepRun): Promise<TaskActionResult | undefined> {
   if (run.resolveStep || run.pendingResolve) return undefined;
@@ -154,7 +154,6 @@ async function syncTurn(run: StepRun): Promise<TaskActionResult | undefined> {
   const synced = await syncTaskBranch(run.runtime, meta, run.ensured, {
     recordCurrent: run.keptBranch && run.state.turns === 0,
   });
-  if (synced.kind === "skipped") return undefined;
   if (synced.kind === "conflict") {
     if (isVerdictStep(run.step)) {
       await recordSyncConflict(run.runtime, meta, synced.paths);
@@ -296,7 +295,6 @@ export async function runStep(deps: StepDeps): Promise<TaskActionResult> {
   await buildVars(run);
   run.contained = await containmentSnapshot(run.runtime, run.ensured.path);
   run.timeouts = turnTimeouts(run);
-  run.startHead = await headSha(run.ensured.path);
   const target = trackedTarget(run);
   let result: Awaited<ReturnType<typeof runTurn>>;
   try {
@@ -306,9 +304,9 @@ export async function runStep(deps: StepDeps): Promise<TaskActionResult> {
     // turn settles; the overall admission count stays with the action.
     deps.release?.();
   }
-  // An operator-aborted turn is never settled: the record stays in flight and
-  // the relaunch resumes it, so no merge, commit or gate runs here.
-  if (result.unsettled) return { cancelled: true };
+  // An operator-aborted turn has settled and committed above; no gates or park
+  // run on it — the relaunch dispatches the step again from the committed tree.
+  if (run.signals?.aborted === true) return { cancelled: true };
   const settled = await settleAfterTurn(run, result);
   if (settled) return settled;
   return handleStepResult(

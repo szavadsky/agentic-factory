@@ -169,20 +169,6 @@ export async function mergeRef(
   return { ok: false, paths };
 }
 
-/**
- * Restores the worktree at `cwd` to `commit`: any merge is aborted, tracked
- * files reset and untracked ones removed. The caller stops the timed-out
- * orphan first, so no live writer can land after the reset.
- */
-export async function resetWorktreeToCommit(
-  cwd: string,
-  commit: string,
-): Promise<void> {
-  await abortInFlightMerge(cwd);
-  await git(cwd, ["reset", "--hard", commit]);
-  await git(cwd, ["clean", "-fd"]);
-}
-
 async function isStoreConflictFollow(
   goalCheckout: string,
   head: string,

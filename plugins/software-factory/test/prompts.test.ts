@@ -90,7 +90,6 @@ const ROLE_EXPECTATIONS: [string, OutcomeExpectation][] = [
   ["tester", "any"],
   ["delivery-repair", "any"],
   ["unfinished-turn", "any"],
-  ["rescue-turn", "any"],
 ];
 
 function schemaFor(expectation: OutcomeExpectation) {

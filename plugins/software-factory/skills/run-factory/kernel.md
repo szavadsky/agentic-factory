@@ -348,9 +348,10 @@ removed.
 
 `run` exits `0` goal done, `1` failure, `2` blocked, `3` launch bound, stop file, or
 promote stop, `130`/`143` interrupted by SIGINT/SIGTERM. The first signal
-drains: no new dispatch, in-flight turns finish. The second aborts in-flight
-task turns and leaves them in flight for the relaunch (other turns still
-settle `cancelled` and record their partial usage). Creating the stop file
+drains: no new dispatch, in-flight turns finish. The second aborts in-flight turns: a task turn commits its partial tree
+and ends `cancelled`, so the relaunch dispatches the step again from the
+committed tree (other turns still settle `cancelled` and record their
+partial usage). Creating the stop file
 (default `<goal>/STOP`) stops new agentic launches gracefully while in-flight
 turns finish. A bounded launch or stop-file pause ending in `3` is normal;
 relaunch the same command to continue. A promote stop names the goal build to

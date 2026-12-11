@@ -73,7 +73,7 @@ describe("multi-repo goal-head sync", () => {
     }
   }, 90_000);
 
-  it("reports a sibling conflict or dirty tree under its repo and still merges the others", async () => {
+  it("reports a sibling conflict under its repo, commits a dirty sibling and still merges the others", async () => {
     const { projects, goal } = makeWorkspace(3, [
       { id: "green", command: "true" },
     ]);
@@ -95,7 +95,7 @@ describe("multi-repo goal-head sync", () => {
       fs.writeFileSync(path.join(wts[1]!, "clash.txt"), "task\n");
       await commitAll(runtime.repos[1]!, wts[1]!, "task clash");
       commitOnBranch(first, branch, "clash.txt", "goal\n", "goal clash");
-      // Sibling two is dirty: an uncommitted edit while the goal advances.
+      // Sibling two is dirty: an uncommitted edit while the goal advances; the sync commits it before merging.
       fs.writeFileSync(path.join(wts[2]!, "wip.txt"), "wip\n");
       commitOnBranch(second, branch, "s2.txt", "s2\n", "advance s2");
       // The primary advances cleanly.
@@ -109,16 +109,14 @@ describe("multi-repo goal-head sync", () => {
       expect(synced.repos.map((entry) => entry.sync.kind)).toEqual([
         "merged",
         "conflict",
-        "dirty",
+        "merged",
       ]);
       expect(synced.repos[1]!.repo).toBe(firstName);
       expect(synced.repos[2]!.repo).toBe(secondName);
-      // The primary's merge stood; the dirty sibling kept its edit unmerged.
+      // The primary's merge stood; the dirty sibling's edit is committed and the goal advance merged beside it.
       expect(contains(app, wts[0]!, "p.txt")).toBe(true);
-      expect(fs.existsSync(path.join(wts[2]!, "s2.txt"))).toBe(false);
-      expect(fs.readFileSync(path.join(wts[2]!, "wip.txt"), "utf8")).toBe(
-        "wip\n",
-      );
+      expect(contains(second, wts[2]!, "s2.txt")).toBe(true);
+      expect(contains(second, wts[2]!, "wip.txt")).toBe(true);
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }

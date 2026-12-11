@@ -8,15 +8,13 @@ import { finalizeTurn } from "./price.js";
 import {
   assessTurn,
   repairLoop,
-  rescueTurn,
   retryOverflow,
   startTurnState,
 } from "./turn.js";
 import type { AgentTurnResult, AgentTurnSpec } from "./types.js";
 
-/** The record stop on the turn's end line, or the unsettled marker. */
+/** The record stop on the turn's end line. */
 function describeTurnStop(result: AgentTurnResult): string {
-  if (result.unsettled) return "unsettled";
   const stop = result.record.stop;
   if (!stop) return "unknown";
   return stop.kind === "infra" ? `infra:${stop.cause}` : stop.kind;
@@ -76,6 +74,5 @@ async function runAgentTurnInner(
   await retryOverflow(state);
   await assessTurn(state, false);
   await repairLoop(state);
-  await rescueTurn(state);
   return finalizeTurn(state);
 }

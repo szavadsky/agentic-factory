@@ -1,4 +1,5 @@
 /** The step's mechanical commit and its park cause. */
+import path from "node:path";
 import { commitAll } from "../core/git/commit.js";
 import { errorMessage } from "../core/text.js";
 import { gateScratchDirs } from "./gate-command.js";
@@ -17,8 +18,10 @@ import {
 /**
  * Commits every repo worktree of the task, siblings first and the primary last
  * so its tree tuple covers them. Each repo commits under its own identity; a
- * staged pending merge lands under the same message. Returns the primary's
- * commit and the edits summed over every repo.
+ * staged pending merge lands under the same message. Every repo is attempted
+ * even after a failure: a failure names each missed repo in the thrown error
+ * instead of stopping at the first. Returns the primary's commit and the edits
+ * summed over every repo.
  */
 export async function commitTaskRepos(
   runtime: KernelRuntime,
@@ -30,16 +33,24 @@ export async function commitTaskRepos(
   const ordered = [...worktrees.slice(1), worktrees[0]!];
   const exclude = gateScratchDirs(runtime.configs.repo.gates);
   const edits: WorkEdits = { files: 0, added: 0, removed: 0 };
+  const misses: string[] = [];
   let primary: string | null = null;
-  for (const { paths, path } of ordered) {
-    const sha = await commitAll(repoFor(runtime, paths), path, message, {
-      exclude,
-    });
-    const repoEdits = await commitEdits(path, sha);
-    edits.files += repoEdits.files;
-    edits.added += repoEdits.added;
-    edits.removed += repoEdits.removed;
-    if (path === cwd) primary = sha;
+  for (const { paths, path: worktree } of ordered) {
+    try {
+      const sha = await commitAll(repoFor(runtime, paths), worktree, message, {
+        exclude,
+      });
+      const repoEdits = await commitEdits(worktree, sha);
+      edits.files += repoEdits.files;
+      edits.added += repoEdits.added;
+      edits.removed += repoEdits.removed;
+      if (worktree === cwd) primary = sha;
+    } catch (err) {
+      misses.push(`${path.basename(paths.repoRoot)}: ${errorMessage(err)}`);
+    }
+  }
+  if (misses.length > 0) {
+    throw new Error(`multi-repo commit missed ${misses.join("; ")}`);
   }
   return { sha: primary, edits };
 }

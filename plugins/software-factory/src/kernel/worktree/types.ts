@@ -8,13 +8,12 @@ export type MergeAttempt = { ok: true } | { ok: false; paths: string[] };
 
 /**
  * What merging the goal head into a task branch found: the branch already
- * contains the head, a clean merge moved it, the tree is dirty, or the merge
- * conflicts and stays in flight.
+ * contains the head, a clean merge moved it, or the merge conflicts and stays
+ * in flight.
  */
 export type BranchSync =
   | { kind: "current"; head: string; commit: string }
   | { kind: "merged"; head: string; commit: string }
-  | { kind: "dirty"; head: string; commit: string }
   | { kind: "conflict"; head: string; paths: string[] };
 
 /** What syncing the goal head found in one repo of a task's worktrees. */

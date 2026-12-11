@@ -199,10 +199,8 @@ async function prepareMerge(
  * Merges each sibling repo's own goal head into its task worktree, so a
  * multi-repo task tree follows base in every repo, not only the primary. The
  * primary is left to `prepareMerge`. A sibling conflict is aborted and ends the
- * attempt with `base-conflict` naming the repo; a dirty sibling is left intact
- * and ends the attempt with `merge-failed` naming the repo (mirroring the
- * primary's dirty-merge failure kind). Siblings merged before it stay merged,
- * and a retry finds them current.
+ * attempt with `base-conflict` naming the repo. Siblings merged before it stay
+ * merged, and a retry finds them current.
  */
 async function syncSiblingRepos(
   runtime: KernelRuntime,
@@ -214,13 +212,6 @@ async function syncSiblingRepos(
     const sync = await syncBranch(runtime, worktree, paths);
     if (sync.kind === "current" || sync.kind === "merged") continue;
     const repo = path.basename(paths.repoRoot);
-    if (sync.kind === "dirty") {
-      return {
-        ok: false,
-        cause: makeCause("merge-failed", `${repo}: dirty worktree`),
-        agentTurn: false,
-      };
-    }
     await abortMerge(worktree);
     const named =
       sync.paths.map((file) => `${repo}/${file}`).join(", ") ||

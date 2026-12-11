@@ -184,7 +184,7 @@ describe("multi-repo task worktrees", () => {
       );
       await markMerged(runtime, "merged");
       await markMerged(runtime, "dirty");
-      // Uncommitted work in one repo keeps the terminal task's whole tree.
+      // Uncommitted work in one repo does not keep a terminal task's tree (every turn end commits):
       fs.writeFileSync(
         path.join(trees.get("dirty")!.repos[1]!.path, "uncommitted.txt"),
         "keep me\n",
@@ -200,13 +200,13 @@ describe("multi-repo task worktrees", () => {
       app.git(["worktree", "add", "--detach", testerScratch, "HEAD"]);
 
       const removed = await sweepWorktrees(runtime);
-      for (const slug of ["parked", "dirty"]) {
-        for (const entry of trees.get(slug)!.repos)
-          expect(fs.existsSync(entry.path)).toBe(true);
-      }
-      for (const entry of trees.get("merged")!.repos) {
-        expect(fs.existsSync(entry.path)).toBe(false);
-        expect(removed).toContain(canonicalPath(entry.path));
+      for (const entry of trees.get("parked")!.repos)
+        expect(fs.existsSync(entry.path)).toBe(true);
+      for (const slug of ["merged", "dirty"]) {
+        for (const entry of trees.get(slug)!.repos) {
+          expect(fs.existsSync(entry.path)).toBe(false);
+          expect(removed).toContain(canonicalPath(entry.path));
+        }
       }
       expect(fs.existsSync(mergeScratch)).toBe(false);
       // The tester scratch is a setup cache while the goal runs.

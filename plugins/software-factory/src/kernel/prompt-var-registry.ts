@@ -725,13 +725,6 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "dry-run",
   },
   {
-    name: "outcome_findings",
-    level: "turn",
-    meaning:
-      "Surviving outcome findings the kernel passed to the hook, as `- ` bullet lines.",
-    sample: "- sample outcome finding from the failed attempt",
-  },
-  {
     name: "outcome_schema_path",
     level: "iteration",
     meaning:

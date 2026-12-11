@@ -298,6 +298,24 @@ describe("commitStep with sibling repos", () => {
     );
     expect(worktree.git(["status", "--porcelain"]).stdout).toBe("");
   });
+
+  it("names the repo a failed commit missed and still commits the others", async () => {
+    const { repo, worktree, runtime } = twoRepoFixture();
+    fs.writeFileSync(path.join(worktree.dir, ".git", "index.lock"), "");
+    repo.writeFile("a.txt", "a\n");
+    worktree.writeFile("b.txt", "b\n");
+    const siblingHead = head(worktree);
+    const primaryCommits = commitCount(repo);
+
+    const end = await runCommitStep(runtime, repo);
+
+    const detail = (end as { cause?: { detail?: string } }).cause?.detail;
+    expect(end.ok).toBe(false);
+    expect(detail).toContain(path.basename(worktree.dir));
+    expect(detail).toContain("index.lock");
+    expect(head(worktree)).toBe(siblingHead);
+    expect(commitCount(repo)).toBe(primaryCommits + 1);
+  });
 });
 
 describe("settleMergeTurn with sibling repos", () => {

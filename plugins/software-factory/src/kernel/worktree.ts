@@ -10,7 +10,6 @@ export {
   removeMergeScratches,
   repoFor,
   resetMergeScratch,
-  resetWorktreeToCommit,
   treeSha,
 } from "./worktree/checkout.js";
 export {

@@ -11,13 +11,25 @@ import type { CleanupRuntime } from "./types.js";
 
 import type { GoalPaths } from "../types.js";
 import {
-  hasUncommittedWork,
   isUnder,
   listWorktrees,
   pruneSweptWorktrees,
   removeWorktree,
 } from "./sweep.js";
 import { touchedBlobsLanded } from "./landed-blobs.js";
+
+/**
+ * A worktree with uncommitted work is not removed; an unreadable one is
+ * treated the same way, so a status probe never turns into a deletion.
+ */
+async function hasUncommittedWork(wt: string): Promise<boolean> {
+  const res = await git(
+    wt,
+    ["status", "--porcelain", "--untracked-files=normal"],
+    { allowFail: true },
+  );
+  return res.code !== 0 || res.stdout.trim() !== "";
+}
 
 export const GOAL_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 const SUFFIXES = ["-tasks", "-merge", "-tester", "-baseline"] as const;

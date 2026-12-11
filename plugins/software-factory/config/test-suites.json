@@ -367,7 +367,6 @@
         "test/kernel/agent-live-outcome-settle.test.ts",
         "test/kernel/agent-repair-findings-and-launch-kinds.test.ts",
         "test/kernel/agent-repair-reply-wins.test.ts",
-        "test/kernel/agent-rescue-turn.test.ts",
         "test/kernel/agent-timeout-single-grace.test.ts",
         "test/kernel/agent-timeout-usage.test.ts",
         "test/kernel/agent-turn-outcome-delivery-2.test.ts",
@@ -416,7 +415,6 @@
         "test/kernel/primary-failure-latch.test.ts",
         "test/kernel/probe-kernel-wall.test.ts",
         "test/kernel/relaunch-idempotent.test.ts",
-        "test/kernel/rescue-bounded-finish.test.ts",
         "test/kernel/resume-across-models.test.ts",
         "test/kernel/resume-boundary.test.ts",
         "test/kernel/resume-gate.test.ts",
@@ -453,6 +451,7 @@
         "test/kernel/tier-fallback.test.ts",
         "test/kernel/tier-target.test.ts",
         "test/kernel/timeout-tiers-dispatch.test.ts",
+        "test/kernel/turn-end-commit.test.ts",
         "test/kernel/turn-failures-bounds.test.ts",
         "test/kernel/turn-failures.test.ts"
       ]
@@ -635,7 +634,6 @@
         "test/kernel/front-task-type.test.ts",
         "test/kernel/front.test.ts",
         "test/kernel/milestone-derive.test.ts",
-        "test/kernel/outcome-rescue-turn.test.ts",
         "test/kernel/plan-bullet-edit.test.ts",
         "test/kernel/plan-check-checker-2.test.ts",
         "test/kernel/plan-check-checker-3.test.ts",

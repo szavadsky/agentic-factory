@@ -148,7 +148,7 @@ export function whenTurn(want: {
 }
 
 /** The full boundary and flow vocabulary every direct-runtime fixture wires. */
-const DEFAULT_ALIASES: NonNullable<FlowRepoOptions["aliases"]> = {
+export const DEFAULT_ALIASES: NonNullable<FlowRepoOptions["aliases"]> = {
   architect: { harness: "fake", model: "fake-architect" },
   pm: { harness: "fake", model: "fake-pm" },
   digest: { harness: "fake", model: "fake-digest" },

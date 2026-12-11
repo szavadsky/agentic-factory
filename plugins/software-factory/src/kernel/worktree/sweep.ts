@@ -38,19 +38,6 @@ type SweepState = {
   goal: ReturnType<typeof derive>["goal"];
 };
 
-/**
- * A worktree with uncommitted work is not swept; an unreadable one is treated
- * the same way, so a status probe never turns into a deletion.
- */
-export async function hasUncommittedWork(wt: string): Promise<boolean> {
-  const status = await git(
-    wt,
-    ["status", "--porcelain", "--untracked-files=normal"],
-    { allowFail: true },
-  );
-  return status.code !== 0 || status.stdout.trim() !== "";
-}
-
 export async function removeWorktree(
   repo: Repo,
   repoRoot: string,
@@ -206,7 +193,6 @@ async function sweepSingleRepo(
     if (slug === undefined) continue;
     const status = state.tasks[slug]?.status;
     if (status === undefined || !TERMINAL.has(status)) continue;
-    if (await hasUncommittedWork(resolved)) continue;
     await removeWorktree(repo, paths.repoRoot, resolved);
     removed.push(resolved);
   }
@@ -217,7 +203,7 @@ async function sweepSingleRepo(
 
 /**
  * Sweeps a backend-owned repo set: the backend lists every task tree, the
- * kernel's policy keeps a tree whose task is live or dirty, and the backend
+ * kernel's policy keeps a tree whose task is live, and the backend
  * removes the rest (keeping their branches).
  */
 async function sweepBackendWorktrees(
@@ -239,14 +225,6 @@ async function sweepBackendWorktrees(
   for (const tree of await seam.backend.listTaskTrees(seam.ctx)) {
     const status = state.tasks[tree.slug]?.status;
     if (status === undefined || !TERMINAL.has(status)) continue;
-    let dirty = false;
-    for (const entry of tree.repos) {
-      if (await hasUncommittedWork(entry.path)) {
-        dirty = true;
-        break;
-      }
-    }
-    if (dirty) continue;
     await seam.backend.removeTaskTree(seam.ctx, { slug: tree.slug });
     removed.push(...tree.repos.map((entry) => canonicalPath(entry.path)));
   }
@@ -258,8 +236,8 @@ async function sweepBackendWorktrees(
  * every repo of the project: task worktrees of merged, finished or cancelled
  * tasks, the manifest-only merge scratch, and (once the goal is not active)
  * each repo's baseline and tester scratch. Parked and unmerged tasks keep
- * theirs, as does a terminal task whose tree has uncommitted work, and another
- * goal's worktree is never ours to remove. Returns the absolute paths removed.
+ * theirs, and another goal's worktree is never ours to remove. Returns the
+ * absolute paths removed.
  */
 export async function sweepWorktrees(runtime: SweepRuntime): Promise<string[]> {
   const state: SweepState = derive(

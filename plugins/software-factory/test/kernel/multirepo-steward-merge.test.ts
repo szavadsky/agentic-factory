@@ -106,7 +106,7 @@ describe("steward base-follow merge across repos", () => {
     }
   }, 90_000);
 
-  it("fails loudly on a dirty sibling repo and leaves its uncommitted change intact", async () => {
+  it("commits a dirty sibling before merging and names the conflict it lands in", async () => {
     const { projects, goal } = makeWorkspace(2, [
       { id: "green", command: "true" },
     ]);
@@ -127,7 +127,7 @@ describe("steward base-follow merge across repos", () => {
         "s1\n",
         "advance s1",
       );
-      fs.writeFileSync(path.join(siblingWt, "gamma-1.txt"), "uncommitted\n");
+      fs.writeFileSync(path.join(siblingWt, "s1.txt"), "uncommitted\n");
 
       const attempt = await attemptStewardMerge(
         runtime,
@@ -142,16 +142,15 @@ describe("steward base-follow merge across repos", () => {
       const name = path.basename(sibling.dir);
       expect(attempt).toEqual({
         ok: false,
-        cause: { kind: "merge-failed", detail: `${name}: dirty worktree` },
+        cause: { kind: "base-conflict", detail: `${name}/s1.txt` },
         agentTurn: false,
       });
-      expect(fs.readFileSync(path.join(siblingWt, "gamma-1.txt"), "utf8")).toBe(
+      expect(fs.readFileSync(path.join(siblingWt, "s1.txt"), "utf8")).toBe(
         "uncommitted\n",
       );
       expect(
         sibling.git(["status", "--porcelain"], { cwd: siblingWt }).stdout,
-      ).toContain("gamma-1.txt");
-      expect(exists(siblingWt, "s1.txt")).toBe(false);
+      ).toBe("");
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }

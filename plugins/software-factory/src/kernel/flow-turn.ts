@@ -1,9 +1,9 @@
 /**
  * The turn's vars, timeouts, tracked harnesses and post-turn settlement:
- * containment, the resolve or pending merge, the commit, and the timeout reset.
+ * containment, the resolve or pending merge, and the commit.
  */
-import { git } from "../core/git/exec.js";
 import type { SessionRef } from "../harness/types.js";
+import { unmergedFiles } from "../core/git/merge.js";
 import { runAgentTurn } from "./agent.js";
 import { makeCause } from "./cause.js";
 import { commitStep } from "./flow-commit.js";
@@ -36,7 +36,6 @@ import {
 import { flowStepOutcomeContract } from "./outcome.js";
 import { taskOutcomeSchema } from "./outcome-schemas.js";
 import { isDecideStep, isLastDecideCall } from "./pending-signal.js";
-import { qaOutcomeSchema } from "./qa.js";
 import {
   isAcceptanceStep,
   isLastReviewCall,
@@ -46,12 +45,7 @@ import {
 import { materialHash } from "./task-material.js";
 import { milestoneLimitsText } from "./task-milestones.js";
 import type { StepRecord } from "./types.js";
-import {
-  containmentViolation,
-  headSha,
-  integrationHead,
-  resetWorktreeToCommit,
-} from "./worktree.js";
+import { containmentViolation, headSha, integrationHead } from "./worktree.js";
 
 /** The prompt vars: the step's facts, the resolve ask, the range and the last-call lines. */
 export async function buildVars(run: StepRun): Promise<void> {
@@ -261,58 +255,38 @@ async function commitTurn(
   };
 }
 
-/** The settle hook: containment, the merge or commit, and session compaction. */
+/**
+ * The settle hook: reap a timed-out orphan, containment, the merge or commit,
+ * and session compaction. Every outcome commits its worktree files — success,
+ * failure, abort, breach, timeout — so the next turn starts from the committed
+ * tree.
+ */
 function settleTurn(run: StepRun) {
-  const interrupted = () => run.signals?.aborted === true;
   return async (
     _record: StepRecord,
     outcome: StepRecord["outcome"],
     live: SessionRef | undefined,
   ) => {
-    // An operator abort settles nothing: the turn stays in flight for the
-    // relaunch, so its partial tree is neither committed nor parked.
-    if (interrupted()) return {};
-    // A timeout commits nothing: the orphan still owns the tree, and `git add
-    // -A` would sweep its half-written files into an attributed commit.
-    if (run.tracked!.timedOut()) return {};
+    if (run.tracked!.timedOut()) await run.tracked!.waitSettled();
     const breach = await containmentBreach(run);
-    if (interrupted()) return {};
-    if (breach) return { ok: false, cause: makeCause("containment", breach) };
-    const staged = !run.pendingResolve || (await stagePendingMerges(run));
+    const cause = breach ? makeCause("containment", breach) : undefined;
     if (run.resolve) {
+      if (cause) return { ok: false, cause };
+      if (
+        run.tracked!.timedOut() &&
+        (await unmergedFiles(run.ensured.path)).length > 0
+      ) {
+        // An unfinished resolution stays in flight for the retry turn.
+        return {};
+      }
       return finishResolveMerge(run);
     }
+    const staged = !run.pendingResolve || (await stagePendingMerges(run));
     if (!staged) return {};
-    if (interrupted()) return {};
-    return commitTurn(run, outcome, live);
-  };
-}
-
-/** The branch's commits plus uncommitted and untracked edits against `base`. */
-async function branchHoldsWork(cwd: string, base: string): Promise<boolean> {
-  const diff = await git(cwd, ["diff", "--name-only", base, "--"]);
-  if (diff.stdout.trim() !== "") return true;
-  const untracked = await git(cwd, [
-    "ls-files",
-    "--others",
-    "--exclude-standard",
-  ]);
-  return untracked.stdout.trim() !== "";
-}
-
-/**
- * The fresh-session ask an implement turn renders when its branch carries work
- * but its reminders delivered no valid outcome: the task, the worktree and the
- * diff range the new session judges.
- */
-function rescueAsk(run: StepRun) {
-  return async (findings: readonly string[]): Promise<string | null> => {
-    if (!(await branchHoldsWork(run.ensured.path, run.baseHash!))) return null;
-    return run.runtime.prompts.child(run.vars!).render("rescue-turn", {
-      role: run.target!.prompt,
-      head_hash: await headSha(run.ensured.path),
-      outcome_findings: findings.map((finding) => `- ${finding}`).join("\n"),
-    });
+    const settled = await commitTurn(run, outcome, live);
+    return cause
+      ? { ...settled, ok: false, cause: settled.cause ?? cause }
+      : settled;
   };
 }
 
@@ -361,29 +335,9 @@ export async function runTurn(
     ...(task.repairTurns !== undefined
       ? { repairTurns: task.repairTurns }
       : {}),
-    // Only the implement turn's branch carries the task's edits, so only it can
-    // be rescued: a reviewer or QA turn has no work of its own to deliver for.
-    ...(step.prompt === "implementer" ? { rescue: rescueAsk(run) } : {}),
     ...(extraOutcomeFields.length > 0 ? { extraOutcomeFields } : {}),
     settle: settleTurn(run),
-    // The launch's operator abort leaves the turn in flight: no settle, no end
-    // record, so the relaunch seals it as an interruption and resumes it.
-    interrupted: () => run.signals?.aborted === true,
   });
-}
-
-/** The timeout reset and containment check that precede any merge/commit verdict. */
-async function settleTimeout(run: StepRun, startHead: string): Promise<void> {
-  if (!run.tracked!.timedOut()) return;
-  // The grace lets a cooperative orphan reap its child before the tree resets.
-  await run.tracked!.waitSettled();
-  await resetWorktreeToCommit(run.ensured.path, startHead);
-  run.breach = await containmentViolation(
-    run.runtime,
-    run.ensured.path,
-    run.ensured.branch,
-    run.contained!,
-  );
 }
 
 /** A conflicted resolve turn either settles or aborts; never leave MERGE_HEAD behind. */
@@ -443,12 +397,11 @@ async function settlePendingTurn(
   return (await pendingMergeLanded(run)) ? undefined : {};
 }
 
-/** Post-turn: timeout reset, containment breach, then the merge states the turn may have settled. */
+/** Post-turn: containment breach, then the merge states the turn may have settled. */
 export async function settleAfterTurn(
   run: StepRun,
   result: Awaited<ReturnType<typeof runTurn>>,
 ): Promise<TaskActionResult | undefined> {
-  await settleTimeout(run, run.startHead!);
   if (run.breach) {
     if (run.pendingResolve || run.resolve) await abortMerge(run.ensured.path);
     await abortPendingMerges(run);

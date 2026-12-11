@@ -1,10 +1,11 @@
 /** Merging the goal head into a task branch before a check or an agent turn. */
 
 import path from "node:path";
-import { isAncestor } from "../../core/git/commit.js";
+import { commitAll, isAncestor } from "../../core/git/commit.js";
 import { GitError, git } from "../../core/git/exec.js";
 import { unmergedFiles } from "../../core/git/merge.js";
 import { errorMessage } from "../../core/text.js";
+import { gateScratchDirs } from "../gate-command.js";
 import type { GoalPaths, KernelRuntime } from "../types.js";
 import { integrationHead, mergeRef, repoFor } from "./checkout.js";
 import { taskRepoWorktrees } from "./trees.js";
@@ -40,11 +41,6 @@ async function headAndMergeHead(
   );
 }
 
-async function cleanTree(cwd: string): Promise<boolean> {
-  const status = await git(cwd, ["status", "--porcelain"], { allowFail: true });
-  return status.code === 0 && status.stdout.trim() === "";
-}
-
 /**
  * Paths of a merge already in flight: the unmerged set, or a fully staged
  * merge's diff against the head it was merging (crash after `git add`).
@@ -66,8 +62,9 @@ async function inFlightPaths(cwd: string, head: string): Promise<string[]> {
  * Merges the repo's current goal head into the task branch checked out at
  * `worktree`.
  * A branch that already contains the head merges nothing, so consecutive
- * checks stay idempotent. A dirty tree is left untouched: those edits are the
- * agent's, not the kernel's to fold into a merge. A clean merge is committed
+ * checks stay idempotent. An uncommitted tree is committed under the repo
+ * identity first (every turn end commits, so a dirty tree here is crash
+ * residue or an operator edit), then merged. A clean merge is committed
  * under the repo identity, which is how containment reads it as the kernel's;
  * a conflict stays in flight for the caller's one extra turn to resolve.
  */
@@ -87,7 +84,12 @@ export async function syncBranch(
   }
   if (await isAncestor(worktree, head, commit))
     return { kind: "current", head, commit };
-  if (!(await cleanTree(worktree))) return { kind: "dirty", head, commit };
+  await commitAll(
+    repoFor(runtime, paths),
+    worktree,
+    "factory: commit uncommitted work before sync",
+    { exclude: gateScratchDirs(runtime.configs.repo.gates) },
+  );
   const attempt = await mergeRef(
     worktree,
     head,
@@ -102,8 +104,8 @@ export async function syncBranch(
 
 /**
  * Syncs every repo's task worktree to that repo's own goal head. Each repo
- * merges independently: a conflict or dirty tree in one is reported under its
- * name and never stops or undoes another's merge. The result lists every repo
+ * merges independently: a conflict in one is reported under its name and
+ * never stops or undoes another's merge. The result lists every repo
  * in manifest order, those with nothing new included.
  */
 export async function syncTaskRepos(

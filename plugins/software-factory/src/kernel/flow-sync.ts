@@ -69,8 +69,7 @@ export async function branchSyncDue(
  * also records a base advance when the head is already contained: the creation
  * merge and a revision's first turn advance the branch without a turn, and the
  * next empty turn needs that tree as its baseline. A conflict names its repo in
- * every path; a dirty sibling is reported in `repos` while the rest still sync.
- * The primary repo's state decides `head` and whether the sync is skipped.
+ * every path. The primary repo's state decides `head`.
  */
 export async function syncTaskBranch(
   runtime: KernelRuntime,
@@ -89,7 +88,6 @@ export async function syncTaskBranch(
       repos,
     };
   }
-  if (primary.kind === "dirty") return { kind: "skipped", repos };
   const merged = repos.some(({ sync }) => sync.kind === "merged");
   if (merged || opts.recordCurrent === true)
     await recordAdvance(
