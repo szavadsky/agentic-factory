@@ -4,7 +4,7 @@ import {
   briefConcernIds,
   openConcernLines,
 } from "../../src/kernel/plan-check-concerns.js";
-import { raisedRecord } from "./concerns-funnel-helpers.js";
+import { raisedRecord } from "./concern-fixtures.js";
 import { task } from "./helpers.js";
 
 describe("checker decide-now brief", () => {
@@ -57,7 +57,6 @@ describe("checker decide-now brief", () => {
       slugs: [],
       goal: false,
       closed: "already fixed",
-      closedSeq: 3,
     },
   ];
 

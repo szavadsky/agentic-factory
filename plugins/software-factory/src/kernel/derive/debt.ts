@@ -1,7 +1,7 @@
 /** Open, closed and plan-owned debt extraction. */
 
-import { indexDismissals, isConcernDismissed } from "../concern-dismissal.js";
-import { deriveConcerns } from "../concern-dispositions.js";
+import { deriveConcerns, isConcernDismissed } from "../concern-dispositions.js";
+import type { ConcernDisposition } from "../concern-disposition-types.js";
 import { quotes } from "../text-match.js";
 import type { Concern, ConcernId, StepRecord, TaskFile } from "../types.js";
 import type { DebtPartition, OpenDebt } from "./types.js";
@@ -21,13 +21,13 @@ function citedIds(line: string): Set<string> {
 /** Every ingested non-dismissed debt concern's normalized text, by the id ingest assigned it. */
 function debtTextsById(
   records: readonly StepRecord[],
-  dismissals = indexDismissals(records),
+  dispositions: ReadonlyMap<string, ConcernDisposition>,
 ): Map<ConcernId, string> {
   const byId = new Map<ConcernId, string>();
   for (const rec of records) {
     for (const concern of rec.outcome?.concerns ?? []) {
       if (concern.kind !== "debt" || !concern.id) continue;
-      if (isConcernDismissed(dismissals, rec, concern)) continue;
+      if (isConcernDismissed(dispositions, rec, concern)) continue;
       byId.set(concern.id, normalizeDebtText(concern.text));
     }
   }
@@ -88,7 +88,7 @@ export function partitionDebts(
   tasks: readonly TaskFile[] = [],
 ): DebtPartition {
   const { concerns, dispositions } = deriveConcerns(records, { tasks });
-  const byId = debtTextsById(records);
+  const byId = debtTextsById(records, dispositions);
   const quoted = quotedClosedDebtTexts(records);
   const planOwned = plan ? planOwnedDebtTexts(plan, byId) : new Set<string>();
   const open: OpenDebt[] = [];
@@ -140,5 +140,6 @@ export function materialOpenDebts(records: readonly StepRecord[]): OpenDebt[] {
 
 /** The ids ingest assigned to debt concerns; a `debtClosed` id must name one. */
 export function knownDebtIds(records: readonly StepRecord[]): Set<ConcernId> {
-  return new Set(debtTextsById(records).keys());
+  const { dispositions } = deriveConcerns(records);
+  return new Set(debtTextsById(records, dispositions).keys());
 }

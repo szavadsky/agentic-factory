@@ -24,6 +24,7 @@ const concernKindSchema = z.enum([
   "uncertainty",
   "choice",
   "upscope",
+  "forward",
 ]);
 const calibrationSchema = z.enum(["fyi", "architect", "owner"]);
 const steerStateSchema = z.enum(["waiting", "routed", "answered", "processed"]);

@@ -10,7 +10,7 @@ Write task files under the tasks directory, then the outcome.
 {%- elsif mode == "steer" -%}
 Route each pending steer as task|spike|intent|architect|stall (or {architect: id}), write one hold file per steer, then the outcome with steerRoutes.
 {%- elsif mode == "concerns" -%}
-Mark each concern fold, follow-up, close, forward or block as the brief says (a hold file only for close and block); then write the outcome.
+Mark each concern fold, follow-up, close, forward or block as the brief says (a hold file for close, forward and block); then write the outcome.
 {%- else -%}
 {% if mode == "stall" %}Route every parked slug in stallRoutes, then write the outcome.{% else %}Route every follow-up in planCheckRoutes, then write the outcome; `continue` carries the checker's kind.{% endif %}
 {%- endif -%}

@@ -10,11 +10,7 @@ import { holdsDir } from "../../src/kernel/mailbox.js";
 import { runStallPm, unmarkedConcerns } from "../../src/kernel/pm.js";
 import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
 import { renderTaskFile } from "../../src/kernel/tasks.js";
-import {
-  CONCERN_ID,
-  CONCERN_TEXT,
-  recordConcern,
-} from "./concerns-funnel-helpers.js";
+import { CONCERN_ID, CONCERN_TEXT, recordConcern } from "./concern-fixtures.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,

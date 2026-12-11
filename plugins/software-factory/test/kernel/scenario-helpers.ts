@@ -28,6 +28,8 @@ export interface DispatchScenarioContext extends FlowRepo {
   /** The goal's integration checkout, for outside-worktree assertions. */
   checkout: string;
   harness: FakeHarness;
+  /** Set once dispatch owns the store, so a scripted turn can read it. */
+  runtime?: KernelRuntime;
 }
 
 export interface DispatchScenarioResult extends DispatchScenarioContext {
@@ -72,6 +74,7 @@ export async function runDispatchScenario(opts: {
     const runtime = await makeRuntime(setup.repo, setup.goal, {
       fake: harness,
     });
+    ctx.runtime = runtime;
     await opts.prime?.(runtime, ctx);
     for (const file of opts.tasks) await writeTask(runtime, file);
     const dispatch = await runDispatch(runtime, {

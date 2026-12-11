@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { recordedConcernId } from "../../src/core/concerns.js";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -37,6 +38,11 @@ const TESTER_CONCERNS = [
     evidence: "src/export.ts",
   },
 ];
+
+const FLAKE_ID = recordedConcernId({
+  kind: "risk",
+  text: "e2e flakes on retry",
+});
 
 const testerDone = async (goal: E2EGoal) =>
   (await recordsOf(goal)).filter(
@@ -110,7 +116,8 @@ describe("tester concerns routed as a steer", () => {
       // concerns mode; scope the flow scripts so PM turns cannot take them.
       next.script(
         (req, ctx) => {
-          ctx.writeOutcome(outcome({ summary: "concerns passed on" }));
+          writeHold(runtime, FLAKE_ID, []);
+          ctx.writeOutcome(outcome({ summary: "concerns forwarded" }));
           return fakeTurnResult(req);
         },
         {

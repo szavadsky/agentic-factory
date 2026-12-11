@@ -303,7 +303,7 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
     name: "concerns",
     level: "iteration",
     meaning:
-      "Undisposed concerns no wave-end turn has judged yet, plus the debts to close or own, one per line.",
+      "Undisposed concerns no concern turn has judged yet, plus the debts to close or own, one per line.",
     sample: "none",
   },
   {

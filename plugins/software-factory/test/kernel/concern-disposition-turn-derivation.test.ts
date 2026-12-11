@@ -1,6 +1,6 @@
 /**
  * The concern route's derivation-side rules: the fast-path predicate, the
- * follow-up duplicate, epic routing of a passed concern, and the wave-end
+ * follow-up duplicate, epic routing of a forwarded concern, and the wave-end
  * gate's removal. Dispatch-level trigger tests live in
  * concern-disposition-turn.test.ts.
  */
@@ -18,16 +18,18 @@ import {
   forwardedConcerns,
   partitionConcerns,
 } from "../../src/kernel/context-pack/misc.js";
-import { derive } from "../../src/kernel/derive.js";
+import { derive, openDebts } from "../../src/kernel/derive.js";
 import { isFastPathConcern } from "../../src/kernel/dispatch-concerns.js";
 import { stallStageNeeds } from "../../src/kernel/dispatch-holds.js";
+import { debtsToJudge } from "../../src/kernel/pm/holds.js";
 import { STALL_ROUTES_STEP } from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import {
   CONCERN_ID,
   CONCERN_TEXT,
   recordConcern,
-} from "./concerns-funnel-helpers.js";
+  raisedRecord,
+} from "./concern-fixtures.js";
 import { rec, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -139,7 +141,7 @@ describe("follow-up re-raise in the derivation", () => {
   });
 });
 
-describe("epic routing of a passed concern", () => {
+describe("epic routing of a forwarded concern", () => {
   it("sends an epic-raised concern to its epic audience unchanged", () => {
     const tasks = [
       task("alpha", { epic: "alpha" }),
@@ -455,4 +457,29 @@ describe("wave-end concerns gate", () => {
       cleanupFlowRepo(repo);
     }
   }, 60_000);
+});
+
+describe("debt leave", () => {
+  const DEBT_TEXT = "tidy the local helper";
+  const records = [
+    raisedRecord(1, "alpha", {
+      kind: "debt",
+      calibration: "architect",
+      text: DEBT_TEXT,
+      id: "r1#0",
+    }),
+  ];
+  const identity = recordedConcernId({ kind: "debt", text: DEBT_TEXT });
+
+  it("leaves a debt the PM forwarded in the register and out of the next brief", () => {
+    expect(debtsToJudge(records, new Set()).map((debt) => debt.id)).toEqual([
+      "r1#0",
+    ]);
+    expect(debtsToJudge(records, new Set(["r1#0"]))).toEqual([]);
+    const { dispositions } = deriveConcerns(records, {
+      holds: [{ steer: "r1#0" }],
+    });
+    expect(dispositions.get(identity)?.kind).toBe("architect");
+    expect(openDebts(records).map((debt) => debt.id)).toEqual(["r1#0"]);
+  });
 });

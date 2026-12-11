@@ -235,7 +235,6 @@ export async function buildScaleFixture(
             slugs: hold.slugs,
             goal: hold.goal,
             closed: hold.closed,
-            closedSeq: hold.closedSeq,
           }),
         ),
       ),

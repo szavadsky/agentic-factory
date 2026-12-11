@@ -19,13 +19,9 @@ import {
   concernHoldProblem,
   concernsToJudge,
   debtsToJudge,
-  expireConcernHolds,
-  markPassedConcerns,
-  markPassedDebts,
+  expireTurnHolds,
+  holdPresent,
   ownedDebts,
-  stampClosedConcerns,
-  stillOpen,
-  stillOpenDebts,
 } from "../holds.js";
 import {
   failureReasons,
@@ -60,7 +56,7 @@ async function judgedIds(runtime: KernelRuntime): Promise<Set<string>> {
   );
 }
 
-/** The open concerns no wave-end turn has marked yet, read once before the ladder. */
+/** The open concerns no concern turn has marked yet, read once before the ladder. */
 export async function unmarkedConcerns(
   runtime: KernelRuntime,
   records?: readonly StepRecord[],
@@ -72,7 +68,7 @@ export async function unmarkedConcerns(
   return concernsToJudge(recs, judged ?? (await judgedIds(runtime)), taskFiles);
 }
 
-/** The open debts no wave-end turn has judged yet, read once before the ladder. */
+/** The open debts no concern turn has judged yet, read once before the ladder. */
 export async function unmarkedDebts(
   runtime: KernelRuntime,
   records?: readonly StepRecord[],
@@ -106,6 +102,7 @@ async function validateStallTurn(
   taskSnapshot: Map<string, string>,
   outcome: Outcome | undefined,
   concerns: readonly ForwardedConcern[],
+  debts: readonly OpenDebt[],
 ): Promise<string[]> {
   const { findings, texts, tasks, parseFindings } = await reconcileTurn(
     runtime,
@@ -113,9 +110,20 @@ async function validateStallTurn(
     plansBefore,
     taskSnapshot,
   );
+  const cited = new Set(tasks.flatMap((task) => task.concerns ?? []));
   for (const concern of concerns) {
-    const problem = await concernHoldProblem(runtime, concern, tasks);
+    const problem = await concernHoldProblem(runtime, concern, tasks, cited);
     if (problem) findings.push(problem);
+  }
+  const closedDebts = new Set(
+    (outcome?.debtClosed ?? []).map((entry) => entry.id),
+  );
+  for (const debt of debts) {
+    if (!debt.id || cited.has(debt.id) || closedDebts.has(debt.id)) continue;
+    if (await holdPresent(runtime, debt.id)) continue;
+    findings.push(
+      `debt ${debt.id} is left unjudged; cite it in a task's \`concerns:\`, close it with \`debtClosed\`, or leave it with an empty \`${debt.id}.yaml\``,
+    );
   }
   const records = await runtime.store.listRecords();
   const used = amendsUsed(records, opts.iteration);
@@ -346,13 +354,11 @@ export async function runStallPm(
         setup.taskSnapshot,
         outcome,
         concerns,
+        debts,
       ),
       setup.baselineKeys,
     );
     if (outcome?.status === "done" && findings.length === 0) {
-      await stampClosedConcerns(runtime, concerns);
-      await markPassedConcerns(runtime, await stillOpen(runtime, concerns));
-      await markPassedDebts(runtime, await stillOpenDebts(runtime, debts));
       return acceptStallRoutes(runtime, opts, outcome.stallRoutes ?? [], round);
     }
     const reasons = failureReasons(outcome, findings, result.record);
@@ -364,6 +370,7 @@ export async function runStallPm(
       setup,
       result,
       concerns,
+      debts,
     );
     if (settled.exit) return settled.exit;
     failure = settled.failure;
@@ -384,8 +391,12 @@ async function rejectStallRung(
   setup: PmTurnSetup,
   result: AgentTurnResult,
   concerns: readonly ForwardedConcern[],
+  debts: readonly OpenDebt[],
 ): Promise<{ exit: StallResult | undefined; failure: string[] }> {
-  await expireConcernHolds(runtime, concerns);
+  await expireTurnHolds(runtime, [
+    ...concerns.map((concern) => concern.id),
+    ...debts.flatMap((debt) => (debt.id ? [debt.id] : [])),
+  ]);
   const failure = await recordPmRejection(
     runtime,
     opts.iteration,

@@ -30,7 +30,7 @@ import { runStallPm } from "../../src/kernel/pm.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { scriptBoundaryFollowThrough } from "./boundary-helpers.js";
-import { raisedRecord, reopenedRecord } from "./concerns-funnel-helpers.js";
+import { raisedRecord, reopenedRecord } from "./concern-fixtures.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -73,7 +73,6 @@ describe("checker concern brief", () => {
       slugs: [],
       goal: false,
       closed: "fixed on head",
-      closedSeq: 1,
     },
   ];
 
@@ -313,6 +312,11 @@ describe("checker concern chain", () => {
             yaml.stringify({ slugs: [], goal: false, closed: "fixed on head" }),
             "utf8",
           );
+          fs.writeFileSync(
+            path.join(holdsDir(runtime.store), `${C_ID}.yaml`),
+            yaml.stringify({ slugs: [], goal: false }),
+            "utf8",
+          );
           ctx.writeOutcome(
             outcome({ summary: "folded A, closed B, forwarded C" }),
           );
@@ -339,13 +343,14 @@ describe("checker concern chain", () => {
       expect(folded.concerns).toEqual([A_ID]);
       expect(folded.body).toContain(A_TEXT);
       expect(folded.body).toContain(FOLD_VALIDITY_ASK);
-      const close = yaml.parse(
-        fs.readFileSync(
-          path.join(holdsDir(runtime.store), `${B_ID}.yaml`),
-          "utf8",
+      expect(
+        yaml.parse(
+          fs.readFileSync(
+            path.join(holdsDir(runtime.store), `${B_ID}.yaml`),
+            "utf8",
+          ),
         ),
-      );
-      expect(close.closedSeq).toBe(1);
+      ).toMatchObject({ slugs: [], goal: false, closed: "fixed on head" });
 
       // The checker is briefed with only the undisposed concern.
       let first = "";

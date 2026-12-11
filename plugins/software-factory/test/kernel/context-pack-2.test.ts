@@ -143,11 +143,11 @@ function registerContextPackPart7(): void {
     expect(forwardedLine(withHold, "goal risk")).toBe(
       `- [owner/risk] goal risk · holds alpha.build — goal.close review r1`,
     );
-    // A concern the PM passed on renders exactly as it did before the mark.
+    // A concern the PM forwarded renders exactly as it did before the mark.
     expect(forwardedLine(withHold, "alpha task risk")).toBeUndefined();
   });
 
-  it("renders a passed-on concern unchanged beside a held one", () => {
+  it("renders a forwarded concern unchanged beside a held one", () => {
     const chained = [task("alpha.build", { epic: "alpha" })];
     const records = [...contextPackTaskRecords(), contextPackBriefRecord()];
     const state = derive(chained, records);

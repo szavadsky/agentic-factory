@@ -155,12 +155,13 @@ split, cancel, or leave for the architect — whether or not the wave merged
 anything. An amended task reruns on its kept branch, after merging a moved head
 in its first turn, and on its step's next alternate.
 
-The wave-end turn also marks the open concerns it has not judged: a concern
-that makes the remaining work wasteful leaves a hold naming the tasks it
-withholds, and one that blocks nothing keeps an empty hold and reaches the
-architect unchanged. The mark is a `mailbox/holds/<concern-id>.yaml` file, so a
-judged concern is never asked twice and a concern's hold lapses when no record
-raises it any more.
+The concern turn records every judgement it takes: a concern that makes the
+remaining work wasteful leaves a hold naming the tasks it withholds, one it
+forwards keeps an empty hold and reaches the architect unchanged, and a stale
+one closes with a reason. The mark is a `mailbox/holds/<concern-id>.yaml` file,
+so a judged concern is never asked twice and a concern's hold lapses when no
+record raises it any more. Debt leaves the same way: cite it in a task to own
+it, close it with `debtClosed`, or leave an empty hold for the architect.
 
 After the first iteration a pack-preparer turn reads the script's full status
 data and returns the few sections to paste in full; every other section renders
@@ -335,7 +336,7 @@ Stop the rollout and consult me.
 ```
 
 A hold file in `mailbox/holds/` parks the named task until it is resolved or
-removed.
+removed. A concern's or debt's empty hold records its judgement and parks nothing.
 
 ## Status and dashboard
 

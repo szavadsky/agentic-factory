@@ -480,21 +480,4 @@ export function scriptDecider(
   );
 }
 
-export function scriptStallLeave(
-  harness: FakeHarness,
-  slugs: string[],
-  reason = "left for the architect",
-): void {
-  harness.script(
-    (req, ctx) => {
-      ctx.writeOutcome(
-        outcome({
-          summary: `stall leaves ${slugs.join(", ")} parked`,
-          stallRoutes: slugs.map((slug) => ({ slug, action: "leave", reason })),
-        }),
-      );
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "pm" }) },
-  );
-}
+export { scriptStallLeave } from "./stall-helpers.js";

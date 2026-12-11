@@ -49,19 +49,6 @@ function refsById(
   return refs;
 }
 
-/** When each non-dismissed concern was last raised; FYI entries never travel. Exported so a PM close stamps the raising record it covers. */
-export function raisedAt(
-  records: readonly StepRecord[],
-  _dismissals?: unknown,
-): Map<string, number> {
-  const raised = new Map<string, number>();
-  for (const concern of deriveConcerns(records).concerns.values()) {
-    if (concern.kind === "forward" || concern.calibration === "fyi") continue;
-    raised.set(concern.id, concern.lastSeq);
-  }
-  return raised;
-}
-
 /**
  * The concerns an audience may read that still reach the architect.
  * Deduplicated by identity (kind + normalized text, gate + test for failing
@@ -109,12 +96,11 @@ export function forwardedConcerns(
 }
 
 /**
- * Every undisposed concern, deduplicated by identity: no standing disposition,
- * or a follow-up/plan-checker/architect/duplicate disposition still travelling.
- * The forwarded set minus the free-text `forward` lines, which are remarks,
- * not concerns the PM judges, and minus debt, which its register owns. A hold
- * with `closed` retires the concern its name carries. With an audience, only
- * the concerns sent to that audience's recipient travel.
+ * Every concern that still travels: no standing disposition, or a
+ * follow-up/plan-checker/architect/duplicate disposition still open. Debt is
+ * excluded; its register owns it. A closed hold retires the concern its name
+ * carries. With an audience, only the concerns sent to that audience's
+ * recipient travel.
  */
 export function openConcerns(
   records: readonly StepRecord[],
@@ -126,9 +112,7 @@ export function openConcerns(
   if (tasks !== undefined) scope.tasks = tasks;
   if (holds !== undefined) scope.holds = holds;
   if (audience !== undefined) scope.audience = audience;
-  return forwardedConcerns(records, scope).filter(
-    (concern) => concern.kind !== "forward",
-  );
+  return forwardedConcerns(records, scope);
 }
 
 /**

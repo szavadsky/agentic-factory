@@ -191,7 +191,7 @@ async function liftAtCap(
       forward: [],
     },
   });
-  // The architect owns this one: an empty mark keeps the wave-end PM from
+  // The architect owns this one: an empty mark keeps the concern turn from
   // spending a turn on it, as for an infra escalation.
   await runtime.store.mailbox.write(
     "holds",

@@ -56,9 +56,7 @@ export function openConcernEntries(
 ): StatusOpenConcern[] {
   const recordsById = concernRecords(records);
   return undisposedConcerns(records, tasks, holds)
-    .filter(
-      (concern) => concern.calibration !== "fyi" && concern.kind !== "forward",
-    )
+    .filter((concern) => concern.calibration !== "fyi")
     .map((concern) => ({
       id: concern.id as StatusOpenConcern["id"],
       kind: concern.kind as StatusOpenConcern["kind"],

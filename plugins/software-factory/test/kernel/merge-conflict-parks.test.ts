@@ -139,8 +139,10 @@ async function dispatchConflict(
   checkout: string,
   harness: FakeHarness,
   scopes: Record<string, string[]>,
+  onRuntime?: (runtime: KernelRuntime) => void,
 ): Promise<ConflictScope> {
   const runtime = await makeRuntime(repo, goal, { fake: harness });
+  onRuntime?.(runtime);
   runtime.exhaustedPools.set(GATED_POOL, { resetAt: Date.now() + 3_600_000 });
   for (const [slug, scope] of Object.entries(scopes))
     await writeTask(runtime, task(slug, { scope }));
@@ -223,10 +225,18 @@ async function parksWhenStewardCannotSettlePart1(
     },
     { when: whenTurn({ step: "steward" }) },
   );
-  scriptStallLeave(harness, ["task"]);
-  const scope = await dispatchConflict(repo, goal, checkout, harness, {
-    task: ["conflict.txt"],
-  });
+  let runtime: KernelRuntime | undefined;
+  scriptStallLeave(harness, ["task"], undefined, () => runtime);
+  const scope = await dispatchConflict(
+    repo,
+    goal,
+    checkout,
+    harness,
+    { task: ["conflict.txt"] },
+    (started) => {
+      runtime = started;
+    },
+  );
   return { scope, records: await recordsOf(scope) };
 }
 

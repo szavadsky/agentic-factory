@@ -26,7 +26,7 @@ export interface ScanOptions {
 
 /**
  * One hold file as the PM wrote it. Its name is the hold's owner: a pending
- * steer on the steer turn, an open concern's id on the wave-end turn.
+ * steer on the steer turn, a concern's or debt's id on a concern turn.
  */
 export interface Hold {
   steer: string;
@@ -34,7 +34,7 @@ export interface Hold {
   goal: boolean;
   /** Why the PM closed the concern this hold names as stale; absent on every other hold. */
   closed?: string;
-  /** Max raising record seq the close covers, stamped by the kernel when the turn lands; a later raise reopens. */
+  /** Legacy: older stores stamped a raising-seq watermark; parsed and ignored. */
   closedSeq?: number;
 }
 /** Options for reading hold files. */

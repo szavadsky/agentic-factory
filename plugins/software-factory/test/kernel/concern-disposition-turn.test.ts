@@ -18,15 +18,21 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { pollConcernTurn } from "../../src/kernel/dispatch-concerns.js";
 import { holdsDir, readHolds } from "../../src/kernel/mailbox.js";
 import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
-import { runStallPm, unmarkedConcerns } from "../../src/kernel/pm.js";
+import {
+  runStallPm,
+  unmarkedConcerns,
+  unmarkedDebts,
+} from "../../src/kernel/pm.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import { noBound } from "../helpers/consult-bound.js";
 import {
   CONCERN_ID,
   CONCERN_TEXT,
+  pmRefusal,
   recordConcern,
+  runConcernLadder,
   stallWithConcern,
-} from "./concerns-funnel-helpers.js";
+} from "./concern-fixtures.js";
 import { task, waveDispatchState } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -36,7 +42,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { approver } from "./saga-helpers.js";
-import { writePlan } from "./steer-holds-helpers.js";
+import { writeHold, writePlan } from "./steer-holds-helpers.js";
 import { outcome } from "./test-env.js";
 
 /** Polls until `ready` holds or the budget runs out; returns whether it did. */
@@ -78,6 +84,7 @@ describe("fold into an in-flight task", () => {
             );
           } else {
             secondPrompt = req.prompt;
+            writeHold(runtime, CONCERN_ID, []);
           }
           ctx.writeOutcome(outcome({ summary: `pm rung ${pmCalls}` }));
           return fakeTurnResult(req);
@@ -105,11 +112,113 @@ describe("fold into an in-flight task", () => {
         "gamma",
       );
       expect(gamma.concerns ?? []).toEqual([]);
-      // The accepted second rung passed the concern on: its hold stands.
+      // The accepted second rung forwarded the concern: its hold stands.
       expect(await unmarkedConcerns(runtime)).toEqual([]);
       expect(
         fs.existsSync(path.join(holdsDir(runtime.store), `${CONCERN_ID}.yaml`)),
       ).toBe(true);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+});
+
+const DEBT_TEXT = "tidy the local helper";
+
+describe("explicit concern disposition", () => {
+  it("refuses a concern hold naming a ghost task, drops the mark, then accepts the forward hold", async () => {
+    const fixture = await stallWithConcern();
+    const { repo, runtime } = fixture;
+    try {
+      const run = await runConcernLadder(fixture, (rt, rung) =>
+        writeHold(rt, CONCERN_ID, rung === 1 ? ["ghost"] : []),
+      );
+      expect(run.calls).toBe(2);
+      expect(run.markSurvived).toBe(false);
+      expect(run.retryPrompt).toContain("unknown task(s): ghost");
+      expect(await pmRefusal(runtime, "unknown task(s): ghost")).toContain(
+        `concern ${CONCERN_ID} hold names unknown task(s): ghost`,
+      );
+      expect(run.result.left).toEqual(["alpha"]);
+      expect(
+        fs.existsSync(path.join(holdsDir(runtime.store), `${CONCERN_ID}.yaml`)),
+      ).toBe(true);
+      expect(await unmarkedConcerns(runtime)).toEqual([]);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+
+  it("refuses a listed concern left without a hold, then accepts the forwarded hold", async () => {
+    const fixture = await stallWithConcern();
+    const { repo, runtime } = fixture;
+    try {
+      const run = await runConcernLadder(fixture, (rt, rung) => {
+        if (rung > 1) writeHold(rt, CONCERN_ID, []);
+      });
+      expect(run.calls).toBe(2);
+      expect(run.retryPrompt).toContain(
+        `concern ${CONCERN_ID} is left unjudged`,
+      );
+      expect(
+        await pmRefusal(runtime, `concern ${CONCERN_ID} is left unjudged`),
+      ).toContain(`concern ${CONCERN_ID} is left unjudged`);
+      expect(run.result.left).toEqual(["alpha"]);
+      expect(
+        fs.existsSync(path.join(holdsDir(runtime.store), `${CONCERN_ID}.yaml`)),
+      ).toBe(true);
+      expect(await unmarkedConcerns(runtime)).toEqual([]);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+
+  it("refuses a listed debt without a hold, drops the rung's concern mark, then accepts both leave holds", async () => {
+    const fixture = await stallWithConcern();
+    const { repo, runtime } = fixture;
+    try {
+      await runtime.store.appendRecord(
+        {
+          iteration: 1,
+          slug: "gamma",
+          step: "implement",
+          round: 1,
+          actor: "agent",
+        },
+        {
+          ok: true,
+          outcome: {
+            status: "done",
+            summary: "gamma shipped with a debt",
+            concerns: [
+              { kind: "debt", calibration: "architect", text: DEBT_TEXT },
+            ],
+            forward: [],
+          },
+        },
+      );
+      const [debt] = await unmarkedDebts(runtime);
+      if (!debt?.id) throw new Error("the raised debt is not in the register");
+      const debtId = debt.id;
+      const run = await runConcernLadder(fixture, (rt, rung) => {
+        writeHold(rt, CONCERN_ID, []);
+        if (rung > 1) writeHold(rt, debtId, []);
+      });
+      expect(run.calls).toBe(2);
+      expect(run.markSurvived).toBe(false);
+      expect(run.retryPrompt).toContain(`debt ${debtId} is left unjudged`);
+      expect(
+        await pmRefusal(runtime, `debt ${debtId} is left unjudged`),
+      ).toContain(`debt ${debtId} is left unjudged`);
+      expect(run.result.left).toEqual(["alpha"]);
+      expect(
+        fs.existsSync(path.join(holdsDir(runtime.store), `${CONCERN_ID}.yaml`)),
+      ).toBe(true);
+      expect(
+        fs.existsSync(path.join(holdsDir(runtime.store), `${debtId}.yaml`)),
+      ).toBe(true);
+      expect(await unmarkedConcerns(runtime)).toEqual([]);
+      expect(await unmarkedDebts(runtime)).toEqual([]);
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -135,7 +244,8 @@ describe("single flight", () => {
         async (req, ctx) => {
           pmCalls += 1;
           await gate;
-          ctx.writeOutcome(outcome({ summary: "passed on" }));
+          writeHold(runtime, CONCERN_ID, []);
+          ctx.writeOutcome(outcome({ summary: "forwarded" }));
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "pm" }) },
@@ -246,6 +356,7 @@ describe("mid-iteration concern disposition", () => {
           if (req.prompt.includes(CONCERN_TEXT)) {
             pmSawBetaRunning = seen.betaStarted && !seen.betaDone;
             pmElapsed = fakeNow - startedAt;
+            writeHold(runtime, CONCERN_ID, []);
           }
           ctx.writeOutcome(outcome({ summary: "concern turn" }));
           return fakeTurnResult(req);
@@ -333,6 +444,7 @@ describe("mid-iteration concern disposition", () => {
           if (req.prompt.includes(CONCERN_TEXT)) {
             pmBeforeGamma = !seen.gammaStarted;
             pmElapsed = fakeNow - startedAt;
+            writeHold(runtime, CONCERN_ID, []);
           }
           ctx.writeOutcome(outcome({ summary: "concern turn" }));
           return fakeTurnResult(req);

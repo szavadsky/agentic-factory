@@ -53,11 +53,10 @@ export interface DerivedConcern {
   firstIngestId?: string;
 }
 
-/** The minimal hold shape a disposition reads: a closed hold dismisses, a bare one passes on. */
+/** The minimal hold shape a disposition reads: a closed hold dismisses, a bare one sends it on. */
 export interface ConcernHoldRef {
   steer: string;
   closed?: string;
-  closedSeq?: number;
 }
 
 export interface ConcernDerivation {

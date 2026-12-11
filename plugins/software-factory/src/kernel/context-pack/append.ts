@@ -314,8 +314,8 @@ export function appendSpikeProposals(
   lines.push("", spikeProposalsSection(proposals, prompts));
 }
 /**
- * The forwarded concerns. A concern the wave-end PM marked blocking carries
- * the tasks its hold withholds; one it passed on renders unchanged.
+ * The forwarded concerns. A concern the concern turn marked blocking carries
+ * the tasks its hold withholds; one it forwarded renders unchanged.
  */
 export function appendForwarded(
   lines: string[],

@@ -65,12 +65,12 @@ Each entry carries raw cause and detail, record paths, kept branch, spent turns,
 - `follow-up`—a new task, `source: "concern: <iteration>"`; `type: fact-finder` when only evidence answers whether a decision above is needed — its outcome raises the residual concern.
 - `upscope` remainder concern: its evidence names the seam, branch and head; follow it up for the remainder, with `base:` naming the raised slug when nothing merged and the branch was kept parked. A second upscope in one chain is already sent to the plan checker or architect: forward it, never follow it up. `block` makes dependents wait; `follow-up` or `forward` leaves them running on the merged part.
 - `close`—stale: `<concern-id>.yaml` with `slugs: []`, `goal: false`, `closed: <reason>`.
-- `forward`—needs the checker or architect (cross-layer, direction, interface, intent): no file.
+- `forward`—needs the checker or architect (cross-layer, direction, interface, intent): `<concern-id>.yaml` with `slugs: []`, `goal: false`.
 - `block`—makes remaining work wasteful: `<concern-id>.yaml` in the steer hold shape, `goal: false`.
 
 Validity ask: `{{fold_validity_ask}}`
 
-An owned concern leaves the architect pack while its task is open; cancel the task and it returns to you. Close done debt in `debtClosed`; own open debt by citing its id in `concerns:`.
+An owned concern leaves the architect pack while its task is open; cancel the task and it returns to you. Close done debt in `debtClosed`; own open debt by citing its id in `concerns:`; leave a debt for the architect with `<id>.yaml`, `slugs: []`, `goal: false`.
 {% endif %}
 
 {% if pm_mode == "plan-check" %}

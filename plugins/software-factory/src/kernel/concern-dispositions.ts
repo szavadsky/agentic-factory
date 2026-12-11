@@ -16,7 +16,6 @@
 
 import { normalizeConcernText, recordedConcernId } from "../core/concerns.js";
 import { applyArchitectTurn } from "./concern-architect-turn.js";
-import { indexDismissals } from "./concern-dismissal.js";
 import type {
   ConcernDerivation,
   ConcernDisposition,
@@ -39,7 +38,7 @@ import {
 import { dispositionLeavesOpen, markAddressed } from "./concern-state.js";
 import { epicByTask } from "./context-pack/debt.js";
 import { TESTER_STEP } from "./tester-types.js";
-import type { StepRecord, TaskFile } from "./types.js";
+import type { RecordedConcern, StepRecord, TaskFile } from "./types.js";
 
 export type {
   ConcernDerivation,
@@ -55,6 +54,29 @@ export {
 
 function evidenceKey(evidence: string | undefined): string {
   return normalizeConcernText(evidence ?? "");
+}
+
+/** A turn whose outcome may carry a review dismissal mark. */
+function isReviewRecord(rec: StepRecord): boolean {
+  return (
+    rec.step === "review" ||
+    rec.step === "adjudicate" ||
+    rec.outcome?.verdict !== undefined
+  );
+}
+
+/** Latest dismissal seq per dismissed concern identity. */
+function dismissalSeqs(records: readonly StepRecord[]): Map<string, number> {
+  const seqs = new Map<string, number>();
+  for (const rec of records) {
+    if (!rec.outcome || !isReviewRecord(rec)) continue;
+    for (const concern of rec.outcome.concerns) {
+      if (concern.dismiss !== "immaterial") continue;
+      const id = recordedConcernId(concern);
+      seqs.set(id, Math.max(seqs.get(id) ?? -1, rec.seq));
+    }
+  }
+  return seqs;
 }
 
 function calibrationRank(calibration: string): number {
@@ -197,18 +219,21 @@ function applyOutcomeRaises(
     }
   }
   for (const text of outcome.forward) {
+    const quoted = /^debt closed:\s*(.+)$/i.exec(text.trim())?.[1]?.trim();
+    if (quoted) {
+      const debt = recordedConcernId({ kind: "debt", text: quoted });
+      const state = states.get(debt);
+      if (state) markAddressed(state, rec.seq, { reason: quoted });
+      continue;
+    }
+    // A steer answer is protocol, not a concern.
+    if (/^steer\s/i.test(text.trim())) continue;
     addRaiseFact(states, rec, {
       id: forwardConcernId(text),
       kind: "forward",
       calibration: "architect",
       text,
     });
-    const quoted = /^debt closed:\s*(.+)$/i.exec(text.trim())?.[1]?.trim();
-    if (quoted) {
-      const debtId = recordedConcernId({ kind: "debt", text: quoted });
-      const state = states.get(debtId);
-      if (state) markAddressed(state, rec.seq, { reason: quoted });
-    }
   }
 }
 
@@ -344,7 +369,7 @@ function applyHolds(
         state.disposition = {
           id,
           kind: "dismissed",
-          seq: hold.closedSeq ?? state.derived.lastSeq,
+          seq: state.derived.lastSeq,
           reason: hold.closed,
         };
         state.holdClosed = true;
@@ -382,9 +407,9 @@ export function deriveConcerns(
   const sorted = [...records].sort((a, b) => a.seq - b.seq);
   const aliases = buildConcernAliases(sorted);
   const resolve: ResolveRef = (ref) => aliases.get(ref) ?? [ref];
-  const dismissals = indexDismissals(sorted);
+  const dismissals = dismissalSeqs(sorted);
   const dismissedNew = new Set<string>();
-  for (const id of dismissals.byId.keys())
+  for (const id of dismissals.keys())
     for (const hit of resolve(id)) dismissedNew.add(hit);
   const tasks = opts.tasks ?? [];
   const closures = continuationClosures(tasks);
@@ -416,7 +441,7 @@ export function deriveConcerns(
     if (state.disposition)
       dispositions.set(state.derived.id, state.disposition);
   }
-  for (const [id, seq] of dismissals.byId) {
+  for (const [id, seq] of dismissals) {
     for (const hit of resolve(id)) {
       if (dispositions.has(hit)) continue;
       dispositions.set(hit, {
@@ -428,6 +453,18 @@ export function deriveConcerns(
     }
   }
   return { concerns, dispositions, aliases, reopenedAt };
+}
+
+/** Whether the shared derivation dismissed this concern, its own mark included. */
+export function isConcernDismissed(
+  dispositions: ReadonlyMap<string, ConcernDisposition>,
+  rec: StepRecord,
+  concern: RecordedConcern,
+): boolean {
+  if (concern.dismiss === "immaterial") return true;
+  return concernIdentitiesForRecord(rec, concern).some(
+    (id) => dispositions.get(id)?.kind === "dismissed",
+  );
 }
 
 /**
