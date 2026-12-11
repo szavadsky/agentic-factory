@@ -165,6 +165,12 @@ const refMoveSchema = z.object({
   to: z.string(),
 });
 
+const baseFallbackSchema = z.object({
+  repoRoot: z.string().min(1),
+  predecessorBranch: z.string().min(1),
+  goalBranch: z.string().min(1),
+});
+
 const recordedConcernSchema = concernSchema.extend({
   /** The kernel's ingest id; agents never write one. */
   id: z.string().min(1).optional(),
@@ -250,6 +256,7 @@ const rawStepRecordSchema = z
     spawns: z.array(spawnRefSchema).optional(),
     tree: z.string().optional(),
     headTree: z.string().optional(),
+    baseFallback: baseFallbackSchema.optional(),
     outside: z.array(z.string()).optional(),
     checks: z.array(checkResultSchema).optional(),
     reusedFrom: z.number().int().optional(),

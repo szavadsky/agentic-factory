@@ -1,7 +1,7 @@
 /** Step records, artifact references and the stores that read them. */
 
 import type { CheckResult } from "../../core/checks/types.js";
-import type { RefMovePlan, SpawnRef } from "../record-types.js";
+import type { BaseFallback, RefMovePlan, SpawnRef } from "../record-types.js";
 import type {
   ModelRef,
   ServedUsage,
@@ -141,6 +141,8 @@ export interface StepRecord {
   tree?: string;
   /** base-advance only: the integration head's tree at the advance. */
   headTree?: string;
+  /** Setup records only: the base fallback for this record. */
+  baseFallback?: BaseFallback;
   /** Checks records only: the seq of the judged run whose gate results this record reuses. */
   reusedFrom?: number;
   /**
@@ -278,6 +280,8 @@ export interface RecordEnd {
   tree?: string;
   /** base-advance only: the integration head's tree at the advance. */
   headTree?: string;
+  /** Setup records only: the base fallback for this record. */
+  baseFallback?: BaseFallback;
   /** Checks records only: the seq of the judged run whose gate results this record reuses. */
   reusedFrom?: number;
   /** Resolve only: paths the turn changed outside the conflict set. */

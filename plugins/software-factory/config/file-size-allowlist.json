@@ -4,6 +4,7 @@
   "src/kernel/launch-phases.ts": "split-launch-phases",
   "src/kernel/prompt-var-registry.ts": "split-prompt-var-registry",
   "src/kernel/prompts.ts": "split-prompts",
+  "src/kernel/types/records.ts": "split-records",
   "test/cli/self-improve.test.ts": "split-self-improve-test",
   "test/harness/acpx-turn-liveness.test.ts": "split-acpx-turn-liveness",
   "test/harness/omp-silence-probe.test.ts": "split-omp-silence-probe",

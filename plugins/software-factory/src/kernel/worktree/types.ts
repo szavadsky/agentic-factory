@@ -2,6 +2,7 @@
 
 import type { SetupResult } from "../../core/checks/setup.js";
 import type { StatusEntry } from "../../core/git/status.js";
+import type { BaseFallback } from "../record-types.js";
 import type { GitBackEnd, KernelRuntime, TaskTreeContext } from "../types.js";
 
 export type MergeAttempt = { ok: true } | { ok: false; paths: string[] };
@@ -37,6 +38,10 @@ export interface WorktreeOutcome {
    * first turn to resolve. `head` is the integration head the merge attempted.
    */
   mergeConflict?: { paths: string[]; head: string };
+  /**
+   * The base branch's fallback metadata; `entry.repoRoot` names the repo.
+   */
+  baseFallback?: Omit<BaseFallback, "repoRoot">;
 }
 
 /** One repo's task worktree under the task's combined parent. */
