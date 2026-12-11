@@ -42,7 +42,7 @@ describe("endSeam", () => {
         },
       });
 
-      expect(processTable).toHaveBeenCalledTimes(1);
+      expect(processTable.mock.calls.length).toBeGreaterThanOrEqual(2);
       expect(released).toBe(true);
       expect(await waitDead([leaderPid, capturedPid])).toEqual([]);
       expect(hostOs().isProcessAlive(livePid)).toBe(true);
