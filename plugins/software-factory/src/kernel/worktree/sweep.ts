@@ -50,6 +50,10 @@ export async function removeWorktree(
     });
   });
   if (fs.existsSync(wt)) fs.rmSync(wt, { recursive: true, force: true });
+  // The fs.rm fallback can orphan `.git/worktrees` metadata when
+  // `git worktree remove` refused; prune clears registrations whose tree
+  // is gone, so no caller needs a batch prune after this removal.
+  await pruneSweptWorktrees(repoRoot);
 }
 
 function isProtected(
@@ -162,7 +166,6 @@ async function sweepScratch(
     await removeWorktree(repo, paths.repoRoot, resolved);
     removed.push(resolved);
   }
-  if (removed.length > 0) await pruneSweptWorktrees(paths.repoRoot);
   return removed;
 }
 
@@ -196,8 +199,6 @@ async function sweepSingleRepo(
     await removeWorktree(repo, paths.repoRoot, resolved);
     removed.push(resolved);
   }
-
-  if (removed.length > 0) await pruneSweptWorktrees(paths.repoRoot);
   return removed;
 }
 

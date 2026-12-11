@@ -30,6 +30,7 @@ import {
   taskBranchName,
   taskWorktreesRoot,
 } from "./names.js";
+import { pruneSweptWorktrees } from "./sweep.js";
 
 /** Adds one repo's task worktree and, for a continuation, merges the head into it. */
 async function createRepoWorktree(
@@ -50,6 +51,8 @@ async function createRepoWorktree(
   let current = startPoint;
   let conflict: WorktreeCreation["conflict"];
   await repo.writeLock.runExclusive(async () => {
+    // Drop swept entries first: a stale registration at wtPath would fail the add.
+    await pruneSweptWorktrees(paths.repoRoot);
     if (await branchExists(runtime, branch, paths)) {
       await git(paths.repoRoot, ["worktree", "add", wtPath, branch]);
     } else {
@@ -247,7 +250,8 @@ async function ensureRepoWorktree(
   );
   let created = false;
   let conflict: WorktreeCreation["conflict"];
-  if (!registered.includes(canonicalPath(wtPath))) {
+  // Registration alone never proves existence; recreate a missing tree.
+  if (!registered.includes(canonicalPath(wtPath)) || !fs.existsSync(wtPath)) {
     const worktree = await createRepoWorktree(
       runtime,
       repo,

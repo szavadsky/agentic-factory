@@ -51,6 +51,10 @@ export async function resetBaselineWorktree(
     });
     fs.rmSync(dir, { recursive: true, force: true });
   }
+  // The directory may be missing while its registration remains (external
+  // delete, or the fs.rm fallback above orphaning it); prune clears the stale
+  // entry before the add refuses it as already registered.
+  await git(root, ["worktree", "prune"], { allowFail: true });
   fs.mkdirSync(path.dirname(dir), { recursive: true });
   const added = await git(root, ["worktree", "add", "--detach", dir, commit], {
     allowFail: true,

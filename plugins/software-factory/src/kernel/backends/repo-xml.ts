@@ -92,6 +92,8 @@ async function removeTreeRepo(
     });
   });
   if (fs.existsSync(wt)) fs.rmSync(wt, { recursive: true, force: true });
+  // Prune after the fs.rm fallback, which can orphan the registration.
+  await pruneTreeWorktrees(paths.repoRoot);
 }
 
 /** Prunes stale worktree registrations in one repo after a tree removal. */
@@ -124,15 +126,18 @@ export async function createRepoXmlTaskTree(
       paths,
     );
     let created = false;
-    if (
-      !(await registeredWorktreePaths(paths.repoRoot)).has(canonicalPath(wt))
-    ) {
+    // Registration alone never proves the tree exists.
+    const isRegistered = (await registeredWorktreePaths(paths.repoRoot)).has(
+      canonicalPath(wt),
+    );
+    if (!isRegistered || !fs.existsSync(wt)) {
       if (fs.existsSync(wt)) {
         await reapGateProcesses(wt);
         fs.rmSync(wt, { recursive: true, force: true });
       }
       fs.mkdirSync(path.dirname(wt), { recursive: true });
       await ctx.repos[index]!.writeLock.runExclusive(async () => {
+        await pruneTreeWorktrees(paths.repoRoot);
         await git(paths.repoRoot, ["worktree", "add", wt, branch]);
       });
       created = true;
@@ -222,6 +227,5 @@ export async function removeRepoXmlTaskTree(
       .filter((wt) => !protectedPaths.has(canonicalPath(wt)));
     if (doomed.length === 0) continue;
     for (const wt of doomed) await removeTreeRepo(ctx, index, wt);
-    await pruneTreeWorktrees(paths.repoRoot);
   }
 }

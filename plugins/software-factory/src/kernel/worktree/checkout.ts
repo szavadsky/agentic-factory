@@ -26,7 +26,7 @@ import {
   mergeScratchRoot,
 } from "./names.js";
 import { ensureSiblingGoalCheckouts } from "./sibling-checkout.js";
-import { sweepWorktrees } from "./sweep.js";
+import { pruneSweptWorktrees, sweepWorktrees } from "./sweep.js";
 import { pruneLandedAndLeftoverGoalWorktrees } from "./goal-leftover-prune.js";
 import type { MergeAttempt } from "./types.js";
 
@@ -262,11 +262,15 @@ async function ensureIntegrationCheckout(
 ): Promise<void> {
   const { repoRoot } = runtime.paths;
   const registered = (await registeredWorktrees(runtime)).map(canonicalPath);
-  if (!registered.includes(canonicalPath(goalCheckout))) {
+  if (
+    !registered.includes(canonicalPath(goalCheckout)) ||
+    !fs.existsSync(goalCheckout)
+  ) {
     if (fs.existsSync(goalCheckout)) {
       await reapGateProcesses(goalCheckout);
       fs.rmSync(goalCheckout, { recursive: true, force: true });
     }
+    await pruneSweptWorktrees(repoRoot);
     if (await branchExists(runtime, integrationBranch)) {
       await git(repoRoot, ["worktree", "add", goalCheckout, integrationBranch]);
     } else {
@@ -322,6 +326,13 @@ export async function prepareIntegrationCheckout(
 ): Promise<void> {
   const { goalCheckout, integrationBranch } = runtime.paths;
   fs.mkdirSync(goalWorktreeRoot(runtime), { recursive: true });
+  // Stale registrations from earlier fallbacks, crashes or external deletes must
+  // be cleared before any ensure trusts registration as existence.
+  for (const entry of runtime.repoPaths?.length
+    ? runtime.repoPaths
+    : [runtime.paths]) {
+    await pruneSweptWorktrees(entry.repoRoot);
+  }
   await removeMergeScratches(runtime);
   await sweepWorktrees(runtime);
   // Startup drops other landed goals' worktrees and unregistered leftovers.
@@ -355,12 +366,12 @@ export async function removeMergeScratch(
     await git(paths.repoRoot, ["worktree", "remove", "--force", scratch], {
       allowFail: true,
     });
-    await git(paths.repoRoot, ["worktree", "prune"], {
-      allowFail: true,
-    });
   });
   if (fs.existsSync(scratch))
     fs.rmSync(scratch, { recursive: true, force: true });
+  // Prune runs after the fallback removal, never before it: the registration only
+  // becomes stale once its directory is gone.
+  await pruneSweptWorktrees(paths.repoRoot);
   return existed ? scratch : undefined;
 }
 
@@ -377,6 +388,9 @@ export async function removeMergeScratches(
     if (scratch !== undefined) removed.push(scratch);
   }
   fs.rmSync(mergeScratchRoot(runtime), { recursive: true, force: true });
+  for (const entry of entries) {
+    await pruneSweptWorktrees(entry.repoRoot);
+  }
   return removed;
 }
 

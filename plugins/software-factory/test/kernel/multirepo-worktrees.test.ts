@@ -293,6 +293,40 @@ describe("multi-repo task worktrees", () => {
     }
   }, 90_000);
 
+  it("recreates a repo-xml tree whose registration outlived its directory", async () => {
+    const { projects, goal } = makeWorkspace(2, [
+      { id: "noop", command: "true" },
+    ]);
+    const app = projects[0]!;
+    try {
+      const runtime = await makeRepoSetRuntime(app, goal);
+      for (const repo of projects)
+        repo.createBranch(runtime.paths.integrationBranch);
+      const file = task("alpha");
+      await runtime.store.writeTask(file);
+      const first = await ensureTaskWorktree(runtime, file);
+      expect(first.error).toBeUndefined();
+      const doomed = first.repos[1]!;
+      // Registration outlives the directory: registration alone must not be
+      // trusted as proof the tree exists.
+      fs.rmSync(doomed.path, { recursive: true, force: true });
+      expect(fs.existsSync(doomed.path)).toBe(false);
+
+      const second = await ensureTaskWorktree(runtime, file);
+      expect(second.error).toBeUndefined();
+      expect(second.repos[0]!.created).toBe(false);
+      const recreated = second.repos[1]!;
+      expect(recreated.path).toBe(doomed.path);
+      expect(recreated.created).toBe(true);
+      expect(fs.existsSync(recreated.path)).toBe(true);
+      expect(
+        projects[1]!.git(["rev-parse", "HEAD"], { cwd: recreated.path }).code,
+      ).toBe(0);
+    } finally {
+      for (const repo of projects) cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+
   it("keeps one worktree and one gate run for a one-project manifest", async () => {
     const gateProbe = makeProbe("factory-multirepo-solo-");
     const { projects, goal } = makeWorkspace(1, [

@@ -515,7 +515,8 @@
         "test/kernel/store-backends-merge.test.ts",
         "test/kernel/two-goal-checkout.test.ts",
         "test/kernel/worktree-sweep.test.ts",
-        "test/kernel/goal-worktree-cleanup.test.ts"
+        "test/kernel/goal-worktree-cleanup.test.ts",
+        "test/kernel/worktree-registration.test.ts"
       ]
     },
     {

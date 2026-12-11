@@ -260,17 +260,16 @@ async function sweepRepoGoalWorktrees(
   scratchNames: Set<string>,
   known: Set<string>,
   tasks: Map<string, TaskWorktree[]>,
-): Promise<{ removed: string[]; kept: string[]; pruned: boolean }> {
+): Promise<{ removed: string[]; kept: string[] }> {
   const removed: string[] = [];
   const kept: string[] = [];
   let entries: WorktreeEntry[];
   try {
     entries = await listWorktrees(repoRoot);
   } catch {
-    return { removed, kept, pruned: false };
+    return { removed, kept };
   }
   const root = canonicalPath(repoRoot);
-  let pruned = false;
   for (const entry of entries) {
     const wt = canonicalPath(entry.path);
     if (wt === root) continue;
@@ -289,9 +288,8 @@ async function sweepRepoGoalWorktrees(
     }
     await removeWorktree(repo, repoRoot, wt);
     removed.push(wt);
-    pruned = true;
   }
-  return { removed, kept, pruned };
+  return { removed, kept };
 }
 
 /** True when any worktree in a task group holds uncommitted work. */
@@ -474,20 +472,19 @@ export async function removeLandedGoalWorktrees(
     );
     removed.push(...swept.removed);
     kept.push(...swept.kept);
-    if (swept.pruned) await pruneSweptWorktrees(paths.repoRoot);
   }
   removed.push(...(await removeTaskGroups(tasks, kept)));
-  if (tasks.size > 0) {
-    for (const [index] of repoEntries(runtime)) {
-      const { paths } = repoAt(runtime, index);
-      await pruneSweptWorktrees(paths.repoRoot);
-    }
-  }
   removeGoalContainers(
     layout,
     protectedRootsFor(runtime, path.dirname(runtime.paths.goalDir)),
     removed,
     kept,
   );
+  // Container dirs go by fs.rm, which can orphan a registration only prune
+  // clears.
+  for (const [index] of repoEntries(runtime)) {
+    const { paths } = repoAt(runtime, index);
+    await pruneSweptWorktrees(paths.repoRoot);
+  }
   return removed.sort();
 }
