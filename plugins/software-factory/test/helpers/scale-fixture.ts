@@ -274,7 +274,6 @@ export async function buildScaleFixture(
       gates: [],
       forwarded: funnel.forwarded,
       debts: funnel.debts,
-      handled: funnel.handled,
       planCheck: {
         iteration: 10,
         verdict: "architect",
@@ -306,8 +305,7 @@ export async function buildScaleFixture(
       planPath: path.join(goalDir, `epics/${epic}.md`),
       forwarded: epicFunnel.forwarded,
       debts: epicFunnel.debts,
-      handled: epicFunnel.handled,
-      fullSections: PACK_SECTIONS,
+      fullSections: [],
     };
     const configs = loadConfigs(dir);
     const promptLibrary = loadPrompts(configs.process, dir, {
@@ -368,7 +366,7 @@ export async function buildScaleFixture(
         prompts,
       ),
       architectPackFallback: renderContextPack(
-        { ...architectInput, fullSections: PACK_SECTIONS },
+        { ...architectInput, fullSections: [] },
         prompts,
       ),
       epicPack: renderContextPack(epicInput, prompts),

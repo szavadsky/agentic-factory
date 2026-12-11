@@ -208,9 +208,6 @@ describe("task contract", () => {
         expect(sections.forwarded.map((concern) => concern.id)).not.toContain(
           deviationId,
         );
-        expect((sections.handled ?? []).map((item) => item.how)).toContain(
-          "folded into follower",
-        );
       },
     });
   }, 60_000);

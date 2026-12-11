@@ -103,7 +103,8 @@ function rendersIdenticalBytesIdenticalPart3(
   expect(first).toContain("| b | parked |");
   expect(first).toContain("round limit");
   expect(first).toContain("abcdef1234");
-  expect(first).toContain("bun test");
+  expect(first).toContain("- gate test: fast");
+  expect(first).not.toContain("bun test");
   expect(first).toContain("iterations/2/digest.md");
   expect(first).toContain("src/kernel/ — 8 files");
   expect(first).toContain("base feedfaceca was red before any task");

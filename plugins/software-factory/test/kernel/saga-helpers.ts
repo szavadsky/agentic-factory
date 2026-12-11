@@ -196,6 +196,14 @@ export function readPack(req: Parameters<FakeTurnHandler>[0]): string {
   return fs.readFileSync(packOf(req.prompt), "utf8");
 }
 
+/** The context data beside the pack a turn was pointed at, read from disk. */
+export function readPackData(req: Parameters<FakeTurnHandler>[0]): string {
+  return fs.readFileSync(
+    packOf(req.prompt).replace(/context-pack\.md$/, "context-data.json"),
+    "utf8",
+  );
+}
+
 /** The outcome path a steered consult names. */
 export function steeredOutcome(prompt: string): string {
   const match = /- File `([^`]+)`: one YAML outcome per turn/.exec(prompt);
@@ -545,20 +553,36 @@ export function expectChainPacks(
   goal: ReturnType<typeof makeGoal>,
   topDonePack: string,
 ): void {
+  const alphaDir = path.join(goal.goalDir, "iterations/2/epics/alpha");
   const alphaPack = fs.readFileSync(
-    path.join(goal.goalDir, "iterations/2/epics/alpha/context-pack.md"),
+    path.join(alphaDir, "context-pack.md"),
     "utf8",
   );
-  expect(alphaPack).toContain(ALPHA_RISK);
+  expect(alphaPack).toContain("(#forwarded)");
+  expect(alphaPack).not.toContain(ALPHA_RISK);
   expect(alphaPack).not.toContain(BETA_RISK);
+  const alphaData = fs.readFileSync(
+    path.join(alphaDir, "context-data.json"),
+    "utf8",
+  );
+  expect(alphaData).toContain(ALPHA_RISK);
+  expect(alphaData).not.toContain(BETA_RISK);
   // Beta sat the middle iteration out as done, so its concern only reaches
   // the pack of the last iteration, which consults every epic.
+  const betaDir = path.join(goal.goalDir, "iterations/3/epics/beta");
   const betaPack = fs.readFileSync(
-    path.join(goal.goalDir, "iterations/3/epics/beta/context-pack.md"),
+    path.join(betaDir, "context-pack.md"),
     "utf8",
   );
-  expect(betaPack).toContain(BETA_RISK);
+  expect(betaPack).toContain("(#forwarded)");
   expect(betaPack).not.toContain(ALPHA_RISK);
+  expect(betaPack).not.toContain(BETA_RISK);
+  const betaData = fs.readFileSync(
+    path.join(betaDir, "context-data.json"),
+    "utf8",
+  );
+  expect(betaData).toContain(BETA_RISK);
+  expect(betaData).not.toContain(ALPHA_RISK);
   expect(topDonePack).not.toContain(BETA_RISK);
 }
 

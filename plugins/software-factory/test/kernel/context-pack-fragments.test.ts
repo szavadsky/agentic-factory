@@ -67,7 +67,8 @@ describe("collapsed pack sections", () => {
   it("pastes a listed section whole and drops its link", () => {
     const input = sectionPackInput();
     const pack = renderContextPack({ ...input, fullSections: ["planCheck"] });
-    expect(pack).toContain("- a (missing): no task file");
+    expect(pack).toContain("- iteration 1, verdict architect");
+    expect(pack).not.toContain("no task file");
     expect(pack).not.toContain("(#planCheck)");
     // The unlisted sections keep their links.
     expect(pack).toContain(`- full: ${input.dataPath} (#tasks)`);
@@ -102,10 +103,8 @@ describe("collapsed pack sections", () => {
     expect(block.split("\n")).toEqual([
       SECTION_HEADINGS.planCheck,
       "- iteration 1, verdict architect",
-      "- a (missing): no task file",
       "- epic `alpha` drained: steer: s1 marked urgent",
       "  - iteration 1, verdict architect",
-      "  - alpha.build (below-standard): no gate covers alpha.txt",
       "- epic `beta` drained: steer: s3 marked urgent",
       "  - no plan-check report",
     ]);

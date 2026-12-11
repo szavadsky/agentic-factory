@@ -30,6 +30,7 @@ import {
   passOf,
   pmScope,
   readPack,
+  readPackData,
   reviewedPlan,
   scriptConcernTasks,
 } from "./saga-helpers.js";
@@ -173,9 +174,10 @@ function scriptBoundaryI2Report(ctx: SagaBoundaryCtx): void {
       expect(pack).toContain(
         "# Context pack — goal demo, epic `alpha`, iteration 2",
       );
-      expect(pack).toContain(ALPHA_RISK);
-      expect(pack).not.toContain(BETA_RISK);
-      expect(pack).toContain("- `alpha`: open");
+      expect(pack).toContain("; 1 epic (0 done)");
+      expect(pack).toContain("(#forwarded)");
+      expect(readPackData(req)).toContain(ALPHA_RISK);
+      expect(readPackData(req)).not.toContain(BETA_RISK);
       turnedCtx.writeOutcome(
         outcome({
           summary: "alpha reports its brief",
@@ -280,12 +282,12 @@ function scriptBoundaryReportsI3(ctx: SagaBoundaryCtx): void {
     ctx.harness.script(
       (req, turnedCtx) => {
         const pack = readPack(req);
-        expect(pack).toContain(`- \`${epic}\`: done`);
+        expect(pack).toContain("; 1 epic (1 done)");
         // Beta sat the middle iteration out, so its pack still carries the
         // task concern the middle iteration never showed it.
         if (epic === "beta") {
-          expect(pack).toContain(BETA_RISK);
-          expect(pack).not.toContain(ALPHA_RISK);
+          expect(readPackData(req)).toContain(BETA_RISK);
+          expect(readPackData(req)).not.toContain(ALPHA_RISK);
         }
         turnedCtx.writeOutcome(
           outcome({ summary: `${epic} final report`, decision: "done" }),

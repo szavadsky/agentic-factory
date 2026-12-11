@@ -256,10 +256,15 @@ describe("epic drain surfacing", () => {
         path.join(goal.goalDir, contextPackRelPath(2)),
         "utf8",
       );
+      const contextData = fs.readFileSync(
+        path.join(goal.goalDir, "iterations/2/context-data.json"),
+        "utf8",
+      );
       for (const epic of ["alpha", "beta"]) {
         expect(pack).toContain(
-          `- epic \`${epic}\` drained: epic ${epic} plan checker: architect; ${epic}.build (missing): ${epic} gap\n  - iteration 1, verdict architect\n  - ${epic}.build (missing): ${epic} gap`,
+          `- epic \`${epic}\` drained: epic ${epic} plan checker: architect; ${epic}.build (missing): ${epic} gap\n  - iteration 1, verdict architect`,
         );
+        expect(contextData).toContain(`${epic} gap`);
       }
     } finally {
       cleanup(goal);

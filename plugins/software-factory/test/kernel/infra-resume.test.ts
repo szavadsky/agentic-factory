@@ -30,6 +30,11 @@ function infraSection(pack: string): string {
   return pack.slice(at);
 }
 
+/** The same section with the repo root normalized: it names absolute config paths. */
+function normalizedSection(dir: string, repoDir: string): string {
+  return infraSection(packText(dir)).replaceAll(repoDir, "<repo>");
+}
+
 /** A goal whose class the front already wrote, resumed with only the infra step scripted. */
 async function resumeFront(opts: {
   classYaml: string;
@@ -83,8 +88,8 @@ describe("infra on a resumed front pack", () => {
     });
     try {
       expect((await resumed.run()).action).toBe("boundary");
-      expect(infraSection(packText(resumed.goalDir))).toBe(
-        infraSection(packText(fresh.goalDir)),
+      expect(normalizedSection(resumed.goalDir, resumed.repo.dir)).toBe(
+        normalizedSection(fresh.goalDir, fresh.repo.dir),
       );
     } finally {
       cleanupFlowRepo(fresh.repo);
@@ -102,8 +107,8 @@ describe("infra on a resumed front pack", () => {
     try {
       const result = await resumed.run();
       expect(result.action, result.cause ?? "").toBe("dispatch");
-      expect(infraSection(packText(resumed.goalDir))).toBe(
-        infraSection(packText(fresh.goalDir)),
+      expect(normalizedSection(resumed.goalDir, resumed.repo.dir)).toBe(
+        normalizedSection(fresh.goalDir, fresh.repo.dir),
       );
     } finally {
       cleanupFlowRepo(fresh.repo);

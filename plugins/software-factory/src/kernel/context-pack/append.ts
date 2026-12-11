@@ -7,7 +7,6 @@ import { renderInfraSection } from "../infra.js";
 import type { WasteSpikeProposal } from "../metrics/types.js";
 import type { PromptLibrary } from "../prompts.js";
 import type { ReportTask, ReportView, State } from "../types.js";
-import { handledOf } from "./funnel.js";
 import { formatScope } from "./code-map.js";
 import { formatPlanFinding, numberedPlanFindings } from "./plan-findings.js";
 import { heldByConcern } from "./misc.js";
@@ -316,22 +315,17 @@ export function appendSpikeProposals(
 }
 /**
  * The forwarded concerns. A concern the wave-end PM marked blocking carries
- * the tasks its hold withholds; one it passed on renders unchanged. What the
- * funnel handled below follows as one digest line each.
+ * the tasks its hold withholds; one it passed on renders unchanged.
  */
 export function appendForwarded(
   lines: string[],
   input: ContextPackInput,
 ): void {
-  const handled = handledOf(input);
-  if (input.forwarded.length === 0 && handled.length === 0) return;
+  if (input.forwarded.length === 0) return;
   const heldBy = heldByConcern(input.forwarded, input.holds ?? []);
   lines.push("", SECTION_HEADINGS.forwarded);
   for (const concern of input.forwarded) {
     lines.push(formatForwarded(concern, heldBy.get(concern.id) ?? []));
-  }
-  for (const item of handled) {
-    lines.push(`- handled below: ${item.text} — ${item.how}`);
   }
 }
 
@@ -376,7 +370,12 @@ export function appendCodeMap(
 }
 
 export function appendInfra(lines: string[], input: ContextPackInput): void {
-  lines.push("", ...renderInfraSection(input.setup, input.gates).split("\n"));
+  lines.push(
+    "",
+    ...renderInfraSection(input.setup, input.gates, input.repoConfigPath).split(
+      "\n",
+    ),
+  );
   const c = input.cicdConcern;
   if (c) {
     lines.push(

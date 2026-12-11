@@ -27,7 +27,6 @@ import { archiveReportRel, archiveTerminalTasks } from "./context-archive.js";
 import {
   type ContextPackInput,
   contextDataRelPath,
-  PACK_SECTIONS,
   readyAging,
   renderContextData,
   renderContextPack,
@@ -398,14 +397,14 @@ export async function writePack(
     context.infraStop = preparer.infra;
   // A successful preparer names the few sections to paste; every other
   // section collapses to a summary and a pointer. No preparer (iteration 1,
-  // a refresh without one, or a failed turn) keeps the whole pack, the safe
-  // fallback when nothing judged which sections the architect needs.
+  // a refresh without one, or a failed turn) collapses every section: never
+  // fall back to the whole pack when nothing judged what the architect needs.
   const selectedSections =
     opts.prepare === false
-      ? (context.packFullSections ?? PACK_SECTIONS)
+      ? (context.packFullSections ?? [])
       : preparer && "fullSections" in preparer
         ? preparer.fullSections
-        : PACK_SECTIONS;
+        : [];
   const fullSections = withEscalationSection(
     selectedSections,
     input.escalation !== undefined,

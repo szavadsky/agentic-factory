@@ -104,9 +104,6 @@ describe("pm fact-finder", () => {
       expect(openConcerns(filedRecords, filed)).toEqual([]);
       const pack = partitionConcerns(filedRecords, { tasks: filed });
       expect(pack.open).toEqual([]);
-      expect(pack.handled).toEqual([
-        { id: CONCERN_ID, text: CONCERN_TEXT, how: "folded into finder" },
-      ]);
       expect(await unmarkedConcerns(runtime)).toEqual([]);
 
       await runtime.store.appendRecord(

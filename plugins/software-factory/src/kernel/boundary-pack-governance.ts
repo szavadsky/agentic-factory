@@ -17,7 +17,7 @@ import {
   upscopeEscalation,
 } from "./context-pack.js";
 import type { ForwardedConcern } from "./context-pack/types.js";
-import { packGates } from "./infra.js";
+import { gateConfigPointer, packGates } from "./infra.js";
 import type { Hold } from "./mailbox.js";
 import { packPlanChecks } from "./pack-plan-checks.js";
 import { latestPlanReview } from "./plan-review-latest.js";
@@ -33,7 +33,7 @@ type PackGovernance = Pick<
   | "cicdOrphanedSkips"
   | "testRuntimes"
   | "forwarded"
-  | "handled"
+  | "repoConfigPath"
   | "debts"
   | "outsideChanges"
   | "openRecords"
@@ -52,13 +52,14 @@ export async function packGovernance(
   const { runtime } = context;
   const testRuntimes = testRuntimeComparison(context.records);
   const orphans = cicdSkipsForArchitect(runtime.store.goalDir, context.state);
+  const gates = packGates(
+    runtime.store.goalDir,
+    runtime.configs.repo.gates,
+    context.records,
+  );
   return {
     setup: runtime.configs.repo.setup,
-    gates: packGates(
-      runtime.store.goalDir,
-      runtime.configs.repo.gates,
-      context.records,
-    ),
+    gates,
     baseGates: recordedBaseGates(context.records),
     cicdConcern: context.state.cicdConcern,
     ...(orphans.length > 0 ? { cicdOrphanedSkips: orphans } : {}),
@@ -66,6 +67,7 @@ export async function packGovernance(
     ...turnBudgetFunnel(context, holds, planText),
     outsideChanges: outsideChanges(context.records),
     runConfigPath: context.opts.runConfigPath,
+    repoConfigPath: gateConfigPointer(runtime, gates),
     escalation: context.opts.upscope ? upscopeEscalation(context) : undefined,
     openRecords: await openRecords(runtime.store),
     ...packPlanChecks(context.records, context.opts.drainedEpics),
@@ -83,7 +85,7 @@ function turnBudgetFunnel(
   context: ConsultContext,
   holds: readonly Hold[],
   planText: string,
-): Pick<ContextPackInput, "forwarded" | "debts" | "handled"> {
+): Pick<ContextPackInput, "forwarded" | "debts"> {
   const funnel = funnelSections({
     concernRecords: context.records,
     debtRecords: goalDebtRecords(

@@ -70,23 +70,17 @@ function sections(
 describe("concern funnel", () => {
   const base = [raisedRecord(1, "a", DEBT, STALE, CROSS)];
 
-  it("leaves only the cross-layer concern in the pack, with two digest lines", () => {
-    const { forwarded, debts, handled = [] } = sections(base);
+  it("leaves only the cross-layer concern in the pack", () => {
+    const { forwarded, debts } = sections(base);
     expect(forwarded.map((concern) => concern.id)).toEqual([CROSS_ID]);
     expect(debts).toEqual([]);
-    expect(handled.map((item) => item.how)).toEqual([
-      "closed as stale: fixed on head",
-      "folded into owner",
-    ]);
     const lines: string[] = [];
     appendForwarded(lines, {
       forwarded,
-      handled,
       holds: [],
     } as unknown as ContextPackInput);
-    expect(lines.filter((line) => line.includes("handled below"))).toHaveLength(
-      2,
-    );
+    expect(lines.some((line) => line.includes("handled below"))).toBe(false);
+    expect(lines.join("\n")).toContain(CROSS.text);
   });
 
   it("returns an owned debt when its task is cancelled", () => {

@@ -112,7 +112,7 @@ async function runPreparerAlias(
  * advances to the next alias. An infrastructure outage stops the chain
  * immediately so the boundary can retry the turn. If all aliases fail, the
  * failure is returned so the boundary can record the glitch and render every
- * section whole.
+ * section collapsed (summary plus pointer), never whole.
  */
 export async function runPackPreparer(
   runtime: KernelRuntime,

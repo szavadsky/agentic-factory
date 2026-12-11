@@ -35,14 +35,6 @@ export interface ForwardedConcern {
   refs?: readonly string[];
 }
 
-/** A concern the funnel handled below the architect: the pack lists it as one digest line. */
-export interface HandledConcern {
-  id: string;
-  text: string;
-  /** What handled it: the open task it was folded into, or the PM's stale close. */
-  how: string;
-}
-
 /** Whose pack reads a record: the goal's architect or one epic's. */
 export type ConcernAudience = { kind: "goal" } | { kind: "epic"; epic: string };
 
@@ -60,6 +52,8 @@ export interface ConcernScope {
 export interface PlanCheckPack {
   iteration: number;
   verdict: string;
+  /** Goal-relative record directory of the check turn; the evidence body stays there. */
+  record?: string;
   evidence: PlanCheckEvidence[];
   /** Why the checker could not run; absent when it reported normally. */
   reason?: string;
@@ -250,14 +244,14 @@ export interface ContextPackInput {
   /** Recorded CTRF per-test runtime comparison (current vs goal start); absent without CTRF runs. */
   testRuntimes?: TestRuntimeComparison;
   forwarded: ForwardedConcern[];
-  /** Concerns and debt handled below the architect, one digest line each. */
-  handled?: HandledConcern[];
   /** Every open debt-kind concern, the register's whole content. */
   debts: OpenDebt[];
   /** Deduplicated outside-change incidents, one entry per distinct detail. */
   outsideChanges?: OutsideChange[];
   /** Absolute path of the run config the launch loaded; absent when not recorded. */
   runConfigPath?: string;
+  /** Pointer to the gate configuration (repo config, plus the goal's infra.yaml for discovered gates). */
+  repoConfigPath?: string;
   /** Records with started.yaml but no end.yaml, as paths the architect can drill into. */
   openRecords?: string[];
   /** The goal's latest plan-check report; absent when the goal checker never ran. */

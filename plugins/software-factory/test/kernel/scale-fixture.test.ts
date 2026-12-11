@@ -132,10 +132,14 @@ describe("customer-scale no-model fixture", () => {
       expect(view).not.toMatch(/\bx-[a-z][a-z0-9-]*/);
       expect(view).not.toContain("{{");
     }
-    // The fallback pastes every section whole; the preparer path collapses.
-    expect(base.bytes.architectPackFallback).toBeGreaterThan(
-      base.bytes.architectPackPreparer,
-    );
+    // History-heavy views stay within the byte budget.
+    for (const key of [
+      "architectPackPreparer",
+      "architectPackFallback",
+      "epicPack",
+    ] as const) {
+      expect(base.bytes[key]).toBeLessThanOrEqual(100_000);
+    }
   });
 
   it("round-trips through the temp store's own readers", async () => {
@@ -162,6 +166,14 @@ describe("customer-scale no-model fixture", () => {
       expect(doubled.counts.tasks).toBeGreaterThan(base.counts.tasks);
       expect(doubled.counts.records).toBeGreaterThan(base.counts.records);
       expect(doubled.counts.closedHistoryConcerns).toBeGreaterThan(0);
+      for (const key of [
+        "architectPackPreparer",
+        "architectPackFallback",
+        "epicPack",
+      ] as const) {
+        expect(doubled.bytes[key]).toBe(base.bytes[key]);
+        expect(doubled.bytes[key]).toBeLessThanOrEqual(100_000);
+      }
       expect(doubled.bytes.planCheckerPrompt).toEqual(
         base.bytes.planCheckerPrompt,
       );

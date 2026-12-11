@@ -1,7 +1,6 @@
 /** Pack paths and the two renderers. */
 
 import { makeCause } from "../cause.js";
-import { handledOf } from "./funnel.js";
 import type { PromptLibrary } from "../prompts.js";
 import { builtinPrompts } from "../prompts.js";
 import { reportView } from "../report-view.js";
@@ -73,6 +72,14 @@ export function epicContextPackRelPath(
   epic: string,
 ): string {
   return `iterations/${iteration}/epics/${epic}/context-pack.md`;
+}
+
+/** Goal-relative path one subarchitect's iteration context data is written to. */
+export function epicContextDataRelPath(
+  iteration: number,
+  epic: string,
+): string {
+  return `iterations/${iteration}/epics/${epic}/context-data.json`;
 }
 
 /**
@@ -363,10 +370,6 @@ export function renderContextData(input: ContextPackInput): string {
     assessment: input.assessment ?? null,
     spikeProposals: input.spikeProposals ?? [],
     forwarded: input.forwarded,
-    handled: handledOf(input).filter((item) => {
-      const folded = /^folded into (\S+)$/.exec(item.how);
-      return folded !== null && openSlugs.has(folded[1]!);
-    }),
     debts: input.debts,
     outsideChanges: contextOutsideChanges(input),
     openRecords: input.openRecords ?? [],

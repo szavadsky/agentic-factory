@@ -118,7 +118,13 @@ async function consultsArchitectArchitectVerdictPart2(
   const pack = await runtime.store.readFile(contextPackRelPath(2));
   expect(pack).toContain("## Plan check");
   expect(pack).toContain("iteration 1, verdict architect");
-  expect(pack).toContain("- beta (below-standard): review rejected");
+  expect(pack).toMatch(/record: records\/\d+-i1-plancheck/);
+  expect(pack).not.toContain("review rejected");
+  const contextData = await runtime.store.iterations.read(
+    2,
+    "context-data.json",
+  );
+  expect(contextData).toContain("review rejected the design twice running");
 }
 
 async function stopsCheckingOnceRoundsArePart1(
@@ -430,7 +436,7 @@ function registerPlanCheckerPart1(): void {
     }
   }, 60_000);
 
-  it("consults the architect on an architect verdict and packs the evidence", async () => {
+  it("consults the architect on an architect verdict and packs the verdict and record pointer", async () => {
     // Last-call review: the first call is the last call, so the rejected task parks.
     const { repo, goal } = setupFlowRepo({
       process: { flows: lastCallReviewFlows() },

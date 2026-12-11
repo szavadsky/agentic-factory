@@ -29,6 +29,7 @@ export {
   assessmentRelPath,
   contextDataRelPath,
   contextPackRelPath,
+  epicContextDataRelPath,
   epicContextPackRelPath,
   epicSummaryRelPath,
   PACK_SECTION_SUMMARY_MAX,

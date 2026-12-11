@@ -7,11 +7,7 @@ import {
 import { separateHoldConcern } from "../separate-hold.js";
 import type { StepRecord, TaskFile } from "../types.js";
 import { epicByTask, visibleToAudience } from "./debt.js";
-import type {
-  ConcernScope,
-  ForwardedConcern,
-  HandledConcern,
-} from "./types.js";
+import type { ConcernScope, ForwardedConcern } from "./types.js";
 
 /** The pack audience's filter: a subarchitect's concerns go upward only. */
 function audienceFilter(scope: ConcernScope): (record: StepRecord) => boolean {
@@ -70,23 +66,21 @@ export function raisedAt(
 }
 
 /**
- * Splits the concerns an audience may read into the ones that reach the
- * architect and the ones handled below it. Deduplicated by identity
- * (kind + normalized text, gate + test for failing checks): the same
- * concern raised every round is one line with a count and its raisers; an
- * owner calibration outranks an architect one. FYI entries and debt-kind
- * concerns do not travel here; the debt register owns debt. A concern with
- * a standing disposition — answered by the checker, folded into an open
- * task, closed by the PM, mechanically closed by a merged owner or a
- * green goal-head gate — does not travel open; folds and stale closes
- * appear in `handled`. Legacy exits (evidence-based ids, ingest ids,
- * hold files) resolve to the same identities. Without an audience, every
- * record counts: the depth-1 pack's single architect.
+ * The concerns an audience may read that still reach the architect.
+ * Deduplicated by identity (kind + normalized text, gate + test for failing
+ * checks): the same concern raised every round is one line with a count and
+ * its raisers; an owner calibration outranks an architect one. FYI entries
+ * and debt-kind concerns do not travel here; the debt register owns debt.
+ * Disposed concerns never travel: one answered by the checker, folded into
+ * an open task, closed by the PM, mechanically closed by a merged owner or
+ * a green goal-head gate is excluded. Legacy exits (evidence-based ids,
+ * ingest ids, hold files) resolve to the same identities. Without an
+ * audience, every record counts: the depth-1 pack's single architect.
  */
 export function partitionConcerns(
   records: readonly StepRecord[],
   scope: ConcernScope = {},
-): { open: ForwardedConcern[]; handled: HandledConcern[] } {
+): { open: ForwardedConcern[] } {
   const { concerns, dispositions, aliases } = deriveConcerns(records, {
     tasks: scope.tasks,
     holds: scope.holds,
@@ -94,29 +88,19 @@ export function partitionConcerns(
   });
   const refs = refsById(aliases);
   const open: ForwardedConcern[] = [];
-  const handled: HandledConcern[] = [];
   for (const concern of concerns.values()) {
     if (concern.kind === "debt" || concern.calibration === "fyi") continue;
     const disposition = dispositions.get(concern.id);
-    if (disposition?.kind === "task") {
-      handled.push({
-        id: concern.id,
-        text: concern.text,
-        how: `folded into ${disposition.slug}`,
-      });
-    } else if (disposition?.kind === "dismissed") {
-      handled.push({
-        id: concern.id,
-        text: concern.text,
-        how: `closed as stale: ${disposition.reason}`,
-      });
-    } else if (disposition?.kind === "addressed") {
+    if (
+      disposition?.kind === "task" ||
+      disposition?.kind === "dismissed" ||
+      disposition?.kind === "addressed"
+    ) {
       continue;
-    } else {
-      open.push(toForwarded(concern, refs.get(concern.id)));
     }
+    open.push(toForwarded(concern, refs.get(concern.id)));
   }
-  return { open, handled };
+  return { open };
 }
 
 /** The concerns that reach the architect; see `partitionConcerns`. */

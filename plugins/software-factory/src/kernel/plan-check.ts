@@ -34,6 +34,7 @@ import {
 } from "./pm.js";
 import { scriptMeta } from "./record.js";
 import { reportView } from "./report-view.js";
+import { recordPath } from "./store/folder-records.js";
 import {
   type ArtifactStore,
   type KernelRuntime,
@@ -471,6 +472,7 @@ export function latestPlanCheck(
       iteration: last.iteration,
       verdict: check.verdict,
       evidence: check.evidence,
+      record: recordPath(last),
     };
   }
   const stop = last.stop;

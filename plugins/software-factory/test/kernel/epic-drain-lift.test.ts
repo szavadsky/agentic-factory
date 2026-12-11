@@ -81,7 +81,17 @@ describe("epic drain lift", () => {
         ),
         "utf8",
       );
-      expect(pack).toContain("- s1: mailbox/inbox/s1.md (urgent)");
+      expect(pack).toContain("1 pending steer: s1");
+      expect(pack).toContain("(#steers)");
+      expect(
+        fs.readFileSync(
+          path.join(
+            ctx.runtime.store.goalDir,
+            "iterations/1/epics/alpha/context-data.json",
+          ),
+          "utf8",
+        ),
+      ).toContain("mailbox/inbox/s1.md");
       expect(await ctx.runtime.store.mailbox.files("processed")).toContain(
         "s1.md",
       );
@@ -220,8 +230,26 @@ describe("epic drain lift", () => {
         ),
         "utf8",
       );
-      expect(pack).toContain("- s1: mailbox/inbox/s1.md (urgent)");
-      expect(pack).toContain("- s3: mailbox/inbox/s3.md");
+      expect(pack).toContain("pending steers: s1, s3");
+      expect(pack).toContain("(#steers)");
+      expect(
+        fs.readFileSync(
+          path.join(
+            ctx.runtime.store.goalDir,
+            "iterations/1/epics/alpha/context-data.json",
+          ),
+          "utf8",
+        ),
+      ).toContain("mailbox/inbox/s1.md");
+      expect(
+        fs.readFileSync(
+          path.join(
+            ctx.runtime.store.goalDir,
+            "iterations/1/epics/alpha/context-data.json",
+          ),
+          "utf8",
+        ),
+      ).toContain("mailbox/inbox/s3.md");
       expect(pack).not.toContain("mailbox/inbox/s2.md");
       expect(await ctx.runtime.store.mailbox.files("processed")).toContain(
         "s1.md",
