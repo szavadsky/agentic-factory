@@ -113,6 +113,11 @@ describe("config reload per turn", () => {
       expect(warnings[0]?.cause?.detail ?? "").toContain(
         "keeping running config",
       );
+      const outbox = await runtime.store.mailbox.files("outbox");
+      expect(outbox).toHaveLength(1);
+      expect(await runtime.store.mailbox.read("outbox", outbox[0]!)).toContain(
+        "cannot be loaded",
+      );
 
       repo.writeFile(".factory/process.yaml", processOverride("implementer-b"));
       await runTaskSteps(runtime, third, ["implement"]);
