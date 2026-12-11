@@ -32,7 +32,7 @@ gates:
   - id: typecheck  # the compiler gate's name in reds and reruns; a type error anywhere fails the task
     # the exact command a gate run executes, from the worktree root
     command: plugins/software-factory/scripts/gates.sh plugins/software-factory typecheck
-    # environment exported to the command, with each directory created per worktree
+    # environment exported to the command: a relative directory is created per worktree and exported absolute; an absolute value passes as written
     env:
       TMPDIR: .cache/gate  # this gate's scratch root, off shared /tmp so concurrent runs never collide
     # tsc summary lines are noise in the exit-code-and-log fallback; diagnostics stay findings
@@ -54,7 +54,7 @@ gates:
     semaphores: [tests-gate]
     # the machine report the kernel reads to name failed cases on base too
     format:
-      junit: .cache/gate/junit.xml  # run-tests-cached.ts writes it here (FACTORY_JUNIT_PATH); missing or empty is red
+      junit: .cache/gate/junit.xml  # run-tests-cached.ts writes it here (FACTORY_JUNIT_PATH); the verdict is the exit code, so a missing or empty report is only a note showing it
       # the wrapper's own red when its report covers fewer files than the suite manifest
       regex: &shortFileSet
         - pattern: '^tests gate: short file set: (?<message>.+)$'

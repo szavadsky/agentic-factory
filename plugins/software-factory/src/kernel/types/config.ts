@@ -52,8 +52,9 @@ export interface GateConfig {
   /** Semaphores held for this gate's command; absent holds none. */
   semaphores?: string[];
   /**
-   * Environment variables mapped to worktree-relative directories. The kernel
-   * creates them and exports absolute paths, so two worktrees get two dirs.
+   * Environment variables mapped to directories. A relative value is created
+   * under the worktree and exported absolute, so two worktrees get two dirs; an
+   * absolute value passes to the command as written.
    */
   env?: Record<string, string>;
   /**

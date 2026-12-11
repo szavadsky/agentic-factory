@@ -61,9 +61,10 @@ export interface GateArtifacts {
 
 export interface GateReports {
   contents: Pick<GateArtifacts, "junit" | "ctrf" | "sarif" | "conditions">;
-  error?: string;
-  /** A test report's failing cases are part of the verdict; SARIF is not. */
-  testReport: boolean;
+  /** A missing, empty or unreadable report is a note, never the decider. */
+  note?: string;
+  /** Error findings inside a well-formed junit, ctrf or sarif report are part of the verdict alongside the exit code. */
+  reportDecides: boolean;
 }
 
 /** One declared gate run: its command result and the check built from it. */

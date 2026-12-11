@@ -44,13 +44,18 @@ parkRoutes:                                    # optional; the PM stall turn's p
 commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAgenticDescriptionOfChanges}}\n\nRelated reqs: {{relatedIntentSlugs}}'  # optional; landing squash commit template
 ```
 
-- Gate `env` values are worktree-relative directories; the kernel creates them
-  and exports absolute paths, so two worktrees never share one. Mechanical
-  commits exclude the same directories, so gate scratch never stages.
+- Gate `env` values: a relative value is a per-worktree directory the kernel
+  creates and exports absolute, so two worktrees never share one; an absolute
+  value passes to the command as written; config validation never fails on an
+  env value. Mechanical commits exclude the relative directories.
 - Gate runs in different worktrees run in parallel. A gate waits only for the
   semaphores it names in `semaphores`, and a gate that names none never waits.
 - `format` names the report the command writes (`junit`, `ctrf` or `sarif`);
-  missing, empty or unreadable is red; `format.junit` is exported as
+  the verdict is the command's exit code plus timeout, plus error findings
+  inside a well-formed report (`junit`, `ctrf` and `sarif` alike — a runner
+  that exits 0 despite failures is still red); a missing, empty or malformed
+  report is only a note beside the exit code, never the decider;
+  `format.junit` is exported as
   `FACTORY_JUNIT_PATH`; a tool with no report uses a declared `regex` list, and
   `noise` lists regex patterns for runner lines ignored by the log fallback.
   Findings survive assertion values and timings: a report failure the base did

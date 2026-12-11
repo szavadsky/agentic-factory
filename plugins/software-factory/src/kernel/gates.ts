@@ -77,15 +77,14 @@ function reportSummary(findings: readonly Finding[]): string {
   return `${failing.length} failing: ${shown.join(", ")}${rest > 0 ? `, +${rest} more` : ""}`;
 }
 
-/** A gate is green only when the command and its test report agree. */
+/** A gate is green on a clean exit, and on a deciding report with no error. */
 function gatePassed(
   res: ProcessResult,
   findings: readonly Finding[],
-  reportError: string | undefined,
-  testReport: boolean,
+  reportDecides: boolean,
 ): boolean {
-  if (res.timedOut || res.code !== 0 || reportError !== undefined) return false;
-  if (!testReport) return true;
+  if (res.timedOut || res.code !== 0) return false;
+  if (!reportDecides) return true;
   return !findings.some((finding) => finding.severity === "error");
 }
 
@@ -94,17 +93,19 @@ function gateSummary(
   gate: GateConfig,
   res: ProcessResult,
   findings: readonly Finding[],
-  reportError: string | undefined,
+  note: string | undefined,
+  flakeError: string | undefined,
   ok: boolean,
-  testReport: boolean,
+  reportDecides: boolean,
 ): string {
-  if (ok) return "pass";
+  const suffix = note ? `; note: ${note}` : "";
+  if (ok) return `pass${suffix}`;
   if (res.timedOut) return `timed out after ${gateTimeoutSec(gate)}s`;
   if (res.code === 126 || res.code === 127) return `exit ${res.code}`;
-  if (reportError) return reportError;
-  if (testReport && findings.some((finding) => finding.severity === "error"))
-    return reportSummary(findings);
-  return `exit ${res.code}`;
+  if (flakeError) return flakeError;
+  if (reportDecides && findings.some((finding) => finding.severity === "error"))
+    return `${reportSummary(findings)}${suffix}`;
+  return `exit ${res.code}${suffix}`;
 }
 
 /**
@@ -115,7 +116,8 @@ function gateDetails(
   gate: GateConfig,
   cwd: string,
   findings: readonly Finding[],
-  reportError: string | undefined,
+  note: string | undefined,
+  flakeError: string | undefined,
   load: GateLoad,
   res?: ProcessResult,
   testRuntimes?: Record<string, number>,
@@ -136,7 +138,9 @@ function gateDetails(
   if (findings.length > 0) details.findings = findings;
   if (testRuntimes) details.testRuntimes = testRuntimes;
   if (testRunConditions) details.testRunConditions = testRunConditions;
-  if (reportError) details.error = reportError;
+  if (note) details.note = note;
+  const legacyError = flakeError ?? note;
+  if (legacyError) details.error = legacyError;
   return details;
 }
 
@@ -184,8 +188,9 @@ function readFlakes(flakePath: string | undefined): {
  * Runs one gate as declared and records what it produced. A declared report is
  * written to its worktree-relative path — `junit` is also exported as
  * `FACTORY_JUNIT_PATH` for runners that honour it — and read once into the one
- * findings model; a gate with no report falls back to its log and exit code.
- * `extraEnv` carries the gate's exported CPU share.
+ * findings model; a declared report anomaly is a note beside the exit code,
+ * never the decider; an unreadable flake record still fails loudly. `extraEnv`
+ * carries the gate's exported CPU share.
  */
 async function runGateUnheld(
   cwd: string,
@@ -220,28 +225,27 @@ async function runGateUnheld(
   let findings: Finding[] = [];
   let testRuntimes: Record<string, number> | undefined;
   let testRunConditions: TestRunConditions | undefined;
-  let reportError = reports.error;
+  let note = reports.note;
   const { flaky, error: flakeError } = readFlakes(flakePath);
-  reportError ??= flakeError;
-  if (!reportError) {
-    try {
-      const normalised = await normaliseGateReports(
-        gate,
-        {
-          ...reports.contents,
-          exitCode: res.code,
-          log: capped.output,
-        },
-        cwd,
-      );
-      findings = normalised.findings;
-      testRuntimes = normalised.testRuntimes;
-      testRunConditions = normalised.testRunConditions;
-    } catch (error) {
-      reportError = errorMessage(error);
-    }
+  try {
+    const normalised = await normaliseGateReports(
+      gate,
+      {
+        ...reports.contents,
+        exitCode: res.code,
+        log: capped.output,
+      },
+      cwd,
+    );
+    findings = normalised.findings;
+    testRuntimes = normalised.testRuntimes;
+    testRunConditions = normalised.testRunConditions;
+  } catch (error) {
+    note ??= errorMessage(error);
   }
-  const ok = gatePassed(res, findings, reportError, reports.testReport);
+  const ok =
+    gatePassed(res, findings, reports.reportDecides) &&
+    flakeError === undefined;
   return {
     res,
     check: {
@@ -251,9 +255,10 @@ async function runGateUnheld(
         gate,
         res,
         findings,
-        reportError,
+        note,
+        flakeError,
         ok,
-        reports.testReport,
+        reports.reportDecides,
       ),
       output: capped.output,
       fingerprint: fingerprintText(
@@ -273,7 +278,8 @@ async function runGateUnheld(
         gate,
         cwd,
         findings,
-        reportError,
+        note,
+        flakeError,
         load,
         res,
         testRuntimes,

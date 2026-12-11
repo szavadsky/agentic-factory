@@ -19,7 +19,8 @@ export async function junitToCtrf(
     return await parseReport(xml, "JUnit report unreadable", async (text) => {
       fs.writeFileSync(file, text, "utf8");
       const report = await convertJUnitToCTRFReport(file, { toolName: check });
-      if (!report) throw new GateReportError("empty JUnit report");
+      if (!report)
+        throw new GateReportError("empty JUnit report: no test cases");
       return report;
     });
   } finally {
