@@ -73,6 +73,8 @@ describe("tester tier comparison", () => {
       seq: 2,
       iteration: 1,
       step: "baseline",
+      record: "00002-i1-a-baseline-r1",
+      joinedRecord: "00003-i1-a-tester-r1",
       totalMs: 2960,
       testCount: 5,
       tests: {

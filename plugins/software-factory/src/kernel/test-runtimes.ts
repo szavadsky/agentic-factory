@@ -19,6 +19,7 @@ import type {
 } from "./test-runtimes-types.js";
 import type { StepRecord } from "./types.js";
 import { wallMsOf } from "./metrics/record.js";
+import { recordDirName } from "./store/folder-records.js";
 import { foldFirstBySeq } from "./store/record-identity.js";
 
 export type {
@@ -191,6 +192,7 @@ export function recordTestRuntimes(
     seq: rec.seq,
     iteration: rec.iteration,
     step: rec.step,
+    record: recordDirName(rec.seq, rec),
     totalMs,
     testCount: merged.size,
     tests,
@@ -223,6 +225,7 @@ function referencedRuntimeRun(
     seq: rec.seq,
     iteration: rec.iteration,
     step: rec.step,
+    record: recordDirName(rec.seq, rec),
     totalMs: run.totalMs,
     testCount: run.testCount,
     tests: run.tests,
@@ -284,6 +287,7 @@ function joinTesterRun(
     totalMs,
     testCount: Object.keys(tests).length,
     tests,
+    joinedRecord: testerRun.record,
   };
 }
 

@@ -5,6 +5,12 @@ import type { PromptLibrary } from "../prompts.js";
 import { builtinPrompts } from "../prompts.js";
 import { reportView } from "../report-view.js";
 import type { ReportView, TaskFile } from "../types.js";
+import type { CheckResult } from "../../core/checks/types.js";
+import type { BaseGateState, RepoBaseGateState } from "../baseline-types.js";
+import type {
+  TestRuntimeComparison,
+  TestRuntimeRun,
+} from "../test-runtimes-types.js";
 import {
   appendAgedReady,
   appendAssessment,
@@ -310,11 +316,79 @@ function contextOutsideChanges(input: ContextPackInput) {
     }));
 }
 
+/** One check's verdict only; its output and details stay in the record. */
+function contextCheckVerdict(check: CheckResult) {
+  return {
+    name: check.name,
+    ok: check.ok,
+    summary: check.summary,
+    ...(check.advisory ? { advisory: true } : {}),
+    ...(check.skipped ? { skipped: true } : {}),
+    ...(check.attribution ? { attribution: check.attribution } : {}),
+  };
+}
+
+/** Base-gate verdicts with the record pointer; the record keeps the full output. */
+function contextBaseGates(base: BaseGateState | undefined) {
+  if (!base) return null;
+  const repoBase = (repo: RepoBaseGateState) => ({
+    repo: repo.repo,
+    commit: repo.commit,
+    ok: repo.ok,
+    record: repo.record ?? null,
+    checks: repo.checks.map(contextCheckVerdict),
+  });
+  return {
+    commit: base.commit,
+    ok: base.ok,
+    record: base.record ?? null,
+    checks: base.checks.map(contextCheckVerdict),
+    ...(base.repos ? { repos: base.repos.map(repoBase) } : {}),
+  };
+}
+
+/** One compared run at suite level; its per-test map stays in its record. */
+function contextRuntimeRun(run: TestRuntimeRun) {
+  return {
+    seq: run.seq,
+    iteration: run.iteration,
+    step: run.step,
+    record: run.record,
+    ...(run.joinedRecord ? { joinedRecord: run.joinedRecord } : {}),
+    totalMs: run.totalMs,
+    testCount: run.testCount,
+    conditions: run.conditions,
+  };
+}
+
+/** The comparison at suite level: totals, counts, delta and suite walls only. */
+function contextTestRuntimes(comparison: TestRuntimeComparison | undefined) {
+  if (!comparison) return null;
+  return {
+    goalStart: contextRuntimeRun(comparison.goalStart),
+    current: comparison.current ? contextRuntimeRun(comparison.current) : null,
+    ...(comparison.noComparison
+      ? { noComparison: comparison.noComparison }
+      : {}),
+    sharedTestCount: comparison.sharedTestCount,
+    sharedGoalStartMs: comparison.sharedGoalStartMs,
+    sharedCurrentMs: comparison.sharedCurrentMs,
+    onlyGoalStartCount: comparison.onlyGoalStartCount,
+    onlyCurrentCount: comparison.onlyCurrentCount,
+    deltaMs: comparison.deltaMs,
+    deltaPct: comparison.deltaPct,
+    suiteWalls: comparison.suiteWalls,
+  };
+}
+
 /**
  * The derived state behind the pack as JSON: open items plus pointers, with no
  * cap. Closed history stays in records and the archive. The pack preparer reads
  * it and returns the sections to paste in full; every collapsed section's
- * pointer names this file and its section.
+ * pointer names this file and its section. Gate checks carry verdicts with the
+ * record pointer (full output stays in the record), and test runtimes carry
+ * suite-level totals, counts, delta and suite walls only (per-test maps and
+ * rows stay in the compared runs' records).
  */
 export function renderContextData(input: ContextPackInput): string {
   const view = packView(input);
@@ -383,8 +457,8 @@ export function renderContextData(input: ContextPackInput): string {
         ? { cicdOrphanedSkips: input.cicdOrphanedSkips }
         : {}),
     },
-    baseGates: input.baseGates ?? null,
-    testRuntimes: input.testRuntimes ?? null,
+    baseGates: contextBaseGates(input.baseGates),
+    testRuntimes: contextTestRuntimes(input.testRuntimes),
     steers,
     pmAnswers: input.pmAnswers ?? [],
     intentChanges: input.intentChanges ?? [],

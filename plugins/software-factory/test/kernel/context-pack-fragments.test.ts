@@ -7,6 +7,9 @@ import {
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
+import { recordedBaseGates } from "../../src/kernel/baseline.js";
+import { testRuntimeComparison } from "../../src/kernel/test-runtimes.js";
+import { recordDirName } from "../../src/kernel/store/folder-records.js";
 import { loadPromptLibrary } from "../../src/kernel/prompts.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { cause, script, task } from "./helpers.js";
@@ -330,5 +333,119 @@ describe("context pack prompt fragments", () => {
     );
     expect(pack).toContain("## Custom debt register");
     expect(pack).toContain("(#debts)");
+  });
+});
+
+describe("context-data gate and runtime pointers", () => {
+  it("carries gate verdicts with record pointers and suite-level runtimes only", () => {
+    const perTest = (offset: number) =>
+      Object.fromEntries(
+        Array.from({ length: 200 }, (_, i) => [
+          `test/mod-${i}.test.ts > case ${i}`,
+          10 + i + offset,
+        ]),
+      );
+    const gateCheck = (runtimes: Record<string, number>) => ({
+      name: "tests",
+      ok: true,
+      summary: "pass",
+      output: "gate output body text",
+      fingerprint: "fp",
+      details: { testRuntimes: runtimes },
+    });
+    const records = [
+      script(1, {
+        iteration: 0,
+        step: "baseline",
+        base: "abc1234567890",
+        checks: [gateCheck(perTest(0))],
+      }),
+      script(2, {
+        iteration: 1,
+        slug: "t1",
+        step: "goal-head",
+        checks: [gateCheck(perTest(5))],
+      }),
+    ];
+    const input: ContextPackInput = {
+      ...sectionPackInput(),
+      baseGates: recordedBaseGates(records),
+      testRuntimes: testRuntimeComparison(records),
+    };
+    const json = renderContextData(input);
+    expect(json).not.toContain("gate output body text");
+    expect(json).not.toContain("test/mod-0.test.ts > case 0");
+    const data = JSON.parse(json);
+    const goalRecord = recordDirName(1, records[0]!);
+    const currentRecord = recordDirName(2, records[1]!);
+    expect(data.baseGates).toMatchObject({
+      record: goalRecord,
+      checks: [{ name: "tests", ok: true, summary: "pass" }],
+    });
+    expect(data.testRuntimes).toMatchObject({
+      goalStart: { record: goalRecord, testCount: 200 },
+      current: { record: currentRecord, testCount: 200 },
+      sharedTestCount: 200,
+      suiteWalls: [],
+    });
+    expect(data.testRuntimes.goalStart.tests).toBeUndefined();
+    expect(data.testRuntimes.rows).toBeUndefined();
+    expect(Buffer.byteLength(json)).toBeLessThan(8192);
+  });
+});
+
+describe("tester-joined runtime pointers", () => {
+  it("names the tester record holding part of current's full list", () => {
+    const perTest = (prefix: string, count: number, offset: number) =>
+      Object.fromEntries(
+        Array.from({ length: count }, (_, i) => [
+          `test/${prefix}-${i}.test.ts > case ${i}`,
+          10 + i + offset,
+        ]),
+      );
+    const gateCheck = (runtimes: Record<string, number>) => ({
+      name: "tests",
+      ok: true,
+      summary: "pass",
+      output: "",
+      fingerprint: "fp",
+      details: { testRuntimes: runtimes },
+    });
+    const records = [
+      script(1, {
+        iteration: 0,
+        step: "baseline",
+        base: "abc1234567890",
+        checks: [gateCheck(perTest("mod", 25, 0))],
+      }),
+      script(2, {
+        iteration: 1,
+        step: "baseline",
+        checks: [gateCheck(perTest("mod", 25, 5))],
+      }),
+      script(3, {
+        iteration: 1,
+        step: "tester",
+        checks: [gateCheck(perTest("tester-only", 5, 0))],
+      }),
+    ];
+    const input: ContextPackInput = {
+      ...sectionPackInput(),
+      fullSections: PACK_SECTIONS,
+      testRuntimes: testRuntimeComparison(records),
+    };
+    const goalRecord = recordDirName(1, records[0]!);
+    const headRecord = recordDirName(2, records[1]!);
+    const testerRecord = recordDirName(3, records[2]!);
+    const pack = renderContextPack(input);
+    expect(pack).toContain(
+      `- ... +10 more tests (full list in records ${goalRecord} and ${headRecord} and ${testerRecord})`,
+    );
+    const data = JSON.parse(renderContextData(input));
+    expect(data.testRuntimes.current).toMatchObject({
+      record: headRecord,
+      joinedRecord: testerRecord,
+      testCount: 30,
+    });
   });
 });
