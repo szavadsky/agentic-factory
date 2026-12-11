@@ -179,3 +179,15 @@ export type CleanupRuntime = Pick<
   KernelRuntime,
   "paths" | "configs" | "repo" | "repos" | "repoPaths"
 >;
+
+/** A worktree left in place after cleanup, with the reason shown to the operator. */
+export interface KeptWorktree {
+  path: string;
+  reason: string;
+}
+
+/** What landed-goal cleanup removed and what it kept. */
+export interface LandedGoalCleanup {
+  removed: string[];
+  kept: KeptWorktree[];
+}

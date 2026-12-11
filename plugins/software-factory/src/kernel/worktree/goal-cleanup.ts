@@ -7,7 +7,11 @@ import { canonicalPath } from "../../core/fs.js";
 import { git } from "../../core/git/exec.js";
 import type { WorktreeEntry } from "../../core/git/types.js";
 import type { Repo } from "../../core/git/repo.js";
-import type { CleanupRuntime } from "./types.js";
+import type {
+  CleanupRuntime,
+  KeptWorktree,
+  LandedGoalCleanup,
+} from "./types.js";
 
 import type { GoalPaths } from "../types.js";
 import {
@@ -19,16 +23,18 @@ import {
 import { touchedBlobsLanded } from "./landed-blobs.js";
 
 /**
- * A worktree with uncommitted work is not removed; an unreadable one is
- * treated the same way, so a status probe never turns into a deletion.
+ * Why a worktree is kept instead of removed: it has uncommitted work, or its
+ * status is unreadable, which is treated the same way so a status probe never
+ * turns into a deletion.
  */
-async function hasUncommittedWork(wt: string): Promise<boolean> {
+async function keepReason(wt: string): Promise<string | undefined> {
   const res = await git(
     wt,
     ["status", "--porcelain", "--untracked-files=normal"],
     { allowFail: true },
   );
-  return res.code !== 0 || res.stdout.trim() !== "";
+  if (res.code !== 0) return "status unreadable";
+  return res.stdout.trim() !== "" ? "uncommitted work" : undefined;
 }
 
 export const GOAL_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
@@ -260,9 +266,9 @@ async function sweepRepoGoalWorktrees(
   scratchNames: Set<string>,
   known: Set<string>,
   tasks: Map<string, TaskWorktree[]>,
-): Promise<{ removed: string[]; kept: string[] }> {
+): Promise<LandedGoalCleanup> {
   const removed: string[] = [];
-  const kept: string[] = [];
+  const kept: KeptWorktree[] = [];
   let entries: WorktreeEntry[];
   try {
     entries = await listWorktrees(repoRoot);
@@ -282,8 +288,9 @@ async function sweepRepoGoalWorktrees(
     }
     if (!isGoalSweepTarget(entry, wt, index, goalRef, scratchNames, known))
       continue;
-    if (await hasUncommittedWork(wt)) {
-      kept.push(wt);
+    const reason = await keepReason(wt);
+    if (reason !== undefined) {
+      kept.push({ path: wt, reason });
       continue;
     }
     await removeWorktree(repo, repoRoot, wt);
@@ -292,25 +299,23 @@ async function sweepRepoGoalWorktrees(
   return { removed, kept };
 }
 
-/** True when any worktree in a task group holds uncommitted work. */
-async function groupHasUncommittedWork(
-  group: TaskWorktree[],
-): Promise<boolean> {
-  for (const { wt } of group) {
-    if (await hasUncommittedWork(wt)) return true;
-  }
-  return false;
-}
-
 /** Removes every clean task group; a group with dirty work stays whole. */
 async function removeTaskGroups(
   tasks: Map<string, TaskWorktree[]>,
-  kept: string[],
+  kept: KeptWorktree[],
 ): Promise<string[]> {
   const removed: string[] = [];
   for (const group of tasks.values()) {
-    if (await groupHasUncommittedWork(group)) {
-      for (const { wt } of group) kept.push(wt);
+    const reasons = await Promise.all(group.map(({ wt }) => keepReason(wt)));
+    const cause = reasons.find((reason) => reason !== undefined);
+    if (cause !== undefined) {
+      const groupReason =
+        cause === "status unreadable"
+          ? "task group has an unreadable worktree"
+          : "task group has uncommitted work";
+      for (const [i, { wt }] of group.entries()) {
+        kept.push({ path: wt, reason: reasons[i] ?? groupReason });
+      }
       continue;
     }
     for (const { wt, repo, root } of group) {
@@ -326,7 +331,7 @@ function removeGoalContainers(
   layout: GoalLayout,
   sheltered: Set<string>,
   removed: string[],
-  kept: string[],
+  kept: KeptWorktree[],
 ): void {
   const removable = new Set(
     [...layout.checkouts, ...layout.baselines, ...layout.legacy].map((dir) =>
@@ -346,7 +351,7 @@ function removeGoalContainers(
     if (!fs.existsSync(abs)) continue;
     if (removed.includes(abs)) continue;
     if (isSheltered(sheltered, abs)) continue;
-    if (kept.some((wt) => isUnder(wt, abs))) continue;
+    if (kept.some(({ path: wt }) => isUnder(wt, abs))) continue;
     // A checkout or baseline that git still registers stays for its own repo pass.
     fs.rmSync(abs, { recursive: true, force: true });
     if (removable.has(abs)) removed.push(abs);
@@ -436,12 +441,13 @@ async function goalLanded(
 /**
  * Removes one landed goal's worktrees: its checkouts, task worktrees and
  * scratch. Branches stay; a worktree with uncommitted work stays. Returns the
- * canonical paths removed. Unlanded goals return [].
+ * canonical paths removed and the kept trees with their reasons. Unlanded
+ * goals return empty lists.
  */
 export async function removeLandedGoalWorktrees(
   runtime: CleanupRuntime,
   goal: string,
-): Promise<string[]> {
+): Promise<LandedGoalCleanup> {
   const layout = goalLayout(runtime, goal);
   const known = knownGoalPaths(runtime, layout, goal);
   const goalRef = `refs/heads/factory/${goal}`;
@@ -454,9 +460,9 @@ export async function removeLandedGoalWorktrees(
   if (
     !(await goalLanded(runtime, goal, goalRef, taskPrefix, scratchNames, known))
   )
-    return [];
+    return { removed: [], kept: [] };
   const removed: string[] = [];
-  const kept: string[] = [];
+  const kept: KeptWorktree[] = [];
   const tasks = new Map<string, TaskWorktree[]>();
   for (const [index] of repoEntries(runtime)) {
     const { repo, paths } = repoAt(runtime, index);
@@ -486,5 +492,5 @@ export async function removeLandedGoalWorktrees(
     const { paths } = repoAt(runtime, index);
     await pruneSweptWorktrees(paths.repoRoot);
   }
-  return removed.sort();
+  return { removed: removed.sort(), kept };
 }

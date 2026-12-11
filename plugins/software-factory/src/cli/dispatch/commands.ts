@@ -270,6 +270,8 @@ async function cleanCommand(parsed: ParsedArgs): Promise<number> {
   const result = await cleanGoal(parsed.repo, parsed.goal, parsed.runConfig);
   for (const worktree of result.worktrees)
     logger.info(`removed worktree: ${worktree}`);
+  for (const kept of result.keptWorktrees)
+    logger.info(`kept worktree: ${kept.path} (${kept.reason})`);
   for (const temp of result.tempFiles) logger.info(`removed temp: ${temp}`);
   for (const run of result.sessionRuns)
     logger.info(`removed session run: ${run}`);
