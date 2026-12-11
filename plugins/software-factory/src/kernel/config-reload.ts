@@ -135,6 +135,7 @@ function reloadNow(runtime: KernelRuntime): void {
   runtime.limits = toLimits(configs);
   runtime.prompts = loadPrompts(configs.process, target, {
     aliases: configs.run.aliases,
+    runConfigPath: configs.files?.run,
     run: configs.run,
     repo: configs.repo,
     goalDir: runtime.paths.goalDir,

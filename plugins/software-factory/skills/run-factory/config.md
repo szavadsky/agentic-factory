@@ -545,7 +545,9 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
 - `limits.parkAmends` (default 1) bounds how many times one parked slug may be
   amended in a single iteration; the PM's stall brief lists the amends already
   spent (`amends: <used> of <limit>`), and at the limit the park must be
-  replaced, split, cancelled or left for the architect.
+  replaced, split, cancelled or left for the architect. The PM prompt's
+  validate command names the launch's run config, so the PM's own turn-end
+  check reads the same bound.
 - `semaphores`: named semaphores bound what runs at once. Each layer declares the
   ones it owns as `{ name, max }` (`semaphores` in `.factory/repo.yaml`, the
   process config and the run config); names are global, so any layer references

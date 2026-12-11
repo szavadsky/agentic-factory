@@ -315,6 +315,7 @@ function reloadConfigs(runtime: KernelRuntime): void {
     goalDir: runtime.paths.goalDir,
     aliases: configs.run.aliases,
     run: configs.run,
+    runConfigPath: configs.files?.run,
     repo: configs.repo,
   });
 }

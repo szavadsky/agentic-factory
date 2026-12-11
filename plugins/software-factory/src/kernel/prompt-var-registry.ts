@@ -151,7 +151,7 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
     name: "validate_cmd",
     level: "launch",
     meaning:
-      "Absolute validate command for this launch (`bun <build>/bin/factory.ts validate`).",
+      "Absolute validate command for this launch (`bun <build>/bin/factory.ts validate`), carrying `--run-config <launch run config>` when the launch has one so PM decision checks use the launch's limits.",
     sample:
       "/home/slava/.bun/bin/bun /home/slava/aiexp/agentic-swarm/plugins/software-factory/bin/factory.ts validate",
   },
