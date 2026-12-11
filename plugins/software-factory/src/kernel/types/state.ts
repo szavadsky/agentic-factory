@@ -21,11 +21,9 @@ export const causeKindSchema = z.enum([
   "base-conflict",
   "no-progress",
   "empty-diff",
-  "round-limit",
   "change-requests-exhausted",
   "overflow",
   "infra",
-  "infra-repeat",
   "setup",
   "containment",
   "outside-change",
@@ -33,9 +31,7 @@ export const causeKindSchema = z.enum([
   "budget",
   "steer",
   "blocked",
-  "upscope",
   "failed",
-  "review-rejected",
   "refused",
   "invalid-outcome",
   "merge-failed",
@@ -51,8 +47,25 @@ export const causeKindSchema = z.enum([
 ]);
 export type CauseKind = z.infer<typeof causeKindSchema>;
 
+/**
+ * Legacy kinds are accepted but unproduced: record parsing, `parkRoutes` keys
+ * and the `records --cause` filter accept them, while producers are typed on
+ * `CauseKind` (the current set) only.
+ */
+export const legacyCauseKinds = [
+  "infra-repeat",
+  "round-limit",
+  "review-rejected",
+  "upscope",
+] as const;
+export const storedCauseKindSchema = z.enum([
+  ...causeKindSchema.options,
+  ...legacyCauseKinds,
+]);
+export type StoredCauseKind = z.infer<typeof storedCauseKindSchema>;
+
 export const causeSchema = z.object({
-  kind: causeKindSchema,
+  kind: storedCauseKindSchema,
   detail: z.string(),
 });
 export type Cause = z.infer<typeof causeSchema>;

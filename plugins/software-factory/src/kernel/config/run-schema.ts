@@ -322,6 +322,7 @@ export const sandboxSchema = z
 
 /** Amends one parked slug may receive per iteration when the run config says nothing. */
 export const DEFAULT_PARK_AMENDS = 1;
+export const DEFAULT_EPIC_CONSULTS = 1;
 
 export const limitsSchema = z
   .object({
@@ -333,9 +334,10 @@ export const limitsSchema = z
     iterations: z.number().int().positive().default(1),
     /** Plan-checker rounds one consult owns; exhausted rounds consult the architect. */
     planCheckRounds: z.number().int().positive().default(2),
-    resumeAttempts: z.number().int().nonnegative().optional(),
     /** Amends one parked slug may receive per iteration; a further amend is refused. */
     parkAmends: z.number().int().nonnegative().optional(),
+    /** Parallel epic consults per epic per top iteration; 0 disables; absent uses DEFAULT_EPIC_CONSULTS. */
+    epicConsults: z.number().int().nonnegative().optional(),
     /** Optional drain limits for one iteration. */
     turns: z.number().int().positive().optional(),
     /** Optional launch wall bound in minutes (also bounds an iteration unless iterationMinutes is set). */
@@ -364,6 +366,7 @@ export const limitsSchema = z
   .default(() => ({
     iterations: 1,
     planCheckRounds: 2,
+    epicConsults: DEFAULT_EPIC_CONSULTS,
   }));
 
 export const runConfigSchema = z

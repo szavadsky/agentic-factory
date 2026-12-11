@@ -86,7 +86,7 @@ finding.
    base branch, the roots and the base gates. Nothing is written before it
    passes.
 2. The goal lock admits one launch per goal. An interrupted iteration resumes
-   as a recorded attempt, bounded by `limits.resumeAttempts`; a pass that died
+   as a recorded attempt; a pass that died
    inside ingestion adopts the outcome its turn delivered once the step's
    artifact is on disk and continues that same iteration, so stale worktrees
    are recovered and a half-delivered step reruns instead of counting.
@@ -98,7 +98,7 @@ finding.
 4. Dispatch runs each ready task's flow in its own worktree — one per repo for
    a manifest project — step by step, with real gates that run once over the
    combined parent, and a squash merge into the goal's integration branch. The
-   prompts name every repo's worktree, containment parks on task branch switches or combined-parent writes outside them while recording unexplained shared-surface moves as `outside-change` incidents, and pre-flight and the base gates cover every repo. State comes from
+   prompts name every repo's worktree, containment raises the `containment` decider signal on task branch switches or combined-parent writes outside them (approve proceeds, changes retries the step, reject parks) while recording unexplained shared-surface file writes as `outside-change` incidents charged to the turn and noting unexplained shared-surface ref moves once, charged to no task, and pre-flight and the base gates cover every repo. State comes from
    the task files plus the append-only records, so a crash never needs a state
    repair.
 5. The iteration writes one `iterations/<n>/summary.md` and `metrics.yaml`, then
@@ -112,12 +112,18 @@ decision parks the goal until a steer arrives.
 ## Resume
 
 A relaunch into an interrupted iteration resumes it as a recorded attempt (a
-`resume` script record) bounded by `limits.resumeAttempts` (default 2). It
-refuses, with a `resume-refused` record naming the cause, when attempts are
-spent, the previous resume started no task turn or architect ruling, the
+`resume` script record). It
+refuses, with a `resume-refused` record naming the cause, when the previous resume started no task turn or architect ruling, the
 iteration's latest plan-check is `architect`, every ready task is held by a
 pending steer, a hold file is unreadable, or a goal hold or iteration brake
 stands. A refused resume goes straight to the boundary at the next iteration.
+
+Under the goal lock every unended record is dead — recovery seals it `infra: crash`
+(adopting a completed ingestion outcome), recovery commits the
+interrupted turn's tree, and normal dispatch relaunches the step; a crash seal
+counts in derive like a reported crash, so the flow's crash-repeat accounting
+(two repeated stops on one step raise the `infra` signal) bounds a step that
+dies on every attempt.
 
 An iteration that died before its decision — inside the ingestion sequence —
 also resumes in place: a step whose turn already wrote a valid outcome and its
@@ -160,7 +166,9 @@ data and returns the few sections to paste in full; every other section renders
 as its heading, one summary line and a pointer into the data. The script
 renders the iteration's index from that one renderer either way. When the
 preparer fails, it tries its alias fallback chain before the script renders
-every section whole and the fallback is recorded as a glitch. A flow that names
+every section collapsed (heading, one summary line, pointer) and records the
+fallback as a glitch; iteration-1 and epic packs collapse the same way, never
+whole. A flow that names
 a `preparesPack` step replaces the boundary preparer — that step runs in the
 flow, writes the assessor's evidence, and its `packFullSections` re-renders the
 pack before the architect; no `packprep` turn runs.
@@ -348,9 +356,10 @@ removed.
 
 `run` exits `0` goal done, `1` failure, `2` blocked, `3` launch bound, stop file, or
 promote stop, `130`/`143` interrupted by SIGINT/SIGTERM. The first signal
-drains: no new dispatch, in-flight turns finish. The second aborts in-flight
-task turns and leaves them in flight for the relaunch (other turns still
-settle `cancelled` and record their partial usage). Creating the stop file
+drains: no new dispatch, in-flight turns finish. The second aborts in-flight turns: a task turn commits its partial tree
+and ends `cancelled`, so the relaunch dispatches the step again from the
+committed tree (other turns still settle `cancelled` and record their
+partial usage). Creating the stop file
 (default `<goal>/STOP`) stops new agentic launches gracefully while in-flight
 turns finish. A bounded launch or stop-file pause ending in `3` is normal;
 relaunch the same command to continue. A promote stop names the goal build to

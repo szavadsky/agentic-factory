@@ -86,33 +86,21 @@ function threeConfigLayersPart24() {
 }
 
 function threeConfigLayersPart25() {
-  it("rejects an env dir outside the worktree and a name that is not a variable", () => {
-    const cases = [
-      ["{ TMPDIR: /tmp/shared }", /worktree-relative/],
-      ["{ TMPDIR: ../shared }", /worktree-relative/],
-      ["{ TMPDIR: ~/shared }", /worktree-relative/],
-      ["{ 1BAD: .cache }", /gates\.0\.env/],
-    ] as const;
-    for (const [env, message] of cases) {
-      const root = tmpRepo();
-      fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
-      fs.writeFileSync(
-        path.join(root, ".factory/repo.yaml"),
-        [
-          "gates:",
-          "  - id: unit",
-          "    command: echo unit",
-          `    env: ${env}`,
-          "",
-        ].join("\n"),
-      );
-      expect(() => loadConfigs(root)).toThrow(message);
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
-
-  it("rejects worktree-root gate env dirs while allowing subdirectories", () => {
-    for (const dir of [".", "./", ".//", "./.", ".\\"]) {
+  it("loads env dirs unchanged and rejects a name that is not a variable", () => {
+    const dirs = [
+      "/tmp/shared",
+      "../shared",
+      "~/shared",
+      ".",
+      "./",
+      ".//",
+      "./.",
+      ".\\",
+      "a/..",
+      ".cache/gate",
+      "./.cache/gate",
+    ];
+    for (const dir of dirs) {
       const root = tmpRepo();
       fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
       fs.writeFileSync(
@@ -125,51 +113,25 @@ function threeConfigLayersPart25() {
           "",
         ].join("\n"),
       );
-      let caught: unknown;
-      try {
-        loadConfigs(root);
-      } catch (err) {
-        caught = err;
-      }
-      expect(caught).toBeInstanceOf(ConfigError);
-      const message = (caught as Error).message;
-      expect(message).toContain("gates.0.env.TMPDIR");
-      expect(message).toContain(dir);
+      const configs = loadConfigs(root);
+      expect(configs.repo.gates[0]?.env).toEqual({ TMPDIR: dir });
       fs.rmSync(root, { recursive: true, force: true });
     }
 
-    const parentEscapeRoot = tmpRepo();
-    fs.mkdirSync(path.join(parentEscapeRoot, ".factory"), { recursive: true });
+    const invalidRoot = tmpRepo();
+    fs.mkdirSync(path.join(invalidRoot, ".factory"), { recursive: true });
     fs.writeFileSync(
-      path.join(parentEscapeRoot, ".factory/repo.yaml"),
+      path.join(invalidRoot, ".factory/repo.yaml"),
       [
         "gates:",
         "  - id: unit",
         "    command: echo unit",
-        "    env: { TMPDIR: a/.. }",
+        "    env: { 1BAD: .cache }",
         "",
       ].join("\n"),
     );
-    expect(() => loadConfigs(parentEscapeRoot)).toThrow(/worktree-relative/);
-    fs.rmSync(parentEscapeRoot, { recursive: true, force: true });
-
-    for (const dir of [".cache/gate", "./.cache/gate"]) {
-      const okRoot = tmpRepo();
-      fs.mkdirSync(path.join(okRoot, ".factory"), { recursive: true });
-      fs.writeFileSync(
-        path.join(okRoot, ".factory/repo.yaml"),
-        [
-          "gates:",
-          "  - id: unit",
-          "    command: echo unit",
-          `    env: { TMPDIR: ${JSON.stringify(dir)} }`,
-          "",
-        ].join("\n"),
-      );
-      const configs = loadConfigs(okRoot);
-      expect(configs.repo.gates[0]?.env).toEqual({ TMPDIR: dir });
-      fs.rmSync(okRoot, { recursive: true, force: true });
-    }
+    expect(() => loadConfigs(invalidRoot)).toThrow(/gates\.0\.env/);
+    fs.rmSync(invalidRoot, { recursive: true, force: true });
   });
 
   it("defaults sessions.retention to short with no run file", () => {

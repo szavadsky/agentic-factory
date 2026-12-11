@@ -7,15 +7,16 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
 import { promptVars } from "../../src/kernel/flow-context.js";
 import { noBound } from "../helpers/consult-bound.js";
-import { causeText, task } from "./helpers.js";
+import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
   scriptStallLeave,
   setupFlowRepo,
+  whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { runDispatchScenario } from "./scenario-helpers.js";
+import { runDispatchScenario, scriptPmNote } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 function writeClass(goalDir: string, text: string): void {
@@ -24,6 +25,20 @@ function writeClass(goalDir: string, text: string): void {
 
 function readClass(goalDir: string): unknown {
   return yaml.parse(fs.readFileSync(path.join(goalDir, "class.yaml"), "utf8"));
+}
+
+function scriptReviewApprove(harness: FakeHarness, upscopeYes: boolean): void {
+  harness.script((req, ctx) => {
+    ctx.writeOutcome(
+      outcome({
+        summary: "looks right",
+        verdict: "approve",
+        changeSummary: "add task.txt",
+        ...(upscopeYes ? { upscope: "yes" } : {}),
+      }),
+    );
+    return fakeTurnResult(req);
+  });
 }
 
 describe("standalone upscope", () => {
@@ -68,7 +83,7 @@ describe("standalone upscope", () => {
     });
   }, 60_000);
 
-  it("never escalates tasks inside an architect plan", async () => {
+  it("merges the part on reviewer upscope=yes for a planned task without a class rewrite", async () => {
     await runDispatchScenario({
       tasks: [task("planned", { scope: ["task.txt"] })],
       script: (harness) => {
@@ -90,7 +105,7 @@ describe("standalone upscope", () => {
           );
           return fakeTurnResult(req);
         });
-        scriptStallLeave(harness, ["planned"]);
+        scriptPmNote(harness);
       },
       prime: (runtime) => {
         const vars = promptVars(
@@ -109,18 +124,31 @@ describe("standalone upscope", () => {
         // The escalation is recorded, not honoured for a planned task: its
         // reviewed, green branch still lands at the wave end.
         expect(state.tasks.planned?.status).toBe("merged");
+
+        // An upscope is not a park: the reviewed part lands.
         const parks = records.filter(
           (r) => r.slug === "planned" && r.step === "park",
         );
-        expect(parks).toHaveLength(1);
-        expect(causeText(parks[0]?.cause)).toMatch(/^upscope: /);
-        expect(causeText(parks[0]?.cause)).toContain("hallucinated escalation");
+        expect(parks).toHaveLength(0);
+
+        const concerns = records.filter(
+          (r) => r.slug === "planned" && r.step === "upscope-concern",
+        );
+        expect(concerns).toHaveLength(1);
+        expect(concerns[0]?.outcome?.concerns[0]?.kind).toBe("upscope");
+        expect(concerns[0]?.outcome?.concerns[0]?.text).toContain(
+          "hallucinated escalation",
+        );
+        expect(concerns[0]?.outcome?.concerns[0]?.evidence).toMatch(
+          /seam planned; branch [^;]+; head [0-9a-f]{40}/,
+        );
+
         expect(fs.existsSync(path.join(goalDir, "class.yaml"))).toBe(false);
       },
     });
   }, 60_000);
 
-  it("records why and parks without a rewrite when class.yaml is missing", async () => {
+  it("merges the part without a class rewrite when class.yaml is missing", async () => {
     await runDispatchScenario({
       tasks: [task("solo", { scope: ["task.txt"] })],
       script: (harness) => {
@@ -134,16 +162,24 @@ describe("standalone upscope", () => {
           );
           return fakeTurnResult(req);
         });
-        scriptStallLeave(harness, ["solo"]);
+        scriptReviewApprove(harness, false);
+        scriptPmNote(harness);
       },
-      assert: ({ dispatch, goalDir, state }) => {
+      assert: ({ dispatch, goalDir, records, state }) => {
         expect(dispatch.reason).toBe("boundary");
-        expect(state.tasks.solo!.status).toBe("parked");
-        expect(causeText(state.tasks.solo!.cause)).toMatch(/^upscope: /);
-        expect(causeText(state.tasks.solo!.cause)).toContain(
-          "no bigger class to escalate to",
+        expect(state.tasks.solo!.status).toBe("merged");
+
+        // An upscope is not a park: the reviewed part lands.
+        const parks = records.filter(
+          (r) => r.slug === "solo" && r.step === "park",
         );
-        expect(causeText(state.tasks.solo!.cause)).toContain(
+        expect(parks).toHaveLength(0);
+
+        const concerns = records.filter(
+          (r) => r.slug === "solo" && r.step === "upscope-concern",
+        );
+        expect(concerns).toHaveLength(1);
+        expect(concerns[0]?.outcome?.concerns[0]?.text).toContain(
           "needs architecture input",
         );
         expect(fs.existsSync(path.join(goalDir, "class.yaml"))).toBe(false);
@@ -171,7 +207,7 @@ describe("standalone upscope", () => {
       await writeTask(runtime, task("solo", { scope: ["task.txt"] }));
 
       // An invalid class.yaml throws at admission, before any turn or
-      // outcome settle: dispatch's firewall, not parkUpscope.
+      // outcome settle: dispatch's firewall, not the upscope raise.
       fs.writeFileSync(
         path.join(goalDir, "class.yaml"),
         "class: nope\n",
@@ -189,7 +225,7 @@ describe("standalone upscope", () => {
     }
   }, 60_000);
 
-  it("does not relaunch when the task is already in the bigger class", async () => {
+  it("merges the part when the class is already bigger", async () => {
     await runDispatchScenario({
       tasks: [task("planned", { scope: ["task.txt"] })],
       script: (harness) => {
@@ -203,13 +239,20 @@ describe("standalone upscope", () => {
           );
           return fakeTurnResult(req);
         });
-        scriptStallLeave(harness, ["planned"]);
+        scriptReviewApprove(harness, false);
+        scriptPmNote(harness);
       },
       prime: (_runtime, { goalDir }) => writeClass(goalDir, "class: bigger\n"),
-      assert: ({ dispatch, goalDir, state }) => {
+      assert: ({ dispatch, goalDir, records, state }) => {
         expect(dispatch.reason).toBe("boundary");
-        expect(state.tasks.planned!.status).toBe("parked");
-        expect(causeText(state.tasks.planned!.cause)).toMatch(/^upscope: /);
+        expect(state.tasks.planned!.status).toBe("merged");
+
+        // An upscope is not a park: the reviewed part lands.
+        const parks = records.filter(
+          (r) => r.slug === "planned" && r.step === "park",
+        );
+        expect(parks).toHaveLength(0);
+
         expect(readClass(goalDir)).toEqual({ class: "bigger" });
       },
     });
@@ -239,7 +282,7 @@ describe("standalone reviewer-less upscope", () => {
           );
           return fakeTurnResult(req);
         });
-        scriptStallLeave(harness, ["solo"]);
+        scriptPmNote(harness);
       },
       prime: async (runtime, { goalDir }) => {
         worktree = taskWorktreePath(runtime, "solo");
@@ -297,16 +340,27 @@ describe("standalone reviewer-less upscope", () => {
           ).upscope_ask,
         ).toContain(pack);
       },
-      assert: ({ dispatch, goalDir, state }) => {
+      assert: ({ dispatch, goalDir, records, state }) => {
         expect(dispatch.reason).toBe("boundary");
 
         const pack = path.join(goalDir, "iterations/1/context-pack.md");
         expect(prompt).toContain(pack);
         expect(prompt).toMatch(/^upscope: no$/m);
 
-        expect(state.tasks.solo!.status).toBe("parked");
-        expect(causeText(state.tasks.solo!.cause)).toMatch(/^upscope: /);
-        expect(causeText(state.tasks.solo!.cause)).toContain("two seams");
+        expect(state.tasks.solo!.status).toBe("merged");
+
+        // An upscope is not a park: the reviewed part lands.
+        const parks = records.filter(
+          (r) => r.slug === "solo" && r.step === "park",
+        );
+        expect(parks).toHaveLength(0);
+
+        const concerns = records.filter(
+          (r) => r.slug === "solo" && r.step === "upscope-concern",
+        );
+        expect(concerns).toHaveLength(1);
+        expect(concerns[0]?.outcome?.concerns[0]?.text).toContain("two seams");
+
         expect(readClass(goalDir)).toEqual({ class: "bigger" });
       },
     });

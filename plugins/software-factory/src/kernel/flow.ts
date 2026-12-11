@@ -14,12 +14,14 @@ import { taskMeta } from "./flow-meta.js";
 import type { TaskActionResult } from "./flow-state.js";
 import { runStep } from "./flow-step.js";
 import { type MergeResult, mergeTask } from "./integrate.js";
+import { recordUpscopeRemainder } from "./integrate/upscope-concern.js";
 import type { DrainController } from "./signals.js";
 import { appendFinish, appendPark, type SpikeFinishTarget } from "./record.js";
 import type { Action, KernelRuntime, TaskFile, TaskState } from "./types.js";
 import {
   branchExists,
   headSha,
+  reclaimTaskTree,
   taskBranchName,
   taskRepoWorktrees,
 } from "./worktree.js";
@@ -107,6 +109,7 @@ export async function executeTaskAction(
     return mergeTask(runtime, task, iteration, state);
   }
   if (action.kind === "finish") {
+    await recordUpscopeRemainder(runtime, task, iteration, state.round);
     await appendFinish(
       runtime.store,
       await spikeFinishTargets(runtime, task, state.commit),
@@ -114,6 +117,7 @@ export async function executeTaskAction(
       task,
       state.commit,
     );
+    await reclaimTaskTree(runtime, task.slug);
     return {};
   }
   if (action.kind === "park") {

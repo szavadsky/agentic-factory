@@ -26,7 +26,7 @@ import {
   mergeScratchRoot,
 } from "./names.js";
 import { ensureSiblingGoalCheckouts } from "./sibling-checkout.js";
-import { sweepWorktrees } from "./sweep.js";
+import { pruneSweptWorktrees, sweepWorktrees } from "./sweep.js";
 import { pruneLandedAndLeftoverGoalWorktrees } from "./goal-leftover-prune.js";
 import type { MergeAttempt } from "./types.js";
 
@@ -102,6 +102,33 @@ export class BaseFollowConflictError extends Error {
   }
 }
 
+/** A merge refusal caused by two histories that share no ancestor. */
+export class UnrelatedHistoriesError extends GitError {
+  constructor(
+    command: string,
+    code: number,
+    stderr: string,
+    stdout: string,
+    readonly worktree: string,
+    readonly ref: string,
+  ) {
+    super(command, code, stderr, stdout);
+    this.name = "UnrelatedHistoriesError";
+  }
+}
+
+/** First unrelated-histories error in the cause chain, if any. */
+export function unrelatedHistoryOf(
+  err: unknown,
+): UnrelatedHistoriesError | undefined {
+  let current: unknown = err;
+  for (let depth = 0; depth < 10 && current instanceof Error; depth++) {
+    if (current instanceof UnrelatedHistoriesError) return current;
+    current = current.cause;
+  }
+  return undefined;
+}
+
 /** Clears a merge left in flight before it can block the next one; true when there was one. */
 export async function abortInFlightMerge(cwd: string): Promise<boolean> {
   const mergeHead = await git(
@@ -112,6 +139,16 @@ export async function abortInFlightMerge(cwd: string): Promise<boolean> {
   if (mergeHead.code !== 0) return false;
   await git(cwd, ["merge", "--abort"]);
   return true;
+}
+
+/** Rewinds a worktree onto `ref`, dropping any in-flight merge and untracked files. */
+export async function reseedWorktree(
+  worktree: string,
+  ref: string,
+): Promise<void> {
+  await abortInFlightMerge(worktree);
+  await git(worktree, ["reset", "--hard", ref]);
+  await git(worktree, ["clean", "-fd"]);
 }
 
 /**
@@ -133,6 +170,11 @@ export async function mergeRef(
     env,
   });
   if (merge.code === 0) return { ok: true };
+  const unrelated =
+    merge.code !== 0 &&
+    (merge.stderr + merge.stdout).includes(
+      "refusing to merge unrelated histories",
+    );
   const unmerged = await git(cwd, ["diff", "--name-only", "--diff-filter=U"], {
     allowFail: true,
   });
@@ -148,6 +190,16 @@ export async function mergeRef(
       { allowFail: true },
     );
     if (head.code !== 0 && paths.length === 0) {
+      if (unrelated) {
+        throw new UnrelatedHistoriesError(
+          `merge --no-edit ${ref}`,
+          merge.code,
+          merge.stderr,
+          merge.stdout,
+          cwd,
+          ref,
+        );
+      }
       throw new GitError(
         `merge --no-edit ${ref}`,
         merge.code,
@@ -159,6 +211,16 @@ export async function mergeRef(
   }
   const inFlight = await abortInFlightMerge(cwd);
   if (!inFlight && paths.length === 0) {
+    if (unrelated) {
+      throw new UnrelatedHistoriesError(
+        `merge --no-edit ${ref}`,
+        merge.code,
+        merge.stderr,
+        merge.stdout,
+        cwd,
+        ref,
+      );
+    }
     throw new GitError(
       `merge --no-edit ${ref}`,
       merge.code,
@@ -167,20 +229,6 @@ export async function mergeRef(
     );
   }
   return { ok: false, paths };
-}
-
-/**
- * Restores the worktree at `cwd` to `commit`: any merge is aborted, tracked
- * files reset and untracked ones removed. The caller stops the timed-out
- * orphan first, so no live writer can land after the reset.
- */
-export async function resetWorktreeToCommit(
-  cwd: string,
-  commit: string,
-): Promise<void> {
-  await abortInFlightMerge(cwd);
-  await git(cwd, ["reset", "--hard", commit]);
-  await git(cwd, ["clean", "-fd"]);
 }
 
 async function isStoreConflictFollow(
@@ -276,11 +324,15 @@ async function ensureIntegrationCheckout(
 ): Promise<void> {
   const { repoRoot } = runtime.paths;
   const registered = (await registeredWorktrees(runtime)).map(canonicalPath);
-  if (!registered.includes(canonicalPath(goalCheckout))) {
+  if (
+    !registered.includes(canonicalPath(goalCheckout)) ||
+    !fs.existsSync(goalCheckout)
+  ) {
     if (fs.existsSync(goalCheckout)) {
       await reapGateProcesses(goalCheckout);
       fs.rmSync(goalCheckout, { recursive: true, force: true });
     }
+    await pruneSweptWorktrees(repoRoot);
     if (await branchExists(runtime, integrationBranch)) {
       await git(repoRoot, ["worktree", "add", goalCheckout, integrationBranch]);
     } else {
@@ -336,6 +388,13 @@ export async function prepareIntegrationCheckout(
 ): Promise<void> {
   const { goalCheckout, integrationBranch } = runtime.paths;
   fs.mkdirSync(goalWorktreeRoot(runtime), { recursive: true });
+  // Stale registrations from earlier fallbacks, crashes or external deletes must
+  // be cleared before any ensure trusts registration as existence.
+  for (const entry of runtime.repoPaths?.length
+    ? runtime.repoPaths
+    : [runtime.paths]) {
+    await pruneSweptWorktrees(entry.repoRoot);
+  }
   await removeMergeScratches(runtime);
   await sweepWorktrees(runtime);
   // Startup drops other landed goals' worktrees and unregistered leftovers.
@@ -369,12 +428,12 @@ export async function removeMergeScratch(
     await git(paths.repoRoot, ["worktree", "remove", "--force", scratch], {
       allowFail: true,
     });
-    await git(paths.repoRoot, ["worktree", "prune"], {
-      allowFail: true,
-    });
   });
   if (fs.existsSync(scratch))
     fs.rmSync(scratch, { recursive: true, force: true });
+  // Prune runs after the fallback removal, never before it: the registration only
+  // becomes stale once its directory is gone.
+  await pruneSweptWorktrees(paths.repoRoot);
   return existed ? scratch : undefined;
 }
 
@@ -391,6 +450,9 @@ export async function removeMergeScratches(
     if (scratch !== undefined) removed.push(scratch);
   }
   fs.rmSync(mergeScratchRoot(runtime), { recursive: true, force: true });
+  for (const entry of entries) {
+    await pruneSweptWorktrees(entry.repoRoot);
+  }
   return removed;
 }
 

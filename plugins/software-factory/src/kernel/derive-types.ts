@@ -59,7 +59,7 @@ export interface ReduceContext {
   steps: FlowStep[];
   flowIndex: Map<string, number>;
   firstStep: string;
-  /** Revision-owned window the loop reduces; strike counts scope to the seq prefix. */
+  /** Revision-owned window the loop reduces; launch counts scope to it. */
   owned: readonly StepRecord[];
 }
 
@@ -135,6 +135,8 @@ export interface ReduceState {
   syncSignal?: { signal: PendingSignal; resume: SignalResume | null };
   seen: Map<string, { step: string; round: number }>;
   lastInfraStep?: string;
+  /** Step of the last counted agent crash; a script crash record right after it on the same step is that attempt's dispatch mirror and does not count again. */
+  lastAgentCrashStep?: string;
   infraRepeatCount: number;
   /** Decide calls this revision already ended. */
   decideCalls: number;

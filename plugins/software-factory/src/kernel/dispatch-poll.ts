@@ -5,11 +5,14 @@
  * re-reads the holds that turn may have rewritten against the tasks on disk.
  */
 import { answerSettledSpikeSteers } from "./boundary-spike.js";
-import { infraCause } from "./cause.js";
+import { infraCause, makeCause } from "./cause.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { activeHolds } from "./dispatch-holds.js";
+import { drainsOf, settledTurns } from "./dispatch-state.js";
 import type {
+  DispatchResult,
   DispatchState,
+  SleepFn,
   SteerPoll,
   SteerWatch,
   UrgentSteers,
@@ -278,4 +281,59 @@ export async function pollSteers(
     ...urgentOf(urgentSteers(state.runtime, after, state.boundarySteers)),
     ...(holdError ? { error: holdError } : {}),
   };
+}
+
+/** A failed poll ends the iteration: settle running turns, then report infra. */
+export async function pollErrorResult(
+  state: DispatchState,
+  error: string,
+): Promise<DispatchResult> {
+  await Promise.allSettled([...state.running.values()].map((r) => r.promise));
+  const drained = drainsOf(state);
+  return {
+    reason: "infra",
+    cause: makeCause("error", error),
+    turns: settledTurns(
+      await state.runtime.store.listRecords(),
+      state.iteration,
+    ),
+    taskTurnsStarted: state.taskTurnsStarted,
+    allReadyHeld: false,
+    ...(drained.length > 0 ? { drainedEpics: drained } : {}),
+  };
+}
+
+/** Waits out a debounced batch; the watch's own wake ends it early. Aborts the sleep on either outcome so a woken wait leaves no timer armed. */
+export async function waitForBatch(
+  ms: number,
+  watch: SteerWatch,
+  sleep: SleepFn,
+): Promise<void> {
+  const loser = new AbortController();
+  try {
+    await Promise.race([sleep(ms, { signal: loser.signal }), watch.wake()]);
+  } finally {
+    loser.abort();
+  }
+}
+
+/** Waits out a held debounce window (steer or concern), capped at two windows from when the wait began. */
+export async function awaitHeldWindow(
+  state: DispatchState,
+  heldMs: number | undefined,
+  heldSince: { value: number | undefined },
+  debounceMs: number,
+  watch: SteerWatch,
+): Promise<boolean> {
+  if (heldMs === undefined) {
+    heldSince.value = undefined;
+    return false;
+  }
+  heldSince.value ??= state.now();
+  const left = 2 * debounceMs - (state.now() - heldSince.value);
+  if (left > 0 && !state.cancelled && !state.opts.signals?.shouldStop()) {
+    await waitForBatch(Math.min(heldMs, left), watch, state.sleep);
+    return true;
+  }
+  return false;
 }

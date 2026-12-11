@@ -1,6 +1,9 @@
 /** The mechanical-signal vocabulary, and the kernel turn that decides it. */
 import type { FlowDefinition, FlowStep } from "./types.js";
-import { DEFAULT_CHANGE_REQUESTS } from "./change-request-default.js";
+import {
+  DEFAULT_CHANGE_REQUESTS,
+  callLimitForBound,
+} from "./change-request-default.js";
 
 /** The record step and phase of one decide turn. */
 export const DECIDE_STEP = "decide";
@@ -32,7 +35,7 @@ export function decideChangeRequestBound(flow: FlowDefinition): number {
 
 /** The total calls a decide turn may make. */
 export function decideCallLimit(flow: FlowDefinition): number {
-  return decideChangeRequestBound(flow) + 1;
+  return callLimitForBound(decideChangeRequestBound(flow));
 }
 
 /** Whether the prior calls exhaust the bound; every call counts, approve included. */

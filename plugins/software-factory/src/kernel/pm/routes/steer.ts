@@ -10,17 +10,18 @@ import {
   type Steer,
 } from "../../mailbox.js";
 import { scriptMeta } from "../../record.js";
+import { pmRuleFinding } from "../rules.js";
 import type { LiveSteerSessions } from "../../sessions.js";
 import type { KernelRuntime, Outcome, State, TaskFile } from "../../types.js";
 import { ensureSteerHold } from "../holds.js";
 import {
   failureReasons,
   NO_TURN_INPUTS,
-  recordPmRejection,
   rungSteps,
   runPmTurn,
   setupPmTurn,
 } from "../ladder.js";
+import { recordPmRejection } from "../reject.js";
 import { steerLadderNote } from "../prompts.js";
 import {
   introducedFindings,
@@ -35,6 +36,7 @@ import {
   steerScopeOf,
 } from "../scope.js";
 import type {
+  PmInfraStop,
   PmRungStep,
   PmScope,
   PmTurnSetup,
@@ -181,7 +183,7 @@ async function settleSteerRung(
     };
   }
   const reasons = failureReasons(outcome, introduced, result.record);
-  const exit = await rejectSteerRung(
+  const settled = await rejectSteerRung(
     runtime,
     opts,
     round,
@@ -189,7 +191,7 @@ async function settleSteerRung(
     setup.snapshot,
     result,
   );
-  return exit ? { run: exit } : { failure: reasons };
+  return settled.exit ? { run: settled.exit } : { failure: settled.failure };
 }
 
 /**
@@ -250,8 +252,8 @@ async function rejectSteerRung(
   reasons: string[],
   snapshot: TurnSnapshot,
   result: AgentTurnResult,
-): Promise<SteerPmRun | undefined> {
-  await recordPmRejection(
+): Promise<{ exit: SteerPmRun | undefined; failure: string[] }> {
+  const detail = await recordPmRejection(
     runtime,
     opts.iteration,
     round,
@@ -260,9 +262,12 @@ async function rejectSteerRung(
     scopeEpic(opts.scope ?? { kind: "goal" }),
   );
   if (result.record.stop?.kind === "infra") {
-    return { status: "infra", stop: result.record.stop };
+    return {
+      exit: { status: "infra", stop: result.record.stop },
+      failure: detail,
+    };
   }
-  return undefined;
+  return { exit: undefined, failure: detail };
 }
 
 /** Runs one steer rung on the shared PM prompt contract. */
@@ -318,7 +323,10 @@ async function steerWithoutRoutes(
       ok: false,
       cause: makeCause(
         "invalid-outcome",
-        `steer turn changed ${files.join(", ")}; restored: a steer structures holds and writes no task file or plan`,
+        pmRuleFinding(
+          "steer-writes",
+          `steer turn changed ${files.join(", ")}; restored: a steer structures holds and writes no task file or plan`,
+        ),
       ),
     });
   }
@@ -342,10 +350,10 @@ async function carryAcceptedIntents(
   iteration: number,
   claim: ReadonlyMap<string, Steer>,
   accepted: NonNullable<Outcome["steerRoutes"]>,
-): Promise<void> {
+): Promise<Awaited<ReturnType<typeof carryIntentSteers>> | undefined> {
   const intentRoutes = accepted.filter((entry) => entry.route === "intent");
-  if (intentRoutes.length === 0) return;
-  await carryIntentSteers(runtime, {
+  if (intentRoutes.length === 0) return undefined;
+  return carryIntentSteers(runtime, {
     iteration,
     steers: intentRoutes.flatMap((entry) => {
       const steer = claim.get(entry.steer);
@@ -423,7 +431,20 @@ async function acceptSteerRoutes(
     routes,
     round,
   );
-  await carryAcceptedIntents(runtime, opts.iteration, claim, accepted);
+  const carryStop = await carryAcceptedIntents(
+    runtime,
+    opts.iteration,
+    claim,
+    accepted,
+  );
+  if (carryStop) {
+    const stop: PmInfraStop = {
+      kind: "infra",
+      cause: carryStop.cause as PmInfraStop["cause"],
+      ...(carryStop.details ? { details: carryStop.details } : {}),
+    };
+    return { status: "infra", stop };
+  }
   const attributed = await deliverAttributedSteers(
     runtime,
     opts,

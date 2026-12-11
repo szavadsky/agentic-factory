@@ -10,6 +10,16 @@ export interface LockData {
   launchId?: string;
 }
 
+/**
+ * The goal lock's state: a held probe means a live launch holds the goal lock,
+ * so every unended record is its live turn; a free probe means no launch owns
+ * the unended records.
+ */
+export interface GoalLockProbe {
+  free: boolean;
+  lockInfo?: LockData;
+}
+
 /** A held lock, and the release that removes it when this process still owns it. */
 export interface RunLockHandle {
   lockPath: string;

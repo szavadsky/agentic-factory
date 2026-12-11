@@ -28,11 +28,10 @@ export function formatPlanFinding(finding: NumberedPlanFinding): string {
   return `${finding.number}. ${source}${finding.planLine} — ${finding.finding}`;
 }
 
-/** One concern line for the checker's brief: the id it names in `planCheck.concerns`, what the concern is, any tasks the PM marked held, the PM's mark when one stands (`folded into <task>`, `closed as stale: <reason>`), and where it was raised. */
+/** One undisposed concern line for the checker's brief: the id it names in `planCheck.concerns`, its kind/calibration, what the concern is, any tasks the PM marked held, and where it was raised. */
 export function formatOpenConcern(
   concern: ForwardedConcern,
   held: readonly string[] = [],
-  mark: string | undefined = undefined,
 ): string {
   const repeats =
     concern.occurrences && concern.occurrences > 1
@@ -40,8 +39,7 @@ export function formatOpenConcern(
       : "";
   const holds =
     held.length > 0 ? ` · holds ${[...held].sort().join(", ")}` : "";
-  const marked = mark ? ` · ${mark}` : "";
   return `- ${concern.id} [${concern.kind}/${concern.calibration}]${repeats}: ${concern.text}${
     concern.evidence ? ` (${concern.evidence})` : ""
-  }${holds}${marked} — ${concern.source}`;
+  }${holds} — ${concern.source}`;
 }

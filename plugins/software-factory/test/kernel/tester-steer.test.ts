@@ -106,8 +106,24 @@ describe("tester concerns routed as a steer", () => {
         },
         { when: (req) => req.prompt.includes(steerId) },
       );
-      next.script(implementer("alpha.txt"));
-      next.script(approver("alpha is correct"));
+      // The mid-iteration concern turn judges what the steer named, in
+      // concerns mode; scope the flow scripts so PM turns cannot take them.
+      next.script(
+        (req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "concerns passed on" }));
+          return fakeTurnResult(req);
+        },
+        {
+          when: (req) => fakeTurnIdentity(req).step === "pm",
+          fallback: true,
+        },
+      );
+      next.script(implementer("alpha.txt"), {
+        when: (req) => fakeTurnIdentity(req).step === "implement",
+      });
+      next.script(approver("alpha is correct"), {
+        when: (req) => fakeTurnIdentity(req).step === "review",
+      });
       await runDispatch(runtime, { ...noBound, iteration: 1 });
       for (const id of ids) expect(pmPrompt).toContain(id);
       expect(pmPrompt).toContain("e2e flakes on retry");

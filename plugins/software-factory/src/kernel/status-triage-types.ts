@@ -4,20 +4,6 @@ import type { LaunchStop } from "./launch-types.js";
 import type { DrainSignal } from "./signals.js";
 import type { Concern, ConcernId, SteerRoute } from "./types.js";
 
-/** One concern a record delivered, with its source record. */
-export interface StatusConcern {
-  id?: ConcernId;
-  slug?: string;
-  step: string;
-  round: number;
-  kind: Concern["kind"];
-  calibration: Concern["calibration"];
-  text: string;
-  evidence?: string;
-  /** `records/<dir>` of the record that raised it. */
-  record: string;
-}
-
 /**
  * One open concern the default view lists: no FYI notes, no debt the kernel
  * closed or the plan owns, and no concern a checker or merged follow-up

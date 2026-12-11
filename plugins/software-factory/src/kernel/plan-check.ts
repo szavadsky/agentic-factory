@@ -1,12 +1,22 @@
 import { logger } from "../core/logger.js";
 import { runAgentTurn } from "./agent.js";
 import { formatCause, makeCause } from "./cause.js";
-import type { PlanCheckPack } from "./context-pack.js";
+import {
+  contextPackRelPath,
+  epicContextPackRelPath,
+  type PlanCheckPack,
+} from "./context-pack.js";
 import { openEpicTask } from "./derive.js";
 import { boundaryTarget } from "./flow-context.js";
 import { readHolds, type Hold } from "./mailbox.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
+import {
+  classifyTurn,
+  outageStopOf,
+  runWithOutageRetry,
+  waitForOutageRetry,
+} from "./outage-retry.js";
 import {
   briefConcernIds,
   citedConcernFindings,
@@ -24,6 +34,7 @@ import {
 } from "./pm.js";
 import { scriptMeta } from "./record.js";
 import { reportView } from "./report-view.js";
+import { recordPath } from "./store/folder-records.js";
 import {
   type ArtifactStore,
   type KernelRuntime,
@@ -104,9 +115,10 @@ export function openWork(state: State): string[] {
 }
 
 /**
- * Closed plan-check turns since the last architect turn, one architect's scope
- * only: the goal check (no architect) and an epic check count against their own
- * budget, so a per-epic round never spends the goal's.
+ * Closed plan-check turns since the last consult, one architect's scope only:
+ * the goal check (no architect) and an epic check count against their own
+ * budget, so a per-epic round never spends the goal's. An epic scope is reset
+ * by its own subarchitect consult as well as by a top architect turn.
  */
 export function planChecksSinceConsult(
   records: StepRecord[],
@@ -116,8 +128,11 @@ export function planChecksSinceConsult(
     .filter(
       (record) =>
         record.actor === "agent" &&
-        record.step === "architect" &&
-        record.endedAt,
+        record.endedAt &&
+        (record.step === "architect" ||
+          (architect !== undefined &&
+            record.step === "subarchitect" &&
+            record.architect === architect)),
     )
     .sort((a, b) => a.seq - b.seq)
     .at(-1);
@@ -207,8 +222,10 @@ export function planCheckBrief(
   return lines.join("\n");
 }
 
-/** The PM's holds for the checker's brief, empty on read error so a corrupt hold never blocks the check. */
-async function checkHolds(store: ArtifactStore): Promise<readonly Hold[]> {
+/** The PM's holds for the checker brief and offline plan-check validation, empty on read error so a corrupt hold never blocks the check. */
+export async function checkHolds(
+  store: ArtifactStore,
+): Promise<readonly Hold[]> {
   try {
     return (await readHolds(store)).holds;
   } catch (err) {
@@ -220,7 +237,7 @@ async function checkHolds(store: ArtifactStore): Promise<readonly Hold[]> {
 }
 
 /** The template variables of one plan-checker turn. */
-function planCheckVars(
+export function planCheckVars(
   runtime: KernelRuntime,
   opts: { iteration: number; state: State; epic?: string },
   plans: ReturnType<KernelRuntime["store"]["plans"]["existing"]>,
@@ -236,8 +253,14 @@ function planCheckVars(
     checkout: runtime.paths.goalCheckout,
     tasks_dir: runtime.store.tasks.dir,
     existing_tasks: planCheckBrief(opts.state, tasks, opts.epic),
-    open_concerns: openConcernLines(records, tasks, holds),
+    open_concerns: openConcernLines(records, tasks, holds, opts.epic),
     gate_record_path: gateRecord ?? "none recorded",
+    pack_path: runtime.store.pathOf({
+      area: "goal",
+      rel: opts.epic
+        ? epicContextPackRelPath(opts.iteration, opts.epic)
+        : contextPackRelPath(opts.iteration),
+    }),
   };
 }
 
@@ -263,24 +286,27 @@ async function recordDiscardedWrites(
   );
 }
 
-/** The turn result: infra, no verdict, or the checker's verdict. */
+/**
+ * The turn result: infra, no verdict, or the checker's verdict. An outage
+ * carries its infra stop so the caller can propagate it.
+ */
 function planCheckTurnResult(
   result: Awaited<ReturnType<typeof runAgentTurn>>,
 ): PlanCheckTurn {
-  const stop = result.record.stop;
-  if (stop?.kind === "infra") {
+  const classified = classifyTurn(result);
+  if (classified.kind === "outage") {
     return {
       verdict: "architect",
       evidence: [],
       followUps: [],
       outcome: result.outcome,
-      infra: {
-        cause: stop.details ? `${stop.cause}: ${stop.details}` : stop.cause,
-      },
+      infra: outageStopOf(classified),
     };
   }
   const check: PlanCheck | undefined =
-    result.outcome?.status === "done" ? result.outcome.planCheck : undefined;
+    classified.kind === "ran" && result.outcome?.status === "done"
+      ? result.outcome.planCheck
+      : undefined;
   if (!check) {
     return {
       verdict: "architect",
@@ -315,6 +341,8 @@ function scopedPlans(
  * keeps every plan. Writes outside the outcome are discarded and recorded; a
  * missing verdict, a refusal, or an infra stop reports `architect`, so the
  * checker can only add progress, never block the iteration on its own failure.
+ * An outage waits and reruns this turn; an exhausted outage returns `infra` for
+ * the caller to stop on.
  */
 export async function runPlanCheck(
   runtime: KernelRuntime,
@@ -330,34 +358,38 @@ export async function runPlanCheck(
   const records = await runtime.store.listRecords();
   const holds = await checkHolds(runtime.store);
   const gateRecord = lastGateRecord(records, runtime.store);
-  const result = await runAgentTurn(runtime, {
-    target: boundaryTarget(runtime, "plancheck"),
-    cwd: runtime.paths.goalCheckout,
-    meta: {
-      iteration: opts.iteration,
-      step: PLAN_CHECK_STEP,
-      round: opts.round,
-      ...(opts.epic ? { architect: opts.epic } : {}),
-    },
-    vars: planCheckVars(
-      runtime,
-      opts,
-      plans,
-      tasks,
-      gateRecord,
-      records,
-      holds,
-    ),
-    expectation: KERNEL_TURN_STEPS[PLAN_CHECK_STEP],
-    outcomeSchema: kernelStepOutcomeSchema(PLAN_CHECK_STEP),
-    validate: (outcome) =>
-      validatePlanCheck(
-        texts,
-        outcome,
-        briefConcernIds(records, tasks),
-        new Set(Object.keys(opts.state.tasks).concat(tasks.map((t) => t.slug))),
+  const result = await runWithOutageRetry(runtime, () =>
+    runAgentTurn(runtime, {
+      target: boundaryTarget(runtime, "plancheck"),
+      cwd: runtime.paths.goalCheckout,
+      meta: {
+        iteration: opts.iteration,
+        step: PLAN_CHECK_STEP,
+        round: opts.round,
+        ...(opts.epic ? { architect: opts.epic } : {}),
+      },
+      vars: planCheckVars(
+        runtime,
+        opts,
+        plans,
+        tasks,
+        gateRecord,
+        records,
+        holds,
       ),
-  });
+      expectation: KERNEL_TURN_STEPS[PLAN_CHECK_STEP],
+      outcomeSchema: kernelStepOutcomeSchema(PLAN_CHECK_STEP),
+      validate: (outcome) =>
+        validatePlanCheck(
+          texts,
+          outcome,
+          briefConcernIds(records, tasks, holds, opts.epic),
+          new Set(
+            Object.keys(opts.state.tasks).concat(tasks.map((t) => t.slug)),
+          ),
+        ),
+    }),
+  );
   await recordDiscardedWrites(
     runtime,
     opts,
@@ -370,30 +402,43 @@ export async function runPlanCheck(
  * One checker round and, on `progress`, its follow-up PM turn. The round is
  * shared by the boundary gate and dispatch, so one `planCheckRounds` budget
  * covers both: a round is spent whether the PM continued a slug or left it
- * for the architect. An infra stop, an `architect` verdict and an empty
- * follow-up list stop here; a follow-up PM exit is carried in `status` and
- * `findings`, so the caller can hand its unfixed findings to the next
- * consult. Only continued work resumes dispatch.
+ * for the architect. An infra stop is carried in `infra` for the caller to
+ * stop on, as are an `architect` verdict and an empty follow-up list; a
+ * follow-up PM exit is carried in `status` and `findings`, so the caller can
+ * hand its unfixed findings to the next consult. Only continued work resumes
+ * dispatch.
  */
 export async function runPlanCheckRound(
   runtime: KernelRuntime,
   opts: { iteration: number; round: number; state: State; epic?: string },
 ): Promise<PlanCheckRound> {
   const turn = await runPlanCheck(runtime, opts);
-  if (turn.infra || turn.verdict !== "progress" || turn.followUps.length === 0)
+  if (turn.infra)
+    return {
+      turn,
+      continued: [],
+      status: "checked",
+      findings: [],
+      infra: turn.infra,
+    };
+  if (turn.verdict !== "progress" || turn.followUps.length === 0)
     return { turn, continued: [], status: "checked", findings: [] };
-  const followed = await runPlanCheckPm(runtime, {
+  const pmOpts = {
     iteration: opts.iteration,
     state: opts.state,
     followUps: turn.followUps,
     cwd: runtime.paths.goalCheckout,
     ...(opts.epic ? { scope: { kind: "epic" as const, epic: opts.epic } } : {}),
-  });
+  };
+  let followed = await runPlanCheckPm(runtime, pmOpts);
+  while (followed.status === "infra" && (await waitForOutageRetry(runtime)))
+    followed = await runPlanCheckPm(runtime, pmOpts);
   return {
     turn,
     continued: followed.continued,
     status: followed.status,
     findings: followed.status === "architect" ? followed.findings : [],
+    ...(followed.status === "infra" ? { infra: followed.stop } : {}),
   };
 }
 
@@ -427,6 +472,7 @@ export function latestPlanCheck(
       iteration: last.iteration,
       verdict: check.verdict,
       evidence: check.evidence,
+      record: recordPath(last),
     };
   }
   const stop = last.stop;

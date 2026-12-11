@@ -168,24 +168,24 @@ async function recordFailure(
 }
 
 /**
- * Spawns a consult for every drained epic that has none this iteration; a
- * second trigger for the same epic is dropped, a failed one included, so the
- * drained epic is not retried until the goal boundary. A consult and PM that
- * both finish answer the snapshot's answered steers, hold the urgent ones the
- * consult left, and lift the drain in the same lock, so the epic's new tasks
- * dispatch in this wave, a held steer neither re-drains nor takes a PM turn,
- * and a later drain consults again. Each start spends one unit of the launch's
- * iteration bound;
- * once it is spent no consult starts and the epics stay drained. Returns
- * whether any consult started.
+ * Spawns a consult for every drained epic that has none this iteration, in
+ * name order; a second trigger for the same epic is dropped, a failed one
+ * included, so the drained epic is not retried until the goal boundary. A
+ * consult and PM that both finish answer the snapshot's answered steers, hold
+ * the urgent ones the consult left, and lift the drain in the same lock, so the
+ * epic's new tasks dispatch in this wave, a held steer neither re-drains nor
+ * takes a PM turn, and a later drain consults again. Each start spends one unit
+ * of that epic's per-iteration bound (`limits.epicConsults`), the top-iteration
+ * bound untouched; an epic at its bound is skipped and later epics still spawn.
+ * Returns whether any consult started.
  */
 export function spawnEpicConsults(state: DispatchState): boolean {
   let spawned = false;
-  for (const epic of state.epicDrains.keys()) {
+  for (const epic of [...state.epicDrains.keys()].sort()) {
     if (state.epicConsultsInFlight.has(epic)) continue;
-    if (!state.opts.consultBound.hasUnit()) break;
+    if (!state.opts.consultBound.hasUnit(epic)) continue;
     state.epicConsultsInFlight.add(epic);
-    state.opts.consultBound.spend();
+    state.opts.consultBound.spend(epic);
     const key = `epic-consult:${epic}`;
     const promise = runBoundaryTurn(
       state.runtime,

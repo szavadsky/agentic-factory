@@ -19,6 +19,7 @@ import {
 } from "./boundary-stage.js";
 import { boundaryResult } from "./boundary-state.js";
 import type { BoundaryOptions, BoundaryResult } from "./boundary-types.js";
+import { infraCause } from "./cause.js";
 import { hasStopFile } from "./launch-bounds.js";
 import type { KernelRuntime } from "./types.js";
 
@@ -34,6 +35,11 @@ export async function runBoundary(
   const context = await prepareBoundary(runtime, opts);
   const stopResult = () =>
     boundaryResult(context, "continue", { stoppedByFile: true });
+  const infraResult = () =>
+    boundaryResult(context, "blocked", {
+      cause: `orchestration step stopped on infrastructure: ${infraCause(context.infraStop!)}`,
+      stop: context.infraStop,
+    });
   if (hasStopFile(runtime)) return stopResult();
   const checked = opts.cicdArchitect ? undefined : await runChecker(context);
   if (checked) return checked;
@@ -44,11 +50,13 @@ export async function runBoundary(
   await routeUnroutedSteers(context);
   if (hasStopFile(runtime)) return stopResult();
   await partitionSteers(context);
+  if (context.infraStop) return infraResult();
   const flow = architectureFlowFor(context);
   // The flow's preparer step renders the pack after its turn.
   await writePack(context, {
     prepare: !flow.steps.some((step) => step.preparesPack),
   });
+  if (context.infraStop) return infraResult();
   if (hasStopFile(runtime)) return stopResult();
   return runArchitectureFlow(context);
 }

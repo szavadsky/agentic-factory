@@ -1,6 +1,7 @@
 /** Ready-task aging. */
 
 import { milestoneMembers } from "../derive/shared.js";
+import { separateHoldConcern } from "../separate-hold.js";
 import { KERNEL_STEPS } from "../types.js";
 import type { StepRecord, TaskFile } from "../types.js";
 import { openConcernIds } from "./misc.js";
@@ -55,10 +56,11 @@ function heldBy(
 ): Map<string, string[]> {
   const bySteer = new Map<string, string[]>();
   for (const hold of holds) {
+    const ref = separateHoldConcern(hold.steer) ?? hold.steer;
     const owner = pending.has(hold.steer)
       ? `steer ${hold.steer}`
-      : openConcerns.has(hold.steer)
-        ? `concern ${hold.steer}`
+      : openConcerns.has(ref)
+        ? `concern ${ref}`
         : undefined;
     if (owner === undefined) continue;
     for (const slug of hold.slugs) {

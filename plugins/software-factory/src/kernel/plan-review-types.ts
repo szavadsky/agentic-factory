@@ -1,5 +1,6 @@
 /** The plan review's delivered round. */
 
+import type { OutageStop } from "./outage-retry.js";
 import type { PlanReviewOutcome } from "./types.js";
 
 export interface PlanReviewRound {
@@ -7,4 +8,6 @@ export interface PlanReviewRound {
   findings: PlanReviewOutcome | undefined;
   /** The aliases that delivered a valid findings outcome, in run order. */
   reviewers: string[];
+  /** A reviewer's exhausted outage; the caller ends the consult on it. */
+  infra?: OutageStop;
 }

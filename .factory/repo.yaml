@@ -28,11 +28,12 @@ devPipeline:
   - >-
     sh -c 'cd plugins/software-factory && { bun run typecheck && bun run lint && bun scripts/run-tests.ts --suite fast; } > "$FACTORY_CICD_OUTCOME_PATH".log 2>&1 && printf "outcome: ok\nsummary: fast gates green in raising worktree; concern stale or transient\n" > "$FACTORY_CICD_OUTCOME_PATH" || printf "outcome: architect design needed\nsummary: fast gates red in raising worktree\n" > "$FACTORY_CICD_OUTCOME_PATH"'
 # the checks every task branch and the base run in this order; a base red is warned once, not fatal
+# gateBaseline: false  # optional: also run fast gates on each task's cut tree (keyed by tree) so reds there bypass that task's verdict; off keeps launch baseline only
 gates:
   - id: typecheck  # the compiler gate's name in reds and reruns; a type error anywhere fails the task
     # the exact command a gate run executes, from the worktree root
     command: plugins/software-factory/scripts/gates.sh plugins/software-factory typecheck
-    # environment exported to the command, with each directory created per worktree
+    # environment exported to the command: a relative directory is created per worktree and exported absolute; an absolute value passes as written
     env:
       TMPDIR: .cache/gate  # this gate's scratch root, off shared /tmp so concurrent runs never collide
     # tsc summary lines are noise in the exit-code-and-log fallback; diagnostics stay findings
@@ -54,7 +55,7 @@ gates:
     semaphores: [tests-gate]
     # the machine report the kernel reads to name failed cases on base too
     format:
-      junit: .cache/gate/junit.xml  # run-tests-cached.ts writes it here (FACTORY_JUNIT_PATH); missing or empty is red
+      junit: .cache/gate/junit.xml  # run-tests-cached.ts writes it here (FACTORY_JUNIT_PATH); the verdict is the exit code, so a missing or empty report is only a note showing it
       # the wrapper's own red when its report covers fewer files than the suite manifest
       regex: &shortFileSet
         - pattern: '^tests gate: short file set: (?<message>.+)$'
@@ -142,6 +143,7 @@ semaphores:
 # the per-cause default the PM's stall turn reads before it decides a park; the
 # PM may choose any decision the park's records and branch support, and a cause
 # with no entry here is the architect's (`leave`)
+# legacy kinds (`infra-repeat`, `round-limit`, `review-rejected`, `upscope`) validate but are read-only; no producer writes them
 parkRoutes:
   # a failed turn usually leaves its work on the kept branch
   failed:
@@ -198,6 +200,10 @@ parkRoutes:
     action: leave
     reason: a rejected premise is a direction decision for the architect
     exception: the rejection names concrete findings and the premise stands; amend
+  change-requests-exhausted:
+    action: leave
+    reason: a spent change-request budget is a direction decision for the architect
+    exception: the budget was spent mechanically and the kept work stands; amend
   blocked:
     action: leave
     reason: a design or approach blocker is the architect's

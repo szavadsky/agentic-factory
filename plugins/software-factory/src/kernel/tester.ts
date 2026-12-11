@@ -6,12 +6,12 @@
  */
 
 import type { Finding } from "../core/checks/findings.js";
-import { recordedConcernId } from "../core/concerns.js";
 import { ensureWorktreeSetup } from "../core/checks/setup.js";
 import type { CheckResult } from "../core/checks/types.js";
 import { logger } from "../core/logger.js";
 import { runAgentTurn } from "./agent.js";
 import { makeCause } from "./cause.js";
+import { gateConcernIdentity } from "./concern-dispositions.js";
 import { boundaryTarget } from "./flow-context.js";
 import {
   commitGateLedgerRoutes,
@@ -315,15 +315,13 @@ async function runTester(
             c.evidence === gateName && c.text === gateConcernText(gateName),
         );
         return concern
-          ? [
-              {
-                identities,
-                owner: {
-                  kind: "concern" as const,
-                  id: recordedConcernId(concern),
-                },
+          ? identities.map((identity) => ({
+              identities: [identity],
+              owner: {
+                kind: "concern" as const,
+                id: gateConcernIdentity(gateName, identity.fingerprint),
               },
-            ]
+            }))
           : [];
       },
     );

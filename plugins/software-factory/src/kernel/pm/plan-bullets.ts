@@ -19,6 +19,7 @@ import {
   bulletEditFindings,
   bulletEdits,
   currentBullets,
+  historyStatus,
   milestoneEdits,
   staleMergedFindings,
   taskPlanRel,
@@ -207,9 +208,11 @@ function planEntries(
   plan: PlanText,
   keep: ReadonlyMap<string, { rel: string; text: string }>,
   previous: BulletBaseline | null,
+  historySlugs: ReadonlySet<string>,
 ): Record<string, string> {
   const entries: Record<string, string> = {};
   for (const [slug, bullet] of planBullets(plan.text)) {
+    if (historySlugs.has(slug)) continue;
     const kept = keep.get(slug);
     // A drifted bullet keeps its old text in its old plan, so the finding
     // stands until the PM amends the task or the architect reverts it.
@@ -217,6 +220,7 @@ function planEntries(
     entries[slug] = kept ? kept.text : bullet.text;
   }
   for (const [slug, text] of Object.entries(previous?.plans[plan.rel] ?? {})) {
+    if (historySlugs.has(slug)) continue;
     if (entries[slug] !== undefined) continue;
     if (keep.get(slug)?.rel === plan.rel) entries[slug] = text;
   }
@@ -236,6 +240,7 @@ function milestoneEntries(
   const sections = sectionsByPlan.get(plan.rel);
   const entries: Record<string, string> = {};
   for (const task of tasks) {
+    if (task.status !== undefined && historyStatus(task.status)) continue;
     if (task.milestone === undefined) continue;
     if (
       taskPlanRel(task, knownPlans, bullets, plans, sectionsByPlan) !== plan.rel
@@ -267,8 +272,13 @@ function baselineOf(
   const sectionsByPlan = new Map(
     plans.map((plan) => [plan.rel, planMilestoneTexts(plan.text)]),
   );
+  const historySlugs = new Set(
+    tasks
+      .filter((task) => task.status !== undefined && historyStatus(task.status))
+      .map((task) => task.slug),
+  );
   for (const plan of [...plans].sort((a, b) => a.rel.localeCompare(b.rel))) {
-    out.plans[plan.rel] = planEntries(plan, keep, previous);
+    out.plans[plan.rel] = planEntries(plan, keep, previous, historySlugs);
     out.milestones![plan.rel] = milestoneEntries(
       plan,
       tasks,
@@ -281,6 +291,7 @@ function baselineOf(
   }
   const revisions: Record<string, number> = {};
   for (const task of [...tasks].sort((a, b) => a.slug.localeCompare(b.slug))) {
+    if (task.status !== undefined && historyStatus(task.status)) continue;
     if (!(task.slug in revisions)) revisions[task.slug] = task.revision;
   }
   if (Object.keys(revisions).length > 0) out.revisions = revisions;
@@ -321,6 +332,11 @@ export async function storePlanBulletBaseline(
   const milestoneKeep = editKeepMap(
     milestoneEdits(plans, tasks, previous, knownPlans),
   );
+  const historySlugs = new Set(
+    tasks
+      .filter((task) => task.status !== undefined && historyStatus(task.status))
+      .map((task) => task.slug),
+  );
   // One saga runs one PM per epic plus the top, so each PM updates only its
   // own plan's bullets and session; the other scopes' entries are preserved.
   const { baseline, sessions } = mergeBaseline(
@@ -331,6 +347,7 @@ export async function storePlanBulletBaseline(
     plans,
     session,
     scope,
+    historySlugs,
   );
   await runtime.store.iterations.write(
     iteration,
@@ -369,7 +386,11 @@ export async function refreshBulletRevisions(
   );
 }
 
-/** This scope's fresh entries merged over the previous baseline, pruned to plans on disk. */
+/**
+ * This scope's fresh entries merged over the previous baseline, pruned to
+ * plans on disk and to open bullets: entries for a merged, finished, or
+ * cancelled task do not survive.
+ */
 function mergeBaseline(
   onDisk: ReadonlySet<string>,
   previous: BulletBaseline | null,
@@ -378,6 +399,7 @@ function mergeBaseline(
   plans: readonly PlanText[],
   session: SessionRef | undefined,
   scope: PmScope,
+  historySlugs: ReadonlySet<string>,
 ): { baseline: BulletBaseline; sessions: PlanSessions } {
   const kept = <T>(entries: Record<string, T>): Record<string, T> => {
     const out: Record<string, T> = {};
@@ -386,11 +408,31 @@ function mergeBaseline(
     }
     return out;
   };
+  const openOnly = <T>(entries: Record<string, T>): Record<string, T> => {
+    const out: Record<string, T> = {};
+    for (const [slug, value] of Object.entries(entries)) {
+      if (!historySlugs.has(slug)) out[slug] = value;
+    }
+    return out;
+  };
   const merged: BulletBaseline = {
-    plans: { ...kept(previous?.plans ?? {}), ...fresh.plans },
+    plans: {
+      ...Object.fromEntries(
+        Object.entries(kept(previous?.plans ?? {})).map(([rel, entries]) => [
+          rel,
+          openOnly(entries),
+        ]),
+      ),
+      ...fresh.plans,
+    },
   };
   const milestones = {
-    ...kept(previous?.milestones ?? {}),
+    ...Object.fromEntries(
+      Object.entries(kept(previous?.milestones ?? {})).map(([rel, entries]) => [
+        rel,
+        openOnly(entries),
+      ]),
+    ),
     ...(fresh.milestones ?? {}),
   };
   if (Object.keys(milestones).length > 0) merged.milestones = milestones;
@@ -400,7 +442,7 @@ function mergeBaseline(
   };
   if (Object.keys(texts).length > 0) merged.texts = texts;
   const revisions = {
-    ...(previous?.revisions ?? {}),
+    ...openOnly(previous?.revisions ?? {}),
     ...(fresh.revisions ?? {}),
   };
   if (Object.keys(revisions).length > 0) merged.revisions = revisions;

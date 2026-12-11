@@ -107,8 +107,7 @@ export function promptNamesForConfig(configs: ConfigBundle): string[] {
     addPrompt(names, owner.prompt, owner.repairPrompt, owner.unfinishedPrompt),
   );
   names.add(configs.process.repairPrompt ?? "delivery-repair");
-  // The flow renders the rescue ask, front type ask, and runtime fragments directly, not through a step's config key.
-  names.add("rescue-turn");
+  // The flow renders the front type ask and runtime fragments directly, not through a step's config key.
   // Renders the shared include/architect/subarchitects partial that subarchitect-host includes.
   names.add("architect-subarchitects");
   names.add("subarchitect-agent");

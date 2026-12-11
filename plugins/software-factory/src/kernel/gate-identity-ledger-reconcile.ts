@@ -1,10 +1,14 @@
 import { recordedConcernId } from "../core/concerns.js";
 import { recordedBaseGates } from "./baseline-state.js";
 import { CICD_ARCHITECT_OWNER } from "./cicd-repair-types.js";
+import { deriveConcerns } from "./concern-dispositions.js";
 import { openConcerns } from "./context-pack/misc.js";
 import { derive } from "./derive.js";
 import { partitionDebts } from "./derive/debt.js";
-import { ledgerCheckIdentities } from "./gate-identity-ledger-identities.js";
+import {
+  ledgerCheckIdentities,
+  ledgerEntryKey,
+} from "./gate-identity-ledger-identities.js";
 import {
   CICD_CONCERN_OWNER_PREFIX,
   type GateIdentityLedger,
@@ -13,6 +17,7 @@ import {
   type ReconcileLedgerContext,
 } from "./gate-identity-ledger-types.js";
 import { isAdvisoryCheck, isInfraCheck } from "./gates-normalise.js";
+import { CUT_GATES_STEP } from "./gate-tree.js";
 import { SEPARATE_HOLD_PREFIX } from "./mailbox/steer.js";
 import type { StepRecord, TaskFile, TaskStatus } from "./types.js";
 
@@ -40,7 +45,9 @@ interface ReconcileIndex {
   continuationsByBase: Map<string, string>;
   capByConcernId: Map<string, CapInfo>;
   baseState: ReturnType<typeof recordedBaseGates>;
+  cutRedKeys: Set<string>;
   tasksBySlug: Map<string, TaskFile>;
+  resolveRef: (ref: string) => string[];
 }
 
 function landedSeqMap(records: readonly StepRecord[]): Map<string, number> {
@@ -90,6 +97,7 @@ function indexTasks(
   tasks: readonly TaskFile[],
   state: ReturnType<typeof derive>,
   landedSeqBySlug: ReadonlyMap<string, number>,
+  resolveRef: (ref: string) => string[],
 ) {
   const tasksByOwnedKey = new Map<string, string>();
   const tasksBySource = new Map<string, string>();
@@ -100,7 +108,14 @@ function indexTasks(
   for (const task of tasks) {
     tasksBySlug.set(task.slug, task);
     const status = state.tasks[task.slug]?.status;
-    const keys = [...(task.concerns ?? []), ...(task.fixes ?? [])];
+    const keys = [
+      ...new Set(
+        [...(task.concerns ?? []), ...(task.fixes ?? [])].flatMap((key) => [
+          key,
+          ...resolveRef(key),
+        ]),
+      ),
+    ];
     if (status !== undefined && OPEN_TASK_STATUSES.has(status)) {
       indexOpenTask(task, keys, {
         tasksByOwnedKey,
@@ -126,12 +141,43 @@ function indexTasks(
   };
 }
 
+function cutRedKeys(records: readonly StepRecord[]): Set<string> {
+  const latestByTree = new Map<string, StepRecord>();
+  for (const r of records) {
+    if (
+      r.step !== CUT_GATES_STEP ||
+      r.actor !== "script" ||
+      !r.checks ||
+      !r.tree
+    )
+      continue;
+    const cur = latestByTree.get(r.tree);
+    if (!cur || cur.seq < r.seq) latestByTree.set(r.tree, r);
+  }
+  const keys = new Set<string>();
+  for (const r of latestByTree.values())
+    for (const c of r.checks ?? [])
+      if (!c.ok)
+        for (const id of ledgerCheckIdentities(c))
+          keys.add(ledgerEntryKey(id.gate, id.fingerprint));
+  return keys;
+}
+
 function buildReconcileIndex(ctx: ReconcileLedgerContext): ReconcileIndex {
   const { records, tasks, holds, skips, flows } = ctx;
   const state = derive([...tasks], [...records], flows);
+  const aliases = deriveConcerns(records).aliases;
+  const resolveRef = (ref: string): string[] => [
+    ...new Set([ref, ...(aliases.get(ref) ?? [])]),
+  ];
   const openConcernSet = new Set(
     openConcerns(records, tasks, holds).map((concern) => concern.id),
   );
+  for (const alias of aliases.keys()) {
+    if (resolveRef(alias).some((id) => openConcernSet.has(id))) {
+      openConcernSet.add(alias);
+    }
+  }
   const debts = partitionDebts(records, undefined, tasks);
   const openDebtIds = new Set(
     debts.open.map((d) => d.id).filter((id): id is string => id !== undefined),
@@ -140,7 +186,7 @@ function buildReconcileIndex(ctx: ReconcileLedgerContext): ReconcileIndex {
   for (const { debt, slug } of debts.owned) {
     if (debt.id) ownedDebtMap.set(debt.id, slug);
   }
-  const taskIdx = indexTasks(tasks, state, landedSeqMap(records));
+  const taskIdx = indexTasks(tasks, state, landedSeqMap(records), resolveRef);
   return {
     state,
     openConcernSet,
@@ -149,8 +195,36 @@ function buildReconcileIndex(ctx: ReconcileLedgerContext): ReconcileIndex {
     skipOwners: new Set(skips.map((entry) => entry.repairSlug)),
     capByConcernId: capConcernMap(records),
     baseState: recordedBaseGates(records),
+    cutRedKeys: cutRedKeys(records),
+    resolveRef,
     ...taskIdx,
   };
+}
+
+function taskOwnerOf(
+  candidates: readonly string[],
+  index: ReconcileIndex,
+): GateLedgerOwner | undefined {
+  for (const candidate of candidates) {
+    const openTask = index.tasksByOwnedKey.get(candidate);
+    if (openTask) return { kind: "task", id: openTask };
+  }
+  return undefined;
+}
+
+function capOwner(
+  cap: CapInfo,
+  index: ReconcileIndex,
+): GateLedgerOwner | undefined {
+  const capCandidates = index.resolveRef(cap.capConcernId);
+  for (const capCandidate of capCandidates) {
+    const capTask = index.tasksByOwnedKey.get(capCandidate);
+    if (capTask) return { kind: "task", id: capTask };
+  }
+  if (capCandidates.some((id) => index.openConcernSet.has(id))) {
+    return { kind: "concern", id: cap.capConcernId };
+  }
+  return undefined;
 }
 
 function resolveConcernOwner(
@@ -174,21 +248,24 @@ function resolveConcernOwner(
       : { open: false };
   }
 
-  const openTask = index.tasksByOwnedKey.get(concernId);
-  if (openTask) return { open: true, owner: { kind: "task", id: openTask } };
-  if ((index.maxLandedSeqByKey.get(concernId) ?? -1) > routedSeq) {
+  const candidates = index.resolveRef(concernId);
+  const taskOwner = taskOwnerOf(candidates, index);
+  if (taskOwner) return { open: true, owner: taskOwner };
+  if (
+    candidates.some(
+      (candidate) => (index.maxLandedSeqByKey.get(candidate) ?? -1) > routedSeq,
+    )
+  ) {
     return { open: false };
   }
-  if (index.openConcernSet.has(concernId)) {
+  if (candidates.some((candidate) => index.openConcernSet.has(candidate))) {
     return { open: true, owner: { kind: "concern", id: concernId } };
   }
-  const cap = index.capByConcernId.get(concernId);
-  if (cap && cap.capSeq >= routedSeq) {
-    const capTask = index.tasksByOwnedKey.get(cap.capConcernId);
-    if (capTask) return { open: true, owner: { kind: "task", id: capTask } };
-    if (index.openConcernSet.has(cap.capConcernId)) {
-      return { open: true, owner: { kind: "concern", id: cap.capConcernId } };
-    }
+  for (const candidate of candidates) {
+    const cap = index.capByConcernId.get(candidate);
+    if (!cap || cap.capSeq < routedSeq) continue;
+    const owner = capOwner(cap, index);
+    if (owner) return { open: true, owner };
   }
   return { open: false };
 }
@@ -236,16 +313,19 @@ function resolveBaselineOwner(
   owner: GateLedgerOwner,
   index: ReconcileIndex,
 ): { open: boolean; owner?: GateLedgerOwner } {
+  const cutStillRed = index.cutRedKeys.has(
+    ledgerEntryKey(entry.gate, entry.fingerprint),
+  );
   const base = index.baseState;
-  if (!base) return { open: false };
+  if (!base) return cutStillRed ? { open: true, owner } : { open: false };
   const check = base.checks.find((c) => c.name === entry.gate);
   if (!check || check.ok || isInfraCheck(check) || isAdvisoryCheck(check)) {
-    return { open: false };
+    return cutStillRed ? { open: true, owner } : { open: false };
   }
   const stillRed = ledgerCheckIdentities(check).some(
     (id) => id.fingerprint === entry.fingerprint,
   );
-  return stillRed ? { open: true, owner } : { open: false };
+  return stillRed || cutStillRed ? { open: true, owner } : { open: false };
 }
 
 function resolveEntryOwner(

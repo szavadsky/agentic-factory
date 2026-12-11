@@ -17,7 +17,7 @@ Run each gate once in the checkout when safe, without changing it: a gate that w
 
 ## Incident
 
-When `incident evidence` is not `none`, a gate timed out twice or could not start during the run: re-emit `gates` from the current `infra.yaml` (changed only by any fix) and add an `incident` block (Output).
+When `incident evidence` is not `none` — a gate timed out twice or could not start, or a kernel exception: re-emit `gates` from the current `infra.yaml` (changed only by any fix) and add an `incident` block.
 
 ## Rules
 
@@ -45,7 +45,7 @@ gates:
 
 - `name` is unique; `tier` is `{{gate_tiers}}`; `status` is `green | yellow | red`. An empty list is honest when the project runs nothing.
 - `incident` (incident turns only):
-  - `verdict`: `red` if the task's own change caused the failure or hang; `infra` if the environment, runner, or gate configuration is at fault.
+  - `verdict`: `red` if the task's own change caused it; `infra` if the environment, runner, gate configuration or kernel is at fault.
   - `handling`: required when `verdict` is `infra` (`retry | ignore | fallback | stop-task-types | stop | escalate`), omitted when `verdict` is `red`; add `taskTypes` with `stop-task-types`.
   - `fix` (optional, for `infra` fixes): `{ layer: repo | factory | run, path, summary }`.
 

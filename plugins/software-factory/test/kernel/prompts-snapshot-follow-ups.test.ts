@@ -31,11 +31,6 @@ const FOLLOW_UP_ASKS = [
     template: "gate-last-call",
     carries: undefined,
   },
-  {
-    kind: "rescue",
-    template: "rescue-turn",
-    carries: "- sample outcome finding from the failed attempt",
-  },
 ] as const;
 
 let root: string;

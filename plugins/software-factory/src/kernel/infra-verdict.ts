@@ -39,7 +39,10 @@ import {
   readInfraRaw,
   resolveGates,
 } from "./infra.js";
-import type { InfraAdjudicationResult } from "./infra-types.js";
+import type {
+  InfraAdjudicationResult,
+  KernelExceptionAdjudication,
+} from "./infra-types.js";
 import { hasStopFile } from "./launch-bounds.js";
 import {
   runBoundaryTurn,
@@ -174,6 +177,7 @@ async function runInfraIncidentTurn(
   iteration: number,
   evidence: string,
   lock: boolean,
+  opts: { retryLostResume?: boolean } = {},
 ) {
   const target = infraTurnTarget(runtime);
   const records = await runtime.store.listRecords();
@@ -204,7 +208,7 @@ async function runInfraIncidentTurn(
     !result.outcome &&
     stop?.kind === "infra" &&
     stop.cause !== "overflow";
-  if (lostResume) {
+  if (lostResume && opts.retryLostResume !== false) {
     result = await call(undefined, baseRound + 1);
   }
   return result;
@@ -363,4 +367,45 @@ export async function adjudicateInfraChecks(
     incident,
     ...(handled.infra ? { infra: handled.infra } : {}),
   };
+}
+
+export async function adjudicateKernelException(
+  runtime: KernelRuntime,
+  iteration: number,
+  evidence: string,
+): Promise<KernelExceptionAdjudication> {
+  const result = await runInfraIncidentTurn(
+    runtime,
+    iteration,
+    evidence,
+    true,
+    {
+      retryLostResume: false,
+    },
+  );
+  if (!result.outcome && result.record.stop?.kind === "cancelled") {
+    return { cancelled: true };
+  }
+  if (!result.outcome || result.outcome.status !== "done") {
+    return { infra: turnFailureCause(result) };
+  }
+  let report: InfraReport | undefined;
+  try {
+    report = readInfra(runtime.store.goalDir);
+  } catch (err) {
+    if (err instanceof InfraError) {
+      return { infra: { cause: "crash", details: err.message } };
+    }
+    throw err;
+  }
+  const incident = report?.incident;
+  if (!incident) {
+    return {
+      infra: {
+        cause: "crash",
+        details: "infra turn wrote no incident verdict",
+      },
+    };
+  }
+  return { incident };
 }

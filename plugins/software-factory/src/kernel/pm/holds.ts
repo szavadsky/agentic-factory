@@ -1,6 +1,7 @@
 import yaml from "yaml";
 import { openConcerns, raisedAt } from "../context-pack/misc.js";
 import { indexDismissals } from "../concern-dismissal.js";
+import { deriveConcerns } from "../concern-dispositions.js";
 import type { ForwardedConcern } from "../context-pack/types.js";
 import { expireHold, selfHeldSlugs } from "../mailbox.js";
 import { partitionDebts, type OpenDebt } from "../derive.js";
@@ -126,8 +127,12 @@ export function concernsToJudge(
   judged: ReadonlySet<string>,
   tasks?: readonly TaskFile[],
 ): ForwardedConcern[] {
+  const { aliases } = deriveConcerns(records);
+  const resolved = new Set(
+    [...judged].flatMap((name) => aliases.get(name) ?? [name]),
+  );
   return openConcerns(records, tasks).filter(
-    (concern) => !judged.has(concern.id),
+    (concern) => !resolved.has(concern.id),
   );
 }
 

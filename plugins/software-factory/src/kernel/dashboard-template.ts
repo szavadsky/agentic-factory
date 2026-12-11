@@ -146,7 +146,7 @@ footer { margin-top: 2rem; color: var(--pico-muted-color); font-size: .78rem; }
       <span class="badge stop-{{ summary.stop.reason | escape }}">{{ summary.stop.label | escape }}</span>
       {% if summary.stop.detail %}<span class="muted stop-detail">{{ summary.stop.detail | escape }}</span>{% endif %}
       {% endif %}
-      <span>iteration {{ doc.iteration }}</span>
+      <span>iteration {{ doc.iteration }}</span> {% if summary.packBytes %}<span>last pack {{ summary.packBytes }} bytes</span>{% endif %}
       <span>updated <time datetime="{{ doc.updatedAt | escape }}">{{ doc.updatedAt | escape }}</time></span>
     </p>
   </div>

@@ -18,7 +18,13 @@ const taskStatusSchema = z.enum([
   "cancelled",
 ]);
 const taskKindSchema = z.enum(["development", "spike"]);
-const concernKindSchema = z.enum(["debt", "risk", "uncertainty", "choice"]);
+const concernKindSchema = z.enum([
+  "debt",
+  "risk",
+  "uncertainty",
+  "choice",
+  "upscope",
+]);
 const calibrationSchema = z.enum(["fyi", "architect", "owner"]);
 const steerStateSchema = z.enum(["waiting", "routed", "answered", "processed"]);
 
@@ -47,20 +53,6 @@ const debtSchema = z
     source: z.string(),
     iteration: z.number().int(),
     record: z.string().optional(),
-  })
-  .strict();
-
-const concernSchema = z
-  .object({
-    id: z.string().optional(),
-    slug: z.string().optional(),
-    step: z.string(),
-    round: z.number().int(),
-    kind: concernKindSchema,
-    calibration: calibrationSchema,
-    text: z.string(),
-    evidence: z.string().optional(),
-    record: z.string(),
   })
   .strict();
 
@@ -247,7 +239,8 @@ export const statusSchema = z
     summary: summarySchema,
     tasks: tasksSchema,
     distance: distanceSchema,
-    concerns: z.array(concernSchema),
+    recordedConcerns: z.number().int(),
+    packBytes: z.number().int().optional(),
     openConcerns: z.array(openConcernSchema),
     steers: z.array(steerSchema),
     origins: originsSchema,

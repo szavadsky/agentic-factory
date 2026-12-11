@@ -3,6 +3,7 @@
  * setup parks with the setup cause, so every caller reads one result shape.
  */
 import { makeCause } from "./cause.js";
+import { ensureCutBaseline } from "./cut-gates.js";
 import { parkTask, taskMeta } from "./flow-meta.js";
 import type { Opened } from "./flow-types.js";
 import { scriptMeta } from "./record.js";
@@ -17,6 +18,25 @@ export async function openTaskWorktree(
 ): Promise<Opened> {
   const meta = taskMeta(task, state, iteration);
   const ensured = await ensureTaskWorktree(runtime, task);
+  for (const entry of ensured.repos ?? []) {
+    if (!entry.created || !entry.baseFallback || entry.setup?.ok === false)
+      continue;
+    await runtime.store.appendRecord(
+      scriptMeta(iteration, "setup", {
+        slug: task.slug,
+        round: state.round,
+        ...(meta.architect ? { architect: meta.architect } : {}),
+      }),
+      {
+        ok: true,
+        baseFallback: {
+          repoRoot: entry.repoRoot,
+          predecessorBranch: entry.baseFallback.predecessorBranch,
+          goalBranch: entry.baseFallback.goalBranch,
+        },
+      },
+    );
+  }
   if (ensured.error) {
     await parkTask(runtime, meta, makeCause("setup", ensured.error));
     return { result: {} };
@@ -34,5 +54,10 @@ export async function openTaskWorktree(
     await parkTask(runtime, meta, cause);
     return { result: {} };
   }
+  // cut-time fast gates run right after the worktree cut, before any turn edits the tree.
+  await ensureCutBaseline(runtime, task, ensured, {
+    iteration,
+    round: state.round,
+  });
   return { ensured };
 }

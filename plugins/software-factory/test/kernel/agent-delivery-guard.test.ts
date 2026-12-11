@@ -55,6 +55,8 @@ const pmVars = {
   epic_scoped: "false",
   epics_attributable: "false",
   intent_path: "/g/intent.md",
+  pack_path: "/g/iterations/1/context-pack.md",
+  pm_edit_rules: "",
   plans: "- goal: /g/plan.md",
   plan_diff: "none",
   tasks_dir: "/g/tasks",

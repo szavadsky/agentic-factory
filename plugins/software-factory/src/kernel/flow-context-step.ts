@@ -6,7 +6,7 @@
 
 import type { SessionRef } from "../harness/types.js";
 import { DECIDE_STEP, decideStep, isDecideStep } from "./pending-signal.js";
-import { isRecoveryCrash } from "./recovery-seal.js";
+import { isCrashStop } from "./cause.js";
 import {
   frontTarget,
   frontTaskClass,
@@ -170,10 +170,11 @@ export function isTrivialImplementTurn(
 }
 
 /**
- * Whether the step's next turn continues a turn cut off by the process dying:
- * the task's latest record for this step is a bare `infra: crash` seal by an
- * agent at the task's current revision. The prompt follows that recorded
- * interrupt, not the launch kind or any older session.
+ * Whether the step's next turn resumes a turn that ended in a crash-class
+ * stop: the task's latest record for this step, at the task's current
+ * revision, was a crash stop (sealed by recovery after the process died, or
+ * reported by the harness). The next turn resumes it with the resume prompt
+ * and session, not the launch kind or any older session.
  */
 export function isRelaunchStep(
   records: readonly StepRecord[],
@@ -188,7 +189,7 @@ export function isRelaunchStep(
   return (
     latest?.actor === "agent" &&
     (latest.revision ?? 0) === revision &&
-    isRecoveryCrash(latest)
+    isCrashStop(latest.stop)
   );
 }
 

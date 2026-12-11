@@ -1,18 +1,11 @@
 import type { Hold } from "./mailbox.js";
 import { PLAN_CHECK_STEP } from "./plan-check.js";
-import {
-  KERNEL_STEPS,
-  type Limits,
-  type State,
-  type StepRecord,
-} from "./types.js";
+import { KERNEL_STEPS, type State, type StepRecord } from "./types.js";
 
 /** Script record: one resume attempt of an iteration. */
 export const RESUME_STEP = "resume";
 /** Script record: a relaunch into an interrupted iteration that did not resume it. */
 export const RESUME_REFUSED_STEP = "resume-refused";
-
-const DEFAULT_RESUME_ATTEMPTS = 2;
 
 const kernelSteps: ReadonlySet<string> = new Set(KERNEL_STEPS);
 
@@ -63,20 +56,10 @@ export function resumeVerdict(
   records: StepRecord[],
   holds: Hold[],
   pendingSteers: ReadonlySet<string>,
-  limits: Limits,
 ): { resume: boolean; cause?: string } {
   const iteration = state.iteration;
   const inIteration = records.filter((r) => r.iteration === iteration);
   const resumes = inIteration.filter((r) => r.step === RESUME_STEP);
-  const limit = limits.resumeAttempts ?? DEFAULT_RESUME_ATTEMPTS;
-
-  if (resumes.length >= limit) {
-    return {
-      resume: false,
-      cause: `resume attempts of iteration ${iteration} reached the limit ${limit}`,
-    };
-  }
-
   const lastResumeSeq = Math.max(0, ...resumes.map((r) => r.seq));
   if (
     resumes.length > 0 &&

@@ -10,7 +10,7 @@ import { runPm } from "../../src/kernel/pm.js";
 import { parseTaskFile } from "../../src/kernel/tasks.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { simpleTask } from "./e2e-helpers.js";
-import { cause } from "./helpers.js";
+import { cause, causeText } from "./helpers.js";
 import { pmSetup } from "./pm-reconciliation-helpers.js";
 import { outcome } from "./test-env.js";
 
@@ -50,6 +50,7 @@ async function restoresFailedRungSTaskWritesFromPart1(
       false,
     );
     expect(req.prompt).toContain('task "b" has no --- frontmatter ---');
+    expect(req.prompt).toContain("restored: tasks/alpha.md, tasks/b.md");
     ctx.writeOutcome(outcome({ summary: "the snapshot is intact" }));
     return fakeTurnResult(req);
   });
@@ -78,6 +79,13 @@ async function restoresFailedRungSTaskWritesFromPart2(
     fs.readFileSync(path.join(runtime.store.tasksDir, "alpha.md"), "utf8"),
   ).toBe(before);
   expect(fs.existsSync(path.join(runtime.store.tasksDir, "b.md"))).toBe(false);
+  const validate = (await runtime.store.listRecords()).find(
+    (record) => record.step === "pm-validate",
+  );
+  expect(validate).toBeDefined();
+  expect(causeText(validate!.cause)).toContain(
+    "restored: tasks/alpha.md, tasks/b.md",
+  );
 }
 
 async function keepsDroppedTaskOpenCancelsOnlyPart1(

@@ -10,20 +10,22 @@ import {
   isStaleGateCheck,
   UNIDENTIFIED_GATE_FAILURE,
 } from "./gates.js";
+import type { CheckResult } from "../core/checks/types.js";
 import type { StepRecord } from "./types.js";
 
 export const BASELINE_INFRA_STEP = "baseline-infra";
 
 /**
  * Pre-flight records one base run per commit. Everything that judges a task's
- * gates reads this: a failure already red on the base is not the task's. An
- * infra run marks the baseline untrustworthy (`baseline-infra`) so an older
- * red record cannot be inherited into tasks that start from a newer head.
+ * gates reads this: a failure already red on the base is not the task's. The
+ * per-repo latest record decides: an infra latest keeps that repo's last
+ * trusted `baseline` set instead of emptying it, no trusted record for a repo
+ * omits it, and none trusted anywhere returns undefined (baseline unknown).
  */
 export function recordedBaseGates(
   records: readonly StepRecord[],
 ): BaseGateState | undefined {
-  const latestByRepo = new Map<string, StepRecord>();
+  const byRepo = new Map<string, StepRecord[]>();
   for (const record of [...records]
     .filter(
       (r) =>
@@ -32,15 +34,24 @@ export function recordedBaseGates(
         r.endedAt &&
         r.base,
     )
-    .sort((a, b) => a.seq - b.seq))
-    latestByRepo.set(record.repo ?? "", record);
-  const latest = [...latestByRepo.values()];
-  if (
-    latest.length === 0 ||
-    latest.some((r) => r.step !== "baseline" || !r.base || !r.checks)
-  )
-    return undefined;
-  const repos = latest.map(
+    .sort((a, b) => a.seq - b.seq)) {
+    const repo = record.repo ?? "";
+    const group = byRepo.get(repo);
+    if (group) group.push(record);
+    else byRepo.set(repo, [record]);
+  }
+  const picked: StepRecord[] = [];
+  for (const group of byRepo.values()) {
+    const latest = group[group.length - 1]!;
+    const pick =
+      latest.step === "baseline"
+        ? latest
+        : [...group].reverse().find((r) => r.step === "baseline");
+    if (!pick || !pick.base || !pick.checks) continue;
+    picked.push(pick);
+  }
+  if (picked.length === 0) return undefined;
+  const repos = picked.map(
     (r): RepoBaseGateState => ({
       repo: r.repo ?? "",
       commit: r.base!,
@@ -103,6 +114,51 @@ export function formatBaseGates(base: BaseGateState | undefined): string {
       .join("\n");
   }
   return formatRepoBase(base);
+}
+
+function bypassSource(
+  check: CheckResult,
+  baseSet: ReadonlySet<string>,
+  cutSet: ReadonlySet<string>,
+): "base" | "cut" | undefined {
+  if (check.ok || isInfraCheck(check) || isAdvisoryCheck(check))
+    return undefined;
+  const identities = gateFailureIdentities(check);
+  const keys =
+    identities.size === 0
+      ? [gateSignatureKey(check.name, UNIDENTIFIED_GATE_FAILURE)]
+      : [...identities];
+  let source: "base" | "cut" | undefined;
+  for (const key of keys) {
+    if (baseSet.has(key)) return "base";
+    if (cutSet.has(key)) source = "cut";
+  }
+  return source;
+}
+
+export function baselineVerdictNote(
+  base: BaseGateState | undefined,
+  checks: readonly CheckResult[] | undefined,
+  charged: readonly CheckResult[],
+  baseSet: ReadonlySet<string>,
+  cutSet: ReadonlySet<string>,
+): string {
+  if (charged.length === 0) return "";
+  let bypassedByBase = false;
+  let bypassedByCut = false;
+  for (const check of checks ?? []) {
+    const source = bypassSource(check, baseSet, cutSet);
+    if (source === "base") bypassedByBase = true;
+    if (source === "cut") bypassedByCut = true;
+  }
+  if (!base) {
+    return bypassedByCut
+      ? "inherited red bypassed against the cut baseline"
+      : "baseline unknown: no trusted baseline recorded; this red is charged to the task";
+  }
+  if (bypassedByBase)
+    return `inherited red bypassed against trusted baseline ${base.commit.slice(0, 10)}`;
+  return bypassedByCut ? "inherited red bypassed against the cut baseline" : "";
 }
 
 /**

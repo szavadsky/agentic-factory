@@ -189,7 +189,7 @@ async function triageFixture(): Promise<TriageFixture> {
 }
 
 interface StoredTriageStatus {
-  concerns: { text: string }[];
+  recordedConcerns: number;
   openConcerns: { text: string }[];
   steers: { id: string; state: string }[];
   stop?: typeof TRIAGE_STOP;
@@ -241,9 +241,7 @@ it("lists the store's open non-FYI concerns with their record links", async () =
       "Open debt <shown>",
       "Open risk <shown>",
     ]);
-    expect(stored.concerns.map((concern) => concern.text)).toContain(
-      "Closed hold <gone>",
-    );
+    expect(stored.recordedConcerns).toBe(6);
     const html = (await found.store.readFile("dashboard.html"))!;
     expect(html).toContain("Open risk &lt;shown&gt;");
     expect(html).toContain("Open debt &lt;shown&gt;");

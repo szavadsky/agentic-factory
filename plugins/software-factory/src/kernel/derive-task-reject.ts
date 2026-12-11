@@ -1,15 +1,11 @@
 /**
- * Reject handling: the strike-bound park-or-replay decision and the fix-round
- * start below-bound rejects share with `changes`, QA and decide grants.
+ * Reject handling: a reject parks on the change-request bound, at the last
+ * call; before the last call it spends like `changes` and starts a fix round.
  */
 import { makeCause } from "./cause.js";
 import type { ReduceContext, ReduceState } from "./derive-types.js";
 import { clearEmptyFixStreak } from "./derive-task-state.js";
-import {
-  countRejectStrikes,
-  shouldParkOnReject,
-  strikeScopeFor,
-} from "./reject-strikes.js";
+import { isLastReviewCall, launchCounts } from "./review.js";
 import type { FlowStep, StepRecord } from "./types.js";
 
 export function startFixRound(
@@ -35,38 +31,11 @@ export function startFixRound(
     : undefined;
 }
 
-// Whether this reject ends the task: strikes share settle's scope — the owned
-// window through this record — so the two windows count the same result.
-function parksOnReject(
-  context: ReduceContext,
-  rec: StepRecord,
-  step: FlowStep,
-): boolean {
-  return shouldParkOnReject(
-    countRejectStrikes(context.owned, strikeScopeFor(rec, rec.seq)),
-    step,
-  );
-}
-
-// A below-bound reject buys the rejecting step one more call: the grant keeps
-// raiseBudgetSignal from firing on the replay, and the changes verdict is only
-// that suppression — never the changes branch, which would route through the
-// adjudicator or raise invalid-outcome on the last call.
-function grantRejectReplay(
-  context: ReduceContext,
-  state: ReduceState,
-  rec: StepRecord,
-  stepId: string,
-): void {
-  state.roundGrants[stepId] = (state.roundGrants[stepId] ?? 0) + 1;
-  state.verdict = "changes";
-  startFixRound(context, state, rec);
-}
-
 /**
- * A reject verdict: parks `review-rejected` at the strike bound, else starts
- * the next fix round with the replay the grant buys. A reject without a
- * rejecting step parks: it carries no bound to count against.
+ * A reject verdict: parks `change-requests-exhausted` at the change-request bound, on
+ * the last call. Before the last call it spends like `changes` and starts the
+ * next fix round. A reject without a rejecting step parks: it has no bound to
+ * count against.
  */
 export function applyReject(
   context: ReduceContext,
@@ -75,10 +44,14 @@ export function applyReject(
   step: FlowStep | undefined,
   summary: string,
 ): void {
-  if (step === undefined || parksOnReject(context, rec, step)) {
-    state.park = makeCause("review-rejected", summary);
+  if (
+    step === undefined ||
+    isLastReviewCall(step, launchCounts(state.launches, step.id).changeRequests)
+  ) {
+    state.park = makeCause("change-requests-exhausted", summary);
     state.phase = "parked";
     return;
   }
-  grantRejectReplay(context, state, rec, step.id);
+  state.verdict = "changes";
+  startFixRound(context, state, rec);
 }

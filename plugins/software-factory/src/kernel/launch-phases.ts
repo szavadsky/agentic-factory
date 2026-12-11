@@ -238,7 +238,7 @@ async function stopForBoundOrFile(
 /** One architect consult in this iteration, its decision and stop applied. */
 async function admitBoundary(
   it: IterationRun,
-  opts: { frontPack?: string; upscope?: boolean } = {},
+  opts: { frontPack?: string } = {},
 ): Promise<void> {
   const { runtime } = it.run;
   if (await stopForBoundOrFile(it)) return;
@@ -254,7 +254,6 @@ async function admitBoundary(
     ...(it.resume || interruptedRelaunch(it.run) ? { digest: false } : {}),
     iteration: it.iteration,
     ...(opts.frontPack ? { frontPack: opts.frontPack } : {}),
-    ...(opts.upscope ? { upscope: true } : {}),
     runConfigPath: runtime.configs.files?.run,
   });
   it.iteration = it.boundary.iteration;
@@ -306,6 +305,9 @@ async function runDispatchStage(it: IterationRun): Promise<void> {
     return;
   }
   if (await stopForBoundOrFile(it)) return;
+  // Consults are bounded per iteration and per epic: this map counts what
+  // each epic spent during this dispatch, and the run tally keeps the total.
+  const spentByEpic = new Map<string, number>();
   it.dispatched = await runDispatch(it.run.runtime, {
     iteration: it.iteration,
     seenSteers: it.seenSteers,
@@ -313,13 +315,12 @@ async function runDispatchStage(it: IterationRun): Promise<void> {
     launchStartedAt: it.run.launchStartedAt,
     launchSeqAfter: it.run.launchSeqAfter,
     consultBound: {
-      // `loopIndex` is this in-flight iteration's index, so it already holds
-      // one unit of the bound; `+ 1` counts it beside the consults.
-      hasUnit: () =>
-        it.run.loopIndex + 1 + it.run.parallelConsults <
-        it.run.runtime.limits.iterations,
-      spend: () => {
-        it.run.parallelConsults += 1;
+      hasUnit: (epic: string) =>
+        (spentByEpic.get(epic) ?? 0) <
+        (it.run.runtime.limits.epicConsults ?? 1),
+      spend: (epic: string) => {
+        spentByEpic.set(epic, (spentByEpic.get(epic) ?? 0) + 1);
+        it.run.epicConsults += 1;
       },
     },
     sleep: it.run.sleep,
@@ -384,7 +385,7 @@ async function resumeSeenSteers(it: IterationRun): Promise<string[]> {
 }
 
 /**
- * A front path that landed records its own stop. An upscope park rewrote the
+ * A front path that landed records its own stop. An upscope raise rewrote the
  * class mid-dispatch: no front stop is recorded and the caller admits the
  * architect in this same iteration, so the escalation is not deferred.
  */
@@ -428,14 +429,15 @@ async function finishFront(
 }
 
 /**
- * The same-launch escalation: the standalone task answered upscope yes, so the
- * architect consults now, on the branch and concerns the park kept, instead of
- * ending the launch and rebuilding the task context next launch. The class is
- * already bigger and no plan exists yet; the boundary handles that empty state
- * as a bigger launch does.
+ * The same-launch escalation: the rewritten class is detected, so the architect
+ * consults now, on the branch and concerns the park kept, instead of ending the
+ * launch and rebuilding the task context next launch. The class is already
+ * bigger and no plan exists yet; the boundary handles that empty state as a
+ * bigger launch does. The pack section derives from the raise itself, not from
+ * an upscope flag passed here.
  */
 async function runEscalatedBoundary(it: IterationRun): Promise<void> {
-  await admitBoundary(it, { upscope: true });
+  await admitBoundary(it);
 }
 
 /** True when a resumed dispatch left non-terminal work behind: the boundary must run next. */

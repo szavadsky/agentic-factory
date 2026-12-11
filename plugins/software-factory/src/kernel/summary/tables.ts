@@ -24,11 +24,10 @@ import type {
 } from "../metrics.js";
 import type {
   ArtifactStore,
-  CauseKind,
   Concern,
   GoalDecision,
-  ReportDebt,
   StepRecord,
+  StoredCauseKind,
 } from "../types.js";
 import type { SummaryInput, SummaryStatus } from "./types.js";
 
@@ -96,7 +95,7 @@ export function incidentLines(
     `- merge conflicts: ${incidents.mergeConflicts}`,
     `- merged-gate failures: ${incidents.mergedGateFailures}`,
     `- gate flakes: ${incidents.gateFlakes}`,
-    `- round-limit parks: ${incidents.roundLimitParks}`,
+    `- change-requests-exhausted parks: ${incidents.roundLimitParks}`,
     `- no-progress parks: ${incidents.noProgressParks}`,
     `- empty-diff parks: ${incidents.emptyDiffParks}`,
     `- overflow parks: ${incidents.overflowParks}`,
@@ -191,8 +190,11 @@ export function concernLines(recs: StepRecord[], kind?: string): string[] {
 /** Parked tasks grouped by root-cause kind; rewording a detail never splits a group. */
 export function summaryParkedByKind(
   recs: StepRecord[],
-): Map<CauseKind, { slug: string; detail: string }[]> {
-  const parkedByKind = new Map<CauseKind, { slug: string; detail: string }[]>();
+): Map<StoredCauseKind, { slug: string; detail: string }[]> {
+  const parkedByKind = new Map<
+    StoredCauseKind,
+    { slug: string; detail: string }[]
+  >();
   for (const rec of recs) {
     if (rec.step !== "park" || !rec.endedAt || !rec.slug) continue;
     const kind = rec.cause?.kind ?? "unknown";
@@ -297,19 +299,18 @@ export function baseGateLines(
   ];
 }
 
-export function distanceDebtLines(open: readonly ReportDebt[]): string[] {
-  if (open.length === 0) return ["- open debt (0): none"];
+export function distanceDebtLines(count: number, iteration: number): string[] {
+  if (count === 0) return ["- open debt (0): none"];
   return [
-    `- open debt (${open.length}):`,
-    ...open.map(
-      (debt) =>
-        `  - ${debt.id ? `${debt.id} ` : ""}${debt.source}: ${debt.text}${debt.evidence ? ` (${debt.evidence})` : ""}`,
-    ),
+    `- open debt (${count}): see context-data.json for iteration ${iteration}`,
   ];
 }
 
 export function parkedCauseLines(
-  parkedByKind: ReadonlyMap<CauseKind, { slug: string; detail: string }[]>,
+  parkedByKind: ReadonlyMap<
+    StoredCauseKind,
+    { slug: string; detail: string }[]
+  >,
 ): string[] {
   if (parkedByKind.size === 0) return ["- none"];
   return [...parkedByKind.entries()]

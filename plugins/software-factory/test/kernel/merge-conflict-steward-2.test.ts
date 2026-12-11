@@ -184,13 +184,15 @@ async function keepsWaveGoingWhenOneConflictPart1(
   const harness = new FakeHarness({ id: "fake" });
   scriptConflictPair(harness);
   scriptResolveLeavesConflict(harness);
-  harness.script(
-    (req) =>
-      fakeTurnResult(req, {
-        stop: { kind: "infra", cause: "auth", details: "no route" },
-      }),
-    { when: whenTurn({ slug: "alpha", step: "steward" }) },
-  );
+  for (let attempt = 0; attempt < 3; attempt++) {
+    harness.script(
+      (req) =>
+        fakeTurnResult(req, {
+          stop: { kind: "infra", cause: "auth", details: "no route" },
+        }),
+      { when: whenTurn({ slug: "alpha", step: "steward" }) },
+    );
+  }
   harness.script(scriptStewardResolve("beta", "steward-resolved"), {
     when: whenTurn({ slug: "beta", step: "steward" }),
   });

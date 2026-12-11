@@ -205,7 +205,11 @@ export async function appendDebt(
  * (`approve | changes | reject`) never decides the launch kind.
  */
 export function parkLaunchKind(cause: Cause): LaunchKind {
-  if (cause.kind === "overflow" || cause.kind === "infra-repeat") {
+  if (
+    cause.kind === "overflow" ||
+    cause.kind === "infra" ||
+    cause.kind === "infra-repeat"
+  ) {
     return "glitch";
   }
   if (cause.kind === "change-requests-exhausted") return "change-request";

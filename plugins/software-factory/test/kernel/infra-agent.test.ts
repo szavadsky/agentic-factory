@@ -201,11 +201,12 @@ describe("infra discovery drives the kernel", () => {
       expect(result.packPath).toBe(contextPackRelPath(1));
       const pack = packText(goalDir);
       expect(pack).toContain("## Infra");
-      expect(pack).toContain("- gate unit: test -f README.md — green, fast");
-      expect(pack).toContain(
-        "- gate lint: test -f missing.txt — red, fast, flaky",
-      );
-      expect(pack).toContain(
+      expect(pack).toContain("- gate unit: green, fast");
+      expect(pack).toContain("- gate lint: red, fast, flaky");
+      expect(pack).toMatch(/- config: [^\n]*; discovered: /);
+      expect(pack).not.toContain("test -f README.md");
+      expect(pack).not.toContain("test -f missing.txt");
+      expect(pack).not.toContain(
         "notes: failed on a timeout, then passed on the same tree",
       );
     } finally {
@@ -272,8 +273,9 @@ describe("infra precedence", () => {
         "- unit: test -f README.md — red, fast, flaky",
       );
       const pack = packText(goalDir);
-      expect(pack).toContain("- gate unit: test -f README.md — red, fast");
-      expect(pack).toContain("  - source: configured, wall: not recorded");
+      expect(pack).toContain("- gate unit: red, fast");
+      expect(pack).not.toMatch(/- gate .*test -f README\.md/);
+      expect(pack).not.toContain("source: configured, wall");
       expect(pack).not.toContain("gate lint");
     } finally {
       cleanupFlowRepo(repo);
@@ -414,9 +416,9 @@ describe("recorded gate walls in the front pack", () => {
 
       await attachInfraToPack(runtime, path.join(goalDir, packPath));
       const pack = packText(goalDir);
-      expect(pack).toContain("wall: 12.3s");
-      expect(pack).toContain("wall: 61.0s");
-      expect(pack).toContain("wall: not recorded");
+      expect(pack).toContain("wall 12.3s");
+      expect(pack).toContain("wall 61.0s");
+      expect(pack).not.toContain("wall: not recorded");
     } finally {
       cleanupFlowRepo(repo);
     }

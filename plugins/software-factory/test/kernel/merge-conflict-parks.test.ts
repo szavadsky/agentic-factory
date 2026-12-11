@@ -345,6 +345,102 @@ async function amendedConflictPart2(scope: {
   ).toBe("steward-resolved");
 }
 
+/**
+ * Like amendedConflictPart1, but the first steward turn is stopped by a quota
+ * outage. The runtime waits and retries, recording each sleep, and the retry
+ * resolves the conflict.
+ */
+async function stewardOutagePart1(
+  repo: TmpRepo,
+  goal: string,
+  checkout: string,
+) {
+  const harness = new FakeHarness({ id: "fake" });
+  harness.script(
+    (req) =>
+      fakeTurnResult(req, {
+        stop: { kind: "infra", cause: "auth", details: "token outage" },
+      }),
+    { when: whenTurn({ step: "steward" }) },
+  );
+  harness.script(
+    (req) =>
+      fakeTurnResult(req, {
+        stop: { kind: "infra", cause: "auth", details: "token outage" },
+      }),
+    { when: whenTurn({ step: "steward" }) },
+  );
+  harness.script(
+    (req) =>
+      fakeTurnResult(req, {
+        stop: { kind: "infra", cause: "auth", details: "token outage" },
+      }),
+    { when: whenTurn({ step: "steward" }) },
+  );
+  harness.script(scriptStewardResolve("steward-resolved"), {
+    when: whenTurn({ step: "steward" }),
+  });
+  const runtime = await makeRuntime(repo, goal, { fake: harness });
+  const sleeps: number[] = [];
+  runtime.configs.run.onInfra = "wait-and-retry";
+  runtime.sleep = async (ms: number) => {
+    sleeps.push(ms);
+  };
+  const alpha = task("alpha", { revision: 1, scope: ["conflict.txt"] });
+  await writeTask(runtime, alpha);
+  await writeTask(runtime, task("beta", { scope: ["clean.txt"] }));
+  const ensured = await ensureTaskWorktree(runtime, alpha);
+  commitAlphaConflict(repo, ensured.path);
+  landIntegrationChange(repo, checkout);
+  await runtime.store.appendRecord(
+    scriptMeta(1, "park", { slug: "alpha", round: 1, revision: 0 }),
+    { ok: true, cause: cause("stalled: prior revision") },
+  );
+  await runtime.store.appendRecord(
+    scriptMeta(1, "merge", { slug: "alpha", round: 1, revision: 1 }),
+    { ok: false, cause: cause("conflict: conflict.txt") },
+  );
+  await runtime.store.appendRecord(
+    scriptMeta(1, "park", { slug: "beta", round: 1, revision: 0 }),
+    { ok: true, cause: cause("stalled: beta") },
+  );
+  return { runtime, sleeps };
+}
+
+function registerStewardOutage(): void {
+  it("waits out an auth outage, then retries the steward turn", async () => {
+    const { repo, goal } = gatedRepo();
+    const checkout = goalCheckout(repo, goal);
+    try {
+      const { runtime, sleeps } = await stewardOutagePart1(
+        repo,
+        goal,
+        checkout,
+      );
+      await runSteward(runtime, 1);
+      expect(sleeps.length).toBeGreaterThan(0);
+      const records = await recordsOf({ runtime });
+      const turns = stewardTurns(records);
+      expect(turns.at(-1)!.outcome?.status).toBe("done");
+      for (const turn of turns.slice(0, -1)) {
+        expect(turn.stop).toEqual({
+          kind: "infra",
+          cause: "auth",
+          details: "token outage",
+        });
+        expect(turn.outcome).toBeUndefined();
+      }
+      const state = await stateOf({ runtime });
+      expect(state.tasks.alpha!.status).toBe("merged");
+      expect(
+        repo.git(["show", "factory/demo:conflict.txt"]).stdout.trim(),
+      ).toBe("steward-resolved");
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 240_000);
+}
+
 function registerAmendedConflict(): void {
   it("parks an amended task when another task parks after its conflict", async () => {
     const { repo, goal } = gatedRepo();
@@ -421,4 +517,6 @@ describe("merge-conflict-parks", () => {
   registerRoutesOnlyTheConflict();
 
   registerAmendedConflict();
+
+  registerStewardOutage();
 });

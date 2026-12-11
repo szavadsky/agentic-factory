@@ -10,25 +10,13 @@ import { applyAnswer } from "./derive-task-verdict.js";
 import { startFixRound } from "./derive-task-reject.js";
 import { clearEmptyFixStreak } from "./derive-task-state.js";
 import { isLastDecideCall } from "./pending-signal.js";
-import type { CauseKind, StepRecord } from "./types.js";
+import type { StepRecord } from "./types.js";
 
 /**
- * Signals the kernel raised for a cause it would otherwise have parked. A
- * reject keeps that cause kind so the steward, the PM and the metrics route
- * the park by what actually stopped the task, never by who confirmed it.
+ * A refused stop or a blocked/failed status parks the task with its cause; an
+ * upscope is not terminal, so the delivered part falls through to the turn's
+ * verdict handling.
  */
-const MECHANICAL_PARK_KINDS: ReadonlySet<CauseKind> = new Set([
-  "conflict",
-  "infra-repeat",
-  "overflow",
-  "no-progress",
-  "invalid-outcome",
-  "round-limit",
-  "change-requests-exhausted",
-  "empty-diff",
-]);
-
-/** A refused stop or an agent's terminal status parks the task with its cause. */
 export function checkTerminalStatus(
   state: ReduceState,
   rec: StepRecord,
@@ -40,7 +28,7 @@ export function checkTerminalStatus(
   }
   const status = rec.outcome?.status;
   const summary = rec.outcome?.summary ?? "no summary";
-  if (status === "blocked" || status === "failed" || status === "upscope") {
+  if (status === "blocked" || status === "failed") {
     state.park = makeCause(status, summary);
     state.phase = "parked";
     return true;
@@ -52,9 +40,9 @@ export function checkTerminalStatus(
  * The decide turn answers the signal through its outcome: an approve resumes
  * where the signal stopped (the kept work or red gates are sufficient), a
  * changes grants the next fix round or gate-fix budget, a reject parks, and a
- * blocked/failed/upscope status parks with that cause. A decide turn that
- * settled nothing parks the signal so the PM stall turn decides it; it never
- * redispatches the same signal.
+ * blocked/failed status parks with that cause (an upscope falls through to the
+ * verdict). A decide turn that settled nothing parks the signal so the PM
+ * stall turn decides it; it never redispatches the same signal.
  */
 export function applyDecideTurn(
   context: ReduceContext,
@@ -102,20 +90,12 @@ export function applyDecideTurn(
     return;
   }
   if (verdict === "reject") {
-    // Single strike: the decider is the last-resort verdict on a mechanical
+    // One shot: the decider is the last-resort verdict on a mechanical
     // signal, no deeper budget can govern it, budgeting it would recurse.
-    // A mechanical cause keeps its kind: it is what the steward and the PM
-    // route by, and the decider's summary is the direction on top.
-    state.park =
-      signal.kind === "gates" || MECHANICAL_PARK_KINDS.has(signal.kind)
-        ? makeCause(
-            signal.kind,
-            `${signal.evidence}; the decider rejected: ${outcome.summary ?? "no summary"}`,
-          )
-        : makeCause(
-            "review-rejected",
-            outcome.summary ?? "the decider rejected the work",
-          );
+    state.park = makeCause(
+      signal.kind,
+      `${signal.evidence}; the decider rejected: ${outcome.summary ?? "no summary"}`,
+    );
     state.phase = "parked";
     return;
   }

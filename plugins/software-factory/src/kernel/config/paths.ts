@@ -19,7 +19,11 @@ import type {
 } from "../types.js";
 import { asLaunchTarget, isMultiRepoBackEnd } from "./load.js";
 import { DEFAULT_ARTIFACT_ROOT } from "./repo-schema.js";
-import { DEFAULT_PARK_AMENDS, limitsSchema } from "./run-schema.js";
+import {
+  DEFAULT_EPIC_CONSULTS,
+  DEFAULT_PARK_AMENDS,
+  limitsSchema,
+} from "./run-schema.js";
 
 function fromRoot(root: string, value: string): string {
   return path.resolve(root, expandHome(value));
@@ -264,8 +268,8 @@ export function toLimits(configs: ConfigBundle): Limits {
   return {
     flows,
     iterations: runLimits.iterations,
+    epicConsults: runLimits.epicConsults ?? DEFAULT_EPIC_CONSULTS,
     planCheckRounds: runLimits.planCheckRounds,
-    resumeAttempts: runLimits.resumeAttempts ?? 2,
     parkAmends: runLimits.parkAmends ?? DEFAULT_PARK_AMENDS,
     iterationTurns: runLimits.turns,
     iterationWallMs:

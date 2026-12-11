@@ -8,7 +8,6 @@ import {
   pluralSharedTests,
   pluralTests,
 } from "./append-test-runtimes.js";
-import { handledOf } from "./funnel.js";
 import { formatScope } from "./code-map.js";
 import type { ContextPackInput, PackSection } from "./types.js";
 
@@ -29,15 +28,19 @@ function summarizeTasks(input: ContextPackInput, view: ReportView): string {
     epics.length === 0
       ? ""
       : `; ${plural(epics.length, "epic", "epics")} (${done} done)`;
-  if (view.tasks.length === 0) return `no tasks yet${epicText}`;
-  const counts = new Map<string, number>();
-  for (const task of view.tasks) {
-    counts.set(task.status, (counts.get(task.status) ?? 0) + 1);
-  }
-  const breakdown = [...counts.entries()]
+  const statusCounts: Array<[string, number]> = [
+    ["pending", view.tasks.filter((task) => task.status === "pending").length],
+    ["ready", view.tasks.filter((task) => task.status === "ready").length],
+    ["running", view.tasks.filter((task) => task.status === "running").length],
+    ["parked", view.groups.parked.length],
+  ];
+  const open = statusCounts.reduce((sum, [, count]) => sum + count, 0);
+  if (open === 0) return `no open tasks yet${epicText}`;
+  const breakdown = statusCounts
+    .filter(([, count]) => count > 0)
     .map(([status, count]) => `${count} ${status}`)
     .join(", ");
-  return `${plural(view.tasks.length, "task", "tasks")} (${breakdown})${epicText}`;
+  return `${plural(open, "open task", "open tasks")} (${breakdown})${epicText}`;
 }
 
 function summarizeParked(view: ReportView): string {
@@ -137,9 +140,7 @@ function summarizeSpikeProposals(input: ContextPackInput): string {
 function summarizeForwarded(input: ContextPackInput): string {
   const owner = input.forwarded.filter((c) => c.calibration === "owner").length;
   const architect = input.forwarded.length - owner;
-  const handled = handledOf(input).length;
-  const digest = handled > 0 ? `, ${handled} handled below` : "";
-  return `${input.forwarded.length} forwarded ${input.forwarded.length === 1 ? "concern" : "concerns"} (${owner} owner, ${architect} architect${digest})`;
+  return `${input.forwarded.length} forwarded ${input.forwarded.length === 1 ? "concern" : "concerns"} (${owner} owner, ${architect} architect)`;
 }
 
 function summarizeInfra(input: ContextPackInput): string {
@@ -296,6 +297,6 @@ export function sectionSummary(
     case "spikeFindings":
       return summarizeSpikeFindings(input);
     case "taskFiles":
-      return `${input.tasks.length} task ${input.tasks.length === 1 ? "file" : "files"} in ${input.tasksDir}`;
+      return `task files in ${input.tasksDir}`;
   }
 }

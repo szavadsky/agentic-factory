@@ -1,7 +1,11 @@
 import { formatCause, makeCause } from "../cause.js";
 import { DEFAULT_PARK_AMENDS } from "../config.js";
 import type { ForwardedConcern } from "../context-pack/types.js";
-import { debtRegisterLine } from "../context-pack.js";
+import {
+  contextPackRelPath,
+  debtRegisterLine,
+  epicContextPackRelPath,
+} from "../context-pack.js";
 import type { OpenDebt } from "../derive.js";
 import type { TurnTarget } from "../flow-context.js";
 import {
@@ -23,25 +27,26 @@ import type {
   State,
   StepRecord,
   TaskFile,
-  TaskStatus,
 } from "../types.js";
 import { integrationHead, taskBranchName } from "../worktree.js";
 import { concernTexts, FOLD_VALIDITY_ASK } from "./concern-fold.js";
 import { isFrozenStatus } from "./reconcile.js";
+import { pmRulesPrompt } from "./rules.js";
 import { registeredEpicNames, scopeEpic } from "./scope.js";
 import type { PlanSnapshot, PmMandate, PmScope, PmTurnMode } from "./types.js";
 import { amendsUsed } from "./validation.js";
 
-/** A cancelled slug is spent: reconcile restores it and the PM must not reuse it. */
-function readOnlyMarker(status: TaskStatus | "new"): string {
-  if (isFrozenStatus(status)) return " | frozen (read-only)";
-  if (status === "cancelled") return " | read-only (spent)";
-  return "";
-}
-
+/**
+ * Open work this turn must decide around; closed tasks are history in the
+ * pack, and reconcile refuses a reused frozen/spent slug.
+ */
 export function existingTasks(state: State, tasks: TaskFile[]): string {
-  if (tasks.length === 0) return "none";
-  return [...tasks]
+  const open = tasks.filter((task) => {
+    const status = state.tasks[task.slug]?.status ?? "new";
+    return !isFrozenStatus(status) && status !== "cancelled";
+  });
+  if (open.length === 0) return "none";
+  return [...open]
     .sort((a, b) => a.slug.localeCompare(b.slug))
     .map((task) => existingTaskLine(state, task))
     .join("\n");
@@ -67,12 +72,19 @@ export function pmTurnVars(
   opts: { iteration: number; state: State; scope?: PmScope },
   input: PmPromptInput,
 ): Record<string, string> {
+  const epic = scopeEpic(opts.scope ?? { kind: "goal" });
   const vars: Record<string, string> = {
     iteration: String(opts.iteration),
     pm_mode: input.mode,
-    epic: scopeEpic(opts.scope ?? { kind: "goal" }) ?? "",
-    epic_scoped: scopeEpic(opts.scope ?? { kind: "goal" }) ? "true" : "false",
+    epic: epic ?? "",
+    epic_scoped: epic ? "true" : "false",
     intent_path: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
+    pack_path: runtime.store.pathOf({
+      area: "goal",
+      rel: epic
+        ? epicContextPackRelPath(opts.iteration, epic)
+        : contextPackRelPath(opts.iteration),
+    }),
     plans: input.planList,
     plan_diff: input.planDiff ?? "none",
     tasks_dir: runtime.store.tasks.dir,
@@ -83,6 +95,7 @@ export function pmTurnVars(
     plan_checks: input.planChecks,
     concerns: input.concerns,
     fold_validity_ask: FOLD_VALIDITY_ASK,
+    pm_edit_rules: pmRulesPrompt(input.mode),
   };
   defineLazyPromptVar(vars, "existing_tasks", () =>
     existingTasks(opts.state, input.tasks),
@@ -110,7 +123,7 @@ export function planDiffPrompt(
 function existingTaskLine(state: State, task: TaskFile): string {
   const status = state.tasks[task.slug]?.status ?? "new";
   const deps = task.deps.join(",") || "none";
-  return `- ${task.slug} | ${status} | ${materialHash(task).slice(0, 10)} | deps: ${deps}${readOnlyMarker(status)}${provenanceNote(task.source)}`;
+  return `- ${task.slug} | ${status} | ${materialHash(task).slice(0, 10)} | deps: ${deps}${provenanceNote(task.source)}`;
 }
 
 function provenanceNote(source: string): string {

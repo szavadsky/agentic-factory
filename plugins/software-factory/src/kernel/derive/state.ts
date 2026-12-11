@@ -1,7 +1,6 @@
 /** Reducing records and tasks into the goal's task, epic and status state. */
 
 import { DEFAULT_FLOWS, reduceTask } from "../derive-task.js";
-import { isCrashStop, isRecoveryCrash } from "../recovery-seal.js";
 import {
   BUILTIN_INGESTION_IDS,
   type EpicState,
@@ -85,18 +84,6 @@ export function hasArchitectDecision(
       rec.actor === "agent" &&
       rec.step === "architect" &&
       rec.outcome?.decision !== undefined,
-  );
-}
-
-export function hasBlockingCrash(
-  sorted: readonly StepRecord[],
-  iteration: number,
-): boolean {
-  return sorted.some(
-    (rec) =>
-      rec.iteration === iteration &&
-      isCrashStop(rec.stop) &&
-      !isRecoveryCrash(rec),
   );
 }
 

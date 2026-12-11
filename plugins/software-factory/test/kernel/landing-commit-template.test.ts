@@ -30,7 +30,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { singleStrikeReviewFlows } from "./single-strike-flows.js";
+import { lastCallReviewFlows } from "./last-call-flows.js";
 import { outcome } from "./test-env.js";
 
 const TEMPLATE =
@@ -188,9 +188,9 @@ describe("templated landing commit message", () => {
   }, 90_000);
 
   it("applies the template to a steward-resolved landing", async () => {
-    // Single-strike review: alpha's reject parks, as before the strike budget.
+    // Last-call review: the first call is the last call, so alpha's reject parks.
     const { repo, goal } = setupFlowRepo({
-      process: { flows: singleStrikeReviewFlows() },
+      process: { flows: lastCallReviewFlows() },
       aliases: stewardAliases,
     });
     const checkout = goalCheckout(repo, goal);

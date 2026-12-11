@@ -12,7 +12,7 @@
  */
 
 import { reportsUsage } from "../harness/usage.js";
-import { isCrashStop } from "./recovery-seal.js";
+import { isCrashStop } from "./cause.js";
 import type {
   ArchivedTask,
   ArchiveReport,

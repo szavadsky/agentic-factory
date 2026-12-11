@@ -1,0 +1,204 @@
+/**
+ * The concern route's derivation-side rules: the fast-path predicate, the
+ * follow-up duplicate, epic routing of a passed concern, and the wave-end
+ * gate's removal. Dispatch-level trigger tests live in
+ * concern-disposition-turn.test.ts.
+ */
+
+import { describe, expect, it } from "bun:test";
+import { FakeHarness } from "../../src/harness/fake/index.js";
+import { makeCause } from "../../src/kernel/cause.js";
+import {
+  type DerivedConcern,
+  deriveConcerns,
+} from "../../src/kernel/concern-dispositions.js";
+import { partitionConcerns } from "../../src/kernel/context-pack/misc.js";
+import { derive } from "../../src/kernel/derive.js";
+import { isFastPathConcern } from "../../src/kernel/dispatch-concerns.js";
+import { stallStageNeeds } from "../../src/kernel/dispatch-holds.js";
+import { STALL_ROUTES_STEP } from "../../src/kernel/pm.js";
+import { scriptMeta } from "../../src/kernel/record.js";
+import {
+  CONCERN_ID,
+  CONCERN_TEXT,
+  recordConcern,
+} from "./concerns-funnel-helpers.js";
+import { rec, task } from "./helpers.js";
+import {
+  cleanupFlowRepo,
+  makeRuntime,
+  setupFlowRepo,
+  writeTask,
+} from "./s2-helpers.js";
+import { writePlan } from "./steer-holds-helpers.js";
+
+/** A raised-concern record for derivation tests. */
+function raised(seq: number, slug: string) {
+  return rec(seq, {
+    slug,
+    outcome: {
+      status: "done",
+      summary: "x",
+      concerns: [
+        { kind: "risk", calibration: "architect", text: CONCERN_TEXT },
+      ],
+      forward: [],
+    } as never,
+  });
+}
+
+/** Minimal derived concern for fast-path predicate tests. */
+function derived(patch: Partial<DerivedConcern> = {}): DerivedConcern {
+  return {
+    id: CONCERN_ID,
+    kind: "risk",
+    calibration: "architect",
+    text: CONCERN_TEXT,
+    source: "alpha implement r1",
+    occurrences: 1,
+    raisers: [{ slug: "alpha", seq: 1 }],
+    evidences: [],
+    firstSeq: 1,
+    lastSeq: 1,
+    firstText: CONCERN_TEXT,
+    firstCalibration: "architect",
+    firstSource: "alpha implement r1",
+    firstIteration: 1,
+    ...patch,
+  };
+}
+
+describe("fast-path predicate", () => {
+  it("takes an upscope-kind concern always, even FYI with no dependents", () => {
+    expect(
+      isFastPathConcern(
+        derived({ kind: "upscope", calibration: "fyi" }),
+        new Set(),
+      ),
+    ).toBe(true);
+  });
+
+  it("takes a non-FYI concern whose raiser has a pending dependent", () => {
+    expect(isFastPathConcern(derived(), new Set(["alpha"]))).toBe(true);
+    expect(isFastPathConcern(derived(), new Set(["beta"]))).toBe(false);
+  });
+
+  it("leaves FYI and dependent-free concerns to the debounce", () => {
+    expect(
+      isFastPathConcern(derived({ calibration: "fyi" }), new Set(["alpha"])),
+    ).toBe(false);
+    expect(isFastPathConcern(derived(), new Set())).toBe(false);
+  });
+});
+
+describe("follow-up re-raise in the derivation", () => {
+  it("records a follow-up re-raising its own concern as a duplicate", () => {
+    const followUp = task("fix-it", {
+      source: "concern: 1",
+      concerns: [CONCERN_ID],
+    });
+    const records = [raised(1, "alpha"), raised(2, "fix-it")];
+    const { dispositions } = deriveConcerns(records, { tasks: [followUp] });
+    expect(dispositions.get(CONCERN_ID)).toMatchObject({
+      kind: "duplicate",
+      of: CONCERN_ID,
+      slug: "fix-it",
+    });
+  });
+
+  it("keeps a plain fold owner's re-raise a task disposition", () => {
+    const owner = task("owner", {
+      source: "plan: demo",
+      concerns: [CONCERN_ID],
+    });
+    const records = [raised(1, "alpha"), raised(2, "owner")];
+    const { dispositions } = deriveConcerns(records, { tasks: [owner] });
+    expect(dispositions.get(CONCERN_ID)).toMatchObject({
+      kind: "task",
+      slug: "owner",
+    });
+  });
+
+  it("keeps a follow-up that does not re-raise its concern a task disposition", () => {
+    const followUp = task("fix-it", {
+      source: "concern: 1",
+      concerns: [CONCERN_ID],
+    });
+    const { dispositions } = deriveConcerns([raised(1, "alpha")], {
+      tasks: [followUp],
+    });
+    expect(dispositions.get(CONCERN_ID)).toMatchObject({
+      kind: "task",
+      slug: "fix-it",
+    });
+  });
+});
+
+describe("epic routing of a passed concern", () => {
+  it("sends an epic-raised concern to its epic audience unchanged", () => {
+    const tasks = [
+      task("alpha", { epic: "alpha" }),
+      task("beta", { epic: "beta" }),
+    ];
+    const records = [raised(1, "alpha")];
+    const holds = [{ steer: CONCERN_ID, slugs: [] as string[], goal: false }];
+    const { dispositions } = deriveConcerns(records, { tasks, holds });
+    expect(dispositions.get(CONCERN_ID)?.kind).toBe("architect");
+    const forEpic = (epic: string) =>
+      partitionConcerns(records, {
+        audience: { kind: "epic", epic },
+        tasks,
+        holds,
+      }).open.map((concern) => concern.id);
+    expect(forEpic("alpha")).toEqual([CONCERN_ID]);
+    expect(forEpic("beta")).toEqual([]);
+  });
+});
+
+describe("wave-end concerns gate", () => {
+  it("spends a wave-end judgement only when work waits, once per raise batch after a failure", async () => {
+    const { repo, goal } = setupFlowRepo({});
+    const harness = new FakeHarness({ id: "fake" });
+    const runtime = await makeRuntime(repo, goal, { fake: harness });
+    try {
+      writePlan(runtime);
+      await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
+      await recordConcern(runtime, "beta");
+      await runtime.store.appendRecord(
+        {
+          iteration: 1,
+          slug: "beta",
+          step: "merge",
+          round: 1,
+          actor: "script",
+        },
+        { ok: true },
+      );
+      const needs = async () => {
+        const records = await runtime.store.listRecords();
+        const tasks = await runtime.store.listTasks();
+        return stallStageNeeds(
+          runtime,
+          derive(tasks, records, runtime.configs.process.flows),
+          records,
+          tasks,
+          1,
+        );
+      };
+      // beta merged: nothing pending or ready remains, so no judgement is spent.
+      expect((await needs()).run).toBe(false);
+      await writeTask(runtime, task("gamma", { scope: ["gamma.txt"] }));
+      expect((await needs()).run).toBe(true);
+      // A failed attempt is recorded: it owns this batch until a new raise.
+      await runtime.store.appendRecord(scriptMeta(1, STALL_ROUTES_STEP), {
+        ok: false,
+        cause: makeCause("invalid-outcome", "ladder exhausted"),
+      });
+      expect((await needs()).run).toBe(false);
+      await recordConcern(runtime, "beta");
+      expect((await needs()).run).toBe(true);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+});

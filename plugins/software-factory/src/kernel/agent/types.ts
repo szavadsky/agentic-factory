@@ -44,13 +44,6 @@ export interface AgentTurnSpec {
    */
   validate?: (outcome: Outcome) => string[] | Promise<string[]>;
   /**
-   * Implement turns only: renders the fresh-session ask that rescues a turn
-   * whose branch holds work but delivered no valid outcome. Returns `null`
-   * when the branch carries nothing against its base. The kernel writes the
-   * record's outcome path into `vars` before the ask is rendered.
-   */
-  rescue?: (findings: readonly string[]) => Promise<string | null>;
-  /**
    * Task-scoped optional outcome fields to include in the step's filled
    * example (e.g. `cicdConcern` on development implementer turns).
    */
@@ -102,12 +95,6 @@ export interface AgentTurnSpec {
     session: SessionRef | undefined,
   ) => Promise<RecordEnd>;
   /**
-   * The operator aborted the launch: the turn is never settled. `finalizeTurn`
-   * skips the settle and the end record, leaving the turn in flight for the
-   * relaunch to seal as an interruption and resume.
-   */
-  interrupted?: () => boolean;
-  /**
    * Sleeps out the detector's one settle re-read of the outcome path. Tests
    * inject a recorder instead of waiting.
    */
@@ -117,13 +104,10 @@ export interface AgentTurnSpec {
 export interface AgentTurnResult {
   record: StepRecord;
   /**
-   * Absent when an infra/refusal/cancelled stop ended the turn before delivery,
-   * and on an operator-aborted turn, whose delivered result is dropped with it.
+   * Absent when an infra/refusal/cancelled stop ended the turn before delivery.
    */
   outcome?: Outcome;
   text: string;
-  /** The operator aborted the launch: no settle ran and no end record exists. */
-  unsettled?: true;
 }
 
 export type Tier = TurnTarget["tiers"][number];

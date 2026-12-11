@@ -3,6 +3,7 @@
 import * as path from "node:path";
 import { errorMessage } from "../../core/text.js";
 import { preexistingRed, recordedBaseGates } from "../baseline.js";
+import { withCutPreexisting } from "../cut-gates.js";
 import { makeCause } from "../cause.js";
 import { preexistingWithLedger } from "../gate-identity-ledger.js";
 import { integrationExclusive } from "../integration-lock.js";
@@ -10,7 +11,7 @@ import { taskMeta } from "../flow-meta.js";
 import { appendFinish, finishWithInfraError, scriptMeta } from "../record.js";
 import { taskArchitect } from "../tasks.js";
 import type { KernelRuntime, TaskFile, TaskState } from "../types.js";
-import { removeMergeScratches } from "../worktree.js";
+import { reclaimTaskTree, removeMergeScratches } from "../worktree.js";
 import { IntegrationMovedError, refMoveAndSync } from "./merge.js";
 import {
   recoverOpenMerge,
@@ -19,6 +20,7 @@ import {
   taskBranchAhead,
 } from "./landing.js";
 import { mergeChecks } from "./merge-gates.js";
+import { recordUpscopeRemainder } from "./upscope-concern.js";
 import type { MergeChecksOutcome, MergePlan, MergeResult } from "./types.js";
 
 /**
@@ -100,14 +102,22 @@ export async function mergeTask(
   return integrationExclusive(runtime, async () => {
     const round = state.round;
     const records = await runtime.store.listRecords();
+    // The remainder lands on the record before any ref moves, so
+    // review → merge → follow-up ordering holds on success, rollback and
+    // empty-landing retries alike.
+    await recordUpscopeRemainder(runtime, task, iteration, round);
     if (
       records.some(
         (r) => r.slug === task.slug && r.step === "merge" && r.ok === true,
       )
     ) {
+      // Terminal fact landed (or already had): reclaim the tree mid-run; the
+      // guard in reclaimTaskTree keeps parked/open-turn trees.
+      await reclaimTaskTree(runtime, task.slug);
       return {};
     }
     if (await recoverOpenMerge(runtime, task, records, iteration, round)) {
+      await reclaimTaskTree(runtime, task.slug);
       return {};
     }
 
@@ -120,6 +130,7 @@ export async function mergeTask(
         taskMeta(task, state, iteration),
         task,
       );
+      await reclaimTaskTree(runtime, task.slug);
       return {};
     }
     const landing = await squashTaskBranches(
@@ -134,7 +145,7 @@ export async function mergeTask(
     const preexisting = await preexistingWithLedger(
       runtime.store,
       records,
-      preexistingRed(base),
+      withCutPreexisting(records, task.slug, preexistingRed(base)),
       { base, task, flows: runtime.configs.process.flows },
     );
     const checked = await mergeChecks(
@@ -151,6 +162,7 @@ export async function mergeTask(
       return checked.cancelled ? { cancelled: true } : { infra: checked.infra };
     }
     await landMergedTask(runtime, task, iteration, round, landing, checked);
+    await reclaimTaskTree(runtime, task.slug);
     return {};
   });
 }

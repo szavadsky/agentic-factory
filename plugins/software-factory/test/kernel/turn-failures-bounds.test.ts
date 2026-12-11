@@ -8,7 +8,7 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { TIMEOUT_SETTLE_GRACE_MS } from "../../src/kernel/flow-timeouts.js";
 import { pricedRecord } from "../../src/kernel/pricing.js";
-import { ensureTaskWorktree, treeSha } from "../../src/kernel/worktree.js";
+import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { causeText, task } from "./helpers.js";
 import {
@@ -65,11 +65,6 @@ async function timesOutNeverResolvingHarnessAfterPart1(
   const taskFile = task("a", { scope: ["a.txt"] });
   await writeTask(runtime, taskFile);
   const wtPath = (await ensureTaskWorktree(runtime, taskFile)).path;
-  const startHead = repo
-    .git(["rev-parse", "HEAD"], { cwd: wtPath })
-    .stdout.trim();
-  const startTree = await treeSha(wtPath);
-
   const start = Date.now();
   const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   const elapsed = Date.now() - start;
@@ -83,14 +78,21 @@ async function timesOutNeverResolvingHarnessAfterPart1(
   if (turn?.stop?.kind === "infra") {
     expect(turn.stop.cause).toBe("timeout");
   }
-  expect(turn?.commit).toBeUndefined();
-  expect(turn?.tree).toBeUndefined();
-  // No commit carries the orphan's writes: the task branch never moved.
+  expect(turn?.commit).toBeDefined();
+  expect(turn?.tree).toBeDefined();
+  const commit = turn?.commit;
+  // The commit carries the orphan's writes onto the task branch.
   expect(repo.git(["rev-parse", "factory-task/demo/a"]).stdout.trim()).toBe(
-    startHead,
+    commit!,
   );
-  // The worktree is back at the step's start tree.
-  expect(await treeSha(wtPath)).toBe(startTree);
+  expect(
+    repo
+      .git(["show", `${commit}:orphan.txt`], {
+        cwd: wtPath,
+      })
+      .stdout.trim(),
+  ).toBe("before");
+  expect(repo.git(["status", "--porcelain"], { cwd: wtPath }).stdout).toBe("");
 
   return { runtime, wtPath };
 }
@@ -99,7 +101,7 @@ async function timesOutNeverResolvingHarnessAfterPart2(
   scope: Awaited<ReturnType<typeof timesOutNeverResolvingHarnessAfterPart1>>,
 ) {
   const { wtPath, runtime } = scope;
-  expect(fs.existsSync(path.join(wtPath, "orphan.txt"))).toBe(false);
+  expect(fs.existsSync(path.join(wtPath, "orphan.txt"))).toBe(true);
 
   // The launch moves on: a relaunch redispatches and merges the task. The
   // hung turn's 30ms bound is a test accelerator, not a contract: a turn

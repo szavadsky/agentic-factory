@@ -91,6 +91,13 @@ function registerHeldDispatch(): void {
       writeHold(runtime, STALE_ID, ["alpha"]);
       scriptTask(harness, "alpha");
       scriptTask(harness, "gamma");
+      harness.script(
+        (req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "concerns passed on" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "pm" }), fallback: true },
+      );
       const dispatched = await runDispatch(runtime, {
         ...noBound,
         iteration: 1,

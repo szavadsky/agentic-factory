@@ -124,7 +124,7 @@ function registerDispatchAdmissionPart5(): void {
 }
 
 function registerDispatchAdmissionPart6(): void {
-  it("keeps the second signal a hard stop: the aborted turn stays in flight and nothing else starts", async () => {
+  it("keeps the second signal a hard stop: the aborted turn ends cancelled and nothing else starts", async () => {
     const { repo, goal } = setupFlowRepo({});
     const originalWarn = console.warn;
     console.warn = () => {};
@@ -161,10 +161,12 @@ function registerDispatchAdmissionPart6(): void {
       expect(state.tasks.a!.status).not.toBe("merged");
       expect(state.tasks.b!.status).toBe("ready");
       expect(records.filter((r) => r.slug === "b")).toEqual([]);
-      // Never settled; interrupt-relaunch.test.ts covers the stop and commit.
-      expect(
-        records.find((r) => r.slug === "a" && r.step === "implement")?.endedAt,
-      ).toBeUndefined();
+      // The aborted turn settled and ended.
+      const abortedTurn = records.find(
+        (r) => r.slug === "a" && r.step === "implement",
+      );
+      expect(abortedTurn?.endedAt).toBeDefined();
+      expect(abortedTurn?.stop).toEqual({ kind: "cancelled" });
     } finally {
       console.warn = originalWarn;
       cleanupFlowRepo(repo);
@@ -236,11 +238,12 @@ async function scriptCrashBudgetRelaunches(
   expect(state.tasks.alpha!.turns).toBe(2);
   expect(state.tasks.alpha!.phase).toBe("decide");
   expect(state.tasks.alpha!.park).toBeUndefined();
-  expect(state.tasks.alpha!.pendingSignal?.kind).toBe("infra-repeat");
+  expect(state.tasks.alpha!.pendingSignal?.kind).toBe("infra");
   expect(state.tasks.alpha!.pendingSignal?.evidence).toContain("twice");
   const third = await runDispatch(runtime, { ...noBound, iteration: 3 });
   expect(third.reason).toBe("boundary");
-  expect(harness.calls).toHaveLength(4);
+  // two throws, two one-time infra consults (two legs each against the unscripted fake), the decide turn and the stall PM.
+  expect(harness.calls).toHaveLength(8);
   records = await runtime.store.listRecords();
   const scriptCrashes = records.filter(
     (r) =>

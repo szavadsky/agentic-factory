@@ -29,6 +29,7 @@ gates:
     env: { TMPDIR: .cache/gate }               # per-worktree scratch directory
 semaphores:
   - { name: integration, max: 1 }              # named limits shared by gates and turns
+gateBaseline: false                            # optional; true also runs fast gates on each task's cut tree
 cleanliness:                                   # optional
   maxFileSizeBytes: 1048576
   allowedExtensions: [ts, json, md]
@@ -44,13 +45,18 @@ parkRoutes:                                    # optional; the PM stall turn's p
 commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAgenticDescriptionOfChanges}}\n\nRelated reqs: {{relatedIntentSlugs}}'  # optional; landing squash commit template
 ```
 
-- Gate `env` values are worktree-relative directories; the kernel creates them
-  and exports absolute paths, so two worktrees never share one. Mechanical
-  commits exclude the same directories, so gate scratch never stages.
+- Gate `env` values: a relative value is a per-worktree directory the kernel
+  creates and exports absolute, so two worktrees never share one; an absolute
+  value passes to the command as written; config validation never fails on an
+  env value. Mechanical commits exclude the relative directories.
 - Gate runs in different worktrees run in parallel. A gate waits only for the
   semaphores it names in `semaphores`, and a gate that names none never waits.
 - `format` names the report the command writes (`junit`, `ctrf` or `sarif`);
-  missing, empty or unreadable is red; `format.junit` is exported as
+  the verdict is the command's exit code plus timeout, plus error findings
+  inside a well-formed report (`junit`, `ctrf` and `sarif` alike — a runner
+  that exits 0 despite failures is still red); a missing, empty or malformed
+  report is only a note beside the exit code, never the decider;
+  `format.junit` is exported as
   `FACTORY_JUNIT_PATH`; a tool with no report uses a declared `regex` list, and
   `noise` lists regex patterns for runner lines ignored by the log fallback.
   Findings survive assertion values and timings: a report failure the base did
@@ -100,16 +106,33 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
   stray file or directory matching no pattern still breaches containment. Task
   and steward turns park `containment` only on their own surfaces (task branch
   identity and the combined parent outside repo worktrees); goal artifacts are
-  not snapshotted, and unexplained changes on shared surfaces (integration
-  checkouts/refs and main checkouts) are recorded as `outside-change` incidents
-  instead of parking the turn. Boundary turns keep recording `boundary-write`
-  containment incidents for integration-checkout changes.
+  not snapshotted, and unexplained file writes on shared surfaces (integration
+  checkouts and main checkouts) are recorded as `outside-change` incidents
+  charged to the turn instead of parking it, while unexplained ref moves on
+  those surfaces (integration refs, integration-checkout HEADs, main-checkout
+  HEADs) are noted once — one record per move, charged to no task — and never
+  park or fail a turn. An `outside-change` incident is recorded once per task
+  per surface, however many turns observe the write. A breaching turn (branch
+  switch or combined-parent write) does not park on its own: it raises a
+  `containment` signal the decider answers — approve proceeds past the step,
+  changes retries it, reject parks `containment` with the decider's recorded
+  reason — and the signal and its evidence stay visible in the task's status
+  while pending. Boundary turns keep recording `boundary-write`
+  containment incidents for integration-checkout file writes and branch
+  switches, not for ref moves. With a `sandbox` configured in run.yaml, the
+  main-checkout check is skipped.
 - `codingRules` names a repo-relative Markdown file that replaces the factory
   default `include/rules/clean-code` partial in the implementer, QA, reviewer,
   steward and adjudicator prompts. Absent renders the default; present replaces
   rather than appends; a missing file is a config error, and the path cannot
   escape the repo.
 - Gates run once on the base; a red base is recorded and warned once, not fatal.
+  An infra baseline run keeps the last trusted per-repo set instead of emptying
+  it: the verdict note names that commit, and with no trusted baseline ever it
+  notes baseline unknown. `gateBaseline: true` additionally runs fast gates on
+  the cut tree, keyed by tree; a failure that is red at cut bypasses that task's
+  verdict per test identity (else per script) and is recorded once in the gate
+  ledger. Default off.
 - With no `gates` configured, the goal's `infra.yaml` (written by the shipped
   `infra` ingestion step) supplies the commands the task runs; a configured gate
   always wins. Each discovered gate names a command, `tier: fast | slow`, the
@@ -125,7 +148,9 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
 - `parkRoutes` is advice, not a rule: the kernel carries no per-cause default,
   the PM's stall brief renders the repo's route for the park's cause, and a
   cause with no entry is the architect's (`leave`). The PM may choose any
-  decision the park's records and branch support.
+  decision the park's records and branch support. Legacy cause kinds
+  (`infra-repeat`, `round-limit`, `review-rejected`, `upscope`) stay accepted read-only in routes, record parsing and the
+  `records --cause` filter; no producer writes them.
 - `commitMessageTemplate` configures the squash commit message landed on the
   goal branch for every merged task (including steward- and conflict-resolved
   landings, whose commits sit on the task branch and reach the goal branch only
@@ -161,7 +186,9 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
   to each project's workspace-relative path, and its gates run once in that
   combined parent. Prompts name every project's worktree, and containment
   parks on task branch switches or combined-parent writes outside them while
-  recording unexplained shared-surface moves as `outside-change` incidents. Pre-flight checks every project's roots and
+  recording unexplained shared-surface file writes as `outside-change`
+  incidents charged to the turn and noting unexplained shared-surface ref moves
+  once, charged to no task. Pre-flight checks every project's roots and
   base branch, and its base gates run once per project against that project's
   `factory/<goal>` branch. A one-project layout keeps the single worktree and
   today's prompt, unchanged. Elements and attributes outside the subset are
@@ -283,7 +310,7 @@ pm:
   steps: [{ id: derive }]        # exactly one derive; any other id runs one agent turn
 hierarchy:
   depth: 2                       # the default: the plan.md epic register is live; 1 opts out to one architect
-  allowParallelArchitectFlows: false  # live at depth 2: an epic's drain lets other epics keep dispatching; each consult spends limits.iterations
+  allowParallelArchitectFlows: false  # live at depth 2: an epic's drain lets other epics keep dispatching; parallel consults per epic stop at limits.epicConsults per iteration
   subarchitect: { prompt: subarchitect, repairPrompt: architect-repair, deliverable: "epic plan edit or stop decision" }
 ```
 
@@ -299,11 +326,9 @@ hierarchy:
   names the sections the script pastes whole, and the boundary's `packprep`
   turn does not run for that flow, so the step must sit before the architect.
   The retry and follow-up behavior is in [kernel.md](kernel.md#flow-execution).
-- `rejectStrikes` (default 2, minimum 1; 0 is refused because never parking on
-  reject leaves no exit) is the number of review rejects a step may spend
-  before the task parks `review-rejected`; `1` parks on the first reject. It is
-  accepted on every flow step, including `adjudicate` steps (the adjudicator's
-  own rejects count on its step id), and is inert on steps that never reject.
+- A review reject is a change request: it spends `changeRequests`, a fix
+  round runs before the last call, and the last call parks the task
+  `change-requests-exhausted`. There is no separate reject budget.
 - `qa: true` makes the step an acceptance turn with its own verdict schema;
   `review: true` makes it a review turn. A `resolve` step runs only after a
   squash merge conflicts.
@@ -358,11 +383,12 @@ hierarchy:
   goal boundary; a failed consult or PM leaves the epic drained until the goal
   boundary, and a later drain of the same epic consults again. Goal-wide causes
   (a goal-wide urgent steer, a red goal head, a cross-epic conflict, an open
-  CI/CD concern, a goal plan-check finding) still drain the whole goal. Every
-  consult spends one unit of `limits.iterations`, the bound the goal
-  iterations spend: with the flag on and the default `iterations: 1`, the
-  running iteration holds the only unit, so no consult runs and drained epics
-  wait for the goal boundary. Raise `limits.iterations` to allow consults. See
+  CI/CD concern, a goal plan-check finding) still drain the whole goal. Each
+  parallel consult spends one unit of its epic's per-iteration bound
+  `limits.epicConsults` (default 1; 0 disables); `limits.iterations` counts top
+  passes only, so with the default `iterations: 1` a consult still runs
+  mid-iteration; an epic at its bound stays drained until the goal boundary and
+  does not stop other epics' consults. See
   [kernel.md](kernel.md#hierarchy) for the boundary passes.
 - `ingestion` names the goal-start sequence: `branch` first, exactly one
   `front`, then configured agent steps such as the shipped `infra` (gate
@@ -435,7 +461,7 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   `timeouts`; a fallback may name another alias. Every turn is bounded by
   three silence tiers — `responseMs` (no frame at all after the prompt, 5m),
   `noProgressMs` (no frame between frames, 20m) and `abortMs` (the whole
-  turn, 6h); a timeout stop names the tier that ended it. A flow step may
+  turn, 6h); a timeout stop names the tier that ended it. Silence while a tool call is open waits under the abort tier: the probe reply clock starts when the tool returns. A flow step may
   declare its own `timeouts` in `process.yaml`; alias bounds override the
   step's per tier, and `limits.timeouts` in `run.yaml` overrides both. The
   legacy `idleMs`/`wallMs` spellings still parse as `noProgressMs`/`abortMs`. A role's fallback chain walks
@@ -486,18 +512,30 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   server, because a YAML server would parse a task's Markdown body as a second
   document. Harnesses without an LSP surface (opencode, pi, codex) ignore the
   flag and keep the validation command.
-- `limits`: `iterations` (default 1; the launch's architect-iteration bound, which
-  every parallel epic consult spends a unit of beside the goal iterations when
-  `allowParallelArchitectFlows` is on, so the default of 1 leaves no unit for a
-  consult and a spent bound starts none), `overallSemaphore`, `planCheckRounds` (default 2),
-  `resumeAttempts`, `parkAmends`, `turns`, `wallMinutes`, `usd`,
+- `limits`: `iterations` (default 1; top-architect passes only), `epicConsults`
+  (default 1; parallel epic consults per epic per top iteration, separately
+  bounded so a consult never spends a top pass; 0 disables parallel consults),
+  `overallSemaphore`, `planCheckRounds` (default 2),
+  `parkAmends`, `turns`, `wallMinutes`, `usd`,
   `iterationUsd`, `subscriptionUse`, `turnMinutes`, `iterationMinutes`,
-  `infraRetrySeconds`, `steerDebounceSeconds`, `minTmpFreeBytes`. `onInfra`
+  `infraRetrySeconds`, `steerDebounceSeconds` (also times the PM's mid-iteration concern-disposition turns), `minTmpFreeBytes`. `onInfra`
   (`stop` default, or `wait-and-retry`) and `stopFile` (default `<goal>/STOP`)
-  configure launch infra handling and the graceful stop file.
+  configure launch infra handling and the graceful stop file. An outage is a
+  harness-reported quota, rate, network, auth or unavailable stop: in
+  `wait-and-retry` mode every orchestration step (plan checker and its PM, plan
+  review, pack preparer, intent carry, epic checker, steward, front) waits out
+  the infra pause and reruns the same turn, so the step's result is the rerun's;
+  a step that never ran keeps its infra record and ends the launch resumably
+  instead of recording done. A deterministic kernel exception in dispatch is
+  not wait-retried (the crash bound and the `infra-repeat` park are gone); it
+  goes to the infra agent once with evidence — red parks the task blocked,
+  prescribed retry reseeds/reloads and retries once, anything else stops the
+  launch resumably. Known limitation: `wallMinutes` sets both the
+  launch wall and the iteration wall (`iterationMinutes` overrides only the
+  iteration wall).
 - `slowFastGate` sets the per-launch slow/fast mode: `mode` is `off`, `steer`
   or `separate`, or a list of them that rotates so each launch takes the entry
-  after the last recorded one (each mode once); `slow.prompt` is the slow tier's prompt; `maxSeparateIterations` (default 3) caps how many iterations an open tester concern holds non-fix work in `separate`, after which the hold lifts and an architect concern is raised. A task names the concerns it fixes with `fixes: [<concern id>]`. Each
+  after the last recorded one (each mode once); `slow.prompt` is the slow tier's prompt; `maxSeparateIterations` (default 3) caps how many iterations an open tester concern holds non-fix work in `separate`, after which the hold lifts and an architect concern is raised. A task names the concerns it fixes with `fixes: [<concern id>]`; a tester concern id is its failing gate plus test identity (the gate script when the report names no test identities), cited from the brief. Each
   launch writes its resolved mode as a `slow-fast-mode` record. Absent, the
   mode is `off` and nothing is recorded.
 - `limits.iterationUsd` drains dispatch once the iteration's priced spend

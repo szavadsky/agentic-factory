@@ -450,7 +450,9 @@ export class PromptProcessRun {
    * until the tool ends. Each fire re-arms within the tier's bound, and
    * consecutive fires with no stdout at all end the turn at the no-progress
    * tier, so the kernel walks to its fallback instead of waiting out the
-   * abort wall. Any stdout chunk restarts the count.
+   * abort wall. Any stdout chunk restarts the count. While a tool call is
+   * still open the timer defers: it re-arms without counting a silent fire,
+   * since the abort tier bounds a hung tool.
    */
   private onNoProgressTimer = async (): Promise<void> => {
     if (this.ended) return;
@@ -471,6 +473,12 @@ export class PromptProcessRun {
     if (this.progressCount !== progress) return;
     this.probeNote ??=
       "unprobeable: no-progress silence, acpx never answers mid-turn";
+    if (this.parser.hasOpenToolCall()) {
+      // The abort tier bounds a hung tool; do not count a silent fire.
+      this.reportDeadline();
+      this.resetNoProgress(outcome.wait);
+      return;
+    }
     this.silentFires += 1;
     this.reportDeadline();
     if (this.silentFires >= UNPROBEABLE_SILENCE_FIRES) {

@@ -138,7 +138,7 @@ bun bin/factory.ts prompts --dry-run --repo <path> --out /tmp/prompts
 
 The command loads the repo, process and run layers, renders every prompt the
 config names (flows, boundary turns, the architecture flow, the hierarchy
-consult, the follow-up asks (resume, reminder, repair, last-call and rescue)
+consult, the follow-up asks (resume, reminder, repair and last-call)
 and the steered-hierarchy blocks), and writes one
 `<name>.md` per render. Without `--out` the same renders go to stdout.
 A shadow in any layer, an addendum, or a calibration/`codingRules` change is

@@ -247,8 +247,9 @@ export async function normaliseGateReports(
  * is converted to CTRF, and a SARIF log is validated against the OASIS 2.1.0
  * schema. With no report, the repo-declared log regexes are the escape hatch;
  * when they match nothing the red log itself names the findings by exit code.
- * A declared report that cannot be read throws: the caller records a red check
- * rather than pretending the gate printed no failure.
+ * A declared report that cannot be read throws; the caller records the fault as
+ * a note and decides the verdict by exit code, so a report-shape surprise never
+ * overrides the command's own result.
  */
 export async function normaliseFindings(
   gate: GateConfig,
@@ -329,26 +330,26 @@ export function readGateFlakes(file: string): string[] {
 function readGateReport(
   file: string,
   label: string,
-): { text?: string; error?: string } {
+): { text?: string; note?: string } {
   try {
-    if (!fs.existsSync(file)) return { error: `${label} report not generated` };
+    if (!fs.existsSync(file)) return { note: `${label} report not generated` };
     const text = fs.readFileSync(file, "utf8");
-    if (text.trim() === "") return { error: `${label} report is empty` };
+    if (text.trim() === "") return { note: `${label} report is empty` };
     return { text };
   } catch (error) {
     return {
-      error: `${label} report unreadable: ${errorMessage(error)}`,
+      note: `${label} report unreadable: ${errorMessage(error)}`,
     };
   } finally {
     fs.rmSync(file, { force: true });
   }
 }
 
-/** Reads and consumes every report the gate declared, or names the first fault. */
+/** Reads and consumes every report the gate declared, or names the first report anomaly as a note. */
 export function readGateReports(cwd: string, gate: GateConfig): GateReports {
   const paths = gateReportPaths(gate, cwd);
   const contents: GateReports["contents"] = {};
-  let error: string | undefined;
+  let note: string | undefined;
   for (const [kind, label] of [
     ["junit", "JUnit"],
     ["ctrf", "CTRF"],
@@ -357,17 +358,17 @@ export function readGateReports(cwd: string, gate: GateConfig): GateReports {
     const file = paths[kind];
     if (!file) continue;
     const report = readGateReport(file, label);
-    if (report.error) error ??= report.error;
+    if (report.note) note ??= report.note;
     else if (report.text !== undefined) contents[kind] = report.text;
   }
   if (paths.conditions && fs.existsSync(paths.conditions)) {
     const report = readGateReport(paths.conditions, "run conditions");
-    if (report.error) error ??= report.error;
+    if (report.note) note ??= report.note;
     else if (report.text !== undefined) contents.conditions = report.text;
   }
   return {
     contents,
-    ...(error ? { error } : {}),
-    testReport: Boolean(paths.junit || paths.ctrf),
+    ...(note ? { note } : {}),
+    reportDecides: Boolean(paths.junit || paths.ctrf || paths.sarif),
   };
 }

@@ -3,6 +3,7 @@ import { preexistingRed, recordedBaseGates } from "./baseline.js";
 import { preexistingWithLedger } from "./gate-identity-ledger.js";
 import { makeCause } from "./cause.js";
 import { maybeReloadConfigs } from "./config-reload.js";
+import { withCutPreexisting } from "./cut-gates.js";
 import {
   admittedTarget,
   deciderSession,
@@ -48,7 +49,7 @@ import type {
   TaskFile,
   TaskState,
 } from "./types.js";
-import { containmentSnapshot, headSha } from "./worktree.js";
+import { containmentSnapshot } from "./worktree.js";
 
 interface StepDeps {
   runtime: KernelRuntime;
@@ -79,9 +80,13 @@ async function openStep(deps: StepDeps): Promise<StepRun | TaskActionResult> {
     signals,
     semaphoresHeld,
   } = deps;
-  const records = await runtime.store.listRecords();
+  const recordsBeforeOpen = await runtime.store.listRecords();
   const opened = await openTaskWorktree(runtime, task, state, iteration);
   if ("result" in opened) return opened.result;
+  // Opening may append the task's cut record; the baseline gate needs it.
+  const records = runtime.configs.repo.gateBaseline
+    ? await runtime.store.listRecords()
+    : recordsBeforeOpen;
   const fix = isFixTurn(flow, state, step.id);
   const amendedFirstTurn = task.revision > 0 && state.turns === 0 && !fix;
   const relaunch = isRelaunchStep(records, task.slug, step.id, task.revision);
@@ -144,8 +149,8 @@ async function initialConflict(
  * merge is committed and recorded as the turn's baseline. A conflict on a
  * productive (dev) step stays in flight for this turn to resolve; a verdict
  * turn cannot edit the tree it judges, so the flow gets one extra dev turn
- * instead. An already-contained head merges nothing, and a dirty tree is left
- * to its writer.
+ * instead. An already-contained head merges nothing, a dirty tree is committed
+ * by the sync first.
  */
 async function syncTurn(run: StepRun): Promise<TaskActionResult | undefined> {
   if (run.resolveStep || run.pendingResolve) return undefined;
@@ -154,7 +159,6 @@ async function syncTurn(run: StepRun): Promise<TaskActionResult | undefined> {
   const synced = await syncTaskBranch(run.runtime, meta, run.ensured, {
     recordCurrent: run.keptBranch && run.state.turns === 0,
   });
-  if (synced.kind === "skipped") return undefined;
   if (synced.kind === "conflict") {
     if (isVerdictStep(run.step)) {
       await recordSyncConflict(run.runtime, meta, synced.paths);
@@ -186,7 +190,7 @@ async function prepareResolveStage(
   run.preexisting = await preexistingWithLedger(
     run.runtime.store,
     run.records,
-    preexistingRed(base),
+    withCutPreexisting(run.records, run.task.slug, preexistingRed(base)),
     { base, task: run.task, flows: run.runtime.configs.process.flows },
   );
   if (!run.resolveStep) return undefined;
@@ -296,7 +300,6 @@ export async function runStep(deps: StepDeps): Promise<TaskActionResult> {
   await buildVars(run);
   run.contained = await containmentSnapshot(run.runtime, run.ensured.path);
   run.timeouts = turnTimeouts(run);
-  run.startHead = await headSha(run.ensured.path);
   const target = trackedTarget(run);
   let result: Awaited<ReturnType<typeof runTurn>>;
   try {
@@ -306,9 +309,9 @@ export async function runStep(deps: StepDeps): Promise<TaskActionResult> {
     // turn settles; the overall admission count stays with the action.
     deps.release?.();
   }
-  // An operator-aborted turn is never settled: the record stays in flight and
-  // the relaunch resumes it, so no merge, commit or gate runs here.
-  if (result.unsettled) return { cancelled: true };
+  // An operator-aborted turn has settled and committed above; no gates or park
+  // run on it — the relaunch dispatches the step again from the committed tree.
+  if (run.signals?.aborted === true) return { cancelled: true };
   const settled = await settleAfterTurn(run, result);
   if (settled) return settled;
   return handleStepResult(

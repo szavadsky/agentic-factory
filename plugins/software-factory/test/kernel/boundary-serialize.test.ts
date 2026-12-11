@@ -156,6 +156,53 @@ describe("boundary turn containment", () => {
       cleanup(goal);
     }
   }, 60_000);
+
+  it("does not fail a boundary turn when the goal branch moves during it", async () => {
+    const goal = makeGoal();
+    try {
+      const checkout = goalCheckout(goal.repo, "demo");
+      const harness = new FakeHarness({ id: "fake" });
+      let promotedSha = "";
+      harness.script((req, ctx) => {
+        writePlan(goal.goalDir, PLAN);
+        const cwd = req.cwd ?? checkout;
+        goal.repo.git(["commit", "--allow-empty", "-m", "operator promotion"], {
+          cwd,
+        });
+        promotedSha = goal.repo
+          .git(["rev-parse", "HEAD"], { cwd })
+          .stdout.trim();
+        ctx.writeOutcome(
+          outcome({ summary: "planned nothing yet", decision: "continue" }),
+        );
+        return fakeTurnResult(req);
+      });
+      harness.script((req, ctx) => {
+        ctx.writeOutcome(outcome({ summary: "no tasks to file" }));
+        return fakeTurnResult(req);
+      });
+
+      await launch(goal.repo, harness);
+
+      const records = await storeOf(goal).listRecords();
+      const containment = records.filter(
+        (record) => record.step === "containment",
+      );
+      expect(containment.filter((record) => record.ok === false)).toHaveLength(
+        0,
+      );
+      const outsideChange = containment.filter((record) => {
+        const cause = record.cause as { kind?: string } | undefined;
+        return record.slug === undefined && cause?.kind === "outside-change";
+      });
+      expect(outsideChange).toHaveLength(1);
+      expect(causeText(outsideChange[0]!.cause)).toContain(
+        promotedSha.slice(0, 10),
+      );
+    } finally {
+      cleanup(goal);
+    }
+  }, 60_000);
 });
 
 async function holdsSteerPMTurnUntilMergeReleasesPart1(

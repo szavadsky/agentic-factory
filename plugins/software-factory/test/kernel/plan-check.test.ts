@@ -20,7 +20,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { singleStrikeReviewFlows } from "./single-strike-flows.js";
+import { lastCallReviewFlows } from "./last-call-flows.js";
 import { outcome } from "./test-env.js";
 
 const ALIASES = {
@@ -118,7 +118,13 @@ async function consultsArchitectArchitectVerdictPart2(
   const pack = await runtime.store.readFile(contextPackRelPath(2));
   expect(pack).toContain("## Plan check");
   expect(pack).toContain("iteration 1, verdict architect");
-  expect(pack).toContain("- beta (below-standard): review rejected");
+  expect(pack).toMatch(/record: records\/\d+-i1-plancheck/);
+  expect(pack).not.toContain("review rejected");
+  const contextData = await runtime.store.iterations.read(
+    2,
+    "context-data.json",
+  );
+  expect(contextData).toContain("review rejected the design twice running");
 }
 
 async function stopsCheckingOnceRoundsArePart1(
@@ -411,9 +417,9 @@ async function resumesDispatchProgressReRunsPart4(
 
 function registerPlanCheckerPart1(): void {
   it("resumes dispatch on progress and re-runs the checker after", async () => {
-    // Single-strike review: the rejected task parks, as before the strike budget.
+    // Last-call review: the first call is the last call, so the rejected task parks.
     const { repo, goal } = setupFlowRepo({
-      process: { flows: singleStrikeReviewFlows() },
+      process: { flows: lastCallReviewFlows() },
       aliases: ALIASES,
     });
     try {
@@ -430,10 +436,10 @@ function registerPlanCheckerPart1(): void {
     }
   }, 60_000);
 
-  it("consults the architect on an architect verdict and packs the evidence", async () => {
-    // Single-strike review: the rejected task parks, as before the strike budget.
+  it("consults the architect on an architect verdict and packs the verdict and record pointer", async () => {
+    // Last-call review: the first call is the last call, so the rejected task parks.
     const { repo, goal } = setupFlowRepo({
-      process: { flows: singleStrikeReviewFlows() },
+      process: { flows: lastCallReviewFlows() },
       aliases: ALIASES,
     });
     try {

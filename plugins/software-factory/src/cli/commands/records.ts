@@ -13,14 +13,14 @@ import {
 } from "../../kernel/metrics.js";
 import { createArtifactStore } from "../../kernel/store-backend.js";
 import type { StepRecord } from "../../kernel/types.js";
-import { causeKindSchema } from "../../kernel/types/state.js";
+import { storedCauseKindSchema } from "../../kernel/types/state.js";
 import type { RecordQuery } from "./types.js";
 
 function causeFilter(value: string): string {
-  const parsed = causeKindSchema.safeParse(value);
+  const parsed = storedCauseKindSchema.safeParse(value);
   if (parsed.success) return parsed.data;
   throw new Error(
-    `--cause "${value}" is not a cause kind; expected one of: ${causeKindSchema.options.join(", ")}`,
+    `--cause "${value}" is not a cause kind; expected one of: ${storedCauseKindSchema.options.join(", ")}`,
   );
 }
 

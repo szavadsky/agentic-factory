@@ -4,9 +4,10 @@
  * turn has decided yet.
  */
 import { makeCause } from "./cause.js";
-import { partitionDebts } from "./derive.js";
+import { deriveConcerns } from "./concern-dispositions.js";
 import type { ActiveHolds } from "./dispatch-types.js";
 import { type Hold, readHolds } from "./mailbox.js";
+import { debtsToJudge } from "./pm/holds.js";
 import { STALL_ROUTES_STEP, unmarkedConcerns } from "./pm.js";
 import { separateHoldConcern } from "./separate-hold.js";
 import type {
@@ -121,34 +122,25 @@ export function undecidedParked(
   ].sort();
 }
 
-/** Tasks that could still start or become ready: a concern hold only gates these. */
-export function hasBlockableWork(snapshot: State): boolean {
-  return Object.values(snapshot.tasks).some(
-    (task) => task.status === "pending" || task.status === "ready",
-  );
-}
-
-/**
- * Open debt awaiting wave-end PM judgement: an ingested debt carries an id
- * whose hold file marks it judged once the PM forwards it; an id-less
- * synthetic debt falls back to one judgement per iteration via stall-routes.
- */
-export function debtAwaitsJudgement(
+/** The newest failed stall attempt's seq this iteration; 0 when none. A failed attempt is recorded so dispatch does not retry it until a concern is raised again after it. */
+export function failedStallSeq(
   records: readonly StepRecord[],
-  tasks: readonly TaskFile[],
-  judged: ReadonlySet<string>,
   iteration: number,
-): boolean {
-  const stallJudged = records.some(
-    (record) =>
-      record.iteration === iteration && record.step === STALL_ROUTES_STEP,
-  );
-  return partitionDebts(records, undefined, tasks).open.some((debt) =>
-    debt.id ? !judged.has(debt.id) : !stallJudged,
-  );
+): number {
+  let seq = 0;
+  for (const record of records) {
+    if (
+      record.iteration === iteration &&
+      record.step === STALL_ROUTES_STEP &&
+      record.ok === false
+    ) {
+      seq = Math.max(seq, record.seq);
+    }
+  }
+  return seq;
 }
 
-/** Whether wave-end has parked tasks to route or unmarked concerns/debt for blockable work. */
+/** Whether wave-end has parked tasks to route or unmarked concerns/debt waiting. A judgement is spent only when work waits on it, here or at the debounced trigger; a recorded failed attempt owns its raise batch until a new raise. */
 export async function stallStageNeeds(
   runtime: KernelRuntime,
   snapshot: State,
@@ -158,13 +150,30 @@ export async function stallStageNeeds(
 ): Promise<{ slugs: string[]; run: boolean }> {
   const slugs = undecidedParked(records, snapshot, iteration);
   if (slugs.length > 0) return { slugs, run: true };
-  if (!hasBlockableWork(snapshot)) return { slugs, run: false };
-  const judged = new Set(
-    (await readHolds(runtime.store)).holds.map((hold) => hold.steer),
-  );
+  // Nothing waits on a judgement, so wave-end spends no PM turn (the debounced
+  // trigger has the same waiting-work gate; the boundary architect sees the rest).
+  if (
+    !Object.values(snapshot.tasks).some(
+      (task) => task.status === "pending" || task.status === "ready",
+    )
+  )
+    return { slugs, run: false };
+  const { holds } = await readHolds(runtime.store);
+  const judged = new Set(holds.map((hold) => hold.steer));
   const concerns = await unmarkedConcerns(runtime, records, tasks, judged);
-  const run =
-    concerns.length > 0 ||
-    debtAwaitsJudgement(records, tasks, judged, iteration);
-  return { slugs, run };
+  const debts = debtsToJudge(records, judged, tasks);
+  if (concerns.length === 0 && debts.length === 0) {
+    return { slugs, run: false };
+  }
+  const failure = failedStallSeq(records, iteration);
+  if (failure > 0) {
+    const derived = deriveConcerns(records, { tasks, holds }).concerns;
+    const raisedAfter =
+      concerns.some((c) => (derived.get(c.id)?.lastSeq ?? 0) > failure) ||
+      debts.some(
+        (d) => (d.id ? (derived.get(d.id)?.lastSeq ?? 0) : d.seq) > failure,
+      );
+    if (!raisedAfter) return { slugs, run: false };
+  }
+  return { slugs, run: true };
 }

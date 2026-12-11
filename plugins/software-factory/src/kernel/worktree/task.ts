@@ -8,6 +8,7 @@ import { git } from "../../core/git/exec.js";
 import { canonicalPath } from "../../core/fs.js";
 import type { Repo } from "../../core/git/repo.js";
 import { reapGateProcesses } from "../gates.js";
+import type { BaseFallback } from "../record-types.js";
 import type { GoalPaths, KernelRuntime, TaskFile } from "../types.js";
 import { taskTreeSeam } from "./backend.js";
 import type { TaskTreeSeam } from "./types.js";
@@ -29,17 +30,18 @@ import {
   taskBranchName,
   taskWorktreesRoot,
 } from "./names.js";
+import { pruneSweptWorktrees } from "./sweep.js";
 
 /** Adds one repo's task worktree and, for a continuation, merges the head into it. */
 async function createRepoWorktree(
   runtime: KernelRuntime,
-  task: TaskFile,
   repo: Repo,
   paths: GoalPaths,
   wtPath: string,
   branch: string,
   startSha: string,
   startPoint: string,
+  mergeGoal: boolean,
 ): Promise<WorktreeCreation> {
   if (fs.existsSync(wtPath)) {
     await reapGateProcesses(wtPath);
@@ -49,6 +51,8 @@ async function createRepoWorktree(
   let current = startPoint;
   let conflict: WorktreeCreation["conflict"];
   await repo.writeLock.runExclusive(async () => {
+    // Drop swept entries first: a stale registration at wtPath would fail the add.
+    await pruneSweptWorktrees(paths.repoRoot);
     if (await branchExists(runtime, branch, paths)) {
       await git(paths.repoRoot, ["worktree", "add", wtPath, branch]);
     } else {
@@ -61,7 +65,7 @@ async function createRepoWorktree(
         startSha,
       ]);
     }
-    if (!task.base) return;
+    if (!mergeGoal) return;
     // The parked branch is never rewritten: only this continuation branch moves.
     // A conflict stays in progress for the first turn to resolve instead of
     // parking before it; the caller decides (first turn resolves, later parks).
@@ -80,6 +84,7 @@ function missingBranchWorktree(
   wtPath: string,
   branch: string,
   branchPoint: string,
+  error: string,
 ): TaskRepoWorktree {
   return {
     repoRoot,
@@ -87,7 +92,7 @@ function missingBranchWorktree(
     branch,
     created: false,
     startPoint: branchPoint,
-    error: `branch "${branchPoint}" does not exist`,
+    error,
   };
 }
 
@@ -99,6 +104,7 @@ function failedSetupWorktree(
   created: boolean,
   startPoint: string,
   setup: SetupResult,
+  baseFallback?: Omit<BaseFallback, "repoRoot">,
 ): TaskRepoWorktree {
   return {
     repoRoot,
@@ -108,45 +114,153 @@ function failedSetupWorktree(
     startPoint,
     setup,
     error: setup.error,
+    ...(baseFallback ? { baseFallback } : {}),
+  };
+}
+
+/** Removes a created worktree that is being abandoned. */
+async function discardCreatedWorktree(
+  repoRoot: string,
+  wtPath: string,
+): Promise<void> {
+  await reapGateProcesses(wtPath);
+  await git(repoRoot, ["worktree", "remove", "--force", wtPath], {
+    allowFail: true,
+  });
+  if (fs.existsSync(wtPath)) {
+    fs.rmSync(wtPath, { recursive: true, force: true });
+  }
+  await git(repoRoot, ["worktree", "prune"], { allowFail: true });
+}
+
+/** A repo whose task branch and start point are resolved by read-only checks. */
+interface ResolvedRepoStart {
+  paths: GoalPaths;
+  slug: string;
+  repo: Repo;
+  branch: string;
+  startSha: string;
+  startPoint: string;
+  mergeGoal: boolean;
+  baseFallback?: Omit<BaseFallback, "repoRoot">;
+}
+
+/** A repo whose task branch cannot start: a needed branch is missing. */
+interface UnresolvedRepoStart {
+  paths: GoalPaths;
+  slug: string;
+  branch: string;
+  branchPoint: string;
+  error: string;
+}
+
+/**
+ * Resolves a repo's start point without writing anything. The goal branch is
+ * the integration branch; a continuation's predecessor is the base task branch,
+ * and a continuation repo missing that predecessor falls back to the goal
+ * branch. Any missing branch a start needs leaves the repo unresolved, with an
+ * error naming the repo.
+ */
+async function resolveRepoStart(
+  runtime: KernelRuntime,
+  task: TaskFile,
+  index: number,
+): Promise<ResolvedRepoStart | UnresolvedRepoStart> {
+  const paths = runtime.repoPaths[index]!;
+  const repo = runtime.repos[index]!;
+  const branch = taskBranchName(runtime, task.slug);
+  const goalBranch = paths.integrationBranch;
+  const predecessor = task.base
+    ? taskBranchName(runtime, task.base)
+    : goalBranch;
+  if (!task.base) {
+    if (!(await branchExists(runtime, goalBranch, paths)))
+      return {
+        paths,
+        slug: task.slug,
+        branch,
+        branchPoint: goalBranch,
+        error: `branch "${goalBranch}" does not exist in repo ${paths.repoRoot}`,
+      };
+    const startSha = (
+      await git(paths.repoRoot, ["rev-parse", goalBranch])
+    ).stdout.trim();
+    return {
+      paths,
+      slug: task.slug,
+      repo,
+      branch,
+      startSha,
+      startPoint: startSha,
+      mergeGoal: false,
+    };
+  }
+  const predecessorExists = await branchExists(runtime, predecessor, paths);
+  const goalExists = await branchExists(runtime, goalBranch, paths);
+  if (!goalExists)
+    return {
+      paths,
+      slug: task.slug,
+      branch,
+      branchPoint: goalBranch,
+      error: predecessorExists
+        ? `goal branch "${goalBranch}" does not exist in repo ${paths.repoRoot}`
+        : `branch "${predecessor}" does not exist in repo ${paths.repoRoot} and goal branch "${goalBranch}" does not exist there either`,
+    };
+  const goalTip = (
+    await git(paths.repoRoot, ["rev-parse", goalBranch])
+  ).stdout.trim();
+  if (predecessorExists) {
+    const startSha = (
+      await git(paths.repoRoot, ["rev-parse", predecessor])
+    ).stdout.trim();
+    return {
+      paths,
+      slug: task.slug,
+      repo,
+      branch,
+      startSha,
+      startPoint: goalTip,
+      mergeGoal: true,
+    };
+  }
+  return {
+    paths,
+    slug: task.slug,
+    repo,
+    branch,
+    startSha: goalTip,
+    startPoint: goalTip,
+    mergeGoal: false,
+    baseFallback: { predecessorBranch: predecessor, goalBranch },
   };
 }
 
 /** Ensures one repo's worktree and runs the setup commands in it. */
 async function ensureRepoWorktree(
   runtime: KernelRuntime,
-  task: TaskFile,
-  repo: Repo,
-  paths: GoalPaths,
+  plan: ResolvedRepoStart,
 ): Promise<TaskRepoWorktree> {
-  const branch = taskBranchName(runtime, task.slug);
-  const wtPath = repoTaskWorktreePath(runtime, task.slug, paths);
-  const branchPoint = task.base
-    ? taskBranchName(runtime, task.base)
-    : paths.integrationBranch;
-
-  const branchPointExists = await branchExists(runtime, branchPoint, paths);
-  if (!branchPointExists)
-    return missingBranchWorktree(paths.repoRoot, wtPath, branch, branchPoint);
-  const startSha = (
-    await git(paths.repoRoot, ["rev-parse", branchPoint])
-  ).stdout.trim();
-  let startPoint = task.base ? await integrationHead(runtime, paths) : startSha;
+  const { paths, repo, branch } = plan;
+  const wtPath = repoTaskWorktreePath(runtime, plan.slug, paths);
+  let startPoint = plan.startPoint;
 
   const registered = (await registeredWorktrees(runtime, paths)).map(
     canonicalPath,
   );
   let created = false;
   let conflict: WorktreeCreation["conflict"];
-  if (!registered.includes(canonicalPath(wtPath))) {
+  // Registration alone never proves existence; recreate a missing tree.
+  if (!registered.includes(canonicalPath(wtPath)) || !fs.existsSync(wtPath)) {
     const worktree = await createRepoWorktree(
       runtime,
-      task,
       repo,
       paths,
       wtPath,
       branch,
-      startSha,
-      startPoint,
+      plan.startSha,
+      plan.startPoint,
+      plan.mergeGoal,
     );
     startPoint = worktree.startPoint;
     conflict = worktree.conflict;
@@ -163,6 +277,7 @@ async function ensureRepoWorktree(
   });
   if (setup && !setup.ok) {
     if (conflict) await abortInFlightMerge(wtPath);
+    if (created) await discardCreatedWorktree(paths.repoRoot, wtPath);
     return failedSetupWorktree(
       paths.repoRoot,
       wtPath,
@@ -170,6 +285,7 @@ async function ensureRepoWorktree(
       created,
       startPoint,
       setup,
+      plan.baseFallback,
     );
   }
   return {
@@ -179,23 +295,9 @@ async function ensureRepoWorktree(
     created,
     startPoint,
     setup,
+    ...(plan.baseFallback ? { baseFallback: plan.baseFallback } : {}),
     ...(conflict ? { mergeConflict: conflict } : {}),
   };
-}
-
-/** A repo whose task branch is ready for its worktree. */
-interface PreparedRepo {
-  paths: GoalPaths;
-  repo: Repo;
-  branch: string;
-  startPoint: string;
-}
-
-/** A repo whose task branch cannot start: its branch point is missing. */
-interface MissingRepo {
-  paths: GoalPaths;
-  branch: string;
-  branchPoint: string;
 }
 
 /**
@@ -203,31 +305,15 @@ interface MissingRepo {
  * The parked branch of a continuation is never rewritten; only the new task
  * branch moves.
  */
-async function prepareTaskBranch(
+async function createTaskBranch(
   runtime: KernelRuntime,
-  task: TaskFile,
-  index: number,
-): Promise<PreparedRepo | MissingRepo> {
-  const paths = runtime.repoPaths[index]!;
-  const repo = runtime.repos[index]!;
-  const branch = taskBranchName(runtime, task.slug);
-  const branchPoint = task.base
-    ? taskBranchName(runtime, task.base)
-    : paths.integrationBranch;
-  if (!(await branchExists(runtime, branchPoint, paths)))
-    return { paths, branch, branchPoint };
-  const startSha = (
-    await git(paths.repoRoot, ["rev-parse", branchPoint])
-  ).stdout.trim();
-  const startPoint = task.base
-    ? await integrationHead(runtime, paths)
-    : startSha;
-  await repo.writeLock.runExclusive(async () => {
-    if (!(await branchExists(runtime, branch, paths))) {
-      await git(paths.repoRoot, ["branch", branch, startSha]);
+  plan: ResolvedRepoStart,
+): Promise<void> {
+  await plan.repo.writeLock.runExclusive(async () => {
+    if (!(await branchExists(runtime, plan.branch, plan.paths))) {
+      await git(plan.paths.repoRoot, ["branch", plan.branch, plan.startSha]);
     }
   });
-  return { paths, repo, branch, startPoint };
 }
 
 /** A task's per-repo outcomes, the singular fields aliasing the primary repo. */
@@ -237,7 +323,14 @@ function assembleEnsured(
 ): EnsuredWorktree {
   const primary = repos[0]!;
   const failedSetup = repos.find((entry) => entry.setup && !entry.setup.ok);
-  const error = repos.find((entry) => entry.error !== undefined)?.error;
+  const errors = [
+    ...new Set(
+      repos.flatMap((entry) =>
+        entry.error === undefined ? [] : [entry.error],
+      ),
+    ),
+  ];
+  const error = errors.length > 0 ? errors.join("; ") : undefined;
   return {
     ...primary,
     ...(error === undefined ? {} : { error }),
@@ -252,25 +345,12 @@ async function ensureBackendTaskWorktree(
   runtime: KernelRuntime,
   task: TaskFile,
   seam: TaskTreeSeam,
+  plans: readonly ResolvedRepoStart[],
 ): Promise<EnsuredWorktree> {
-  const prepared: (PreparedRepo | MissingRepo)[] = [];
-  for (let index = 0; index < runtime.repoPaths.length; index++) {
-    prepared.push(await prepareTaskBranch(runtime, task, index));
-  }
+  for (const plan of plans) await createTaskBranch(runtime, plan);
   const tree = await seam.backend.createTaskTree(seam.ctx, task);
   const repos: TaskRepoWorktree[] = [];
-  for (const plan of prepared) {
-    if (!("repo" in plan)) {
-      repos.push(
-        missingBranchWorktree(
-          plan.paths.repoRoot,
-          repoTaskWorktreePath(runtime, task.slug, plan.paths),
-          plan.branch,
-          plan.branchPoint,
-        ),
-      );
-      continue;
-    }
+  for (const plan of plans) {
     const entry = tree.repos.find(
       (candidate) =>
         canonicalPath(candidate.repoRoot) ===
@@ -282,7 +362,7 @@ async function ensureBackendTaskWorktree(
       );
     let startPoint = plan.startPoint;
     let conflict: WorktreeCreation["conflict"];
-    if (task.base && entry.created === true) {
+    if (plan.mergeGoal && entry.created === true) {
       await plan.repo.writeLock.runExclusive(async () => {
         // A continuation's creation merge re-reads the head it advances to,
         // exactly as the one-repo path does inside its creation lock.
@@ -304,6 +384,8 @@ async function ensureBackendTaskWorktree(
     });
     if (setup && !setup.ok) {
       if (conflict) await abortInFlightMerge(entry.path);
+      if (created)
+        await discardCreatedWorktree(plan.paths.repoRoot, entry.path);
       repos.push(
         failedSetupWorktree(
           plan.paths.repoRoot,
@@ -312,6 +394,7 @@ async function ensureBackendTaskWorktree(
           created,
           startPoint,
           setup,
+          plan.baseFallback,
         ),
       );
       continue;
@@ -323,6 +406,7 @@ async function ensureBackendTaskWorktree(
       created,
       startPoint,
       setup,
+      ...(plan.baseFallback ? { baseFallback: plan.baseFallback } : {}),
       ...(conflict ? { mergeConflict: conflict } : {}),
     });
   }
@@ -338,13 +422,46 @@ export async function ensureTaskWorktree(
   runtime: KernelRuntime,
   task: TaskFile,
 ): Promise<EnsuredWorktree> {
+  const plans: (ResolvedRepoStart | UnresolvedRepoStart)[] = [];
+  for (let index = 0; index < runtime.repoPaths.length; index += 1) {
+    plans.push(await resolveRepoStart(runtime, task, index));
+  }
+  // A missing branch fails the task before anything is written: no branches and
+  // no trees are created, and every repo reports its own outcome.
+  if (plans.some((plan) => "error" in plan)) {
+    const repos: TaskRepoWorktree[] = [];
+    for (const plan of plans) {
+      if ("error" in plan) {
+        repos.push(
+          missingBranchWorktree(
+            plan.paths.repoRoot,
+            repoTaskWorktreePath(runtime, task.slug, plan.paths),
+            plan.branch,
+            plan.branchPoint,
+            plan.error,
+          ),
+        );
+      } else {
+        repos.push({
+          repoRoot: plan.paths.repoRoot,
+          path: repoTaskWorktreePath(runtime, task.slug, plan.paths),
+          branch: plan.branch,
+          created: false,
+          startPoint: plan.startPoint,
+          ...(plan.baseFallback ? { baseFallback: plan.baseFallback } : {}),
+        });
+      }
+    }
+    return assembleEnsured(repos, taskWorktreesRoot(runtime, task.slug));
+  }
+  const resolved = plans.filter(
+    (plan): plan is ResolvedRepoStart => !("error" in plan),
+  );
   const seam = taskTreeSeam(runtime);
-  if (seam) return ensureBackendTaskWorktree(runtime, task, seam);
+  if (seam) return ensureBackendTaskWorktree(runtime, task, seam, resolved);
   const repos: TaskRepoWorktree[] = [];
-  for (const [index, paths] of runtime.repoPaths.entries()) {
-    repos.push(
-      await ensureRepoWorktree(runtime, task, runtime.repos[index]!, paths),
-    );
+  for (const plan of resolved) {
+    repos.push(await ensureRepoWorktree(runtime, plan));
   }
   return assembleEnsured(repos, taskWorktreesRoot(runtime, task.slug));
 }

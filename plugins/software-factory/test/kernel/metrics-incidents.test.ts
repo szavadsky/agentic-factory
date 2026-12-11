@@ -146,7 +146,7 @@ const SUMMARY_LABELS = {
   "merge conflicts": "mergeConflicts",
   "merged-gate failures": "mergedGateFailures",
   "gate flakes": "gateFlakes",
-  "round-limit parks": "roundLimitParks",
+  "change-requests-exhausted parks": "roundLimitParks",
   "no-progress parks": "noProgressParks",
   "empty-diff parks": "emptyDiffParks",
   "overflow parks": "overflowParks",

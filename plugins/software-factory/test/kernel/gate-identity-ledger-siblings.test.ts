@@ -4,6 +4,7 @@ import path from "node:path";
 import { makeFinding } from "../../src/core/checks/findings.js";
 import type { CheckResult } from "../../src/core/checks/types.js";
 import { recordedConcernId } from "../../src/core/concerns.js";
+import { concernIdentitiesForRecord } from "../../src/kernel/concern-dispositions.js";
 import {
   preexistingRed,
   recordedBaseGates,
@@ -171,6 +172,13 @@ describe("gate-identity-ledger siblings: separate holds, dev-cicd, and pre-exist
         checks: [redCheck],
         outcome: outcome({ summary: "red", concerns: [concern] }),
       });
+      const testerRecord = (await runtime.store.listRecords()).find(
+        (r) => r.step === "tester",
+      )!;
+      const firstConcern = testerRecord.outcome?.concerns?.[0];
+      const holdIdentity = firstConcern
+        ? (concernIdentitiesForRecord(testerRecord, firstConcern)[0] ?? "")
+        : "";
       await commitGateLedgerRoutes(
         runtime.store,
         [
@@ -189,7 +197,7 @@ describe("gate-identity-ledger siblings: separate holds, dev-cicd, and pre-exist
       });
       const holdPath = path.join(
         holdsDir(runtime.store),
-        `separate-${concernId}.yaml`,
+        `separate-${holdIdentity}.yaml`,
       );
       expect(fs.existsSync(holdPath)).toBe(true);
 

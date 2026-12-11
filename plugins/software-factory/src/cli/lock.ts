@@ -24,12 +24,14 @@ import {
 import { repositoryId } from "../kernel/config/paths.js";
 import type {
   AcquireRunLockOptions,
+  GoalLockProbe,
   LockData,
   RunLockHandle,
 } from "./types.js";
 
 export type {
   AcquireRunLockOptions,
+  GoalLockProbe,
   LockData,
   RunLockHandle,
 } from "./types.js";
@@ -153,6 +155,19 @@ export function isRunLockFree(
   } catch {
     return { free: true };
   }
+}
+
+/**
+ * Probes the run lock for a goal.
+ */
+export function readGoalLock(
+  repoRoot: string,
+  goal: string,
+  worktreeRoot: string,
+): GoalLockProbe {
+  return isRunLockFree(repoRoot, `goal-${goal}`, {
+    runtimeDir: path.join(worktreeRoot, ".factory-runtime"),
+  });
 }
 
 /** Appends the `lock_takeover` journal entry, ignoring write failures. */

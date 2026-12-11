@@ -1,7 +1,7 @@
 /** Turn, flow, task-type, architecture and hierarchy schemas. */
 
 import { z } from "zod";
-import { dagEdges } from "../dag.js";
+import { dagEdges, topoSort } from "../dag.js";
 import type {
   BoundaryStep,
   BuiltinIngestionId,
@@ -151,8 +151,6 @@ export const flowStepSchema = baseStepSchema
     iterateAuthor: z.boolean().optional(),
     /** Review, QA and checks steps: change requests honored before the last call. */
     changeRequests: z.number().int().nonnegative().optional(),
-    /** Review-reject strikes before the task parks; zero is refused, since never parking on reject leaves no exit. */
-    rejectStrikes: z.number().int().min(1).optional(),
     /** Aliases later attempts run on after failure-kind launches, in order. */
     alternates: z.array(z.string().min(1)).optional(),
     escalation: z
@@ -315,28 +313,13 @@ export const flowSchema = flowBaseSchema
       );
       if (!agent.some((step) => step.after !== undefined)) return true;
       const graph = dagEdges({ steps: agent });
-      const ids = agent.map((step) => step.id);
-      // Kahn with list order as the tiebreak, exactly topoOrder's walk.
-      const index = new Map(ids.map((id, i) => [id, i]));
-      const indegree = new Map(ids.map((id) => [id, 0]));
-      const dependents = new Map(ids.map((id) => [id, [] as string[]]));
-      for (let i = 0; i < ids.length; i += 1) {
-        const pre = new Set(graph[i]!);
-        indegree.set(ids[i]!, pre.size);
-        for (const pred of pre) dependents.get(pred)!.push(ids[i]!);
-      }
-      const order: string[] = [];
-      const free = ids.filter((id) => indegree.get(id) === 0);
-      while (free.length > 0) {
-        free.sort((a, b) => index.get(a)! - index.get(b)!);
-        const id = free.shift()!;
-        order.push(id);
-        for (const dependent of dependents.get(id)!) {
-          indegree.set(dependent, indegree.get(dependent)! - 1);
-          if (indegree.get(dependent) === 0) free.push(dependent);
-        }
-      }
-      return order.length === ids.length;
+      const preds = new Map(agent.map((step, i) => [step.id, graph[i]!]));
+      return (
+        topoSort(
+          agent.map((s) => s.id),
+          (id) => preds.get(id)!,
+        ).length === agent.length
+      );
     },
     {
       message: "a flow's after edges must not cycle",

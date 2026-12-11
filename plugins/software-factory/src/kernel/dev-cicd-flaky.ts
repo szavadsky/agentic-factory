@@ -6,8 +6,8 @@
  * unresolved reds or full-suite slowdowns to the architect.
  */
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeLaunchScratchDir } from "../core/launch-scratch.js";
 import { type ProcessResult, runProcess } from "../core/proc.js";
 import {
   concernFallbackIdentity,
@@ -432,7 +432,7 @@ async function runFocusedTests(
       : Math.max(timeoutSec, boundMs / 1000 + SLOW_TIMEOUT_SLACK_SEC);
   // A private report keeps the run from writing the gate's declared JUnit path,
   // so the next gate cannot read a report this re-run left behind.
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "factory-flaky-"));
+  const tmp = makeLaunchScratchDir("factory-flaky-");
   try {
     const result = await runProcess({
       cmd: ["bun", RUN_TESTS, ...files],

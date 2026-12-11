@@ -113,7 +113,7 @@ describe("a SARIF gate", () => {
       };
       const [run] = await runGates(runtimeWith(root, [gate]), root);
       expect(run!.ok).toBe(false);
-      expect(run!.summary).toBe("exit 1");
+      expect(run!.summary).toBe("1 failing: src/a.ts > no-unused-vars");
       expect(run!.details).toMatchObject({
         findings: [
           {
@@ -126,6 +126,99 @@ describe("a SARIF gate", () => {
         ],
       });
       expect(fs.existsSync(path.join(root, "reports/sarif.json"))).toBe(false);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("is red for the same SARIF log when the command exits 0", async () => {
+    const root = makeTmp("gate-sarif-zero-");
+    try {
+      fs.writeFileSync(path.join(root, "sarif.json"), SARIF_LOG);
+      const gate = {
+        id: "lint",
+        command: "mkdir -p reports && cp sarif.json reports/sarif.json",
+        format: { sarif: "reports/sarif.json" },
+      };
+      const [run] = await runGates(runtimeWith(root, [gate]), root);
+      expect(run!.ok).toBe(false);
+      expect(run!.summary).toBe("1 failing: src/a.ts > no-unused-vars");
+      expect(run!.details).toMatchObject({
+        findings: [
+          {
+            tool: "eslint",
+            file: "src/a.ts",
+            line: 7,
+            rule: "no-unused-vars",
+            severity: "error",
+          },
+        ],
+      });
+      expect(fs.existsSync(path.join(root, "reports/sarif.json"))).toBe(false);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("declared gate report anomalies", () => {
+  it("is green with a note for a zero-test JUnit report on exit 0", async () => {
+    const root = makeTmp("gate-junit-empty-");
+    try {
+      const gate = {
+        id: "unit",
+        command:
+          'mkdir -p reports && printf \'%s\\n\' \'<?xml version="1.0" encoding="UTF-8"?>\' \'<testsuites tests="0" failures="0" errors="0">\' \'  <testsuite name="empty" tests="0" failures="0" errors="0" />\' \'</testsuites>\' > reports/junit.xml',
+        format: { junit: "reports/junit.xml" },
+      };
+      const [run] = await runGates(runtimeWith(root, [gate]), root);
+      expect(run!.ok).toBe(true);
+      expect(run!.summary.startsWith("pass; note: empty JUnit report")).toBe(
+        true,
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("records a malformed SARIF report as a note on an exit-0 pass", async () => {
+    const root = makeTmp("gate-sarif-malformed-");
+    try {
+      const gate = {
+        id: "lint",
+        command: "mkdir -p reports && echo 'not sarif' > reports/sarif.json",
+        format: { sarif: "reports/sarif.json" },
+      };
+      const [run] = await runGates(runtimeWith(root, [gate]), root);
+      expect(run!.ok).toBe(true);
+      expect(
+        run!.summary.startsWith("pass; note: SARIF report is not JSON"),
+      ).toBe(true);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("gate env values", () => {
+  it("keeps an absolute value and resolves a relative one inside the worktree", async () => {
+    const root = makeTmp("gate-env-");
+    try {
+      const absolute = `${path.join(root, "absolute")}/`;
+      const gate = {
+        id: "env",
+        command: 'printf "%s\\n%s\\n" "$ABS_DIR" "$REL_DIR" > env.txt',
+        env: { ABS_DIR: absolute, REL_DIR: "relative" },
+      };
+      const [run] = await runGates(runtimeWith(root, [gate]), root);
+      expect(run!.ok).toBe(true);
+      const lines = fs
+        .readFileSync(path.join(root, "env.txt"), "utf8")
+        .trimEnd()
+        .split("\n");
+      expect(lines[0]).toBe(absolute);
+      expect(lines[1]).toBe(path.join(root, "relative"));
+      expect(fs.statSync(path.join(root, "relative")).isDirectory()).toBe(true);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

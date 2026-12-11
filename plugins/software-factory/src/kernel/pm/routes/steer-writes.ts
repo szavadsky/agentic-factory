@@ -1,6 +1,7 @@
 import { formatSteerRoute, steerProvenance } from "../../mailbox.js";
 import type { SteerRoute, TaskFile } from "../../types.js";
 import type { SteerRouteEntry } from "../types.js";
+import { pmRuleFinding } from "../rules.js";
 
 /** What the task files a steer turn wrote may and may not claim. */
 export function steerWriteFindings(
@@ -51,13 +52,19 @@ function createdTaskProvenanceFindings(
     const provenance = steerProvenance(task.source);
     if (!provenance) {
       findings.push(
-        `new task "${task.slug}" has no provenance steer: <id>; a steer creates tasks only with source steer: <claimed>`,
+        pmRuleFinding(
+          "steer-provenance",
+          `new task "${task.slug}" has no provenance steer: <id>; a steer creates tasks only with source steer: <claimed>`,
+        ),
       );
       continue;
     }
     if (!claimed.has(provenance)) {
       findings.push(
-        `new task "${task.slug}" names unknown steer "${provenance}"; provenance must be a claimed steer`,
+        pmRuleFinding(
+          "steer-provenance",
+          `new task "${task.slug}" names unknown steer "${provenance}"; provenance must be a claimed steer`,
+        ),
       );
       continue;
     }
@@ -65,7 +72,10 @@ function createdTaskProvenanceFindings(
     if (route !== "task" && route !== "spike") {
       const routed = route === undefined ? "none" : formatSteerRoute(route);
       findings.push(
-        `new task "${task.slug}" names steer "${provenance}" routed ${routed}; only task and spike steers create tasks`,
+        pmRuleFinding(
+          "steer-provenance",
+          `new task "${task.slug}" names steer "${provenance}" routed ${routed}; only task and spike steers create tasks`,
+        ),
       );
     }
   }
@@ -83,7 +93,10 @@ function spikeTaskFindings(
     if (!claimed.has(entry.steer) || entry.route !== "spike") continue;
     if (!createdProvenance.has(entry.steer)) {
       findings.push(
-        `spike steer "${entry.steer}" created no task; a spike writes one standalone task with source steer: ${entry.steer}`,
+        pmRuleFinding(
+          "spike-one",
+          `spike steer "${entry.steer}" created no task; a spike writes one standalone task with source steer: ${entry.steer}`,
+        ),
       );
     }
   }
@@ -113,13 +126,19 @@ function taskSteerFindings(
     const rework = [...createdProvenance].some((id) => taskProvenance.has(id));
     if (changed.length === 0 && !rework) {
       return [
-        "task steers changed no task file; amend the pending task or write a rework task with source steer: <id>",
+        pmRuleFinding(
+          "steer-writes",
+          "task steers changed no task file; amend the pending task or write a rework task with source steer: <id>",
+        ),
       ];
     }
   }
   if (!hasTask && !hasSpike && (changed.length > 0 || created.length > 0)) {
     return [
-      "task files changed but no steer routed to task or spike; intent, architect and stall steers write no task file",
+      pmRuleFinding(
+        "steer-writes",
+        "task files changed but no steer routed to task or spike; intent, architect and stall steers write no task file",
+      ),
     ];
   }
   return [];

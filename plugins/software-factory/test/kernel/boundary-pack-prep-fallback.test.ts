@@ -182,7 +182,8 @@ async function verifyAllPreparersFail(
     "utf8",
   );
   expect(pack).toContain("# Context pack — goal demo, iteration 2");
-  expect(pack).toContain("| alpha |");
+  expect(pack).toContain("(#tasks)");
+  expect(pack).not.toContain("| alpha |");
 
   const records = await runtime.store.listRecords();
   const prepRecords = records.filter((r) => r.step === PACK_PREP_STEP);
@@ -244,22 +245,18 @@ async function createLargeRepoAndSpike(
 
 function verifyScriptPackContent(
   pack: string,
-  spikeReportRel: string,
-  largeSpikeReportBody: string,
   runtime: Awaited<ReturnType<typeof makeRuntime>>,
 ) {
   expect(pack).toContain("## Spike findings");
-  const byteCount = Buffer.byteLength(largeSpikeReportBody.trim(), "utf8");
-  expect(pack).toContain(
-    `- oversized-spike: ${spikeReportRel} (${byteCount} bytes)`,
-  );
+  expect(pack).toContain("1 spike finding: oversized-spike");
+  expect(pack).toContain("(#spikeFindings)");
   expect(pack).not.toContain("DETAILED_REPORT_BODY_TEXT_LINE_");
   expect(pack).not.toContain("OVERSIZED_REPO_FILE_LINE_BODY_CONTENT_");
   expect(pack).toContain("## Paths");
   expect(pack).toContain("## Task status");
-  expect(pack).toContain("| oversized-spike |");
-  expect(pack).toContain("## Task files");
-  expect(pack).toContain(
+  expect(pack).not.toContain("| oversized-spike |");
+  expect(pack).toContain("(#taskFiles)");
+  expect(pack).not.toContain(
     `- oversized-spike: ${runtime.store.tasks.dir}/oversized-spike.md`,
   );
 }
@@ -269,8 +266,7 @@ async function runNoPastedBodiesTest() {
   try {
     const harness = new FakeHarness({ id: "fake" });
     const runtime = await makeRuntime(repo, goal, { fake: harness });
-    const { spikeReportRel, largeSpikeReportBody } =
-      await createLargeRepoAndSpike(runtime);
+    await createLargeRepoAndSpike(runtime);
 
     fs.writeFileSync(path.join(runtime.store.goalDir, "plan.md"), PLAN, "utf8");
 
@@ -295,12 +291,7 @@ async function runNoPastedBodiesTest() {
       path.join(runtime.store.goalDir, contextPackRelPath(2)),
       "utf8",
     );
-    verifyScriptPackContent(
-      pack,
-      spikeReportRel,
-      largeSpikeReportBody,
-      runtime,
-    );
+    verifyScriptPackContent(pack, runtime);
   } finally {
     cleanupFlowRepo(repo);
   }
@@ -361,6 +352,7 @@ function sectionPackInput(): ContextPackInput {
     planCheck: {
       iteration: 1,
       verdict: "architect",
+      record: "records/00001-i1-plancheck-r1",
       evidence: [
         { item: "alpha", status: "missing", evidence: "no task file" },
       ],
@@ -396,6 +388,9 @@ describe("collapsed pack sections", () => {
       "- alpha (missing): no task file",
     );
     expect(expanded.get(SECTION_HEADINGS.planCheck)).toContain(
+      "- iteration 1, verdict architect — record: records/00001-i1-plancheck-r1",
+    );
+    expect(expanded.get(SECTION_HEADINGS.planCheck)).not.toContain(
       "- alpha (missing): no task file",
     );
   });
@@ -444,7 +439,7 @@ describe("pack-preparer fallback chain and single script index", () => {
   );
 
   it(
-    "renders every section whole when every preparer fails",
+    "collapses every section when every preparer fails",
     () => runAllAliasesFailTest(),
     90_000,
   );

@@ -332,13 +332,16 @@ function registerIterationSummaryPart4(): void {
         path.join(store.goalDir, "iterations/1/summary.md"),
         "utf8",
       );
-      const distanceAt = text.indexOf("## Distance");
-      const architectAt = text.indexOf("## Architect");
-      expect(distanceAt).toBeGreaterThan(-1);
-      expect(distanceAt).toBeLessThan(architectAt);
+      const distance = text.slice(
+        text.indexOf("## Distance"),
+        text.indexOf("## Architect"),
+      );
       expect(text).toContain("- pending (1): pending1");
       expect(text).toContain("- parks (1): parked1");
-      expect(text).toContain("- open debt (1):");
+      expect(distance).toContain("- open debt (1):");
+      expect(distance).not.toContain(
+        "cache invalidation needs a follow-up task",
+      );
       expect(text).toContain("cache invalidation needs a follow-up task");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });

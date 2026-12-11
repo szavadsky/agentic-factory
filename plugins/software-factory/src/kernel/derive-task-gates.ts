@@ -5,7 +5,7 @@
  * reduction state and never read the task file beyond its kind.
  */
 import type { CheckResult } from "../core/checks/types.js";
-import { formatCause, makeCause } from "./cause.js";
+import { formatCause, isTimeoutOrCrashStop, makeCause } from "./cause.js";
 import {
   cleanlinessLines,
   everyCleanlinessLineAccepted,
@@ -28,7 +28,6 @@ import {
 } from "./derive-task-state.js";
 import { attributedFailures, isInfraCheck } from "./gates.js";
 import { isDecideStep } from "./pending-signal.js";
-import { isRecoveryCrash, isTimeoutOrCrashStop } from "./recovery-seal.js";
 import { checksFixLimit, isLastChecksFixCall } from "./review.js";
 import type { Cause, StepRecord } from "./types.js";
 
@@ -299,10 +298,11 @@ function applyMergeConflict(
 
 /**
  * A crash the script reports counts like a harness crash on the same step: a
- * throwing pre-harness step raises its signal after two repeats instead of
- * redispatching forever. Only reported crashes on flow steps count; bare
- * recovery seals, script phases, quota/rate/network/auth/overflow/glitch and
- * drain stay free.
+ * throwing pre-harness step raises the `infra` signal after two repeats instead
+ * of redispatching forever. A script record that mirrors the agent crash
+ * already counted for this attempt is skipped. Only crash-class script
+ * failures on flow steps count; non-flow steps and
+ * quota/rate/network/auth/overflow/glitch/drain stay free.
  */
 export function applyScriptFailure(
   context: ReduceContext,
@@ -314,15 +314,18 @@ export function applyScriptFailure(
   if (
     !timeoutOrCrash ||
     rec.outcome?.status ||
-    !context.flowIndex.has(rec.step) ||
-    isRecoveryCrash(rec)
+    !context.flowIndex.has(rec.step)
   )
     return;
-  recordInfraRepeat(state, rec.step, stop);
+  if (state.lastAgentCrashStep === rec.step) {
+    state.lastAgentCrashStep = undefined;
+    return;
+  }
+  recordStepCrashRepeat(state, rec.step, stop);
 }
 
-/** Counts a repeated infra crash on one step; the second raises its signal. */
-export function recordInfraRepeat(
+/** Counts a repeated infra crash on one step; the second raises the `infra` signal. */
+export function recordStepCrashRepeat(
   state: ReduceState,
   step: string,
   stop: StepRecord["stop"],
@@ -338,7 +341,7 @@ export function recordInfraRepeat(
     // The deciding agent itself stopped twice: keep the signal it owed for the
     // PM instead of redispatching the same turn forever.
     state.park = makeCause(
-      state.pendingSignal?.kind ?? "infra-repeat",
+      state.pendingSignal?.kind ?? "infra",
       `${state.pendingSignal?.evidence ?? infraDetail(stop)}; the decide turn stopped twice`,
     );
     state.phase = "parked";
@@ -347,7 +350,7 @@ export function recordInfraRepeat(
   raisePendingSignal(
     state,
     {
-      kind: "infra-repeat",
+      kind: "infra",
       evidence: `${step} reported ${infraDetail(stop)} twice`,
     },
     { kind: "retry-step", step },

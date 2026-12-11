@@ -40,7 +40,7 @@ function emptySnapshot(): StatusDocument {
       cancelled: [],
     },
     distance: { pending: [], parks: [], openDebt: [] },
-    concerns: [],
+    recordedConcerns: 0,
     openConcerns: [],
     steers: [],
     origins: {

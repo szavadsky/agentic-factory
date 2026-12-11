@@ -155,7 +155,7 @@ describe("kernel parks route to an agent", () => {
     expect(signalled.phase).toBe(DECIDE_STEP);
     expect(signalled.park).toBeUndefined();
     expect(signalled.pendingSignal).toEqual({
-      kind: "infra-repeat",
+      kind: "infra",
       evidence: "implement reported crash: runner lost twice",
     });
 

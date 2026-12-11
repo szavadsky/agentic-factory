@@ -137,7 +137,7 @@ export async function writeIterationSummary(
     agentTurns: recs.filter((r) => r.actor === "agent" && r.endedAt).length,
     scriptTurns: recs.filter((r) => r.actor === "script" && r.endedAt).length,
     baseLines: baseGateLines(recordedBaseGates(input.records)),
-    distanceDebt: distanceDebtLines(facts.open),
+    distanceDebt: distanceDebtLines(facts.open.length, iteration),
   };
   const lines = [...summaryHeadLines(render), ...summaryMetricsLines(render)];
   return await writeSummaryFile(store, iteration, lines);

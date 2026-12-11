@@ -86,7 +86,8 @@ function expectSteerVisibleToArchitect(
     "utf8",
   );
   expect(pack).toContain("## Pending steers");
-  expect(pack).toContain("- s1: mailbox/inbox/s1.md");
+  expect(pack).toContain("1 pending steer: s1");
+  expect(pack).toContain("(#steers)");
 }
 
 function expectSteerAnswered(goal: E2EGoal): void {

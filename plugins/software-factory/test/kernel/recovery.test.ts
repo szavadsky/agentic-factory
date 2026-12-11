@@ -5,7 +5,6 @@ import { commitAll } from "../../src/core/git/commit.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { recoverLaunch } from "../../src/kernel/recovery.js";
 import { ensureTaskWorktree, treeSha } from "../../src/kernel/worktree.js";
-import { deadOwner } from "./dead-owner.js";
 import { recordStart, task } from "./helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
@@ -84,7 +83,7 @@ function recoverySealsRecordTest(): void {
       // A record closed before the kernel sealed them read-only.
       fs.chmodSync(legacy.outcomePath, 0o644);
       const turn = await runtime.store.startRecord(
-        recordStart({ slug: "task", step: "implement", owner: deadOwner() }),
+        recordStart({ slug: "task", step: "implement" }),
       );
       const mode = (name: string): number =>
         fs.statSync(path.join(turn.dir, name)).mode & 0o777;
@@ -117,7 +116,6 @@ function recoverySealsDeclaredOutcomeTest(): void {
           slug: "task",
           step: "qa",
           outcomePath: "a/b/c/qa.yaml",
-          owner: deadOwner(),
         }),
       );
       const declared = path.join(turn.dir, "a", "b", "c", "qa.yaml");

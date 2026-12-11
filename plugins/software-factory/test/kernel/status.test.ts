@@ -196,15 +196,13 @@ describe("status concerns and metrics", () => {
         record: "records/00002-i1-merged1-implement-r1",
       };
       expect(status.distance.openDebt).toEqual([debt]);
-      expect(status.concerns.map((c) => c.record)).toEqual([
-        "records/00001-i1-architect-r1",
-        "records/00002-i1-merged1-implement-r1",
-      ]);
-      expect(status.concerns[0]).toMatchObject({
-        id: "00001-i1-architect-r1#1",
-        kind: "risk",
-        calibration: "owner",
-      });
+      expect(status.recordedConcerns).toBe(2);
+      expect(status.openConcerns.map((c) => c.text).sort()).toEqual(
+        [
+          "cache invalidation needs a follow-up",
+          "owner must confirm the API",
+        ].sort(),
+      );
 
       expect(status.cost.harnessCostUsd).toBeCloseTo(0.6, 10);
       expect(status.cost.listCostUsd).toBeNull();

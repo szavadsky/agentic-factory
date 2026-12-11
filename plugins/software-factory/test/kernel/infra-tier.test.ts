@@ -98,7 +98,7 @@ describe("pack gate evidence", () => {
     ...(gateWallMs !== undefined ? { details: { gateWallMs } } : {}),
   });
 
-  it("shows tier, source and last recorded wall; an unrun gate is not recorded", () => {
+  it("shows tier and last recorded wall without gate bodies", () => {
     const records = [
       script(1, { step: "baseline", checks: [check("unit", 9_000)] }),
       script(2, {
@@ -115,12 +115,9 @@ describe("pack gate evidence", () => {
     expect(renderInfraSection([], gates).split("\n")).toEqual([
       "## Infra",
       "- setup: none",
-      "- gate unit: bun test — fast",
-      "  - source: configured, wall: 12.3s",
-      "- gate e2e: bun e2e — slow",
-      "  - source: configured, wall: 61.0s",
-      "- gate lint: bun lint — fast",
-      "  - source: configured, wall: not recorded",
+      "- gate unit: fast — wall 12.3s",
+      "- gate e2e: slow — wall 61.0s",
+      "- gate lint: fast",
     ]);
   });
 

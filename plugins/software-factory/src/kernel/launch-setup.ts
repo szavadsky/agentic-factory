@@ -1,7 +1,7 @@
 /**
  * Launch setup before the first turn: config and goal paths, the tmp/intent
- * refusals, the store and sessions, the harness set, the kernel runtime, the
- * goal lock and crash recovery. Everything here is one-shot; the iteration
+ * refusals, the goal lock, the store and sessions, the harness set, the kernel
+ * runtime and crash recovery. Everything here is one-shot; the iteration
  * loop never revisits it.
  */
 import fs from "node:fs";
@@ -43,6 +43,10 @@ import {
   tmpHeadroom,
 } from "./preflight.js";
 import { loadPrompts } from "./prompts.js";
+import {
+  createLaunchScratchRoot,
+  removeLaunchScratchRoot,
+} from "./launch-scratch.js";
 import { loadPoolResets } from "./quota-pools.js";
 import { scriptMeta } from "./record.js";
 import { recoverLaunch } from "./recovery.js";
@@ -207,6 +211,7 @@ async function buildRuntime(
   harnesses: Record<string, Harness>,
   checked: PreflightResult,
   slowFastMode: SlowFastMode,
+  signals: DrainController,
 ): Promise<KernelRuntime> {
   const { target, configs, paths, repoPaths } = setup;
   const repos = repoInstances(repoPaths, configs.repo.identity);
@@ -232,6 +237,9 @@ async function buildRuntime(
     priceSource: opts.priceSource,
     slowFastMode,
     now: opts.now,
+    sleep: opts.sleep,
+    signals,
+    launchStartedAt: (opts.now ?? Date.now)(),
     stopFile: resolveStopFile(
       target.root,
       paths.goalDir,
@@ -278,7 +286,13 @@ export async function acquireLaunchLock(
     );
   }
   if (lock.tookOver) {
-    await reapTakeoverBackstop(lock.previousLaunchId);
+    try {
+      await reapTakeoverBackstop(lock.previousLaunchId);
+    } catch (err) {
+      lock.release();
+      uninstall?.();
+      throw err;
+    }
   }
   return { signals, uninstall, lock };
 }
@@ -301,6 +315,7 @@ export async function recoverOrInfra(
     return {
       goal: opts.goal,
       iterations: 0,
+      epicConsults: 0,
       state: derive(
         await runtime.store.listTasks(),
         await runtime.store.listRecords(),
@@ -318,12 +333,6 @@ export async function prepareLaunch(
   opts: RunGoalOptions,
 ): Promise<PreparedLaunch> {
   const setup = resolveLaunch(opts);
-  const files = setup.configs.files ?? configFilePaths(setup.target);
-  const earlyFindings = [
-    ...sandboxFindings(setup.configs, files.run),
-    ...sameRepoMultiRepoFindings(setup.configs, files.repo),
-  ];
-  if (earlyFindings.length > 0) throw new PreflightError(earlyFindings);
   return prepareRun(opts, setup);
 }
 
@@ -336,30 +345,47 @@ async function prepareRun(
   const override = opts.pinGateOverride?.trim();
   if (refusal !== undefined && override === undefined)
     throw new LaunchError(refusal);
-  const store = await openStore(opts, setup);
-  // Session handles move out of a pre-split goal.
-  await migratePlanBulletSessions(store);
-  const sessions = await createLaunchSessions(
-    setup.paths.sessionsDir,
-    opts.goal,
-    setup.configs.run.sessions.keepRuns,
-    { repo: setup.target.root },
-  );
-  // The goal exists, so the launch's own file may: one log per launch, opened
-  // before any line can print. A mistyped goal still creates nothing.
-  const runLog = openRunLog(setup.paths.recordsDir, sessions.launchId);
-  const closeRunLogTee = installRunLogTee(runLog);
-  const stopRunLogHeartbeat = startRunLogHeartbeat(
-    runLog,
-    opts.runLogHeartbeatMs,
-  );
-  // one cleanup stops both the tee and the heartbeat
-  const closeRunLog = () => {
-    stopRunLogHeartbeat();
-    closeRunLogTee();
-  };
-  logger.info(`[factory] run log: ${runLog.path}`);
+  // The lock and its signal handlers come first: a concurrent launch of the
+  // same goal fails here, before any store, session or run-log write, and a
+  // signal during pre-flight drains through the normal cleanup path.
+  const { signals, uninstall, lock } = await acquireLaunchLock(opts, setup);
+  let closeRunLog: (() => void) | undefined;
+  let scratchDir: string | undefined;
   try {
+    const files = setup.configs.files ?? configFilePaths(setup.target);
+    const earlyFindings = [
+      ...sandboxFindings(setup.configs, files.run),
+      ...sameRepoMultiRepoFindings(setup.configs, files.repo),
+    ];
+    if (earlyFindings.length > 0) throw new PreflightError(earlyFindings);
+    const store = await openStore(opts, setup);
+    // Session handles move out of a pre-split goal.
+    await migratePlanBulletSessions(store);
+    const sessions = await createLaunchSessions(
+      setup.paths.sessionsDir,
+      opts.goal,
+      setup.configs.run.sessions.keepRuns,
+      { repo: setup.target.root },
+    );
+    scratchDir = createLaunchScratchRoot(
+      setup.paths.worktreeRoot,
+      opts.goal,
+      sessions.launchId,
+    );
+    // The goal exists, so the launch's own file may: one log per launch, opened
+    // before any line can print. A mistyped goal never reaches this file.
+    const runLog = openRunLog(setup.paths.recordsDir, sessions.launchId);
+    const closeRunLogTee = installRunLogTee(runLog);
+    const stopRunLogHeartbeat = startRunLogHeartbeat(
+      runLog,
+      opts.runLogHeartbeatMs,
+    );
+    // one cleanup stops both the tee and the heartbeat
+    closeRunLog = () => {
+      stopRunLogHeartbeat();
+      closeRunLogTee();
+    };
+    logger.info(`[factory] run log: ${runLog.path}`);
     if (refusal !== undefined && override !== undefined)
       await recordPinOverride(store, refusal, override);
     const slowFastMode = await recordSlowFastMode(store, setup.configs.run);
@@ -383,8 +409,8 @@ async function prepareRun(
       harnesses,
       checked,
       slowFastMode,
+      signals,
     );
-    const { signals, uninstall, lock } = await acquireLaunchLock(opts, setup);
     return {
       setup,
       store,
@@ -392,11 +418,16 @@ async function prepareRun(
       signals,
       uninstall,
       lock,
-      closeRunLog,
+      closeRunLog: closeRunLog!,
+      scratchDir: scratchDir!,
       slowFastMode,
     };
   } catch (err) {
-    closeRunLog();
+    logger.info("[factory] launch ended");
+    closeRunLog?.();
+    if (scratchDir) removeLaunchScratchRoot(scratchDir);
+    lock.release();
+    uninstall?.();
     throw err;
   }
 }

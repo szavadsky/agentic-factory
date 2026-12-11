@@ -23,8 +23,10 @@ baseBranch: main
 - Goal state: folder artifacts default into `artifactRoot` inside the repo;
   records and sessions already live under `<worktreeRoot>` outside it.
 - Gates: one short command per gate id, run in the task worktree; write them
-  as worktree-relative paths (`format`, `env`, `codingRules` take no `..`,
-  `~`, or absolute path).
+  as worktree-relative paths (`format` and `codingRules` take no `..`, `~`, or
+  absolute path; a gate `env` value may be any string — a relative one is
+  created per worktree and exported absolute, an absolute one passes to the
+  command as written).
 
 ## repo-xml workspace
 

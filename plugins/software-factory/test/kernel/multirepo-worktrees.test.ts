@@ -184,7 +184,7 @@ describe("multi-repo task worktrees", () => {
       );
       await markMerged(runtime, "merged");
       await markMerged(runtime, "dirty");
-      // Uncommitted work in one repo keeps the terminal task's whole tree.
+      // Uncommitted work in one repo does not keep a terminal task's tree (every turn end commits):
       fs.writeFileSync(
         path.join(trees.get("dirty")!.repos[1]!.path, "uncommitted.txt"),
         "keep me\n",
@@ -200,13 +200,13 @@ describe("multi-repo task worktrees", () => {
       app.git(["worktree", "add", "--detach", testerScratch, "HEAD"]);
 
       const removed = await sweepWorktrees(runtime);
-      for (const slug of ["parked", "dirty"]) {
-        for (const entry of trees.get(slug)!.repos)
-          expect(fs.existsSync(entry.path)).toBe(true);
-      }
-      for (const entry of trees.get("merged")!.repos) {
-        expect(fs.existsSync(entry.path)).toBe(false);
-        expect(removed).toContain(canonicalPath(entry.path));
+      for (const entry of trees.get("parked")!.repos)
+        expect(fs.existsSync(entry.path)).toBe(true);
+      for (const slug of ["merged", "dirty"]) {
+        for (const entry of trees.get(slug)!.repos) {
+          expect(fs.existsSync(entry.path)).toBe(false);
+          expect(removed).toContain(canonicalPath(entry.path));
+        }
       }
       expect(fs.existsSync(mergeScratch)).toBe(false);
       // The tester scratch is a setup cache while the goal runs.
@@ -288,6 +288,40 @@ describe("multi-repo task worktrees", () => {
       projects[0]!.git(["worktree", "add", "--detach", oldTester, "HEAD"]);
       await sweepWorktrees(runtime);
       expect(fs.existsSync(oldTester)).toBe(false);
+    } finally {
+      for (const repo of projects) cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+
+  it("recreates a repo-xml tree whose registration outlived its directory", async () => {
+    const { projects, goal } = makeWorkspace(2, [
+      { id: "noop", command: "true" },
+    ]);
+    const app = projects[0]!;
+    try {
+      const runtime = await makeRepoSetRuntime(app, goal);
+      for (const repo of projects)
+        repo.createBranch(runtime.paths.integrationBranch);
+      const file = task("alpha");
+      await runtime.store.writeTask(file);
+      const first = await ensureTaskWorktree(runtime, file);
+      expect(first.error).toBeUndefined();
+      const doomed = first.repos[1]!;
+      // Registration outlives the directory: registration alone must not be
+      // trusted as proof the tree exists.
+      fs.rmSync(doomed.path, { recursive: true, force: true });
+      expect(fs.existsSync(doomed.path)).toBe(false);
+
+      const second = await ensureTaskWorktree(runtime, file);
+      expect(second.error).toBeUndefined();
+      expect(second.repos[0]!.created).toBe(false);
+      const recreated = second.repos[1]!;
+      expect(recreated.path).toBe(doomed.path);
+      expect(recreated.created).toBe(true);
+      expect(fs.existsSync(recreated.path)).toBe(true);
+      expect(
+        projects[1]!.git(["rev-parse", "HEAD"], { cwd: recreated.path }).code,
+      ).toBe(0);
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }

@@ -7,7 +7,9 @@ import {
 import {
   debtRegisterLine,
   formatOpenConcern,
-  markedConcerns,
+  heldByConcern,
+  openConcerns,
+  recordsForAudience,
 } from "./context-pack.js";
 import { partitionDebts } from "./derive.js";
 import type { StepRecord, TaskFile } from "./types.js";
@@ -78,25 +80,28 @@ export function citedConcernFindings(
 }
 
 /**
- * Every concern the checker judges, carrying the PM's mark, or `none`. A
- * folded or closed concern stays listed with its mark so the checker reviews
- * the PM's judgement instead of inheriting it.
+ * Only the items this checker must decide now, or `none`. Folded, closed,
+ * addressed and dismissed concerns are disposed and leave the prompt; the
+ * pack and records keep them.
  */
 export function openConcernLines(
   records: readonly StepRecord[],
   tasks: readonly TaskFile[],
   holds: readonly Hold[],
+  epic?: string,
 ): string {
-  const marked = markedConcerns(records, { tasks, holds });
-  const heldBy = new Map(
-    holds
-      .filter((hold) => hold.slugs.length > 0)
-      .map((hold) => [hold.steer, hold.slugs]),
-  );
-  const debts = partitionDebts(records, undefined, tasks).open;
+  const audience =
+    epic === undefined ? undefined : { kind: "epic" as const, epic };
+  const concerns = openConcerns(records, tasks, holds, audience);
+  const heldBy = heldByConcern(concerns, holds);
+  const debts = partitionDebts(
+    audience ? recordsForAudience(records, tasks, audience) : records,
+    undefined,
+    tasks,
+  ).open;
   const lines = [
-    ...marked.map(({ concern, mark }) =>
-      formatOpenConcern(concern, heldBy.get(concern.id) ?? [], mark),
+    ...concerns.map((concern) =>
+      formatOpenConcern(concern, heldBy.get(concern.id) ?? []),
     ),
     ...(debts.length > 0
       ? [
@@ -109,15 +114,21 @@ export function openConcernLines(
 }
 
 /**
- * The ids the checker may name: every id its brief lists. A folded or closed
- * concern is citable too, so the checker can reopen a PM mark or cite the key
- * on a `new` follow-up.
+ * The ids the checker may name: exactly the ids the brief lists, the open
+ * concerns for its audience.
  */
 export function briefConcernIds(
   records: readonly StepRecord[],
   tasks: readonly TaskFile[],
+  holds: readonly Hold[] = [],
+  epic?: string,
 ): Set<string> {
   return new Set(
-    markedConcerns(records, { tasks }).map(({ concern }) => concern.id),
+    openConcerns(
+      records,
+      tasks,
+      holds,
+      epic === undefined ? undefined : { kind: "epic" as const, epic },
+    ).map((concern) => concern.id),
   );
 }

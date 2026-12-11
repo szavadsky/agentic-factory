@@ -4,8 +4,17 @@
  * the brief carries each folded key's text with it.
  */
 
-import { recordedConcernId } from "../../core/concerns.js";
+import {
+  legacyRecordedConcernId,
+  recordedConcernId,
+} from "../../core/concerns.js";
+import {
+  concernIdentitiesForRecord,
+  forwardConcernId,
+  legacyForwardConcernId,
+} from "../concern-identities.js";
 import type { StepRecord } from "../types.js";
+import { pmRuleFinding } from "./rules.js";
 
 /**
  * The validity ask a folded task's brief carries after the concern text,
@@ -20,19 +29,32 @@ function collapseWhitespace(text: string): string {
 }
 
 /**
- * Finds the text of every cited concern, first raise wins. Cited keys name
- * brief-listed concerns, so each resolves; a key with no raising record is
- * left out and its brief check is skipped.
+ * Finds the text of every cited concern, first raise wins. A concern is keyed
+ * by every reference it carries: its recorded id, its legacy recorded id, its
+ * own id, and each identity concernIdentitiesForRecord yields; a forward line
+ * by its forward and legacy-forward ids. Cited keys with no raising record
+ * stay absent, so their brief check is skipped.
  */
 export function concernTexts(
   records: readonly StepRecord[],
   ids: ReadonlySet<string>,
 ): Map<string, string> {
   const texts = new Map<string, string>();
+  const add = (key: string, text: string) => {
+    if (ids.has(key) && !texts.has(key)) texts.set(key, text);
+  };
   for (const rec of records) {
     for (const concern of rec.outcome?.concerns ?? []) {
-      const id = recordedConcernId(concern);
-      if (ids.has(id) && !texts.has(id)) texts.set(id, concern.text);
+      add(recordedConcernId(concern), concern.text);
+      add(legacyRecordedConcernId(concern), concern.text);
+      if (concern.id) add(concern.id, concern.text);
+      for (const identity of concernIdentitiesForRecord(rec, concern)) {
+        add(identity, concern.text);
+      }
+    }
+    for (const text of rec.outcome?.forward ?? []) {
+      add(forwardConcernId(text), text);
+      add(legacyForwardConcernId(text), text);
     }
   }
   return texts;
@@ -57,13 +79,19 @@ export function foldBriefFindings(
     const text = collapseWhitespace(texts.get(key) ?? "");
     if (text && !brief.includes(text)) {
       findings.push(
-        `task "${slug}" folds ${key} but its brief carries no concern text; carry the text with the validity ask`,
+        pmRuleFinding(
+          "fold-brief",
+          `task "${slug}" folds ${key} but its brief carries no concern text; carry the text with the validity ask`,
+        ),
       );
     }
   }
   if (!brief.includes(FOLD_VALIDITY_ASK)) {
     findings.push(
-      `task "${slug}" folds a concern but its brief carries no validity ask ("${FOLD_VALIDITY_ASK}")`,
+      pmRuleFinding(
+        "fold-brief",
+        `task "${slug}" folds a concern but its brief carries no validity ask ("${FOLD_VALIDITY_ASK}")`,
+      ),
     );
   }
   return findings;

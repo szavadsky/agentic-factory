@@ -132,9 +132,13 @@ function scriptSteered(ctx: SteeredCtx): void {
     const outcomePath = steeredOutcome(message);
     const first = path.basename(outcomePath).startsWith("i1-");
     if (first) {
-      expect(fs.readFileSync(packOf(message), "utf8")).toContain(
-        `epics/${epic}.md`,
+      const packPath = packOf(message);
+      expect(fs.readFileSync(packPath, "utf8")).toContain("(#paths)");
+      const dataPath = packPath.replace(
+        /context-pack\.md$/,
+        "context-data.json",
       );
+      expect(fs.readFileSync(dataPath, "utf8")).toContain(`epics/${epic}.md`);
     } else {
       // Beta's pack carries the steer until its iteration-2 direction
       // answers it; every later pack leaves the answered steer out.

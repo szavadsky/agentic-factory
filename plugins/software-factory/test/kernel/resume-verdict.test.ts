@@ -4,14 +4,7 @@ import {
   resumeVerdict,
   hasUnreadableArtifact,
 } from "../../src/kernel/resume.js";
-import type {
-  Limits,
-  State,
-  StepRecord,
-  TaskState,
-} from "../../src/kernel/types.js";
-
-const LIMITS = { resumeAttempts: 2 } as Limits;
+import type { State, StepRecord, TaskState } from "../../src/kernel/types.js";
 
 function state(...ready: string[]): State {
   return {
@@ -69,40 +62,16 @@ describe("resumeVerdict", () => {
 
 function resumeVerdictPart1() {
   it("resumes first-time work", () => {
-    expect(
-      resumeVerdict(state("alpha"), [taskTurn()], [], new Set(), LIMITS),
-    ).toEqual({
+    expect(resumeVerdict(state("alpha"), [taskTurn()], [], new Set())).toEqual({
       resume: true,
     });
   });
 
   it("resumes a second time after the first resume ran a task turn", () => {
     const records = [resume(), taskTurn()];
-    expect(
-      resumeVerdict(state("alpha"), records, [], new Set(), LIMITS).resume,
-    ).toBe(true);
-  });
-
-  it("refuses at the attempts limit, defaulting to two", () => {
-    const records = [resume(), taskTurn(), resume(), taskTurn()];
-    const verdict = resumeVerdict(
-      state("alpha"),
-      records,
-      [],
-      new Set(),
-      LIMITS,
+    expect(resumeVerdict(state("alpha"), records, [], new Set()).resume).toBe(
+      true,
     );
-    expect(verdict.resume).toBe(false);
-    expect(verdict.cause).toContain("limit 2");
-    expect(
-      resumeVerdict(state("alpha"), records, [], new Set(), {} as Limits)
-        .resume,
-    ).toBe(false);
-    expect(
-      resumeVerdict(state("alpha"), records.slice(0, 2), [], new Set(), {
-        resumeAttempts: 1,
-      } as Limits).cause,
-    ).toContain("limit 1");
   });
 }
 
@@ -112,9 +81,9 @@ function resumeVerdictPart2() {
       record({ step: "resume", actor: "script", iteration: 0 }),
       record({ step: "resume", actor: "script", iteration: 0 }),
     ];
-    expect(
-      resumeVerdict(state("alpha"), records, [], new Set(), LIMITS).resume,
-    ).toBe(true);
+    expect(resumeVerdict(state("alpha"), records, [], new Set()).resume).toBe(
+      true,
+    );
   });
 
   it("refuses when the previous resume was followed by no task turn", () => {
@@ -126,13 +95,7 @@ function resumeVerdictPart2() {
       record({ step: "steward" }),
       record({ step: "checks", actor: "script", slug: "alpha" }),
     ];
-    const verdict = resumeVerdict(
-      state("alpha"),
-      records,
-      [],
-      new Set(),
-      LIMITS,
-    );
+    const verdict = resumeVerdict(state("alpha"), records, [], new Set());
     expect(verdict.resume).toBe(false);
     expect(verdict.cause).toContain("no task turn");
   });
@@ -143,9 +106,9 @@ function resumeVerdictPart2() {
       resume(),
       record({ step: "architect", actor: "agent", slug: undefined }),
     ];
-    expect(
-      resumeVerdict(state("alpha"), records, [], new Set(), LIMITS).resume,
-    ).toBe(true);
+    expect(resumeVerdict(state("alpha"), records, [], new Set()).resume).toBe(
+      true,
+    );
   });
 }
 
@@ -156,7 +119,6 @@ function resumeVerdictPart3() {
       [planCheck("progress"), planCheck("architect")],
       [],
       new Set(),
-      LIMITS,
     );
     expect(refused.resume).toBe(false);
     expect(refused.cause).toContain("architect");
@@ -166,15 +128,13 @@ function resumeVerdictPart3() {
         [planCheck("architect"), planCheck("progress")],
         [],
         new Set(),
-        LIMITS,
       ).resume,
     ).toBe(true);
   });
 
   it("reads a plan-check turn without a verdict as architect", () => {
     expect(
-      resumeVerdict(state("alpha"), [planCheck()], [], new Set(), LIMITS)
-        .resume,
+      resumeVerdict(state("alpha"), [planCheck()], [], new Set()).resume,
     ).toBe(false);
   });
 
@@ -185,7 +145,6 @@ function resumeVerdictPart3() {
       [],
       holds,
       new Set(["s1"]),
-      LIMITS,
     );
     expect(verdict.resume).toBe(false);
     expect(verdict.cause).toContain("held");
@@ -196,12 +155,11 @@ function resumeVerdictPart4() {
   it("resumes when one ready task is runnable or the holding steer is gone", () => {
     const holds = [hold("s1", "alpha")];
     expect(
-      resumeVerdict(state("alpha", "beta"), [], holds, new Set(["s1"]), LIMITS)
-        .resume,
+      resumeVerdict(state("alpha", "beta"), [], holds, new Set(["s1"])).resume,
     ).toBe(true);
-    expect(
-      resumeVerdict(state("alpha"), [], holds, new Set(), LIMITS).resume,
-    ).toBe(true);
+    expect(resumeVerdict(state("alpha"), [], holds, new Set()).resume).toBe(
+      true,
+    );
   });
 }
 

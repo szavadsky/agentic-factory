@@ -270,7 +270,7 @@ function scriptReports(ctx: SagaE2ECtx): void {
   for (const epic of ["alpha", "beta"] as const) {
     ctx.second.script(
       (req, turnedCtx) => {
-        expect(readPack(req)).toContain(`- \`${epic}\`: open`);
+        expect(readPack(req)).toContain(`; 1 epic (0 done)`);
         turnedCtx.writeOutcome(
           outcome({ summary: `${epic} complete`, decision: "done" }),
         );

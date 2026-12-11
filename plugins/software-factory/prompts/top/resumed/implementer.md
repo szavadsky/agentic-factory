@@ -13,7 +13,7 @@ Treat the task as a seasoned engineer would: reach its goal inside the architect
 - Put questions and doubts in the outcome, not to the owner; filter them by calibration.
 - Show the done-when holding with passing tests after; where practical, show them failing before by briefly reverting your own hunk in place — never through stash, checkout or a commit.
 - Run the gates; fix what your change broke, report baseline failures, and re-run after each change, reporting only the last run. A gate broken by infrastructure gets reported, not worked around.
-- When the scope rule makes this task an `upscope` — stop growing it and report `status: upscope` with the evidence, the smallest next step, and whether the tree is committable or should be discarded.
+- When the scope rule makes this task an `upscope`, deliver only what fits the seam and say so in the outcome: that part is still checked, reviewed and merged, and the rest is followed up separately.
 
 ## Code standard
 

@@ -259,12 +259,6 @@ export interface FlowStep extends RepairSpec {
    */
   changeRequests?: number;
   /**
-   * Rejects this step's agent may issue before the task parks `review-rejected`
-   * (minimum one, absent means the default of two). Adjudicate steps take it
-   * too; inert on steps that never reject.
-   */
-  rejectStrikes?: number;
-  /**
    * Run-config aliases the step's later attempts run on after failure-kind
    * launches, in order: the first alternate after the first failure, the
    * second after the second, and the last one for every attempt beyond.
@@ -338,6 +332,8 @@ export interface FlowDefinition {
 export interface Limits {
   flows: Record<string, FlowDefinition>;
   iterations: number;
+  /** Parallel epic consults per epic per top iteration; `limits.iterations` counts top passes only. */
+  epicConsults?: number;
   /** Optional drain limits for one iteration: new turns, wall clock and USD. */
   iterationTurns?: number;
   iterationWallMs?: number;
@@ -360,8 +356,6 @@ export interface Limits {
   timeoutSettleGraceMs?: number;
   /** Plan-checker re-runs per iteration; exhausted rounds consult the architect. */
   planCheckRounds: number;
-  /** Resume attempts limit; default 2. */
-  resumeAttempts?: number;
   /** Amends one parked slug may receive per iteration; default 1. */
   parkAmends?: number;
   /** Minimum free bytes in the temporary directory. */
@@ -405,6 +399,25 @@ export function resolveTimeouts(
     if (layer.noProgressMs !== undefined)
       resolved.noProgressMs = layer.noProgressMs;
     if (layer.abortMs !== undefined) resolved.abortMs = layer.abortMs;
+  }
+  return resolved;
+}
+
+/**
+ * The one site every turn kind resolves its tier bounds through: flow turns
+ * pass their `turnMinutes` cap, boundary turns pass none, so per-turn-kind
+ * outcomes are unchanged.
+ */
+export function resolveTurnTimeouts(
+  layers: readonly (PartialTimeouts | undefined)[],
+  capMinutes?: number,
+): Timeouts {
+  const resolved = resolveTimeouts(...layers);
+  if (capMinutes !== undefined && Number.isFinite(capMinutes)) {
+    resolved.abortMs = Math.min(
+      resolved.abortMs,
+      Math.round(capMinutes * 60_000),
+    );
   }
   return resolved;
 }

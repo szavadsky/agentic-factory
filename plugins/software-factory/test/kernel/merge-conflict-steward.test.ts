@@ -30,7 +30,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { singleStrikeReviewFlows } from "./single-strike-flows.js";
+import { lastCallReviewFlows } from "./last-call-flows.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
@@ -261,9 +261,9 @@ async function baseConflictAssert(
 
 function registerBaseConflict(): void {
   it("takes a base-conflict park at wave end and lands the resolution", async () => {
-    // Single-strike review: alpha's reject parks, as before the strike budget.
+    // Last-call review: alpha's first call rejects and parks.
     const { repo, goal } = setupFlowRepo({
-      process: { flows: singleStrikeReviewFlows() },
+      process: { flows: lastCallReviewFlows() },
       aliases: stewardAliases,
     });
     const checkout = goalCheckout(repo, goal);

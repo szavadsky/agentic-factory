@@ -15,7 +15,8 @@ import { makeTmp } from "../helpers/tmp.js";
  * A fake omp RPC that opens a silent tool on prompt. Env tunes the shape:
  * FAKE_VERSION (default `omp 19.4.5`), FAKE_TOOL_START=1, FAKE_STEER_NACK=1,
  * FAKE_STEER_REPLY (+FAKE_STEER_REPLY_DELAY_MS), FAKE_TOOL_DONE_MS completes
- * the tool and the prompt, FAKE_STEER_LOG records steer messages,
+ * the tool and the prompt, FAKE_TOOL_END_MS emits only the tool end for t1,
+ * FAKE_STEER_LOG records steer messages,
  * FAKE_STEER_CHATTER emits that many textless tool updates after a steer.
  */
 const PROBE_OMP = `#!/usr/bin/env bun
@@ -34,6 +35,12 @@ rl.on("line", (line) => {
     promptId = msg.id;
     if (process.env.FAKE_TOOL_START === "1") {
       emit({ type: "tool_execution_start", toolCallId: "t1", tool: "bash" });
+    }
+    const endMs = Number(process.env.FAKE_TOOL_END_MS || "0");
+    if (endMs > 0) {
+      setTimeout(() => {
+        emit({ type: "tool_execution_end", toolCallId: "t1", status: "completed" });
+      }, endMs);
     }
     const doneMs = Number(process.env.FAKE_TOOL_DONE_MS || "0");
     if (doneMs > 0) {
@@ -127,6 +134,7 @@ exec bun "${script}" "$@"
       "FAKE_STEER_REPLY",
       "FAKE_STEER_REPLY_DELAY_MS",
       "FAKE_TOOL_DONE_MS",
+      "FAKE_TOOL_END_MS",
       "FAKE_STEER_LOG",
       "FAKE_STEER_CHATTER",
       "FAKE_STEER_STREAM",
@@ -246,13 +254,42 @@ describe("OmpHarness silence probe", () => {
     }
   }, 20_000);
 
-  it("a missing probe reply aborts at no-progress plus response", async () => {
+  it("a missing probe reply with no tool open aborts at no-progress plus response", async () => {
+    const { harness, dir, cleanup } = probeHarness();
+    const log = path.join(dir, "steers.log");
+    try {
+      let elapsed = 0;
+      await withProbeEnv({ FAKE_STEER_LOG: log }, async () => {
+        const started = Date.now();
+        const result = await harness.turn({
+          model: { id: "local-host/lamp-mini-free" },
+          cwd: os.tmpdir(),
+          prompt: "wait",
+          timeouts: { responseMs: 0, noProgressMs: 450, abortMs: 30_000 },
+        });
+        elapsed = Date.now() - started;
+        expect(result.stop).toEqual({
+          kind: "infra",
+          cause: "timeout",
+          details:
+            "no-progress timeout 450ms exceeded (probe: probe delivered, no reply within 450ms)",
+        });
+      });
+      expect(elapsed).toBeGreaterThanOrEqual(899);
+      expect(elapsed).toBeLessThan(15_000);
+      expect(steerMessages(dir)).toHaveLength(1);
+    } finally {
+      cleanup();
+    }
+  }, 20_000);
+
+  it("a probe during an open tool call does not abort before the tool returns plus response", async () => {
     const { harness, dir, cleanup } = probeHarness();
     const log = path.join(dir, "steers.log");
     try {
       let elapsed = 0;
       await withProbeEnv(
-        { FAKE_TOOL_START: "1", FAKE_STEER_LOG: log },
+        { FAKE_TOOL_START: "1", FAKE_TOOL_END_MS: "2700", FAKE_STEER_LOG: log },
         async () => {
           const started = Date.now();
           const result = await harness.turn({
@@ -270,7 +307,7 @@ describe("OmpHarness silence probe", () => {
           });
         },
       );
-      expect(elapsed).toBeGreaterThanOrEqual(899);
+      expect(elapsed).toBeGreaterThanOrEqual(3100);
       expect(elapsed).toBeLessThan(15_000);
       expect(steerMessages(dir)).toHaveLength(1);
     } finally {

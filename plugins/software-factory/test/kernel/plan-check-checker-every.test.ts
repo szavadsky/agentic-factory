@@ -168,7 +168,7 @@ function registerCleanCheckerRecord(): void {
       );
       expect(pack).toContain("## Plan check");
       expect(pack).toContain("verdict architect");
-      expect(pack).toContain("- no evidence recorded");
+      expect(pack).toMatch(/record: records\/\d+-i\d+-plancheck/);
     } finally {
       cleanupFlowRepo(repo);
     }

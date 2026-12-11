@@ -5,7 +5,8 @@
  * lives in `dispatch-infra-wait.ts`.
  */
 import { errorMessage } from "../core/text.js";
-import { formatCause, makeCause } from "./cause.js";
+import { isOutageCause } from "../harness/fallback.js";
+import { formatCause, infraCause, makeCause } from "./cause.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { derive } from "./derive.js";
 import { runEpicCheckStage } from "./dispatch-epic-check.js";
@@ -99,11 +100,7 @@ async function runStewardStage(
   return steward.skipped ? undefined : "continue";
 }
 
-/**
- * Wave-end stall and concern judgement: undecided parks get one PM decision
- * each, and when no park waits, unmarked open concerns or debts still get
- * judged if pending or ready work remains for them to block.
- */
+/** Wave-end stall and concern judgement: undecided parks get one PM decision each, and when no park waits, unmarked open concerns or debts still get judged (the debounced trigger runs the same route mid-iteration). */
 async function runStallStage(state: DispatchState): Promise<Wave | undefined> {
   if (state.opts.signals?.shouldStop()) return undefined;
   const tasks = await state.runtime.store.listTasks();
@@ -117,17 +114,25 @@ async function runStallStage(state: DispatchState): Promise<Wave | undefined> {
     state.iteration,
   );
   if (!run) return undefined;
-  const stalled = await runBoundaryTurn(
-    state.runtime,
-    { iteration: state.iteration, step: "pm" },
-    () =>
-      runStallPm(state.runtime, {
-        iteration: state.iteration,
-        state: snapshot,
-        slugs,
-        cwd: state.runtime.paths.goalCheckout,
-      }),
-  );
+  // Same single-flight guard the debounced concern trigger reads: one PM
+  // concern route, never two turns at once.
+  state.concernTurnInFlight = true;
+  let stalled: Awaited<ReturnType<typeof runStallPm>>;
+  try {
+    stalled = await runBoundaryTurn(
+      state.runtime,
+      { iteration: state.iteration, step: "pm" },
+      () =>
+        runStallPm(state.runtime, {
+          iteration: state.iteration,
+          state: snapshot,
+          slugs,
+          cwd: state.runtime.paths.goalCheckout,
+        }),
+    );
+  } finally {
+    state.concernTurnInFlight = false;
+  }
   // The turn may have marked concerns even when no park continued: reload so
   // the next stages and boundary see any newly written holds.
   const holdError = await reloadHolds(state, "holds after the stall turn");
@@ -151,6 +156,21 @@ async function runKeptLandStage(
   const kept = await runKeptLand(state.runtime, state.iteration);
   if (kept.landed.length === 0 && kept.attempted.length === 0) return undefined;
   return "continue";
+}
+
+/** A checker that stopped on infrastructure ends the wave as an infra stop. */
+async function checkerInfraWave(
+  state: DispatchState,
+  stop: { cause: string; details?: string },
+  label: string,
+): Promise<DispatchResult> {
+  return waveResult(state, "infra", await freshTurns(state), {
+    cause: makeCause(
+      "infra",
+      `${label} stopped on infrastructure: ${infraCause(stop)}`,
+    ),
+    infraOutage: isOutageCause(stop.cause),
+  });
 }
 
 /** A task-tier checker verifies the plan; `progress` resumes dispatch in this iteration. */
@@ -194,11 +214,14 @@ async function runPlanCheckStage(
         state.drain ??= planCheckCause(state);
     }
     state.planCheckVerdict = round.turn.verdict;
+    if (round.infra)
+      return checkerInfraWave(state, round.infra, "plan checker");
     if (round.continued.length > 0) return "continue";
   } else if (openWork(snapshot).length > 0) {
     state.planCheckVerdict = checked.at(-1)?.outcome?.planCheck?.verdict;
   }
-  await runEpicCheckStage(state);
+  const stop = await runEpicCheckStage(state);
+  if (stop) return checkerInfraWave(state, stop, "epic plan checker");
   return undefined;
 }
 

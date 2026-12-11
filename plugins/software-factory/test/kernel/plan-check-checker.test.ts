@@ -350,8 +350,12 @@ async function reChecksRelaunchInsteadTrustingPart4(
   const { runtime } = scope;
   const pack = await runtime.store.readFile(contextPackRelPath(2));
   expect(pack).toContain("iteration 2, verdict architect");
-  expect(pack).toContain("fresh check after the relaunch");
+  expect(pack).toMatch(/record: records\/\d+-i2-plancheck/);
+  expect(pack).not.toContain("fresh check after the relaunch");
   expect(pack).not.toContain("stale claim from the dead launch");
+  const data = await runtime.store.readFile("iterations/2/context-data.json");
+  expect(data).toContain("fresh check after the relaunch");
+  expect(data).not.toContain("stale claim from the dead launch");
 }
 
 function registerPlanCheckerPart2(): void {
