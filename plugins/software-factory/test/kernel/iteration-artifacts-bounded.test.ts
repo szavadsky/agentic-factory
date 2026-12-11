@@ -4,7 +4,8 @@ import path from "node:path";
 import { derive } from "../../src/kernel/derive.js";
 import { storePlanBulletBaseline } from "../../src/kernel/pm/plan-bullets.js";
 import type { OpenTask } from "../../src/kernel/pm/plan-bullets-types.js";
-import { buildStatus } from "../../src/kernel/status.js";
+import { renderDashboard } from "../../src/kernel/dashboard.js";
+import { buildStatus, type StatusDocument } from "../../src/kernel/status.js";
 import { openConcernEntries } from "../../src/kernel/status-triage.js";
 import {
   buildScaleFixture,
@@ -69,17 +70,46 @@ describe("scale fixture: closed history does not grow the bounded artifacts", ()
 
   it("keeps plan bullets and the status open panel identical", () => {
     expect(doubled.texts.planBullets).toBe(base.texts.planBullets);
-    const baseStatus = JSON.parse(base.texts.status) as Record<string, unknown>;
-    const doubledStatus = JSON.parse(doubled.texts.status) as Record<
-      string,
-      unknown
-    >;
+    const baseStatus = JSON.parse(base.texts.status) as StatusDocument & {
+      concerns?: unknown;
+    };
+    const doubledStatus = JSON.parse(doubled.texts.status) as StatusDocument & {
+      concerns?: unknown;
+    };
     expect(doubledStatus.openConcerns).toEqual(baseStatus.openConcerns);
     expect(baseStatus.concerns).toBeUndefined();
     expect(doubledStatus.concerns).toBeUndefined();
     expect(doubledStatus.recordedConcerns).toBeGreaterThan(
-      baseStatus.recordedConcerns as number,
+      baseStatus.recordedConcerns,
     );
+    expect(doubledStatus.distance).toEqual(baseStatus.distance);
+    expect(typeof baseStatus.distance.openDebt).toBe("number");
+    expect(baseStatus.distance.openDebt).toBeGreaterThan(0);
+    expect(doubledStatus.distance.openDebt).toBe(baseStatus.distance.openDebt);
+
+    const occurrences = (text: string, fragment: string) =>
+      text.split(fragment).length - 1;
+    const debtTexts = [
+      ...new Set(
+        baseStatus.openConcerns
+          .filter((entry) => entry.kind === "debt")
+          .map((entry) => entry.text)
+          // The raw text is the needle in both status.json and dashboard
+          // html, so escaped HTML/JSON characters would never match.
+          .filter((text) => !/[<>&"'\\]/.test(text)),
+      ),
+    ];
+    expect(debtTexts.length).toBeGreaterThan(0);
+    const dashboards = {
+      base: renderDashboard(baseStatus),
+      doubled: renderDashboard(doubledStatus),
+    };
+    for (const debtText of debtTexts) {
+      expect(occurrences(base.texts.status, debtText)).toBe(1);
+      expect(occurrences(doubled.texts.status, debtText)).toBe(1);
+      expect(occurrences(dashboards.base, debtText)).toBe(1);
+      expect(occurrences(dashboards.doubled, debtText)).toBe(1);
+    }
   });
 });
 

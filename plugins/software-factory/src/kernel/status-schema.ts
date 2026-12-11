@@ -44,18 +44,6 @@ const taskSchema = z
   })
   .strict();
 
-const debtSchema = z
-  .object({
-    id: z.string().optional(),
-    text: z.string(),
-    evidence: z.string().optional(),
-    calibration: calibrationSchema,
-    source: z.string(),
-    iteration: z.number().int(),
-    record: z.string().optional(),
-  })
-  .strict();
-
 const openConcernSchema = z
   .object({
     id: z.string().optional(),
@@ -154,7 +142,7 @@ const distanceSchema = z
   .object({
     pending: z.array(z.string()),
     parks: z.array(z.string()),
-    openDebt: z.array(debtSchema),
+    openDebt: z.number().int(),
   })
   .strict();
 
