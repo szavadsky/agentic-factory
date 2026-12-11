@@ -10,6 +10,7 @@ import path from "node:path";
 import { acquireRunLock, type RunLockHandle } from "../cli/lock.js";
 import { Repo } from "../core/git/repo.js";
 import { logger } from "../core/logger.js";
+import { errorMessage } from "../core/text.js";
 import type { Harness } from "../harness/types.js";
 import { artifactLspConfigPath } from "./artifact-lsp.js";
 import { makeCause } from "./cause.js";
@@ -276,9 +277,17 @@ export async function acquireLaunchLock(
 ): Promise<LaunchLock> {
   const signals = opts.signals ?? createDrainController();
   const uninstall = opts.signals ? undefined : signals.install();
-  const lock = acquireRunLock(setup.target.root, `goal-${opts.goal}`, {
-    runtimeDir: path.join(setup.paths.worktreeRoot, ".factory-runtime"),
-  });
+  let lock: RunLockHandle | null;
+  try {
+    lock = acquireRunLock(setup.target.root, `goal-${opts.goal}`, {
+      runtimeDir: path.join(setup.paths.worktreeRoot, ".factory-runtime"),
+    });
+  } catch (err) {
+    // A throw before the handle exists still uninstalls the handlers
+    // installed for it.
+    uninstall?.();
+    throw err;
+  }
   if (!lock) {
     uninstall?.();
     throw new LaunchError(
@@ -336,6 +345,29 @@ export async function prepareLaunch(
   return prepareRun(opts, setup);
 }
 
+/**
+ * Writes the terminal log line, then runs the steps in reverse order. Every
+ * step runs even when the line or an earlier step throws, and the first
+ * failure is rethrown after the teardown completes.
+ */
+function finishLaunch(steps: Array<() => void>): void {
+  let firstError: unknown;
+  try {
+    logger.info("[factory] launch ended");
+  } catch (err) {
+    firstError = err;
+  }
+  while (steps.length > 0) {
+    const step = steps.pop()!;
+    try {
+      step();
+    } catch (err) {
+      if (firstError === undefined) firstError = err;
+    }
+  }
+  if (firstError !== undefined) throw firstError;
+}
+
 /** Pre-flight and launch setup; harness probes run through the configured sandbox. */
 async function prepareRun(
   opts: RunGoalOptions,
@@ -349,8 +381,15 @@ async function prepareRun(
   // same goal fails here, before any store, session or run-log write, and a
   // signal during pre-flight drains through the normal cleanup path.
   const { signals, uninstall, lock } = await acquireLaunchLock(opts, setup);
-  let closeRunLog: (() => void) | undefined;
-  let scratchDir: string | undefined;
+  const teardown: Array<() => void> = [];
+  let finished = false;
+  const finish = (): void => {
+    if (finished) return;
+    finished = true;
+    finishLaunch(teardown);
+  };
+  teardown.push(() => uninstall?.());
+  teardown.push(() => lock.release());
   try {
     const files = setup.configs.files ?? configFilePaths(setup.target);
     const earlyFindings = [
@@ -367,24 +406,17 @@ async function prepareRun(
       setup.configs.run.sessions.keepRuns,
       { repo: setup.target.root },
     );
-    scratchDir = createLaunchScratchRoot(
+    const scratch = createLaunchScratchRoot(
       setup.paths.worktreeRoot,
       opts.goal,
       sessions.launchId,
     );
+    teardown.push(() => removeLaunchScratchRoot(scratch));
     // The goal exists, so the launch's own file may: one log per launch, opened
     // before any line can print. A mistyped goal never reaches this file.
     const runLog = openRunLog(setup.paths.recordsDir, sessions.launchId);
-    const closeRunLogTee = installRunLogTee(runLog);
-    const stopRunLogHeartbeat = startRunLogHeartbeat(
-      runLog,
-      opts.runLogHeartbeatMs,
-    );
-    // one cleanup stops both the tee and the heartbeat
-    closeRunLog = () => {
-      stopRunLogHeartbeat();
-      closeRunLogTee();
-    };
+    teardown.push(installRunLogTee(runLog));
+    teardown.push(startRunLogHeartbeat(runLog, opts.runLogHeartbeatMs));
     logger.info(`[factory] run log: ${runLog.path}`);
     if (refusal !== undefined && override !== undefined)
       await recordPinOverride(store, refusal, override);
@@ -416,18 +448,15 @@ async function prepareRun(
       store,
       runtime,
       signals,
-      uninstall,
-      lock,
-      closeRunLog: closeRunLog!,
-      scratchDir: scratchDir!,
       slowFastMode,
+      finish,
     };
   } catch (err) {
-    logger.info("[factory] launch ended");
-    closeRunLog?.();
-    if (scratchDir) removeLaunchScratchRoot(scratchDir);
-    lock.release();
-    uninstall?.();
+    try {
+      finish();
+    } catch (teardownError) {
+      logger.warn(`[factory] teardown failed: ${errorMessage(teardownError)}`);
+    }
     throw err;
   }
 }

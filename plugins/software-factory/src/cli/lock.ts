@@ -255,25 +255,32 @@ export function acquireRunLock(
   const ledgerPath = launchLedgerPathForLock(lockPath);
   // A takeover reaps the prior launch's ledgered groups before this
   // launch spawns any of its own; a fresh claim starts with an empty ledger.
-  if (tookOver) {
-    reapLaunchLedger(lockPath);
-  } else {
-    clearLaunchLedger(ledgerPath);
-  }
-  setLaunchLedgerPath(ledgerPath);
-  setLaunchId(launchId);
-
-  if (tookOver) {
-    recordTakeover(opts, task, previousLock, payload);
-  }
-
-  return createRunLockHandle(
+  const handle = createRunLockHandle(
     lockPath,
     claim.token,
     tookOver,
     ledgerPath,
     previousLock?.launchId,
   );
+  try {
+    if (tookOver) {
+      reapLaunchLedger(lockPath);
+    } else {
+      clearLaunchLedger(ledgerPath);
+    }
+    setLaunchLedgerPath(ledgerPath);
+    setLaunchId(launchId);
+
+    if (tookOver) {
+      recordTakeover(opts, task, previousLock, payload);
+    }
+    return handle;
+  } catch (error) {
+    // A throw past the claim leaves no caller holding the handle, so release
+    // it rather than strand the goal locked by a failed launch.
+    handle.release();
+    throw error;
+  }
 }
 
 function createRunLockHandle(
