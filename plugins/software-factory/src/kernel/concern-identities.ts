@@ -1,15 +1,20 @@
 /** Concern identities per record: kind + text, gate + test for failing checks, forward lines. */
 
+import type { ConcernKind } from "../core/concern-types.js";
 import {
   concernFingerprint,
   failingCheckConcernId,
   legacyRecordedConcernId,
   recordedConcernId,
 } from "../core/concerns.js";
-import type { ConcernKind } from "../core/concern-types.js";
+import type {
+  ConcernDisposition,
+  DerivedConcern,
+} from "./concern-disposition-types.js";
 import { baseContinuations } from "./derive/shared.js";
 import { ledgerCheckIdentities } from "./gate-identity-ledger-identities.js";
 import { UNIDENTIFIED_GATE_FAILURE } from "./gates-signatures.js";
+import { concernProvenance } from "./mailbox/routes.js";
 import type { RecordedConcern, StepRecord, TaskFile } from "./types.js";
 
 /** The gate concern text the tester producer writes for a red gate. */
@@ -140,4 +145,39 @@ export function taskLandedMaps(sorted: readonly StepRecord[]): {
       landedAt.set(rec.slug, Math.max(landedAt.get(rec.slug) ?? -1, rec.seq));
   }
   return { landedAt, cancelled };
+}
+
+/**
+ * A follow-up re-raising its own concern is its duplicate, counted on the
+ * same identity, never a new judgement: its task or follow-up disposition
+ * becomes a duplicate of the concern, once the follow-up itself raised it.
+ */
+export function markFollowUpDuplicates(
+  states: readonly {
+    disposition?: ConcernDisposition;
+    derived: DerivedConcern;
+  }[],
+  tasks: readonly TaskFile[],
+): void {
+  const bySlug = new Map(tasks.map((task) => [task.slug, task]));
+  for (const state of states) {
+    const disposition = state.disposition;
+    if (disposition?.kind !== "task" && disposition?.kind !== "follow-up")
+      continue;
+    const slug = disposition.slug;
+    if (!slug) continue;
+    const owner = bySlug.get(slug);
+    const followUp =
+      disposition.kind === "follow-up" ||
+      (owner !== undefined && concernProvenance(owner.source) !== undefined);
+    if (!followUp) continue;
+    if (!state.derived.raisers.some((raiser) => raiser.slug === slug)) continue;
+    state.disposition = {
+      id: state.derived.id,
+      kind: "duplicate",
+      seq: state.derived.lastSeq,
+      slug,
+      of: state.derived.id,
+    };
+  }
 }

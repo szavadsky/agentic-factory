@@ -3,28 +3,37 @@
  * disposes) and the public result/options. The rule modules are
  * `dispatch-{state,holds,start,poll,admit,end}.ts`.
  */
+
+import { runBoundary } from "./boundary.js";
+import { answerSettledSpikeSteers } from "./boundary-spike.js";
+import { makeCause } from "./cause.js";
 import {
   handOrphanedSkipsToArchitect,
   orphanedCicdSkips,
   settleCicdSkips,
 } from "./cicd-repair.js";
-import { answerSettledSpikeSteers } from "./boundary-spike.js";
-import { runBoundary } from "./boundary.js";
-import { makeCause } from "./cause.js";
-import { classifyInfraFault } from "./fault-class.js";
 import { derive } from "./derive.js";
 import { admitAction, updateDrain } from "./dispatch-admit.js";
+import { runConcernAndAdmitPass } from "./dispatch-concerns.js";
 import { drainForPromote, waveEnd } from "./dispatch-end.js";
-import { answerStoredTaskSteers, pollSteers } from "./dispatch-poll.js";
+import {
+  answerStoredTaskSteers,
+  pollErrorResult,
+  pollSteers,
+  waitForBatch,
+} from "./dispatch-poll.js";
+
+import { drainsOf, readInitialHolds, settledTurns } from "./dispatch-state.js";
 import type {
   DispatchOptions,
   DispatchResult,
   DispatchState,
+  PollStage,
   SleepFn,
   SteerWatch,
 } from "./dispatch-types.js";
-import { drainsOf, readInitialHolds, settledTurns } from "./dispatch-state.js";
 import { createSteerWatch, STEER_DEBOUNCE_MS } from "./dispatch-watch.js";
+import { classifyInfraFault } from "./fault-class.js";
 import { taskTypeBlocked } from "./infra-handling.js";
 import { hasStopFile, stopFileCause } from "./launch-bounds.js";
 import { scanInbox } from "./mailbox.js";
@@ -35,16 +44,17 @@ import { defaultSleep } from "./sleep.js";
 import type { Action, KernelRuntime, TaskFile } from "./types.js";
 
 export { INFRA_REDISPATCH_DELAYS_MS } from "./dispatch-start.js";
-export type {
-  DispatchOptions,
-  DispatchResult,
-  DrainedEpic,
-} from "./dispatch-types.js";
 export {
   iterationSpend,
   iterationStart,
   settledTurns,
 } from "./dispatch-state.js";
+export type {
+  DispatchOptions,
+  DispatchResult,
+  DrainedEpic,
+} from "./dispatch-types.js";
+export { waitForBatch };
 
 /** The iteration's initial state, started set and holds; a hold read failure ends it. */
 async function prepareDispatch(
@@ -84,6 +94,7 @@ async function prepareDispatch(
     epicConsultsInFlight: new Set(),
     boundarySteers: new Set(),
     seenSteers: new Set(opts.seenSteers ?? []),
+    concernTurnInFlight: false,
     holds: [],
     liveSteers: new LiveSteerSessions(),
     sleep: opts.sleep ?? defaultSleep,
@@ -202,6 +213,7 @@ async function runAdmitPass(
   stage: PollStage,
   read: LoopRead,
   watch: SteerWatch,
+  wakeMs?: number,
 ): Promise<DispatchResult | "continue" | undefined> {
   drainForPromote(state, stage.snapshot);
   await settleCicdSkips(state.runtime, stage.snapshot);
@@ -214,26 +226,17 @@ async function runAdmitPass(
     await Promise.race([
       ...state.running.values().map((r) => r.promise),
       watch.wake(),
+      // The concern debounce wake breaks the wait the same way, so a due
+      // concern turn never waits for a running task to settle first.
+      ...(wakeMs !== undefined
+        ? [waitForBatch(wakeMs, watch, state.sleep)]
+        : []),
     ]);
     return "continue";
   }
   // A terminal action settled inline: the read predates it, and a dependent
   // it unblocked is ready only in a fresh one.
   return settledInline ? "continue" : undefined;
-}
-
-/** Waits out a debounced steer batch; the watch's own wake ends it early. Aborts the sleep on either outcome so a woken wait leaves no timer armed. */
-export async function waitForBatch(
-  ms: number,
-  watch: SteerWatch,
-  sleep: SleepFn,
-): Promise<void> {
-  const loser = new AbortController();
-  try {
-    await Promise.race([sleep(ms, { signal: loser.signal }), watch.wake()]);
-  } finally {
-    loser.abort();
-  }
 }
 
 /**
@@ -253,14 +256,6 @@ interface LoopRead {
   tasks: Awaited<ReturnType<KernelRuntime["store"]["listTasks"]>>;
   recordsBefore: Awaited<ReturnType<KernelRuntime["store"]["listRecords"]>>;
   snapshot: ReturnType<typeof derive>;
-}
-
-interface PollStage {
-  polled: Awaited<ReturnType<typeof pollSteers>>;
-  records: LoopRead["recordsBefore"];
-  turnsUsed: number;
-  tasks: LoopRead["tasks"];
-  snapshot: LoopRead["snapshot"];
 }
 
 /** Snapshot the running set before reading records, never after. */
@@ -311,21 +306,7 @@ async function pollStage(
     read.recordsBefore,
     watch,
   );
-  if (polled.error) {
-    await settleRunning(state);
-    const drained = drainsOf(state);
-    return {
-      reason: "infra",
-      cause: makeCause("error", polled.error),
-      turns: settledTurns(
-        await state.runtime.store.listRecords(),
-        state.iteration,
-      ),
-      taskTurnsStarted: state.taskTurnsStarted,
-      allReadyHeld: false,
-      ...(drained.length > 0 ? { drainedEpics: drained } : {}),
-    };
-  }
+  if (polled.error) return pollErrorResult(state, polled.error);
   // A steer PM turn is an agent record written after the first read; re-read
   // so it prices into this iteration's brake like every other PM turn.
   const records = polled.steerTurn
@@ -386,42 +367,6 @@ async function admitWave(
   return settledInline;
 }
 
-/**
- * The dispatch loop: `next` proposes, this loop admits. Admission reserves the
- * turn's named semaphores across tiers; within a wave, order comes from `deps`
- * only. A task whose tiers all ended on transient infra is
- * re-dispatched after a backoff inside the same iteration, so a transport
- * glitch never freezes it for the launch. On an optional iteration limit —
- * turns, wall clock or dollars — the loop drains: a task that has not started
- * this iteration gets no turn, tasks already started finish their flow,
- * in-flight work settles, then the caller ends the iteration normally. Only
- * when nothing is dispatchable does the wave run the steward, the stall PM and
- * the plan check, and only then does an infra fault end it. An inbox watch on
- * its own timer wakes the loop for a settled steer, so the wait on running
- * turns cannot delay that steer's PM turn past them. Every dispatch pass
- * honors the same debounce, so a pass holding an inside-window batch waits
- * the remainder out before it ends the wave.
- */
-async function awaitHeldWindow(
-  state: DispatchState,
-  heldMs: number | undefined,
-  heldSince: { value: number | undefined },
-  debounceMs: number,
-  watch: SteerWatch,
-): Promise<boolean> {
-  if (heldMs === undefined) {
-    heldSince.value = undefined;
-    return false;
-  }
-  heldSince.value ??= state.now();
-  const left = 2 * debounceMs - (state.now() - heldSince.value);
-  if (left > 0 && !state.cancelled && !state.opts.signals?.shouldStop()) {
-    await waitForBatch(Math.min(heldMs, left), watch, state.sleep);
-    return true;
-  }
-  return false;
-}
-
 export async function runDispatch(
   runtime: KernelRuntime,
   opts: DispatchOptions,
@@ -458,24 +403,19 @@ export async function runDispatch(
       }
       const stage = await pollStage(state, read, watch);
       if ("reason" in stage) return stage;
-      const postAdmit = await runAdmitPass(state, stage, read, watch);
-      if (postAdmit === "continue") continue;
-      if (postAdmit !== undefined) return postAdmit;
-      // Pending steers inside their debounce window keep the pass alive: the
-      // batch gets its one claim and PM turn before the wave ends. A live
-      // writer keeps restarting its window; the two-window cap ends the wait
-      // instead of stalling the wave forever.
-      if (
-        await awaitHeldWindow(
-          state,
-          stage.polled.heldMs,
-          heldSince,
-          debounceMs,
-          watch,
-        )
-      ) {
-        continue;
-      }
+      // The debounced/fast-path concern turn is the wave-end stall route in
+      // concerns mode, awaited here so the two triggers never overlap: a turn
+      // that ran closes the pass on a fresh read, like a steer turn.
+      const concernAdmit = await runConcernAndAdmitPass(
+        state,
+        stage,
+        watch,
+        heldSince,
+        debounceMs,
+        (wakeMs) => runAdmitPass(state, stage, read, watch, wakeMs),
+      );
+      if (concernAdmit === "continue") continue;
+      if (concernAdmit !== undefined) return concernAdmit;
       const ended = await waveEnd(
         state,
         read.snapshot,

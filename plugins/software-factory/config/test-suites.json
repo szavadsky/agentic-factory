@@ -171,6 +171,8 @@
         "test/kernel/pm-cicd-repair.test.ts",
         "test/kernel/concern-identity-disposition.test.ts",
         "test/kernel/concern-fold-texts.test.ts",
+        "test/kernel/concern-disposition-turn.test.ts",
+        "test/kernel/concern-disposition-turn-derivation.test.ts",
         "test/kernel/dev-cicd-concern.test.ts",
         "test/kernel/digest.test.ts",
         "test/kernel/dispatch-watch.test.ts",

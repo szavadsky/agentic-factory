@@ -13,37 +13,38 @@
 
 import { normalizeConcernText, recordedConcernId } from "../core/concerns.js";
 import { indexDismissals } from "./concern-dismissal.js";
-import { TESTER_STEP } from "./tester-types.js";
-import type { StepRecord, TaskFile } from "./types.js";
+import type {
+  ConcernDerivation,
+  ConcernDisposition,
+  ConcernHoldRef,
+  DeriveConcernOptions,
+  DerivedConcern,
+  UndisposedConcern,
+} from "./concern-disposition-types.js";
 import {
   buildConcernAliases,
   concernIdentitiesForRecord,
   continuationClosures,
   failingGateOf,
   forwardConcernId,
+  markFollowUpDuplicates,
   taskLandedMaps,
 } from "./concern-identities.js";
-import type {
-  ConcernDerivation,
-  ConcernDisposition,
-  ConcernHoldRef,
-  DerivedConcern,
-  DeriveConcernOptions,
-  UndisposedConcern,
-} from "./concern-disposition-types.js";
+import { TESTER_STEP } from "./tester-types.js";
+import type { StepRecord, TaskFile } from "./types.js";
 
-export {
-  concernIdentitiesForRecord,
-  gateConcernIdentity,
-} from "./concern-identities.js";
 export type {
   ConcernDerivation,
   ConcernDisposition,
   ConcernHoldRef,
-  DerivedConcern,
   DeriveConcernOptions,
+  DerivedConcern,
   UndisposedConcern,
 } from "./concern-disposition-types.js";
+export {
+  concernIdentitiesForRecord,
+  gateConcernIdentity,
+} from "./concern-identities.js";
 
 function evidenceKey(evidence: string | undefined): string {
   return normalizeConcernText(evidence ?? "");
@@ -390,6 +391,7 @@ function applyCheckerReopens(states: Map<string, State>): void {
       state.reopenedSeq > state.derived.lastSeq &&
       state.disposition &&
       (state.disposition.kind === "task" ||
+        state.disposition.kind === "duplicate" ||
         (state.disposition.kind === "dismissed" && state.holdClosed))
     )
       state.disposition = undefined;
@@ -425,6 +427,7 @@ export function deriveConcerns(
   }
   applyFolds(states, tasks, resolve, landedAt, cancelled);
   applyHolds(states, opts.holds ?? [], resolve);
+  markFollowUpDuplicates([...states.values()], tasks);
   applyCheckerReopens(states);
 
   const concerns = new Map<string, DerivedConcern>();

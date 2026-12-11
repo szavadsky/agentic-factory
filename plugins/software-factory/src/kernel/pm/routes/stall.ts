@@ -100,6 +100,7 @@ async function validateStallTurn(
     state: State;
     round: number;
     slugs: string[];
+    running?: ReadonlySet<string>;
   },
   plansBefore: readonly PlanSnapshot[],
   taskSnapshot: Map<string, string>,
@@ -123,6 +124,7 @@ async function validateStallTurn(
     state: opts.state,
     before: taskSnapshot,
     tasks,
+    running: opts.running,
     keys: new Set([
       ...concerns.map((concern) => concern.id),
       ...knownDebtIds(records),
@@ -292,6 +294,8 @@ export async function runStallPm(
     state: State;
     slugs: string[];
     cwd: string;
+    /** Slugs running right now; a fold into one is rejected (in-flight tasks take no fold). */
+    running?: ReadonlySet<string>;
   },
 ): Promise<StallResult> {
   const left = [...opts.slugs].sort();
@@ -364,9 +368,7 @@ export async function runStallPm(
     if (settled.exit) return settled.exit;
     failure = settled.failure;
   }
-  if (opts.slugs.length > 0) {
-    await recordStallFailure(runtime, opts.iteration, failure.join("; "));
-  }
+  await recordStallFailure(runtime, opts.iteration, failure.join("; "));
   return { continued: [], left };
 }
 
@@ -394,14 +396,7 @@ async function rejectStallRung(
   if (result.record.stop?.kind !== "infra") {
     return { exit: undefined, failure };
   }
-  if (opts.slugs.length > 0) {
-    await recordStallFailure(
-      runtime,
-      opts.iteration,
-      failure.join("; "),
-      round,
-    );
-  }
+  await recordStallFailure(runtime, opts.iteration, failure.join("; "), round);
   return { exit: { continued: [], left: [...opts.slugs].sort() }, failure };
 }
 

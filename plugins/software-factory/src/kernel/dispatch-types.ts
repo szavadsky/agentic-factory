@@ -4,7 +4,13 @@ import type { Release } from "../core/semaphores-types.js";
 import type { Hold, Steer } from "./mailbox.js";
 import type { LiveSteerSessions } from "./sessions.js";
 import type { DrainController } from "./signals.js";
-import type { Cause, KernelRuntime } from "./types.js";
+import type {
+  Cause,
+  KernelRuntime,
+  State,
+  StepRecord,
+  TaskFile,
+} from "./types.js";
 
 /** Sleeps out a wait; a test injects a recorder or a fake clock instead of waiting. Races pass an AbortSignal the loser observes: the default sleep clears its timer on abort so it never holds the process. */
 export type SleepFn = (
@@ -147,6 +153,10 @@ export interface DispatchState {
    */
   boundarySteers: Set<string>;
   seenSteers: Set<string>;
+  /** The unmarked concern/debt ids the debounced concern trigger is timing, and when that exact set was first seen. */
+  concernWindow?: { ids: ReadonlySet<string>; since: number };
+  /** Single-flight guard: the debounced trigger and the wave-end stall are one route and never run two PM concern turns at once. */
+  concernTurnInFlight?: boolean;
   holds: Hold[];
   /** The running PM turn a due steer is injected into instead of a new turn. */
   liveSteers: LiveSteerSessions;
@@ -189,6 +199,24 @@ export interface SteerPoll {
   urgent?: UrgentSteers;
   /** The batch is inside its debounce window; the loop waits this long before the next pass. */
   heldMs?: number;
+}
+
+/** A concern claim result: whether a turn ran, its pending debounce standing, and its fault. */
+export interface ConcernPoll {
+  ran: boolean;
+  /** Milliseconds until the pending set's debounce holds; the caller waits it out like a steer batch */
+  heldMs?: number;
+  /** The holds reload after the turn failed: the iteration ends as an infra stop */
+  error?: string;
+}
+
+/** One loop pass's poll standing: the steer poll result and the re-read view it judged. */
+export interface PollStage {
+  polled: SteerPoll;
+  records: StepRecord[];
+  turnsUsed: number;
+  tasks: TaskFile[];
+  snapshot: State;
 }
 
 export interface SteerWatchOptions {

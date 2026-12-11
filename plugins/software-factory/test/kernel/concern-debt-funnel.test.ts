@@ -238,7 +238,8 @@ describe("concern writes", () => {
       ],
       before,
     ).findings.join("\n");
-    expect(findings).toContain("folds only into a pending task");
+    expect(findings).toContain("[pm/fold-pending]");
+    expect(findings).toContain("has not started");
     expect(findings).toContain('cites "nope"');
     expect(findings).toContain("names no milestone");
     expect(findings).toContain("cites no concern");

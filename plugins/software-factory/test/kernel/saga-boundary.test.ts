@@ -21,10 +21,10 @@ import {
   ALPHA_BRIEF,
   ALPHA_RISK,
   BETA_RISK,
+  epicOf,
   epicTask,
   expectBoundarySummaries,
   expectChainPacks,
-  epicOf,
   expectChainState,
   iterationOf,
   passOf,
@@ -443,6 +443,13 @@ function registerSagaBoundaryAtDepth2Part1(): void {
       scriptBoundaryAlphaPlan(ctx);
       scriptBoundaryBetaPlan(ctx);
       scriptBoundaryPmI1(ctx);
+      ctx.harness.script(
+        (req, turnedCtx) => {
+          turnedCtx.writeOutcome(outcome({ summary: "concerns passed on" }));
+          return fakeTurnResult(req);
+        },
+        { when: (req) => fakeTurnIdentity(req).step === "pm", fallback: true },
+      );
       scriptConcernTasks(ctx.harness);
       scriptBoundaryIteration2(ctx);
       scriptBoundaryReportsI3(ctx);

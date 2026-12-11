@@ -68,7 +68,7 @@ export const PM_RULES: readonly PmRule[] = [
   {
     id: "fold-pending",
     modes: CONCERN_MODES,
-    text: "A concern folds only into a pending or ready task.",
+    text: "A concern folds only into a pending or ready task that has not started.",
   },
   {
     id: "concern-key",
