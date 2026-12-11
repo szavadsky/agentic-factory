@@ -10,12 +10,12 @@ export {
   removeMergeScratches,
   repoFor,
   resetMergeScratch,
-  resetWorktreeToCommit,
   treeSha,
 } from "./worktree/checkout.js";
 export {
   containmentSnapshot,
   containmentViolation,
+  settleApprovedBranch,
 } from "./worktree/containment-checks.js";
 export {
   DEFAULT_CONTAINMENT_IGNORE,
@@ -30,6 +30,7 @@ export {
   testerScratchRoot,
 } from "./worktree/names.js";
 export { sweepWorktrees } from "./worktree/sweep.js";
+export { reclaimTaskTree } from "./worktree/reclaim.js";
 export {
   isGoalBranchLanded,
   removeLandedGoalWorktrees,

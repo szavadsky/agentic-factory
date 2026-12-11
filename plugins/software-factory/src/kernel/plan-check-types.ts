@@ -1,6 +1,7 @@
 /** The plan checker's turn and round. */
 
 import { type PlanCheckPmResult } from "./pm.js";
+import type { OutageStop } from "./outage-retry.js";
 import {
   type Outcome,
   type PlanCheckEvidence,
@@ -13,8 +14,8 @@ export interface PlanCheckTurn {
   evidence: PlanCheckEvidence[];
   followUps: PlanCheckFollowUp[];
   outcome?: Outcome;
-  /** An infrastructure stop: the iteration falls through to the boundary. */
-  infra?: { cause: string };
+  /** An outage stop the caller must propagate, never a verdict. */
+  infra?: OutageStop;
 }
 
 export interface PlanCheckRound {
@@ -23,6 +24,8 @@ export interface PlanCheckRound {
   continued: string[];
   /** `checked` when no follow-up PM turn ran; otherwise that ladder's exit. */
   status: PlanCheckPmResult["status"] | "checked";
+  /** The checker or its PM stopped on infrastructure; empty continued, the caller ends as infra. */
+  infra?: OutageStop;
   /** Baseline findings the PM could not fix; `architect` only. */
   findings: string[];
 }

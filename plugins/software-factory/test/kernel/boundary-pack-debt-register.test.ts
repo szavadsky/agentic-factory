@@ -48,7 +48,7 @@ const CROSS_CONCERN = {
 };
 
 describe("boundary debt register", () => {
-  it("drops checker-closed debt from the register and digests PM-settled concerns", async () => {
+  it("drops checker-closed debt from the register and omits PM-settled concerns from the pack", async () => {
     const { repo, goal } = setupFlowRepo();
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -134,13 +134,31 @@ describe("boundary debt register", () => {
         pack.indexOf("## Forwarded concerns"),
         pack.indexOf("## Debt register"),
       );
-      expect(forwarded).toContain(
-        `- [architect/risk] ${CROSS_CONCERN.text} (${CROSS_CONCERN.evidence}) — raiser implement r1`,
-      );
-      expect(forwarded.match(/^- \[/gm)).toHaveLength(1);
-      expect(forwarded.match(/handled below/g)).toHaveLength(2);
-      expect(forwarded).toContain(`handled below: ${FOLDED_CONCERN.text}`);
-      expect(forwarded).toContain(`handled below: ${STALE_CONCERN.text}`);
+      expect(
+        forwarded.includes(CROSS_CONCERN.text) ||
+          forwarded.includes("(#forwarded)"),
+      ).toBe(true);
+      expect(forwarded).not.toContain(FOLDED_CONCERN.text);
+      expect(forwarded).not.toContain(STALE_CONCERN.text);
+      expect(forwarded).not.toContain("handled below");
+      const contextData = JSON.parse(
+        fs.readFileSync(
+          path.join(
+            runtime.store.goalDir,
+            "iterations",
+            "2",
+            "context-data.json",
+          ),
+          "utf8",
+        ),
+      ) as {
+        forwarded: Array<{ text: string }>;
+        debts: Array<{ text: string }>;
+      };
+      expect(contextData.forwarded.map((concern) => concern.text)).toEqual([
+        CROSS_CONCERN.text,
+      ]);
+      expect(contextData.debts.map((debt) => debt.text)).toEqual([]);
     } finally {
       cleanupFlowRepo(repo);
     }

@@ -27,7 +27,6 @@ import { archiveReportRel, archiveTerminalTasks } from "./context-archive.js";
 import {
   type ContextPackInput,
   contextDataRelPath,
-  PACK_SECTIONS,
   readyAging,
   renderContextData,
   renderContextPack,
@@ -239,12 +238,13 @@ export async function partitionSteers(context: ConsultContext): Promise<void> {
   // The steer PM carries an intent steer when it commits the route; this call
   // repairs a route whose turn crashed before its record landed. Either way
   // the pack below shows the architect the diff and the still-pending steer.
-  await carryIntentSteers(context.runtime, {
-    iteration: context.iteration,
-    steers: context.steers,
-    routes,
-    records: context.records,
-  });
+  context.infraStop =
+    (await carryIntentSteers(context.runtime, {
+      iteration: context.iteration,
+      steers: context.steers,
+      routes,
+      records: context.records,
+    })) ?? context.infraStop;
   context.records = await context.runtime.store.listRecords();
   context.intentChanges = intentChanges({
     records: context.records,
@@ -393,16 +393,18 @@ export async function writePack(
             }),
         )
       : undefined;
+  if (preparer !== undefined && "infra" in preparer)
+    context.infraStop = preparer.infra;
   // A successful preparer names the few sections to paste; every other
   // section collapses to a summary and a pointer. No preparer (iteration 1,
-  // a refresh without one, or a failed turn) keeps the whole pack, the safe
-  // fallback when nothing judged which sections the architect needs.
+  // a refresh without one, or a failed turn) collapses every section: never
+  // fall back to the whole pack when nothing judged what the architect needs.
   const selectedSections =
     opts.prepare === false
-      ? (context.packFullSections ?? PACK_SECTIONS)
+      ? (context.packFullSections ?? [])
       : preparer && "fullSections" in preparer
         ? preparer.fullSections
-        : PACK_SECTIONS;
+        : [];
   const fullSections = withEscalationSection(
     selectedSections,
     input.escalation !== undefined,

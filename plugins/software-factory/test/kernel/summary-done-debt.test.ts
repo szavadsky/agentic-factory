@@ -8,7 +8,7 @@ import { writeIterationSummary } from "../../src/kernel/summary.js";
 import { rec, task } from "./helpers.js";
 
 function registerDoneWithOpenDebt(): void {
-  it("lists the open debt on a goal the architect settled done", async () => {
+  it("counts the open debt on a goal the architect settled done", async () => {
     const root = makeTmp("factory-summary-done-debt-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
@@ -55,7 +55,8 @@ function registerDoneWithOpenDebt(): void {
         text.indexOf("## Architect"),
       );
       expect(distance).toContain("- open debt (1):");
-      expect(distance).toContain(debtText);
+      expect(distance).not.toContain(debtText);
+      expect(text).toContain(debtText);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

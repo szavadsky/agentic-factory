@@ -6,16 +6,15 @@ import type { CauseKind } from "./types.js";
 
 /**
  * Every signal key with `include/decider/signal/<key>` and
- * `include/decider/verdict/<key>` fragments: the nine raised signals, with the
+ * `include/decider/verdict/<key>` fragments: the eight raised signals, with the
  * two `gates` evidence shapes split.
  */
 export const DECIDER_FRAGMENT_KEYS: readonly string[] = [
   "empty-diff",
-  "round-limit",
   "change-requests-exhausted",
   "gates-task",
   "gates-merge",
-  "infra-repeat",
+  "infra",
   "conflict",
   "no-progress",
   "overflow",
@@ -34,9 +33,8 @@ export function deciderSignalKey(
       : "gates-task";
   switch (kind) {
     case "empty-diff":
-    case "round-limit":
     case "change-requests-exhausted":
-    case "infra-repeat":
+    case "infra":
     case "conflict":
     case "no-progress":
     case "overflow":

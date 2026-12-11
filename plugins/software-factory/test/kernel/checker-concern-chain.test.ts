@@ -77,25 +77,22 @@ describe("checker concern brief", () => {
     },
   ];
 
-  it("lists every concern with the PM's mark", () => {
+  it("lists only the undisposed concern; folded and closed leave the brief", () => {
     const brief = openConcernLines(records, tasks, holds);
-    expect(brief).toContain(`${A_TEXT} · folded into overlap`);
-    expect(brief).toContain(`${B_TEXT} · closed as stale: fixed on head`);
     expect(brief).toContain(`- ${C_ID} [risk/architect]: ${C_TEXT} — `);
-    expect(briefConcernIds(records, tasks)).toEqual(
-      new Set([A_ID, B_ID, C_ID]),
-    );
+    expect(brief).not.toContain(A_TEXT);
+    expect(brief).not.toContain(B_TEXT);
+    expect(briefConcernIds(records, tasks, holds)).toEqual(new Set([C_ID]));
   });
 
-  it("shows a re-raised close and a reopened fold as open again", () => {
+  it("keeps a re-raised close closed and shows a reopened fold as open again", () => {
     const again = openConcernLines(
       [...records, raisedRecord(2, "gamma", B)],
       tasks,
       holds,
     );
-    expect(again).toContain(B_ID);
-    expect(again).toContain(B_TEXT);
-    expect(again).not.toContain("closed as stale");
+    expect(again).not.toContain(B_ID);
+    expect(again).not.toContain(B_TEXT);
     const unmarked = openConcernLines(
       [...records, reopenedRecord(2, A_ID)],
       tasks,
@@ -105,10 +102,10 @@ describe("checker concern brief", () => {
     expect(unmarked).not.toContain("folded into");
   });
 
-  it("renders holds and the PM's mark on one line", () => {
+  it("renders holds on the concern line", () => {
     const [concern] = openConcerns([raisedRecord(1, "beta", A)]);
-    expect(formatOpenConcern(concern!, ["gamma"], "folded into gamma")).toBe(
-      `- ${A_ID} [risk/architect]: ${A_TEXT} · holds gamma · folded into gamma — beta implement r1`,
+    expect(formatOpenConcern(concern!, ["gamma"])).toBe(
+      `- ${A_ID} [risk/architect]: ${A_TEXT} · holds gamma — beta implement r1`,
     );
   });
 });
@@ -154,7 +151,7 @@ describe("checker concern entries", () => {
 });
 
 describe("checker turn with PM marks", () => {
-  it("briefs the checker with the folded and closed marks", async () => {
+  it("briefs the checker with only undisposed concerns and the pack path", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -216,8 +213,9 @@ describe("checker turn with PM marks", () => {
           runtime.configs.process.flows,
         ),
       });
-      expect(prompt).toContain(`${A_TEXT} · folded into gamma`);
-      expect(prompt).toContain(`${B_TEXT} · closed as stale: fixed on head`);
+      expect(prompt).not.toContain(A_TEXT);
+      expect(prompt).not.toContain(B_TEXT);
+      expect(prompt).toContain("context-pack.md");
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -272,7 +270,7 @@ describe("checker concern chain", () => {
     };
   }
 
-  it("folds, reopens and escalates: only the escalated concern reaches the architect pack", async () => {
+  it("folds, closes and escalates: only the escalated concern reaches the architect pack", async () => {
     const { repo, harness, runtime } = await setup();
     try {
       await runtime.store.appendRecord(
@@ -350,7 +348,7 @@ describe("checker concern chain", () => {
       );
       expect(close.closedSeq).toBe(1);
 
-      // The checker sees every concern with the PM's mark.
+      // The checker is briefed with only the undisposed concern.
       let first = "";
       harness.script(
         checkTurn((text) => (first = text)),
@@ -363,11 +361,11 @@ describe("checker concern chain", () => {
         round: 1,
         state: await stateOf(runtime),
       });
-      expect(first).toContain(`${A_TEXT} · folded into overlap`);
-      expect(first).toContain(`${B_TEXT} · closed as stale: fixed on head`);
       expect(first).toContain(`- ${C_ID} [risk/architect]: ${C_TEXT} — `);
+      expect(first).not.toContain(A_TEXT);
+      expect(first).not.toContain(B_TEXT);
 
-      // B raised again by a later record reappears; overlap lands addressing A.
+      // B raised again by a later record stays stale-closed; overlap lands addressing A.
       await runtime.store.appendRecord(
         {
           iteration: 1,
@@ -410,22 +408,14 @@ describe("checker concern chain", () => {
         },
         { ok: true },
       );
-      expect(await briefOf(runtime)).not.toContain("folded into");
+      expect(await briefOf(runtime)).toContain(C_TEXT);
+      expect(await briefOf(runtime)).not.toContain(B_TEXT);
       expect(await briefOf(runtime)).not.toContain("closed as stale");
 
-      // The checker resolves B and escalates C by leaving it out.
+      // The checker is briefed with only the escalated concern again.
       let second = "";
       harness.script(
-        checkTurn(
-          (text) => (second = text),
-          [
-            {
-              id: B_ID,
-              action: "resolve",
-              reason: "the cache now invalidates",
-            },
-          ],
-        ),
+        checkTurn((text) => (second = text)),
         { when: whenTurn({ step: PLAN_CHECK_STEP }) },
       );
       const checked = await runPlanCheck(runtime, {
@@ -434,10 +424,9 @@ describe("checker concern chain", () => {
         state: await stateOf(runtime),
       });
       expect(checked.verdict).toBe("architect");
-      expect(second).toContain(`- ${B_ID} [risk/architect] x2: ${B_TEXT} — `);
-      expect(second).not.toContain(`${B_TEXT} · closed as stale`);
       expect(second).toContain(`- ${C_ID} [risk/architect]: ${C_TEXT} — `);
       expect(second).not.toContain(A_TEXT);
+      expect(second).not.toContain(B_TEXT);
 
       // Only the escalated concern reaches the architect pack.
       scriptBoundaryFollowThrough(harness, runtime);
@@ -454,10 +443,13 @@ describe("checker concern chain", () => {
         pack.indexOf("## Forwarded concerns"),
         pack.indexOf("## Debt register"),
       );
-      expect(forwarded).toContain(C_TEXT);
-      expect(forwarded).not.toContain(A_TEXT);
-      expect(forwarded).not.toContain(B_TEXT);
-      expect(forwarded.match(/^- \[/gm)).toHaveLength(1);
+      const openForwarded = forwarded
+        .split("\n")
+        .filter((line) => line.startsWith("- ["));
+      expect(openForwarded).toHaveLength(1);
+      expect(openForwarded[0]).toContain(C_TEXT);
+      expect(openForwarded[0]).not.toContain(A_TEXT);
+      expect(openForwarded[0]).not.toContain(B_TEXT);
     } finally {
       cleanupFlowRepo(repo);
     }

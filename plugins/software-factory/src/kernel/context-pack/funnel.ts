@@ -1,19 +1,14 @@
-/** The architect pack's concern and debt sections: survivors of the funnel, plus its digest. */
+/** The architect pack's open-view sections: survivors of the funnel. */
 
 import { partitionDebts } from "../derive/debt.js";
 import type { StepRecord, TaskFile } from "../types.js";
 import { partitionConcerns } from "./misc.js";
-import type {
-  ConcernScope,
-  ContextPackInput,
-  HandledConcern,
-} from "./types.js";
+import type { ConcernScope, ContextPackInput } from "./types.js";
 
 /**
  * What reaches the architect: forwarded concerns and the open debt register.
  * Whatever the funnel handled below (a concern or debt an open task owns, a
- * concern the PM closed as stale) leaves both lists and becomes one digest
- * line in `handled`.
+ * concern the PM closed as stale) is omitted from both lists.
  */
 export function funnelSections(input: {
   concernRecords: readonly StepRecord[];
@@ -21,7 +16,7 @@ export function funnelSections(input: {
   tasks: readonly TaskFile[];
   scope: ConcernScope;
   planText: string;
-}): Pick<ContextPackInput, "forwarded" | "debts" | "handled"> {
+}): Pick<ContextPackInput, "forwarded" | "debts"> {
   const concerns = partitionConcerns(input.concernRecords, {
     ...input.scope,
     tasks: input.tasks,
@@ -30,20 +25,5 @@ export function funnelSections(input: {
   return {
     forwarded: concerns.open,
     debts: debts.open,
-    handled: [
-      ...concerns.handled,
-      ...debts.owned.map(({ debt, slug }) => ({
-        id: debt.id ?? debt.text,
-        text: debt.text,
-        how: `folded into ${slug}`,
-      })),
-    ],
   };
-}
-
-/** The digest lines a pack input carries; none when the funnel handled nothing. */
-export function handledOf(
-  input: Pick<ContextPackInput, "handled">,
-): HandledConcern[] {
-  return input.handled ?? [];
 }

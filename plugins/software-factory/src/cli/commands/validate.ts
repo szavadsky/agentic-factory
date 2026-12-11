@@ -51,6 +51,7 @@ import {
   inferValidateKind,
 } from "./validate-files.js";
 import { planCheckFindings } from "./validate-plan-check.js";
+import { pmDecisionFindings } from "./validate-pm-decision.js";
 
 /**
  * Merged process config for validation: the repo or workspace owning the file,
@@ -70,9 +71,10 @@ function processForValidation(
 }
 
 /**
- * The step, sequence, architect, slug and revision a record directory's
- * `started.yaml` gives its outcome. Absent when the file is not in a record
- * directory; a broken record is an error, never a silently weaker check.
+ * The step, sequence, architect, slug, revision and iteration a record
+ * directory's `started.yaml` gives its outcome. Absent when the file is not in
+ * a record directory; a broken record is an error, never a silently weaker
+ * check.
  */
 function startedMeta(absPath: string):
   | {
@@ -81,6 +83,7 @@ function startedMeta(absPath: string):
       architect?: string;
       slug?: string;
       revision?: number;
+      iteration?: number;
     }
   | undefined {
   const recordDir = outcomeRecordDir(absPath);
@@ -98,6 +101,7 @@ function startedMeta(absPath: string):
     architect?: unknown;
     slug?: unknown;
     revision?: unknown;
+    iteration?: unknown;
   } | null;
   if (typeof meta?.step !== "string" || !meta.step) {
     throw new Error(`${started}: no step to infer the outcome's contract from`);
@@ -116,6 +120,15 @@ function startedMeta(absPath: string):
   ) {
     throw new Error(`${started}: revision must be a non-negative integer`);
   }
+  const iteration = meta.iteration;
+  if (
+    iteration !== undefined &&
+    (typeof iteration !== "number" ||
+      !Number.isInteger(iteration) ||
+      iteration < 0)
+  ) {
+    throw new Error(`${started}: iteration must be a non-negative integer`);
+  }
   return {
     step: meta.step,
     seq: meta.seq,
@@ -124,6 +137,7 @@ function startedMeta(absPath: string):
       : {}),
     ...(typeof meta.slug === "string" && meta.slug ? { slug: meta.slug } : {}),
     ...(revision !== undefined ? { revision } : {}),
+    ...(iteration !== undefined ? { iteration } : {}),
   };
 }
 
@@ -404,6 +418,13 @@ async function outcomeResult(
     if (step === PLAN_CHECK_STEP) {
       delivery.push(...(await planCheckFindings(abs, outcome, process)));
     }
+    delivery.push(
+      ...(await pmDecisionFindings(abs, outcome, process, {
+        iteration: started?.iteration,
+        seq: started?.seq,
+        runConfig: opts.runConfig,
+      })),
+    );
     return { findings: delivery.map((finding) => `${abs}: ${finding}`) };
   } catch (err) {
     return { findings: [`${abs}: ${(err as Error).message}`] };

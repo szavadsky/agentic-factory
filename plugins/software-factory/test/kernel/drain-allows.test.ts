@@ -30,7 +30,7 @@ function state(overrides: {
     running: new Map(),
     started: new Set(overrides.started ?? []),
     infra: new Map(),
-    crashWaits: new Map(),
+    infraConsultedSlugs: new Set(),
     cancelled: false,
     drain: overrides.drain,
     epicDrains: overrides.epicDrains ?? new Map(),

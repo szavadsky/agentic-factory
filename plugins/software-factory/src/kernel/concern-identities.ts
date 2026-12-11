@@ -1,0 +1,312 @@
+/** Concern identities per record: kind + text, gate + test for failing checks, forward lines. */
+
+import type { ConcernKind } from "../core/concern-types.js";
+import {
+  concernFingerprint,
+  failingCheckConcernId,
+  legacyRecordedConcernId,
+  recordedConcernId,
+} from "../core/concerns.js";
+import type {
+  ConcernDisposition,
+  DerivedConcern,
+} from "./concern-disposition-types.js";
+import { baseContinuations } from "./derive/shared.js";
+import { ledgerCheckIdentities } from "./gate-identity-ledger-identities.js";
+import { UNIDENTIFIED_GATE_FAILURE } from "./gates-signatures.js";
+import { concernProvenance } from "./mailbox/routes.js";
+import type { RecordedConcern, StepRecord, TaskFile } from "./types.js";
+
+/** The gate concern text the tester producer writes for a red gate. */
+function slowGateRedText(name: string): string {
+  return `slow gate ${name} is red`;
+}
+
+/**
+ * Identity of one failing-test fingerprint on a gate. A report with no test
+ * identities falls back to the gate script itself.
+ */
+export function gateConcernIdentity(gate: string, fingerprint: string): string {
+  return failingCheckConcernId(
+    gate,
+    fingerprint === UNIDENTIFIED_GATE_FAILURE ? gate : fingerprint,
+  );
+}
+
+/**
+ * The identities one recorded concern carries on its record: a failing-gate
+ * concern expands to one identity per failing test identity on the matching
+ * red check; anything else is its kind + text identity.
+ */
+export function concernIdentitiesForRecord(
+  rec: StepRecord,
+  concern: RecordedConcern,
+): string[] {
+  const check = (rec.checks ?? []).find(
+    (c) =>
+      !c.ok &&
+      !c.skipped &&
+      concern.evidence === c.name &&
+      concern.text === slowGateRedText(c.name),
+  );
+  if (!check) return [recordedConcernId(concern)];
+  const ids = ledgerCheckIdentities(check).map((identity) =>
+    gateConcernIdentity(check.name, identity.fingerprint),
+  );
+  return [...new Set(ids)];
+}
+
+/** The gate a concern identity keys on, when its record carries the red check. */
+export function failingGateOf(
+  rec: StepRecord,
+  concern: RecordedConcern,
+): string | undefined {
+  return (rec.checks ?? []).find(
+    (c) =>
+      !c.ok &&
+      !c.skipped &&
+      concern.evidence === c.name &&
+      concern.text === slowGateRedText(c.name),
+  )?.name;
+}
+
+/** A forward line's identity: its own kind, normalized text. */
+export function forwardConcernId(text: string): string {
+  return recordedConcernId({ kind: "forward", text });
+}
+
+/** A forward line's identity as HEAD wrote it (pre-change fingerprint shape). */
+export function legacyForwardConcernId(text: string): string {
+  return concernFingerprint({
+    kind: "forward" as ConcernKind,
+    summary: text,
+  });
+}
+
+/** Every legacy or current reference to a concern, mapped to its new identities. */
+export function buildConcernAliases(
+  records: readonly StepRecord[],
+): Map<string, string[]> {
+  const aliases = new Map<string, string[]>();
+  const add = (ref: string, ids: readonly string[]) => {
+    const existing = aliases.get(ref);
+    if (!existing) aliases.set(ref, [...ids]);
+    else for (const id of ids) if (!existing.includes(id)) existing.push(id);
+  };
+  for (const rec of records) {
+    for (const concern of rec.outcome?.concerns ?? []) {
+      const ids = concernIdentitiesForRecord(rec, concern);
+      add(legacyRecordedConcernId(concern), ids);
+      add(recordedConcernId(concern), ids);
+      if (concern.id) add(concern.id, ids);
+      for (const id of ids) add(id, [id]);
+    }
+    for (const text of rec.outcome?.forward ?? [])
+      add(forwardConcernId(text), [forwardConcernId(text)]);
+    for (const text of rec.outcome?.forward ?? [])
+      add(legacyForwardConcernId(text), [forwardConcernId(text)]);
+  }
+  return aliases;
+}
+
+export function continuationClosures(
+  tasks: readonly TaskFile[],
+): Map<string, Set<string>> {
+  const edges = baseContinuations(tasks);
+  const closures = new Map<string, Set<string>>();
+  const closureOf = (slug: string): Set<string> => {
+    const hit = closures.get(slug);
+    if (hit) return hit;
+    const seen = new Set<string>();
+    const pending = [...(edges.get(slug) ?? [])];
+    while (pending.length > 0) {
+      const next = pending.pop()!;
+      if (seen.has(next)) continue;
+      seen.add(next);
+      pending.push(...(edges.get(next) ?? []));
+    }
+    closures.set(slug, seen);
+    return seen;
+  };
+  for (const slug of edges.keys()) closureOf(slug);
+  return closures;
+}
+
+export function taskLandedMaps(sorted: readonly StepRecord[]): {
+  landedAt: Map<string, number>;
+  cancelled: Set<string>;
+} {
+  const landedAt = new Map<string, number>();
+  const cancelled = new Set<string>();
+  for (const rec of sorted) {
+    if (!rec.slug) continue;
+    if (rec.step === "cancel") cancelled.add(rec.slug);
+    if ((rec.step === "merge" || rec.step === "finish") && rec.ok)
+      landedAt.set(rec.slug, Math.max(landedAt.get(rec.slug) ?? -1, rec.seq));
+  }
+  return { landedAt, cancelled };
+}
+
+/**
+ * A follow-up re-raising its own concern is its duplicate, counted on the
+ * same identity, never a new judgement: its task or follow-up disposition
+ * becomes a duplicate of the concern, once the follow-up itself raised it.
+ */
+export function markFollowUpDuplicates(
+  states: readonly {
+    disposition?: ConcernDisposition;
+    derived: DerivedConcern;
+  }[],
+  tasks: readonly TaskFile[],
+): void {
+  const bySlug = new Map(tasks.map((task) => [task.slug, task]));
+  for (const state of states) {
+    const disposition = state.disposition;
+    if (disposition?.kind !== "task" && disposition?.kind !== "follow-up")
+      continue;
+    const slug = disposition.slug;
+    if (!slug) continue;
+    const owner = bySlug.get(slug);
+    const followUp =
+      disposition.kind === "follow-up" ||
+      (owner !== undefined && concernProvenance(owner.source) !== undefined);
+    if (!followUp) continue;
+    if (!state.derived.raisers.some((raiser) => raiser.slug === slug)) continue;
+    state.disposition = {
+      id: state.derived.id,
+      kind: "duplicate",
+      seq: state.derived.lastSeq,
+      slug,
+      of: state.derived.id,
+    };
+  }
+}
+
+function raiserSlug(
+  raiser: DerivedConcern["raisers"][number],
+): string | undefined {
+  return raiser.slug;
+}
+
+function followUpRaisers(
+  states: readonly { derived: DerivedConcern; followUpSlug?: string }[],
+): Map<string, string[]> {
+  const raisersByFollowUp = new Map<string, string[]>();
+  for (const state of states) {
+    const followUp = state.followUpSlug;
+    if (!followUp) continue;
+    for (const raiser of state.derived.raisers) {
+      const slug = raiserSlug(raiser);
+      if (slug === undefined) continue;
+      const raisers = raisersByFollowUp.get(followUp) ?? [];
+      raisers.push(slug);
+      raisersByFollowUp.set(followUp, raisers);
+    }
+  }
+  return raisersByFollowUp;
+}
+
+function firstUpscopeSeqs(
+  states: readonly { derived: DerivedConcern }[],
+): Map<string, number> {
+  const firstUpscopeSeq = new Map<string, number>();
+  for (const state of states) {
+    if (state.derived.kind !== "upscope") continue;
+    for (const raiser of state.derived.raisers) {
+      const slug = raiserSlug(raiser);
+      if (slug === undefined) continue;
+      const first = firstUpscopeSeq.get(slug);
+      if (first === undefined || raiser.seq < first)
+        firstUpscopeSeq.set(slug, raiser.seq);
+    }
+  }
+  return firstUpscopeSeq;
+}
+
+/**
+ * Every ancestor of a task slug: its base, the raisers of the concerns it
+ * cites, and the raisers of the follow-ups it opened.
+ */
+function chainAncestors(
+  slug: string,
+  bySlug: ReadonlyMap<string, TaskFile>,
+  byConcern: ReadonlyMap<string, { derived: DerivedConcern }>,
+  resolve: (ref: string) => readonly string[],
+  followUps: ReadonlyMap<string, readonly string[]>,
+): Set<string> {
+  const found = new Set<string>();
+  const visited = new Set<string>([slug]);
+  const pending: string[] = [];
+  const expand = (current: string) => {
+    const task = bySlug.get(current);
+    if (task?.base) pending.push(task.base);
+    for (const cited of task?.concerns ?? []) {
+      for (const id of resolve(cited)) {
+        const resolved = byConcern.get(id);
+        for (const raiser of resolved?.derived.raisers ?? []) {
+          const raiserTask = raiserSlug(raiser);
+          if (raiserTask !== undefined) pending.push(raiserTask);
+        }
+      }
+    }
+    pending.push(...(followUps.get(current) ?? []));
+  };
+  expand(slug);
+  while (pending.length > 0) {
+    const next = pending.pop()!;
+    if (visited.has(next)) continue;
+    visited.add(next);
+    found.add(next);
+    expand(next);
+  }
+  return found;
+}
+
+/**
+ * A second upscope in one chain goes to the plan checker/architect, never
+ * another follow-up: an upscope raised inside the chain of an earlier upscope
+ * raise is handed off instead of opening yet another follow-up.
+ */
+export function markSecondUpscopeChain(
+  states: readonly {
+    disposition?: ConcernDisposition;
+    derived: DerivedConcern;
+    followUpSlug?: string;
+  }[],
+  tasks: readonly TaskFile[],
+  resolve: (ref: string) => readonly string[],
+): void {
+  const bySlug = new Map(tasks.map((task) => [task.slug, task]));
+  const byConcern = new Map(states.map((state) => [state.derived.id, state]));
+  const firstUpscopeSeq = firstUpscopeSeqs(states);
+  const raisersByFollowUp = followUpRaisers(states);
+  for (const state of states) {
+    if (state.derived.kind !== "upscope") continue;
+    const disposition = state.disposition;
+    if (disposition?.kind === "addressed" || disposition?.kind === "dismissed")
+      continue;
+    const second = state.derived.raisers.some(
+      (raiser) =>
+        raiserSlug(raiser) !== undefined &&
+        [
+          ...chainAncestors(
+            raiserSlug(raiser) ?? "",
+            bySlug,
+            byConcern,
+            resolve,
+            raisersByFollowUp,
+          ),
+        ].some((ancestor) => {
+          const seq = firstUpscopeSeq.get(ancestor);
+          return seq !== undefined && seq < raiser.seq;
+        }),
+    );
+    if (!second) continue;
+    state.disposition = {
+      id: state.derived.id,
+      kind: "plan-checker",
+      seq: state.derived.lastSeq,
+      reason: "second upscope in one chain",
+    };
+  }
+}

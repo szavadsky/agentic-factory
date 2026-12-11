@@ -31,6 +31,37 @@ describe("streamed probe reply", () => {
     };
   }
 
+  function toolSilence(): {
+    silence: OmpTurnSilence;
+    resets: number[];
+    aborts: string[];
+  } {
+    const resets: number[] = [];
+    const aborts: string[] = [];
+    const host: SilenceProbeHost = {
+      timeouts: () => ({ responseMs: 200, noProgressMs: 150, abortMs: 600 }),
+      rpc: () =>
+        ({ request: async () => ({ success: true }) }) as unknown as OmpRpc,
+      supportsSteering: async () => true,
+      settled: () => false,
+      yielded: () => false,
+      awaitingSettled: () => false,
+      resetNoProgress: (waitMs: number) => {
+        resets.push(waitMs);
+      },
+      abort: (reason: string) => {
+        aborts.push(reason);
+      },
+      extendAbort: () => {},
+      reportDeadline: () => {},
+    };
+    return {
+      silence: new OmpTurnSilence(host, DEFAULT_SILENCE_PROBE),
+      resets,
+      aborts,
+    };
+  }
+
   function textMessage(text: string): unknown {
     return { role: "assistant", content: [{ type: "text", text }] };
   }
@@ -93,5 +124,22 @@ describe("streamed probe reply", () => {
     });
     expect(extended).toEqual([3_600_000]);
     expect(silence.note).toBe("reply Silent 60min");
+  });
+
+  it("starts the probe reply clock when the open tool returns", async () => {
+    const { silence, resets, aborts } = toolSilence();
+    silence.noteToolFrame({ type: "tool_execution_start", toolCallId: "t1" });
+    await silence.onNoProgressTimer();
+    expect(silence.awaitingReply).toBe(true);
+    expect(resets).toEqual([200]);
+    await silence.onNoProgressTimer();
+    expect(aborts).toEqual([]);
+    expect(resets).toEqual([200, 200]);
+    silence.noteToolFrame({ type: "tool_execution_end", toolCallId: "t1" });
+    silence.accumulateReply({ type: "tool_execution_end", toolCallId: "t1" });
+    expect(resets).toEqual([200, 200, 200]);
+    await silence.onNoProgressTimer();
+    expect(aborts).toEqual(["no-progress"]);
+    expect(silence.note).toBe("probe delivered, no reply within 200ms");
   });
 });

@@ -98,13 +98,7 @@ export async function resumeGate(
   const pendingSteers = new Set(
     (await scanInbox(runtime.store)).map((s) => s.id),
   );
-  const verdict = resumeVerdict(
-    before,
-    records,
-    holds,
-    pendingSteers,
-    runtime.limits,
-  );
+  const verdict = resumeVerdict(before, records, holds, pendingSteers);
   if (!verdict.resume) return { holds, refusal: verdict.cause };
   if (holds.some((h) => h.goal === true && pendingSteers.has(h.steer))) {
     return { holds, refusal: "a pending steer holds the goal" };

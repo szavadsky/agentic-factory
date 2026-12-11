@@ -31,24 +31,8 @@ export interface ForwardedConcern {
   evidence?: string;
   /** Repeat count for the same fingerprint, e.g. the same risk raised twice. */
   occurrences?: number;
-}
-
-/** One concern the checker judges, with the PM's mark when one stands. */
-export interface MarkedConcern {
-  concern: ForwardedConcern;
-  /**
-   * `folded into <task>` or `closed as stale: <reason>`; absent when the
-   * concern is open.
-   */
-  mark: string | undefined;
-}
-
-/** A concern the funnel handled below the architect: the pack lists it as one digest line. */
-export interface HandledConcern {
-  id: string;
-  text: string;
-  /** What handled it: the open task it was folded into, or the PM's stale close. */
-  how: string;
+  /** Every older reference (legacy recorded, ingest, gate recorded) resolving onto `id`; a hold written under one still renders as holding this concern. */
+  refs?: readonly string[];
 }
 
 /** Whose pack reads a record: the goal's architect or one epic's. */
@@ -68,6 +52,8 @@ export interface ConcernScope {
 export interface PlanCheckPack {
   iteration: number;
   verdict: string;
+  /** Goal-relative record directory of the check turn; the evidence body stays there. */
+  record?: string;
   evidence: PlanCheckEvidence[];
   /** Why the checker could not run; absent when it reported normally. */
   reason?: string;
@@ -168,14 +154,12 @@ export interface ReadyAgingInput {
 }
 
 /**
- * A standalone task that answered the upscope ask yes: the branch the last
- * agent left, its head, and the outcome that parked it for the architect. The
- * same-launch boundary renders this so the architect reads the kept work and
- * the concerns without rebuilding the task context.
+ * A task that raised an upscope: the branch the last agent left, its head, and
+ * the outcome that raised it for the architect.
  */
 export interface UpscopeEscalation {
   slug: string;
-  /** The class the park rewrote: the architect plans in this launch. */
+  /** The goal class the architect plans in. */
   class: "bigger";
   branch: string;
   /** The task worktree root; a multi-repo project has one directory per repo under it. */
@@ -258,14 +242,14 @@ export interface ContextPackInput {
   /** Recorded CTRF per-test runtime comparison (current vs goal start); absent without CTRF runs. */
   testRuntimes?: TestRuntimeComparison;
   forwarded: ForwardedConcern[];
-  /** Concerns and debt handled below the architect, one digest line each. */
-  handled?: HandledConcern[];
   /** Every open debt-kind concern, the register's whole content. */
   debts: OpenDebt[];
   /** Deduplicated outside-change incidents, one entry per distinct detail. */
   outsideChanges?: OutsideChange[];
   /** Absolute path of the run config the launch loaded; absent when not recorded. */
   runConfigPath?: string;
+  /** Pointer to the gate configuration (repo config, plus the goal's infra.yaml for discovered gates). */
+  repoConfigPath?: string;
   /** Records with started.yaml but no end.yaml, as paths the architect can drill into. */
   openRecords?: string[];
   /** The goal's latest plan-check report; absent when the goal checker never ran. */
@@ -276,7 +260,7 @@ export interface ContextPackInput {
   planReview?: PlanReviewPack;
   /** Ready tasks with no turn in the previous segment; absent before one exists. */
   agedReady?: ReadyAgingTask[];
-  /** A standalone upscope park this iteration put before the architect. */
+  /** An unconsumed upscope raise put before the architect (any earlier iteration). */
   escalation?: UpscopeEscalation;
   /**
    * Absolute path of the derived status JSON the pack renders from; the

@@ -1,5 +1,6 @@
 /** The steward wave entry point. */
 
+import { isOutageCause } from "../../harness/fallback.js";
 import type { SessionRef } from "../../harness/types.js";
 import { derive } from "../derive.js";
 import { revisionStart } from "../derive-task-facts.js";
@@ -7,6 +8,7 @@ import { parkTask, taskMeta } from "../flow-meta.js";
 import { judgeGoalHead } from "../integrate.js";
 import { parallelArchitectFlows } from "../parallel-flows.js";
 import { hasStopFile } from "../launch-bounds.js";
+import { waitForOutageRetry } from "../outage-retry.js";
 import type { KernelRuntime, StepRecord, TaskFile } from "../types.js";
 import type {
   StewardCandidate,
@@ -121,6 +123,47 @@ async function goalHeadStillRed(
 /** The wave's own outcome before the goal-wide span is judged. */
 type StewardWave = Omit<StewardResult, "crossEpic" | "headStillRed">;
 
+/**
+ * Runs one candidate's steward leg: an outage leg waits and retries the same
+ * candidate; the abort between attempts already ran inside the failed attempt.
+ */
+async function attemptStewardCandidate(
+  runtime: KernelRuntime,
+  task: TaskFile,
+  candidate: StewardCandidate,
+  iteration: number,
+  session: SessionRef | undefined,
+): Promise<{
+  outcome: Awaited<ReturnType<typeof stewardCandidate>>;
+  session: SessionRef | undefined;
+}> {
+  for (;;) {
+    const freshNow = await runtime.store.listRecords();
+    const stateNow = await stewardCandidateState(
+      runtime,
+      freshNow,
+      candidate.slug,
+    );
+    const outcome = await stewardCandidate(
+      runtime,
+      task,
+      freshNow,
+      iteration,
+      stateNow,
+      session,
+      candidate,
+    );
+    if (outcome.session) session = outcome.session;
+    if (
+      outcome.kind === "dead" &&
+      isOutageCause(outcome.dead.cause) &&
+      (await waitForOutageRetry(runtime))
+    )
+      continue;
+    return { outcome, session };
+  }
+}
+
 /** Runs the candidates through the steward in slug order, sharing one session. */
 async function runStewardCandidates(
   runtime: KernelRuntime,
@@ -140,26 +183,20 @@ async function runStewardCandidates(
     }
     const slug = candidate.slug;
     const task = tasks.find((t) => t.slug === slug)!;
-    const fresh = await runtime.store.listRecords();
-    const taskState = await stewardCandidateState(runtime, fresh, slug);
     attemptedSlugs.push(slug);
-    const outcome = await stewardCandidate(
+    const attempt = await attemptStewardCandidate(
       runtime,
       task,
-      fresh,
-      iteration,
-      taskState,
-      session,
       candidate,
+      iteration,
+      session,
     );
-    if (outcome.session) session = outcome.session;
+    session = attempt.session;
+    const outcome = attempt.outcome;
     if (outcome.kind === "cancelled")
       return cancelledResult(attemptedSlugs, landed, unmerged, dead);
-    if (outcome.kind === "dead") {
-      dead.push(outcome.dead);
-      continue;
-    }
-    if (outcome.kind === "landed") landed.push(slug);
+    if (outcome.kind === "dead") dead.push(outcome.dead);
+    else if (outcome.kind === "landed") landed.push(slug);
     else unmerged.push(slug);
   }
 

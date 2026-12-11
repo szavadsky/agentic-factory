@@ -8,8 +8,16 @@ import {
 import { reduceTask } from "../../src/kernel/derive-task.js";
 import {
   DECIDE_STEP,
+  decideCallLimit,
   isLastDecideCall,
 } from "../../src/kernel/pending-signal.js";
+import { callLimitForBound } from "../../src/kernel/change-request-default.js";
+import {
+  checksFixLimit,
+  isLastChecksFixCall,
+  isLastReviewCall,
+  reviewRoundLimit,
+} from "../../src/kernel/review.js";
 import type {
   FlowDefinition,
   FlowStep,
@@ -400,4 +408,33 @@ describe("decider bound", () => {
       },
     });
   }, 60_000);
+});
+
+describe("change-request bound limits", () => {
+  it("puts the shared limit one past the configured bound", () => {
+    expect(callLimitForBound(0)).toBe(1);
+    expect(callLimitForBound(2)).toBe(3);
+  });
+
+  it("bounds review rounds", () => {
+    const review: FlowStep = { id: "review", changeRequests: 2 };
+    expect(reviewRoundLimit(review)).toBe(3);
+    expect(isLastReviewCall(review, 1)).toBe(false);
+    expect(isLastReviewCall(review, 2)).toBe(true);
+    expect(isLastReviewCall(review, 3)).toBe(true);
+  });
+
+  it("bounds checks fixes", () => {
+    const flow: FlowDefinition = { steps: [CHECKS] };
+    expect(checksFixLimit(flow)).toBe(1);
+    expect(isLastChecksFixCall(flow, 0)).toBe(false);
+    expect(isLastChecksFixCall(flow, 1)).toBe(true);
+  });
+
+  it("bounds decide calls", () => {
+    const flow = decideFlow(2);
+    expect(decideCallLimit(flow)).toBe(3);
+    expect(isLastDecideCall(flow, 1)).toBe(false);
+    expect(isLastDecideCall(flow, 2)).toBe(true);
+  });
 });

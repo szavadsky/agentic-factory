@@ -11,6 +11,7 @@ import { epicDrainsEnabled, setEpicDrain } from "./dispatch-state.js";
 import type { DispatchState } from "./dispatch-types.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
+import type { OutageStop } from "./outage-retry.js";
 import {
   consultGate,
   openWork,
@@ -75,9 +76,12 @@ function epicConsultDueCause(epic: string, bound: number): Cause {
 /**
  * Runs the epic pass. Flag off or no plan reads nothing. An epic whose gate
  * says consult drains without spending a turn; otherwise it gets one
- * status-only checker round, and an `architect` verdict drains it.
+ * status-only checker round, and an `architect` verdict drains it. An
+ * exhausted checker outage returns its stop for the wave to end on.
  */
-export async function runEpicCheckStage(state: DispatchState): Promise<void> {
+export async function runEpicCheckStage(
+  state: DispatchState,
+): Promise<OutageStop | undefined> {
   if (!epicDrainsEnabled(state.runtime)) return;
   const runtime = state.runtime;
   if (!(await runtime.store.plans.exists())) return;
@@ -104,8 +108,10 @@ export async function runEpicCheckStage(state: DispatchState): Promise<void> {
           epic,
         }),
     );
+    if (turn.infra) return turn.infra;
     // A crashed checker only adds progress; it never drains the epic itself.
     if (turn.verdict === "architect" && turn.infra === undefined)
       setEpicDrain(state, epic, epicCheckCause(epic, turn));
   }
+  return undefined;
 }

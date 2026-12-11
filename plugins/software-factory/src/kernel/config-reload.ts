@@ -1,9 +1,10 @@
 /**
  * Reload config layers before each agentic turn. The running bundle carries
  * its layers' content hashes; a turn whose files hash differently reloads and
- * validates, while an invalid edit keeps the running config with a warning.
+ * validates, while an invalid edit keeps the running config and sends one outbox message per edit episode.
  */
 import path from "node:path";
+import fs from "node:fs";
 import { logger } from "../core/logger.js";
 import { makeCause } from "./cause.js";
 import { loadConfigs, repoTarget, toLimits } from "./config.js";
@@ -15,6 +16,51 @@ import { scriptMeta } from "./record.js";
 import type { ConfigBundle, KernelRuntime, LaunchTarget } from "./types.js";
 
 export const CONFIG_RELOAD_STEP = "config-reload";
+
+/** The outbox notice an unloadable edit sends, one file per episode. */
+const CONFIG_RELOAD_OUTBOX = "config-reload.md";
+
+/** A failed reload the sync path already reported, awaiting the turn's record. */
+interface PendingConfigFailure {
+  /** Hash key of the unloadable content: repo/process/run joined. */
+  key: string;
+}
+
+/** Failures reported sync-side, keyed by runtime; the async reload records them once. */
+const pendingConfigFailures = new WeakMap<
+  KernelRuntime,
+  PendingConfigFailure
+>();
+
+function hashKey(hashes: ReturnType<typeof configContentHashes>): string {
+  return `${hashes.repo}\0${hashes.process}\0${hashes.run}`;
+}
+
+/** The one text every unloadable-edit report carries. */
+function unloadableConfigText(err: unknown): string {
+  const detail =
+    err instanceof ConfigError ? err.report : (err as Error).message;
+  return `config cannot be loaded: ${detail}; keeping running config`;
+}
+
+function configOutboxBody(text: string): string {
+  return `# Config reload\n\n${text}\n`;
+}
+
+/**
+ * The sync path's outbox write: atomic like the store's, skipping content
+ * already delivered so a repeated identical edit sends nothing new.
+ */
+function writeConfigOutboxSync(runtime: KernelRuntime, text: string): void {
+  const dir = path.join(runtime.store.mailboxDir, "outbox");
+  const file = path.join(dir, CONFIG_RELOAD_OUTBOX);
+  const body = configOutboxBody(text);
+  if (fs.existsSync(file) && fs.readFileSync(file, "utf8") === body) return;
+  fs.mkdirSync(dir, { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, body, "utf8");
+  fs.renameSync(tmp, file);
+}
 
 /**
  * The target a reload reads: the workspace launch's own target, else the
@@ -100,26 +146,37 @@ function reloadNow(runtime: KernelRuntime): void {
  * lands on the same turn it is read instead of one turn late: every non-flow
  * turn resolves its target through `resolveTurn` after its caller read the
  * prompt and alias, so the reload must run first. True when the running
- * config moved; an invalid edit is left for the turn's async reload which
- * re-attempts, warns and records, with hashes left stale so that attempt
- * still fires.
+ * config moved; an invalid edit keeps the running config, warns and sends the
+ * episode's one outbox message here, leaving hashes stale so the turn's async
+ * reload still fires to record it.
  */
 export function reloadConfigsIfChanged(runtime: KernelRuntime): boolean {
   const current = changedLayerHashes(runtime);
   if (!current) return false;
   try {
     reloadNow(runtime);
+    pendingConfigFailures.delete(runtime);
     return true;
-  } catch {
-    // Invalid: the turn's maybeReloadConfigs re-attempts and reports.
+  } catch (err) {
+    // Unloadable: report on this path too (warn + the episode's one outbox
+    // message), once per distinct content; hashes stay stale so the turn's
+    // maybeReloadConfigs re-attempts and records it under the turn's meta.
+    const key = hashKey(current);
+    if (pendingConfigFailures.get(runtime)?.key !== key) {
+      pendingConfigFailures.set(runtime, { key });
+      const text = unloadableConfigText(err);
+      logger.warn(`[factory] ${text}`);
+      writeConfigOutboxSync(runtime, text);
+    }
     return false;
   }
 }
 
 /**
  * Reloads when the three layers' files changed since the running bundle
- * loaded. True when the running config moved; an invalid edit keeps it and
- * records a warning, hashing the invalid content so it warns once.
+ * loaded. True when the running config moved; an invalid edit keeps it, sends
+ * the episode's one outbox message when the sync path has not already, records
+ * a warning, and hashes the invalid content so it reports once.
  */
 export async function maybeReloadConfigs(
   runtime: KernelRuntime,
@@ -129,13 +186,24 @@ export async function maybeReloadConfigs(
   if (!current) return false;
   try {
     reloadNow(runtime);
+    pendingConfigFailures.delete(runtime);
     return true;
   } catch (err) {
     runtime.configs.hashes = current;
-    const detail =
-      err instanceof ConfigError ? err.report : (err as Error).message;
-    const text = `config reload skipped: ${detail}; keeping running config`;
-    logger.warn(`[factory] ${text}`);
+    const text = unloadableConfigText(err);
+    // A sync-side report for this same content already warned and sent the
+    // outbox message; this path only records it, under the turn's meta.
+    const reported =
+      pendingConfigFailures.get(runtime)?.key === hashKey(current);
+    pendingConfigFailures.delete(runtime);
+    if (!reported) {
+      logger.warn(`[factory] ${text}`);
+      await runtime.store.mailbox.write(
+        "outbox",
+        CONFIG_RELOAD_OUTBOX,
+        configOutboxBody(text),
+      );
+    }
     await runtime.store.appendRecord(
       scriptMeta(meta.iteration, CONFIG_RELOAD_STEP, {
         ...(meta.slug ? { slug: meta.slug } : {}),

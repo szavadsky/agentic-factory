@@ -128,7 +128,7 @@ async function runCommand(parsed: ParsedArgs, deps: CliDeps): Promise<number> {
   });
   logger.info(
     [
-      `goal ${result.goal}: ${result.state.goal}, ${result.iterations} iteration(s), stop=${result.stop}`,
+      `goal ${result.goal}: ${result.state.goal}, ${result.iterations} iteration(s), ${result.epicConsults} epic consult(s), stop=${result.stop}`,
       result.cause ? `cause: ${result.cause}` : undefined,
       `summary: ${result.lastSummary ? `${result.lastSummary}` : "none"}`,
       result.recoveredRecords > 0

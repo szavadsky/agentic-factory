@@ -147,6 +147,22 @@ export function raisePendingSignal(
   state.phase = DECIDE_STEP;
 }
 
+/** A breached turn is the decider's to answer; evidence comes from the turn record's containment cause. */
+export function raiseContainmentSignal(
+  state: ReduceState,
+  evidence: string,
+  index: number,
+): void {
+  raisePendingSignal(
+    state,
+    { kind: "containment", evidence },
+    {
+      kind: "past-step",
+      index,
+    },
+  );
+}
+
 /**
  * Bounds the decide turn: once the decider has spent its call limit and the
  * signal is still pending, park instead of letting the turn repeat forever.

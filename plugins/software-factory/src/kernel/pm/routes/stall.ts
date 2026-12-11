@@ -29,7 +29,6 @@ import {
 } from "../holds.js";
 import {
   failureReasons,
-  recordPmRejection,
   rungSteps,
   runPmTurn,
   setupPmTurn,
@@ -42,7 +41,9 @@ import {
   stallLadderNote,
 } from "../prompts.js";
 import { introducedFindings, readTasks, reconcileTurn } from "../reconcile.js";
+import { recordPmRejection } from "../reject.js";
 import { STALL_ROUTES_STEP } from "../steps.js";
+import { storeTurnSnapshot } from "../turn-snapshot.js";
 import type { PlanSnapshot, PmTurnMode, PmTurnSetup } from "../types.js";
 import {
   amendsUsed,
@@ -99,6 +100,7 @@ async function validateStallTurn(
     state: State;
     round: number;
     slugs: string[];
+    running?: ReadonlySet<string>;
   },
   plansBefore: readonly PlanSnapshot[],
   taskSnapshot: Map<string, string>,
@@ -122,6 +124,7 @@ async function validateStallTurn(
     state: opts.state,
     before: taskSnapshot,
     tasks,
+    running: opts.running,
     keys: new Set([
       ...concerns.map((concern) => concern.id),
       ...knownDebtIds(records),
@@ -237,7 +240,7 @@ async function stallDecisionFindings(
       fixed: writes.folded,
       amendsUsed: used,
       parkAmends: runtime.limits.parkAmends ?? DEFAULT_PARK_AMENDS,
-      held: await heldSlugs(runtime),
+      held: await heldSlugs(runtime.store),
     }),
   );
   return findings;
@@ -291,6 +294,8 @@ export async function runStallPm(
     state: State;
     slugs: string[];
     cwd: string;
+    /** Slugs running right now; a fold into one is rejected (in-flight tasks take no fold). */
+    running?: ReadonlySet<string>;
   },
 ): Promise<StallResult> {
   const left = [...opts.slugs].sort();
@@ -331,6 +336,7 @@ export async function runStallPm(
       planChecks: "none",
       concerns: openConcernBrief(concerns, debts, owned),
     });
+    await storeTurnSnapshot(runtime, result.record.seq, setup.taskSnapshot);
     const outcome = result.outcome;
     const findings = introducedFindings(
       await validateStallTurn(
@@ -350,7 +356,7 @@ export async function runStallPm(
       return acceptStallRoutes(runtime, opts, outcome.stallRoutes ?? [], round);
     }
     const reasons = failureReasons(outcome, findings, result.record);
-    const exit = await rejectStallRung(
+    const settled = await rejectStallRung(
       runtime,
       opts,
       round,
@@ -359,12 +365,10 @@ export async function runStallPm(
       result,
       concerns,
     );
-    if (exit) return exit;
-    failure = reasons;
+    if (settled.exit) return settled.exit;
+    failure = settled.failure;
   }
-  if (opts.slugs.length > 0) {
-    await recordStallFailure(runtime, opts.iteration, failure.join("; "));
-  }
+  await recordStallFailure(runtime, opts.iteration, failure.join("; "));
   return { continued: [], left };
 }
 
@@ -380,25 +384,20 @@ async function rejectStallRung(
   setup: PmTurnSetup,
   result: AgentTurnResult,
   concerns: readonly ForwardedConcern[],
-): Promise<StallResult | undefined> {
+): Promise<{ exit: StallResult | undefined; failure: string[] }> {
   await expireConcernHolds(runtime, concerns);
-  await recordPmRejection(
+  const failure = await recordPmRejection(
     runtime,
     opts.iteration,
     round,
     reasons,
     setup.snapshot,
   );
-  if (result.record.stop?.kind !== "infra") return undefined;
-  if (opts.slugs.length > 0) {
-    await recordStallFailure(
-      runtime,
-      opts.iteration,
-      reasons.join("; "),
-      round,
-    );
+  if (result.record.stop?.kind !== "infra") {
+    return { exit: undefined, failure };
   }
-  return { continued: [], left: [...opts.slugs].sort() };
+  await recordStallFailure(runtime, opts.iteration, failure.join("; "), round);
+  return { exit: { continued: [], left: [...opts.slugs].sort() }, failure };
 }
 
 /** Commits the accepted routes and returns what dispatch resumes or leaves. */

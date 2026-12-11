@@ -12,6 +12,15 @@ import { textOfContent } from "../usage.js";
 /** The probe key when no tool is open: one probe per silence episode, like one per tool. */
 const NO_TOOL_KEY = "<no-tool>";
 
+/** A delivered probe's reply wait: its bound, the text so far, and the tool open at delivery. */
+interface PendingReply {
+  boundMs: number;
+  text: string;
+  live: string;
+  frames: number;
+  toolKey: string | undefined;
+}
+
 /**
  * The incremental text one streamed `message_update` carries: the `text_delta`
  * event when present, else the legacy incremental shapes. Undefined when the
@@ -42,9 +51,7 @@ export class OmpTurnSilence {
   private toolSeq = 0;
   private openToolKey: string | undefined;
   private probedKey: string | undefined;
-  private pendingReply:
-    | { boundMs: number; text: string; live: string; frames: number }
-    | undefined;
+  private pendingReply: PendingReply | undefined;
   private probeInFlight = false;
   private lastDelivery: "delivered" | "unprobeable" | undefined;
   private replyNote: string | undefined;
@@ -92,6 +99,13 @@ export class OmpTurnSilence {
   accumulateReply(frame: any): void {
     const pending = this.pendingReply;
     if (!pending) return;
+    if (frame?.type === "tool_execution_end" && pending.toolKey !== undefined) {
+      // The tool open at delivery returned: its frames are not reply traffic.
+      pending.toolKey = undefined;
+      pending.frames = 0;
+      this.host.resetNoProgress(pending.boundMs);
+      return;
+    }
     pending.frames += 1;
     if (frame?.type === "message_end") {
       pending.text += textOfContent(frame?.message?.content);
@@ -220,6 +234,7 @@ export class OmpTurnSilence {
         text: "",
         live: "",
         frames: 0,
+        toolKey: this.openToolKey,
       };
       this.replyNote = "probe delivered, awaiting reply";
       this.host.reportDeadline(this.replyNote);
@@ -238,17 +253,25 @@ export class OmpTurnSilence {
   /**
    * Settles a delivered probe's reply wait: `Silent N` waits N, silence
    * aborts, anything else waits another no-progress round without re-probing.
+   * While the tool open at delivery is still open, total silence defers to
+   * the abort tier instead of aborting: a hung tool is bounded there.
    */
-  private onReplyDeadline(pending: {
-    boundMs: number;
-    text: string;
-    live: string;
-    frames: number;
-  }): void {
+  private onReplyDeadline(pending: PendingReply): void {
     this.pendingReply = undefined;
     const minutes = this.exchange.parseMinutes(pending.text + pending.live);
     if (minutes !== undefined) {
       this.applySilentWait(minutes);
+      return;
+    }
+    const silent =
+      !(pending.text + pending.live).trim() && pending.frames === 0;
+    if (
+      silent &&
+      pending.toolKey !== undefined &&
+      this.openToolKey === pending.toolKey
+    ) {
+      this.pendingReply = pending;
+      this.host.resetNoProgress(pending.boundMs);
       return;
     }
     // Wire traffic is progress: only total silence aborts for no reply.

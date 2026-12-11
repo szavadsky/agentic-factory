@@ -6,15 +6,20 @@
 import type { Release } from "../core/semaphores-types.js";
 import { logger } from "../core/logger.js";
 import { errorMessage } from "../core/text.js";
-import { isTransientInfraCause } from "../harness/fallback.js";
+import { isOutageCause } from "../harness/fallback.js";
 import { makeCause } from "./cause.js";
+import { reloadConfigsIfChanged } from "./config-reload.js";
 import { classifyInfraFault } from "./fault-class.js";
 import type { DispatchState, InfraFault, TurnHold } from "./dispatch-types.js";
 import type { TaskActionResult } from "./flow.js";
 import { executeTaskAction } from "./flow.js";
+import { adjudicateKernelException } from "./infra-verdict.js";
 import type { MergeResult } from "./integrate.js";
-import { scriptMeta } from "./record.js";
+import { hasStopFile } from "./launch-bounds.js";
+import { appendPark, scriptMeta } from "./record.js";
+import { taskArchitect } from "./tasks.js";
 import type { Action, TaskFile, TaskState } from "./types.js";
+import { reseedWorktree, unrelatedHistoryOf } from "./worktree/checkout.js";
 
 /**
  * Re-dispatch delays for a task whose tiers all ended on transient infra, in
@@ -59,7 +64,10 @@ async function recordCrash(
       scriptMeta(
         state.iteration,
         action.kind === "step" ? action.step : action.kind,
-        { slug: action.slug, round: taskState.round },
+        {
+          slug: action.slug,
+          round: taskState.round,
+        },
       ),
       {
         ok: false,
@@ -76,11 +84,33 @@ async function recordCrash(
 }
 
 /**
- * Records one fault for its slug. A transient cause earns the next backoff;
- * once every delay is spent, or for auth/crash/timeout/overflow, the slug is
- * frozen for the launch. The backoff index resets when the fault class
- * changes; crash waits are counted per slug on the dispatch state instead,
- * so an interleaved outage or a successful settle cannot zero the bound.
+ * The evidence handed to the adjudicator and parked with a red verdict: where
+ * the exception surfaced, what it was, and the merge that was refused for
+ * unrelated history.
+ */
+function kernelExceptionEvidence(
+  state: DispatchState,
+  action: Action & { slug: string },
+  taskState: TaskState,
+  err: unknown,
+): string {
+  const lines = [
+    `source: ${action.kind === "step" ? action.step : action.kind} "${action.slug}" round ${taskState.round} of iteration ${state.iteration}`,
+    `exception: ${errorMessage(err)}`,
+  ];
+  const unrelated = unrelatedHistoryOf(err);
+  if (unrelated) {
+    lines.push(
+      `merge refused: ${unrelated.ref} into worktree ${unrelated.worktree} (no shared ancestor)`,
+    );
+  }
+  return lines.join("\n");
+}
+
+/**
+ * Records one fault for its slug. An outage cause earns the next backoff;
+ * once every delay is spent, or for a crash-class cause, the slug is frozen
+ * for the launch. The backoff index resets when the fault class changes.
  */
 export function noteInfra(
   state: DispatchState,
@@ -98,9 +128,7 @@ export function noteInfra(
     cause: details ? `${cause}: ${details}` : cause,
     retries,
     due: false,
-    retry:
-      isTransientInfraCause(cause) &&
-      retries < INFRA_REDISPATCH_DELAYS_MS.length,
+    retry: isOutageCause(cause) && retries < INFRA_REDISPATCH_DELAYS_MS.length,
   };
   state.infra.set(slug, fault);
 }
@@ -122,6 +150,106 @@ function settleEnded(
   else state.infra.delete(slug);
 }
 
+/**
+ * Consults the adjudicator once per slug and launch for a crash no retry can
+ * clear. A resumable verdict leaves a fault that stops the launch cleanly; a
+ * red verdict parks the task with the evidence; a retry verdict recovers the
+ * workspace and lets the action be re-proposed exactly once.
+ */
+async function settleKernelException(
+  state: DispatchState,
+  action: Action & { slug: string },
+  taskState: TaskState,
+  task: TaskFile,
+  err: unknown,
+  cause: string,
+): Promise<void> {
+  const slug = action.slug;
+  if (
+    state.cancelled ||
+    hasStopFile(state.runtime) ||
+    state.infraConsultedSlugs.has(slug)
+  ) {
+    noteInfra(state, slug, cause);
+    return;
+  }
+  state.infraConsultedSlugs.add(slug);
+  const evidence = kernelExceptionEvidence(state, action, taskState, err);
+  let adjudication: Awaited<ReturnType<typeof adjudicateKernelException>>;
+  try {
+    adjudication = await adjudicateKernelException(
+      state.runtime,
+      state.iteration,
+      evidence,
+    );
+  } catch (consultErr) {
+    logger.warn(
+      `[factory] kernel exception adjudication for "${slug}" threw: ${errorMessage(consultErr)}; keeping the stop resumable`,
+    );
+    noteInfra(state, slug, cause);
+    return;
+  }
+  if (adjudication.cancelled) {
+    state.cancelled = true;
+    return;
+  }
+  if (adjudication.infra) {
+    logger.warn(
+      `[factory] kernel exception adjudication for "${slug}" failed: ${adjudication.infra.details ?? adjudication.infra.cause}; keeping the stop resumable`,
+    );
+    noteInfra(state, slug, cause);
+    return;
+  }
+  const incident = adjudication.incident;
+  const fix = incident?.fix
+    ? `${incident.fix.layer} ${incident.fix.path}: ${incident.fix.summary}`
+    : undefined;
+  if (incident?.verdict === "red") {
+    try {
+      await appendPark(
+        state.runtime.store,
+        {
+          iteration: state.iteration,
+          slug,
+          round: taskState.round,
+          revision: task.revision,
+          architect: taskArchitect(task),
+        },
+        makeCause(
+          "blocked",
+          `kernel exception adjudicated really red by the infra agent: ${evidence}${fix ? `\n${fix}` : ""}`,
+        ),
+      );
+    } catch (parkErr) {
+      logger.warn(
+        `[factory] failed to park "${slug}" after a red kernel exception: ${errorMessage(parkErr)}`,
+      );
+      noteInfra(state, slug, cause);
+    }
+    return;
+  }
+  if (incident?.verdict === "infra" && incident?.handling === "retry") {
+    try {
+      const unrelated = unrelatedHistoryOf(err);
+      if (unrelated) {
+        await reseedWorktree(unrelated.worktree, unrelated.ref);
+      } else {
+        reloadConfigsIfChanged(state.runtime);
+      }
+    } catch (recoverErr) {
+      logger.warn(
+        `[factory] kernel exception recovery for "${slug}" failed: ${errorMessage(recoverErr)}`,
+      );
+      noteInfra(state, slug, cause);
+    }
+    return;
+  }
+  logger.warn(
+    `[factory] kernel exception for "${slug}": verdict "${incident?.verdict}", handling "${incident?.handling ?? "escalate"}", fix: ${fix ?? "none"}; keeping the stop resumable`,
+  );
+  noteInfra(state, slug, cause);
+}
+
 async function executeAndRecord(
   state: DispatchState,
   action: Action & { slug: string },
@@ -141,11 +269,8 @@ async function executeAndRecord(
     );
     settleEnded(state, action.slug, agentStop(result));
   } catch (err) {
-    noteInfra(
-      state,
-      action.slug,
-      await recordCrash(state, action, taskState, err),
-    );
+    const cause = await recordCrash(state, action, taskState, err);
+    await settleKernelException(state, action, taskState, task, err, cause);
   }
 }
 

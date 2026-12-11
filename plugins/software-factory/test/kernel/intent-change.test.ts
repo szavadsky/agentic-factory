@@ -17,7 +17,7 @@ import {
   ensureTaskWorktree,
 } from "../../src/kernel/worktree.js";
 import { noBound } from "../helpers/consult-bound.js";
-import { task } from "./helpers.js";
+import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -247,6 +247,18 @@ async function restoresIntentWhenAgentCarriesNothing(): Promise<void> {
     expect(pack).toContain("- s1: mailbox/inbox/s1.md");
     expect(outboxOf(runtime, "s1")).toContain("intent edited by hand");
     expect(inboxHas(runtime, "s1")).toBe(false);
+
+    const records = await runtime.store.listRecords();
+    const reconcile = records.find(
+      (record) => record.step === "intent-reconcile",
+    );
+    expect(reconcile).toBeDefined();
+    expect(causeText(reconcile!.cause)).toContain(
+      "[intent/intent-edit-scope] intent turn reverted; restored: intent.md",
+    );
+    expect(causeText(reconcile!.cause)).toContain(
+      "only a delivered outcome keeps its edit (status blocked)",
+    );
   } finally {
     cleanupFlowRepo(repo);
   }

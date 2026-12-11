@@ -81,7 +81,6 @@ const CONFIGURED_PROMPTS = [
   "pm-ladder",
   "pm-steer-inject",
   "qa",
-  "rescue-turn",
   "resume",
   "review-architect",
   "reviewer",

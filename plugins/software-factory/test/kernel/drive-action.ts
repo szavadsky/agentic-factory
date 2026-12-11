@@ -26,3 +26,15 @@ export async function driveAction(
   );
   return after.tasks[file.slug]!;
 }
+
+/** Appends the terminal record for a task step. */
+export async function terminalRecord(
+  runtime: KernelRuntime,
+  slug: string,
+  step: string,
+): Promise<void> {
+  await runtime.store.records.append(
+    { iteration: 1, step, round: 1, actor: "script", slug },
+    { ok: step !== "park" },
+  );
+}

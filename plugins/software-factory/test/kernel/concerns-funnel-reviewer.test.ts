@@ -224,9 +224,7 @@ async function runDedupeAndIsolationTest(): Promise<void> {
     expect(formatReviewFindings(records[1]!.outcome!)).not.toContain(
       IMPL_CONCERN,
     );
-    expect(openConcerns(records).map((c) => c.source)).toEqual([
-      "beta implement r1",
-    ]);
+    expect(openConcerns(records)).toEqual([]);
 
     const reraised = [
       ...records,
@@ -248,7 +246,7 @@ async function runDedupeAndIsolationTest(): Promise<void> {
       }),
     ];
     const reopened = promptVars(runtime, alpha, "/wt/alpha", reraised, 2, flow);
-    expect(reopened.prior_concerns).toContain(IMPL_CONCERN);
+    expect(reopened.prior_concerns).not.toContain(IMPL_CONCERN);
   } finally {
     cleanupFlowRepo(repo);
   }
@@ -340,7 +338,7 @@ describe("reviewer concerns funnel", () => {
     60_000,
   );
   it(
-    "hides already-dismissed concerns on later review rounds unless re-raised, and isolates tasks",
+    "hides dismissed concerns on later review rounds, across tasks and re-raises",
     runDedupeAndIsolationTest,
   );
   it(

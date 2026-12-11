@@ -58,6 +58,12 @@ export interface FlowRepoOptions {
     root?: string;
     remote?: string;
   };
+  gateBaseline?: boolean;
+  cleanliness?: {
+    allowedExtensions?: string[];
+    allowedFiles?: string[];
+    maxFileSizeBytes?: number;
+  };
   /** Per-cause park defaults the PM's stall brief reads. */
   parkRoutes?: Record<
     string,
@@ -130,10 +136,8 @@ export function scriptPackPreparer(
 }
 
 /**
- * Binds a scripted fake turn to the request it serves. The slug and step are
- * derived from the request's record path on every call; omitted fields match
- * anything. Concurrent tests bind every turn this way so call order under
- * load cannot hand a turn the wrong handler.
+ * Binds a fake turn to its request by record-path identity; omitted fields match anything.
+ * Concurrent tests bind this way so call order cannot hand a turn the wrong handler.
  */
 export function whenTurn(want: {
   slug?: string;
@@ -148,7 +152,7 @@ export function whenTurn(want: {
 }
 
 /** The full boundary and flow vocabulary every direct-runtime fixture wires. */
-const DEFAULT_ALIASES: NonNullable<FlowRepoOptions["aliases"]> = {
+export const DEFAULT_ALIASES: NonNullable<FlowRepoOptions["aliases"]> = {
   architect: { harness: "fake", model: "fake-architect" },
   pm: { harness: "fake", model: "fake-pm" },
   digest: { harness: "fake", model: "fake-digest" },
@@ -179,6 +183,7 @@ export function setupFlowRepo(opts: FlowRepoOptions = {}): FlowRepo {
       baseBranch: "main",
       artifactRoot: ".factory/artifacts",
       ...(opts.artifacts ? { artifacts: opts.artifacts } : {}),
+      ...(opts.gateBaseline ? { gateBaseline: true } : {}),
       setup: opts.setup ?? [],
       gates: gates.map((g) => ({
         id: g.id,
@@ -193,6 +198,7 @@ export function setupFlowRepo(opts: FlowRepoOptions = {}): FlowRepo {
       ...(opts.repoSemaphores ? { semaphores: opts.repoSemaphores } : {}),
       ...(opts.identity ? { identity: opts.identity } : {}),
       ...(opts.parkRoutes ? { parkRoutes: opts.parkRoutes } : {}),
+      ...(opts.cleanliness ? { cleanliness: opts.cleanliness } : {}),
     }),
   );
   // The package default flow includes QA; a test that narrows its aliases

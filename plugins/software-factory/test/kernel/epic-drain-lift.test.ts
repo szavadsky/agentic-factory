@@ -2,7 +2,7 @@
  * A drained epic resumes in the same wave when its parallel consult and scoped
  * PM both finish: the task the PM derived dispatches before the goal boundary
  * while the other epics keep dispatching. A failed consult or PM keeps the
- * epic drained, and a spent bound starts no consult.
+ * epic drained, and an epic at its per-epic bound starts no consult.
  */
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
@@ -81,7 +81,17 @@ describe("epic drain lift", () => {
         ),
         "utf8",
       );
-      expect(pack).toContain("- s1: mailbox/inbox/s1.md (urgent)");
+      expect(pack).toContain("1 pending steer: s1");
+      expect(pack).toContain("(#steers)");
+      expect(
+        fs.readFileSync(
+          path.join(
+            ctx.runtime.store.goalDir,
+            "iterations/1/epics/alpha/context-data.json",
+          ),
+          "utf8",
+        ),
+      ).toContain("mailbox/inbox/s1.md");
       expect(await ctx.runtime.store.mailbox.files("processed")).toContain(
         "s1.md",
       );
@@ -97,7 +107,7 @@ describe("epic drain lift", () => {
     }
   }, 60_000);
 
-  it("consults a re-drained epic again and spends another unit, and a spent bound starts none", async () => {
+  it("consults a re-drained epic again and spends another unit of its per-epic bound, and an epic at its bound starts none", async () => {
     const launch = bound(2);
     const ctx = await goal();
     try {
@@ -220,8 +230,26 @@ describe("epic drain lift", () => {
         ),
         "utf8",
       );
-      expect(pack).toContain("- s1: mailbox/inbox/s1.md (urgent)");
-      expect(pack).toContain("- s3: mailbox/inbox/s3.md");
+      expect(pack).toContain("pending steers: s1, s3");
+      expect(pack).toContain("(#steers)");
+      expect(
+        fs.readFileSync(
+          path.join(
+            ctx.runtime.store.goalDir,
+            "iterations/1/epics/alpha/context-data.json",
+          ),
+          "utf8",
+        ),
+      ).toContain("mailbox/inbox/s1.md");
+      expect(
+        fs.readFileSync(
+          path.join(
+            ctx.runtime.store.goalDir,
+            "iterations/1/epics/alpha/context-data.json",
+          ),
+          "utf8",
+        ),
+      ).toContain("mailbox/inbox/s3.md");
       expect(pack).not.toContain("mailbox/inbox/s2.md");
       expect(await ctx.runtime.store.mailbox.files("processed")).toContain(
         "s1.md",

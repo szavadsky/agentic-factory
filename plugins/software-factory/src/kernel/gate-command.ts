@@ -33,9 +33,11 @@ export function gateTimeoutSec(gate: Pick<GateConfig, "timeoutSec">): number {
 }
 
 /**
- * The directories a gate declared in `env`, created under its worktree and
- * exported as absolute paths. `cwd` is the worktree, so the same declaration
- * yields a separate directory per worktree and concurrent runs never share one.
+ * The directories a gate declared in `env`, exported as absolute paths. An
+ * absolute declaration is exported unchanged and not created; a relative one
+ * is resolved under the worktree (`cwd`) and created there, so the same
+ * declaration yields a separate directory per worktree and concurrent runs
+ * never share one.
  */
 function gateEnvDirs(
   cwd: string,
@@ -44,6 +46,10 @@ function gateEnvDirs(
   if (!env) return undefined;
   const dirs: Record<string, string> = {};
   for (const [name, dir] of Object.entries(env)) {
+    if (path.isAbsolute(dir)) {
+      dirs[name] = dir;
+      continue;
+    }
     const absolute = path.resolve(cwd, dir);
     try {
       fs.mkdirSync(absolute, { recursive: true });
@@ -58,9 +64,11 @@ function gateEnvDirs(
 }
 
 /**
- * The directory names a gate declares in `env` — the same env values
- * `gateEnvDirs` creates under each worktree. Mechanical commits exclude these
- * so generated artifacts never leak into a commit.
+ * The directory names a gate declares in `env` that name something inside the
+ * worktree. Absolute values, values that lexically escape the worktree, and
+ * values that resolve to its root are skipped, since there is nothing inside it
+ * to exclude; in-worktree subdirectories are kept as written. Mechanical
+ * commits exclude these so generated artifacts never leak into a commit.
  */
 export function gateScratchDirs(
   gates: readonly Pick<GateConfig, "env">[],
@@ -69,7 +77,16 @@ export function gateScratchDirs(
   for (const gate of gates) {
     if (!gate.env) continue;
     for (const dir of Object.values(gate.env)) {
-      if (dir !== "") dirs.add(dir);
+      if (dir === "" || path.isAbsolute(dir)) continue;
+      const normalized = path.normalize(dir);
+      if (
+        normalized === "." ||
+        normalized === ".." ||
+        normalized.startsWith(`..${path.sep}`)
+      ) {
+        continue;
+      }
+      dirs.add(dir);
     }
   }
   return [...dirs].sort();

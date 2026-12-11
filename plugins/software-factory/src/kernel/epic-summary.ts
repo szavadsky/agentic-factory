@@ -55,6 +55,8 @@ function epicSummaryText(
     const slugs = tasks
       .filter((task) => task.status === status)
       .map((task) => task.slug);
+    if (status === "merged" || status === "finished" || status === "cancelled")
+      return `- ${status} (${slugs.length})`;
     return `- ${status} (${slugs.length}): ${slugs.length ? slugs.join(", ") : "none"}`;
   };
   const concerns = epicConcernLines(record);

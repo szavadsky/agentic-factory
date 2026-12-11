@@ -19,6 +19,7 @@ function output(stop: Stop, value = "ok"): AttemptOutput<string> {
 const quota: Stop = { kind: "infra", cause: "quota" };
 const rate: Stop = { kind: "infra", cause: "rate" };
 const auth: Stop = { kind: "infra", cause: "auth" };
+const crash: Stop = { kind: "infra", cause: "crash" };
 const done: Stop = { kind: "done" };
 
 /** A pool a test latches by hand, recording every stop the loop marks dead. */
@@ -227,7 +228,7 @@ function runWithFallbacksPart3c() {
         details: "ECONNRESET",
       }),
     ).toBe(true);
-    expect(isRetryableInfra({ kind: "infra", cause: "auth" })).toBe(false);
+    expect(isRetryableInfra({ kind: "infra", cause: "auth" })).toBe(true);
     expect(isRetryableInfra({ kind: "infra", cause: "crash" })).toBe(false);
     expect(isRetryableInfra({ kind: "done" })).toBe(false);
   });
@@ -302,7 +303,7 @@ function runWithFallbacksPart5() {
       retry: { retries: 5 },
       run: async (model) => {
         calls.push(model.id);
-        return output(model.id === B.id ? done : auth, model.id);
+        return output(model.id === B.id ? done : crash, model.id);
       },
       sleep: async () => {
         throw new Error("must not sleep");

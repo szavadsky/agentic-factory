@@ -30,7 +30,7 @@ bun bin/factory.ts status --repo "$REPO" --goal demo
 - [docs/prompt-templates.md](docs/prompt-templates.md) — prompt rendering, fragments and `prompts --dry-run`.
 
 `prompts --dry-run` renders every prompt the loaded config names, follow-up
-asks included (resume, reminder, repair, last-call and rescue), to stdout or
+asks included (resume, reminder, repair and last-call), to stdout or
 one `<name>.md` per render under `--out`, so shadows and config edits are
 visible before a run. Prompt files are overlaid per file, the run-layer
 `promptsDir` > `.factory/prompts/` > the process-layer `promptsDir` > shipped.

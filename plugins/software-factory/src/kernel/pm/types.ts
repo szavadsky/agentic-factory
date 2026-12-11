@@ -22,6 +22,17 @@ export type PmTurnMode =
   | "plan-check";
 
 /**
+ * One prompt rule the PM follows; `modes` narrows it to the turn modes that
+ * render it, and an absent `modes` renders it on every turn.
+ */
+export interface PmRule {
+  id: string;
+  /** The rule as the PM prompt states it. */
+  text: string;
+  modes?: readonly PmTurnMode[];
+}
+
+/**
  * Whose plan and tasks one PM run owns: the goal's own plan, or one epic's.
  * A saga launches one PM per epic plus the top; depth 1 has the goal only.
  */
@@ -119,7 +130,13 @@ export type PlanCheckPmResult =
       findings: string[];
     }
   /** A rung ended on an infra stop; the writes are rolled back for the boundary. */
-  | { status: "infra"; continued: []; left: string[] }
+  | {
+      status: "infra";
+      continued: [];
+      left: string[];
+      /** The rung's outage stop, propagated by the caller. */
+      stop: { cause: string; details?: string };
+    }
   /** Every tier failed both of its turns; the boundary reads the attempts. */
   | { status: "exhausted"; continued: []; left: string[] };
 

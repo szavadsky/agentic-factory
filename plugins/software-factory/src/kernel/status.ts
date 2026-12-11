@@ -1,5 +1,6 @@
 import path from "node:path";
 import yaml from "yaml";
+import type { GoalLockProbe } from "../cli/types.js";
 import { logger } from "../core/logger.js";
 import {
   DASHBOARD_REL_PATH,
@@ -14,10 +15,6 @@ import { rolesByStep } from "./metrics.js";
 import { readCachedPriceTable } from "./openrouter.js";
 import { aliasEffortLevels } from "./pricing.js";
 import type { PriceTable } from "./pricing.js";
-import {
-  liveInFlightSlugs,
-  runtimeLivenessContext,
-} from "./record-ownership.js";
 import { latestRunLog } from "./run-log.js";
 import { reportView } from "./report-view.js";
 import { duplicateSeqs, recordPath } from "./store.js";
@@ -34,9 +31,9 @@ import {
 import {
   openConcernEntries,
   readStatusMailbox,
-  statusConcerns,
   statusSteers,
 } from "./status-triage.js";
+import { deliveredConcerns } from "./record-window.js";
 import type { StatusStop } from "./status-triage.js";
 import {
   latestPmSummary,
@@ -81,6 +78,37 @@ function taskCounts(tasks: StatusDocument["tasks"]): StatusTaskCounts {
   };
 }
 
+/**
+ * The slugs whose records are still in flight. Under the goal lock every
+ * unended record belongs to the lock holder's live turns; a free lock means
+ * its launch is gone and the records are dead; no probe (the running kernel's
+ * own snapshot) reads unended records as its own running turns.
+ */
+export function inFlightSlugs(
+  records: readonly StepRecord[],
+  goalLock?: GoalLockProbe,
+): string[] {
+  if (goalLock?.free === true) return [];
+  const slugs = new Set<string>();
+  for (const record of records) {
+    if (!record.slug || record.endedAt) continue;
+    slugs.add(record.slug);
+  }
+  return [...slugs].sort();
+}
+
+/** The pack size recorded by the highest-seq record that carries one. */
+function lastPackBytes(records: readonly StepRecord[]): number | undefined {
+  let last: { seq: number; packBytes: number } | undefined;
+  for (const record of records) {
+    if (record.packBytes === undefined) continue;
+    if (!last || record.seq > last.seq) {
+      last = { seq: record.seq, packBytes: record.packBytes };
+    }
+  }
+  return last?.packBytes;
+}
+
 /** The snapshot as one data object; every field derives from task files and records. */
 export function buildStatus(input: StatusInput): StatusDocument {
   const view = reportView({
@@ -113,6 +141,7 @@ export function buildStatus(input: StatusInput): StatusDocument {
     seq: dup.seq,
     records: dup.records.map((twin) => recordPath(twin)).sort(),
   }));
+  const packBytes = lastPackBytes(input.records);
   return {
     goal: input.goal,
     status: input.state.goal,
@@ -128,13 +157,9 @@ export function buildStatus(input: StatusInput): StatusDocument {
       ),
     tasks,
     distance: view.distance,
-    concerns: statusConcerns(input.records),
-    openConcerns: openConcernEntries(
-      input.records,
-      view.distance.openDebt,
-      input.tasks,
-      input.holds,
-    ),
+    recordedConcerns: deliveredConcerns(input.records).length,
+    ...(packBytes !== undefined ? { packBytes } : {}),
+    openConcerns: openConcernEntries(input.records, input.tasks, input.holds),
     steers: statusSteers(input.records, input.mailbox),
     origins: countOrigins(input.tasks, input.plans),
     summons: countSummons(input.records),
@@ -185,10 +210,7 @@ export async function collectStatus(
   const records = await source.store.listRecords();
   const state = derive(tasks, records, source.flows);
   const roleByStep = rolesByStep(source.flows);
-  const liveness =
-    source.liveness ??
-    (source.goalLock ? { goalLock: source.goalLock } : undefined);
-  const running = liveInFlightSlugs(records, liveness);
+  const running = inFlightSlugs(records, source.goalLock);
   return buildStatus({
     goal: path.basename(source.store.goalDir),
     state,
@@ -250,7 +272,6 @@ export function statusSource(runtime: KernelRuntime): StatusSource {
     priceIds: runtime.configs.run.priceIds,
     effortLevels: aliasEffortLevels(runtime.configs.run),
     priceSource: runtime.priceSource,
-    liveness: runtimeLivenessContext(runtime),
   };
 }
 

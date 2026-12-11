@@ -6,10 +6,12 @@
 import type { CheckResult } from "../core/checks/types.js";
 import {
   type BaseGateState,
+  baselineVerdictNote,
   formatBaseGates,
   preexistingRed,
   recordedBaseGates,
 } from "./baseline.js";
+import { cutPreexisting } from "./cut-gates.js";
 import { deciderSignalKey } from "./decider-fragments.js";
 import { frontPack, standaloneUpscopeAsk } from "./flow-context-front.js";
 import { bySeq } from "./record.js";
@@ -106,14 +108,26 @@ function readHandoff(
     .sort(bySeq)
     .at(-1);
   const base = recordedBaseGates(records);
-  const preexisting = preexistingRed(base);
+  const baseSet = preexistingRed(base);
+  const cutSet = cutPreexisting(records, task.slug);
+  const preexisting = new Set([...baseSet, ...cutSet]);
   let findings = "";
   if (latest === acceptance && acceptance?.outcome)
     findings = formatAcceptanceFindings(acceptance.outcome);
   else if (latest === decide && decide?.outcome)
     findings = formatAcceptanceFindings(decide.outcome);
-  else if (latest?.checks)
-    findings = formatFailingChecks(recordFailures(latest, preexisting));
+  else if (latest?.checks) {
+    const charged = recordFailures(latest, preexisting);
+    findings = formatFailingChecks(charged);
+    const note = baselineVerdictNote(
+      base,
+      latest.checks,
+      charged,
+      baseSet,
+      cutSet,
+    );
+    if (note) findings = findings ? `${findings}\n${note}` : note;
+  }
 
   const isGateLastCall =
     state?.gateLastCall === true ||

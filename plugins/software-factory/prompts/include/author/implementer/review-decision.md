@@ -6,7 +6,8 @@
     {%- else %}
   - `approve`: ship; no blocking defect, done-when met.
   - `changes`: ask for improvement; every fixable defect goes here (failing checks, security defects, broken interfaces).
-  - `reject`: throw away only, when the direction is wrong and nothing is reusable.
+  - `reject`: a change request; fix round with tree kept, parks only on last call.
     {%- endif %}
   - {% include 'review/no-manufactured-findings' -%}
+- Judge the part against its seam; upscope-named incompleteness is not a finding — the remainder follows up. Defects in the part still take `changes`/`reject`.
 - `findings`: a numbered list, one actionable finding per entry — `file:line`, why it fails, what would satisfy it.

@@ -24,9 +24,10 @@ import type {
   TaskStatus,
   TaskTypeDefinition,
 } from "../types.js";
+import { reclaimTaskTree } from "../worktree.js";
 import { designTaskFiles } from "./design.js";
-import { scopeEpic } from "./scope.js";
-import type { PlanSnapshot, PmScope, TurnSnapshot } from "./types.js";
+import { pmRuleFinding } from "./rules.js";
+import type { PlanSnapshot, TurnSnapshot } from "./types.js";
 
 async function snapshotTasks(
   runtime: KernelRuntime,
@@ -200,13 +201,19 @@ async function planRestoreFindings(
       if (textNow !== null) {
         await runtime.store.plans.remove(before.plan.scope);
         findings.push(
-          `${before.plan.rel} was created during the PM turn; removed: only the architect edits the plan`,
+          pmRuleFinding(
+            "plan-read-only",
+            `${before.plan.rel} was created during the PM turn; removed: only the architect edits the plan`,
+          ),
         );
       }
     } else if (textNow !== before.text) {
       await runtime.store.plans.write(before.plan.scope, before.text);
       findings.push(
-        `${before.plan.rel} changed during the PM turn; restored: only the architect edits the plan`,
+        pmRuleFinding(
+          "plan-read-only",
+          `${before.plan.rel} changed during the PM turn; restored: only the architect edits the plan`,
+        ),
       );
     }
   }
@@ -227,7 +234,10 @@ async function frozenTaskFindings(
     if (original === undefined) {
       if (now !== undefined) {
         findings.push(
-          `frozen task "${slug}" appeared; frozen slugs are immutable`,
+          pmRuleFinding(
+            "frozen-readonly",
+            `frozen task "${slug}" appeared; frozen slugs are immutable`,
+          ),
         );
       }
       continue;
@@ -235,7 +245,10 @@ async function frozenTaskFindings(
     if (now === original) continue;
     await runtime.store.tasks.writeText(slug, original);
     findings.push(
-      `frozen task "${slug}" was edited; restored: merged work is history, rework needs a new slug`,
+      pmRuleFinding(
+        "frozen-readonly",
+        `frozen task "${slug}" was edited; restored: merged work is history, rework needs a new slug`,
+      ),
     );
   }
   return findings;
@@ -266,7 +279,10 @@ async function kernelRepairFindings(
     if (type !== CICD_REPAIR_TYPE) continue;
     await runtime.store.tasks.writeText(slug, original);
     findings.push(
-      `kernel-authored task "${slug}" was edited; restored: the kernel owns a ${CICD_REPAIR_TYPE} task`,
+      pmRuleFinding(
+        "kernel-repair",
+        `kernel-authored task "${slug}" was edited; restored: the kernel owns a ${CICD_REPAIR_TYPE} task`,
+      ),
     );
   }
   return findings;
@@ -286,7 +302,10 @@ async function cancelledTaskFindings(
     if (texts.get(slug) === original) continue;
     await runtime.store.tasks.writeText(slug, original);
     findings.push(
-      `cancelled task "${slug}" was edited; restored: a spent slug cannot be reused`,
+      pmRuleFinding(
+        "spent-slug",
+        `cancelled task "${slug}" was edited; restored: a spent slug cannot be reused`,
+      ),
     );
   }
   return findings;
@@ -315,7 +334,7 @@ async function deletedTaskFindings(
       continue;
     }
     await runtime.store.tasks.writeText(slug, original);
-    findings.push(deletionFinding(slug, source));
+    findings.push(pmRuleFinding("no-delete", deletionFinding(slug, source)));
   }
   return findings;
 }
@@ -425,6 +444,7 @@ export async function cancelPlanNamed(
         { iteration, slug, round: task.round, architect: task.epic },
         makeCause("note", reason),
       );
+      await reclaimTaskTree(runtime, slug);
     }
   }
 }
@@ -471,28 +491,4 @@ export async function reconcileTurn(
   findings.push(...(await relatedIntentFindings(runtime, tasks, status)));
   findings.push(...(await milestoneFindings(runtime, tasks, status)));
   return { findings, texts, tasks, parseFindings };
-}
-
-/**
- * A scoped PM writes only its own scope's tasks: an epic PM's new or edited
- * task belongs to that epic, never another epic or the goal. The goal PM is
- * not narrowed here; it owns the goal and sees every epic's tasks.
- */
-export function scopeWriteFindings(
-  scope: PmScope,
-  before: ReadonlyMap<string, string>,
-  texts: ReadonlyMap<string, string>,
-  tasks: readonly TaskFile[],
-): string[] {
-  const epic = scopeEpic(scope);
-  if (epic === undefined) return [];
-  return tasks
-    .filter(
-      (task) =>
-        before.get(task.slug) !== texts.get(task.slug) && task.epic !== epic,
-    )
-    .map(
-      (task) =>
-        `task "${task.slug}" is ${task.epic ? `epic ${task.epic}'s` : "goal-level work"}; the PM for epic ${epic} writes only epic ${epic} tasks`,
-    );
 }

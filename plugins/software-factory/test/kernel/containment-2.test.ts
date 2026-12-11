@@ -18,6 +18,7 @@ import { noBound } from "../helpers/consult-bound.js";
 import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
+  goalCheckout,
   makeRuntime,
   scriptStallLeave,
   setupFlowRepo,
@@ -426,6 +427,51 @@ function registerAgentContainmentPart16(): void {
   }, 60_000);
 }
 
+function registerAgentContainmentPart17(): void {
+  it("records an outside write once per task however many checks observe it", async () => {
+    const { repo, goal } = setupFlowRepo();
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      const file = task("task", { scope: ["task.txt"] });
+      await writeTask(runtime, file);
+      const ensured = await ensureTaskWorktree(runtime, file);
+      const snapshot = await containmentSnapshot(runtime, ensured.path);
+
+      fs.writeFileSync(
+        path.join(goalCheckout(repo, goal), "OUTSIDE.txt"),
+        "outside\n",
+        "utf8",
+      );
+
+      expect(
+        await containmentViolation(
+          runtime,
+          ensured.path,
+          ensured.branch,
+          snapshot,
+        ),
+      ).toBeUndefined();
+      expect(
+        await containmentViolation(
+          runtime,
+          ensured.path,
+          ensured.branch,
+          snapshot,
+        ),
+      ).toBeUndefined();
+
+      const containment = (await runtime.store.listRecords()).filter(
+        (r) => r.slug === "task" && r.step === "containment",
+      );
+      expect(containment).toHaveLength(1);
+      expect(containment[0]!.cause?.kind).toBe("outside-change");
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+}
+
 describe("agent containment", () => {
   registerAgentContainmentPart10();
 
@@ -440,4 +486,6 @@ describe("agent containment", () => {
   registerAgentContainmentPart15();
 
   registerAgentContainmentPart16();
+
+  registerAgentContainmentPart17();
 });

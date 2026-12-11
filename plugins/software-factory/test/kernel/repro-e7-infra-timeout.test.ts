@@ -25,7 +25,7 @@ import { outcome } from "./test-env.js";
  */
 describe("E7 inverted — infra timeouts and crashes count as turn repeats", () => {
   for (const cause of ["timeout", "crash"] as const) {
-    it(`raises infra-repeat on the same step after two ${cause} stops`, async () => {
+    it(`raises the infra signal on the same step after two ${cause} stops`, async () => {
       const { repo, goal } = setupFlowRepo({});
       try {
         const scope1 = await parksInfraRepeatPart1(repo, goal, cause);
@@ -100,7 +100,7 @@ async function parksInfraRepeatPart1(
   expect(state.tasks.alpha!.phase).toBe("decide");
   expect(state.tasks.alpha!.park).toBeUndefined();
   expect(state.tasks.alpha!.pendingSignal).toEqual({
-    kind: "infra-repeat",
+    kind: "infra",
     evidence: `implement reported ${cause}: ${cause === "timeout" ? "idle 30m" : "session not found"} twice`,
   });
   return { runtime, harness };
@@ -125,7 +125,7 @@ async function parksInfraRepeatPart2(
     runtime.configs.process.flows,
   );
   expect(state.tasks.alpha!.status).toBe("parked");
-  expect(state.tasks.alpha!.cause?.kind).toBe("infra-repeat");
+  expect(state.tasks.alpha!.cause?.kind).toBe("infra");
   const turns = records.filter(
     (r) => r.slug === "alpha" && r.actor === "agent",
   );

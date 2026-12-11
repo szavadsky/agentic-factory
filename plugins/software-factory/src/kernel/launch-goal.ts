@@ -5,6 +5,7 @@
  */
 
 import { hostOs } from "../core/os/index.js";
+import { logger } from "../core/logger.js";
 import { writeArtifactLsp } from "./artifact-lsp.js";
 import { formatCause, makeCause } from "./cause.js";
 import { isLaunchInfraOutage } from "./fault-class.js";
@@ -19,13 +20,10 @@ import { safeSummary } from "./launch-facts.js";
 import { prepareIteration, runIteration } from "./launch-phases.js";
 import { steersWaiting } from "./launch-resume.js";
 import type { GoalRun, IterationRun } from "./launch-run.js";
+import { removeLaunchScratchRoot } from "./launch-scratch.js";
 import { prepareLaunch, recoverOrInfra } from "./launch-setup.js";
 import type { PreparedLaunch } from "./launch-setup.js";
 import { drainHeldNotes } from "./mailbox.js";
-import {
-  isRecordOwnerLive,
-  runtimeLivenessContext,
-} from "./record-ownership.js";
 import { landStoreCommits } from "./store-backend.js";
 import { startTester } from "./tester.js";
 import { statusSource, writeStatus } from "./status.js";
@@ -55,9 +53,15 @@ async function handleInfraWait(
   if (
     run.ended !== "infra" ||
     run.runtime.configs.run.onInfra !== "wait-and-retry" ||
-    run.signals.shouldStop() ||
-    hasStopFile(run.runtime)
+    run.signals.shouldStop()
   ) {
+    return false;
+  }
+  if (hasStopFile(run.runtime)) {
+    // A step's own outage wait already honored the stop file; report it as
+    // the operator stop it was.
+    run.ended = "stop-file";
+    run.stopCause = stopFileCause(run.runtime);
     return false;
   }
   if (!isLaunchInfraOutage(it)) {
@@ -100,7 +104,7 @@ async function handleInfraWait(
 }
 
 async function runIterations(run: GoalRun): Promise<void> {
-  while (run.loopIndex + run.parallelConsults < run.runtime.limits.iterations) {
+  while (run.loopIndex < run.runtime.limits.iterations) {
     if (await preIterationStop(run)) return;
     const before = derive(
       await run.store.listTasks(),
@@ -168,6 +172,7 @@ async function launchResult(
   return {
     goal: opts.goal,
     iterations: run.iterations,
+    epicConsults: run.epicConsults,
     state,
     lastSummary: run.lastSummary,
     stop: launchStop(run, state),
@@ -180,7 +185,7 @@ async function launchResult(
 const LAUNCH_NICENESS = 10;
 
 /**
- * One launch: configs, pre-flight, goal lock, crash recovery, bounded
+ * One launch: configs, goal lock, pre-flight, crash recovery, bounded
  * iterations, one metrics file + one summary per iteration. State is always
  * derived; relaunching after a kill runs the same code path.
  */
@@ -201,9 +206,10 @@ async function runPreparedLaunch(
     prepared;
 
   try {
-    const liveness = runtimeLivenessContext(runtime);
+    // Under the goal lock every unended record is dead, and recovery closes
+    // them all.
     const interrupted = (await store.listRecords()).filter(
-      (r) => !r.endedAt && !isRecordOwnerLive(r, liveness),
+      (r) => !r.endedAt,
     ).length;
     const recovered = await recoverOrInfra(runtime, opts, interrupted);
     if (recovered) {
@@ -243,9 +249,9 @@ async function runPreparedLaunch(
       relaunch,
       iterations: 0,
       loopIndex: 0,
-      parallelConsults: 0,
+      epicConsults: 0,
       resumeForcedOff: false,
-      launchStartedAt: (opts.now ?? Date.now)(),
+      launchStartedAt: runtime.launchStartedAt ?? (opts.now ?? Date.now)(),
       launchSeqAfter,
       sleep: opts.sleep,
       recoveredRecords: interrupted,
@@ -267,6 +273,9 @@ async function runPreparedLaunch(
     await sweepWorktrees(runtime);
     return result;
   } finally {
+    removeLaunchScratchRoot(prepared.scratchDir);
+    // Terminal line through the tee before it closes; a killed launch never gets it.
+    logger.info("[factory] launch ended");
     closeRunLog();
     lock.release();
     uninstall?.();

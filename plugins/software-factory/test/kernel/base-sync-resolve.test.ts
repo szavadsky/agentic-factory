@@ -18,7 +18,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-import { singleStrikeReviewFlows } from "./single-strike-flows.js";
+import { lastCallReviewFlows } from "./last-call-flows.js";
 import { outcome } from "./test-env.js";
 
 describe("parked continuation syncs to the integration head", () => {
@@ -392,9 +392,9 @@ async function advancesReusedBaseWorktreeToIntegrationHeadPart2(
 
 function registerParkedContinuationSyncsToTheIntegrationHeadPart1(): void {
   it("resolves a reused-worktree first-turn conflict in the turn", async () => {
-    // Single-strike review: alpha's reject parks, as before the strike budget.
+    // Last-call review: alpha's reject parks on its first call.
     const { repo, goal } = setupFlowRepo({
-      process: { flows: singleStrikeReviewFlows() },
+      process: { flows: lastCallReviewFlows() },
     });
     try {
       const scope1 = await resolvesReusedWorktreeFirstTurnPart1(repo, goal);
@@ -407,9 +407,9 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart1(): void {
 
 function registerParkedContinuationSyncsToTheIntegrationHeadPart2(): void {
   it("resumes a first-turn resolve after a crash without committing markers", async () => {
-    // Single-strike review: alpha's reject parks, as before the strike budget.
+    // Last-call review: alpha's reject parks on its first call.
     const { repo, goal } = setupFlowRepo({
-      process: { flows: singleStrikeReviewFlows() },
+      process: { flows: lastCallReviewFlows() },
     });
     try {
       const scope1 = await resumesFirstTurnResolveAfterCrashPart1(repo, goal);
@@ -424,9 +424,9 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart3(): void {}
 
 function registerParkedContinuationSyncsToTheIntegrationHeadPart4(): void {
   it("advances a reused base worktree to the integration head before the fix turn", async () => {
-    // Single-strike review: alpha's reject parks, as before the strike budget.
+    // Last-call review: alpha's reject parks on its first call.
     const { repo, goal } = setupFlowRepo({
-      process: { flows: singleStrikeReviewFlows() },
+      process: { flows: lastCallReviewFlows() },
     });
     try {
       const scope1 = await advancesReusedBaseWorktreeToIntegrationHeadPart1(
@@ -444,10 +444,10 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart5(): void {
   it("parks empty-diff when a red-checks fix turn after a base-advance writes nothing, never merges", async () => {
     // No review awaits an answer here: the fix turn loops on red task checks,
     // so an empty fix still parks instead of deferring to a reviewer.
-    // Single-strike review: alpha's reject parks, as before the strike budget.
+    // Last-call review: alpha's reject parks on its first call.
     const { repo, goal } = setupFlowRepo({
       gates: [{ id: "no-beta", command: "test ! -f beta.txt" }],
-      process: { flows: singleStrikeReviewFlows() },
+      process: { flows: lastCallReviewFlows() },
     });
     try {
       const scope1 = await parksEmptyDiffWhenRedChecksFixTurnPart1(repo, goal);

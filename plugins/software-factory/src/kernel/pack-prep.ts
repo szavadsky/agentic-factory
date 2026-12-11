@@ -1,6 +1,11 @@
 import { runAgentTurn } from "./agent.js";
 import type { PackSection } from "./context-pack/types.js";
 import { boundaryTarget } from "./flow-context.js";
+import {
+  classifyTurn,
+  outageStopOf,
+  runWithOutageRetry,
+} from "./outage-retry.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import { outcomeSchemaPathForGoal } from "./outcome-schemas.js";
@@ -52,22 +57,18 @@ export function packPreparerAliases(
 function evaluatePreparerResult(
   result: Awaited<ReturnType<typeof runAgentTurn>>,
 ): PackPreparerReport {
-  const stop = result.record.stop;
-  if (stop?.kind === "infra") {
-    return {
-      failure: `turn stopped on infrastructure: ${
-        stop.details ? `${stop.cause}: ${stop.details}` : stop.cause
-      }`,
-    };
+  const c = classifyTurn(result);
+  if (c.kind === "outage") {
+    return { infra: outageStopOf(c)! };
+  }
+  if (c.kind === "ran" && c.outcome.status === "done") {
+    return { fullSections: packFullSectionsOf(c.outcome) };
   }
   const outcome = result.outcome;
   if (!outcome) {
     return { failure: "turn produced no outcome" };
   }
-  if (outcome.status !== "done") {
-    return { failure: `turn declared ${outcome.status}: ${outcome.summary}` };
-  }
-  return { fullSections: packFullSectionsOf(outcome) };
+  return { failure: `turn declared ${outcome.status}: ${outcome.summary}` };
 }
 
 async function runPreparerAlias(
@@ -77,28 +78,30 @@ async function runPreparerAlias(
   round: number,
 ): Promise<PackPreparerReport> {
   const target = boundaryTarget(runtime, PACK_PREP_STEP, alias);
-  const result = await runAgentTurn(runtime, {
-    target,
-    cwd: runtime.paths.goalCheckout,
-    meta: { iteration: opts.iteration, step: PACK_PREP_STEP, round },
-    vars: {
-      iteration: String(opts.iteration),
-      intent_path: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
-      plan_path: runtime.store.plans.path,
-      context_data_path: runtime.store.pathOf({
-        area: "goal",
-        rel: opts.dataRel,
-      }),
-      checkout: runtime.paths.goalCheckout,
-      outcome_schema: packPreparerOutcomeSchemaVar(),
-      outcome_schema_path: outcomeSchemaPathForGoal(
-        packPreparerOutcomeSchema,
-        runtime.paths?.goalDir,
-      ),
-    },
-    expectation: KERNEL_TURN_STEPS[PACK_PREP_STEP],
-    outcomeSchema: packPreparerOutcomeSchema,
-  });
+  const result = await runWithOutageRetry(runtime, () =>
+    runAgentTurn(runtime, {
+      target,
+      cwd: runtime.paths.goalCheckout,
+      meta: { iteration: opts.iteration, step: PACK_PREP_STEP, round },
+      vars: {
+        iteration: String(opts.iteration),
+        intent_path: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
+        plan_path: runtime.store.plans.path,
+        context_data_path: runtime.store.pathOf({
+          area: "goal",
+          rel: opts.dataRel,
+        }),
+        checkout: runtime.paths.goalCheckout,
+        outcome_schema: packPreparerOutcomeSchemaVar(),
+        outcome_schema_path: outcomeSchemaPathForGoal(
+          packPreparerOutcomeSchema,
+          runtime.paths?.goalDir,
+        ),
+      },
+      expectation: KERNEL_TURN_STEPS[PACK_PREP_STEP],
+      outcomeSchema: packPreparerOutcomeSchema,
+    }),
+  );
   return evaluatePreparerResult(result);
 }
 
@@ -106,8 +109,10 @@ async function runPreparerAlias(
  * One pack-preparer turn: the cheap agent reads the script's derived status
  * data and returns the sections the architect needs pasted in full.
  * The preparer tries its alias fallback chain from run config; every failure
- * advances to the next alias. If all fail, the failure is returned so the
- * boundary can record the glitch and render every section whole.
+ * advances to the next alias. An infrastructure outage stops the chain
+ * immediately so the boundary can retry the turn. If all aliases fail, the
+ * failure is returned so the boundary can record the glitch and render every
+ * section collapsed (summary plus pointer), never whole.
  */
 export async function runPackPreparer(
   runtime: KernelRuntime,
@@ -119,6 +124,7 @@ export async function runPackPreparer(
 
   for (let i = 0; i < aliases.length; i++) {
     const report = await runPreparerAlias(runtime, opts, aliases[i]!, i + 1);
+    if ("infra" in report) return report;
     if ("fullSections" in report) return report;
     lastFailure = report.failure;
   }

@@ -23,11 +23,6 @@ import type { TaskMeta } from "./flow-types.js";
 import { isDecideStep, isLastDecideCall } from "./pending-signal.js";
 import { qaReportOf } from "./qa.js";
 import { appendDebt, appendPark } from "./record.js";
-import {
-  countRejectStrikes,
-  shouldParkOnReject,
-  strikeScopeFor,
-} from "./reject-strikes.js";
 import { isLastReviewCall, launchCounts } from "./review.js";
 import type {
   FlowDefinition,
@@ -157,8 +152,7 @@ async function settleOutcome(
 ): Promise<boolean> {
   const status = outcome?.status;
   if (status === "upscope" || outcome?.upscope === "yes") {
-    await parkUpscope(runtime, task, meta, outcome);
-    return true;
+    noteUpscopeRaise(runtime, task);
   }
   if (status === "blocked" || status === "failed") {
     await appendPark(runtime.store, meta, parkCause(status, outcome?.summary));
@@ -185,11 +179,30 @@ async function settleOutcome(
   }
   if (step.qa) return qaStepOutcome(outcome);
   if (step.review) {
-    await reviewStepOutcome(runtime, step, state, meta, outcome, prior, record);
+    await reviewStepOutcome(
+      runtime,
+      task,
+      step,
+      flow,
+      state,
+      meta,
+      outcome,
+      prior,
+      record,
+    );
     return true;
   }
   if (step.adjudicate !== undefined) {
-    await adjudicateStepOutcome(runtime, step, meta, outcome, prior, record);
+    await adjudicateStepOutcome(
+      runtime,
+      task,
+      step,
+      flow,
+      meta,
+      outcome,
+      prior,
+      record,
+    );
     return true;
   }
   return false;
@@ -203,57 +216,38 @@ function qaStepOutcome(outcome: StepRecord["outcome"]): boolean {
   return qaReportOf(outcome)?.verdict !== "accept";
 }
 
-// The summary leads and the why follows.
-function upscopeDetail(summary: string | undefined, why: string): string {
-  return summary ? `${summary}; ${why}` : why;
-}
-
 /**
- * Escalation parks with the status-upscope cause; a standalone task also
- * rewrites the class, which admits the architect consult in the same launch
- * (a later launch runs it again only if the goal continues). The task is not
- * relaunchable by dispatch. A missing
- * class.yaml records why and parks without rewriting; admission refuses an
- * invalid one and containment reports a mid-turn edit, so this read cannot
- * throw.
+ * An upscope is not a park: the delivered part continues through
+ * gates/QA/review/merge, and the kernel records the remainder at landing.
+ * A standalone task also rewrites the front class to bigger, which admits the
+ * architect consult; a missing class or an already-bigger one has nothing to
+ * rewrite.
  */
-async function parkUpscope(
-  runtime: KernelRuntime,
-  task: TaskFile,
-  meta: TaskMeta,
-  outcome: StepRecord["outcome"],
-): Promise<void> {
+function noteUpscopeRaise(runtime: KernelRuntime, task: TaskFile): void {
   const cls = readFrontClass(runtime);
-  const standalone =
-    cls !== null && cls.class !== "bigger" && cls.slug === task.slug;
-  if (standalone) escalateFrontClassToBigger(runtime);
-  await appendPark(
-    runtime.store,
-    meta,
-    parkCause(
-      "upscope",
-      cls === null
-        ? upscopeDetail(
-            outcome?.summary,
-            "no class.yaml: no bigger class to escalate to",
-          )
-        : outcome?.summary,
-    ),
-  );
+  if (cls === null || cls.class === "bigger") return;
+  if (cls.slug === task.slug) escalateFrontClassToBigger(runtime);
 }
 
-// Settle counts prior plus the current record through the shared predicate;
-// the reducer counts the same strikes over its owned window.
-function countSettleStrikes(
+// The reducer owns the bound decision: a reject parks exactly when the
+// reduced task reports the change-requests-exhausted park for this turn's record.
+function rejectParked(
+  task: TaskFile,
+  flow: FlowDefinition,
   prior: readonly StepRecord[],
   record: StepRecord,
-): number {
-  return countRejectStrikes([...prior, record], strikeScopeFor(record));
+): boolean {
+  const recs = [...prior.filter((r) => r.slug === task.slug), record];
+  return (
+    reduceTask(task, recs, flow).park?.kind === "change-requests-exhausted"
+  );
 }
 
 async function reviewStepOutcome(
   runtime: KernelRuntime,
+  task: TaskFile,
   step: FlowStep,
+  flow: FlowDefinition,
   state: TaskState,
   meta: TaskMeta,
   outcome: StepRecord["outcome"],
@@ -266,12 +260,12 @@ async function reviewStepOutcome(
   );
   if (
     outcome?.verdict === "reject" &&
-    shouldParkOnReject(countSettleStrikes(prior, record), step)
+    rejectParked(task, flow, prior, record)
   ) {
     await appendPark(
       runtime.store,
       meta,
-      makeCause("review-rejected", outcome.summary),
+      makeCause("change-requests-exhausted", outcome.summary),
     );
   } else if (
     lastCall &&
@@ -291,7 +285,9 @@ async function reviewStepOutcome(
 
 async function adjudicateStepOutcome(
   runtime: KernelRuntime,
+  task: TaskFile,
   step: FlowStep,
+  flow: FlowDefinition,
   meta: TaskMeta,
   outcome: StepRecord["outcome"],
   prior: readonly StepRecord[],
@@ -299,12 +295,12 @@ async function adjudicateStepOutcome(
 ): Promise<void> {
   if (
     outcome?.verdict === "reject" &&
-    shouldParkOnReject(countSettleStrikes(prior, record), step)
+    rejectParked(task, flow, prior, record)
   ) {
     await appendPark(
       runtime.store,
       meta,
-      makeCause("review-rejected", outcome.summary),
+      makeCause("change-requests-exhausted", outcome.summary),
     );
   } else if (
     outcome?.verdict === "approve" &&

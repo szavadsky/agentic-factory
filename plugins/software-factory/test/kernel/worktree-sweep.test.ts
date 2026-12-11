@@ -326,7 +326,7 @@ function expectLaunchSweep(fixture: SweepFixture): void {
   expect(fs.existsSync(fixture.cancelled)).toBe(false);
   expect(fs.existsSync(fixture.parked)).toBe(true);
   expect(fs.existsSync(fixture.midrun)).toBe(true);
-  expect(fs.existsSync(fixture.dirty)).toBe(true);
+  expect(fs.existsSync(fixture.dirty)).toBe(false);
   expect(fs.existsSync(fixture.otherGoal)).toBe(true);
   expect(fs.existsSync(fixture.user)).toBe(true);
 }
@@ -345,7 +345,7 @@ function registerAllRootsSweep(): void {
       await sweepWorktrees(runtime);
       expect(fs.existsSync(fixture.midrun)).toBe(false);
       expect(fs.existsSync(fixture.parked)).toBe(true);
-      expect(fs.existsSync(fixture.dirty)).toBe(true);
+      expect(fs.existsSync(fixture.dirty)).toBe(false);
       expect(
         repo.git([
           "rev-parse",

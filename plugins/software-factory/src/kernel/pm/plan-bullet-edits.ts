@@ -25,7 +25,8 @@ function unstarted(status: TaskStatus | undefined): boolean {
   return status === undefined || status === "pending" || status === "ready";
 }
 
-function history(status: TaskStatus): boolean {
+/** Merged, finished and cancelled are terminal history. */
+export function historyStatus(status: TaskStatus): boolean {
   return status === "merged" || status === "finished" || status === "cancelled";
 }
 
@@ -88,7 +89,7 @@ export function bulletEdits(
   const cancelled = plannedCancelledSlugs(plans);
   const edits: BulletEdit[] = [];
   for (const task of tasks) {
-    if (task.status !== undefined && history(task.status)) continue;
+    if (task.status !== undefined && historyStatus(task.status)) continue;
     if (cancelled.has(task.slug)) continue;
     const before = baselineBullet(baseline, task.slug);
     if (!before) continue;

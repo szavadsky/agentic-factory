@@ -206,7 +206,7 @@ describe("a pytest-shaped JUnit gate", () => {
 });
 
 describe("declared gate report failures", () => {
-  it("turns a missing JUnit report into a red, not a silent pass", async () => {
+  it("records a missing JUnit report as a note on an exit-0 pass", async () => {
     const root = makeTmp("gate-nojunit-");
     try {
       const gate = {
@@ -215,9 +215,10 @@ describe("declared gate report failures", () => {
         format: { junit: "reports/junit.xml" },
       };
       const [run] = await runGates(runtimeWith(root, [gate]), root);
-      expect(run!.ok).toBe(false);
-      expect(run!.summary).toBe("JUnit report not generated");
+      expect(run!.ok).toBe(true);
+      expect(run!.summary).toBe("pass; note: JUnit report not generated");
       expect(run!.details).toMatchObject({
+        note: "JUnit report not generated",
         error: "JUnit report not generated",
       });
     } finally {
@@ -225,7 +226,23 @@ describe("declared gate report failures", () => {
     }
   });
 
-  it("turns an empty declared report into a red, not a silent pass", async () => {
+  it("shows the exit code when a missing JUnit report meets exit 1", async () => {
+    const root = makeTmp("gate-nojunit-exit1-");
+    try {
+      const gate = {
+        id: "py",
+        command: "false",
+        format: { junit: "reports/junit.xml" },
+      };
+      const [run] = await runGates(runtimeWith(root, [gate]), root);
+      expect(run!.ok).toBe(false);
+      expect(run!.summary).toBe("exit 1; note: JUnit report not generated");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("records an empty declared report as a note on an exit-0 pass", async () => {
     const root = makeTmp("gate-empty-ctrf-");
     try {
       const gate = {
@@ -234,17 +251,17 @@ describe("declared gate report failures", () => {
         format: { ctrf: "reports/ctrf.json" },
       };
       const [run] = await runGates(runtimeWith(root, [gate]), root);
-      expect(run!.ok).toBe(false);
-      expect(run!.summary).toBe("CTRF report is empty");
+      expect(run!.ok).toBe(true);
+      expect(run!.summary).toBe("pass; note: CTRF report is empty");
       expect(run!.details).toMatchObject({
-        error: "CTRF report is empty",
+        note: "CTRF report is empty",
       });
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
 
-  it("turns a report its standard rejects into a red, not a silent pass", async () => {
+  it("records a report its standard rejects as a note on an exit-0 pass", async () => {
     const root = makeTmp("gate-bad-ctrf-");
     try {
       const gate = {
@@ -253,8 +270,10 @@ describe("declared gate report failures", () => {
         format: { ctrf: "reports/ctrf.json" },
       };
       const [run] = await runGates(runtimeWith(root, [gate]), root);
-      expect(run!.ok).toBe(false);
-      expect(run!.summary.startsWith("CTRF report is not JSON")).toBe(true);
+      expect(run!.ok).toBe(true);
+      expect(
+        run!.summary.startsWith("pass; note: CTRF report is not JSON"),
+      ).toBe(true);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

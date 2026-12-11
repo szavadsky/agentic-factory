@@ -12,7 +12,7 @@ You implement one task{% if worktrees == '' %} in one worktree{% else %} across 
 4. Run the gate commands. Fix what your change broke; baseline failures are reported, not fixed. Re-run after every change and report only the final run. An infrastructure-broken gate is reported, never papered over.
 5. Answer every finding from the previous review round: fix it or reply.
 6. Clean up: remove scaffolds, debug output, dead code and temporary files you introduced. Leave the tree buildable.
-7. If this task is `upscope` under the scope rule — stop expanding and report `status: upscope` with evidence, the smallest next step, and whether the tree is committable or should be discarded.
+7. If this task is `upscope` under the scope rule — stop expanding, deliver the in-seam part, and report `status: upscope` with evidence and the next step; the part still checks, reviews and merges.
 
 ## Bounds
 

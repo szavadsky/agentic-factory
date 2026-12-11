@@ -19,7 +19,7 @@ import {
 } from "./e2e-helpers.js";
 import { causeText } from "./helpers.js";
 import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
-import { singleStrikeReviewFlows } from "./single-strike-flows.js";
+import { oneChangeReviewFlows } from "./last-call-flows.js";
 import { outcome } from "./test-env.js";
 
 const PLAN_1 = `# Milestone 1
@@ -179,8 +179,8 @@ interface E2ECtx {
 /** Writes the run config and intent, then inits the goal through the CLI. */
 async function e2eInit(ctx: E2ECtx): Promise<void> {
   ctx.repo.writeFile(".factory/run.yaml", runYaml(ctx.repo.dir));
-  // Single-strike review: beta's reject parks, as before the strike budget.
-  const processYaml = yaml.stringify({ flows: singleStrikeReviewFlows() });
+  // one-change review: beta's reject parks on its second call.
+  const processYaml = yaml.stringify({ flows: oneChangeReviewFlows() });
   ctx.repo.writeFile(".factory/process.yaml", processYaml);
   const intentPath = path.join(ctx.repo.dir, "INTENT.md");
   fs.writeFileSync(
@@ -258,10 +258,14 @@ async function expectLaunch1(ctx: E2ECtx): Promise<void> {
   const state = await stateOf(ctx.goalDir);
   expect(state.tasks.alpha!.status).toBe("merged");
   expect(state.tasks.beta!.status).toBe("parked");
-  expect(causeText(state.tasks.beta!.cause)).toContain("review-rejected");
+  expect(causeText(state.tasks.beta!.cause)).toContain(
+    "change-requests-exhausted",
+  );
   expect(state.tasks.gamma!.status).toBe("pending");
   const summary = summaryOf(ctx.goalDir, 1);
-  expect(summary).toContain("- review-rejected\n  - beta: not salvageable");
+  expect(summary).toContain(
+    "- change-requests-exhausted\n  - beta: not salvageable",
+  );
   expect(summaryOf(ctx.goalDir, 1)).toContain("- merged: alpha");
   expect(
     fs.existsSync(

@@ -3,7 +3,7 @@ import { formatCause, stopDetail } from "./cause.js";
 import { isGlitchTurn } from "./glitch.js";
 import { foldFirstBySeq, recordPath } from "./store.js";
 import { KERNEL_STEPS } from "./types.js";
-import type { Cause, CauseKind, StepRecord } from "./types.js";
+import type { Cause, StoredCauseKind, StepRecord } from "./types.js";
 import { isQuotaStop, quotaStopsOf } from "./waste-quota.js";
 import { rebuttedReviewsOf } from "./waste-rebutted.js";
 import { rerunWaste } from "./waste-rerun.js";
@@ -134,7 +134,7 @@ interface ParkRule {
   productiveOnly?: boolean;
 }
 
-const PARK_RULES: Partial<Record<CauseKind, ParkRule>> = {
+const PARK_RULES: Partial<Record<StoredCauseKind, ParkRule>> = {
   infra: { reason: "structureInfra", priority: PRIORITY.infra },
   "infra-repeat": { reason: "structureInfra", priority: PRIORITY.infra },
   overflow: { reason: "structureInfra", priority: PRIORITY.infra },

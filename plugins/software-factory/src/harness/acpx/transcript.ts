@@ -250,6 +250,7 @@ export class AcpxTranscriptParser {
   private currentText = "";
   private lastText = "";
   private messageId?: string;
+  private readonly openToolCalls = new Set<string>();
   private costUsd?: number;
   private readonly fields?: AcpxUsageFields;
   private readonly onUsage?: (usage: Usage) => void;
@@ -262,6 +263,11 @@ export class AcpxTranscriptParser {
   /** Whether the prompt result settled; a settled-but-live child is yielded. */
   hasPromptResult(): boolean {
     return this.promptResult !== undefined;
+  }
+
+  /** Whether a tool call started in this turn has not completed or failed. */
+  hasOpenToolCall(): boolean {
+    return this.openToolCalls.size > 0;
   }
 
   feedLine(line: string): void {
@@ -323,10 +329,30 @@ export class AcpxTranscriptParser {
       const adapterErr = extractAdapterError(update);
       if (adapterErr) this.adapterError = adapterErr;
     }
+    if (
+      update?.sessionUpdate === "tool_call" ||
+      update?.sessionUpdate === "tool_call_update"
+    ) {
+      this.feedToolUpdate(update);
+    }
     if (update?.sessionUpdate === "agent_message_chunk") {
       this.feedChunk(update);
     } else if (update?.sessionUpdate !== "agent_thought_chunk") {
       this.flush();
+    }
+  }
+
+  /** Tracks tool calls that are still running across the turn's updates. */
+  private feedToolUpdate(update: Record<string, unknown>): void {
+    const toolCallId = update.toolCallId;
+    if (typeof toolCallId !== "string") return;
+    const status = update.status;
+    if (status === "completed" || status === "failed") {
+      this.openToolCalls.delete(toolCallId);
+    } else if (status !== undefined) {
+      this.openToolCalls.add(toolCallId);
+    } else if (update.sessionUpdate === "tool_call") {
+      this.openToolCalls.add(toolCallId);
     }
   }
 

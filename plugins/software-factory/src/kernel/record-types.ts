@@ -47,3 +47,10 @@ export interface SpikeReportTarget {
   worktree: string;
   commit: string;
 }
+
+/** A continuation repo missing its predecessor branch started from the goal branch. */
+export interface BaseFallback {
+  repoRoot: string;
+  predecessorBranch: string;
+  goalBranch: string;
+}

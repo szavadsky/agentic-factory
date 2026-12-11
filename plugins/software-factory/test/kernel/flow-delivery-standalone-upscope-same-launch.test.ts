@@ -13,16 +13,24 @@ import {
   writeTask as writeGoalTask,
   writePlan,
 } from "./e2e-helpers.js";
-import { causeText } from "./helpers.js";
-import { scriptStallLeave } from "./s2-helpers.js";
+import { scriptPmNote } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 function readClass(goalDir: string): unknown {
   return yaml.parse(fs.readFileSync(path.join(goalDir, "class.yaml"), "utf8"));
 }
 
+function scriptReviewApprove(harness: FakeHarness): void {
+  harness.script((req, ctx) => {
+    ctx.writeOutcome(
+      outcome({ verdict: "approve", changeSummary: "add solo.txt" }),
+    );
+    return fakeTurnResult(req);
+  });
+}
+
 function registerImplementerUpscopeInSameLaunch(): void {
-  it("parks on implementer status=upscope and runs the architect in the same launch", async () => {
+  it("merges the delivered part on implementer status=upscope and runs the architect in the same launch", async () => {
     const goal = makeGoal({ classYaml: "class: task\nslug: solo\n" });
     try {
       writeGoalTask(goal.goalDir, simpleTask("solo", "solo.txt"));
@@ -39,7 +47,8 @@ function registerImplementerUpscopeInSameLaunch(): void {
         );
         return fakeTurnResult(req);
       });
-      scriptStallLeave(harness, ["solo"]);
+      scriptReviewApprove(harness);
+      scriptPmNote(harness);
       harness.script((req, ctx) => {
         writePlan(goal.goalDir, "# Plan\n\nSplit the boundary.\n");
         ctx.writeOutcome(
@@ -67,15 +76,19 @@ function registerImplementerUpscopeInSameLaunch(): void {
       expect(records.filter((record) => record.step === "front-stop")).toEqual(
         [],
       );
-      // The upscope settles before the review step, so no review turn ran.
-      expect(records.some((record) => record.step === "review")).toBe(false);
+      // The upscope goes through the review step before landing.
+      expect(records.some((record) => record.step === "review")).toBe(true);
+      expect(
+        records.filter(
+          (record) => record.step === "park" && record.slug === "solo",
+        ),
+      ).toEqual([]);
       const escalated = await stateOf(goal.goalDir);
-      expect(escalated.tasks.solo!.status).toBe("parked");
-      expect(causeText(escalated.tasks.solo!.cause)).toMatch(/^upscope: /);
+      expect(escalated.tasks.solo!.status).toBe("merged");
       expect(escalated.goal).toBe("done");
       expect(readClass(goal.goalDir)).toEqual({ class: "bigger" });
 
-      // The task's branch is kept: the implementer's commit survives the park.
+      // The task's branch is kept: the merged part stays on it.
       const taskBranch = goal.repo
         .git(["rev-parse", "--verify", "factory-task/demo/solo"])
         .stdout.trim();
@@ -91,7 +104,7 @@ describe("standalone implementer upscope", () => {
 });
 
 function registerSameLaunchUpscope(): void {
-  it("reaches the architect in the same launch with the parked branch and concerns in the pack", async () => {
+  it("reaches the architect in the same launch with the kept branch and concerns in the pack", async () => {
     const goal = makeGoal({ classYaml: "class: task\nslug: solo\n" });
     try {
       writeGoalTask(goal.goalDir, simpleTask("solo", "solo.txt"));
@@ -129,7 +142,7 @@ function registerSameLaunchUpscope(): void {
         );
         return fakeTurnResult(req);
       });
-      scriptStallLeave(harness, ["solo"]);
+      scriptPmNote(harness);
       let architectPrompt = "";
       harness.script((req, ctx) => {
         architectPrompt = req.prompt;
@@ -160,6 +173,19 @@ function registerSameLaunchUpscope(): void {
         [],
       );
       expect(readClass(goal.goalDir)).toEqual({ class: "bigger" });
+      const escalated = await stateOf(goal.goalDir);
+      expect(escalated.tasks.solo!.status).toBe("merged");
+      expect(
+        records.filter(
+          (record) => record.step === "park" && record.slug === "solo",
+        ),
+      ).toEqual([]);
+      expect(
+        records.filter(
+          (record) =>
+            record.step === "upscope-concern" && record.slug === "solo",
+        ),
+      ).toHaveLength(1);
 
       const branchTip = goal.repo
         .git(["rev-parse", "--verify", "factory-task/demo/solo"])
@@ -169,9 +195,9 @@ function registerSameLaunchUpscope(): void {
         path.join(goal.goalDir, "iterations/1/context-pack.md"),
         "utf8",
       );
-      expect(pack).toContain("## Escalated task (standalone upscope)");
+      expect(pack).toContain("## Escalated task (upscope)");
       expect(pack).toContain("- task: solo");
-      expect(pack).toContain("- class: bigger (rewritten by this park)");
+      expect(pack).toContain("- class: bigger");
       expect(pack).toContain("- upscope: yes");
       expect(pack).toContain(
         "- summary: needs an architect: two services, not one",

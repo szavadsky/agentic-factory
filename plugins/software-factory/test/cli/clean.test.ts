@@ -128,7 +128,7 @@ describe("factory clean", () => {
       expect(fs.existsSync(scratch)).toBe(false);
       expect(fs.existsSync(merged)).toBe(false);
       expect(fs.existsSync(ready)).toBe(true);
-      expect(fs.existsSync(dirty)).toBe(true);
+      expect(fs.existsSync(dirty)).toBe(false);
       expect(
         fs.existsSync(path.join(goal.goalDir, "plan.md.tmp.123.abc")),
       ).toBe(false);
@@ -140,7 +140,7 @@ describe("factory clean", () => {
       expect(result.out).toContain(`removed worktree: ${scratch}`);
       expect(result.out).toContain(`removed worktree: ${merged}`);
       expect(result.out).toContain(
-        `clean: 2 worktree(s), 2 temp file(s), 2 session run(s) removed under ${goal.goalDir}`,
+        `clean: 3 worktree(s), 2 temp file(s), 2 session run(s) removed under ${goal.goalDir}`,
       );
 
       const again = await run([

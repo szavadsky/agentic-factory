@@ -1,0 +1,217 @@
+import { describe, expect, it } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { runDispatch } from "../../src/kernel/dispatch.js";
+import type { StepRecord } from "../../src/kernel/types.js";
+import { taskRepoWorktrees } from "../../src/kernel/worktree.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { task } from "./helpers.js";
+import {
+  cleanupFlowRepo,
+  scriptDecider,
+  scriptStallLeave,
+  whenTurn,
+  writeTask,
+} from "./s2-helpers.js";
+import {
+  runDispatchScenario,
+  scriptReviewApprove,
+} from "./scenario-helpers.js";
+import {
+  makeRepoSetRuntime,
+  makeWorkspace,
+  taskStateOf,
+} from "./multirepo-landing-helpers.js";
+import { outcome } from "./test-env.js";
+
+function scriptImplement(harness: FakeHarness): void {
+  harness.script((req, ctx) => {
+    fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n");
+    ctx.writeOutcome(
+      outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+    );
+    return fakeTurnResult(req);
+  });
+}
+
+describe("containment approve settle", () => {
+  it("decider approve merges a diverged branch-switching turn's work onto the task branch", async () => {
+    await runDispatchScenario({
+      tasks: [task("task", { scope: ["task.txt", "qa.txt"] })],
+      script: (harness, { repo }) => {
+        scriptImplement(harness);
+        harness.script((req, ctx) => {
+          repo.git(["checkout", "-b", "rogue", "HEAD~1"], { cwd: req.cwd! });
+          fs.writeFileSync(path.join(req.cwd!, "qa.txt"), "qa\n");
+          ctx.writeOutcome(
+            outcome({ summary: "qa done", changeSummary: "add qa.txt" }),
+          );
+          return fakeTurnResult(req);
+        });
+        scriptDecider(harness, {
+          verdict: "approve",
+          summary: "stale branch accepted; merge it in",
+        });
+        scriptReviewApprove(harness);
+        scriptStallLeave(harness, ["task"]);
+      },
+      assert: ({ records, state, checkout }) => {
+        const byKind = (kind: string) =>
+          records.filter((r) => r.cause?.kind === kind);
+        const steps = (step: string) => records.filter((r) => r.step === step);
+        expect(state.tasks.task!.status).toBe("merged");
+        expect(fs.readFileSync(path.join(checkout, "task.txt"), "utf8")).toBe(
+          "task\n",
+        );
+        expect(fs.readFileSync(path.join(checkout, "qa.txt"), "utf8")).toBe(
+          "qa\n",
+        );
+        expect(byKind("containment")).toHaveLength(1);
+        expect(steps("decide")).toHaveLength(1);
+        expect(steps("decide")[0]!.outcome?.verdict).toBe("approve");
+        expect(steps("park")).toHaveLength(0);
+      },
+    });
+  }, 60_000);
+
+  it("decider approve of a diverged turn that conflicts on settle parks containment instead of merging", async () => {
+    await runDispatchScenario({
+      tasks: [task("task", { scope: ["task.txt"] })],
+      script: (harness, { repo }) => {
+        scriptImplement(harness);
+        harness.script((req, ctx) => {
+          repo.git(["checkout", "-b", "rogue", "HEAD~1"], { cwd: req.cwd! });
+          fs.writeFileSync(path.join(req.cwd!, "task.txt"), "qa\n");
+          ctx.writeOutcome(
+            outcome({ summary: "qa done", changeSummary: "rewrite task.txt" }),
+          );
+          return fakeTurnResult(req);
+        });
+        scriptReviewApprove(harness);
+        scriptDecider(harness, {
+          verdict: "approve",
+          summary: "stale branch accepted",
+        });
+        scriptStallLeave(harness, ["task"]);
+      },
+      assert: ({ records, state, checkout }) => {
+        const steps = (step: string) => records.filter((r) => r.step === step);
+        expect(state.tasks.task!.status).toBe("parked");
+        expect(state.tasks.task!.cause?.kind).toBe("containment");
+        expect(steps("decide")[0]!.outcome?.verdict).toBe("approve");
+        expect(fs.existsSync(path.join(checkout, "task.txt"))).toBe(false);
+      },
+    });
+  }, 60_000);
+});
+
+describe("containment approve settle multi-repo", () => {
+  interface MultiApproveContext {
+    records: StepRecord[];
+    state: Awaited<ReturnType<typeof taskStateOf>>;
+    primaryCheckout: string;
+    secondaryCheckout: string;
+  }
+
+  async function withMultiRepoApprove(
+    switchIndex: 0 | 1,
+    assert: (ctx: MultiApproveContext) => void,
+  ): Promise<void> {
+    const { projects, goal } = makeWorkspace(2, [
+      { id: "green", command: "true" },
+    ]);
+    const harness = new FakeHarness({ id: "fake" });
+    try {
+      const runtime = await makeRepoSetRuntime(projects, goal, {
+        fake: harness,
+      });
+      const switchedRepo = projects[switchIndex]!;
+      harness.script(
+        async (req, ctx) => {
+          const worktrees = await taskRepoWorktrees(runtime, "task");
+          fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n");
+          fs.writeFileSync(path.join(worktrees[1]!.path, "sib.txt"), "sib\n");
+          ctx.writeOutcome(
+            outcome({
+              summary: "implemented",
+              changeSummary: "add task.txt and sib.txt",
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ slug: "task", step: "implement" }) },
+      );
+      harness.script(
+        async (req, ctx) => {
+          const worktrees = await taskRepoWorktrees(runtime, "task");
+          const switchedPath = worktrees[switchIndex]!.path;
+          switchedRepo.git(["checkout", "-b", "rogue", "HEAD~1"], {
+            cwd: switchedPath,
+          });
+          fs.writeFileSync(path.join(switchedPath, "qa.txt"), "qa\n");
+          ctx.writeOutcome(
+            outcome({ summary: "qa done", qa: { verdict: "accept" } }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ slug: "task", step: "qa" }) },
+      );
+      scriptDecider(harness, {
+        verdict: "approve",
+        summary: "stale branch accepted; merge it in",
+      });
+      scriptReviewApprove(harness);
+      scriptStallLeave(harness, ["task"]);
+      await writeTask(
+        runtime,
+        task("task", { scope: ["task.txt", "sib.txt", "qa.txt"] }),
+      );
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
+      assert({
+        records: await runtime.store.listRecords(),
+        state: await taskStateOf(runtime, "task"),
+        primaryCheckout: runtime.repoPaths[0]!.goalCheckout,
+        secondaryCheckout: runtime.repoPaths[1]!.goalCheckout,
+      });
+    } finally {
+      for (const repo of projects) cleanupFlowRepo(repo);
+    }
+  }
+
+  function expectApprovedMerge(
+    ctx: MultiApproveContext,
+    switchedIndex: 0 | 1,
+  ): void {
+    const { records, state, primaryCheckout, secondaryCheckout } = ctx;
+    const byKind = (kind: string) =>
+      records.filter((r) => r.cause?.kind === kind);
+    const steps = (step: string) => records.filter((r) => r.step === step);
+    const checkouts = [primaryCheckout, secondaryCheckout];
+    expect(state.status).toBe("merged");
+    expect(
+      fs.readFileSync(path.join(primaryCheckout, "task.txt"), "utf8"),
+    ).toBe("task\n");
+    expect(
+      fs.readFileSync(path.join(secondaryCheckout, "sib.txt"), "utf8"),
+    ).toBe("sib\n");
+    expect(
+      fs.readFileSync(path.join(checkouts[switchedIndex]!, "qa.txt"), "utf8"),
+    ).toBe("qa\n");
+    expect(
+      fs.existsSync(path.join(checkouts[1 - switchedIndex]!, "qa.txt")),
+    ).toBe(false);
+    expect(byKind("containment")).toHaveLength(1);
+    expect(steps("decide")).toHaveLength(1);
+    expect(steps("decide")[0]!.outcome?.verdict).toBe("approve");
+    expect(steps("park")).toHaveLength(0);
+  }
+
+  it("decider approve merges a primary-repo branch switch onto its task branch", async () => {
+    await withMultiRepoApprove(0, (ctx) => expectApprovedMerge(ctx, 0));
+  }, 90_000);
+
+  it("decider approve merges a secondary-repo branch switch onto its task branch", async () => {
+    await withMultiRepoApprove(1, (ctx) => expectApprovedMerge(ctx, 1));
+  }, 90_000);
+});

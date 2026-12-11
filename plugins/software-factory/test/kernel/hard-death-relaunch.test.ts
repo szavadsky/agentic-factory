@@ -1,8 +1,17 @@
 import { describe, expect, it } from "bun:test";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { SessionRef } from "../../src/harness/types.js";
+import { getRunLockPath } from "../../src/cli/lock.js";
+import { hostOs } from "../../src/core/os/index.js";
+import {
+  loadConfigs,
+  resolveGoalPaths,
+  resolveLaunchTarget,
+} from "../../src/kernel/config.js";
 import { derive } from "../../src/kernel/derive.js";
 import { createDrainController } from "../../src/kernel/signals.js";
 import { createFolderStore } from "../../src/kernel/store.js";
@@ -55,6 +64,57 @@ describe("relaunch after an interrupted turn", () => {
         configured: false,
       });
       await expectHardDeathRelaunch(relaunched, undefined);
+    } finally {
+      restoreWarn();
+      repo.cleanup();
+    }
+  }, 120_000);
+
+  it("reaps the dead launch's ledgered processes, commits its tree and relaunches with the resume prompt", async () => {
+    const { repo, goalDir, taskDir } = setupRepo();
+    const controller = createDrainController();
+    const restoreWarn = silenceWarn();
+    try {
+      await hardDeathFirstLaunch(goalDir, taskDir, controller, repo);
+      const interrupted = await hardDeathOrphan(repo, true);
+      const planted =
+        process.platform === "win32" ? undefined : plantDeadLaunchLedger(repo);
+      try {
+        const relaunched = await hardDeathRelaunch(goalDir, repo, {
+          ...interrupted,
+          configured: false,
+          committed: true,
+        });
+        await expectHardDeathRelaunch(relaunched, interrupted.session);
+        expect(relaunched.prompt).toContain("resume: assess status first");
+        const sealed = relaunched.records.find(
+          (r) =>
+            r.slug === "beta" &&
+            r.step === "implement" &&
+            r.stop?.kind === "infra",
+        );
+        expect(sealed?.orphan?.closedBy).toBe("recovery");
+        expect(
+          relaunched.records.some((r) => r.step === "resume-refused"),
+        ).toBe(false);
+        expect(repo.git(["show", "factory/demo:beta.txt"]).stdout.trim()).toBe(
+          "beta",
+        );
+        if (planted) {
+          const osDriver = hostOs();
+          for (
+            let i = 0;
+            i < 100 && osDriver.isProcessAlive(planted.pgid);
+            i++
+          ) {
+            await Bun.sleep(20);
+          }
+          expect(osDriver.isProcessAlive(planted.pgid)).toBe(false);
+          expect(fs.existsSync(planted.ledgerPath)).toBe(false);
+        }
+      } finally {
+        planted?.cleanup();
+      }
     } finally {
       restoreWarn();
       repo.cleanup();
@@ -122,8 +182,61 @@ async function hardDeathOrphan(
   return { wtPath: ensured.path, ...(withSession ? { session } : {}) };
 }
 
+/**
+ * Plants the residue a SIGKILLed launch leaves: a stale goal lock held by a
+ * dead pid and a launch-ledger entry naming a live detached process group.
+ * The next launch's lock takeover must reap the group via the ledger.
+ */
+function plantDeadLaunchLedger(repo: ReturnType<typeof setupRepo>["repo"]): {
+  pgid: number;
+  ledgerPath: string;
+  cleanup: () => void;
+} {
+  const child = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
+  child.unref();
+  const pgid = child.pid!;
+  const deadPid = spawnSync(process.execPath, ["-e", ""]).pid ?? -1;
+  const target = resolveLaunchTarget(repo.dir);
+  const paths = resolveGoalPaths(loadConfigs(target), target, "demo");
+  const lockPath = getRunLockPath(target.root, "goal-demo", {
+    runtimeDir: path.join(paths.worktreeRoot, ".factory-runtime"),
+  });
+  fs.mkdirSync(path.dirname(lockPath), { recursive: true });
+  fs.writeFileSync(
+    lockPath,
+    JSON.stringify({
+      pid: deadPid,
+      host: os.hostname(),
+      start: new Date(Date.now() - 60_000).toISOString(),
+    }),
+    "utf8",
+  );
+  const startTime = hostOs().processStartTime(pgid);
+  const ledgerPath = `${lockPath}.ledger`;
+  fs.writeFileSync(
+    ledgerPath,
+    `${JSON.stringify({
+      pgid,
+      ...(startTime === undefined ? {} : { startTime }),
+    })}\n`,
+    "utf8",
+  );
+  return {
+    pgid,
+    ledgerPath,
+    cleanup: () => {
+      try {
+        process.kill(-pgid, "SIGKILL");
+      } catch {
+        // Already reaped.
+      }
+    },
+  };
+}
+
 interface RelaunchScope extends InterruptedTurn {
   configured: boolean;
+  committed?: boolean;
 }
 
 /**
@@ -161,6 +274,14 @@ async function hardDeathRelaunch(
           "CONFIGURED RESUME for factory-task/demo/beta",
         );
       expect(req.session).toEqual(scope.session);
+      if (scope.committed) {
+        expect(
+          repo.git(["status", "--porcelain"], { cwd: req.cwd! }).stdout,
+        ).toBe("");
+        expect(
+          repo.git(["show", "HEAD:beta.txt"], { cwd: req.cwd! }).stdout.trim(),
+        ).toBe("half");
+      }
       fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
       ctx.writeOutcome(
         outcome({ summary: "beta finished", changeSummary: "add beta.txt" }),

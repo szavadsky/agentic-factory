@@ -59,11 +59,6 @@ export interface BoundaryOptions {
   cicdArchitect?: boolean;
   /** The previous iteration's epic drains, rendered per epic in the goal pack. */
   drainedEpics?: readonly DrainedEpic[];
-  /**
-   * The same-launch consult a standalone task's upscope park admitted: the
-   * pack carries the parked branch, its head and the answer that escalated.
-   */
-  upscope?: boolean;
 }
 
 /** One architect turn's result, kept with the pre-turn snapshots it is judged against. */
@@ -92,6 +87,8 @@ export interface ConsultContext {
   pmAnswers: string[];
   /** Pending steers the intent agent carried (or failed to carry) before this pack. */
   intentChanges?: IntentChange[];
+  /** An orchestration step's exhausted outage; the consult ends on it as infra instead of proceeding. */
+  infraStop?: { cause: string; details?: string };
   digestPath?: string;
   packRel?: string;
   /** This boundary's archive report; the pack routes its turn-budget reject. */

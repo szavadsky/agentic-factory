@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   FakeHarness,
   type FakeTurnHandler,
+  fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
@@ -259,8 +260,19 @@ async function leavesTaskAloneWhenSteerIdEqualsPart2(
   expect(state.tasks.alpha!.cause).toBeUndefined();
 
   // The task still runs its flow to the end through the same records.
-  harness.script(implementer("alpha.txt"));
-  harness.script(approver("alpha is correct"));
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(outcome({ summary: "concerns passed on" }));
+      return fakeTurnResult(req);
+    },
+    { when: (req) => fakeTurnIdentity(req).step === "pm", fallback: true },
+  );
+  harness.script(implementer("alpha.txt"), {
+    when: (req) => fakeTurnIdentity(req).step === "implement",
+  });
+  harness.script(approver("alpha is correct"), {
+    when: (req) => fakeTurnIdentity(req).step === "review",
+  });
   const dispatched = await runDispatch(runtime, {
     ...noBound,
     iteration: 3,

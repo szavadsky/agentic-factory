@@ -8,6 +8,7 @@ import type {
   TaskFile,
   TaskTypeDefinition,
 } from "../../types.js";
+import { pmRuleFinding } from "../rules.js";
 
 interface DepFix {
   depFixed: Set<string>;
@@ -66,14 +67,20 @@ export function depFixFindings(
     const added = after.deps.filter((dep) => !before.deps.includes(dep));
     if (added.length > 0) {
       findings.push(
-        `task "${slug}" adds dependencies (${added.join(", ")}); a missing-dep follow-up drops dead deps only`,
+        pmRuleFinding(
+          "dep-fix",
+          `task "${slug}" adds dependencies (${added.join(", ")}); a missing-dep follow-up drops dead deps only`,
+        ),
       );
       continue;
     }
     const live = dropped.filter((dep) => isLive(dep));
     if (live.length > 0) {
       findings.push(
-        `task "${slug}" drops live dependencies (${live.join(", ")}); only deps on missing or cancelled tasks or milestones go`,
+        pmRuleFinding(
+          "dep-fix",
+          `task "${slug}" drops live dependencies (${live.join(", ")}); only deps on missing or cancelled tasks or milestones go`,
+        ),
       );
       continue;
     }
@@ -104,7 +111,10 @@ export function depRewriteFindings(
     depRewrites.add(slug);
     if (actionOf.get(depClaim.slug) !== "continue") {
       findings.push(
-        `new task "${slug}" rewrites the dead dep of "${depClaim.slug}", which was left for the architect`,
+        pmRuleFinding(
+          "dep-rewrite",
+          `new task "${slug}" rewrites the dead dep of "${depClaim.slug}", which was left for the architect`,
+        ),
       );
       continue;
     }

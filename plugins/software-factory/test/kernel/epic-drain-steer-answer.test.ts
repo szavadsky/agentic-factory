@@ -26,7 +26,7 @@ import { writeHold } from "./steer-holds-helpers.js";
 import { outcome } from "./test-env.js";
 
 describe("epic drain steer answers", () => {
-  it("answers one mid-wave urgent steer, holds the other through the boundary, and spends one unit", async () => {
+  it("answers one mid-wave urgent steer, holds the other through the boundary, and spends one of its epic's consult units", async () => {
     const launch = bound(2);
     const ctx = await midWaveDrain(launch.consultBound, [
       ["s1", URGENT_ALPHA],

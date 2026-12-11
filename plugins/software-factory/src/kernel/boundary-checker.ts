@@ -6,6 +6,7 @@
  */
 import { boundaryPassPlan } from "./boundary-context.js";
 import { boundaryResult } from "./boundary-state.js";
+import { infraCause } from "./cause.js";
 import type { ConsultContext } from "./boundary-types.js";
 import { DEFAULT_HIERARCHY_DEPTH } from "./types.js";
 import { runBoundaryTurn } from "./integration-lock.js";
@@ -42,10 +43,10 @@ function isForcedConsult(context: ConsultContext): boolean {
 }
 
 /** One status-only goal check: its report goes to the architect, no follow-up runs. */
-async function runStatusOnlyGoalCheck(context: ConsultContext): Promise<void> {
+async function runStatusOnlyGoalCheck(context: ConsultContext) {
   const { runtime } = context;
   const round = checkerRound(context, undefined);
-  await runBoundaryTurn(
+  return runBoundaryTurn(
     runtime,
     { iteration: context.iteration, step: PLAN_CHECK_STEP },
     () =>
@@ -62,6 +63,12 @@ function checkedResult(
   context: ConsultContext,
   checked: Awaited<ReturnType<typeof runPlanCheckRound>>,
 ): ReturnType<typeof boundaryResult> | undefined {
+  if (checked.infra) {
+    return boundaryResult(context, "blocked", {
+      cause: `plan checker stopped on infrastructure: ${infraCause(checked.infra)}`,
+      stop: checked.infra,
+    });
+  }
   if (checked.status === "architect") {
     return boundaryResult(context, "continue", {
       cause: `PM ladder routed to the architect: ${checked.findings.join("; ")}`,
@@ -116,7 +123,13 @@ export async function runChecker(
     });
   if (isForcedConsult(context)) {
     if (hasStopFile(runtime) || gate() !== "check") return undefined;
-    await runStatusOnlyGoalCheck(context);
+    const turn = await runStatusOnlyGoalCheck(context);
+    if (turn.infra) {
+      return boundaryResult(context, "blocked", {
+        cause: `plan checker stopped on infrastructure: ${infraCause(turn.infra)}`,
+        stop: turn.infra,
+      });
+    }
     return undefined;
   }
   const passPlan = boundaryPassPlan({

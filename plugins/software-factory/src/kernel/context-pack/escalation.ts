@@ -1,6 +1,7 @@
-/** The standalone upscope escalation: what the same-launch architect pack carries. */
+/** The standalone upscope escalation: what an architect pack carries for an unconsumed upscope raise. */
 
 import type { ConsultContext } from "../boundary-types.js";
+import { upscopeRaised } from "../cause.js";
 import { taskBranchName, taskWorktreesRoot } from "../worktree.js";
 import { SECTION_HEADINGS } from "./append.js";
 import type {
@@ -19,7 +20,7 @@ export function withEscalationSection(
     : sections;
 }
 
-/** The standalone upscope park the same-launch boundary admits: kept branch, head, answer and concerns. */
+/** The upscope escalation the boundary admits: kept branch, head, answer and concerns. */
 export function appendEscalation(
   lines: string[],
   input: ContextPackInput,
@@ -30,7 +31,7 @@ export function appendEscalation(
     "",
     SECTION_HEADINGS.escalation,
     `- task: ${escalation.slug}`,
-    `- class: ${escalation.class} (rewritten by this park)`,
+    `- class: ${escalation.class}`,
     `- upscope: yes`,
     `- summary: ${escalation.summary}`,
     `- branch: ${escalation.branch}`,
@@ -52,37 +53,47 @@ export function appendEscalation(
 }
 
 /**
- * The standalone upscope park this iteration put before the architect: the
- * last agent's branch, head, answer and concerns. Only the same iteration
- * qualifies, so a later launch's pack never replays a settled escalation.
+ * The upscope raise still before the architect: the last unconsumed raise's
+ * branch, head, answer and concerns. There is no same-iteration or front-only
+ * filter, so a raise in iteration N reaches a consult in N+1 until an architect
+ * decision consumes it.
  */
 export function upscopeEscalation(
   context: ConsultContext,
 ): UpscopeEscalation | undefined {
-  const park = context.records
+  const raise = context.records
     .filter(
       (record) =>
-        record.iteration === context.iteration &&
-        record.step === "park" &&
-        record.endedAt &&
-        record.slug !== undefined &&
-        record.cause?.kind === "upscope",
+        record.slug !== undefined && record.endedAt && upscopeRaised(record),
     )
     .sort((a, b) => a.seq - b.seq)
     .at(-1);
-  const slug = park?.slug;
+  if (raise === undefined) return undefined;
+  const slug = raise.slug;
   if (slug === undefined) return undefined;
-  const lastAgent = context.records
-    .filter(
-      (record) =>
-        record.slug === slug &&
-        record.actor === "agent" &&
-        record.endedAt &&
-        record.outcome !== undefined,
-    )
-    .sort((a, b) => a.seq - b.seq)
-    .at(-1);
-  const head = lastAgent?.commit ?? context.state.tasks[slug]?.commit;
+  const consumed = context.records.some(
+    (record) =>
+      record.step === "architect" &&
+      record.actor === "agent" &&
+      record.outcome?.decision !== undefined &&
+      record.seq > raise.seq,
+  );
+  if (consumed) return undefined;
+  const lastAgent =
+    raise.outcome !== undefined
+      ? raise
+      : context.records
+          .filter(
+            (record) =>
+              record.slug === slug &&
+              record.actor === "agent" &&
+              record.endedAt &&
+              record.outcome !== undefined,
+          )
+          .sort((a, b) => a.seq - b.seq)
+          .at(-1);
+  const head =
+    lastAgent?.commit ?? raise.commit ?? context.state.tasks[slug]?.commit;
   return {
     slug,
     class: "bigger",
@@ -90,8 +101,9 @@ export function upscopeEscalation(
     worktree: taskWorktreesRoot(context.runtime, slug),
     ...(head ? { head } : {}),
     summary:
+      raise.outcome?.summary ??
+      raise.cause?.detail ??
       lastAgent?.outcome?.summary ??
-      park?.cause?.detail ??
       "no summary recorded",
     concerns: lastAgent?.outcome?.concerns ?? [],
   };

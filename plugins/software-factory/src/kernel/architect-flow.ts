@@ -321,6 +321,36 @@ async function runArchitectAndTail(
   return runConsults(context);
 }
 
+/** The blocked result when the plan review stops on infrastructure. */
+function infraBoundaryResult(context: ConsultContext): BoundaryResult {
+  return boundaryResult(context, "blocked", {
+    cause: `plan review stopped on infrastructure: ${infraCause(context.infraStop!)}`,
+    stop: context.infraStop!,
+    ...(context.architect?.outcome
+      ? { outcome: context.architect.outcome }
+      : {}),
+  });
+}
+
+/** The result that ends a flow before its next step, if one already did. */
+function earlyFlowResult(context: ConsultContext): BoundaryResult | undefined {
+  if (context.infraStop) return infraBoundaryResult(context);
+  if (!hasStopFile(context.runtime)) return undefined;
+  return boundaryResult(context, "continue", {
+    stoppedByFile: true,
+    ...(context.architect?.outcome
+      ? { outcome: context.architect.outcome }
+      : {}),
+  });
+}
+
+/** Runs the PM as the flow's last step, after returning earlier findings. */
+async function runFlowPmStep(context: ConsultContext): Promise<BoundaryResult> {
+  await returnStepFindings(context);
+  if (context.infraStop) return infraBoundaryResult(context);
+  return runPmStage(context);
+}
+
 /**
  * Runs the selected flow's steps in list order. The PM is the flow's last step,
  * so its result ends the consult; a flow without a PM leaves the iteration
@@ -332,14 +362,8 @@ async function runFlowSteps(
   lastSharing: string | undefined,
 ): Promise<BoundaryResult> {
   for (const step of flow.steps) {
-    if (hasStopFile(context.runtime)) {
-      return boundaryResult(context, "continue", {
-        stoppedByFile: true,
-        ...(context.architect?.outcome
-          ? { outcome: context.architect.outcome }
-          : {}),
-      });
-    }
+    const early = earlyFlowResult(context);
+    if (early) return early;
     if (step.id === "architect") {
       const result = await runArchitectAndTail(context, flow.steps);
       if (result) return result;
@@ -350,15 +374,15 @@ async function runFlowSteps(
       continue;
     }
     if (step.id === "pm") {
-      await returnStepFindings(context);
-      return runPmStage(context);
+      return runFlowPmStep(context);
     }
     const result = await runCustomStep(context, step, step.id === lastSharing);
     if (result) return result;
   }
   await returnStepFindings(context);
+  const early = earlyFlowResult(context);
+  if (early) return early;
   return boundaryResult(context, "continue", {
-    ...(hasStopFile(context.runtime) ? { stoppedByFile: true } : {}),
     ...(context.architect?.outcome
       ? { outcome: context.architect.outcome }
       : {}),

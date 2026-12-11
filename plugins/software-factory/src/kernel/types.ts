@@ -66,6 +66,7 @@ export type {
   AdmittedTier,
   Cause,
   CauseKind,
+  StoredCauseKind,
   EpicState,
   GoalStatus,
   OpenDevCicdConcern,
@@ -91,6 +92,7 @@ export {
   DEFAULT_TIMEOUTS,
   FLOW_PARITIES,
   resolveTimeouts,
+  resolveTurnTimeouts,
   KERNEL_STEPS,
 } from "./types/flow.js";
 export type {
@@ -116,7 +118,6 @@ export type {
   TurnSpec,
 } from "./types/flow.js";
 export type { SpawnRef } from "./record-types.js";
-export type { RejectStrikeScope } from "./types/reject-strikes.js";
 export type {
   ArtifactRef,
   ArtifactStore,

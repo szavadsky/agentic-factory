@@ -20,10 +20,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-import {
-  singleStrikeReviewFlows,
-  singleStrikeSpikeFlows,
-} from "./single-strike-flows.js";
+import { lastCallReviewFlows, lastCallSpikeFlows } from "./last-call-flows.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
@@ -131,9 +128,9 @@ async function parksEmptyDiffWhenKeptWorkAlreadyPart2(
 
 describe("continuation carry", () => {
   it("parks empty-diff when the kept work is already on the head", async () => {
-    // Single-strike review: alpha's reject parks, as before the strike budget.
+    // Last-call review: alpha's reject parks on its first call.
     const { repo, goal } = setupFlowRepo({
-      process: { flows: singleStrikeReviewFlows() },
+      process: { flows: lastCallReviewFlows() },
     });
     try {
       const scope1 = await parksEmptyDiffWhenKeptWorkAlreadyPart1(repo, goal);
@@ -226,8 +223,8 @@ describe("review last call", () => {
 
   it("parks a reject on the spike's only review and keeps its branch", async () => {
     await runDispatchScenario({
-      // Single-strike spike review: one reject parks, as before the strike budget.
-      repo: { process: { flows: singleStrikeSpikeFlows() } },
+      // Last-call spike review (the first call is the last): one reject parks.
+      repo: { process: { flows: lastCallSpikeFlows() } },
       tasks: [
         task("probe", { kind: "spike", flow: "spike", scope: ["finding.md"] }),
       ],
@@ -264,7 +261,7 @@ describe("review last call", () => {
 
         expect(state.tasks.probe!.status).toBe("parked");
         expect(causeText(state.tasks.probe!.cause)).toContain(
-          "review-rejected",
+          "change-requests-exhausted",
         );
         expect(
           repo

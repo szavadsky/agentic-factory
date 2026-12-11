@@ -5,9 +5,9 @@ import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { makeTmp } from "../helpers/tmp.js";
+import { redPin } from "../helpers/pin-gate.js";
 import { DASHBOARD_REL_PATH } from "../../src/kernel/dashboard.js";
 import { runGoal } from "../../src/kernel/launch.js";
-import { PIN_GATE_FILE } from "../../src/kernel/preflight/pin.js";
 import {
   installRunLogTee,
   latestRunLog,
@@ -207,21 +207,6 @@ async function runUntilKilled(root: string): Promise<KilledLaunch> {
     if (child.exitCode === null && child.signalCode === null)
       child.kill("SIGKILL");
   }
-}
-
-function redPin(root: string): string {
-  const build = path.join(root, "pins", "0123456789ab");
-  fs.mkdirSync(build, { recursive: true });
-  fs.writeFileSync(
-    path.join(build, PIN_GATE_FILE),
-    JSON.stringify({
-      rev: "0123456789ab",
-      typecheck: "fail",
-      tests: "pass",
-      at: "2026-01-02T03:04:05.000Z",
-    }),
-  );
-  return build;
 }
 
 function launchFiles(recordsDir: string): string[] {

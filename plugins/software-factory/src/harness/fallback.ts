@@ -28,15 +28,22 @@ export const DEFAULT_RETRY_POLICY: RetryPolicy = {
 };
 
 /**
- * Quota, provider saturation and transport loss are worth retrying; auth,
- * overflow, timeout and crash are not.
+ * Provider-side trouble a wait outlasts is an outage: quota and pool
+ * exhaustion, saturation, transport loss, auth and unavailable. Overflow,
+ * timeout, crash, glitch, protocol and killed are not.
  */
-export function isTransientInfraCause(cause: string): boolean {
-  return cause === "quota" || cause === "rate" || cause === "network";
+export function isOutageCause(cause: string): boolean {
+  return (
+    cause === "quota" ||
+    cause === "rate" ||
+    cause === "network" ||
+    cause === "auth" ||
+    cause === "unavailable"
+  );
 }
 
 export function isRetryableInfra(stop: Stop): boolean {
-  return stop.kind === "infra" && isTransientInfraCause(stop.cause);
+  return stop.kind === "infra" && isOutageCause(stop.cause);
 }
 
 /**
@@ -86,7 +93,7 @@ function quotaRetryDelay(
   return wait;
 }
 
-/** The backoff a rate or network stop may retry after; undefined means final. */
+/** The backoff an outage stop (rate, network, auth) may retry after; quota keeps its stated-reset path above. */
 function transientRetryDelay(
   stop: Stop,
   policy: RetryPolicy,

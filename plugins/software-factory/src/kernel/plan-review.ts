@@ -21,6 +21,12 @@ import {
   planReturnOutcomeSchema,
 } from "./outcome-schemas.js";
 import { outcomeExampleVar } from "./outcome-example.js";
+import {
+  classifyTurn,
+  outageStopOf,
+  runWithOutageRetry,
+  type OutageStop,
+} from "./outage-retry.js";
 import type { PlanFile } from "./plan-file.js";
 import {
   type PlanReviewRound,
@@ -106,6 +112,7 @@ interface ReviewerOutcome {
   planNotes: PlanReviewFinding[];
   delivered: boolean;
   missing: Cause | undefined;
+  infra?: OutageStop;
 }
 
 /** The template variables one plan reviewer reads. */
@@ -155,12 +162,13 @@ async function recordReviewerWrites(
 }
 
 /** A reviewer outcome that delivered nothing, with the recorded cause. */
-function reviewerMissing(cause: Cause): ReviewerOutcome {
+function reviewerMissing(cause: Cause, infra?: OutageStop): ReviewerOutcome {
   return {
     technical: [],
     planNotes: [],
     delivered: false,
     missing: cause,
+    ...(infra ? { infra } : {}),
   };
 }
 
@@ -173,35 +181,39 @@ async function runPlanReviewer(
   const plan = opts.plan;
   const target = architectureTarget(runtime, "planReview", alias);
   const snapshot = await snapshotTurn(runtime, planSet(runtime, plan));
-  const result = await runAgentTurn(runtime, {
-    target,
-    cwd: runtime.paths.goalCheckout,
-    meta: {
-      iteration: opts.iteration,
-      step: PLAN_REVIEW_STEP,
-      round: 1,
-      ...(opts.architect ? { architect: opts.architect } : {}),
-    },
-    vars: planReviewVars(runtime, opts, plan, target),
-    expectation: KERNEL_TURN_STEPS[PLAN_REVIEW_STEP],
-    outcomeSchema: kernelStepOutcomeSchema(PLAN_REVIEW_STEP),
-    validate: validatePlanReviewDelivery,
-  });
+  const result = await runWithOutageRetry(runtime, () =>
+    runAgentTurn(runtime, {
+      target,
+      cwd: runtime.paths.goalCheckout,
+      meta: {
+        iteration: opts.iteration,
+        step: PLAN_REVIEW_STEP,
+        round: 1,
+        ...(opts.architect ? { architect: opts.architect } : {}),
+      },
+      vars: planReviewVars(runtime, opts, plan, target),
+      expectation: KERNEL_TURN_STEPS[PLAN_REVIEW_STEP],
+      outcomeSchema: kernelStepOutcomeSchema(PLAN_REVIEW_STEP),
+      validate: validatePlanReviewDelivery,
+    }),
+  );
   await recordReviewerWrites(
     runtime,
     opts,
     alias,
     await restoreTurn(runtime, snapshot),
   );
-  const stop = result.record.stop;
-  if (stop?.kind === "infra") {
+  const c = classifyTurn(result);
+  const infra = outageStopOf(c);
+  if (infra) {
     return reviewerMissing(
       makeCause(
         "infra",
         `plan review by ${alias} stopped on infrastructure: ${
-          stop.details ? `${stop.cause}: ${stop.details}` : stop.cause
+          infra.details ? `${infra.cause}: ${infra.details}` : infra.cause
         }`,
       ),
+      infra,
     );
   }
   const outcome = result.outcome;
@@ -227,7 +239,9 @@ async function runPlanReviewer(
  * One read-only review turn per configured reviewer before the PM: fresh
  * session, goal checkout, writes discarded. Findings are advisory; a failed
  * reviewer is recorded and the round continues with the others, so one dead
- * model cannot hide another reviewer's findings or block the iteration.
+ * model cannot hide another reviewer's findings or block the iteration. An
+ * infrastructure outage ends the round at once and is returned with the
+ * findings delivered so far, so the caller can retry it.
  */
 export async function runPlanReview(
   runtime: KernelRuntime,
@@ -246,6 +260,21 @@ export async function runPlanReview(
     const alias = runtime.configs.process.architecture.reviewers[i];
     if (alias === undefined) continue;
     const review = await runPlanReviewer(runtime, opts, alias);
+    if (review.infra) {
+      if (review.missing) {
+        await recordMissing(
+          runtime,
+          opts.iteration,
+          "plan-review-missing",
+          review.missing,
+        );
+      }
+      return {
+        findings: delivered.length > 0 ? { technical, planNotes } : undefined,
+        reviewers: delivered,
+        infra: review.infra,
+      };
+    }
     if (review.missing) {
       await recordMissing(
         runtime,
@@ -377,7 +406,7 @@ async function planReturnSession(
 export async function runArchitectReturn(
   runtime: KernelRuntime,
   opts: PlanReturnOptions,
-): Promise<void> {
+): Promise<OutageStop | undefined> {
   const plan = opts.plan;
   const architect = opts.architect ?? MAIN_ARCHITECT;
   const records = await runtime.store.listRecords();
@@ -403,24 +432,27 @@ export async function runArchitectReturn(
     target,
   );
   const snapshot = await snapshotTurn(runtime, planSet(runtime, plan));
-  const result = await runAgentTurn(runtime, {
-    target,
-    cwd: runtime.paths.goalCheckout,
-    meta: {
-      iteration: opts.iteration,
-      step: PLAN_RETURN_STEP,
-      round: 1,
-      architect,
-    },
-    vars: planReturnVars(runtime, opts, plan, target, numbered),
-    expectation: KERNEL_TURN_STEPS[PLAN_RETURN_STEP],
-    outcomeSchema: planReturnOutcomeSchema,
-    session,
-    validate: (outcome) => validatePlanReturnDelivery(opts.findings, outcome),
-  });
+  const result = await runWithOutageRetry(runtime, () =>
+    runAgentTurn(runtime, {
+      target,
+      cwd: runtime.paths.goalCheckout,
+      meta: {
+        iteration: opts.iteration,
+        step: PLAN_RETURN_STEP,
+        round: 1,
+        architect,
+      },
+      vars: planReturnVars(runtime, opts, plan, target, numbered),
+      expectation: KERNEL_TURN_STEPS[PLAN_RETURN_STEP],
+      outcomeSchema: planReturnOutcomeSchema,
+      session,
+      validate: (outcome) => validatePlanReturnDelivery(opts.findings, outcome),
+    }),
+  );
   await discardForeignWrites(runtime, opts.iteration, snapshot, plan.rel);
-  const stop = result.record.stop;
-  if (stop?.kind === "infra") {
+  const c = classifyTurn(result);
+  const stop = outageStopOf(c);
+  if (stop) {
     const cause = makeCause(
       "infra",
       `architect return stopped on infrastructure: ${
@@ -428,11 +460,11 @@ export async function runArchitectReturn(
       }`,
     );
     await recordMissing(runtime, opts.iteration, "plan-return-missing", cause);
-    return;
+    return stop;
   }
   const outcome = result.outcome;
   if (outcome?.status === "done" && (outcome.planReviewMarks?.length ?? 0) > 0)
-    return;
+    return undefined;
   await recordMissing(
     runtime,
     opts.iteration,
@@ -442,4 +474,5 @@ export async function runArchitectReturn(
       `architect return produced no marks: ${outcome?.summary ?? "no outcome"}`,
     ),
   );
+  return undefined;
 }

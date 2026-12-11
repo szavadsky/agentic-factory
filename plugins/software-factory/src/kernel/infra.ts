@@ -5,7 +5,6 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { oneLine } from "../core/text.js";
 import { z } from "zod";
 import { gateTierSchema } from "./config/repo-schema.js";
 import { parseRecord } from "./findings.js";
@@ -214,35 +213,45 @@ export function gateCommandsText(
 }
 
 /**
- * The pack's `## Infra` section: setup, then each resolved gate with the
- * status, tier and flakiness the infra turn observed, and its notes.
+ * The pack's `## Infra` section: the config pointer when given, setup, then
+ * each resolved gate with the status facts the infra turn observed and its wall.
  */
 export function renderInfraSection(
   setup: readonly string[],
   gates: readonly PackGate[],
+  pointer?: string,
 ): string {
   const lines = [
     "## Infra",
-    `- setup: ${setup.length ? setup.join(" && ") : "none"}`,
+    ...(pointer !== undefined ? [`- config: ${pointer}`] : []),
+    `- setup: ${setup.length ? `${setup.length} commands` : "none"}`,
   ];
   for (const gate of gates) {
     const facts = statusFacts(gate);
     lines.push(
-      `- gate ${gate.id}: ${gate.command}${
-        facts.length > 0 ? ` — ${facts.join(", ")}` : ""
+      `- gate ${gate.id}: ${facts.join(", ")}${
+        gate.wallMs !== undefined
+          ? ` — wall ${(gate.wallMs / 1000).toFixed(1)}s`
+          : ""
       }`,
     );
-    lines.push(
-      `  - source: ${gate.source}, wall: ${
-        gate.wallMs === undefined
-          ? "not recorded"
-          : `${(gate.wallMs / 1000).toFixed(1)}s`
-      }`,
-    );
-    if (gate.notes !== undefined)
-      lines.push(`  - notes: ${oneLine(gate.notes)}`);
   }
   return lines.join("\n");
+}
+
+/**
+ * The config pointer the infra section names: the repo config, plus the infra
+ * artifact when a gate came from discovery rather than configuration.
+ */
+export function gateConfigPointer(
+  runtime: KernelRuntime,
+  gates: readonly PackGate[],
+): string {
+  const base =
+    runtime.configs.files?.repo ??
+    path.join(runtime.paths.goalCheckout, ".factory", "repo.yaml");
+  if (!gates.some((gate) => gate.source === "discovered")) return base;
+  return `${base}; discovered: ${infraPath(runtime.store.goalDir)}`;
 }
 
 /** Marks the kernel's appended section so a second pass never duplicates it. */
@@ -266,11 +275,17 @@ export async function attachInfraToPack(
   const pack = await runtime.store.readFile(rel);
   if (pack === null || pack.includes(ATTACH_MARKER)) return;
   const records = await runtime.store.listRecords();
+  const gates = packGates(
+    runtime.store.goalDir,
+    runtime.configs.repo.gates,
+    records,
+  );
   const section = [
     ATTACH_MARKER,
     renderInfraSection(
       runtime.configs.repo.setup,
-      packGates(runtime.store.goalDir, runtime.configs.repo.gates, records),
+      gates,
+      gateConfigPointer(runtime, gates),
     ),
     "",
   ].join("\n");

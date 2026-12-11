@@ -1,23 +1,38 @@
+import path from "node:path";
 import { logger } from "../core/logger.js";
+import { currentLaunchId } from "../core/seam-marker.js";
+import { commitStep } from "./flow-commit.js";
 import { deliveredIngestionComplete, ingestionStepIds } from "./ingestion.js";
 import { OutcomeInvalidError, readDeliveredOutcome } from "./outcome.js";
 import { backfillSummaries } from "./summary.js";
 import {
+  type ArtifactStore,
   type KernelRuntime,
   type Outcome,
   outcomeSchema,
+  type RecordOrphanEvidence,
   type StepRecord,
 } from "./types.js";
-import {
-  closeOrphanRecords,
-  runtimeLivenessContext,
-} from "./record-ownership.js";
-import { prepareIntegrationCheckout } from "./worktree.js";
+import { ensureTaskWorktree, prepareIntegrationCheckout } from "./worktree.js";
 
 interface SettledRecords {
   closed: number;
   /** Of the closed ones, the records sealed with a delivered outcome. */
   adopted: number;
+  /** The parsed records that were closed (unparseable dirs have none). */
+  closedRecords: StepRecord[];
+}
+
+interface CloseUnendedOptions {
+  closedBy: "recovery" | "dispatch";
+  /** Seal already-ended records read-only too (launch recovery only). */
+  sealEnded: boolean;
+  /** Recovery adopts valid completed ingestion outcomes instead of crashing them. */
+  adoptOutcome?: (record: StepRecord) => Outcome | undefined;
+  /** Slugs whose in-flight turns this launch owns; their records stay open. */
+  skipSlugs?: ReadonlySet<string>;
+  /** Dispatch only: records stamped by this launch stay open. */
+  skipSelfOwned?: boolean;
 }
 
 /**
@@ -55,34 +70,189 @@ function deliveredIngestionOutcome(
   }
 }
 
+async function settleRecordDir(
+  store: ArtifactStore,
+  dir: Awaited<ReturnType<ArtifactStore["records"]["dirs"]>>[number],
+  record: StepRecord | undefined,
+  adoptedOutcome: Outcome | undefined,
+  options: CloseUnendedOptions,
+  checkedAt: string,
+): Promise<"closed" | "adopted" | "skipped"> {
+  if (!dir.started) return "skipped";
+  if (dir.ended) {
+    if (options.sealEnded) await store.records.seal(dir.name);
+    return "skipped";
+  }
+  if (
+    record?.slug !== undefined &&
+    options.skipSlugs?.has(record.slug) === true
+  ) {
+    return "skipped";
+  }
+  if (options.skipSelfOwned && record?.owner?.launchId === currentLaunchId()) {
+    return "skipped";
+  }
+  const orphan: RecordOrphanEvidence = {
+    reason: record
+      ? "record left unended by a dead launch"
+      : "unparseable started.yaml",
+    closedBy: options.closedBy,
+    checkedAt,
+  };
+  if (adoptedOutcome !== undefined) {
+    await store.records.close(dir.name, {
+      stop: { kind: "done" },
+      ok: true,
+      outcome: adoptedOutcome,
+      orphan,
+    });
+    return "adopted";
+  }
+  await store.records.close(dir.name, {
+    stop: { kind: "infra", cause: "crash" },
+    ok: false,
+    orphan,
+  });
+  return "closed";
+}
+
 /**
- * A record directory with `started.yaml` and no `end.yaml` is a turn cut off by
- * the process dying. An ingestion step's delivered outcome is adopted when it
- * completes the step: the record is sealed `done` with that outcome, so the
- * step stays completed and the relaunch resumes its iteration instead of
- * rerunning it. A delivered outcome its step did not complete is sealed bare
- * with the rest, and the stale file behind the seal does not finish the step:
- * the completion predicates read the artifact, not the outcome alone. Every
- * other record is closed as a bare `infra: crash` with no cause, details, usage,
- * prompt bytes or outcome. Repeat rule: the bare seal is a free interruption,
- * redispatched like an orphan — the count is by step, not by actor, so only a
- * crash the turn itself reported (cause, details, usage or prompt bytes, from
- * harness or script) counts as a turn and parks `infra-repeat` after two
- * repeats on the same step. Never invent an outcome, usage or commit. Still
- * free: quota/rate/network/auth/overflow/glitch stops and drain (tasks never
- * started). Every record that already has `end.yaml` is sealed too, so history
- * written before records were read-only becomes sealed as well. An interrupted
- * agent turn's worktree is kept: the sweep removes terminal tasks only, so the
- * relaunch continues that turn in the tree it was already working in.
+ * Closes every unended record the caller does not own. Under the goal lock an
+ * unended record at launch recovery is simply dead — its launch is gone — and
+ * during dispatch an unended record whose slug is not running in this launch
+ * is an orphan the dying launch left. An ingestion step's delivered outcome
+ * is adopted when it completes the step: the record is sealed `done` with
+ * that outcome, so the step stays completed and the relaunch resumes its
+ * iteration instead of rerunning it. Every other record is closed as a bare
+ * `infra: crash` with no cause, details, usage, prompt bytes or outcome;
+ * derive counts it like a reported crash, so the flow's normal crash-repeat
+ * accounting bounds a step that dies on every attempt. Never invent an
+ * outcome, usage or commit here: commitInterruptedTrees commits the interrupted
+ * turn's tree right after sealing. Still free in derive:
+ * quota/rate/network/auth/overflow/glitch stops and drain (tasks never
+ * started). An interrupted agent turn's worktree is kept: the sweep removes
+ * terminal tasks only, so the relaunch continues that turn in the tree it was
+ * already working in.
  */
+async function closeUnendedRecords(
+  store: ArtifactStore,
+  options: CloseUnendedOptions,
+): Promise<SettledRecords> {
+  const openByDir = new Map<string, StepRecord>();
+  const adopted = new Map<string, Outcome>();
+  for (const record of await store.listRecords()) {
+    if (record.endedAt !== undefined) continue;
+    const dir = path.resolve(store.records.dir(record));
+    openByDir.set(dir, record);
+    if (options.adoptOutcome !== undefined) {
+      const outcome = options.adoptOutcome(record);
+      if (outcome !== undefined) adopted.set(dir, outcome);
+    }
+  }
+  const checkedAt = new Date().toISOString();
+  const closedRecords: StepRecord[] = [];
+  let closed = 0;
+  let adoptedCount = 0;
+  for (const dir of await store.records.dirs()) {
+    const resolved = path.resolve(dir.path);
+    const record = openByDir.get(resolved);
+    const result = await settleRecordDir(
+      store,
+      dir,
+      record,
+      adopted.get(resolved),
+      options,
+      checkedAt,
+    );
+    if (result === "skipped") continue;
+    if (result === "adopted") adoptedCount += 1;
+    if (record !== undefined) closedRecords.push(record);
+    closed += 1;
+  }
+  return { closed, adopted: adoptedCount, closedRecords };
+}
+
+/**
+ * Commits the tree of every interrupted agent turn the dead launch left
+ * behind, so dispatch relaunches from committed work instead of a dirty
+ * worktree whose changes the next turn would discard.
+ */
+async function commitInterruptedTrees(
+  runtime: KernelRuntime,
+  records: StepRecord[],
+): Promise<void> {
+  const bySlug = new Map<string, StepRecord>();
+  for (const record of records) {
+    if (record.actor !== "agent" || record.slug === undefined) continue;
+    if (!bySlug.has(record.slug)) bySlug.set(record.slug, record);
+  }
+  if (bySlug.size === 0) return;
+  const tasks = await runtime.store.listTasks();
+  for (const [slug, record] of bySlug) {
+    const task = tasks.find((candidate) => candidate.slug === slug);
+    if (task === undefined || task.nogit === true) continue;
+    let ensured: Awaited<ReturnType<typeof ensureTaskWorktree>>;
+    try {
+      ensured = await ensureTaskWorktree(runtime, task);
+    } catch (err) {
+      logger.warn(
+        `[factory] could not prepare the worktree of ${slug} for recovery: ${String(err)}`,
+      );
+      continue;
+    }
+    if (ensured.error !== undefined) {
+      logger.warn(
+        `[factory] could not prepare the worktree of ${slug} for recovery: ${String(ensured.error)}`,
+      );
+      continue;
+    }
+    const result = await commitStep(
+      runtime,
+      { iteration: record.iteration, slug, round: record.round },
+      ensured.path,
+      `factory: ${slug} commit recovered turn`,
+    );
+    if (result.cause !== undefined)
+      logger.warn(
+        `[factory] could not commit recovered turn of ${slug}: ${String(result.cause)}`,
+      );
+  }
+}
+
 async function settleRecords(runtime: KernelRuntime): Promise<SettledRecords> {
   const { store } = runtime;
   const steps = ingestionStepIds(runtime);
-  return closeOrphanRecords(store, {
+  return closeUnendedRecords(store, {
     closedBy: "recovery",
-    liveness: runtimeLivenessContext(runtime),
+    sealEnded: true,
     adoptOutcome: (record) => deliveredIngestionOutcome(runtime, steps, record),
   });
+}
+
+/**
+ * Reconciles unended records on disk not tracked by `activeSlugs`: under the
+ * goal lock no other launch runs, so each is an orphan from a dead launch and
+ * is closed as `infra: crash` before dispatch derives from the records.
+ */
+export async function reconcileInFlightRecords(
+  runtime: KernelRuntime,
+  activeSlugs: ReadonlySet<string>,
+  records: StepRecord[],
+): Promise<{ records: StepRecord[] }> {
+  const unended = records.filter(
+    (rec) =>
+      rec.endedAt === undefined &&
+      rec.owner?.launchId !== currentLaunchId() &&
+      (rec.slug === undefined || !activeSlugs.has(rec.slug)),
+  );
+  if (unended.length === 0) return { records };
+  await closeUnendedRecords(runtime.store, {
+    closedBy: "dispatch",
+    sealEnded: false,
+    skipSlugs: activeSlugs,
+    skipSelfOwned: true,
+  });
+  return { records: await runtime.store.listRecords() };
 }
 
 /**
@@ -93,6 +263,7 @@ async function settleRecords(runtime: KernelRuntime): Promise<SettledRecords> {
  */
 export async function recoverLaunch(runtime: KernelRuntime): Promise<number> {
   const settled = await settleRecords(runtime);
+  await commitInterruptedTrees(runtime, settled.closedRecords);
   await prepareIntegrationCheckout(runtime);
   await backfillSummaries(runtime);
   if (settled.closed > 0)

@@ -1,6 +1,5 @@
 /** Pricing and closing the turn's record. */
 
-import fs from "node:fs";
 import { logger } from "../../core/logger.js";
 import { errorMessage } from "../../core/text.js";
 import type { ModelRef, TurnResult } from "../../harness/types.js";
@@ -117,16 +116,6 @@ function turnRecordEnd(
   };
 }
 
-/**
- * An aborted turn is never settled: no settle and no end record, so the
- * relaunch resumes it. A delivered outcome file is dropped with it, since a
- * leftover file would otherwise rehydrate as the unended record's result.
- */
-function unsettledTurn(state: AgentTurnState): AgentTurnResult {
-  fs.rmSync(state.outcomePath, { force: true });
-  return { record: state.started.meta, text: state.text, unsettled: true };
-}
-
 async function refreshStatus(state: AgentTurnState): Promise<void> {
   try {
     await writeStatus(statusSource(state.runtime));
@@ -140,7 +129,6 @@ async function refreshStatus(state: AgentTurnState): Promise<void> {
 export async function finalizeTurn(
   state: AgentTurnState,
 ): Promise<AgentTurnResult> {
-  if (state.spec.interrupted?.()) return unsettledTurn(state);
   const halted = isHalted(state.stop);
   if (state.findings.length > 0 && !halted) {
     if (state.findings.length > 0 || !state.outcome) {
@@ -161,12 +149,9 @@ export async function finalizeTurn(
           state.session,
         )
       : {};
-    if (state.spec.interrupted?.()) return unsettledTurn(state);
     const pricing = await priceTurn(state, settled);
-    if (state.spec.interrupted?.()) return unsettledTurn(state);
     record = await state.started.finish(turnRecordEnd(state, settled, pricing));
   } catch (err) {
-    if (state.spec.interrupted?.()) return unsettledTurn(state);
     logger.warn(
       `[factory] record ${state.started.dir}: finalize failed (${errorMessage(err)}); closing as infra`,
     );

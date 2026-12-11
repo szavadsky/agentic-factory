@@ -18,7 +18,6 @@ import {
   buildTaskStates,
   closeEpics,
   hasArchitectDecision,
-  hasBlockingCrash,
   ingestionInterrupted,
   latestIteration,
   reduceOrphans,
@@ -46,7 +45,6 @@ export function derive(
     sorted,
     iteration,
   );
-  const hasBlockingCrashThisIteration = hasBlockingCrash(sorted, iteration);
 
   const statuses = new Map<string, TaskStatus>();
   const reductions = reduceTasks(tasks, sorted, flows, statuses);
@@ -74,7 +72,6 @@ export function derive(
   const interrupted =
     goal === "active" &&
     iteration > 0 &&
-    !hasBlockingCrashThisIteration &&
     (hasArchitectDecisionThisIteration
       ? Object.values(taskStates).some((task) => task.status === "ready")
       : ingestionInterrupted(sorted, iteration));

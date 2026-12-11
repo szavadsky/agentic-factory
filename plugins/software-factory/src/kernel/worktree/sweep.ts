@@ -3,15 +3,17 @@
 import fs from "node:fs";
 import path from "node:path";
 import { canonicalPath } from "../../core/fs.js";
+import { logger } from "../../core/logger.js";
+import { errorMessage } from "../../core/text.js";
 import type { Repo } from "../../core/git/repo.js";
 import { git } from "../../core/git/exec.js";
 import { parseWorktreeEntries } from "../../core/git/status.js";
 import type { WorktreeEntry } from "../../core/git/types.js";
 import { derive } from "../derive.js";
 import { reapGateProcesses } from "../gates.js";
-import type { GoalPaths, KernelRuntime, TaskStatus } from "../types.js";
+import type { GoalPaths, TaskStatus } from "../types.js";
 import { taskTreeSeam } from "./backend.js";
-import type { TaskTreeSeam } from "./types.js";
+import type { SweepRuntime, SweepState, TaskTreeSeam } from "./types.js";
 import { baselineScratchPath } from "../baseline-reuse.js";
 import {
   goalName,
@@ -21,34 +23,52 @@ import {
 } from "./names.js";
 
 /** Statuses whose worktree no longer carries work the factory needs. */
-const TERMINAL: ReadonlySet<TaskStatus> = new Set<TaskStatus>([
+export const TERMINAL: ReadonlySet<TaskStatus> = new Set<TaskStatus>([
   "merged",
   "finished",
   "cancelled",
 ]);
 
-type SweepRuntime = Pick<
-  KernelRuntime,
-  "paths" | "configs" | "repo" | "repos" | "repoPaths" | "store"
-> &
-  Partial<Pick<KernelRuntime, "target">>;
-
-type SweepState = {
-  tasks: ReturnType<typeof derive>["tasks"];
-  goal: ReturnType<typeof derive>["goal"];
-};
-
 /**
- * A worktree with uncommitted work is not swept; an unreadable one is treated
- * the same way, so a status probe never turns into a deletion.
+ * Failed removals are reported once per launch and retried at the next
+ * terminal fact (reclaimTaskTree) or the next launch sweep.
  */
-export async function hasUncommittedWork(wt: string): Promise<boolean> {
-  const status = await git(
-    wt,
-    ["status", "--porcelain", "--untracked-files=normal"],
-    { allowFail: true },
+type ReclaimState = { reported: Set<string>; failed: Set<string> };
+
+const reclaimStates = new WeakMap<object, ReclaimState>();
+
+export function reclaimStateFor(runtime: SweepRuntime): ReclaimState {
+  let state = reclaimStates.get(runtime);
+  if (state === undefined) {
+    state = { reported: new Set<string>(), failed: new Set<string>() };
+    reclaimStates.set(runtime, state);
+  }
+  return state;
+}
+
+export function reportRemovalFailure(
+  runtime: SweepRuntime,
+  key: string,
+  slug: string | undefined,
+  err: unknown,
+): void {
+  const state = reclaimStateFor(runtime);
+  if (slug !== undefined) state.failed.add(slug);
+  if (state.reported.has(key)) return;
+  state.reported.add(key);
+  logger.warn(
+    `[factory] reclaim: could not remove worktree ${key}: ${errorMessage(err)}; will retry at the next terminal fact or launch`,
   );
-  return status.code !== 0 || status.stdout.trim() !== "";
+}
+
+export function noteRemovalSuccess(
+  runtime: SweepRuntime,
+  key: string,
+  slug?: string,
+): void {
+  const state = reclaimStateFor(runtime);
+  state.reported.delete(key);
+  if (slug !== undefined) state.failed.delete(slug);
 }
 
 export async function removeWorktree(
@@ -63,9 +83,30 @@ export async function removeWorktree(
     });
   });
   if (fs.existsSync(wt)) fs.rmSync(wt, { recursive: true, force: true });
+  // The fs.rm fallback can orphan `.git/worktrees` metadata when
+  // `git worktree remove` refused; prune clears registrations whose tree
+  // is gone, so no caller needs a batch prune after this removal.
+  await pruneSweptWorktrees(repoRoot);
 }
 
-function isProtected(
+export async function tryRemoveWorktree(
+  runtime: SweepRuntime,
+  repo: Repo,
+  repoRoot: string,
+  wt: string,
+  slug?: string,
+): Promise<boolean> {
+  try {
+    await removeWorktree(repo, repoRoot, wt);
+    noteRemovalSuccess(runtime, wt, slug);
+    return true;
+  } catch (err) {
+    reportRemovalFailure(runtime, wt, slug, err);
+    return false;
+  }
+}
+
+export function isProtected(
   wt: string,
   repoRoot: string,
   goalCheckout: string,
@@ -142,7 +183,10 @@ function scratchSetFor(
   return { paths: owned, roots, names };
 }
 
-function taskSlug(entry: WorktreeEntry, prefix: string): string | undefined {
+export function taskSlug(
+  entry: WorktreeEntry,
+  prefix: string,
+): string | undefined {
   return entry.branch?.startsWith(prefix)
     ? entry.branch.slice(prefix.length)
     : undefined;
@@ -161,6 +205,7 @@ export async function pruneSweptWorktrees(repoRoot: string): Promise<void> {
 
 /** Sweeps one repo's scratch set. Returns the absolute paths removed. */
 async function sweepScratch(
+  runtime: SweepRuntime,
   repo: Repo,
   paths: GoalPaths,
   scratch: ScratchSet,
@@ -172,10 +217,10 @@ async function sweepScratch(
     const resolved = canonicalPath(entry.path);
     if (isProtected(resolved, root, checkout)) continue;
     if (!isScratch(entry, resolved, scratch)) continue;
-    await removeWorktree(repo, paths.repoRoot, resolved);
-    removed.push(resolved);
+    if (await tryRemoveWorktree(runtime, repo, paths.repoRoot, resolved)) {
+      removed.push(resolved);
+    }
   }
-  if (removed.length > 0) await pruneSweptWorktrees(paths.repoRoot);
   return removed;
 }
 
@@ -184,6 +229,7 @@ async function sweepScratch(
  * its merge, baseline and tester scratch. Returns the absolute paths removed.
  */
 async function sweepSingleRepo(
+  runtime: SweepRuntime,
   repo: Repo,
   paths: GoalPaths,
   state: SweepState,
@@ -198,26 +244,27 @@ async function sweepSingleRepo(
     const resolved = canonicalPath(entry.path);
     if (isProtected(resolved, root, checkout)) continue;
     if (isScratch(entry, resolved, scratch)) {
-      await removeWorktree(repo, paths.repoRoot, resolved);
-      removed.push(resolved);
+      if (await tryRemoveWorktree(runtime, repo, paths.repoRoot, resolved)) {
+        removed.push(resolved);
+      }
       continue;
     }
     const slug = taskSlug(entry, branchPrefix);
     if (slug === undefined) continue;
     const status = state.tasks[slug]?.status;
     if (status === undefined || !TERMINAL.has(status)) continue;
-    if (await hasUncommittedWork(resolved)) continue;
-    await removeWorktree(repo, paths.repoRoot, resolved);
-    removed.push(resolved);
+    if (
+      await tryRemoveWorktree(runtime, repo, paths.repoRoot, resolved, slug)
+    ) {
+      removed.push(resolved);
+    }
   }
-
-  if (removed.length > 0) await pruneSweptWorktrees(paths.repoRoot);
   return removed;
 }
 
 /**
  * Sweeps a backend-owned repo set: the backend lists every task tree, the
- * kernel's policy keeps a tree whose task is live or dirty, and the backend
+ * kernel's policy keeps a tree whose task is live, and the backend
  * removes the rest (keeping their branches).
  */
 async function sweepBackendWorktrees(
@@ -230,6 +277,7 @@ async function sweepBackendWorktrees(
     const repo = runtime.repos[index] ?? runtime.repo;
     removed.push(
       ...(await sweepScratch(
+        runtime,
         repo,
         paths,
         scratchSetFor(runtime, index, paths, state),
@@ -239,16 +287,13 @@ async function sweepBackendWorktrees(
   for (const tree of await seam.backend.listTaskTrees(seam.ctx)) {
     const status = state.tasks[tree.slug]?.status;
     if (status === undefined || !TERMINAL.has(status)) continue;
-    let dirty = false;
-    for (const entry of tree.repos) {
-      if (await hasUncommittedWork(entry.path)) {
-        dirty = true;
-        break;
-      }
+    try {
+      await seam.backend.removeTaskTree(seam.ctx, { slug: tree.slug });
+      noteRemovalSuccess(runtime, tree.slug, tree.slug);
+      removed.push(...tree.repos.map((entry) => canonicalPath(entry.path)));
+    } catch (err) {
+      reportRemovalFailure(runtime, tree.slug, tree.slug, err);
     }
-    if (dirty) continue;
-    await seam.backend.removeTaskTree(seam.ctx, { slug: tree.slug });
-    removed.push(...tree.repos.map((entry) => canonicalPath(entry.path)));
   }
   return removed;
 }
@@ -258,15 +303,11 @@ async function sweepBackendWorktrees(
  * every repo of the project: task worktrees of merged, finished or cancelled
  * tasks, the manifest-only merge scratch, and (once the goal is not active)
  * each repo's baseline and tester scratch. Parked and unmerged tasks keep
- * theirs, as does a terminal task whose tree has uncommitted work, and another
- * goal's worktree is never ours to remove. Returns the absolute paths removed.
+ * theirs, and another goal's worktree is never ours to remove. Returns the
+ * absolute paths removed.
  */
 export async function sweepWorktrees(runtime: SweepRuntime): Promise<string[]> {
-  const state: SweepState = derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
+  const state = await deriveSweepState(runtime);
   const seam = taskTreeSeam(runtime);
   if (seam) {
     return sweepBackendWorktrees(runtime, state, seam);
@@ -277,6 +318,7 @@ export async function sweepWorktrees(runtime: SweepRuntime): Promise<string[]> {
     const repo = runtime.repos[index] ?? runtime.repo;
     removed.push(
       ...(await sweepSingleRepo(
+        runtime,
         repo,
         paths,
         state,
@@ -286,4 +328,18 @@ export async function sweepWorktrees(runtime: SweepRuntime): Promise<string[]> {
     );
   }
   return removed;
+}
+
+export async function deriveSweepState(
+  runtime: SweepRuntime,
+): Promise<SweepState> {
+  const records = await runtime.store.listRecords();
+  return {
+    ...derive(
+      await runtime.store.listTasks(),
+      records,
+      runtime.configs.process.flows,
+    ),
+    records,
+  };
 }

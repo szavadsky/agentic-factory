@@ -293,7 +293,7 @@ function registerPMTurnReconciliationPart14(): void {
 }
 
 function registerPMTurnReconciliationPart15(): void {
-  it("marks a cancelled task read-only in the PM prompt", async () => {
+  it("leaves a cancelled task out of the PM brief", async () => {
     const { root, runtime, fake, planPath } = await pmSetup();
     try {
       fs.writeFileSync(
@@ -330,7 +330,7 @@ function registerPMTurnReconciliationPart15(): void {
           req.prompt
             .split("\n")
             .find((candidate) => candidate.includes(`- ${slug} |`)) ?? "";
-        expect(line("spent")).toContain("read-only (spent)");
+        expect(line("spent")).toBe("");
         expect(line("alpha")).not.toContain("read-only");
         ctx.writeOutcome(outcome({ summary: "left the spent slug alone" }));
         return fakeTurnResult(req);

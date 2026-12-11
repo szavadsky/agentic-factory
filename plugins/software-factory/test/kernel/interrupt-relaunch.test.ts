@@ -26,8 +26,6 @@ const PLAN = `# Milestone 1 — files
 Create alpha.txt.
 `;
 
-const BRANCH = "factory-task/demo/alpha";
-
 interface LaunchScope {
   repo: ReturnType<typeof setupRepo>["repo"];
   goalDir: string;
@@ -59,27 +57,25 @@ async function recordsOf(goalDir: string): Promise<StepRecord[]> {
   ).listRecords();
 }
 
-/** Exactly one unended agent turn: alpha's implement at round 1, iteration 1. */
-function expectInFlight(records: readonly StepRecord[], count: number): void {
-  const impl = implementRecords(records);
-  expect(impl).toHaveLength(count);
-  const last = impl.at(-1)!;
-  expect(last.endedAt).toBeUndefined();
-  expect(last.step).toBe("implement");
-  expect(last.round).toBe(1);
-  expect(last.iteration).toBe(1);
-}
-
-/** The interrupted turn left no cancelled stop, no commit and no sealed turn. */
-function expectInterruptedTurnUnsettled(
+/** The aborted turn ended cancelled, committed its half-written file, and left a clean tree. */
+function expectAbortedTurnCommitted(
   record: StepRecord,
   worktree: string,
-  tree: string,
+  repo: LaunchScope["repo"],
+  file: string,
+  content: string,
 ): void {
-  expect(record.endedAt).toBeUndefined();
-  expect(record.stop).toBeUndefined();
-  expect(record.commit).toBeUndefined();
-  expect(fs.readFileSync(path.join(worktree, "alpha.txt"), "utf8")).toBe(tree);
+  expect(record.endedAt).toBeDefined();
+  expect(record.stop).toEqual({ kind: "cancelled" });
+  expect(record.commit).toBeDefined();
+  expect(
+    repo
+      .git(["show", `${record.commit}:${file}`], { cwd: worktree })
+      .stdout.trim(),
+  ).toBe(content.trim());
+  expect(repo.git(["status", "--porcelain"], { cwd: worktree }).stdout).toBe(
+    "",
+  );
 }
 
 function scriptFirstLaunch(
@@ -112,39 +108,13 @@ function scriptFirstLaunch(
   );
 }
 
-function scriptResumedInterrupt(
-  harness: FakeHarness,
-  worktree: string,
-  controller: ReturnType<typeof createDrainController>,
-  prompt: { text?: string },
-): void {
-  harness.script(
-    (req) => {
-      prompt.text = req.prompt;
-      expect(req.cwd).toBe(worktree);
-      expect(fs.readFileSync(path.join(req.cwd!, "alpha.txt"), "utf8")).toBe(
-        "half\n",
-      );
-      fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "second\n", "utf8");
-      controller.handleSignal("SIGINT");
-      controller.handleSignal("SIGINT");
-      return fakeTurnResult(req, { stop: { kind: "cancelled" } });
-    },
-    { when: whenTurn({ slug: "alpha", step: "implement" }) },
-  );
-}
-
-function scriptResumedFinish(
-  harness: FakeHarness,
-  worktree: string,
-  prompt: { text?: string },
-): void {
+function scriptFinishedRelaunch(harness: FakeHarness, worktree: string): void {
   harness.script(
     (req, ctx) => {
-      prompt.text = req.prompt;
       expect(req.cwd).toBe(worktree);
+      // The aborted turn's file is committed in the tree the relaunch reads.
       expect(fs.readFileSync(path.join(req.cwd!, "alpha.txt"), "utf8")).toBe(
-        "second\n",
+        "half\n",
       );
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
       ctx.writeOutcome(
@@ -186,98 +156,60 @@ async function launch(
   });
 }
 
-async function interruptFirstLaunch(
-  scope: LaunchScope,
-): Promise<{ worktree: string }> {
-  const controller = createDrainController(() => Promise.resolve());
-  const harness = new FakeHarness({ id: "fake" });
-  const interrupted: { worktree?: string } = {};
-  scriptFirstLaunch(harness, scope, controller, interrupted);
-  await launch(scope.repo, harness, controller, 130);
-  const records = await recordsOf(scope.goalDir);
-  expectInFlight(records, 1);
-  expectInterruptedTurnUnsettled(
-    implementRecords(records)[0]!,
-    interrupted.worktree!,
-    "half\n",
-  );
-  expect(commitRecords(records)).toEqual([]);
-  expect(records.some((record) => record.stop?.kind === "cancelled")).toBe(
-    false,
-  );
-  const state = derive(
-    await createFolderStore(scope.goalDir, undefined, {}).listTasks(),
-    records,
-  );
-  expect(state.tasks.alpha!.status).not.toBe("merged");
-  return { worktree: interrupted.worktree! };
-}
-
-async function interruptSecondLaunch(
-  scope: LaunchScope,
-  worktree: string,
-): Promise<void> {
-  const controller = createDrainController(() => Promise.resolve());
-  const harness = new FakeHarness({ id: "fake" });
-  const prompt: { text?: string } = {};
-  scriptResumedInterrupt(harness, worktree, controller, prompt);
-  await launch(scope.repo, harness, controller, 130);
-  expect(prompt.text).toContain(BRANCH);
-  const records = await recordsOf(scope.goalDir);
-  const impl = implementRecords(records);
-  expect(impl).toHaveLength(2);
-  // The first interruption was sealed as a free infrastructure crash, never a
-  // cancelled turn and never with a commit.
-  expect(impl[0]!.stop).toEqual({ kind: "infra", cause: "crash" });
-  expect(impl[0]!.ok).toBe(false);
-  expect(impl[0]!.commit).toBeUndefined();
-  expectInFlight(records, 2);
-  expectInterruptedTurnUnsettled(impl[1]!, worktree, "second\n");
-  expect(commitRecords(records)).toEqual([]);
-  expect(records.some((record) => record.stop?.kind === "cancelled")).toBe(
-    false,
-  );
-}
-
-describe("an operator interrupt leaves the turn in flight", () => {
-  it("relaunches the interrupted turn in its worktree with the resume prompt, twice", async () => {
+describe("an operator abort commits the turn and ends its record", () => {
+  it("commits the aborted turn's files; the relaunch finishes from the committed tree", async () => {
     const scope = setupRepo();
     const restoreWarn = silenceWarn();
     try {
-      const first = await interruptFirstLaunch(scope);
-      await interruptSecondLaunch(scope, first.worktree);
+      const controller = createDrainController(() => Promise.resolve());
       const harness = new FakeHarness({ id: "fake" });
-      const prompt: { text?: string } = {};
-      scriptResumedFinish(harness, first.worktree, prompt);
-      await launch(scope.repo, harness, undefined, 0);
-      expect(prompt.text).toContain(BRANCH);
+      const interrupted: { worktree?: string } = {};
+      scriptFirstLaunch(harness, scope, controller, interrupted);
+      await launch(scope.repo, harness, controller, 130);
+
       const records = await recordsOf(scope.goalDir);
       const impl = implementRecords(records);
-      expect(impl).toHaveLength(3);
-      expect(impl[1]!.stop).toEqual({ kind: "infra", cause: "crash" });
-      expect(impl[1]!.commit).toBeUndefined();
-      const commits = commitRecords(records);
-      // Every commit came after the resumed, settled turn: neither
-      // interruption committed its partial tree.
-      expect(commits.length).toBeGreaterThan(0);
-      expect(commits.every((record) => record.seq > impl[2]!.seq)).toBe(true);
-      expect(commits.some((record) => record.commit === impl[2]!.commit)).toBe(
-        true,
+      expect(impl).toHaveLength(1);
+      expectAbortedTurnCommitted(
+        impl[0]!,
+        interrupted.worktree!,
+        scope.repo,
+        "alpha.txt",
+        "half\n",
       );
-      expect(records.some((record) => record.stop?.kind === "cancelled")).toBe(
-        false,
+      expect(commitRecords(records).map((record) => record.commit)).toContain(
+        impl[0]!.commit,
+      );
+      const state = derive(
+        await createFolderStore(scope.goalDir, undefined, {}).listTasks(),
+        records,
+      );
+      expect(state.tasks.alpha!.status).not.toBe("merged");
+
+      const finish = new FakeHarness({ id: "fake" });
+      scriptFinishedRelaunch(finish, interrupted.worktree!);
+      await launch(scope.repo, finish, undefined, 0);
+
+      const after = await recordsOf(scope.goalDir);
+      const implAfter = implementRecords(after);
+      expect(implAfter).toHaveLength(2);
+      expect(implAfter[0]!.stop).toEqual({ kind: "cancelled" });
+      expect(implAfter[0]!.commit).toBe(impl[0]!.commit);
+      expect(implAfter[1]!.outcome?.status).toBe("done");
+      expect(commitRecords(after).map((record) => record.commit)).toContain(
+        implAfter[1]!.commit,
       );
       const store = createFolderStore(scope.goalDir, undefined, {});
-      const state = derive(await store.listTasks(), records);
-      expect(state.goal).toBe("done");
-      expect(state.tasks.alpha!.status).toBe("merged");
+      const final = derive(await store.listTasks(), after);
+      expect(final.goal).toBe("done");
+      expect(final.tasks.alpha!.status).toBe("merged");
     } finally {
       restoreWarn();
       scope.repo.cleanup();
     }
   }, 180_000);
 
-  it("leaves a turn unsettled when the abort lands after the harness delivered its result", async () => {
+  it("commits and keeps the outcome when the abort lands after the harness delivered its result", async () => {
     const { repo, goal } = setupFlowRepo({
       limits: {},
     });
@@ -285,10 +217,9 @@ describe("an operator interrupt leaves the turn in flight", () => {
     try {
       const controller = createDrainController(() => Promise.resolve());
       const harness = new FakeHarness({ id: "fake" });
-      const worktree: { path?: string; outcomePath?: string } = {};
+      const worktree: { path?: string } = {};
       harness.script((req, ctx) => {
         worktree.path = req.cwd;
-        worktree.outcomePath = req.outcomePath;
         fs.writeFileSync(path.join(req.cwd!, "partial.txt"), "half\n", "utf8");
         ctx.writeOutcome(
           outcome({
@@ -315,27 +246,25 @@ describe("an operator interrupt leaves the turn in flight", () => {
       const implement = records.find(
         (record) => record.slug === "a" && record.step === "implement",
       );
-      expect(implement?.endedAt).toBeUndefined();
-      expect(implement?.stop).toBeUndefined();
-      expect(implement?.commit).toBeUndefined();
-      expect(implement?.outcome).toBeUndefined();
-      // The delivered file is dropped with the abandoned turn: a leftover
-      // would rehydrate as the unended record's result.
-      expect(fs.existsSync(worktree.outcomePath!)).toBe(false);
-      expect(records.filter((record) => record.step === "commit")).toEqual([]);
-      expect(records.some((record) => record.stop?.kind === "cancelled")).toBe(
-        false,
-      );
+      expect(implement?.endedAt).toBeDefined();
+      expect(implement?.outcome?.status).toBe("done");
+      expect(implement?.commit).toBeDefined();
+      expect(
+        repo
+          .git(["show", `${implement!.commit}:partial.txt`], {
+            cwd: worktree.path!,
+          })
+          .stdout.trim(),
+      ).toBe("half");
+      expect(
+        repo.git(["status", "--porcelain"], { cwd: worktree.path! }).stdout,
+      ).toBe("");
       const state = derive(
         await runtime.store.listTasks(),
         records,
         runtime.configs.process.flows,
       );
       expect(state.tasks.a!.status).not.toBe("merged");
-      // The partial tree stays in its worktree for the relaunch to continue.
-      expect(
-        fs.readFileSync(path.join(worktree.path!, "partial.txt"), "utf8"),
-      ).toBe("half\n");
     } finally {
       restoreWarn();
       cleanupFlowRepo(repo);

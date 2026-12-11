@@ -8,6 +8,7 @@ import type { CacheTtl, Harness } from "../../harness/types.js";
 import type { PriceSource } from "../openrouter.js";
 import type { PromptLibrary } from "../prompts.js";
 import type { PoolReset } from "../quota-pools.js";
+import type { DrainController } from "../signals.js";
 import type {
   ArchitectureConfig,
   BoundaryStep,
@@ -22,7 +23,7 @@ import type {
 } from "./flow.js";
 import type { StallDecision } from "./outcome.js";
 import type { ArtifactStore } from "./records.js";
-import type { CauseKind } from "./state.js";
+import type { StoredCauseKind } from "./state.js";
 import type { TaskTypeDefinition, TaskTypeGroup } from "./tasks.js";
 import type { InfraHandlingState } from "../infra-types.js";
 import type { ContainmentConfig } from "../worktree/types.js";
@@ -52,8 +53,9 @@ export interface GateConfig {
   /** Semaphores held for this gate's command; absent holds none. */
   semaphores?: string[];
   /**
-   * Environment variables mapped to worktree-relative directories. The kernel
-   * creates them and exports absolute paths, so two worktrees get two dirs.
+   * Environment variables mapped to directories. A relative value is created
+   * under the worktree and exported absolute, so two worktrees get two dirs; an
+   * absolute value passes to the command as written.
    */
   env?: Record<string, string>;
   /**
@@ -74,10 +76,7 @@ export interface GateConfig {
    * number falls back to `GATE_TIMEOUT_SEC`; it never disables the timeout.
    */
   timeoutSec?: number;
-  /**
-   * A red from this gate is recorded and shown, never blocking. Absent or
-   * false gates the tree.
-   */
+  /** A red from this gate is recorded and shown, never blocking. Absent or false gates the tree. */
   advisory?: boolean;
   /** Absent is `fast`; a `slow` gate never runs on task checks, merge checks or baseline. */
   tier?: "fast" | "slow";
@@ -131,8 +130,8 @@ export interface ParkRouteConfig {
   exception: string;
 }
 
-/** The routes a repo declares, keyed by the closed cause vocabulary. */
-export type ParkRoutes = Partial<Record<CauseKind, ParkRouteConfig>>;
+/** The routes a repo declares, keyed by the stored cause vocabulary, including legacy kinds. */
+export type ParkRoutes = Partial<Record<StoredCauseKind, ParkRouteConfig>>;
 
 /** The project layout: `git` is this repo alone; an object names a registered backend and its layout file. */
 export interface GitBackEndConfig {
@@ -150,15 +149,15 @@ export interface RepoConfig {
   artifacts?: ArtifactBackendConfig;
   identity?: { name: string; email: string };
   setup: string[];
-  /**
-   * Commands the kernel runs when a dev turn raises a goal-branch CI/CD concern.
-   */
+  /** Commands run when a dev turn raises a goal-branch CI/CD concern. */
   devPipeline?: string[];
   gates: GateConfig[];
   /** Named semaphores this layer declares; names are global across layers. */
   semaphores?: SemaphoreDeclaration[];
   /** Absent reads as required; false is the explicit no-gate opt-out. */
   requireGates?: boolean;
+  /** Runs fast gates on the cut tree before the first turn; absent reads as off. */
+  gateBaseline?: boolean;
   /** Repo-relative rule file replacing the factory default coding rules; absent uses the factory default. */
   codingRules?: string;
   /**
@@ -193,10 +192,7 @@ export interface ProcessConfig {
   taskTypeGroups?: Record<string, TaskTypeGroup>;
   /** Named semaphores this layer declares: flow-step and agent limits. */
   semaphores?: SemaphoreDeclaration[];
-  /**
-   * Step ids whose sandboxed turns read the kernel records root read-only;
-   * every other turn sees no records under it.
-   */
+  /** Step ids whose sandboxed turns read the kernel records root read-only; every other turn sees no records under it. */
   recordsGrant?: string[];
   /** Each kernel boundary step's prompt and alias; pre-flight requires these aliases. */
   boundary: Record<BoundaryStep, TurnSpec>;
@@ -321,8 +317,10 @@ export interface RunConfig {
     iterations: number;
     /** Plan-checker re-runs per iteration; exhausted rounds consult the architect. */
     planCheckRounds: number;
-    /** Resume attempts limit; default 2. */
-    resumeAttempts?: number;
+    /** Parallel epic consults per epic per top iteration; default 1. */
+    epicConsults?: number;
+    /** Amends one parked slug may receive per iteration; absent uses the default. */
+    parkAmends?: number;
     turns?: number;
     wallMinutes?: number;
     /** Optional launch USD bound across iterations. */
@@ -493,4 +491,10 @@ export interface KernelRuntime {
   slowFastMode?: SlowFastMode;
   /** Launch-bound clock; defaults to Date.now. */
   now?: () => number;
+  /** Infra wait-and-retry sleep seam; absent sleeps on real timers. */
+  sleep?: (ms: number) => Promise<void>;
+  /** Drain source interrupting step-level infra waits; absent never interrupts. */
+  signals?: DrainController;
+  /** Launch start bounding step-level infra waits. */
+  launchStartedAt?: number;
 }

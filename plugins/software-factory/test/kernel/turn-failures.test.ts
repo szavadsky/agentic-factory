@@ -350,7 +350,7 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart7(): void {
 }
 
 function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart8(): void {
-  it("times out without committing the orphan's writes and resets the tree", async () => {
+  it("times out after the bound and commits the orphan's pre-bound writes", async () => {
     // 30ms bound; the orphan writes before it, sleeps past it, and the
     // abort ends it before its late write.
     const { repo, goal } = setupFlowRepo({
@@ -389,15 +389,20 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart8(): void {
       if (turn?.stop?.kind === "infra") {
         expect(turn.stop.cause).toBe("timeout");
       }
-      expect(turn?.commit).toBeUndefined();
-      expect(turn?.tree).toBeUndefined();
-      // No commit carries the orphan's writes: the task branch never moved.
+      expect(turn?.commit).toBeDefined();
+      expect(turn?.tree).toBeDefined();
+      const commit = turn?.commit;
+      // The task branch moved to the turn's commit.
       expect(repo.git(["rev-parse", "factory-task/demo/a"]).stdout.trim()).toBe(
-        startHead,
+        commit!,
       );
-      // The worktree is back at the step's start tree.
-      expect(await treeSha(wtPath)).toBe(startTree);
-      expect(fs.existsSync(path.join(wtPath, "orphan.txt"))).toBe(false);
+      expect(
+        repo
+          .git(["show", `${commit}:orphan.txt`], { cwd: wtPath })
+          .stdout.trim(),
+      ).toBe("before");
+      expect(await treeSha(wtPath)).not.toBe(startTree);
+      expect(fs.existsSync(path.join(wtPath, "orphan.txt"))).toBe(true);
       expect(fs.existsSync(path.join(wtPath, "late.txt"))).toBe(false);
       expect(repo.git(["status", "--porcelain"], { cwd: wtPath }).stdout).toBe(
         "",
@@ -444,9 +449,15 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart9(): void {
       }
       expect(turn?.outcome?.status).toBe("done");
       expect(turn?.outcome?.summary).toBe("early");
-      expect(turn?.commit).toBeUndefined();
-      expect(await treeSha(wtPath)).toBe(startTree);
-      expect(fs.existsSync(path.join(wtPath, "orphan.txt"))).toBe(false);
+      expect(turn?.commit).toBeDefined();
+      const commit = turn?.commit;
+      expect(await treeSha(wtPath)).not.toBe(startTree);
+      expect(fs.existsSync(path.join(wtPath, "orphan.txt"))).toBe(true);
+      expect(
+        repo
+          .git(["show", `${commit}:orphan.txt`], { cwd: wtPath })
+          .stdout.trim(),
+      ).toBe("before");
     } finally {
       cleanupFlowRepo(repo);
     }

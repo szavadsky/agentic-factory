@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { briefConcernIds } from "../../kernel/plan-check-concerns.js";
 import { derive } from "../../kernel/derive.js";
-import { validatePlanCheck } from "../../kernel/plan-check.js";
+import { checkHolds, validatePlanCheck } from "../../kernel/plan-check.js";
 import { existingPlans, registeredPlans } from "../../kernel/plan-file.js";
 import {
   createFolderStore,
@@ -19,7 +19,7 @@ import type { Outcome, ProcessConfig } from "../../kernel/types.js";
  * Outside a record directory (or when the records tree maps to no goal) returns
  * undefined.
  */
-async function recordLocation(
+export async function recordLocation(
   abs: string,
 ): Promise<{ recordsDir: string; goalDir: string } | undefined> {
   const recordDir = outcomeRecordDir(abs);
@@ -46,7 +46,7 @@ function recordPlans(goalDir: string): string[] {
  * The goal's tasks and records beside an outcome, minus the outcome's own
  * record: it is the proposal, not a resolution of the concerns it names.
  */
-async function recordGoalTree(
+export async function recordGoalTree(
   abs: string,
   location: { recordsDir: string; goalDir: string },
   process: ProcessConfig,
@@ -64,6 +64,7 @@ async function recordGoalTree(
   ]);
   const current = path.basename(outcomeRecordDir(abs) ?? path.dirname(abs));
   return {
+    store,
     records: records.filter(
       (record) => recordDirName(record.seq, record) !== current,
     ),
@@ -81,13 +82,17 @@ export async function planCheckFindings(
   if (!location) return [];
   const plans = recordPlans(location.goalDir);
   if (plans.length === 0) return [];
-  const { records, tasks } = await recordGoalTree(abs, location, process);
+  const { store, records, tasks } = await recordGoalTree(
+    abs,
+    location,
+    process,
+  );
   const cites = (outcome.planCheck?.followUps ?? []).some(
     (followUp) => (followUp.concerns ?? []).length > 0,
   );
   const known =
     (outcome.planCheck?.concerns?.length ?? 0) > 0 || cites
-      ? briefConcernIds(records, tasks)
+      ? briefConcernIds(records, tasks, await checkHolds(store))
       : undefined;
   const state = derive(tasks, records, process.flows);
   const taken = new Set(

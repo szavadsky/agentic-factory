@@ -4,3 +4,12 @@
  * import cycle, so it must import nothing from the kernel.
  */
 export const DEFAULT_CHANGE_REQUESTS = 2;
+
+/**
+ * Total calls a change-request bound allows — one per accepted change request
+ * plus the last call; the one place review rounds, checks fixes and decide
+ * calls derive their limit from a bound.
+ */
+export function callLimitForBound(bound: number): number {
+  return bound + 1;
+}

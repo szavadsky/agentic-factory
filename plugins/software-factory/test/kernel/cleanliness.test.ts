@@ -3,6 +3,10 @@ import { runCleanlinessCheck } from "../../src/kernel/cleanliness.js";
 import { derive } from "../../src/kernel/derive.js";
 import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
 import { rec, script, task } from "./helpers.js";
+import { fakeTurnResult } from "../../src/harness/fake/index.js";
+import { whenTurn } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
+import { outcome } from "./test-env.js";
 import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
@@ -91,6 +95,27 @@ describe("runCleanlinessCheck with repo config", () => {
     expect(result.ok).toBe(false);
     expect(result.output).toContain("Large file: large.ts");
     expect(result.output).toContain("Disallowed extension: bad.js");
+  });
+});
+
+describe("runCleanlinessCheck with an extension rule flagging every changed file", () => {
+  it("flags every changed file outside the allowed extensions", async () => {
+    const { root, runtime } = await setupTest({ allowedExtensions: ["md"] });
+
+    fs.writeFileSync(path.join(root, "a.ts"), "export const a = 1;\n");
+    fs.writeFileSync(path.join(root, "b.ts"), "export const b = 1;\n");
+    await git(root, ["add", "a.ts", "b.ts"]);
+    await git(root, ["commit", "-m", "ts files"]);
+
+    const first = await runCleanlinessCheck(runtime, root, "HEAD~1", "HEAD~1");
+    const second = await runCleanlinessCheck(runtime, root, "HEAD~1", "HEAD~1");
+
+    expect(first.ok).toBe(false);
+    expect(second.ok).toBe(false);
+    expect(first.output).toContain("Disallowed extension: a.ts");
+    expect(first.output).toContain("Disallowed extension: b.ts");
+    expect(second.output).toBe(first.output);
+    expect(second.fingerprint).toBe(first.fingerprint);
   });
 });
 
@@ -359,4 +384,68 @@ describe("cleanliness hit routing", () => {
       expect(state.tasks.a!.gateFix).toBeUndefined();
     });
   }
+});
+
+describe("a cleanliness rule flagging every changed file", () => {
+  it("is answered once and the task merges with no park", async () => {
+    await runDispatchScenario({
+      repo: { cleanliness: { allowedExtensions: ["md"] } },
+      tasks: [task("task", { scope: ["task.txt"] })],
+      script: (harness) => {
+        harness.script(
+          (req, ctx) => {
+            fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
+            ctx.writeOutcome(
+              outcome({
+                summary: "implemented",
+                changeSummary: "add task.txt",
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ slug: "task", step: "implement" }) },
+        );
+        harness.script(
+          (req, ctx) => {
+            ctx.writeOutcome(
+              outcome({
+                summary:
+                  "task.txt must stay; the rule flags every file this task changes",
+                changeSummary: "no change",
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ slug: "task", step: "implement" }) },
+        );
+        harness.script(
+          (req, ctx) => {
+            ctx.writeOutcome(
+              outcome({
+                summary: "approved",
+                verdict: "approve",
+                changeSummary: "add task.txt",
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ slug: "task", step: "review" }) },
+        );
+      },
+      assert: ({ records, state }) => {
+        expect(state.tasks.task!.status).toBe("merged");
+        expect(records.filter((r) => r.step === "park")).toHaveLength(0);
+        expect(
+          records.filter((r) => r.cause?.kind === "empty-diff"),
+        ).toHaveLength(0);
+        expect(
+          records.some(
+            (r) =>
+              r.step === "checks" &&
+              r.checks?.some((c) => c.name === "cleanliness" && c.ok === false),
+          ),
+        ).toBe(true);
+      },
+    });
+  }, 60_000);
 });

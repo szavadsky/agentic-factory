@@ -5,7 +5,7 @@
  */
 import type { Harness, TurnRequest, TurnResult } from "../harness/types.js";
 import type { StepRun, TimeoutTracker } from "./flow-types.js";
-import { resolveTimeouts } from "./types/flow.js";
+import { resolveTurnTimeouts } from "./types/flow.js";
 import type { SleepFn } from "./dispatch-types.js";
 import { defaultSleep } from "./sleep.js";
 
@@ -115,19 +115,16 @@ export function turnTimeouts(run: StepRun): NonNullable<StepRun["timeouts"]> {
   const aliasTimeouts = run.target?.alias
     ? run.runtime.configs.run.aliases[run.target.alias]?.timeouts
     : undefined;
-  const resolved = resolveTimeouts(
-    run.step.timeouts,
-    aliasTimeouts ?? run.target?.timeouts,
-    run.runtime.limits.timeouts,
-  );
   const capMinutes = Math.min(
     run.task.turnMinutes ?? Infinity,
     run.runtime.limits.turnMinutes ?? Infinity,
   );
-  if (capMinutes !== Infinity)
-    resolved.abortMs = Math.min(
-      resolved.abortMs,
-      Math.round(capMinutes * 60_000),
-    );
-  return resolved;
+  return resolveTurnTimeouts(
+    [
+      run.step.timeouts,
+      aliasTimeouts ?? run.target?.timeouts,
+      run.runtime.limits.timeouts,
+    ],
+    capMinutes,
+  );
 }

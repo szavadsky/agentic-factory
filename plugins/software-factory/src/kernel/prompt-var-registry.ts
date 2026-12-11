@@ -302,7 +302,8 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
   {
     name: "concerns",
     level: "iteration",
-    meaning: "Open concerns no wave-end turn has marked yet, one per line.",
+    meaning:
+      "Undisposed concerns no wave-end turn has judged yet, plus the debts to close or own, one per line.",
     sample: "none",
   },
   {
@@ -337,7 +338,7 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
     name: "existing_tasks",
     level: "iteration",
     meaning:
-      "Existing task files as `- slug | status | hash | deps: a,b` lines (`none` when empty), so a turn never re-issues a slug.",
+      "Open task files as `- slug | status | hash | deps: a,b` lines (`none` when no open task), so a turn never re-issues an open slug; closed tasks are history in the pack.",
     sample: "none",
   },
   {
@@ -378,7 +379,7 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
     name: "open_concerns",
     level: "iteration",
     meaning:
-      "Open concerns with id, kind, calibration, source and holds that no merged follow-up or earlier check has answered, `none` when empty.",
+      "Undisposed concerns sent to this checker, with id, kind, calibration, source and holds, `none` when empty; disposed concerns leave the prompt and stay in the pack and records.",
     sample: "dry-run open_concerns",
   },
   {
@@ -407,6 +408,13 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
     level: "iteration",
     meaning: "Numbered plan notes following the technical findings, or `none`.",
     sample: "none",
+  },
+  {
+    name: "pm_edit_rules",
+    level: "iteration",
+    meaning:
+      "The PM edit rules for this turn's mode from the one rule table the validator enforces, one `- [pm/<id>] <rule>` line per rule.",
+    sample: "dry-run pm_edit_rules",
   },
   {
     name: "pm_mode",
@@ -694,8 +702,15 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
     name: "incident_evidence",
     level: "turn",
     meaning:
-      "Gate timeout or cannot-start failure evidence for this incident turn, `none` during goal-start ingestion.",
+      "Gate timeout, cannot-start, or kernel-exception evidence for this incident turn, `none` during goal-start ingestion.",
     sample: "dry-run incident_evidence",
+  },
+  {
+    name: "intent_edit_rules",
+    level: "turn",
+    meaning:
+      "The intent turn's edit-scope rule from the one rule table: edit only the intent file, never the pointer note.",
+    sample: "dry-run intent_edit_rules",
   },
   {
     name: "last_call",
@@ -723,13 +738,6 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
     meaning:
       "Assignment file basename under `bootstrap/assignments/<name>.md`.",
     sample: "dry-run",
-  },
-  {
-    name: "outcome_findings",
-    level: "turn",
-    meaning:
-      "Surviving outcome findings the kernel passed to the hook, as `- ` bullet lines.",
-    sample: "- sample outcome finding from the failed attempt",
   },
   {
     name: "outcome_schema_path",

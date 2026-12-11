@@ -17,7 +17,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { singleStrikeReviewFlows } from "./single-strike-flows.js";
+import { lastCallReviewFlows } from "./last-call-flows.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
@@ -397,9 +397,9 @@ describe("empty diff", () => {
 
 describe("continuation carry", () => {
   it("lands a no-change first turn carrying kept work past checks to review", async () => {
-    // Single-strike review: alpha's reject parks, as before the strike budget.
+    // Last-call review: alpha's first call rejects and parks.
     const { repo, goal } = setupFlowRepo({
-      process: { flows: singleStrikeReviewFlows() },
+      process: { flows: lastCallReviewFlows() },
     });
     try {
       const scope1 = await landsNoChangeFirstTurnCarryingKeptPart1_1(
@@ -413,9 +413,9 @@ describe("continuation carry", () => {
   }, 60_000);
 
   it("lands a no-change first turn carrying kept work past checks to merge on just-implement", async () => {
-    // Single-strike review: alpha's reject parks, as before the strike budget.
+    // Last-call review: alpha's first call rejects and parks.
     const { repo, goal } = setupFlowRepo({
-      process: { flows: singleStrikeReviewFlows() },
+      process: { flows: lastCallReviewFlows() },
     });
     try {
       const scope1 = await landsNoChangeFirstTurnCarryingKeptPart1(repo, goal);

@@ -1,7 +1,9 @@
 /**
- * The launch's architect-iteration bound with parallel flows on: a drained
- * epic's wave-end consult spends one unit of `limits.iterations` beside the
- * goal iterations, and a spent bound starts no consult and ends the launch.
+ * The launch's architect-iteration bound with parallel flows on:
+ * `limits.iterations` counts top-architect passes only; a mid-iteration
+ * parallel consult spends one unit of its epic's per-iteration bound
+ * (`limits.epicConsults`) and none of the top bound; reporting names top
+ * iterations and epic consults apart.
  */
 
 import { describe, expect, it } from "bun:test";
@@ -42,8 +44,11 @@ function recordSeq(req: Parameters<FakeHarness["turn"]>[0]): number {
 }
 
 /** Drains alpha in the first iteration: its implement turn posts an urgent alpha steer. */
-async function launchWith(iterations: number) {
-  const { repo, goal } = setupFlowRepo({ process: FLAG_ON });
+async function launchWith(iterations: number, epicConsults?: number) {
+  const { repo, goal } = setupFlowRepo({
+    process: FLAG_ON,
+    ...(epicConsults === undefined ? {} : { limits: { epicConsults } }),
+  });
   try {
     const harness = new FakeHarness({ id: "fake" });
     const runtime = await makeRuntime(repo, goal, { fake: harness });
@@ -145,17 +150,24 @@ async function launchWith(iterations: number) {
   }
 }
 
-describe("parallel consults count against the launch bound", () => {
-  it("starts exactly one consult with two iterations and runs no second goal iteration", async () => {
-    const { result, consults } = await launchWith(2);
+describe("iterations count top passes; epic consults have their own per-epic bound", () => {
+  it("runs a mid-iteration consult at iterations: 1 and reports top iterations and epic consults separately", async () => {
+    const { result, consults } = await launchWith(1);
     expect(consults).toBe(1);
     expect(result.iterations).toBe(1);
-    expect(result.stop).toBe("iteration-limit");
+    expect(result.epicConsults).toBe(1);
   }, 120_000);
 
-  it("starts no consult when the one iteration is the whole bound", async () => {
-    const { result, consults } = await launchWith(1);
+  it("starts no consult at a zero per-epic bound and still spends the one top iteration", async () => {
+    const { result, consults } = await launchWith(1, 0);
     expect(consults).toBe(0);
     expect(result.iterations).toBe(1);
+    expect(result.epicConsults).toBe(0);
+  }, 120_000);
+
+  it("does not spend a top pass on a consult: iterations: 2 runs two top iterations, one parallel consult per iteration", async () => {
+    const { result } = await launchWith(2);
+    expect(result.epicConsults).toBe(2);
+    expect(result.iterations).toBe(2);
   }, 120_000);
 });

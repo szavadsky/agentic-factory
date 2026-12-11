@@ -233,6 +233,61 @@ function streamedProgress(): void {
   }, 60_000);
 }
 
+function openToolCallSilence(): void {
+  it("keeps an open tool call alive through a long silent stretch", async () => {
+    const dir = makeTmp("acpx-tool-call-");
+    try {
+      const script = path.join(dir, "tool-call.js");
+      // An in-progress tool call is real work: the 2s gap between its start
+      // and completion must outlast the 300ms no-progress window undisturbed.
+      fs.writeFileSync(
+        script,
+        `const fs = require("node:fs");
+const write = (message) => fs.writeSync(1, JSON.stringify(message) + "\\n");
+write({
+  jsonrpc: "2.0",
+  method: "session/update",
+  params: {
+    sessionId: "liveness",
+    update: {
+      sessionUpdate: "tool_call",
+      toolCallId: "t1",
+      title: "slow tool",
+      kind: "other",
+      status: "in_progress",
+    },
+  },
+});
+setTimeout(() => {
+  write({
+    jsonrpc: "2.0",
+    method: "session/update",
+    params: {
+      sessionId: "liveness",
+      update: {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "t1",
+        status: "completed",
+      },
+    },
+  });
+}, 2000);
+`,
+      );
+      const timeouts = { responseMs: 0, noProgressMs: 300, abortMs: 30_000 };
+      const started = Date.now();
+      const { pending } = runScript(dir, script, timeouts, "tool-call");
+      const result = await pending;
+      expect(result.timedOut).toBe(false);
+      expect(result.aborted).toBe(false);
+      expect(result.code).toBe(0);
+      expect(Date.now() - started).toBeGreaterThanOrEqual(1800);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+}
+
 function externalKill(): void {
   it("ends promptly when an external kill leaves a survivor holding the pipes", async () => {
     const dir = makeTmp("acpx-killed-");
@@ -474,6 +529,7 @@ function selfKilledTurn(): void {
 describe("acpx turn liveness", () => {
   silentTurn();
   streamedProgress();
+  openToolCallSilence();
   externalKill();
   selfKilledTurn();
   fallbackHandoff();

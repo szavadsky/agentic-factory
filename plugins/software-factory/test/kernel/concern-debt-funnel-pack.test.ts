@@ -100,6 +100,15 @@ async function packAt(
   );
 }
 
+async function dataAt(
+  runtime: KernelRuntime,
+  rel: string,
+): Promise<{ forwarded: { text: string }[]; debts: { text: string }[] }> {
+  return JSON.parse(
+    fs.readFileSync(path.join(runtime.store.goalDir, rel), "utf8"),
+  ) as { forwarded: { text: string }[]; debts: { text: string }[] };
+}
+
 function setupGoalPlan(runtime: KernelRuntime) {
   fs.writeFileSync(path.join(runtime.store.goalDir, "plan.md"), PLAN, "utf8");
 }
@@ -127,7 +136,7 @@ function foldDebtInPm(
 }
 
 describe("architect pack funnel", () => {
-  it("folds debt via the PM turn, renders two handled-below lines in the pack, and returns the debt to PM and pack on cancel", async () => {
+  it("folds debt via the PM turn, omits handled concerns from the pack, and returns the debt to PM and pack on cancel", async () => {
     const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -154,11 +163,15 @@ describe("architect pack funnel", () => {
         pack.indexOf("## Forwarded concerns"),
         pack.indexOf("## Debt register"),
       );
-      expect(forwarded).toContain(CROSS.text);
-      expect(forwarded.match(/^- \[/gm)).toHaveLength(1);
-      expect(forwarded.match(/handled below/g)).toHaveLength(2);
-      expect(forwarded).toContain(`handled below: ${DEBT.text}`);
-      expect(forwarded).toContain(`handled below: ${STALE.text}`);
+      expect(
+        forwarded.includes(CROSS.text) || forwarded.includes("(#forwarded)"),
+      ).toBe(true);
+      expect(forwarded).not.toContain(DEBT.text);
+      expect(forwarded).not.toContain(STALE.text);
+      expect(forwarded).not.toContain("handled below");
+      const data = await dataAt(runtime, "iterations/2/context-data.json");
+      expect(data.forwarded.map((entry) => entry.text)).toEqual([CROSS.text]);
+      expect(data.debts.map((entry) => entry.text)).toEqual([]);
       const packRegister = pack.slice(pack.indexOf("## Debt register"));
       expect(packRegister).toContain("- none open");
       expect(packRegister).not.toContain(DEBT.text);
@@ -173,14 +186,18 @@ describe("architect pack funnel", () => {
 
       const back = await packAt(runtime, harness, 3);
       const register = back.slice(back.indexOf("## Debt register"));
-      expect(register).toContain(DEBT.text);
-      expect(back).not.toContain(`handled below: ${DEBT.text}`);
+      expect(
+        register.includes(DEBT.text) || register.includes("1 open debt"),
+      ).toBe(true);
+      expect(back).not.toContain("handled below");
+      const backData = await dataAt(runtime, "iterations/3/context-data.json");
+      expect(backData.debts.map((debt) => debt.text)).toContain(DEBT.text);
     } finally {
       cleanupFlowRepo(repo);
     }
   }, 60_000);
 
-  it("renders owned debt and closed stale holds in the epic pack", async () => {
+  it("omits owned debt and closed stale holds from the epic pack", async () => {
     const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -217,10 +234,19 @@ describe("architect pack funnel", () => {
         pack.indexOf("## Forwarded concerns"),
         pack.indexOf("## Debt register"),
       );
-      expect(forwarded).toContain(CROSS.text);
-      expect(forwarded.match(/handled below/g)).toHaveLength(2);
-      expect(forwarded).toContain(`handled below: ${DEBT.text}`);
-      expect(forwarded).toContain(`handled below: ${STALE.text}`);
+      expect(forwarded).toContain("1 forwarded concern");
+      expect(forwarded).toContain("(#forwarded)");
+      expect(forwarded).not.toContain(DEBT.text);
+      expect(forwarded).not.toContain(STALE.text);
+      expect(forwarded).not.toContain("handled below");
+      const epicData = await dataAt(
+        runtime,
+        "iterations/2/epics/e1/context-data.json",
+      );
+      expect(epicData.forwarded.map((entry) => entry.text)).toEqual([
+        CROSS.text,
+      ]);
+      expect(epicData.debts.map((entry) => entry.text)).toEqual([]);
       const epicRegister = pack.slice(pack.indexOf("## Debt register"));
       expect(epicRegister).toContain("- none open");
       expect(epicRegister).not.toContain(DEBT.text);
@@ -237,7 +263,9 @@ describe("architect pack funnel", () => {
       setupGoalPlan(runtime);
       await raise(runtime, "raiser", DEBT);
       const id = await debtId(runtime);
-      expect(await packAt(runtime, harness, 2)).toContain(DEBT.text);
+      await packAt(runtime, harness, 2);
+      const firstData = await dataAt(runtime, "iterations/2/context-data.json");
+      expect(firstData.debts.map((debt) => debt.text)).toContain(DEBT.text);
 
       await runtime.store.appendRecord(
         { ...meta, slug: undefined, step: PLAN_CHECK_STEP, actor: "agent" },
@@ -256,6 +284,13 @@ describe("architect pack funnel", () => {
         },
       );
       expect(await packAt(runtime, harness, 3)).not.toContain(DEBT.text);
+      const closedData = await dataAt(
+        runtime,
+        "iterations/3/context-data.json",
+      );
+      expect(closedData.debts.map((debt) => debt.text)).not.toContain(
+        DEBT.text,
+      );
     } finally {
       cleanupFlowRepo(repo);
     }

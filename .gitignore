@@ -223,3 +223,9 @@ __marimo__/
 !.factory/spikes/
 .factory/spikes/*
 !.factory/spikes/*.md
+# repo-layer prompt overlays (shadows and addenda under top/*/) are repository content too
+!.factory/prompts/
+!.factory/prompts/top/
+!.factory/prompts/top/*/
+.factory/prompts/top/*/*
+!.factory/prompts/top/*/*.md

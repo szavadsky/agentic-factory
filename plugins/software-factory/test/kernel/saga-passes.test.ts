@@ -172,7 +172,7 @@ function scriptSteerPm(ctx: SagaPassCtx): void {
 function scriptPassI2Reports(ctx: SagaPassCtx): void {
   ctx.harness.script(
     (req, turnedCtx) => {
-      expect(readPack(req)).toContain("- `alpha`: open");
+      expect(readPack(req)).toContain("; 1 epic (0 done)");
       expect(readPack(req)).toContain(STEER);
       turnedCtx.writeOutcome(
         outcome({
@@ -187,7 +187,7 @@ function scriptPassI2Reports(ctx: SagaPassCtx): void {
   );
   ctx.harness.script(
     (req, turnedCtx) => {
-      expect(readPack(req)).toContain("- `beta`: open");
+      expect(readPack(req)).toContain("; 1 epic (0 done)");
       expect(readPack(req)).not.toContain(STEER);
       turnedCtx.writeOutcome(
         outcome({
@@ -313,7 +313,7 @@ function scriptPassDoneIteration(ctx: SagaPassCtx): void {
   for (const epic of ["alpha", "beta"] as const) {
     ctx.harness.script(
       (req, turnedCtx) => {
-        expect(readPack(req)).toContain(`- \`${epic}\`: done`);
+        expect(readPack(req)).toContain("; 1 epic (1 done)");
         turnedCtx.writeOutcome(
           outcome({ summary: `${epic} final report`, decision: "done" }),
         );

@@ -4,10 +4,10 @@
  * (QA, adjudicator, review, and the productive turn that answers them).
  */
 import { countOutcomeRepairs } from "../harness/usage.js";
-import { makeCause } from "./cause.js";
+import { isTimeoutOrCrashStop, makeCause, upscopeRaised } from "./cause.js";
 import { applyDecideTurn, checkTerminalStatus } from "./derive-task-decide.js";
 import { committedNothing } from "./derive-task-facts.js";
-import { recordInfraRepeat } from "./derive-task-gates.js";
+import { recordStepCrashRepeat } from "./derive-task-gates.js";
 import type {
   DeferredFix,
   ReduceContext,
@@ -15,6 +15,7 @@ import type {
 } from "./derive-types.js";
 import {
   clearEmptyFixStreak,
+  raiseContainmentSignal,
   raisePendingSignal,
   routeResolve,
 } from "./derive-task-state.js";
@@ -25,7 +26,6 @@ import {
   applyReview,
 } from "./derive-task-verdict.js";
 import { DECIDE_STEP, isDecideStep } from "./pending-signal.js";
-import { isRecoveryCrash, isTimeoutOrCrashStop } from "./recovery-seal.js";
 import { stepFingerprint } from "./progress.js";
 import { isVerdictStep } from "./review.js";
 import type { FlowStep, StepRecord } from "./types.js";
@@ -61,20 +61,24 @@ export function applyAgentTurn(
   const isInfra = stop?.kind === "infra";
   const isTimeoutOrCrash = isTimeoutOrCrashStop(stop);
 
-  // Infra without a valid outcome: a reported timeout/crash/kill counts as a turn,
-  // its second stop on one step raises the repeat signal; bare recovery seals
-  // (free interruptions) and other infra stay free and resumable. An overflow
+  // Infra without a valid outcome: a timeout/crash/kill counts as a turn, its
+  // second stop on one step raises the repeat signal; recovery-sealed crashes
+  // count like reported ones, and normal crash-repeat accounting bounds a step
+  // that dies every attempt. Other infra stays free and resumable. An overflow
   // its de-novo retry did not cure is the overflow signal, never a park.
   if (isInfra && !hasOutcome) {
     if (stop?.cause === "overflow") raiseOverflowSignal(state, rec, stop);
-    else if (isTimeoutOrCrash && !isRecoveryCrash(rec))
-      recordInfraRepeat(state, rec.step, stop);
+    else if (isTimeoutOrCrash) {
+      recordStepCrashRepeat(state, rec.step, stop);
+      state.lastAgentCrashStep = rec.step;
+    }
     return;
   }
 
   // A valid outcome is kept whatever the stop; reset repeat tracking.
   state.lastInfraStep = undefined;
   state.infraRepeatCount = 0;
+  state.lastAgentCrashStep = undefined;
 
   // Outcome repairs are harness turns on the same record; each one counts like
   // the turn that needed it.
@@ -329,6 +333,12 @@ function applyFlowStepTurn(
   restoreSyncSignal(context, state, rec);
 
   const idx = context.flowIndex.get(rec.step)!;
+  // A containment turn is the decider's to answer, not the kernel's to park:
+  // raise the signal at the breached step and stop before the step branches.
+  if (rec.cause?.kind === "containment") {
+    raiseContainmentSignal(state, rec.cause.detail, idx);
+    return;
+  }
   const step = context.steps[idx]!;
   const empty = settleEmptyDiff(
     context,
@@ -433,9 +443,8 @@ function emptyFixEvidence(state: ReduceState, rec: StepRecord): string {
 }
 
 /**
- * What an empty productive turn means: nothing, a first zero-edit gate fix
- * that earns one more fix turn, a cleanliness fix that defers to its
- * following checks, or the signal the decider answers.
+ * What an empty productive turn means: nothing, a first zero-edit gate fix, a cleanliness fix that defers to its checks, or the decider's signal.
+ * An upscope-raised turn advances like a productive turn: what it leaves mergeable is settled at merge, never by an empty-diff signal.
  */
 function classifyEmptyDiff(
   context: ReduceContext,
@@ -448,6 +457,7 @@ function classifyEmptyDiff(
 ): EmptyDiff {
   if (
     isVerdictStep(step) ||
+    upscopeRaised(rec) ||
     !committedNothing(context.task, rec, priorTree) ||
     carriedWork === true ||
     (state.changesPending && replyCount > 0)

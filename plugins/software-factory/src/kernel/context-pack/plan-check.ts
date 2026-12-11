@@ -5,19 +5,12 @@ import type { ContextPackInput, PlanCheckPack } from "./types.js";
 
 /** One check's report lines, indented under its scope when nested. */
 function planCheckReportLines(check: PlanCheckPack, indent = ""): string[] {
+  const record = check.record ? ` — record: ${check.record}` : "";
   const lines = [
-    `${indent}- iteration ${check.iteration}, verdict ${check.verdict}`,
+    `${indent}- iteration ${check.iteration}, verdict ${check.verdict}${record}`,
   ];
   if (check.reason) {
     lines.push(`${indent}- checker did not run: ${check.reason}`);
-    return lines;
-  }
-  if (check.evidence.length === 0) {
-    lines.push(`${indent}- no evidence recorded`);
-    return lines;
-  }
-  for (const entry of check.evidence) {
-    lines.push(`${indent}- ${entry.item} (${entry.status}): ${entry.evidence}`);
   }
   return lines;
 }

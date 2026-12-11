@@ -23,14 +23,13 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
                   prompt: "implementer",
                   alias: "implementer",
                 },
-                // Single-strike: the last-call reject parks, as before the strike budget.
+                // Last-call reject parks on second call.
                 {
                   id: "review",
                   prompt: "reviewer",
                   alias: "reviewer",
                   review: true,
                   changeRequests: 1,
-                  rejectStrikes: 1,
                 },
               ],
             },
@@ -115,7 +114,7 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
         expect(result.reason).toBe("boundary");
         expect(state.tasks.alpha!.status).toBe("parked");
         expect(causeText(state.tasks.alpha!.cause)).toContain(
-          "review-rejected",
+          "change-requests-exhausted",
         );
         expect(state.tasks.beta!.status).toBe("merged");
         expect(state.tasks.gamma!.status).toBe("pending");
@@ -127,7 +126,7 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
         const park = records.find(
           (r) => r.slug === "alpha" && r.step === "park",
         );
-        expect(causeText(park?.cause)).toContain("review-rejected");
+        expect(causeText(park?.cause)).toContain("change-requests-exhausted");
         const commits = records.filter(
           (r) => r.slug === "alpha" && r.step === "commit",
         );
@@ -153,7 +152,7 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
         );
         expect(summary).toContain("## Parked by root cause");
         expect(summary).toMatch(
-          /review-rejected\n {2}- alpha: not salvageable/,
+          /change-requests-exhausted\n {2}- alpha: not salvageable/,
         );
       },
     });

@@ -3,7 +3,7 @@ You prepare the context pack: the index the architect reads before planning. Jud
 
 ## Input
 
-Full status is at `{{context_data_path}}`: every task with its status and cause, parked and pending work, records, debts, forwarded concerns, the plan check and plan review, steers and holds, the code map, the infra commands and the base-gate state. Complete and uncapped: read it before deciding.
+Full status is at `{{context_data_path}}`: every open task with its status and cause, parked and pending work, records, debts, forwarded concerns, plan check/review, steers, holds, code map, infra commands, base-gate state. Open work only; closed history is in the records. Read before deciding.
 
 The intent and plan are the architect's documents: point at them; quote only an exact rule the architect must see.
 

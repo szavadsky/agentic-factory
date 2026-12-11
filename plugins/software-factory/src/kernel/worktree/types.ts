@@ -2,19 +2,25 @@
 
 import type { SetupResult } from "../../core/checks/setup.js";
 import type { StatusEntry } from "../../core/git/status.js";
-import type { GitBackEnd, KernelRuntime, TaskTreeContext } from "../types.js";
+import type { BaseFallback } from "../record-types.js";
+import type {
+  GitBackEnd,
+  KernelRuntime,
+  State,
+  StepRecord,
+  TaskTreeContext,
+} from "../types.js";
 
 export type MergeAttempt = { ok: true } | { ok: false; paths: string[] };
 
 /**
  * What merging the goal head into a task branch found: the branch already
- * contains the head, a clean merge moved it, the tree is dirty, or the merge
- * conflicts and stays in flight.
+ * contains the head, a clean merge moved it, or the merge conflicts and stays
+ * in flight.
  */
 export type BranchSync =
   | { kind: "current"; head: string; commit: string }
   | { kind: "merged"; head: string; commit: string }
-  | { kind: "dirty"; head: string; commit: string }
   | { kind: "conflict"; head: string; paths: string[] };
 
 /** What syncing the goal head found in one repo of a task's worktrees. */
@@ -38,6 +44,10 @@ export interface WorktreeOutcome {
    * first turn to resolve. `head` is the integration head the merge attempted.
    */
   mergeConflict?: { paths: string[]; head: string };
+  /**
+   * The base branch's fallback metadata; `entry.repoRoot` names the repo.
+   */
+  baseFallback?: Omit<BaseFallback, "repoRoot">;
 }
 
 /** One repo's task worktree under the task's combined parent. */
@@ -98,13 +108,23 @@ export interface ContainmentConfig {
   ignoreDefaults?: boolean;
 }
 
+/**
+ * What a containment check found. `signals` are file writes or branch switches
+ * recorded as incidents or boundary breaches; `moves` are unexplained ref or
+ * HEAD moves, noted once and never charged.
+ */
+export interface SurfaceChanges {
+  signals: string[];
+  moves: string[];
+}
+
 export interface ContainmentOptions {
   /**
    * Task turns (default) park only on task branch identity and combined-parent
-   * outside writes; unexplained shared-surface changes become `outside-change`
-   * incidents. Boundary turns run in the integration checkout under the merge
-   * lock and keep reporting shared-checkout changes as `boundary-write`
-   * containment incidents.
+   * writes; unexplained shared-surface file writes become `outside-change`
+   * incidents charged to the turn, and unexplained ref moves are noted once and
+   * never charged. Boundary turns fail only on integration-checkout file writes
+   * or branch switches; ref moves are noted once, never a `boundary-write`.
    */
   mode?: "task" | "boundary";
 }
@@ -118,7 +138,11 @@ export interface ContainmentSnapshot {
   at: string;
   /** The integration branch ref; the merge queue advances it after a merge record. */
   integration: string;
-  /** The main checkout: the operator owns it, so a change is an incident, not a breach. */
+  /**
+   * The main checkout: the operator owns it. Ref moves are noted once, file
+   * writes are incidents, and the whole check is skipped when a sandbox is
+   * configured.
+   */
   root: WorktreeState;
   /** The integration checkout; the merge queue moves its HEAD legitimately. */
   checkout: WorktreeState;
@@ -137,6 +161,18 @@ export interface TaskTreeSeam {
   backend: GitBackEnd;
   ctx: TaskTreeContext;
 }
+
+/** Runtime surface the sweep and reclaim modules share. */
+export type SweepRuntime = Pick<
+  KernelRuntime,
+  "paths" | "configs" | "repo" | "repos" | "repoPaths" | "store"
+> &
+  Partial<Pick<KernelRuntime, "target">>;
+
+/** State slice the sweep reads: the tasks, the goal and the step records. */
+export type SweepState = Pick<State, "tasks" | "goal"> & {
+  records: readonly StepRecord[];
+};
 
 /** Runtime surface the goal-cleanup modules share. */
 export type CleanupRuntime = Pick<

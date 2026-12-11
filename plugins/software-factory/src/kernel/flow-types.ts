@@ -121,7 +121,7 @@ export interface PendingTarget {
   repoRoot: string;
 }
 
-/** The pre-check/pre-turn sync result: ready, skipped on a dirty tree, or a conflict. */
+/** The pre-check/pre-turn sync result: ready, or a conflict. */
 export type TaskSync =
   | {
       kind: "ready";
@@ -129,7 +129,6 @@ export type TaskSync =
       merged: boolean;
       repos: readonly RepoBranchSync[];
     }
-  | { kind: "skipped"; repos: readonly RepoBranchSync[] }
   | {
       kind: "conflict";
       head: string;
@@ -155,7 +154,7 @@ type TurnTimeouts = NonNullable<TurnRequest["timeouts"]>;
 /** The mutable progress of one step's preparation; helpers fill it in phases. */
 export interface StepRun {
   runtime: KernelRuntime;
-  /** The launch's drain controller: an aborted turn is never settled. */
+  /** The launch's drain controller: an aborted turn still settles and commits; the step then reports cancelled. */
   signals?: DrainController;
   task: TaskFile;
   state: TaskState;
@@ -198,7 +197,6 @@ export interface StepRun {
   contained?: Contained;
   timeouts?: TurnTimeouts;
   tracked?: TimeoutTracker;
-  startHead?: string;
   breach?: string;
 }
 

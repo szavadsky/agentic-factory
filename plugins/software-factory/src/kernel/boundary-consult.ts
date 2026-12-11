@@ -35,16 +35,17 @@ import { infraCause, makeCause } from "./cause.js";
 import {
   type ConcernAudience,
   type ContextPackInput,
+  epicContextDataRelPath,
   epicContextPackRelPath,
   funnelSections,
   outsideChanges,
-  PACK_SECTIONS,
   recordsForAudience,
+  renderContextData,
   renderContextPack,
 } from "./context-pack.js";
 import { epicDeliveryFindings } from "./delivery-status.js";
 import { compactSession, subarchitectTarget } from "./flow-context.js";
-import { packGates } from "./infra.js";
+import { gateConfigPointer, packGates } from "./infra.js";
 import { contextCodeMapFields } from "./ingestion.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { readHolds } from "./mailbox.js";
@@ -67,12 +68,19 @@ async function epicPackInput(
 ): Promise<ContextPackInput> {
   const audience: ConcernAudience = { kind: "epic", epic: opts.epic };
   const testRuntimes = testRuntimeComparison(opts.records);
+  const gates = packGates(runtime.store.goalDir, runtime.configs.repo.gates, [
+    ...opts.records,
+  ]);
   return {
     goal: path.basename(runtime.paths.goalDir),
     iteration: opts.iteration,
     epic: opts.epic,
     intentPath: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
     planPath: plan.path,
+    dataPath: runtime.store.pathOf({
+      area: "goal",
+      rel: epicContextDataRelPath(opts.iteration, opts.epic),
+    }),
     checkout: runtime.paths.goalCheckout,
     integrationBranch: runtime.paths.integrationBranch,
     headHash: await integrationHead(runtime),
@@ -94,9 +102,8 @@ async function epicPackInput(
     ...(await contextCodeMapFields(runtime)),
     steers: [...(opts.steers ?? [])],
     setup: runtime.configs.repo.setup,
-    gates: packGates(runtime.store.goalDir, runtime.configs.repo.gates, [
-      ...opts.records,
-    ]),
+    gates,
+    repoConfigPath: gateConfigPointer(runtime, gates),
     baseGates: recordedBaseGates([...opts.records]),
     ...(testRuntimes ? { testRuntimes } : {}),
     ...funnelSections({
@@ -130,13 +137,15 @@ export async function writeEpicPack(
     openForEpic,
   );
   const rel = epicContextPackRelPath(opts.iteration, opts.epic);
-  // No preparer runs for an epic pack: keep every section whole.
+  // No preparer runs for an epic pack: sections collapse to summary+pointer,
+  // never all-full.
+  await runtime.store.writeFile(
+    epicContextDataRelPath(opts.iteration, opts.epic),
+    renderContextData(input),
+  );
   await runtime.store.writeFile(
     rel,
-    renderContextPack(
-      { ...input, fullSections: PACK_SECTIONS },
-      runtime.prompts,
-    ),
+    renderContextPack({ ...input, fullSections: [] }, runtime.prompts),
   );
   return rel;
 }

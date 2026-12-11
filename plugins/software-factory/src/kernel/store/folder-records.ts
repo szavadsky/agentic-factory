@@ -1,14 +1,17 @@
 /** The record area: record directory names, sealing and the append-only stream. */
 
 import fs from "node:fs";
+import nodeOs from "node:os";
 import path from "node:path";
 import { isENOENT } from "../../core/fs.js";
 import { writeYamlAtomic } from "../../core/records/io.js";
 import { readCause } from "../cause.js";
-import { currentRecordOwner } from "../record-ownership.js";
+import { hostOs } from "../../core/os/index.js";
+import { currentLaunchId } from "../../core/seam-marker.js";
 import { keepsTestRuntimes } from "../test-runtimes.js";
 import type {
   RecordDir,
+  RecordOwner,
   RecordedOutcome,
   RecordEnd,
   RecordStart,
@@ -120,6 +123,23 @@ function normalizeOutcome(raw: unknown, recordId: string): RecordedOutcome {
       : "Missing or invalid summary";
 
   return outcome;
+}
+
+/**
+ * The owner stamp written for records from this process: which launch, pid and
+ * host wrote them. It is provenance only; no liveness is derived from it.
+ */
+function currentRecordOwner(): RecordOwner {
+  const osDriver = hostOs();
+  const bootId = osDriver.bootId();
+  const processStartTime = osDriver.processStartTime(process.pid);
+  return {
+    launchId: currentLaunchId(),
+    pid: process.pid,
+    host: nodeOs.hostname(),
+    ...(bootId !== undefined ? { bootId } : {}),
+    ...(processStartTime !== undefined ? { processStartTime } : {}),
+  };
 }
 
 /** One record directory's name: `NNNNN-i<iteration>[-<slug>]-<step>-r<round>`. */

@@ -226,6 +226,10 @@ function registerStallPMValidationPart6(): void {
         (r) => r.step === "pm-validate",
       );
       expect(causeText(validations[0]!.cause)).toContain("never edits");
+      expect(causeText(validations[0]!.cause)).toContain("[pm/amend-edits]");
+      expect(causeText(validations[0]!.cause)).toContain(
+        "restored: tasks/alpha.md",
+      );
       expect(
         fs.readFileSync(path.join(runtime.store.tasksDir, "alpha.md"), "utf8"),
       ).toBe(before);

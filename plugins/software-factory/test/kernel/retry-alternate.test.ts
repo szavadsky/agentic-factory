@@ -192,7 +192,7 @@ async function runsAmendedRetryNextAlternateAfterPart1(
 ) {
   const harness = new FakeHarness({ id: "fake" });
   const implement = whenTurn({ slug: "task", step: "implement" });
-  // No edit: a branch with no diff gets no rescue, so the turn parks.
+  // No edit and no outcome: the turn parks as failed delivery.
   harness.script((req) => fakeTurnResult(req, { text: "nothing" }), {
     when: implement,
   });
@@ -371,7 +371,9 @@ async function staysStepAliasWhenReminderPart2(
     runtime.configs.process.flows,
   );
   expect(parked.tasks.task!.status).toBe("parked");
-  expect(causeText(parked.tasks.task!.cause)).toContain("review-rejected");
+  expect(causeText(parked.tasks.task!.cause)).toContain(
+    "change-requests-exhausted",
+  );
   const firstImplement = (await runtime.store.listRecords()).find(
     (r) => r.slug === "task" && r.step === "implement" && r.actor === "agent",
   )!;

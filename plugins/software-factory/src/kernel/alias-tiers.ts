@@ -49,6 +49,43 @@ function pushAliasTier(
 }
 
 /**
+ * The one rendering of a fallback-alias cycle shared by the preflight finding
+ * and the ladder-resolution error: `undefined` when `target` is not on `path`,
+ * else the cycle from `target`'s first occurrence back to `target`.
+ */
+export function fallbackAliasCycle(
+  path: readonly string[],
+  target: string,
+): string | undefined {
+  const at = path.indexOf(target);
+  if (at === -1) return undefined;
+  return `fallback alias chain forms a cycle: ${[...path.slice(at), target].join(" -> ")}`;
+}
+
+/**
+ * The one walk shared by the preflight finding and the PM ladder's error:
+ * follows `escalateTo` from `name`, returning the chain as a cycle message
+ * when an alias repeats, and `undefined` when the chain ends.
+ */
+export function escalateToCycle(
+  aliases: Record<string, AliasConfig>,
+  name: string,
+): string | undefined {
+  const seen: string[] = [name];
+  const visited = new Set(seen);
+  let current = aliases[name]?.escalateTo;
+  while (current !== undefined) {
+    if (visited.has(current)) {
+      return `escalateTo chain forms a cycle: ${[...seen, current].join(" -> ")}`;
+    }
+    seen.push(current);
+    visited.add(current);
+    current = aliases[current]?.escalateTo;
+  }
+  return undefined;
+}
+
+/**
  * Appends one alias's ladder to `out`: its primary, then each fallback in
  * order. A fallback that names another alias contributes that alias's whole
  * ladder, so each of its legs keeps the named alias's own defaults and quota
@@ -78,10 +115,8 @@ function collectAliasTiers(
         throw new Error(
           `fallback alias "${target}" names no run-config alias (needed by alias "${aliasName}")`,
         );
-      if (path.includes(target))
-        throw new Error(
-          `fallback alias chain forms a cycle: ${[...path, target].join(" -> ")}`,
-        );
+      const cycle = fallbackAliasCycle(path, target);
+      if (cycle !== undefined) throw new Error(cycle);
       collectAliasTiers(aliases, target, [...path, target], out, seen);
       continue;
     }

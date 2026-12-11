@@ -237,9 +237,12 @@ async function fallsBackScriptRenderRecordsGlitchPart2(
   );
   expect(pack).toContain("# Context pack — goal demo, iteration 2");
   expect(pack).toContain("## Task status");
-  expect(pack).toContain("| alpha |");
+  expect(pack).toContain("(#tasks)");
+  expect(pack).not.toContain("| alpha |");
   expect(pack).toContain("## Waste (previous iteration summary)");
-  expect(pack).toContain(
+  expect(pack).toContain("wasted turns: 1 of 3 agent turns");
+  expect(pack).toContain("(#previousWaste)");
+  expect(pack).not.toContain(
     `${wasteRecord}: implementer/implementer (implement r1) — structure: infra — infra: network`,
   );
   const fallback = (await runtime.store.listRecords()).find(
@@ -413,9 +416,13 @@ function registerBoundaryContextPackPart1(): void {
       expect(written.length).toBeGreaterThan(0);
       expect(architect?.packBytes).toBe(written.length);
       const pack = fs.readFileSync(packPath, "utf8");
-      expect(pack).toContain(
-        `- run config: ${path.join(goal.repo.dir, ".factory/run.yaml")}`,
+      expect(pack).toContain("(#paths)");
+      expect(pack).not.toContain("- run config:");
+      const data = fs.readFileSync(
+        path.join(goal.goalDir, contextDataRelPath(1)),
+        "utf8",
       );
+      expect(data).toContain(path.join(goal.repo.dir, ".factory/run.yaml"));
       expect(pack).toContain("## Open records (started, no end)\n- none");
       // The first iteration's pack is the script render, never a preparer turn.
       expect(

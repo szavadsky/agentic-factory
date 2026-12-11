@@ -8,7 +8,7 @@ import {
   unknownCommitMessageParams,
 } from "../commit-message.js";
 import { stallDecisionSchema } from "../types/outcome.js";
-import { causeKindSchema } from "../types/state.js";
+import { storedCauseKindSchema } from "../types/state.js";
 import { semaphoreDeclarationsSchema } from "./semaphore-schema.js";
 
 export const packageRoot = fileURLToPath(new URL("../../..", import.meta.url));
@@ -34,21 +34,10 @@ function worktreePath(label: string) {
     );
 }
 const codingRulesPathSchema = worktreePath("coding rules file");
-const gateEnvDirSchema = worktreePath("env dirs").superRefine((value, ctx) => {
-  const segments = value.split(/[\\/]/);
-  // Root-equivalent paths (`.`, `./`, `./.`) turn `:(exclude)<dir>` into
-  // `:(exclude).`, which excludes the entire worktree when staging commits.
-  if (
-    !path.isAbsolute(value) &&
-    segments.some((segment) => segment === ".") &&
-    segments.every((segment) => segment === "" || segment === ".")
-  ) {
-    ctx.addIssue({
-      code: "custom",
-      message: `env dir "${value}" must be a subdirectory inside the worktree, not the worktree root`,
-    });
-  }
-});
+// Any string is accepted: a relative value is created per worktree, an
+// absolute one passes to the command as written, and config validation never
+// fails on an env value.
+const gateEnvSchema = z.string();
 const gateJunitPathSchema = worktreePath("junit path");
 const gateReportPathSchema = worktreePath("report path");
 const gateRegexSchema = z
@@ -76,7 +65,7 @@ const gateSchema = z
     /** What the gate checks, as the slow-tier overlay prompt renders it. */
     describe: z.string().min(1).optional(),
     env: z
-      .record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/), gateEnvDirSchema)
+      .record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/), gateEnvSchema)
       .optional(),
     format: z
       .object({
@@ -195,12 +184,16 @@ export const repoConfigSchema = z
     semaphores: semaphoreDeclarationsSchema,
     /** A launch that resolves no gate stops before dispatch unless this is false. */
     requireGates: z.boolean().default(true),
+    /** Run the fast gates on the tree a task is cut from, before its first turn; absent or false keeps the launch baseline only. */
+    gateBaseline: z.boolean().default(false),
     codingRules: codingRulesPathSchema.optional(),
     /**
      * Per-cause defaults for the PM's park decision, keyed by the closed cause
      * vocabulary; a cause the repo names no route for is the architect's.
      */
-    parkRoutes: z.partialRecord(causeKindSchema, parkRouteSchema).optional(),
+    parkRoutes: z
+      .partialRecord(storedCauseKindSchema, parkRouteSchema)
+      .optional(),
     cleanliness: z
       .object({
         maxFileSizeBytes: z.number().int().positive().optional(),

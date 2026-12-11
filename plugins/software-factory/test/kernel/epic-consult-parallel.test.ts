@@ -193,7 +193,7 @@ describe("parallel epic consult", () => {
     }
   }, 60_000);
 
-  it("spends one launch unit per started consult and refuses the rest once spent", async () => {
+  it("bounds each epic separately, so spawn order cannot starve a later epic", async () => {
     const ctx = await goal();
     try {
       ctx.harness.script(decided(), { when: isSubarchitect, fallback: true });
@@ -201,21 +201,20 @@ describe("parallel epic consult", () => {
       const state = drainedState(ctx.runtime, ["alpha", "beta"], launch);
       expect(spawnEpicConsults(state)).toBe(true);
       await settle(state);
-      // The bound is spent: beta is never consulted and stays drained.
-      expect(spawnEpicConsults(state)).toBe(false);
-      expect(launch.counter.spent).toBe(1);
-      expect(state.epicDrains.has("beta")).toBe(true);
       expect(ctx.harness.calls.filter((c) => isSubarchitect(c))).toHaveLength(
-        1,
+        2,
       );
-      // A dropped second trigger for alpha spends nothing.
-      expect(launch.counter.left).toBe(0);
+      expect(launch.counter.spent).toBe(2);
+      expect(launch.counter.spentByEpic.get("alpha")).toBe(1);
+      expect(launch.counter.spentByEpic.get("beta")).toBe(1);
+      expect(spawnEpicConsults(state)).toBe(false);
+      expect(launch.counter.spent).toBe(2);
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
   }, 60_000);
 
-  it("refuses a consult at the wave end with the bound spent and leaves the epic drained", async () => {
+  it("refuses a consult at the wave end with a zero per-epic bound and leaves the epic drained", async () => {
     const ctx = await goal({ tasks: false });
     try {
       ctx.harness.script(
@@ -243,7 +242,7 @@ describe("parallel epic consult", () => {
     }
   }, 60_000);
 
-  it("counts a consult that starts and fails, and starts no second one", async () => {
+  it("counts a consult that starts and fails against its epic's bound, and starts no second one", async () => {
     const ctx = await goal({ tasks: false });
     try {
       ctx.harness.script(

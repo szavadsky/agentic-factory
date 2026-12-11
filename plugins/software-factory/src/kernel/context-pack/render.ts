@@ -1,7 +1,6 @@
 /** Pack paths and the two renderers. */
 
 import { makeCause } from "../cause.js";
-import { handledOf } from "./funnel.js";
 import type { PromptLibrary } from "../prompts.js";
 import { builtinPrompts } from "../prompts.js";
 import { reportView } from "../report-view.js";
@@ -73,6 +72,14 @@ export function epicContextPackRelPath(
   epic: string,
 ): string {
   return `iterations/${iteration}/epics/${epic}/context-pack.md`;
+}
+
+/** Goal-relative path one subarchitect's iteration context data is written to. */
+export function epicContextDataRelPath(
+  iteration: number,
+  epic: string,
+): string {
+  return `iterations/${iteration}/epics/${epic}/context-data.json`;
 }
 
 /**
@@ -304,13 +311,16 @@ function contextOutsideChanges(input: ContextPackInput) {
 }
 
 /**
- * The derived state behind the pack as JSON: every task, hold, debt and
- * pointer, with no cap. The pack preparer reads it and returns the sections to
- * paste in full; every collapsed section's pointer names this file and its
- * section.
+ * The derived state behind the pack as JSON: open items plus pointers, with no
+ * cap. Closed history stays in records and the archive. The pack preparer reads
+ * it and returns the sections to paste in full; every collapsed section's
+ * pointer names this file and its section.
  */
 export function renderContextData(input: ContextPackInput): string {
   const view = packView(input);
+  const openSlugs = new Set(
+    [...view.groups.open, ...view.groups.allParked].map((task) => task.slug),
+  );
   const deps = taskDeps(input.tasks);
   const steers = contextSteers(input);
   const data = {
@@ -318,18 +328,28 @@ export function renderContextData(input: ContextPackInput): string {
     iteration: input.iteration,
     epic: input.epic ?? null,
     paths: contextPaths(input),
-    tasks: view.tasks.map((task) => ({
-      slug: task.slug,
-      title: task.title,
-      status: task.status,
-      kind: task.kind,
-      round: task.round,
-      turns: task.turns,
-      deps: deps.get(task.slug) ?? [],
-      commit: task.commit ?? null,
-      cause: task.cause ?? null,
-    })),
-    epics: input.state.epics,
+    tasks: view.tasks
+      .filter((task) => openSlugs.has(task.slug))
+      .map((task) => ({
+        slug: task.slug,
+        title: task.title,
+        status: task.status,
+        kind: task.kind,
+        round: task.round,
+        turns: task.turns,
+        deps: deps.get(task.slug) ?? [],
+        commit: task.commit ?? null,
+        cause: task.cause ?? null,
+      })),
+    epics: Object.fromEntries(
+      Object.entries(input.state.epics).map(([name, epic]) => [
+        name,
+        {
+          ...epic,
+          tasks: epic.tasks.filter((slug) => openSlugs.has(slug)),
+        },
+      ]),
+    ),
     epicSummaries: input.epicSummaries ?? [],
     parked: view.groups.parked.map((task) => ({
       slug: task.slug,
@@ -350,7 +370,6 @@ export function renderContextData(input: ContextPackInput): string {
     assessment: input.assessment ?? null,
     spikeProposals: input.spikeProposals ?? [],
     forwarded: input.forwarded,
-    handled: handledOf(input),
     debts: input.debts,
     outsideChanges: contextOutsideChanges(input),
     openRecords: input.openRecords ?? [],
@@ -369,10 +388,16 @@ export function renderContextData(input: ContextPackInput): string {
     steers,
     pmAnswers: input.pmAnswers ?? [],
     intentChanges: input.intentChanges ?? [],
-    spikeFindings: [...(input.spikeFindings ?? [])].sort((a, b) =>
-      a.slug.localeCompare(b.slug),
-    ),
+    spikeFindings: [...(input.spikeFindings ?? [])]
+      .filter((finding) => {
+        const status = input.state.tasks[finding.slug]?.status;
+        return (
+          status !== "merged" && status !== "finished" && status !== "cancelled"
+        );
+      })
+      .sort((a, b) => a.slug.localeCompare(b.slug)),
     taskFiles: [...input.tasks]
+      .filter((task) => openSlugs.has(task.slug))
       .sort((a, b) => a.slug.localeCompare(b.slug))
       .map((task) => ({
         slug: task.slug,

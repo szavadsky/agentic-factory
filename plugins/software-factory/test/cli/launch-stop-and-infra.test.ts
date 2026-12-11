@@ -149,7 +149,9 @@ describe("CLI stop-file scenario", () => {
         repo.dir,
       );
       expect(res.code).toBe(3);
-      expect(res.out).toContain("0 iteration(s), stop=stop-file");
+      expect(res.out).toContain(
+        "0 iteration(s), 0 epic consult(s), stop=stop-file",
+      );
       expect(harness.calls).toHaveLength(0);
       fs.rmSync(stopPath);
     }

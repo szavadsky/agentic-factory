@@ -2,6 +2,7 @@ import {
   type Cause,
   type CauseKind,
   type StepRecord,
+  type StoredCauseKind,
   causeSchema,
 } from "./types.js";
 
@@ -19,6 +20,24 @@ export function makeCause(kind: CauseKind, detail: string): Cause {
 export function formatStop(stop: StepRecord["stop"]): string {
   if (!stop) return "no stop";
   return "cause" in stop ? `${stop.kind}: ${stop.cause}` : stop.kind;
+}
+
+/**
+ * A crash-class stop: infra stopped by a crash or kill. These count after
+ * recovery seals them exactly like reported ones.
+ */
+export function isCrashStop(stop: StepRecord["stop"]): boolean {
+  return (
+    stop?.kind === "infra" &&
+    (stop.cause === "crash" || stop.cause === "killed")
+  );
+}
+
+/** A crash-class stop or an infra timeout; see {@link isCrashStop}. */
+export function isTimeoutOrCrashStop(stop: StepRecord["stop"]): boolean {
+  return (
+    isCrashStop(stop) || (stop?.kind === "infra" && stop.cause === "timeout")
+  );
 }
 
 /** A stop's diagnostic text with its provider detail: `kind: cause (details)`. */
@@ -53,7 +72,7 @@ export function formatCause(cause: Cause): string {
 
 interface LegacyPrefix {
   prefix: string;
-  kind: CauseKind;
+  kind: StoredCauseKind;
 }
 
 /** String prefixes records written before typed causes carry, longest first. */
@@ -89,7 +108,7 @@ const LEGACY_PREFIXES: readonly LegacyPrefix[] = [
  * Legacy causes whose whole text is the cause, with no `kind: detail` shape.
  * Each rule keeps the text as the detail so rendering never loses it.
  */
-const LEGACY_TEXT: readonly { pattern: RegExp; kind: CauseKind }[] = [
+const LEGACY_TEXT: readonly { pattern: RegExp; kind: StoredCauseKind }[] = [
   { pattern: /^task file\s/i, kind: "quarantine" },
   {
     pattern: /^(?:removed from the plan|superseded by|skipped)\b/i,
@@ -112,8 +131,6 @@ const LEGACY_TEXT: readonly { pattern: RegExp; kind: CauseKind }[] = [
   },
 ];
 
-/** A legacy round-limit text names the verdict that spent the rounds. */
-const CHANGES_EXHAUSTED = /after verdict\s+"changes"/i;
 /** `[review ]round limit reached[:] <verdict facts>`. */
 const ROUND_LIMIT = /^(?:review\s+)?round limit reached\b[:\s]*(.*)$/i;
 /** `overflow`, `overflow: <facts>`, and the park text `overflow in <step>`. */
@@ -140,9 +157,7 @@ function textCause(text: string): Cause {
   const round = ROUND_LIMIT.exec(text);
   if (round) {
     return {
-      kind: CHANGES_EXHAUSTED.test(text)
-        ? "change-requests-exhausted"
-        : "round-limit",
+      kind: "change-requests-exhausted",
       detail: (round[1] ?? "").replace(/^[:;,\s]+/, ""),
     };
   }
@@ -174,4 +189,16 @@ export function readCause(raw: unknown): Cause | undefined {
   if (typeof raw !== "string") return { kind: "unknown", detail: String(raw) };
   const text = raw.trim();
   return text === "" ? undefined : textCause(text);
+}
+
+/**
+ * The one predicate every upscope reader (merge remainder, escalation pack)
+ * shares; a legacy park record counts too.
+ */
+export function upscopeRaised(rec: StepRecord): boolean {
+  return (
+    rec.cause?.kind === "upscope" ||
+    rec.outcome?.status === "upscope" ||
+    rec.outcome?.upscope === "yes"
+  );
 }

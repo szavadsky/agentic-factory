@@ -4,7 +4,7 @@ import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
 import { AsyncMutex } from "../../src/core/mutex.js";
 import { git } from "../../src/core/git/exec.js";
-import { integrationBreaches } from "../../src/kernel/worktree/containment-repos.js";
+import { integrationSurfaceChanges } from "../../src/kernel/worktree/containment-repos.js";
 import { worktreeState } from "../../src/kernel/worktree/containment-state.js";
 import type { RepoCheckoutState } from "../../src/kernel/worktree/types.js";
 
@@ -35,8 +35,8 @@ async function checkoutState(dir: string): Promise<RepoCheckoutState> {
 
 const none = { before: new Set<string>(), now: new Set<string>() };
 
-function settle(start: RepoCheckoutState, now: RepoCheckoutState) {
-  return integrationBreaches(
+async function settle(start: RepoCheckoutState, now: RepoCheckoutState) {
+  const result = await integrationSurfaceChanges(
     start,
     now,
     () => false,
@@ -44,6 +44,7 @@ function settle(start: RepoCheckoutState, now: RepoCheckoutState) {
     none,
     new AsyncMutex(),
   );
+  return result.signals;
 }
 
 describe("integration checkout settle read", () => {

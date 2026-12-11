@@ -32,7 +32,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { singleStrikeReviewFlows } from "./single-strike-flows.js";
+import { lastCallReviewFlows } from "./last-call-flows.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
@@ -40,8 +40,8 @@ describe("parked continuation", () => {
   it("continues a task with base from the parked task's kept branch", async () => {
     let integrationHead = "";
     await runDispatchScenario({
-      // Single-strike review: alpha's reject parks, as before the strike budget.
-      repo: { process: { flows: singleStrikeReviewFlows() } },
+      // Last-call review: alpha's reject parks (first-call park).
+      repo: { process: { flows: lastCallReviewFlows() } },
       tasks: [
         task("alpha", { scope: ["alpha.txt"] }),
         task("beta", { base: "alpha", scope: ["beta.txt"] }),
@@ -417,9 +417,9 @@ function registerKeptLandPart1(): void {
 
 function registerKeptLandPart3(): void {
   it("never lands a branch parked for a review rejection", async () => {
-    // Single-strike review: the reject parks, as before the strike budget.
+    // Last-call review: the reject parks (first-call park).
     const { repo, goal } = setupFlowRepo({
-      process: { flows: singleStrikeReviewFlows() },
+      process: { flows: lastCallReviewFlows() },
     });
     try {
       const harness = new FakeHarness({ id: "fake" });

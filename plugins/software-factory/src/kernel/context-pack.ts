@@ -15,7 +15,7 @@ export {
 } from "./context-pack/code-map.js";
 export {
   forwardedConcerns,
-  markedConcerns,
+  heldByConcern,
   openConcernIds,
   openConcerns,
 } from "./context-pack/misc.js";
@@ -29,6 +29,7 @@ export {
   assessmentRelPath,
   contextDataRelPath,
   contextPackRelPath,
+  epicContextDataRelPath,
   epicContextPackRelPath,
   epicSummaryRelPath,
   PACK_SECTION_SUMMARY_MAX,

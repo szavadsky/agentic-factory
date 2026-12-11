@@ -30,7 +30,8 @@ export function summaryTaskFacts(
   // Root causes group by kind: rewording a park's detail never splits a group.
   const parkedByKind = summaryParkedByKind(recs);
   // Distance reads the view's task groups and open debt, the same facts status
-  // and the pack list; merged and finished stay this iteration's records.
+  // and the pack list; merged, finished and cancelled stay this iteration's
+  // records.
   const view = reportView({ state, records: allRecords });
   return {
     merged,
@@ -38,7 +39,7 @@ export function summaryTaskFacts(
     parkedByKind,
     pending: view.groups.pending.map((task) => task.slug),
     parks: view.groups.parked.map((task) => task.slug),
-    cancelled: view.groups.cancelled.map((task) => task.slug),
+    cancelled: landed("cancel"),
     open: view.distance.openDebt,
   };
 }
