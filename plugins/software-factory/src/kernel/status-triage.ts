@@ -5,64 +5,32 @@
 
 import path from "node:path";
 import { deliveredConcerns } from "./record-window.js";
-import { concernIdentitiesForRecord } from "./concern-dispositions.js";
-import { openConcerns } from "./context-pack/misc.js";
+import {
+  concernIdentitiesForRecord,
+  undisposedConcerns,
+} from "./concern-dispositions.js";
 import type { ConcernScope } from "./context-pack/types.js";
 import { steerResponses } from "./mailbox/routes.js";
 import { recordPath } from "./store.js";
 import type {
   ArtifactStore,
-  Concern,
-  ReportDebt,
   StepRecord,
   SteerRoute,
   TaskFile,
 } from "./types.js";
 import type {
-  StatusConcern,
   StatusMailbox,
   StatusOpenConcern,
   StatusSteer,
   SteerState,
 } from "./status-triage-types.js";
 export type {
-  StatusConcern,
   StatusMailbox,
   StatusOpenConcern,
   StatusSteer,
   StatusStop,
   SteerState,
 } from "./status-triage-types.js";
-
-/** Every concern a record delivered, unfiltered (excluding review dismissal marks). */
-export function statusConcerns(
-  records: readonly StepRecord[],
-): StatusConcern[] {
-  return deliveredConcerns(records).map(({ record, concern }) => ({
-    ...(concern.id ? { id: concern.id } : {}),
-    ...(record.slug ? { slug: record.slug } : {}),
-    step: record.step,
-    round: record.round,
-    kind: concern.kind,
-    calibration: concern.calibration,
-    text: concern.text,
-    ...(concern.evidence ? { evidence: concern.evidence } : {}),
-    record: recordPath(record),
-  }));
-}
-
-/** One open debt as the triage panel lists it. */
-function statusDebtEntry(debt: ReportDebt): StatusOpenConcern {
-  return {
-    ...(debt.id ? { id: debt.id } : {}),
-    kind: "debt",
-    calibration: debt.calibration,
-    text: debt.text,
-    ...(debt.evidence ? { evidence: debt.evidence } : {}),
-    source: debt.source,
-    ...(debt.record ? { record: debt.record } : {}),
-  };
-}
 
 /** The latest record that raised each concern fingerprint, for the dashboard's link. */
 function concernRecords(records: readonly StepRecord[]): Map<string, string> {
@@ -78,38 +46,35 @@ function concernRecords(records: readonly StepRecord[]): Map<string, string> {
 }
 
 /**
- * Open, non-FYI concerns: the forwarded set the checker did not answer plus
- * the view's open debt. A hold with `closed` retires the concern its name
- * carries. Debt also appears in the distance view; this panel
- * lists every open concern so the page has one triage list.
+ * Open, non-FYI concerns: the one undisposed view is the list. Debt is a kind
+ * inside it, so there is no second append.
  */
 export function openConcernEntries(
   records: readonly StepRecord[],
-  debts: readonly ReportDebt[],
   tasks?: readonly TaskFile[],
   holds?: ConcernScope["holds"],
 ): StatusOpenConcern[] {
   const recordsById = concernRecords(records);
-  const forwarded: StatusOpenConcern[] = openConcerns(
-    records,
-    tasks,
-    holds,
-  ).map((concern) => ({
-    id: concern.id,
-    kind: concern.kind as Concern["kind"],
-    calibration: concern.calibration as Concern["calibration"],
-    text: concern.text,
-    ...(concern.evidence ? { evidence: concern.evidence } : {}),
-    source: concern.source,
-    ...(recordsById.has(concern.id)
-      ? { record: recordsById.get(concern.id) }
-      : {}),
-  }));
-  return [...forwarded, ...debts.map(statusDebtEntry)].sort(
-    (a, b) =>
-      (a.record ?? "").localeCompare(b.record ?? "") ||
-      a.text.localeCompare(b.text),
-  );
+  return undisposedConcerns(records, tasks, holds)
+    .filter(
+      (concern) => concern.calibration !== "fyi" && concern.kind !== "forward",
+    )
+    .map((concern) => ({
+      id: concern.id as StatusOpenConcern["id"],
+      kind: concern.kind as StatusOpenConcern["kind"],
+      calibration: concern.calibration as StatusOpenConcern["calibration"],
+      text: concern.text,
+      ...(concern.evidence ? { evidence: concern.evidence } : {}),
+      source: concern.source,
+      ...(recordsById.has(concern.id)
+        ? { record: recordsById.get(concern.id) }
+        : {}),
+    }))
+    .sort(
+      (a, b) =>
+        (a.record ?? "").localeCompare(b.record ?? "") ||
+        a.text.localeCompare(b.text),
+    );
 }
 
 /** A steer queue file name's id; an archive suffix is not part of the id. */

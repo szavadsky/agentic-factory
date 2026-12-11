@@ -26,7 +26,6 @@ import type {
   ArtifactStore,
   Concern,
   GoalDecision,
-  ReportDebt,
   StepRecord,
   StoredCauseKind,
 } from "../types.js";
@@ -300,14 +299,10 @@ export function baseGateLines(
   ];
 }
 
-export function distanceDebtLines(open: readonly ReportDebt[]): string[] {
-  if (open.length === 0) return ["- open debt (0): none"];
+export function distanceDebtLines(count: number, iteration: number): string[] {
+  if (count === 0) return ["- open debt (0): none"];
   return [
-    `- open debt (${open.length}):`,
-    ...open.map(
-      (debt) =>
-        `  - ${debt.id ? `${debt.id} ` : ""}${debt.source}: ${debt.text}${debt.evidence ? ` (${debt.evidence})` : ""}`,
-    ),
+    `- open debt (${count}): see context-data.json for iteration ${iteration}`,
   ];
 }
 

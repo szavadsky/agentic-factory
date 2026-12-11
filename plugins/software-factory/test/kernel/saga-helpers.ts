@@ -530,7 +530,7 @@ export function expectBoundarySummaries(
   const alphaSummary = fs.readFileSync(summaryPath(1, "alpha"), "utf8");
   expect(alphaSummary).toContain("epic alpha planned");
   expect(alphaSummary).toContain("decision: continue");
-  expect(alphaSummary).toContain("merged (1): alpha.build");
+  expect(alphaSummary).toContain("merged (1)");
   expect(fs.existsSync(summaryPath(1, "beta"))).toBe(true);
   expect(fs.readFileSync(summaryPath(1, "beta"), "utf8")).toContain(
     "decision: done",

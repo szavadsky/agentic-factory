@@ -17,7 +17,6 @@ import { statusAccounting } from "../../src/kernel/status-accounting.js";
 import { latestPmSummary } from "../../src/kernel/status-summary.js";
 import {
   openConcernEntries,
-  statusConcerns,
   statusSteers,
 } from "../../src/kernel/status-triage.js";
 import {
@@ -202,7 +201,12 @@ describe("status readers under a duplicate seq", () => {
       });
     const a = concernTwin("implement", "twin-a debt");
     const b = concernTwin("review", "twin-b debt");
-    const entries = statusConcerns([a, b]);
+    const entries = deliveredConcerns([a, b]).map(({ record, concern }) => ({
+      step: record.step,
+      record: recordPath(record),
+      evidence: concern.evidence,
+      text: concern.text,
+    }));
     expect(entries).toHaveLength(2);
     for (const entry of entries) {
       const twin = entry.text === "twin-a debt" ? a : b;
@@ -211,7 +215,7 @@ describe("status readers under a duplicate seq", () => {
       expect(entry.evidence).toBe(twin.step);
     }
     // The open view links a twice-raised fingerprint to one record only.
-    const open = openConcernEntries([a, b], [], undefined, undefined);
+    const open = openConcernEntries([a, b]);
     const twinOpen = open.filter((entry) => entry.text.endsWith("debt"));
     expect(twinOpen.map((entry) => entry.record).sort()).toEqual(
       [recordPath(a), recordPath(b)].sort(),

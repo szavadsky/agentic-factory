@@ -5,7 +5,6 @@ import { type PriceSource } from "./openrouter.js";
 import type { PriceTable } from "./pricing.js";
 import type { GoalLockProbe } from "../cli/types.js";
 import type {
-  StatusConcern,
   StatusMailbox,
   StatusOpenConcern,
   StatusSteer,
@@ -105,7 +104,10 @@ export interface StatusDocument {
     parks: string[];
     openDebt: StatusDebt[];
   };
-  concerns: StatusConcern[];
+  /** Delivered concerns counted, listed nowhere; records remain the archive. */
+  recordedConcerns: number;
+  /** Last pack's measured bytes from the latest record that stamped one; absent before any pack turn. */
+  packBytes?: number;
   /** Open, non-FYI concerns: what the dashboard's default view lists. */
   openConcerns: StatusOpenConcern[];
   /** Every steer the mailbox or a route record names. */

@@ -169,6 +169,7 @@ interface DashboardSummary {
   epics: { name: string; tasks: string[] }[];
   openConcerns: OpenConcernRow[];
   concerns: { open: number; recorded: number; debt: number };
+  packBytes: string | null;
   steers: {
     total: number;
     waiting: number;
@@ -379,9 +380,10 @@ function summaryOf(status: StatusDocument): DashboardSummary {
     openConcerns: status.openConcerns.map((concern) => concernRow(concern)),
     concerns: {
       open: status.openConcerns.length,
-      recorded: status.concerns.length,
+      recorded: status.recordedConcerns,
       debt: status.distance.openDebt.length,
     },
+    packBytes: status.packBytes !== undefined ? count(status.packBytes) : null,
     steers: {
       total: steers.length,
       waiting: steers.filter((steer) => steer.state === "waiting").length,

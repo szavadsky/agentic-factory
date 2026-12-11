@@ -50,20 +50,6 @@ const debtSchema = z
   })
   .strict();
 
-const concernSchema = z
-  .object({
-    id: z.string().optional(),
-    slug: z.string().optional(),
-    step: z.string(),
-    round: z.number().int(),
-    kind: concernKindSchema,
-    calibration: calibrationSchema,
-    text: z.string(),
-    evidence: z.string().optional(),
-    record: z.string(),
-  })
-  .strict();
-
 const openConcernSchema = z
   .object({
     id: z.string().optional(),
@@ -247,7 +233,8 @@ export const statusSchema = z
     summary: summarySchema,
     tasks: tasksSchema,
     distance: distanceSchema,
-    concerns: z.array(concernSchema),
+    recordedConcerns: z.number().int(),
+    packBytes: z.number().int().optional(),
     openConcerns: z.array(openConcernSchema),
     steers: z.array(steerSchema),
     origins: originsSchema,

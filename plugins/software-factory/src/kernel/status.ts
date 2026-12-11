@@ -31,9 +31,9 @@ import {
 import {
   openConcernEntries,
   readStatusMailbox,
-  statusConcerns,
   statusSteers,
 } from "./status-triage.js";
+import { deliveredConcerns } from "./record-window.js";
 import type { StatusStop } from "./status-triage.js";
 import {
   latestPmSummary,
@@ -97,6 +97,18 @@ export function inFlightSlugs(
   return [...slugs].sort();
 }
 
+/** The pack size recorded by the highest-seq record that carries one. */
+function lastPackBytes(records: readonly StepRecord[]): number | undefined {
+  let last: { seq: number; packBytes: number } | undefined;
+  for (const record of records) {
+    if (record.packBytes === undefined) continue;
+    if (!last || record.seq > last.seq) {
+      last = { seq: record.seq, packBytes: record.packBytes };
+    }
+  }
+  return last?.packBytes;
+}
+
 /** The snapshot as one data object; every field derives from task files and records. */
 export function buildStatus(input: StatusInput): StatusDocument {
   const view = reportView({
@@ -129,6 +141,7 @@ export function buildStatus(input: StatusInput): StatusDocument {
     seq: dup.seq,
     records: dup.records.map((twin) => recordPath(twin)).sort(),
   }));
+  const packBytes = lastPackBytes(input.records);
   return {
     goal: input.goal,
     status: input.state.goal,
@@ -144,13 +157,9 @@ export function buildStatus(input: StatusInput): StatusDocument {
       ),
     tasks,
     distance: view.distance,
-    concerns: statusConcerns(input.records),
-    openConcerns: openConcernEntries(
-      input.records,
-      view.distance.openDebt,
-      input.tasks,
-      input.holds,
-    ),
+    recordedConcerns: deliveredConcerns(input.records).length,
+    ...(packBytes !== undefined ? { packBytes } : {}),
+    openConcerns: openConcernEntries(input.records, input.tasks, input.holds),
     steers: statusSteers(input.records, input.mailbox),
     origins: countOrigins(input.tasks, input.plans),
     summons: countSummons(input.records),

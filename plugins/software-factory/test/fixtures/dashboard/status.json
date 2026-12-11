@@ -89,38 +89,8 @@
       }
     ]
   },
-  "concerns": [
-    {
-      "id": "00001-i1-architect-r1#1",
-      "step": "architect",
-      "round": 1,
-      "kind": "risk",
-      "calibration": "owner",
-      "text": "<script>alert(\"plan\")</script> & owner must confirm",
-      "evidence": "plan.md",
-      "record": "records/00001-i1-architect-r1"
-    },
-    {
-      "id": "00002-i1-merged1-implement-r1#1",
-      "slug": "merged1",
-      "step": "implement",
-      "round": 1,
-      "kind": "debt",
-      "calibration": "architect",
-      "text": "Cache invalidation needs <follow-up>",
-      "evidence": "src/cache.ts",
-      "record": "records/00002-i1-merged1-implement-r1"
-    },
-    {
-      "id": "00006-i2-pm-r1#1",
-      "step": "pm",
-      "round": 1,
-      "kind": "risk",
-      "calibration": "fyi",
-      "text": "FYI: the fixture records an fyi note",
-      "record": "records/00006-i2-pm-r1"
-    }
-  ],
+  "recordedConcerns": 3,
+  "packBytes": 8412,
   "openConcerns": [
     {
       "id": "c-5f1c0f0a11",
