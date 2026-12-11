@@ -21,6 +21,24 @@ export function formatStop(stop: StepRecord["stop"]): string {
   return "cause" in stop ? `${stop.kind}: ${stop.cause}` : stop.kind;
 }
 
+/**
+ * A crash-class stop: infra stopped by a crash or kill. These count after
+ * recovery seals them exactly like reported ones.
+ */
+export function isCrashStop(stop: StepRecord["stop"]): boolean {
+  return (
+    stop?.kind === "infra" &&
+    (stop.cause === "crash" || stop.cause === "killed")
+  );
+}
+
+/** A crash-class stop or an infra timeout; see {@link isCrashStop}. */
+export function isTimeoutOrCrashStop(stop: StepRecord["stop"]): boolean {
+  return (
+    isCrashStop(stop) || (stop?.kind === "infra" && stop.cause === "timeout")
+  );
+}
+
 /** A stop's diagnostic text with its provider detail: `kind: cause (details)`. */
 export function stopDetail(stop: StepRecord["stop"]): string {
   if (!stop) return "no recorded stop";

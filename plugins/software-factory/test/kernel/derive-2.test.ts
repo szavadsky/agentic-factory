@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test";
 import { derive } from "../../src/kernel/derive.js";
-import { hasBlockingCrash } from "../../src/kernel/derive/state.js";
 import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { doneCheck, implement, redCheck, review } from "./derive-builders.js";
@@ -397,7 +396,7 @@ function registerDerivePart55(): void {
 }
 
 function registerDerivePart56(): void {
-  it("treats killed as a blocking crash in hasBlockingCrash and blocks resume", () => {
+  it("crash records no longer block resume: interrupted follows the decision and ready work", () => {
     const decision = rec(1, {
       slug: undefined,
       step: "architect",
@@ -419,11 +418,10 @@ function registerDerivePart56(): void {
         decision,
         rec(2, { iteration: 1, ok: false, stop, outcome: undefined }),
       ];
-      expect(hasBlockingCrash(records, 1)).toBe(true);
-      expect(derive([task("a")], records).interrupted).toBe(false);
+      expect(derive([task("a")], records).interrupted).toBe(true);
     }
 
-    // Bare recovery crash still interrupts without blocking.
+    // Bare recovery crash still interrupts.
     const recovery = [
       decision,
       rec(2, {
@@ -433,14 +431,13 @@ function registerDerivePart56(): void {
         outcome: undefined,
       }),
     ];
-    expect(hasBlockingCrash(recovery, 1)).toBe(false);
     expect(derive([task("a")], recovery).interrupted).toBe(true);
 
-    // An ingestion-phase kill also blocks resume.
+    // An ingestion-phase kill also interrupts.
     const killedIngestion = [
       script(1, {
         slug: undefined,
-        step: "ingest-classify",
+        step: "branch",
         iteration: 1,
         ok: true,
       }),
@@ -452,8 +449,7 @@ function registerDerivePart56(): void {
         stop: { kind: "infra", cause: "killed" },
       }),
     ];
-    expect(hasBlockingCrash(killedIngestion, 1)).toBe(true);
-    expect(derive([task("a")], killedIngestion).interrupted).toBe(false);
+    expect(derive([task("a")], killedIngestion).interrupted).toBe(true);
   });
 }
 

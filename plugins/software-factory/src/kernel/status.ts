@@ -1,5 +1,6 @@
 import path from "node:path";
 import yaml from "yaml";
+import type { GoalLockProbe } from "../cli/types.js";
 import { logger } from "../core/logger.js";
 import {
   DASHBOARD_REL_PATH,
@@ -14,10 +15,6 @@ import { rolesByStep } from "./metrics.js";
 import { readCachedPriceTable } from "./openrouter.js";
 import { aliasEffortLevels } from "./pricing.js";
 import type { PriceTable } from "./pricing.js";
-import {
-  liveInFlightSlugs,
-  runtimeLivenessContext,
-} from "./record-ownership.js";
 import { latestRunLog } from "./run-log.js";
 import { reportView } from "./report-view.js";
 import { duplicateSeqs, recordPath } from "./store.js";
@@ -79,6 +76,25 @@ function taskCounts(tasks: StatusDocument["tasks"]): StatusTaskCounts {
     open: tasks.open.length,
     parked: tasks.parked.length,
   };
+}
+
+/**
+ * The slugs whose records are still in flight. Under the goal lock every
+ * unended record belongs to the lock holder's live turns; a free lock means
+ * its launch is gone and the records are dead; no probe (the running kernel's
+ * own snapshot) reads unended records as its own running turns.
+ */
+export function inFlightSlugs(
+  records: readonly StepRecord[],
+  goalLock?: GoalLockProbe,
+): string[] {
+  if (goalLock?.free === true) return [];
+  const slugs = new Set<string>();
+  for (const record of records) {
+    if (!record.slug || record.endedAt) continue;
+    slugs.add(record.slug);
+  }
+  return [...slugs].sort();
 }
 
 /** The snapshot as one data object; every field derives from task files and records. */
@@ -185,10 +201,7 @@ export async function collectStatus(
   const records = await source.store.listRecords();
   const state = derive(tasks, records, source.flows);
   const roleByStep = rolesByStep(source.flows);
-  const liveness =
-    source.liveness ??
-    (source.goalLock ? { goalLock: source.goalLock } : undefined);
-  const running = liveInFlightSlugs(records, liveness);
+  const running = inFlightSlugs(records, source.goalLock);
   return buildStatus({
     goal: path.basename(source.store.goalDir),
     state,
@@ -250,7 +263,6 @@ export function statusSource(runtime: KernelRuntime): StatusSource {
     priceIds: runtime.configs.run.priceIds,
     effortLevels: aliasEffortLevels(runtime.configs.run),
     priceSource: runtime.priceSource,
-    liveness: runtimeLivenessContext(runtime),
   };
 }
 

@@ -59,7 +59,10 @@ async function recordCrash(
       scriptMeta(
         state.iteration,
         action.kind === "step" ? action.step : action.kind,
-        { slug: action.slug, round: taskState.round },
+        {
+          slug: action.slug,
+          round: taskState.round,
+        },
       ),
       {
         ok: false,

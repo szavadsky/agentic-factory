@@ -18,13 +18,10 @@ import { summaryRelPath } from "../../kernel/context-pack.js";
 import { derive } from "../../kernel/derive.js";
 import { PREFLIGHT_WARNING_STEP } from "../../kernel/launch-setup.js";
 import { aliasEffortLevels } from "../../kernel/pricing.js";
-import {
-  type GoalLockProbe,
-  liveInFlightSlugs,
-  readGoalLock,
-} from "../../kernel/record-ownership.js";
+import { type GoalLockProbe, readGoalLock } from "../lock.js";
 import {
   collectStatus,
+  inFlightSlugs,
   readStatus,
   renderStatus,
   renderStatusYaml,
@@ -121,7 +118,7 @@ export async function statusGoal(
   const records = await store.listRecords();
   const goalLock = readGoalLock(target.root, goal, paths.worktreeRoot);
   const state = derive(await store.listTasks(), records, configs.process.flows);
-  for (const slug of liveInFlightSlugs(records, { goalLock })) {
+  for (const slug of inFlightSlugs(records, goalLock)) {
     const taskState = state.tasks[slug];
     if (
       taskState &&

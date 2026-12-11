@@ -45,7 +45,7 @@ export interface RecordOwner {
   processStartTime?: string;
 }
 
-/** Evidence recorded in `end.yaml` when an unended record's owner is judged dead. */
+/** Evidence recorded in `end.yaml` when an unended record is closed by recovery or dispatch. */
 export interface RecordOrphanEvidence {
   reason: string;
   closedBy: "recovery" | "dispatch";
@@ -174,7 +174,7 @@ export interface StepRecord {
   slowFastMode?: SlowFastMode;
   /** The `tester` record only: the launch ended before the tester finished. */
   skipped?: true;
-  /** Present when recovery or an in-flight check closed a dead-owner orphan. */
+  /** Present when recovery or dispatch closed an unended record. */
   orphan?: RecordOrphanEvidence;
   startedAt: string;
   endedAt?: string;
@@ -302,7 +302,7 @@ export interface RecordEnd {
   slowFastMode?: SlowFastMode;
   /** The `tester` record only: the launch ended before the tester finished. */
   skipped?: true;
-  /** Evidence recorded when a dead-owner orphan record is closed. */
+  /** Evidence recorded when recovery or dispatch closes an unended record. */
   orphan?: RecordOrphanEvidence;
 }
 

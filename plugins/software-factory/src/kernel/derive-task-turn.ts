@@ -4,7 +4,7 @@
  * (QA, adjudicator, review, and the productive turn that answers them).
  */
 import { countOutcomeRepairs } from "../harness/usage.js";
-import { makeCause } from "./cause.js";
+import { isTimeoutOrCrashStop, makeCause } from "./cause.js";
 import { applyDecideTurn, checkTerminalStatus } from "./derive-task-decide.js";
 import { committedNothing } from "./derive-task-facts.js";
 import { recordInfraRepeat } from "./derive-task-gates.js";
@@ -25,7 +25,6 @@ import {
   applyReview,
 } from "./derive-task-verdict.js";
 import { DECIDE_STEP, isDecideStep } from "./pending-signal.js";
-import { isRecoveryCrash, isTimeoutOrCrashStop } from "./recovery-seal.js";
 import { stepFingerprint } from "./progress.js";
 import { isVerdictStep } from "./review.js";
 import type { FlowStep, StepRecord } from "./types.js";
@@ -61,20 +60,24 @@ export function applyAgentTurn(
   const isInfra = stop?.kind === "infra";
   const isTimeoutOrCrash = isTimeoutOrCrashStop(stop);
 
-  // Infra without a valid outcome: a reported timeout/crash/kill counts as a turn,
-  // its second stop on one step raises the repeat signal; bare recovery seals
-  // (free interruptions) and other infra stay free and resumable. An overflow
+  // Infra without a valid outcome: a timeout/crash/kill counts as a turn, its
+  // second stop on one step raises the repeat signal; recovery-sealed crashes
+  // count like reported ones, and normal infra-repeat accounting bounds a step
+  // that dies every attempt. Other infra stays free and resumable. An overflow
   // its de-novo retry did not cure is the overflow signal, never a park.
   if (isInfra && !hasOutcome) {
     if (stop?.cause === "overflow") raiseOverflowSignal(state, rec, stop);
-    else if (isTimeoutOrCrash && !isRecoveryCrash(rec))
+    else if (isTimeoutOrCrash) {
       recordInfraRepeat(state, rec.step, stop);
+      state.lastAgentCrashStep = rec.step;
+    }
     return;
   }
 
   // A valid outcome is kept whatever the stop; reset repeat tracking.
   state.lastInfraStep = undefined;
   state.infraRepeatCount = 0;
+  state.lastAgentCrashStep = undefined;
 
   // Outcome repairs are harness turns on the same record; each one counts like
   // the turn that needed it.

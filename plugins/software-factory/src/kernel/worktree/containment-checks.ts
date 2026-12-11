@@ -2,7 +2,6 @@
 
 import path from "node:path";
 import { repositoryId } from "../config/paths.js";
-import { runtimeLivenessContext } from "../record-ownership.js";
 import { git } from "../../core/git/exec.js";
 import { AsyncMutex } from "../../core/mutex.js";
 import { hasStoreCommitTrailer } from "../store-backend.js";
@@ -312,11 +311,7 @@ async function goalSurfaceBreaches(
   const records = await runtime.store.listRecords();
   const writes = {
     before: checkoutWritesAt(records, snapshot.at),
-    now: openCheckoutWrites(
-      records,
-      new Date().toISOString(),
-      runtimeLivenessContext(runtime),
-    ),
+    now: openCheckoutWrites(records, new Date().toISOString()),
   };
   const signals: string[] = [];
   const moves: string[] = [];

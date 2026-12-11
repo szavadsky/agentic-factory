@@ -6,7 +6,6 @@ import { readYaml, writeYamlAtomic } from "../../src/core/records/io.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { stepRecordSchema } from "../../src/kernel/record-schema.js";
 import { recoverLaunch } from "../../src/kernel/recovery.js";
-import { isRecoveryCrash } from "../../src/kernel/recovery-seal.js";
 import {
   type ArtifactWriter,
   createFolderStore,
@@ -14,7 +13,6 @@ import {
 import type { StepRecord } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
-import { deadOwner } from "./dead-owner.js";
 import {
   implAliases,
   startMeta,
@@ -97,7 +95,6 @@ function registerConcurrentSerializationTest(): void {
     expect(badResult.ok).toBe(false);
     expect(badResult.cause?.kind).toBe("infra");
     expect(badResult.endedAt).toBeDefined();
-    expect(isRecoveryCrash(badResult)).toBe(false);
 
     // end.yaml exists, parses cleanly, validates against stepRecordSchema, and both files are sealed.
     const endYaml = await readYaml<Record<string, unknown>>(
@@ -215,10 +212,9 @@ function registerDoubleFailureTest(): void {
     runtime.paths.goalCheckout = path.join(tmpDir(), "goal-wt");
     await runtime.store.ensureLayout();
 
-    // A previous launch turn: dead owner, so the next launch recovery closes it.
+    // A previous launch's turn left unended; the next launch's recovery closes it.
     const badTurn = await runtime.store.startRecord({
       ...startMeta("bad"),
-      owner: deadOwner(),
     });
     const goodTurn = await runtime.store.startRecord(startMeta("good"));
 

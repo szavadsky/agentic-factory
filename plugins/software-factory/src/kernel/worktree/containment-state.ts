@@ -12,10 +12,6 @@ import type {
 } from "../types.js";
 import { makeCause } from "../cause.js";
 import { compileContainmentIgnore } from "./containment-ignore.js";
-import {
-  isRecordOwnerLive,
-  type RecordLivenessContext,
-} from "../record-ownership.js";
 import type { WorktreeState } from "./types.js";
 
 /**
@@ -153,21 +149,20 @@ export function checkoutWritesAt(
 }
 
 /**
- * The goal-checkout paths a record still open now declared it writes. The
- * intent turn records its repo source before it starts, so a task settling
- * beside it does not read that source's edit or commit as its own; once the
- * record closes, its commit is on the record and its path is not exempt.
+ * The goal-checkout paths a record still open now declared it writes. Under
+ * the goal lock every unended record is a live turn of the holding launch, so
+ * its declared writes stay exempt. The intent turn records its repo source
+ * before it starts, so a task settling beside it does not read that source's
+ * edit or commit as its own; once the record closes, its commit is on the
+ * record and its path is not exempt.
  */
 export function openCheckoutWrites(
   records: readonly StepRecord[],
   now: string,
-  liveness?: RecordLivenessContext,
 ): Set<string> {
   const paths = new Set<string>();
   for (const record of records) {
     if (record.endedAt !== undefined || record.startedAt > now) continue;
-    if (liveness !== undefined && !isRecordOwnerLive(record, liveness))
-      continue;
     for (const rel of record.checkoutWrites ?? []) paths.add(rel);
   }
   return paths;

@@ -135,6 +135,8 @@ export interface ReduceState {
   syncSignal?: { signal: PendingSignal; resume: SignalResume | null };
   seen: Map<string, { step: string; round: number }>;
   lastInfraStep?: string;
+  /** Step of the last counted agent crash; a script crash record right after it on the same step is that attempt's dispatch mirror and does not count again. */
+  lastAgentCrashStep?: string;
   infraRepeatCount: number;
   /** Decide calls this revision already ended. */
   decideCalls: number;

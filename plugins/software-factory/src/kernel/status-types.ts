@@ -3,10 +3,7 @@
 import type { ConcernScope } from "./context-pack/types.js";
 import { type PriceSource } from "./openrouter.js";
 import type { PriceTable } from "./pricing.js";
-import type {
-  GoalLockProbe,
-  RecordLivenessContext,
-} from "./record-ownership-types.js";
+import type { GoalLockProbe } from "../cli/types.js";
 import type {
   StatusConcern,
   StatusMailbox,
@@ -179,7 +176,7 @@ export interface StatusInput {
   effortLevels?: readonly string[];
   /** Cost and work figures the dashboard account panel reads. */
   account?: StatusAccount;
-  /** Task slugs currently running (live in-flight owner); overrides derived status. */
+  /** Task slugs with an unended record under a held goal lock; overrides derived status. */
   running?: readonly string[];
   /** Injected by tests; production stamps the write time. */
   updatedAt?: string;
@@ -192,6 +189,6 @@ export interface StatusSource {
   priceIds?: Record<string, string>;
   effortLevels?: readonly string[];
   priceSource?: PriceSource;
+  /** A free probe means no launch owns the unended records (none running). */
   goalLock?: GoalLockProbe;
-  liveness?: RecordLivenessContext;
 }

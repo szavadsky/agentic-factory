@@ -29,7 +29,7 @@ import { taskTypeBlocked } from "./infra-handling.js";
 import { hasStopFile, stopFileCause } from "./launch-bounds.js";
 import { scanInbox } from "./mailbox.js";
 import { next } from "./next.js";
-import { reconcileInFlightRecords } from "./record-ownership.js";
+import { reconcileInFlightRecords } from "./recovery.js";
 import { LiveSteerSessions } from "./sessions.js";
 import { defaultSleep } from "./sleep.js";
 import type { Action, KernelRuntime, TaskFile } from "./types.js";
@@ -250,7 +250,6 @@ export async function waitForBatch(
  */
 interface LoopRead {
   runningAtRead: Set<string>;
-  externalRunning: Set<string>;
   tasks: Awaited<ReturnType<KernelRuntime["store"]["listTasks"]>>;
   recordsBefore: Awaited<ReturnType<KernelRuntime["store"]["listRecords"]>>;
   snapshot: ReturnType<typeof derive>;
@@ -268,15 +267,13 @@ interface PollStage {
 async function readLoop(state: DispatchState): Promise<LoopRead> {
   const runningAtRead = new Set(state.running.keys());
   const tasks = await state.runtime.store.listTasks();
-  const { records: recordsBefore, externalRunning } =
-    await reconcileInFlightRecords(
-      state.runtime,
-      runningAtRead,
-      await state.runtime.store.listRecords(),
-    );
+  const { records: recordsBefore } = await reconcileInFlightRecords(
+    state.runtime,
+    runningAtRead,
+    await state.runtime.store.listRecords(),
+  );
   return {
     runningAtRead,
-    externalRunning: new Set(externalRunning),
     tasks,
     recordsBefore,
     snapshot: derive(tasks, recordsBefore, state.runtime.configs.process.flows),
@@ -361,7 +358,7 @@ async function admitWave(
   stage: PollStage,
   read: LoopRead,
 ): Promise<boolean> {
-  const withheld = new Set([...read.runningAtRead, ...read.externalRunning]);
+  const withheld = new Set(read.runningAtRead);
   const candidates = next(
     stage.snapshot,
     state.runtime.limits,
