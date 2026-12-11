@@ -4,6 +4,7 @@ import path from "node:path";
 import { repositoryId } from "../config/paths.js";
 import { runtimeLivenessContext } from "../record-ownership.js";
 import { git } from "../../core/git/exec.js";
+import { AsyncMutex } from "../../core/mutex.js";
 import { hasStoreCommitTrailer } from "../store-backend.js";
 import { makeCause } from "../cause.js";
 import type { KernelRuntime, StepRecord } from "../types.js";
@@ -12,9 +13,11 @@ import type {
   ContainmentSnapshot,
   MoveExplained,
   RepoWorktreeState,
+  SurfaceChanges,
 } from "./types.js";
 import {
   appendContainmentIncident,
+  appendOutsideChangeNote,
   checkoutWritesAt,
   openCheckoutWrites,
   outsideWorktreesState,
@@ -23,8 +26,8 @@ import {
 import { integrationHead, repoFor } from "./checkout.js";
 import {
   combinedOutsideBreaches,
-  integrationBreaches,
-  outsideBreaches,
+  integrationSurfaceChanges,
+  outsideSurfaceChanges,
   repoCheckoutStates,
   repoRootStates,
   taskWorktreeRepos,
@@ -33,10 +36,10 @@ import { taskSlugForWorktree, taskWorktreesRoot } from "./names.js";
 
 /**
  * The worktree a turn runs in is the only place it may change (implementer.md).
- * The integration checkouts and main checkouts are shared surfaces whose
- * unexplained changes become `outside-change` incidents instead of parking
- * unrelated turns. Sibling task worktrees belong to other live turns and are
- * not attributed here.
+ * The integration checkouts and main checkouts are shared surfaces: unexplained
+ * file writes on them become `outside-change` incidents; unexplained ref moves
+ * are noted once and never charged to a turn. Sibling task worktrees belong to
+ * other live turns and are not attributed here.
  */
 export async function containmentSnapshot(
   runtime: KernelRuntime,
@@ -210,7 +213,7 @@ async function taskBranchBreaches(
   return breaches;
 }
 
-/** Shared-surface moves a turn cannot have made: one incident record per surface. */
+/** Shared-surface file writes a turn cannot have made: one incident record per surface, charged to the turn. */
 async function recordOutsideChanges(
   runtime: KernelRuntime,
   taskWorktree: string,
@@ -228,6 +231,39 @@ async function recordOutsideChanges(
       slug,
     );
   }
+}
+
+const outsideNoteLock = new AsyncMutex();
+
+/**
+ * Exactly one note per move, deduped by detail across every turn that observed
+ * it; the lock makes the check-and-append atomic within the process.
+ */
+async function recordOutsideChangeNotes(
+  runtime: KernelRuntime,
+  moves: readonly string[],
+): Promise<void> {
+  if (moves.length === 0) return;
+  await outsideNoteLock.runExclusive(async () => {
+    const records = await runtime.store.listRecords();
+    const noted = new Set<string>();
+    let iteration = 0;
+    for (const record of records) {
+      iteration = Math.max(iteration, record.iteration ?? 0);
+      if (
+        record.step === "containment" &&
+        record.cause?.kind === "outside-change" &&
+        record.cause.detail
+      ) {
+        noted.add(record.cause.detail);
+      }
+    }
+    for (const detail of moves) {
+      if (noted.has(detail)) continue;
+      await appendOutsideChangeNote(runtime, detail, iteration);
+      noted.add(detail);
+    }
+  });
 }
 
 /**
@@ -271,7 +307,7 @@ function moveExplanations(
 async function goalSurfaceBreaches(
   runtime: KernelRuntime,
   snapshot: ContainmentSnapshot,
-): Promise<{ breaches: string[]; records: StepRecord[] }> {
+): Promise<{ signals: string[]; moves: string[]; records: StepRecord[] }> {
   const checkouts = await repoCheckoutStates(runtime);
   const records = await runtime.store.listRecords();
   const writes = {
@@ -282,7 +318,8 @@ async function goalSurfaceBreaches(
       runtimeLivenessContext(runtime),
     ),
   };
-  const breaches: string[] = [];
+  const signals: string[] = [];
+  const moves: string[] = [];
   // The merge queue moves each checkout's HEAD and resets it; a move recorded
   // as a merge or the intent turn's commit is the queue's, not the turn's.
   for (const now of checkouts) {
@@ -309,22 +346,22 @@ async function goalSurfaceBreaches(
       path.resolve(now.path) === path.resolve(runtime.paths.goalCheckout)
         ? ""
         : `${repositoryId(now.repoRoot)}: `;
-    breaches.push(
-      ...(await integrationBreaches(
-        start,
-        now,
-        mergeExplains,
-        explained,
-        writes,
-        repoFor(
-          runtime,
-          runtime.repoPaths.find((entry) => entry.repoRoot === now.repoRoot),
-        ).writeLock,
-        label,
-      )),
+    const changes = await integrationSurfaceChanges(
+      start,
+      now,
+      mergeExplains,
+      explained,
+      writes,
+      repoFor(
+        runtime,
+        runtime.repoPaths.find((entry) => entry.repoRoot === now.repoRoot),
+      ).writeLock,
+      label,
     );
+    signals.push(...changes.signals);
+    moves.push(...changes.moves);
   }
-  return { breaches, records };
+  return { signals, moves, records };
 }
 
 export async function containmentViolation(
@@ -345,17 +382,27 @@ export async function containmentViolation(
 
   const boundary = opts.mode === "boundary";
   const surface = await goalSurfaceBreaches(runtime, snapshot);
-  const outside = await outsideBreaches(
-    await repoRootStates(runtime),
-    snapshot,
-    runtime,
-  );
+  // With a sandbox the agent cannot write the main checkout, so its check is skipped.
+  const outside: SurfaceChanges = runtime.configs.run.sandbox
+    ? { signals: [], moves: [] }
+    : await outsideSurfaceChanges(
+        await repoRootStates(runtime),
+        snapshot,
+        runtime,
+      );
   if (boundary) {
-    breaches.push(...surface.breaches);
-  } else {
-    outside.unshift(...surface.breaches);
+    breaches.push(...surface.signals);
   }
+  const incidentSignals = boundary
+    ? outside.signals
+    : [...surface.signals, ...outside.signals];
 
-  await recordOutsideChanges(runtime, taskWorktree, surface.records, outside);
+  await recordOutsideChanges(
+    runtime,
+    taskWorktree,
+    surface.records,
+    incidentSignals,
+  );
+  await recordOutsideChangeNotes(runtime, [...surface.moves, ...outside.moves]);
   return breaches.length > 0 ? breaches.join("; ") : undefined;
 }

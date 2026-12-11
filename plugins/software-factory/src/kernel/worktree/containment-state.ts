@@ -10,6 +10,7 @@ import type {
   KernelRuntime,
   StepRecord,
 } from "../types.js";
+import { makeCause } from "../cause.js";
 import { compileContainmentIgnore } from "./containment-ignore.js";
 import {
   isRecordOwnerLive,
@@ -214,5 +215,22 @@ export async function appendContainmentIncident(
       slug,
     },
     { ok: true, cause },
+  );
+}
+
+/** An outside ref move noted for the operator, charged to no task. */
+export async function appendOutsideChangeNote(
+  runtime: KernelRuntime,
+  detail: string,
+  iteration: number,
+): Promise<void> {
+  await runtime.store.appendRecord(
+    {
+      iteration,
+      step: "containment",
+      round: 1,
+      actor: "script",
+    },
+    { ok: true, cause: makeCause("outside-change", detail) },
   );
 }

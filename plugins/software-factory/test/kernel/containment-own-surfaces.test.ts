@@ -141,7 +141,7 @@ function registerDeliveryStatusRegression(): void {
 }
 
 function registerFastForwardRegression(): void {
-  it("records one outside-change incident per surface without parking on operator fast-forward, with equal stable details", async () => {
+  it("notes an operator fast-forward once without charging either running task", async () => {
     const { repo, goal } = setupFlowRepo({
       semaphores: [{ name: "overall", max: 2 }],
       limits: { overallSemaphore: "overall" },
@@ -199,15 +199,12 @@ function registerFastForwardRegression(): void {
       const incidents = (await runtime.store.listRecords()).filter(
         (r) => r.step === "containment",
       );
-      expect(incidents).toHaveLength(2);
-      expect(incidents[0]!.slug).toBe("alpha");
-      expect(incidents[1]!.slug).toBe("beta");
+      expect(incidents).toHaveLength(1);
+      expect(incidents[0]!.slug).toBeUndefined();
       expect(incidents[0]!.cause?.kind).toBe("outside-change");
-      expect(incidents[1]!.cause?.kind).toBe("outside-change");
       expect(incidents[0]!.cause?.detail).toContain(checkout);
       expect(incidents[0]!.cause?.detail).toContain(promotedSha.slice(0, 10));
       expect(incidents[0]!.cause?.detail).not.toContain("; ");
-      expect(incidents[0]!.cause?.detail).toBe(incidents[1]!.cause?.detail);
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -337,7 +334,7 @@ function registerSecondaryRepoRefMovesRegression(): void {
       ).toHaveLength(0);
 
       // Now move both integration checkouts without an explaining record:
-      // no park, and one separate outside-change incident per surface.
+      // one note per unexplained surface, charged to no task.
       const snapshot2 = await containmentSnapshot(runtime, ensured.path);
       workspace.projects[0]!.git(["commit", "--allow-empty", "-m", "ff1"], {
         cwd: primaryPaths.goalCheckout,
@@ -364,6 +361,7 @@ function registerSecondaryRepoRefMovesRegression(): void {
         (r) => r.step === "containment",
       );
       expect(incidents).toHaveLength(2);
+      expect(incidents.every((r) => r.slug === undefined)).toBe(true);
       expect(incidents.every((r) => r.cause?.kind === "outside-change")).toBe(
         true,
       );

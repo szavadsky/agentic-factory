@@ -22,6 +22,7 @@ import type {
   MoveExplained,
   RepoCheckoutState,
   RepoWorktreeState,
+  SurfaceChanges,
   WorktreeState,
 } from "./types.js";
 
@@ -143,13 +144,13 @@ function rootStart(
     : undefined;
 }
 
-/** Operator moves in any repo root that a turn cannot have made. */
-export async function outsideBreaches(
+/** Operator changes in any repo root that a turn cannot have made: head moves are moves, file writes are signals. */
+export async function outsideSurfaceChanges(
   roots: readonly RepoWorktreeState[],
   snapshot: ContainmentSnapshot,
   runtime: KernelRuntime,
-): Promise<string[]> {
-  const outside: string[] = [];
+): Promise<SurfaceChanges> {
+  const changes: SurfaceChanges = { signals: [], moves: [] };
   for (const root of roots) {
     const start = rootStart(snapshot, runtime, root.repoRoot);
     if (!start) continue;
@@ -166,16 +167,16 @@ export async function outsideBreaches(
       (await storeCommitsOnly(root.repoRoot, start.head, root.head));
     if (storeCommit) continue;
     if (root.head !== start.head) {
-      outside.push(
+      changes.moves.push(
         `HEAD moved in ${root.repoRoot} to ${root.head.slice(0, 10)}`,
       );
     } else if (!sameStatus(root.entries, start.entries)) {
-      outside.push(
+      changes.signals.push(
         `files changed in ${root.repoRoot}: ${statusDiff(start.entries, root.entries)}`,
       );
     }
   }
-  return outside;
+  return changes;
 }
 
 /** Content changes under the combined parent outside every repo worktree. */
@@ -205,8 +206,8 @@ export function combinedOutsideBreaches(
       ];
 }
 
-/** Breaches for one repo's checkout/integration head move no record explains. */
-export async function integrationBreaches(
+/** Changes for one repo's integration checkout no record explains: file writes and branch switches are signals; unexplained head/ref moves are moves. */
+export async function integrationSurfaceChanges(
   start: RepoCheckoutState,
   now: RepoCheckoutState,
   mergeExplains: (commit: string) => boolean,
@@ -214,13 +215,13 @@ export async function integrationBreaches(
   writes: { before: ReadonlySet<string>; now: ReadonlySet<string> },
   writeLock: AsyncMutex,
   label = "",
-): Promise<string[]> {
-  const breaches: string[] = [];
+): Promise<SurfaceChanges> {
+  const changes: SurfaceChanges = { signals: [], moves: [] };
   if (now.state.branch !== start.state.branch) {
-    breaches.push(
+    changes.signals.push(
       `${label}HEAD is on "${now.state.branch || "detached"}" in the integration checkout ${now.path}`,
     );
-    return breaches;
+    return changes;
   }
   // An intent turn's declared source is not the task's write, so both the
   // before and after status drop that exact entry before they are compared.
@@ -231,11 +232,11 @@ export async function integrationBreaches(
     const head = now.state.head.slice(0, 10);
     if (!(await moved(now.state.head))) {
       if (!sameStatus(status, beforeStatus)) {
-        breaches.push(
+        changes.moves.push(
           `${label}integration branch moved outside the merge queue in ${now.path}: HEAD is ${head}`,
         );
       } else {
-        breaches.push(
+        changes.moves.push(
           `${label}commit on the integration checkout ${now.path}: HEAD moved to ${head}`,
         );
       }
@@ -243,29 +244,29 @@ export async function integrationBreaches(
       now.integration !== now.state.head &&
       !(await moved(now.integration))
     ) {
-      breaches.push(
+      changes.moves.push(
         `${label}integration branch moved outside the merge queue in ${now.path}: HEAD is ${now.integration.slice(0, 10)}`,
       );
     }
-    return breaches;
+    return changes;
   }
   if (now.integration !== start.integration) {
     if (!(await moved(now.integration))) {
-      breaches.push(
+      changes.moves.push(
         `${label}integration branch moved outside the merge queue in ${now.path}: HEAD is ${now.integration.slice(0, 10)}`,
       );
     }
-    return breaches;
+    return changes;
   }
   if (
     !sameStatus(status, beforeStatus) &&
     !(await settlesToStart(now.path, beforeStatus, writes.now, writeLock))
   ) {
-    breaches.push(
+    changes.signals.push(
       `${label}files changed outside the worktree in ${now.path}: ${statusDiff(beforeStatus, status)}`,
     );
   }
-  return breaches;
+  return changes;
 }
 
 const SETTLE_READS = 5;

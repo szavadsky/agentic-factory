@@ -221,7 +221,7 @@ function registerAgentContainmentPart20(): void {
 }
 
 function registerAgentContainmentPart21(): void {
-  it("records an operator commit stacked under a same-repo store commit", async () => {
+  it("notes an operator commit stacked under a same-repo store commit", async () => {
     const { repo, goal } = sameRepoFlow();
     try {
       const { runtime, ensured, snapshot } = await sameRepoSnapshot(repo, goal);
@@ -241,6 +241,7 @@ function registerAgentContainmentPart21(): void {
         (r) => r.step === "containment",
       );
       expect(incidents).toHaveLength(1);
+      expect(incidents[0]!.slug).toBeUndefined();
       expect(incidents[0]!.cause?.kind).toBe("outside-change");
       expect(causeText(incidents[0]!.cause)).toContain(
         `HEAD moved in ${repo.dir}`,
@@ -252,7 +253,7 @@ function registerAgentContainmentPart21(): void {
 }
 
 function registerAgentContainmentPart22(): void {
-  it("records a main-checkout rewrite under a same-repo store commit", async () => {
+  it("notes a main-checkout rewrite under a same-repo store commit", async () => {
     const { repo, goal } = sameRepoFlow();
     try {
       const { runtime, ensured, snapshot } = await sameRepoSnapshot(repo, goal);
@@ -271,6 +272,8 @@ function registerAgentContainmentPart22(): void {
         (r) => r.step === "containment",
       );
       expect(incidents).toHaveLength(1);
+      expect(incidents[0]!.slug).toBeUndefined();
+      expect(incidents[0]!.cause?.kind).toBe("outside-change");
       expect(causeText(incidents[0]!.cause)).toContain(
         `HEAD moved in ${repo.dir}`,
       );

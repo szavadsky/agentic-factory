@@ -98,13 +98,23 @@ export interface ContainmentConfig {
   ignoreDefaults?: boolean;
 }
 
+/**
+ * What a containment check found. `signals` are file writes or branch switches
+ * recorded as incidents or boundary breaches; `moves` are unexplained ref or
+ * HEAD moves, noted once and never charged.
+ */
+export interface SurfaceChanges {
+  signals: string[];
+  moves: string[];
+}
+
 export interface ContainmentOptions {
   /**
    * Task turns (default) park only on task branch identity and combined-parent
-   * outside writes; unexplained shared-surface changes become `outside-change`
-   * incidents. Boundary turns run in the integration checkout under the merge
-   * lock and keep reporting shared-checkout changes as `boundary-write`
-   * containment incidents.
+   * writes; unexplained shared-surface file writes become `outside-change`
+   * incidents charged to the turn, and unexplained ref moves are noted once and
+   * never charged. Boundary turns fail only on integration-checkout file writes
+   * or branch switches; ref moves are noted once, never a `boundary-write`.
    */
   mode?: "task" | "boundary";
 }
@@ -118,7 +128,11 @@ export interface ContainmentSnapshot {
   at: string;
   /** The integration branch ref; the merge queue advances it after a merge record. */
   integration: string;
-  /** The main checkout: the operator owns it, so a change is an incident, not a breach. */
+  /**
+   * The main checkout: the operator owns it. Ref moves are noted once, file
+   * writes are incidents, and the whole check is skipped when a sandbox is
+   * configured.
+   */
   root: WorktreeState;
   /** The integration checkout; the merge queue moves its HEAD legitimately. */
   checkout: WorktreeState;

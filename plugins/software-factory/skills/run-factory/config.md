@@ -100,10 +100,15 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
   stray file or directory matching no pattern still breaches containment. Task
   and steward turns park `containment` only on their own surfaces (task branch
   identity and the combined parent outside repo worktrees); goal artifacts are
-  not snapshotted, and unexplained changes on shared surfaces (integration
-  checkouts/refs and main checkouts) are recorded as `outside-change` incidents
-  instead of parking the turn. Boundary turns keep recording `boundary-write`
-  containment incidents for integration-checkout changes.
+  not snapshotted, and unexplained file writes on shared surfaces (integration
+  checkouts and main checkouts) are recorded as `outside-change` incidents
+  charged to the turn instead of parking it, while unexplained ref moves on
+  those surfaces (integration refs, integration-checkout HEADs, main-checkout
+  HEADs) are noted once — one record per move, charged to no task — and never
+  park or fail a turn. Boundary turns keep recording `boundary-write`
+  containment incidents for integration-checkout file writes and branch
+  switches, not for ref moves. With a `sandbox` configured in run.yaml, the
+  main-checkout check is skipped.
 - `codingRules` names a repo-relative Markdown file that replaces the factory
   default `include/rules/clean-code` partial in the implementer, QA, reviewer,
   steward and adjudicator prompts. Absent renders the default; present replaces
@@ -161,7 +166,9 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
   to each project's workspace-relative path, and its gates run once in that
   combined parent. Prompts name every project's worktree, and containment
   parks on task branch switches or combined-parent writes outside them while
-  recording unexplained shared-surface moves as `outside-change` incidents. Pre-flight checks every project's roots and
+  recording unexplained shared-surface file writes as `outside-change`
+  incidents charged to the turn and noting unexplained shared-surface ref moves
+  once, charged to no task. Pre-flight checks every project's roots and
   base branch, and its base gates run once per project against that project's
   `factory/<goal>` branch. A one-project layout keeps the single worktree and
   today's prompt, unchanged. Elements and attributes outside the subset are

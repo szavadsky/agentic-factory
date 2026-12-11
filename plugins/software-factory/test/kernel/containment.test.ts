@@ -94,7 +94,7 @@ function registerAgentContainmentPart2(): void {
 }
 
 function registerAgentContainmentPart3(): void {
-  it("merges a contained turn when the operator commits in the main checkout mid-turn", async () => {
+  it("merges a contained turn when the operator commits in the main checkout mid-turn, noting the move without a task incident", async () => {
     await runDispatchScenario({
       tasks: [task("task", { scope: ["task.txt"] })],
       script: (harness, { repo }) => {
@@ -115,11 +115,15 @@ function registerAgentContainmentPart3(): void {
         expect(
           records.filter((r) => r.slug === "task" && r.step === "park"),
         ).toHaveLength(0);
-        const incidents = records.filter(
-          (r) => r.slug === "task" && r.step === "containment",
+        expect(
+          records.filter((r) => r.slug === "task" && r.step === "containment"),
+        ).toHaveLength(0);
+        const notes = records.filter(
+          (r) => r.slug === undefined && r.step === "containment",
         );
-        expect(incidents).toHaveLength(1);
-        expect(causeText(incidents[0]!.cause)).toContain("HEAD moved in");
+        expect(notes).toHaveLength(1);
+        expect(notes[0]!.cause?.kind).toBe("outside-change");
+        expect(causeText(notes[0]!.cause)).toContain("HEAD moved in");
       },
     });
   }, 60_000);
@@ -288,7 +292,7 @@ function registerAgentContainmentPart7(): void {
 }
 
 function registerAgentContainmentPart8(): void {
-  it("records an outside-change incident without parking when a commit lands in the integration checkout", async () => {
+  it("notes a commit landing in the integration checkout without a task incident", async () => {
     let rogueSha = "";
     await runDispatchScenario({
       tasks: [task("task", { scope: ["task.txt"] })],
@@ -313,20 +317,23 @@ function registerAgentContainmentPart8(): void {
         expect(
           records.filter((r) => r.slug === "task" && r.step === "park"),
         ).toHaveLength(0);
-        const incidents = records.filter(
-          (r) => r.slug === "task" && r.step === "containment",
+        expect(
+          records.filter((r) => r.slug === "task" && r.step === "containment"),
+        ).toHaveLength(0);
+        const notes = records.filter(
+          (r) => r.slug === undefined && r.step === "containment",
         );
-        expect(incidents).toHaveLength(1);
-        expect(incidents[0]!.cause?.kind).toBe("outside-change");
-        expect(incidents[0]!.cause?.detail).toContain(checkout);
-        expect(incidents[0]!.cause?.detail).toContain(rogueSha.slice(0, 10));
+        expect(notes).toHaveLength(1);
+        expect(notes[0]!.cause?.kind).toBe("outside-change");
+        expect(notes[0]!.cause?.detail).toContain(checkout);
+        expect(notes[0]!.cause?.detail).toContain(rogueSha.slice(0, 10));
       },
     });
   }, 60_000);
 }
 
 function registerAgentContainmentPart9(): void {
-  it("records outside-change incidents without parking when the integration ref moves outside the merge queue", async () => {
+  it("notes integration-ref and main-checkout moves without task incidents", async () => {
     let outsideCommit = "";
     await runDispatchScenario({
       tasks: [task("task", { scope: ["task.txt"] })],
@@ -348,21 +355,20 @@ function registerAgentContainmentPart9(): void {
         expect(
           records.filter((r) => r.slug === "task" && r.step === "park"),
         ).toHaveLength(0);
-        const incidents = records.filter(
-          (r) => r.slug === "task" && r.step === "containment",
+        expect(
+          records.filter((r) => r.slug === "task" && r.step === "containment"),
+        ).toHaveLength(0);
+        const notes = records.filter(
+          (r) => r.slug === undefined && r.step === "containment",
         );
-        expect(incidents).toHaveLength(2);
-        expect(incidents.every((r) => r.cause?.kind === "outside-change")).toBe(
+        expect(notes).toHaveLength(2);
+        expect(notes.every((r) => r.cause?.kind === "outside-change")).toBe(
           true,
         );
-        expect(incidents[0]!.cause?.detail).toContain(checkout);
-        expect(incidents[0]!.cause?.detail).toContain(
-          outsideCommit.slice(0, 10),
-        );
-        expect(incidents[1]!.cause?.detail).toContain(repo.dir);
-        expect(incidents[1]!.cause?.detail).toContain(
-          outsideCommit.slice(0, 10),
-        );
+        expect(notes[0]!.cause?.detail).toContain(checkout);
+        expect(notes[0]!.cause?.detail).toContain(outsideCommit.slice(0, 10));
+        expect(notes[1]!.cause?.detail).toContain(repo.dir);
+        expect(notes[1]!.cause?.detail).toContain(outsideCommit.slice(0, 10));
       },
     });
   }, 60_000);
