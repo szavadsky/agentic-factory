@@ -1,110 +1,41 @@
 /**
- * Whether a relaunch may resume the iteration its predecessor left running:
- * hold readability, the steer/hold verdict, and the three iteration budgets
- * that follow a drain. The goal loop uses the answer; the helpers here never
- * append iteration records themselves.
+ * The relaunch's resume decisions: the holds a resumed pass reads for its seen
+ * set, and the routes that must reach the boundary before dispatch. The
+ * resumed iteration itself is normal dispatch; nothing here refuses a resume or
+ * appends iteration records.
  */
-import { iterationSpend, iterationStart, settledTurns } from "./dispatch.js";
-import { aliasEffortLevels } from "./pricing.js";
+import { logger } from "../core/logger.js";
+import { errorMessage } from "../core/text.js";
+import type { GoalRun } from "./launch-run.js";
 import {
   collectSteerRoutes,
+  type Hold,
   isArchitectRoute,
   readHolds,
   scanInbox,
 } from "./mailbox.js";
-import type { GoalRun } from "./launch-run.js";
-import { loadPriceTable } from "./openrouter.js";
-import { resumeVerdict } from "./resume.js";
-import type { KernelRuntime, State, StepRecord } from "./types.js";
-import type { ResumeGate } from "./launch-resume-types.js";
+import type { KernelRuntime, State } from "./types.js";
 
 /**
- * Holds decide which ready work is runnable, so a hold read that fails refuses
- * resume instead of guessing the runnable set.
+ * The holds a resumed pass reads only to know which pending steers a PM turn
+ * already claimed (its seen set). Holds no longer decide whether the resume
+ * runs: dispatch drains work behind a hold like any iteration. A read that
+ * fails claims none here; dispatch's own hold read reports the unreadable
+ * holds as the iteration's infra stop.
  */
-async function readResumeHolds(
+export async function resumeHolds(
   runtime: KernelRuntime,
   before: State,
-): Promise<ResumeGate> {
+): Promise<Hold[]> {
   try {
     const read = await readHolds(runtime.store, {
       knownSlugs: Object.keys(before.tasks),
     });
-    const malformed = read.findings.filter((f) => f.kind === "malformed");
-    if (malformed.length > 0) {
-      return {
-        holds: read.holds,
-        refusal: `unreadable hold file: ${malformed.map((f) => `${f.file} (${f.reason})`).join("; ")}`,
-      };
-    }
-    return { holds: read.holds };
+    return read.holds;
   } catch (err) {
-    return {
-      holds: [],
-      refusal: `holds could not be read: ${(err as Error).message}`,
-    };
+    logger.warn(`[factory] resume hold read failed: ${errorMessage(err)}`);
+    return [];
   }
-}
-
-/** The first spent iteration budget, in the order resume reports it. */
-async function budgetRefusal(
-  runtime: KernelRuntime,
-  records: StepRecord[],
-  iteration: number,
-): Promise<string | undefined> {
-  const { limits } = runtime;
-  if (limits.iterationTurns !== undefined) {
-    const used = settledTurns(records, iteration);
-    if (used >= limits.iterationTurns) {
-      return `iteration turn budget spent (${used} of ${limits.iterationTurns})`;
-    }
-  }
-  if (limits.iterationUsd !== undefined) {
-    const spent = iterationSpend(
-      records,
-      iteration,
-      await loadPriceTable(runtime.priceSource),
-      runtime.configs.run.priceIds,
-      aliasEffortLevels(runtime.configs.run),
-    );
-    if (spent >= limits.iterationUsd) {
-      return `iteration USD budget spent (${spent} of ${limits.iterationUsd})`;
-    }
-  }
-  if (limits.iterationWallMs !== undefined) {
-    // Read the start first: iterationStart's empty-records fallback is itself a Date.now().
-    const start = iterationStart(records, iteration);
-    const elapsed = Date.now() - start;
-    if (elapsed >= limits.iterationWallMs) {
-      return `iteration wall budget spent (${elapsed}ms of ${limits.iterationWallMs}ms)`;
-    }
-  }
-  return undefined;
-}
-
-/**
- * Why a relaunch into an interrupted iteration must not resume it, or
- * undefined when it may. Brakes follow the drain that stopped the previous
- * run; the boundary is their only resolver.
- */
-export async function resumeGate(
-  runtime: KernelRuntime,
-  before: State,
-  records: StepRecord[],
-): Promise<ResumeGate> {
-  const read = await readResumeHolds(runtime, before);
-  if (read.refusal !== undefined) return read;
-  const { holds } = read;
-  const pendingSteers = new Set(
-    (await scanInbox(runtime.store)).map((s) => s.id),
-  );
-  const verdict = resumeVerdict(before, records, holds, pendingSteers);
-  if (!verdict.resume) return { holds, refusal: verdict.cause };
-  if (holds.some((h) => h.goal === true && pendingSteers.has(h.steer))) {
-    return { holds, refusal: "a pending steer holds the goal" };
-  }
-  const refusal = await budgetRefusal(runtime, records, before.iteration);
-  return refusal === undefined ? { holds } : { holds, refusal };
 }
 
 /**

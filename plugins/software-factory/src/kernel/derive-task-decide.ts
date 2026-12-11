@@ -117,11 +117,12 @@ function approveSignal(
     return;
   }
   if (resume?.kind === "retry-step") {
-    // A crash or overflow left the branch unjudged: approving retries the step
-    // that stopped, with its gate-fix and change-answer flags intact.
     state.stepIndex = context.flowIndex.get(resume.step) ?? state.stepIndex;
     state.phase = resume.step;
-    state.pendingChecks = null;
+    // A checks crash stopped its pending gate: keep it so the rerun's verdict
+    // settles. Any other retry drops a deferred empty-fix check so the step,
+    // not the gate, runs next.
+    if (resume.step !== "checks") state.pendingChecks = null;
     return;
   }
   if (resume?.kind === "merge") {

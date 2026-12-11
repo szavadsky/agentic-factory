@@ -18,6 +18,7 @@ import { createFolderStore } from "../../src/kernel/store.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
+import { decide } from "./derive-builders.js";
 import { rec, recordStart, script, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -67,6 +68,24 @@ describe("resume is normal dispatch", () => {
     expect(mirrored.tasks.a!.turns).toBe(2);
     expect(mirrored.tasks.a!.pendingSignal?.kind).toBe("infra");
 
+    const checked = derive(
+      [task("a")],
+      [
+        rec(1, {
+          step: "implement",
+          ok: true,
+          outcome: outcome({ summary: "done", changeSummary: "done" }),
+        }),
+        script(2, { step: "checks", ok: false, stop: BARE_CRASH }),
+        script(3, { step: "checks", ok: false, stop: BARE_CRASH }),
+      ],
+    );
+    expect(checked.tasks.a!.turns).toBe(3);
+    expect(checked.tasks.a!.pendingSignal).toEqual({
+      kind: "infra",
+      evidence: "checks reported crash twice",
+    });
+
     // A step that dies every attempt stops at normal accounting, never a
     // resume gate: decide parks on the infra signal instead.
     const decide = derive(
@@ -88,6 +107,25 @@ describe("resume is normal dispatch", () => {
     );
     expect(decide.tasks.a!.phase).toBe("parked");
     expect(decide.tasks.a!.park?.kind).toBe("infra");
+  });
+
+  it("approving a repeated checks crash resumes the gate and a green run advances", () => {
+    const agent = derive(
+      [task("a")],
+      [
+        rec(1, {
+          step: "implement",
+          ok: true,
+          outcome: outcome({ summary: "done", changeSummary: "done" }),
+        }),
+        script(2, { step: "checks", ok: false, stop: BARE_CRASH }),
+        script(3, { step: "checks", ok: false, stop: BARE_CRASH }),
+        decide(4, "approve"),
+        script(5, { step: "checks", ok: true, tree: "tree-1" }),
+      ],
+    );
+    expect(agent.tasks.a!.pendingSignal).toBeUndefined();
+    expect(agent.tasks.a!.phase).toBe("qa");
   });
 
   it("recovery closes every unended record under the goal lock", async () => {

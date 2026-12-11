@@ -97,6 +97,17 @@ export function applyChecks(
 ): void {
   if (rec.ok === true && rec.tree !== undefined)
     state.lastChecksTree = rec.tree;
+  // A dead or reported crash/timeout checks run is an infra crash, not a red
+  // gate: count it and keep pendingChecks so a retry resumes the same gate.
+  if (
+    state.pendingChecks &&
+    rec.ok !== true &&
+    !rec.outcome?.status &&
+    isTimeoutOrCrashStop(rec.stop)
+  ) {
+    recordStepCrashRepeat(state, rec.step, rec.stop);
+    return;
+  }
   const pending = state.pendingChecks;
   if (!pending) return;
   // The reds this record charges the task: an inherited failure is not the

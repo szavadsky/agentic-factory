@@ -86,7 +86,7 @@ finding.
    base branch, the roots and the base gates. Nothing is written before it
    passes.
 2. The goal lock admits one launch per goal. An interrupted iteration resumes
-   as a recorded attempt; a pass that died
+   in place; a pass that died
    inside ingestion adopts the outcome its turn delivered once the step's
    artifact is on disk and continues that same iteration, so stale worktrees
    are recovered and a half-delivered step reruns instead of counting.
@@ -111,12 +111,11 @@ decision parks the goal until a steer arrives.
 
 ## Resume
 
-A relaunch into an interrupted iteration resumes it as a recorded attempt (a
-`resume` script record). It
-refuses, with a `resume-refused` record naming the cause, when the previous resume started no task turn or architect ruling, the
-iteration's latest plan-check is `architect`, every ready task is held by a
-pending steer, a hold file is unreadable, or a goal hold or iteration brake
-stands. A refused resume goes straight to the boundary at the next iteration.
+A relaunch into an interrupted iteration resumes it in place: no separate
+attempt record or refusal; spent iteration budgets and a goal hold drain the
+resumed dispatch to the boundary like any iteration; a plan check that
+summoned the architect runs the boundary before dispatch; pending-steer holds
+keep their task stopped until the PM answers.
 
 Under the goal lock every unended record is dead — recovery seals it `infra: crash`
 (adopting a completed ingestion outcome), recovery commits the
@@ -134,9 +133,9 @@ so the completed steps are not rerun, a done outcome the step never backed is
 sealed a crash and reruns, the adopted turn is priced as unpriced (its usage
 died with the process), and the boundary runs in that same iteration. A clean
 resume is script-only: dispatch starts from the records with no digest and no PM
-turn first. A problematic resume — a task file the scan quarantined, or a task
-graph finding the script cannot derive away — gets the digest and one PM repair
-turn before dispatch. An architect route (a stall waits for the architect too)
+turn first. A problematic resume — a task file the scan quarantined, an unreadable hold
+file, or a task graph finding the script cannot derive away — gets the digest
+and one PM repair turn before dispatch. An architect route (a stall waits for the architect too)
 or an underivable graph finding from that repair turn runs the boundary before
 dispatch in the same iteration, and that ruling counts as the pass's progress. A
 resumed pass that starts no task turn and runs no boundary does not consume the

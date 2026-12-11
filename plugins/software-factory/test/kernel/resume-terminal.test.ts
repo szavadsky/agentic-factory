@@ -2,22 +2,23 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { formatCause } from "../../src/kernel/cause.js";
 import { derive, FRONT_STOP_STEP } from "../../src/kernel/derive.js";
 import { expectDispatch } from "./e2e-helpers.js";
-import { causeText } from "./helpers.js";
 import {
   ALPHA,
   BETA,
+  digestScoutTurn,
+  digestSteerId,
   drainedAfterAlpha,
   goalStore,
   PLAN,
+  queueDigestSteer,
   setupRepo,
 } from "./resume-helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
-describe("resume guards — front-stop, holds and terminal", () => {
+describe("resume guards — front-stop, unreadable hold and terminal", () => {
   registerResumeGuardsFrontStopHoldsAndTerminalPart1();
   registerResumeGuardsFrontStopHoldsAndTerminalPart2();
   registerResumeGuardsFrontStopHoldsAndTerminalPart3();
@@ -117,7 +118,7 @@ async function anIterationAllTasksTerminalGoesPart2(
 
 function registerResumeGuardsFrontStopHoldsAndTerminalPart1(): void {
   it("a resume never writes a front-stop record", async () => {
-    const { repo, goalDir, taskDir } = await drainedAfterAlpha();
+    const { repo, goalDir } = await drainedAfterAlpha();
     try {
       const second = new FakeHarness({ id: "fake" });
       second.script((req, ctx) => {
@@ -163,11 +164,9 @@ function registerResumeGuardsFrontStopHoldsAndTerminalPart1(): void {
 }
 
 function registerResumeGuardsFrontStopHoldsAndTerminalPart2(): void {
-  it("an unreadable hold file blocks resume instead of reading as no holds", async () => {
-    const { repo, goalDir } = await drainedAfterAlpha();
+  it("a resumed iteration with unreadable holds gets the repair turn", async () => {
+    const { repo, goalDir, taskDir } = await drainedAfterAlpha();
     try {
-      // A file where the holds directory belongs: readdir fails with ENOTDIR,
-      // so readHolds throws instead of returning an empty list.
       fs.writeFileSync(
         path.join(goalDir, "mailbox/holds"),
         "not a directory\n",
@@ -175,38 +174,91 @@ function registerResumeGuardsFrontStopHoldsAndTerminalPart2(): void {
       );
 
       const second = new FakeHarness({ id: "fake" });
-      second.script((req, ctx) => {
+      queueDigestSteer(second, (req, ctx) => {
+        const id = digestSteerId(req);
+        fs.rmSync(path.join(goalDir, "mailbox/holds"), { force: true });
         fs.appendFileSync(
-          path.join(goalDir, "plan.md"),
-          "\n## architect edit on relaunch\n",
+          path.join(taskDir, "beta.md"),
+          "\nThe quarantined hold decides nothing.\n",
           "utf8",
         );
         ctx.writeOutcome(
-          outcome({ summary: "still going", decision: "continue" }),
+          outcome({
+            summary: `digest steer ${id}: the holds were repaired`,
+            steerRoutes: [
+              {
+                steer: id,
+                route: "task",
+                answer: "the holds were repaired",
+              },
+            ],
+          }),
+        );
+        return fakeTurnResult(req);
+      });
+      second.script(digestScoutTurn(goalDir, 1), {
+        when: whenTurn({ step: "digest" }),
+      });
+      second.script((req, ctx) => {
+        fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
+        ctx.writeOutcome(
+          outcome({ summary: "beta added", changeSummary: "add beta.txt" }),
         );
         return fakeTurnResult(req);
       });
       second.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "no changes" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "beta approved",
+            verdict: "approve",
+            changeSummary: "add beta.txt",
+          }),
+        );
         return fakeTurnResult(req);
       });
+      second.script(
+        (req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "goal met", decision: "done" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "architect" }) },
+      );
+      second.script(
+        (req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "pm has nothing to add" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "pm" }), fallback: true },
+      );
       await expectDispatch(
-        1,
-        ["run", "--repo", repo.dir, "--goal", "demo", "--iterations", "1"],
+        0,
+        ["run", "--repo", repo.dir, "--goal", "demo", "--iterations", "3"],
         { harnesses: { fake: second } },
       );
 
-      const records = await goalStore(goalDir).listRecords();
+      const store = goalStore(goalDir);
+      const records = await store.listRecords();
+      // The scan recorded the unreadable holds, so the resume ran the digest and
+      // exactly one PM repair turn before dispatch.
+      expect(
+        records.filter(
+          (r) => r.step === "hold-quarantine" && r.iteration === 1,
+        ),
+      ).toHaveLength(1);
       expect(
         records.filter(
           (r) =>
-            r.actor === "agent" && r.step === "architect" && r.iteration === 2,
-        ).length,
-      ).toBe(1);
-      expect(records.filter((r) => r.slug === "beta")).toHaveLength(0);
-      const refused = records.filter((r) => r.step === "resume-refused");
-      expect(refused).toHaveLength(1);
-      expect(causeText(refused[0]!.cause)).toContain("holds could not be read");
+            r.actor === "agent" && r.step === "digest" && r.iteration === 1,
+        ),
+      ).toHaveLength(1);
+      expect(
+        records.filter(
+          (r) => r.actor === "agent" && r.step === "pm" && r.iteration === 1,
+        ),
+      ).toHaveLength(2);
+      const state = derive(await store.listTasks(), records);
+      expect(state.tasks.beta!.status).toBe("merged");
+      expect(state.goal).toBe("done");
     } finally {
       repo.cleanup();
     }

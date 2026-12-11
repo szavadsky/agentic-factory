@@ -3,7 +3,7 @@
 import type { BoundaryResult } from "./boundary.js";
 import type { DispatchResult, DrainedEpic } from "./dispatch.js";
 import type { FrontResult } from "./front.js";
-import type { Hold, Steer } from "./mailbox.js";
+import type { Steer } from "./mailbox.js";
 import type { SteerPmRun } from "./pm.js";
 import type { DrainController } from "./signals.js";
 import type {
@@ -56,7 +56,6 @@ export interface IterationRun {
    * run; `work` when the architect already decided and only work was left.
    */
   resumePhase: "front" | "work";
-  resumeHolds: Hold[];
   iteration: number;
   /**
    * The drains the last dispatch left, for this iteration's boundary pack. A

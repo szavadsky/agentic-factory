@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { acquireRunLock } from "../../src/cli/lock.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { formatCause } from "../../src/kernel/cause.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import {
@@ -15,15 +14,9 @@ import {
 import { createFolderStore } from "../../src/kernel/store.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { makeTmp } from "../helpers/tmp.js";
-import {
-  cleanup,
-  expectDispatch,
-  makeGoal,
-  recordsDirForGoal,
-} from "./e2e-helpers.js";
+import { cleanup, makeGoal } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { causeText } from "./helpers.js";
-import { drainedAfterAlpha } from "./resume-helpers.js";
 import { outcome } from "./test-env.js";
 
 const MALFORMED = "slugs: [unclosed\n";
@@ -60,7 +53,6 @@ describe("hold read pure", () => {
   registerHoldReadPurePart1();
   registerHoldReadPurePart2();
   registerHoldReadPurePart3();
-  registerHoldReadPurePart4();
 });
 
 async function runSweepsBothHoldsExactlyOnceOnlyPart1(
@@ -239,56 +231,4 @@ function registerHoldReadPurePart3(): void {
       cleanup(goal);
     }
   }, 60_000);
-}
-
-function registerHoldReadPurePart4(): void {
-  it("a malformed hold refuses resume, and the launch then sweeps it", async () => {
-    const { repo, goalDir } = await drainedAfterAlpha();
-    try {
-      const dir = path.join(goalDir, "mailbox/holds");
-      writeHold(dir, "s1.yaml", MALFORMED);
-
-      const second = new FakeHarness({ id: "fake" });
-      second.script((req, ctx) => {
-        fs.appendFileSync(
-          path.join(goalDir, "plan.md"),
-          "\n## architect edit on relaunch\n",
-          "utf8",
-        );
-        ctx.writeOutcome(
-          outcome({ summary: "still going", decision: "continue" }),
-        );
-        return fakeTurnResult(req);
-      });
-      second.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "no changes" }));
-        return fakeTurnResult(req);
-      });
-      await expectDispatch(
-        1,
-        ["run", "--repo", repo.dir, "--goal", "demo", "--iterations", "1"],
-        { harnesses: { fake: second } },
-      );
-
-      const store = createFolderStore(
-        goalDir,
-        undefined,
-        {},
-        undefined,
-        recordsDirForGoal(goalDir),
-      );
-      const records = await store.listRecords();
-      // Not a resume: the architect ran in a fresh iteration 2.
-      expect(
-        records.filter(
-          (r) =>
-            r.actor === "agent" && r.step === "architect" && r.iteration === 2,
-        ),
-      ).toHaveLength(1);
-      expect(fs.existsSync(path.join(dir, "s1.yaml"))).toBe(false);
-      expect(holdQuarantineRecords(records)).toHaveLength(1);
-    } finally {
-      repo.cleanup();
-    }
-  }, 120_000);
 }
