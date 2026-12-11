@@ -12,7 +12,11 @@ import { clearEmptyFixStreak } from "./derive-task-state.js";
 import { isLastDecideCall } from "./pending-signal.js";
 import type { StepRecord } from "./types.js";
 
-/** A refused stop or an agent's terminal status parks the task with its cause. */
+/**
+ * A refused stop or a blocked/failed status parks the task with its cause; an
+ * upscope is not terminal, so the delivered part falls through to the turn's
+ * verdict handling.
+ */
 export function checkTerminalStatus(
   state: ReduceState,
   rec: StepRecord,
@@ -24,7 +28,7 @@ export function checkTerminalStatus(
   }
   const status = rec.outcome?.status;
   const summary = rec.outcome?.summary ?? "no summary";
-  if (status === "blocked" || status === "failed" || status === "upscope") {
+  if (status === "blocked" || status === "failed") {
     state.park = makeCause(status, summary);
     state.phase = "parked";
     return true;
@@ -36,9 +40,9 @@ export function checkTerminalStatus(
  * The decide turn answers the signal through its outcome: an approve resumes
  * where the signal stopped (the kept work or red gates are sufficient), a
  * changes grants the next fix round or gate-fix budget, a reject parks, and a
- * blocked/failed/upscope status parks with that cause. A decide turn that
- * settled nothing parks the signal so the PM stall turn decides it; it never
- * redispatches the same signal.
+ * blocked/failed status parks with that cause (an upscope falls through to the
+ * verdict). A decide turn that settled nothing parks the signal so the PM
+ * stall turn decides it; it never redispatches the same signal.
  */
 export function applyDecideTurn(
   context: ReduceContext,

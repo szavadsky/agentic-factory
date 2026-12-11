@@ -181,3 +181,132 @@ export function markFollowUpDuplicates(
     };
   }
 }
+
+function raiserSlug(
+  raiser: DerivedConcern["raisers"][number],
+): string | undefined {
+  return raiser.slug;
+}
+
+function followUpRaisers(
+  states: readonly { derived: DerivedConcern; followUpSlug?: string }[],
+): Map<string, string[]> {
+  const raisersByFollowUp = new Map<string, string[]>();
+  for (const state of states) {
+    const followUp = state.followUpSlug;
+    if (!followUp) continue;
+    for (const raiser of state.derived.raisers) {
+      const slug = raiserSlug(raiser);
+      if (slug === undefined) continue;
+      const raisers = raisersByFollowUp.get(followUp) ?? [];
+      raisers.push(slug);
+      raisersByFollowUp.set(followUp, raisers);
+    }
+  }
+  return raisersByFollowUp;
+}
+
+function firstUpscopeSeqs(
+  states: readonly { derived: DerivedConcern }[],
+): Map<string, number> {
+  const firstUpscopeSeq = new Map<string, number>();
+  for (const state of states) {
+    if (state.derived.kind !== "upscope") continue;
+    for (const raiser of state.derived.raisers) {
+      const slug = raiserSlug(raiser);
+      if (slug === undefined) continue;
+      const first = firstUpscopeSeq.get(slug);
+      if (first === undefined || raiser.seq < first)
+        firstUpscopeSeq.set(slug, raiser.seq);
+    }
+  }
+  return firstUpscopeSeq;
+}
+
+/**
+ * Every ancestor of a task slug: its base, the raisers of the concerns it
+ * cites, and the raisers of the follow-ups it opened.
+ */
+function chainAncestors(
+  slug: string,
+  bySlug: ReadonlyMap<string, TaskFile>,
+  byConcern: ReadonlyMap<string, { derived: DerivedConcern }>,
+  resolve: (ref: string) => readonly string[],
+  followUps: ReadonlyMap<string, readonly string[]>,
+): Set<string> {
+  const found = new Set<string>();
+  const visited = new Set<string>([slug]);
+  const pending: string[] = [];
+  const expand = (current: string) => {
+    const task = bySlug.get(current);
+    if (task?.base) pending.push(task.base);
+    for (const cited of task?.concerns ?? []) {
+      for (const id of resolve(cited)) {
+        const resolved = byConcern.get(id);
+        for (const raiser of resolved?.derived.raisers ?? []) {
+          const raiserTask = raiserSlug(raiser);
+          if (raiserTask !== undefined) pending.push(raiserTask);
+        }
+      }
+    }
+    pending.push(...(followUps.get(current) ?? []));
+  };
+  expand(slug);
+  while (pending.length > 0) {
+    const next = pending.pop()!;
+    if (visited.has(next)) continue;
+    visited.add(next);
+    found.add(next);
+    expand(next);
+  }
+  return found;
+}
+
+/**
+ * A second upscope in one chain goes to the plan checker/architect, never
+ * another follow-up: an upscope raised inside the chain of an earlier upscope
+ * raise is handed off instead of opening yet another follow-up.
+ */
+export function markSecondUpscopeChain(
+  states: readonly {
+    disposition?: ConcernDisposition;
+    derived: DerivedConcern;
+    followUpSlug?: string;
+  }[],
+  tasks: readonly TaskFile[],
+  resolve: (ref: string) => readonly string[],
+): void {
+  const bySlug = new Map(tasks.map((task) => [task.slug, task]));
+  const byConcern = new Map(states.map((state) => [state.derived.id, state]));
+  const firstUpscopeSeq = firstUpscopeSeqs(states);
+  const raisersByFollowUp = followUpRaisers(states);
+  for (const state of states) {
+    if (state.derived.kind !== "upscope") continue;
+    const disposition = state.disposition;
+    if (disposition?.kind === "addressed" || disposition?.kind === "dismissed")
+      continue;
+    const second = state.derived.raisers.some(
+      (raiser) =>
+        raiserSlug(raiser) !== undefined &&
+        [
+          ...chainAncestors(
+            raiserSlug(raiser) ?? "",
+            bySlug,
+            byConcern,
+            resolve,
+            raisersByFollowUp,
+          ),
+        ].some((ancestor) => {
+          const seq = firstUpscopeSeq.get(ancestor);
+          return seq !== undefined && seq < raiser.seq;
+        }),
+    );
+    if (!second) continue;
+    state.disposition = {
+      id: state.derived.id,
+      kind: "plan-checker",
+      seq: state.derived.lastSeq,
+      reason: "second upscope in one chain",
+    };
+  }
+}

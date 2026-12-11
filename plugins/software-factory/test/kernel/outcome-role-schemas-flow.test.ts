@@ -83,7 +83,7 @@ describe("per-role outcome schemas: flow, upscope, and pre-change derive", () =>
     });
   }, 60_000);
 
-  it("parks when QA or adjudicator answers upscope: yes", async () => {
+  it("advances when QA or adjudicator answers upscope: yes", async () => {
     const root = makeTmp("qa-adjudicate-upscope-");
     try {
       const flow = loadConfigs(root).process.flows["implement-review"]!;
@@ -105,9 +105,9 @@ describe("per-role outcome schemas: flow, upscope, and pre-change derive", () =>
         ],
         { "implement-review": flow },
       );
-      expect(qaParked.tasks["t-qa"]?.phase).toBe("parked");
-      expect(qaParked.tasks["t-qa"]?.park?.kind).toBe("upscope");
-      expect(qaParked.tasks["t-qa"]?.cause?.kind).toBe("upscope");
+      expect(qaParked.tasks["t-qa"]?.phase).toBe("review");
+      expect(qaParked.tasks["t-qa"]?.park).toBeUndefined();
+      expect(qaParked.tasks["t-qa"]?.cause).toBeUndefined();
 
       const adjFlow = {
         steps: [
@@ -149,9 +149,10 @@ describe("per-role outcome schemas: flow, upscope, and pre-change derive", () =>
         ],
         { "implement-review": adjFlow },
       );
-      expect(adjParked.tasks["t-adj"]?.phase).toBe("parked");
-      expect(adjParked.tasks["t-adj"]?.park?.kind).toBe("upscope");
-      expect(adjParked.tasks["t-adj"]?.cause?.kind).toBe("upscope");
+      // approve advances past the step; the remainder is recorded at landing, never a park
+      expect(adjParked.tasks["t-adj"]?.phase).toBe("merge");
+      expect(adjParked.tasks["t-adj"]?.park).toBeUndefined();
+      expect(adjParked.tasks["t-adj"]?.cause).toBeUndefined();
 
       const qaFile = writeFile(
         root,

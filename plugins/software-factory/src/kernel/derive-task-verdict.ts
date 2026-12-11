@@ -115,11 +115,6 @@ export function applyAdjudicator(
   outcome: StepRecord["outcome"],
   idx: number,
 ): void {
-  if (outcome?.upscope === "yes") {
-    state.park = makeCause("upscope", outcome?.summary ?? "no summary");
-    state.phase = "parked";
-    return;
-  }
   state.verdict = outcome?.verdict;
   if (
     state.verdict !== "approve" &&
@@ -206,13 +201,6 @@ export function applyReview(
   idx: number,
   step: FlowStep,
 ): void {
-  // Standalone escalation (and any review upscope answer): parks with the same
-  // cause shape as a status upscope, whatever the verdict says.
-  if (outcome?.upscope === "yes") {
-    state.park = makeCause("upscope", outcome?.summary ?? "no summary");
-    state.phase = "parked";
-    return;
-  }
   const validate = validateRunForReview(context.steps, idx);
   if (validate !== null) {
     applyValidateReview(context, state, rec, outcome, idx, validate);
@@ -395,7 +383,7 @@ export function raiseBudgetSignal(
   );
 }
 
-/** QA's verdict: upscope parks, accept advances, changes starts the next round, else park. */
+/** QA's verdict: accept advances, changes starts the next round, else park. */
 export function applyQa(
   context: ReduceContext,
   state: ReduceState,
@@ -403,11 +391,6 @@ export function applyQa(
   outcome: StepRecord["outcome"],
   idx: number,
 ): void {
-  if (outcome?.upscope === "yes") {
-    state.park = makeCause("upscope", outcome.summary ?? "no summary");
-    state.phase = "parked";
-    return;
-  }
   const qa = qaReportOf(outcome);
   if (qa?.verdict === "changes") {
     applyQaChanges(context, state, rec, qa, idx);

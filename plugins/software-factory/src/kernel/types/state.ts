@@ -31,7 +31,6 @@ export const causeKindSchema = z.enum([
   "budget",
   "steer",
   "blocked",
-  "upscope",
   "failed",
   "refused",
   "invalid-outcome",
@@ -57,6 +56,7 @@ export const legacyCauseKinds = [
   "infra-repeat",
   "round-limit",
   "review-rejected",
+  "upscope",
 ] as const;
 export const storedCauseKindSchema = z.enum([
   ...causeKindSchema.options,

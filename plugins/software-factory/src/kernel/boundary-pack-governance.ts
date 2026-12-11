@@ -68,7 +68,7 @@ export async function packGovernance(
     outsideChanges: outsideChanges(context.records),
     runConfigPath: context.opts.runConfigPath,
     repoConfigPath: gateConfigPointer(runtime, gates),
-    escalation: context.opts.upscope ? upscopeEscalation(context) : undefined,
+    escalation: upscopeEscalation(context),
     openRecords: await openRecords(runtime.store),
     ...packPlanChecks(context.records, context.opts.drainedEpics),
     planReview: await planReviewWithKernel(context),

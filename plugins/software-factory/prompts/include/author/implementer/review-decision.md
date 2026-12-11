@@ -9,4 +9,5 @@
   - `reject`: a change request; fix round with tree kept, parks only on last call.
     {%- endif %}
   - {% include 'review/no-manufactured-findings' -%}
+- Judge the part against its seam; upscope-named incompleteness is not a finding — the remainder follows up. Defects in the part still take `changes`/`reject`.
 - `findings`: a numbered list, one actionable finding per entry — `file:line`, why it fails, what would satisfy it.

@@ -20,6 +20,7 @@ import {
   taskBranchAhead,
 } from "./landing.js";
 import { mergeChecks } from "./merge-gates.js";
+import { recordUpscopeRemainder } from "./upscope-concern.js";
 import type { MergeChecksOutcome, MergePlan, MergeResult } from "./types.js";
 
 /**
@@ -101,6 +102,10 @@ export async function mergeTask(
   return integrationExclusive(runtime, async () => {
     const round = state.round;
     const records = await runtime.store.listRecords();
+    // The remainder lands on the record before any ref moves, so
+    // review → merge → follow-up ordering holds on success, rollback and
+    // empty-landing retries alike.
+    await recordUpscopeRemainder(runtime, task, iteration, round);
     if (
       records.some(
         (r) => r.slug === task.slug && r.step === "merge" && r.ok === true,

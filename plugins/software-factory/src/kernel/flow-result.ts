@@ -152,8 +152,7 @@ async function settleOutcome(
 ): Promise<boolean> {
   const status = outcome?.status;
   if (status === "upscope" || outcome?.upscope === "yes") {
-    await parkUpscope(runtime, task, meta, outcome);
-    return true;
+    noteUpscopeRaise(runtime, task);
   }
   if (status === "blocked" || status === "failed") {
     await appendPark(runtime.store, meta, parkCause(status, outcome?.summary));
@@ -217,43 +216,17 @@ function qaStepOutcome(outcome: StepRecord["outcome"]): boolean {
   return qaReportOf(outcome)?.verdict !== "accept";
 }
 
-// The summary leads and the why follows.
-function upscopeDetail(summary: string | undefined, why: string): string {
-  return summary ? `${summary}; ${why}` : why;
-}
-
 /**
- * Escalation parks with the status-upscope cause; a standalone task also
- * rewrites the class, which admits the architect consult in the same launch
- * (a later launch runs it again only if the goal continues). The task is not
- * relaunchable by dispatch. A missing
- * class.yaml records why and parks without rewriting; admission refuses an
- * invalid one and containment reports a mid-turn edit, so this read cannot
- * throw.
+ * An upscope is not a park: the delivered part continues through
+ * gates/QA/review/merge, and the kernel records the remainder at landing.
+ * A standalone task also rewrites the front class to bigger, which admits the
+ * architect consult; a missing class or an already-bigger one has nothing to
+ * rewrite.
  */
-async function parkUpscope(
-  runtime: KernelRuntime,
-  task: TaskFile,
-  meta: TaskMeta,
-  outcome: StepRecord["outcome"],
-): Promise<void> {
+function noteUpscopeRaise(runtime: KernelRuntime, task: TaskFile): void {
   const cls = readFrontClass(runtime);
-  const standalone =
-    cls !== null && cls.class !== "bigger" && cls.slug === task.slug;
-  if (standalone) escalateFrontClassToBigger(runtime);
-  await appendPark(
-    runtime.store,
-    meta,
-    parkCause(
-      "upscope",
-      cls === null
-        ? upscopeDetail(
-            outcome?.summary,
-            "no class.yaml: no bigger class to escalate to",
-          )
-        : outcome?.summary,
-    ),
-  );
+  if (cls === null || cls.class === "bigger") return;
+  if (cls.slug === task.slug) escalateFrontClassToBigger(runtime);
 }
 
 // The reducer owns the bound decision: a reject parks exactly when the

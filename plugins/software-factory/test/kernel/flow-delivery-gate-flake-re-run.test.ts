@@ -17,7 +17,7 @@ import {
   writeTask as writeGoalTask,
   writePlan,
 } from "./e2e-helpers.js";
-import { causeText, task } from "./helpers.js";
+import { task } from "./helpers.js";
 import {
   cleanupProbe,
   GateProbe,
@@ -27,7 +27,6 @@ import {
 import {
   cleanupFlowRepo,
   makeRuntime,
-  scriptStallLeave,
   setupFlowRepo,
   whenTurn,
   writeTask,
@@ -68,7 +67,7 @@ function readClass(goalDir: string): unknown {
 }
 
 function registerStandaloneUpscopePart1(): void {
-  it("parks on review upscope=yes, rewrites the class to bigger, and runs the architect in the same launch", async () => {
+  it("merges on review upscope=yes, rewrites the class to bigger, and runs the architect in the same launch", async () => {
     const goal = makeGoal({ classYaml: "class: task\nslug: solo\n" });
     try {
       writeGoalTask(goal.goalDir, simpleTask("solo", "solo.txt"));
@@ -91,7 +90,13 @@ function registerStandaloneUpscopePart1(): void {
         );
         return fakeTurnResult(req);
       });
-      scriptStallLeave(harness, ["solo"]);
+      harness.script(
+        (req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "concern noted" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "pm" }), fallback: true },
+      );
       harness.script((req, ctx) => {
         writePlan(goal.goalDir, "# Plan\n\nSplit the boundary.\n");
         ctx.writeOutcome(
@@ -116,14 +121,18 @@ function registerStandaloneUpscopePart1(): void {
         records.find((record) => record.step === "architect")?.iteration,
       ).toBe(1);
       const escalated = await stateOf(goal.goalDir);
-      // The review approved the work and recorded the escalation park: the wave
-      // end lands the green branch before the same-launch consult.
+      // The review approved the work: the approved part merges and no park is
+      // recorded before the same-launch consult.
       expect(escalated.tasks.solo!.status).toBe("merged");
       const parks = records.filter(
         (r) => r.slug === "solo" && r.step === "park",
       );
-      expect(parks).toHaveLength(1);
-      expect(causeText(parks[0]!.cause)).toMatch(/^upscope: /);
+      expect(parks).toHaveLength(0);
+      expect(
+        records.filter(
+          (r) => r.slug === "solo" && r.step === "upscope-concern",
+        ),
+      ).toHaveLength(1);
       expect(escalated.goal).toBe("done");
       expect(readClass(goal.goalDir)).toEqual({ class: "bigger" });
       expect(records.filter((r) => r.step === "front-stop")).toEqual([]);

@@ -1,4 +1,8 @@
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import {
+  FakeHarness,
+  fakeTurnIdentity,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import type { DispatchResult } from "../../src/kernel/dispatch-types.js";
@@ -109,4 +113,18 @@ export function scriptReviewApprove(harness: FakeHarness): void {
     );
     return fakeTurnResult(req);
   });
+}
+
+/** Scripts one PM turn that notes a concern. */
+export function scriptPmNote(harness: FakeHarness): void {
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(outcome({ summary: "concern noted" }));
+      return fakeTurnResult(req);
+    },
+    {
+      when: (req) => fakeTurnIdentity(req).step === "pm",
+      fallback: true,
+    },
+  );
 }

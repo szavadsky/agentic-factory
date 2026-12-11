@@ -154,14 +154,12 @@ export interface ReadyAgingInput {
 }
 
 /**
- * A standalone task that answered the upscope ask yes: the branch the last
- * agent left, its head, and the outcome that parked it for the architect. The
- * same-launch boundary renders this so the architect reads the kept work and
- * the concerns without rebuilding the task context.
+ * A task that raised an upscope: the branch the last agent left, its head, and
+ * the outcome that raised it for the architect.
  */
 export interface UpscopeEscalation {
   slug: string;
-  /** The class the park rewrote: the architect plans in this launch. */
+  /** The goal class the architect plans in. */
   class: "bigger";
   branch: string;
   /** The task worktree root; a multi-repo project has one directory per repo under it. */
@@ -262,7 +260,7 @@ export interface ContextPackInput {
   planReview?: PlanReviewPack;
   /** Ready tasks with no turn in the previous segment; absent before one exists. */
   agedReady?: ReadyAgingTask[];
-  /** A standalone upscope park this iteration put before the architect. */
+  /** An unconsumed upscope raise put before the architect (any earlier iteration). */
   escalation?: UpscopeEscalation;
   /**
    * Absolute path of the derived status JSON the pack renders from; the

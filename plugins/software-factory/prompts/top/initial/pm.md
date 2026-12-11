@@ -65,6 +65,7 @@ Each entry carries raw cause and detail, record paths, kept branch, spent turns,
 
 - `fold`—local to a bona fide overlapping pending or ready task: add its id to that task's `concerns:`; its brief carries the concern text with the ask `{{fold_validity_ask}}`.
 - `follow-up`—a new task for the milestone it serves: `source: "concern: <iteration>"`, `milestone`, `concerns: [<concern-id>]`, brief as a fold (concern text with the ask `{{fold_validity_ask}}`); `type: fact-finder` when only evidence answers whether a decision above is needed — its outcome raises the residual concern.
+- `upscope` remainder concern: its evidence names the seam, branch and head; follow it up for the remainder, with `base:` naming the raised slug when nothing merged and the branch was kept parked. A second upscope in one chain is already sent to the plan checker or architect: forward it, never follow it up. `block` makes dependents wait; `follow-up` or `forward` leaves them running on the merged part.
 - `close`—stale: `<concern-id>.yaml` with `slugs: []`, `goal: false`, `closed: <reason>`.
 - `forward`—needs the checker or architect (cross-layer, direction, interface, intent): no file.
 - `block`—makes remaining work wasteful: `<concern-id>.yaml` in the steer hold shape, `goal: false`.

@@ -3,7 +3,7 @@
 import { z } from "zod";
 
 export const concernSchema = z.object({
-  kind: z.enum(["debt", "risk", "uncertainty", "choice"]),
+  kind: z.enum(["debt", "risk", "uncertainty", "choice", "upscope"]),
   calibration: z.enum(["fyi", "architect", "owner"]),
   text: z.string().min(1),
   evidence: z.string().optional(),
@@ -394,12 +394,15 @@ export const outcomeRoleFields = {
     .describe(
       "architect step only: the epics that get this iteration's top-down direction pass; absent consults every active epic",
     ),
-  // `yes` parks with cause upscope and (standalone only) rewrites the front
-  // class to bigger; `no` and absent keep the normal verdict path.
+  // `yes` records the remainder for a follow-up and (standalone only) rewrites
+  // the front class to bigger; the delivered part still runs checks, review and
+  // merge; `no` and absent keep the normal path.
   upscope: z
     .enum(["yes", "no"])
     .optional()
-    .describe("standalone review escalation: answer with the verdict"),
+    .describe(
+      "standalone review escalation: answer with the verdict; yes records the remainder for a follow-up and still runs checks, review and merge for the delivered part",
+    ),
   // Absent on a legacy steer turn means every steer goes to the architect.
   steerRoutes: z
     .array(steerRouteEntrySchema)

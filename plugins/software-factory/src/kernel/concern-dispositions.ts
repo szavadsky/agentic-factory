@@ -28,6 +28,7 @@ import {
   failingGateOf,
   forwardConcernId,
   markFollowUpDuplicates,
+  markSecondUpscopeChain,
   taskLandedMaps,
 } from "./concern-identities.js";
 import { TESTER_STEP } from "./tester-types.js";
@@ -428,6 +429,7 @@ export function deriveConcerns(
   applyFolds(states, tasks, resolve, landedAt, cancelled);
   applyHolds(states, opts.holds ?? [], resolve);
   markFollowUpDuplicates([...states.values()], tasks);
+  markSecondUpscopeChain([...states.values()], tasks, resolve);
   applyCheckerReopens(states);
 
   const concerns = new Map<string, DerivedConcern>();

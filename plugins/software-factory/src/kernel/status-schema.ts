@@ -18,7 +18,13 @@ const taskStatusSchema = z.enum([
   "cancelled",
 ]);
 const taskKindSchema = z.enum(["development", "spike"]);
-const concernKindSchema = z.enum(["debt", "risk", "uncertainty", "choice"]);
+const concernKindSchema = z.enum([
+  "debt",
+  "risk",
+  "uncertainty",
+  "choice",
+  "upscope",
+]);
 const calibrationSchema = z.enum(["fyi", "architect", "owner"]);
 const steerStateSchema = z.enum(["waiting", "routed", "answered", "processed"]);
 

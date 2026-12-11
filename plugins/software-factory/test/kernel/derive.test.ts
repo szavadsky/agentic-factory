@@ -307,7 +307,7 @@ function registerDerivePart7(): void {
 }
 
 function registerDerivePart8(): void {
-  it("derives park requests on blocked, failed and upscope outcomes, and parks on a park record", () => {
+  it("derives park requests on blocked and failed outcomes, advances an upscope outcome, and parks on a park record", () => {
     const blocked = derive(
       [task("a")],
       [
@@ -353,7 +353,9 @@ function registerDerivePart8(): void {
         }),
       ],
     );
-    expect(causeText(upscope.tasks.a!.park)).toContain("upscope");
+    // The delivered part advances to checks/review; an upscope is not a park.
+    expect(upscope.tasks.a!.park).toBeUndefined();
+    expect(upscope.tasks.a!.status).toBe("ready");
 
     const parked = derive(
       [task("a")],
@@ -361,6 +363,23 @@ function registerDerivePart8(): void {
     );
     expect(parked.tasks.a!.status).toBe("parked");
     expect(parked.tasks.a!.cause).toEqual(cause("setup failed"));
+
+    // A legacy park record keeps its structured cause unchanged.
+    const legacyPark = derive(
+      [task("a")],
+      [
+        script(1, {
+          step: "park",
+          ok: true,
+          cause: { kind: "upscope", detail: "needs a second seam" },
+        }),
+      ],
+    );
+    expect(legacyPark.tasks.a!.status).toBe("parked");
+    expect(legacyPark.tasks.a!.cause).toEqual({
+      kind: "upscope",
+      detail: "needs a second seam",
+    });
   });
 }
 

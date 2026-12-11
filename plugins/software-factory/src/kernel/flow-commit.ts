@@ -117,7 +117,7 @@ export async function commitStep(
 }
 
 export function parkCause(
-  status: "blocked" | "failed" | "upscope",
+  status: "blocked" | "failed",
   summary: string | undefined,
 ): Cause {
   return makeCause(status, summary ?? "no summary");

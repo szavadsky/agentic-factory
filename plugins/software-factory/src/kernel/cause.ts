@@ -190,3 +190,15 @@ export function readCause(raw: unknown): Cause | undefined {
   const text = raw.trim();
   return text === "" ? undefined : textCause(text);
 }
+
+/**
+ * The one predicate every upscope reader (merge remainder, escalation pack)
+ * shares; a legacy park record counts too.
+ */
+export function upscopeRaised(rec: StepRecord): boolean {
+  return (
+    rec.cause?.kind === "upscope" ||
+    rec.outcome?.status === "upscope" ||
+    rec.outcome?.upscope === "yes"
+  );
+}

@@ -149,7 +149,7 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
   the PM's stall brief renders the repo's route for the park's cause, and a
   cause with no entry is the architect's (`leave`). The PM may choose any
   decision the park's records and branch support. Legacy cause kinds
-  (`infra-repeat`, `round-limit`, `review-rejected`) stay accepted read-only in routes, record parsing and the
+  (`infra-repeat`, `round-limit`, `review-rejected`, `upscope`) stay accepted read-only in routes, record parsing and the
   `records --cause` filter; no producer writes them.
 - `commitMessageTemplate` configures the squash commit message landed on the
   goal branch for every merged task (including steward- and conflict-resolved

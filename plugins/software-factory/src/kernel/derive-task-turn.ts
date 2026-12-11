@@ -4,7 +4,7 @@
  * (QA, adjudicator, review, and the productive turn that answers them).
  */
 import { countOutcomeRepairs } from "../harness/usage.js";
-import { isTimeoutOrCrashStop, makeCause } from "./cause.js";
+import { isTimeoutOrCrashStop, makeCause, upscopeRaised } from "./cause.js";
 import { applyDecideTurn, checkTerminalStatus } from "./derive-task-decide.js";
 import { committedNothing } from "./derive-task-facts.js";
 import { recordStepCrashRepeat } from "./derive-task-gates.js";
@@ -443,9 +443,8 @@ function emptyFixEvidence(state: ReduceState, rec: StepRecord): string {
 }
 
 /**
- * What an empty productive turn means: nothing, a first zero-edit gate fix
- * that earns one more fix turn, a cleanliness fix that defers to its
- * following checks, or the signal the decider answers.
+ * What an empty productive turn means: nothing, a first zero-edit gate fix, a cleanliness fix that defers to its checks, or the decider's signal.
+ * An upscope-raised turn advances like a productive turn: what it leaves mergeable is settled at merge, never by an empty-diff signal.
  */
 function classifyEmptyDiff(
   context: ReduceContext,
@@ -458,6 +457,7 @@ function classifyEmptyDiff(
 ): EmptyDiff {
   if (
     isVerdictStep(step) ||
+    upscopeRaised(rec) ||
     !committedNothing(context.task, rec, priorTree) ||
     carriedWork === true ||
     (state.changesPending && replyCount > 0)

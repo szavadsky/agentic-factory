@@ -20,7 +20,7 @@ import type {
 export const SECTION_HEADINGS = {
   paths: "## Paths",
   tasks: "## Task status",
-  escalation: "## Escalated task (standalone upscope)",
+  escalation: "## Escalated task (upscope)",
   pending: "## Pending",
   agedReady: "## Ready, no turn in the last segment",
   planCheck: "## Plan check (the evidence that summoned the architect)",
