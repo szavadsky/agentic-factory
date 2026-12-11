@@ -257,6 +257,62 @@ describe("architect turn disposal", () => {
     ).toBeUndefined();
   });
 
+  it("keeps a shown failing-gate concern open and lets a PM hold close dismiss it", () => {
+    const red = rec(1, {
+      slug: undefined,
+      step: "tester",
+      actor: "script",
+      alias: undefined,
+      model: undefined,
+      checks: [
+        {
+          name: "e2e",
+          ok: false,
+          summary: "1 failing",
+          output: "",
+          fingerprint: "fp-sum",
+          details: {
+            findings: [
+              {
+                check: "e2e",
+                tool: "regex",
+                file: "a.test.ts",
+                severity: "error",
+                message: "boom",
+                fingerprint: "fp-a",
+              },
+            ],
+          },
+        },
+      ],
+      outcome: {
+        status: "done",
+        summary: "slow gates",
+        concerns: [
+          {
+            kind: "risk",
+            calibration: "architect",
+            text: "slow gate e2e is red",
+            evidence: "e2e",
+          },
+        ],
+        forward: [],
+      } as never,
+    });
+    const records = [red, mainTurn(2)];
+    const id =
+      partitionConcerns(records, { audience: { kind: "goal" } }).open[0]?.id ??
+      "";
+    expect(id).not.toBe("");
+    expect(deriveConcerns(records).dispositions.get(id)).toBeUndefined();
+
+    const hold = { steer: id, closed: "the gate was removed", closedSeq: 1 };
+    expect(undisposedConcerns(records, [], [hold])).toEqual([]);
+    expect(
+      deriveConcerns(records, { holds: [hold] }).dispositions.get(id),
+    ).toMatchObject({ kind: "dismissed", reason: "the gate was removed" });
+  });
+
   it("settles a forward line at the turn and a bare re-raise does not reopen it", () => {
     const forwardRaise = (seq: number, line: string) =>
       rec(seq, {

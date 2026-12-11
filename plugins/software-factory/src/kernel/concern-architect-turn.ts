@@ -1,6 +1,8 @@
 /**
  * The architect turn's disposition: a concern its pack showed exits at that
- * turn. The top architect reads the goal pack; an epic's subarchitect reads
+ * turn, except a failing-check concern, which the architect turn never
+ * disposes; a green goal-head run, a landed owner or a PM hold close is its
+ * exit. The top architect reads the goal pack; an epic's subarchitect reads
  * that epic's pack. A later raise with new evidence reopens the concern
  * through the shared addressed snapshot in `addRaiseFact`.
  */
@@ -21,11 +23,11 @@ function architectAudience(rec: StepRecord): ConcernAudience | undefined {
 /**
  * An architect turn addresses the architect-calibrated concerns its pack
  * showed: raised before it and visible to its audience. Debt keeps its
- * register and owner-calibrated concerns stay until an owner steer or hold
- * close, so neither is disposed here; a concern an earlier recorded fact
- * already closed keeps that disposition. A re-raise of the same gate evidence does not
- * reopen it (only a green run's mechanical close does), while new evidence
- * reopens as for any addressed concern.
+ * register, a failing-check concern waits for its recorded exits (a green
+ * goal-head run, a landed owner or a PM hold close), and owner-calibrated
+ * concerns stay until an owner steer or hold close, so none is disposed here;
+ * a concern an earlier recorded fact already closed keeps that disposition,
+ * while a later raise with new evidence reopens any addressed concern.
  */
 export function applyArchitectTurn(
   states: Map<string, State>,
@@ -37,12 +39,13 @@ export function applyArchitectTurn(
   for (const state of states.values()) {
     if (!dispositionLeavesOpen(state.disposition)) continue;
     if (state.derived.kind === "debt") continue;
+    if (state.derived.gate !== undefined) continue;
     if (state.derived.calibration !== "architect") continue;
     const shown = state.facts.some(
       (fact) =>
         fact.seq < rec.seq &&
         visibleToPackAudience(fact.record, bySlug, audience),
     );
-    if (shown) markAddressed(state, rec.seq, { architectTurn: true });
+    if (shown) markAddressed(state, rec.seq);
   }
 }

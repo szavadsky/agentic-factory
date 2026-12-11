@@ -342,7 +342,7 @@ describe("gate concern shape", () => {
     }
   }, 90_000);
 
-  it("holds the failing test identity and expires it on resolve or at the architect turn", async () => {
+  it("keeps the hold across the architect turn and lifts it when the gate runs green", async () => {
     const dir = makeTmp("factory-gate-hold-");
     const goal = junitGoal("separate", dir);
     try {
@@ -385,8 +385,9 @@ describe("gate concern shape", () => {
       });
       expect(holdFiles()).toEqual([]);
 
-      // The next launch fails a new test case; the boundary architect's pack
-      // showed its concern, so that turn is its exit too.
+      // The next launch fails a new test case. A red gate's exits are a green
+      // goal-head run or a PM hold close, so the boundary architect's turn
+      // leaves the hold.
       await launchNth(goal, 2);
       const [, second] = await finishedTesters(goal);
       const [secondConcern] = second?.outcome?.concerns ?? [];
@@ -400,6 +401,25 @@ describe("gate concern shape", () => {
       expect(secondId).not.toBe(concernId);
       await syncSeparateHolds(runtime, {
         iteration: 2,
+        tasks: await runtime.store.listTasks(),
+        records: await runtime.store.listRecords(),
+      });
+      expect(holdFiles()).toEqual([`separate-${secondId}.yaml`]);
+
+      await runtime.store.appendRecord(scriptMeta(2, "tester"), {
+        ok: true,
+        checks: [
+          {
+            name: "e2e",
+            ok: true,
+            summary: "pass",
+            output: "",
+            fingerprint: "ok",
+          },
+        ],
+      });
+      await syncSeparateHolds(runtime, {
+        iteration: 3,
         tasks: await runtime.store.listTasks(),
         records: await runtime.store.listRecords(),
       });

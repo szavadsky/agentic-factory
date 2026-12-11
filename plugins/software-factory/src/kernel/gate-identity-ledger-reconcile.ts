@@ -166,21 +166,13 @@ function cutRedKeys(records: readonly StepRecord[]): Set<string> {
 function buildReconcileIndex(ctx: ReconcileLedgerContext): ReconcileIndex {
   const { records, tasks, holds, skips, flows } = ctx;
   const state = derive([...tasks], [...records], flows);
-  const derivation = deriveConcerns(records);
-  const aliases = derivation.aliases;
+  const aliases = deriveConcerns(records).aliases;
   const resolveRef = (ref: string): string[] => [
     ...new Set([ref, ...(aliases.get(ref) ?? [])]),
   ];
   const openConcernSet = new Set(
     openConcerns(records, tasks, holds).map((concern) => concern.id),
   );
-  // An architect turn settles a concern for its pack, not the gate; the routed
-  // entry stays owned until the gate passes or a fix lands.
-  for (const [, disposition] of derivation.dispositions) {
-    if (disposition.kind === "addressed" && disposition.architectTurn) {
-      openConcernSet.add(disposition.id);
-    }
-  }
   for (const alias of aliases.keys()) {
     if (resolveRef(alias).some((id) => openConcernSet.has(id))) {
       openConcernSet.add(alias);

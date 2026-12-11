@@ -22,8 +22,6 @@ export interface ConcernDisposition {
   /** Addressed only: seq of the addressing fact (resolve, merge, green run, close). */
   factSeq?: number;
   mechanical?: boolean;
-  /** Addressed only: the architect turn whose pack showed the concern; a same-evidence re-raise does not reopen a failing gate. */
-  architectTurn?: boolean;
 }
 
 /** One raise of a concern, as the decider reads its breadth. */

@@ -9,9 +9,9 @@
  * only on recorded facts: owning task merged, follow-up merged, or failing
  * gate green on a tester run. An architect turn also addresses the non-debt,
  * architect-calibrated concerns its pack showed (see applyArchitectTurn); a
- * later raise with new evidence reopens them. Legacy ids from older versions
- * resolve to the new identity, so a HEAD-written store does not resurface
- * disposed concerns.
+ * later raise with new evidence reopens them. A failing-check concern never
+ * exits at an architect turn. Legacy ids from older versions resolve to the
+ * new identity, so a HEAD-written store does not resurface disposed concerns.
  */
 
 import { normalizeConcernText, recordedConcernId } from "../core/concerns.js";
@@ -84,11 +84,9 @@ function addRaiseFact(
   const key = evidenceKey(fields.evidence);
   if (state?.disposition?.kind === "addressed") {
     const factSeq = state.disposition.factSeq ?? -1;
-    // An architect turn already calibrated a gate concern against its pack,
-    // so a later raise only reopens it when it brings new evidence.
-    const gateReopens =
-      state.derived.gate !== undefined &&
-      state.disposition.architectTurn !== true;
+    // A gate concern is never architect-addressed, so any later raise reopens
+    // it.
+    const gateReopens = state.derived.gate !== undefined;
     const reopen =
       rec.seq > factSeq &&
       (gateReopens || !(state.addressedSnapshot?.has(key) ?? false));
