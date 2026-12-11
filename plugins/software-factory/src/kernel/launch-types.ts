@@ -92,6 +92,8 @@ export type LaunchStop =
 export interface LaunchResult {
   goal: string;
   iterations: number;
+  /** Parallel epic consults started this launch, beside the top-level iterations count. */
+  epicConsults: number;
   state: State;
   lastSummary?: string;
   stop: LaunchStop;

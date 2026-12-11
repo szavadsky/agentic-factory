@@ -118,7 +118,7 @@ function relaunchRun(runtime: KernelRuntime): GoalRun {
     relaunch: true,
     iterations: 0,
     loopIndex: 0,
-    parallelConsults: 0,
+    epicConsults: 0,
     resumeForcedOff: false,
     launchStartedAt: Date.now(),
     launchSeqAfter: 0,
@@ -136,8 +136,10 @@ describe("drained-epic roster across a resume", () => {
       const firstRuntime = await makeRuntime(goal.repo, "demo", {
         fake: first,
       });
-      // The parked task keeps dispatch from starting it, so the epic checker's
-      // architect verdict is what ends iteration 1 drained.
+      // The parked task keeps dispatch from starting it. The epic plan checker
+      // is what ends iteration 1 drained: the parallel consult now runs
+      // mid-iteration at iterations: 1, so the epic ends drained from the
+      // checker's spent rounds.
       await appendPark(
         firstRuntime.store,
         { iteration: 0, slug: "alpha.build", round: 1, revision: 0 },
@@ -149,7 +151,9 @@ describe("drained-epic roster across a resume", () => {
       const drained = recordedEpicDrains(await storeOf(goal).listRecords(), 1);
       expect(drained.map(({ epic }) => epic)).toEqual(["alpha"]);
       const cause = formatCause(drained[0]!.cause);
-      expect(cause).toContain("alpha plan checker: architect");
+      expect(cause).toContain(
+        "epic alpha plan checker: 2 planCheckRounds spent; its consult is due",
+      );
 
       // Iteration 2 died in its front phase after ingestion started: only the
       // persisted branch record remains, with no decision and no task turn.

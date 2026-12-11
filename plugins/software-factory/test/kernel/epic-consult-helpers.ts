@@ -118,15 +118,16 @@ export function decided(): FakeTurnHandler {
 export const URGENT_ALPHA =
   "---\nepic: alpha\nurgent: true\n---\nStop the alpha rollout and consult me.\n";
 
-/** A launch consult bound with `units` left; counts what the consults spend. */
-export function bound(units: number) {
-  const counter = { left: units, spent: 0 };
+/** A launch consult bound with `perEpic` units per epic; counts what each epic's consults spend. */
+export function bound(perEpic: number) {
+  const spentByEpic = new Map<string, number>();
+  const counter = { spent: 0, spentByEpic };
   return {
     counter,
     consultBound: {
-      hasUnit: () => counter.left > 0,
-      spend: () => {
-        counter.left -= 1;
+      hasUnit: (epic: string) => (spentByEpic.get(epic) ?? 0) < perEpic,
+      spend: (epic: string) => {
+        spentByEpic.set(epic, (spentByEpic.get(epic) ?? 0) + 1);
         counter.spent += 1;
       },
     },

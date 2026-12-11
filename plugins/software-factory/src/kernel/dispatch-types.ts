@@ -65,10 +65,13 @@ export interface DispatchOptions {
   /** Record sequence watermark at launch start, for launch-level spend/use bounds. */
   launchSeqAfter?: number;
   /**
-   * The launch's architect-iteration bound: a parallel consult spends one unit
-   * when it starts.
+   * The per-epic architect-iteration bound: a parallel consult spends one unit
+   * when it starts, and a re-drain spends the epic's next unit.
    */
-  consultBound: { hasUnit: () => boolean; spend: () => void };
+  consultBound: {
+    hasUnit: (epic: string) => boolean;
+    spend: (epic: string) => void;
+  };
   /**
    * The inbox watch's timer cadence, in milliseconds; defaults to
    * `STEER_WATCH_TICK_MS`. Its stable window is the run's

@@ -2,7 +2,7 @@
  * A drained epic resumes in the same wave when its parallel consult and scoped
  * PM both finish: the task the PM derived dispatches before the goal boundary
  * while the other epics keep dispatching. A failed consult or PM keeps the
- * epic drained, and a spent bound starts no consult.
+ * epic drained, and an epic at its per-epic bound starts no consult.
  */
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
@@ -97,7 +97,7 @@ describe("epic drain lift", () => {
     }
   }, 60_000);
 
-  it("consults a re-drained epic again and spends another unit, and a spent bound starts none", async () => {
+  it("consults a re-drained epic again and spends another unit of its per-epic bound, and an epic at its bound starts none", async () => {
     const launch = bound(2);
     const ctx = await goal();
     try {

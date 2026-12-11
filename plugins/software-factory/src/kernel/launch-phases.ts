@@ -306,6 +306,9 @@ async function runDispatchStage(it: IterationRun): Promise<void> {
     return;
   }
   if (await stopForBoundOrFile(it)) return;
+  // Consults are bounded per iteration and per epic: this map counts what
+  // each epic spent during this dispatch, and the run tally keeps the total.
+  const spentByEpic = new Map<string, number>();
   it.dispatched = await runDispatch(it.run.runtime, {
     iteration: it.iteration,
     seenSteers: it.seenSteers,
@@ -313,13 +316,12 @@ async function runDispatchStage(it: IterationRun): Promise<void> {
     launchStartedAt: it.run.launchStartedAt,
     launchSeqAfter: it.run.launchSeqAfter,
     consultBound: {
-      // `loopIndex` is this in-flight iteration's index, so it already holds
-      // one unit of the bound; `+ 1` counts it beside the consults.
-      hasUnit: () =>
-        it.run.loopIndex + 1 + it.run.parallelConsults <
-        it.run.runtime.limits.iterations,
-      spend: () => {
-        it.run.parallelConsults += 1;
+      hasUnit: (epic: string) =>
+        (spentByEpic.get(epic) ?? 0) <
+        (it.run.runtime.limits.epicConsults ?? 1),
+      spend: (epic: string) => {
+        spentByEpic.set(epic, (spentByEpic.get(epic) ?? 0) + 1);
+        it.run.epicConsults += 1;
       },
     },
     sleep: it.run.sleep,

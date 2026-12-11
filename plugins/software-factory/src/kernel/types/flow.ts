@@ -332,6 +332,8 @@ export interface FlowDefinition {
 export interface Limits {
   flows: Record<string, FlowDefinition>;
   iterations: number;
+  /** Parallel epic consults per epic per top iteration; `limits.iterations` counts top passes only. */
+  epicConsults?: number;
   /** Optional drain limits for one iteration: new turns, wall clock and USD. */
   iterationTurns?: number;
   iterationWallMs?: number;

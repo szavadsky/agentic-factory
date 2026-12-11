@@ -278,7 +278,7 @@ describe("CLI launch bounds parsing and config defaults", () => {
 describe("CLI launch bounds end-to-end", () => {
   it("enforces --iterations and --plan-check-rounds overrides over run config", async () => {
     // Shared launch: "enforces --iterations override over run config" (the
-    // code-3 + "2 iteration(s), stop=iteration-limit" lines proving the 5->2
+    // code-3 + "2 iteration(s), 0 epic consult(s), stop=iteration-limit" lines proving the 5->2
     // override) rides this launch; the rounds assertions below prove 3->1.
     const goalDir = makeGoal("bounds-rounds");
     {
@@ -357,7 +357,9 @@ describe("CLI launch bounds end-to-end", () => {
         repo.dir,
       );
       expect(res.code).toBe(3);
-      expect(res.out).toContain("2 iteration(s), stop=iteration-limit");
+      expect(res.out).toContain(
+        "2 iteration(s), 0 epic consult(s), stop=iteration-limit",
+      );
       const checks = harness.calls.filter(
         (call) => fakeTurnIdentity(call).step === "plancheck",
       );
@@ -395,7 +397,9 @@ describe("CLI launch bounds end-to-end", () => {
         () => clock.at,
       );
       expect(res.code).toBe(3);
-      expect(res.out).toContain("2 iteration(s), stop=launch-bound");
+      expect(res.out).toContain(
+        "2 iteration(s), 0 epic consult(s), stop=launch-bound",
+      );
       expect(res.out).toContain("launch wall limit 60000ms reached");
       expect(
         harness.calls.filter(
@@ -427,7 +431,9 @@ describe("CLI launch bounds end-to-end", () => {
         repo.dir,
       );
       expect(res.code).toBe(3);
-      expect(res.out).toContain("2 iteration(s), stop=launch-bound");
+      expect(res.out).toContain(
+        "2 iteration(s), 0 epic consult(s), stop=launch-bound",
+      );
       expect(res.out).toContain("launch USD limit $1.0000 reached");
       expect(
         harness.calls.filter(
@@ -459,7 +465,9 @@ describe("CLI launch bounds end-to-end", () => {
         repo.dir,
       );
       expect(res.code).toBe(3);
-      expect(res.out).toContain("2 iteration(s), stop=launch-bound");
+      expect(res.out).toContain(
+        "2 iteration(s), 0 epic consult(s), stop=launch-bound",
+      );
       expect(res.out).toContain("launch subscription-use limit 2 reached");
       expect(
         harness.calls.filter(

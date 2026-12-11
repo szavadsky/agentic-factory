@@ -295,7 +295,7 @@ pm:
   steps: [{ id: derive }]        # exactly one derive; any other id runs one agent turn
 hierarchy:
   depth: 2                       # the default: the plan.md epic register is live; 1 opts out to one architect
-  allowParallelArchitectFlows: false  # live at depth 2: an epic's drain lets other epics keep dispatching; each consult spends limits.iterations
+  allowParallelArchitectFlows: false  # live at depth 2: an epic's drain lets other epics keep dispatching; parallel consults per epic stop at limits.epicConsults per iteration
   subarchitect: { prompt: subarchitect, repairPrompt: architect-repair, deliverable: "epic plan edit or stop decision" }
 ```
 
@@ -368,11 +368,12 @@ hierarchy:
   goal boundary; a failed consult or PM leaves the epic drained until the goal
   boundary, and a later drain of the same epic consults again. Goal-wide causes
   (a goal-wide urgent steer, a red goal head, a cross-epic conflict, an open
-  CI/CD concern, a goal plan-check finding) still drain the whole goal. Every
-  consult spends one unit of `limits.iterations`, the bound the goal
-  iterations spend: with the flag on and the default `iterations: 1`, the
-  running iteration holds the only unit, so no consult runs and drained epics
-  wait for the goal boundary. Raise `limits.iterations` to allow consults. See
+  CI/CD concern, a goal plan-check finding) still drain the whole goal. Each
+  parallel consult spends one unit of its epic's per-iteration bound
+  `limits.epicConsults` (default 1; 0 disables); `limits.iterations` counts top
+  passes only, so with the default `iterations: 1` a consult still runs
+  mid-iteration; an epic at its bound stays drained until the goal boundary and
+  does not stop other epics' consults. See
   [kernel.md](kernel.md#hierarchy) for the boundary passes.
 - `ingestion` names the goal-start sequence: `branch` first, exactly one
   `front`, then configured agent steps such as the shipped `infra` (gate
@@ -496,15 +497,17 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   server, because a YAML server would parse a task's Markdown body as a second
   document. Harnesses without an LSP surface (opencode, pi, codex) ignore the
   flag and keep the validation command.
-- `limits`: `iterations` (default 1; the launch's architect-iteration bound, which
-  every parallel epic consult spends a unit of beside the goal iterations when
-  `allowParallelArchitectFlows` is on, so the default of 1 leaves no unit for a
-  consult and a spent bound starts none), `overallSemaphore`, `planCheckRounds` (default 2),
+- `limits`: `iterations` (default 1; top-architect passes only), `epicConsults`
+  (default 1; parallel epic consults per epic per top iteration, separately
+  bounded so a consult never spends a top pass; 0 disables parallel consults),
+  `overallSemaphore`, `planCheckRounds` (default 2),
   `resumeAttempts`, `parkAmends`, `turns`, `wallMinutes`, `usd`,
   `iterationUsd`, `subscriptionUse`, `turnMinutes`, `iterationMinutes`,
   `infraRetrySeconds`, `steerDebounceSeconds`, `minTmpFreeBytes`. `onInfra`
   (`stop` default, or `wait-and-retry`) and `stopFile` (default `<goal>/STOP`)
-  configure launch infra handling and the graceful stop file.
+  configure launch infra handling and the graceful stop file. Known
+  limitation: `wallMinutes` sets both the launch wall and the iteration wall
+  (`iterationMinutes` overrides only the iteration wall).
 - `slowFastGate` sets the per-launch slow/fast mode: `mode` is `off`, `steer`
   or `separate`, or a list of them that rotates so each launch takes the entry
   after the last recorded one (each mode once); `slow.prompt` is the slow tier's prompt; `maxSeparateIterations` (default 3) caps how many iterations an open tester concern holds non-fix work in `separate`, after which the hold lifts and an architect concern is raised. A task names the concerns it fixes with `fixes: [<concern id>]`. Each

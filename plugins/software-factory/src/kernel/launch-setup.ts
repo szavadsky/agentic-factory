@@ -307,6 +307,7 @@ export async function recoverOrInfra(
     return {
       goal: opts.goal,
       iterations: 0,
+      epicConsults: 0,
       state: derive(
         await runtime.store.listTasks(),
         await runtime.store.listRecords(),
