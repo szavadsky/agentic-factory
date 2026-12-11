@@ -405,6 +405,25 @@ export function resolveTimeouts(
   return resolved;
 }
 
+/**
+ * The one site every turn kind resolves its tier bounds through: flow turns
+ * pass their `turnMinutes` cap, boundary turns pass none, so per-turn-kind
+ * outcomes are unchanged.
+ */
+export function resolveTurnTimeouts(
+  layers: readonly (PartialTimeouts | undefined)[],
+  capMinutes?: number,
+): Timeouts {
+  const resolved = resolveTimeouts(...layers);
+  if (capMinutes !== undefined && Number.isFinite(capMinutes)) {
+    resolved.abortMs = Math.min(
+      resolved.abortMs,
+      Math.round(capMinutes * 60_000),
+    );
+  }
+  return resolved;
+}
+
 /** Response within 5m, silence under 20m, the whole turn under 6h. */
 export const DEFAULT_TIMEOUTS: Timeouts = {
   responseMs: 5 * 60_000,

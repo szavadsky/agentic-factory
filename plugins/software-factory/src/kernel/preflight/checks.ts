@@ -5,6 +5,7 @@ import path from "node:path";
 import { hostOs } from "../../core/os/index.js";
 import type { Os } from "../../core/os/index.js";
 import { OMP_ID } from "../../harness/omp/types.js";
+import { escalateToCycle, fallbackAliasCycle } from "../alias-tiers.js";
 import { isMultiRepoBackEnd } from "../config.js";
 import { formatFindings } from "../findings.js";
 import type { Finding } from "../findings.js";
@@ -89,19 +90,13 @@ export function escalationFindings(
       });
       continue;
     }
-    const seen = new Set<string>([name]);
-    let current: string | undefined = alias.escalateTo;
-    while (current) {
-      if (seen.has(current)) {
-        findings.push({
-          file,
-          key: `aliases.${name}.escalateTo`,
-          message: `escalateTo chain forms a cycle: ${[...seen, current].join(" -> ")}`,
-        });
-        break;
-      }
-      seen.add(current);
-      current = aliases[current]?.escalateTo;
+    const cycle = escalateToCycle(aliases, name);
+    if (cycle !== undefined) {
+      findings.push({
+        file,
+        key: `aliases.${name}.escalateTo`,
+        message: cycle,
+      });
     }
   }
   return findings;
@@ -134,12 +129,12 @@ export function fallbackAliasFindings(
         });
         continue;
       }
-      const at = path.indexOf(target);
-      if (at !== -1) {
+      const cycle = fallbackAliasCycle(path, target);
+      if (cycle !== undefined) {
         findings.push({
           file,
           key,
-          message: `fallback alias chain forms a cycle: ${[...path.slice(at), target].join(" -> ")}`,
+          message: cycle,
         });
         continue;
       }

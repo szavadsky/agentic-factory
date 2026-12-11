@@ -91,6 +91,7 @@ export {
   DEFAULT_TIMEOUTS,
   FLOW_PARITIES,
   resolveTimeouts,
+  resolveTurnTimeouts,
   KERNEL_STEPS,
 } from "./types/flow.js";
 export type {

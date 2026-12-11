@@ -1,4 +1,7 @@
-import { DEFAULT_CHANGE_REQUESTS } from "./change-request-default.js";
+import {
+  DEFAULT_CHANGE_REQUESTS,
+  callLimitForBound,
+} from "./change-request-default.js";
 import { launchKindOf } from "./metrics.js";
 import { revisionStart } from "./revision-start.js";
 import type {
@@ -104,7 +107,7 @@ export function changeRequestBound(step: FlowStep): number {
 
 /** Total acceptance calls the bound allows: one per accepted change request plus the last call. */
 export function reviewRoundLimit(step: FlowStep): number {
-  return changeRequestBound(step) + 1;
+  return callLimitForBound(changeRequestBound(step));
 }
 
 /** True when this acceptance call is the step's last: its own change requests reached the bound. */
@@ -195,7 +198,7 @@ function checksChangeRequestBound(flow: FlowDefinition): number {
 
 /** Total fix calls the bound allows: one per accepted change request plus the last call. */
 export function checksFixLimit(flow: FlowDefinition): number {
-  return checksChangeRequestBound(flow) + 1;
+  return callLimitForBound(checksChangeRequestBound(flow));
 }
 
 /** True when this gate-fix turn is the step's last call: no further red gates are allowed. */

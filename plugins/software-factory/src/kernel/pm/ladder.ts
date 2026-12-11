@@ -1,5 +1,6 @@
 import type { LiveAgents, SessionRef } from "../../harness/types.js";
 import { type AgentTurnResult, runAgentTurn } from "../agent.js";
+import { escalateToCycle } from "../alias-tiers.js";
 import { formatStop } from "../cause.js";
 import {
   boundaryTarget,
@@ -56,13 +57,11 @@ import type {
  */
 export function rungSteps(runtime: KernelRuntime): PmRungStep[] {
   const chain: string[] = [];
-  const seen = new Set<string>();
-  let name: string | undefined = boundaryTarget(runtime, "pm").alias;
+  const start = boundaryTarget(runtime, "pm").alias;
+  const cycle = escalateToCycle(runtime.configs.run.aliases, start);
+  if (cycle !== undefined) throw new Error(cycle);
+  let name: string | undefined = start;
   while (name) {
-    if (seen.has(name)) {
-      throw new Error(`PM escalation cycle: ${[...seen, name].join(" -> ")}`);
-    }
-    seen.add(name);
     const alias: AliasConfig | undefined = runtime.configs.run.aliases[name];
     if (!alias)
       throw new Error(

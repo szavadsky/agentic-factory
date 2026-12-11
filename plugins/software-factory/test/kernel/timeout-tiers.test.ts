@@ -6,7 +6,11 @@ import { tierTimeoutStop } from "../../src/kernel/agent/turn-timeout.js";
 import { loadConfigs } from "../../src/kernel/config.js";
 import { turnTimeouts } from "../../src/kernel/flow-timeouts.js";
 import type { StepRun } from "../../src/kernel/flow-types.js";
-import { DEFAULT_TIMEOUTS, resolveTimeouts } from "../../src/kernel/types.js";
+import {
+  DEFAULT_TIMEOUTS,
+  resolveTimeouts,
+  resolveTurnTimeouts,
+} from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 function stepRun(overrides: {
@@ -101,6 +105,30 @@ describe("three-tier timeouts", () => {
       }),
     );
     expect(resolved.abortMs).toBe(10 * 60_000);
+  });
+
+  it("the shared turn-timeout site folds the layers and caps abort at the turnMinutes cap", () => {
+    expect(resolveTurnTimeouts([{ abortMs: 60 * 60_000 }], 30)).toEqual({
+      ...DEFAULT_TIMEOUTS,
+      abortMs: 30 * 60_000,
+    });
+    expect(resolveTurnTimeouts([{ abortMs: 60_000 }], 30).abortMs).toBe(60_000);
+    expect(resolveTurnTimeouts([{ responseMs: 1 }]).responseMs).toBe(1);
+    expect(resolveTurnTimeouts([], Infinity).abortMs).toBe(
+      DEFAULT_TIMEOUTS.abortMs,
+    );
+    expect(
+      turnTimeouts(
+        stepRun({
+          stepTimeouts: { noProgressMs: 42_000 },
+          taskTurnMinutes: 10,
+        }),
+      ),
+    ).toEqual({
+      ...DEFAULT_TIMEOUTS,
+      noProgressMs: 42_000,
+      abortMs: 10 * 60_000,
+    });
   });
 
   it("a timeout stop names the tier that ended the turn", () => {

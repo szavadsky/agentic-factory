@@ -1,11 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { aliasTiers, escalateToCycle } from "../../src/kernel/alias-tiers.js";
 import { recordedBaseGates } from "../../src/kernel/baseline.js";
 import {
   fallbackAliasFindings,
   preflight,
 } from "../../src/kernel/preflight.js";
+import { escalationFindings } from "../../src/kernel/preflight/checks.js";
 import {
   RUN_HEAD_NO_HIGHEST,
   preflightFixture,
@@ -334,6 +336,38 @@ function registerPreFlightPart44(): void {
   });
 }
 
+function registerPreFlightPart45(): void {
+  it("a fallback cycle outside the walk root rejects with one message at preflight and at ladder resolution", () => {
+    const aliases = {
+      a: { harness: "fake", model: "a", fallbacks: [{ alias: "b" }] },
+      b: { harness: "fake", model: "b", fallbacks: [{ alias: "c" }] },
+      c: { harness: "fake", model: "c", fallbacks: [{ alias: "b" }] },
+    };
+    expect(
+      fallbackAliasFindings(aliases, "run.yaml").map((f) => f.message),
+    ).toContain("fallback alias chain forms a cycle: b -> c -> b");
+    expect(() => aliasTiers(aliases, "a")).toThrow(
+      "fallback alias chain forms a cycle: b -> c -> b",
+    );
+  });
+
+  it("an escalateTo cycle rejects with one message at preflight and in the shared walk", () => {
+    const aliases = {
+      pm: { harness: "fake", model: "pm", escalateTo: "esc" },
+      esc: { harness: "fake", model: "esc", escalateTo: "pm" },
+    };
+    expect(
+      escalationFindings(aliases, "run.yaml").map((f) => f.message),
+    ).toContain("escalateTo chain forms a cycle: pm -> esc -> pm");
+    expect(escalateToCycle(aliases, "pm")).toBe(
+      "escalateTo chain forms a cycle: pm -> esc -> pm",
+    );
+    expect(
+      escalateToCycle({ pm: { harness: "fake", model: "pm" } }, "pm"),
+    ).toBeUndefined();
+  });
+}
+
 describe("pre-flight", () => {
   registerPreFlightPart36();
 
@@ -352,4 +386,6 @@ describe("pre-flight", () => {
   registerPreFlightPart43();
 
   registerPreFlightPart44();
+
+  registerPreFlightPart45();
 });
