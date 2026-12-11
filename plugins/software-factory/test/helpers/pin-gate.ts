@@ -13,3 +13,19 @@ export function gateAt(build: string): PinGate {
     yaml.parse(fs.readFileSync(path.join(build, PIN_GATE_FILE), "utf8")),
   );
 }
+
+/** A pin build whose recorded gate is red on typecheck. */
+export function redPin(root: string): string {
+  const build = path.join(root, "pins", "0123456789ab");
+  fs.mkdirSync(build, { recursive: true });
+  fs.writeFileSync(
+    path.join(build, PIN_GATE_FILE),
+    JSON.stringify({
+      rev: "0123456789ab",
+      typecheck: "fail",
+      tests: "pass",
+      at: "2026-01-02T03:04:05.000Z",
+    }),
+  );
+  return build;
+}

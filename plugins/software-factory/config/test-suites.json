@@ -201,6 +201,7 @@
         "test/kernel/intent-diff.test.ts",
         "test/kernel/intent-slugs.test.ts",
         "test/kernel/kernel-parks-agentic.test.ts",
+        "test/kernel/launch-lock.test.ts",
         "test/kernel/mailbox.test.ts",
         "test/kernel/merge-recovery.test.ts",
         "test/kernel/metrics-incidents-tables.test.ts",

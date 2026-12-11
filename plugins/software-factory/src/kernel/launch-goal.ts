@@ -5,6 +5,7 @@
  */
 
 import { hostOs } from "../core/os/index.js";
+import { logger } from "../core/logger.js";
 import { writeArtifactLsp } from "./artifact-lsp.js";
 import { formatCause, makeCause } from "./cause.js";
 import { isLaunchInfraOutage } from "./fault-class.js";
@@ -180,7 +181,7 @@ async function launchResult(
 const LAUNCH_NICENESS = 10;
 
 /**
- * One launch: configs, pre-flight, goal lock, crash recovery, bounded
+ * One launch: configs, goal lock, pre-flight, crash recovery, bounded
  * iterations, one metrics file + one summary per iteration. State is always
  * derived; relaunching after a kill runs the same code path.
  */
@@ -267,6 +268,8 @@ async function runPreparedLaunch(
     await sweepWorktrees(runtime);
     return result;
   } finally {
+    // Terminal line through the tee before it closes; a killed launch never gets it.
+    logger.info("[factory] launch ended");
     closeRunLog();
     lock.release();
     uninstall?.();
