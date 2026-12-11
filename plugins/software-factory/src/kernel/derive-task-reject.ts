@@ -32,7 +32,7 @@ export function startFixRound(
 }
 
 /**
- * A reject verdict: parks `review-rejected` at the change-request bound, on
+ * A reject verdict: parks `change-requests-exhausted` at the change-request bound, on
  * the last call. Before the last call it spends like `changes` and starts the
  * next fix round. A reject without a rejecting step parks: it has no bound to
  * count against.
@@ -48,7 +48,7 @@ export function applyReject(
     step === undefined ||
     isLastReviewCall(step, launchCounts(state.launches, step.id).changeRequests)
   ) {
-    state.park = makeCause("review-rejected", summary);
+    state.park = makeCause("change-requests-exhausted", summary);
     state.phase = "parked";
     return;
   }

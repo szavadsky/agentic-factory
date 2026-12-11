@@ -150,7 +150,7 @@ function registerBudgetSignals(): void {
     });
   });
 
-  it("raises the round-limit signal where an approve settled onto spent calls", () => {
+  it("raises the budget-exhausted signal where an approve settled onto spent calls", () => {
     const reduction = reduceTask(
       task("a"),
       resolvedOntoSpentCallsRecords(),
@@ -159,7 +159,7 @@ function registerBudgetSignals(): void {
     expect(reduction.phase).toBe(DECIDE_STEP);
     expect(reduction.park).toBeUndefined();
     expect(reduction.pendingSignal).toEqual({
-      kind: "round-limit",
+      kind: "change-requests-exhausted",
       evidence: 'after verdict "approve" (3 calls)',
     });
   });
@@ -185,7 +185,7 @@ function registerGrantPath(): void {
     // The grant raised QA's call allowance: the next settle past it names two
     // calls, not the one call it bought before the decider spoke.
     expect(reduction.pendingSignal).toEqual({
-      kind: "round-limit",
+      kind: "change-requests-exhausted",
       evidence: 'after verdict "approve" (2 calls)',
     });
     expect(reduction.park).toBeUndefined();
@@ -219,14 +219,14 @@ function registerDecideAnswers(): void {
     expect(reduction.phase).toBe("parked");
   });
 
-  it("parks the round-limit signal as round-limit when the decider rejects", () => {
+  it("parks the budget-exhausted signal as budget-exhausted when the decider rejects", () => {
     const reduction = reduceTask(
       task("a"),
       [...resolvedOntoSpentCallsRecords(), decide(8, "reject", 3)],
       RESOLVED_ONTO_SPENT_CALLS_FLOW,
     );
     expect(reduction.park).toEqual({
-      kind: "round-limit",
+      kind: "change-requests-exhausted",
       detail:
         'after verdict "approve" (3 calls); the decider rejected: decided reject',
     });

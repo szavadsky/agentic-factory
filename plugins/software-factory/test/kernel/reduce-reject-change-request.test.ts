@@ -167,7 +167,9 @@ describe("reducer reject spends the change-request bound", () => {
       ],
     );
     expect(state.tasks.a!.phase).toBe("parked");
-    expect(causeText(state.tasks.a!.park)).toContain("review-rejected");
+    expect(causeText(state.tasks.a!.park)).toContain(
+      "change-requests-exhausted",
+    );
   });
 
   it("parks a bound-zero review on its first reject", () => {
@@ -177,7 +179,9 @@ describe("reducer reject spends the change-request bound", () => {
       implementReview({ changeRequests: 0 }),
     );
     expect(state.tasks.a!.phase).toBe("parked");
-    expect(causeText(state.tasks.a!.park)).toContain("review-rejected");
+    expect(causeText(state.tasks.a!.park)).toContain(
+      "change-requests-exhausted",
+    );
   });
 
   it("counts changes and rejects against the one bound", () => {
@@ -196,7 +200,9 @@ describe("reducer reject spends the change-request bound", () => {
       ],
     );
     expect(state.tasks.a!.phase).toBe("parked");
-    expect(causeText(state.tasks.a!.park)).toContain("review-rejected");
+    expect(causeText(state.tasks.a!.park)).toContain(
+      "change-requests-exhausted",
+    );
     expect(state.tasks.a!.launches["review"]?.changeRequests).toBe(3);
   });
 
@@ -252,7 +258,9 @@ describe("reducer adjudicator rejects on the bound", () => {
       adjudicated(5),
     );
     expect(state.tasks.a!.phase).toBe("parked");
-    expect(causeText(state.tasks.a!.park)).toContain("review-rejected");
+    expect(causeText(state.tasks.a!.park)).toContain(
+      "change-requests-exhausted",
+    );
   });
 });
 
@@ -332,7 +340,9 @@ describe("reducer validate rejects go to the adjudicator", () => {
       validated(true, 1),
     );
     expect(state.tasks.a!.phase).toBe("parked");
-    expect(causeText(state.tasks.a!.park)).toContain("review-rejected");
+    expect(causeText(state.tasks.a!.park)).toContain(
+      "change-requests-exhausted",
+    );
   });
 });
 

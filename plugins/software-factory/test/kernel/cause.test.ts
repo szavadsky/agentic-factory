@@ -6,11 +6,17 @@ import yaml from "yaml";
 import { writeYamlAtomic } from "../../src/core/records/io.js";
 import { formatCause, makeCause, readCause } from "../../src/kernel/cause.js";
 import { derive } from "../../src/kernel/derive.js";
+import { defaultParkRoute } from "../../src/kernel/park-route.js";
 import { iterationMetrics } from "../../src/kernel/metrics.js";
 import { appendPark } from "../../src/kernel/record.js";
 import { createFolderStore } from "../../src/kernel/store.js";
+import {
+  causeKindSchema,
+  storedCauseKindSchema,
+} from "../../src/kernel/types/state.js";
 import type {
   Cause,
+  ParkRoutes,
   StepRecord,
   StoredCauseKind,
 } from "../../src/kernel/types.js";
@@ -36,7 +42,7 @@ const LEGACY: Array<[text: string, kind: StoredCauseKind, detail: string]> = [
     "change-requests-exhausted",
     'after verdict "changes" (2 rounds)',
   ],
-  ["round limit reached", "round-limit", ""],
+  ["round limit reached", "change-requests-exhausted", ""],
   ["overflow", "overflow", ""],
   ["overflow in implement", "overflow", "in implement"],
   ["infra-repeat: timeout: socket", "infra-repeat", "timeout: socket"],
@@ -113,6 +119,7 @@ describe("typed causes", () => {
   typedCausesPart3();
   typedCausesPart4();
   typedCausesPart5();
+  typedCausesPart6();
 });
 
 function typedCausesPart1() {
@@ -280,5 +287,53 @@ function typedCausesPart5() {
     expect(metrics.incidents.emptyDiffParks).toBe(1);
     expect(metrics.incidents.noProgressParks).toBe(0);
     expect(metrics.incidents.roundLimitParks).toBe(0);
+  });
+}
+
+function typedCausesPart6() {
+  it("keeps a legacy stored cause readable and routes it by kind", async () => {
+    for (const kind of ["round-limit", "review-rejected"] as const) {
+      const root = makeTmp("factory-cause-");
+      const store = createFolderStore(path.join(root, "goal"), undefined, {});
+      try {
+        await store.ensureLayout();
+        const cause = {
+          kind,
+          detail: "from an older launch",
+        } as unknown as Cause;
+        const dir = path.join(store.recordsDir, "00001-i1-alpha-park-r1");
+        fs.mkdirSync(dir, { recursive: true });
+        await writeYamlAtomic(path.join(dir, "started.yaml"), {
+          seq: 1,
+          iteration: 1,
+          slug: "alpha",
+          step: "park",
+          round: 1,
+          actor: "script",
+          startedAt: new Date(0).toISOString(),
+        });
+        await writeYamlAtomic(path.join(dir, "end.yaml"), {
+          ok: true,
+          cause,
+          endedAt: new Date(1000).toISOString(),
+        });
+
+        const records = await store.listRecords();
+        const state = derive([task("alpha")], records);
+        expect(state.tasks.alpha!.status).toBe("parked");
+        expect(state.tasks.alpha!.cause).toEqual(cause);
+
+        const route = { action: "leave", reason: "r", exception: "e" } as const;
+        expect(
+          defaultParkRoute(cause, { [kind]: route } as unknown as ParkRoutes),
+        ).toEqual(route);
+        expect(defaultParkRoute(cause, undefined).action).toBe("leave");
+
+        expect(storedCauseKindSchema.safeParse(kind).success).toBe(true);
+        expect(causeKindSchema.safeParse(kind).success).toBe(false);
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    }
   });
 }

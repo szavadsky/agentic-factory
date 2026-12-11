@@ -131,8 +131,6 @@ const LEGACY_TEXT: readonly { pattern: RegExp; kind: StoredCauseKind }[] = [
   },
 ];
 
-/** A legacy round-limit text names the verdict that spent the rounds. */
-const CHANGES_EXHAUSTED = /after verdict\s+"changes"/i;
 /** `[review ]round limit reached[:] <verdict facts>`. */
 const ROUND_LIMIT = /^(?:review\s+)?round limit reached\b[:\s]*(.*)$/i;
 /** `overflow`, `overflow: <facts>`, and the park text `overflow in <step>`. */
@@ -159,9 +157,7 @@ function textCause(text: string): Cause {
   const round = ROUND_LIMIT.exec(text);
   if (round) {
     return {
-      kind: CHANGES_EXHAUSTED.test(text)
-        ? "change-requests-exhausted"
-        : "round-limit",
+      kind: "change-requests-exhausted",
       detail: (round[1] ?? "").replace(/^[:;,\s]+/, ""),
     };
   }

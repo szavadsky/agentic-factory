@@ -385,13 +385,10 @@ export function raiseBudgetSignal(
   const grants = state.roundGrants[step.id] ?? 0;
   const limit = reviewRoundLimit(step) + grants;
   if ((state.calls[step.id] ?? 0) < limit) return;
-  const spentRequests =
-    (state.launches[step.id]?.changeRequests ?? 0) >=
-    changeRequestBound(step) + grants;
   raisePendingSignal(
     state,
     {
-      kind: spentRequests ? "change-requests-exhausted" : "round-limit",
+      kind: "change-requests-exhausted",
       evidence: `after verdict "${state.verdict ?? "none"}" (${limit} call${limit === 1 ? "" : "s"})`,
     },
     { kind: "past-step", index },

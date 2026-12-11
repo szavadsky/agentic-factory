@@ -96,7 +96,7 @@ export function incidentLines(
     `- merge conflicts: ${incidents.mergeConflicts}`,
     `- merged-gate failures: ${incidents.mergedGateFailures}`,
     `- gate flakes: ${incidents.gateFlakes}`,
-    `- round-limit parks: ${incidents.roundLimitParks}`,
+    `- change-requests-exhausted parks: ${incidents.roundLimitParks}`,
     `- no-progress parks: ${incidents.noProgressParks}`,
     `- empty-diff parks: ${incidents.emptyDiffParks}`,
     `- overflow parks: ${incidents.overflowParks}`,

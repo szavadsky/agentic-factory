@@ -178,7 +178,7 @@ describe("review adjudication", () => {
         const park = records.find(
           (r) => r.slug === "task" && r.step === "park",
         );
-        expect(park?.cause?.kind).toBe("review-rejected");
+        expect(park?.cause?.kind).toBe("change-requests-exhausted");
         expect(state.tasks.task!.status).toBe("parked");
         expect(
           repo.git(["show", "factory/demo:task.txt"], { allowFail: true }).code,

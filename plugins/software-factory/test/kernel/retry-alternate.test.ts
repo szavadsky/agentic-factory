@@ -371,7 +371,9 @@ async function staysStepAliasWhenReminderPart2(
     runtime.configs.process.flows,
   );
   expect(parked.tasks.task!.status).toBe("parked");
-  expect(causeText(parked.tasks.task!.cause)).toContain("review-rejected");
+  expect(causeText(parked.tasks.task!.cause)).toContain(
+    "change-requests-exhausted",
+  );
   const firstImplement = (await runtime.store.listRecords()).find(
     (r) => r.slug === "task" && r.step === "implement" && r.actor === "agent",
   )!;

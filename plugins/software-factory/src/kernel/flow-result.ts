@@ -257,7 +257,7 @@ async function parkUpscope(
 }
 
 // The reducer owns the bound decision: a reject parks exactly when the
-// reduced task reports the review-rejected park for this turn's record.
+// reduced task reports the change-requests-exhausted park for this turn's record.
 function rejectParked(
   task: TaskFile,
   flow: FlowDefinition,
@@ -265,7 +265,9 @@ function rejectParked(
   record: StepRecord,
 ): boolean {
   const recs = [...prior.filter((r) => r.slug === task.slug), record];
-  return reduceTask(task, recs, flow).park?.kind === "review-rejected";
+  return (
+    reduceTask(task, recs, flow).park?.kind === "change-requests-exhausted"
+  );
 }
 
 async function reviewStepOutcome(
@@ -290,7 +292,7 @@ async function reviewStepOutcome(
     await appendPark(
       runtime.store,
       meta,
-      makeCause("review-rejected", outcome.summary),
+      makeCause("change-requests-exhausted", outcome.summary),
     );
   } else if (
     lastCall &&
@@ -325,7 +327,7 @@ async function adjudicateStepOutcome(
     await appendPark(
       runtime.store,
       meta,
-      makeCause("review-rejected", outcome.summary),
+      makeCause("change-requests-exhausted", outcome.summary),
     );
   } else if (
     outcome?.verdict === "approve" &&

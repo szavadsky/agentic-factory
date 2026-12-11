@@ -258,10 +258,14 @@ async function expectLaunch1(ctx: E2ECtx): Promise<void> {
   const state = await stateOf(ctx.goalDir);
   expect(state.tasks.alpha!.status).toBe("merged");
   expect(state.tasks.beta!.status).toBe("parked");
-  expect(causeText(state.tasks.beta!.cause)).toContain("review-rejected");
+  expect(causeText(state.tasks.beta!.cause)).toContain(
+    "change-requests-exhausted",
+  );
   expect(state.tasks.gamma!.status).toBe("pending");
   const summary = summaryOf(ctx.goalDir, 1);
-  expect(summary).toContain("- review-rejected\n  - beta: not salvageable");
+  expect(summary).toContain(
+    "- change-requests-exhausted\n  - beta: not salvageable",
+  );
   expect(summaryOf(ctx.goalDir, 1)).toContain("- merged: alpha");
   expect(
     fs.existsSync(

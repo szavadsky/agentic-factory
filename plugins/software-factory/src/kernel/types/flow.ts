@@ -356,8 +356,6 @@ export interface Limits {
   timeoutSettleGraceMs?: number;
   /** Plan-checker re-runs per iteration; exhausted rounds consult the architect. */
   planCheckRounds: number;
-  /** Resume attempts limit; default 2. */
-  resumeAttempts?: number;
   /** Amends one parked slug may receive per iteration; default 1. */
   parkAmends?: number;
   /** Minimum free bytes in the temporary directory. */

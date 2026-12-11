@@ -56,11 +56,7 @@ function renderDecider(signal: PendingSignal | undefined): string {
 function ownFragments(key: string): string[] {
   const lib = builtinPrompts();
   const signal = lib.render(`include/decider/signal/${key}`, {}).trim();
-  const verdictFile = `include/decider/verdict/${key}`;
-  const verdict =
-    verdictFile === "include/decider/verdict/change-requests-exhausted"
-      ? lib.render("include/decider/verdict/round-limit", {}).trim()
-      : lib.render(verdictFile, {}).trim();
+  const verdict = lib.render(`include/decider/verdict/${key}`, {}).trim();
   return [signal, verdict];
 }
 
@@ -69,7 +65,6 @@ function sharedVerdict(key: string, other: string): boolean {
   const groups = [
     [
       "empty-diff",
-      "round-limit",
       "change-requests-exhausted",
       "no-progress",
       "invalid-outcome",
@@ -88,13 +83,6 @@ describe("decider signal fragments", () => {
         evidence: "implement r1 committed no changes",
       },
       key: "empty-diff",
-    },
-    {
-      signal: {
-        kind: "round-limit",
-        evidence: 'after verdict "none" (2 calls)',
-      },
-      key: "round-limit",
     },
     {
       signal: {
@@ -172,11 +160,7 @@ describe("decider signal fragments", () => {
       }
       for (const other of DECIDER_FRAGMENT_KEYS.filter((k) => k !== key)) {
         const [otherSignal, otherVerdict] = ownFragments(other);
-        // The round-limit pair shares one glossary line by design.
-        const sharedSignal =
-          (key === "round-limit" && other === "change-requests-exhausted") ||
-          (key === "change-requests-exhausted" && other === "round-limit");
-        if (!sharedSignal) expect(text).not.toContain(otherSignal!);
+        expect(text).not.toContain(otherSignal!);
         if (!sharedVerdict(key, other))
           expect(text).not.toContain(otherVerdict!);
       }

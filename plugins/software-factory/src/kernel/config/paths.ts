@@ -270,7 +270,6 @@ export function toLimits(configs: ConfigBundle): Limits {
     iterations: runLimits.iterations,
     epicConsults: runLimits.epicConsults ?? DEFAULT_EPIC_CONSULTS,
     planCheckRounds: runLimits.planCheckRounds,
-    resumeAttempts: runLimits.resumeAttempts ?? 2,
     parkAmends: runLimits.parkAmends ?? DEFAULT_PARK_AMENDS,
     iterationTurns: runLimits.turns,
     iterationWallMs:

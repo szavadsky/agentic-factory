@@ -16,7 +16,7 @@ Last call: no further change request is honored, and outcome validation refuses 
 {%- endif %}
 Record any risk you accept as a concern.
 
-- `changes`: another turn is needed. Put the numbered ask in the summary. A `gates` signal grants a fresh fix budget; otherwise the next fix round, and one more call of that step for `round-limit`/`change-requests-exhausted`. Never send a turn back without naming what changes.
+- `changes`: another turn is needed. Put the numbered ask in the summary. A `gates` signal grants a fresh fix budget; otherwise the next fix round, and one more call of that step for `change-requests-exhausted`. Never send a turn back without naming what changes.
 - `reject`: the work must not continue or merge; the task parks for the PM and architect. Name the failing evidence in the summary.
 - A `blocked`, `failed` or `upscope` status parks with that cause: use it only for a missing input or a direction decision.
   {%- endif %}

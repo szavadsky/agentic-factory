@@ -10,24 +10,7 @@ import { applyAnswer } from "./derive-task-verdict.js";
 import { startFixRound } from "./derive-task-reject.js";
 import { clearEmptyFixStreak } from "./derive-task-state.js";
 import { isLastDecideCall } from "./pending-signal.js";
-import type { CauseKind, StepRecord } from "./types.js";
-
-/**
- * Signals the kernel raised for a cause it would otherwise have parked. A
- * reject keeps that cause kind so the steward, the PM and the metrics route
- * the park by what actually stopped the task, never by who confirmed it.
- */
-const MECHANICAL_PARK_KINDS: ReadonlySet<CauseKind> = new Set([
-  "conflict",
-  "infra",
-  "overflow",
-  "no-progress",
-  "invalid-outcome",
-  "round-limit",
-  "change-requests-exhausted",
-  "empty-diff",
-  "containment",
-]);
+import type { StepRecord } from "./types.js";
 
 /** A refused stop or an agent's terminal status parks the task with its cause. */
 export function checkTerminalStatus(
@@ -105,18 +88,10 @@ export function applyDecideTurn(
   if (verdict === "reject") {
     // One shot: the decider is the last-resort verdict on a mechanical
     // signal, no deeper budget can govern it, budgeting it would recurse.
-    // A mechanical cause keeps its kind: it is what the steward and the PM
-    // route by, and the decider's summary is the direction on top.
-    state.park =
-      signal.kind === "gates" || MECHANICAL_PARK_KINDS.has(signal.kind)
-        ? makeCause(
-            signal.kind,
-            `${signal.evidence}; the decider rejected: ${outcome.summary ?? "no summary"}`,
-          )
-        : makeCause(
-            "review-rejected",
-            outcome.summary ?? "the decider rejected the work",
-          );
+    state.park = makeCause(
+      signal.kind,
+      `${signal.evidence}; the decider rejected: ${outcome.summary ?? "no summary"}`,
+    );
     state.phase = "parked";
     return;
   }

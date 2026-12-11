@@ -142,7 +142,7 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
   the PM's stall brief renders the repo's route for the park's cause, and a
   cause with no entry is the architect's (`leave`). The PM may choose any
   decision the park's records and branch support. Legacy cause kinds
-  (`infra-repeat`) stay accepted read-only in routes, record parsing and the
+  (`infra-repeat`, `round-limit`, `review-rejected`) stay accepted read-only in routes, record parsing and the
   `records --cause` filter; no producer writes them.
 - `commitMessageTemplate` configures the squash commit message landed on the
   goal branch for every merged task (including steward- and conflict-resolved
@@ -321,7 +321,7 @@ hierarchy:
   The retry and follow-up behavior is in [kernel.md](kernel.md#flow-execution).
 - A review reject is a change request: it spends `changeRequests`, a fix
   round runs before the last call, and the last call parks the task
-  `review-rejected`. There is no separate reject budget.
+  `change-requests-exhausted`. There is no separate reject budget.
 - `qa: true` makes the step an acceptance turn with its own verdict schema;
   `review: true` makes it a review turn. A `resolve` step runs only after a
   squash merge conflicts.
@@ -509,7 +509,7 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   (default 1; parallel epic consults per epic per top iteration, separately
   bounded so a consult never spends a top pass; 0 disables parallel consults),
   `overallSemaphore`, `planCheckRounds` (default 2),
-  `resumeAttempts`, `parkAmends`, `turns`, `wallMinutes`, `usd`,
+  `parkAmends`, `turns`, `wallMinutes`, `usd`,
   `iterationUsd`, `subscriptionUse`, `turnMinutes`, `iterationMinutes`,
   `infraRetrySeconds`, `steerDebounceSeconds`, `minTmpFreeBytes`. `onInfra`
   (`stop` default, or `wait-and-retry`) and `stopFile` (default `<goal>/STOP`)

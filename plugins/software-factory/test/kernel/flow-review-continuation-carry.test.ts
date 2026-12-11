@@ -261,7 +261,7 @@ describe("review last call", () => {
 
         expect(state.tasks.probe!.status).toBe("parked");
         expect(causeText(state.tasks.probe!.cause)).toContain(
-          "review-rejected",
+          "change-requests-exhausted",
         );
         expect(
           repo

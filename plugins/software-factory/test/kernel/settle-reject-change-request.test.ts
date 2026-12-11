@@ -125,7 +125,7 @@ describe("settle parks rejects only on the last call", () => {
     expect(parks(capture)).toEqual([]);
   });
 
-  it("parks review-rejected for a last-call reject", async () => {
+  it("parks change-requests-exhausted for a last-call reject", async () => {
     const capture = settleCapture();
     const step = reviewStep();
     await settleReject(capture, {
@@ -145,7 +145,7 @@ describe("settle parks rejects only on the last call", () => {
       record: review(9, "reject", 3),
     });
     expect(parks(capture)).toHaveLength(1);
-    expect(parks(capture)[0]!.cause?.kind).toBe("review-rejected");
+    expect(parks(capture)[0]!.cause?.kind).toBe("change-requests-exhausted");
   });
 
   it("parks a bound-zero review on its first reject", async () => {
@@ -159,7 +159,7 @@ describe("settle parks rejects only on the last call", () => {
       record: review(3, "reject"),
     });
     expect(parks(capture)).toHaveLength(1);
-    expect(parks(capture)[0]!.cause?.kind).toBe("review-rejected");
+    expect(parks(capture)[0]!.cause?.kind).toBe("change-requests-exhausted");
   });
 
   it("writes no park for a first adjudicate reject", async () => {
@@ -175,7 +175,7 @@ describe("settle parks rejects only on the last call", () => {
     expect(parks(capture)).toEqual([]);
   });
 
-  it("parks review-rejected once adjudicate rejects reach the bound", async () => {
+  it("parks change-requests-exhausted once adjudicate rejects reach the bound", async () => {
     const capture = settleCapture();
     const step = adjudicateStep();
     await settleReject(capture, {
@@ -198,7 +198,7 @@ describe("settle parks rejects only on the last call", () => {
       record: adjudicateReject(12, 3),
     });
     expect(parks(capture)).toHaveLength(1);
-    expect(parks(capture)[0]!.cause?.kind).toBe("review-rejected");
+    expect(parks(capture)[0]!.cause?.kind).toBe("change-requests-exhausted");
   });
 
   it("writes no park for a validate review reject (adjudicator owns it)", async () => {

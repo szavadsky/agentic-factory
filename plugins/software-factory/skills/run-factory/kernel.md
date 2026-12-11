@@ -86,7 +86,7 @@ finding.
    base branch, the roots and the base gates. Nothing is written before it
    passes.
 2. The goal lock admits one launch per goal. An interrupted iteration resumes
-   as a recorded attempt, bounded by `limits.resumeAttempts`; a pass that died
+   as a recorded attempt; a pass that died
    inside ingestion adopts the outcome its turn delivered once the step's
    artifact is on disk and continues that same iteration, so stale worktrees
    are recovered and a half-delivered step reruns instead of counting.
@@ -112,9 +112,8 @@ decision parks the goal until a steer arrives.
 ## Resume
 
 A relaunch into an interrupted iteration resumes it as a recorded attempt (a
-`resume` script record) bounded by `limits.resumeAttempts` (default 2). It
-refuses, with a `resume-refused` record naming the cause, when attempts are
-spent, the previous resume started no task turn or architect ruling, the
+`resume` script record). It
+refuses, with a `resume-refused` record naming the cause, when the previous resume started no task turn or architect ruling, the
 iteration's latest plan-check is `architect`, every ready task is held by a
 pending steer, a hold file is unreadable, or a goal hold or iteration brake
 stands. A refused resume goes straight to the boundary at the next iteration.

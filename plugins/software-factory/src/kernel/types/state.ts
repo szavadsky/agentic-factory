@@ -21,7 +21,6 @@ export const causeKindSchema = z.enum([
   "base-conflict",
   "no-progress",
   "empty-diff",
-  "round-limit",
   "change-requests-exhausted",
   "overflow",
   "infra",
@@ -34,7 +33,6 @@ export const causeKindSchema = z.enum([
   "blocked",
   "upscope",
   "failed",
-  "review-rejected",
   "refused",
   "invalid-outcome",
   "merge-failed",
@@ -55,7 +53,11 @@ export type CauseKind = z.infer<typeof causeKindSchema>;
  * and the `records --cause` filter accept them, while producers are typed on
  * `CauseKind` (the current set) only.
  */
-export const legacyCauseKinds = ["infra-repeat"] as const;
+export const legacyCauseKinds = [
+  "infra-repeat",
+  "round-limit",
+  "review-rejected",
+] as const;
 export const storedCauseKindSchema = z.enum([
   ...causeKindSchema.options,
   ...legacyCauseKinds,

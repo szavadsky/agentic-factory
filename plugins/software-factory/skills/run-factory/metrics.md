@@ -10,7 +10,7 @@ that waste section.
 references it: architect launches and turn count, architect cost, token and
 turn share, cost and list cost per merged task, incident counts (infra retries,
 fallback hops, outcome-repair turns, merge conflicts, merged-gate failures, and
-round-limit, no-progress, empty-diff and overflow parks), the zero-edit park
+change-requests-exhausted, no-progress, empty-diff and overflow parks), the zero-edit park
 rate (failed, invalid-outcome and empty-diff parks whose last implement turn
 committed no files, over implement turns), turns the unfinished ask recovered, plus rescue recoveries in legacy stores written before the rescue ask was removed, loop incidents (no-progress and empty-diff parks; a spike's
 empty finish and overflow parks are not loop incidents), wasted turns by reason
