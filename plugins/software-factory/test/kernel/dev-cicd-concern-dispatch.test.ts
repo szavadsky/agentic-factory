@@ -417,6 +417,38 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
     expect(state.tasks["dev-2"]?.status).toBe("merged");
   }, 60_000);
 
+  it("defers a failing concern as advisory when the configured devPipeline outlives the tests gate bound", async () => {
+    const {
+      res,
+      state,
+      pipeline,
+      architectRan,
+      architectSawAdvisory,
+      dev2Started,
+    } = await runAdvisoryDispatch({
+      repos: reposToClean,
+      repoOpts: {
+        limits: {},
+        gates: [{ id: "tests", command: "true", timeoutSec: 1 }],
+      },
+      kind: "failing",
+      devPipeline: ["sleep 5"],
+    });
+
+    expect(res.reason).toBe("boundary");
+    expect(architectRan).toBe(true);
+    expect(architectSawAdvisory).toBe(true);
+    expect(dev2Started).toBe(true);
+    expect(pipeline?.ok).toBe(true);
+    expect(pipeline?.cicdPipeline?.outcome).toBe("architect design needed");
+    expect(pipeline?.cicdPipeline?.couldNotStart).toBe(true);
+    expect(pipeline?.cicdPipeline?.summary).toContain("timed out after 1s");
+    expect(state.cicdConcern?.blocking).toBe(false);
+    expect(state.cicdConcern?.needsArchitect).toBe(true);
+    expect(state.cicdConcern?.pipelineSeq).toBe(pipeline?.seq);
+    expect(state.tasks["dev-2"]?.status).toBe("merged");
+  }, 120_000);
+
   it("stays loud as infra when a configured devPipeline runs and fails", async () => {
     const flowRepo = setupFlowRepo({ limits: {} });
     reposToClean.push(flowRepo.repo);
