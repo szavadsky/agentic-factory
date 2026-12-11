@@ -58,6 +58,7 @@ export interface FlowRepoOptions {
     root?: string;
     remote?: string;
   };
+  gateBaseline?: boolean;
   cleanliness?: {
     allowedExtensions?: string[];
     allowedFiles?: string[];
@@ -135,10 +136,8 @@ export function scriptPackPreparer(
 }
 
 /**
- * Binds a scripted fake turn to the request it serves. The slug and step are
- * derived from the request's record path on every call; omitted fields match
- * anything. Concurrent tests bind every turn this way so call order under
- * load cannot hand a turn the wrong handler.
+ * Binds a fake turn to its request by record-path identity; omitted fields match anything.
+ * Concurrent tests bind this way so call order cannot hand a turn the wrong handler.
  */
 export function whenTurn(want: {
   slug?: string;
@@ -184,6 +183,7 @@ export function setupFlowRepo(opts: FlowRepoOptions = {}): FlowRepo {
       baseBranch: "main",
       artifactRoot: ".factory/artifacts",
       ...(opts.artifacts ? { artifacts: opts.artifacts } : {}),
+      ...(opts.gateBaseline ? { gateBaseline: true } : {}),
       setup: opts.setup ?? [],
       gates: gates.map((g) => ({
         id: g.id,

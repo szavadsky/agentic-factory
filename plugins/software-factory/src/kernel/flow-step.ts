@@ -3,6 +3,7 @@ import { preexistingRed, recordedBaseGates } from "./baseline.js";
 import { preexistingWithLedger } from "./gate-identity-ledger.js";
 import { makeCause } from "./cause.js";
 import { maybeReloadConfigs } from "./config-reload.js";
+import { withCutPreexisting } from "./cut-gates.js";
 import {
   admittedTarget,
   deciderSession,
@@ -79,9 +80,13 @@ async function openStep(deps: StepDeps): Promise<StepRun | TaskActionResult> {
     signals,
     semaphoresHeld,
   } = deps;
-  const records = await runtime.store.listRecords();
+  const recordsBeforeOpen = await runtime.store.listRecords();
   const opened = await openTaskWorktree(runtime, task, state, iteration);
   if ("result" in opened) return opened.result;
+  // Opening may append the task's cut record; the baseline gate needs it.
+  const records = runtime.configs.repo.gateBaseline
+    ? await runtime.store.listRecords()
+    : recordsBeforeOpen;
   const fix = isFixTurn(flow, state, step.id);
   const amendedFirstTurn = task.revision > 0 && state.turns === 0 && !fix;
   const relaunch = isRelaunchStep(records, task.slug, step.id, task.revision);
@@ -185,7 +190,7 @@ async function prepareResolveStage(
   run.preexisting = await preexistingWithLedger(
     run.runtime.store,
     run.records,
-    preexistingRed(base),
+    withCutPreexisting(run.records, run.task.slug, preexistingRed(base)),
     { base, task: run.task, flows: run.runtime.configs.process.flows },
   );
   if (!run.resolveStep) return undefined;

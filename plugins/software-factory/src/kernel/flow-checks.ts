@@ -6,6 +6,7 @@
  */
 
 import { preexistingRed, recordedBaseGates } from "./baseline.js";
+import { withCutPreexisting } from "./cut-gates.js";
 import { runTaskGates } from "./flow-gates.js";
 import { taskMeta } from "./flow-meta.js";
 import {
@@ -46,7 +47,7 @@ export async function runChecks(
   const preexisting = await preexistingWithLedger(
     runtime.store,
     prior,
-    preexistingRed(base),
+    withCutPreexisting(prior, task.slug, preexistingRed(base)),
     { base, task, flows: runtime.configs.process.flows },
   );
   const gated = await runTaskGates(

@@ -11,6 +11,7 @@ import type { ProcessResult } from "../core/proc.js";
 import type { BaselineResult } from "./baseline-types.js";
 export {
   BASE_GATES_NOT_RECORDED,
+  baselineVerdictNote,
   formatBaseGates,
   preexistingRed,
   recordedBaseGates,

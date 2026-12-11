@@ -28,6 +28,7 @@ devPipeline:
   - >-
     sh -c 'cd plugins/software-factory && { bun run typecheck && bun run lint && bun scripts/run-tests.ts --suite fast; } > "$FACTORY_CICD_OUTCOME_PATH".log 2>&1 && printf "outcome: ok\nsummary: fast gates green in raising worktree; concern stale or transient\n" > "$FACTORY_CICD_OUTCOME_PATH" || printf "outcome: architect design needed\nsummary: fast gates red in raising worktree\n" > "$FACTORY_CICD_OUTCOME_PATH"'
 # the checks every task branch and the base run in this order; a base red is warned once, not fatal
+# gateBaseline: false  # optional: also run fast gates on each task's cut tree (keyed by tree) so reds there bypass that task's verdict; off keeps launch baseline only
 gates:
   - id: typecheck  # the compiler gate's name in reds and reruns; a type error anywhere fails the task
     # the exact command a gate run executes, from the worktree root

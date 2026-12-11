@@ -116,6 +116,7 @@
         "test/kernel/artifact-lsp.test.ts",
         "test/kernel/base-red-signatures.test.ts",
         "test/kernel/baseline-duration.test.ts",
+        "test/kernel/cut-gate-baseline.test.ts",
         "test/kernel/batched-state-reads.test.ts",
         "test/kernel/boundary-pack-plan-review.test.ts",
         "test/kernel/cause.test.ts",

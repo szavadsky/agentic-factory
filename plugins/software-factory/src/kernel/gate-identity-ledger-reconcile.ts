@@ -5,7 +5,10 @@ import { deriveConcerns } from "./concern-dispositions.js";
 import { openConcerns } from "./context-pack/misc.js";
 import { derive } from "./derive.js";
 import { partitionDebts } from "./derive/debt.js";
-import { ledgerCheckIdentities } from "./gate-identity-ledger-identities.js";
+import {
+  ledgerCheckIdentities,
+  ledgerEntryKey,
+} from "./gate-identity-ledger-identities.js";
 import {
   CICD_CONCERN_OWNER_PREFIX,
   type GateIdentityLedger,
@@ -14,6 +17,7 @@ import {
   type ReconcileLedgerContext,
 } from "./gate-identity-ledger-types.js";
 import { isAdvisoryCheck, isInfraCheck } from "./gates-normalise.js";
+import { CUT_GATES_STEP } from "./gate-tree.js";
 import { SEPARATE_HOLD_PREFIX } from "./mailbox/steer.js";
 import type { StepRecord, TaskFile, TaskStatus } from "./types.js";
 
@@ -41,6 +45,7 @@ interface ReconcileIndex {
   continuationsByBase: Map<string, string>;
   capByConcernId: Map<string, CapInfo>;
   baseState: ReturnType<typeof recordedBaseGates>;
+  cutRedKeys: Set<string>;
   tasksBySlug: Map<string, TaskFile>;
   resolveRef: (ref: string) => string[];
 }
@@ -136,6 +141,28 @@ function indexTasks(
   };
 }
 
+function cutRedKeys(records: readonly StepRecord[]): Set<string> {
+  const latestByTree = new Map<string, StepRecord>();
+  for (const r of records) {
+    if (
+      r.step !== CUT_GATES_STEP ||
+      r.actor !== "script" ||
+      !r.checks ||
+      !r.tree
+    )
+      continue;
+    const cur = latestByTree.get(r.tree);
+    if (!cur || cur.seq < r.seq) latestByTree.set(r.tree, r);
+  }
+  const keys = new Set<string>();
+  for (const r of latestByTree.values())
+    for (const c of r.checks ?? [])
+      if (!c.ok)
+        for (const id of ledgerCheckIdentities(c))
+          keys.add(ledgerEntryKey(id.gate, id.fingerprint));
+  return keys;
+}
+
 function buildReconcileIndex(ctx: ReconcileLedgerContext): ReconcileIndex {
   const { records, tasks, holds, skips, flows } = ctx;
   const state = derive([...tasks], [...records], flows);
@@ -168,6 +195,7 @@ function buildReconcileIndex(ctx: ReconcileLedgerContext): ReconcileIndex {
     skipOwners: new Set(skips.map((entry) => entry.repairSlug)),
     capByConcernId: capConcernMap(records),
     baseState: recordedBaseGates(records),
+    cutRedKeys: cutRedKeys(records),
     resolveRef,
     ...taskIdx,
   };
@@ -285,16 +313,19 @@ function resolveBaselineOwner(
   owner: GateLedgerOwner,
   index: ReconcileIndex,
 ): { open: boolean; owner?: GateLedgerOwner } {
+  const cutStillRed = index.cutRedKeys.has(
+    ledgerEntryKey(entry.gate, entry.fingerprint),
+  );
   const base = index.baseState;
-  if (!base) return { open: false };
+  if (!base) return cutStillRed ? { open: true, owner } : { open: false };
   const check = base.checks.find((c) => c.name === entry.gate);
   if (!check || check.ok || isInfraCheck(check) || isAdvisoryCheck(check)) {
-    return { open: false };
+    return cutStillRed ? { open: true, owner } : { open: false };
   }
   const stillRed = ledgerCheckIdentities(check).some(
     (id) => id.fingerprint === entry.fingerprint,
   );
-  return stillRed ? { open: true, owner } : { open: false };
+  return stillRed || cutStillRed ? { open: true, owner } : { open: false };
 }
 
 function resolveEntryOwner(

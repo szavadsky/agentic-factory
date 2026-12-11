@@ -287,7 +287,7 @@ function registerPreFlightPart44(): void {
     const original = console.warn;
     console.warn = (msg: string) => warnings.push(msg);
     try {
-      // A red record from an older head must not be inherited into this one.
+      // the infra run keeps the last trusted per-repo set instead of emptying it.
       const older = f.repo.git(["rev-parse", "HEAD"]).stdout;
       await f.input.store.appendRecord(
         {
@@ -315,9 +315,9 @@ function registerPreFlightPart44(): void {
 
       const first = await preflight(f.input);
       expect(first.base?.infra).toBe(true);
-      expect(
-        recordedBaseGates(await f.input.store.listRecords()),
-      ).toBeUndefined();
+      const recorded = recordedBaseGates(await f.input.store.listRecords());
+      expect(recorded?.commit).toBe(older);
+      expect(recorded?.checks[0]?.output).toBe("old red");
 
       // Nothing was cached as red: the next launch runs the gate again.
       const second = await preflight(f.input);

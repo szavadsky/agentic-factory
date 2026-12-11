@@ -14,12 +14,16 @@ import {
 import { SPIKE_REPORT_CHECK } from "./spike-report.js";
 import type { StepRecord } from "./types.js";
 
+/** The per-task cut run record step, tree-keyed like the other gate steps. */
+export const CUT_GATES_STEP = "cut-gates";
+
 /** Steps whose record stamps the tree its checks judged. */
 const GATE_STEPS: ReadonlySet<string> = new Set([
   "checks",
   "merge-checks",
   "goal-head",
   "baseline",
+  CUT_GATES_STEP,
 ]);
 
 /** A judged gate run and the checks on it that only its tree decides. */

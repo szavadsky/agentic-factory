@@ -29,6 +29,7 @@ gates:
     env: { TMPDIR: .cache/gate }               # per-worktree scratch directory
 semaphores:
   - { name: integration, max: 1 }              # named limits shared by gates and turns
+gateBaseline: false                            # optional; true also runs fast gates on each task's cut tree
 cleanliness:                                   # optional
   maxFileSizeBytes: 1048576
   allowedExtensions: [ts, json, md]
@@ -126,6 +127,12 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
   rather than appends; a missing file is a config error, and the path cannot
   escape the repo.
 - Gates run once on the base; a red base is recorded and warned once, not fatal.
+  An infra baseline run keeps the last trusted per-repo set instead of emptying
+  it: the verdict note names that commit, and with no trusted baseline ever it
+  notes baseline unknown. `gateBaseline: true` additionally runs fast gates on
+  the cut tree, keyed by tree; a failure that is red at cut bypasses that task's
+  verdict per test identity (else per script) and is recorded once in the gate
+  ledger. Default off.
 - With no `gates` configured, the goal's `infra.yaml` (written by the shipped
   `infra` ingestion step) supplies the commands the task runs; a configured gate
   always wins. Each discovered gate names a command, `tier: fast | slow`, the

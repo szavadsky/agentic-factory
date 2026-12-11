@@ -3,6 +3,7 @@
 import * as path from "node:path";
 import { errorMessage } from "../../core/text.js";
 import { preexistingRed, recordedBaseGates } from "../baseline.js";
+import { withCutPreexisting } from "../cut-gates.js";
 import { makeCause } from "../cause.js";
 import { preexistingWithLedger } from "../gate-identity-ledger.js";
 import { integrationExclusive } from "../integration-lock.js";
@@ -139,7 +140,7 @@ export async function mergeTask(
     const preexisting = await preexistingWithLedger(
       runtime.store,
       records,
-      preexistingRed(base),
+      withCutPreexisting(records, task.slug, preexistingRed(base)),
       { base, task, flows: runtime.configs.process.flows },
     );
     const checked = await mergeChecks(

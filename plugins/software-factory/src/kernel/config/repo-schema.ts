@@ -184,6 +184,8 @@ export const repoConfigSchema = z
     semaphores: semaphoreDeclarationsSchema,
     /** A launch that resolves no gate stops before dispatch unless this is false. */
     requireGates: z.boolean().default(true),
+    /** Run the fast gates on the tree a task is cut from, before its first turn; absent or false keeps the launch baseline only. */
+    gateBaseline: z.boolean().default(false),
     codingRules: codingRulesPathSchema.optional(),
     /**
      * Per-cause defaults for the PM's park decision, keyed by the closed cause
