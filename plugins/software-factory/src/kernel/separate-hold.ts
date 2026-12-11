@@ -13,6 +13,7 @@ import path from "node:path";
 import yaml from "yaml";
 import { recordedConcernId } from "../core/concerns.js";
 import { makeCause } from "./cause.js";
+import { concernIdentitiesForRecord } from "./concern-dispositions.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { derive } from "./derive.js";
 import { readHoldSafe } from "./gate-identity-ledger-store.js";
@@ -59,8 +60,9 @@ function testerConcernRaises(
     if (record.step !== TESTER_STEP) continue;
     for (const concern of record.outcome?.concerns ?? []) {
       if (concern.calibration === "fyi" || concern.kind === "debt") continue;
-      const id = recordedConcernId(concern);
-      raised.set(id, Math.max(raised.get(id) ?? -1, record.seq));
+      for (const id of concernIdentitiesForRecord(record, concern)) {
+        raised.set(id, Math.max(raised.get(id) ?? -1, record.seq));
+      }
     }
   }
   return raised;

@@ -35,6 +35,7 @@ import {
   runScopedPmFlow,
 } from "./pm.js";
 import { scriptMeta } from "./record.js";
+import { separateHoldConcern } from "./separate-hold.js";
 import type { Outcome, StepRecord } from "./types.js";
 
 /** The architect's post-turn checks: ownership, steer answers, task files, decision, plan. */
@@ -427,7 +428,8 @@ async function releaseConcernMarks(context: ConsultContext): Promise<void> {
     return;
   }
   for (const hold of holds) {
-    if (!open.has(hold.steer) || hold.slugs.length === 0) continue;
+    const ref = separateHoldConcern(hold.steer) ?? hold.steer;
+    if (!open.has(ref) || hold.slugs.length === 0) continue;
     await expireHold(context.runtime.store, hold.steer);
   }
 }

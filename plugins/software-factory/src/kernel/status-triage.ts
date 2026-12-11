@@ -4,8 +4,8 @@
  */
 
 import path from "node:path";
-import { recordedConcernId } from "../core/concerns.js";
 import { deliveredConcerns } from "./record-window.js";
+import { concernIdentitiesForRecord } from "./concern-dispositions.js";
 import { openConcerns } from "./context-pack/misc.js";
 import type { ConcernScope } from "./context-pack/types.js";
 import { steerResponses } from "./mailbox/routes.js";
@@ -70,7 +70,9 @@ function concernRecords(records: readonly StepRecord[]): Map<string, string> {
   for (const { record, concern } of deliveredConcerns(
     [...records].sort((a, b) => a.seq - b.seq),
   )) {
-    byId.set(recordedConcernId(concern), recordPath(record));
+    for (const identity of concernIdentitiesForRecord(record, concern)) {
+      byId.set(identity, recordPath(record));
+    }
   }
   return byId;
 }

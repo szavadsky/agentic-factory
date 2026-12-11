@@ -1,11 +1,10 @@
-/** Forwarded concerns: calibration, ownership and the funnel split. */
+/** Forwarded concerns: the pack and PM views over the one disposition derivation. */
 
-import type { ConcernKind } from "../../core/concern-types.js";
-import { concernFingerprint, recordedConcernId } from "../../core/concerns.js";
-import { indexDismissals, isConcernDismissed } from "../concern-dismissal.js";
-import type { ConcernOwner, ConcernRaise } from "../concern-ownership-types.js";
-import { ownedKeys } from "../concern-ownership.js";
-import { baseContinuations } from "../derive/shared.js";
+import {
+  deriveConcerns,
+  type DerivedConcern,
+} from "../concern-dispositions.js";
+import { separateHoldConcern } from "../separate-hold.js";
 import type { StepRecord, TaskFile } from "../types.js";
 import { epicByTask, visibleToAudience } from "./debt.js";
 import type {
@@ -14,136 +13,6 @@ import type {
   HandledConcern,
   MarkedConcern,
 } from "./types.js";
-
-function calibrationRank(calibration: string): number {
-  return calibration === "owner" ? 2 : calibration === "architect" ? 1 : 0;
-}
-
-/**
- * A forwarded `forward` string's identity. The kept fingerprint function hashes
- * the kind string; the kernel's kinds are the manifesto's four
- * (`debt|risk|uncertainty|choice`), so the stored v2 enum is only a type-level
- * stand-in here.
- */
-function forwardFingerprint(text: string): string {
-  return concernFingerprint({ kind: "forward" as ConcernKind, summary: text });
-}
-
-/** When each task slug last merged, by slug. */
-function mergedAt(records: readonly StepRecord[]): Map<string, number> {
-  const merged = new Map<string, number>();
-  for (const rec of records) {
-    if (rec.step !== "merge" || !rec.ok || !rec.slug) continue;
-    merged.set(rec.slug, Math.max(merged.get(rec.slug) ?? -1, rec.seq));
-  }
-  return merged;
-}
-
-/** When each non-dismissed concern was last raised; FYI entries never travel. Exported so a PM close stamps the raising record it covers. */
-export function raisedAt(
-  records: readonly StepRecord[],
-  dismissals: ReturnType<typeof indexDismissals>,
-): Map<string, number> {
-  const raised = new Map<string, number>();
-  for (const rec of records) {
-    for (const concern of rec.outcome?.concerns ?? []) {
-      if (concern.calibration === "fyi") continue;
-      if (isConcernDismissed(dismissals, rec, concern)) continue;
-      raised.set(recordedConcernId(concern), rec.seq);
-    }
-  }
-  return raised;
-}
-
-/**
- * Latest verified merge sequence for `slug` or any task continuing it
- * transitively through `base`, strictly after `afterSeq`.
- */
-function followUpMergeSeq(
-  slug: string,
-  afterSeq: number,
-  merged: ReadonlyMap<string, number>,
-  continuations: ReadonlyMap<string, readonly string[]>,
-): number | undefined {
-  let latest: number | undefined;
-  const pending = [slug];
-  const seen = new Set<string>();
-  while (pending.length > 0) {
-    const current = pending.pop()!;
-    if (seen.has(current)) continue;
-    seen.add(current);
-    const seq = merged.get(current);
-    if (seq !== undefined && seq > afterSeq) {
-      latest = latest === undefined ? seq : Math.max(latest, seq);
-    }
-    for (const next of continuations.get(current) ?? []) {
-      pending.push(next);
-    }
-  }
-  return latest;
-}
-
-/**
- * When each concern was last answered: a checker's own check (`resolve`), or the merge of
- * the follow-up task it named (or its `base:` continuation). An answer names a
- * concern once, so the first record wins; a later answer only moves the
- * position forward.
- */
-function answeredAt(
-  records: readonly StepRecord[],
-  merged: ReadonlyMap<string, number>,
-  continuations: ReadonlyMap<string, readonly string[]>,
-): Map<string, number> {
-  const answered = new Map<string, number>();
-  for (const rec of records) {
-    for (const entry of rec.outcome?.planCheck?.concerns ?? []) {
-      if (entry.action === "reopen") continue;
-      const seq =
-        entry.action === "resolve"
-          ? rec.seq
-          : entry.slug
-            ? followUpMergeSeq(entry.slug, rec.seq, merged, continuations)
-            : undefined;
-      if (seq === undefined) continue;
-      answered.set(entry.id, Math.max(answered.get(entry.id) ?? -1, seq));
-    }
-  }
-  return answered;
-}
-
-/**
- * The concerns a checker answered: raised before the answer, never after it,
- * so a later raise of the same id is open again.
- */
-function resolvedConcernIds(
-  records: readonly StepRecord[],
-  dismissals: ReturnType<typeof indexDismissals>,
-  tasks: readonly TaskFile[] = [],
-): Set<string> {
-  const raised = raisedAt(records, dismissals);
-  const answered = answeredAt(
-    records,
-    mergedAt(records),
-    baseContinuations(tasks),
-  );
-  return new Set(
-    [...answered.entries()]
-      .filter(([id, seq]) => seq > (raised.get(id) ?? -1))
-      .map(([id]) => id),
-  );
-}
-
-/** When the checker last reopened each concern: a `reopen` entry's own record. A reopen after the last raise defeats a PM fold or close, so the concern travels again. */
-function reopenedAt(records: readonly StepRecord[]): Map<string, number> {
-  const reopened = new Map<string, number>();
-  for (const rec of records) {
-    for (const entry of rec.outcome?.planCheck?.concerns ?? []) {
-      if (entry.action !== "reopen") continue;
-      reopened.set(entry.id, Math.max(reopened.get(entry.id) ?? -1, rec.seq));
-    }
-  }
-  return reopened;
-}
 
 /** The pack audience's filter: a subarchitect's concerns go upward only. */
 function audienceFilter(scope: ConcernScope): (record: StepRecord) => boolean {
@@ -157,171 +26,103 @@ function audienceFilter(scope: ConcernScope): (record: StepRecord) => boolean {
   };
 }
 
-/** Folds one concern into the deduplicated set, the higher calibration winning. */
-function addForwarded(
-  byFingerprint: Map<string, ForwardedConcern>,
-  concern: ForwardedConcern,
-): void {
-  const existing = byFingerprint.get(concern.id);
-  if (!existing) {
-    byFingerprint.set(concern.id, { ...concern, occurrences: 1 });
-    return;
-  }
-  existing.occurrences = (existing.occurrences ?? 1) + 1;
-  if (
-    calibrationRank(concern.calibration) >=
-    calibrationRank(existing.calibration)
-  ) {
-    existing.calibration = concern.calibration;
-    existing.kind = concern.kind;
-    existing.text = concern.text;
-    existing.evidence = concern.evidence;
-  }
-  existing.source = concern.source;
+function toForwarded(
+  concern: DerivedConcern,
+  refs?: readonly string[],
+): ForwardedConcern {
+  return {
+    id: concern.id,
+    source: concern.source,
+    calibration: concern.calibration,
+    kind: concern.kind,
+    text: concern.text,
+    evidence: concern.evidence,
+    occurrences: concern.occurrences,
+    ...(refs ? { refs } : {}),
+  };
 }
 
-/** Every record that raised each non-FYI, non-dismissed concern, by identity. */
-function concernRaises(
-  records: readonly StepRecord[],
-  dismissals: ReturnType<typeof indexDismissals>,
-): (key: string) => ConcernRaise[] {
-  const byId = new Map<string, ConcernRaise[]>();
-  for (const rec of records) {
-    for (const concern of rec.outcome?.concerns ?? []) {
-      if (concern.calibration === "fyi") continue;
-      if (isConcernDismissed(dismissals, rec, concern)) continue;
-      const id = recordedConcernId(concern);
-      byId.set(id, [...(byId.get(id) ?? []), { slug: rec.slug, seq: rec.seq }]);
+/** Inverts the alias table: each resolved id maps to the references that name it. */
+function refsById(
+  aliases: ReadonlyMap<string, readonly string[]>,
+): Map<string, string[]> {
+  const refs = new Map<string, string[]>();
+  for (const [reference, targets] of aliases) {
+    for (const target of targets) {
+      const known = refs.get(target);
+      if (known) known.push(reference);
+      else refs.set(target, [reference]);
     }
   }
-  return (key) => byId.get(key) ?? [];
+  return refs;
+}
+
+/** When each non-dismissed concern was last raised; FYI entries never travel. Exported so a PM close stamps the raising record it covers. */
+export function raisedAt(
+  records: readonly StepRecord[],
+  _dismissals?: unknown,
+): Map<string, number> {
+  const raised = new Map<string, number>();
+  for (const concern of deriveConcerns(records).concerns.values()) {
+    if (concern.kind === "forward" || concern.calibration === "fyi") continue;
+    raised.set(concern.id, concern.lastSeq);
+  }
+  return raised;
 }
 
 /**
  * Splits the concerns an audience may read into the ones that reach the
- * architect and the ones handled below it. Deduplicated by the kept concern
- * fingerprint: the same text raised every round is one line with a count; an
+ * architect and the ones handled below it. Deduplicated by identity
+ * (kind + normalized text, gate + test for failing checks): the same
+ * concern raised every round is one line with a count and its raisers; an
  * owner calibration outranks an architect one. FYI entries and debt-kind
- * concerns do not travel here; the debt register owns debt. A concern a
- * checker answered, or whose follow-up task merged after it was raised, does
- * not travel either. A concern an open task owns, or the PM closed as stale
- * with a `closed` hold, is handled below: it leaves the open set and appears
- * in `handled`. A close covers only raises up to its `closedSeq` watermark, so
- * an identical later raise reopens; a close without one predates the keying
- * and covers every raise. A checker `reopen` after the last raise defeats a
- * fold or close. Without an audience, every record counts: the depth-1 pack's
- * single architect.
+ * concerns do not travel here; the debt register owns debt. A concern with
+ * a standing disposition — answered by the checker, folded into an open
+ * task, closed by the PM, mechanically closed by a merged owner or a
+ * green goal-head gate — does not travel open; folds and stale closes
+ * appear in `handled`. Legacy exits (evidence-based ids, ingest ids,
+ * hold files) resolve to the same identities. Without an audience, every
+ * record counts: the depth-1 pack's single architect.
  */
-/** One PM close: its reason and the raising-record watermark it covers. */
-interface CloseEntry {
-  reason: string;
-  seq: number | undefined;
-}
-/** Every input the concern classifiers read. */
-interface GatheredConcerns {
-  byFingerprint: Map<string, ForwardedConcern>;
-  maxRaise: Map<string, number>;
-  owned: Map<string, ConcernOwner>;
-  closed: Map<string, CloseEntry>;
-  reopened: Map<string, number>;
-}
-function gatheredConcerns(
-  records: readonly StepRecord[],
-  scope: ConcernScope,
-): GatheredConcerns {
-  const visible = audienceFilter(scope);
-  const dismissals = indexDismissals(records);
-  const resolved = resolvedConcernIds(records, dismissals, scope.tasks);
-  const byFingerprint = new Map<string, ForwardedConcern>();
-  const maxRaise = new Map<string, number>();
-  for (const rec of records) {
-    if (!rec.outcome || !visible(rec)) continue;
-    for (const concern of recordConcerns(rec, dismissals)) {
-      maxRaise.set(
-        concern.id,
-        Math.max(maxRaise.get(concern.id) ?? -1, rec.seq),
-      );
-      if (!resolved.has(concern.id)) addForwarded(byFingerprint, concern);
-    }
-  }
-  const owned = ownedKeys(
-    records,
-    scope.tasks ?? [],
-    concernRaises(records, dismissals),
-  );
-  const closed = new Map(
-    (scope.holds ?? []).flatMap((hold) =>
-      hold.closed
-        ? [[hold.steer, { reason: hold.closed, seq: hold.closedSeq }] as const]
-        : [],
-    ),
-  );
-  return {
-    byFingerprint,
-    maxRaise,
-    owned,
-    closed,
-    reopened: reopenedAt(records),
-  };
-}
-
-/**
- * Whether a PM close still stands: it covers raises up to its watermark, and
- * no checker reopen names it after that. A close without a watermark predates
- * the keying and covers every raise, but any reopen defeats it.
- */
-function closeApplies(
-  entry: CloseEntry,
-  raiseSeq: number,
-  reopenSeq: number | undefined,
-): boolean {
-  if (raiseSeq > (entry.seq ?? Number.POSITIVE_INFINITY)) return false;
-  return !(reopenSeq !== undefined && reopenSeq > (entry.seq ?? -1));
-}
-
 export function partitionConcerns(
   records: readonly StepRecord[],
   scope: ConcernScope = {},
 ): { open: ForwardedConcern[]; handled: HandledConcern[] } {
-  const { byFingerprint, maxRaise, owned, closed, reopened } = gatheredConcerns(
-    records,
-    scope,
-  );
+  const { concerns, dispositions, aliases } = deriveConcerns(records, {
+    tasks: scope.tasks,
+    holds: scope.holds,
+    includeRaise: audienceFilter(scope),
+  });
+  const refs = refsById(aliases);
   const open: ForwardedConcern[] = [];
   const handled: HandledConcern[] = [];
-  for (const concern of byFingerprint.values()) {
-    const reopenSeq = reopened.get(concern.id);
-    const raiseSeq = maxRaise.get(concern.id) ?? -1;
-    if (reopenSeq !== undefined && reopenSeq > raiseSeq) {
-      open.push(concern);
-      continue;
-    }
-    const owner = owned.get(concern.id);
-    if (owner) {
-      if (owner.open) {
-        handled.push({
-          id: concern.id,
-          text: concern.text,
-          how: `folded into ${owner.slug}`,
-        });
-      }
-      continue;
-    }
-    const entry = closed.get(concern.id);
-    if (entry && closeApplies(entry, raiseSeq, reopenSeq)) {
+  for (const concern of concerns.values()) {
+    if (concern.kind === "debt" || concern.calibration === "fyi") continue;
+    const disposition = dispositions.get(concern.id);
+    if (disposition?.kind === "task") {
       handled.push({
         id: concern.id,
         text: concern.text,
-        how: `closed as stale: ${entry.reason}`,
+        how: `folded into ${disposition.slug}`,
       });
-    } else open.push(concern);
+    } else if (disposition?.kind === "dismissed") {
+      handled.push({
+        id: concern.id,
+        text: concern.text,
+        how: `closed as stale: ${disposition.reason}`,
+      });
+    } else if (disposition?.kind === "addressed") {
+      continue;
+    } else {
+      open.push(toForwarded(concern, refs.get(concern.id)));
+    }
   }
   return { open, handled };
 }
 
 /**
  * Every concern the checker judges: open and PM-handled alike, each carrying
- * the PM's mark. Checker-answered concerns are done and excluded, as are the
+ * the PM's mark. Addressed concerns are done and excluded, as are the
  * free-text `forward` lines, debt (the register owns it), FYI entries and
  * dismissed concerns.
  */
@@ -329,33 +130,36 @@ export function markedConcerns(
   records: readonly StepRecord[],
   scope: ConcernScope = {},
 ): MarkedConcern[] {
-  const { byFingerprint, maxRaise, owned, closed, reopened } = gatheredConcerns(
-    records,
-    scope,
-  );
+  const { concerns, dispositions, aliases } = deriveConcerns(records, {
+    tasks: scope.tasks,
+    holds: scope.holds,
+    includeRaise: audienceFilter(scope),
+  });
+  const refs = refsById(aliases);
   const marked: MarkedConcern[] = [];
-  for (const concern of byFingerprint.values()) {
-    if (concern.kind === "forward") continue;
-    const reopenSeq = reopened.get(concern.id);
-    const raiseSeq = maxRaise.get(concern.id) ?? -1;
-    if (reopenSeq !== undefined && reopenSeq > raiseSeq) {
-      marked.push({ concern, mark: undefined });
+  for (const concern of concerns.values()) {
+    if (
+      concern.kind === "forward" ||
+      concern.kind === "debt" ||
+      concern.calibration === "fyi"
+    )
       continue;
+    const disposition = dispositions.get(concern.id);
+    if (disposition?.kind === "addressed") continue;
+    const forwarded = toForwarded(concern, refs.get(concern.id));
+    if (disposition?.kind === "task") {
+      marked.push({
+        concern: forwarded,
+        mark: `folded into ${disposition.slug}`,
+      });
+    } else if (disposition?.kind === "dismissed") {
+      marked.push({
+        concern: forwarded,
+        mark: `closed as stale: ${disposition.reason}`,
+      });
+    } else {
+      marked.push({ concern: forwarded, mark: undefined });
     }
-    const owner = owned.get(concern.id);
-    if (owner?.open) {
-      marked.push({ concern, mark: `folded into ${owner.slug}` });
-      continue;
-    }
-    if (owner) continue;
-    const entry = closed.get(concern.id);
-    marked.push({
-      concern,
-      mark:
-        entry && closeApplies(entry, raiseSeq, reopenSeq)
-          ? `closed as stale: ${entry.reason}`
-          : undefined,
-    });
   }
   return marked;
 }
@@ -366,43 +170,6 @@ export function forwardedConcerns(
   scope: ConcernScope = {},
 ): ForwardedConcern[] {
   return partitionConcerns(records, scope).open;
-}
-
-/**
- * One record's concerns and forward lines as they travel: non-FYI, non-debt
- * non-dismissed concerns keep their kind, a forwarded remark travels as its
- * own `forward` entry. The debt register, not this section, lists debt-kind
- * concerns.
- */
-function recordConcerns(
-  rec: StepRecord,
-  dismissals: ReturnType<typeof indexDismissals>,
-): ForwardedConcern[] {
-  if (!rec.outcome) return [];
-  const source = `${rec.slug ?? rec.architect ?? "goal"} ${rec.step} r${rec.round}`;
-  const concerns = rec.outcome.concerns
-    .filter(
-      (concern) =>
-        concern.calibration !== "fyi" &&
-        concern.kind !== "debt" &&
-        !isConcernDismissed(dismissals, rec, concern),
-    )
-    .map((concern) => ({
-      id: recordedConcernId(concern),
-      source,
-      calibration: concern.calibration,
-      kind: concern.kind,
-      text: concern.text,
-      evidence: concern.evidence,
-    }));
-  const forwards = rec.outcome.forward.map((text) => ({
-    id: forwardFingerprint(text),
-    source,
-    calibration: "architect",
-    kind: "forward",
-    text,
-  }));
-  return [...concerns, ...forwards];
 }
 
 /**
@@ -424,10 +191,45 @@ export function openConcerns(
   );
 }
 
-/** The ids of every open concern: a hold named by one is a live block. */
+/**
+ * The ids of every open concern, alias-closed: plus every reference (legacy
+ * recorded, ingest, gate recorded) that resolves onto an open id, so a hold
+ * named by an old reference still matches. A hold named by one is a live block.
+ */
 export function openConcernIds(
   records: readonly StepRecord[],
   tasks?: readonly TaskFile[],
 ): Set<string> {
-  return new Set(openConcerns(records, tasks).map((concern) => concern.id));
+  const ids = new Set(
+    openConcerns(records, tasks).map((concern) => concern.id),
+  );
+  const { aliases } = deriveConcerns(records);
+  for (const [reference, targets] of aliases) {
+    if (targets.some((target) => ids.has(target))) ids.add(reference);
+  }
+  return ids;
+}
+
+/**
+ * The holds blocking each concern, keyed by concern id: a hold named by any
+ * older reference renders under the concern it blocks.
+ */
+export function heldByConcern(
+  concerns: readonly ForwardedConcern[],
+  holds: readonly { steer: string; slugs: readonly string[] }[],
+): Map<string, readonly string[]> {
+  const byRef = new Map<string, readonly string[]>();
+  for (const hold of holds) {
+    if (hold.slugs.length === 0) continue;
+    byRef.set(separateHoldConcern(hold.steer) ?? hold.steer, hold.slugs);
+  }
+  const held = new Map<string, readonly string[]>();
+  for (const concern of concerns) {
+    const slugs = new Set<string>();
+    for (const ref of [concern.id, ...(concern.refs ?? [])]) {
+      for (const slug of byRef.get(ref) ?? []) slugs.add(slug);
+    }
+    if (slugs.size > 0) held.set(concern.id, [...slugs]);
+  }
+  return held;
 }

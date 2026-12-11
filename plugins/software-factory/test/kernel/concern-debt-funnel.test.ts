@@ -94,7 +94,7 @@ describe("concern funnel", () => {
     expect(sections(records).debts.map((debt) => debt.id)).toEqual([DEBT.id]);
   });
 
-  it("keeps a merged owner's item gone until a later or the owner's own record raises it", () => {
+  it("keeps a merged owner's item gone even when the owner or a later record raises it again", () => {
     const owned = [task("owner", { concerns: [DEBT.id, CROSS_ID] })];
     const merged = [...base, landed(2, "owner")];
     expect(openDebts(merged, "", owned)).toEqual([]);
@@ -104,11 +104,9 @@ describe("concern funnel", () => {
       raisedRecord(2, "owner", CROSS),
       landed(3, "owner"),
     ];
-    expect(sections(own, owned).forwarded.map((c) => c.id)).toEqual([CROSS_ID]);
+    expect(sections(own, owned).forwarded).toEqual([]);
     const later = [...merged, raisedRecord(4, "b", CROSS)];
-    expect(sections(later, owned).forwarded.map((c) => c.id)).toEqual([
-      CROSS_ID,
-    ]);
+    expect(sections(later, owned).forwarded).toEqual([]);
   });
 
   it("suppresses an owned concern only while its task is open", () => {
@@ -132,13 +130,13 @@ describe("concern funnel", () => {
     });
   }
 
-  it("reopens a close when an identical later record raises it again", () => {
+  it("keeps a close when an identical later record raises it again", () => {
     const later = [...base, raisedRecord(2, "b", STALE)];
     expect(
       stamped(later)
         .forwarded.map((concern) => concern.id)
         .sort(),
-    ).toEqual([CROSS_ID, STALE_ID].sort());
+    ).toEqual([CROSS_ID]);
   });
 
   it("keeps a watermark-less close hiding every raise", () => {

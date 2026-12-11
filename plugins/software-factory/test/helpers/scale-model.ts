@@ -168,7 +168,7 @@ const FILES = [
   "src/kernel/plan-check.ts",
   "src/kernel/status.ts",
   "src/kernel/summary/write.ts",
-  "src/kernel/concern-ownership.ts",
+  "src/kernel/concern-dispositions.ts",
 ];
 
 export function makeConcernText(
@@ -310,6 +310,7 @@ export interface FingerprintInfo {
   seqs: number[];
   slugs: (string | undefined)[];
   firstIngestId: string;
+  ingestIds: string[];
 }
 
 /** Every fingerprint and debt text over ordered specs, with raise facts. */
@@ -330,8 +331,10 @@ export function fingerprintIndex(specs: readonly Spec[]): {
         seqs: [],
         slugs: [],
         firstIngestId: ingestId,
+        ingestIds: [],
       };
       info.seqs.push(seq);
+      info.ingestIds.push(ingestId);
       info.slugs.push(spec.slug);
       byKey.set(key, info);
       if (concern.kind === "debt" && !debtFirstId.has(concern.text)) {

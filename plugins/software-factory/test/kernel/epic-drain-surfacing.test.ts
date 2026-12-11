@@ -89,10 +89,13 @@ function epicCheckTurn(
   epic: string,
   other = epic === "alpha" ? "beta" : "alpha",
 ) {
-  return (req: Parameters<FakeTurnHandler>[0]): boolean =>
-    whenTurn({ step: PLAN_CHECK_STEP })(req) &&
-    req.prompt.includes(`epics/${epic}.md`) &&
-    !req.prompt.includes(`epics/${other}.md`);
+  return (req: Parameters<FakeTurnHandler>[0]): boolean => {
+    return (
+      whenTurn({ step: PLAN_CHECK_STEP })(req) &&
+      req.prompt.includes(`epics/${epic}.md`) &&
+      !req.prompt.includes(`epics/${other}.md`)
+    );
+  };
 }
 
 describe("epic drain surfacing", () => {
@@ -174,14 +177,18 @@ describe("epic drain surfacing", () => {
       const secondBoundary = (req: Parameters<FakeTurnHandler>[0]) =>
         fakeTurnIdentity(req).record.includes("-i2-");
       for (const epic of ["alpha", "beta"]) {
-        harness.script(
-          (req, ctx) => {
-            epicsDrained = true;
-            ctx.writeOutcome(epicCheck(epic));
-            return fakeTurnResult(req);
-          },
-          { when: epicCheckTurn(epic) },
-        );
+        // Registered twice: the re-check after an epic consult consumes the
+        // second registration.
+        for (let pass = 0; pass < 2; pass++) {
+          harness.script(
+            (req, ctx) => {
+              epicsDrained = true;
+              ctx.writeOutcome(epicCheck(epic));
+              return fakeTurnResult(req);
+            },
+            { when: epicCheckTurn(epic) },
+          );
+        }
       }
       harness.script(
         (req, ctx) => {
@@ -326,13 +333,17 @@ describe("epic drain surfacing", () => {
         }
       };
       scriptBoundary(first);
-      first.script(
-        (req, ctx) => {
-          ctx.writeOutcome(epicCheck("alpha"));
-          return fakeTurnResult(req);
-        },
-        { when: epicCheckTurn("alpha") },
-      );
+      // Registered twice: the re-check after an epic consult consumes the
+      // second registration.
+      for (let pass = 0; pass < 2; pass++) {
+        first.script(
+          (req, ctx) => {
+            ctx.writeOutcome(epicCheck("alpha"));
+            return fakeTurnResult(req);
+          },
+          { when: epicCheckTurn("alpha") },
+        );
+      }
       await launch(goal.repo, first, 1);
 
       const summary = fs.readFileSync(

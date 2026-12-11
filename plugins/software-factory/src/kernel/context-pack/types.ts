@@ -31,6 +31,8 @@ export interface ForwardedConcern {
   evidence?: string;
   /** Repeat count for the same fingerprint, e.g. the same risk raised twice. */
   occurrences?: number;
+  /** Every older reference (legacy recorded, ingest, gate recorded) resolving onto `id`; a hold written under one still renders as holding this concern. */
+  refs?: readonly string[];
 }
 
 /** One concern the checker judges, with the PM's mark when one stands. */

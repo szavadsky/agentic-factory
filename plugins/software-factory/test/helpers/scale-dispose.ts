@@ -62,17 +62,19 @@ export function applyDispositions(
     });
   }
 
+  const debtInfos = base.filter(([, i]) => i.kind === "debt");
   const debtTexts = shuffled(rngs.base, [
-    ...new Set(
-      base.filter(([, i]) => i.kind === "debt").map(([, i]) => i.text),
-    ),
+    ...new Set(debtInfos.map(([, i]) => i.text)),
   ]);
+  const debtByIdentity = new Map(debtInfos.map(([, i]) => [i.text, i]));
   const closeCount = Math.floor(debtTexts.length * 0.55);
   const foldDebtCount = Math.floor(debtTexts.length * 0.25);
-  const closedEntries = debtTexts.slice(0, closeCount).map((text) => ({
-    id: debtFirstId.get(text)!,
-    reason: "closed by synthetic history",
-  }));
+  const closedEntries = debtTexts.slice(0, closeCount).flatMap((text) =>
+    debtByIdentity.get(text)!.ingestIds.map((id) => ({
+      id,
+      reason: "closed by synthetic history",
+    })),
+  );
   debtTexts.slice(closeCount, closeCount + foldDebtCount).forEach((text, i) => {
     foldInto(openOwners[i % openOwners.length]!, debtFirstId.get(text)!);
   });
@@ -121,10 +123,12 @@ export function applyDispositions(
     });
     histArchitect.outcome!.debtClosed = hist
       .filter(([, i]) => i.kind === "debt")
-      .map(([, i]) => ({
-        id: i.firstIngestId,
-        reason: "closed in synthetic history",
-      }));
+      .flatMap(([, i]) =>
+        i.ingestIds.map((id) => ({
+          id,
+          reason: "closed in synthetic history",
+        })),
+      );
   }
 
   const files = new Map(built.map((b) => [b.file.slug, b.file]));

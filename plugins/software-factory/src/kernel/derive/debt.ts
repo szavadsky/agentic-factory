@@ -1,16 +1,9 @@
 /** Open, closed and plan-owned debt extraction. */
 
 import { indexDismissals, isConcernDismissed } from "../concern-dismissal.js";
-import type { ConcernRaise } from "../concern-ownership-types.js";
-import { ownedKeys } from "../concern-ownership.js";
-import { bySeq } from "../record.js";
+import { deriveConcerns } from "../concern-dispositions.js";
 import { quotes } from "../text-match.js";
-import type {
-  ConcernId,
-  RecordedConcern,
-  StepRecord,
-  TaskFile,
-} from "../types.js";
+import type { Concern, ConcernId, StepRecord, TaskFile } from "../types.js";
 import type { DebtPartition, OpenDebt } from "./types.js";
 
 function normalizeDebtText(text: string): string {
@@ -42,31 +35,18 @@ function debtTextsById(
 }
 
 /**
- * The normalized texts retired so far, by two strengths. `cited` holds the
- * debt a `debtClosed` id names, resolved through ingest's ids: that id closes
- * exactly that debt, however many rounds raised it. `quoted` holds legacy
- * `debt closed: <text>` forward lines, matched by `quotes`.
+ * Legacy `debt closed: <text>` forward lines, matched by `quotes`. Typed
+ * `debtClosed` entries are dispositions in the shared derivation now.
  */
-function closedDebtTexts(
-  records: readonly StepRecord[],
-  byId: ReadonlyMap<ConcernId, string>,
-): {
-  cited: Set<string>;
-  quoted: Set<string>;
-} {
-  const cited = new Set<string>();
+function quotedClosedDebtTexts(records: readonly StepRecord[]): Set<string> {
   const quoted = new Set<string>();
   for (const rec of records) {
     for (const forward of rec.outcome?.forward ?? []) {
       const text = /^debt closed:\s*(.+)$/i.exec(forward)?.[1]?.trim();
       if (text) quoted.add(normalizeDebtText(text));
     }
-    for (const entry of rec.outcome?.debtClosed ?? []) {
-      const text = byId.get(entry.id.trim());
-      if (text) cited.add(text);
-    }
   }
-  return { cited, quoted };
+  return quoted;
 }
 
 /**
@@ -93,122 +73,46 @@ function planOwnedDebtTexts(
 }
 
 /**
- * Every open debt-kind concern, any calibration, deduplicated by text and
- * carrying the id of the record that first raised it. FYI entries are notes
- * for the architect's register, not distance: `materialOpenDebts` is the
- * distance view.
- *
- * `plan` is the register's view: a debt a top-level plan bullet names is
- * owned and leaves the register. A done never waits on it — owning debt does
- * not close it, and neither does deciding done; only `debtClosed` or a
- * `debt closed:` forward line retires it.
+ * Splits the register into open debt and the debt an open task owns. Debt is
+ * a concern kind under the shared disposition derivation: a `debtClosed`
+ * entry, a checker resolve or a merged owning task addresses it, a task
+ * citation while the task is open owns it, and a plan bullet owns it here.
+ * A debt a top-level plan bullet names leaves the register; dropping the
+ * bullet returns it. Only `debtClosed` (or a legacy quoted close) retires
+ * it otherwise — owning debt does not close it, and neither does deciding
+ * done.
  */
-/** Records one concern as an open debt unless its text is already known. */
-function addDebt(
-  byText: Map<string, OpenDebt>,
-  rec: StepRecord,
-  concern: RecordedConcern,
-): void {
-  if (concern.kind !== "debt") return;
-  const key = normalizeDebtText(concern.text);
-  if (byText.has(key)) return;
-  byText.set(key, {
-    ...(concern.id ? { id: concern.id } : {}),
-    text: concern.text,
-    ...(concern.evidence ? { evidence: concern.evidence } : {}),
-    calibration: concern.calibration,
-    source: `${rec.slug ?? "goal"} ${rec.step} r${rec.round}`,
-    iteration: rec.iteration,
-    seq: rec.seq,
-  });
-}
-
-/** Whether a cited id or a quoted close names the debt as closed. */
-function isClosedDebt(
-  norm: string,
-  cited: ReadonlySet<string>,
-  quoted: ReadonlySet<string>,
-): boolean {
-  if (cited.has(norm)) return true;
-  for (const quote of quoted) if (quotes(quote, norm)) return true;
-  return false;
-}
-
-/** Every record that raised each debt text, by normalized text. */
-function debtRaises(
-  records: readonly StepRecord[],
-  dismissals: ReturnType<typeof indexDismissals>,
-): Map<string, ConcernRaise[]> {
-  const byText = new Map<string, ConcernRaise[]>();
-  for (const rec of records) {
-    for (const concern of rec.outcome?.concerns ?? []) {
-      if (concern.kind !== "debt") continue;
-      if (isConcernDismissed(dismissals, rec, concern)) continue;
-      const key = normalizeDebtText(concern.text);
-      byText.set(key, [
-        ...(byText.get(key) ?? []),
-        { slug: rec.slug, seq: rec.seq },
-      ]);
-    }
-  }
-  return byText;
-}
-
-/**
- * The normalized debt texts tasks own, by the owning task's openness. A task
- * cites a debt by the id ingest assigned it; see `ownedKeys` for when a merged
- * owner lets go.
- */
-function taskOwnedDebtTexts(
-  records: readonly StepRecord[],
-  tasks: readonly TaskFile[],
-  byId: ReadonlyMap<ConcernId, string>,
-  dismissals: ReturnType<typeof indexDismissals>,
-): Map<string, string | undefined> {
-  const raises = debtRaises(records, dismissals);
-  const owned = ownedKeys(records, tasks, (id) => {
-    const text = byId.get(id);
-    return text ? (raises.get(text) ?? []) : [];
-  });
-  const byText = new Map<string, string | undefined>();
-  for (const [id, owner] of owned) {
-    const text = byId.get(id);
-    if (!text) continue;
-    if (owner.open || !byText.has(text)) {
-      byText.set(text, owner.open ? owner.slug : undefined);
-    }
-  }
-  return byText;
-}
-
-/** Splits the register into open debt and the debt an open task owns. */
 export function partitionDebts(
   records: readonly StepRecord[],
   plan?: string,
   tasks: readonly TaskFile[] = [],
 ): DebtPartition {
-  const dismissals = indexDismissals(records);
-  const byText = new Map<string, OpenDebt>();
-  for (const rec of [...records].sort(bySeq)) {
-    if (!rec.outcome) continue;
-    for (const concern of rec.outcome.concerns) {
-      if (isConcernDismissed(dismissals, rec, concern)) continue;
-      addDebt(byText, rec, concern);
-    }
-  }
-  const byId = debtTextsById(records, dismissals);
-  const { cited, quoted } = closedDebtTexts(records, byId);
+  const { concerns, dispositions } = deriveConcerns(records, { tasks });
+  const byId = debtTextsById(records);
+  const quoted = quotedClosedDebtTexts(records);
   const planOwned = plan ? planOwnedDebtTexts(plan, byId) : new Set<string>();
-  const taskOwned = taskOwnedDebtTexts(records, tasks, byId, dismissals);
   const open: OpenDebt[] = [];
   const owned: DebtPartition["owned"] = [];
-  for (const [norm, debt] of byText) {
-    if (planOwned.has(norm) || isClosedDebt(norm, cited, quoted)) continue;
-    if (!taskOwned.has(norm)) open.push(debt);
-    else {
-      const slug = taskOwned.get(norm);
-      if (slug) owned.push({ debt, slug });
-    }
+  for (const concern of concerns.values()) {
+    if (concern.kind !== "debt") continue;
+    const norm = normalizeDebtText(concern.firstText);
+    if (planOwned.has(norm)) continue;
+    if ([...quoted].some((quote) => quotes(quote, norm))) continue;
+    const disposition = dispositions.get(concern.id);
+    if (disposition?.kind === "addressed" || disposition?.kind === "dismissed")
+      continue;
+    const debt: OpenDebt = {
+      ...(concern.firstIngestId ? { id: concern.firstIngestId } : {}),
+      text: concern.firstText,
+      ...(concern.firstEvidence ? { evidence: concern.firstEvidence } : {}),
+      calibration: concern.firstCalibration as Concern["calibration"],
+      source: concern.firstSource,
+      iteration: concern.firstIteration,
+      seq: concern.firstSeq,
+    };
+    if (disposition?.kind === "task" && disposition.slug)
+      owned.push({ debt, slug: disposition.slug });
+    else open.push(debt);
   }
   const bySeqOrder = (a: OpenDebt, b: OpenDebt) => a.seq - b.seq;
   open.sort(bySeqOrder);

@@ -15,6 +15,7 @@ export {
 } from "./context-pack/code-map.js";
 export {
   forwardedConcerns,
+  heldByConcern,
   markedConcerns,
   openConcernIds,
   openConcerns,

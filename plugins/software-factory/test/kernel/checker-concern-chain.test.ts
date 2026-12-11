@@ -87,7 +87,7 @@ describe("checker concern brief", () => {
     );
   });
 
-  it("shows a re-raised close and a reopened fold as open again", () => {
+  it("keeps a re-raised close closed and shows a reopened fold as open again", () => {
     const again = openConcernLines(
       [...records, raisedRecord(2, "gamma", B)],
       tasks,
@@ -95,7 +95,7 @@ describe("checker concern brief", () => {
     );
     expect(again).toContain(B_ID);
     expect(again).toContain(B_TEXT);
-    expect(again).not.toContain("closed as stale");
+    expect(again).toContain("closed as stale");
     const unmarked = openConcernLines(
       [...records, reopenedRecord(2, A_ID)],
       tasks,
@@ -367,7 +367,7 @@ describe("checker concern chain", () => {
       expect(first).toContain(`${B_TEXT} · closed as stale: fixed on head`);
       expect(first).toContain(`- ${C_ID} [risk/architect]: ${C_TEXT} — `);
 
-      // B raised again by a later record reappears; overlap lands addressing A.
+      // B raised again by a later record stays stale-closed; overlap lands addressing A.
       await runtime.store.appendRecord(
         {
           iteration: 1,
@@ -411,7 +411,7 @@ describe("checker concern chain", () => {
         { ok: true },
       );
       expect(await briefOf(runtime)).not.toContain("folded into");
-      expect(await briefOf(runtime)).not.toContain("closed as stale");
+      expect(await briefOf(runtime)).toContain("closed as stale");
 
       // The checker resolves B and escalates C by leaving it out.
       let second = "";
@@ -434,8 +434,12 @@ describe("checker concern chain", () => {
         state: await stateOf(runtime),
       });
       expect(checked.verdict).toBe("architect");
-      expect(second).toContain(`- ${B_ID} [risk/architect] x2: ${B_TEXT} — `);
-      expect(second).not.toContain(`${B_TEXT} · closed as stale`);
+      expect(second).toContain(
+        `- ${B_ID} [risk/architect] x2: ${B_TEXT} · closed as stale: fixed on head`,
+      );
+      expect(second).not.toContain(
+        `- ${B_ID} [risk/architect] x2: ${B_TEXT} — `,
+      );
       expect(second).toContain(`- ${C_ID} [risk/architect]: ${C_TEXT} — `);
       expect(second).not.toContain(A_TEXT);
 

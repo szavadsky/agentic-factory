@@ -10,6 +10,7 @@ import type { ReportTask, ReportView, State } from "../types.js";
 import { handledOf } from "./funnel.js";
 import { formatScope } from "./code-map.js";
 import { formatPlanFinding, numberedPlanFindings } from "./plan-findings.js";
+import { heldByConcern } from "./misc.js";
 import type {
   ContextPackInput,
   ForwardedConcern,
@@ -324,11 +325,7 @@ export function appendForwarded(
 ): void {
   const handled = handledOf(input);
   if (input.forwarded.length === 0 && handled.length === 0) return;
-  const heldBy = new Map(
-    (input.holds ?? [])
-      .filter((hold) => hold.slugs.length > 0)
-      .map((hold) => [hold.steer, hold.slugs]),
-  );
+  const heldBy = heldByConcern(input.forwarded, input.holds ?? []);
   lines.push("", SECTION_HEADINGS.forwarded);
   for (const concern of input.forwarded) {
     lines.push(formatForwarded(concern, heldBy.get(concern.id) ?? []));

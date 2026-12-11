@@ -110,9 +110,10 @@ export function openWork(state: State): string[] {
 }
 
 /**
- * Closed plan-check turns since the last architect turn, one architect's scope
- * only: the goal check (no architect) and an epic check count against their own
- * budget, so a per-epic round never spends the goal's.
+ * Closed plan-check turns since the last consult, one architect's scope only:
+ * the goal check (no architect) and an epic check count against their own
+ * budget, so a per-epic round never spends the goal's. An epic scope is reset
+ * by its own subarchitect consult as well as by a top architect turn.
  */
 export function planChecksSinceConsult(
   records: StepRecord[],
@@ -122,8 +123,11 @@ export function planChecksSinceConsult(
     .filter(
       (record) =>
         record.actor === "agent" &&
-        record.step === "architect" &&
-        record.endedAt,
+        record.endedAt &&
+        (record.step === "architect" ||
+          (architect !== undefined &&
+            record.step === "subarchitect" &&
+            record.architect === architect)),
     )
     .sort((a, b) => a.seq - b.seq)
     .at(-1);

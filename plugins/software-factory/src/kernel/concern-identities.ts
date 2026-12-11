@@ -1,0 +1,143 @@
+/** Concern identities per record: kind + text, gate + test for failing checks, forward lines. */
+
+import {
+  concernFingerprint,
+  failingCheckConcernId,
+  legacyRecordedConcernId,
+  recordedConcernId,
+} from "../core/concerns.js";
+import type { ConcernKind } from "../core/concern-types.js";
+import { baseContinuations } from "./derive/shared.js";
+import { ledgerCheckIdentities } from "./gate-identity-ledger-identities.js";
+import { UNIDENTIFIED_GATE_FAILURE } from "./gates-signatures.js";
+import type { RecordedConcern, StepRecord, TaskFile } from "./types.js";
+
+/** The gate concern text the tester producer writes for a red gate. */
+function slowGateRedText(name: string): string {
+  return `slow gate ${name} is red`;
+}
+
+/**
+ * Identity of one failing-test fingerprint on a gate. A report with no test
+ * identities falls back to the gate script itself.
+ */
+export function gateConcernIdentity(gate: string, fingerprint: string): string {
+  return failingCheckConcernId(
+    gate,
+    fingerprint === UNIDENTIFIED_GATE_FAILURE ? gate : fingerprint,
+  );
+}
+
+/**
+ * The identities one recorded concern carries on its record: a failing-gate
+ * concern expands to one identity per failing test identity on the matching
+ * red check; anything else is its kind + text identity.
+ */
+export function concernIdentitiesForRecord(
+  rec: StepRecord,
+  concern: RecordedConcern,
+): string[] {
+  const check = (rec.checks ?? []).find(
+    (c) =>
+      !c.ok &&
+      !c.skipped &&
+      concern.evidence === c.name &&
+      concern.text === slowGateRedText(c.name),
+  );
+  if (!check) return [recordedConcernId(concern)];
+  const ids = ledgerCheckIdentities(check).map((identity) =>
+    gateConcernIdentity(check.name, identity.fingerprint),
+  );
+  return [...new Set(ids)];
+}
+
+/** The gate a concern identity keys on, when its record carries the red check. */
+export function failingGateOf(
+  rec: StepRecord,
+  concern: RecordedConcern,
+): string | undefined {
+  return (rec.checks ?? []).find(
+    (c) =>
+      !c.ok &&
+      !c.skipped &&
+      concern.evidence === c.name &&
+      concern.text === slowGateRedText(c.name),
+  )?.name;
+}
+
+/** A forward line's identity: its own kind, normalized text. */
+export function forwardConcernId(text: string): string {
+  return recordedConcernId({ kind: "forward", text });
+}
+
+/** A forward line's identity as HEAD wrote it (pre-change fingerprint shape). */
+export function legacyForwardConcernId(text: string): string {
+  return concernFingerprint({
+    kind: "forward" as ConcernKind,
+    summary: text,
+  });
+}
+
+/** Every legacy or current reference to a concern, mapped to its new identities. */
+export function buildConcernAliases(
+  records: readonly StepRecord[],
+): Map<string, string[]> {
+  const aliases = new Map<string, string[]>();
+  const add = (ref: string, ids: readonly string[]) => {
+    const existing = aliases.get(ref);
+    if (!existing) aliases.set(ref, [...ids]);
+    else for (const id of ids) if (!existing.includes(id)) existing.push(id);
+  };
+  for (const rec of records) {
+    for (const concern of rec.outcome?.concerns ?? []) {
+      const ids = concernIdentitiesForRecord(rec, concern);
+      add(legacyRecordedConcernId(concern), ids);
+      add(recordedConcernId(concern), ids);
+      if (concern.id) add(concern.id, ids);
+      for (const id of ids) add(id, [id]);
+    }
+    for (const text of rec.outcome?.forward ?? [])
+      add(forwardConcernId(text), [forwardConcernId(text)]);
+    for (const text of rec.outcome?.forward ?? [])
+      add(legacyForwardConcernId(text), [forwardConcernId(text)]);
+  }
+  return aliases;
+}
+
+export function continuationClosures(
+  tasks: readonly TaskFile[],
+): Map<string, Set<string>> {
+  const edges = baseContinuations(tasks);
+  const closures = new Map<string, Set<string>>();
+  const closureOf = (slug: string): Set<string> => {
+    const hit = closures.get(slug);
+    if (hit) return hit;
+    const seen = new Set<string>();
+    const pending = [...(edges.get(slug) ?? [])];
+    while (pending.length > 0) {
+      const next = pending.pop()!;
+      if (seen.has(next)) continue;
+      seen.add(next);
+      pending.push(...(edges.get(next) ?? []));
+    }
+    closures.set(slug, seen);
+    return seen;
+  };
+  for (const slug of edges.keys()) closureOf(slug);
+  return closures;
+}
+
+export function taskLandedMaps(sorted: readonly StepRecord[]): {
+  landedAt: Map<string, number>;
+  cancelled: Set<string>;
+} {
+  const landedAt = new Map<string, number>();
+  const cancelled = new Set<string>();
+  for (const rec of sorted) {
+    if (!rec.slug) continue;
+    if (rec.step === "cancel") cancelled.add(rec.slug);
+    if ((rec.step === "merge" || rec.step === "finish") && rec.ok)
+      landedAt.set(rec.slug, Math.max(landedAt.get(rec.slug) ?? -1, rec.seq));
+  }
+  return { landedAt, cancelled };
+}

@@ -102,7 +102,7 @@ function registerConcernFiltering(): void {
     ).toEqual([]);
   });
 
-  it("retires a task-answered concern only once its follow-up merged, and reopens a later raise", () => {
+  it("retires a task-answered concern only once its follow-up merged, and keeps a later identical raise retired", () => {
     const tasked = concernAnswered(2, {
       action: "task",
       slug: "beta-2",
@@ -117,15 +117,10 @@ function registerConcernFiltering(): void {
     const merged = script(3, { slug: "beta-2", step: "merge", ok: true });
     expect(forwardedConcerns([concernRaised(1), tasked, merged])).toEqual([]);
 
-    // The answer retires the raises before it; a later raise is open again.
+    // The answer retires the raises before it; an identical later raise stays retired.
     expect(
-      forwardedConcerns([
-        concernRaised(1),
-        tasked,
-        merged,
-        concernRaised(4),
-      ]).map((concern) => concern.id),
-    ).toEqual([CONCERN_ID]);
+      forwardedConcerns([concernRaised(1), tasked, merged, concernRaised(4)]),
+    ).toEqual([]);
   });
 
   it("formats the open concern line with the id the checker names and any PM mark", () => {
@@ -173,13 +168,13 @@ function registerConcernFiltering(): void {
     expect(
       openConcerns([concernRaised(1), tasked, mergedAlpha3], tasks),
     ).toEqual([]);
-    // A subsequent raise after the continuation merged reopens the concern.
+    // An identical raise after the continuation merged stays addressed.
     expect(
       openConcerns(
-        [concernRaised(1), tasked, mergedAlpha2, concernRaised(4)],
+        [concernRaised(1), tasked, mergedAlpha3, concernRaised(4)],
         tasks,
-      ).map((c) => c.id),
-    ).toEqual([CONCERN_ID]);
+      ),
+    ).toEqual([]);
   });
 }
 

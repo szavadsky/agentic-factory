@@ -14,6 +14,7 @@ import {
 } from "../../src/kernel/epic-drain-roster.js";
 import { prepareIteration } from "../../src/kernel/launch-phases.js";
 import type { GoalRun } from "../../src/kernel/launch-run.js";
+import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { appendPark, scriptMeta } from "../../src/kernel/record.js";
 import { RESUME_STEP } from "../../src/kernel/resume.js";
 import { createDrainController } from "../../src/kernel/signals.js";
@@ -26,7 +27,6 @@ import {
   storeOf,
   writeTask,
 } from "./e2e-helpers.js";
-import { alphaCheck as isAlphaCheck } from "./epic-drain-helpers.js";
 import { deriveState } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -71,6 +71,18 @@ const alphaCheck: FakeTurnHandler = (req, ctx) => {
   return fakeTurnResult(req);
 };
 
+type FakeTurnRequest = Parameters<FakeTurnHandler>[0];
+
+/**
+ * Matches only alpha's epic plan checker. The goal plan checker's prompt also
+ * names the epic plans, but carries the goal plans line, so it must not
+ * consume the epic scripts.
+ */
+const isRosterEpicCheck = (req: FakeTurnRequest): boolean =>
+  whenTurn({ step: PLAN_CHECK_STEP })(req) &&
+  req.prompt.includes("epics/alpha.md") &&
+  !req.prompt.includes("- goal:");
+
 /** The first launch's boundary and epic consults, ending iteration 1 drained. */
 function scriptDrainedLaunch(goalDir: string, harness: FakeHarness): void {
   harness.script(
@@ -81,7 +93,8 @@ function scriptDrainedLaunch(goalDir: string, harness: FakeHarness): void {
     },
     { when: whenTurn({ step: "architect" }), fallback: true },
   );
-  harness.script(alphaCheck, { when: isAlphaCheck });
+  harness.script(alphaCheck, { when: isRosterEpicCheck });
+  harness.script(alphaCheck, { when: isRosterEpicCheck });
   harness.script(
     (req, ctx) => {
       const epic = recordArchitect(req);
@@ -139,7 +152,7 @@ describe("drained-epic roster across a resume", () => {
       // The parked task keeps dispatch from starting it. The epic plan checker
       // is what ends iteration 1 drained: the parallel consult now runs
       // mid-iteration at iterations: 1, so the epic ends drained from the
-      // checker's spent rounds.
+      // re-check's verdict after the consult, not from spent rounds.
       await appendPark(
         firstRuntime.store,
         { iteration: 0, slug: "alpha.build", round: 1, revision: 0 },
@@ -152,7 +165,7 @@ describe("drained-epic roster across a resume", () => {
       expect(drained.map(({ epic }) => epic)).toEqual(["alpha"]);
       const cause = formatCause(drained[0]!.cause);
       expect(cause).toContain(
-        "epic alpha plan checker: 2 planCheckRounds spent; its consult is due",
+        "epic alpha plan checker: architect; alpha.build (missing): alpha gap",
       );
 
       // Iteration 2 died in its front phase after ingestion started: only the

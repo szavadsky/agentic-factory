@@ -4,6 +4,7 @@ import path from "node:path";
 import yaml from "yaml";
 import type { CheckResult } from "../../src/core/checks/types.js";
 import { recordedConcernId } from "../../src/core/concerns.js";
+import { concernIdentitiesForRecord } from "../../src/kernel/concern-dispositions.js";
 import {
   fakeTurnIdentity,
   fakeTurnResult,
@@ -102,13 +103,19 @@ describe("red slow gate raises a tester concern with no slow prompt", () => {
         tasks: await runtime.store.listTasks(),
         records,
       });
-      const [concern] = (
-        records.find((r) => r.step === "tester" && r.actor === "script")
-          ?.outcome?.concerns ?? []
-      ).map(recordedConcernId);
+      const testerRecord = records.find(
+        (r) => r.step === "tester" && r.actor === "script",
+      );
+      const [concern] = testerRecord?.outcome?.concerns ?? [];
+      const concernId = testerRecord
+        ? concernIdentitiesForRecord(
+            testerRecord,
+            concern as RecordedConcern,
+          )[0]
+        : undefined;
       const hold = path.join(
         holdsDir(runtime.store),
-        `separate-${concern}.yaml`,
+        `separate-${concernId}.yaml`,
       );
       expect(yaml.parse(fs.readFileSync(hold, "utf8")).slugs).toEqual([
         "feat-a",
@@ -335,7 +342,7 @@ describe("gate concern shape", () => {
     }
   }, 90_000);
 
-  it("keeps one separate hold across a changed failure set and honours fixes", async () => {
+  it("holds the failing test identity, expires it on resolve, and honours fixes for the new failing identity", async () => {
     const dir = makeTmp("factory-gate-hold-");
     const goal = junitGoal("separate", dir);
     try {
@@ -344,7 +351,10 @@ describe("gate concern shape", () => {
       writePlan(runtime);
       const [first] = await finishedTesters(goal);
       const [concern] = first?.outcome?.concerns ?? [];
-      const concernId = recordedConcernId(concern as RecordedConcern);
+      const concernId = first
+        ? (concernIdentitiesForRecord(first, concern as RecordedConcern)[0] ??
+          "")
+        : "";
       const holdFiles = () =>
         fs
           .readdirSync(holdsDir(runtime.store))
@@ -368,6 +378,14 @@ describe("gate concern shape", () => {
         }),
       });
       await launchNth(goal, 2);
+      const [, second] = await finishedTesters(goal);
+      const [secondConcern] = second?.outcome?.concerns ?? [];
+      const secondId = second
+        ? (concernIdentitiesForRecord(
+            second,
+            secondConcern as RecordedConcern,
+          )[0] ?? "")
+        : "";
       await writeTask(
         runtime,
         task("feat-a", { body: "Do feat-a.\nDone when: feat-a works." }),
@@ -375,7 +393,7 @@ describe("gate concern shape", () => {
       await writeTask(
         runtime,
         task("fix-a", {
-          fixes: [concernId],
+          fixes: [secondId],
           body: "Fix it.\nDone when: fix-a works.",
         }),
       );
@@ -384,11 +402,12 @@ describe("gate concern shape", () => {
         tasks: await runtime.store.listTasks(),
         records: await runtime.store.listRecords(),
       });
-      const [, second] = await finishedTesters(goal);
-      expect(second?.outcome?.concerns?.map(recordedConcernId)).toEqual([
-        concernId,
-      ]);
-      expect(holdFiles()).toEqual([`separate-${concernId}.yaml`]);
+      expect(
+        second
+          ? concernIdentitiesForRecord(second, secondConcern as RecordedConcern)
+          : [],
+      ).toEqual([secondId]);
+      expect(holdFiles()).toEqual([`separate-${secondId}.yaml`]);
       expect(
         yaml.parse(
           fs.readFileSync(

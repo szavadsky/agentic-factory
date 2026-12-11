@@ -1,4 +1,4 @@
-import { recordedConcernId } from "../core/concerns.js";
+import { concernIdentitiesForRecord } from "./concern-dispositions.js";
 import { preexistingRed, recordedBaseGates } from "./baseline-state.js";
 import type { BaseGateState } from "./baseline-types.js";
 import { readSkips } from "./cicd-skip.js";
@@ -55,22 +55,7 @@ export async function filterSeparateHoldConcerns(
     ...(ctx.flows ? { flows: ctx.flows } : {}),
   });
   const map = entryMap(reconciled);
-  const concernEntryKeys = new Map<string, Set<string>>();
-  for (const rec of ctx.records) {
-    if (rec.step !== TESTER_STEP || !rec.checks) continue;
-    for (const concern of rec.outcome?.concerns ?? []) {
-      const id = recordedConcernId(concern);
-      const matchingCheck = rec.checks.find(
-        (c) => !c.ok && concern.evidence === c.name,
-      );
-      if (!matchingCheck) continue;
-      const keys = concernEntryKeys.get(id) ?? new Set<string>();
-      for (const item of ledgerCheckIdentities(matchingCheck)) {
-        keys.add(ledgerEntryKey(item.gate, item.fingerprint));
-      }
-      concernEntryKeys.set(id, keys);
-    }
-  }
+  const concernEntryKeys = testerConcernEntryKeys(ctx.records);
   return concernIds.filter((id) => {
     const keys = concernEntryKeys.get(id);
     if (!keys || keys.size === 0) return true;
@@ -83,6 +68,29 @@ export async function filterSeparateHoldConcerns(
     }
     return !sawEntry;
   });
+}
+
+function testerConcernEntryKeys(
+  records: readonly StepRecord[],
+): Map<string, Set<string>> {
+  const concernEntryKeys = new Map<string, Set<string>>();
+  for (const rec of records) {
+    if (rec.step !== TESTER_STEP || !rec.checks) continue;
+    for (const concern of rec.outcome?.concerns ?? []) {
+      const matchingCheck = rec.checks.find(
+        (c) => !c.ok && concern.evidence === c.name,
+      );
+      if (!matchingCheck) continue;
+      for (const id of concernIdentitiesForRecord(rec, concern)) {
+        const keys = concernEntryKeys.get(id) ?? new Set<string>();
+        for (const item of ledgerCheckIdentities(matchingCheck)) {
+          keys.add(ledgerEntryKey(item.gate, item.fingerprint));
+        }
+        concernEntryKeys.set(id, keys);
+      }
+    }
+  }
+  return concernEntryKeys;
 }
 
 function taskOwnsLedgerEntry(

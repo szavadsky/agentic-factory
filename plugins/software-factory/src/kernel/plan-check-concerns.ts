@@ -7,6 +7,7 @@ import {
 import {
   debtRegisterLine,
   formatOpenConcern,
+  heldByConcern,
   markedConcerns,
 } from "./context-pack.js";
 import { partitionDebts } from "./derive.js";
@@ -88,10 +89,9 @@ export function openConcernLines(
   holds: readonly Hold[],
 ): string {
   const marked = markedConcerns(records, { tasks, holds });
-  const heldBy = new Map(
-    holds
-      .filter((hold) => hold.slugs.length > 0)
-      .map((hold) => [hold.steer, hold.slugs]),
+  const heldBy = heldByConcern(
+    marked.map(({ concern }) => concern),
+    holds,
   );
   const debts = partitionDebts(records, undefined, tasks).open;
   const lines = [
