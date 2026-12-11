@@ -11,9 +11,11 @@ import {
   type DevPipelineRunResult,
 } from "./dev-cicd-types.js";
 import { devCicdGateName, recoverCicdConcern } from "./dev-cicd-flaky.js";
+import { gateTimeoutSec } from "./gate-command.js";
 import {
   customPipelineBody,
   customPipelineCandidates,
+  declaredTestsGate,
   settleDevPipelineLedger,
 } from "./dev-cicd-ledger.js";
 import { filterNewOrRegressedIdentities } from "./gate-identity-ledger.js";
@@ -258,7 +260,7 @@ export async function resolveConcernWorktree(
   return wt;
 }
 
-/** Runs the configured commands in order; the first failure names its command. */
+/** Runs the configured commands under a single shared wall; the first failure names its command, and one that outlives the wall is advisory. */
 async function runPipelineCommands(
   runtime: KernelRuntime,
   commands: readonly string[],
@@ -267,17 +269,30 @@ async function runPipelineCommands(
   timeoutSec: number,
 ): Promise<{ outputs: string[] } | DevPipelineError> {
   const outputs: string[] = [];
+  const deadline = Date.now() + timeoutSec * 1000;
   for (const cmd of commands) {
+    const remainingSec = (deadline - Date.now()) / 1000;
+    if (remainingSec <= 0) {
+      return {
+        error: `devPipeline command timed out after ${timeoutSec}s: ${cmd}`,
+        couldNotStart: true,
+      };
+    }
     const res = await runProcess({
       cmd,
       cwd: worktree,
       envAllowlist: runtime.configs.run.envAllowlist,
       env,
-      timeoutSec,
+      timeoutSec: remainingSec,
     });
     if (res.stdout.trim().length > 0) outputs.push(res.stdout);
     if (res.aborted) return { error: `devPipeline command aborted: ${cmd}` };
-    if (res.timedOut) return { error: `devPipeline command timed out: ${cmd}` };
+    if (res.timedOut) {
+      return {
+        error: `devPipeline command timed out after ${timeoutSec}s: ${cmd}`,
+        couldNotStart: true,
+      };
+    }
     if (res.code !== 0) {
       const detail =
         res.stderr.trim() || res.stdout.trim() || `exit ${res.code}`;
@@ -357,9 +372,9 @@ async function runCustomDevPipeline(
  * When `repo.devPipeline` is empty, the kernel re-runs the concern in the
  * raising worktree, confirms named tests by kind, and skips+repairs confirmed
  * files. A `devPipeline` outcome of `temporary workaround` naming existing
- * test files enters the same skip+repair path. A pipeline that cannot start
- * records an advisory architect-design-needed verdict (blocking: false)
- * instead of failing, so the launch never deadlocks on it.
+ * test files enters the same skip+repair path. A pipeline that cannot start or
+ * outlives its wall records an advisory architect-design-needed verdict
+ * (blocking: false) instead of failing, so the launch never deadlocks on it.
  */
 export async function runDevPipeline(
   runtime: KernelRuntime,
@@ -419,10 +434,12 @@ export async function runDevPipeline(
     );
   }
 
-  const timeoutSec = runtime.limits.turnMinutes
+  const turnAbortSec = runtime.limits.turnMinutes
     ? runtime.limits.turnMinutes * 60
     : Math.ceil(DEFAULT_TIMEOUTS.abortMs / 1000);
   const commands: readonly string[] = runtime.configs.repo.devPipeline ?? [];
+  const testsGate = declaredTestsGate(runtime);
+  const pipelineBoundSec = testsGate ? gateTimeoutSec(testsGate) : turnAbortSec;
 
   let body: DevPipelineBodyResult;
   try {
@@ -431,7 +448,7 @@ export async function runDevPipeline(
         runtime,
         concern,
         worktree,
-        timeoutSec,
+        pipelineBoundSec,
         { iteration },
       );
       if ("error" in recovered) return finishFailed(recovered);
@@ -451,7 +468,7 @@ export async function runDevPipeline(
         worktree,
         commands,
         turn.outcomePath,
-        timeoutSec,
+        pipelineBoundSec,
       );
       if ("error" in custom) return finishFailed(custom);
       body = custom;

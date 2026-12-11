@@ -20,7 +20,7 @@ export interface DevPipelineRunResult {
 
 /**
  * A dev-pipeline failure. `couldNotStart` marks the deterministic unrunnable class
- * (no tests gate, slow-tier-only gate, gate infra, missing pipeline command): the
+ * (no tests gate, slow-tier-only gate, gate infra, missing pipeline command, timeout): the
  * run records an advisory `architect design needed` verdict instead of failing, so
  * the launch never deadlocks on it.
  */

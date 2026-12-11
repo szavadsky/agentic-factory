@@ -302,9 +302,10 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
     );
   }, 60_000);
 
-  it("keeps a timed-out re-run loud instead of closing the concern", async () => {
+  it("derives an advisory verdict when the re-run times out", async () => {
     const { runtime } = await setup({ runnerExit: 0, runnerSleep: true });
-    runtime.limits.turnMinutes = 0.02;
+    const gate = runtime.configs.repo.gates.find((g) => g.id === "tests")!;
+    gate.timeoutSec = 1;
     const res = await runDevPipeline(
       runtime,
       1,
@@ -312,8 +313,14 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
       [],
     );
 
-    expect(res.ok).toBe(false);
-    expect(res.error).toContain("timed out");
+    expect(res.ok).toBe(true);
+    expect(res.outcome).toBe("architect design needed");
+    expect(res.record.cicdPipeline?.outcome).toBe("architect design needed");
+    expect(res.record.cicdPipeline?.couldNotStart).toBe(true);
+    expect(res.record.cicdPipeline?.summary).toContain("timed out after");
+
+    // the killed runner's worktree releases a moment after the wall on Windows, so cleanup must not race the lock
+    await Bun.sleep(2_000);
   }, 60_000);
 
   it("derives an advisory concern without running a slow-tier tests gate", async () => {
