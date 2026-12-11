@@ -83,7 +83,7 @@ describe("multi-repo landing", () => {
         (record) => record.slug === "alpha" && record.step === "checks",
       )!;
       expect(checked.tree).toBe(
-        `${treeOf(app, "HEAD", ensured.repos[0]!.path)}:${treeOf(sibling, "HEAD", ensured.repos[1]!.path)}`,
+        `${treeOf(app, taskBranchName(runtime, "alpha"))}:${treeOf(sibling, taskBranchName(runtime, "alpha"))}`,
       );
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
