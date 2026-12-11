@@ -168,12 +168,19 @@ function registerContextPackPart6(): void {
       task("beta.build", { epic: "beta" }),
       task("goal.close"),
     ];
-    const records = [...contextPackTaskRecords(), contextPackBriefRecord()];
+    const taskRecords = contextPackTaskRecords();
+    const records = [...taskRecords, contextPackBriefRecord()];
     const state = derive(chained, records);
     const top = contextPackFor(chained, state, records);
-    const alpha = contextPackFor(chained, state, records, "alpha");
-    const beta = contextPackFor(chained, state, records, "beta");
+    // The packs the briefing turn read: only the task records, no brief yet.
+    const alpha = contextPackFor(chained, state, taskRecords, "alpha");
+    const beta = contextPackFor(chained, state, taskRecords, "beta");
     expectConcernScoping(top, alpha, beta);
+    // The brief settles alpha's concern at its turn; beta's is untouched.
+    const briefedAlpha = contextPackFor(chained, state, records, "alpha");
+    const briefedBeta = contextPackFor(chained, state, records, "beta");
+    expect(briefedAlpha).not.toContain("alpha task risk");
+    expect(briefedBeta).toContain("beta task risk");
   });
 }
 

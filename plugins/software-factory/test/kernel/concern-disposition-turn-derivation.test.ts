@@ -6,13 +6,18 @@
  */
 
 import { describe, expect, it } from "bun:test";
+import { recordedConcernId } from "../../src/core/concerns.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { makeCause } from "../../src/kernel/cause.js";
 import {
   type DerivedConcern,
   deriveConcerns,
+  undisposedConcerns,
 } from "../../src/kernel/concern-dispositions.js";
-import { partitionConcerns } from "../../src/kernel/context-pack/misc.js";
+import {
+  forwardedConcerns,
+  partitionConcerns,
+} from "../../src/kernel/context-pack/misc.js";
 import { derive } from "../../src/kernel/derive.js";
 import { isFastPathConcern } from "../../src/kernel/dispatch-concerns.js";
 import { stallStageNeeds } from "../../src/kernel/dispatch-holds.js";
@@ -152,6 +157,199 @@ describe("epic routing of a passed concern", () => {
       }).open.map((concern) => concern.id);
     expect(forEpic("alpha")).toEqual([CONCERN_ID]);
     expect(forEpic("beta")).toEqual([]);
+  });
+});
+
+describe("architect turn disposal", () => {
+  const ID = recordedConcernId({ kind: "risk", text: CONCERN_TEXT });
+
+  function evidencedRaise(
+    seq: number,
+    slug: string,
+    evidence: string,
+    patch: Record<string, unknown> = {},
+  ) {
+    return rec(seq, {
+      slug,
+      outcome: {
+        status: "done",
+        summary: "x",
+        concerns: [
+          {
+            kind: "risk",
+            calibration: "architect",
+            text: CONCERN_TEXT,
+            evidence,
+            ...patch,
+          },
+        ],
+        forward: [],
+      } as never,
+    });
+  }
+
+  function turn(seq: number, patch: Record<string, unknown> = {}) {
+    return rec(seq, {
+      slug: undefined,
+      outcome: {
+        status: "done",
+        summary: "turn",
+        concerns: [],
+        forward: [],
+      } as never,
+      ...patch,
+    });
+  }
+
+  const mainTurn = (seq: number) =>
+    turn(seq, { step: "architect", architect: "main" });
+  const subTurn = (seq: number, epic: string) =>
+    turn(seq, { step: "subarchitect", architect: epic });
+
+  it("drops a shown concern from the next pack and reopens only on new evidence", () => {
+    const raise = evidencedRaise(1, "alpha", "src/retry.ts:10");
+    const arch = mainTurn(2);
+    expect(partitionConcerns([raise]).open.map((c) => c.id)).toEqual([ID]);
+    expect(partitionConcerns([raise, arch]).open).toEqual([]);
+    expect(deriveConcerns([raise, arch]).dispositions.get(ID)).toMatchObject({
+      kind: "addressed",
+      factSeq: 2,
+    });
+    const same = evidencedRaise(3, "beta", "src/retry.ts:10");
+    expect(partitionConcerns([raise, arch, same]).open).toEqual([]);
+    const reopened = evidencedRaise(4, "gamma", "src/retry.ts:99");
+    const open = partitionConcerns([raise, arch, same, reopened]).open;
+    expect(open.map((c) => c.id)).toEqual([ID]);
+    expect(open[0]?.occurrences).toBe(3);
+  });
+
+  it("leaves debt and owner-calibrated concerns travelling", () => {
+    const debt = rec(1, {
+      slug: "alpha",
+      outcome: {
+        status: "done",
+        summary: "x",
+        concerns: [
+          {
+            kind: "debt",
+            calibration: "architect",
+            text: "the shim hides the clock",
+            evidence: "src/shim.ts",
+          },
+        ],
+        forward: [],
+      } as never,
+    });
+    const owner = evidencedRaise(2, "alpha", "src/retry.ts:10", {
+      calibration: "owner",
+    });
+    const records = [debt, owner, mainTurn(3)];
+    const texts = undisposedConcerns(records)
+      .map((c) => c.text)
+      .sort();
+    expect(texts).toEqual(["the shim hides the clock", CONCERN_TEXT].sort());
+    const { dispositions } = deriveConcerns(records);
+    expect(dispositions.get(ID)).toBeUndefined();
+    expect(
+      dispositions.get(
+        recordedConcernId({ kind: "debt", text: "the shim hides the clock" }),
+      ),
+    ).toBeUndefined();
+  });
+
+  it("settles a forward line at the turn and a bare re-raise does not reopen it", () => {
+    const forwardRaise = (seq: number, line: string) =>
+      rec(seq, {
+        slug: "alpha",
+        outcome: {
+          status: "done",
+          summary: "x",
+          concerns: [],
+          forward: [line],
+        } as never,
+      });
+    const texts = (records: Parameters<typeof forwardedConcerns>[0]) =>
+      forwardedConcerns(records).map((c) => c.text);
+    const fwd = forwardRaise(1, "watch the cache warm-up");
+    expect(texts([fwd])).toEqual(["watch the cache warm-up"]);
+    expect(texts([fwd, mainTurn(2)])).toEqual([]);
+    expect(
+      texts([fwd, mainTurn(2), forwardRaise(3, "watch the cache warm-up")]),
+    ).toEqual([]);
+  });
+
+  it("only the recipient settles an epic concern", () => {
+    const tasks = [
+      task("alpha", { epic: "alpha" }),
+      task("beta", { epic: "beta" }),
+    ];
+    const epicAlpha = (records: Parameters<typeof partitionConcerns>[0]) =>
+      partitionConcerns(records, {
+        audience: { kind: "epic", epic: "alpha" },
+        tasks,
+        holds: [],
+      }).open.map((c) => c.id);
+    const raise = evidencedRaise(1, "alpha", "src/retry.ts:10");
+    expect(epicAlpha([raise])).toEqual([ID]);
+    expect(epicAlpha([raise, mainTurn(2)])).toEqual([ID]);
+    expect(epicAlpha([raise, mainTurn(2), subTurn(3, "beta")])).toEqual([ID]);
+    expect(
+      epicAlpha([raise, mainTurn(2), subTurn(3, "beta"), subTurn(4, "alpha")]),
+    ).toEqual([]);
+  });
+
+  it("a subarchitect upward raise waits for the main turn", () => {
+    const alphaTask = task("alpha", { epic: "alpha" });
+    const betaTask = task("beta", { epic: "beta" });
+    const goalPack = (records: Parameters<typeof partitionConcerns>[0]) =>
+      partitionConcerns(records, {
+        audience: { kind: "goal" },
+        tasks: [alphaTask, betaTask],
+        holds: [],
+      }).open.map((c) => c.id);
+    const subRaise = rec(1, {
+      step: "subarchitect",
+      architect: "alpha",
+      slug: undefined,
+      outcome: {
+        status: "done",
+        summary: "x",
+        concerns: [
+          {
+            kind: "risk",
+            calibration: "architect",
+            text: CONCERN_TEXT,
+            evidence: "src/retry.ts:10",
+          },
+        ],
+        forward: [],
+      } as never,
+    });
+    expect(goalPack([subRaise])).toEqual([ID]);
+    expect(goalPack([subRaise, subTurn(2, "alpha")])).toEqual([ID]);
+    expect(goalPack([subRaise, subTurn(2, "alpha"), mainTurn(3)])).toEqual([]);
+  });
+
+  it("an architect's own new concern travels until the next turn", () => {
+    const own = turn(1, {
+      step: "architect",
+      architect: "main",
+      outcome: {
+        status: "done",
+        summary: "x",
+        concerns: [
+          {
+            kind: "risk",
+            calibration: "architect",
+            text: CONCERN_TEXT,
+            evidence: "src/retry.ts:10",
+          },
+        ],
+        forward: [],
+      } as never,
+    });
+    expect(partitionConcerns([own]).open.map((c) => c.id)).toEqual([ID]);
+    expect(partitionConcerns([own, mainTurn(2)]).open).toEqual([]);
   });
 });
 

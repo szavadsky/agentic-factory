@@ -7,11 +7,15 @@
  * One disposition stands per identity, from the record stream plus task
  * citations and PM hold files (the legacy exits). Mechanical closes rest
  * only on recorded facts: owning task merged, follow-up merged, or failing
- * gate green on a tester run. Legacy ids from older versions resolve to the
- * new identity, so a HEAD-written store does not resurface disposed concerns.
+ * gate green on a tester run. An architect turn also addresses the non-debt,
+ * architect-calibrated concerns its pack showed (see applyArchitectTurn); a
+ * later raise with new evidence reopens them. Legacy ids from older versions
+ * resolve to the new identity, so a HEAD-written store does not resurface
+ * disposed concerns.
  */
 
 import { normalizeConcernText, recordedConcernId } from "../core/concerns.js";
+import { applyArchitectTurn } from "./concern-architect-turn.js";
 import { indexDismissals } from "./concern-dismissal.js";
 import type {
   ConcernDerivation,
@@ -19,6 +23,7 @@ import type {
   ConcernHoldRef,
   DeriveConcernOptions,
   DerivedConcern,
+  State,
   UndisposedConcern,
 } from "./concern-disposition-types.js";
 import {
@@ -31,12 +36,13 @@ import {
   markSecondUpscopeChain,
   taskLandedMaps,
 } from "./concern-identities.js";
+import { dispositionLeavesOpen, markAddressed } from "./concern-state.js";
+import { epicByTask } from "./context-pack/debt.js";
 import { TESTER_STEP } from "./tester-types.js";
 import type { StepRecord, TaskFile } from "./types.js";
 
 export type {
   ConcernDerivation,
-  ConcernDisposition,
   ConcernHoldRef,
   DeriveConcernOptions,
   DerivedConcern,
@@ -55,41 +61,8 @@ function calibrationRank(calibration: string): number {
   return calibration === "owner" ? 2 : calibration === "architect" ? 1 : 0;
 }
 
-interface RaiseFact {
-  seq: number;
-  evidenceKey: string;
-}
-
-interface State {
-  derived: DerivedConcern;
-  facts: RaiseFact[];
-  disposition?: ConcernDisposition;
-  addressedSnapshot?: Set<string>;
-  followUpSlug?: string;
-  followUpSeq?: number;
-  reopenedSeq?: number;
-  holdClosed?: boolean;
-}
-
 function raiseSourceLabel(rec: StepRecord): string {
   return `${rec.slug ?? rec.architect ?? "goal"} ${rec.step} r${rec.round}`;
-}
-
-function markAddressed(
-  state: State,
-  factSeq: number,
-  extra: Partial<ConcernDisposition> = {},
-): void {
-  state.disposition = {
-    id: state.derived.id,
-    kind: "addressed",
-    seq: factSeq,
-    factSeq,
-    ...extra,
-  };
-  state.addressedSnapshot = new Set(state.facts.map((f) => f.evidenceKey));
-  state.followUpSlug = undefined;
-  state.followUpSeq = undefined;
 }
 
 interface RaiseFields {
@@ -111,10 +84,14 @@ function addRaiseFact(
   const key = evidenceKey(fields.evidence);
   if (state?.disposition?.kind === "addressed") {
     const factSeq = state.disposition.factSeq ?? -1;
+    // An architect turn already calibrated a gate concern against its pack,
+    // so a later raise only reopens it when it brings new evidence.
+    const gateReopens =
+      state.derived.gate !== undefined &&
+      state.disposition.architectTurn !== true;
     const reopen =
       rec.seq > factSeq &&
-      (state.derived.gate !== undefined ||
-        !(state.addressedSnapshot?.has(key) ?? false));
+      (gateReopens || !(state.addressedSnapshot?.has(key) ?? false));
     if (reopen) {
       state.disposition = undefined;
       state.addressedSnapshot = undefined;
@@ -150,7 +127,7 @@ function addRaiseFact(
   derived.occurrences += 1;
   derived.raisers.push({ slug: rec.slug, seq: rec.seq });
   derived.lastSeq = rec.seq;
-  state.facts.push({ seq: rec.seq, evidenceKey: key });
+  state.facts.push({ seq: rec.seq, record: rec, evidenceKey: key });
   if (fields.evidence && !derived.evidences.includes(fields.evidence))
     derived.evidences.push(fields.evidence);
   if (
@@ -413,6 +390,7 @@ export function deriveConcerns(
     for (const hit of resolve(id)) dismissedNew.add(hit);
   const tasks = opts.tasks ?? [];
   const closures = continuationClosures(tasks);
+  const bySlug = epicByTask(tasks);
   const { landedAt, cancelled } = taskLandedMaps(sorted);
   const states = new Map<string, State>();
   const reopenedAt = new Map<string, number>();
@@ -423,6 +401,7 @@ export function deriveConcerns(
     if (!rec.outcome) continue;
     if (!opts.includeRaise || opts.includeRaise(rec))
       applyOutcomeRaises(states, rec, dismissedNew);
+    applyArchitectTurn(states, rec, bySlug);
     applyPlanCheckEntries(states, rec, resolve, reopenedAt);
     applyDebtClosedEntries(states, rec, resolve);
   }
@@ -451,19 +430,6 @@ export function deriveConcerns(
     }
   }
   return { concerns, dispositions, aliases, reopenedAt };
-}
-
-/** Whether no disposition stands, or the standing one still travels (follow-up pending, sent on). */
-export function dispositionLeavesOpen(
-  disposition: ConcernDisposition | undefined,
-): boolean {
-  return (
-    disposition === undefined ||
-    disposition.kind === "follow-up" ||
-    disposition.kind === "plan-checker" ||
-    disposition.kind === "architect" ||
-    disposition.kind === "duplicate"
-  );
 }
 
 /**

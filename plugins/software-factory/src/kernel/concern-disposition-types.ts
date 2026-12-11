@@ -22,6 +22,8 @@ export interface ConcernDisposition {
   /** Addressed only: seq of the addressing fact (resolve, merge, green run, close). */
   factSeq?: number;
   mechanical?: boolean;
+  /** Addressed only: the architect turn whose pack showed the concern; a same-evidence re-raise does not reopen a failing gate. */
+  architectTurn?: boolean;
 }
 
 /** One raise of a concern, as the decider reads its breadth. */
@@ -84,4 +86,25 @@ export interface UndisposedConcern {
   source: string;
   occurrences: number;
   raisers: ConcernRaiser[];
+}
+
+/** One raise fact folded into a concern's derivation state. */
+export interface RaiseFact {
+  seq: number;
+  /** Step record that raised the concern. */
+  record: StepRecord;
+  evidenceKey: string;
+}
+
+/** Mutable per-identity derivation state the disposition steps fold records into. */
+export interface State {
+  derived: DerivedConcern;
+  facts: RaiseFact[];
+  disposition?: ConcernDisposition;
+  /** Evidence keys the addressing disposition covered; a later raise outside it reopens. */
+  addressedSnapshot?: Set<string>;
+  followUpSlug?: string;
+  followUpSeq?: number;
+  reopenedSeq?: number;
+  holdClosed?: boolean;
 }

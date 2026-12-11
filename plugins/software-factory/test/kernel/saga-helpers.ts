@@ -558,14 +558,15 @@ export function expectChainPacks(
     path.join(alphaDir, "context-pack.md"),
     "utf8",
   );
-  expect(alphaPack).toContain("(#forwarded)");
+  // The report turn's pack showed the task concern and that turn settled it;
+  // the direction consult then rewrote this path without it.
   expect(alphaPack).not.toContain(ALPHA_RISK);
   expect(alphaPack).not.toContain(BETA_RISK);
   const alphaData = fs.readFileSync(
     path.join(alphaDir, "context-data.json"),
     "utf8",
   );
-  expect(alphaData).toContain(ALPHA_RISK);
+  expect(alphaData).not.toContain(ALPHA_RISK);
   expect(alphaData).not.toContain(BETA_RISK);
   // Beta sat the middle iteration out as done, so its concern only reaches
   // the pack of the last iteration, which consults every epic.

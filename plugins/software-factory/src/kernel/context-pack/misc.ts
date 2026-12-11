@@ -6,7 +6,7 @@ import {
 } from "../concern-dispositions.js";
 import { separateHoldConcern } from "../separate-hold.js";
 import type { StepRecord, TaskFile } from "../types.js";
-import { epicByTask, visibleToAudience } from "./debt.js";
+import { epicByTask, visibleToPackAudience } from "./debt.js";
 import type { ConcernScope, ForwardedConcern } from "./types.js";
 
 /** The pack audience's filter: a subarchitect's concerns go upward only. */
@@ -14,10 +14,7 @@ function audienceFilter(scope: ConcernScope): (record: StepRecord) => boolean {
   const bySlug = epicByTask(scope.tasks ?? []);
   return (record) => {
     if (scope.audience === undefined) return true;
-    // A subarchitect's concerns are its brief upward, never its own input.
-    if (scope.audience.kind === "epic" && record.step === "subarchitect")
-      return false;
-    return visibleToAudience(record, bySlug, scope.audience);
+    return visibleToPackAudience(record, bySlug, scope.audience);
   };
 }
 
