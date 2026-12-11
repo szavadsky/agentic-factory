@@ -230,9 +230,7 @@ function registerPMOverPlanScopesPart4(): void {
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
-        expect(req.prompt).toContain(
-          `task "billing.invoice" is epic billing's; the PM for epic auth writes only epic auth tasks`,
-        );
+        expect(req.prompt).toContain("restored: tasks/billing.invoice.md");
         fs.writeFileSync(
           own,
           renderTaskFile(task("auth.login", { epic: "auth", source: "plan" })),
@@ -249,9 +247,10 @@ function registerPMOverPlanScopesPart4(): void {
         scope: { kind: "epic", epic: "auth" },
       });
       expect(result.status).toBe("done");
-      expect(result.rungs.map((rung) => rung.failure)).toEqual([
-        `task "billing.invoice" is epic billing's; the PM for epic auth writes only epic auth tasks`,
-      ]);
+      const failures = result.rungs.map((rung) => rung.failure);
+      expect(failures).toHaveLength(1);
+      expect(failures[0]).toContain("[pm/epic-scope]");
+      expect(failures[0]).toContain("restored: tasks/billing.invoice.md");
       expect(fs.existsSync(foreign)).toBe(false);
       expect(
         (await runtime.store.listTasks()).map((entry) => entry.slug),
