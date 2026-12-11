@@ -355,6 +355,7 @@ export async function runTurn(
       : {}),
     lastCall: run.lastCall,
     session: run.session,
+    ...(run.sessionForeign ? { foreignSession: true } : {}),
     droppedSession: run.droppedSession,
     timeouts: run.timeouts,
     ...(task.repairTurns !== undefined

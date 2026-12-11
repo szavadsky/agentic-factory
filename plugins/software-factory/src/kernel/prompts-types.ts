@@ -12,6 +12,23 @@ export interface ComputedPromptInclude {
 export interface PromptLibrary {
   render(fragment: string, vars?: Record<string, unknown>): string;
   /**
+   * Whether any layer supplies `fragment`; bare names check `initial` and
+   * `messages`.
+   */
+  has?(fragment: string): boolean;
+  /**
+   * Resolves a resumed fragment's identity through the layer stack, where
+   * later overlays take precedence over earlier ones. Used by dry runs to
+   * report what would resume without rendering anything.
+   */
+  resumedIdentity?(name: string): string | undefined;
+  /**
+   * Lists the names available to resume, in overlay order so later layers
+   * take precedence over earlier ones. Used by dry runs to report what would
+   * resume without rendering anything.
+   */
+  resumedNames?(): string[];
+  /**
    * Creates a child library by layering `values` over this library's defaults.
    * Layers are immutable and ordered: later values override earlier ones.
    */

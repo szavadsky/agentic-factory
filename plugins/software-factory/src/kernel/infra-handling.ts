@@ -312,6 +312,7 @@ function reloadConfigs(runtime: KernelRuntime): void {
   runtime.configs = configs;
   runtime.limits = toLimits(configs);
   runtime.prompts = loadPrompts(configs.process, target, {
+    goalDir: runtime.paths.goalDir,
     aliases: configs.run.aliases,
     run: configs.run,
     repo: configs.repo,

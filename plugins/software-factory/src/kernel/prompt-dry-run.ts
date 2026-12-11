@@ -12,6 +12,7 @@ import {
   promptFlowStepOutcomeContract,
   type StepOutcomeContract,
 } from "./outcome.js";
+import { goalSchemasDir, outcomeSchemaPathFor } from "./outcome-schemas.js";
 
 import { loadPrompts } from "./prompts.js";
 import { PROMPT_VARS } from "./prompt-var-registry.js";
@@ -271,6 +272,7 @@ function pathVars(
     session_cwd: worktree,
     goal_dir: goal,
     records_dir: recordsDir,
+    schemas_dir: goalSchemasDir(goal),
     transcripts_dir: path.join(goal, "transcripts"),
     tasks_dir: path.join(goal, "tasks"),
     class_path: path.join(goal, "class.yaml"),
@@ -311,10 +313,9 @@ function sampleVars(
   configs: ConfigBundle,
   target: LaunchTarget,
   library: ReturnType<typeof loadPrompts>,
+  goal = path.join(resolveArtifactRoot(configs, target), "dry-run"),
 ): Record<string, string> {
-  const artifacts = resolveArtifactRoot(configs, target);
   const roots = resolveRoots(configs, target);
-  const goal = path.join(artifacts, "dry-run");
   const worktree = path.join(target.configDir, "worktrees", "dry-run");
   // Samples live in prompt-var-registry.ts; a variable with a launch default
   // keeps that config-derived default instead of the registry sample.
@@ -350,39 +351,53 @@ export function dryRunPrompts(
   targetOrRoot: LaunchTarget | string,
 ): PromptRender[] {
   const target = asLaunchTarget(targetOrRoot);
+  const goal = path.join(resolveArtifactRoot(configs, target), "dry-run");
   const library = loadPrompts(configs.process, target, {
     aliases: configs.run.aliases,
     run: configs.run,
     repo: configs.repo,
+    goalDir: goal,
   });
-  const vars = sampleVars(configs, target, library);
+  const vars = sampleVars(configs, target, library, goal);
   const repairAsks = repairPromptNames(configs);
-  return promptNamesForConfig(configs).map((name) => {
-    const renderTarget = DRY_RUN_RENDER_TARGETS[name] ?? name;
+  const renderOne = (
+    renderName: string,
+    bareName: string,
+    renderTarget: string,
+  ): PromptRender => {
     const promptVars: Record<string, string> = { ...vars };
     for (const placeholder of library.placeholders(renderTarget)) {
       if (!(placeholder in promptVars) && !(placeholder in library.defaults))
         promptVars[placeholder] = `dry-run ${placeholder}`;
     }
-    if (repairAsks.has(name)) promptVars.findings = SAMPLE_OUTCOME_FINDING;
-    if (name === "architect-repair") {
+    if (repairAsks.has(bareName)) promptVars.findings = SAMPLE_OUTCOME_FINDING;
+    if (bareName === "architect-repair") {
       promptVars.role = "architect";
       promptVars.deliverable = "plan edit or stop decision";
     }
-    const outcome = promptOutcome(configs, name);
+    const outcome = promptOutcome(configs, bareName);
     const contract = outcome?.contract;
     const expectation = contract?.expectation ?? "any";
     promptVars.outcome_schema = outcomeExampleVar(
-      outcome?.prompt ?? name,
+      outcome?.prompt ?? bareName,
       expectation,
       contract?.schema ?? outcomeSchema,
       contract?.extraFields,
     );
-    return {
-      name,
-      text: library.render(renderTarget, promptVars),
-    };
-  });
+    promptVars.outcome_schema_path = outcomeSchemaPathFor(
+      contract?.schema ?? outcomeSchema,
+      goalSchemasDir(goal),
+    );
+    return { name: renderName, text: library.render(renderTarget, promptVars) };
+  };
+  return [
+    ...promptNamesForConfig(configs).map((name) =>
+      renderOne(name, name, DRY_RUN_RENDER_TARGETS[name] ?? name),
+    ),
+    ...(library.resumedNames?.() ?? []).map((name) =>
+      renderOne("top/resumed/" + name, name, "top/resumed/" + name),
+    ),
+  ];
 }
 
 /** Writes one `<name>.md` per render under `outDir`; returns the file paths. */

@@ -311,8 +311,9 @@ function sampleOutcome(
 /**
  * A filled example and its alternative for one step. A review shows the other
  * verdict, QA the other QA verdict and the architect the other decision; every
- * other step's alternative is the same outcome delivered as the final message's
- * fenced block.
+ * other step's alternative is the same outcome. The variable renders the
+ * alternative as one compact line naming only the fields whose values differ,
+ * and renders nothing when no value is gated.
  */
 export function outcomeExamples(
   prompt: string,
@@ -353,15 +354,49 @@ function fence(outcome: Outcome): string {
   return `\`\`\`yaml\n${doc.toString({ lineWidth: 0 }).trimEnd()}\n\`\`\``;
 }
 
-/** The alternative's label: another gated value, or the fenced-block channel. */
-function alternativeLabel(expectation: OutcomeExpectation): string {
-  if (expectation === "review") return "The other verdict is also valid:";
-  if (expectation === "qa") return "The other QA verdict is also valid:";
-  if (expectation === "architect") return "The other decision is also valid:";
-  return "The same outcome as the last fenced YAML block of your final message is also valid:";
+/** A primitive as text, an object or array as JSON. */
+function inlineValue(value: unknown): string {
+  if (value !== null && typeof value === "object") {
+    return JSON.stringify(value);
+  }
+  return String(value);
 }
 
-/** The `outcome_schema` prompt variable: two filled, valid outcome examples. */
+/**
+ * The alternative's one compact line: only the fields whose values differ.
+ * A step with no gated alternative renders none: the outcome partial already
+ * states the fenced-block channel, so repeating it here costs tokens.
+ */
+function alternativeLine(
+  primary: Outcome,
+  alternative: Outcome,
+  expectation: OutcomeExpectation,
+): string | null {
+  if (
+    expectation !== "review" &&
+    expectation !== "qa" &&
+    expectation !== "architect"
+  ) {
+    return null;
+  }
+  const before = primary as unknown as Record<string, unknown>;
+  const after = alternative as unknown as Record<string, unknown>;
+  const fields = [
+    ...new Set([...Object.keys(before), ...Object.keys(after)]),
+  ].filter(
+    (field) => JSON.stringify(before[field]) !== JSON.stringify(after[field]),
+  );
+  const changes = fields.map(
+    (field) => `\`${field}: ${inlineValue(after[field])}\``,
+  );
+  return `Also valid: ${changes.join(", ")}.`;
+}
+
+/**
+ * The `outcome_schema` prompt variable: a filled, valid outcome example and,
+ * when the step gates one value, one compact line naming the differing fields
+ * of the other valid value.
+ */
 export function outcomeExampleVar(
   prompt: string,
   expectation: OutcomeExpectation,
@@ -374,13 +409,8 @@ export function outcomeExampleVar(
     schema,
     extraFields,
   );
-  return [
-    "A complete outcome for this step:",
-    "",
-    fence(primary),
-    "",
-    alternativeLabel(expectation),
-    "",
-    fence(alternative),
-  ].join("\n");
+  const lines = ["A complete outcome for this step:", "", fence(primary)];
+  const extra = alternativeLine(primary, alternative, expectation);
+  if (extra !== null) lines.push("", extra);
+  return lines.join("\n");
 }

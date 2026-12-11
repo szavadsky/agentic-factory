@@ -153,7 +153,6 @@ async function assignmentMessage(name: string, wt: string): Promise<string> {
     const fragment = /Prompt fragment "([^"]+)" not found/.exec(message)?.[1];
     if (
       fragment === "bootstrap-assignment" ||
-      fragment === "top/agent/bootstrap-assignment" ||
       fragment === "top/messages/bootstrap-assignment"
     ) {
       throw new DispatchError(

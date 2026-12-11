@@ -131,15 +131,18 @@ export async function priorAfterRefusal(
     : prior;
 }
 
-/** The tree state a fallback compares against and the first leg's ask: a session the first leg cannot resume starts fresh with the resume fragment. */
+/** The tree state a fallback compares against and whether the first leg starts on a dropped session: a session the first leg cannot resume starts fresh, and a dropped session reports whether the tree was edited so the caller can prepend the resume fragment per leg. */
 export async function openChain(
   runtime: KernelRuntime,
   spec: AgentTurnSpec,
   fromIndex: number,
-  ask: string,
   chainSession: SessionRef | undefined,
   dropped: SessionRef | undefined,
-): Promise<{ startState: GitTreeState | undefined; tierAsk: string }> {
+): Promise<{
+  startState: GitTreeState | undefined;
+  dropped: boolean;
+  edited: boolean;
+}> {
   const first = spec.target.tiers[fromIndex];
   const droppedSession =
     dropped !== undefined ||
@@ -150,7 +153,7 @@ export async function openChain(
     spec.target.tiers.length > fromIndex + 1 || droppedSession
       ? await gitTreeState(spec.cwd)
       : undefined;
-  if (!droppedSession) return { startState, tierAsk: ask };
+  if (!droppedSession) return { startState, dropped: false, edited: false };
   const edited = await worktreeEdited(spec.cwd, spec.meta.base, startState);
-  return { startState, tierAsk: fallbackAsk(runtime.prompts, ask, edited) };
+  return { startState, dropped: true, edited };
 }

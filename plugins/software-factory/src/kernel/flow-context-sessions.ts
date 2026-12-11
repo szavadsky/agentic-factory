@@ -275,10 +275,14 @@ async function fixResume(
     )
     .sort(bySeq)
     .at(-1)?.session;
-  const resumed =
-    (await keptSession(runtime, own, target)) ??
-    (await keptSession(runtime, lastFrontRecord(records)?.session, target));
-  if (resumed) return { session: resumed };
+  const ownKept = await keptSession(runtime, own, target);
+  if (ownKept) return { session: ownKept };
+  const frontKept = await keptSession(
+    runtime,
+    lastFrontRecord(records)?.session,
+    target,
+  );
+  if (frontKept) return { session: frontKept, foreign: true };
   return {
     cause: makeCause(
       "resume",
@@ -314,7 +318,7 @@ async function frontResume(
       ),
     };
   }
-  return { session: front };
+  return { session: front, foreign: true };
 }
 
 /** A prior session is kept only when the shared rule lets the front target resume it. */

@@ -18,4 +18,3 @@
   {%- if upscope_ask != '' %}
 - standalone upscope: {{upscope_ask}}
   {%- endif %}
-- outcome path: `{{outcome_path}}`

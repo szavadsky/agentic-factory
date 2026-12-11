@@ -66,7 +66,7 @@ export function writeExamplePrompts(
       ".factory",
       "prompts",
       "top",
-      messageNames.has(name) ? "messages" : "agent",
+      messageNames.has(name) ? "messages" : "initial",
     );
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, `${name}.md`), "{{ outcome_schema }}\n");

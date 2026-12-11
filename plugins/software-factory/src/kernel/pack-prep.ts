@@ -3,6 +3,7 @@ import type { PackSection } from "./context-pack/types.js";
 import { boundaryTarget } from "./flow-context.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { outcomeExampleVar } from "./outcome-example.js";
+import { outcomeSchemaPathForGoal } from "./outcome-schemas.js";
 import { packPreparerOutcomeSchema } from "./pack-prep-outcome.js";
 import type { PackPreparerReport } from "./pack-prep-types.js";
 import type { KernelRuntime, Outcome } from "./types.js";
@@ -90,6 +91,10 @@ async function runPreparerAlias(
       }),
       checkout: runtime.paths.goalCheckout,
       outcome_schema: packPreparerOutcomeSchemaVar(),
+      outcome_schema_path: outcomeSchemaPathForGoal(
+        packPreparerOutcomeSchema,
+        runtime.paths?.goalDir,
+      ),
     },
     expectation: KERNEL_TURN_STEPS[PACK_PREP_STEP],
     outcomeSchema: packPreparerOutcomeSchema,

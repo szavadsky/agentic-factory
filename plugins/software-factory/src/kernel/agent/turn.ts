@@ -16,7 +16,8 @@ import {
   validateExpectation,
 } from "../outcome.js";
 import { outcomeExampleVar } from "../outcome-example.js";
-import { defineLazyPromptVar } from "../prompts.js";
+import { outcomeSchemaPathForGoal } from "../outcome-schemas.js";
+import { defineLazyPromptVar, firstAskFragment } from "../prompts.js";
 import type { KernelRuntime, RepairAsk, TurnRecord } from "../types.js";
 import { outcomeSchema, resolveTimeouts } from "../types.js";
 import {
@@ -65,9 +66,33 @@ async function prepareTurn(
       turnExtraOutcomeFields(spec),
     ),
   );
-  const prompt = runtime.prompts
-    .child(spec.vars)
-    .render(spec.target.prompt, renderVars);
+  defineLazyPromptVar(renderVars, "outcome_schema_path", () =>
+    outcomeSchemaPathForGoal(
+      spec.outcomeSchema ?? outcomeSchema,
+      runtime.paths?.goalDir,
+    ),
+  );
+  // The ask is selected per leg: a resumed session renders the role's
+  // top/resumed template when one exists, while fresh and dropped-session
+  // legs render the bare initial/messages template. A foreign session never
+  // resumes. Both variants are memoized so each leg reuses its render.
+  const prompts = runtime.prompts.child(spec.vars);
+  const resumedEligible =
+    spec.session !== undefined && spec.foreignSession !== true;
+  let initialPrompt: string | undefined;
+  let resumedPrompt: string | undefined;
+  const promptFor = (resumes: boolean): string => {
+    if (resumes && resumedEligible) {
+      resumedPrompt ??= prompts.render(
+        firstAskFragment(runtime.prompts, spec.target.prompt, true),
+        renderVars,
+      );
+      return resumedPrompt;
+    }
+    initialPrompt ??= prompts.render(spec.target.prompt, renderVars);
+    return initialPrompt;
+  };
+  const prompt = promptFor(resumedEligible);
   // The rendered step prompt is the cost driver; a repair ask is small and
   // replaces it in the same session, so the record carries the first ask.
   const promptBytes = Buffer.byteLength(prompt, "utf8");
@@ -79,7 +104,15 @@ async function prepareTurn(
     spec.meta.step === "subarchitect" ? "subarchitect" : "architect";
   const planBefore =
     spec.expectation === "architect" ? snapshotPlan(spec.vars.plan_path) : null;
-  return { prompt, promptBytes, pack, timeouts, planWho, planBefore };
+  return {
+    prompt,
+    promptFor,
+    promptBytes,
+    pack,
+    timeouts,
+    planWho,
+    planBefore,
+  };
 }
 
 export async function startTurnState(
@@ -94,7 +127,7 @@ export async function startTurnState(
     started.outcomePath,
     prep.timeouts,
     0,
-    prep.prompt,
+    prep.promptFor,
     spec.session,
     spec.droppedSession,
   );
@@ -157,7 +190,7 @@ export async function retryOverflow(state: AgentTurnState): Promise<void> {
     state.outcomePath,
     state.timeouts,
     state.tierIndex,
-    state.prompt,
+    state.promptFor,
     undefined,
   );
   state.lastResult = retry.result;
@@ -342,6 +375,12 @@ function renderRepairPrompt(
       state.spec.expectation,
       state.spec.outcomeSchema ?? outcomeSchema,
       turnExtraOutcomeFields(state.spec),
+    ),
+  );
+  defineLazyPromptVar(vars, "outcome_schema_path", () =>
+    outcomeSchemaPathForGoal(
+      state.spec.outcomeSchema ?? outcomeSchema,
+      state.runtime.paths?.goalDir,
     ),
   );
   // The unfinished ask stands alone in a session that may not have survived:

@@ -5,7 +5,11 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { outcomeExampleVar } from "../../src/kernel/outcome-example.js";
-import type { KernelRuntime } from "../../src/kernel/types.js";
+import {
+  goalSchemasDir,
+  outcomeSchemaPathFor,
+} from "../../src/kernel/outcome-schemas.js";
+import { type KernelRuntime, outcomeSchema } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { implementerTurn } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
@@ -227,6 +231,10 @@ function rendersTodaysAskWithoutUnfinishedPrompt(): void {
             "- no outcome written to the outcome path and no fenced YAML block in the final message",
           outcome_path: outcomePath,
           outcome_schema: outcomeExampleVar("implementer", "any"),
+          outcome_schema_path: outcomeSchemaPathFor(
+            outcomeSchema,
+            goalSchemasDir(runtime.paths.goalDir),
+          ),
         }),
       );
     } finally {
@@ -236,7 +244,7 @@ function rendersTodaysAskWithoutUnfinishedPrompt(): void {
 }
 
 function showsTheSameOutcomeExampleInTheRepairAsk(): void {
-  it("shows the step's outcome examples in the first ask and the repair ask", async () => {
+  it("shows the step's outcome example in the first ask and the repair ask", async () => {
     const { root, fake, runtime } = await setupDirect();
     try {
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
@@ -253,7 +261,7 @@ function showsTheSameOutcomeExampleInTheRepairAsk(): void {
           .map((match) => match[1]!)
           .filter((block) => /^status:/m.test(block));
       const first = examples(fake.calls[0]!.prompt);
-      expect(first).toHaveLength(2);
+      expect(first).toHaveLength(1);
       expect(examples(fake.calls[1]!.prompt)).toEqual(first);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });

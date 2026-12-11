@@ -87,11 +87,11 @@ function runInstallLines(
 /** Installs the shipped overlay/prompts without reading the shipped manifest or skill. */
 function installPlugin(repoDir: string): void {
   runInstallLines(PLUGIN_DIR, repoDir, [
-    'mkdir -p "$REPO/.factory/prompts/top/agent"',
+    'mkdir -p "$REPO/.factory/prompts/top/initial"',
     'cp "$PLUGIN/config/process.yaml" "$REPO/.factory/process.yaml"',
-    'cp "$PLUGIN/prompts/top/agent/assess-run.md" "$REPO/.factory/prompts/top/agent/assess-run.md"',
-    'cp "$PLUGIN/prompts/top/agent/status-review.md" "$REPO/.factory/prompts/top/agent/status-review.md"',
-    'cp "$PLUGIN/prompts/top/agent/codebase-review.md" "$REPO/.factory/prompts/top/agent/codebase-review.md"',
+    'cp "$PLUGIN/prompts/top/initial/assess-run.md" "$REPO/.factory/prompts/top/initial/assess-run.md"',
+    'cp "$PLUGIN/prompts/top/initial/status-review.md" "$REPO/.factory/prompts/top/initial/status-review.md"',
+    'cp "$PLUGIN/prompts/top/initial/codebase-review.md" "$REPO/.factory/prompts/top/initial/codebase-review.md"',
   ]);
 }
 
@@ -161,7 +161,7 @@ function installTest(): void {
       ).toContain("fixture overlay");
       expect(
         fs.readFileSync(
-          path.join(repo.dir, ".factory/prompts/top/agent/fixture.md"),
+          path.join(repo.dir, ".factory/prompts/top/initial/fixture.md"),
           "utf8",
         ),
       ).toContain("fixture prompt");
@@ -230,7 +230,7 @@ function overlayTest(): void {
 }
 
 function authorPromptTest(): void {
-  it("renders one Outcome section in the adjudicator and both reviewers", () => {
+  it("renders one Output section with one outcome contract in the adjudicator and both reviewers", () => {
     const repo = createTmpRepo();
     try {
       installPlugin(repo.dir);
@@ -243,7 +243,9 @@ function authorPromptTest(): void {
       for (const name of ["adjudicator", "status-review", "codebase-review"]) {
         const vars = library.placeholders(name).map((k) => [k, `x ${k}`]);
         const text = library.render(name, Object.fromEntries(vars));
-        expect(text.match(/^## Outcome$/gm), name).toHaveLength(1);
+        expect(text.match(/^## Output$/gm), name).toHaveLength(1);
+        expect(text.match(/^### Secondary — outcome$/gm), name).toHaveLength(1);
+        expect(text.match(/^## Outcome$/gm), name).toBeNull();
       }
     } finally {
       repo.cleanup();

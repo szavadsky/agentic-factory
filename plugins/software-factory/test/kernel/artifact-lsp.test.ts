@@ -13,6 +13,11 @@ import {
   writeArtifactLsp,
 } from "../../src/kernel/artifact-lsp.js";
 import { runGoal } from "../../src/kernel/launch.js";
+import {
+  kernelStepOutcomeSchema,
+  outcomeSchemaPathFor,
+} from "../../src/kernel/outcome-schemas.js";
+import { outcomeSchema } from "../../src/kernel/types.js";
 import { kernelSchemaFiles } from "../helpers/kernel-schema-files.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { cleanup, makeGoal } from "./e2e-helpers.js";
@@ -350,3 +355,24 @@ function artifactLSPPart2() {
     expect(fs.existsSync(turnLspConfigPath(cwd))).toBe(false);
   });
 }
+
+describe("narrowed outcome schemas", () => {
+  it("writes each contract's schema and resolves the step's file, with the generic fallback", async () => {
+    const { schemas } = await writeArtifactLsp(goalDir, recordsDir);
+    const dir = path.dirname(schemas[0]!);
+    const pm = outcomeSchemaPathFor(kernelStepOutcomeSchema("pm"), dir);
+    expect(pm).toBe(path.join(goalDir, "schemas", "outcome-pm.schema.json"));
+    expect(fs.existsSync(pm)).toBe(true);
+    const narrowed = JSON.parse(fs.readFileSync(pm, "utf8")) as {
+      properties?: Record<string, unknown>;
+    };
+    expect(narrowed.properties?.steerRoutes).toBeDefined();
+    expect(narrowed.properties?.verdict).toBeUndefined();
+    expect(fs.existsSync(path.join(dir, "outcome-packprep.schema.json"))).toBe(
+      true,
+    );
+    const generic = outcomeSchemaPathFor(outcomeSchema, dir);
+    expect(generic).toBe(path.join(dir, "outcome.schema.json"));
+    expect(fs.existsSync(generic)).toBe(true);
+  });
+});

@@ -229,7 +229,9 @@ function budgetProblems(
   reach: readonly PromptFragment[],
   budgets: Readonly<Record<string, number>>,
 ): string[] {
-  const budget = budgets[role.split("/").pop() ?? role];
+  const name = role.split("/").pop() ?? role;
+  const budgetKey = role.startsWith("top/resumed/") ? `${name}/resumed` : name;
+  const budget = budgets[budgetKey];
   if (budget === undefined) {
     return [`${role} carries ${TURN_HEADING} but has no byte budget`];
   }
@@ -316,8 +318,8 @@ function architectProblems(
   byName: Map<string, PromptFragment>,
   inventory: PromptInventory,
 ): string[] {
-  const architect = byName.get("top/agent/architect");
-  const subarchitect = byName.get("top/agent/subarchitect");
+  const architect = byName.get("top/initial/architect");
+  const subarchitect = byName.get("top/initial/subarchitect");
   if (architect === undefined || subarchitect === undefined) return [];
   const problems: string[] = [];
   for (const shared of [
@@ -353,13 +355,13 @@ function rulesSection(text: string): string {
 }
 
 const SELF_IMPROVE_ROLES = [
-  "top/agent/assess-run",
-  "top/agent/codebase-review",
-  "top/agent/status-review",
+  "top/initial/assess-run",
+  "top/initial/codebase-review",
+  "top/initial/status-review",
 ];
 const SELF_IMPROVE_REVIEWS = [
-  "top/agent/codebase-review",
-  "top/agent/status-review",
+  "top/initial/codebase-review",
+  "top/initial/status-review",
 ];
 const GOAL_DIRECTORY_SENTENCE =
   "The goal directory is the directory holding the intent";
@@ -448,7 +450,7 @@ function selfImproveProblems(byName: Map<string, PromptFragment>): string[] {
   }
   if (
     byName
-      .get("top/agent/assess-run")
+      .get("top/initial/assess-run")
       ?.text.includes(CUT_PACK_RENDER_CLAUSE) === true
   ) {
     problems.push("assess-run repeats the cut pack-render clause");

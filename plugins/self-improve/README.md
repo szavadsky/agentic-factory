@@ -17,14 +17,14 @@ It ships seven things:
   run the adversarial architect-level status and codebase reviews first and
   the architect adjudicates each numbered finding of both in
   `statusReviewAnswers`, keyed by the review step id and the finding number.
-- `prompts/top/agent/assess-run.md` — the previous-run assessment and the flow's pack
+- `prompts/top/initial/assess-run.md` — the previous-run assessment and the flow's pack
   preparer: friction, waste and interventions from the run that ended, written
   beside the context pack, with `packFullSections` naming what the architect
   reads whole.
-- `prompts/top/agent/status-review.md` — the adversarial status reviewer: the previous
+- `prompts/top/initial/status-review.md` — the adversarial status reviewer: the previous
   architecture turn's status claims tested against the records and the plan,
   numbered so the architect can uphold or dismiss each one.
-- `prompts/top/agent/codebase-review.md` — the adversarial codebase reviewer: the net
+- `prompts/top/initial/codebase-review.md` — the adversarial codebase reviewer: the net
   change since goal start tested for interfaces, edge cases, ArchClean,
   ArchCompact and ArchTest, numbered so the architect can uphold or dismiss
   each one.
@@ -41,14 +41,14 @@ Install the plugin with the harness's plugin manager, then copy the overlay and
 prompts into the repo the campaign runs on:
 
 ```bash
-mkdir -p "$REPO/.factory/prompts/top/agent"
+mkdir -p "$REPO/.factory/prompts/top/initial"
 cp config/process.yaml "$REPO/.factory/process.yaml"
-cp prompts/top/agent/assess-run.md "$REPO/.factory/prompts/top/agent/assess-run.md"
-cp prompts/top/agent/status-review.md "$REPO/.factory/prompts/top/agent/status-review.md"
-cp prompts/top/agent/codebase-review.md "$REPO/.factory/prompts/top/agent/codebase-review.md"
+cp prompts/top/initial/assess-run.md "$REPO/.factory/prompts/top/initial/assess-run.md"
+cp prompts/top/initial/status-review.md "$REPO/.factory/prompts/top/initial/status-review.md"
+cp prompts/top/initial/codebase-review.md "$REPO/.factory/prompts/top/initial/codebase-review.md"
 ```
 
-An older flat install must move its files under `.factory/prompts/top/agent/`; the loader rejects a flat `*.md` and names the path to move it to.
+An older flat install must move its files under `.factory/prompts/top/initial/`; the loader rejects a flat `*.md` and names the path to move it to.
 
 The overlay names the `assess` alias, so bind it in the self-run's run config —
 on a cheap model, never the architect's. Both reviews run on the architect's

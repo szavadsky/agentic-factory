@@ -17,6 +17,7 @@ import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { resolveRoleAlias } from "./role-alias.js";
 import {
   kernelStepOutcomeSchema,
+  outcomeSchemaPathForGoal,
   planReturnOutcomeSchema,
 } from "./outcome-schemas.js";
 import { outcomeExampleVar } from "./outcome-example.js";
@@ -124,6 +125,10 @@ function planReviewVars(
       target.prompt,
       "any",
       kernelStepOutcomeSchema(PLAN_REVIEW_STEP),
+    ),
+    outcome_schema_path: outcomeSchemaPathForGoal(
+      kernelStepOutcomeSchema(PLAN_REVIEW_STEP),
+      runtime.paths?.goalDir,
     ),
   };
 }
@@ -340,6 +345,10 @@ function planReturnVars(
       target.prompt,
       "any",
       planReturnOutcomeSchema,
+    ),
+    outcome_schema_path: outcomeSchemaPathForGoal(
+      planReturnOutcomeSchema,
+      runtime.paths?.goalDir,
     ),
   };
 }

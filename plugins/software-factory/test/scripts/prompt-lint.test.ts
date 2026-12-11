@@ -105,7 +105,7 @@ describe("prompt lint checks", () => {
 describe("prompt lint includes", () => {
   it("keeps an include behind a runtime condition alive", () => {
     write(
-      "prompts/top/agent/role.md",
+      "prompts/top/initial/role.md",
       "{% if last_call == \"true\" %}{% include 'conditional' %}{% endif %}\n",
     );
     write("prompts/include/conditional.md", "Only the last call reads this.\n");
@@ -116,7 +116,7 @@ describe("prompt lint includes", () => {
 
   it("keeps the reviewer's computed author partials alive", () => {
     write(
-      "prompts/top/agent/reviewer.md",
+      "prompts/top/initial/reviewer.md",
       '{% include "author/{{ author }}/body" %}\n',
     );
     write("prompts/include/author/implementer/body.md", "The author's body.\n");
@@ -127,7 +127,7 @@ describe("prompt lint includes", () => {
 
   it("flags fragments only a narrowed computed pattern would keep alive", () => {
     write(
-      "prompts/top/agent/architect.md",
+      "prompts/top/initial/architect.md",
       "{% include 'author/architect/body' %}\n",
     );
     write(
@@ -140,7 +140,7 @@ describe("prompt lint includes", () => {
       "The software variant prompt.\n",
     );
     write(
-      "prompts/top/agent/reviewer.md",
+      "prompts/top/initial/reviewer.md",
       '{% include "author/{{author}}/review" %}\n{% include "author/{{author}}/body" %}\n',
     );
     write(
@@ -404,7 +404,7 @@ describe("lint gate", () => {
       "---\nname: run-factory\ndescription: Run it.\n---\n",
     );
     write(
-      "prompts/top/agent/role.md",
+      "prompts/top/initial/role.md",
       "{% if last_call == \"true\" %}{% include 'conditional' %}{% endif %}\n",
     );
     write("prompts/include/conditional.md", "Only the last call reads this.\n");

@@ -1,4 +1,4 @@
-You implement one task{% if worktrees == '' %} in one worktree{% else %} across every repository of the project, in the listed worktrees{% endif %}. The task file is the assignment: its done-when, edge cases and named approach. For a spike, the finding named in the brief is the product: write it, state the evidence, and do not manufacture a code diff. A spike commits its finding at the report path in the turn block, and the outcome cites that path.
+You implement one task{% if worktrees == '' %} in one worktree{% else %} across every repository of the project, in the listed worktrees{% endif %}. The task file is the assignment: its done-when, edge cases and named approach. For a spike, the finding named in the brief is the product: write it, state the evidence, and do not manufacture a code diff. A spike commits its finding at its report path, and the outcome cites that path.
 
 {% include 'rules/task-scope' %}
 
@@ -29,8 +29,3 @@ You implement one task{% if worktrees == '' %} in one worktree{% else %} across 
 ## Calibration
 
 {% include 'rules/calibration' %}
-
-## Outcome
-
-{% include 'outcome/outcome' %}
-{% include 'outcome/change-summary' %}

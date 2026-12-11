@@ -33,7 +33,10 @@ import {
 import { gateCommandsText } from "./infra.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import { flowStepOutcomeContract } from "./outcome.js";
-import { taskOutcomeSchema } from "./outcome-schemas.js";
+import {
+  outcomeSchemaPathForGoal,
+  taskOutcomeSchema,
+} from "./outcome-schemas.js";
 import {
   CHECK_HANDOFF_DEFAULTS,
   defineLazyPromptVar,
@@ -297,12 +300,15 @@ export function promptVars(
   );
   // QA carries its own kernel schema; every other step delivers the task
   // type's schema. The example is narrowed to the fields this step delivers.
-  defineLazyPromptVar(vars, "outcome_schema", () => {
-    const contract = flowStepOutcomeContract(
+  let outcomeContract: ReturnType<typeof flowStepOutcomeContract> | undefined;
+  const contractOf = () =>
+    (outcomeContract ??= flowStepOutcomeContract(
       step,
       task.kind,
       taskOutcomeSchema(task, runtime.configs.process.taskTypes),
-    );
+    ));
+  defineLazyPromptVar(vars, "outcome_schema", () => {
+    const contract = contractOf();
     const askFields = [
       ...(vars.upscope_ask !== "" ? ["upscope"] : []),
       ...contract.extraFields,
@@ -318,5 +324,8 @@ export function promptVars(
       askFields,
     );
   });
+  defineLazyPromptVar(vars, "outcome_schema_path", () =>
+    outcomeSchemaPathForGoal(contractOf().schema, runtime.paths?.goalDir),
+  );
   return vars;
 }

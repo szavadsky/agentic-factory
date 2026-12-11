@@ -111,7 +111,7 @@ function promptsOutcomeExamplesValidity() {
       const blocks = outcomeBlocks(
         outcomeExampleVar(prompt, expectation, schema),
       );
-      expect(blocks, prompt).toHaveLength(2);
+      expect(blocks, prompt).toHaveLength(1);
       for (const [index, block] of blocks.entries()) {
         const parsed = parseOutcome(block, schema);
         expect(
@@ -287,7 +287,7 @@ function promptsOutcomeExamplesPart2() {
         // The dry-run renders the same generated example, not a hand copy.
         expect(text).toContain(expected);
         const blocks = outcomeBlocks(text!);
-        expect(blocks, `${step.id} examples`).toHaveLength(2);
+        expect(blocks, `${step.id} examples`).toHaveLength(1);
         for (const [index, block] of blocks.entries()) {
           const file = writeRecordOutcome(
             root,

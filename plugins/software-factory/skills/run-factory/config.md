@@ -570,7 +570,7 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   defaults to `<worktreeRoot>/.records`. All three must stay outside the repo
   and writable, and `records.dir` must stay outside the goal and artifact trees.
 - `promptsDir` names the run layer's prompt overlay directory. Every layer
-  mirrors the prompts tree (`top/agent/`, `top/messages/`, `include/`); top
+  mirrors the prompts tree (`top/initial/`, `top/messages/`, `include/`); top
   prompts keep bare names in config, and lookup is per file, most specific
   first: run `promptsDir`, `<repo>/.factory/prompts`, process `promptsDir`,
   shipped `prompts/`. Relative paths resolve from the repo root. Within their
@@ -588,9 +588,9 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
 ## Prompt overrides and the dry run
 
 Every layer mirrors the prompts tree: top prompts live at
-`top/agent/<name>.md` and `top/messages/<name>.md`, shared partials under
+`top/initial/<name>.md` and `top/messages/<name>.md`, shared partials under
 `include/`. Config names top prompts bare (`implementer`), and a name in both
-`top/agent/` and `top/messages/` of one layer is an error.
+`top/initial/` and `top/messages/` of one layer is an error.
 
 A prompt fragment resolves per file, most specific first:
 
@@ -611,7 +611,7 @@ layer's file beats a lower layer's declared text; the run preset's calibration
 appends to the resolved text instead of competing with it.
 
 A fragment absent from a more specific layer falls through to the next, so a
-repo may shadow `top/agent/implementer.md`, a shared partial such as
+repo may shadow `top/initial/implementer.md`, a shared partial such as
 `include/outcome/outcome.md`, or `include/rules/calibration.md` and inherit the rest.
 `{% include %}` resolves under each layer's `include/`, so a shadow may include
 a shipped partial.
