@@ -14,6 +14,7 @@ import {
   planMilestoneTexts,
   registeredPlans,
   resolvePlan,
+  withoutBullets,
 } from "../../src/kernel/plan-file.js";
 import { makeTmp } from "../helpers/tmp.js";
 
@@ -169,6 +170,25 @@ describe("plan diff", () => {
     expect(diff).toContain("cancelled:\n  - beta — removed");
   });
 
+  it("leaves closed slugs and their cancellations out of the diff", () => {
+    const previous = {
+      rel: "plan.md",
+      text: "# Plan\n\n- alpha — Alpha.\n",
+    };
+    const current = {
+      rel: "plan.md",
+      text: "# Plan\n\n- alpha — Alpha.\n- done — merged.\n- retired — cancelled.\n- new — New.\ncancelled: retired — obsolete\n",
+    };
+    const diff = formatPlanDiff(
+      [current],
+      [previous],
+      new Set(["done", "retired"]),
+    );
+    expect(diff).toContain("added:\n  - new — New.");
+    expect(diff).not.toContain("done");
+    expect(diff).not.toContain("retired");
+  });
+
   it("reports a bullet without a slug by its heading, not dropped", () => {
     const previous = {
       rel: "plan.md",
@@ -201,6 +221,16 @@ describe("plan diff across plans", () => {
     const diff = formatPlanDiff(current, previous);
     expect(diff).toContain("changed:\n  - alpha — Alpha moved here.");
     expect(diff).toContain("cancelled:\n  - beta — removed");
+  });
+});
+
+describe("withoutBullets", () => {
+  it("drops done bullets with their indented bodies", () => {
+    const text =
+      "# Plan\n\n- open — Open.\n  scope: keep.\n- done — Done.\n  scope: drop.\n  - nested: drop too.\n- next — Next.\n";
+    expect(withoutBullets(text, new Set(["done"]))).toEqual(
+      "# Plan\n\n- open — Open.\n  scope: keep.\n- next — Next.\n",
+    );
   });
 });
 

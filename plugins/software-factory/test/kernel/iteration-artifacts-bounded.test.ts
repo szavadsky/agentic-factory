@@ -210,6 +210,7 @@ describe("plan bullet baseline carries open bullets only", () => {
       plans: Record<string, Record<string, string>>;
       milestones?: Record<string, Record<string, string>>;
       revisions?: Record<string, number>;
+      texts?: Record<string, string>;
     };
   }
 
@@ -227,6 +228,8 @@ describe("plan bullet baseline carries open bullets only", () => {
       );
       const first = readBaseline(runtime.store.goalDir, 1);
       expect(Object.keys(first.plans["plan.md"]!)).toEqual(["open1"]);
+      expect(first.texts?.["plan.md"]).toContain("open1");
+      expect(first.texts?.["plan.md"]).not.toContain("done1");
       expect(Object.keys(first.milestones?.["plan.md"] ?? {})).toEqual([
         "open1",
       ]);
@@ -248,6 +251,7 @@ describe("plan bullet baseline carries open bullets only", () => {
       expect(second.plans).toEqual(first.plans);
       expect(second.milestones).toEqual(first.milestones);
       expect(second.revisions).toEqual(first.revisions);
+      expect(second.texts).toEqual(first.texts);
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -284,6 +288,8 @@ describe("plan bullet baseline carries open bullets only", () => {
         "open1",
       ]);
       expect(stored.revisions).toEqual({ open1: 1 });
+      expect(stored.texts?.["plan.md"]).not.toContain("done1");
+      expect(stored.texts?.["plan.md"]).toContain("open1");
     } finally {
       cleanupFlowRepo(repo);
     }

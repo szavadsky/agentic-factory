@@ -3,10 +3,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
+import { derive } from "../../src/kernel/derive.js";
 import { PLAN_RETURN_STEP } from "../../src/kernel/plan-review.js";
-import { staleMergedFindings } from "../../src/kernel/pm.js";
+import {
+  planBulletEditFindings,
+  staleClosedFindings,
+} from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
-import { makeTmp } from "../helpers/tmp.js";
+import type { TaskStatus } from "../../src/kernel/types.js";
 import { simpleTask } from "./e2e-helpers.js";
 import { ALIASES } from "./plan-review-fixtures.js";
 import {
@@ -17,13 +21,14 @@ import {
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
-describe("merged plan history", () => {
-  mergedBulletFindingsTest();
+describe("closed plan history", () => {
+  closedBulletFindingsTest();
+  closedPlanReviewFindingsTest();
   mergedBulletReturnTest();
 });
 
-function mergedBulletFindingsTest(): void {
-  it("flags a merged bullet still in full and leaves its collapsed and open siblings alone", () => {
+function closedBulletFindingsTest(): void {
+  it("flags closed bullets still in full and leaves collapsed and open siblings alone", () => {
     const plan = [
       "# Plan",
       "",
@@ -34,11 +39,26 @@ function mergedBulletFindingsTest(): void {
       "- `delta` — merged",
       "- `epsilon` — merged.",
       "  Unknown: leftover detail",
+      "- `zeta` — Finish zeta.",
+      "  Unknown: zeta detail",
+      "- `eta` — finished.",
+      "- `theta` — Cancel theta.",
+      "  Done-when: theta gone.",
+      "- `iota` — cancelled.",
       "",
     ].join("\n");
-    const merged = new Set(["alpha", "beta", "delta", "epsilon"]);
+    const closed = new Map<string, TaskStatus>([
+      ["alpha", "merged"],
+      ["beta", "merged"],
+      ["delta", "merged"],
+      ["epsilon", "merged"],
+      ["zeta", "finished"],
+      ["eta", "finished"],
+      ["theta", "cancelled"],
+      ["iota", "cancelled"],
+    ]);
 
-    expect(staleMergedFindings("plan.md", plan, merged)).toEqual([
+    expect(staleClosedFindings("plan.md", plan, closed)).toEqual([
       {
         planLine: "plan.md:3 (alpha)",
         finding:
@@ -49,8 +69,81 @@ function mergedBulletFindingsTest(): void {
         finding:
           'merged task "epsilon" is still carried in full; collapse it to the one line `- epsilon — merged.` and keep its what and done-when in the records',
       },
+      {
+        planLine: "plan.md:10 (zeta)",
+        finding:
+          'finished task "zeta" is still carried in full; collapse it to the one line `- zeta — finished.` and keep its what and done-when in the records',
+      },
+      {
+        planLine: "plan.md:13 (theta)",
+        finding:
+          'cancelled task "theta" is still carried in full; collapse it to the one line `- theta — cancelled.` and keep its what and done-when in the records',
+      },
     ]);
   });
+}
+
+function closedPlanReviewFindingsTest(): void {
+  it("raises merged, finished and cancelled bullets from the plan review", async () => {
+    const { repo, goal } = setupFlowRepo();
+    try {
+      const runtime = await makeRuntime(repo, goal, {});
+      const plan = [
+        "# Plan",
+        "",
+        "- alpha — Create alpha.",
+        "  Done-when: alpha.txt exists.",
+        "- spike — Answer the spike.",
+        "  Done-when: the report exists.",
+        "- gone — Retire gone.",
+        "  Done-when: gone is retired.",
+        "",
+      ].join("\n");
+      fs.writeFileSync(
+        path.join(runtime.store.goalDir, "plan.md"),
+        plan,
+        "utf8",
+      );
+      for (const slug of ["alpha", "spike", "gone"]) {
+        fs.writeFileSync(
+          path.join(runtime.store.tasksDir, `${slug}.md`),
+          simpleTask(slug, `${slug}.txt`),
+        );
+      }
+      await runtime.store.appendRecord(
+        scriptMeta(1, "merge", { slug: "alpha" }),
+        { ok: true, commit: "abc123" },
+      );
+      await runtime.store.appendRecord(
+        scriptMeta(1, "finish", { slug: "spike", round: 1 }),
+        { ok: true, commit: "def456" },
+      );
+      await runtime.store.appendRecord(
+        scriptMeta(1, "cancel", { slug: "gone", round: 1 }),
+        { ok: true },
+      );
+      const tasks = await runtime.store.listTasks();
+      const state = derive(
+        tasks,
+        await runtime.store.listRecords(),
+        runtime.configs.process.flows,
+      );
+
+      const findings = await planBulletEditFindings(runtime, tasks, state);
+      expect(findings.map((entry) => entry.planLine)).toEqual([
+        "plan.md:3 (alpha)",
+        "plan.md:5 (spike)",
+        "plan.md:7 (gone)",
+      ]);
+      expect(findings.map((entry) => entry.finding.split(" task")[0])).toEqual([
+        "merged",
+        "finished",
+        "cancelled",
+      ]);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
 }
 
 function mergedBulletReturnTest(): void {

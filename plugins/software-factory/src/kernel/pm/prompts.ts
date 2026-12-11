@@ -113,11 +113,12 @@ export function pmTurnVars(
 export function planDiffPrompt(
   plansBefore: readonly PlanSnapshot[],
   previous: readonly PlanDocument[] | null,
+  closed: ReadonlySet<string> = new Set(),
 ): string {
   const current = plansBefore
     .filter((before) => before.exists)
     .map((before) => ({ rel: before.plan.rel, text: before.text }));
-  return formatPlanDiff(current, previous);
+  return formatPlanDiff(current, previous, closed);
 }
 
 function existingTaskLine(state: State, task: TaskFile): string {

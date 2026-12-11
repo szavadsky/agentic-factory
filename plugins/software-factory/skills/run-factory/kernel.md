@@ -234,11 +234,12 @@ amend: the PM rewrites the task file and bumps `revision`, which re-derives a
 parked task to pending on its kept branch; a deps-only change bumps nothing.
 The one other leave is an explicit `cancelled: <slug> — reason` line in the
 plan, and a removed bullet is restored or cancelled the same way. The derive
-turn stores each plan's bullets and each open task's revision in
-`iterations/<n>/plan-bullets.json`, and an accepted stall- or plan-check-route
-amend refreshes the stored revision; the comparison catches a bullet or any of
-its nested lines. New, merged, cancelled, amended and unchanged bullets are not
-findings.
+turn stores each plan's bullets, with closed bullet blocks dropped, and each
+open task's revision in `iterations/<n>/plan-bullets.json`, and an accepted
+stall- or plan-check-route amend refreshes the stored revision; the comparison
+catches a bullet or any of its nested lines. A merged, finished or cancelled
+bullet carried in full is a finding; new, amended and unchanged bullets are
+not.
 
 ### Hierarchy
 
