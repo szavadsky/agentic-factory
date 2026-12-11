@@ -98,7 +98,7 @@ finding.
 4. Dispatch runs each ready task's flow in its own worktree — one per repo for
    a manifest project — step by step, with real gates that run once over the
    combined parent, and a squash merge into the goal's integration branch. The
-   prompts name every repo's worktree, containment parks on task branch switches or combined-parent writes outside them while recording unexplained shared-surface file writes as `outside-change` incidents charged to the turn and noting unexplained shared-surface ref moves once, charged to no task, and pre-flight and the base gates cover every repo. State comes from
+   prompts name every repo's worktree, containment raises the `containment` decider signal on task branch switches or combined-parent writes outside them (approve proceeds, changes retries the step, reject parks) while recording unexplained shared-surface file writes as `outside-change` incidents charged to the turn and noting unexplained shared-surface ref moves once, charged to no task, and pre-flight and the base gates cover every repo. State comes from
    the task files plus the append-only records, so a crash never needs a state
    repair.
 5. The iteration writes one `iterations/<n>/summary.md` and `metrics.yaml`, then

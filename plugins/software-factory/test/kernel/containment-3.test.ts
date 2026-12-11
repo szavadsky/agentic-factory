@@ -467,6 +467,11 @@ function registerTaskInfraWriteParks(): void {
       },
       assert: async ({ runtime }) => {
         await expectMergedCleanly(runtime);
+        expect(
+          (await runtime.store.listRecords()).filter(
+            (r) => r.step === "containment",
+          ),
+        ).toHaveLength(0);
       },
     });
   }, 60_000);

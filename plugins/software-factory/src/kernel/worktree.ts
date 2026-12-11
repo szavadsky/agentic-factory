@@ -15,6 +15,7 @@ export {
 export {
   containmentSnapshot,
   containmentViolation,
+  settleApprovedBranch,
 } from "./worktree/containment-checks.js";
 export {
   DEFAULT_CONTAINMENT_IGNORE,

@@ -58,6 +58,11 @@ export interface FlowRepoOptions {
     root?: string;
     remote?: string;
   };
+  cleanliness?: {
+    allowedExtensions?: string[];
+    allowedFiles?: string[];
+    maxFileSizeBytes?: number;
+  };
   /** Per-cause park defaults the PM's stall brief reads. */
   parkRoutes?: Record<
     string,
@@ -193,6 +198,7 @@ export function setupFlowRepo(opts: FlowRepoOptions = {}): FlowRepo {
       ...(opts.repoSemaphores ? { semaphores: opts.repoSemaphores } : {}),
       ...(opts.identity ? { identity: opts.identity } : {}),
       ...(opts.parkRoutes ? { parkRoutes: opts.parkRoutes } : {}),
+      ...(opts.cleanliness ? { cleanliness: opts.cleanliness } : {}),
     }),
   );
   // The package default flow includes QA; a test that narrows its aliases

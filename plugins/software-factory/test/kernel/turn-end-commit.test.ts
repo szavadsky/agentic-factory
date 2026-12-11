@@ -12,6 +12,7 @@ import {
   DEFAULT_ALIASES,
   cleanupFlowRepo,
   makeRuntime,
+  scriptDecider,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
@@ -185,7 +186,7 @@ describe("every turn end commits its worktree", () => {
     });
   }, 60_000);
 
-  it("a breaching turn commits its worktree files before the park", async () => {
+  it("a breaching turn commits its worktree files before the decider rejects it", async () => {
     let worktree = "";
     await runDispatchScenario({
       tasks: [task("task", { scope: ["task.txt"] })],
@@ -199,6 +200,10 @@ describe("every turn end commits its worktree", () => {
             outcome({ summary: "implemented", changeSummary: "add task.txt" }),
           );
           return fakeTurnResult(req);
+        });
+        scriptDecider(harness, {
+          verdict: "reject",
+          summary: "rogue branch stands",
         });
         scriptStallLeave(harness, ["task"]);
       },

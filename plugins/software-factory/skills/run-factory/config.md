@@ -110,7 +110,13 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
   charged to the turn instead of parking it, while unexplained ref moves on
   those surfaces (integration refs, integration-checkout HEADs, main-checkout
   HEADs) are noted once — one record per move, charged to no task — and never
-  park or fail a turn. Boundary turns keep recording `boundary-write`
+  park or fail a turn. An `outside-change` incident is recorded once per task
+  per surface, however many turns observe the write. A breaching turn (branch
+  switch or combined-parent write) does not park on its own: it raises a
+  `containment` signal the decider answers — approve proceeds past the step,
+  changes retries it, reject parks `containment` with the decider's recorded
+  reason — and the signal and its evidence stay visible in the task's status
+  while pending. Boundary turns keep recording `boundary-write`
   containment incidents for integration-checkout file writes and branch
   switches, not for ref moves. With a `sandbox` configured in run.yaml, the
   main-checkout check is skipped.

@@ -45,7 +45,12 @@ import {
 import { materialHash } from "./task-material.js";
 import { milestoneLimitsText } from "./task-milestones.js";
 import type { StepRecord } from "./types.js";
-import { containmentViolation, headSha, integrationHead } from "./worktree.js";
+import {
+  containmentViolation,
+  headSha,
+  integrationHead,
+  settleApprovedBranch,
+} from "./worktree.js";
 
 /** The prompt vars: the step's facts, the resolve ask, the range and the last-call lines. */
 export async function buildVars(run: StepRun): Promise<void> {
@@ -203,7 +208,7 @@ async function containmentBreach(run: StepRun): Promise<string | undefined> {
   run.breach = await containmentViolation(
     runtime,
     ensured.path,
-    ensured.branch,
+    isDecideStep(run.step) ? (start) => start.branch : ensured.branch,
     run.contained!,
   );
   return run.breach;
@@ -397,12 +402,54 @@ async function settlePendingTurn(
   return (await pendingMergeLanded(run)) ? undefined : {};
 }
 
+/**
+ * Settles a decider-approved branch onto the task branch. Returns false when
+ * the guard does not apply or the branch settles; returns true after parking
+ * the task when the branch cannot settle.
+ */
+async function parkUnsettledApprove(
+  run: StepRun,
+  result: Awaited<ReturnType<typeof runTurn>>,
+): Promise<boolean> {
+  if (
+    run.breach ||
+    !isDecideStep(run.step) ||
+    run.state.pendingSignal?.kind !== "containment" ||
+    result.record.outcome?.status === undefined ||
+    result.record.outcome.verdict !== "approve"
+  )
+    return false;
+  for (const repo of run.ensured.repos) {
+    if (await settleApprovedBranch(repo.path, repo.branch)) continue;
+    await parkTask(
+      run.runtime,
+      taskMeta(run.task, run.state, run.iteration),
+      makeCause(
+        "containment",
+        `decider-approved branch does not settle onto the task branch in ${repo.path}`,
+      ),
+    );
+    return true;
+  }
+  return false;
+}
+
 /** Post-turn: containment breach, then the merge states the turn may have settled. */
 export async function settleAfterTurn(
   run: StepRun,
   result: Awaited<ReturnType<typeof runTurn>>,
 ): Promise<TaskActionResult | undefined> {
+  if (await parkUnsettledApprove(run, result)) return {};
   if (run.breach) {
+    // A plain flow step's breach is recorded on the turn: the decider owns the
+    // approve/changes/reject call. A resolve or pending-resolve turn parks now.
+    if (
+      run.flow.steps.some((step) => step.id === run.step.id) &&
+      !run.resolve &&
+      !run.resolveStep &&
+      !run.pendingResolve
+    )
+      return {};
     if (run.pendingResolve || run.resolve) await abortMerge(run.ensured.path);
     await abortPendingMerges(run);
     await parkTask(

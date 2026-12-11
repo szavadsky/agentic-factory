@@ -7,6 +7,7 @@ import { derive } from "../../src/kernel/derive.js";
 import { DEFAULT_FLOWS } from "../../src/kernel/derive-task.js";
 import { fixDispositions } from "../../src/kernel/flow-context-history.js";
 import type { StepRecord } from "../../src/kernel/types.js";
+import { decide } from "./derive-builders.js";
 import { rec, script, task } from "./helpers.js";
 
 const FLOWS = DEFAULT_FLOWS;
@@ -245,5 +246,69 @@ describe("an accepted cleanliness red does not excuse another charged red", () =
     const state = stateOf(records);
     expect(state.phase).toBe("review");
     expect(state.gateFix).toBeUndefined();
+  });
+});
+
+describe("the cleanliness finding reports once and the decider can override it", () => {
+  it("the same finding across turns earns one revision, then holds", () => {
+    const records = [
+      firstTurn,
+      checks(2, [cleanlinessRed()]),
+      justifiedAnswer,
+      checks(4, [cleanlinessRed()]),
+    ];
+    const state = stateOf(records);
+    expect(state.phase).not.toBe("implement");
+    expect(state.cleanlinessRevision).toBeFalsy();
+    expect(state.park).toBeUndefined();
+  });
+
+  it("the decider can override a cleanliness red the author never accepted", () => {
+    const records = [
+      firstTurn,
+      checks(2, [cleanlinessRed()]),
+      // The revision turn changed the tree but answered nothing.
+      implement(
+        3,
+        { tree: "tree-2", commit: "c2", base: "c0" },
+        { status: "done", summary: "", concerns: [], forward: [], replies: [] },
+      ),
+      checks(4, [cleanlinessRed()]),
+    ];
+    let seq = 5;
+    let tree = 3;
+    let state = stateOf(records);
+    while (state.pendingSignal?.kind !== "gates") {
+      expect(tree).toBeLessThan(20);
+      records.push(
+        implement(seq, {
+          tree: `tree-${tree}`,
+          commit: `c${tree}`,
+          base: "c0",
+        }),
+      );
+      records.push(checks(seq + 1, [cleanlinessRed()]));
+      seq += 2;
+      tree += 1;
+      state = stateOf(records);
+    }
+    expect(JSON.stringify(state.pendingSignal?.evidence)).toContain(
+      "cleanliness",
+    );
+    expect(state.park).toBeUndefined();
+
+    records.push(
+      decide(
+        seq,
+        "approve",
+        1,
+        "the cleanliness rule is wrong for this repo; keeping the file",
+      ),
+    );
+    state = stateOf(records);
+    expect(state.park).toBeUndefined();
+    expect(state.pendingSignal).toBeUndefined();
+    expect(state.phase).not.toBe("decide");
+    expect(state.phase).not.toBe("parked");
   });
 });

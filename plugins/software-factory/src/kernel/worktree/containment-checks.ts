@@ -179,7 +179,7 @@ async function landingExplains(
 /** The branch-identity breaches, one per repo worktree that left its branch. */
 async function taskBranchBreaches(
   taskWorktree: string,
-  expectedBranch: string,
+  expectedBranch: string | ((start: RepoWorktreeState) => string),
   snapshot: ContainmentSnapshot,
 ): Promise<string[]> {
   const starts: RepoWorktreeState[] = snapshot.worktrees?.length
@@ -204,15 +204,61 @@ async function taskBranchBreaches(
       },
     );
     const now = branch.stdout.trim();
-    if (start.branch === expectedBranch && now === expectedBranch) continue;
+    const expected =
+      typeof expectedBranch === "function"
+        ? expectedBranch(start)
+        : expectedBranch;
+    if (now === expected) continue;
     breaches.push(
-      `HEAD is on "${now || "detached"}", not the task branch "${expectedBranch}"${multiple ? ` in ${start.path}` : ""}`,
+      `HEAD is on "${now || "detached"}", not the task branch "${expected}"${multiple ? ` in ${start.path}` : ""}`,
     );
   }
   return breaches;
 }
 
-/** Shared-surface file writes a turn cannot have made: one incident record per surface, charged to the turn. */
+/**
+ * An approved override lands the turn's commits so later steps judge and land
+ * the approved tree instead of re-raising the overridden finding. When the task
+ * branch has diverged from HEAD the two are merged instead; false means that
+ * merge failed and the caller parks containment.
+ */
+export async function settleApprovedBranch(
+  worktree: string,
+  taskBranch: string,
+): Promise<boolean> {
+  const head = await git(worktree, ["rev-parse", "--abbrev-ref", "HEAD"], {
+    allowFail: true,
+  });
+  if (head.code !== 0) return false;
+  if (head.stdout.trim() === taskBranch) return true;
+  const ancestor = await git(
+    worktree,
+    ["merge-base", "--is-ancestor", taskBranch, "HEAD"],
+    { allowFail: true },
+  );
+  if (ancestor.code === 0) {
+    await git(worktree, ["branch", "-f", taskBranch, "HEAD"]);
+    await git(worktree, ["checkout", taskBranch]);
+    return true;
+  }
+  const sha = await git(worktree, ["rev-parse", "HEAD"]);
+  await git(worktree, ["checkout", taskBranch]);
+  const merge = await git(worktree, ["merge", "--no-edit", sha.stdout.trim()], {
+    allowFail: true,
+  });
+  if (merge.code !== 0) {
+    await git(worktree, ["merge", "--abort"], { allowFail: true });
+    return false;
+  }
+  return true;
+}
+
+const outsideNoteLock = new AsyncMutex();
+
+/**
+ * Shared-surface file writes a turn cannot have made: one incident record per
+ * surface per task, however many turns observe the write.
+ */
 async function recordOutsideChanges(
   runtime: KernelRuntime,
   taskWorktree: string,
@@ -221,18 +267,32 @@ async function recordOutsideChanges(
 ): Promise<void> {
   if (outside.length === 0) return;
   const slug = taskSlugForWorktree(runtime, taskWorktree);
-  for (const detail of outside) {
-    await appendContainmentIncident(
-      runtime,
-      taskWorktree,
-      records,
-      makeCause("outside-change", detail),
-      slug,
-    );
-  }
+  await outsideNoteLock.runExclusive(async () => {
+    const fresh = await runtime.store.listRecords();
+    const noted = new Set<string>();
+    for (const record of fresh) {
+      if (
+        record.step === "containment" &&
+        record.slug === slug &&
+        record.cause?.kind === "outside-change" &&
+        record.cause.detail
+      ) {
+        noted.add(record.cause.detail);
+      }
+    }
+    for (const detail of outside) {
+      if (noted.has(detail)) continue;
+      await appendContainmentIncident(
+        runtime,
+        taskWorktree,
+        records,
+        makeCause("outside-change", detail),
+        slug,
+      );
+      noted.add(detail);
+    }
+  });
 }
-
-const outsideNoteLock = new AsyncMutex();
 
 /**
  * Exactly one note per move, deduped by detail across every turn that observed
@@ -362,7 +422,7 @@ async function goalSurfaceBreaches(
 export async function containmentViolation(
   runtime: KernelRuntime,
   taskWorktree: string,
-  expectedBranch: string,
+  expectedBranch: string | ((start: RepoWorktreeState) => string),
   snapshot: ContainmentSnapshot,
   opts: ContainmentOptions = {},
 ): Promise<string | undefined> {

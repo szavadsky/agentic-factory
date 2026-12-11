@@ -1,4 +1,4 @@
-import { FakeHarness } from "../../src/harness/fake/index.js";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import type { DispatchResult } from "../../src/kernel/dispatch-types.js";
@@ -18,6 +18,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 export interface DispatchScenarioContext extends FlowRepo {
   /** The goal's integration checkout, for outside-worktree assertions. */
@@ -94,4 +95,18 @@ export async function runDispatchScenario(opts: {
   } finally {
     cleanupFlowRepo(setup.repo);
   }
+}
+
+/** Scripts one review turn that approves, adding `task.txt`. */
+export function scriptReviewApprove(harness: FakeHarness): void {
+  harness.script((req, ctx) => {
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "add task.txt",
+      }),
+    );
+    return fakeTurnResult(req);
+  });
 }

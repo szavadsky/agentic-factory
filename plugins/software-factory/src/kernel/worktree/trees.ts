@@ -51,10 +51,30 @@ async function taskTree(
   return tree;
 }
 
+async function isRegisteredWorktree(
+  repoRoot: string,
+  path: string,
+): Promise<boolean> {
+  const res = await git(repoRoot, ["worktree", "list", "--porcelain"], {
+    allowFail: true,
+  });
+  if (res.code !== 0) return false;
+  const target = canonicalPath(path);
+  return res.stdout
+    .split("\n")
+    .some(
+      (line) =>
+        line.startsWith("worktree ") &&
+        canonicalPath(line.slice("worktree ".length).trim()) === target,
+    );
+}
+
 /**
  * Each repo's worktree of a task in manifest order, with `primaryWorktree`
  * overriding repo 0's path. A backend-owned tree names each repo's real
  * worktree, so its repo directory names never have to match the kernel's.
+ * A worktree moved off the task branch vanishes from a branch-keyed backend
+ * listing; its kernel path stands while that registered worktree exists.
  */
 export async function taskRepoWorktrees(
   runtime: RepoSetRuntime,
@@ -68,12 +88,7 @@ export async function taskRepoWorktrees(
     const backendRepo = backendTree?.repos.find(
       (repo) => canonicalPath(repo.repoRoot) === canonicalPath(paths.repoRoot),
     );
-    if (backendTree !== undefined && backendRepo === undefined) {
-      throw new Error(
-        `git backend tree for task "${slug}" has no worktree for ${paths.repoRoot}`,
-      );
-    }
-    const path =
+    const candidate =
       index === 0 && primaryWorktree !== undefined
         ? primaryWorktree
         : (backendRepo?.path ??
@@ -86,7 +101,16 @@ export async function taskRepoWorktrees(
             slug,
             paths,
           ));
-    worktrees.push({ paths, path });
+    if (
+      backendTree !== undefined &&
+      backendRepo === undefined &&
+      !(await isRegisteredWorktree(paths.repoRoot, candidate))
+    ) {
+      throw new Error(
+        `git backend tree for task "${slug}" has no worktree for ${paths.repoRoot}`,
+      );
+    }
+    worktrees.push({ paths, path: candidate });
   }
   return worktrees;
 }

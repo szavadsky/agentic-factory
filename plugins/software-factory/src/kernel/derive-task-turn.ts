@@ -15,6 +15,7 @@ import type {
 } from "./derive-types.js";
 import {
   clearEmptyFixStreak,
+  raiseContainmentSignal,
   raisePendingSignal,
   routeResolve,
 } from "./derive-task-state.js";
@@ -332,6 +333,12 @@ function applyFlowStepTurn(
   restoreSyncSignal(context, state, rec);
 
   const idx = context.flowIndex.get(rec.step)!;
+  // A containment turn is the decider's to answer, not the kernel's to park:
+  // raise the signal at the breached step and stop before the step branches.
+  if (rec.cause?.kind === "containment") {
+    raiseContainmentSignal(state, rec.cause.detail, idx);
+    return;
+  }
   const step = context.steps[idx]!;
   const empty = settleEmptyDiff(
     context,
