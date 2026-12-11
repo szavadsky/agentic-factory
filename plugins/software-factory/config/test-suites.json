@@ -141,6 +141,7 @@
         "test/kernel/context-pack-2.test.ts",
         "test/kernel/context-pack-3.test.ts",
         "test/kernel/context-pack-fragments.test.ts",
+        "test/kernel/context-pack-tester-join.test.ts",
         "test/kernel/context-pack.test.ts",
         "test/kernel/context-archive.test.ts",
         "test/kernel/context-archive-boundary.test.ts",

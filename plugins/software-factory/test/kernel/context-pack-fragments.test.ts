@@ -12,35 +12,8 @@ import { testRuntimeComparison } from "../../src/kernel/test-runtimes.js";
 import { recordDirName } from "../../src/kernel/store/folder-records.js";
 import { loadPromptLibrary } from "../../src/kernel/prompts.js";
 import { makeTmp } from "../helpers/tmp.js";
+import { sectionPackInput } from "./context-pack-fixtures.js";
 import { cause, script, task } from "./helpers.js";
-
-const tasks = [task("a"), task("b", { deps: ["a"] })];
-
-function sectionPackInput(): ContextPackInput {
-  return {
-    goal: "sections",
-    iteration: 2,
-    intentPath: "/goal/intent.md",
-    planPath: "/goal/plan.md",
-    checkout: "/wt/sections",
-    integrationBranch: "factory/sections",
-    headHash: "abcdef1234567890",
-    tasksDir: "/goal/tasks",
-    dataPath: "/goal/iterations/2/context-data.json",
-    tasks,
-    state: derive(tasks, []),
-    steers: [],
-    setup: [],
-    gates: [],
-    forwarded: [],
-    debts: [],
-    planCheck: {
-      iteration: 1,
-      verdict: "architect",
-      evidence: [{ item: "a", status: "missing", evidence: "no task file" }],
-    },
-  };
-}
 
 describe("collapsed pack sections", () => {
   it("points every section at a key the status data carries", () => {
@@ -413,61 +386,5 @@ describe("context-data gate and runtime pointers", () => {
     expect(data.testRuntimes.goalStart.tests).toBeUndefined();
     expect(data.testRuntimes.rows).toBeUndefined();
     expect(Buffer.byteLength(json)).toBeLessThan(8192);
-  });
-});
-
-describe("tester-joined runtime pointers", () => {
-  it("names the tester record holding part of current's full list", () => {
-    const perTest = (prefix: string, count: number, offset: number) =>
-      Object.fromEntries(
-        Array.from({ length: count }, (_, i) => [
-          `test/${prefix}-${i}.test.ts > case ${i}`,
-          10 + i + offset,
-        ]),
-      );
-    const gateCheck = (runtimes: Record<string, number>) => ({
-      name: "tests",
-      ok: true,
-      summary: "pass",
-      output: "",
-      fingerprint: "fp",
-      details: { testRuntimes: runtimes },
-    });
-    const records = [
-      script(1, {
-        iteration: 0,
-        step: "baseline",
-        base: "abc1234567890",
-        checks: [gateCheck(perTest("mod", 25, 0))],
-      }),
-      script(2, {
-        iteration: 1,
-        step: "baseline",
-        checks: [gateCheck(perTest("mod", 25, 5))],
-      }),
-      script(3, {
-        iteration: 1,
-        step: "tester",
-        checks: [gateCheck(perTest("tester-only", 5, 0))],
-      }),
-    ];
-    const input: ContextPackInput = {
-      ...sectionPackInput(),
-      fullSections: PACK_SECTIONS,
-      testRuntimes: testRuntimeComparison(records),
-    };
-    const goalRecord = recordDirName(1, records[0]!);
-    const headRecord = recordDirName(2, records[1]!);
-    const testerRecord = recordDirName(3, records[2]!);
-    const pack = renderContextPack(input);
-    expect(pack).toContain(
-      `- ... +10 more tests (full list in records ${goalRecord} and ${headRecord} and ${testerRecord})`,
-    );
-    const data = JSON.parse(renderContextData(input));
-    expect(data.testRuntimes.current).toMatchObject({
-      record: headRecord,
-      joinedRecord: testerRecord,
-      testCount: 30,
-    });
   });
 });

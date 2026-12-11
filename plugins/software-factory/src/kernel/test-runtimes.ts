@@ -264,12 +264,12 @@ export function goalStartTestRuntimes(
   return baselines.find((run) => run.conditions.cache !== "hit") ?? start;
 }
 
-/** Merges the tester run's map over the head run's map, sorted by test name. */
+/** Merges the tester run's map over the head's; a tester run that is the head needs no join. */
 function joinTesterRun(
   headRun: TestRuntimeRun,
   testerRun: TestRuntimeRun | undefined,
 ): TestRuntimeRun {
-  if (!testerRun) return headRun;
+  if (!testerRun || testerRun.record === headRun.record) return headRun;
   const tests = Object.fromEntries(
     Object.entries({ ...headRun.tests, ...testerRun.tests }).sort(([a], [b]) =>
       a.localeCompare(b),
