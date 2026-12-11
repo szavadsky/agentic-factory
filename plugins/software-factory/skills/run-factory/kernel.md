@@ -123,7 +123,9 @@ Under the goal lock every unended record is dead — recovery seals it `infra: c
 interrupted turn's tree, and normal dispatch relaunches the step; a crash seal
 counts in derive like a reported crash, so the flow's crash-repeat accounting
 (two repeated stops on one step raise the `infra` signal) bounds a step that
-dies on every attempt.
+dies on every attempt. An exception out of launch recovery goes to the infra
+agent once with evidence; a prescribed retry reruns recovery once, anything else
+stops the launch resumably instead of crashing it.
 
 An iteration that died before its decision — inside the ingestion sequence —
 also resumes in place: a step whose turn already wrote a valid outcome and its

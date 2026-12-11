@@ -204,6 +204,21 @@ async function runPreparedLaunch(
 ): Promise<LaunchResult> {
   const { setup, store, runtime, signals } = prepared;
   try {
+    // The artifact folder carries the schemas and one LSP config for editors
+    // and any harness rooted there, written before recovery's infra consult
+    // and the first turn starts.
+    const flowOutcomePaths = Object.values(
+      setup.configs.process.flows ?? {},
+    ).flatMap((flow) =>
+      flow.steps
+        .map((step) => step.outcomePath)
+        .filter((p): p is string => typeof p === "string" && p.length > 0),
+    );
+    await writeArtifactLsp(
+      setup.paths.goalDir,
+      setup.paths.recordsDir,
+      flowOutcomePaths,
+    );
     // Under the goal lock every unended record is dead, and recovery closes
     // them all.
     const interrupted = (await store.listRecords()).filter(
@@ -219,20 +234,6 @@ async function runPreparedLaunch(
       prepared.finish();
       return recovered;
     }
-    // The artifact folder carries the schemas and one LSP config for editors
-    // and any harness rooted there, written before the first turn starts.
-    const flowOutcomePaths = Object.values(
-      setup.configs.process.flows ?? {},
-    ).flatMap((flow) =>
-      flow.steps
-        .map((step) => step.outcomePath)
-        .filter((p): p is string => typeof p === "string" && p.length > 0),
-    );
-    await writeArtifactLsp(
-      setup.paths.goalDir,
-      setup.paths.recordsDir,
-      flowOutcomePaths,
-    );
     const existingRecords = await store.listRecords();
     const relaunch = existingRecords.some(
       (r) => r.iteration > 0 && r.step !== "task-quarantine",

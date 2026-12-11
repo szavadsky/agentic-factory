@@ -210,6 +210,7 @@
         "test/kernel/iteration-artifacts-bounded.test.ts",
         "test/kernel/kernel-parks-agentic.test.ts",
         "test/kernel/launch-lock.test.ts",
+        "test/kernel/launch-recovery-infra.test.ts",
         "test/kernel/mailbox.test.ts",
         "test/kernel/merge-recovery.test.ts",
         "test/kernel/metrics-incidents-tables.test.ts",

@@ -23,8 +23,8 @@ import {
   resolveStopFile,
   toLimits,
 } from "./config.js";
-import { derive } from "./derive.js";
 import { loadInfraHandling } from "./infra-handling.js";
+import { adjudicateRecoveryFailure } from "./launch-recovery-infra.js";
 import {
   LaunchError,
   type LaunchResult,
@@ -62,7 +62,6 @@ import { createDrainController, type DrainController } from "./signals.js";
 import { createArtifactStore } from "./store-backend.js";
 import type { KernelRuntime, RepoConfig, SlowFastMode } from "./types.js";
 import { reapLaunchProcesses } from "../core/seam-processes.js";
-import { BaseFollowConflictError } from "./worktree.js";
 import type { LaunchSetup, PreparedLaunch } from "./launch-setup-types.js";
 export type { PreparedLaunch } from "./launch-setup-types.js";
 
@@ -308,8 +307,8 @@ export async function acquireLaunchLock(
 }
 
 /**
- * Crash recovery; a base-follow conflict is an infrastructure stop before the
- * first turn, reported as a launch result instead of thrown.
+ * Crash recovery; any exception is a kernel exception once the runtime exists,
+ * so it reaches the infra agent instead of escaping the launch.
  */
 export async function recoverOrInfra(
   runtime: KernelRuntime,
@@ -320,21 +319,7 @@ export async function recoverOrInfra(
     await recoverLaunch(runtime);
     return undefined;
   } catch (err) {
-    if (!(err instanceof BaseFollowConflictError)) throw err;
-    logger.warn(`[factory] ${err.message}`);
-    return {
-      goal: opts.goal,
-      iterations: 0,
-      epicConsults: 0,
-      state: derive(
-        await runtime.store.listTasks(),
-        await runtime.store.listRecords(),
-        runtime.configs.process.flows,
-      ),
-      stop: "infra",
-      cause: err.message,
-      recoveredRecords: interrupted,
-    };
+    return adjudicateRecoveryFailure(runtime, opts, interrupted, err);
   }
 }
 
