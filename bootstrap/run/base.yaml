@@ -7,91 +7,135 @@
 # The run layer is the only layer that names a worktree root: the repo layer
 # is tracked and shared by every run, so a checkout location there would be a
 # second, silently overridden source.
+#
+# Model policy (owner order): opus via claude-code is the architect's leg
+# only. Every other role runs opencode-go/muse-ember-1.1-free at max with
+# opencode-go/deepseek-v4.1-flash at max as fallback. Harnesses are omp,
+# claude-code and opencode only: claude models run on claude-code (the omp
+# architect fallback below carries the same opus model), opencode-go models
+# run on opencode or omp, and every chain ends on the native omp leg.
 aliases:
   # Architecture is Claude's role in the subscription table, and it is the one
-  # alias whose fallback stays inside that subscription: Opus at xhigh, Sonnet
-  # at high, never a task-level leg.
+  # alias whose fallback stays inside that subscription: Opus at xhigh on
+  # claude-code, then the same model on omp for a claude-code harness outage,
+  # never a task-level leg.
   architect:
-    harness: omp
-    model: anthropic/claude-opus-5-5
+    harness: claude-code
+    model: opus
     effort: xhigh
     fallbacks:
-      - model: anthropic/claude-sonnet-5-5
-        effort: high
+      - harness: omp
+        model: anthropic/claude-opus-5-5
+        effort: xhigh
   pm:
     harness: opencode
-    model: opencode-go/deepseek-v4.1-flash
-    effort: high
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
     escalateTo: escalation
     fallbacks:
-      - model: opencode/deepseek-v4.1-flash-free
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
   digest:
     harness: opencode
-    model: opencode/beam-free
+    model: opencode-go/muse-ember-1.1-free
     effort: max
     fallbacks:
-      - model: opencode-go/deepseek-v4.1-flash
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
   # The intent agent carries an intent-amending steer into the goal's intent:
-  # prose copying, so the cheap free model, never the architect.
+  # prose copying on the shared task legs, never the architect.
   intent:
     harness: opencode
-    model: opencode/beam-free
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
     fallbacks:
-      - model: opencode-go/deepseek-v4.1-flash
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
   implementer:
-    harness: opencode
-    model: opencode/deepseek-v4.1-flash-free
+    harness: omp
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
     fallbacks:
-      - model: opencode-go/deepseek-v4.1-flash
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
   implementer-b:
     harness: omp
-    model: opencode-go/deepseek-v4.1-flash
+    model: opencode-go/muse-ember-1.1-free
     effort: max
     fallbacks:
-      - harness: opencode
-        model: opencode/deepseek-v4.1-flash-free
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
   researcher:
     harness: omp
-    model: opencode-go/deepseek-v4.1-flash
+    model: opencode-go/muse-ember-1.1-free
     effort: max
     fallbacks:
-      - harness: opencode
-        model: opencode/deepseek-v4.1-flash-free
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
   reviewer:
-    harness: opencode
-    model: opencode/minimax-m3.1-flash-free
+    harness: omp
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
     fallbacks:
-      - model: opencode-go/deepseek-v4.1-flash
-  # QA inherits the reviewer's model here; a variant that wants model
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
+  # QA inherits the reviewer's model policy here; a variant that wants model
   # diversity for QA overrides this alias like any other.
   qa:
     harness: opencode
-    model: opencode/minimax-m3.1-flash-free
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
     fallbacks:
-      - model: opencode-go/deepseek-v4.1-flash
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
   plan-reviewer:
     harness: opencode
-    model: opencode/minimax-m3.1-flash-free
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
     fallbacks:
-      - model: opencode-go/deepseek-v4.1-flash
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
   steward:
     harness: opencode
-    model: opencode/deepseek-v4.1-flash-free
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
     fallbacks:
-      - model: opencode-go/deepseek-v4.1-flash
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
   plan-checker:
     harness: opencode
-    model: opencode/deepseek-v4.1-flash-free
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
     fallbacks:
-      - model: opencode-go/deepseek-v4.1-flash
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
   pack-preparer:
     harness: opencode
-    model: opencode/deepseek-v4.1-flash-free
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
     fallbacks:
-      - model: opencode-go/deepseek-v4.1-flash
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
   escalation:
     harness: omp
-    model: anthropic/claude-sonnet-5-5
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
+    fallbacks:
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
 
 # The built-in `acpx opencode` route resolves 1.19.5 and fails on the 2.2.7
 # data dir; the raw `opencode acp` route runs the installed CLI (probe §0).
@@ -118,16 +162,29 @@ harnesses:
       raw: true
       effort: { configId: effort }
       usage: { cache: true }
+  # `/compact` is an adapter command here: the record carries a `Compact
+  # conversation` tool call (compaction-probe.md §1).
+  claude-code:
+    compaction: { enabled: true }
+    acpx:
+      agent: claude
+      stateDirs: [~/.claude]
+      compact: true
+      effort: { configId: effort }
+    options: { args: [--approve-all] }
 
 scouts:
   model: opencode-go/deepseek-v4.1-flash
 # Prices come from the harness or OpenRouter's model list (cached locally);
-# nothing is hardcoded here. Every model above matches by normalized id except
-# beam, which has no beam-suffixed OpenRouter id and is mapped explicitly to
-# the only beam-family entry (free-tier turns stay a known $0 actual with the
-# paid equivalent as their list price).
+# nothing is hardcoded here. OpenRouter spells the Claude point releases with
+# a dot (5.5); the short alias and the omp id use a dash (5-5), so both map
+# explicitly to the dotted row. The opencode-go free ember id has no
+# 1.1-suffixed OpenRouter row, so it maps to the paid-equivalent
+# meta/muse-ember row (free-tier turns stay $0 actual).
 priceIds:
-  opencode/beam-free: reflection/beam-1.0-501b-a23b
+  opus: anthropic/claude-opus-5.5
+  anthropic/claude-opus-5-5: anthropic/claude-opus-5.5
+  opencode-go/muse-ember-1.1-free: meta/muse-ember
 
 semaphores:
   - { name: all-turns, max: 3 }
@@ -157,7 +214,6 @@ slowFastGate:
 #   binary: /usr/bin/bwrap
 #   args:
 #     - --ro-bind
-#     - /
 #     - /
 #     - --dev
 #     - /dev

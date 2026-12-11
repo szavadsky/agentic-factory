@@ -1,10 +1,10 @@
-# Windows dogfood: Claude (architect opus, one max sonnet escalation) via
-# claude-code and omp; task legs (implementer, implementer-b, pm,
-# researcher, reviewer, qa) on opencode-go/muse-ember-1.1-free across omp,
-# pi and opencode, each with non-free opencode-go/deepseek-v4.1-flash
-# fallback; utility legs stay on free deepseek v4.1 on the opencode
-# harness. base.yaml supplies the omp/opencode bindings, limits, session
-# store and worktree root.
+# Windows dogfood: Claude (architect opus via claude-code) plus the shared
+# task legs. Every non-architect role runs opencode-go/muse-ember-1.1-free at
+# max (opencode-go-free pool) with non-free opencode-go/deepseek-v4.1-flash
+# at max as the omp fallback; the architect fallback is the same opus model
+# on omp. Harnesses are omp, claude-code and opencode only. base.yaml
+# supplies the omp/opencode bindings, limits, session store and worktree
+# root.
 extends: base.yaml
 aliases:
   architect:
@@ -15,9 +15,6 @@ aliases:
     timeouts:
       abortMs: 14400000 # 4h: cap single turns below the 6h default
     fallbacks:
-      - model: sonnet
-        effort: high
-        sharesPool: true # same Claude subscription, different model
       - harness: omp
         model: anthropic/claude-opus-5-5
         effort: xhigh
@@ -27,6 +24,7 @@ aliases:
     model: opencode-go/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
+    escalateTo: escalation
     fallbacks:
       - harness: omp
         model: opencode-go/deepseek-v4.1-flash
@@ -34,12 +32,10 @@ aliases:
         subscription: opencode-go
   digest:
     harness: opencode
-    model: opencode/deepseek-v4.1-flash-free
-    effort: null
-    subscription: opencode-free
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
+    subscription: opencode-go-free
     fallbacks:
-      - model: opencode-go/deepseek-v4.1-flash
-        subscription: opencode-go
       # Last: an acpx crash on a digest leg voids the turn with no live leg
       # (00240, 00283); the omp leg every other alias carries.
       - harness: omp
@@ -48,11 +44,10 @@ aliases:
         subscription: opencode-go
   intent:
     harness: opencode
-    model: opencode/deepseek-v4.1-flash-free
-    subscription: opencode-free
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
+    subscription: opencode-go-free
     fallbacks:
-      - model: opencode-go/deepseek-v4.1-flash
-        subscription: opencode-go
       # Last: an acpx crash on an intent leg voids the turn with no live leg
       # (00263); the omp leg every other alias carries.
       - harness: omp
@@ -71,16 +66,10 @@ aliases:
         model: opencode-go/deepseek-v4.1-flash
         effort: max
         subscription: opencode-go
-      # Last: the omp leg every alias chain ends on (item 19); the pi leg
-      # above keeps implementer moving through an omp-harness outage.
-      - harness: omp
-        model: opencode-go/deepseek-v4.1-flash
-        effort: max
-        subscription: opencode-go
   implementer-b:
-    harness: pi
+    harness: omp
     model: opencode-go/muse-ember-1.1-free
-    effort: xhigh # pi's ceiling for the old model was xhigh (preflight); canary confirms ember
+    effort: max
     subscription: opencode-go-free
     fallbacks:
       - harness: omp
@@ -98,9 +87,9 @@ aliases:
         effort: max
         subscription: opencode-go
   reviewer:
-    harness: pi
+    harness: omp
     model: opencode-go/muse-ember-1.1-free
-    effort: xhigh
+    effort: max
     subscription: opencode-go-free
     timeouts:
       abortMs: 14400000 # 4 h: same rule as implementer
@@ -117,8 +106,6 @@ aliases:
     timeouts:
       abortMs: 14400000 # 4 h: same rule as implementer
     fallbacks:
-      - model: opencode-go/deepseek-v4.1-flash
-        subscription: opencode-go
       # Last: an acpx crash voids a QA round with no live leg (00252, 00267);
       # opencode stays primary so the crash keeps reproducing for the spike.
       - harness: omp
@@ -127,8 +114,9 @@ aliases:
         subscription: opencode-go
   plan-reviewer:
     harness: opencode
-    model: opencode/deepseek-v4.1-flash-free
-    subscription: opencode-free
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
+    subscription: opencode-go-free
     timeouts:
       abortMs: 14400000 # 4 h: same rule as implementer
     fallbacks:
@@ -138,8 +126,9 @@ aliases:
         subscription: opencode-go
   plan-checker:
     harness: opencode
-    model: opencode/deepseek-v4.1-flash-free
-    subscription: opencode-free
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
+    subscription: opencode-go-free
     timeouts:
       abortMs: 14400000 # 4 h: same rule as implementer
     fallbacks:
@@ -148,18 +137,22 @@ aliases:
         effort: max
         subscription: opencode-go
   escalation:
+    harness: omp
+    model: opencode-go/muse-ember-1.1-free
     effort: max
-    subscription: claude
+    subscription: opencode-go-free
     timeouts:
       abortMs: 14400000 # 4 h: fix turns run suites too
     fallbacks:
-      - model: opencode-go/deepseek-v4.1-flash
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
         effort: max
-        subscription: opencode-go # the Go account, not the Claude pool
+        subscription: opencode-go # the Go account, not a Claude pool leg
   steward:
     harness: opencode
-    model: opencode/deepseek-v4.1-flash-free
-    subscription: opencode-free
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
+    subscription: opencode-go-free
     fallbacks:
       - harness: omp
         model: opencode-go/deepseek-v4.1-flash
@@ -167,8 +160,9 @@ aliases:
         subscription: opencode-go
   pack-preparer:
     harness: opencode
-    model: opencode/deepseek-v4.1-flash-free
-    subscription: opencode-free
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
+    subscription: opencode-go-free
     fallbacks:
       - harness: omp
         model: opencode-go/deepseek-v4.1-flash
@@ -184,14 +178,6 @@ harnesses:
       raw: false
     # Unanswered permission prompts stall then kill turns (3 QA crashes); claude-code already runs this.
     options: { args: [--approve-all] }
-  pi:
-    compaction: { enabled: true }
-    acpx:
-      agent: pi
-      stateDirs: [~/.pi]
-      compact: true
-      effort: { configId: thought_level }
-      usage: { cache: true, command: "/session" }
   # `/compact` is an adapter command here: the record carries a `Compact
   # conversation` tool call, 16512 -> 3492 tokens at $0.00 reported
   # (compaction-probe.md §1).
@@ -212,15 +198,13 @@ scouts:
 # short aliases use a dash (5-5), so both spellings map to the dotted row.
 priceIds:
   opus: anthropic/claude-opus-5.5
-  sonnet: anthropic/claude-sonnet-5.5
   anthropic/claude-opus-5-5: anthropic/claude-opus-5.5
-  anthropic/claude-sonnet-5-5: anthropic/claude-sonnet-5.5
+  opencode-go/muse-ember-1.1-free: meta/muse-ember
 
 semaphores:
   - { name: opencode-go, max: 2 }
   - { name: claude, max: 1 }
   - { name: opencode-go-free, max: 2 }
-  - { name: opencode-free, max: 1 }
 
 # No yaml-language-server on this Windows machine; turns keep the
 # validation command instead of the LSP surface.

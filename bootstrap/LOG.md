@@ -1538,3 +1538,7 @@ Run: pin 42135f3484d9, self-parallel.yaml. 39m. Merged kernel-gates (final gates
 ## 2026-12-08 — bugreport4 i4: exit 0, GOAL DONE
 
 Run: pin df5e2bf8ac61, self-parallel.yaml. 24m. Architect closed remaining debts with no new tasks: 7 merged, 0 pending, 0 parks, 0 debt. Totals: i1 5 (config/predicate/settle/reducer/audit), i2 1 (F1 decide-kind), i3 1 (gates). FI-122 fixed: per-step rejectStrikes (default 2), shared revision-scoped predicate, roundGrants replay, decide-kind preserved, terminal audit complete. Clean run throughout, no kills. Next: close upstream #22.
+
+## 2026-12-10 — model policy: opus architect-only, muse-ember task legs
+
+Owner order: opus via claude-code for the architect only (omp fallback carries the same opus model on a claude-code outage); every other role runs opencode-go/muse-ember-1.1-free at max with omp opencode-go/deepseek-v4.1-flash at max as fallback, every chain ending on omp. Harnesses omp/claude-code/opencode only — agy/pi/codex/cmdc legs, sonnet, @altslow/@task selectors and the free-tier utility models removed. Applied to bootstrap/run/base.yaml, windows.yaml and self-quota.yaml (mirrored into the v3 worktree base, uncommitted there) and to operator run/self-live.yaml + self-parallel.yaml (backups *.pre-muse-ember-policy.yaml alongside). opencode-go-free semaphore raised to match opencode-go in the operator configs. Shakedown fixture left as the zero-cost exception.

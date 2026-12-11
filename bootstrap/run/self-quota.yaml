@@ -1,10 +1,10 @@
-# Self-run, dead-agy fix (2026-11-19, operator writ, owner leg guidance):
-# agy/Antigravity HARD DEAD (individual quota, resets ~130h) — steward +
-# plan roles move off agy onto working legs (hy4 primary $0, deepseek
-# fallback). Implementer primary stays agy (OWNER CALL pending to flip;
-# deepseek fallback carries 100% meanwhile). Rest of map unchanged
-# (implementer-b/researcher from alternates-default kept). base.yaml supplies
-# the omp/opencode bindings, limits, session store and worktree root.
+# Self-run variant under the shared model policy (owner order): opus via
+# claude-code is the architect's leg only (omp fallback carries the same
+# opus model); every other role runs opencode-go/muse-ember-1.1-free at max
+# (opencode-go-free pool) with opencode-go/deepseek-v4.1-flash at max as the
+# omp fallback. Harnesses are omp, claude-code and opencode only.
+# base.yaml supplies the omp/opencode bindings, limits, session store and
+# worktree root.
 extends: base.yaml
 aliases:
   architect:
@@ -15,37 +15,36 @@ aliases:
     timeouts:
       abortMs: 14400000 # 4h: cap single turns below the 6h default
     fallbacks:
-      - model: sonnet
-        effort: high
-        sharesPool: true # same Claude subscription, different model
       - harness: omp
         model: anthropic/claude-opus-5-5
         effort: xhigh
         sharesPool: true # omp Opus bills to the same Claude subscription
   pm:
-    harness: omp
-    model: openrouter/baidu/ernie-5.5-flash-preview:free
-    subscription: openrouter-free
+    harness: opencode
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
+    subscription: opencode-go-free
+    escalateTo: escalation
     fallbacks:
-      - harness: opencode
-        model: opencode/hy4-flash-free
-        effort: high
-        subscription: opencode-free
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
+        subscription: opencode-go
   digest:
-    harness: omp
-    model: "@free"
-    effort: null
-    subscription: openrouter-free
+    harness: opencode
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
+    subscription: opencode-go-free
     fallbacks:
-      - harness: opencode
-        model: opencode/hy4-flash-free
-        effort: high
-        subscription: opencode-free
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
+        subscription: opencode-go
   implementer:
-    harness: agy
-    model: gemini-3.8-flash
-    effort: high
-    subscription: antigravity
+    harness: omp
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
+    subscription: opencode-go-free
     timeouts:
       abortMs: 14400000 # 4h: cap suite-heavy turns (20x reruns) below the 6h default
     fallbacks:
@@ -54,46 +53,54 @@ aliases:
         effort: max
         subscription: opencode-go
   implementer-b:
-    subscription: opencode-go
+    harness: omp
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
+    subscription: opencode-go-free
     fallbacks:
-      - model: opencode-go/muse-spark-1.3-contributor
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
         effort: max
         subscription: opencode-go
   researcher:
-    subscription: opencode-go
+    harness: omp
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
+    subscription: opencode-go-free
     fallbacks:
-      - model: opencode-go/muse-spark-1.3-contributor
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
         effort: max
         subscription: opencode-go
   reviewer:
     harness: omp
-    model: openrouter/baidu/ernie-5.5-flash-preview:free
-    effort: high
-    subscription: openrouter-free
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
+    subscription: opencode-go-free
     timeouts:
       abortMs: 14400000 # 4 h: same rule as implementer
     fallbacks:
-      - harness: opencode
-        model: opencode/hy4-flash-free
-        effort: high
-        subscription: opencode-free
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
+        subscription: opencode-go
   qa:
-    harness: omp
-    model: openrouter/baidu/ernie-5.5-flash-preview:free
-    effort: high
-    subscription: openrouter-free
+    harness: opencode
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
+    subscription: opencode-go-free
     timeouts:
       abortMs: 14400000 # 4 h: same rule as implementer
     fallbacks:
-      - harness: opencode
-        model: opencode/hy4-flash-free
-        effort: high
-        subscription: opencode-free
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
+        subscription: opencode-go
   plan-reviewer:
     harness: opencode
-    model: opencode/hy4-flash-free
-    effort: high
-    subscription: opencode-free
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
+    subscription: opencode-go-free
     timeouts:
       abortMs: 14400000 # 4 h: same rule as implementer
     fallbacks:
@@ -103,9 +110,9 @@ aliases:
         subscription: opencode-go
   plan-checker:
     harness: opencode
-    model: opencode/hy4-flash-free
-    effort: high
-    subscription: opencode-free
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
+    subscription: opencode-go-free
     timeouts:
       abortMs: 14400000 # 4 h: same rule as implementer
     fallbacks:
@@ -114,19 +121,22 @@ aliases:
         effort: max
         subscription: opencode-go
   escalation:
-    effort: high
-    subscription: claude
+    harness: omp
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
+    subscription: opencode-go-free
     timeouts:
       abortMs: 14400000 # 4 h: fix turns run suites too
     fallbacks:
-      - model: opencode-go/muse-spark-1.3-contributor
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
         effort: max
-        subscription: opencode-go # the Muse account, not the Claude pool
+        subscription: opencode-go
   steward:
     harness: opencode
-    model: opencode/hy4-flash-free
-    effort: high
-    subscription: opencode-free
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
+    subscription: opencode-go-free
     fallbacks:
       - harness: omp
         model: opencode-go/deepseek-v4.1-flash
@@ -134,33 +144,6 @@ aliases:
         subscription: opencode-go
 
 harnesses:
-  agy:
-    compaction: { enabled: false, reason: "/compact is sent to the model as a prompt and compacts nothing" }
-    acpx:
-      agent: agy acp
-      stateDirs: [~/.gemini]
-      raw: true
-      effort:
-        configId: thought_level
-        modelBases: { gemini-3.8-flash: [low, medium, high] }
-      usage: { cache: true }
-    options: { args: [--approve-all] }
-  pi:
-    compaction: { enabled: true }
-    acpx:
-      agent: pi
-      stateDirs: [~/.pi]
-      compact: true
-      effort: { configId: thought_level }
-      usage: { cache: true, command: "/session" }
-  codex:
-    compaction: { enabled: true }
-    acpx:
-      agent: codex
-      stateDirs: [~/.codex]
-      compact: true
-      effort: { configId: reasoning_effort }
-      usage: { cache: true }
   # `/compact` is an adapter command here: the record carries a `Compact
   # conversation` tool call, 16512 -> 3492 tokens at $0.00 reported
   # (compaction-probe.md §1).
@@ -174,22 +157,17 @@ harnesses:
     options: { args: [--approve-all] }
 
 scouts:
-  model: openrouter/baidu/ernie-5.5-flash-preview:free
-  effort: high
+  model: opencode-go/deepseek-v4.1-flash
+  effort: max
 # Harness model id -> OpenRouter model id, only where matching cannot resolve.
-# @free maps to its primary's $0 row (ernie-free); omp-internal Go hops are
-# invisible to pricing — limitation journaled, steered as observation.
+# OpenRouter spells the Claude point releases with a dot (5.5); omp and the
+# short aliases use a dash (5-5), so both spellings map to the dotted row.
 priceIds:
-  "@free": baidu/ernie-5.5-flash-preview:free
-  opencode-go/beam-free: reflection/beam-1.0-501b-a23b
-  opencode/hy4-flash-free: reflection/beam-1.0-501b-a23b
-  opencode-go/hy4-flash-free: reflection/beam-1.0-501b-a23b
-  opus: anthropic/claude-opus-5-5
-  sonnet: anthropic/claude-sonnet-5-5
+  opus: anthropic/claude-opus-5.5
+  anthropic/claude-opus-5-5: anthropic/claude-opus-5.5
+  opencode-go/muse-ember-1.1-free: meta/muse-ember
 
 semaphores:
   - { name: opencode-go, max: 2 }
-  - { name: openrouter-free, max: 1 }
   - { name: claude, max: 1 }
-  - { name: antigravity, max: 2 }
-  - { name: opencode-free, max: 1 }
+  - { name: opencode-go-free, max: 2 }
