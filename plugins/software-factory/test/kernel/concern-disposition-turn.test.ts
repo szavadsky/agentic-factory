@@ -33,14 +33,9 @@ import {
   runConcernLadder,
   stallWithConcern,
 } from "./concern-fixtures.js";
+import { withFlow } from "./flow-harness.js";
 import { task, waveDispatchState } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  setupFlowRepo,
-  whenTurn,
-  writeTask,
-} from "./s2-helpers.js";
+import { cleanupFlowRepo, whenTurn, writeTask } from "./s2-helpers.js";
 import { approver } from "./saga-helpers.js";
 import { writeHold, writePlan } from "./steer-holds-helpers.js";
 import { outcome } from "./test-env.js";
@@ -227,10 +222,7 @@ describe("explicit concern disposition", () => {
 
 describe("single flight", () => {
   it("never runs a second concern turn while one is in flight", async () => {
-    const { repo, goal } = setupFlowRepo({});
-    const harness = new FakeHarness({ id: "fake" });
-    const runtime = await makeRuntime(repo, goal, { fake: harness });
-    try {
+    await withFlow({}, async ({ harness, runtime }) => {
       writePlan(runtime);
       await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
       await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
@@ -264,9 +256,7 @@ describe("single flight", () => {
       release();
       expect(await first).toMatchObject({ ran: true });
       expect(pmCalls).toBe(1);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    });
   }, 60_000);
 });
 
@@ -313,166 +303,175 @@ function scriptFlows(
 describe("mid-iteration concern disposition", () => {
   it("disposes a concern after the steer debounce holds, before wave end", async () => {
     const DEBOUNCE_MS = 1_000;
-    const { repo, goal } = setupFlowRepo({
-      semaphores: [{ name: "overall", max: 4 }],
-      limits: { steerDebounceSeconds: DEBOUNCE_MS / 1000 },
-    });
-    const harness = new FakeHarness({ id: "fake" });
-    const runtime = await makeRuntime(repo, goal, { fake: harness });
-    writePlan(runtime);
-    await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-    await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
-    await writeTask(
-      runtime,
-      task("gamma", { scope: ["gamma.txt"], deps: ["beta"] }),
-    );
-    let fakeNow = Date.now();
-    const startedAt = fakeNow;
-    const fakeSleep = async (ms: number): Promise<void> => {
-      fakeNow += ms;
-    };
-    let releaseBeta!: () => void;
-    const betaGate = new Promise<void>((resolve) => {
-      releaseBeta = resolve;
-    });
-    const seen = { betaStarted: false, betaDone: false, gammaStarted: false };
-    let pmSawBetaRunning = false;
-    let pmElapsed = -1;
-    try {
-      scriptFlows(
-        harness,
-        {
-          betaGate,
-          alphaConcern: {
-            kind: "risk",
-            calibration: "architect",
-            text: CONCERN_TEXT,
+    await withFlow(
+      {
+        semaphores: [{ name: "overall", max: 4 }],
+        limits: { steerDebounceSeconds: DEBOUNCE_MS / 1000 },
+      },
+      async ({ harness, runtime }) => {
+        writePlan(runtime);
+        await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
+        await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
+        await writeTask(
+          runtime,
+          task("gamma", { scope: ["gamma.txt"], deps: ["beta"] }),
+        );
+        let fakeNow = Date.now();
+        const startedAt = fakeNow;
+        const fakeSleep = async (ms: number): Promise<void> => {
+          fakeNow += ms;
+        };
+        let releaseBeta!: () => void;
+        const betaGate = new Promise<void>((resolve) => {
+          releaseBeta = resolve;
+        });
+        const seen = {
+          betaStarted: false,
+          betaDone: false,
+          gammaStarted: false,
+        };
+        let pmSawBetaRunning = false;
+        let pmElapsed = -1;
+        scriptFlows(
+          harness,
+          {
+            betaGate,
+            alphaConcern: {
+              kind: "risk",
+              calibration: "architect",
+              text: CONCERN_TEXT,
+            },
           },
-        },
-        seen,
-      );
-      harness.script(
-        (req, ctx) => {
-          if (req.prompt.includes(CONCERN_TEXT)) {
-            pmSawBetaRunning = seen.betaStarted && !seen.betaDone;
-            pmElapsed = fakeNow - startedAt;
-            writeHold(runtime, CONCERN_ID, []);
-          }
-          ctx.writeOutcome(outcome({ summary: "concern turn" }));
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "pm" }), fallback: true },
-      );
+          seen,
+        );
+        harness.script(
+          (req, ctx) => {
+            if (req.prompt.includes(CONCERN_TEXT)) {
+              pmSawBetaRunning = seen.betaStarted && !seen.betaDone;
+              pmElapsed = fakeNow - startedAt;
+              writeHold(runtime, CONCERN_ID, []);
+            }
+            ctx.writeOutcome(outcome({ summary: "concern turn" }));
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "pm" }), fallback: true },
+        );
 
-      const dispatched = runDispatch(runtime, {
-        ...noBound,
-        iteration: 1,
-        seenSteers: [],
-        steerWatchTickMs: 20,
-        now: () => fakeNow,
-        sleep: fakeSleep,
-      });
-      const turned = await waitUntil(() =>
-        harness.calls.some(
-          (call) =>
-            fakeTurnIdentity(call).step === "pm" &&
-            call.prompt.includes(CONCERN_TEXT),
-        ),
-      );
-      expect(turned).toBe(true);
-      expect(pmSawBetaRunning).toBe(true);
-      expect(pmElapsed).toBeGreaterThanOrEqual(DEBOUNCE_MS);
-      expect(seen.betaDone).toBe(false);
-      releaseBeta();
-      const result = await dispatched;
-      expect(result.reason).toBe("boundary");
-      const concernPmTurns = harness.calls.filter(
-        (call) =>
-          fakeTurnIdentity(call).step === "pm" &&
-          call.prompt.includes(CONCERN_TEXT),
-      );
-      expect(concernPmTurns).toHaveLength(1);
-      const records = await runtime.store.listRecords();
-      const tasks = await runtime.store.listTasks();
-      const { dispositions } = deriveConcerns(records, {
-        tasks,
-        holds: (await readHolds(runtime.store)).holds,
-      });
-      expect(dispositions.get(CONCERN_ID)?.kind).toBe("architect");
-      expect(
-        fs.existsSync(path.join(holdsDir(runtime.store), `${CONCERN_ID}.yaml`)),
-      ).toBe(true);
-    } finally {
-      releaseBeta();
-      cleanupFlowRepo(repo);
-    }
+        try {
+          const dispatched = runDispatch(runtime, {
+            ...noBound,
+            iteration: 1,
+            seenSteers: [],
+            steerWatchTickMs: 20,
+            now: () => fakeNow,
+            sleep: fakeSleep,
+          });
+          const turned = await waitUntil(() =>
+            harness.calls.some(
+              (call) =>
+                fakeTurnIdentity(call).step === "pm" &&
+                call.prompt.includes(CONCERN_TEXT),
+            ),
+          );
+          expect(turned).toBe(true);
+          expect(pmSawBetaRunning).toBe(true);
+          expect(pmElapsed).toBeGreaterThanOrEqual(DEBOUNCE_MS);
+          expect(seen.betaDone).toBe(false);
+          releaseBeta();
+          const result = await dispatched;
+          expect(result.reason).toBe("boundary");
+          const concernPmTurns = harness.calls.filter(
+            (call) =>
+              fakeTurnIdentity(call).step === "pm" &&
+              call.prompt.includes(CONCERN_TEXT),
+          );
+          expect(concernPmTurns).toHaveLength(1);
+          const records = await runtime.store.listRecords();
+          const tasks = await runtime.store.listTasks();
+          const { dispositions } = deriveConcerns(records, {
+            tasks,
+            holds: (await readHolds(runtime.store)).holds,
+          });
+          expect(dispositions.get(CONCERN_ID)?.kind).toBe("architect");
+          expect(
+            fs.existsSync(
+              path.join(holdsDir(runtime.store), `${CONCERN_ID}.yaml`),
+            ),
+          ).toBe(true);
+        } finally {
+          releaseBeta();
+        }
+      },
+    );
   }, 60_000);
 
   it("decides a blocking concern at once on the fast path, debounce notwithstanding", async () => {
-    const { repo, goal } = setupFlowRepo({
-      semaphores: [{ name: "overall", max: 4 }],
-      limits: { steerDebounceSeconds: 3_600 },
-    });
-    const harness = new FakeHarness({ id: "fake" });
-    const runtime = await makeRuntime(repo, goal, { fake: harness });
-    writePlan(runtime);
-    await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-    await writeTask(
-      runtime,
-      task("gamma", { scope: ["gamma.txt"], deps: ["alpha"] }),
-    );
-    const fakeNow = Date.now();
-    const startedAt = fakeNow;
-    const frozenSleep = async (): Promise<void> => {};
-    const seen = { betaStarted: false, betaDone: false, gammaStarted: false };
-    let pmBeforeGamma = false;
-    let pmElapsed = -1;
-    try {
-      scriptFlows(
-        harness,
-        {
-          alphaConcern: {
-            kind: "risk",
-            calibration: "architect",
-            text: CONCERN_TEXT,
+    await withFlow(
+      {
+        semaphores: [{ name: "overall", max: 4 }],
+        limits: { steerDebounceSeconds: 3_600 },
+      },
+      async ({ harness, runtime }) => {
+        writePlan(runtime);
+        await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
+        await writeTask(
+          runtime,
+          task("gamma", { scope: ["gamma.txt"], deps: ["alpha"] }),
+        );
+        const fakeNow = Date.now();
+        const startedAt = fakeNow;
+        const frozenSleep = async (): Promise<void> => {};
+        const seen = {
+          betaStarted: false,
+          betaDone: false,
+          gammaStarted: false,
+        };
+        let pmBeforeGamma = false;
+        let pmElapsed = -1;
+        scriptFlows(
+          harness,
+          {
+            alphaConcern: {
+              kind: "risk",
+              calibration: "architect",
+              text: CONCERN_TEXT,
+            },
           },
-        },
-        seen,
-      );
-      harness.script(
-        (req, ctx) => {
-          if (req.prompt.includes(CONCERN_TEXT)) {
-            pmBeforeGamma = !seen.gammaStarted;
-            pmElapsed = fakeNow - startedAt;
-            writeHold(runtime, CONCERN_ID, []);
-          }
-          ctx.writeOutcome(outcome({ summary: "concern turn" }));
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "pm" }), fallback: true },
-      );
+          seen,
+        );
+        harness.script(
+          (req, ctx) => {
+            if (req.prompt.includes(CONCERN_TEXT)) {
+              pmBeforeGamma = !seen.gammaStarted;
+              pmElapsed = fakeNow - startedAt;
+              writeHold(runtime, CONCERN_ID, []);
+            }
+            ctx.writeOutcome(outcome({ summary: "concern turn" }));
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "pm" }), fallback: true },
+        );
 
-      const result = await runDispatch(runtime, {
-        ...noBound,
-        iteration: 1,
-        seenSteers: [],
-        steerWatchTickMs: 20,
-        now: () => fakeNow,
-        sleep: frozenSleep,
-      });
-      expect(result.reason).toBe("boundary");
-      expect(pmBeforeGamma).toBe(true);
-      expect(pmElapsed).toBeLessThan(3_600_000);
-      expect(seen.gammaStarted).toBe(true);
-      const records = await runtime.store.listRecords();
-      const tasks = await runtime.store.listTasks();
-      const { dispositions } = deriveConcerns(records, {
-        tasks,
-        holds: (await readHolds(runtime.store)).holds,
-      });
-      expect(dispositions.get(CONCERN_ID)?.kind).toBe("architect");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+        const result = await runDispatch(runtime, {
+          ...noBound,
+          iteration: 1,
+          seenSteers: [],
+          steerWatchTickMs: 20,
+          now: () => fakeNow,
+          sleep: frozenSleep,
+        });
+        expect(result.reason).toBe("boundary");
+        expect(pmBeforeGamma).toBe(true);
+        expect(pmElapsed).toBeLessThan(3_600_000);
+        expect(seen.gammaStarted).toBe(true);
+        const records = await runtime.store.listRecords();
+        const tasks = await runtime.store.listTasks();
+        const { dispositions } = deriveConcerns(records, {
+          tasks,
+          holds: (await readHolds(runtime.store)).holds,
+        });
+        expect(dispositions.get(CONCERN_ID)?.kind).toBe("architect");
+      },
+    );
   }, 60_000);
 });

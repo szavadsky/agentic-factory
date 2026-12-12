@@ -68,7 +68,7 @@ describe("customer-scale no-model fixture", () => {
 
   afterAll(() => {
     base?.cleanup();
-  });
+  }, 120_000);
 
   it("builds hundreds of mixed-state tasks and ~2700 concerns in seconds", () => {
     const { counts } = base;

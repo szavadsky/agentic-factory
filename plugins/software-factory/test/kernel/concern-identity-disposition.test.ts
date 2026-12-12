@@ -407,7 +407,7 @@ describe("scale fixture open set", () => {
   afterAll(() => {
     base?.cleanup();
     doubled?.cleanup();
-  });
+  }, 120_000);
 
   function openIds(fixture: ScaleFixture): string[] {
     const forwarded = forwardedConcerns(fixture.records, {

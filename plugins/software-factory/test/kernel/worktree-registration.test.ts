@@ -14,12 +14,8 @@ import {
 import { removeWorktree } from "../../src/kernel/worktree/sweep.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  setupFlowRepo,
-  writeTask,
-} from "./s2-helpers.js";
+import { writeTask } from "./s2-helpers.js";
+import { withFlow } from "./flow-harness.js";
 
 /** Canonical paths git still registers in `repo`. */
 function registeredPaths(repo: TmpRepo): string[] {
@@ -30,15 +26,25 @@ function registeredPaths(repo: TmpRepo): string[] {
     .map((line) => canonicalPath(line.slice("worktree ".length)));
 }
 
+/**
+ * Writes a task and ensures its worktree, for tests that start from a live
+ * tree.
+ */
+async function seeded(
+  runtime: Parameters<typeof ensureTaskWorktree>[0],
+  slug = "alpha",
+) {
+  const file = task(slug);
+  await writeTask(runtime, file);
+  const ensured = await ensureTaskWorktree(runtime, file);
+  expect(ensured.error).toBeUndefined();
+  return { file, ensured };
+}
+
 describe("stale worktree registrations", () => {
   it("ensure prunes a stale registration at the target and recreates the tree", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const runtime = await makeRuntime(repo, goal, {});
-      const file = task("alpha");
-      await writeTask(runtime, file);
-      const first = await ensureTaskWorktree(runtime, file);
-      expect(first.error).toBeUndefined();
+    await withFlow({}, async ({ repo, runtime }) => {
+      const { file, ensured: first } = await seeded(runtime);
       expect(first.created).toBe(true);
 
       // The tree is gone but its registration remains: the state an fs.rm
@@ -55,15 +61,11 @@ describe("stale worktree registrations", () => {
       expect(repo.git(["rev-parse", "HEAD"], { cwd: second.path }).code).toBe(
         0,
       );
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    });
   }, 60_000);
 
   it("recreates a wrong-branch goal checkout whose registration survives a failed remove", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const runtime = await makeRuntime(repo, goal, {});
+    await withFlow({}, async ({ repo, runtime }) => {
       const checkout = runtime.paths.goalCheckout;
       repo.git(["checkout", "-B", "operator-fix"], { cwd: checkout });
       // A locked worktree makes `worktree remove --force` fail while its
@@ -84,15 +86,11 @@ describe("stale worktree registrations", () => {
       ).toBe(runtime.paths.integrationBranch);
       expect(registeredPaths(repo)).toContain(canonicalPath(checkout));
       expect(fs.existsSync(path.join(checkout, ".git"))).toBe(true);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    });
   }, 60_000);
 
   it("an add keeps a registration whose directory still exists", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const runtime = await makeRuntime(repo, goal, {});
+    await withFlow({}, async ({ repo, runtime }) => {
       const alpha = task("alpha");
       const beta = task("beta");
       await writeTask(runtime, alpha);
@@ -109,19 +107,12 @@ describe("stale worktree registrations", () => {
       expect(fs.readFileSync(path.join(live.path, "work.txt"), "utf8")).toBe(
         "kept\n",
       );
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    });
   }, 60_000);
 
   it("recovery prunes stale registrations unconditionally", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const runtime = await makeRuntime(repo, goal, {});
-      const file = task("alpha");
-      await writeTask(runtime, file);
-      const ensured = await ensureTaskWorktree(runtime, file);
-      expect(ensured.error).toBeUndefined();
+    await withFlow({}, async ({ repo, runtime }) => {
+      const { ensured } = await seeded(runtime);
 
       // A live task's tree keeps its registration through the sweep, so only
       // an unconditional recovery prune can clear the stale entry.
@@ -130,19 +121,12 @@ describe("stale worktree registrations", () => {
 
       await recoverLaunch(runtime);
       expect(registeredPaths(repo)).not.toContain(canonicalPath(ensured.path));
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    });
   }, 60_000);
 
   it("removeWorktree prunes the registration its fs.rm fallback orphaned", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const runtime = await makeRuntime(repo, goal, {});
-      const file = task("alpha");
-      await writeTask(runtime, file);
-      const ensured = await ensureTaskWorktree(runtime, file);
-      expect(ensured.error).toBeUndefined();
+    await withFlow({}, async ({ repo, runtime }) => {
+      const { ensured } = await seeded(runtime);
 
       // With the gitdir link gone, `git worktree remove` refuses and the
       // fs.rm fallback is the removal that actually happens.
@@ -156,15 +140,11 @@ describe("stale worktree registrations", () => {
       await removeWorktree(runtime.repo, repo.dir, ensured.path);
       expect(fs.existsSync(ensured.path)).toBe(false);
       expect(registeredPaths(repo)).not.toContain(canonicalPath(ensured.path));
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    });
   }, 60_000);
 
   it("resetBaselineWorktree prunes after its fs.rm fallback before re-adding", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const runtime = await makeRuntime(repo, goal, {});
+    await withFlow({}, async ({ repo, runtime }) => {
       const head = repo.git(["rev-parse", "HEAD"]).stdout.trim();
       const dir = baselineScratchPath(
         runtime.configs,
@@ -187,15 +167,11 @@ describe("stale worktree registrations", () => {
       expect(repo.git(["rev-parse", "HEAD"], { cwd: dir }).stdout.trim()).toBe(
         head,
       );
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    });
   }, 60_000);
 
   it("resetBaselineWorktree prunes a stale registration when the directory is missing", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const runtime = await makeRuntime(repo, goal, {});
+    await withFlow({}, async ({ repo, runtime }) => {
       const head = repo.git(["rev-parse", "HEAD"]).stdout.trim();
       const dir = baselineScratchPath(
         runtime.configs,
@@ -217,8 +193,6 @@ describe("stale worktree registrations", () => {
       expect(repo.git(["rev-parse", "HEAD"], { cwd: dir }).stdout.trim()).toBe(
         head,
       );
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    });
   }, 60_000);
 });

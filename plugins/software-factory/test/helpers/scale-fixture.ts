@@ -6,28 +6,24 @@
  * stale-close holds, `debtClosed`), and renders every history-sensitive view
  * with the real renderers, returning byte sizes. No model runs.
  *
- * Concern lengths target the factory's own historic goal records, measured
- * over forwarded+debt+handled entries of 82 wt/v3 `context-data.json` views:
- * text n=2587 median 355 p95 714; evidence n=2293 median 121 p95 297 (`HISTORIC_CONCERN_LENGTHS`).
+ * Concern lengths target the factory's own historic goal records (82 wt/v3
+ * `context-data.json` views): text median 355 p95 714; evidence median 121
+ * p95 297 (`HISTORIC_CONCERN_LENGTHS`). Record files use the folder-store
+ * layout directly, not `appendRecord` (sealing ~1100 records takes ~5s/600).
  *
- * `doubleHistory` appends closed history only (closed tasks, disposed or
- * merged-owner concerns, earlier iterations) after the base records; base
- * generation is identical between modes, so `openWork` deep-equals.
+ * `doubleHistory` appends closed history only (closed tasks, disposed
+ * concerns, earlier iterations) after the base records; `openWork` deep-equals.
  *
- * The preparer-path pack renders every section full by default (worst-case
- * preparer), the packs carry a shallow code map + scope over synthetic checkout
- * files, and `doubledPackTexts` re-renders the architect-full and epic packs
- * from doubled-closed-history data with this run's paths, so equality compares
- * two renders of one run.
- *
- * Record files use the folder-store layout directly instead of `appendRecord`
- * (sealing ~1100 records takes ~5s/600; `listRecords`, `derive`, the funnel read the same files).
+ * Views cache on first access; packs render every section full by default
+ * (worst-case preparer) and `doubledPackTexts` re-renders the architect-full
+ * and epic packs from doubled-closed-history data.
  */
 
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import yaml from "yaml";
+import { loadConfigs } from "../../src/kernel/config.js";
 import { resolveRepoManifest } from "../../src/kernel/config/manifest.js";
 import {
   openConcerns,
@@ -35,31 +31,27 @@ import {
   renderContextData,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
-import { loadConfigs } from "../../src/kernel/config.js";
 import type { PackSection } from "../../src/kernel/context-pack/types.js";
 import type { Hold } from "../../src/kernel/mailbox/types.js";
+import { readPlanDocuments } from "../../src/kernel/origin-metrics.js";
 import { KERNEL_TURN_STEPS } from "../../src/kernel/outcome.js";
 import { outcomeExampleVar } from "../../src/kernel/outcome-example.js";
 import { kernelStepOutcomeSchema } from "../../src/kernel/outcome-schemas.js";
-import { readPlanDocuments } from "../../src/kernel/origin-metrics.js";
 import { lastGateRecord, planCheckVars } from "../../src/kernel/plan-check.js";
 import {
   formatPlanDiff,
   formatPlanList,
   planBullets,
 } from "../../src/kernel/plan-file.js";
+import { NO_TURN_INPUTS } from "../../src/kernel/pm/ladder.js";
+import { openConcernBrief, pmTurnVars } from "../../src/kernel/pm/prompts.js";
+import { ownedDebts } from "../../src/kernel/pm/holds.js";
 import {
   unmarkedConcerns,
   unmarkedDebts,
-  ownedDebts,
-} from "../../src/kernel/pm.js";
-import { NO_TURN_INPUTS } from "../../src/kernel/pm/ladder.js";
-import { openConcernBrief, pmTurnVars } from "../../src/kernel/pm/prompts.js";
-import {
-  builtinPrompts,
-  loadPrompts,
-  type PromptLibrary,
-} from "../../src/kernel/prompts.js";
+} from "../../src/kernel/pm/routes/stall.js";
+import type { PromptLibrary } from "../../src/kernel/prompts.js";
+import { builtinPrompts, loadPrompts } from "../../src/kernel/prompts.js";
 import { buildStatus, renderStatus } from "../../src/kernel/status.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
@@ -77,12 +69,12 @@ import {
   bulletLine,
   generateScaleData,
 } from "./scale-generate.js";
+import { SCALE_EPICS, writeRecordFiles } from "./scale-model.js";
 import {
   checkoutCodeMap,
   doubledPackTexts as renderDoubledPackTexts,
   scalePackInputs,
 } from "./scale-packs.js";
-import { SCALE_EPICS, writeRecordFiles } from "./scale-model.js";
 
 /** Historic goal-record concern lengths the fixture texts are sampled from. */
 export const HISTORIC_CONCERN_LENGTHS = {
@@ -92,16 +84,19 @@ export const HISTORIC_CONCERN_LENGTHS = {
   evidenceP95: 297,
 } as const;
 
-export type ScaleViewKey =
-  | "architectPackPreparer"
-  | "architectPackFallback"
-  | "epicPack"
-  | "planCheckerPrompt"
-  | "pmPrompt"
-  | "status"
-  | "summary"
-  | "contextData"
-  | "planBullets";
+export const VIEW_KEYS = [
+  "architectPackPreparer",
+  "architectPackFallback",
+  "epicPack",
+  "planCheckerPrompt",
+  "pmPrompt",
+  "status",
+  "summary",
+  "contextData",
+  "planBullets",
+] as const;
+
+export type ScaleViewKey = (typeof VIEW_KEYS)[number];
 
 export interface ScaleFixtureOptions {
   /** Append closed history (closed tasks, disposed concerns, earlier iterations). */
@@ -119,7 +114,6 @@ export interface ScaleFixtureCounts {
   recordedConcerns: number;
   distinctTexts: number;
   reRaises: number;
-  exactRepeats: number;
   forwardLines: number;
   undisposedConcerns: number;
   undisposedTexts: number;
@@ -141,7 +135,6 @@ export interface ScaleOpenWork {
   undisposedTexts: string[];
   openDebtTexts: string[];
   parked: string[];
-  planBulletSlugsForOpen: string[];
 }
 
 export interface ScaleFixture {
@@ -157,6 +150,7 @@ export interface ScaleFixture {
   manifest: { path: string; xml: string; projects: readonly ManifestProject[] };
   counts: ScaleFixtureCounts;
   openWork: ScaleOpenWork;
+  /** Rendered on first access and cached; see the file header. */
   texts: Record<ScaleViewKey, string>;
   bytes: Record<ScaleViewKey, number>;
   /** Packs re-rendered in this run from doubled-closed-history data under identical temp paths; when built with `doubleHistory` they equal the `texts` packs. Computed on first access, so consumers that never read it never pay the doubled generation + funnel. */
@@ -173,13 +167,14 @@ function renderTurnPrompt(
   vars: Record<string, string>,
   step: "pm" | "plancheck",
 ): string {
-  const filled: Record<string, string> = { ...vars };
-  filled.outcome_schema = outcomeExampleVar(
-    fragment,
-    KERNEL_TURN_STEPS[step],
-    kernelStepOutcomeSchema(step),
-  );
-  return library.render(fragment, filled);
+  return library.render(fragment, {
+    ...vars,
+    outcome_schema: outcomeExampleVar(
+      fragment,
+      KERNEL_TURN_STEPS[step],
+      kernelStepOutcomeSchema(step),
+    ),
+  });
 }
 
 /** Builds the scale fixture in a fresh temp store; see the file header. */
@@ -200,23 +195,21 @@ export async function buildScaleFixture(
     const { records, state, tasks: allTasks, baseBuilt } = data;
     const planText = buildPlanText(baseBuilt);
     const epic = SCALE_EPICS[0]!;
-    const epicPlanText =
-      [
-        `# Epic ${epic} plan`,
-        "",
-        ...baseBuilt
-          .filter((b) => b.file.epic === epic && b.group !== "cancelled")
-          .flatMap((b) => bulletLine(b.file)),
-      ].join("\n") + "\n";
+    const epicPlanText = `${[
+      `# Epic ${epic} plan`,
+      "",
+      ...baseBuilt
+        .filter((b) => b.file.epic === epic && b.group !== "cancelled")
+        .flatMap((b) => bulletLine(b.file)),
+    ].join("\n")}\n`;
     await store.writeFile("plan.md", planText);
     await store.writeFile(`epics/${epic}.md`, epicPlanText);
     const tasksDir = path.join(goalDir, "tasks");
     fs.mkdirSync(tasksDir, { recursive: true });
-    const taskBatchSize = 96;
-    for (let i = 0; i < allTasks.length; i += taskBatchSize) {
+    for (let i = 0; i < allTasks.length; i += 96) {
       await Promise.all(
         allTasks
-          .slice(i, i + taskBatchSize)
+          .slice(i, i + 96)
           .map((file) =>
             fs.promises.writeFile(
               path.join(tasksDir, `${file.slug}.md`),
@@ -268,7 +261,6 @@ export async function buildScaleFixture(
       codeMap,
       scope,
     };
-
     const { funnel, architectInput, epicInput } = scalePackInputs(packDeps, {
       records,
       tasks: allTasks,
@@ -285,17 +277,12 @@ export async function buildScaleFixture(
     const runtime = {
       store,
       paths: { goalCheckout: goalDir, goalDir },
-      configs: {
-        process: configs.process,
-        repo: configs.repo,
-      },
+      configs: { process: configs.process, repo: configs.repo },
     } as unknown as KernelRuntime;
     const plans = await readPlanDocuments(store);
     const judged = new Set(data.holds.map((hold) => hold.steer));
-    /**
-     * The PM prompt that carries decide-now concerns/debts, mirroring
-     * `runStallPm` with no parks.
-     */
+    // The PM prompt that carries decide-now concerns/debts, mirroring
+    // `runStallPm` with no parks.
     const pmVars = pmTurnVars(
       runtime,
       { iteration: state.iteration, state },
@@ -328,63 +315,89 @@ export async function buildScaleFixture(
       (await store.iterations.read(state.iteration, "summary.md")) ?? "";
     const bullets = planBullets(planText);
     const prompts = builtinPrompts();
-    const texts: Record<ScaleViewKey, string> = {
-      architectPackPreparer: renderContextPack(
-        {
-          ...architectInput,
-          fullSections: options.preparerSections ?? PACK_SECTIONS,
-        },
-        prompts,
-      ),
-      architectPackFallback: renderContextPack(
-        { ...architectInput, fullSections: [] },
-        prompts,
-      ),
-      epicPack: renderContextPack(epicInput, prompts),
-      planCheckerPrompt: renderTurnPrompt(
-        promptLibrary,
-        "plan-checker",
-        {
-          ...planCheckVars(
-            runtime,
-            { iteration: state.iteration, state },
-            store.plans.existing(),
-            allTasks,
-            lastGateRecord(records, store),
-            records,
-            data.holds,
-          ),
-          outcome_path: path.join(goalDir, "outcome.yaml"),
-        },
-        "plancheck",
-      ),
-      pmPrompt: renderTurnPrompt(
-        promptLibrary,
-        "pm",
-        { ...pmVars, outcome_path: path.join(goalDir, "outcome.yaml") },
-        "pm",
-      ),
-      status: renderStatus(
-        buildStatus({
-          goal: "scale-fixture",
-          state,
-          tasks: allTasks,
-          records,
-          plans,
-          holds: data.holds,
-          updatedAt: "2026-01-01T00:00:00.000Z",
-        }),
-      ),
-      summary: summaryText,
-      contextData: renderContextData(architectInput),
-      planBullets: `${[...bullets.values()].map((b) => b.text).join("\n")}\n`,
+    const outcomePath = path.join(goalDir, "outcome.yaml");
+    const cache = new Map<ScaleViewKey, string>();
+    const render = (key: ScaleViewKey): string => {
+      switch (key) {
+        case "architectPackPreparer":
+          return renderContextPack(
+            {
+              ...architectInput,
+              fullSections: options.preparerSections ?? PACK_SECTIONS,
+            },
+            prompts,
+          );
+        case "architectPackFallback":
+          return renderContextPack(
+            { ...architectInput, fullSections: [] },
+            prompts,
+          );
+        case "epicPack":
+          return renderContextPack(epicInput, prompts);
+        case "planCheckerPrompt":
+          return renderTurnPrompt(
+            promptLibrary,
+            "plan-checker",
+            {
+              ...planCheckVars(
+                runtime,
+                { iteration: state.iteration, state },
+                store.plans.existing(),
+                allTasks,
+                lastGateRecord(records, store),
+                records,
+                data.holds,
+              ),
+              outcome_path: outcomePath,
+            },
+            "plancheck",
+          );
+        case "pmPrompt":
+          return renderTurnPrompt(
+            promptLibrary,
+            "pm",
+            { ...pmVars, outcome_path: outcomePath },
+            "pm",
+          );
+        case "status":
+          return renderStatus(
+            buildStatus({
+              goal: "scale-fixture",
+              state,
+              tasks: allTasks,
+              records,
+              plans,
+              holds: data.holds,
+              updatedAt: "2026-01-01T00:00:00.000Z",
+            }),
+          );
+        case "summary":
+          return summaryText;
+        case "contextData":
+          return renderContextData(architectInput);
+        case "planBullets":
+          return `${[...bullets.values()].map((b) => b.text).join("\n")}\n`;
+      }
     };
-    const bytes = Object.fromEntries(
-      Object.entries(texts).map(([key, text]) => [
-        key,
-        enc.encode(text).length,
-      ]),
-    ) as Record<ScaleViewKey, number>;
+    const view = (key: ScaleViewKey): string => {
+      const cached = cache.get(key);
+      if (cached !== undefined) return cached;
+      const text = render(key);
+      cache.set(key, text);
+      return text;
+    };
+    const texts = {} as Record<ScaleViewKey, string>;
+    const bytes = {} as Record<ScaleViewKey, number>;
+    for (const key of VIEW_KEYS) {
+      Object.defineProperty(texts, key, {
+        enumerable: true,
+        get: () => view(key),
+      });
+      Object.defineProperty(bytes, key, {
+        enumerable: true,
+        get: () => enc.encode(view(key)).length,
+      });
+    }
 
     let doubledPackTextsCache:
       | { architectPackPreparer: string; epicPack: string }
@@ -428,7 +441,6 @@ export async function buildScaleFixture(
       recordedConcerns: data.stats.recorded,
       distinctTexts: data.stats.distinct,
       reRaises: data.stats.reRaises,
-      exactRepeats: data.stats.exactRepeats,
       forwardLines: data.specs.reduce(
         (sum, s) => sum + (s.outcome?.forward.length ?? 0),
         0,
@@ -447,17 +459,6 @@ export async function buildScaleFixture(
       evidenceLengths: data.stats.evidenceLengths,
       closedHistoryConcerns: data.stats.historyConcerns,
     };
-    const openWork: ScaleOpenWork = {
-      tasks: openRows.map(([slug, status]) => `${slug}:${status}`).sort(),
-      undisposedConcernIds: open.map((c) => c.id).sort(),
-      undisposedTexts: [...undisposedTexts].sort(),
-      openDebtTexts: funnel.debts.map((d) => d.text).sort(),
-      parked: parked.sort(),
-      planBulletSlugsForOpen: openRows
-        .map(([slug]) => slug)
-        .filter((slug) => bullets.has(slug))
-        .sort(),
-    };
     return {
       dir,
       store,
@@ -474,7 +475,13 @@ export async function buildScaleFixture(
         projects: manifest.projects,
       },
       counts,
-      openWork,
+      openWork: {
+        tasks: openRows.map(([slug, status]) => `${slug}:${status}`).sort(),
+        undisposedConcernIds: open.map((c) => c.id).sort(),
+        undisposedTexts: [...undisposedTexts].sort(),
+        openDebtTexts: funnel.debts.map((d) => d.text).sort(),
+        parked: parked.sort(),
+      },
       texts,
       bytes,
       get doubledPackTexts() {

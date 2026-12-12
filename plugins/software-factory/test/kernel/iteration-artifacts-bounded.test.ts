@@ -44,7 +44,7 @@ describe("scale fixture: closed history does not grow the bounded artifacts", ()
   afterAll(() => {
     base?.cleanup();
     doubled?.cleanup();
-  });
+  }, 120_000);
 
   it("keeps context-data.json identical under doubled closed history", () => {
     expect(

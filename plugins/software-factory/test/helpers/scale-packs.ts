@@ -2,21 +2,20 @@
  * Pack inputs for the scale fixture: the synthetic checkout code map + scope
  * and the goal/epic `ContextPackInput`s, built exactly as production builds
  * them (`boundary-consult`'s epic input passes every task to the funnel, so
- * other epics' folds still dispose their concerns). Split out of
- * `scale-fixture.ts` for the file-size gate.
+ * other epics' folds still dispose their concerns).
  */
 
 import fs from "node:fs";
 import path from "node:path";
 import {
   type ContextPackInput,
+  codeMapRoots,
   funnelSections,
   goalDebtRecords,
-  recordsForAudience,
-  renderContextPack,
-  codeMapRoots,
   isTestPath,
   PACK_SECTIONS,
+  recordsForAudience,
+  renderContextPack,
   shallowCodeMap,
 } from "../../src/kernel/context-pack.js";
 import type {
@@ -44,28 +43,21 @@ export function checkoutCodeMap(goalDir: string): {
   codeMap: string[];
   scope: CodeScope;
 } {
+  const scope = { sourceFiles: 0, sourceLines: 0, testFiles: 0, testLines: 0 };
   for (const [rel, lines] of CHECKOUT_FILES) {
     const full = path.join(goalDir, rel);
     fs.mkdirSync(path.dirname(full), { recursive: true });
     fs.writeFileSync(full, "x\n".repeat(lines));
-  }
-  const codeMap = shallowCodeMap(CHECKOUT_FILES.map(([rel]) => rel));
-  const counts = {
-    sourceFiles: 0,
-    sourceLines: 0,
-    testFiles: 0,
-    testLines: 0,
-  };
-  for (const [rel, lines] of CHECKOUT_FILES) {
     if (isTestPath(rel)) {
-      counts.testFiles += 1;
-      counts.testLines += lines;
+      scope.testFiles += 1;
+      scope.testLines += lines;
     } else {
-      counts.sourceFiles += 1;
-      counts.sourceLines += lines;
+      scope.sourceFiles += 1;
+      scope.sourceLines += lines;
     }
   }
-  return { codeMap, scope: { roots: codeMapRoots(codeMap), ...counts } };
+  const codeMap = shallowCodeMap(CHECKOUT_FILES.map(([rel]) => rel));
+  return { codeMap, scope: { roots: codeMapRoots(codeMap), ...scope } };
 }
 
 /** One goal state's records/tasks/state/holds, the pack funnel's inputs. */
@@ -149,16 +141,19 @@ export function scalePackInputs(
     scope: { audience: { kind: "epic", epic: deps.epic }, holds: d.holds },
     planText: deps.epicPlanText,
   });
-  const epicInput: ContextPackInput = {
-    ...architectInput,
-    epic: deps.epic,
-    tasks: d.tasks.filter((t) => t.epic === deps.epic),
-    planPath: path.join(deps.goalDir, `epics/${deps.epic}.md`),
-    forwarded: epicFunnel.forwarded,
-    debts: epicFunnel.debts,
-    fullSections: [],
+  return {
+    funnel,
+    architectInput,
+    epicInput: {
+      ...architectInput,
+      epic: deps.epic,
+      tasks: d.tasks.filter((t) => t.epic === deps.epic),
+      planPath: path.join(deps.goalDir, `epics/${deps.epic}.md`),
+      forwarded: epicFunnel.forwarded,
+      debts: epicFunnel.debts,
+      fullSections: [],
+    },
   };
-  return { funnel, architectInput, epicInput };
 }
 
 /**

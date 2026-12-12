@@ -48,6 +48,7 @@ import { FINDINGS, reviewed } from "./plan-review-fixtures.js";
 import { ALPHA_PLAN, GOAL_PLAN } from "./saga-helpers.js";
 import {
   cleanupFlowRepo,
+  type FlowRepoOptions,
   makeRuntime,
   setupFlowRepo,
   whenTurn,
@@ -116,6 +117,16 @@ async function seedGoalCheck(runtime: KernelRuntime): Promise<void> {
   );
 }
 
+/** Writes the beta task and its one-line goal plan. */
+async function betaPlan(runtime: KernelRuntime): Promise<void> {
+  await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
+  fs.writeFileSync(
+    path.join(runtime.store.goalDir, "plan.md"),
+    "# Plan\n\n- beta — Beta.\n",
+    "utf8",
+  );
+}
+
 /** The agent records for one step, in order. */
 async function stepRecords(runtime: KernelRuntime, step: string) {
   return (await runtime.store.listRecords()).filter(
@@ -135,52 +146,67 @@ function expectOutageAttemptsThenDone(records: readonly StepRecord[]): void {
   }
 }
 
+/**
+ * Runs one step in its own flow repo against a scripted auth outage: the step
+ * waits, reruns the same turn, and the rerun is answered by `respond`.
+ */
+async function outageStep<R>(opts: {
+  when: ScriptWhen;
+  respond: FakeTurnHandler;
+  prepare?: (runtime: KernelRuntime) => Promise<void>;
+  repo?: FlowRepoOptions;
+  run: (runtime: KernelRuntime, sleeps: number[]) => Promise<R>;
+}): Promise<{ result: R; sleeps: number[]; records: StepRecord[] }> {
+  const { repo, goal } = setupFlowRepo({ aliases: ALIASES, ...opts.repo });
+  try {
+    const harness = new FakeHarness({ id: "fake" });
+    const runtime = await makeRuntime(repo, goal, { fake: harness });
+    await opts.prepare?.(runtime);
+    const sleeps = waitingOutage(runtime);
+    scriptAuthOutages(harness, opts.when);
+    harness.script(opts.respond, { when: opts.when });
+    const result = await opts.run(runtime, sleeps);
+    return { result, sleeps, records: await runtime.store.listRecords() };
+  } finally {
+    cleanupFlowRepo(repo);
+  }
+}
+
 describe("plan checker outage", () => {
   it("waits, reruns the checker turn, and uses its verdict", async () => {
-    const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
-      fs.writeFileSync(
-        path.join(runtime.store.goalDir, "plan.md"),
-        "# Plan\n\n- beta — Beta.\n",
-        "utf8",
-      );
-      const state = derive(
-        await runtime.store.listTasks(),
-        await runtime.store.listRecords(),
-        runtime.configs.process.flows,
-      );
-      const sleeps = waitingOutage(runtime);
-      scriptAuthOutages(harness, whenTurn({ step: PLAN_CHECK_STEP }));
-      harness.script(
-        (req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              summary: "plan progresses",
-              planCheck: { verdict: "progress", evidence: [], followUps: [] },
-            }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: PLAN_CHECK_STEP }) },
-      );
+    const {
+      result: turn,
+      sleeps,
+      records,
+    } = await outageStep({
+      when: whenTurn({ step: PLAN_CHECK_STEP }),
+      respond: (req, ctx) => {
+        ctx.writeOutcome(
+          outcome({
+            summary: "plan progresses",
+            planCheck: { verdict: "progress", evidence: [], followUps: [] },
+          }),
+        );
+        return fakeTurnResult(req);
+      },
+      prepare: betaPlan,
+      run: async (runtime) => {
+        const state = derive(
+          await runtime.store.listTasks(),
+          await runtime.store.listRecords(),
+          runtime.configs.process.flows,
+        );
+        return runPlanCheck(runtime, { iteration: 1, round: 1, state });
+      },
+    });
 
-      const turn = await runPlanCheck(runtime, {
-        iteration: 1,
-        round: 1,
-        state,
-      });
-
-      expect(turn.verdict).toBe("progress");
-      expect(turn.infra).toBeUndefined();
-      expect(sleeps.length).toBeGreaterThanOrEqual(1);
-      const records = await stepRecords(runtime, PLAN_CHECK_STEP);
-      expectOutageAttemptsThenDone(records);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    expect(turn.verdict).toBe("progress");
+    expect(turn.infra).toBeUndefined();
+    expect(sleeps.length).toBeGreaterThanOrEqual(1);
+    const checks = records.filter(
+      (record) => record.step === PLAN_CHECK_STEP && record.actor === "agent",
+    );
+    expectOutageAttemptsThenDone(checks);
   }, 180_000);
 
   it("an exhausted outage stops the boundary as infra, never as checked", async () => {
@@ -188,12 +214,7 @@ describe("plan checker outage", () => {
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
-      fs.writeFileSync(
-        path.join(runtime.store.goalDir, "plan.md"),
-        "# Plan\n\n- beta — Beta.\n",
-        "utf8",
-      );
+      await betaPlan(runtime);
       scriptAuthOutages(harness, whenTurn({ step: PLAN_CHECK_STEP }));
 
       const boundary = await runBoundary(runtime, {
@@ -219,12 +240,7 @@ describe("plan checker outage", () => {
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
-      fs.writeFileSync(
-        path.join(runtime.store.goalDir, "plan.md"),
-        "# Plan\n\n- beta — Beta.\n",
-        "utf8",
-      );
+      await betaPlan(runtime);
       scriptAuthOutages(harness, whenTurn({ step: PLAN_CHECK_STEP }));
       const signals = createDrainController(() => Promise.resolve());
       runtime.signals = signals;
@@ -409,12 +425,7 @@ describe("plan-check PM outage", () => {
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
-      fs.writeFileSync(
-        path.join(runtime.store.goalDir, "plan.md"),
-        "# Plan\n\n- beta — Beta.\n",
-        "utf8",
-      );
+      await betaPlan(runtime);
       await runtime.store.appendRecord(
         scriptMeta(1, "park", { slug: "beta", round: 1, revision: 0 }),
         { ok: true, cause: cause("failed: runner crashed mid-turn") },
@@ -501,81 +512,77 @@ describe("plan-check PM outage", () => {
 
 describe("plan review outage", () => {
   it("waits, reruns the reviewer, and uses its findings", async () => {
-    const { repo, goal } = setupFlowRepo({
-      aliases: ALIASES,
-      process: { architecture: { reviewers: ["plan-reviewer"] } },
+    const {
+      result: round,
+      sleeps,
+      records,
+    } = await outageStep({
+      when: whenTurn({ step: PLAN_REVIEW_STEP }),
+      respond: (req, ctx) => {
+        ctx.writeOutcome(reviewed("reviewed", FINDINGS));
+        return fakeTurnResult(req);
+      },
+      repo: { process: { architecture: { reviewers: ["plan-reviewer"] } } },
+      prepare: async (runtime) => {
+        const plan = goalPlan(runtime.store.goalDir);
+        fs.writeFileSync(plan.path, "# Plan\n\n- alpha\n", "utf8");
+        fs.writeFileSync(
+          path.join(runtime.store.goalDir, "pack.md"),
+          "# Pack\n",
+          "utf8",
+        );
+      },
+      run: (runtime) => {
+        const plan = goalPlan(runtime.store.goalDir);
+        return runPlanReview(runtime, {
+          iteration: 1,
+          packRel: "pack.md",
+          plan,
+        });
+      },
     });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      const plan = goalPlan(runtime.store.goalDir);
-      fs.writeFileSync(plan.path, "# Plan\n\n- alpha\n", "utf8");
-      fs.writeFileSync(
-        path.join(runtime.store.goalDir, "pack.md"),
-        "# Pack\n",
-        "utf8",
-      );
-      const sleeps = waitingOutage(runtime);
-      scriptAuthOutages(harness, whenTurn({ step: PLAN_REVIEW_STEP }));
-      harness.script(
-        (req, ctx) => {
-          ctx.writeOutcome(reviewed("reviewed", FINDINGS));
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: PLAN_REVIEW_STEP }) },
-      );
 
-      const round = await runPlanReview(runtime, {
-        iteration: 1,
-        packRel: "pack.md",
-        plan,
-      });
-
-      expect(round.infra).toBeUndefined();
-      expect(round.findings).toEqual(FINDINGS);
-      expect(round.reviewers).toEqual(["plan-reviewer"]);
-      expect(sleeps.length).toBeGreaterThanOrEqual(1);
-      const reviews = await stepRecords(runtime, PLAN_REVIEW_STEP);
-      expectOutageAttemptsThenDone(reviews);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    expect(round.infra).toBeUndefined();
+    expect(round.findings).toEqual(FINDINGS);
+    expect(round.reviewers).toEqual(["plan-reviewer"]);
+    expect(sleeps.length).toBeGreaterThanOrEqual(1);
+    const reviews = records.filter(
+      (record) => record.step === PLAN_REVIEW_STEP && record.actor === "agent",
+    );
+    expectOutageAttemptsThenDone(reviews);
   }, 180_000);
 });
 
 describe("pack preparer outage", () => {
   it("waits, reruns the preparer, and uses its sections", async () => {
-    const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      const sleeps = waitingOutage(runtime);
-      scriptAuthOutages(harness, whenTurn({ step: PACK_PREP_STEP }));
-      harness.script(
-        (req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              summary: "selected the sections",
-              packFullSections: ["codeMap"],
-            }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: PACK_PREP_STEP }) },
-      );
+    const {
+      result: report,
+      sleeps,
+      records,
+    } = await outageStep({
+      when: whenTurn({ step: PACK_PREP_STEP }),
+      respond: (req, ctx) => {
+        ctx.writeOutcome(
+          outcome({
+            summary: "selected the sections",
+            packFullSections: ["codeMap"],
+          }),
+        );
+        return fakeTurnResult(req);
+      },
+      run: (runtime) =>
+        runPackPreparer(runtime, {
+          iteration: 2,
+          dataRel: "2/context-data.json",
+        }),
+    });
 
-      const report = await runPackPreparer(runtime, {
-        iteration: 2,
-        dataRel: "2/context-data.json",
-      });
-
-      expect(report).toEqual({ fullSections: ["codeMap"] });
-      expect(sleeps.length).toBeGreaterThanOrEqual(1);
-      const preps = await stepRecords(runtime, PACK_PREP_STEP);
-      expectOutageAttemptsThenDone(preps);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    expect(report).toEqual({ fullSections: ["codeMap"] });
+    expect(sleeps.length).toBeGreaterThanOrEqual(1);
+    const preps = records.filter(
+      (record) => record.step === PACK_PREP_STEP && record.actor === "agent",
+    );
+    expectOutageAttemptsThenDone(preps);
   }, 180_000);
 });
 

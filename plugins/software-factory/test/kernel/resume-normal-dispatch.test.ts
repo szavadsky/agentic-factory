@@ -19,13 +19,9 @@ import { noBound } from "../helpers/consult-bound.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 import { decide } from "./derive-builders.js";
+import { withFlow } from "./flow-harness.js";
 import { rec, recordStart, script, task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  setupFlowRepo,
-  writeTask,
-} from "./s2-helpers.js";
+import { writeTask } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
 const BARE_CRASH = { kind: "infra", cause: "crash" } as const;
@@ -129,11 +125,7 @@ describe("resume is normal dispatch", () => {
   });
 
   it("recovery closes every unended record under the goal lock", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const runtime = await makeRuntime(repo, goal, {
-        fake: new FakeHarness({ id: "fake" }),
-      });
+    await withFlow({}, async ({ runtime }) => {
       await runtime.store.startRecord(
         recordStart({ slug: "task", step: "implement" }),
       );
@@ -161,15 +153,11 @@ describe("resume is normal dispatch", () => {
       const review = records.find((r) => r.step === "review");
       expect(review?.ok).toBe(true);
       expect(review?.outcome?.summary).toBe("old");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    });
   }, 60_000);
 
   it("dispatch closes an unended orphan it does not own and dispatches the task", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const harness = new FakeHarness({ id: "fake" });
+    await withFlow({}, async ({ harness, runtime }) => {
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "sim.txt"), "ok\n", "utf8");
         ctx.writeOutcome(
@@ -177,7 +165,6 @@ describe("resume is normal dispatch", () => {
         );
         return fakeTurnResult(req);
       });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("sim-dummy", { flow: "just-implement" }));
       await runtime.store.startRecord(
         recordStart({
@@ -203,9 +190,7 @@ describe("resume is normal dispatch", () => {
           (r) => r.slug === "sim-dummy" && r.step === "merge" && r.ok === true,
         ),
       ).toBe(true);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    });
   }, 60_000);
 
   it("status reads unended records as running only under a held goal lock", async () => {
