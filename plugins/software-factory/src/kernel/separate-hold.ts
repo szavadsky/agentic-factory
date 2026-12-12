@@ -2,7 +2,9 @@
  * Mode `separate`: an open tester concern holds every non-terminal task that
  * does not fix it. The kernel has no paused state, so the pause is one slug
  * hold per concern (`goal: false`, never a goal hold) that is recomputed as
- * tasks arrive, and released on resolution or at the iteration cap.
+ * tasks arrive, and released on resolution or at the iteration cap. A PM hold
+ * close with a reason dismisses the concern, which lifts the hold without a
+ * ledger entry.
  *
  * The hold file is owned as `separate-<concern id>`, not by the bare concern
  * id: a file named by the id is the wave-end PM's mark of that concern, and the
@@ -68,10 +70,12 @@ function testerConcernRaises(
   return raised;
 }
 
-/** Tester concerns that are still open and whose cap has not lifted their hold. */
+/** Tester concerns still open (a closed PM hold retires its concern) and not lifted by the cap. */
 function holdingConcernIds(
   records: readonly StepRecord[],
   tasks: readonly TaskFile[],
+  holds: readonly Hold[],
+  raises: ReadonlyMap<string, number>,
 ): string[] {
   const capSeqById = new Map<string, number>();
   for (const record of records) {
@@ -84,8 +88,7 @@ function holdingConcernIds(
       );
     }
   }
-  const open = openConcernIds(records, tasks);
-  const raises = testerConcernRaises(records);
+  const open = openConcernIds(records, tasks, holds);
   return [...raises.entries()]
     .filter(([id, raiseSeq]) => {
       if (!open.has(id)) return false;
@@ -99,14 +102,16 @@ async function activeHoldingConcernIds(
   runtime: KernelRuntime,
   records: readonly StepRecord[],
   tasks: readonly TaskFile[],
-  holds?: readonly Hold[],
 ): Promise<string[]> {
-  const candidates = holdingConcernIds(records, tasks);
+  const raises = testerConcernRaises(records);
+  if (raises.size === 0) return [];
+  const holds = await readHoldSafe(runtime.store);
+  const candidates = holdingConcernIds(records, tasks, holds, raises);
   if (candidates.length === 0) return [];
   return filterSeparateHoldConcerns(runtime.store, candidates, {
     records,
     tasks,
-    holds: holds ?? (await readHoldSafe(runtime.store)),
+    holds,
     flows: runtime.configs.process.flows,
   });
 }
@@ -204,8 +209,8 @@ async function liftAtCap(
  * Brings the `separate` holds in line with the records and task files: one
  * hold per holding tester concern over every non-terminal task not marked as
  * fixing it, created only in a launch whose mode is `separate`, and removed
- * once the concern resolves or the cap lifts it. Returns whether any hold
- * file changed, so the caller re-reads holds.
+ * once the concern resolves, the PM closes it, or the cap lifts it. Returns
+ * whether any hold file changed, so the caller re-reads holds.
  */
 export async function syncSeparateHolds(
   runtime: KernelRuntime,

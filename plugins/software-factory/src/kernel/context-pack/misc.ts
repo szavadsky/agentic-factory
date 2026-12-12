@@ -118,14 +118,17 @@ export function openConcerns(
 /**
  * The ids of every open concern, alias-closed: plus every reference (legacy
  * recorded, ingest, gate recorded) that resolves onto an open id, so a hold
- * named by an old reference still matches. A hold named by one is a live block.
+ * named by an old reference still matches. A hold named by one is a live block
+ * unless the PM closed it: a closed PM hold retires the concern its name
+ * carries, so it is not open.
  */
 export function openConcernIds(
   records: readonly StepRecord[],
   tasks?: readonly TaskFile[],
+  holds?: ConcernScope["holds"],
 ): Set<string> {
   const ids = new Set(
-    openConcerns(records, tasks).map((concern) => concern.id),
+    openConcerns(records, tasks, holds).map((concern) => concern.id),
   );
   const { aliases } = deriveConcerns(records);
   for (const [reference, targets] of aliases) {
