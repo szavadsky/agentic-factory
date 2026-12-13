@@ -341,7 +341,9 @@ function registerFactoryValidatePart20(): void {
       );
       const bad = await runValidate(ghost);
       expect(bad.code).toBe(1);
-      expect(bad.err).toContain('concern id "c-ghost" is not an open concern');
+      expect(bad.err).toContain(
+        'concern id "c-ghost" is not in the brief\'s concern list',
+      );
     }),
   );
 }

@@ -64,7 +64,7 @@ function refsById(
 export function partitionConcerns(
   records: readonly StepRecord[],
   scope: ConcernScope = {},
-): { open: ForwardedConcern[] } {
+): { open: ForwardedConcern[]; derived: ReadonlyMap<string, DerivedConcern> } {
   const { concerns, dispositions, aliases } = deriveConcerns(records, {
     tasks: scope.tasks,
     holds: scope.holds,
@@ -84,7 +84,7 @@ export function partitionConcerns(
     }
     open.push(toForwarded(concern, refs.get(concern.id)));
   }
-  return { open };
+  return { open, derived: concerns };
 }
 
 /** The concerns that reach the architect; see `partitionConcerns`. */

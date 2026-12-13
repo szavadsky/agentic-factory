@@ -1554,3 +1554,7 @@ Run: i2 on pin 331f6e0d882c with --pin-gate-override (promote red only on slow s
 ## 2026-12-13 — bugreport5 i5: exit 3 (iteration-limit), 10 merges
 
 Run: pin 438a69d17ff8, self-parallel.yaml, launched detached with no tool timeout on the launcher (clean full iteration, no signal). 10 merges: validate-declared-outcome-path, upscope-landing-revision-scope, split-concern-disposition-turn-derivation-test, prompt-paths-launch-render, shared-test-slowdowns, gate-close-ends-at-green, worktree-add-header-try-first, gate-reap-scan-skip-untracked, gate-close-expiry-sync-race, dead-code-sweep. Totals: 74 merged, 3 cancelled, pm-prompt-pack-exists still parked stuck (00904) — the only open task; architect boundary dispositions it or declares done.
+
+## 2026-12-13 — bugreport5 i6: exit 3 (iteration-limit), 2 merges
+
+Run: pin 3afa7616fff6, self-parallel.yaml, detached no-timeout launcher. Architect boundary cancelled the long-parked pm-prompt-pack-exists (01189) and dispatched checker-concern-batch + resume-still-stuck-summary-test; both merged (01198, 01206). Totals: 76 merged, 4 cancelled, zero open tasks. Goal still active at exit — the next boundary decides done vs further follow-ups.

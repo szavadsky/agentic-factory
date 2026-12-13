@@ -18,6 +18,7 @@ export {
   heldByConcern,
   openConcernIds,
   openConcerns,
+  partitionConcerns,
 } from "./context-pack/misc.js";
 export { outsideChanges } from "./context-pack/outside-changes.js";
 export {

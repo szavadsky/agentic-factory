@@ -195,15 +195,15 @@ describe("customer-scale no-model fixture", () => {
     }
   }, 120_000);
 
-  it("one PM concern turn prompt stays bounded as open concerns double", async () => {
+  it("PM concern turn and plan-checker prompts stay bounded as open concerns double", async () => {
     const doubled = await buildScaleFixture({ distinctConcerns: 2000 });
     try {
       expect(doubled.counts.undisposedConcerns).toBeGreaterThan(
         base.counts.undisposedConcerns,
       );
-      // The plan-checker prompt is not batched and still grows.
-      expect(doubled.bytes.planCheckerPrompt).toBeGreaterThan(
-        base.bytes.planCheckerPrompt,
+      // Both prompts list one bounded batch; neither grows with the backlog.
+      expect(doubled.bytes.planCheckerPrompt).toBeLessThanOrEqual(
+        Math.ceil(base.bytes.planCheckerPrompt * 1.1),
       );
       // The concern turn lists one batch; measured base 47,859 bytes at 277
       // undisposed vs doubled 48,083 at 399.

@@ -246,7 +246,7 @@ export function isFastPathConcern(
 }
 
 /** Raiser slugs with a pending or ready dependent in the snapshot. */
-export function blockingRaisers(snapshot: State): Set<string> {
+export function blockingRaisers(snapshot: Pick<State, "tasks">): Set<string> {
   const out = new Set<string>();
   for (const task of Object.values(snapshot.tasks)) {
     if (task.status !== "pending" && task.status !== "ready") continue;
@@ -270,7 +270,7 @@ export function concernTurnBatch(
   debts: readonly OpenDebt[],
   owned: readonly { debt: OpenDebt; slug: string }[] = [],
   derived: ReadonlyMap<string, DerivedConcern>,
-  state: State,
+  state: Pick<State, "tasks">,
 ): ConcernBatch {
   const total = concerns.length + debts.length;
   const cappedOwned = [...owned]
