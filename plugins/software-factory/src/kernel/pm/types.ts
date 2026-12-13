@@ -1,4 +1,6 @@
 import type { SessionRef, Stop } from "../../harness/types.js";
+import type { ForwardedConcern } from "../context-pack/types.js";
+import type { OpenDebt } from "../derive.js";
 import type { Steer } from "../mailbox.js";
 import type { PlanFile } from "../plan-file.js";
 import type { Outcome } from "../types.js";
@@ -158,3 +160,25 @@ export type SteerPmRun =
       findings: string[];
     }
   | { status: "infra"; stop: PmInfraStop };
+
+/**
+ * A problem with a concern hold: `message` describes it. `unjudged` is true
+ * only when the hold file is missing and no task cites the concern, so the
+ * problem may be deferred; it is false for invalid-hold problems.
+ */
+export interface ConcernHoldProblem {
+  message: string;
+  unjudged: boolean;
+}
+
+/**
+ * The forwarded concerns and open debts a turn carries. `owned` pairs each
+ * owned debt with its slug and is capped at the batch size; the overflow is
+ * counted in `remainder`.
+ */
+export interface ConcernBatch {
+  concerns: ForwardedConcern[];
+  debts: OpenDebt[];
+  owned: { debt: OpenDebt; slug: string }[];
+  remainder: number;
+}

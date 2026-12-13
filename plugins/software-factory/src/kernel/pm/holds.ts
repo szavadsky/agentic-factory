@@ -1,15 +1,20 @@
 import yaml from "yaml";
 import { openConcerns } from "../context-pack/misc.js";
-import { deriveConcerns } from "../concern-dispositions.js";
+import {
+  deriveConcerns,
+  type DerivedConcern,
+} from "../concern-dispositions.js";
 import type { ForwardedConcern } from "../context-pack/types.js";
 import { expireHold, selfHeldSlugs } from "../mailbox.js";
 import { partitionDebts, type OpenDebt } from "../derive.js";
 import type {
   KernelRuntime,
+  State,
   SteerRoute,
   StepRecord,
   TaskFile,
 } from "../types.js";
+import type { ConcernBatch, ConcernHoldProblem } from "./types.js";
 
 type ParsedHold =
   | { status: "missing" }
@@ -136,38 +141,57 @@ export function concernsToJudge(
 /**
  * A concern a concern turn listed carries a disposition: a hold file named by
  * the concern's id (`goal: false`, naming only tasks on disk, with `closed`
- * to close it) or a task that cites its id. A concern with neither was left
- * unjudged, so the turn is refused instead of looping until the next raise.
+ * to close it) or a task that cites its id. A concern with neither is reported
+ * as unjudged so the caller can keep the turn's validated judgements and defer
+ * it, instead of rejecting the rung over it.
  */
 export async function concernHoldProblem(
   runtime: KernelRuntime,
   concern: ForwardedConcern,
   tasks: readonly TaskFile[],
   cited: ReadonlySet<string>,
-): Promise<string | undefined> {
+): Promise<ConcernHoldProblem | undefined> {
   const hold = await parseHoldFile(runtime, concern.id);
   if (hold.status === "missing") {
     if (cited.has(concern.id)) return undefined;
-    return `concern ${concern.id} is left unjudged; fold it into a task that cites its id, close or forward it with \`${concern.id}.yaml\` (\`slugs: []\`, \`goal: false\`, plus \`closed: <reason>\` to close), or block with a hold naming the tasks it withholds`;
+    return {
+      message: `concern ${concern.id} is left unjudged; fold it into a task that cites its id, close or forward it with \`${concern.id}.yaml\` (\`slugs: []\`, \`goal: false\`, plus \`closed: <reason>\` to close), or block with a hold naming the tasks it withholds`,
+      unjudged: true,
+    };
   }
   if (hold.status === "bad") {
-    return `concern ${concern.id} hold is not valid YAML: ${hold.message}`;
+    return {
+      message: `concern ${concern.id} hold is not valid YAML: ${hold.message}`,
+      unjudged: false,
+    };
   }
   if (
     !Array.isArray(hold.slugs) ||
     !hold.slugs.every((slug) => typeof slug === "string")
   ) {
-    return `concern ${concern.id} hold slugs must be a list of task slugs; a concern that blocks nothing holds nothing with slugs: []`;
+    return {
+      message: `concern ${concern.id} hold slugs must be a list of task slugs; a concern that blocks nothing holds nothing with slugs: []`,
+      unjudged: false,
+    };
   }
   if (hold.goal !== false) {
-    return `concern ${concern.id} hold has no goal: false; goal: true stays reserved for stall`;
+    return {
+      message: `concern ${concern.id} hold has no goal: false; goal: true stays reserved for stall`,
+      unjudged: false,
+    };
   }
   if (hold.closed !== undefined) {
     if (typeof hold.closed !== "string" || !hold.closed.trim()) {
-      return `concern ${concern.id} hold "closed" must be a non-empty reason`;
+      return {
+        message: `concern ${concern.id} hold "closed" must be a non-empty reason`,
+        unjudged: false,
+      };
     }
     if (hold.slugs.length > 0) {
-      return `concern ${concern.id} hold is closed and also blocks tasks; a closed concern blocks nothing, so use slugs: []`;
+      return {
+        message: `concern ${concern.id} hold is closed and also blocks tasks; a closed concern blocks nothing, so use slugs: []`,
+        unjudged: false,
+      };
     }
   }
   const known = new Set(tasks.map((task) => task.slug));
@@ -175,7 +199,10 @@ export async function concernHoldProblem(
     (slug): slug is string => typeof slug === "string" && !known.has(slug),
   );
   if (unknown.length > 0) {
-    return `concern ${concern.id} hold names unknown task(s): ${unknown.join(", ")}; name only tasks on disk`;
+    return {
+      message: `concern ${concern.id} hold names unknown task(s): ${unknown.join(", ")}; name only tasks on disk`,
+      unjudged: false,
+    };
   }
   return undefined;
 }
@@ -192,6 +219,123 @@ export function debtsToJudge(
   return partitionDebts(records, undefined, tasks).open.filter(
     (debt) => !debt.id || !judged.has(debt.id),
   );
+}
+
+/**
+ * Sizes one concern turn against the PM prompt: the pm template is ~11KB and a
+ * median concern brief line (historic median text plus evidence) is ~0.6KB, so
+ * 25 items keep the batch near the template's own size while bounding one
+ * turn's prompt and judgement load; later turns take the rest.
+ */
+export const CONCERN_TURN_BATCH = 25;
+
+/**
+ * Whether a concern takes the fast path: an upscope always does, and any other
+ * non-FYI concern does when one of its raisers is blocking. This is also the
+ * batch ordering's blocking tier.
+ */
+export function isFastPathConcern(
+  concern: Pick<DerivedConcern, "kind" | "calibration" | "raisers">,
+  blocking: ReadonlySet<string>,
+): boolean {
+  if (concern.kind === "upscope") return true;
+  if (concern.calibration === "fyi") return false;
+  return concern.raisers.some(
+    (raiser) => raiser.slug !== undefined && blocking.has(raiser.slug),
+  );
+}
+
+/** Raiser slugs with a pending or ready dependent in the snapshot. */
+export function blockingRaisers(snapshot: State): Set<string> {
+  const out = new Set<string>();
+  for (const task of Object.values(snapshot.tasks)) {
+    if (task.status !== "pending" && task.status !== "ready") continue;
+    for (const dep of task.deps ?? []) out.add(dep);
+  }
+  return out;
+}
+
+/**
+ * The items one concern turn takes: blocking-first, then `firstSeq` ascending
+ * (debts by `seq`), ties keeping the original order with concerns before
+ * debts, and at most CONCERN_TURN_BATCH. Only concerns can take the fast path.
+ * Unlisted items stay unmarked for later turns.
+ *
+ * Owned debts need no judgement but are listed whole in the brief, so they are
+ * capped at the same count (oldest first) and their overflow joins the
+ * remainder count, keeping the turn's prompt bounded as open work grows.
+ */
+export function concernTurnBatch(
+  concerns: readonly ForwardedConcern[],
+  debts: readonly OpenDebt[],
+  owned: readonly { debt: OpenDebt; slug: string }[] = [],
+  derived: ReadonlyMap<string, DerivedConcern>,
+  state: State,
+): ConcernBatch {
+  const total = concerns.length + debts.length;
+  const cappedOwned = [...owned]
+    .sort((a, b) => a.debt.seq - b.debt.seq)
+    .slice(0, CONCERN_TURN_BATCH);
+  const ownedOverflow = Math.max(0, owned.length - CONCERN_TURN_BATCH);
+  if (total <= CONCERN_TURN_BATCH) {
+    return {
+      concerns: [...concerns],
+      debts: [...debts],
+      owned: cappedOwned,
+      remainder: ownedOverflow,
+    };
+  }
+  const blocking = blockingRaisers(state);
+  type ConcernItem = {
+    kind: "concern";
+    order: number;
+    firstSeq: number;
+    fast: boolean;
+    concern: ForwardedConcern;
+  };
+  type DebtItem = {
+    kind: "debt";
+    order: number;
+    firstSeq: number;
+    fast: boolean;
+    debt: OpenDebt;
+  };
+  const items: (ConcernItem | DebtItem)[] = [
+    ...concerns.map((concern, index): ConcernItem => {
+      const detail = derived.get(concern.id);
+      return {
+        kind: "concern",
+        order: index,
+        firstSeq: detail?.firstSeq ?? Number.POSITIVE_INFINITY,
+        fast: detail ? isFastPathConcern(detail, blocking) : false,
+        concern,
+      };
+    }),
+    ...debts.map(
+      (debt, index): DebtItem => ({
+        kind: "debt",
+        order: concerns.length + index,
+        firstSeq: debt.seq,
+        fast: false,
+        debt,
+      }),
+    ),
+  ];
+  items.sort(
+    (a, b) =>
+      Number(b.fast) - Number(a.fast) ||
+      a.firstSeq - b.firstSeq ||
+      a.order - b.order,
+  );
+  const batch = items.slice(0, CONCERN_TURN_BATCH);
+  return {
+    concerns: batch.flatMap((item) =>
+      item.kind === "concern" ? [item.concern] : [],
+    ),
+    debts: batch.flatMap((item) => (item.kind === "debt" ? [item.debt] : [])),
+    owned: cappedOwned,
+    remainder: total - batch.length + ownedOverflow,
+  };
 }
 
 /** The debts an open task owns by citation: shown in the brief, never judged. */

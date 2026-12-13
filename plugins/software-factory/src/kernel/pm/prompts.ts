@@ -69,7 +69,18 @@ interface PmPromptInput {
 /** The variables a PM-role turn renders, whichever step of the PM flow runs it. */
 export function pmTurnVars(
   runtime: KernelRuntime,
-  opts: { iteration: number; state: State; scope?: PmScope },
+  opts: {
+    iteration: number;
+    state: State;
+    scope?: PmScope;
+    /**
+     * The context pack path to render, overriding the iteration's pack.
+     * Plan-check turns pass `""` before the boundary writes the pack, or the
+     * written pack mid-iteration; other PM turns omit it and name the
+     * iteration's pack.
+     */
+    packPath?: string;
+  },
   input: PmPromptInput,
 ): Record<string, string> {
   const epic = scopeEpic(opts.scope ?? { kind: "goal" });
@@ -79,12 +90,14 @@ export function pmTurnVars(
     epic: epic ?? "",
     epic_scoped: epic ? "true" : "false",
     intent_path: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
-    pack_path: runtime.store.pathOf({
-      area: "goal",
-      rel: epic
-        ? epicContextPackRelPath(opts.iteration, epic)
-        : contextPackRelPath(opts.iteration),
-    }),
+    pack_path:
+      opts.packPath ??
+      runtime.store.pathOf({
+        area: "goal",
+        rel: epic
+          ? epicContextPackRelPath(opts.iteration, epic)
+          : contextPackRelPath(opts.iteration),
+      }),
     plans: input.planList,
     plan_diff: input.planDiff ?? "none",
     tasks_dir: runtime.store.tasks.dir,
@@ -212,13 +225,16 @@ export async function stallBrief(
  * The open concerns a concern turn disposes, one per identity: the id names
  * the hold file, and the rest is what the PM judges. Then the debt register
  * the PM may own, close or leave, and the debts an open task already owns by
- * citation (no mark needed). `none` when no concern waits for a disposition
- * and no debt is open or owned.
+ * citation (no mark needed). The listed concerns and debts are one turn's
+ * batch; a positive `remainder` closes the brief with a count of the items
+ * left for later turns. `none` when no concern waits for a disposition and
+ * no debt is open or owned.
  */
 export function openConcernBrief(
   concerns: readonly ForwardedConcern[],
   debts: readonly OpenDebt[] = [],
   owned: readonly { debt: OpenDebt; slug: string }[] = [],
+  remainder = 0,
 ): string {
   if (concerns.length === 0 && debts.length === 0 && owned.length === 0)
     return "none";
@@ -242,6 +258,10 @@ export function openConcernBrief(
       ),
     );
   }
+  if (remainder > 0)
+    lines.push(
+      `… and ${remainder} more item(s) not listed this turn; later concern turns list them (blocking first, then oldest)`,
+    );
   return lines.join("\n");
 }
 

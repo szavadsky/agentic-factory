@@ -233,19 +233,21 @@ describe("legacy hold blocking", () => {
     ).toBe(`concern ${legacyId}`);
   });
 
-  it("names a legacy-id hold in ready aging", () => {
+  it("names legacy-id holds in ready aging", () => {
     const tasks = [task("alpha")];
     const records = [{ ...raised(), slug: "beta" }];
-    expect(
-      readyAging({
-        tasks,
-        state: derive(tasks, []),
-        records,
-        segment: 1,
-        pendingSteers: [],
-        holds: [hold(legacyId)],
-      }),
-    ).toEqual([{ slug: "alpha", causes: [`held by concern ${legacyId}`] }]);
+    for (const steer of [legacyId, `separate-${legacyId}`]) {
+      expect(
+        readyAging({
+          tasks,
+          state: derive(tasks, []),
+          records,
+          segment: 1,
+          pendingSteers: [],
+          holds: [hold(steer)],
+        }),
+      ).toEqual([{ slug: "alpha", causes: [`held by concern ${legacyId}`] }]);
+    }
   });
 
   it("blocks dispatch for an ingest-id hold and a gate recorded-id hold", () => {
@@ -270,51 +272,20 @@ describe("legacy hold blocking", () => {
     ).toBe(`concern ${recorded}`);
   });
 
-  it("names a separate-<legacy> hold in ready aging", () => {
-    const tasks = [task("alpha")];
-    const records = [{ ...raised(), slug: "beta" }];
-    expect(
-      readyAging({
-        tasks,
-        state: derive(tasks, []),
-        records,
-        segment: 1,
-        pendingSteers: [],
-        holds: [hold(`separate-${legacyId}`)],
-      }),
-    ).toEqual([{ slug: "alpha", causes: [`held by concern ${legacyId}`] }]);
-  });
-
-  it("renders a legacy-id hold's slugs in the pack and plan-check lines", () => {
+  it("renders legacy-id and ingest-id holds in the pack and plan-check lines", () => {
     const records = [raised()];
     const [concern] = openConcerns(records);
-    const packLines: string[] = [];
-    appendForwarded(packLines, {
-      forwarded: [concern!],
-      holds: [hold(legacyId)],
-    } as never);
-    expect(packLines.join("\n")).toContain("· holds alpha");
-    expect(
-      openConcernLines(records, [task("alpha")], [hold(legacyId)]),
-    ).toContain("· holds alpha");
-  });
-
-  it("renders separate-<legacy> and ingest-id holds in the pack and plan-check lines", () => {
-    const records = [raised()];
-    const [concern] = openConcerns(records);
-    const packLines: string[] = [];
-    appendForwarded(packLines, {
-      forwarded: [concern!],
-      holds: [hold(`separate-${legacyId}`)],
-    } as never);
-    expect(packLines.join("\n")).toContain("· holds alpha");
-    expect(
-      openConcernLines(
-        records,
-        [task("alpha")],
-        [hold(`separate-${legacyId}`)],
-      ),
-    ).toContain("· holds alpha");
+    for (const steer of [legacyId, `separate-${legacyId}`]) {
+      const packLines: string[] = [];
+      appendForwarded(packLines, {
+        forwarded: [concern!],
+        holds: [hold(steer)],
+      } as never);
+      expect(packLines.join("\n")).toContain("· holds alpha");
+      expect(
+        openConcernLines(records, [task("alpha")], [hold(steer)]),
+      ).toContain("· holds alpha");
+    }
 
     const ingestRecords = [raised({ id: "ingest:xyz" })];
     const [ingestConcern] = openConcerns(ingestRecords);

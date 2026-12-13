@@ -8,11 +8,18 @@
  */
 
 import { git } from "../../core/git/exec.js";
+import { oneLine } from "../../core/text.js";
 import { upscopeRaised } from "../cause.js";
-import { bySeq } from "../record.js";
-import { scriptMeta } from "../record.js";
+import { bySeq, scriptMeta } from "../record.js";
+import { isVerdictStep } from "../review.js";
+import { revisionStart } from "../revision-start.js";
 import { taskArchitect } from "../tasks.js";
-import type { KernelRuntime, StepRecord, TaskFile } from "../types.js";
+import type {
+  FlowDefinition,
+  KernelRuntime,
+  StepRecord,
+  TaskFile,
+} from "../types.js";
 import { taskBranchName } from "../worktree.js";
 
 /** The script step the remainder concern records under. */
@@ -20,8 +27,8 @@ export const UPSCOPE_CONCERN_STEP = "upscope-concern";
 
 /**
  * The last agent record of `slug` in `round` that raised an upscope, if any.
- * An earlier-round raise is stale: a later round completed the remainder in
- * scope.
+ * Landing files only its own round's raise: a fix round carries an earlier
+ * raise and re-raises it unless it completed the remainder.
  */
 export function upscopeRaiseOf(
   records: readonly StepRecord[],
@@ -39,6 +46,64 @@ export function upscopeRaiseOf(
     )
     .sort(bySeq)
     .at(-1);
+}
+
+/**
+ * The latest upscope raise of `slug` before `round` that no later productive
+ * round closed: the open raise a fix round carries, so answering the findings
+ * does not drop it. A productive `done` after the raise completed the
+ * remainder, so it closes the raise.
+ */
+function openUpscopeRaiseOf(
+  records: readonly StepRecord[],
+  slug: string,
+  round: number,
+  flow: FlowDefinition,
+  revision: number,
+): StepRecord | undefined {
+  // A resolve turn merges the integration head; its done answers no finding.
+  const productive = new Set(
+    flow.steps
+      .filter((step) => !isVerdictStep(step) && step.id !== "resolve")
+      .map((step) => step.id),
+  );
+  const mine = records.filter((rec) => rec.slug === slug);
+  const owned = mine.slice(revisionStart(revision, mine));
+  const raise = owned
+    .filter(
+      (rec) =>
+        rec.actor === "agent" &&
+        rec.endedAt &&
+        rec.round < round &&
+        upscopeRaised(rec),
+    )
+    .sort(bySeq)
+    .at(-1);
+  if (raise === undefined) return undefined;
+  const completed = mine.some(
+    (rec) =>
+      rec.actor === "agent" &&
+      rec.endedAt &&
+      rec.seq > raise.seq &&
+      rec.round > raise.round &&
+      productive.has(rec.step) &&
+      rec.outcome?.status === "done",
+  );
+  return completed ? undefined : raise;
+}
+
+/** The open raise as `round <n>: <one-line summary>`, empty when none is open. */
+export function openUpscopeRaiseText(
+  records: readonly StepRecord[],
+  slug: string,
+  round: number,
+  flow: FlowDefinition,
+  revision: number,
+): string {
+  const raise = openUpscopeRaiseOf(records, slug, round, flow, revision);
+  if (raise === undefined) return "";
+  const summary = raise.outcome?.summary ?? raise.cause?.detail ?? "no summary";
+  return `round ${raise.round}: ${oneLine(summary)}`;
 }
 
 /** The remainder concern text for one raise: the slug's seam plus its evidence sentence. */

@@ -52,6 +52,26 @@ export async function recordConcern(
   );
 }
 
+/** One task turn raising the given risk; its id is `recordedConcernId({ kind: "risk", text })`. */
+export async function recordRisk(
+  runtime: KernelRuntime,
+  slug: string,
+  text: string,
+): Promise<StepRecord> {
+  return runtime.store.appendRecord(
+    { iteration: 1, slug, step: "implement", round: 1, actor: "agent" },
+    {
+      ok: true,
+      outcome: {
+        status: "done",
+        summary: `${slug} shipped with a risk`,
+        concerns: [{ kind: "risk", calibration: "architect", text }],
+        forward: [],
+      },
+    },
+  );
+}
+
 /** One record raising concerns, for funnel unit tests. */
 export function raisedRecord(
   seq: number,

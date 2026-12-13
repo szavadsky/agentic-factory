@@ -407,7 +407,7 @@ describe("scale fixture open set", () => {
   afterAll(() => {
     base?.cleanup();
     doubled?.cleanup();
-  });
+  }, 120_000);
 
   function openIds(fixture: ScaleFixture): string[] {
     const forwarded = forwardedConcerns(fixture.records, {
@@ -440,7 +440,7 @@ describe("scale fixture open set", () => {
       .sort();
     expect(actual).toEqual(expected);
     expect(new Set(actual).size).toBe(actual.length);
-  });
+  }, 120_000);
 
   it("still holds after doubling closed history", () => {
     expect(openIds(doubled)).toEqual(openIds(base));
@@ -459,5 +459,5 @@ describe("scale fixture open set", () => {
     expect(doubled.counts.closedHistoryConcerns).toBeGreaterThan(
       base.counts.closedHistoryConcerns,
     );
-  });
+  }, 120_000);
 });

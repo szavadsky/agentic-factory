@@ -25,6 +25,7 @@ export const RECORD_IDENTITY_KEYS = [
   "base",
   "repo",
   "checkoutWrites",
+  "shownConcerns",
   "outcomePath",
 ] as const satisfies readonly RecordIdentityKey[];
 

@@ -242,7 +242,8 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
   {
     name: "pack_path",
     level: "goal",
-    meaning: "Path to this iteration's (or epic's) context pack.",
+    meaning:
+      "Path to this iteration's (or epic's) context pack; empty when the turn runs before the pack is written.",
     sample:
       "/home/slava/aiexp/agentic-swarm/.factory/artifacts/dry-run/pack.md",
   },
@@ -854,6 +855,13 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
     level: "turn",
     meaning:
       "Standalone escalation ask for the last agent of a reviewer-less task, answered `upscope: yes|no`, empty otherwise.",
+    sample: "",
+  },
+  {
+    name: "upscope_raise",
+    level: "turn",
+    meaning:
+      "The open upscope raise from an earlier round this fix round carries, as `round <n>: <summary>`, empty when none is open.",
     sample: "",
   },
 ];

@@ -133,6 +133,8 @@ export interface StepRecord {
   promptBytes?: number;
   /** Boundary roles only: UTF-8 bytes of the iteration context pack. */
   packBytes?: number;
+  /** Concern ids the pack this turn read carried in its forwarded section; absent on records written before packs recorded it, where applyArchitectTurn instead shows a raise whose record endedAt precedes the boundary moment (same-iteration packprep start, else this turn's start) and is audience-visible. */
+  shownConcerns?: string[];
   /** Raw stream transcript in the session store, when the harness keeps one. */
   transcript?: string;
   /** Child agents this step's session spawned: registry order, then transcript-only children by name. */
@@ -226,6 +228,8 @@ export interface RecordStart {
    * settling beside it does not read the edit or its commit as its own.
    */
   checkoutWrites?: string[];
+  /** Concern ids the pack this turn reads carried in its forwarded section. */
+  shownConcerns?: string[];
   /**
    * Owner identity for this record; omitted in normal calls so the store
    * stamps the current launch/process identity.

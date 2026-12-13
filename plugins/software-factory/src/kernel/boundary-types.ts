@@ -95,6 +95,8 @@ export interface ConsultContext {
   archiveReport?: ArchiveReport;
   /** The preparer's full sections, reused when the report pass re-renders the pack. */
   packFullSections?: PackSection[];
+  /** The concern ids the goal pack just written carried; absent when no pack was written (a front pack). */
+  packShownConcerns?: string[];
   /** Files and plans the architect turn must not have touched or written. */
   tasksBefore?: Map<string, string>;
   plansBefore?: PlanSnapshot[];
@@ -131,6 +133,8 @@ export interface EpicConsultOptions {
   iteration: number;
   epic: string;
   packRel: string;
+  /** The concern ids this consult's pack carried; recorded on its turn. */
+  shownConcerns: readonly string[];
   goalPlanFile: PlanFile;
   digestPath?: string;
   records: readonly StepRecord[];
@@ -144,7 +148,8 @@ export interface EpicConsultOptions {
   pass: "report" | "direction" | "parallel";
 }
 
-export interface EpicPackOptions extends Omit<EpicConsultOptions, "packRel"> {
+export interface EpicPackOptions
+  extends Omit<EpicConsultOptions, "packRel" | "shownConcerns"> {
   tasks: readonly TaskFile[];
   state: State;
   planText: string;
@@ -161,6 +166,12 @@ export interface RecordedPackHashes {
 
 export type SpikeSteerAction = "architect" | "handled" | "skip";
 
+/** One epic's written pack: its goal-relative path and the concern ids it carried. */
+export interface EpicPack {
+  rel: string;
+  shownConcerns: string[];
+}
+
 /** One epic's consult, handed to a live child of the architect's session. */
 export interface SteeredConsult {
   epic: string;
@@ -171,6 +182,8 @@ export interface SteeredConsult {
   /** The full consult the script steers over IRC. */
   prompt: string;
   promptBytes: number;
+  /** The concern ids this child's epic pack carried; recorded on its turn. */
+  shownConcerns: string[];
   child?: SubagentInfo;
   /** The child spawns the subarchitect's session reported while hosted. */
   spawns?: SpawnRef[];

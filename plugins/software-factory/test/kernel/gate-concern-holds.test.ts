@@ -14,6 +14,8 @@ import {
 import {
   commitGateLedgerRoutes,
   evaluateTesterChecks,
+  GATE_LEDGER_FILE,
+  readGateLedger,
 } from "../../src/kernel/gate-identity-ledger.js";
 import { holdsDir } from "../../src/kernel/mailbox.js";
 import { scriptMeta } from "../../src/kernel/record.js";
@@ -22,14 +24,20 @@ import { task } from "./helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
-/** A red slow gate routed into the ledger as the gate concern's identity. */
-async function fixture(maxSeparateIterations?: number) {
+type LedgerShape = "routed" | "no-entry" | "none";
+
+/** A red slow gate raised as a tester concern, with the ledger shape under test: routed to the concern, a ledger without its entry, or no ledger file. */
+async function fixture(
+  opts: { maxSeparateIterations?: number; ledger?: LedgerShape } = {},
+) {
   const { repo, goal } = setupFlowRepo({});
   const harness = new FakeHarness({ id: "fake" });
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   runtime.configs.run.slowFastGate = {
     mode: "separate",
-    ...(maxSeparateIterations === undefined ? {} : { maxSeparateIterations }),
+    ...(opts.maxSeparateIterations === undefined
+      ? {}
+      : { maxSeparateIterations: opts.maxSeparateIterations }),
   };
   const { store } = runtime;
   await store.appendRecord(scriptMeta(0, "slow-fast-mode"), {
@@ -80,18 +88,51 @@ async function fixture(maxSeparateIterations?: number) {
     testerRecord && firstConcern
       ? (concernIdentitiesForRecord(testerRecord, firstConcern)[0] ?? "")
       : "";
-  await commitGateLedgerRoutes(
-    store,
-    [
-      {
-        identities: toRoute.get("e2e") ?? [],
-        owner: { kind: "concern", id: recordedConcernId(concern) },
-      },
-    ],
-    { seq: 1, iteration: 0 },
-  );
+  switch (opts.ledger ?? "routed") {
+    case "routed":
+      await commitGateLedgerRoutes(
+        store,
+        [
+          {
+            identities: toRoute.get("e2e") ?? [],
+            owner: { kind: "concern", id: recordedConcernId(concern) },
+          },
+        ],
+        { seq: 1, iteration: 0 },
+      );
+      break;
+    case "no-entry":
+      await commitGateLedgerRoutes(
+        store,
+        [
+          {
+            identities: [
+              { gate: "unit", fingerprint: "fp-other", unstructured: false },
+            ],
+            owner: { kind: "concern", id: "unrelated-concern" },
+          },
+        ],
+        { seq: 1, iteration: 0 },
+      );
+      break;
+    case "none":
+      break;
+  }
+  const rawLedger = await store.readFile(GATE_LEDGER_FILE);
+  let ledgerGates: string[] = [];
+  if (rawLedger !== null) {
+    ledgerGates = (await readGateLedger(store)).entries.map(
+      (entry) => entry.gate,
+    );
+  }
   const holdPath = path.join(holdsDir(store), `separate-${gateIdentity}.yaml`);
-  return { repo, runtime, gateIdentity, holdPath };
+  return {
+    repo,
+    runtime,
+    gateIdentity,
+    holdPath,
+    ledgerGates,
+  };
 }
 
 function holdSlugs(file: string): string[] {
@@ -174,48 +215,59 @@ describe("gate concern exits", () => {
     }
   }, 60_000);
 
-  it("dismisses the concern and releases its hold on a PM close with a reason", async () => {
-    const { repo, runtime, gateIdentity, holdPath } = await fixture();
-    try {
-      await runtime.store.writeTask(feature("feat-a"));
-      await syncSeparateHolds(runtime, {
-        iteration: 1,
-        tasks: await runtime.store.listTasks(),
-        records: await runtime.store.listRecords(),
-      });
-      expect(fs.existsSync(holdPath)).toBe(true);
+  it.each(["routed", "no-entry", "none"] as const)(
+    "dismisses the concern and releases its hold on a PM close with a reason (ledger: %s)",
+    async (ledger) => {
+      const { repo, runtime, gateIdentity, holdPath, ledgerGates } =
+        await fixture({ ledger });
+      try {
+        expect(ledgerGates.includes("e2e")).toBe(ledger === "routed");
+        await runtime.store.writeTask(feature("feat-a"));
+        await syncSeparateHolds(runtime, {
+          iteration: 1,
+          tasks: await runtime.store.listTasks(),
+          records: await runtime.store.listRecords(),
+        });
+        // A missing ledger entry alone never releases the hold.
+        expect(fs.existsSync(holdPath)).toBe(true);
 
-      await runtime.store.mailbox.write(
-        "holds",
-        `${gateIdentity}.yaml`,
-        yaml.stringify({
-          slugs: [],
-          goal: false,
-          closed: "the check was removed",
-        }),
-      );
-      await syncSeparateHolds(runtime, {
-        iteration: 2,
-        tasks: await runtime.store.listTasks(),
-        records: await runtime.store.listRecords(),
-      });
-      expect(fs.existsSync(holdPath)).toBe(false);
+        await runtime.store.mailbox.write(
+          "holds",
+          `${gateIdentity}.yaml`,
+          yaml.stringify({
+            slugs: [],
+            goal: false,
+            closed: "the check was removed",
+          }),
+        );
+        await syncSeparateHolds(runtime, {
+          iteration: 2,
+          tasks: await runtime.store.listTasks(),
+          records: await runtime.store.listRecords(),
+        });
+        expect(fs.existsSync(holdPath)).toBe(false);
 
-      const records = await runtime.store.listRecords();
-      const holds = [{ steer: gateIdentity, closed: "the check was removed" }];
-      expect(
-        undisposedConcerns(records, await runtime.store.listTasks(), holds),
-      ).toEqual([]);
-      expect(
-        deriveConcerns(records, { holds }).dispositions.get(gateIdentity),
-      ).toMatchObject({ kind: "dismissed", reason: "the check was removed" });
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+        const records = await runtime.store.listRecords();
+        const holds = [
+          { steer: gateIdentity, closed: "the check was removed" },
+        ];
+        expect(
+          undisposedConcerns(records, await runtime.store.listTasks(), holds),
+        ).toEqual([]);
+        expect(
+          deriveConcerns(records, { holds }).dispositions.get(gateIdentity),
+        ).toMatchObject({ kind: "dismissed", reason: "the check was removed" });
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    60_000,
+  );
 
   it("lifts the hold at the cap with its architect concern while leaving the gate concern open", async () => {
-    const { repo, runtime, gateIdentity, holdPath } = await fixture(2);
+    const { repo, runtime, gateIdentity, holdPath } = await fixture({
+      maxSeparateIterations: 2,
+    });
     try {
       await runtime.store.writeTask(feature("feat-a"));
       for (const iteration of [1, 2]) {

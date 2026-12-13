@@ -1,9 +1,7 @@
 /**
- * Shared shapes and record layout for the scale fixture: spec/record types,
- * the seeded PRNG and length-sampled concern text/evidence generators, and
- * writing records in the folder-store layout. Generation lives in
- * scale-generate.ts, dispositions in scale-dispose.ts, store+views in
- * scale-fixture.ts.
+ * Shared shapes, the seeded PRNG and length-sampled concern/evidence text for
+ * the scale fixture, plus the folder-store record layout. Generation lives in
+ * scale-generate.ts; store and view materialization in scale-fixture.ts.
  */
 
 import fs from "node:fs";
@@ -171,20 +169,32 @@ const FILES = [
   "src/kernel/concern-dispositions.ts",
 ];
 
+/** Clauses repeat until the sampled target length is reached, then cut at it. */
+function sampledClauses(
+  head: string,
+  target: number,
+  separator: string,
+  clause: () => string,
+): string {
+  let body = "";
+  while (head.length + body.length < target) {
+    body += body ? separator + clause() : clause();
+  }
+  return `${`${head}${body}`.slice(0, target - 1)}.`;
+}
+
 export function makeConcernText(
   rng: () => number,
   idx: number,
   kind: ConcernKind,
   prefix: string,
 ): string {
-  const target = sampledLength(rng, 355, 0.42, 90, 1100);
-  const head = `${prefix} ${idx} (${kind}): `;
-  let body = "";
-  while (head.length + body.length < target) {
-    const clause = `${pick(rng, SUBJECTS)} ${pick(rng, VERBS)} ${pick(rng, OBJECTS)}`;
-    body += body ? `; ${clause}` : clause;
-  }
-  return `${`${head}${body}`.slice(0, target - 1)}.`;
+  return sampledClauses(
+    `${prefix} ${idx} (${kind}): `,
+    sampledLength(rng, 355, 0.42, 90, 1100),
+    "; ",
+    () => `${pick(rng, SUBJECTS)} ${pick(rng, VERBS)} ${pick(rng, OBJECTS)}`,
+  );
 }
 
 export function makeEvidence(
@@ -192,16 +202,14 @@ export function makeEvidence(
   idx: number,
   variant: number,
 ): string {
-  const target = sampledLength(rng, 121, 0.55, 30, 650);
   const file = FILES[(idx + variant * 3) % FILES.length]!;
   const line = 17 + ((idx * 7 + variant * 131) % 900);
-  const head = `${file}:${line}${variant ? ` variant ${variant}` : ""} `;
-  let body = "";
-  while (head.length + body.length < target) {
-    const clause = `${pick(rng, SUBJECTS)} ${pick(rng, OBJECTS)}`;
-    body += body ? `; ${clause}` : clause;
-  }
-  return `${`${head}${body}`.slice(0, target - 1)}.`;
+  return sampledClauses(
+    `${file}:${line}${variant ? ` variant ${variant}` : ""} `,
+    sampledLength(rng, 121, 0.55, 30, 650),
+    "; ",
+    () => `${pick(rng, SUBJECTS)} ${pick(rng, OBJECTS)}`,
+  );
 }
 
 export function makeForwardText(rng: () => number, idx: number): string {
@@ -210,6 +218,22 @@ export function makeForwardText(rng: () => number, idx: number): string {
 
 export function agentOutcome(summary: string): DraftOutcome {
   return { status: "done", summary, concerns: [], forward: [] };
+}
+
+export function architectSpec(
+  iteration: number,
+  round: number,
+  summary: string,
+): Spec {
+  return {
+    iteration,
+    round,
+    step: "architect",
+    actor: "agent",
+    alias: "architect",
+    architect: "main",
+    outcome: agentOutcome(summary),
+  };
 }
 
 export function fakeHash(n: number): string {
@@ -257,49 +281,39 @@ export function toStepRecord(spec: Spec, seq: number): StepRecord {
   } as StepRecord;
 }
 
-/** Records written concurrently per batch (bounded fan-out). */
-const WRITE_BATCH_SIZE = 48;
-
-async function writeRecord(
-  store: ArtifactStore,
-  spec: Spec,
-  seq: number,
-): Promise<void> {
-  const dir = path.join(store.recordsDir, recordDirName(seq, spec));
-  await fs.promises.mkdir(dir, { recursive: true });
-  await fs.promises.writeFile(
-    path.join(dir, "started.yaml"),
-    yaml.stringify(specMeta(spec, seq)),
-  );
-  if (spec.outcome && spec.actor === "agent") {
-    const outcomeDir = path.join(dir, "outcome");
-    await fs.promises.mkdir(outcomeDir, { recursive: true });
-    await fs.promises.writeFile(
-      path.join(outcomeDir, `${spec.step}.yaml`),
-      yaml.stringify(spec.outcome),
-    );
-  }
-  await fs.promises.writeFile(
-    path.join(dir, "end.yaml"),
-    yaml.stringify({
-      endedAt: timestamp(seq, 30),
-      ...(spec.ok !== undefined ? { ok: spec.ok } : {}),
-      ...(spec.cause ? { cause: spec.cause } : {}),
-      ...(spec.commit ? { commit: spec.commit } : {}),
-    }),
-  );
-}
-
 /** Writes record directories in the folder-store layout (see scale-fixture.ts). */
 export async function writeRecordFiles(
   store: ArtifactStore,
   specs: readonly Spec[],
 ): Promise<void> {
-  for (let i = 0; i < specs.length; i += WRITE_BATCH_SIZE) {
+  const write = async (spec: Spec, seq: number): Promise<void> => {
+    const dir = path.join(store.recordsDir, recordDirName(seq, spec));
+    await fs.promises.mkdir(dir, { recursive: true });
+    await fs.promises.writeFile(
+      path.join(dir, "started.yaml"),
+      yaml.stringify(specMeta(spec, seq)),
+    );
+    if (spec.outcome && spec.actor === "agent") {
+      const outcomeDir = path.join(dir, "outcome");
+      await fs.promises.mkdir(outcomeDir, { recursive: true });
+      await fs.promises.writeFile(
+        path.join(outcomeDir, `${spec.step}.yaml`),
+        yaml.stringify(spec.outcome),
+      );
+    }
+    await fs.promises.writeFile(
+      path.join(dir, "end.yaml"),
+      yaml.stringify({
+        endedAt: timestamp(seq, 30),
+        ...(spec.ok !== undefined ? { ok: spec.ok } : {}),
+        ...(spec.cause ? { cause: spec.cause } : {}),
+        ...(spec.commit ? { commit: spec.commit } : {}),
+      }),
+    );
+  };
+  for (let i = 0; i < specs.length; i += 48) {
     await Promise.all(
-      specs
-        .slice(i, i + WRITE_BATCH_SIZE)
-        .map((spec, j) => writeRecord(store, spec, i + j + 1)),
+      specs.slice(i, i + 48).map((spec, j) => write(spec, i + j + 1)),
     );
   }
 }
@@ -309,7 +323,6 @@ export interface FingerprintInfo {
   text: string;
   seqs: number[];
   slugs: (string | undefined)[];
-  firstIngestId: string;
   ingestIds: string[];
 }
 
@@ -330,7 +343,6 @@ export function fingerprintIndex(specs: readonly Spec[]): {
         text: concern.text,
         seqs: [],
         slugs: [],
-        firstIngestId: ingestId,
         ingestIds: [],
       };
       info.seqs.push(seq);

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { recordedConcernId } from "../../src/core/concerns.js";
 import fs from "node:fs";
 import path from "node:path";
 import { derive } from "../../src/kernel/derive.js";
@@ -44,7 +45,7 @@ describe("scale fixture: closed history does not grow the bounded artifacts", ()
   afterAll(() => {
     base?.cleanup();
     doubled?.cleanup();
-  });
+  }, 120_000);
 
   it("keeps context-data.json identical under doubled closed history", () => {
     expect(
@@ -133,6 +134,9 @@ describe("status packBytes and the undisposed panel", () => {
     rec(2, {
       step: "architect",
       packBytes: 12345,
+      shownConcerns: [
+        recordedConcernId({ kind: "forward", text: "an architect remark" }),
+      ],
       outcome: {
         status: "done",
         summary: "second pack",

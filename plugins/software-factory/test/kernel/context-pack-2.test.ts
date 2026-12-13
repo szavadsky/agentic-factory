@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { recordedConcernId } from "../../src/core/concerns.js";
+import { pendingLines } from "../../src/kernel/context-pack/append.js";
 import {
   type ContextPackInput,
   forwardedConcerns,
@@ -8,7 +9,6 @@ import {
   renderContextData,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
-import { pendingLines } from "../../src/kernel/context-pack/append.js";
 import { derive } from "../../src/kernel/derive.js";
 import { mergedTask } from "./derive-builders.js";
 import { rec, script, task } from "./helpers.js";
@@ -62,6 +62,10 @@ function contextPackTaskRecords(): ReturnType<typeof rec>[] {
 function contextPackBriefRecord(): ReturnType<typeof rec> {
   return rec(4, {
     slug: undefined,
+    // The epic pack this turn read carried its task's concern.
+    shownConcerns: [
+      recordedConcernId(scopedConcern("alpha task risk", "architect")),
+    ],
     step: "subarchitect",
     architect: "alpha",
     outcome: {

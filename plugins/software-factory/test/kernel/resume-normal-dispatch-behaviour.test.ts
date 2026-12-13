@@ -4,7 +4,11 @@ import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { hasUnreadableArtifact } from "../../src/kernel/resume.js";
+import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import {
+  hasUnreadableArtifact,
+  planCheckSummonsArchitect,
+} from "../../src/kernel/resume.js";
 import { expectDispatch } from "./e2e-helpers.js";
 import { script, task } from "./helpers.js";
 import { drainedAfterAlpha, goalStore } from "./resume-helpers.js";
@@ -40,6 +44,77 @@ describe("hasUnreadableArtifact", () => {
       script(3, { iteration: 1, step: "resume" }),
     ];
     expect(hasUnreadableArtifact(records, 1)).toBe(false);
+  });
+});
+
+describe("planCheckSummonsArchitect", () => {
+  const check = (
+    id: number,
+    iteration: number,
+    verdict?: "architect" | "progress",
+    actor: "agent" | "script" = "agent",
+  ) =>
+    script(id, {
+      iteration,
+      step: PLAN_CHECK_STEP,
+      actor,
+      outcome: outcome({
+        summary: "plan check",
+        planCheck: {
+          verdict,
+          evidence: [],
+          followUps: [],
+          concerns: [],
+        },
+      }),
+    });
+
+  it("treats a plan check with no verdict as the architect", () => {
+    expect(planCheckSummonsArchitect([check(1, 1)], 1)).toBe(true);
+    expect(
+      planCheckSummonsArchitect(
+        [script(1, { iteration: 1, step: PLAN_CHECK_STEP, actor: "agent" })],
+        1,
+      ),
+    ).toBe(true);
+    expect(planCheckSummonsArchitect([check(1, 1, "progress")], 1)).toBe(false);
+  });
+
+  it("reads the iteration's latest plan check", () => {
+    expect(
+      planCheckSummonsArchitect(
+        [check(1, 1, "architect"), check(2, 1, "progress")],
+        1,
+      ),
+    ).toBe(false);
+    expect(
+      planCheckSummonsArchitect(
+        [check(1, 1, "progress"), check(2, 1, "architect")],
+        1,
+      ),
+    ).toBe(true);
+    expect(planCheckSummonsArchitect([check(1, 2, "architect")], 1)).toBe(
+      false,
+    );
+    // Latest is by record seq, not array position.
+    expect(
+      planCheckSummonsArchitect(
+        [check(2, 1, "progress"), check(1, 1, "architect")],
+        1,
+      ),
+    ).toBe(false);
+    expect(
+      planCheckSummonsArchitect(
+        [check(2, 1, "architect"), check(1, 1, "progress")],
+        1,
+      ),
+    ).toBe(true);
+  });
+
+  it("ignores a script plan check", () => {
+    expect(
+      planCheckSummonsArchitect([check(1, 1, "architect", "script")], 1),
+    ).toBe(false);
   });
 });
 

@@ -191,7 +191,7 @@ async function steeredConsult(
   fs.rmSync(outcomePath, { force: true });
   // A live child reads its own epic's pack, not the top pack: the steer that
   // is this epic's must not travel through the goal's context.
-  const packRel = await writeEpicPack(runtime, {
+  const pack = await writeEpicPack(runtime, {
     iteration: opts.iteration,
     epic,
     goalPlanFile: opts.goalPlanFile,
@@ -214,7 +214,7 @@ async function steeredConsult(
       plan_path: plan.path,
       parent_plan_path: opts.goalPlanFile.path,
       checkout: runtime.paths.goalCheckout,
-      pack_path: runtime.store.pathOf({ area: "goal", rel: packRel }),
+      pack_path: runtime.store.pathOf({ area: "goal", rel: pack.rel }),
       digest_path: opts.digestPath ?? "",
       outcome_path: outcomePath,
     })
@@ -227,6 +227,7 @@ async function steeredConsult(
     outcomePath,
     prompt,
     promptBytes: Buffer.byteLength(prompt, "utf8"),
+    shownConcerns: pack.shownConcerns,
   };
 }
 
@@ -422,6 +423,7 @@ async function recordConsult(
       architect: consult.epic,
       alias: target.alias,
       model: opts.parent?.model ?? target.model,
+      shownConcerns: [...consult.shownConcerns],
     },
     {
       stop: { kind: "done" },

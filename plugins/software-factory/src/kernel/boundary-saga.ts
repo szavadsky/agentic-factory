@@ -38,7 +38,7 @@ async function consultEpic(
 ): Promise<ConsultStep> {
   const { runtime } = context;
   const epicTurn = epicTurnKind(records, epic, context.opts.relaunch);
-  const packRel = await writeEpicPack(runtime, {
+  const pack = await writeEpicPack(runtime, {
     iteration: context.iteration,
     epic,
     goalPlanFile: context.plan,
@@ -56,7 +56,8 @@ async function consultEpic(
   const consult = await runEpicConsult(runtime, {
     iteration: context.iteration,
     epic,
-    packRel,
+    packRel: pack.rel,
+    shownConcerns: pack.shownConcerns,
     goalPlanFile: context.plan,
     ...(context.digestPath ? { digestPath: context.digestPath } : {}),
     records,

@@ -4,7 +4,10 @@
  * ladders. The implementation is split by concern under `pm/`.
  */
 export { runPm } from "./pm/ladder.js";
-export { ownedDebts } from "./pm/holds.js";
+export {
+  CONCERN_TURN_BATCH,
+  concernTurnBatch,
+} from "./pm/holds.js";
 export {
   planBulletEditFindings,
   staleClosedFindings,

@@ -1,11 +1,10 @@
 /**
- * Base scale generation: 340 tasks in mixed states, ~2700 recorded concerns
- * (~1000 distinct texts, ~40% re-raises: same text, other evidence, other
- * raising task; the remainder are exact repeats on the raiser's review
- * record), forward lines, plan-check and architect records over ten
- * iterations — plus, on request, an appended block of closed history.
- * Dispositions are applied by scale-dispose.ts; the store materialization
- * and views live in scale-fixture.ts.
+ * Base scale generation and dispositions: 340 tasks in mixed states,
+ * ~2700 recorded concerns (~1000 distinct, ~40% re-raises), forward
+ * lines, plan-check and architect records over ten iterations, plus
+ * closed history on request. Dispositions fold into open tasks, PM
+ * stale-close holds, `debtClosed` entries and merged-owner folds; the
+ * funnel reads exactly these inputs. Store and views: scale-fixture.ts.
  */
 
 import { makeCause } from "../../src/kernel/cause.js";
@@ -17,6 +16,7 @@ import { applyDispositions } from "./scale-dispose.js";
 import {
   SCALE_EPICS,
   agentOutcome,
+  architectSpec,
   fakeHash,
   makeConcernText,
   makeEvidence,
@@ -38,7 +38,6 @@ export interface ConcernStats {
   recorded: number;
   distinct: number;
   reRaises: number;
-  exactRepeats: number;
   textLengths: number[];
   evidenceLengths: number[];
   historyConcerns: number;
@@ -62,37 +61,36 @@ const PARK_KINDS = [
   "infra",
 ] as const;
 
-function buildTasks(opts: {
-  prefix: string;
-  groups: readonly Group[];
-  withDeps: boolean;
-  source: string;
-}): BuiltTask[] {
-  const built: BuiltTask[] = [];
-  opts.groups.forEach((group, i) => {
-    const slug = `${opts.prefix}-${String(i + 1).padStart(3, "0")}`;
-    const deps = !opts.withDeps
+function buildTasks(
+  prefix: string,
+  groups: readonly Group[],
+  withDeps: boolean,
+  source: string,
+): BuiltTask[] {
+  return groups.map((group, i) => {
+    const slug = `${prefix}-${String(i + 1).padStart(3, "0")}`;
+    const deps = !withDeps
       ? []
       : group === "ready"
-        ? [`${opts.prefix}-001`]
+        ? [`${prefix}-001`]
         : group === "pending"
-          ? [`${opts.prefix}-${String(221 + (i % 45)).padStart(3, "0")}`]
+          ? [`${prefix}-${String(221 + (i % 45)).padStart(3, "0")}`]
           : [];
-    built.push({
+    const spike = group === "finished";
+    return {
       group,
       file: fixtureTask(slug, {
         title: `${group} task ${i + 1}: synthetic customer-scale work`,
-        kind: group === "finished" ? "spike" : "development",
-        flow: group === "finished" ? "spike" : "implement-review",
+        kind: spike ? "spike" : "development",
+        flow: spike ? "spike" : "implement-review",
         deps,
         milestone: `m${1 + (i % 5)}`,
-        source: opts.source,
+        source,
         body: `Deliver synthetic work ${i + 1}.\nDone when: the fixture renders every view.`,
         ...(i % 5 === 4 ? {} : { epic: SCALE_EPICS[i % SCALE_EPICS.length]! }),
       }),
-    });
+    };
   });
-  return built;
 }
 
 function taskSpecs(built: readonly BuiltTask[]): {
@@ -135,7 +133,7 @@ function taskSpecs(built: readonly BuiltTask[]): {
       outcome: { ...agentOutcome(`${file.slug} reviewed`), verdict: "approve" },
     };
     slots.set(file.slug, { implement, review });
-    const landing: Spec = {
+    specs.push(implement, review, {
       iteration: 1,
       slug: file.slug,
       round: 1,
@@ -153,8 +151,7 @@ function taskSpecs(built: readonly BuiltTask[]): {
         : {
             commit: fakeHash((group === "merged" ? index : 1000 + index) + 1),
           }),
-    };
-    specs.push(implement, review, landing);
+    });
   }
   return { specs, slots };
 }
@@ -168,12 +165,7 @@ function buildConcerns(
     reRaiseShare: number;
     prefix: string;
   },
-): {
-  texts: ConcernText[];
-  recorded: number;
-  reRaises: number;
-  exactRepeats: number;
-} {
+): { texts: ConcernText[]; recorded: number; reRaises: number } {
   const pool = [...slots.keys()];
   if (pool.length < 2) {
     throw new Error("buildConcerns needs at least two task slots");
@@ -219,20 +211,21 @@ function buildConcerns(
   };
   const firstPos = new Map<number, number>();
   for (const text of texts) {
-    // Records follow pool order, so the designated first raiser must be the
-    // first-seen raiser there too: re-raises only come from later positions.
+    // Re-raises only come from later pool positions, so the first raiser in
+    // pool order is also the first-seen raiser in record order.
     const pos = Math.floor(rng() * (pool.length - 1));
     firstPos.set(text.idx, pos);
     add(text, pool[pos]!, "implement", text.evidence);
   }
-  const reRaises = Math.round(opts.count * opts.reRaiseShare);
-  const exact = opts.count - opts.distinct - reRaises;
+  const exact =
+    opts.count - opts.distinct - Math.round(opts.count * opts.reRaiseShare);
   for (const idx of shuffled(
     rng,
     texts.map((t) => t.idx),
   ).slice(0, exact)) {
     add(texts[idx]!, pool[firstPos.get(idx)!]!, "review", texts[idx]!.evidence);
   }
+  const reRaises = Math.round(opts.count * opts.reRaiseShare);
   for (let n = 0; n < reRaises; n++) {
     const text = pick(rng, texts);
     const slug = pick(rng, pool.slice(firstPos.get(text.idx)! + 1));
@@ -243,7 +236,7 @@ function buildConcerns(
       makeEvidence(rng, text.idx, n + 1),
     );
   }
-  return { texts, recorded: opts.count, reRaises, exactRepeats: exact };
+  return { texts, recorded: opts.count, reRaises };
 }
 
 /** Generates base scale data, plus appended closed history when asked. */
@@ -260,12 +253,7 @@ export function generateScaleData(
     ...Array<Group>(45).fill("ready"),
     ...Array<Group>(75).fill("pending"),
   ];
-  const built = buildTasks({
-    prefix: "scale-task",
-    groups,
-    withDeps: true,
-    source: "scale-fixture plan",
-  });
+  const built = buildTasks("scale-task", groups, true, "scale-fixture plan");
   const { specs: poolSpecs, slots } = taskSpecs(built);
   const baseConcerns = buildConcerns(rng, slots, {
     count: 2700,
@@ -300,17 +288,17 @@ export function generateScaleData(
       spec.iteration = iter;
       ordered.push(spec);
     }
-    for (let k = 0; k < 2; k++) {
+    for (const round of [1, 2]) {
       ordered.push({
         iteration: iter,
         step: "plancheck",
-        round: k + 1,
+        round,
         actor: "agent",
         alias: "plan-checker",
         outcome: {
           ...agentOutcome(`iteration ${iter} plan check`),
           planCheck: {
-            verdict: k === 0 ? "progress" : "architect",
+            verdict: round === 1 ? "progress" : "architect",
             evidence: [
               {
                 item: pick(rng, [...slots.keys()]),
@@ -331,15 +319,7 @@ export function generateScaleData(
         },
       });
     }
-    ordered.push({
-      iteration: iter,
-      step: "architect",
-      round: 1,
-      actor: "agent",
-      alias: "architect",
-      architect: "main",
-      outcome: agentOutcome(`iteration ${iter} architect review`),
-    });
+    ordered.push(architectSpec(iter, 1, `iteration ${iter} architect review`));
   }
   const baseCount = ordered.length;
 
@@ -352,12 +332,12 @@ export function generateScaleData(
       ...Array<Group>(40).fill("finished"),
       ...Array<Group>(30).fill("cancelled"),
     ];
-    const histBuilt = buildTasks({
-      prefix: "scale-hist",
-      groups: histGroups,
-      withDeps: false,
-      source: "scale-fixture history",
-    });
+    const histBuilt = buildTasks(
+      "scale-hist",
+      histGroups,
+      false,
+      "scale-fixture history",
+    );
     const { specs: histSpecs, slots: histSlots } = taskSpecs(histBuilt);
     const histData = buildConcerns(scaleRng(0x51ca1f), histSlots, {
       count: 800,
@@ -369,18 +349,8 @@ export function generateScaleData(
     histSpecs.forEach((spec, i) => {
       spec.iteration = 1 + Math.floor((i * 9) / histSpecs.length);
     });
-    histArchitect = {
-      iteration: 10,
-      step: "architect",
-      round: 2,
-      actor: "agent",
-      alias: "architect",
-      architect: "main",
-      outcome: {
-        ...agentOutcome("closed-history debt closure"),
-        debtClosed: [],
-      },
-    };
+    histArchitect = architectSpec(10, 2, "closed-history debt closure");
+    histArchitect.outcome!.debtClosed = [];
     ordered.push(...histSpecs, histArchitect);
     allBuilt.push(...histBuilt);
   }
@@ -405,7 +375,6 @@ export function generateScaleData(
       recorded: baseConcerns.recorded,
       distinct: baseConcerns.texts.length,
       reRaises: baseConcerns.reRaises,
-      exactRepeats: baseConcerns.exactRepeats,
       textLengths: baseConcerns.texts.map((t) => t.text.length),
       evidenceLengths: baseConcerns.texts.flatMap((t) =>
         t.evidence ? [t.evidence.length] : [],

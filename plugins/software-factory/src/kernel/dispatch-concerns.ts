@@ -8,10 +8,11 @@
  * The debounced turn runs only when work waits on the decision (a pending or
  * ready task that is not running) or the fast path fires; with nothing
  * waiting, wave-end or boundary owns the judgement and no PM turn is spent.
- * Each turn takes every undisposed concern the route judges — no age rule, no
- * window over the set itself; the debounce only times when the turn runs.
+ * Each turn takes one batch of the undisposed items (blocking first, then
+ * oldest, with the remainder counted in the brief); later turns take the rest.
+ * The debounce only times when a turn runs.
  */
-import { type DerivedConcern, deriveConcerns } from "./concern-dispositions.js";
+import { deriveConcerns } from "./concern-dispositions.js";
 import { failedStallSeq } from "./dispatch-holds.js";
 import {
   awaitHeldWindow,
@@ -28,35 +29,14 @@ import type {
 import { STEER_DEBOUNCE_MS } from "./dispatch-watch.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
-import { concernsToJudge, debtsToJudge } from "./pm/holds.js";
+import {
+  blockingRaisers,
+  concernsToJudge,
+  debtsToJudge,
+  isFastPathConcern,
+} from "./pm/holds.js";
 import { runStallPm } from "./pm.js";
 import type { State, StepRecord, TaskFile } from "./types.js";
-
-/**
- * The blocking fast path, decided from existing outcome fields only: an
- * upscope-kind concern always; otherwise a non-FYI concern whose raising task
- * still has a pending or ready dependent. `blocking` is that raiser set.
- */
-export function isFastPathConcern(
-  concern: Pick<DerivedConcern, "kind" | "calibration" | "raisers">,
-  blocking: ReadonlySet<string>,
-): boolean {
-  if (concern.kind === "upscope") return true;
-  if (concern.calibration === "fyi") return false;
-  return concern.raisers.some(
-    (raiser) => raiser.slug !== undefined && blocking.has(raiser.slug),
-  );
-}
-
-/** Raiser slugs that still have a pending or ready dependent in the snapshot. */
-function blockingRaisers(snapshot: State): Set<string> {
-  const out = new Set<string>();
-  for (const task of Object.values(snapshot.tasks)) {
-    if (task.status !== "pending" && task.status !== "ready") continue;
-    for (const dep of task.deps ?? []) out.add(dep);
-  }
-  return out;
-}
 
 function sameIds(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   return a.size === b.size && [...a].every((id) => b.has(id));

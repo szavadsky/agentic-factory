@@ -96,7 +96,7 @@ async function consultInLock(
   const steers = inbox.filter((steer) => epicOf.get(steer.id) === epic);
   const goalPlanFile = goalPlan(runtime.store.goalDir);
   const turn = epicTurnKind(records, epic, undefined);
-  const packRel = await writeEpicPack(runtime, {
+  const pack = await writeEpicPack(runtime, {
     iteration,
     epic,
     goalPlanFile,
@@ -111,7 +111,8 @@ async function consultInLock(
   const result = await runEpicConsult(runtime, {
     iteration,
     epic,
-    packRel,
+    packRel: pack.rel,
+    shownConcerns: pack.shownConcerns,
     goalPlanFile,
     records,
     turn,

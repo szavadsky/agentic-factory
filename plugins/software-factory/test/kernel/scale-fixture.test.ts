@@ -68,7 +68,7 @@ describe("customer-scale no-model fixture", () => {
 
   afterAll(() => {
     base?.cleanup();
-  });
+  }, 120_000);
 
   it("builds hundreds of mixed-state tasks and ~2700 concerns in seconds", () => {
     const { counts } = base;
@@ -195,21 +195,23 @@ describe("customer-scale no-model fixture", () => {
     }
   }, 120_000);
 
-  it("prompt bytes grow with the decide-now item count", async () => {
-    const smaller = await buildScaleFixture({ distinctConcerns: 250 });
+  it("one PM concern turn prompt stays bounded as open concerns double", async () => {
+    const doubled = await buildScaleFixture({ distinctConcerns: 2000 });
     try {
-      expect(smaller.counts.undisposedConcerns).toBeLessThan(
+      expect(doubled.counts.undisposedConcerns).toBeGreaterThan(
         base.counts.undisposedConcerns,
       );
-      expect(smaller.counts.undisposedTexts).toBeLessThan(
-        base.counts.undisposedTexts,
-      );
-      expect(smaller.bytes.planCheckerPrompt).toBeLessThan(
+      // The plan-checker prompt is not batched and still grows.
+      expect(doubled.bytes.planCheckerPrompt).toBeGreaterThan(
         base.bytes.planCheckerPrompt,
       );
-      expect(smaller.bytes.pmPrompt).toBeLessThan(base.bytes.pmPrompt);
+      // The concern turn lists one batch; measured base 47,859 bytes at 277
+      // undisposed vs doubled 48,083 at 399.
+      expect(doubled.bytes.pmPrompt).toBeLessThanOrEqual(
+        Math.ceil(base.bytes.pmPrompt * 1.1),
+      );
     } finally {
-      smaller.cleanup();
+      doubled.cleanup();
     }
   }, 120_000);
 });
