@@ -7,6 +7,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { recordedConcernId } from "../../src/core/concerns.js";
 import {
   FakeHarness,
   fakeTurnIdentity,
@@ -19,9 +20,9 @@ import { pollConcernTurn } from "../../src/kernel/dispatch-concerns.js";
 import { holdsDir, readHolds } from "../../src/kernel/mailbox.js";
 import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
 import {
+  CONCERN_TURN_BATCH,
   runStallPm,
   unmarkedConcerns,
-  unmarkedDebts,
 } from "../../src/kernel/pm.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import { noBound } from "../helpers/consult-bound.js";
@@ -30,6 +31,7 @@ import {
   CONCERN_TEXT,
   pmRefusal,
   recordConcern,
+  recordRisk,
   runConcernLadder,
   stallWithConcern,
 } from "./concern-fixtures.js";
@@ -118,8 +120,6 @@ describe("fold into an in-flight task", () => {
   }, 60_000);
 });
 
-const DEBT_TEXT = "tidy the local helper";
-
 describe("explicit concern disposition", () => {
   it("refuses a concern hold naming a ghost task, drops the mark, then accepts the forward hold", async () => {
     const fixture = await stallWithConcern();
@@ -143,77 +143,74 @@ describe("explicit concern disposition", () => {
       cleanupFlowRepo(repo);
     }
   }, 60_000);
+});
 
-  it("refuses a listed concern left without a hold, then accepts the forwarded hold", async () => {
-    const fixture = await stallWithConcern();
-    const { repo, runtime } = fixture;
+describe("concern turn batch", () => {
+  it("lists one batch with a remainder count and later turns reach the rest", async () => {
+    const { repo, runtime, harness, state } = await stallWithConcern();
     try {
-      const run = await runConcernLadder(fixture, (rt, rung) => {
-        if (rung > 1) writeHold(rt, CONCERN_ID, []);
+      const riskIds: string[] = [];
+      for (let i = 0; i < 27; i++) {
+        const text = `batch risk ${i}`;
+        await recordRisk(runtime, "gamma", text);
+        riskIds.push(recordedConcernId({ kind: "risk", text }));
+      }
+      const allIds = [CONCERN_ID, ...riskIds];
+      const listedIn = (prompt: string) =>
+        allIds.filter((id) => prompt.includes(`- ${id} [`));
+      let pmCalls = 0;
+      const prompts: string[] = [];
+      harness.script(
+        (req, ctx) => {
+          pmCalls += 1;
+          prompts.push(req.prompt);
+          for (const id of allIds) {
+            if (req.prompt.includes(`- ${id} [`)) writeHold(runtime, id, []);
+          }
+          if (pmCalls === 1) {
+            ctx.writeOutcome(
+              outcome({
+                summary: "pm rung 1",
+                stallRoutes: [
+                  { slug: "alpha", action: "leave", reason: "needs a ruling" },
+                ],
+              }),
+            );
+          } else {
+            ctx.writeOutcome(outcome({ summary: `pm rung ${pmCalls}` }));
+          }
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "pm" }), fallback: true },
+      );
+      const first = await runStallPm(runtime, {
+        iteration: 1,
+        state,
+        slugs: ["alpha"],
+        cwd: runtime.paths.goalCheckout,
       });
-      expect(run.calls).toBe(2);
-      expect(run.retryPrompt).toContain(
-        `concern ${CONCERN_ID} is left unjudged`,
+      expect(first.left).toEqual(["alpha"]);
+      expect(listedIn(prompts[0]!)).toHaveLength(CONCERN_TURN_BATCH);
+      expect(prompts[0]).toContain("3 more item(s)");
+      const firstPrompt = prompts[0]!;
+      expect(firstPrompt.indexOf(`- ${CONCERN_ID} [`)).toBeLessThan(
+        firstPrompt.indexOf(`- ${riskIds[0]} [`),
+      );
+      expect(firstPrompt.indexOf(`- ${riskIds[0]} [`)).toBeLessThan(
+        firstPrompt.indexOf(`- ${riskIds[1]} [`),
       );
       expect(
-        await pmRefusal(runtime, `concern ${CONCERN_ID} is left unjudged`),
-      ).toContain(`concern ${CONCERN_ID} is left unjudged`);
-      expect(run.result.left).toEqual(["alpha"]);
-      expect(
-        fs.existsSync(path.join(holdsDir(runtime.store), `${CONCERN_ID}.yaml`)),
-      ).toBe(true);
-      expect(await unmarkedConcerns(runtime)).toEqual([]);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
-
-  it("refuses a listed debt without a hold, drops the rung's concern mark, then accepts both leave holds", async () => {
-    const fixture = await stallWithConcern();
-    const { repo, runtime } = fixture;
-    try {
-      await runtime.store.appendRecord(
-        {
-          iteration: 1,
-          slug: "gamma",
-          step: "implement",
-          round: 1,
-          actor: "agent",
-        },
-        {
-          ok: true,
-          outcome: {
-            status: "done",
-            summary: "gamma shipped with a debt",
-            concerns: [
-              { kind: "debt", calibration: "architect", text: DEBT_TEXT },
-            ],
-            forward: [],
-          },
-        },
-      );
-      const [debt] = await unmarkedDebts(runtime);
-      if (!debt?.id) throw new Error("the raised debt is not in the register");
-      const debtId = debt.id;
-      const run = await runConcernLadder(fixture, (rt, rung) => {
-        writeHold(rt, CONCERN_ID, []);
-        if (rung > 1) writeHold(rt, debtId, []);
+        (await unmarkedConcerns(runtime)).map((entry) => entry.id),
+      ).toEqual(riskIds.slice(-3));
+      await runStallPm(runtime, {
+        iteration: 1,
+        state,
+        slugs: [],
+        cwd: runtime.paths.goalCheckout,
       });
-      expect(run.calls).toBe(2);
-      expect(run.markSurvived).toBe(false);
-      expect(run.retryPrompt).toContain(`debt ${debtId} is left unjudged`);
-      expect(
-        await pmRefusal(runtime, `debt ${debtId} is left unjudged`),
-      ).toContain(`debt ${debtId} is left unjudged`);
-      expect(run.result.left).toEqual(["alpha"]);
-      expect(
-        fs.existsSync(path.join(holdsDir(runtime.store), `${CONCERN_ID}.yaml`)),
-      ).toBe(true);
-      expect(
-        fs.existsSync(path.join(holdsDir(runtime.store), `${debtId}.yaml`)),
-      ).toBe(true);
+      expect(listedIn(prompts[1]!)).toHaveLength(3);
+      expect(prompts[1]).not.toContain("more item(s)");
       expect(await unmarkedConcerns(runtime)).toEqual([]);
-      expect(await unmarkedDebts(runtime)).toEqual([]);
     } finally {
       cleanupFlowRepo(repo);
     }

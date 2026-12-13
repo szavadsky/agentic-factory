@@ -59,7 +59,7 @@ Each entry carries raw cause and detail, record paths, kept branch, spent turns,
 
 {% include 'rules/task-contract' %}
 
-`concerns` lists the undisposed concerns nobody has judged yet, then the debts to close or own; disposed items and full lists are in the pack at `{{pack_path}}`. Mark each concern one way:
+`concerns` lists one batch of the undisposed concerns nobody has judged yet (blocking first, then oldest; a count of the rest follows), then the debts to close or own; disposed items and full lists are in the pack at `{{pack_path}}`. Mark each listed concern one way; a listed item left unmarked stays open and is listed again on a later turn, while the marks validated this turn stand:
 
 - `fold`—local to a bona fide overlapping task: add its id to that task's `concerns:`.
 - `follow-up`—a new task, `source: "concern: <iteration>"`; `type: fact-finder` when only evidence answers whether a decision above is needed — its outcome raises the residual concern.

@@ -19,7 +19,7 @@ import {
   partitionConcerns,
 } from "../../src/kernel/context-pack/misc.js";
 import { derive, openDebts } from "../../src/kernel/derive.js";
-import { isFastPathConcern } from "../../src/kernel/dispatch-concerns.js";
+import { isFastPathConcern } from "../../src/kernel/pm/holds.js";
 import { stallStageNeeds } from "../../src/kernel/dispatch-holds.js";
 import { debtsToJudge } from "../../src/kernel/pm/holds.js";
 import { STALL_ROUTES_STEP } from "../../src/kernel/pm.js";

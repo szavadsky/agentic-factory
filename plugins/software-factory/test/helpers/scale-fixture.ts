@@ -45,11 +45,12 @@ import {
 } from "../../src/kernel/plan-file.js";
 import { NO_TURN_INPUTS } from "../../src/kernel/pm/ladder.js";
 import { openConcernBrief, pmTurnVars } from "../../src/kernel/pm/prompts.js";
-import { ownedDebts } from "../../src/kernel/pm/holds.js";
+import { concernTurnBatch, ownedDebts } from "../../src/kernel/pm/holds.js";
 import {
   unmarkedConcerns,
   unmarkedDebts,
 } from "../../src/kernel/pm/routes/stall.js";
+import { deriveConcerns } from "../../src/kernel/concern-dispositions.js";
 import type { PromptLibrary } from "../../src/kernel/prompts.js";
 import { builtinPrompts, loadPrompts } from "../../src/kernel/prompts.js";
 import { buildStatus, renderStatus } from "../../src/kernel/status.js";
@@ -281,8 +282,14 @@ export async function buildScaleFixture(
     } as unknown as KernelRuntime;
     const plans = await readPlanDocuments(store);
     const judged = new Set(data.holds.map((hold) => hold.steer));
-    // The PM prompt that carries decide-now concerns/debts, mirroring
-    // `runStallPm` with no parks.
+    // The PM prompt carrying decide-now concerns/debts, mirroring `runStallPm` with no parks.
+    const concernBatch = concernTurnBatch(
+      await unmarkedConcerns(runtime, records, allTasks, judged),
+      await unmarkedDebts(runtime, records, allTasks, judged),
+      await ownedDebts(runtime, records, allTasks),
+      deriveConcerns(records).concerns,
+      state,
+    );
     const pmVars = pmTurnVars(
       runtime,
       { iteration: state.iteration, state },
@@ -297,9 +304,10 @@ export async function buildScaleFixture(
         repair: "",
         ...NO_TURN_INPUTS,
         concerns: openConcernBrief(
-          await unmarkedConcerns(runtime, records, allTasks, judged),
-          await unmarkedDebts(runtime, records, allTasks, judged),
-          await ownedDebts(runtime, records, allTasks),
+          concernBatch.concerns,
+          concernBatch.debts,
+          concernBatch.owned,
+          concernBatch.remainder,
         ),
       },
     );
@@ -380,11 +388,9 @@ export async function buildScaleFixture(
       }
     };
     const view = (key: ScaleViewKey): string => {
-      const cached = cache.get(key);
-      if (cached !== undefined) return cached;
-      const text = render(key);
-      cache.set(key, text);
-      return text;
+      const cached = cache.get(key) ?? render(key);
+      cache.set(key, cached);
+      return cached;
     };
     const texts = {} as Record<ScaleViewKey, string>;
     const bytes = {} as Record<ScaleViewKey, number>;
@@ -421,11 +427,7 @@ export async function buildScaleFixture(
     const parked: string[] = [];
     for (const [slug, task] of Object.entries(state.tasks)) {
       byStatus[task.status] = (byStatus[task.status] ?? 0) + 1;
-      if (
-        task.status === "pending" ||
-        task.status === "ready" ||
-        task.status === "parked"
-      )
+      if (["pending", "ready", "parked"].includes(task.status))
         openRows.push([slug, task.status]);
       if (task.status === "parked") parked.push(slug);
     }
