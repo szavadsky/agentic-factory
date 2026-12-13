@@ -175,6 +175,18 @@ describe("architect turn disposal", () => {
     ).toMatchObject({ kind: "dismissed", reason: "the gate was removed" });
   });
 
+  it("keeps an identical re-raise of a non-gate concern dismissed by a PM hold close", () => {
+    const records = [
+      evidencedRaise(1, "alpha", "src/retry.ts:10"),
+      evidencedRaise(2, "beta", "src/retry.ts:10"),
+    ];
+    const hold = { steer: ID, closed: "not worth fixing", closedSeq: 2 };
+    expect(undisposedConcerns(records, [], [hold])).toEqual([]);
+    expect(
+      deriveConcerns(records, { holds: [hold] }).dispositions.get(ID),
+    ).toMatchObject({ kind: "dismissed", reason: "not worth fixing" });
+  });
+
   it("settles a forward line at the turn and a bare re-raise does not reopen it", () => {
     const forwardRaise = (seq: number, line: string) =>
       rec(seq, {

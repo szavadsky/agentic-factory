@@ -4,7 +4,9 @@
  * hold per concern (`goal: false`, never a goal hold) that is recomputed as
  * tasks arrive, and released on resolution or at the iteration cap. A PM hold
  * close with a reason dismisses the concern, which lifts the hold without a
- * ledger entry.
+ * ledger entry. A green goal-head run ends that close: the sync expires the
+ * closed hold, so a red after the green reopens the concern and re-holds
+ * non-fix work.
  *
  * The hold file is owned as `separate-<concern id>`, not by the bare concern
  * id: a file named by the id is the wave-end PM's mark of that concern, and the
@@ -15,7 +17,10 @@ import path from "node:path";
 import yaml from "yaml";
 import { recordedConcernId } from "../core/concerns.js";
 import { makeCause } from "./cause.js";
-import { concernIdentitiesForRecord } from "./concern-dispositions.js";
+import {
+  concernIdentitiesForRecord,
+  deriveConcerns,
+} from "./concern-dispositions.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { derive } from "./derive.js";
 import { readHoldSafe } from "./gate-identity-ledger-store.js";
@@ -206,11 +211,57 @@ async function liftAtCap(
 }
 
 /**
+ * The green fact ends a PM close: a closed hold whose gate concern a green
+ * goal-head run addressed is expired, so a later red raises the concern again
+ * instead of staying dismissed behind the stale close.
+ */
+async function expireGreenEndedCloses(
+  runtime: KernelRuntime,
+  records: readonly StepRecord[],
+  tasks: readonly TaskFile[],
+): Promise<boolean> {
+  const holds = (await readHoldSafe(runtime.store)).filter(
+    (hold) =>
+      hold.closed !== undefined &&
+      separateHoldConcern(hold.steer) === undefined,
+  );
+  if (holds.length === 0) return false;
+  const { concerns, dispositions, aliases } = deriveConcerns(records, {
+    tasks,
+  });
+  const bySeq = new Map(records.map((rec) => [rec.seq, rec]));
+  let changed = false;
+  for (const hold of holds) {
+    for (const id of aliases.get(hold.steer) ?? [hold.steer]) {
+      const concern = concerns.get(id);
+      const disposition = dispositions.get(id);
+      if (!concern?.gate || disposition?.kind !== "addressed") continue;
+      const fact =
+        disposition.factSeq === undefined
+          ? undefined
+          : bySeq.get(disposition.factSeq);
+      if (
+        fact?.step !== TESTER_STEP ||
+        !(fact.checks ?? []).some(
+          (check) => check.name === concern.gate && check.ok && !check.skipped,
+        )
+      )
+        continue;
+      await expireHold(runtime.store, hold.steer);
+      changed = true;
+      break;
+    }
+  }
+  return changed;
+}
+
+/**
  * Brings the `separate` holds in line with the records and task files: one
  * hold per holding tester concern over every non-terminal task not marked as
  * fixing it, created only in a launch whose mode is `separate`, and removed
- * once the concern resolves, the PM closes it, or the cap lifts it. Returns
- * whether any hold file changed, so the caller re-reads holds.
+ * once the concern resolves, the PM closes it, a green ends the PM close, or
+ * the cap lifts it. Returns whether any hold file changed, so the caller
+ * re-reads holds.
  */
 export async function syncSeparateHolds(
   runtime: KernelRuntime,
@@ -221,11 +272,11 @@ export async function syncSeparateHolds(
   const max =
     runtime.configs.run.slowFastGate?.maxSeparateIterations ??
     DEFAULT_MAX_SEPARATE_ITERATIONS;
+  let changed = await expireGreenEndedCloses(runtime, records, tasks);
   const holding = await activeHoldingConcernIds(runtime, records, tasks);
   const existing = new Map(
     (await separateHoldFiles(runtime)).map((file) => [file.concern, file]),
   );
-  let changed = false;
   for (const [concern] of existing) {
     if (holding.includes(concern)) continue;
     await expireHold(runtime.store, `${SEPARATE_HOLD_PREFIX}${concern}`);

@@ -17,7 +17,7 @@ import {
   GATE_LEDGER_FILE,
   readGateLedger,
 } from "../../src/kernel/gate-identity-ledger.js";
-import { holdsDir } from "../../src/kernel/mailbox.js";
+import { holdsDir, readHolds } from "../../src/kernel/mailbox.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { syncSeparateHolds } from "../../src/kernel/separate-hold.js";
 import { task } from "./helpers.js";
@@ -132,6 +132,8 @@ async function fixture(
     gateIdentity,
     holdPath,
     ledgerGates,
+    redCheck,
+    concern,
   };
 }
 
@@ -140,6 +142,70 @@ function holdSlugs(file: string): string[] {
     slugs?: string[];
   };
   return parsed.slugs ?? [];
+}
+
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+
+async function syncHolds(runtime: Fixture["runtime"], iteration: number) {
+  await syncSeparateHolds(runtime, {
+    iteration,
+    tasks: await runtime.store.listTasks(),
+    records: await runtime.store.listRecords(),
+  });
+}
+
+async function appendGreen(runtime: Fixture["runtime"], seq = 4) {
+  await runtime.store.appendRecord(scriptMeta(seq, "tester"), {
+    ok: true,
+    checks: [
+      {
+        name: "e2e",
+        ok: true,
+        summary: "pass",
+        output: "",
+        fingerprint: "ok",
+      },
+    ],
+  });
+}
+
+async function appendRed(
+  runtime: Fixture["runtime"],
+  redCheck: CheckResult,
+  concern: Fixture["concern"],
+  seq = 5,
+) {
+  await runtime.store.appendRecord(scriptMeta(seq, "tester"), {
+    ok: false,
+    checks: [redCheck],
+    outcome: outcome({ summary: "red", concerns: [concern] }),
+  });
+}
+
+async function closeGateConcern(
+  runtime: Fixture["runtime"],
+  gateIdentity: string,
+  reason = "the check was removed",
+) {
+  await runtime.store.mailbox.write(
+    "holds",
+    `${gateIdentity}.yaml`,
+    yaml.stringify({ slugs: [], goal: false, closed: reason }),
+  );
+}
+
+/** Every hold on disk. */
+async function diskHolds(store: Fixture["runtime"]["store"]) {
+  return (await readHolds(store)).holds;
+}
+
+function closedHoldPath(
+  fixture: Pick<Fixture, "runtime" | "gateIdentity">,
+): string {
+  return path.join(
+    holdsDir(fixture.runtime.store),
+    `${fixture.gateIdentity}.yaml`,
+  );
 }
 
 const feature = (slug: string) =>
@@ -263,6 +329,113 @@ describe("gate concern exits", () => {
     },
     60_000,
   );
+
+  it("reopens a PM-closed gate concern after a green and a new red, and re-holds non-fix work", async () => {
+    const f = await fixture();
+    const { repo, runtime, gateIdentity, holdPath, redCheck, concern } = f;
+    try {
+      await runtime.store.writeTask(feature("feat-a"));
+      await syncHolds(runtime, 1);
+      expect(holdSlugs(holdPath)).toEqual(["feat-a"]);
+
+      await closeGateConcern(runtime, gateIdentity);
+      await syncHolds(runtime, 2);
+      expect(fs.existsSync(holdPath)).toBe(false);
+      expect(
+        undisposedConcerns(
+          await runtime.store.listRecords(),
+          await runtime.store.listTasks(),
+          await diskHolds(runtime.store),
+        ).map((c) => c.id),
+      ).not.toContain(gateIdentity);
+
+      await appendGreen(runtime);
+      await syncHolds(runtime, 3);
+      expect(fs.existsSync(closedHoldPath(f))).toBe(false);
+      expect(
+        (await diskHolds(runtime.store)).map((h) => h.steer),
+      ).not.toContain(gateIdentity);
+
+      await appendRed(runtime, redCheck, concern);
+      await syncHolds(runtime, 4);
+      expect(holdSlugs(holdPath)).toEqual(["feat-a"]);
+      expect(
+        undisposedConcerns(
+          await runtime.store.listRecords(),
+          await runtime.store.listTasks(),
+          await diskHolds(runtime.store),
+        ).map((c) => c.id),
+      ).toContain(gateIdentity);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+
+  it("keeps a PM-closed gate concern dismissed on a red with no green between", async () => {
+    const f = await fixture();
+    const { repo, runtime, gateIdentity, holdPath, redCheck, concern } = f;
+    try {
+      await runtime.store.writeTask(feature("feat-a"));
+      await syncHolds(runtime, 1);
+      await closeGateConcern(runtime, gateIdentity);
+      await syncHolds(runtime, 2);
+      await appendRed(runtime, redCheck, concern);
+      await syncHolds(runtime, 3);
+
+      expect(fs.existsSync(holdPath)).toBe(false);
+      expect(fs.existsSync(closedHoldPath(f))).toBe(true);
+      expect((await diskHolds(runtime.store)).map((h) => h.steer)).toContain(
+        gateIdentity,
+      );
+
+      const records = await runtime.store.listRecords();
+      expect(
+        undisposedConcerns(
+          records,
+          await runtime.store.listTasks(),
+          await diskHolds(runtime.store),
+        ).map((c) => c.id),
+      ).not.toContain(gateIdentity);
+      expect(
+        deriveConcerns(records, {
+          holds: await diskHolds(runtime.store),
+        }).dispositions.get(gateIdentity),
+      ).toMatchObject({ kind: "dismissed", reason: "the check was removed" });
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+
+  it("keeps a PM close after a post-green red dismissed", async () => {
+    const f = await fixture();
+    const { repo, runtime, gateIdentity, holdPath, redCheck, concern } = f;
+    try {
+      await runtime.store.writeTask(feature("feat-a"));
+      await syncHolds(runtime, 1);
+      await appendGreen(runtime);
+      await syncHolds(runtime, 2);
+      await appendRed(runtime, redCheck, concern);
+      await syncHolds(runtime, 3);
+      expect(holdSlugs(holdPath)).toEqual(["feat-a"]);
+
+      await closeGateConcern(runtime, gateIdentity);
+      await syncHolds(runtime, 4);
+      expect(fs.existsSync(holdPath)).toBe(false);
+      expect(fs.existsSync(closedHoldPath(f))).toBe(true);
+      expect((await diskHolds(runtime.store)).map((h) => h.steer)).toContain(
+        gateIdentity,
+      );
+      expect(
+        undisposedConcerns(
+          await runtime.store.listRecords(),
+          await runtime.store.listTasks(),
+          await diskHolds(runtime.store),
+        ).map((c) => c.id),
+      ).not.toContain(gateIdentity);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
 
   it("lifts the hold at the cap with its architect concern while leaving the gate concern open", async () => {
     const { repo, runtime, gateIdentity, holdPath } = await fixture({
