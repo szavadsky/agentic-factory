@@ -29,6 +29,7 @@ import type {
   ConsultFailure,
   EpicConsult,
   EpicConsultOptions,
+  EpicPack,
   EpicPackOptions,
 } from "./boundary-types.js";
 import { infraCause, makeCause } from "./cause.js";
@@ -122,7 +123,7 @@ async function epicPackInput(
 export async function writeEpicPack(
   runtime: KernelRuntime,
   opts: EpicPackOptions,
-): Promise<string> {
+): Promise<EpicPack> {
   const epicTasks = opts.tasks.filter((task) => task.epic === opts.epic);
   const plan = epicPlan(runtime.store.goalDir, opts.epic);
   const open = await openRecords(runtime.store);
@@ -147,7 +148,8 @@ export async function writeEpicPack(
     rel,
     renderContextPack({ ...input, fullSections: [] }, runtime.prompts),
   );
-  return rel;
+  const shownConcerns = input.forwarded.map((concern) => concern.id);
+  return { rel, shownConcerns };
 }
 
 interface ConsultSetup {
@@ -212,6 +214,7 @@ async function runSubarchitectTurn(
         step: "subarchitect",
         round: 1,
         architect: opts.epic,
+        shownConcerns: [...opts.shownConcerns],
       },
       vars: {
         turn: opts.turn,

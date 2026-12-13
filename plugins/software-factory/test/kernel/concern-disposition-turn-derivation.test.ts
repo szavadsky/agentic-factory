@@ -203,14 +203,14 @@ describe("architect turn disposal", () => {
     });
   }
 
-  const mainTurn = (seq: number) =>
-    turn(seq, { step: "architect", architect: "main" });
-  const subTurn = (seq: number, epic: string) =>
-    turn(seq, { step: "subarchitect", architect: epic });
+  const mainTurn = (seq: number, shownConcerns: string[]) =>
+    turn(seq, { step: "architect", architect: "main", shownConcerns });
+  const subTurn = (seq: number, epic: string, shownConcerns: string[]) =>
+    turn(seq, { step: "subarchitect", architect: epic, shownConcerns });
 
   it("drops a shown concern from the next pack and reopens only on new evidence", () => {
     const raise = evidencedRaise(1, "alpha", "src/retry.ts:10");
-    const arch = mainTurn(2);
+    const arch = mainTurn(2, [ID]);
     expect(partitionConcerns([raise]).open.map((c) => c.id)).toEqual([ID]);
     expect(partitionConcerns([raise, arch]).open).toEqual([]);
     expect(deriveConcerns([raise, arch]).dispositions.get(ID)).toMatchObject({
@@ -245,7 +245,11 @@ describe("architect turn disposal", () => {
     const owner = evidencedRaise(2, "alpha", "src/retry.ts:10", {
       calibration: "owner",
     });
-    const records = [debt, owner, mainTurn(3)];
+    const debtId = recordedConcernId({
+      kind: "debt",
+      text: "the shim hides the clock",
+    });
+    const records = [debt, owner, mainTurn(3, [ID, debtId])];
     const texts = undisposedConcerns(records)
       .map((c) => c.text)
       .sort();
@@ -301,10 +305,9 @@ describe("architect turn disposal", () => {
         forward: [],
       } as never,
     });
-    const records = [red, mainTurn(2)];
-    const id =
-      partitionConcerns(records, { audience: { kind: "goal" } }).open[0]?.id ??
-      "";
+    const carried = partitionConcerns([red]).open.map((concern) => concern.id);
+    const records = [red, mainTurn(2, carried)];
+    const id = carried[0] ?? "";
     expect(id).not.toBe("");
     expect(deriveConcerns(records).dispositions.get(id)).toBeUndefined();
 
@@ -330,9 +333,28 @@ describe("architect turn disposal", () => {
       forwardedConcerns(records).map((c) => c.text);
     const fwd = forwardRaise(1, "watch the cache warm-up");
     expect(texts([fwd])).toEqual(["watch the cache warm-up"]);
-    expect(texts([fwd, mainTurn(2)])).toEqual([]);
     expect(
-      texts([fwd, mainTurn(2), forwardRaise(3, "watch the cache warm-up")]),
+      texts([
+        fwd,
+        mainTurn(2, [
+          recordedConcernId({
+            kind: "forward",
+            text: "watch the cache warm-up",
+          }),
+        ]),
+      ]),
+    ).toEqual([]);
+    expect(
+      texts([
+        fwd,
+        mainTurn(2, [
+          recordedConcernId({
+            kind: "forward",
+            text: "watch the cache warm-up",
+          }),
+        ]),
+        forwardRaise(3, "watch the cache warm-up"),
+      ]),
     ).toEqual([]);
   });
 
@@ -349,10 +371,17 @@ describe("architect turn disposal", () => {
       }).open.map((c) => c.id);
     const raise = evidencedRaise(1, "alpha", "src/retry.ts:10");
     expect(epicAlpha([raise])).toEqual([ID]);
-    expect(epicAlpha([raise, mainTurn(2)])).toEqual([ID]);
-    expect(epicAlpha([raise, mainTurn(2), subTurn(3, "beta")])).toEqual([ID]);
+    expect(epicAlpha([raise, mainTurn(2, [])])).toEqual([ID]);
+    expect(epicAlpha([raise, mainTurn(2, []), subTurn(3, "beta", [])])).toEqual(
+      [ID],
+    );
     expect(
-      epicAlpha([raise, mainTurn(2), subTurn(3, "beta"), subTurn(4, "alpha")]),
+      epicAlpha([
+        raise,
+        mainTurn(2, []),
+        subTurn(3, "beta", []),
+        subTurn(4, "alpha", [ID]),
+      ]),
     ).toEqual([]);
   });
 
@@ -384,8 +413,10 @@ describe("architect turn disposal", () => {
       } as never,
     });
     expect(goalPack([subRaise])).toEqual([ID]);
-    expect(goalPack([subRaise, subTurn(2, "alpha")])).toEqual([ID]);
-    expect(goalPack([subRaise, subTurn(2, "alpha"), mainTurn(3)])).toEqual([]);
+    expect(goalPack([subRaise, subTurn(2, "alpha", [])])).toEqual([ID]);
+    expect(
+      goalPack([subRaise, subTurn(2, "alpha", []), mainTurn(3, [ID])]),
+    ).toEqual([]);
   });
 
   it("an architect's own new concern travels until the next turn", () => {
@@ -407,7 +438,7 @@ describe("architect turn disposal", () => {
       } as never,
     });
     expect(partitionConcerns([own]).open.map((c) => c.id)).toEqual([ID]);
-    expect(partitionConcerns([own, mainTurn(2)]).open).toEqual([]);
+    expect(partitionConcerns([own, mainTurn(2, [ID])]).open).toEqual([]);
   });
 });
 

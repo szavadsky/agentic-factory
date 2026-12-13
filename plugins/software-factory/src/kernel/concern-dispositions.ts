@@ -15,6 +15,7 @@
  */
 
 import { normalizeConcernText, recordedConcernId } from "../core/concerns.js";
+import { epicByTask } from "./context-pack/debt.js";
 import { applyArchitectTurn } from "./concern-architect-turn.js";
 import type {
   ConcernDerivation,
@@ -36,7 +37,6 @@ import {
   taskLandedMaps,
 } from "./concern-identities.js";
 import { dispositionLeavesOpen, markAddressed } from "./concern-state.js";
-import { epicByTask } from "./context-pack/debt.js";
 import { TESTER_STEP } from "./tester-types.js";
 import type { RecordedConcern, StepRecord, TaskFile } from "./types.js";
 
@@ -412,8 +412,8 @@ export function deriveConcerns(
   for (const id of dismissals.keys())
     for (const hit of resolve(id)) dismissedNew.add(hit);
   const tasks = opts.tasks ?? [];
-  const closures = continuationClosures(tasks);
   const bySlug = epicByTask(tasks);
+  const closures = continuationClosures(tasks);
   const { landedAt, cancelled } = taskLandedMaps(sorted);
   const states = new Map<string, State>();
   const reopenedAt = new Map<string, number>();
@@ -424,7 +424,7 @@ export function deriveConcerns(
     if (!rec.outcome) continue;
     if (!opts.includeRaise || opts.includeRaise(rec))
       applyOutcomeRaises(states, rec, dismissedNew);
-    applyArchitectTurn(states, rec, bySlug);
+    applyArchitectTurn(states, rec, sorted, bySlug);
     applyPlanCheckEntries(states, rec, resolve, reopenedAt);
     applyDebtClosedEntries(states, rec, resolve);
   }

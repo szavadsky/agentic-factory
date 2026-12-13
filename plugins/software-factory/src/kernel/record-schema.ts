@@ -250,6 +250,7 @@ const rawStepRecordSchema = z
     checkoutWrites: z.array(z.string()).optional(),
     promptBytes: z.number().int().optional(),
     packBytes: z.number().int().optional(),
+    shownConcerns: z.array(z.string()).optional(),
     /** Pre-uncap history: the retired context-pack truncation flag. */
     packTruncated: z.boolean().optional(),
     transcript: z.string().optional(),
