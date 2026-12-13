@@ -81,7 +81,7 @@ describe("planCheckFindings holds", () => {
         "slugs: [alpha]\ngoal: false\nclosed: already fixed\nclosedSeq: 1\n",
       );
       expect(await planCheckFindings(abs, OUTCOME, processConfig())).toEqual([
-        `concern id "${ID}" is not an open concern; name an id from the brief's concern list`,
+        `concern id "${ID}" is not in the brief's concern list; name an id from the brief's list`,
       ]);
     }),
   );

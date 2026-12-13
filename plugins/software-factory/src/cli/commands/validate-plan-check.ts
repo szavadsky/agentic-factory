@@ -43,7 +43,7 @@ function recordPlans(goalDir: string): string[] {
 }
 
 /**
- * The goal's tasks and records beside an outcome, minus the outcome's own
+ * The goal's tasks and records beside an outcome, and the outcome's own
  * record: it is the proposal, not a resolution of the concerns it names.
  */
 export async function recordGoalTree(
@@ -63,8 +63,12 @@ export async function recordGoalTree(
     store.listTasks(),
   ]);
   const current = path.basename(outcomeRecordDir(abs) ?? path.dirname(abs));
+  const own = records.find(
+    (record) => recordDirName(record.seq, record) === current,
+  );
   return {
     store,
+    own,
     records: records.filter(
       (record) => recordDirName(record.seq, record) !== current,
     ),
@@ -82,19 +86,21 @@ export async function planCheckFindings(
   if (!location) return [];
   const plans = recordPlans(location.goalDir);
   if (plans.length === 0) return [];
-  const { store, records, tasks } = await recordGoalTree(
+  const { store, own, records, tasks } = await recordGoalTree(
     abs,
     location,
     process,
   );
+  const state = derive(tasks, records, process.flows);
+  const epic =
+    own?.architect && own.architect !== "main" ? own.architect : undefined;
   const cites = (outcome.planCheck?.followUps ?? []).some(
     (followUp) => (followUp.concerns ?? []).length > 0,
   );
   const known =
     (outcome.planCheck?.concerns?.length ?? 0) > 0 || cites
-      ? briefConcernIds(records, tasks, await checkHolds(store))
+      ? briefConcernIds(records, tasks, await checkHolds(store), epic, state)
       : undefined;
-  const state = derive(tasks, records, process.flows);
   const taken = new Set(
     Object.keys(state.tasks).concat(tasks.map((task) => task.slug)),
   );

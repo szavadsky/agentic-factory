@@ -137,7 +137,7 @@ describe("checker concern entries", () => {
         known,
       ),
     ).toEqual([
-      'concern id "c-ghost" is not an open concern; name an id from the brief\'s concern list',
+      "concern id \"c-ghost\" is not in the brief's concern list; name an id from the brief's list",
     ]);
     expect(
       validatePlanCheck(

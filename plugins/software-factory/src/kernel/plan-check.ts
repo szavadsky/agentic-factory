@@ -14,10 +14,9 @@ import {
   waitForOutageRetry,
 } from "./outage-retry.js";
 import {
-  briefConcernIds,
+  checkerConcernBatch,
   citedConcernFindings,
   concernFindings,
-  openConcernLines,
 } from "./plan-check-concerns.js";
 import { newFollowUpFindings } from "./plan-check-new-findings.js";
 import type { PlanCheckRound, PlanCheckTurn } from "./plan-check-types.js";
@@ -249,7 +248,13 @@ export function planCheckVars(
     checkout: runtime.paths.goalCheckout,
     tasks_dir: runtime.store.tasks.dir,
     existing_tasks: planCheckBrief(opts.state, tasks, opts.epic),
-    open_concerns: openConcernLines(records, tasks, holds, opts.epic),
+    open_concerns: checkerConcernBatch(
+      records,
+      tasks,
+      holds,
+      opts.epic,
+      opts.state,
+    ).lines,
     gate_record_path: gateRecord ?? "none recorded",
     // The caller decides whether a pack path applies: the boundary checker
     // runs before writePack, while a mid-iteration check has one on disk.
@@ -382,7 +387,7 @@ export async function runPlanCheck(
         validatePlanCheck(
           texts,
           outcome,
-          briefConcernIds(records, tasks, holds, opts.epic),
+          checkerConcernBatch(records, tasks, holds, opts.epic, opts.state).ids,
           new Set(
             Object.keys(opts.state.tasks).concat(tasks.map((t) => t.slug)),
           ),
