@@ -6,7 +6,9 @@
  * close with a reason dismisses the concern, which lifts the hold without a
  * ledger entry. A green goal-head run ends that close: the sync expires the
  * closed hold, so a red after the green reopens the concern and re-holds
- * non-fix work.
+ * non-fix work. Expiry keys on a green recorded after the close was written,
+ * so a green-then-red pair landing before any sync still ends it, and a green
+ * recorded before the close does not.
  *
  * The hold file is owned as `separate-<concern id>`, not by the bare concern
  * id: a file named by the id is the wave-end PM's mark of that concern, and the
@@ -14,6 +16,7 @@
  * lift this hold at the first boundary.
  */
 import path from "node:path";
+import { stat } from "node:fs/promises";
 import yaml from "yaml";
 import { recordedConcernId } from "../core/concerns.js";
 import { makeCause } from "./cause.js";
@@ -210,10 +213,69 @@ async function liftAtCap(
   );
 }
 
+/** When a record was recorded, in milliseconds. */
+function recordedAtMs(record: StepRecord): number {
+  return Date.parse(record.endedAt ?? record.startedAt);
+}
+
+/** The hold file a steer name owns, when one exists. */
+async function holdFileName(
+  runtime: KernelRuntime,
+  steer: string,
+): Promise<string | undefined> {
+  for (const name of await runtime.store.mailbox.files("holds")) {
+    if (name.startsWith(".") || !YAML_HOLD.test(name)) continue;
+    if (path.basename(name, path.extname(name)) === steer) return name;
+  }
+  return undefined;
+}
+
 /**
- * The green fact ends a PM close: a closed hold whose gate concern a green
- * goal-head run addressed is expired, so a later red raises the concern again
- * instead of staying dismissed behind the stale close.
+ * The close time of a PM hold: its recorded `closedAt`, or the hold file's
+ * mtime stamped into `closedAt` at the first sync that sees the close.
+ */
+async function closeStampMs(
+  runtime: KernelRuntime,
+  hold: Hold,
+): Promise<{ ms: number; stamped: boolean } | undefined> {
+  if (typeof hold.closedAt === "string") {
+    const ms = Date.parse(hold.closedAt);
+    if (!Number.isNaN(ms)) return { ms, stamped: false };
+  }
+  const name = await holdFileName(runtime, hold.steer);
+  if (name === undefined) return undefined;
+  const file = path.join(runtime.store.mailbox.holds, name);
+  let mtime: Date;
+  try {
+    mtime = (await stat(file)).mtime;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+  const text = await runtime.store.mailbox.read("holds", name);
+  if (text === null) return undefined;
+  const parsed = (yaml.parse(text ?? "") ?? {}) as Record<string, unknown>;
+  await runtime.store.mailbox.write(
+    "holds",
+    name,
+    yaml.stringify({
+      slugs: parsed.slugs,
+      goal: parsed.goal,
+      closed: parsed.closed,
+      closedSeq: parsed.closedSeq,
+      closedAt: mtime.toISOString(),
+    }),
+  );
+  return { ms: mtime.getTime(), stamped: true };
+}
+
+/**
+ * A green ends a PM close when the green was recorded after the close was
+ * written, whatever landed between green and sync: a red after the green may
+ * already have reopened the concern, and a green recorded before the close
+ * never ends it. The close time is the hold file's mtime, stamped into
+ * `closedAt` at the first sync that sees the unstamped close so later
+ * launches keep the ordering.
  */
 async function expireGreenEndedCloses(
   runtime: KernelRuntime,
@@ -226,31 +288,29 @@ async function expireGreenEndedCloses(
       separateHoldConcern(hold.steer) === undefined,
   );
   if (holds.length === 0) return false;
-  const { concerns, dispositions, aliases } = deriveConcerns(records, {
-    tasks,
-  });
-  const bySeq = new Map(records.map((rec) => [rec.seq, rec]));
+  const { concerns, aliases } = deriveConcerns(records, { tasks });
   let changed = false;
   for (const hold of holds) {
+    let gate: string | undefined;
     for (const id of aliases.get(hold.steer) ?? [hold.steer]) {
-      const concern = concerns.get(id);
-      const disposition = dispositions.get(id);
-      if (!concern?.gate || disposition?.kind !== "addressed") continue;
-      const fact =
-        disposition.factSeq === undefined
-          ? undefined
-          : bySeq.get(disposition.factSeq);
-      if (
-        fact?.step !== TESTER_STEP ||
-        !(fact.checks ?? []).some(
-          (check) => check.name === concern.gate && check.ok && !check.skipped,
-        )
-      )
-        continue;
-      await expireHold(runtime.store, hold.steer);
-      changed = true;
-      break;
+      gate = concerns.get(id)?.gate;
+      if (gate !== undefined) break;
     }
+    if (gate === undefined) continue;
+    const stamp = await closeStampMs(runtime, hold);
+    if (stamp === undefined) continue;
+    if (stamp.stamped) changed = true;
+    const green = records.some(
+      (record) =>
+        record.step === TESTER_STEP &&
+        recordedAtMs(record) > stamp.ms &&
+        (record.checks ?? []).some(
+          (check) => check.name === gate && check.ok && !check.skipped,
+        ),
+    );
+    if (!green) continue;
+    await expireHold(runtime.store, hold.steer);
+    changed = true;
   }
   return changed;
 }

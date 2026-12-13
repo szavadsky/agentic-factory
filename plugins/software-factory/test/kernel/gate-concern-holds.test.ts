@@ -2,140 +2,18 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
-import { makeFinding } from "../../src/core/checks/findings.js";
 import type { CheckResult } from "../../src/core/checks/types.js";
-import { recordedConcernId } from "../../src/core/concerns.js";
-import { FakeHarness } from "../../src/harness/fake/index.js";
 import {
-  concernIdentitiesForRecord,
   deriveConcerns,
   undisposedConcerns,
 } from "../../src/kernel/concern-dispositions.js";
-import {
-  commitGateLedgerRoutes,
-  evaluateTesterChecks,
-  GATE_LEDGER_FILE,
-  readGateLedger,
-} from "../../src/kernel/gate-identity-ledger.js";
 import { holdsDir, readHolds } from "../../src/kernel/mailbox.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { syncSeparateHolds } from "../../src/kernel/separate-hold.js";
+import { fixture, type Fixture } from "./gate-concern-fixtures.js";
 import { task } from "./helpers.js";
-import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
+import { cleanupFlowRepo } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-
-type LedgerShape = "routed" | "no-entry" | "none";
-
-/** A red slow gate raised as a tester concern, with the ledger shape under test: routed to the concern, a ledger without its entry, or no ledger file. */
-async function fixture(
-  opts: { maxSeparateIterations?: number; ledger?: LedgerShape } = {},
-) {
-  const { repo, goal } = setupFlowRepo({});
-  const harness = new FakeHarness({ id: "fake" });
-  const runtime = await makeRuntime(repo, goal, { fake: harness });
-  runtime.configs.run.slowFastGate = {
-    mode: "separate",
-    ...(opts.maxSeparateIterations === undefined
-      ? {}
-      : { maxSeparateIterations: opts.maxSeparateIterations }),
-  };
-  const { store } = runtime;
-  await store.appendRecord(scriptMeta(0, "slow-fast-mode"), {
-    ok: true,
-    slowFastMode: "separate",
-  });
-  const concern = {
-    kind: "risk" as const,
-    calibration: "architect" as const,
-    text: "slow gate e2e is red",
-    evidence: "e2e",
-  };
-  const redCheck: CheckResult = {
-    name: "e2e",
-    ok: false,
-    summary: "1 failing: case-a",
-    output: "",
-    fingerprint: "fp-a",
-    details: {
-      findings: [
-        makeFinding(
-          {
-            check: "e2e",
-            tool: "junit",
-            rule: "case-a",
-            severity: "error",
-            message: "boom",
-          },
-          "case-a",
-        ),
-      ],
-    },
-  };
-  const toRoute = await evaluateTesterChecks(store, [redCheck], {
-    iteration: 0,
-    seq: 1,
-  });
-  await store.appendRecord(scriptMeta(0, "tester"), {
-    ok: false,
-    checks: [redCheck],
-    outcome: outcome({ summary: "red", concerns: [concern] }),
-  });
-  const testerRecord = (await store.listRecords()).find(
-    (r) => r.step === "tester",
-  );
-  const firstConcern = testerRecord?.outcome?.concerns?.[0];
-  const gateIdentity =
-    testerRecord && firstConcern
-      ? (concernIdentitiesForRecord(testerRecord, firstConcern)[0] ?? "")
-      : "";
-  switch (opts.ledger ?? "routed") {
-    case "routed":
-      await commitGateLedgerRoutes(
-        store,
-        [
-          {
-            identities: toRoute.get("e2e") ?? [],
-            owner: { kind: "concern", id: recordedConcernId(concern) },
-          },
-        ],
-        { seq: 1, iteration: 0 },
-      );
-      break;
-    case "no-entry":
-      await commitGateLedgerRoutes(
-        store,
-        [
-          {
-            identities: [
-              { gate: "unit", fingerprint: "fp-other", unstructured: false },
-            ],
-            owner: { kind: "concern", id: "unrelated-concern" },
-          },
-        ],
-        { seq: 1, iteration: 0 },
-      );
-      break;
-    case "none":
-      break;
-  }
-  const rawLedger = await store.readFile(GATE_LEDGER_FILE);
-  let ledgerGates: string[] = [];
-  if (rawLedger !== null) {
-    ledgerGates = (await readGateLedger(store)).entries.map(
-      (entry) => entry.gate,
-    );
-  }
-  const holdPath = path.join(holdsDir(store), `separate-${gateIdentity}.yaml`);
-  return {
-    repo,
-    runtime,
-    gateIdentity,
-    holdPath,
-    ledgerGates,
-    redCheck,
-    concern,
-  };
-}
 
 function holdSlugs(file: string): string[] {
   const parsed = yaml.parse(fs.readFileSync(file, "utf8")) as {
@@ -143,8 +21,6 @@ function holdSlugs(file: string): string[] {
   };
   return parsed.slugs ?? [];
 }
-
-type Fixture = Awaited<ReturnType<typeof fixture>>;
 
 async function syncHolds(runtime: Fixture["runtime"], iteration: number) {
   await syncSeparateHolds(runtime, {
@@ -206,6 +82,27 @@ function closedHoldPath(
     holdsDir(fixture.runtime.store),
     `${fixture.gateIdentity}.yaml`,
   );
+}
+
+/** Pins the closed hold's mtime so close ordering against record timestamps is deterministic. */
+function setCloseTime(
+  fixture: Pick<Fixture, "runtime" | "gateIdentity">,
+  mtimeMs: number,
+): void {
+  const time = new Date(mtimeMs);
+  fs.utimesSync(closedHoldPath(fixture), time, time);
+}
+
+/** The timestamp of the first green `e2e` tester record, in epoch milliseconds. */
+async function greenEndedAt(runtime: Fixture["runtime"]): Promise<number> {
+  const record = (await runtime.store.listRecords()).find(
+    (r) =>
+      r.step === "tester" && r.checks?.some((c) => c.name === "e2e" && c.ok),
+  );
+  if (record === undefined) {
+    throw new Error("no green e2e tester record");
+  }
+  return Date.parse(record.endedAt ?? record.startedAt);
 }
 
 const feature = (slug: string) =>
@@ -401,6 +298,75 @@ describe("gate concern exits", () => {
           holds: await diskHolds(runtime.store),
         }).dispositions.get(gateIdentity),
       ).toMatchObject({ kind: "dismissed", reason: "the check was removed" });
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+
+  it("ends a PM close on a green recorded after the close even when a red lands before the next sync", async () => {
+    const f = await fixture();
+    const { repo, runtime, gateIdentity, holdPath, redCheck, concern } = f;
+    try {
+      await runtime.store.writeTask(feature("feat-a"));
+      await syncHolds(runtime, 1);
+      await closeGateConcern(runtime, gateIdentity);
+      await appendGreen(runtime);
+      setCloseTime(f, (await greenEndedAt(runtime)) - 1000);
+      await appendRed(runtime, redCheck, concern);
+      await syncHolds(runtime, 2);
+
+      expect(fs.existsSync(closedHoldPath(f))).toBe(false);
+      expect(holdSlugs(holdPath)).toEqual(["feat-a"]);
+      expect(
+        undisposedConcerns(
+          await runtime.store.listRecords(),
+          await runtime.store.listTasks(),
+          await diskHolds(runtime.store),
+        ).map((c) => c.id),
+      ).toContain(gateIdentity);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+
+  it("does not let a green recorded before a PM close end that close", async () => {
+    const f = await fixture();
+    const { repo, runtime, gateIdentity, holdPath, redCheck, concern } = f;
+    try {
+      await runtime.store.writeTask(feature("feat-a"));
+      await appendGreen(runtime, 4);
+      await syncHolds(runtime, 1);
+      await closeGateConcern(runtime, gateIdentity);
+      setCloseTime(f, (await greenEndedAt(runtime)) + 1);
+      await syncHolds(runtime, 2);
+      expect(fs.existsSync(closedHoldPath(f))).toBe(true);
+      expect(fs.existsSync(holdPath)).toBe(false);
+
+      await appendRed(runtime, redCheck, concern, 5);
+      await syncHolds(runtime, 3);
+      expect(fs.existsSync(closedHoldPath(f))).toBe(true);
+      expect(fs.existsSync(holdPath)).toBe(false);
+      expect(
+        undisposedConcerns(
+          await runtime.store.listRecords(),
+          await runtime.store.listTasks(),
+          await diskHolds(runtime.store),
+        ).map((c) => c.id),
+      ).not.toContain(gateIdentity);
+
+      await appendGreen(runtime, 6);
+      await appendRed(runtime, redCheck, concern, 7);
+      await syncHolds(runtime, 4);
+
+      expect(fs.existsSync(closedHoldPath(f))).toBe(false);
+      expect(holdSlugs(holdPath)).toEqual(["feat-a"]);
+      expect(
+        undisposedConcerns(
+          await runtime.store.listRecords(),
+          await runtime.store.listTasks(),
+          await diskHolds(runtime.store),
+        ).map((c) => c.id),
+      ).toContain(gateIdentity);
     } finally {
       cleanupFlowRepo(repo);
     }
