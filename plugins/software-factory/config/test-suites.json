@@ -42,6 +42,7 @@
         "test/cli/validate-rotation-policy.test.ts",
         "test/cli/validate-run-config.test.ts",
         "test/cli/validate.test.ts",
+        "test/cli/validate-declared-outcome.test.ts",
         "test/cli/validate-design.test.ts",
         "test/core/canonical-path.test.ts",
         "test/core/checks/findings.test.ts",

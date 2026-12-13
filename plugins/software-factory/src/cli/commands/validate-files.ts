@@ -55,15 +55,15 @@ const KIND_BY_BASENAME: Record<string, ValidateKind> = {
 export function inferValidateKind(absPath: string): ValidateKind | null {
   const base = path.basename(absPath);
   // A YAML file inside an `outcome/` directory is an outcome whatever its
-  // basename: the directory declares its kind, so check it before the
-  // basename lookup (where e.g. `run.yaml` would otherwise win).
+  // basename: the directory declares its kind, so check it first.
   if (
     path.basename(path.dirname(absPath)) === "outcome" &&
     /\.ya?ml$/i.test(base)
   )
     return "outcome";
-  const named = KIND_BY_BASENAME[base];
-  if (named) return named;
+  // A started.yaml's declared outcomePath beats the basename table, but only
+  // an exact match counts: any other config file under a record directory
+  // still falls through to the basename lookup below.
   const recordDir = outcomeRecordDir(absPath);
   if (recordDir && /\.ya?ml$/i.test(base)) {
     try {
@@ -79,6 +79,8 @@ export function inferValidateKind(absPath: string): ValidateKind | null {
       // No parseable started.yaml: not a declared outcome.
     }
   }
+  const named = KIND_BY_BASENAME[base];
+  if (named) return named;
   const segments = absPath.split(path.sep);
   if (segments.includes("holds") && /\.ya?ml$/i.test(base)) return "hold";
   if (segments.includes("tasks") && base.endsWith(".md")) return "task";
