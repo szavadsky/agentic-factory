@@ -1,24 +1,24 @@
-# Windows dogfood: Claude (architect opus via claude-code) plus the shared
-# task legs. Every non-architect role runs opencode-go/muse-ember-1.1-free at
-# max (opencode-go-free pool) with non-free opencode-go/deepseek-v4.1-flash
-# at max as the omp fallback; the architect fallback is the same opus model
-# on omp. Harnesses are omp, claude-code and opencode only. base.yaml
-# supplies the omp/opencode bindings, limits, session store and worktree
+# Windows dogfood: architect runs openai-codex/gpt-6.3-astra at high via omp;
+# every other role runs ember-free at max with deepseek fallback; architect
+# fallback is anthropic/claude-opus-5-5 at xhigh on omp (claude pool). The
+# claude-code harness block is now unused by any alias. Harnesses are omp and
+# opencode only. base.yaml supplies the omp/opencode bindings, limits, session
+# store and worktree
 # root.
 extends: base.yaml
 aliases:
   architect:
-    harness: claude-code
-    model: opus
-    effort: xhigh
-    subscription: claude
+    harness: omp
+    model: openai-codex/gpt-6.3-astra
+    effort: high
+    subscription: openai-codex
     timeouts:
       abortMs: 14400000 # 4h: cap single turns below the 6h default
     fallbacks:
       - harness: omp
         model: anthropic/claude-opus-5-5
         effort: xhigh
-        sharesPool: true # omp Opus bills to the same Claude subscription
+        subscription: claude
   pm:
     harness: opencode
     model: opencode-go/muse-ember-1.1-free
@@ -199,12 +199,14 @@ scouts:
 priceIds:
   opus: anthropic/claude-opus-5.5
   anthropic/claude-opus-5-5: anthropic/claude-opus-5.5
+  openai-codex/gpt-6.3-astra: openai/gpt-6.3-astra
   opencode-go/muse-ember-1.1-free: meta/muse-ember
 
 semaphores:
   - { name: opencode-go, max: 2 }
   - { name: claude, max: 1 }
   - { name: opencode-go-free, max: 2 }
+  - { name: openai-codex, max: 1 }
 
 # No yaml-language-server on this Windows machine; turns keep the
 # validation command instead of the LSP surface.
