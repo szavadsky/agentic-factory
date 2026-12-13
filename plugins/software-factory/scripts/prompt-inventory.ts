@@ -52,7 +52,7 @@ export interface PromptFragment {
 }
 
 /** One addendum file and the identity it attaches to. */
-export interface PromptAddendum {
+interface PromptAddendum {
   /** Identity the addendum attaches to. */
   base: string;
   /** Path relative to the prompts root, for diagnostics. */

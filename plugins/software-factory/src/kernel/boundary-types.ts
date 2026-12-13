@@ -62,7 +62,7 @@ export interface BoundaryOptions {
 }
 
 /** One architect turn's result, kept with the pre-turn snapshots it is judged against. */
-export interface ArchitectTurnResult {
+interface ArchitectTurnResult {
   record: StepRecord;
   outcome?: Outcome;
 }

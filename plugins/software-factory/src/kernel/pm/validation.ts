@@ -100,7 +100,7 @@ function spendCommitted(
  * unmerged park still continues as a task, and a dead dep is the mechanical
  * fix a replace carries.
  */
-export function planCheckDecision(
+function planCheckDecision(
   kind: Exclude<PlanCheckFollowUp["kind"], "new">,
 ): StallDecision {
   return kind === "missing-dep" || kind === "unmerged" ? "replace" : kind;

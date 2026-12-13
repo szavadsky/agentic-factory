@@ -106,7 +106,7 @@ export type Stop =
  * tier nor the kernel's AbortSignal fired, so the kill came from outside.
  * `missing` names every fact that could not be obtained.
  */
-export type KillProvenance = {
+type KillProvenance = {
   origin: "external";
   timeoutTier: "none";
   abortSignal: "not-fired";

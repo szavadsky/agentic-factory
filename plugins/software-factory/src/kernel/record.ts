@@ -345,7 +345,7 @@ export function formatReviewFindings(outcome: Outcome): string {
  * QA findings for the author: the summary, then one numbered finding per
  * entry so a reply's `finding` is the entry's position.
  */
-export function formatQaFindings(outcome: Outcome): string {
+function formatQaFindings(outcome: Outcome): string {
   const lines: string[] = [];
   const summary = outcome.summary.trim();
   if (summary) lines.push(summary);

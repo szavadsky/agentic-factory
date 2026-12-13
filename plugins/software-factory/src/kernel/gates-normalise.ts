@@ -29,7 +29,7 @@ export const GATE_OUTPUT_CAP = 4000;
 
 export const ANSI = new RegExp("\\u001b\\[[0-9;]*m", "g");
 /** An absolute path; its prefix is a run root, never part of the failure. */
-export const ABSOLUTE_PATH = /(?<![\w:/])\/(?:[^\s:'"()/]+\/)+[^\s:'"()/]+/g;
+const ABSOLUTE_PATH = /(?<![\w:/])\/(?:[^\s:'"()/]+\/)+[^\s:'"()/]+/g;
 /** Stateless membership test for the pattern above (`/g` makes `.test` stateful). */
 const ABSOLUTE_PATH_TEST = new RegExp(ABSOLUTE_PATH.source);
 

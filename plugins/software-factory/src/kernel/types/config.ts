@@ -18,7 +18,6 @@ import type {
   Limits,
   PmConfig,
   PartialTimeouts,
-  Timeouts,
   TurnSpec,
 } from "./flow.js";
 import type { StallDecision } from "./outcome.js";
@@ -36,7 +35,7 @@ export type {
 export type { ContainmentConfig } from "../worktree/types.js";
 
 /** A repo-declared regex over a gate log for a tool that emits no report. */
-export interface GateRegex {
+interface GateRegex {
   pattern: string;
   tool?: string;
   rule?: string;
@@ -221,10 +220,10 @@ export interface ProcessConfig {
 }
 
 /** One fallback tier: another alias's whole ladder, or a model with its own effort (never inherited). */
-export type FallbackConfig = FallbackAliasConfig | FallbackModelConfig;
+type FallbackConfig = FallbackAliasConfig | FallbackModelConfig;
 
 /** A fallback that reuses another alias's ladder, primary first. */
-export interface FallbackAliasConfig {
+interface FallbackAliasConfig {
   /** Run-config alias whose primary and fallback tiers this entry contributes. */
   alias: string;
 }
@@ -272,7 +271,7 @@ export interface AliasTier {
 }
 
 /** One harness entry's compaction policy; disabling it records why. */
-export interface HarnessCompactionConfig {
+interface HarnessCompactionConfig {
   enabled: boolean;
   /** Why this harness does not compact; present when `enabled` is false. */
   reason?: string;

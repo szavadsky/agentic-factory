@@ -10,7 +10,7 @@ const BUILTIN_PM_STEP_IDS: ReadonlySet<string> = new Set(BUILTIN_PM_FLOW_STEPS);
  * One PM-flow step: the built-in `derive` id binds the PM ladder and names no
  * turn fields; a non-built-in id names its prompt and alias.
  */
-export const pmFlowStepSchema = baseStepSchema
+const pmFlowStepSchema = baseStepSchema
   .extend({
     repairPrompt: z.string().min(1).optional(),
     unfinishedPrompt: z.string().min(1).optional(),

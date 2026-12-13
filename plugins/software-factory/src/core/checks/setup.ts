@@ -26,7 +26,7 @@ export type { SetupResult } from "./types.js";
  * `ensureWorktreeSetup`, which skips the commands only when the worktree's
  * lockfile and commands are unchanged.
  */
-export async function runWorktreeSetup(opts: {
+async function runWorktreeSetup(opts: {
   commands: string[];
   cwd: string;
   timeoutSec?: number;

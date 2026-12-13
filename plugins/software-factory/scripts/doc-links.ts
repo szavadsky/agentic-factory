@@ -145,7 +145,7 @@ export function docLinkProblems(
 }
 
 /** The repository root around a package, or the package in a bare export. */
-export function treeRootFor(packageRoot: string): string {
+function treeRootFor(packageRoot: string): string {
   const configured = process.env.FACTORY_TREE_ROOT;
   if (configured) return path.resolve(configured);
   for (let dir = packageRoot; ; ) {

@@ -33,7 +33,7 @@ export interface OmpMessageUsage {
   cost?: { total?: number } | number;
 }
 
-export interface OmpTokens {
+interface OmpTokens {
   input?: number;
   output?: number;
   reasoning?: number;

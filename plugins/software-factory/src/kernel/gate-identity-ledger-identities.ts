@@ -37,7 +37,7 @@ const DURATION_NUM =
 const EMPTY_BRACKETS = /\[\s*\]|\(\s*\)|<\s*>/g;
 
 /** Strips timestamps and volatile timing tokens from gate failure text. */
-export function stripTimestamps(text: string): string {
+function stripTimestamps(text: string): string {
   return text
     .replace(ISO_TIMESTAMP, "")
     .replace(RFC_DATE, "")

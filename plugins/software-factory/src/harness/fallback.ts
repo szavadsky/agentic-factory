@@ -21,7 +21,7 @@ export type {
  * `attempts`.
  */
 
-export const DEFAULT_RETRY_POLICY: RetryPolicy = {
+const DEFAULT_RETRY_POLICY: RetryPolicy = {
   retries: 2,
   baseDelayMs: 1_000,
   maxDelayMs: 8_000,

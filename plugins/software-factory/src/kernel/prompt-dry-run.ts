@@ -101,7 +101,7 @@ const DRY_RUN_RENDER_TARGETS: Record<string, string> = {
  * flow, the PM flow, the hierarchy consult, the process repair default, and the
  * blocks the flow renders directly.
  */
-export function promptNamesForConfig(configs: ConfigBundle): string[] {
+function promptNamesForConfig(configs: ConfigBundle): string[] {
   const names = new Set<string>();
   eachPromptOwner(configs, (owner) =>
     addPrompt(names, owner.prompt, owner.repairPrompt, owner.unfinishedPrompt),

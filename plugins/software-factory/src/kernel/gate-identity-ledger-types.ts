@@ -13,7 +13,7 @@ export function cicdConcernOwnerId(concernSeq: number): string {
   return `${CICD_CONCERN_OWNER_PREFIX}${concernSeq}`;
 }
 
-export const gateLedgerOwnerKindSchema = z.enum([
+const gateLedgerOwnerKindSchema = z.enum([
   "concern",
   "task",
   "debt",
@@ -21,15 +21,15 @@ export const gateLedgerOwnerKindSchema = z.enum([
   "baseline",
 ]);
 
-export const gateLedgerOwnerSchema = z.object({
+const gateLedgerOwnerSchema = z.object({
   kind: gateLedgerOwnerKindSchema,
   id: z.string().min(1),
 });
 export type GateLedgerOwner = z.infer<typeof gateLedgerOwnerSchema>;
 
-export const gateLedgerStateSchema = z.enum(["open", "resolved"]);
+const gateLedgerStateSchema = z.enum(["open", "resolved"]);
 
-export const gateLedgerEntrySchema = z.object({
+const gateLedgerEntrySchema = z.object({
   gate: z.string().min(1),
   fingerprint: z.string().min(1),
   state: gateLedgerStateSchema,

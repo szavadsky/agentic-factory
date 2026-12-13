@@ -103,7 +103,7 @@ export interface TurnHold {
   late?: Release;
 }
 
-export interface Running {
+interface Running {
   promise: Promise<void>;
   agent: boolean;
 }

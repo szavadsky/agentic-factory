@@ -21,7 +21,7 @@ import {
  * The silence probe text (HarnessTimeoutHandling): the agent answers a
  * declared wait with exactly `Silent N min`, parsed leniently.
  */
-export const SILENCE_PROBE_TEXT =
+const SILENCE_PROBE_TEXT =
   'You are silent for a while. Please reply with exactly "Silent N min" (mechanical parsing), where N is a number indicating that you are waiting on a process you expect to take N minutes.';
 
 /** The lenient `Silent N` reply parse: the first digits after `silent`, for N >= 1. */

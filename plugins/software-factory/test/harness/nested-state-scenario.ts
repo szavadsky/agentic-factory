@@ -28,7 +28,7 @@ interface NestedWrite {
   result: string;
 }
 
-export interface NestedReport {
+interface NestedReport {
   home: string;
   cwd: string;
   state: NestedWrite[];

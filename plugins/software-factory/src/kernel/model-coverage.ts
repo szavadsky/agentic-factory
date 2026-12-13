@@ -12,7 +12,7 @@ import type {
 import type { RunConfig } from "./types.js";
 
 /** `key: message` findings for every routed model the table cannot price. */
-export function unpricedModelFindings(
+function unpricedModelFindings(
   run: Pick<RunConfig, "aliases" | "priceIds" | "scouts">,
   table: PriceTable,
 ): string[] {

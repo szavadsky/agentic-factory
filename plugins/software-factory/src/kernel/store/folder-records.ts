@@ -17,7 +17,6 @@ import type {
   RecordStart,
   RecordStore,
   StepRecord,
-  TaskStatus,
   TurnRecord,
 } from "../types.js";
 import { migrateStallRoutes } from "../types/outcome.js";
@@ -154,7 +153,7 @@ export function recordPath(record: StepRecord): string {
 }
 
 /** Where a record's new outcome is written: the declared path, else `outcome/<step>.yaml`. */
-export function outcomeRelPath(
+function outcomeRelPath(
   meta: Pick<RecordStart, "step" | "outcomePath">,
 ): string {
   return meta.outcomePath ?? path.join("outcome", `${meta.step}.yaml`);
@@ -164,7 +163,7 @@ export function outcomeRelPath(
  * The outcome file a record directory holds: the new path when it exists,
  * else the legacy `outcome.yaml`; the new path when neither does.
  */
-export function outcomeFileIn(
+function outcomeFileIn(
   dir: string,
   meta: Pick<RecordStart, "step" | "outcomePath">,
 ): string {
@@ -188,18 +187,6 @@ export function outcomeRecordDir(file: string): string | undefined {
     if (parent === dir) return undefined;
     dir = parent;
   }
-}
-
-/**
- * A broken file for a merged, finished or cancelled slug is history: it
- * must stay in `tasks/` so the record keeps the only file it names.
- * Terminal facts come from `derive-task`, the single source.
- */
-
-function isTerminalHistory(
-  status: TaskStatus | null,
-): status is "merged" | "finished" | "cancelled" {
-  return status === "merged" || status === "finished" || status === "cancelled";
 }
 
 /**

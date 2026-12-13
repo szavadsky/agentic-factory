@@ -85,7 +85,7 @@ export const HISTORIC_CONCERN_LENGTHS = {
   evidenceP95: 297,
 } as const;
 
-export const VIEW_KEYS = [
+const VIEW_KEYS = [
   "architectPackPreparer",
   "architectPackFallback",
   "epicPack",
@@ -108,7 +108,7 @@ export interface ScaleFixtureOptions {
   distinctConcerns?: number;
 }
 
-export interface ScaleFixtureCounts {
+interface ScaleFixtureCounts {
   tasks: number;
   byStatus: Record<string, number>;
   records: number;
@@ -130,7 +130,7 @@ export interface ScaleFixtureCounts {
   closedHistoryConcerns: number;
 }
 
-export interface ScaleOpenWork {
+interface ScaleOpenWork {
   tasks: string[];
   undisposedConcernIds: string[];
   undisposedTexts: string[];

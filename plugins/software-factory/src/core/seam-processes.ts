@@ -330,7 +330,9 @@ async function reapSeamStraysSettled(seam: EndedSeam): Promise<void> {
  * pid, kills the captured/descendant tree and any marked members of `seamId`,
  * then always releases the seam's live tracking (so lingering members are not
  * self-exempted) and sweeps any remaining strays. An abnormal end sweeps on a
- * settling loop of fresh snapshots; a normal end sweeps once.
+ * settling loop including the leader tree; a normal end sweeps strays only,
+ * also on the settling loop, so a stray spawned by a dying member's TERM trap
+ * (born after the first snapshot) is caught by a later one.
  */
 export async function endSeam(seam: EndedSeam): Promise<void> {
   try {
@@ -341,19 +343,19 @@ export async function endSeam(seam: EndedSeam): Promise<void> {
     }
   } finally {
     seam.release?.();
-    if (seam.abnormal) {
-      await reapSeamStraysSettled(seam);
-    } else {
-      await reapSeamStrays();
-    }
+    await reapSeamStraysSettled(
+      seam.abnormal ? seam : { ...seam, pid: undefined },
+    );
   }
 }
 
 /**
- * Kills every process group of the seams registered under `dir` (and their
- * descendant trees), plus any other marked stray of this launch. Removal calls
- * this before deleting the directory; the factory's own group is never a
- * target.
+ * Kills the process groups of the seams registered under `dir` (and their
+ * descendant trees), plus any other marked stray of this launch. When no seam
+ * is registered under `dir` it returns without taking a process snapshot:
+ * every ended seam already swept its strays settled at `endSeam`, and a merely
+ * untracked dir has no tracked tree to kill. Removal calls this before
+ * deleting the directory; the factory's own group is never a target.
  */
 export async function reapGateProcesses(dir: string): Promise<void> {
   const key = dirKey(dir);
@@ -361,6 +363,7 @@ export async function reapGateProcesses(dir: string): Promise<void> {
   for (const entry of activeSeams) {
     if (entry.dir === key) removed.push(entry);
   }
+  if (removed.length === 0) return;
   for (const entry of removed) activeSeams.delete(entry);
 
   const processes = hostOs().processes();

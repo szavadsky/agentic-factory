@@ -86,7 +86,7 @@ function gaussian(rng: () => number): number {
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * 6.28318530718 * v);
 }
 
-export function sampledLength(
+function sampledLength(
   rng: () => number,
   median: number,
   sigma: number,

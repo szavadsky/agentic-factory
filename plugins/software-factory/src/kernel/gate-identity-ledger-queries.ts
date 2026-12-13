@@ -115,7 +115,7 @@ function taskOwnsLedgerEntry(
  * shields: a silent red names no test, so skipping it here makes legacy
  * quarantine shields inert on the reconciled and raw-ledger paths alike.
  */
-export function mergeLedgerPreexisting(
+function mergeLedgerPreexisting(
   baseSet: Set<string>,
   ledger: GateIdentityLedger,
   opts: { base?: BaseGateState; task?: TaskFile } = {},

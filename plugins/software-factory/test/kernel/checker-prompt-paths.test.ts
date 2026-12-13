@@ -62,6 +62,7 @@ function absolutePaths(prompt: string): string[] {
 }
 
 interface Captured {
+  req?: TurnRequest;
   prompt: string;
   /** Named paths (outcome path excepted) missing at the moment the turn ran. */
   missing: string[];
@@ -69,6 +70,7 @@ interface Captured {
 
 /** Records a turn's prompt and which named paths existed at that moment. */
 function capturePrompt(req: TurnRequest, captured: Captured): void {
+  captured.req = req;
   captured.prompt = req.prompt ?? "";
   const outcomePath = req.outcomePath
     ? path.resolve(req.cwd ?? ".", req.outcomePath)
@@ -224,17 +226,29 @@ function writePack(
   return file;
 }
 
-describe("plan-check prompt paths", () => {
-  /** Missing entries that live under the goal dir. */
-  function missingUnderGoal(
-    captured: Captured,
-    runtime: Awaited<ReturnType<typeof setup>>["runtime"],
-  ): string[] {
-    return captured.missing.filter((entry) =>
-      entry.startsWith(runtime.store.goalDir),
-    );
-  }
+async function boundaryAmendCaptures(
+  tamper?: (runtime: Awaited<ReturnType<typeof setup>>["runtime"]) => void,
+) {
+  const { repo, harness, runtime } = await setup();
+  const stalePack = writePack(runtime, 2);
+  tamper?.(runtime);
+  const checker: Captured = { prompt: "", missing: [] };
+  const pm: Captured = { prompt: "", missing: [] };
+  harness.script(checkerHandler(checker, AMEND_CHECK), {
+    when: whenTurn({ step: PLAN_CHECK_STEP }),
+  });
+  harness.script(
+    amendingPmHandler(pm, path.join(runtime.store.tasksDir, "beta.md")),
+    { when: whenTurn({ step: "pm" }) },
+  );
+  const boundary = await runBoundary(runtime, {
+    iteration: 2,
+    relaunch: false,
+  });
+  return { repo, runtime, checker, pm, boundary, stalePack };
+}
 
+describe("plan-check prompt paths", () => {
   it("at a boundary names no pack path and only paths that exist when it runs", async () => {
     const { repo, harness, runtime } = await setup();
     try {
@@ -262,35 +276,56 @@ describe("plan-check prompt paths", () => {
   }, 90_000);
 
   it("at a boundary its PM rung names no pack left at the iteration's path", async () => {
-    const { repo, harness, runtime } = await setup();
+    const { repo, runtime, checker, pm, boundary, stalePack } =
+      await boundaryAmendCaptures();
     try {
-      // An earlier boundary of this iteration wrote its pack; this boundary
-      // runs its plan check before writing its own.
-      const stalePack = writePack(runtime, 2);
-      const checker: Captured = { prompt: "", missing: [] };
-      const pm: Captured = { prompt: "", missing: [] };
-      harness.script(checkerHandler(checker, AMEND_CHECK), {
-        when: whenTurn({ step: PLAN_CHECK_STEP }),
-      });
-      harness.script(
-        amendingPmHandler(pm, path.join(runtime.store.tasksDir, "beta.md")),
-        { when: whenTurn({ step: "pm" }) },
-      );
-
-      const boundary = await runBoundary(runtime, {
-        iteration: 2,
-        relaunch: false,
-      });
-
       expect(boundary.decision).toBe("continue");
+      expect(pm.prompt).toContain(
+        path.join(runtime.store.goalDir, "schemas", "task.schema.json"),
+      );
+      expect(pm.prompt).toContain(runtime.configs.files!.run);
       for (const captured of [checker, pm]) {
         expect(captured.prompt).not.toBe("");
         expect(captured.prompt).not.toContain("context-pack.md");
         expect(captured.prompt).not.toContain(stalePack);
-        // The harness leaves `schemas_dir` empty, so schema paths show up
-        // missing; in production they are goal-created before any turn runs.
-        expect(missingUnderGoal(captured, runtime)).toEqual([]);
+        expect(captured.missing).toEqual([]);
       }
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+
+  it("path check catches a goal schema the PM prompt names when it is absent", async () => {
+    let schemaPath = "";
+    const { repo, pm } = await boundaryAmendCaptures((runtime) => {
+      schemaPath = path.join(
+        runtime.store.goalDir,
+        "schemas",
+        "task.schema.json",
+      );
+      fs.unlinkSync(schemaPath);
+    });
+    try {
+      expect(pm.prompt).toContain(schemaPath);
+      expect(pm.missing).toContain(schemaPath);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+
+  it("path check catches the run config the PM prompt names when it is absent", async () => {
+    const { repo, runtime, pm } = await boundaryAmendCaptures();
+    try {
+      const runConfigPath = runtime.configs.files!.run;
+      expect(pm.prompt).toContain(runConfigPath);
+      expect(pm.missing).not.toContain(runConfigPath);
+      // Deleting the run file before a fresh boundary trips config reload
+      // (alias-less bundle) before any turn runs, so replaying capture on the
+      // real PM request isolates existence at turn time for this path.
+      fs.unlinkSync(runConfigPath);
+      const replay: Captured = { prompt: "", missing: [] };
+      capturePrompt(pm.req!, replay);
+      expect(replay.missing).toContain(runConfigPath);
     } finally {
       cleanupFlowRepo(repo);
     }

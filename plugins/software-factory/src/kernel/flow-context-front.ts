@@ -78,10 +78,7 @@ export function frontTaskClass(
 }
 
 /** A task the front classified without an architect: class.yaml names its slug. */
-export function isStandaloneTask(
-  runtime: KernelRuntime,
-  task: TaskFile,
-): boolean {
+function isStandaloneTask(runtime: KernelRuntime, task: TaskFile): boolean {
   return frontTaskClass(runtime, task) !== undefined;
 }
 

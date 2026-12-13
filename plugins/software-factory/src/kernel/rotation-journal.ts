@@ -55,7 +55,7 @@ import type { RotationEntry, RotationYardsticks } from "./rotation-types.js";
 const ROTATION_FENCE_START = /^```rotation\s*$/;
 const FENCE_END = /^```\s*$/;
 
-export const rotationYardsticksSchema: z.ZodType<RotationYardsticks> = z
+const rotationYardsticksSchema: z.ZodType<RotationYardsticks> = z
   .object({
     mergedTasks: z.number().int().nonnegative(),
     relCostPerMerged: z.number().nonnegative().nullable(),
@@ -65,7 +65,7 @@ export const rotationYardsticksSchema: z.ZodType<RotationYardsticks> = z
   })
   .strict();
 
-export const rotationEntrySchema: z.ZodType<RotationEntry> = z
+const rotationEntrySchema: z.ZodType<RotationEntry> = z
   .object({
     launch: z.string().min(1),
     runConfig: z.string().min(1),
@@ -138,7 +138,7 @@ export function lastRotationEntry(
 }
 
 /** Formats one `RotationEntry` as a fenced `rotation` YAML block. */
-export function formatRotationEntry(entry: RotationEntry): string {
+function formatRotationEntry(entry: RotationEntry): string {
   const body = yaml.stringify(entry).trimEnd();
   return ["```rotation", body, "```"].join("\n");
 }

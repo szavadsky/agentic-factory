@@ -6,12 +6,9 @@ import { treeFile } from "./run-configs.js";
 import { makeTmp } from "./tmp.js";
 import { createTmpRepo, type TmpRepo } from "./tmp-repo.js";
 
-export const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
+const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
 export const DISPATCH_SH = treeFile("bootstrap/dispatch.sh");
-export const DISPATCH_ENTRY = path.join(
-  PACKAGE_ROOT,
-  "scripts/bootstrap-dispatch.ts",
-);
+const DISPATCH_ENTRY = path.join(PACKAGE_ROOT, "scripts/bootstrap-dispatch.ts");
 
 export const AGENTD_OK = `#!/bin/sh
 if [ -n "$FACTORY_ARGV_LOG" ]; then
@@ -46,14 +43,14 @@ exit 3
 /** A fake harness executable on PATH, so no real agent ever launches. */
 export const FAKE_BIN = "fake-harness";
 
-export function fakeBinDir(script: string): string {
+function fakeBinDir(script: string): string {
   const dir = makeTmp("factory-fakebin-");
   fs.writeFileSync(path.join(dir, FAKE_BIN), script, "utf8");
   fs.chmodSync(path.join(dir, FAKE_BIN), 0o755);
   return dir;
 }
 
-export function seedRepo(): TmpRepo {
+function seedRepo(): TmpRepo {
   const repo = createTmpRepo();
   repo.writeFile(".gitignore", "node_modules\n");
   repo.writeFile(
@@ -92,13 +89,13 @@ export function seedRepo(): TmpRepo {
   return repo;
 }
 
-export function worktreeOf(repo: TmpRepo, name: string): string {
+function worktreeOf(repo: TmpRepo, name: string): string {
   return path.join(path.dirname(repo.dir), name.toLowerCase());
 }
 
 /** A unique assignment name so a stale worktree can never collide. */
 let counter = 0;
-export function uniqueName(): string {
+function uniqueName(): string {
   counter += 1;
   return `unique${process.pid}${counter.toString(36)}`;
 }

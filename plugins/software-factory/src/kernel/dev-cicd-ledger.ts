@@ -87,7 +87,7 @@ export async function consultIdentities(
   return newOrRegressed;
 }
 
-export async function consultCheckReds(
+async function consultCheckReds(
   runtime: KernelRuntime,
   redChecks: readonly CheckResult[],
   iteration?: number,

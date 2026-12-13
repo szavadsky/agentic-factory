@@ -52,7 +52,7 @@ export function flakeRedDispatch(counter: string): string {
   return flakeRedTimes(counter, 4);
 }
 
-export function planFor(slugs: string[]): string {
+function planFor(slugs: string[]): string {
   return `# Milestone 1\n\n${slugs.map((slug) => `## ${slug}\nDo ${slug}.\n`).join("\n")}`;
 }
 
@@ -114,7 +114,7 @@ export function scriptImplementApprove(
  * happens between turns: a commit during a turn is a containment refusal.
  */
 /** Lands another commit on the goal head under the task branch. */
-export async function landConcurrent(
+async function landConcurrent(
   runtime: KernelRuntime,
   repo: TmpRepo,
   name = "concurrent.txt",

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Effort as a live acpx session config option plus optional model-id suffix split. */
-export const acpxEffortSchema = z
+const acpxEffortSchema = z
   .object({
     configId: z.string().min(1),
     /** Base model ids whose `-<level>` suffix splits to effort. */
@@ -20,7 +20,7 @@ export const acpxUsageFieldsSchema = z
   })
   .strict();
 
-export const acpxUsageSchema = z
+const acpxUsageSchema = z
   .object({
     cache: z.boolean().optional(),
     fields: acpxUsageFieldsSchema.optional(),

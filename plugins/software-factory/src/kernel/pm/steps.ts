@@ -27,7 +27,7 @@ export const PLAN_CHECK_ROUTES_STEP = "plan-check-routes";
 const DERIVE_STEP = "derive";
 
 /** The configured PM steps; a config that names none runs the derive turn alone. */
-export function pmFlowSteps(runtime: KernelRuntime): readonly PmFlowStep[] {
+function pmFlowSteps(runtime: KernelRuntime): readonly PmFlowStep[] {
   return runtime.configs.process.pm?.steps ?? DEFAULT_PM_FLOW_STEPS;
 }
 

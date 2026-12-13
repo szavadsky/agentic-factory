@@ -9,7 +9,7 @@ import { holdsDir } from "../../src/kernel/mailbox.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { outcome } from "./test-env.js";
 
-export const PLAN = `# Milestone 1 — files
+const PLAN = `# Milestone 1 — files
 
 ## alpha
 Create alpha.txt.

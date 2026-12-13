@@ -33,7 +33,7 @@ interface TierSub {
 }
 
 /** Canonical stop-file path for this launch; defaults to `<goalDir>/STOP`. */
-export function stopFilePath(
+function stopFilePath(
   runtime: Pick<KernelRuntime, "stopFile" | "paths">,
 ): string {
   return runtime.stopFile ?? path.join(runtime.paths.goalDir, "STOP");
@@ -126,7 +126,7 @@ function attemptUsesSubscription(
 }
 
 /** Subscription-backed calls recorded by one settled agent record. */
-export function recordSubscriptionUse(
+function recordSubscriptionUse(
   rec: StepRecord,
   aliases: Record<string, AliasConfig>,
 ): number {
@@ -151,7 +151,7 @@ export function recordSubscriptionUse(
 }
 
 /** Total subscription-backed agent calls made during this launch. */
-export function launchSubscriptionUse(
+function launchSubscriptionUse(
   records: readonly StepRecord[],
   afterSeq: number,
   aliases: Record<string, AliasConfig>,
@@ -231,7 +231,7 @@ export async function launchStopOrBound(opts: {
 }
 
 /** Remaining ms until the earliest future pool reset, or the configured retry interval. */
-export function infraWaitMs(runtime: KernelRuntime, now = Date.now()): number {
+function infraWaitMs(runtime: KernelRuntime, now = Date.now()): number {
   const fallback = runtime.limits.infraRetryMs ?? DEFAULT_INFRA_RETRY_MS;
   let earliestReset: number | undefined;
   for (const latch of runtime.exhaustedPools.values()) {

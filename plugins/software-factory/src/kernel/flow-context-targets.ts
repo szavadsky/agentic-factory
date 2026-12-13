@@ -30,7 +30,7 @@ export function tierPoolKey(tier: {
 }
 
 /** Unique key for one tier leg (harness, model, effort), used for dedup and launch latching. */
-export function tierKey(tier: {
+function tierKey(tier: {
   harness: Harness | string;
   model: ModelRef | string;
   effort?: string;

@@ -17,7 +17,7 @@ export function epicByTask(tasks: readonly TaskFile[]): Map<string, string> {
  * its task's epic; a subarchitect's record is that epic's brief upward, so the
  * goal architect reads it too. One epic never reads another's task records.
  */
-export function visibleToAudience(
+function visibleToAudience(
   record: StepRecord,
   bySlug: ReadonlyMap<string, string>,
   audience: ConcernAudience,

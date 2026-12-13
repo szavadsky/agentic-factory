@@ -13,14 +13,14 @@ import type {
 import type { WasteCounts } from "./waste-types.js";
 
 /** The spend columns a stats row reports; null means no figure was reported. */
-export interface GoalStatsCost {
+interface GoalStatsCost {
   harnessCostUsd: number | null;
   listCostUsd: number | null;
   unpricedTurns: number;
 }
 
 /** Wasted turns with their reasons; the counts sum to `turns`. */
-export interface GoalStatsWaste {
+interface GoalStatsWaste {
   turns: number;
   counts: WasteCounts;
 }

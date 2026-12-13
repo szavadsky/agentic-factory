@@ -52,7 +52,7 @@ export type CauseKind = z.infer<typeof causeKindSchema>;
  * and the `records --cause` filter accept them, while producers are typed on
  * `CauseKind` (the current set) only.
  */
-export const legacyCauseKinds = [
+const legacyCauseKinds = [
   "infra-repeat",
   "round-limit",
   "review-rejected",
