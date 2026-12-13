@@ -1,9 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeFinding } from "../../src/core/checks/findings.js";
 import { recordedConcernId } from "../../src/core/concerns.js";
-import type { CheckResult } from "../../src/core/checks/types.js";
 import { runDevPipeline } from "../../src/kernel/dev-cicd.js";
 import {
   commitGateLedgerRoutes,
@@ -25,33 +23,9 @@ import { scriptMeta } from "../../src/kernel/record.js";
 import type { OpenDevCicdConcern } from "../../src/kernel/types.js";
 import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
 import { makeTmp } from "../helpers/tmp.js";
-import { makeRuntime } from "./flaky-quarantine-setup.js";
+import { junitCheck, makeRuntime } from "./flaky-quarantine-setup.js";
 import { task } from "./helpers.js";
 import { outcome } from "./test-env.js";
-
-function junitCheck(gate: string, id: string, rule: string): CheckResult {
-  return {
-    name: gate,
-    ok: false,
-    summary: `1 failing: ${rule}`,
-    output: "",
-    fingerprint: `fp-${id}`,
-    details: {
-      findings: [
-        makeFinding(
-          {
-            check: gate,
-            tool: "junit",
-            rule,
-            severity: "error",
-            message: "boom",
-          },
-          id,
-        ),
-      ],
-    },
-  };
-}
 
 describe("flaky-quarantine: repeated flips route once as flaky debt", () => {
   it("quarantines one identity on its second flip and shields later verdicts until the debt closes", async () => {

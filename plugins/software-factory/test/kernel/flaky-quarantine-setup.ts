@@ -1,5 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
+import { makeFinding } from "../../src/core/checks/findings.js";
+import type { CheckResult } from "../../src/core/checks/types.js";
 import { CICD_REPAIR_TYPE } from "../../src/kernel/cicd-repair-types.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { ConfigBundle, KernelRuntime } from "../../src/kernel/types.js";
@@ -54,4 +56,33 @@ export function makeRuntime(
     } as unknown as ConfigBundle,
     limits: { flows: {}, iterations: 3, planCheckRounds: 2 },
   } as KernelRuntime;
+}
+
+/** A red JUnit check naming one failing case. */
+export function junitCheck(
+  gate: string,
+  id: string,
+  rule: string,
+): CheckResult {
+  return {
+    name: gate,
+    ok: false,
+    summary: `1 failing: ${rule}`,
+    output: "",
+    fingerprint: `fp-${id}`,
+    details: {
+      findings: [
+        makeFinding(
+          {
+            check: gate,
+            tool: "junit",
+            rule,
+            severity: "error",
+            message: "boom",
+          },
+          id,
+        ),
+      ],
+    },
+  };
 }

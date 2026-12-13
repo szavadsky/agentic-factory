@@ -188,6 +188,7 @@
         "test/kernel/finish-minimal-end-store.test.ts",
         "test/kernel/finish-catch-wrappers.test.ts",
         "test/kernel/flaky-quarantine-devcicd.test.ts",
+        "test/kernel/flaky-quarantine-legacy.test.ts",
         "test/kernel/flaky-quarantine.test.ts",
         "test/kernel/flow-commit.test.ts",
         "test/kernel/flow-commit-failure.test.ts",
