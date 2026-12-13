@@ -307,6 +307,9 @@ export async function makeRuntime(
     prompts: loadPrompts(configs.process, repo.dir, {
       aliases: configs.run.aliases,
       run: configs.run,
+      repo: configs.repo,
+      goalDir: paths.goalDir,
+      runConfigPath: configs.files?.run,
     }),
     limits: toLimits(configs),
     exhaustedPools: new Map(),
