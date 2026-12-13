@@ -1,8 +1,8 @@
 # Windows dogfood: architect runs openai-codex/gpt-6.3-astra at high via omp;
 # every other role runs ember-free at max with deepseek fallback; architect
 # fallback is anthropic/claude-opus-5-5 at xhigh on omp (claude pool). The
-# claude-code harness block is now unused by any alias. Harnesses are omp and
-# opencode only. base.yaml supplies the omp/opencode bindings, limits, session
+# claude-code harness block is now unused by any alias. Harnesses are omp, pi and
+# opencode. base.yaml supplies the omp/opencode bindings, limits, session
 # store and worktree
 # root.
 extends: base.yaml
@@ -87,13 +87,17 @@ aliases:
         effort: max
         subscription: opencode-go
   reviewer:
-    harness: omp
+    harness: pi
     model: opencode-go/muse-ember-1.1-free
-    effort: max
+    effort: xhigh
     subscription: opencode-go-free
     timeouts:
       abortMs: 14400000 # 4 h: same rule as implementer
     fallbacks:
+      - harness: omp
+        model: opencode-go/muse-ember-1.1-free
+        effort: max
+        subscription: opencode-go-free
       - harness: omp
         model: opencode-go/deepseek-v4.1-flash
         effort: max
@@ -178,6 +182,14 @@ harnesses:
       raw: false
     # Unanswered permission prompts stall then kill turns (3 QA crashes); claude-code already runs this.
     options: { args: [--approve-all] }
+  pi:
+    compaction: { enabled: true }
+    acpx:
+      agent: pi
+      stateDirs: [~/.pi]
+      compact: true
+      effort: { configId: thought_level }
+      usage: { cache: true, command: "/session" }
   # `/compact` is an adapter command here: the record carries a `Compact
   # conversation` tool call, 16512 -> 3492 tokens at $0.00 reported
   # (compaction-probe.md §1).
