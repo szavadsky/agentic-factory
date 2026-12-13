@@ -5,11 +5,14 @@ import path from "node:path";
 import { hostOs } from "../../core/os/index.js";
 import type { Os } from "../../core/os/index.js";
 import { OMP_ID } from "../../harness/omp/types.js";
-import { escalateToCycle, fallbackAliasCycle } from "../alias-tiers.js";
+import {
+  escalateToCycle,
+  fallbackAliasCycle,
+  fallbackChangesPrimary,
+} from "../alias-tiers.js";
 import { isMultiRepoBackEnd } from "../config.js";
 import { formatFindings } from "../findings.js";
 import type { Finding } from "../findings.js";
-import { fallbackChangesPrimary } from "../flow-context-targets.js";
 import { FRONT_TRIVIAL_FLOW } from "../front-type.js";
 import type {
   AliasConfig,
