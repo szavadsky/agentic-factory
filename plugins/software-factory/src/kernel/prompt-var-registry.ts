@@ -856,4 +856,11 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
       "Standalone escalation ask for the last agent of a reviewer-less task, answered `upscope: yes|no`, empty otherwise.",
     sample: "",
   },
+  {
+    name: "upscope_raise",
+    level: "turn",
+    meaning:
+      "The open upscope raise from an earlier round this fix round carries, as `round <n>: <summary>`, empty when none is open.",
+    sample: "",
+  },
 ];

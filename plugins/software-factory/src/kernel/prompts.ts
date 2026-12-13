@@ -1071,6 +1071,8 @@ export function loadPrompts(
         // A task with no environment notes renders none; promptVars supplies them per task.
         env_notes: "",
         prior_concerns: "",
+        // A task with no open earlier raise renders no carry; promptVars supplies one per fix round.
+        upscope_raise: "",
         // A task with no finished knowledge deps renders no findings; promptVars supplies them.
         dep_findings: "",
         // A task without a milestone or with a limit-free milestone renders no limits;
