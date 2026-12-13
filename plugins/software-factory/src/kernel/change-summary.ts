@@ -15,7 +15,7 @@ import type {
  * Reviewer steps of a task flow: steps with `review` or `adjudicate`,
  * excluding kernel-synthesized `decide` turns.
  */
-export function isReviewerFlowStep(step: FlowStep | undefined): boolean {
+function isReviewerFlowStep(step: FlowStep | undefined): boolean {
   if (!step || isDecideStep(step)) return false;
   return step.review === true || step.adjudicate !== undefined;
 }
@@ -24,7 +24,7 @@ export function isReviewerFlowStep(step: FlowStep | undefined): boolean {
  * Implementer (author) steps of a task flow: agent steps excluding reviewer,
  * adjudicate, QA, steward `resolve`, `checks`, and `decide`.
  */
-export function isImplementerFlowStep(step: FlowStep | undefined): boolean {
+function isImplementerFlowStep(step: FlowStep | undefined): boolean {
   if (!step || isDecideStep(step)) return false;
   if (step.id === "checks" || step.id === "resolve") return false;
   if (step.qa === true || isReviewerFlowStep(step)) return false;

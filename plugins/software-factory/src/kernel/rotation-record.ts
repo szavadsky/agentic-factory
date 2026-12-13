@@ -60,7 +60,7 @@ function resolveRunLogPath(paths: GoalPaths, launchId: string): string {
 }
 
 /** Parses first and last ISO-8601 timestamps from a launch's run log. */
-export function readLaunchWindow(
+function readLaunchWindow(
   logPath: string,
   launchId = path.basename(logPath),
 ): LaunchWindow {
@@ -86,7 +86,7 @@ export function readLaunchWindow(
 }
 
 /** Filters records whose `startedAt` falls within `[window.firstMs, window.lastMs]`. */
-export function recordsInLaunchWindow(
+function recordsInLaunchWindow(
   records: readonly StepRecord[],
   window: Pick<LaunchWindow, "firstMs" | "lastMs">,
 ): StepRecord[] {
@@ -113,7 +113,7 @@ function windowSlowFastMode(
 }
 
 /** Computes launch yardsticks over a launch-window subset of records, weighting turns by `policy.relativeCost`. */
-export function computeLaunchYardsticks(input: {
+function computeLaunchYardsticks(input: {
   records: readonly StepRecord[];
   tasks: readonly TaskFile[];
   roleByStep: Record<string, string>;

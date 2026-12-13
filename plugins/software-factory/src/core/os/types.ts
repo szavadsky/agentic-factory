@@ -47,7 +47,7 @@ export interface WindowsProcessRow {
 export type WindowsProcessReader = () => WindowsProcessRow[];
 
 /** An executable and argv for one shell command string. */
-export interface ShellSpec {
+interface ShellSpec {
   executable: string;
   args: string[];
 }
@@ -63,7 +63,7 @@ export interface SandboxCommand {
 }
 
 /** Records directory access for one sandboxed harness spawn. */
-export interface RecordsAccess {
+interface RecordsAccess {
   root: string;
   grant: boolean;
 }

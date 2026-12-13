@@ -30,7 +30,7 @@ export type {
   FakeTurnIdentity,
 } from "./types.js";
 
-export const DEFAULT_FAKE_CAPS: Caps = {
+const DEFAULT_FAKE_CAPS: Caps = {
   resume: true,
   resumeAcrossModels: true,
   compact: "local",

@@ -168,7 +168,7 @@ export function expectationForStep(
 }
 
 /** The first configured step with this id; step ids are kernel flow vocabulary. */
-export function flowStepFor(
+function flowStepFor(
   step: string,
   flows: Record<string, FlowDefinition>,
 ): FlowStep | undefined {
@@ -205,7 +205,7 @@ export function architectStepOutcomeSchema(
 }
 
 /** The same schema by step id, for a caller that holds the flows and not the step. */
-export function architectStepOutcomeSchemaFor(
+function architectStepOutcomeSchemaFor(
   stepId: string,
   architectureFlows: readonly ArchitectureFlow[],
 ): z.ZodType<Outcome> {

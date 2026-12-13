@@ -213,7 +213,7 @@ export interface TimeoutTracker {
   waitSettled: () => Promise<void>;
 }
 
-export type Job = Awaited<
+type Job = Awaited<
   ReturnType<typeof import("./worktree.js").ensureTaskWorktree>
 >;
 

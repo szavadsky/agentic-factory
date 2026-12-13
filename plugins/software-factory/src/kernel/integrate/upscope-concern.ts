@@ -28,17 +28,21 @@ export const UPSCOPE_CONCERN_STEP = "upscope-concern";
 /**
  * The last agent record of `slug` in `round` that raised an upscope, if any.
  * Landing files only its own round's raise: a fix round carries an earlier
- * raise and re-raises it unless it completed the remainder.
+ * raise and re-raises it unless it completed the remainder. A raise from a
+ * brief a later revision replaced is stale, so only records from the current
+ * revision count.
  */
-export function upscopeRaiseOf(
+function upscopeRaiseOf(
   records: readonly StepRecord[],
   slug: string,
   round: number,
+  revision: number,
 ): StepRecord | undefined {
-  return records
+  const mine = records.filter((rec) => rec.slug === slug);
+  return mine
+    .slice(revisionStart(revision, mine))
     .filter(
       (rec) =>
-        rec.slug === slug &&
         rec.round === round &&
         rec.actor === "agent" &&
         rec.endedAt &&
@@ -107,7 +111,7 @@ export function openUpscopeRaiseText(
 }
 
 /** The remainder concern text for one raise: the slug's seam plus its evidence sentence. */
-export function upscopeConcernText(slug: string, summary: string): string {
+function upscopeConcernText(slug: string, summary: string): string {
   return `upscope remainder for ${slug}: ${summary}`;
 }
 
@@ -143,7 +147,7 @@ export async function recordUpscopeRemainder(
   round: number,
 ): Promise<void> {
   const records = await runtime.store.listRecords();
-  const raise = upscopeRaiseOf(records, task.slug, round);
+  const raise = upscopeRaiseOf(records, task.slug, round, task.revision);
   if (!raise) return;
   const summary = raise.outcome?.summary ?? "no summary";
   const text = upscopeConcernText(task.slug, summary);

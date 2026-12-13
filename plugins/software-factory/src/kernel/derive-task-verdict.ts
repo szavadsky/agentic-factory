@@ -18,7 +18,6 @@ import { qaReportOf } from "./qa.js";
 import { applyReject, startFixRound } from "./derive-task-reject.js";
 import {
   adjudicationDue,
-  changeRequestBound,
   emptyLaunches,
   hasReviewFindings,
   isAcceptanceStep,
@@ -59,7 +58,7 @@ export function applyAnswer(
 }
 
 /** A QA accept advances; checks run before the next acceptance or the end. */
-export function advanceAfterQa(
+function advanceAfterQa(
   context: ReduceContext,
   state: ReduceState,
   rec: StepRecord,
@@ -90,7 +89,7 @@ export function advanceAfterQa(
 }
 
 /** A verdict's approve advances past the step without a checks run. */
-export function advancePastStep(
+function advancePastStep(
   context: ReduceContext,
   state: ReduceState,
   idx: number,
@@ -203,7 +202,7 @@ export function applyReview(
 ): void {
   const validate = validateRunForReview(context.steps, idx);
   if (validate !== null) {
-    applyValidateReview(context, state, rec, outcome, idx, validate);
+    applyValidateReview(context, state, outcome, idx, validate);
     state.replyOnlyFix = false;
     return;
   }
@@ -223,7 +222,6 @@ export function applyReview(
 function applyValidateReview(
   context: ReduceContext,
   state: ReduceState,
-  rec: StepRecord,
   outcome: StepRecord["outcome"],
   idx: number,
   validate: { run: number[]; adjudicator: number },

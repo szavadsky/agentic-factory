@@ -17,7 +17,7 @@ import type {
 } from "./types.js";
 
 /** The flow a task file gets when its frontmatter names none. */
-export const DEFAULT_FLOW = "implement-review";
+const DEFAULT_FLOW = "implement-review";
 
 /** The goal architect's id; an epic's architect id is its epic name. */
 export const MAIN_ARCHITECT = "main";

@@ -33,7 +33,7 @@ export interface AcpxCommand {
   prefix: string[];
 }
 
-export interface AcpxErrorData {
+interface AcpxErrorData {
   acpxCode?: string;
   detailCode?: string;
   origin?: string;
@@ -62,7 +62,7 @@ export interface AcpxTurnSummary {
 }
 
 /** One process the prompt depends on, found in acpx's own state. */
-export interface AcpxProcessFact {
+interface AcpxProcessFact {
   pid: number;
   /** Whether the pid was running at the sample. */
   alive: boolean;

@@ -31,7 +31,7 @@ export function pluralSharedTests(count: number): string {
 }
 
 /** One line naming the conditions a recorded runtime map was produced under. */
-export function formatRunConditions(conditions: TestRunConditions): string {
+function formatRunConditions(conditions: TestRunConditions): string {
   const workers =
     conditions.workers === null
       ? "workers unknown"

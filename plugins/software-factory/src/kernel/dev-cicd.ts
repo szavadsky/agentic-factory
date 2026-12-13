@@ -205,7 +205,7 @@ function parseYamlCandidate(
  * architect design needed`) from `outcomePath` or command output. Fails loudly
  * when no valid closed outcome was emitted.
  */
-export function parseDevPipelineOutput(
+function parseDevPipelineOutput(
   stdout: string,
   outcomePath?: string,
 ): ParsedPipelineOutput | { error: string } {
@@ -244,7 +244,7 @@ export function parseDevPipelineOutput(
 }
 
 /** Resolves the raising turn's worktree directory. */
-export async function resolveConcernWorktree(
+async function resolveConcernWorktree(
   runtime: KernelRuntime,
   tasks: readonly TaskFile[],
   concern: OpenDevCicdConcern,

@@ -17,7 +17,7 @@ import type { KernelRuntime, Outcome } from "./types.js";
 export const PACK_PREP_STEP = "packprep";
 
 /** The `outcome_schema` example for a pack-preparer turn, including its `packFullSections`. */
-export function packPreparerOutcomeSchemaVar(): string {
+function packPreparerOutcomeSchemaVar(): string {
   return outcomeExampleVar("pack-preparer", "any", packPreparerOutcomeSchema);
 }
 
@@ -32,7 +32,7 @@ export function packFullSectionsOf(outcome: Outcome): PackSection[] {
 /**
  * Resolves the configured alias and its fallback alias chain from run config.
  */
-export function packPreparerAliases(
+function packPreparerAliases(
   runtime: KernelRuntime,
   rootAlias: string,
 ): string[] {

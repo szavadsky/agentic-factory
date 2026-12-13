@@ -1,6 +1,6 @@
 /** The LSP protocol shapes the task-file frontmatter server speaks. */
 
-export interface LspPosition {
+interface LspPosition {
   line: number;
   character: number;
 }

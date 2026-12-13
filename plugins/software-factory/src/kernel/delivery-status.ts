@@ -18,7 +18,7 @@ export const DELIVERY_STATUS_REL = "delivery-status.md";
  * Goal-relative path of one epic's delivery status, beside `epics/<epic>.md`.
  * The directory keeps it out of `epics/*.md`, the plan ownership view.
  */
-export function epicDeliveryStatusRel(epic: string): string {
+function epicDeliveryStatusRel(epic: string): string {
   return `epics/${epic}/delivery-status.md`;
 }
 

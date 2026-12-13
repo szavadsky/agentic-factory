@@ -24,7 +24,7 @@ import {
 import { ALPHA_PLAN, BETA_PLAN, epicTask, GOAL_PLAN } from "./saga-helpers.js";
 import { outcome } from "./test-env.js";
 
-export const FLAG_ON = {
+const FLAG_ON = {
   hierarchy: { depth: 2, allowParallelArchitectFlows: true },
 };
 
@@ -134,7 +134,7 @@ export function bound(perEpic: number) {
   };
 }
 
-export function working(): FakeTurnHandler {
+function working(): FakeTurnHandler {
   return (req, turned) => {
     const slug = fakeTurnIdentity(req).slug;
     if (slug === undefined) throw new Error("implement turn names no slug");

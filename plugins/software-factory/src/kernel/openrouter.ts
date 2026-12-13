@@ -10,22 +10,22 @@ import type {
 export type { PriceSource } from "./openrouter-types.js";
 
 /** Public OpenRouter model list; `pricing` rates are USD-per-token strings. */
-export const OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models";
+const OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models";
 
 /** Price cache lifetime; a stale cache is refreshed, never trusted blindly. */
 export const PRICE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 /** Fetch deadline: a stuck network must not stall a turn's settle. */
-export const OPENROUTER_FETCH_TIMEOUT_MS = 5_000;
+const OPENROUTER_FETCH_TIMEOUT_MS = 5_000;
 
 /** Base back-off after a failed fetch; it doubles per consecutive failure. */
-export const PRICE_FETCH_BACKOFF_MS = 60_000;
+const PRICE_FETCH_BACKOFF_MS = 60_000;
 
 /** The back-off ceiling: an offline source is probed at most this often. */
-export const PRICE_FETCH_BACKOFF_MAX_MS = 15 * 60 * 1000;
+const PRICE_FETCH_BACKOFF_MAX_MS = 15 * 60 * 1000;
 
 /** Override for tests and operators; otherwise the shared local cache. */
-export function defaultPriceCachePath(): string {
+function defaultPriceCachePath(): string {
   const override = process.env.FACTORY_PRICE_CACHE?.trim();
   if (override) return override;
   return path.join(os.homedir(), ".cache", "factory", "openrouter-models.json");
@@ -178,9 +178,7 @@ function backoffDelay(failures: number, baseMs: number): number {
   return Math.min(baseMs * 2 ** Math.min(failures - 1, 16), ceiling);
 }
 
-export async function fetchOpenRouterModels(
-  signal?: AbortSignal,
-): Promise<unknown> {
+async function fetchOpenRouterModels(signal?: AbortSignal): Promise<unknown> {
   const res = await fetch(OPENROUTER_MODELS_URL, { signal });
   if (!res.ok) {
     throw new Error(`OpenRouter models list failed: HTTP ${res.status}`);

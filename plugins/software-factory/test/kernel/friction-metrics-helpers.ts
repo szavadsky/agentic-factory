@@ -21,7 +21,7 @@ import type {
 } from "../../src/kernel/types.js";
 import { rec, script, task } from "./helpers.js";
 
-export interface FixturePark {
+interface FixturePark {
   seq: number;
   slug: string;
   revision: number;
@@ -35,14 +35,14 @@ export interface FixtureRoute {
   entries: { steer: string; route: SteerRoute; answer?: string }[];
 }
 
-export interface FixtureTurn {
+interface FixtureTurn {
   seq: number;
   step: string;
   slug: string | null;
 }
 
 /** One implement turn: its measured edits, outcome and whether its ask resolved. */
-export interface FixtureImplement {
+interface FixtureImplement {
   seq: number;
   slug: string;
   revision: number;
@@ -54,7 +54,7 @@ export interface FixtureImplement {
   unresolved?: boolean;
 }
 
-export interface FixtureTask {
+interface FixtureTask {
   slug: string;
   kind: TaskFile["kind"];
   revision: number;
@@ -111,7 +111,7 @@ export function fullFixture(): FullFixture {
 export const zero = { files: 0, added: 0, removed: 0 };
 
 /** A fixed stamp `seq` seconds into the fixture's first minute. */
-export function stamp(seq: number): string {
+function stamp(seq: number): string {
   return new Date(Date.UTC(2026, 0, 1, 0, 0, seq)).toISOString();
 }
 
@@ -264,7 +264,7 @@ export async function writtenSummary(
 }
 
 /** An inbox or processed steer dropped by `factory steer`. */
-export async function steerFiles(
+async function steerFiles(
   store: ReturnType<typeof createFolderStore>,
   queue: "inbox" | "processed",
   ids: readonly string[],

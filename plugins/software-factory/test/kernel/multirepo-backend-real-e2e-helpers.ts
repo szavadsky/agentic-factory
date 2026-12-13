@@ -26,7 +26,7 @@ import {
 } from "./multirepo-landing-helpers.js";
 import { cleanupFlowRepo } from "./s2-helpers.js";
 
-export type LayoutKind = "git" | "repo-xml";
+type LayoutKind = "git" | "repo-xml";
 
 export interface LayoutSpec {
   layout: LayoutKind;
@@ -162,7 +162,7 @@ export function hasBranch(repo: TmpRepo, branch: string): boolean {
   );
 }
 
-export function parentShas(repo: TmpRepo, ref: string): string[] {
+function parentShas(repo: TmpRepo, ref: string): string[] {
   return repo
     .git(["rev-list", "--parents", "-n", "1", ref])
     .stdout.trim()

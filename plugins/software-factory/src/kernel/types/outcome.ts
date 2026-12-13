@@ -22,7 +22,7 @@ export type ConcernId = string;
 export type RecordedConcern = Concern & { id?: ConcernId };
 
 /** One debt's closure: the id the kernel assigned, and what removed the debt. */
-export const debtClosedEntrySchema = z.object({
+const debtClosedEntrySchema = z.object({
   id: z.string().min(1),
   reason: z.string().min(1),
 });
@@ -175,7 +175,7 @@ export type PlanCheckFollowUp = z.infer<typeof planCheckFollowUpSchema>;
  * (`reopen`). A forwarded concern the checker leaves out is unresolved and
  * reaches the architect; a PM-handled one stays handled.
  */
-export const planCheckConcernSchema = z.object({
+const planCheckConcernSchema = z.object({
   /** The concern's id from the checker's brief. */
   id: z.string().min(1),
   action: z.enum(["resolve", "task", "reopen"]),
@@ -234,7 +234,7 @@ export const cicdConcernKindSchema = z.preprocess(
 export type CicdConcernKind = z.infer<typeof cicdConcernKindSchema>;
 
 /** Structured goal-branch CI/CD concern raised by a development turn. */
-export const cicdConcernSchema = z
+const cicdConcernSchema = z
   .object({
     kind: cicdConcernKindSchema.describe("failing | too-slow | flaky"),
     summary: z

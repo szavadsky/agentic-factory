@@ -49,7 +49,7 @@ const ARCHIVABLE: ReadonlySet<TaskStatus> = new Set([
 ]);
 
 /** One archived stub: frontmatter kept, body replaced by the archive summary. */
-export function archiveSummaryStub(
+function archiveSummaryStub(
   task: TaskFile,
   fact: { status: TaskStatus; commit?: string },
   iteration: number,

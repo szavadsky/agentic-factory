@@ -87,7 +87,7 @@ export function approver(summary = "approved"): FakeTurnHandler {
   };
 }
 
-export function stepOf(req: Parameters<FakeTurnHandler>[0]): string {
+function stepOf(req: Parameters<FakeTurnHandler>[0]): string {
   return fakeTurnIdentity(req).step ?? "";
 }
 

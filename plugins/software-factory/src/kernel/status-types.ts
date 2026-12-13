@@ -49,7 +49,7 @@ export interface StatusWork {
 export type StatusAccount = Pick<StatusDocument, "cost" | "work">;
 
 /** One seq shared by several record dirs; the goal-relative record paths that carry it. */
-export interface DuplicateSeqEntry {
+interface DuplicateSeqEntry {
   seq: number;
   records: string[];
 }

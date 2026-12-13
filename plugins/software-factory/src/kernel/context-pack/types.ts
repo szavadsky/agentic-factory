@@ -60,7 +60,7 @@ export interface PlanCheckPack {
 }
 
 /** One drained epic's cause and latest plan-check report, for the goal pack. */
-export interface EpicPlanCheckPack {
+interface EpicPlanCheckPack {
   epic: string;
   /** The drain cause, formatted as the record renders it. */
   cause: string;

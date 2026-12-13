@@ -43,7 +43,7 @@ const CLAUSE_BOUNDARY = /[;:—–()]| - /;
  * `config/prompt-budgets.json` and are read here at runtime relative to the
  * package root.
  */
-export const ROLE_BYTE_BUDGETS: Readonly<Record<string, number>> = JSON.parse(
+const ROLE_BYTE_BUDGETS: Readonly<Record<string, number>> = JSON.parse(
   fs.readFileSync(
     path.join(import.meta.dir, "..", "config", "prompt-budgets.json"),
     "utf8",

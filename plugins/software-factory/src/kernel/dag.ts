@@ -8,7 +8,7 @@
 import type { FlowDefinition, FlowStep } from "./types.js";
 
 /** Agent steps of the flow: `checks` and `resolve` stay at the flow's end. */
-export function dagAgentSteps(flow: FlowDefinition): FlowStep[] {
+function dagAgentSteps(flow: FlowDefinition): FlowStep[] {
   return flow.steps.filter(
     (step) => step.id !== "checks" && step.id !== "resolve",
   );
@@ -88,7 +88,7 @@ export function topoSort(
  * tiebreak. A validated flow is a DAG, so this totally orders its steps; ready
  * steps keep sequential execution in list order.
  */
-export function topoOrder(flow: FlowDefinition): FlowStep[] {
+function topoOrder(flow: FlowDefinition): FlowStep[] {
   const agent = dagAgentSteps(flow);
   const edges = dagEdges(flow);
   const preds = new Map(agent.map((step, i) => [step.id, edges[i]!]));
@@ -107,7 +107,7 @@ export function topoOrder(flow: FlowDefinition): FlowStep[] {
  * round; a step completed already is ready again only in a later round, whose
  * predecessors must all have completed again since.
  */
-export function dagReady(
+function dagReady(
   step: FlowStep,
   lastRound: ReadonlyMap<string, number>,
   currentRound: number,

@@ -100,7 +100,7 @@ export interface SinceLanding {
 }
 
 /** Rework done inside the window, grouped by kind. */
-export interface SinceRework {
+interface SinceRework {
   implementRounds: SinceImplementRound[];
   qaRelaunches: SinceQaRelaunch[];
   failedThenGreen: SinceFailedThenGreen[];

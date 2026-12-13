@@ -25,7 +25,7 @@ import type { PlanDocument } from "./plan-file-types.js";
 import type { ArtifactStore, StepRecord, TaskFile } from "./types.js";
 
 /** Every bullet and milestone slug across the given plans; absent plans read as empty. */
-export function originPlanSets(
+function originPlanSets(
   plans: readonly PlanDocument[] | undefined,
 ): OriginPlanSets {
   const bullets = new Set<string>();
@@ -55,7 +55,7 @@ function sourceNamesMilestone(
  * Below every rule (no provenance, no milestone, no bullet on disk — a plan
  * edited since the derive) counts as PM-derived, the mapping's otherwise.
  */
-export function taskOrigin(
+function taskOrigin(
   task: Pick<TaskFile, "slug" | "source" | "base" | "milestone">,
   sets: OriginPlanSets,
 ): TaskOrigin {

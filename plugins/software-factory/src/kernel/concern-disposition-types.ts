@@ -2,7 +2,7 @@
 
 import type { StepRecord } from "./types.js";
 
-export type ConcernDispositionKind =
+type ConcernDispositionKind =
   | "task"
   | "follow-up"
   | "plan-checker"
@@ -25,7 +25,7 @@ export interface ConcernDisposition {
 }
 
 /** One raise of a concern, as the decider reads its breadth. */
-export interface ConcernRaiser {
+interface ConcernRaiser {
   slug?: string;
   seq: number;
 }
@@ -86,7 +86,7 @@ export interface UndisposedConcern {
 }
 
 /** One raise fact folded into a concern's derivation state. */
-export interface RaiseFact {
+interface RaiseFact {
   seq: number;
   /** Step record that raised the concern. */
   record: StepRecord;

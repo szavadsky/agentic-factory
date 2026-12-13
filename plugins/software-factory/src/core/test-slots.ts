@@ -16,9 +16,9 @@ import path from "node:path";
 import type { SlotRelease, SlotRequest } from "./test-slots-types.js";
 
 /** Overrides the slot count. */
-export const TEST_SLOTS_ENV = "FACTORY_TEST_SLOTS";
+const TEST_SLOTS_ENV = "FACTORY_TEST_SLOTS";
 /** Overrides the slot directory; tests set it to keep off the host pool. */
-export const TEST_SLOT_DIR_ENV = "FACTORY_TEST_SLOT_DIR";
+const TEST_SLOT_DIR_ENV = "FACTORY_TEST_SLOT_DIR";
 /**
  * Set by an outer run (a test process): a runner or raw `bun test` it spawns
  * is nested and skips admission, since its parent already holds the capacity

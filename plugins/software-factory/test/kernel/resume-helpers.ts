@@ -156,12 +156,12 @@ export function scriptInterruptedFirstLaunch(
 }
 
 /** First line of the digest steer a repair resume posts. */
-export const DIGEST_STEER_HEADER = "# Launch digest before iteration";
+const DIGEST_STEER_HEADER = "# Launch digest before iteration";
 
 /** A marker only the digest scout writes, so tests can prove the PM read it. */
-export const DIGEST_SCOUT_MARKER = "## Loops\n- digest-scout-marker";
+const DIGEST_SCOUT_MARKER = "## Loops\n- digest-scout-marker";
 
-export function isDigestSteerTurn(req: TurnRequest): boolean {
+function isDigestSteerTurn(req: TurnRequest): boolean {
   return req.prompt.includes(DIGEST_STEER_HEADER);
 }
 
@@ -172,7 +172,7 @@ export function digestSteerId(req: TurnRequest): string {
 }
 
 /** Routes a repair resume's digest steer to the architect (no task writes). */
-export function digestSteerTurn(): FakeTurnHandler {
+function digestSteerTurn(): FakeTurnHandler {
   return (req, ctx) => {
     const id = digestSteerId(req);
     ctx.writeOutcome(

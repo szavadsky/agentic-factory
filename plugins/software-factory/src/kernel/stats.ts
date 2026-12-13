@@ -11,7 +11,7 @@ import type {
 } from "./stats-types.js";
 
 /** One row from derived state and priced records. */
-export function buildGoalStats(input: GoalStatsInput): GoalStats {
+function buildGoalStats(input: GoalStatsInput): GoalStats {
   const totals = goalTotals(
     input.records,
     input.roleByStep,

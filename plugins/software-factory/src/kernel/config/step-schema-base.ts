@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 
-export const stepIdSchema = z
+const stepIdSchema = z
   .string()
   .min(1)
   .regex(

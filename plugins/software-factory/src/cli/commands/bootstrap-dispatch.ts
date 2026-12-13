@@ -223,7 +223,7 @@ export async function summarizeLog(log: string): Promise<LogSummary> {
 }
 
 /** Prints the same summary the old dispatch.sh's jq pipeline printed. */
-export function printSummary(
+function printSummary(
   name: string,
   model: string,
   status: number,

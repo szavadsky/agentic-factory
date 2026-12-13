@@ -36,6 +36,8 @@ export interface Hold {
   closed?: string;
   /** Legacy: older stores stamped a raising-seq watermark; parsed and ignored. */
   closedSeq?: number;
+  /** Kernel-stamped ISO fill time of a PM close (hold-file mtime at the first sync that saw it), deciding whether a green was recorded after the close; absent on holds the PM wrote. */
+  closedAt?: string;
 }
 /** Options for reading hold files. */
 export interface ReadHoldsOptions {

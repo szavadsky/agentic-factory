@@ -339,7 +339,7 @@ export async function runGates(
   return results;
 }
 
-export function failingChecks(checks: readonly CheckResult[]): CheckResult[] {
+function failingChecks(checks: readonly CheckResult[]): CheckResult[] {
   return checks.filter((c) => !c.ok);
 }
 
