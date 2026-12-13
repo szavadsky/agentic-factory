@@ -1558,3 +1558,7 @@ Run: pin 438a69d17ff8, self-parallel.yaml, launched detached with no tool timeou
 ## 2026-12-13 — bugreport5 i6: exit 3 (iteration-limit), 2 merges
 
 Run: pin 3afa7616fff6, self-parallel.yaml, detached no-timeout launcher. Architect boundary cancelled the long-parked pm-prompt-pack-exists (01189) and dispatched checker-concern-batch + resume-still-stuck-summary-test; both merged (01198, 01206). Totals: 76 merged, 4 cancelled, zero open tasks. Goal still active at exit — the next boundary decides done vs further follow-ups.
+
+## 2026-12-13 — bugreport5: GOAL DONE (76 merges)
+
+Final launch (pin 0226a375cbf5) was TERM-drained at +10m by its launcher's tool deadline; the drain completed the boundary and the architect declared the goal done (summary iterations/4: all 11 intent slugs satisfied, 0 open tasks, slow suites run on a scratch export of HEAD — plan-scenarios 370, agent-flow 466, state-steering 458, merge-landing 318 pass, 0 fail). Totals across all launches: 76 merged, 4 cancelled (validator-rules-cut, goal-limits-ab, prompt-runtime-goal-parity, pm-prompt-pack-exists), 19 open debt recorded as dispositions. No relaunch.
