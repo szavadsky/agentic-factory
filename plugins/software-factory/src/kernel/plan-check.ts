@@ -1,12 +1,8 @@
 import { logger } from "../core/logger.js";
 import { runAgentTurn } from "./agent.js";
 import { formatCause, makeCause } from "./cause.js";
-import {
-  contextPackRelPath,
-  epicContextPackRelPath,
-  type PlanCheckPack,
-} from "./context-pack.js";
-import { openEpicTask } from "./derive.js";
+import { type PlanCheckPack } from "./context-pack.js";
+import { openTask } from "./derive.js";
 import { boundaryTarget } from "./flow-context.js";
 import { readHolds, type Hold } from "./mailbox.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
@@ -109,7 +105,7 @@ export function validatePlanCheck(
 /** Non-terminal task slugs, sorted: the work a boundary still owes the goal. */
 export function openWork(state: State): string[] {
   return Object.entries(state.tasks)
-    .filter(([, task]) => openEpicTask(task))
+    .filter(([, task]) => openTask(task))
     .map(([slug]) => slug)
     .sort();
 }
@@ -239,7 +235,7 @@ export async function checkHolds(
 /** The template variables of one plan-checker turn. */
 export function planCheckVars(
   runtime: KernelRuntime,
-  opts: { iteration: number; state: State; epic?: string },
+  opts: { iteration: number; state: State; epic?: string; packPath?: string },
   plans: ReturnType<KernelRuntime["store"]["plans"]["existing"]>,
   tasks: Awaited<ReturnType<KernelRuntime["store"]["listTasks"]>>,
   gateRecord: string | undefined,
@@ -255,12 +251,9 @@ export function planCheckVars(
     existing_tasks: planCheckBrief(opts.state, tasks, opts.epic),
     open_concerns: openConcernLines(records, tasks, holds, opts.epic),
     gate_record_path: gateRecord ?? "none recorded",
-    pack_path: runtime.store.pathOf({
-      area: "goal",
-      rel: opts.epic
-        ? epicContextPackRelPath(opts.iteration, opts.epic)
-        : contextPackRelPath(opts.iteration),
-    }),
+    // The caller decides whether a pack path applies: the boundary checker
+    // runs before writePack, while a mid-iteration check has one on disk.
+    pack_path: opts.packPath ?? "",
   };
 }
 
@@ -346,7 +339,13 @@ function scopedPlans(
  */
 export async function runPlanCheck(
   runtime: KernelRuntime,
-  opts: { iteration: number; round: number; state: State; epic?: string },
+  opts: {
+    iteration: number;
+    round: number;
+    state: State;
+    epic?: string;
+    packPath?: string;
+  },
 ): Promise<PlanCheckTurn> {
   const allPlans = runtime.store.plans.registered();
   const plans = scopedPlans(runtime.store.plans.existing(), opts.epic);
@@ -410,7 +409,13 @@ export async function runPlanCheck(
  */
 export async function runPlanCheckRound(
   runtime: KernelRuntime,
-  opts: { iteration: number; round: number; state: State; epic?: string },
+  opts: {
+    iteration: number;
+    round: number;
+    state: State;
+    epic?: string;
+    packPath?: string;
+  },
 ): Promise<PlanCheckRound> {
   const turn = await runPlanCheck(runtime, opts);
   if (turn.infra)
@@ -426,6 +431,7 @@ export async function runPlanCheckRound(
   const pmOpts = {
     iteration: opts.iteration,
     state: opts.state,
+    packPath: opts.packPath ?? "",
     followUps: turn.followUps,
     cwd: runtime.paths.goalCheckout,
     ...(opts.epic ? { scope: { kind: "epic" as const, epic: opts.epic } } : {}),

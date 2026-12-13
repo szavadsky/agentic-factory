@@ -4,7 +4,7 @@ import path from "node:path";
 import type { Usage } from "../../harness/types.js";
 import { recordedBaseGates } from "../baseline.js";
 import { formatCause } from "../cause.js";
-import { indexDismissals, isConcernDismissed } from "../concern-dismissal.js";
+import { deriveConcerns, isConcernDismissed } from "../concern-dispositions.js";
 import { costText, medianMs, worstMs } from "../metrics.js";
 import { SUMMON_TRIGGERS, TASK_ORIGINS } from "../origin-metrics-types.js";
 import type { SummonTrigger, TaskOrigin } from "../origin-metrics-types.js";
@@ -175,13 +175,13 @@ function concernLine(rec: StepRecord, concern: Concern, prefix = ""): string {
 }
 
 export function concernLines(recs: StepRecord[], kind?: string): string[] {
-  const dismissals = indexDismissals(recs);
+  const dispositions = deriveConcerns(recs).dispositions;
   return recs.flatMap((rec) =>
     (rec.outcome?.concerns ?? [])
       .filter(
         (concern) =>
           (!kind || concern.kind === kind) &&
-          !isConcernDismissed(dismissals, rec, concern),
+          !isConcernDismissed(dispositions, rec, concern),
       )
       .map((concern) => concernLine(rec, concern)),
   );
@@ -208,13 +208,13 @@ export function summaryParkedByKind(
 }
 
 export function ownerRemarkableLines(recs: StepRecord[]): string[] {
-  const dismissals = indexDismissals(recs);
+  const dispositions = deriveConcerns(recs).dispositions;
   return recs.flatMap((rec) =>
     (rec.outcome?.concerns ?? [])
       .filter(
         (concern) =>
           concern.calibration === "owner" &&
-          !isConcernDismissed(dismissals, rec, concern),
+          !isConcernDismissed(dispositions, rec, concern),
       )
       .map((concern) => concernLine(rec, concern, `[${concern.kind}] `)),
   );

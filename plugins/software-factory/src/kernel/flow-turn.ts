@@ -2,6 +2,7 @@
  * The turn's vars, timeouts, tracked harnesses and post-turn settlement:
  * containment, the resolve or pending merge, and the commit.
  */
+import path from "node:path";
 import type { SessionRef } from "../harness/types.js";
 import { unmergedFiles } from "../core/git/merge.js";
 import { runAgentTurn } from "./agent.js";
@@ -205,10 +206,15 @@ export function trackedTarget(run: StepRun) {
 /** Containment: a turn may change its own worktree, never a shared checkout. */
 async function containmentBreach(run: StepRun): Promise<string | undefined> {
   const { runtime, ensured } = run;
+  const branches = new Map(
+    ensured.repos.map((repo) => [path.resolve(repo.path), repo.branch]),
+  );
   run.breach = await containmentViolation(
     runtime,
     ensured.path,
-    isDecideStep(run.step) ? (start) => start.branch : ensured.branch,
+    isDecideStep(run.step)
+      ? (start) => start.branch
+      : (start) => branches.get(path.resolve(start.path)) ?? ensured.branch,
     run.contained!,
   );
   return run.breach;
@@ -420,13 +426,14 @@ async function parkUnsettledApprove(
   )
     return false;
   for (const repo of run.ensured.repos) {
-    if (await settleApprovedBranch(repo.path, repo.branch)) continue;
+    const failure = await settleApprovedBranch(repo.path, repo.branch);
+    if (failure === undefined) continue;
     await parkTask(
       run.runtime,
       taskMeta(run.task, run.state, run.iteration),
       makeCause(
         "containment",
-        `decider-approved branch does not settle onto the task branch in ${repo.path}`,
+        `decider-approved branch does not settle onto the task branch in ${repo.path}: ${failure}`,
       ),
     );
     return true;

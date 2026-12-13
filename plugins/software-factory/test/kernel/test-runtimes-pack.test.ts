@@ -6,13 +6,13 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import {
   contextPackRelPath,
-  renderContextData,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
 import { runGates } from "../../src/kernel/gates.js";
 import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import { finishChecks, startChecks } from "../../src/kernel/record.js";
 import { testRuntimeComparison } from "../../src/kernel/test-runtimes.js";
+import { recordDirName } from "../../src/kernel/store/folder-records.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { basePackInput, runtimeWith, script, task } from "./helpers.js";
 import {
@@ -104,7 +104,7 @@ describe("test runtimes pack rendering", () => {
     );
   });
 
-  it("caps the markdown table at 20 rows while keeping every test in context-data.json", () => {
+  it("caps the pack table at 20 rows and points the full list at the compared records", () => {
     const many = (offset: number) =>
       Object.fromEntries(
         Array.from({ length: 25 }, (_, i) => [
@@ -146,11 +146,8 @@ describe("test runtimes pack rendering", () => {
     const input = basePackInput(testRuntimeComparison(records));
     const pack = renderContextPack(input);
     expect(pack).toContain(
-      "- ... +5 more tests (full list in context-data.json)",
+      `- ... +5 more tests (full list in records ${recordDirName(1, records[0]!)} and ${recordDirName(2, records[1]!)})`,
     );
-    const data = JSON.parse(renderContextData(input));
-    expect(Object.keys(data.testRuntimes.goalStart.tests)).toHaveLength(25);
-    expect(Object.keys(data.testRuntimes.current.tests)).toHaveLength(25);
   });
 
   it("renders a removed row for a test present at goal start and absent now", () => {

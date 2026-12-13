@@ -44,8 +44,8 @@ export interface ConcernScope {
   tasks?: readonly TaskFile[];
   /** Absent keeps every record, the depth-1 pack. */
   audience?: ConcernAudience;
-  /** The PM's hold files: a hold with `closed` retires the concern its name carries, up to its `closedSeq` watermark. */
-  holds?: readonly Pick<Hold, "steer" | "closed" | "closedSeq">[];
+  /** The PM's hold files: a hold with `closed` retires the concern its name carries. */
+  holds?: readonly Pick<Hold, "steer" | "closed">[];
 }
 
 /** The latest plan-check turn's report, for the architect that it summoned. */

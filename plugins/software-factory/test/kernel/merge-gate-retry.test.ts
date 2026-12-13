@@ -230,9 +230,9 @@ describe("normal-landing merge gate retry", () => {
         },
         { when: whenTurn({ step: "steward" }) },
       );
-      scriptStallLeave(harness, ["task"]);
-
       const runtime = await makeRuntime(repo, goal, { fake: harness });
+      scriptStallLeave(harness, ["task"], undefined, runtime);
+
       const file = task("task", { scope: ["feature.txt"] });
       await writeTask(runtime, file);
       await prepareMergeWithHeadMove(repo, runtime, goal, file);

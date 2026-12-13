@@ -29,22 +29,12 @@ import {
   architectRouteWaiting,
   interruptedRelaunch,
   processedSteers,
-  resumeGate,
+  resumeHolds,
 } from "./launch-resume.js";
 import type { GoalRun, IterationRun } from "./launch-run.js";
-import {
-  collectSteerRoutes,
-  type Hold,
-  scanInbox,
-  sweepHolds,
-} from "./mailbox.js";
+import { collectSteerRoutes, scanInbox, sweepHolds } from "./mailbox.js";
 import { runSteerPm } from "./pm.js";
-import { scriptMeta } from "./record.js";
-import {
-  hasUnreadableArtifact,
-  RESUME_REFUSED_STEP,
-  RESUME_STEP,
-} from "./resume.js";
+import { hasUnreadableArtifact, planCheckSummonsArchitect } from "./resume.js";
 import { taskStatuses, validateTaskGraph } from "./tasks.js";
 import type { State } from "./types.js";
 
@@ -53,20 +43,8 @@ export async function prepareIteration(
   before: State,
 ): Promise<IterationRun> {
   const recordsBefore = await run.store.listRecords();
-  let resume =
+  const resume =
     before.interrupted && run.loopIndex === 0 && !run.resumeForcedOff;
-  let resumeHolds: Hold[] = [];
-  if (resume) {
-    const gate = await resumeGate(run.runtime, before, recordsBefore);
-    resumeHolds = gate.holds;
-    if (gate.refusal !== undefined) {
-      resume = false;
-      await run.store.appendRecord(
-        scriptMeta(before.iteration, RESUME_REFUSED_STEP),
-        { ok: false, cause: makeCause("resume", gate.refusal) },
-      );
-    }
-  }
   const iteration = resume ? before.iteration : before.iteration + 1;
   // An iteration with no architect decision died in its front phase: the
   // ingestion sequence still has to finish and the boundary to run.
@@ -74,21 +52,6 @@ export async function prepareIteration(
     resume && !hasArchitectDecision(recordsBefore, iteration)
       ? "front"
       : "work";
-  if (resume) {
-    const attempt =
-      recordsBefore.filter(
-        (r) => r.iteration === iteration && r.step === RESUME_STEP,
-      ).length + 1;
-    await run.store.appendRecord(scriptMeta(iteration, RESUME_STEP), {
-      ok: true,
-      outcome: {
-        status: "done",
-        summary: `resume attempt ${attempt} of iteration ${iteration}`,
-        concerns: [],
-        forward: [],
-      },
-    });
-  }
   await run.store.sweepTasks(iteration);
   await sweepHolds(run.store, iteration, Object.keys(before.tasks));
   // A front-phase resume re-enters an iteration that never dispatched, so the
@@ -106,7 +69,6 @@ export async function prepareIteration(
     recordsBefore,
     resume,
     resumePhase,
-    resumeHolds,
     iteration,
     previousDrainedEpics,
     digestSteer: null,
@@ -122,7 +84,7 @@ export async function prepareIteration(
 /**
  * A clean resume is script-only: dispatch reads the records and starts work
  * with no digest and no PM turn first. A problematic resume — an unreadable
- * task file or a graph finding the script cannot derive away — leaves work
+ * task or hold file or a graph finding the script cannot derive away — leaves work
  * unreachable unless an agent repairs it, so that state gets the digest and
  * exactly one PM repair turn before dispatch. A relaunch that recovered an
  * interrupted turn continues that turn instead. A resume into an unfinished
@@ -166,13 +128,14 @@ async function runResumeRepair(it: IterationRun): Promise<void> {
 
 /**
  * A resume of the decision phase has no front turn. The architect is the only
- * consumer of an architect route or an underivable finding, so that is the one
- * case where dispatch must not be forced: the boundary runs first in the same
- * iteration.
+ * consumer of an architect route, an underivable finding or a plan check that
+ * summons it, so that is the one case where dispatch must not be forced: the
+ * boundary runs first in the same iteration.
  */
 async function resumeFront(it: IterationRun): Promise<FrontResult> {
   const boundaryWaiting =
     it.resumeSteerPm?.status === "architect" ||
+    planCheckSummonsArchitect(it.recordsBefore, it.iteration) ||
     (await architectRouteWaiting(it.run.store));
   return { action: boundaryWaiting ? "boundary" : "dispatch" };
 }
@@ -363,7 +326,8 @@ async function runDispatchStage(it: IterationRun): Promise<void> {
  */
 async function resumeSeenSteers(it: IterationRun): Promise<string[]> {
   const inbox = await scanInbox(it.run.store);
-  const holdSteers = new Set(it.resumeHolds.map((h) => h.steer));
+  const holds = await resumeHolds(it.run.runtime, it.before);
+  const holdSteers = new Set(holds.map((h) => h.steer));
   const routed = new Set(collectSteerRoutes(it.recordsBefore).keys());
   const presented = new Set<string>();
   for (const rec of it.recordsBefore) {

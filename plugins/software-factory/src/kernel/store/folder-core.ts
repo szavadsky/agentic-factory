@@ -198,6 +198,14 @@ export abstract class FolderStoreCore {
   async ensureLayout(): Promise<void> {
     await this.writer?.prepare();
     await this.migrateLegacyAreas();
+    // A file on the holds path quarantines the read and gets the repair turn,
+    // so creating the directory must not take the launch down first.
+    const ensureHolds = fs.promises
+      .mkdir(path.join(this.mailboxDir, "holds"), { recursive: true })
+      .catch((err: NodeJS.ErrnoException) => {
+        if (err.code === "EEXIST") return;
+        throw err;
+      });
     await Promise.all([
       fs.promises.mkdir(this.tasksDir, { recursive: true }),
       fs.promises.mkdir(this.recordsDir, { recursive: true }),
@@ -210,6 +218,7 @@ export abstract class FolderStoreCore {
       fs.promises.mkdir(path.join(this.mailboxDir, "outbox"), {
         recursive: true,
       }),
+      ensureHolds,
       fs.promises.mkdir(this.iterationsDir, { recursive: true }),
     ]);
     // Name the goal in the records root so `factory validate` can resolve an

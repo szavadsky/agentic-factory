@@ -1,9 +1,14 @@
 import { describe, expect, it } from "bun:test";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
-import { packageRoot } from "../../src/kernel/config.js";
+import {
+  loadConfigs,
+  packageRoot,
+  repoTarget,
+} from "../../src/kernel/config.js";
 import {
   loadPromptLibrary,
   loadPrompts,
@@ -11,7 +16,7 @@ import {
   validateCmd,
 } from "../../src/kernel/prompts.js";
 import type { ProcessConfig } from "../../src/kernel/types.js";
-import { runValidate } from "../helpers/validate.js";
+import { runValidate, taskFile, writeFile } from "../helpers/validate.js";
 import { TEST_BOUNDARY } from "./helpers.js";
 
 // The vars each production render site supplies (boundary, front, pm, digest,
@@ -104,6 +109,24 @@ function extractCommand(rendered: string): string {
   return match[1]!;
 }
 
+/**
+ * The whole backtick-quoted validate span naming `outcomePath`, outcome path
+ * included. The PM prompt renders the command with a `<file>` placeholder in
+ * its primary-files section too, so the span carrying the real outcome path is
+ * the one that runs as-is.
+ */
+function extractValidationInvocation(
+  rendered: string,
+  outcomePath: string,
+): string {
+  for (const match of rendered.matchAll(/`([^`]*)`/g)) {
+    const span = match[1]!;
+    if (span.includes("bin/factory.ts validate") && span.includes(outcomePath))
+      return span;
+  }
+  throw new Error("rendered prompt has no validate invocation for the outcome");
+}
+
 function renderPrompt(role: string): string {
   const lib = library();
   // Production-like values above; anything the template gained since
@@ -124,6 +147,7 @@ describe("validate_cmd", () => {
   validateCmdPart2();
   validateCmdPart3();
   validateCmdPart4();
+  validateCmdPart5();
 });
 
 async function checksDebtClosedIdAgainstRecordPart1(worktree: string) {
@@ -202,6 +226,12 @@ function validateCmdPart1() {
     expect(
       validateCmd("/tmp/with space/bin/factory.ts", "/tmp/my bun/bun"),
     ).toBe('"/tmp/my bun/bun" "/tmp/with space/bin/factory.ts" validate');
+  });
+
+  it("carries the run config path when one is given", () => {
+    expect(validateCmd("/bin/factory.ts", "/bin/bun", "/tmp/my run.yaml")).toBe(
+      '/bin/bun /bin/factory.ts validate --run-config "/tmp/my run.yaml"',
+    );
   });
 
   it("fills every render as a default; an explicit var wins", () => {
@@ -311,4 +341,100 @@ function validateCmdPart4() {
       fs.rmSync(worktree, { recursive: true, force: true });
     }
   }, 30_000);
+}
+
+function validateCmdPart5() {
+  it("accepts a PM amend the launch's raised parkAmends allows", () => {
+    const root = makeTmp("validate-cmd-amend-");
+    try {
+      const goal = path.join(root, "artifacts", "demo");
+      writeFile(root, "artifacts/demo/tasks/alpha.md", taskFile("alpha", []));
+      writeFile(root, ".records/demo/goal.yaml", `goalDir: ${goal}\n`);
+      const runFile = writeFile(
+        root,
+        ".factory/run.yaml",
+        "limits:\n  parkAmends: 2\n",
+      );
+      // The launch allows two amends; one is already spent here.
+      const spent = ".records/demo/00010-i1-alpha-stall-routes-r1";
+      writeFile(
+        root,
+        `${spent}/started.yaml`,
+        "seq: 10\niteration: 1\nslug: alpha\nstep: stall-routes\nround: 1\nactor: script\n",
+      );
+      writeFile(
+        root,
+        `${spent}/end.yaml`,
+        [
+          "ok: true",
+          "endedAt: 2026-01-02T03:04:05.000Z",
+          "outcome:",
+          "  status: done",
+          "  summary: routed",
+          "  concerns: []",
+          "  forward: []",
+          "  stallRoutes:",
+          "    - slug: alpha",
+          "      action: amend",
+          "      reason: clarified brief",
+        ].join("\n") + "\n",
+      );
+      const pmRecord = ".records/demo/00043-i1-alpha-pm-r1";
+      writeFile(
+        root,
+        `${pmRecord}/started.yaml`,
+        "seq: 43\niteration: 1\nslug: alpha\nstep: pm\nround: 1\nactor: agent\n",
+      );
+      const outcome = writeFile(
+        root,
+        `${pmRecord}/outcome.yaml`,
+        "status: done\nsummary: routed\nstallRoutes:\n  - slug: alpha\n    action: amend\n    reason: clarified brief\n",
+      );
+
+      const target = repoTarget(root);
+      const configs = loadConfigs(target, { runConfigPath: runFile });
+      const renderPm = (runConfigPath?: string): string => {
+        const lib = loadPrompts(configs.process, target, {
+          aliases: configs.run.aliases,
+          run: configs.run,
+          repo: configs.repo,
+          ...(runConfigPath === undefined ? {} : { runConfigPath }),
+        });
+        const filled: Record<string, string> = {
+          ...ROLES.pm!,
+          outcome_path: outcome,
+        };
+        for (const name of lib.placeholders("pm"))
+          if (name !== "validate_cmd" && name !== "author") filled[name] ??= "";
+        return lib.render("pm", filled);
+      };
+      const run = (rendered: string) => {
+        const result = spawnSync(
+          "bash",
+          ["-c", extractValidationInvocation(rendered, outcome)],
+          { cwd: root, encoding: "utf8" },
+        );
+        return {
+          code: result.status ?? -1,
+          output: `${result.stdout}${result.stderr}`,
+        };
+      };
+
+      const allowed = run(renderPm(configs.files?.run));
+      expect(allowed.code).toBe(0);
+      expect(allowed.output).toContain(": valid");
+
+      const rendered = renderPm();
+      expect(extractCommand(rendered)).not.toContain("--run-config");
+      expect(
+        extractCommand(renderPm(path.join(root, "absent.yaml"))),
+      ).not.toContain("--run-config");
+      const denied = run(rendered);
+      expect(denied.code).toBe(1);
+      expect(denied.output).toContain("[pm/amend-budget]");
+      expect(denied.output).toContain("already spent 1 of 1");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
 }

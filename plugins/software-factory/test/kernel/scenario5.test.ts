@@ -183,7 +183,6 @@ function scriptRedMergedResultHarness(): FakeHarness {
     verdict: "reject",
   });
   scriptStewardNoRepair(harness);
-  scriptStallLeave(harness, ["task"]);
   return harness;
 }
 
@@ -287,6 +286,7 @@ function registerKERNEL0Scenario5RedGatesOnTheMergedResultPart2(): void {
       const harness = scriptRedMergedResultHarness();
 
       const runtime = await makeRuntime(repo, goal, { fake: harness });
+      scriptStallLeave(harness, ["task"], undefined, runtime);
       const file = task("task", { scope: ["feature.txt", "fix.txt"] });
       await writeTask(runtime, file);
 

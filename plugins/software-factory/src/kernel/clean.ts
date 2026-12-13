@@ -106,7 +106,8 @@ export async function cleanGoal(
     );
     return {
       goalDir: paths.goalDir,
-      worktrees: [...scratches, ...worktrees, ...landed],
+      worktrees: [...scratches, ...worktrees, ...landed.removed],
+      keptWorktrees: landed.kept,
       tempFiles,
       sessionRuns,
     };

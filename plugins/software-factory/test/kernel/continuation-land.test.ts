@@ -55,8 +55,8 @@ async function skipsBaseAnotherTaskContinuesPart1(
     summary: "the merged gate is red; a continuation carries this branch",
     verdict: "reject",
   });
-  scriptStallLeave(harness, ["kept-base"]);
   const runtime = await makeRuntime(repo, goal, { fake: harness });
+  scriptStallLeave(harness, ["kept-base"], undefined, runtime);
   const file = task("kept-base", { scope: ["alpha.txt"] });
   await writeTask(runtime, file);
   await writeTask(
@@ -115,8 +115,8 @@ async function landsWhenWaveEndReRunFlipsRedGatePart1(
     summary: "the merged gate is red; the wave-end re-run owns the verdict",
     verdict: "reject",
   });
-  scriptStallLeave(harness, ["kept-flip"]);
   const runtime = await makeRuntime(repo, goal, { fake: harness });
+  scriptStallLeave(harness, ["kept-flip"], undefined, runtime);
   const file = task("kept-flip", { scope: ["feature.txt"] });
   await writeTask(runtime, file);
   writePlan(runtime, ["kept-flip"]);
@@ -179,8 +179,8 @@ async function landsJustImplementBranchGreenPart1(
     summary: "the merged gate is red; keep the branch for the wave end",
     verdict: "reject",
   });
-  scriptStallLeave(harness, ["kept-simple"]);
   const runtime = await makeRuntime(repo, goal, { fake: harness });
+  scriptStallLeave(harness, ["kept-simple"], undefined, runtime);
   const file = task("kept-simple", {
     flow: "just-implement",
     scope: ["feature.txt"],
@@ -257,8 +257,8 @@ function registerKeptLandPart1(): void {
       const harness = new FakeHarness({ id: "fake" });
       scriptImplementApprove(harness, "feature.txt", "feature\n");
       scriptVoidedApprove(harness);
-      scriptStallLeave(harness, ["kept-void"]);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
+      scriptStallLeave(harness, ["kept-void"], undefined, runtime);
       const file = task("kept-void", { scope: ["feature.txt"] });
       await writeTask(runtime, file);
       writePlan(runtime, ["kept-void"]);
@@ -371,14 +371,19 @@ function registerKeptLandPart4(): void {
           ],
         },
         tasks: [task("kept-skip", { scope: ["feature.txt"] })],
-        script: (harness) => {
+        script: (harness, ctx) => {
           scriptImplementApprove(harness, "feature.txt", "feature\n");
           // Consumed only if a merge gate ran and reddened: that path must fail.
           harness.script((req, ctx) => {
             ctx.writeOutcome(outcome({ summary: "nothing to fix" }));
             return fakeTurnResult(req);
           });
-          scriptStallLeave(harness, ["kept-skip"]);
+          scriptStallLeave(
+            harness,
+            ["kept-skip"],
+            undefined,
+            () => ctx.runtime,
+          );
         },
         prime: (runtime) => writePlan(runtime, ["kept-skip"]),
         assert: ({ dispatch, harness, records, state }) => {

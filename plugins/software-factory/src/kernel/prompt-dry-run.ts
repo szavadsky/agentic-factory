@@ -354,6 +354,7 @@ export function dryRunPrompts(
   const library = loadPrompts(configs.process, target, {
     aliases: configs.run.aliases,
     run: configs.run,
+    runConfigPath: configs.files?.run,
     repo: configs.repo,
     goalDir: goal,
   });

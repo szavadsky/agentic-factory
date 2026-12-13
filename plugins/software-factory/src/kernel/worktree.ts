@@ -12,6 +12,7 @@ export {
   resetMergeScratch,
   treeSha,
 } from "./worktree/checkout.js";
+export { addWorktree } from "./worktree/add.js";
 export {
   containmentSnapshot,
   containmentViolation,

@@ -6,6 +6,7 @@
 
 import { hostOs } from "../core/os/index.js";
 import { logger } from "../core/logger.js";
+import { errorMessage } from "../core/text.js";
 import { writeArtifactLsp } from "./artifact-lsp.js";
 import { formatCause, makeCause } from "./cause.js";
 import { isLaunchInfraOutage } from "./fault-class.js";
@@ -20,7 +21,6 @@ import { safeSummary } from "./launch-facts.js";
 import { prepareIteration, runIteration } from "./launch-phases.js";
 import { steersWaiting } from "./launch-resume.js";
 import type { GoalRun, IterationRun } from "./launch-run.js";
-import { removeLaunchScratchRoot } from "./launch-scratch.js";
 import { prepareLaunch, recoverOrInfra } from "./launch-setup.js";
 import type { PreparedLaunch } from "./launch-setup.js";
 import { drainHeldNotes } from "./mailbox.js";
@@ -202,26 +202,11 @@ async function runPreparedLaunch(
   opts: RunGoalOptions,
   prepared: PreparedLaunch,
 ): Promise<LaunchResult> {
-  const { setup, store, runtime, signals, uninstall, lock, closeRunLog } =
-    prepared;
-
+  const { setup, store, runtime, signals } = prepared;
   try {
-    // Under the goal lock every unended record is dead, and recovery closes
-    // them all.
-    const interrupted = (await store.listRecords()).filter(
-      (r) => !r.endedAt,
-    ).length;
-    const recovered = await recoverOrInfra(runtime, opts, interrupted);
-    if (recovered) {
-      await drainHeldNotes(store);
-      // This launch stopped before its first turn; the stored snapshot must
-      // name that stop too, and settle on the goal branch like any other.
-      await writeStatus(statusSource(runtime), statusStop(recovered));
-      await landStoreCommits(setup.paths, { store });
-      return recovered;
-    }
     // The artifact folder carries the schemas and one LSP config for editors
-    // and any harness rooted there, written before the first turn starts.
+    // and any harness rooted there, written before recovery's infra consult
+    // and the first turn starts.
     const flowOutcomePaths = Object.values(
       setup.configs.process.flows ?? {},
     ).flatMap((flow) =>
@@ -234,6 +219,21 @@ async function runPreparedLaunch(
       setup.paths.recordsDir,
       flowOutcomePaths,
     );
+    // Under the goal lock every unended record is dead, and recovery closes
+    // them all.
+    const interrupted = (await store.listRecords()).filter(
+      (r) => !r.endedAt,
+    ).length;
+    const recovered = await recoverOrInfra(runtime, opts, interrupted);
+    if (recovered) {
+      await drainHeldNotes(store);
+      // This launch stopped before its first turn; the stored snapshot must
+      // name that stop too, and settle on the goal branch like any other.
+      await writeStatus(statusSource(runtime), statusStop(recovered));
+      await landStoreCommits(setup.paths, { store });
+      prepared.finish();
+      return recovered;
+    }
     const existingRecords = await store.listRecords();
     const relaunch = existingRecords.some(
       (r) => r.iteration > 0 && r.step !== "task-quarantine",
@@ -271,13 +271,16 @@ async function runPreparedLaunch(
     // Every end sweeps: an interrupted or bounded launch must not leave the
     // terminal trees the next launch would only clear after its pre-flight.
     await sweepWorktrees(runtime);
+    prepared.finish();
     return result;
-  } finally {
-    removeLaunchScratchRoot(prepared.scratchDir);
-    // Terminal line through the tee before it closes; a killed launch never gets it.
-    logger.info("[factory] launch ended");
-    closeRunLog();
-    lock.release();
-    uninstall?.();
+  } catch (err) {
+    try {
+      prepared.finish();
+    } catch (cleanupError) {
+      logger.warn(
+        `[factory] launch cleanup failed: ${errorMessage(cleanupError)}`,
+      );
+    }
+    throw err;
   }
 }

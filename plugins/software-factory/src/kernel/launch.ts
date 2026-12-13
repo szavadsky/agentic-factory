@@ -1,7 +1,7 @@
 /**
  * The launch facade: the public option/result types, the goal entry point and
  * the iteration status helper. Orchestration lives in `launch-goal.ts`, the
- * resume gate in `launch-resume.ts` and iteration facts in `launch-facts.ts`.
+ * resume helpers in `launch-resume.ts` and iteration facts in `launch-facts.ts`.
  */
 
 export { statusForIteration } from "./launch-facts.js";

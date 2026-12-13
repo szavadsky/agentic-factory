@@ -1,31 +1,24 @@
 import type { AgentTurnResult } from "../../agent.js";
 import { makeCause } from "../../cause.js";
-import { DEFAULT_PARK_AMENDS } from "../../config.js";
+import { deriveConcerns } from "../../concern-dispositions.js";
 import type { ForwardedConcern } from "../../context-pack/types.js";
-import { knownDebtIds, type OpenDebt } from "../../derive.js";
+import type { OpenDebt } from "../../derive.js";
 import { boundaryTarget } from "../../flow-context.js";
-import { readHolds, stallProvenance } from "../../mailbox.js";
+import { readHolds } from "../../mailbox.js";
 import { scriptMeta } from "../../record.js";
 import type {
   KernelRuntime,
-  Outcome,
-  StallDecision,
   StallRouteEntry,
   State,
   StepRecord,
   TaskFile,
 } from "../../types.js";
 import {
-  concernHoldProblem,
+  concernTurnBatch,
   concernsToJudge,
   debtsToJudge,
-  expireConcernHolds,
-  markPassedConcerns,
-  markPassedDebts,
+  expireTurnHolds,
   ownedDebts,
-  stampClosedConcerns,
-  stillOpen,
-  stillOpenDebts,
 } from "../holds.js";
 import {
   failureReasons,
@@ -40,19 +33,13 @@ import {
   stallBrief,
   stallLadderNote,
 } from "../prompts.js";
-import { introducedFindings, readTasks, reconcileTurn } from "../reconcile.js";
+import { introducedFindings, readTasks } from "../reconcile.js";
 import { recordPmRejection } from "../reject.js";
 import { STALL_ROUTES_STEP } from "../steps.js";
 import { storeTurnSnapshot } from "../turn-snapshot.js";
-import type { PlanSnapshot, PmTurnMode, PmTurnSetup } from "../types.js";
-import {
-  amendsUsed,
-  cancelRoutes,
-  decisionFindings,
-  heldSlugs,
-} from "../validation.js";
-import { concernWrites } from "./concern-funnel.js";
-import type { ConcernWrites } from "./concern-funnel-types.js";
+import type { PmTurnMode, PmTurnSetup } from "../types.js";
+import { cancelRoutes } from "../validation.js";
+import { validateStallTurn } from "./stall-validate.js";
 
 async function judgedIds(runtime: KernelRuntime): Promise<Set<string>> {
   return new Set(
@@ -60,7 +47,7 @@ async function judgedIds(runtime: KernelRuntime): Promise<Set<string>> {
   );
 }
 
-/** The open concerns no wave-end turn has marked yet, read once before the ladder. */
+/** The open concerns no concern turn has marked yet, read once before the ladder. */
 export async function unmarkedConcerns(
   runtime: KernelRuntime,
   records?: readonly StepRecord[],
@@ -72,7 +59,7 @@ export async function unmarkedConcerns(
   return concernsToJudge(recs, judged ?? (await judgedIds(runtime)), taskFiles);
 }
 
-/** The open debts no wave-end turn has judged yet, read once before the ladder. */
+/** The open debts no concern turn has judged yet, read once before the ladder. */
 export async function unmarkedDebts(
   runtime: KernelRuntime,
   records?: readonly StepRecord[],
@@ -93,177 +80,6 @@ interface StallResult {
   left: string[];
 }
 
-async function validateStallTurn(
-  runtime: KernelRuntime,
-  opts: {
-    iteration: number;
-    state: State;
-    round: number;
-    slugs: string[];
-    running?: ReadonlySet<string>;
-  },
-  plansBefore: readonly PlanSnapshot[],
-  taskSnapshot: Map<string, string>,
-  outcome: Outcome | undefined,
-  concerns: readonly ForwardedConcern[],
-): Promise<string[]> {
-  const { findings, texts, tasks, parseFindings } = await reconcileTurn(
-    runtime,
-    opts,
-    plansBefore,
-    taskSnapshot,
-  );
-  for (const concern of concerns) {
-    const problem = await concernHoldProblem(runtime, concern, tasks);
-    if (problem) findings.push(problem);
-  }
-  const records = await runtime.store.listRecords();
-  const used = amendsUsed(records, opts.iteration);
-  const writes = concernWrites({
-    iteration: opts.iteration,
-    state: opts.state,
-    before: taskSnapshot,
-    tasks,
-    running: opts.running,
-    keys: new Set([
-      ...concerns.map((concern) => concern.id),
-      ...knownDebtIds(records),
-    ]),
-    texts: new Map(concerns.map((concern) => [concern.id, concern.text])),
-    taskTypes: runtime.configs.process.taskTypes,
-  });
-  findings.push(...writes.findings);
-
-  const routes = outcome?.stallRoutes;
-  if (!routes && opts.slugs.length > 0) {
-    findings.push(
-      `stall turn lists no stallRoutes; route each parked slug (${opts.slugs.join(", ")}) as amend|cancel|replace|split|leave`,
-    );
-    return [...new Set(findings)];
-  }
-  const scan = scanStallRoutes(routes ?? [], opts.slugs, texts);
-  findings.push(...scan.findings);
-  if (parseFindings.length === 0) {
-    findings.push(
-      ...(await stallDecisionFindings(
-        runtime,
-        opts,
-        taskSnapshot,
-        texts,
-        tasks,
-        scan.actionOf,
-        used,
-        writes,
-      )),
-    );
-  }
-  return [...new Set(findings)];
-}
-
-/** Each parked slug is routed once, with a reason, and survives the turn. */
-function scanStallRoutes(
-  routes: readonly StallRouteEntry[],
-  slugs: readonly string[],
-  texts: ReadonlyMap<string, string>,
-): { actionOf: Map<string, StallDecision>; findings: string[] } {
-  const claimed = new Set(slugs);
-  const seen = new Set<string>();
-  const actionOf = new Map<string, StallDecision>();
-  const findings: string[] = [];
-  for (const entry of routes) {
-    if (seen.has(entry.slug)) {
-      findings.push(
-        `slug "${entry.slug}" is routed twice; route each parked slug once`,
-      );
-      continue;
-    }
-    seen.add(entry.slug);
-    actionOf.set(entry.slug, entry.action);
-    if (!claimed.has(entry.slug)) {
-      findings.push(
-        slugs.length > 0
-          ? `slug "${entry.slug}" is not in this stall; route only ${slugs.join(", ")}`
-          : `slug "${entry.slug}" is not in this stall; there are no parked slugs to route`,
-      );
-    }
-    if (!entry.reason.trim()) {
-      findings.push(
-        `slug "${entry.slug}" needs a reason; say what happens to the parked work`,
-      );
-    }
-  }
-  for (const slug of slugs) {
-    if (!seen.has(slug)) {
-      findings.push(
-        `slug "${slug}" has no route; route each parked slug as amend|cancel|replace|split|leave`,
-      );
-    }
-    if (!texts.has(slug)) {
-      findings.push(
-        `parked task "${slug}" was deleted; the stall set must survive the turn`,
-      );
-    }
-  }
-  return { actionOf, findings };
-}
-
-/** Provenance and decision checks over the task files the turn wrote. */
-async function stallDecisionFindings(
-  runtime: KernelRuntime,
-  opts: { iteration: number; state: State; slugs: string[] },
-  taskSnapshot: Map<string, string>,
-  texts: Map<string, string>,
-  tasks: readonly TaskFile[],
-  actionOf: ReadonlyMap<string, StallDecision>,
-  used: ReadonlyMap<string, number>,
-  writes: ConcernWrites,
-): Promise<string[]> {
-  const bySlug = new Map(tasks.map((task) => [task.slug, task]));
-  const created = [...texts.keys()]
-    .filter((slug) => !taskSnapshot.has(slug))
-    .filter((slug) => !writes.filed.has(slug));
-  const findings = stallProvenanceFindings(created, bySlug, opts.iteration);
-  findings.push(
-    ...decisionFindings({
-      turn: "stall",
-      slugs: opts.slugs,
-      decisionOf: actionOf,
-      state: opts.state,
-      before: taskSnapshot,
-      texts,
-      bySlug,
-      taskTypes: runtime.configs.process.taskTypes,
-      created: created
-        .map((slug) => bySlug.get(slug))
-        .filter((task): task is TaskFile => task !== undefined),
-      credits: new Map(),
-      fixed: writes.folded,
-      amendsUsed: used,
-      parkAmends: runtime.limits.parkAmends ?? DEFAULT_PARK_AMENDS,
-      held: await heldSlugs(runtime.store),
-    }),
-  );
-  return findings;
-}
-
-function stallProvenanceFindings(
-  created: readonly string[],
-  bySlug: ReadonlyMap<string, TaskFile>,
-  iteration: number,
-): string[] {
-  const findings: string[] = [];
-  for (const slug of created) {
-    const task = bySlug.get(slug);
-    if (!task) continue;
-    if (stallProvenance(task.source) !== String(iteration)) {
-      findings.push(
-        `new task "${slug}" has no provenance stall: ${iteration}; a stall turn creates tasks only with source stall: ${iteration}`,
-      );
-    }
-  }
-  return findings;
-}
-
 /**
  * PM ladder for the parks dispatch leaves undecided mid-iteration, whether
  * or not that wave merged anything. Each park gets one route: `amend`
@@ -279,7 +95,13 @@ function stallProvenanceFindings(
  * iteration's spend like every other PM turn.
  *
  * Accepted routes commit to a `stall-routes` script record; the cancels are
- * kernel records, not task writes, so they precede it. A failed rung's routes
+ * kernel records, not task writes, so they precede it. A listed concern or
+ * debt the turn leaves unjudged does not fail the rung: the validated
+ * judgements and routes stand, the item stays open and the next concern turn
+ * lists it again; a turn that judges nothing also records the stall failure, so
+ * dispatch does not retry the batch until a new raise. Only one batch of
+ * unmarked items is listed (blocking first, then oldest, with the remainder
+ * count); later turns take the rest. A failed rung's routes
  * die with its rollback. A turn that exhausts the ladder or stops on infra
  * falls back to the boundary as today: the writes are rolled back, the
  * attempt is recorded so dispatch does not retry it, and the stall still
@@ -301,9 +123,17 @@ export async function runStallPm(
   const left = [...opts.slugs].sort();
   const setup = await setupPmTurn(runtime, opts);
   const seen = await judgedIds(runtime);
-  const concerns = await unmarkedConcerns(runtime, undefined, undefined, seen);
-  const debts = await unmarkedDebts(runtime, undefined, undefined, seen);
-  const owned = await ownedDebts(runtime);
+  const records = await runtime.store.listRecords();
+  const owned = await ownedDebts(runtime, records);
+  const batch = concernTurnBatch(
+    await unmarkedConcerns(runtime, records, undefined, seen),
+    await unmarkedDebts(runtime, records, undefined, seen),
+    owned,
+    deriveConcerns(records).concerns,
+    opts.state,
+  );
+  const concerns = batch.concerns;
+  const debts = batch.debts;
   const brief =
     opts.slugs.length > 0 ? await stallBrief(runtime, opts) : "none";
   /**
@@ -334,26 +164,44 @@ export async function runStallPm(
       steers: "none",
       stalls: brief,
       planChecks: "none",
-      concerns: openConcernBrief(concerns, debts, owned),
+      concerns: openConcernBrief(concerns, debts, batch.owned, batch.remainder),
     });
     await storeTurnSnapshot(runtime, result.record.seq, setup.taskSnapshot);
     const outcome = result.outcome;
+    const validation = await validateStallTurn(
+      runtime,
+      { ...opts, round },
+      setup.plansBefore,
+      setup.taskSnapshot,
+      outcome,
+      concerns,
+      debts,
+    );
     const findings = introducedFindings(
-      await validateStallTurn(
-        runtime,
-        { ...opts, round },
-        setup.plansBefore,
-        setup.taskSnapshot,
-        outcome,
-        concerns,
-      ),
+      validation.findings,
       setup.baselineKeys,
     );
+    const deferred = validation.unjudged.filter(
+      (item) =>
+        introducedFindings([item.message], setup.baselineKeys).length > 0,
+    );
     if (outcome?.status === "done" && findings.length === 0) {
-      await stampClosedConcerns(runtime, concerns);
-      await markPassedConcerns(runtime, await stillOpen(runtime, concerns));
-      await markPassedDebts(runtime, await stillOpenDebts(runtime, debts));
-      return acceptStallRoutes(runtime, opts, outcome.stallRoutes ?? [], round);
+      const accepted = await acceptStallRoutes(
+        runtime,
+        opts,
+        outcome.stallRoutes ?? [],
+        round,
+      );
+      if (deferred.length > 0) {
+        await recordDeferredItems(
+          runtime,
+          opts.iteration,
+          round,
+          deferred,
+          concerns.length + debts.length - deferred.length,
+        );
+      }
+      return accepted;
     }
     const reasons = failureReasons(outcome, findings, result.record);
     const settled = await rejectStallRung(
@@ -364,6 +212,7 @@ export async function runStallPm(
       setup,
       result,
       concerns,
+      debts,
     );
     if (settled.exit) return settled.exit;
     failure = settled.failure;
@@ -384,8 +233,12 @@ async function rejectStallRung(
   setup: PmTurnSetup,
   result: AgentTurnResult,
   concerns: readonly ForwardedConcern[],
+  debts: readonly OpenDebt[],
 ): Promise<{ exit: StallResult | undefined; failure: string[] }> {
-  await expireConcernHolds(runtime, concerns);
+  await expireTurnHolds(runtime, [
+    ...concerns.map((concern) => concern.id),
+    ...debts.flatMap((debt) => (debt.id ? [debt.id] : [])),
+  ]);
   const failure = await recordPmRejection(
     runtime,
     opts.iteration,
@@ -458,6 +311,33 @@ async function acceptStallRoutes(
       .filter((entry) => entry.action === "leave" || entry.action === "cancel")
       .map((entry) => entry.slug),
   };
+}
+
+/**
+ * Records a deferred finding from a stall turn: the validated acts already
+ * stand, so the finding is recorded for the next turn and the audit trail,
+ * never by expiring holds or rolling writes back. On a zero-progress turn the
+ * stall failure is the existing gate that owns the raise batch until a new
+ * raise.
+ */
+async function recordDeferredItems(
+  runtime: KernelRuntime,
+  iteration: number,
+  round: number,
+  deferred: readonly { message: string }[],
+  judged: number,
+): Promise<void> {
+  const detail = deferred.map((item) => item.message).join("; ");
+  await runtime.store.appendRecord(
+    scriptMeta(iteration, "pm-validate", { round }),
+    {
+      ok: false,
+      cause: makeCause("invalid-outcome", detail),
+    },
+  );
+  if (judged === 0) {
+    await recordStallFailure(runtime, iteration, detail, round);
+  }
 }
 
 /** Records a rung or ladder failure under the stall-routes step. */

@@ -19,6 +19,7 @@ import {
   setupFlowRepo,
 } from "./s2-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
+import { scriptInfraVerdict } from "./infra-turn-helpers.js";
 
 function parentCount(repo: TmpRepo, dir: string): number {
   return (
@@ -98,18 +99,30 @@ async function abortsConflictingBaseLeavesPart2(
 ) {
   const { originalWarn, warnings, goalDir } = scope;
   try {
+    const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
+    // The base-follow conflict is a launch-recovery kernel exception: the infra
+    // agent's stop verdict keeps the launch resumable instead of crashing it.
+    const infra = { calls: 0, prompt: "" };
+    scriptInfraVerdict(
+      harness,
+      goalDir,
+      { verdict: "infra", handling: "stop" },
+      infra,
+    );
     const result = await runGoal({
       repo: repo.dir,
       goal,
-      harnesses: {
-        fake: withKernelRoleFallbacks(new FakeHarness({ id: "fake" })),
-      },
+      harnesses: { fake: harness },
       baseGates: false,
       priceSource: testPriceSource(repo.dir),
     });
     expect(result.iterations).toBe(0);
     expect(result.stop).toBe("infra");
     expect(result.cause).toContain("shared.txt");
+    expect(infra.calls).toBe(1);
+    expect(infra.prompt).toContain("conflicts with the integration branch");
+    expect(infra.prompt).toContain("shared.txt");
+    expect(infra.prompt).toContain("launch recovery");
   } finally {
     console.warn = originalWarn;
   }

@@ -1,7 +1,5 @@
 {%- comment -%}scope: iteration{%- endcomment -%}
 PM: plans → task files + dependency graph, continuing this session. Planning and implementing are not yours; intent is the owner's, never invented.
-
-{% include 'rules/plan-read-only' -%}
 {% include 'pm/epic' %}
 
 {% include 'pm/derive' %}
@@ -34,7 +32,9 @@ PM: plans → task files + dependency graph, continuing this session. Planning a
   {{plans}}
 - plan diff: {{plan_diff}}
 - tasks directory: `{{tasks_dir}}`
+  {%- if pack_path != '' %}
 - context pack (full lists and history): `{{pack_path}}`
+  {%- endif %}
 - open task files with status: `{{existing_tasks}}`
 - validator findings: `{{repair}}` — empty on the first ask
 - pending steers: `{{steers}}`

@@ -20,10 +20,13 @@ export const OPEN_TASK_STATUSES: ReadonlySet<TaskStatus> = new Set<TaskStatus>([
 ]);
 
 /**
- * A task that still owes its epic work: a retired park is history because the
- * continuation that landed its kept work settled the park's debt.
+ * One open-set definition for epic rollups, plan-check work, pack sections and
+ * context data: a task that still owes work is open; a retired park is history
+ * because the continuation that landed its kept work settled the park's debt.
  */
-export function openEpicTask(task: TaskState | undefined): boolean {
+export function openTask(
+  task: Pick<TaskState, "status" | "supersededBy"> | undefined,
+): boolean {
   return (
     task?.supersededBy === undefined &&
     OPEN_TASK_STATUSES.has(task?.status ?? "pending")
@@ -37,7 +40,7 @@ export function openRegisterTasks(
 ): RegisterContext["tasks"] {
   return tasks.flatMap((task) => {
     const taskState = taskStates[task.slug];
-    if (taskState === undefined || !openEpicTask(taskState)) return [];
+    if (taskState === undefined || !openTask(taskState)) return [];
     return [{ slug: task.slug, ...(task.epic ? { epic: task.epic } : {}) }];
   });
 }

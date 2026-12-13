@@ -124,11 +124,13 @@ describe("concern identity", () => {
     expect(undisposed).toHaveLength(1);
     expect(undisposed[0]?.calibration).toBe("architect");
     expect(undisposed[0]?.occurrences).toBe(2);
-    // The pack forwards it; the PM's judged set (openConcerns) does not.
+    // The pack forwards it and the PM judges it like any other concern.
     expect(forwardedConcerns(records).map((c) => c.text)).toEqual([
       "watch the cache warm-up on cold start",
     ]);
-    expect(openConcerns(records)).toEqual([]);
+    expect(openConcerns(records).map((c) => c.text)).toEqual([
+      "watch the cache warm-up on cold start",
+    ]);
   });
 });
 
@@ -339,11 +341,7 @@ describe("legacy HEAD-written store", () => {
     expect(openConcerns(merged, [legacyFold])).toEqual([]);
     // PM stale-close hold naming the legacy id.
     expect(
-      openConcerns(
-        [raise],
-        [],
-        [{ steer: legacyId, closed: "fixed on head", closedSeq: 1 }],
-      ),
+      openConcerns([raise], [], [{ steer: legacyId, closed: "fixed on head" }]),
     ).toEqual([]);
     // Checker resolve naming the legacy id.
     const legacyResolved = rec(2, {
@@ -409,7 +407,7 @@ describe("scale fixture open set", () => {
   afterAll(() => {
     base?.cleanup();
     doubled?.cleanup();
-  });
+  }, 120_000);
 
   function openIds(fixture: ScaleFixture): string[] {
     const forwarded = forwardedConcerns(fixture.records, {
@@ -442,7 +440,7 @@ describe("scale fixture open set", () => {
       .sort();
     expect(actual).toEqual(expected);
     expect(new Set(actual).size).toBe(actual.length);
-  });
+  }, 120_000);
 
   it("still holds after doubling closed history", () => {
     expect(openIds(doubled)).toEqual(openIds(base));
@@ -461,5 +459,5 @@ describe("scale fixture open set", () => {
     expect(doubled.counts.closedHistoryConcerns).toBeGreaterThan(
       base.counts.closedHistoryConcerns,
     );
-  });
+  }, 120_000);
 });

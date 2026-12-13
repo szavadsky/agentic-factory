@@ -266,11 +266,22 @@ export async function dispatchAssignment(
 
   const log = path.join(logs, `${name}-${stampNow(opts.now)}.jsonl`);
   if (!fs.existsSync(wt)) {
-    runMust(
-      "git",
-      ["worktree", "add", "-q", "-b", `factory-v3-${lower}`, wt, "factory-v3"],
-      { cwd: root, env },
+    // Loaded lazily: the bootstrap shell faces import this module without
+    // the kernel graph.
+    const { addWorktree } = await import("../../kernel/worktree.js");
+    const added = await addWorktree(
+      root,
+      wt,
+      { branch: `factory-v3-${lower}`, startPoint: "factory-v3" },
+      { quiet: true, env, allowFail: true },
     );
+    if (added.code !== 0) {
+      throw new DispatchError(
+        added.stderr.trim() ||
+          `git worktree add failed with exit ${added.code}`,
+        added.code,
+      );
+    }
   }
   if (!fs.existsSync(path.join(wt, "plugins/software-factory"))) {
     throw new DispatchError(`no plugins/software-factory in ${wt}`, 1);

@@ -239,7 +239,7 @@ describe("decider bound", () => {
         },
       },
       tasks: [task("task")],
-      script: (harness) => {
+      script: (harness, ctx) => {
         let implemented = 0;
         harness.script(
           (req, ctx) => {
@@ -274,7 +274,7 @@ describe("decider bound", () => {
           },
           { when: whenTurn({ step: DECIDE_STEP }), fallback: true },
         );
-        scriptStallLeave(harness, ["task"]);
+        scriptStallLeave(harness, ["task"], undefined, () => ctx.runtime);
       },
       assert: ({ records, harness }) => {
         const decideCalls = harness.calls.filter(
@@ -318,7 +318,7 @@ describe("decider bound", () => {
         },
       },
       tasks: [task("task")],
-      script: (harness) => {
+      script: (harness, ctx) => {
         let implemented = 0;
         harness.script(
           (req, ctx) => {
@@ -372,7 +372,7 @@ describe("decider bound", () => {
           },
           { when: whenTurn({ step: "steward" }), fallback: true },
         );
-        scriptStallLeave(harness, ["task"]);
+        scriptStallLeave(harness, ["task"], undefined, () => ctx.runtime);
       },
       assert: ({ records, state, harness }) => {
         const decideCalls = harness.calls.filter(

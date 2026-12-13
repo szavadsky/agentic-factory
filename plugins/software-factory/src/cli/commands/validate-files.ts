@@ -54,13 +54,16 @@ const KIND_BY_BASENAME: Record<string, ValidateKind> = {
 /** The kind a path names, or null when the path names no schema-enforced file. */
 export function inferValidateKind(absPath: string): ValidateKind | null {
   const base = path.basename(absPath);
-  const named = KIND_BY_BASENAME[base];
-  if (named) return named;
+  // A YAML file inside an `outcome/` directory is an outcome whatever its
+  // basename: the directory declares its kind, so check it before the
+  // basename lookup (where e.g. `run.yaml` would otherwise win).
   if (
     path.basename(path.dirname(absPath)) === "outcome" &&
     /\.ya?ml$/i.test(base)
   )
     return "outcome";
+  const named = KIND_BY_BASENAME[base];
+  if (named) return named;
   const recordDir = outcomeRecordDir(absPath);
   if (recordDir && /\.ya?ml$/i.test(base)) {
     try {

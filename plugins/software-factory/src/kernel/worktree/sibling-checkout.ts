@@ -1,17 +1,15 @@
 /** Kernel-owned goal checkouts of the sibling repos, cut and recorded together. */
 
-import fs from "node:fs";
-import path from "node:path";
 import { canonicalPath } from "../../core/fs.js";
 import { git } from "../../core/git/exec.js";
 import { parseWorktreeList } from "../../core/git/status.js";
-import { reapGateProcesses } from "../gates.js";
 import {
   readGoalBaseBranch,
   recordGoalBaseBranch,
   resolveCurrentCheckout,
 } from "../goal-base.js";
 import type { GoalPaths } from "../types.js";
+import { addWorktree } from "./add.js";
 
 /**
  * Gives every sibling repo its kernel-owned goal checkout on `factory/<goal>`,
@@ -66,19 +64,8 @@ async function ensureSiblingGoalCheckout(
     return;
   }
 
-  // A checkout that is gone, on another branch or left behind a deleted ref is
-  // removed, so the branch can be cut or checked out again.
-  if (isRegistered || fs.existsSync(goalCheckout)) {
-    await reapGateProcesses(goalCheckout);
-    await git(repoRoot, ["worktree", "remove", "--force", goalCheckout], {
-      allowFail: true,
-    });
-    fs.rmSync(goalCheckout, { recursive: true, force: true });
-    await git(repoRoot, ["worktree", "prune"], { allowFail: true });
-  }
-  fs.mkdirSync(path.dirname(goalCheckout), { recursive: true });
   if (refExists) {
-    await git(repoRoot, ["worktree", "add", goalCheckout, integrationBranch]);
+    await addWorktree(repoRoot, goalCheckout, { branch: integrationBranch });
     if (recorded === undefined) {
       recorded = (await resolveCurrentCheckout(repoRoot))?.branch;
     }
@@ -86,14 +73,10 @@ async function ensureSiblingGoalCheckout(
     return;
   }
   const checkout = await resolveCurrentCheckout(repoRoot);
-  await git(repoRoot, [
-    "worktree",
-    "add",
-    "-b",
-    integrationBranch,
-    goalCheckout,
-    checkout?.commit ?? baseBranch,
-  ]);
+  await addWorktree(repoRoot, goalCheckout, {
+    branch: integrationBranch,
+    startPoint: checkout?.commit ?? baseBranch,
+  });
   await recordGoalBaseBranch(
     goalCheckout,
     checkout ? checkout.branch : baseBranch,

@@ -409,8 +409,8 @@ export async function runPmStage(
  * A blocking concern's mark decides the wave it was written in, not every
  * later one: the architect's consult read the mark in its pack and ruled on
  * the concern, so the next iteration's dispatch is not withheld by a mark
- * nobody revisits. A passed-on concern's empty mark stays — it is the "judged"
- * record that keeps the concern off later wave-end briefs. Resolution tracking
+ * nobody revisits. A forwarded concern's empty mark stays — it is the
+ * "judged" record that keeps the concern off later concern briefs. Resolution tracking
  * narrows the blocking release later; until then the consult is the release.
  * A hold directory that cannot be read is dispatch's infra finding, not the
  * boundary's.

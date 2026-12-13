@@ -99,7 +99,7 @@ function registerCheckerPrecedesArchitect(): void {
 }
 
 function registerInfraCheckerReason(): void {
-  it("all checker tiers unavailable → record states reason, pack contains it, architect still runs", async () => {
+  it("all checker tiers unavailable → resumable infra stop, record states reason, architect does not run", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -108,13 +108,16 @@ function registerInfraCheckerReason(): void {
       runtime.exhaustedPools.set("fake+fake-check", {
         resetAt: Date.now() + 60 * 60_000,
       });
-      scriptArchitectDone(harness);
 
       const boundary = await runBoundary(runtime, {
         relaunch: false,
         iteration: 2,
       });
-      expect(boundary.decision).toBe("done");
+      expect(boundary.decision).toBe("blocked");
+      expect(boundary.stop?.cause).toBe("unavailable");
+      expect(boundary.stop?.details).toContain(
+        'alias "plan-checker" has no live tier',
+      );
 
       const records = await runtime.store.listRecords();
       const checkRecord = records.find(
@@ -130,17 +133,10 @@ function registerInfraCheckerReason(): void {
         'alias "plan-checker" has no live tier',
       );
 
-      const pack = await runtime.store.readFile(
-        contextPackRelPath(boundary.iteration),
-      );
-      expect(pack).toContain("## Plan check");
-      expect(pack).toContain("checker did not run");
-      expect(pack).toContain('alias "plan-checker" has no live tier');
-
       const archSteps = harness.calls
         .map((call) => fakeTurnIdentity(call).step)
         .filter((step) => step === "architect");
-      expect(archSteps).toHaveLength(1);
+      expect(archSteps).toHaveLength(0);
     } finally {
       cleanupFlowRepo(repo);
     }

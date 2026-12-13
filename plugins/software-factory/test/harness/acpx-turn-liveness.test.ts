@@ -286,6 +286,47 @@ setTimeout(() => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }, 60_000);
+
+  it("ends a never-returning tool call at the abort tier", async () => {
+    const dir = makeTmp("acpx-tool-call-abort-");
+    try {
+      const script = path.join(dir, "tool-call-abort.js");
+      // An in-progress tool call suppresses the no-progress tier, so only the
+      // abort wall can end a tool call that never returns.
+      fs.writeFileSync(
+        script,
+        `const fs = require("node:fs");
+const write = (message) => fs.writeSync(1, JSON.stringify(message) + "\\n");
+write({
+  jsonrpc: "2.0",
+  method: "session/update",
+  params: {
+    sessionId: "liveness",
+    update: {
+      sessionUpdate: "tool_call",
+      toolCallId: "t1",
+      title: "never returning tool",
+      kind: "other",
+      status: "in_progress",
+    },
+  },
+});
+setInterval(() => {}, 1_000);
+`,
+      );
+      const timeouts = { responseMs: 0, noProgressMs: 300, abortMs: 1800 };
+      const started = Date.now();
+      const { pending } = runScript(dir, script, timeouts, "tool-call-abort");
+      const result = await pending;
+      expect(result.timedOut).toBe(true);
+      expect(result.timeoutTier).toBe("abort");
+      const elapsed = Date.now() - started;
+      expect(elapsed).toBeGreaterThanOrEqual(1800);
+      expect(elapsed).toBeLessThan(15_000);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 }
 
 function externalKill(): void {

@@ -1,11 +1,12 @@
 /**
- * Flaky quarantine: a gate failure that flips green on rerun is recorded
- * against its ledger identity, and the identity's Nth flip routes once as
- * flaky debt. The open debt owner then shields later verdicts — fast-gate
+ * Flaky quarantine: an identified gate failure that flips green on rerun is
+ * recorded against its ledger identity, and the identity's Nth flip routes once
+ * as flaky debt. The open debt owner then shields later verdicts — fast-gate
  * pre-existing checks, dev-cicd re-runs and tester steers all consult the
  * same ledger — until the debt closes or a repair task claims it.
  */
 import { ledgerEntryKey } from "./gate-identity-ledger-identities.js";
+import { UNIDENTIFIED_GATE_FAILURE } from "./gates-signatures.js";
 import {
   entryMap,
   loadReconciledLedger,
@@ -132,7 +133,10 @@ async function appendFlakyDebt(
  * quarantine threshold routes once as flaky debt — the debt record is
  * appended and the owners committed under the same ledger lock, so two tasks
  * flipping the same identity concurrently still route once. Without `meta`
- * (a context with no record to carry the debt) flips only count.
+ * (a context with no record to carry the debt) flips only count. An
+ * identity-less flip (`UNIDENTIFIED_GATE_FAILURE`) is never recorded: a silent
+ * red names no test, so the run's own verdict stands and no quarantine entry
+ * opens.
  */
 export async function recordGateFlips(
   store: ArtifactStore,
@@ -149,6 +153,9 @@ export async function recordGateFlips(
 ): Promise<{ quarantined: GateFailureIdentity[] }> {
   const unique = new Map<string, GateFailureIdentity>();
   for (const identity of identities) {
+    // Silent reds of the gate share one fingerprint; quarantining it would open
+    // a debt owner that shields that gate's later verdicts, not just this run's.
+    if (identity.fingerprint === UNIDENTIFIED_GATE_FAILURE) continue;
     const key = ledgerEntryKey(identity.gate, identity.fingerprint);
     if (!unique.has(key)) unique.set(key, identity);
   }

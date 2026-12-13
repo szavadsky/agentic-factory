@@ -2,7 +2,7 @@
 
 import { formatCause } from "../cause.js";
 import type { OpenDebt } from "../derive.js";
-import { openEpicTask } from "../derive.js";
+import { openTask } from "../derive.js";
 import { renderInfraSection } from "../infra.js";
 import type { WasteSpikeProposal } from "../metrics/types.js";
 import type { PromptLibrary } from "../prompts.js";
@@ -137,10 +137,9 @@ function epicSummarySuffix(name: string, input: ContextPackInput): string {
 function epicStatusLine(name: string, input: ContextPackInput): string {
   const epic = input.state.epics[name]!;
   const open = epic.tasks.filter((slug) =>
-    openEpicTask(input.state.tasks[slug]),
+    openTask(input.state.tasks[slug]),
   ).length;
-  const total = epic.tasks.length;
-  return `- \`${name}\`: ${epic.done ? "done" : "open"} — subarchitect ${epic.decision ?? "no turn"}; ${open} of ${total} ${total === 1 ? "task" : "tasks"} open${epicSummarySuffix(name, input)}`;
+  return `- \`${name}\`: ${epic.done ? "done" : "open"} — subarchitect ${epic.decision ?? "no turn"}; ${open} open ${open === 1 ? "task" : "tasks"}${epicSummarySuffix(name, input)}`;
 }
 
 /** The status table and the epic rollup. */
@@ -156,11 +155,12 @@ export function appendTaskStatus(
     "| slug | status | kind | round | turns | deps | commit |",
     "|---|---|---|---|---|---|---|",
   );
-  for (const row of rows)
+  const open = rows.filter((row) => openTask(row));
+  for (const row of open)
     lines.push(
       `| ${row.slug} | ${row.status} | ${row.kind} | ${row.round} | ${row.turns} | ${(deps.get(row.slug) ?? []).join(",") || "-"} | ${short(row.commit)} |`,
     );
-  if (rows.length === 0) lines.push("| (none yet) | | | | | | |");
+  if (open.length === 0) lines.push("| (none yet) | | | | | | |");
   const epicNames = Object.keys(input.state.epics)
     .filter((name) => input.epic === undefined || name === input.epic)
     .sort();
@@ -314,8 +314,8 @@ export function appendSpikeProposals(
   lines.push("", spikeProposalsSection(proposals, prompts));
 }
 /**
- * The forwarded concerns. A concern the wave-end PM marked blocking carries
- * the tasks its hold withholds; one it passed on renders unchanged.
+ * The forwarded concerns. A concern the concern turn marked blocking carries
+ * the tasks its hold withholds; one it forwarded renders unchanged.
  */
 export function appendForwarded(
   lines: string[],
@@ -364,7 +364,7 @@ export function appendCodeMap(
   lines.push("", sectionHeading("codeMap", prompts));
   if (input.scope) {
     const open = view.groups.open.length;
-    lines.push(formatScope(input.scope, open, input.tasks.length));
+    lines.push(formatScope(input.scope, open));
   }
   lines.push(...input.codeMap.map((entry) => `- ${entry}`));
 }

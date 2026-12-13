@@ -17,7 +17,7 @@ import {
   runStall,
   stallLeave,
   stallWithConcern,
-} from "./concerns-funnel-helpers.js";
+} from "./concern-fixtures.js";
 import { cause, task } from "./helpers.js";
 import {
   cleanupFlowRepo,

@@ -19,6 +19,7 @@ import {
   landStoreCommitsWithReport,
   type StorePickConflict,
 } from "../store-backend.js";
+import { addWorktree, branchExistsAt } from "./add.js";
 import type { GoalPaths, KernelRuntime } from "../types.js";
 import {
   goalWorktreeRoot,
@@ -48,14 +49,7 @@ export async function branchExists(
   branch: string,
   paths: GoalPaths = runtime.paths,
 ): Promise<boolean> {
-  const res = await git(
-    paths.repoRoot,
-    ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`],
-    {
-      allowFail: true,
-    },
-  );
-  return res.code === 0;
+  return branchExistsAt(paths.repoRoot, branch);
 }
 
 export function repoFor(
@@ -328,24 +322,17 @@ async function ensureIntegrationCheckout(
     !registered.includes(canonicalPath(goalCheckout)) ||
     !fs.existsSync(goalCheckout)
   ) {
-    if (fs.existsSync(goalCheckout)) {
-      await reapGateProcesses(goalCheckout);
-      fs.rmSync(goalCheckout, { recursive: true, force: true });
-    }
-    await pruneSweptWorktrees(repoRoot);
     if (await branchExists(runtime, integrationBranch)) {
-      await git(repoRoot, ["worktree", "add", goalCheckout, integrationBranch]);
+      await addWorktree(repoRoot, goalCheckout, {
+        branch: integrationBranch,
+      });
     } else {
       const checkout = await resolveCurrentCheckout(repoRoot);
       const startRef = checkout?.commit ?? runtime.configs.repo.baseBranch;
-      await git(repoRoot, [
-        "worktree",
-        "add",
-        "-b",
-        integrationBranch,
-        goalCheckout,
-        startRef,
-      ]);
+      await addWorktree(repoRoot, goalCheckout, {
+        branch: integrationBranch,
+        startPoint: startRef,
+      });
       if (checkout) {
         await recordGoalBaseBranch(goalCheckout, checkout.branch);
       }
@@ -359,11 +346,12 @@ async function ensureIntegrationCheckout(
   );
   if (current.code !== 0 || current.stdout.trim() !== integrationBranch) {
     const recordedBase = await readGoalBaseBranch(goalCheckout);
-    await reapGateProcesses(goalCheckout);
     await git(repoRoot, ["worktree", "remove", "--force", goalCheckout], {
       allowFail: true,
     });
-    await git(repoRoot, ["worktree", "add", goalCheckout, integrationBranch]);
+    await addWorktree(repoRoot, goalCheckout, {
+      branch: integrationBranch,
+    });
     if (recordedBase !== undefined) {
       await recordGoalBaseBranch(goalCheckout, recordedBase);
     }
@@ -470,9 +458,8 @@ export async function resetMergeScratch(
   const scratch = mergeScratchPath(runtime, paths);
   if (await resetScratchInPlace(scratch, head)) return scratch;
   await removeMergeScratch(runtime, paths);
-  fs.mkdirSync(path.dirname(scratch), { recursive: true });
   await repoFor(runtime, paths).writeLock.runExclusive(() =>
-    git(paths.repoRoot, ["worktree", "add", "--detach", scratch, head]),
+    addWorktree(paths.repoRoot, scratch, { detach: head }),
   );
   return scratch;
 }

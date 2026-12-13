@@ -156,7 +156,11 @@ export function buildStatus(input: StatusInput): StatusDocument {
         taskCounts(tasks),
       ),
     tasks,
-    distance: view.distance,
+    distance: {
+      pending: view.distance.pending,
+      parks: view.distance.parks,
+      openDebt: view.distance.openDebt.length,
+    },
     recordedConcerns: deliveredConcerns(input.records).length,
     ...(packBytes !== undefined ? { packBytes } : {}),
     openConcerns: openConcernEntries(input.records, input.tasks, input.holds),

@@ -1,6 +1,5 @@
 /** What launch setup hands the goal loop after its one-shot work. */
 
-import { type RunLockHandle } from "../cli/lock.js";
 import { type DrainController } from "./signals.js";
 import type { KernelRuntime, LaunchTarget, SlowFastMode } from "./types.js";
 
@@ -14,15 +13,15 @@ export interface LaunchSetup {
 
 export interface PreparedLaunch {
   setup: LaunchSetup;
-  /** This launch's kernel scratch root, removed at launch end. */
-  scratchDir: string;
   store: KernelRuntime["store"];
   runtime: KernelRuntime;
   signals: DrainController;
-  uninstall: (() => void) | undefined;
-  lock: RunLockHandle;
   /** This launch's resolved slow/fast mode; `off` starts no tester. */
   slowFastMode: SlowFastMode;
-  /** Stops this launch's run log: the console copy and the heartbeat. */
-  closeRunLog: () => void;
+  /**
+   * Finishes this launch: writes the terminal log line, then tears down the
+   * log tee, the heartbeat, the scratch dir, the run lock and the handlers.
+   * Idempotent.
+   */
+  finish: () => void;
 }

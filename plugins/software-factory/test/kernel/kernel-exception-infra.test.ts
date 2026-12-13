@@ -18,13 +18,15 @@ import {
 import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
-import { fakeSession, scriptBiggerFront } from "./infra-turn-helpers.js";
 import {
-  cleanupFlowRepo,
-  makeRuntime,
+  fakeSession,
+  scriptBiggerFront,
+  scriptInfraVerdict,
+} from "./infra-turn-helpers.js";
+import { withFlow } from "./flow-harness.js";
+import {
   scriptDecider,
   scriptStallLeave,
-  setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
@@ -37,34 +39,6 @@ const INFRA_PROCESS = {
     { id: "infra", prompt: "infra", alias: "pm" },
   ],
 };
-
-interface InfraCapture {
-  calls: number;
-  prompt: string;
-}
-
-/** Scripts the infra turn: records the call, writes the incident verdict. */
-function scriptInfraVerdict(
-  harness: FakeHarness,
-  goalDir: string,
-  incident: Record<string, unknown>,
-  capture: InfraCapture,
-): void {
-  harness.script(
-    (req, ctx) => {
-      capture.calls += 1;
-      capture.prompt = req.prompt ?? "";
-      fs.writeFileSync(
-        infraPath(goalDir),
-        yaml.stringify({ gates: [], incident }),
-        "utf8",
-      );
-      ctx.writeOutcome(outcome({ summary: "kernel exception adjudicated" }));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "infra" }) },
-  );
-}
 
 /** An implement turn that throws like a kernel exception in dispatch. */
 function scriptThrowingImplement(
@@ -86,56 +60,50 @@ function scriptThrowingImplement(
 
 describe("kernel exceptions reach the infra agent once", () => {
   it("a generic dispatch throw stops resumably on a stop verdict, with evidence and no park", async () => {
-    const { repo, goalDir, goal } = setupFlowRepo({
-      process: INFRA_PROCESS,
-    });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const impl = { calls: 0 };
-      scriptThrowingImplement(harness, impl);
-      const infra = { calls: 0, prompt: "" };
-      scriptInfraVerdict(
-        harness,
-        goalDir,
-        { verdict: "infra", handling: "stop" },
-        infra,
-      );
-      scriptDecider(harness, { summary: "leave it", verdict: "reject" });
-      scriptStallLeave(harness, ["alpha"]);
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("alpha"));
+    await withFlow(
+      { process: INFRA_PROCESS },
+      async ({ goalDir, harness, runtime }) => {
+        const impl = { calls: 0 };
+        scriptThrowingImplement(harness, impl);
+        const infra = { calls: 0, prompt: "" };
+        scriptInfraVerdict(
+          harness,
+          goalDir,
+          { verdict: "infra", handling: "stop" },
+          infra,
+        );
+        scriptDecider(harness, { summary: "leave it", verdict: "reject" });
+        scriptStallLeave(harness, ["alpha"]);
+        await writeTask(runtime, task("alpha"));
 
-      const result = await runDispatch(runtime, {
-        ...noBound,
-        iteration: 1,
-      });
+        const result = await runDispatch(runtime, {
+          ...noBound,
+          iteration: 1,
+        });
 
-      expect(result.reason).toBe("infra");
-      expect(infra.calls).toBe(1);
-      expect(infra.prompt).toContain("simulated kernel throw");
-      expect(infra.prompt).toContain('"alpha" round 1');
-      // No crash retry: the throwing step ran once and no park was written.
-      expect(impl.calls).toBe(1);
-      const records = await runtime.store.listRecords();
-      expect(records.some((r) => r.step === "park")).toBe(false);
-      expect(
-        records.some((r) => r.step === "infra" && r.stop?.kind === "done"),
-      ).toBe(true);
-      const state = derive(
-        await runtime.store.listTasks(),
-        records,
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks.alpha?.status).not.toBe("parked");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+        expect(result.reason).toBe("infra");
+        expect(infra.calls).toBe(1);
+        expect(infra.prompt).toContain("simulated kernel throw");
+        expect(infra.prompt).toContain('"alpha" round 1');
+        // No crash retry: the throwing step ran once and no park was written.
+        expect(impl.calls).toBe(1);
+        const records = await runtime.store.listRecords();
+        expect(records.some((r) => r.step === "park")).toBe(false);
+        expect(
+          records.some((r) => r.step === "infra" && r.stop?.kind === "done"),
+        ).toBe(true);
+        const state = derive(
+          await runtime.store.listTasks(),
+          records,
+          runtime.configs.process.flows,
+        );
+        expect(state.tasks.alpha?.status).not.toBe("parked");
+      },
+    );
   }, 60_000);
 
   it("a failed infra turn stops the launch resumably and never consults twice", async () => {
-    const { repo, goal } = setupFlowRepo({ process: INFRA_PROCESS });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
+    await withFlow({ process: INFRA_PROCESS }, async ({ harness, runtime }) => {
       const impl = { calls: 0 };
       scriptThrowingImplement(harness, impl);
       const infra = { calls: 0 };
@@ -150,7 +118,6 @@ describe("kernel exceptions reach the infra agent once", () => {
       );
       scriptDecider(harness, { summary: "leave it", verdict: "reject" });
       scriptStallLeave(harness, ["alpha"]);
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("alpha"));
 
       const result = await runDispatch(runtime, {
@@ -163,284 +130,267 @@ describe("kernel exceptions reach the infra agent once", () => {
       expect(impl.calls).toBe(1);
       const records = await runtime.store.listRecords();
       expect(records.some((r) => r.step === "park")).toBe(false);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    });
   }, 60_000);
 
   it("a lost infra resume on a kernel exception is not retried fresh", async () => {
     const sessDir = makeTmp("factory-kernel-infra-stale-");
-    const { repo, goalDir, goal } = setupFlowRepo({
-      process: INFRA_PROCESS,
-      classYaml: null,
-    });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      scriptBiggerFront(harness, goalDir);
-      // The ingestion infra turn records a resumable session.
-      harness.script(
-        (req, ctx) => {
-          fs.writeFileSync(infraPath(goalDir), "gates: []\n", "utf8");
-          ctx.writeOutcome(outcome({ summary: "discovered gates" }));
-          return fakeTurnResult(req, {
-            session: fakeSession("ingest-stale-sess", sessDir, req),
-          });
-        },
-        { when: whenTurn({ step: "infra" }) },
-      );
-      const impl = { calls: 0 };
-      scriptThrowingImplement(harness, impl);
-      const incident = { calls: 0, sessionId: "" as string | undefined };
-      harness.script(
-        (req, ctx) => {
-          incident.calls += 1;
-          incident.sessionId = req.session?.id;
-          if (req.session) {
+    const impl = { calls: 0 };
+    const incident = { calls: 0, sessionId: "" as string | undefined };
+    await withFlow(
+      { process: INFRA_PROCESS, classYaml: null },
+      async ({ runtime }) => {
+        await runFront(runtime, {
+          iteration: 1,
+          state: derive([], [], runtime.configs.process.flows),
+        });
+        await writeTask(runtime, task("alpha"));
+
+        const result = await runDispatch(runtime, {
+          ...noBound,
+          iteration: 1,
+        });
+
+        // The resumed session was lost, but a kernel-exception consult is
+        // never retried fresh: one incident call, on the recorded session,
+        // and the launch stops resumably with no park.
+        expect(result.reason).toBe("infra");
+        expect(incident.calls).toBe(1);
+        expect(incident.sessionId).toBe("ingest-stale-sess");
+        expect(impl.calls).toBe(1);
+        const records = await runtime.store.listRecords();
+        expect(records.some((r) => r.step === "park")).toBe(false);
+      },
+      (harness, goalDir) => {
+        scriptBiggerFront(harness, goalDir);
+        // The ingestion infra turn records a resumable session.
+        harness.script(
+          (req, ctx) => {
+            fs.writeFileSync(infraPath(goalDir), "gates: []\n", "utf8");
+            ctx.writeOutcome(outcome({ summary: "discovered gates" }));
             return fakeTurnResult(req, {
-              stop: {
-                kind: "infra",
-                cause: "crash",
-                details: "session gone",
-              },
+              session: fakeSession("ingest-stale-sess", sessDir, req),
             });
-          }
-          fs.writeFileSync(
-            infraPath(goalDir),
-            yaml.stringify({
-              gates: [],
-              incident: { verdict: "infra", handling: "retry" },
-            }),
-            "utf8",
-          );
-          ctx.writeOutcome(outcome({ summary: "recovered fresh" }));
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "infra" }), fallback: true },
-      );
-      scriptDecider(harness, { summary: "leave it", verdict: "reject" });
-      scriptStallLeave(harness, ["alpha"]);
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await runFront(runtime, {
-        iteration: 1,
-        state: derive([], [], runtime.configs.process.flows),
-      });
-      await writeTask(runtime, task("alpha"));
-
-      const result = await runDispatch(runtime, {
-        ...noBound,
-        iteration: 1,
-      });
-
-      // The resumed session was lost, but a kernel-exception consult is
-      // never retried fresh: one incident call, on the recorded session,
-      // and the launch stops resumably with no park.
-      expect(result.reason).toBe("infra");
-      expect(incident.calls).toBe(1);
-      expect(incident.sessionId).toBe("ingest-stale-sess");
-      expect(impl.calls).toBe(1);
-      const records = await runtime.store.listRecords();
-      expect(records.some((r) => r.step === "park")).toBe(false);
-    } finally {
-      cleanupFlowRepo(repo);
-      fs.rmSync(sessDir, { recursive: true, force: true });
-    }
+          },
+          { when: whenTurn({ step: "infra" }) },
+        );
+        scriptThrowingImplement(harness, impl);
+        harness.script(
+          (req, ctx) => {
+            incident.calls += 1;
+            incident.sessionId = req.session?.id;
+            if (req.session) {
+              return fakeTurnResult(req, {
+                stop: {
+                  kind: "infra",
+                  cause: "crash",
+                  details: "session gone",
+                },
+              });
+            }
+            fs.writeFileSync(
+              infraPath(goalDir),
+              yaml.stringify({
+                gates: [],
+                incident: { verdict: "infra", handling: "retry" },
+              }),
+              "utf8",
+            );
+            ctx.writeOutcome(outcome({ summary: "recovered fresh" }));
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "infra" }), fallback: true },
+        );
+        scriptDecider(harness, { summary: "leave it", verdict: "reject" });
+        scriptStallLeave(harness, ["alpha"]);
+      },
+    );
+    fs.rmSync(sessDir, { recursive: true, force: true });
   }, 60_000);
 
   it("a red verdict parks the task blocked with the exception evidence", async () => {
-    const { repo, goalDir, goal } = setupFlowRepo({
-      process: INFRA_PROCESS,
-    });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      scriptThrowingImplement(harness, { calls: 0 });
-      const infra = { calls: 0, prompt: "" };
-      scriptInfraVerdict(harness, goalDir, { verdict: "red" }, infra);
-      scriptDecider(harness, { summary: "leave it", verdict: "reject" });
-      scriptStallLeave(harness, ["alpha"]);
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("alpha"));
+    await withFlow(
+      { process: INFRA_PROCESS },
+      async ({ goalDir, harness, runtime }) => {
+        scriptThrowingImplement(harness, { calls: 0 });
+        const infra = { calls: 0, prompt: "" };
+        scriptInfraVerdict(harness, goalDir, { verdict: "red" }, infra);
+        scriptDecider(harness, { summary: "leave it", verdict: "reject" });
+        scriptStallLeave(harness, ["alpha"]);
+        await writeTask(runtime, task("alpha"));
 
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
+        await runDispatch(runtime, { ...noBound, iteration: 1 });
 
-      expect(infra.calls).toBe(1);
-      const records = await runtime.store.listRecords();
-      const park = records.find((r) => r.slug === "alpha" && r.step === "park");
-      expect(park?.cause?.kind).toBe("blocked");
-      expect(park?.cause?.detail).toContain("simulated kernel throw");
-      const state = derive(
-        await runtime.store.listTasks(),
-        records,
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks.alpha?.status).toBe("parked");
-      expect(state.tasks.alpha?.cause?.kind).toBe("blocked");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+        expect(infra.calls).toBe(1);
+        const records = await runtime.store.listRecords();
+        const park = records.find(
+          (r) => r.slug === "alpha" && r.step === "park",
+        );
+        expect(park?.cause?.kind).toBe("blocked");
+        expect(park?.cause?.detail).toContain("simulated kernel throw");
+        const state = derive(
+          await runtime.store.listTasks(),
+          records,
+          runtime.configs.process.flows,
+        );
+        expect(state.tasks.alpha?.status).toBe("parked");
+        expect(state.tasks.alpha?.cause?.kind).toBe("blocked");
+      },
+    );
   }, 60_000);
 
   it("a prescribed retry runs the action once more, but a second throw never re-consults", async () => {
-    const { repo, goalDir, goal } = setupFlowRepo({
-      process: INFRA_PROCESS,
-    });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const impl = { calls: 0 };
-      scriptThrowingImplement(harness, impl, { fallback: true });
-      const infra = { calls: 0, prompt: "" };
-      scriptInfraVerdict(
-        harness,
-        goalDir,
-        { verdict: "infra", handling: "retry" },
-        infra,
-      );
-      scriptDecider(harness, { summary: "leave it", verdict: "reject" });
-      scriptStallLeave(harness, ["alpha"]);
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("alpha"));
+    await withFlow(
+      { process: INFRA_PROCESS },
+      async ({ goalDir, harness, runtime }) => {
+        const impl = { calls: 0 };
+        scriptThrowingImplement(harness, impl, { fallback: true });
+        const infra = { calls: 0, prompt: "" };
+        scriptInfraVerdict(
+          harness,
+          goalDir,
+          { verdict: "infra", handling: "retry" },
+          infra,
+        );
+        scriptDecider(harness, { summary: "leave it", verdict: "reject" });
+        scriptStallLeave(harness, ["alpha"]);
+        await writeTask(runtime, task("alpha"));
 
-      const result = await runDispatch(runtime, {
-        ...noBound,
-        iteration: 1,
-      });
+        const result = await runDispatch(runtime, {
+          ...noBound,
+          iteration: 1,
+        });
 
-      expect(result.reason).toBe("infra");
-      expect(infra.calls).toBe(1);
-      // Throw, prescribed retry, throw again: two attempts, one consult.
-      expect(impl.calls).toBe(2);
-      const records = await runtime.store.listRecords();
-      expect(records.some((r) => r.step === "park")).toBe(false);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+        expect(result.reason).toBe("infra");
+        expect(infra.calls).toBe(1);
+        // Throw, prescribed retry, throw again: two attempts, one consult.
+        expect(impl.calls).toBe(2);
+        const records = await runtime.store.listRecords();
+        expect(records.some((r) => r.step === "park")).toBe(false);
+      },
+    );
   }, 60_000);
 
   it("unrelated histories reaches the infra agent once, reseeds, and the step then runs", async () => {
-    const { repo, goalDir, goal } = setupFlowRepo({
-      process: INFRA_PROCESS,
-    });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const impl = { calls: 0 };
-      harness.script(
-        (req, ctx) => {
-          impl.calls += 1;
-          fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v1\n", "utf8");
-          ctx.writeOutcome(
-            outcome({ summary: "implemented", changeSummary: "add alpha" }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ slug: "alpha", step: "implement" }) },
-      );
-      const infra = { calls: 0, prompt: "" };
-      scriptInfraVerdict(
-        harness,
-        goalDir,
-        { verdict: "infra", handling: "retry" },
-        infra,
-      );
-      scriptDecider(harness, { summary: "leave it", verdict: "reject" });
-      scriptStallLeave(harness, ["alpha"]);
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      const file = task("alpha");
-      await writeTask(runtime, file);
+    await withFlow(
+      { process: INFRA_PROCESS },
+      async ({ goalDir, harness, runtime }) => {
+        const impl = { calls: 0 };
+        harness.script(
+          (req, ctx) => {
+            impl.calls += 1;
+            fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v1\n", "utf8");
+            ctx.writeOutcome(
+              outcome({ summary: "implemented", changeSummary: "add alpha" }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ slug: "alpha", step: "implement" }) },
+        );
+        const infra = { calls: 0, prompt: "" };
+        scriptInfraVerdict(
+          harness,
+          goalDir,
+          { verdict: "infra", handling: "retry" },
+          infra,
+        );
+        scriptDecider(harness, { summary: "leave it", verdict: "reject" });
+        scriptStallLeave(harness, ["alpha"]);
+        const file = task("alpha");
+        await writeTask(runtime, file);
 
-      // Put the task branch on an orphan root so the goal head shares no
-      // ancestor with it: the pre-turn sync merge is refused.
-      const state = derive(
-        await runtime.store.listTasks(),
-        await runtime.store.listRecords(),
-        runtime.configs.process.flows,
-      );
-      const opened = await openTaskWorktree(
-        runtime,
-        file,
-        state.tasks.alpha!,
-        1,
-      );
-      if (!("ensured" in opened)) throw new Error("expected a worktree");
-      const primary = opened.ensured.repos[0]!;
-      await git(primary.path, ["checkout", "--orphan", "orphan-tmp"]);
-      await git(primary.path, ["rm", "-rf", "."]);
-      fs.writeFileSync(path.join(primary.path, "orphan.txt"), "orphan\n");
-      await git(primary.path, ["add", "."]);
-      await git(primary.path, ["commit", "-m", "orphan root"]);
-      await git(primary.path, ["branch", "-f", primary.branch, "orphan-tmp"]);
-      await git(primary.path, ["checkout", primary.branch]);
-      await git(primary.path, ["branch", "-D", "orphan-tmp"]);
+        // Put the task branch on an orphan root so the goal head shares no
+        // ancestor with it: the pre-turn sync merge is refused.
+        const state = derive(
+          await runtime.store.listTasks(),
+          await runtime.store.listRecords(),
+          runtime.configs.process.flows,
+        );
+        const opened = await openTaskWorktree(
+          runtime,
+          file,
+          state.tasks.alpha!,
+          1,
+        );
+        if (!("ensured" in opened)) throw new Error("expected a worktree");
+        const primary = opened.ensured.repos[0]!;
+        await git(primary.path, ["checkout", "--orphan", "orphan-tmp"]);
+        await git(primary.path, ["rm", "-rf", "."]);
+        fs.writeFileSync(path.join(primary.path, "orphan.txt"), "orphan\n");
+        await git(primary.path, ["add", "."]);
+        await git(primary.path, ["commit", "-m", "orphan root"]);
+        await git(primary.path, ["branch", "-f", primary.branch, "orphan-tmp"]);
+        await git(primary.path, ["checkout", primary.branch]);
+        await git(primary.path, ["branch", "-D", "orphan-tmp"]);
 
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
+        await runDispatch(runtime, { ...noBound, iteration: 1 });
 
-      expect(infra.calls).toBe(1);
-      expect(infra.prompt).toContain("no shared ancestor");
-      expect(impl.calls).toBe(1);
-      const records = await runtime.store.listRecords();
-      expect(records.some((r) => r.step === "park")).toBe(false);
-      expect(
-        records.some(
-          (r) =>
-            r.slug === "alpha" &&
-            r.step === "implement" &&
-            r.stop?.kind === "done",
-        ),
-      ).toBe(true);
-      const after = derive(
-        await runtime.store.listTasks(),
-        records,
-        runtime.configs.process.flows,
-      );
-      expect(after.tasks.alpha?.status).not.toBe("parked");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+        expect(infra.calls).toBe(1);
+        expect(infra.prompt).toContain("no shared ancestor");
+        expect(impl.calls).toBe(1);
+        const records = await runtime.store.listRecords();
+        expect(records.some((r) => r.step === "park")).toBe(false);
+        expect(
+          records.some(
+            (r) =>
+              r.slug === "alpha" &&
+              r.step === "implement" &&
+              r.stop?.kind === "done",
+          ),
+        ).toBe(true);
+        const after = derive(
+          await runtime.store.listTasks(),
+          records,
+          runtime.configs.process.flows,
+        );
+        expect(after.tasks.alpha?.status).not.toBe("parked");
+      },
+    );
   }, 90_000);
 });
 
 describe("legacy infra-repeat stores", () => {
   it("a HEAD-written infra-repeat park derives unchanged and keeps its park route", async () => {
-    const { repo, goal } = setupFlowRepo({
-      parkRoutes: {
-        "infra-repeat": {
-          action: "leave",
-          reason: "legacy crash park from an older launch",
-          exception: "the branch now syncs",
+    await withFlow(
+      {
+        parkRoutes: {
+          "infra-repeat": {
+            action: "leave",
+            reason: "legacy crash park from an older launch",
+            exception: "the branch now syncs",
+          },
         },
       },
-    });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("alpha"));
-      await appendPark(
-        runtime.store,
-        { iteration: 1, slug: "alpha", round: 1, revision: 0 },
-        { kind: "infra-repeat", detail: "crash: boom; parked, not retried" },
-      );
+      async ({ runtime }) => {
+        await writeTask(runtime, task("alpha"));
+        await appendPark(
+          runtime.store,
+          { iteration: 1, slug: "alpha", round: 1, revision: 0 },
+          { kind: "infra-repeat", detail: "crash: boom; parked, not retried" },
+        );
 
-      const records = await runtime.store.listRecords();
-      const state = derive(
-        await runtime.store.listTasks(),
-        records,
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks.alpha?.status).toBe("parked");
-      expect(state.tasks.alpha?.cause?.kind).toBe("infra-repeat");
-      expect(
-        formatParkDefault(
-          state.tasks.alpha!.cause!,
-          runtime.configs.repo.parkRoutes,
-        ),
-      ).toContain("legacy crash park from an older launch");
+        const records = await runtime.store.listRecords();
+        const state = derive(
+          await runtime.store.listTasks(),
+          records,
+          runtime.configs.process.flows,
+        );
+        expect(state.tasks.alpha?.status).toBe("parked");
+        expect(state.tasks.alpha?.cause?.kind).toBe("infra-repeat");
+        expect(
+          formatParkDefault(
+            state.tasks.alpha!.cause!,
+            runtime.configs.repo.parkRoutes,
+          ),
+        ).toContain("legacy crash park from an older launch");
 
-      // Accepted-but-unproduced: the stored vocabulary reads it, the
-      // producer vocabulary refuses it.
-      expect(storedCauseKindSchema.safeParse("infra-repeat").success).toBe(
-        true,
-      );
-      expect(causeKindSchema.safeParse("infra-repeat").success).toBe(false);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+        // Accepted-but-unproduced: the stored vocabulary reads it, the
+        // producer vocabulary refuses it.
+        expect(storedCauseKindSchema.safeParse("infra-repeat").success).toBe(
+          true,
+        );
+        expect(causeKindSchema.safeParse("infra-repeat").success).toBe(false);
+      },
+    );
   });
 });

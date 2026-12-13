@@ -177,7 +177,6 @@ async function resolvesFirstTurnCreationConflictPart1(
 
 async function resolvesFirstTurnCreationConflictPart2(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
-  goal: string,
   scope: Awaited<ReturnType<typeof resolvesFirstTurnCreationConflictPart1>>,
 ) {
   const { runtime, probe, integrationSha } = scope;
@@ -213,9 +212,8 @@ async function resolvesFirstTurnCreationConflictPart2(
       allowFail: true,
     }).code,
   ).toBe(0);
-  const betaWt = path.join(runtime.paths.worktreeRoot, `${goal}-tasks`, "beta");
-  expect(fs.readFileSync(path.join(betaWt, "clash.txt"), "utf8")).toBe(
-    "alpha\nintegration\n",
+  expect(repo.git(["show", `${betaTip}:clash.txt`]).stdout).toBe(
+    "alpha\nintegration",
   );
 
   return { ...scope, records };
@@ -409,11 +407,7 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart4(): void {
     });
     try {
       const scope1 = await resolvesFirstTurnCreationConflictPart1(repo, goal);
-      const scope2 = await resolvesFirstTurnCreationConflictPart2(
-        repo,
-        goal,
-        scope1,
-      );
+      const scope2 = await resolvesFirstTurnCreationConflictPart2(repo, scope1);
       await resolvesFirstTurnCreationConflictPart3(repo, scope2);
     } finally {
       cleanupFlowRepo(repo);

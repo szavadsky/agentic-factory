@@ -183,19 +183,13 @@ describe("status tasks and distance", () => {
 });
 
 describe("status concerns and metrics", () => {
-  it("lists open debt with its record and cost and work by role and model", async () => {
+  it("counts open debt and work by role and model", async () => {
     const { root, status } = await fixtureStore();
     try {
-      const debt = {
-        id: "00002-i1-merged1-implement-r1#1",
-        text: "cache invalidation needs a follow-up",
-        evidence: "src/cache.ts",
-        calibration: "architect" as const,
-        source: "merged1 implement r1",
-        iteration: 1,
-        record: "records/00002-i1-merged1-implement-r1",
-      };
-      expect(status.distance.openDebt).toEqual([debt]);
+      expect(status.distance.openDebt).toBe(1);
+      expect(
+        renderStatus(status).match(/cache invalidation needs a follow-up/g),
+      ).toHaveLength(1);
       expect(status.recordedConcerns).toBe(2);
       expect(status.openConcerns.map((c) => c.text).sort()).toEqual(
         [
@@ -380,7 +374,7 @@ describe("status before the kernel runs", () => {
       expect(parsed.goal).toBe("demo");
       expect(parsed.status).toBe("active");
       expect(parsed.tasks.open).toEqual([]);
-      expect(parsed.distance).toEqual({ pending: [], parks: [], openDebt: [] });
+      expect(parsed.distance).toEqual({ pending: [], parks: [], openDebt: 0 });
       expect(parsed.epics).toBeUndefined();
       expect(parsed.cost).toEqual({
         harnessCostUsd: null,

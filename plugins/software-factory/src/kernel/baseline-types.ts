@@ -20,6 +20,8 @@ export interface RepoBaseGateState {
   commit: string;
   ok: boolean;
   checks: CheckResult[];
+  /** The picked record's directory name, pointing to its full gate output; absent on hand-built states. */
+  record?: string;
 }
 
 /** The last recorded base-gate run; absent before pre-flight has checked a base. */
@@ -27,6 +29,8 @@ export interface BaseGateState {
   commit: string;
   ok: boolean;
   checks: CheckResult[];
+  /** The primary repo record's directory name; absent on hand-built states. */
+  record?: string;
   /** One entry per checked repo, manifest repo first; absent for one-repo projects and pre-repo-set records. */
   repos?: readonly RepoBaseGateState[];
 }

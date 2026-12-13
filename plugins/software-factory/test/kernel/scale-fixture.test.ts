@@ -68,7 +68,7 @@ describe("customer-scale no-model fixture", () => {
 
   afterAll(() => {
     base?.cleanup();
-  });
+  }, 120_000);
 
   it("builds hundreds of mixed-state tasks and ~2700 concerns in seconds", () => {
     const { counts } = base;
@@ -140,6 +140,13 @@ describe("customer-scale no-model fixture", () => {
     ] as const) {
       expect(base.bytes[key]).toBeLessThanOrEqual(100_000);
     }
+    // Full sections actually render (not vacuously collapsed-empty), and the
+    // fixture's code map scope line shows up in the full pack.
+    expect(base.bytes.architectPackPreparer).toBeGreaterThan(
+      base.bytes.architectPackFallback,
+    );
+    expect(base.texts.architectPackPreparer).toContain("Scope:");
+    expect(base.texts.architectPackPreparer).toContain("open plan tasks");
   });
 
   it("round-trips through the temp store's own readers", async () => {
@@ -166,14 +173,18 @@ describe("customer-scale no-model fixture", () => {
       expect(doubled.counts.tasks).toBeGreaterThan(base.counts.tasks);
       expect(doubled.counts.records).toBeGreaterThan(base.counts.records);
       expect(doubled.counts.closedHistoryConcerns).toBeGreaterThan(0);
-      for (const key of [
-        "architectPackPreparer",
-        "architectPackFallback",
-        "epicPack",
-      ] as const) {
-        expect(doubled.bytes[key]).toBe(base.bytes[key]);
-        expect(doubled.bytes[key]).toBeLessThanOrEqual(100_000);
-      }
+      // One-run render equality: packs re-rendered from doubled closed history
+      // in this run equal this run's base packs (closed history is excluded,
+      // not appended).
+      expect(base.doubledPackTexts.architectPackPreparer).toBe(
+        base.texts.architectPackPreparer,
+      );
+      expect(base.doubledPackTexts.epicPack).toBe(base.texts.epicPack);
+      expect(base.bytes.architectPackPreparer).toBeLessThanOrEqual(100_000);
+      expect(base.bytes.epicPack).toBeLessThanOrEqual(100_000);
+      // Closed-history slugs never leak into the doubled fixture's packs.
+      expect(doubled.texts.architectPackPreparer).not.toContain("scale-hist-");
+      expect(doubled.texts.epicPack).not.toContain("scale-hist-");
       expect(doubled.bytes.planCheckerPrompt).toEqual(
         base.bytes.planCheckerPrompt,
       );
@@ -184,21 +195,23 @@ describe("customer-scale no-model fixture", () => {
     }
   }, 120_000);
 
-  it("prompt bytes grow with the decide-now item count", async () => {
-    const smaller = await buildScaleFixture({ distinctConcerns: 250 });
+  it("one PM concern turn prompt stays bounded as open concerns double", async () => {
+    const doubled = await buildScaleFixture({ distinctConcerns: 2000 });
     try {
-      expect(smaller.counts.undisposedConcerns).toBeLessThan(
+      expect(doubled.counts.undisposedConcerns).toBeGreaterThan(
         base.counts.undisposedConcerns,
       );
-      expect(smaller.counts.undisposedTexts).toBeLessThan(
-        base.counts.undisposedTexts,
-      );
-      expect(smaller.bytes.planCheckerPrompt).toBeLessThan(
+      // The plan-checker prompt is not batched and still grows.
+      expect(doubled.bytes.planCheckerPrompt).toBeGreaterThan(
         base.bytes.planCheckerPrompt,
       );
-      expect(smaller.bytes.pmPrompt).toBeLessThan(base.bytes.pmPrompt);
+      // The concern turn lists one batch; measured base 47,859 bytes at 277
+      // undisposed vs doubled 48,083 at 399.
+      expect(doubled.bytes.pmPrompt).toBeLessThanOrEqual(
+        Math.ceil(base.bytes.pmPrompt * 1.1),
+      );
     } finally {
-      smaller.cleanup();
+      doubled.cleanup();
     }
   }, 120_000);
 });

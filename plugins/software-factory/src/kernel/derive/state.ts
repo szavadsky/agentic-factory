@@ -18,7 +18,7 @@ import {
   depsSatisfied,
   landingFacts,
   milestoneMembers,
-  openEpicTask,
+  openTask,
   supersedingContinuation,
 } from "./shared.js";
 import type { OrphanReductions, TaskReduction } from "./types.js";
@@ -300,7 +300,7 @@ export function closeEpics(
   for (const epic of Object.values(epics)) {
     epic.done =
       (epic.decision === undefined || epic.decision === "done") &&
-      !epic.tasks.some((slug) => openEpicTask(taskStates[slug]));
+      !epic.tasks.some((slug) => openTask(taskStates[slug]));
   }
 }
 

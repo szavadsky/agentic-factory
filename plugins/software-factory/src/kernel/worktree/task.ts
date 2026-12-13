@@ -1,7 +1,6 @@
 /** Creating and ensuring a task's worktree in every repo of the project. */
 
 import fs from "node:fs";
-import path from "node:path";
 import { ensureWorktreeSetup } from "../../core/checks/setup.js";
 import type { SetupResult } from "../../core/checks/setup.js";
 import { git } from "../../core/git/exec.js";
@@ -30,7 +29,7 @@ import {
   taskBranchName,
   taskWorktreesRoot,
 } from "./names.js";
-import { pruneSweptWorktrees } from "./sweep.js";
+import { addWorktree } from "./add.js";
 
 /** Adds one repo's task worktree and, for a continuation, merges the head into it. */
 async function createRepoWorktree(
@@ -43,28 +42,10 @@ async function createRepoWorktree(
   startPoint: string,
   mergeGoal: boolean,
 ): Promise<WorktreeCreation> {
-  if (fs.existsSync(wtPath)) {
-    await reapGateProcesses(wtPath);
-    fs.rmSync(wtPath, { recursive: true, force: true });
-  }
-  fs.mkdirSync(path.dirname(wtPath), { recursive: true });
   let current = startPoint;
   let conflict: WorktreeCreation["conflict"];
   await repo.writeLock.runExclusive(async () => {
-    // Drop swept entries first: a stale registration at wtPath would fail the add.
-    await pruneSweptWorktrees(paths.repoRoot);
-    if (await branchExists(runtime, branch, paths)) {
-      await git(paths.repoRoot, ["worktree", "add", wtPath, branch]);
-    } else {
-      await git(paths.repoRoot, [
-        "worktree",
-        "add",
-        "-b",
-        branch,
-        wtPath,
-        startSha,
-      ]);
-    }
+    await addWorktree(paths.repoRoot, wtPath, { branch, startPoint: startSha });
     if (!mergeGoal) return;
     // The parked branch is never rewritten: only this continuation branch moves.
     // A conflict stays in progress for the first turn to resolve instead of

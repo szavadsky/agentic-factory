@@ -216,41 +216,73 @@ async function taskBranchBreaches(
   return breaches;
 }
 
+/** Collapses a failed git command into one line for a recorded cause. */
+function gitFailure(
+  command: string,
+  worktree: string,
+  result: { stdout: string; stderr: string },
+): string {
+  const output = [result.stderr, result.stdout]
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return `git ${command} failed in ${worktree}: ${output || "no output"}`;
+}
+
 /**
  * An approved override lands the turn's commits so later steps judge and land
  * the approved tree instead of re-raising the overridden finding. When the task
- * branch has diverged from HEAD the two are merged instead; false means that
- * merge failed and the caller parks containment.
+ * branch has diverged from HEAD the two are merged instead. Returns undefined
+ * once the branch has settled; otherwise the git failure text, which the caller
+ * records as the cause.
  */
 export async function settleApprovedBranch(
   worktree: string,
   taskBranch: string,
-): Promise<boolean> {
+): Promise<string | undefined> {
   const head = await git(worktree, ["rev-parse", "--abbrev-ref", "HEAD"], {
     allowFail: true,
   });
-  if (head.code !== 0) return false;
-  if (head.stdout.trim() === taskBranch) return true;
+  if (head.code !== 0)
+    return gitFailure("rev-parse --abbrev-ref HEAD", worktree, head);
+  if (head.stdout.trim() === taskBranch) return undefined;
   const ancestor = await git(
     worktree,
     ["merge-base", "--is-ancestor", taskBranch, "HEAD"],
     { allowFail: true },
   );
   if (ancestor.code === 0) {
-    await git(worktree, ["branch", "-f", taskBranch, "HEAD"]);
-    await git(worktree, ["checkout", taskBranch]);
-    return true;
+    const force = await git(worktree, ["branch", "-f", taskBranch, "HEAD"], {
+      allowFail: true,
+    });
+    if (force.code !== 0)
+      return gitFailure(`branch -f ${taskBranch} HEAD`, worktree, force);
+    const checkout = await git(worktree, ["checkout", taskBranch], {
+      allowFail: true,
+    });
+    if (checkout.code !== 0)
+      return gitFailure(`checkout ${taskBranch}`, worktree, checkout);
+    return undefined;
   }
-  const sha = await git(worktree, ["rev-parse", "HEAD"]);
-  await git(worktree, ["checkout", taskBranch]);
+  const sha = await git(worktree, ["rev-parse", "HEAD"], { allowFail: true });
+  if (sha.code !== 0) return gitFailure("rev-parse HEAD", worktree, sha);
+  const checkout = await git(worktree, ["checkout", taskBranch], {
+    allowFail: true,
+  });
+  if (checkout.code !== 0)
+    return gitFailure(`checkout ${taskBranch}`, worktree, checkout);
   const merge = await git(worktree, ["merge", "--no-edit", sha.stdout.trim()], {
     allowFail: true,
   });
   if (merge.code !== 0) {
     await git(worktree, ["merge", "--abort"], { allowFail: true });
-    return false;
+    return gitFailure(
+      `merge ${sha.stdout.trim()} onto ${taskBranch}`,
+      worktree,
+      merge,
+    );
   }
-  return true;
+  return undefined;
 }
 
 const outsideNoteLock = new AsyncMutex();

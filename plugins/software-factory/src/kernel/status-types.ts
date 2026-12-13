@@ -18,7 +18,6 @@ import type {
   ArtifactStore,
   FlowDefinition,
   GoalStatus,
-  ReportDebt as StatusDebt,
   ReportTask,
   State,
   StepRecord,
@@ -102,7 +101,8 @@ export interface StatusDocument {
   distance: {
     pending: string[];
     parks: string[];
-    openDebt: StatusDebt[];
+    /** Material open debts counted; undisposed ones listed in `openConcerns`, task-owned under their tasks; bodies live in records. */
+    openDebt: number;
   };
   /** Delivered concerns counted, listed nowhere; records remain the archive. */
   recordedConcerns: number;

@@ -25,12 +25,14 @@ import { outcome } from "./test-env.js";
 
 /** The digest-steer turn that files beta-2 and repoints gamma's dep. */
 function digestRepairHandler(
+  goalDir: string,
   taskDir: string,
-  onPrompt: (req: Parameters<FakeTurnHandler>[0]) => void,
 ): FakeTurnHandler {
   return (req, ctx) => {
-    onPrompt(req);
     const id = digestSteerId(req);
+    const holds = path.join(goalDir, "mailbox", "holds");
+    fs.rmSync(holds, { force: true });
+    fs.mkdirSync(holds, { recursive: true });
     fs.writeFileSync(
       path.join(taskDir, "beta-2.md"),
       [
@@ -76,14 +78,8 @@ function scriptRepairSecondLaunch(
   second: FakeHarness,
   taskDir: string,
   goalDir: string,
-  onPmDigest: (saw: boolean) => void,
 ): void {
-  queueDigestSteer(
-    second,
-    digestRepairHandler(taskDir, (req) => {
-      onPmDigest(req.prompt.includes("digest-scout-marker"));
-    }),
-  );
+  queueDigestSteer(second, digestRepairHandler(goalDir, taskDir));
   second.script(digestScoutTurn(goalDir, 1), {
     when: whenTurn({ step: "digest" }),
   });
@@ -104,11 +100,15 @@ async function expectRepairedResume(
   store: ArtifactStore,
   records: Awaited<ReturnType<KernelRuntime["store"]["listRecords"]>>,
   state: ReturnType<typeof derive>,
-  pmSawDigest: boolean,
 ): Promise<void> {
-  // The resume ran the digest and handed it to the PM; no architect turn
-  // joined the resumed iteration.
-  expect(pmSawDigest).toBe(true);
+  // The resume quarantined the damaged task and hold files and handed the
+  // digest to the PM; no architect turn joined the resumed iteration.
+  expect(
+    records.filter((r) => r.step === "task-quarantine" && r.iteration === 1),
+  ).toHaveLength(1);
+  expect(
+    records.filter((r) => r.step === "hold-quarantine" && r.iteration === 1),
+  ).toHaveLength(1);
   expect(
     records.filter((r) => r.step === "digest" && r.iteration === 1),
   ).toHaveLength(1);
@@ -141,7 +141,7 @@ async function expectRepairedResume(
 }
 
 describe("resume repair — nothing dispatchable", () => {
-  it("repairs a damaged task file with one PM turn and dispatch continues", async () => {
+  it("repairs unreadable task and hold files with one PM turn and dispatch continues", async () => {
     const { repo, goalDir, taskDir } = await interruptedAfterAlpha();
     try {
       // A damaged task file: the store quarantines beta at launch, so gamma's
@@ -151,12 +151,15 @@ describe("resume repair — nothing dispatchable", () => {
         "not a task file\n",
         "utf8",
       );
+      // An unreadable holds entry: nothing can be scanned from the mailbox.
+      // The goal layout may already have created holds as a directory, so
+      // remove it first or the file state is unreachable.
+      const holdsPath = path.join(goalDir, "mailbox", "holds");
+      fs.rmSync(holdsPath, { recursive: true, force: true });
+      fs.writeFileSync(holdsPath, "\nnot a directory\n", "utf8");
 
       const second = new FakeHarness({ id: "fake" });
-      let pmSawDigest = false;
-      scriptRepairSecondLaunch(second, taskDir, goalDir, (saw) => {
-        pmSawDigest = saw;
-      });
+      scriptRepairSecondLaunch(second, taskDir, goalDir);
 
       await expectDispatch(
         0,
@@ -167,7 +170,7 @@ describe("resume repair — nothing dispatchable", () => {
       const store = goalStore(goalDir);
       const records = await store.listRecords();
       const state = derive(await store.listTasks(), records);
-      await expectRepairedResume(store, records, state, pmSawDigest);
+      await expectRepairedResume(store, records, state);
     } finally {
       repo.cleanup();
     }

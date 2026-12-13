@@ -39,7 +39,7 @@ function emptySnapshot(): StatusDocument {
       superseded: [],
       cancelled: [],
     },
-    distance: { pending: [], parks: [], openDebt: [] },
+    distance: { pending: [], parks: [], openDebt: 0 },
     recordedConcerns: 0,
     openConcerns: [],
     steers: [],
@@ -124,6 +124,9 @@ describe("dashboard content", () => {
       "review-rejected: missing &#34;test&#34; &lt;coverage&gt;",
     );
     expect(html).toContain("Cache invalidation needs &lt;follow-up&gt;");
+    expect(
+      html.split("Cache invalidation needs &lt;follow-up&gt;").length - 1,
+    ).toBe(1);
 
     expect(html).toContain(
       "<span>Harness-reported total</span><strong>$0.60</strong>",
@@ -397,7 +400,7 @@ describe("dashboard links and empty states", () => {
     expect(html).toContain("No tasks recorded yet.");
     expect(html).toContain("No task is waiting to start.");
     expect(html).toContain("No parked task.");
-    expect(html).toContain("No open debt.");
+    expect(html).toContain("0 open debt");
     expect(html).toContain("No open concerns.");
     expect(html).toContain("No steer in the mailbox.");
     expect(html).toContain("n/a");

@@ -4,7 +4,11 @@ import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import type { StepRecord } from "../../src/kernel/types.js";
-import { taskRepoWorktrees } from "../../src/kernel/worktree.js";
+import {
+  settleApprovedBranch,
+  taskRepoWorktrees,
+} from "../../src/kernel/worktree.js";
+import { createTmpRepo } from "../helpers/tmp-repo.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import {
@@ -99,6 +103,7 @@ describe("containment approve settle", () => {
         const steps = (step: string) => records.filter((r) => r.step === step);
         expect(state.tasks.task!.status).toBe("parked");
         expect(state.tasks.task!.cause?.kind).toBe("containment");
+        expect(state.tasks.task!.cause?.detail).toContain("CONFLICT");
         expect(steps("decide")[0]!.outcome?.verdict).toBe("approve");
         expect(fs.existsSync(path.join(checkout, "task.txt"))).toBe(false);
       },
@@ -115,8 +120,9 @@ describe("containment approve settle multi-repo", () => {
   }
 
   async function withMultiRepoApprove(
-    switchIndex: 0 | 1,
+    switchIndexes: readonly (0 | 1)[],
     assert: (ctx: MultiApproveContext) => void,
+    options?: { kernelLayout?: boolean },
   ): Promise<void> {
     const { projects, goal } = makeWorkspace(2, [
       { id: "green", command: "true" },
@@ -126,7 +132,7 @@ describe("containment approve settle multi-repo", () => {
       const runtime = await makeRepoSetRuntime(projects, goal, {
         fake: harness,
       });
-      const switchedRepo = projects[switchIndex]!;
+      if (options?.kernelLayout) delete runtime.configs.repo.gitBackEnd;
       harness.script(
         async (req, ctx) => {
           const worktrees = await taskRepoWorktrees(runtime, "task");
@@ -145,11 +151,13 @@ describe("containment approve settle multi-repo", () => {
       harness.script(
         async (req, ctx) => {
           const worktrees = await taskRepoWorktrees(runtime, "task");
-          const switchedPath = worktrees[switchIndex]!.path;
-          switchedRepo.git(["checkout", "-b", "rogue", "HEAD~1"], {
-            cwd: switchedPath,
-          });
-          fs.writeFileSync(path.join(switchedPath, "qa.txt"), "qa\n");
+          for (const index of switchIndexes) {
+            const switchedPath = worktrees[index]!.path;
+            projects[index]!.git(["checkout", "-b", "rogue", "HEAD~1"], {
+              cwd: switchedPath,
+            });
+            fs.writeFileSync(path.join(switchedPath, "qa.txt"), "qa\n");
+          }
           ctx.writeOutcome(
             outcome({ summary: "qa done", qa: { verdict: "accept" } }),
           );
@@ -181,7 +189,7 @@ describe("containment approve settle multi-repo", () => {
 
   function expectApprovedMerge(
     ctx: MultiApproveContext,
-    switchedIndex: 0 | 1,
+    switchedIndexes: readonly (0 | 1)[],
   ): void {
     const { records, state, primaryCheckout, secondaryCheckout } = ctx;
     const byKind = (kind: string) =>
@@ -195,12 +203,15 @@ describe("containment approve settle multi-repo", () => {
     expect(
       fs.readFileSync(path.join(secondaryCheckout, "sib.txt"), "utf8"),
     ).toBe("sib\n");
-    expect(
-      fs.readFileSync(path.join(checkouts[switchedIndex]!, "qa.txt"), "utf8"),
-    ).toBe("qa\n");
-    expect(
-      fs.existsSync(path.join(checkouts[1 - switchedIndex]!, "qa.txt")),
-    ).toBe(false);
+    for (const index of switchedIndexes) {
+      expect(
+        fs.readFileSync(path.join(checkouts[index]!, "qa.txt"), "utf8"),
+      ).toBe("qa\n");
+    }
+    for (const index of [0, 1] as const) {
+      if (switchedIndexes.includes(index)) continue;
+      expect(fs.existsSync(path.join(checkouts[index]!, "qa.txt"))).toBe(false);
+    }
     expect(byKind("containment")).toHaveLength(1);
     expect(steps("decide")).toHaveLength(1);
     expect(steps("decide")[0]!.outcome?.verdict).toBe("approve");
@@ -208,10 +219,52 @@ describe("containment approve settle multi-repo", () => {
   }
 
   it("decider approve merges a primary-repo branch switch onto its task branch", async () => {
-    await withMultiRepoApprove(0, (ctx) => expectApprovedMerge(ctx, 0));
+    await withMultiRepoApprove([0], (ctx) => expectApprovedMerge(ctx, [0]));
   }, 90_000);
 
   it("decider approve merges a secondary-repo branch switch onto its task branch", async () => {
-    await withMultiRepoApprove(1, (ctx) => expectApprovedMerge(ctx, 1));
+    await withMultiRepoApprove([1], (ctx) => expectApprovedMerge(ctx, [1]));
   }, 90_000);
+
+  it("decider approve merges both repos' branch switches on the repo-xml backend", async () => {
+    await withMultiRepoApprove([0, 1], (ctx) =>
+      expectApprovedMerge(ctx, [0, 1]),
+    );
+  }, 90_000);
+
+  it("kernel layout: decider approve merges a secondary-repo branch switch onto its task branch", async () => {
+    await withMultiRepoApprove([1], (ctx) => expectApprovedMerge(ctx, [1]), {
+      kernelLayout: true,
+    });
+  }, 90_000);
+});
+
+describe("settleApprovedBranch failure cause", () => {
+  it("reports the branch and local-change cause when the checkout is dirty", async () => {
+    const repo = createTmpRepo();
+    try {
+      fs.writeFileSync(path.join(repo.dir, "a.txt"), "base\n");
+      repo.git(["add", "a.txt"]);
+      repo.git(["commit", "-m", "base"]);
+
+      repo.git(["checkout", "-b", "task-b"]);
+      fs.writeFileSync(path.join(repo.dir, "a.txt"), "task\n");
+      repo.git(["add", "a.txt"]);
+      repo.git(["commit", "-m", "task change"]);
+
+      repo.git(["checkout", "main"]);
+      repo.git(["checkout", "-b", "rogue"]);
+      fs.writeFileSync(path.join(repo.dir, "a.txt"), "dirty\n");
+
+      const cause = await settleApprovedBranch(repo.dir, "task-b");
+      expect(cause).toContain("Your local changes");
+      expect(cause).toContain("task-b");
+      const head = repo
+        .git(["rev-parse", "--abbrev-ref", "HEAD"])
+        .stdout.trim();
+      expect(head).toBe("rogue");
+    } finally {
+      repo.cleanup();
+    }
+  });
 });

@@ -86,7 +86,7 @@ finding.
    base branch, the roots and the base gates. Nothing is written before it
    passes.
 2. The goal lock admits one launch per goal. An interrupted iteration resumes
-   as a recorded attempt; a pass that died
+   in place; a pass that died
    inside ingestion adopts the outcome its turn delivered once the step's
    artifact is on disk and continues that same iteration, so stale worktrees
    are recovered and a half-delivered step reruns instead of counting.
@@ -111,19 +111,20 @@ decision parks the goal until a steer arrives.
 
 ## Resume
 
-A relaunch into an interrupted iteration resumes it as a recorded attempt (a
-`resume` script record). It
-refuses, with a `resume-refused` record naming the cause, when the previous resume started no task turn or architect ruling, the
-iteration's latest plan-check is `architect`, every ready task is held by a
-pending steer, a hold file is unreadable, or a goal hold or iteration brake
-stands. A refused resume goes straight to the boundary at the next iteration.
+A relaunch into an interrupted iteration resumes it in place: no separate
+attempt record or refusal; spent iteration budgets and a goal hold drain the
+resumed dispatch to the boundary like any iteration; a plan check that
+summoned the architect runs the boundary before dispatch; pending-steer holds
+keep their task stopped until the PM answers.
 
 Under the goal lock every unended record is dead — recovery seals it `infra: crash`
 (adopting a completed ingestion outcome), recovery commits the
 interrupted turn's tree, and normal dispatch relaunches the step; a crash seal
 counts in derive like a reported crash, so the flow's crash-repeat accounting
 (two repeated stops on one step raise the `infra` signal) bounds a step that
-dies on every attempt.
+dies on every attempt. An exception out of launch recovery goes to the infra
+agent once with evidence; a prescribed retry reruns recovery once, anything else
+stops the launch resumably instead of crashing it.
 
 An iteration that died before its decision — inside the ingestion sequence —
 also resumes in place: a step whose turn already wrote a valid outcome and its
@@ -132,9 +133,9 @@ so the completed steps are not rerun, a done outcome the step never backed is
 sealed a crash and reruns, the adopted turn is priced as unpriced (its usage
 died with the process), and the boundary runs in that same iteration. A clean
 resume is script-only: dispatch starts from the records with no digest and no PM
-turn first. A problematic resume — a task file the scan quarantined, or a task
-graph finding the script cannot derive away — gets the digest and one PM repair
-turn before dispatch. An architect route (a stall waits for the architect too)
+turn first. A problematic resume — a task file the scan quarantined, an unreadable hold
+file, or a task graph finding the script cannot derive away — gets the digest
+and one PM repair turn before dispatch. An architect route (a stall waits for the architect too)
 or an underivable graph finding from that repair turn runs the boundary before
 dispatch in the same iteration, and that ruling counts as the pass's progress. A
 resumed pass that starts no task turn and runs no boundary does not consume the
@@ -154,12 +155,13 @@ split, cancel, or leave for the architect — whether or not the wave merged
 anything. An amended task reruns on its kept branch, after merging a moved head
 in its first turn, and on its step's next alternate.
 
-The wave-end turn also marks the open concerns it has not judged: a concern
-that makes the remaining work wasteful leaves a hold naming the tasks it
-withholds, and one that blocks nothing keeps an empty hold and reaches the
-architect unchanged. The mark is a `mailbox/holds/<concern-id>.yaml` file, so a
-judged concern is never asked twice and a concern's hold lapses when no record
-raises it any more.
+The concern turn records every judgement it takes: a concern that makes the
+remaining work wasteful leaves a hold naming the tasks it withholds, one it
+forwards keeps an empty hold and reaches the architect unchanged, and a stale
+one closes with a reason. The mark is a `mailbox/holds/<concern-id>.yaml` file,
+so a judged concern is never asked twice and a concern's hold lapses when no
+record raises it any more. Debt leaves the same way: cite it in a task to own
+it, close it with `debtClosed`, or leave an empty hold for the architect.
 
 After the first iteration a pack-preparer turn reads the script's full status
 data and returns the few sections to paste in full; every other section renders
@@ -232,11 +234,12 @@ amend: the PM rewrites the task file and bumps `revision`, which re-derives a
 parked task to pending on its kept branch; a deps-only change bumps nothing.
 The one other leave is an explicit `cancelled: <slug> — reason` line in the
 plan, and a removed bullet is restored or cancelled the same way. The derive
-turn stores each plan's bullets and each open task's revision in
-`iterations/<n>/plan-bullets.json`, and an accepted stall- or plan-check-route
-amend refreshes the stored revision; the comparison catches a bullet or any of
-its nested lines. New, merged, cancelled, amended and unchanged bullets are not
-findings.
+turn stores each plan's bullets, with closed bullet blocks dropped, and each
+open task's revision in `iterations/<n>/plan-bullets.json`, and an accepted
+stall- or plan-check-route amend refreshes the stored revision; the comparison
+catches a bullet or any of its nested lines. A merged, finished or cancelled
+bullet carried in full is a finding; new, amended and unchanged bullets are
+not.
 
 ### Hierarchy
 
@@ -333,7 +336,7 @@ Stop the rollout and consult me.
 ```
 
 A hold file in `mailbox/holds/` parks the named task until it is resolved or
-removed.
+removed. A concern's or debt's empty hold records its judgement and parks nothing.
 
 ## Status and dashboard
 

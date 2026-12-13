@@ -1,9 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
+import yaml from "yaml";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { FakeHarness } from "../../src/harness/fake/index.js";
 import type { SessionRef, TurnRequest } from "../../src/harness/types.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
+import { infraPath } from "../../src/kernel/infra.js";
 import { whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
@@ -46,5 +48,33 @@ export function scriptBiggerFront(harness: FakeHarness, goalDir: string): void {
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "front" }) },
+  );
+}
+
+export interface InfraCapture {
+  calls: number;
+  prompt: string;
+}
+
+/** Scripts an infra turn that records the request and adjudicates an exception. */
+export function scriptInfraVerdict(
+  harness: FakeHarness,
+  goalDir: string,
+  incident: Record<string, unknown>,
+  capture: InfraCapture,
+): void {
+  harness.script(
+    (req, ctx) => {
+      capture.calls += 1;
+      capture.prompt = req.prompt;
+      fs.writeFileSync(
+        infraPath(goalDir),
+        yaml.stringify({ gates: [], incident }),
+        "utf8",
+      );
+      ctx.writeOutcome(outcome({ summary: "kernel exception adjudicated" }));
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "infra" }) },
   );
 }

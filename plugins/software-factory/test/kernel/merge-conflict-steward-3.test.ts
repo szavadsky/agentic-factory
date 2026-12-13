@@ -180,9 +180,8 @@ function registerStewardPart6(): void {
         ctx.writeOutcome(outcome({ summary: "steward could not resolve" }));
         return fakeTurnResult(req);
       });
-      scriptStallLeave(harness, ["task"]);
-
       const runtime = await makeRuntime(repo, goal, { fake: harness });
+      scriptStallLeave(harness, ["task"], undefined, runtime);
       const file = task("task", { scope: ["conflict.txt"] });
       await writeTask(runtime, file);
       await ensureTaskWorktree(runtime, file);
@@ -222,7 +221,10 @@ function registerStewardPart7(): void {
 }
 
 /** Scripts the conflict, a red gate on the steward's resolve, and the continuation fix. */
-function scriptGatedStewardResolve(harness: FakeHarness): void {
+function scriptGatedStewardResolve(
+  harness: FakeHarness,
+  runtime: KernelRuntime,
+): void {
   scriptConflict(harness);
   scriptResolveLeavesConflict(harness);
   harness.script((req, ctx) => {
@@ -236,7 +238,7 @@ function scriptGatedStewardResolve(harness: FakeHarness): void {
     );
     return fakeTurnResult(req);
   });
-  scriptStallLeave(harness, ["task"]);
+  scriptStallLeave(harness, ["task"], undefined, runtime);
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "conflict.txt"), "fixed\n", "utf8");
     ctx.writeOutcome(
@@ -315,9 +317,8 @@ function registerStewardPart8(): void {
     const checkout = goalCheckout(repo, goal);
     try {
       const harness = new FakeHarness({ id: "fake" });
-      scriptGatedStewardResolve(harness);
-
       const runtime = await makeRuntime(repo, goal, { fake: harness });
+      scriptGatedStewardResolve(harness, runtime);
       const file = task("task", { scope: ["conflict.txt"] });
       await writeTask(runtime, file);
       await ensureTaskWorktree(runtime, file);

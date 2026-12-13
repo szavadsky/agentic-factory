@@ -1,7 +1,6 @@
 /** The repo-xml backend's task trees: one worktree per repo under a combined parent. */
 
 import fs from "node:fs";
-import path from "node:path";
 import { canonicalPath } from "../../core/fs.js";
 import { git } from "../../core/git/exec.js";
 import { parseWorktreeEntries } from "../../core/git/status.js";
@@ -22,6 +21,8 @@ import {
   taskBranchPrefix,
   taskWorktreesRoot,
 } from "../worktree/names.js";
+import { addWorktree, branchExistsAt } from "../worktree/add.js";
+import { pruneSweptWorktrees } from "../worktree/sweep.js";
 
 /** The primary repo's goal paths; the repo set contract keeps it first. */
 function primary(ctx: TaskTreeContext): GoalPaths {
@@ -69,15 +70,6 @@ async function registeredWorktreePaths(
   );
 }
 
-async function hasBranch(repoRoot: string, branch: string): Promise<boolean> {
-  const res = await git(
-    repoRoot,
-    ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`],
-    { allowFail: true },
-  );
-  return res.code === 0;
-}
-
 /** Removes a task worktree, keeping its branch; a missing one is a no-op. */
 async function removeTreeRepo(
   ctx: TaskTreeContext,
@@ -93,12 +85,7 @@ async function removeTreeRepo(
   });
   if (fs.existsSync(wt)) fs.rmSync(wt, { recursive: true, force: true });
   // Prune after the fs.rm fallback, which can orphan the registration.
-  await pruneTreeWorktrees(paths.repoRoot);
-}
-
-/** Prunes stale worktree registrations in one repo after a tree removal. */
-async function pruneTreeWorktrees(repoRoot: string): Promise<void> {
-  await git(repoRoot, ["worktree", "prune"], { allowFail: true });
+  await pruneSweptWorktrees(paths.repoRoot);
 }
 
 /**
@@ -115,7 +102,7 @@ export async function createRepoXmlTaskTree(
   const names = repoNames(ctx);
   const repos: TaskTreeRepo[] = [];
   for (const [index, paths] of ctx.repoPaths.entries()) {
-    if (!(await hasBranch(paths.repoRoot, branch))) continue;
+    if (!(await branchExistsAt(paths.repoRoot, branch))) continue;
     const wt = repoTaskWorktreePath(
       {
         paths: root,
@@ -131,15 +118,9 @@ export async function createRepoXmlTaskTree(
       canonicalPath(wt),
     );
     if (!isRegistered || !fs.existsSync(wt)) {
-      if (fs.existsSync(wt)) {
-        await reapGateProcesses(wt);
-        fs.rmSync(wt, { recursive: true, force: true });
-      }
-      fs.mkdirSync(path.dirname(wt), { recursive: true });
-      await ctx.repos[index]!.writeLock.runExclusive(async () => {
-        await pruneTreeWorktrees(paths.repoRoot);
-        await git(paths.repoRoot, ["worktree", "add", wt, branch]);
-      });
+      await ctx.repos[index]!.writeLock.runExclusive(() =>
+        addWorktree(paths.repoRoot, wt, { branch }),
+      );
       created = true;
     }
     repos.push({

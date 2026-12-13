@@ -19,6 +19,7 @@ import type {
   GateLedgerEntry,
 } from "./gate-identity-ledger-types.js";
 import { isAdvisoryCheck, isInfraCheck } from "./gates-normalise.js";
+import { UNIDENTIFIED_GATE_FAILURE } from "./gates-signatures.js";
 import type { Hold } from "./mailbox.js";
 import { TESTER_STEP } from "./tester-types.js";
 import type {
@@ -106,9 +107,13 @@ function taskOwnsLedgerEntry(
 }
 
 /**
- * Adds open ledger entries (excluding entries owned or fixed by `opts.task` and
- * invalidated `baseline` entries) into `preexisting` so fast-gate checks and
- * merge checks do not charge unrelated tasks for already-owned failures.
+ * Adds open ledger entries (excluding entries owned or fixed by `opts.task`,
+ * invalidated `baseline` entries, and identity-less entries) into
+ * `preexisting` so fast-gate checks and merge checks do not charge unrelated
+ * tasks for already-owned failures. An identity-less entry (`<unidentified
+ * failure>`, recorded before silent reds needed a test identity) never
+ * shields: a silent red names no test, so skipping it here makes legacy
+ * quarantine shields inert on the reconciled and raw-ledger paths alike.
  */
 export function mergeLedgerPreexisting(
   baseSet: Set<string>,
@@ -124,6 +129,7 @@ export function mergeLedgerPreexisting(
   }
   for (const entry of ledger.entries) {
     if (entry.state !== "open" || !entry.owner) continue;
+    if (entry.fingerprint === UNIDENTIFIED_GATE_FAILURE) continue;
     if (entry.owner.kind === "baseline" && opts.base === undefined) continue;
     if (taskOwnsLedgerEntry(opts.task, entry)) continue;
     merged.add(ledgerPreexistingKey(entry.gate, entry.fingerprint));

@@ -310,27 +310,6 @@ ${DASHBOARD_ARCHITECT_SECTION}
   {% else %}
   <p class="empty">No parked task.</p>
   {% endif %}
-
-  <h3>Open debt <span class="count">{{ doc.distance.openDebt.size }}</span></h3>
-  {% if doc.distance.openDebt.size > 0 %}
-  <div class="table-wrap">
-  <table>
-    <thead><tr><th scope="col">Debt</th><th scope="col">Calibration</th><th scope="col">Source</th><th scope="col">Record</th></tr></thead>
-    <tbody>
-    {% for debt in doc.distance.openDebt %}
-      <tr{% if debt.id %} title="{{ debt.id | escape }}"{% endif %}>
-        <td>{{ debt.text | escape }}{% if debt.evidence %}<code class="evidence">{{ debt.evidence | escape }}</code>{% endif %}</td>
-        <td><span class="badge cal-{{ debt.calibration | escape }}">{{ debt.calibration | escape }}</span></td>
-        <td>{{ debt.source | escape }} <span class="muted">· i{{ debt.iteration }}</span></td>
-        <td>{% if debt.record %}<a class="record" href="{{ debt.record | escape }}/" title="{{ debt.record | escape }}">{{ debt.record | split: "/" | last | escape }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  {% else %}
-  <p class="empty">No open debt.</p>
-  {% endif %}
 </section>
 <section id="steers" class="panel" aria-labelledby="steers-heading">
   <h2 id="steers-heading">Steers <span class="count">{{ summary.steers.total }}</span></h2>

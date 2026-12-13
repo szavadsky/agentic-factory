@@ -1,1 +1,1 @@
-the diff must not merge — a failing check you ran, a security defect, a broken dependent interface, or code to throw away.
+a change request until the last call — fix round with tree kept; on the last call it parks, branch kept.

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { statusGoal } from "../../src/cli/commands.js";
 import { getRunLockPath } from "../../src/cli/lock.js";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import {
   loadConfigs,
   resolveGoalPaths,
@@ -13,18 +13,14 @@ import {
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
-import { recoverLaunch } from "../../src/kernel/recovery.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
+import { decide } from "./derive-builders.js";
+import { withFlow } from "./flow-harness.js";
 import { rec, recordStart, script, task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  setupFlowRepo,
-  writeTask,
-} from "./s2-helpers.js";
+import { writeTask } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
 const BARE_CRASH = { kind: "infra", cause: "crash" } as const;
@@ -67,6 +63,24 @@ describe("resume is normal dispatch", () => {
     expect(mirrored.tasks.a!.turns).toBe(2);
     expect(mirrored.tasks.a!.pendingSignal?.kind).toBe("infra");
 
+    const checked = derive(
+      [task("a")],
+      [
+        rec(1, {
+          step: "implement",
+          ok: true,
+          outcome: outcome({ summary: "done", changeSummary: "done" }),
+        }),
+        script(2, { step: "checks", ok: false, stop: BARE_CRASH }),
+        script(3, { step: "checks", ok: false, stop: BARE_CRASH }),
+      ],
+    );
+    expect(checked.tasks.a!.turns).toBe(3);
+    expect(checked.tasks.a!.pendingSignal).toEqual({
+      kind: "infra",
+      evidence: "checks reported crash twice",
+    });
+
     // A step that dies every attempt stops at normal accounting, never a
     // resume gate: decide parks on the infra signal instead.
     const decide = derive(
@@ -90,48 +104,27 @@ describe("resume is normal dispatch", () => {
     expect(decide.tasks.a!.park?.kind).toBe("infra");
   });
 
-  it("recovery closes every unended record under the goal lock", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const runtime = await makeRuntime(repo, goal, {
-        fake: new FakeHarness({ id: "fake" }),
-      });
-      await runtime.store.startRecord(
-        recordStart({ slug: "task", step: "implement" }),
-      );
-      await runtime.store.startRecord(
-        recordStart({ slug: undefined, step: "architect" }),
-      );
-      const done = await runtime.store.startRecord(
-        recordStart({ slug: "task", step: "review" }),
-      );
-      await done.finish({
-        ok: true,
-        outcome: outcome({ summary: "old", verdict: "approve" }),
-      });
-
-      expect(await recoverLaunch(runtime)).toBe(2);
-
-      const records = await runtime.store.listRecords();
-      const closed = records.filter((r) => r.orphan !== undefined);
-      expect(closed).toHaveLength(2);
-      for (const record of closed) {
-        expect(record.endedAt).toBeDefined();
-        expect(record.stop).toEqual(BARE_CRASH);
-        expect(record.orphan?.closedBy).toBe("recovery");
-      }
-      const review = records.find((r) => r.step === "review");
-      expect(review?.ok).toBe(true);
-      expect(review?.outcome?.summary).toBe("old");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+  it("approving a repeated checks crash resumes the gate and a green run advances", () => {
+    const agent = derive(
+      [task("a")],
+      [
+        rec(1, {
+          step: "implement",
+          ok: true,
+          outcome: outcome({ summary: "done", changeSummary: "done" }),
+        }),
+        script(2, { step: "checks", ok: false, stop: BARE_CRASH }),
+        script(3, { step: "checks", ok: false, stop: BARE_CRASH }),
+        decide(4, "approve"),
+        script(5, { step: "checks", ok: true, tree: "tree-1" }),
+      ],
+    );
+    expect(agent.tasks.a!.pendingSignal).toBeUndefined();
+    expect(agent.tasks.a!.phase).toBe("qa");
+  });
 
   it("dispatch closes an unended orphan it does not own and dispatches the task", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const harness = new FakeHarness({ id: "fake" });
+    await withFlow({}, async ({ harness, runtime }) => {
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "sim.txt"), "ok\n", "utf8");
         ctx.writeOutcome(
@@ -139,7 +132,6 @@ describe("resume is normal dispatch", () => {
         );
         return fakeTurnResult(req);
       });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("sim-dummy", { flow: "just-implement" }));
       await runtime.store.startRecord(
         recordStart({
@@ -165,9 +157,7 @@ describe("resume is normal dispatch", () => {
           (r) => r.slug === "sim-dummy" && r.step === "merge" && r.ok === true,
         ),
       ).toBe(true);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    });
   }, 60_000);
 
   it("status reads unended records as running only under a held goal lock", async () => {

@@ -4,12 +4,12 @@
  * consult, stamped on the record, counted by status and the summary.
  */
 import type { ConsultContext } from "./boundary-types.js";
-import { indexDismissals, isConcernDismissed } from "./concern-dismissal.js";
+import { deriveConcerns, isConcernDismissed } from "./concern-dispositions.js";
 import type { ArchitectReason } from "./types.js";
 
 /** Non-FYI, non-dismissed concerns the previous iteration recorded. */
 function previousConcerns(context: ConsultContext): boolean {
-  const dismissals = indexDismissals(context.records);
+  const dispositions = deriveConcerns(context.records).dispositions;
   return context.records.some(
     (record) =>
       record.iteration === context.iteration - 1 &&
@@ -17,7 +17,7 @@ function previousConcerns(context: ConsultContext): boolean {
       (record.outcome?.concerns ?? []).some(
         (concern) =>
           concern.calibration !== "fyi" &&
-          !isConcernDismissed(dismissals, record, concern),
+          !isConcernDismissed(dispositions, record, concern),
       ),
   );
 }

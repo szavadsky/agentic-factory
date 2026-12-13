@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { canonicalPath } from "../../src/core/fs.js";
 import {
   FakeHarness,
   fakeTurnIdentity,
@@ -177,8 +178,8 @@ printf 'outcome: %s\\nsummary: resolved as %s\\n' ${JSON.stringify(closingOutcom
         .readFileSync(logFile, "utf8")
         .trim()
         .split("\n");
-      expect(fs.realpathSync(loggedPwd!)).toBe(
-        fs.realpathSync(taskWorktreePath(runtime, "dev-raise")),
+      expect(canonicalPath(loggedPwd!)).toBe(
+        canonicalPath(taskWorktreePath(runtime, "dev-raise")),
       );
       expect(loggedEnv).toBe("too-slow|dev-raise");
       expect(

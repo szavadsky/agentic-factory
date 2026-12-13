@@ -11,7 +11,7 @@ import type { Concern, ConcernId, SteerRoute } from "./types.js";
  */
 export interface StatusOpenConcern {
   id?: ConcernId;
-  kind: Concern["kind"];
+  kind: Concern["kind"] | "forward";
   calibration: Concern["calibration"];
   text: string;
   evidence?: string;

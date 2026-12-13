@@ -8,7 +8,7 @@
  */
 
 import type { CheckResult } from "../core/checks/types.js";
-import { isTestRunConditions } from "./run-conditions.js";
+import { isTestRunConditions, sameRunConditions } from "./run-conditions.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
 import { GATE_WALL_MS_DETAIL, SUITE_BUDGET_MS } from "./test-runtimes-types.js";
 import type {
@@ -19,6 +19,7 @@ import type {
 } from "./test-runtimes-types.js";
 import type { StepRecord } from "./types.js";
 import { wallMsOf } from "./metrics/record.js";
+import { recordDirName } from "./store/folder-records.js";
 import { foldFirstBySeq } from "./store/record-identity.js";
 
 export type {
@@ -100,19 +101,10 @@ const UNKNOWN_CONDITIONS: TestRunConditions = {
   suite: null,
 };
 
-function sameConditions(a: TestRunConditions, b: TestRunConditions): boolean {
-  return (
-    a.cache === b.cache &&
-    a.workers === b.workers &&
-    a.fileCount === b.fileCount &&
-    a.suite === b.suite
-  );
-}
-
 /**
  * The conditions of one record's merged map: the shared conditions when every
- * check agrees, an all-unknown map when they do not, so a mixed record never
- * matches a single run.
+ * check agrees exactly (file count included), an all-unknown map when they do
+ * not, so a mixed record never matches a single run.
  */
 function mergedConditions(
   collected: readonly TestRunConditions[],
@@ -120,7 +112,11 @@ function mergedConditions(
   const first = collected[0];
   if (
     first &&
-    collected.every((conditions) => sameConditions(conditions, first))
+    collected.every(
+      (conditions) =>
+        conditions.fileCount === first.fileCount &&
+        sameRunConditions(conditions, first),
+    )
   ) {
     return first;
   }
@@ -191,6 +187,7 @@ export function recordTestRuntimes(
     seq: rec.seq,
     iteration: rec.iteration,
     step: rec.step,
+    record: recordDirName(rec.seq, rec),
     totalMs,
     testCount: merged.size,
     tests,
@@ -223,6 +220,7 @@ function referencedRuntimeRun(
     seq: rec.seq,
     iteration: rec.iteration,
     step: rec.step,
+    record: recordDirName(rec.seq, rec),
     totalMs: run.totalMs,
     testCount: run.testCount,
     tests: run.tests,
@@ -266,12 +264,12 @@ export function goalStartTestRuntimes(
   return baselines.find((run) => run.conditions.cache !== "hit") ?? start;
 }
 
-/** Merges the tester run's map over the head run's map, sorted by test name. */
+/** Merges the tester run's map over the head's; a tester run that is the head needs no join. */
 function joinTesterRun(
   headRun: TestRuntimeRun,
   testerRun: TestRuntimeRun | undefined,
 ): TestRuntimeRun {
-  if (!testerRun) return headRun;
+  if (!testerRun || testerRun.record === headRun.record) return headRun;
   const tests = Object.fromEntries(
     Object.entries({ ...headRun.tests, ...testerRun.tests }).sort(([a], [b]) =>
       a.localeCompare(b),
@@ -284,6 +282,7 @@ function joinTesterRun(
     totalMs,
     testCount: Object.keys(tests).length,
     tests,
+    joinedRecord: testerRun.record,
   };
 }
 
@@ -457,7 +456,7 @@ export function testRuntimeComparison(
       suiteWalls: walls,
     };
   }
-  if (!sameConditions(goalStart.conditions, current.conditions)) {
+  if (!sameRunConditions(goalStart.conditions, current.conditions)) {
     return {
       goalStart,
       current,

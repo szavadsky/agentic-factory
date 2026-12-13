@@ -486,11 +486,11 @@ describe("boundary epic summary links", () => {
         "iterations/1/epics/alpha/summary.md",
       );
       expect(pack).toContain(
-        `- \`alpha\`: open — subarchitect continue; 1 of 1 task open — alpha built the parser — ${alphaSummary}`,
+        `- \`alpha\`: open — subarchitect continue; 1 open task — alpha built the parser — ${alphaSummary}`,
       );
       // Beta has no summary yet: its rollup stays, and no link dangles.
       expect(pack).toContain(
-        "- `beta`: open — subarchitect no turn; 1 of 1 task open",
+        "- `beta`: open — subarchitect no turn; 1 open task",
       );
       expect(pack).not.toContain("iterations/1/epics/beta/summary.md");
     } finally {

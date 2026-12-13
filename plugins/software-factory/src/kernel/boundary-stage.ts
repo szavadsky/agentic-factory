@@ -372,6 +372,7 @@ export async function writePack(
   if (context.opts.frontPack) return;
   const { runtime } = context;
   const input = await packInput(context);
+  context.packShownConcerns = input.forwarded.map((concern) => concern.id);
   const dataRel = contextDataRelPath(context.iteration);
   await runtime.store.iterations.write(
     context.iteration,

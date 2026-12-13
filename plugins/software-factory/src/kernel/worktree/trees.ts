@@ -6,7 +6,7 @@ import type { GoalPaths, KernelRuntime, TaskTree } from "../types.js";
 import { taskTreeSeam } from "./backend.js";
 import { integrationHead, treeSha } from "./checkout.js";
 import { repoTaskWorktreePath } from "./names.js";
-import type { EnsuredWorktree } from "./types.js";
+import type { EnsuredWorktree, TaskTreeSeam } from "./types.js";
 
 type RepoSetRuntime = Pick<KernelRuntime, "paths"> &
   Partial<Pick<KernelRuntime, "repoPaths" | "configs" | "repos" | "target">>;
@@ -26,29 +26,31 @@ async function refTreeSha(repoRoot: string, ref: string): Promise<string> {
   return res.stdout.trim();
 }
 
-/** The backend-owned tree of one task, or undefined for a kernel-owned layout. */
-async function taskTree(
-  runtime: RepoSetRuntime,
-  slug: string,
-): Promise<TaskTree | undefined> {
+function backendSeamOf(runtime: RepoSetRuntime): TaskTreeSeam | undefined {
   if (!runtime.configs || !runtime.repoPaths || !runtime.repos)
     return undefined;
-  const seam = taskTreeSeam({
+  return taskTreeSeam({
     configs: runtime.configs,
     repoPaths: runtime.repoPaths,
     repos: runtime.repos,
     ...(runtime.target ? { target: runtime.target } : {}),
   });
+}
+
+/**
+ * The backend-owned tree of one task, or undefined for a kernel-owned layout
+ * or when a branch-keyed backend listing no longer names the tree (every
+ * worktree switched off the task branch).
+ */
+async function taskTree(
+  runtime: RepoSetRuntime,
+  slug: string,
+): Promise<TaskTree | undefined> {
+  const seam = backendSeamOf(runtime);
   if (seam === undefined) return undefined;
-  const tree = (await seam.backend.listTaskTrees(seam.ctx)).find(
+  return (await seam.backend.listTaskTrees(seam.ctx)).find(
     (candidate) => candidate.slug === slug,
   );
-  if (tree === undefined) {
-    throw new Error(
-      `git backend "${seam.backend.name}" has no tree for task "${slug}"`,
-    );
-  }
-  return tree;
 }
 
 async function isRegisteredWorktree(
@@ -74,7 +76,8 @@ async function isRegisteredWorktree(
  * overriding repo 0's path. A backend-owned tree names each repo's real
  * worktree, so its repo directory names never have to match the kernel's.
  * A worktree moved off the task branch vanishes from a branch-keyed backend
- * listing; its kernel path stands while that registered worktree exists.
+ * listing; the kernel path then stands in for it, falling back to the
+ * registered kernel worktree while that worktree exists.
  */
 export async function taskRepoWorktrees(
   runtime: RepoSetRuntime,
@@ -83,6 +86,7 @@ export async function taskRepoWorktrees(
 ): Promise<{ paths: GoalPaths; path: string }[]> {
   const repoPaths = runtimeRepoPaths(runtime);
   const backendTree = await taskTree(runtime, slug);
+  const backendSeam = backendSeamOf(runtime);
   const worktrees: { paths: GoalPaths; path: string }[] = [];
   for (const [index, paths] of repoPaths.entries()) {
     const backendRepo = backendTree?.repos.find(
@@ -102,12 +106,14 @@ export async function taskRepoWorktrees(
             paths,
           ));
     if (
-      backendTree !== undefined &&
+      backendSeam !== undefined &&
       backendRepo === undefined &&
       !(await isRegisteredWorktree(paths.repoRoot, candidate))
     ) {
       throw new Error(
-        `git backend tree for task "${slug}" has no worktree for ${paths.repoRoot}`,
+        backendTree === undefined
+          ? `git backend "${backendSeam.backend.name}" has no tree for task "${slug}"`
+          : `git backend tree for task "${slug}" has no worktree for ${paths.repoRoot}`,
       );
     }
     worktrees.push({ paths, path: candidate });

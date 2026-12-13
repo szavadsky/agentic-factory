@@ -14,7 +14,6 @@ import {
 import { cutPreexisting } from "./cut-gates.js";
 import { deciderSignalKey } from "./decider-fragments.js";
 import { frontPack, standaloneUpscopeAsk } from "./flow-context-front.js";
-import { bySeq } from "./record.js";
 import {
   authorConcerns,
   countRedGateRequests,
@@ -33,28 +32,33 @@ import {
   newGateFailures,
 } from "./gates.js";
 import { gateCommandsText } from "./infra.js";
-import { outcomeExampleVar } from "./outcome-example.js";
+import { openUpscopeRaiseText } from "./integrate/upscope-concern.js";
 import { flowStepOutcomeContract } from "./outcome.js";
+import { outcomeExampleVar } from "./outcome-example.js";
 import {
   outcomeSchemaPathForGoal,
   taskOutcomeSchema,
 } from "./outcome-schemas.js";
+import { multirepoNote, repoWorktreesText } from "./prompt-worktrees.js";
 import {
   CHECK_HANDOFF_DEFAULTS,
   defineLazyPromptVar,
   type PromptLibrary,
 } from "./prompts.js";
-import { formatAcceptanceFindings, formatReviewFindings } from "./record.js";
+import {
+  bySeq,
+  formatAcceptanceFindings,
+  formatReviewFindings,
+} from "./record.js";
 import {
   agentSteps,
-  isLastChecksFixCall,
   isAcceptanceStep,
+  isLastChecksFixCall,
   isValidateAdjudicator,
   launchCounts,
 } from "./review.js";
-import { spikeReportPath } from "./spike-report.js";
-import { multirepoNote, repoWorktreesText } from "./prompt-worktrees.js";
 import { slowGatesText } from "./slow-fast.js";
+import { spikeReportPath } from "./spike-report.js";
 import type {
   FlowDefinition,
   KernelRuntime,
@@ -306,6 +310,9 @@ export function promptVars(
   );
   defineLazyPromptVar(vars, "fix_dispositions", () =>
     fixDispositions(records, task.slug, flow, round, state),
+  );
+  defineLazyPromptVar(vars, "upscope_raise", () =>
+    openUpscopeRaiseText(records, task.slug, round, flow, task.revision),
   );
   defineLazyPromptVar(
     vars,

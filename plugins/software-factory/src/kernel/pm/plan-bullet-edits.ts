@@ -10,6 +10,7 @@ import {
 import {
   normalizeSlug,
   type PlanReviewFinding,
+  type State,
   type TaskStatus,
 } from "../types.js";
 import type {
@@ -28,6 +29,17 @@ function unstarted(status: TaskStatus | undefined): boolean {
 /** Merged, finished and cancelled are terminal history. */
 export function historyStatus(status: TaskStatus): boolean {
   return status === "merged" || status === "finished" || status === "cancelled";
+}
+
+/** Slugs whose task reached a terminal fact: merged, finished or cancelled. */
+export function closedTaskSlugs(state: State): Set<string> {
+  return new Set(
+    Object.entries(state.tasks)
+      .filter(
+        ([, task]) => task.status !== undefined && historyStatus(task.status),
+      )
+      .map(([slug]) => slug),
+  );
 }
 
 function normalizeBullet(text: string): string {
@@ -264,31 +276,36 @@ export function bulletEditFindings(
   });
 }
 
-/** A merged task's bullet collapsed to its one line: `<slug> — merged`. */
-const COLLAPSED_MERGED_BULLET = /^-\s+\S+\s+—\s+merged\.?$/iu;
+/** A closed task's bullet collapsed to its one line: `<slug> — <status>`. */
+const COLLAPSED_CLOSED_BULLET =
+  /^-\s+\S+\s+—\s+(merged|finished|cancelled)\.?$/iu;
 
-/** Whether a merged bullet is already the one line the plan keeps. */
-function collapsedMergedBullet(text: string): boolean {
+/** Whether a closed bullet is already the one line the plan keeps. */
+function collapsedClosedBullet(text: string, status: TaskStatus): boolean {
   const lines = text.split(/\r?\n/).filter((line) => line.trim() !== "");
-  return lines.length === 1 && COLLAPSED_MERGED_BULLET.test(lines[0]!.trim());
+  if (lines.length !== 1) return false;
+  const match = COLLAPSED_CLOSED_BULLET.exec(lines[0]!.trim());
+  return match !== null && match[1]!.toLowerCase() === status.toLowerCase();
 }
 
 /**
- * The merged task bullets one plan still carries in full. A merged bullet's
+ * The closed task bullets one plan still carries in full. A closed bullet's
  * history lives in the records; the plan keeps only its one-line collapse.
  */
-export function staleMergedFindings(
+export function staleClosedFindings(
   planRel: string,
   text: string,
-  merged: ReadonlySet<string>,
+  closed: ReadonlyMap<string, TaskStatus>,
 ): PlanReviewFinding[] {
   const findings: PlanReviewFinding[] = [];
   for (const [raw, bullet] of planBullets(text)) {
     const slug = normalizeSlug(raw);
-    if (!merged.has(slug) || collapsedMergedBullet(bullet.text)) continue;
+    const status = closed.get(slug);
+    if (status === undefined || collapsedClosedBullet(bullet.text, status))
+      continue;
     findings.push({
       planLine: `${planRel}:${bullet.line} (${slug})`,
-      finding: `merged task "${slug}" is still carried in full; collapse it to the one line \`- ${slug} — merged.\` and keep its what and done-when in the records`,
+      finding: `${status} task "${slug}" is still carried in full; collapse it to the one line \`- ${slug} — ${status}.\` and keep its what and done-when in the records`,
     });
   }
   return findings;

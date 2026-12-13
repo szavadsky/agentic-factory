@@ -54,3 +54,16 @@ export function isTestRunConditions(
 ): value is TestRunConditions {
   return testRunConditionsSchema.safeParse(value).success;
 }
+
+/**
+ * Whether two maps agree on cache, workers and suite; file count is excluded
+ * so a goal-start and current run that added or removed a fast file still
+ * compare their shared tests, while merged maps compare file counts exactly
+ * elsewhere.
+ */
+export function sameRunConditions(
+  a: GateRunConditions,
+  b: GateRunConditions,
+): boolean {
+  return a.cache === b.cache && a.workers === b.workers && a.suite === b.suite;
+}

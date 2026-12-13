@@ -73,6 +73,7 @@ async function architectTurn(
           round: 1,
           architect: MAIN_ARCHITECT,
           launchReason: architectureReason(context),
+          shownConcerns: [...(context.packShownConcerns ?? [])],
         },
         vars: {
           turn,

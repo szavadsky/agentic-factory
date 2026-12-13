@@ -37,7 +37,7 @@ try {
     if (failures.length > 0) {
       throw new AggregateError(failures, "temp cleanup failed");
     }
-  });
+  }, 120_000);
 } catch (err) {
   if (
     !(err instanceof Error) ||

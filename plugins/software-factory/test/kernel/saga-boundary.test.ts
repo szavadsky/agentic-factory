@@ -303,12 +303,13 @@ function scriptBoundaryReportsI3(ctx: SagaBoundaryCtx): void {
   }
 }
 
-/** Iteration 3: only the brief reaches the top; both epics are done. */
+/** Iteration 3: the brief was settled at the iteration-2 turn; both epics are done. */
 function scriptBoundaryArchitectI3(ctx: SagaBoundaryCtx): void {
   ctx.harness.script(
     (req, turnedCtx) => {
       ctx.topDonePack = readPack(req);
-      expect(ctx.topDonePack).toContain(ALPHA_BRIEF);
+      // The iteration-2 architect's pack showed the brief; that turn settled it.
+      expect(ctx.topDonePack).not.toContain(ALPHA_BRIEF);
       expect(ctx.topDonePack).not.toContain(BETA_RISK);
       expect(ctx.topDonePack).not.toContain(ALPHA_RISK);
       expect(ctx.topDonePack).toContain("- `alpha`: done");

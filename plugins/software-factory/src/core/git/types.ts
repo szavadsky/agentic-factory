@@ -26,3 +26,10 @@ export interface WorktreeEntry {
   /** True for a detached worktree. */
   detached: boolean;
 }
+
+/** One completed git invocation's captured streams and exit code. */
+export interface GitResult {
+  stdout: string;
+  stderr: string;
+  code: number;
+}

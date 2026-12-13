@@ -6,13 +6,18 @@
  * not flagged as a bullet edit.
  */
 import type { SessionRef } from "../../harness/types.js";
-import { planBullets, planMilestoneTexts } from "../plan-file.js";
+import {
+  planBullets,
+  planMilestoneTexts,
+  withoutBullets,
+} from "../plan-file.js";
 import { parseTaskFile } from "../tasks.js";
 import type {
   KernelRuntime,
   PlanReviewFinding,
   State,
   TaskFile,
+  TaskStatus,
   TaskTypeDefinition,
 } from "../types.js";
 import {
@@ -21,7 +26,7 @@ import {
   currentBullets,
   historyStatus,
   milestoneEdits,
-  staleMergedFindings,
+  staleClosedFindings,
   taskPlanRel,
 } from "./plan-bullet-edits.js";
 import type {
@@ -47,7 +52,7 @@ import type {
 import { pmScopeKey } from "./scope.js";
 import type { PmScope } from "./types.js";
 
-export { staleMergedFindings };
+export { staleClosedFindings };
 
 /** Every open task file, with the state a terminal status would hide it. */
 function planTaskRows(tasks: readonly TaskFile[], state: State): OpenTask[] {
@@ -96,7 +101,7 @@ async function readPlanTexts(runtime: KernelRuntime): Promise<PlanText[]> {
 /**
  * The kernel findings a plan review carries for the current plan texts: an
  * open bullet edited in place, an un-rederived bullet or milestone edit on an
- * unstarted task, and a merged bullet still carried in full. A `plan` rel
+ * unstarted task, and a merged, finished or cancelled bullet still carried in full. A `plan` rel
  * narrows them to one plan; absent covers every plan.
  */
 export async function planBulletEditFindings(
@@ -117,16 +122,19 @@ export async function planBulletEditFindings(
       (edit) => !bulletSlugs.has(edit.slug),
     ),
   ];
-  const merged = new Set(
-    current.filter((task) => task.status === "merged").map((task) => task.slug),
-  );
+  const closed = new Map<string, TaskStatus>();
+  for (const task of current) {
+    if (task.status !== undefined && historyStatus(task.status)) {
+      closed.set(task.slug, task.status);
+    }
+  }
   const narrowed =
     plan === undefined ? plans : plans.filter((p) => p.rel === plan);
   return [
     ...bulletEditFindings(
       plan === undefined ? edits : edits.filter((edit) => edit.plan === plan),
     ),
-    ...narrowed.flatMap((p) => staleMergedFindings(p.rel, p.text, merged)),
+    ...narrowed.flatMap((p) => staleClosedFindings(p.rel, p.text, closed)),
   ];
 }
 
@@ -332,11 +340,12 @@ export async function storePlanBulletBaseline(
   const milestoneKeep = editKeepMap(
     milestoneEdits(plans, tasks, previous, knownPlans),
   );
-  const historySlugs = new Set(
-    tasks
-      .filter((task) => task.status !== undefined && historyStatus(task.status))
-      .map((task) => task.slug),
-  );
+  const closed = new Map<string, TaskStatus>();
+  for (const task of tasks) {
+    if (task.status !== undefined && historyStatus(task.status)) {
+      closed.set(task.slug, task.status);
+    }
+  }
   // One saga runs one PM per epic plus the top, so each PM updates only its
   // own plan's bullets and session; the other scopes' entries are preserved.
   const { baseline, sessions } = mergeBaseline(
@@ -347,7 +356,7 @@ export async function storePlanBulletBaseline(
     plans,
     session,
     scope,
-    historySlugs,
+    closed,
   );
   await runtime.store.iterations.write(
     iteration,
@@ -399,7 +408,7 @@ function mergeBaseline(
   plans: readonly PlanText[],
   session: SessionRef | undefined,
   scope: PmScope,
-  historySlugs: ReadonlySet<string>,
+  closed: ReadonlyMap<string, TaskStatus>,
 ): { baseline: BulletBaseline; sessions: PlanSessions } {
   const kept = <T>(entries: Record<string, T>): Record<string, T> => {
     const out: Record<string, T> = {};
@@ -411,7 +420,7 @@ function mergeBaseline(
   const openOnly = <T>(entries: Record<string, T>): Record<string, T> => {
     const out: Record<string, T> = {};
     for (const [slug, value] of Object.entries(entries)) {
-      if (!historySlugs.has(slug)) out[slug] = value;
+      if (!closed.has(slug)) out[slug] = value;
     }
     return out;
   };
@@ -436,10 +445,13 @@ function mergeBaseline(
     ...(fresh.milestones ?? {}),
   };
   if (Object.keys(milestones).length > 0) merged.milestones = milestones;
-  const texts = {
-    ...kept(previous?.texts ?? {}),
-    ...Object.fromEntries(plans.map((plan) => [plan.rel, plan.text])),
-  };
+  const closedSlugs = new Set(closed.keys());
+  const texts = Object.fromEntries(
+    Object.entries({
+      ...kept(previous?.texts ?? {}),
+      ...Object.fromEntries(plans.map((plan) => [plan.rel, plan.text])),
+    }).map(([rel, text]) => [rel, withoutBullets(text, closedSlugs)]),
+  );
   if (Object.keys(texts).length > 0) merged.texts = texts;
   const revisions = {
     ...openOnly(previous?.revisions ?? {}),

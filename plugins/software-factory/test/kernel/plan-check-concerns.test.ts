@@ -468,16 +468,16 @@ function registerConcernsInCheckTurn(): void {
         `- ${CONCERN_ID} [risk/architect]: ${CONCERN_TEXT} · holds beta — beta implement r1`,
       );
 
-      // A passed-on hold (slugs: []) leaves the line without a holds suffix.
+      // A forwarded hold (slugs: []) leaves the line without a holds suffix.
       writeHold(runtime, CONCERN_ID, []);
-      let passedPrompt = "";
+      let forwardPrompt = "";
       harness.script(
-        archCheckTurn((text) => (passedPrompt = text)),
+        archCheckTurn((text) => (forwardPrompt = text)),
         { when: whenTurn({ step: PLAN_CHECK_STEP }) },
       );
 
       await runPlanCheck(runtime, { iteration: 1, round: 2, state });
-      expect(passedPrompt).toContain(
+      expect(forwardPrompt).toContain(
         `- ${CONCERN_ID} [risk/architect]: ${CONCERN_TEXT} — beta implement r1`,
       );
     } finally {

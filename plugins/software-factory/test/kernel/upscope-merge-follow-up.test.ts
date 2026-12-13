@@ -29,16 +29,25 @@ function scriptImplement(
   file: string | null,
   status: "done" | "upscope",
   summary: string,
+  extra: {
+    version?: string;
+    replies?: { finding: number; reply: string }[];
+  } = {},
 ): void {
   harness.script(
     (req, ctx) => {
       if (file !== null)
-        fs.writeFileSync(path.join(req.cwd!, file), "v1\n", "utf8");
+        fs.writeFileSync(
+          path.join(req.cwd!, file),
+          `${extra.version ?? "v1"}\n`,
+          "utf8",
+        );
       ctx.writeOutcome(
         outcome({
           status,
           summary,
           changeSummary: file ? `add ${file}` : "no delivery",
+          ...(extra.replies ? { replies: extra.replies } : {}),
         }),
       );
       return fakeTurnResult(req);
@@ -56,6 +65,27 @@ function scriptApprove(harness: FakeHarness, slug: string): void {
           summary: "approved",
           verdict: "approve",
           changeSummary: "add file",
+        }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ slug, step: "review" }) },
+  );
+}
+
+/** One change-requesting review turn for `slug`. */
+function scriptReviewChanges(
+  harness: FakeHarness,
+  slug: string,
+  finding: string,
+): void {
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(
+        outcome({
+          summary: finding,
+          verdict: "changes",
+          changeSummary: "request the remainder in scope",
         }),
       );
       return fakeTurnResult(req);
@@ -145,6 +175,90 @@ describe("upscope merge and follow-up", () => {
           true,
         );
         expect(records.some((r) => r.step === "pm")).toBe(true);
+      },
+    });
+  }, 60_000);
+
+  it("files no remainder when a fix round completes it in scope", async () => {
+    await runDispatchScenario({
+      tasks: [task("solo", { scope: ["solo.txt"] })],
+      script: (harness) => {
+        scriptImplement(
+          harness,
+          "solo",
+          "solo.txt",
+          "upscope",
+          "needs a second seam",
+        );
+        scriptReviewChanges(harness, "solo", "1. solo.txt:1 must say v2");
+        scriptImplement(
+          harness,
+          "solo",
+          "solo.txt",
+          "done",
+          "second seam done",
+          {
+            version: "v2",
+            replies: [{ finding: 1, reply: "second seam done" }],
+          },
+        );
+        scriptApprove(harness, "solo");
+        scriptPmNote(harness);
+      },
+      assert: ({ records, state }) => {
+        expect(state.tasks.solo!.status).toBe("merged");
+        expect(
+          records
+            .filter((r) => r.slug === "solo" && r.step === "implement")
+            .map((r) => r.round),
+        ).toEqual([1, 2]);
+        expect(
+          records.filter(
+            (r) => r.slug === "solo" && r.step === "upscope-concern",
+          ),
+        ).toHaveLength(0);
+      },
+    });
+  }, 60_000);
+
+  it("files a raise still open at the final round", async () => {
+    await runDispatchScenario({
+      tasks: [task("solo", { scope: ["solo.txt"] })],
+      script: (harness) => {
+        scriptImplement(
+          harness,
+          "solo",
+          "solo.txt",
+          "upscope",
+          "needs a second seam",
+        );
+        scriptReviewChanges(harness, "solo", "1. solo.txt:1 must say v2");
+        scriptImplement(
+          harness,
+          "solo",
+          "solo.txt",
+          "upscope",
+          "still needs a second seam",
+          { version: "v2", replies: [{ finding: 1, reply: "part two only" }] },
+        );
+        scriptApprove(harness, "solo");
+        scriptPmNote(harness);
+      },
+      assert: ({ records, state }) => {
+        expect(state.tasks.solo!.status).toBe("merged");
+        const concerns = records.filter(
+          (r) => r.slug === "solo" && r.step === "upscope-concern",
+        );
+        expect(concerns).toHaveLength(1);
+        expect(concerns[0]?.outcome?.concerns[0]?.text).toContain(
+          "still needs a second seam",
+        );
+        expect(concerns[0]?.outcome?.concerns[0]?.text).not.toContain(
+          "remainder for solo: needs a second seam",
+        );
+        expect(concerns[0]?.outcome?.concerns[0]?.evidence).toMatch(
+          /seam solo; branch [^;]+; head [0-9a-f]{40}/,
+        );
       },
     });
   }, 60_000);

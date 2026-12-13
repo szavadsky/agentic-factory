@@ -128,6 +128,30 @@ export function planBullets(text: string): Map<string, PlanBullet> {
 }
 
 /**
+ * The plan text without the blocks of the named slugs: a task bullet and the
+ * continuation lines `planBullets` reads with it. Every other line is kept.
+ */
+export function withoutBullets(
+  text: string,
+  slugs: ReadonlySet<string>,
+): string {
+  const kept: string[] = [];
+  let dropping = false;
+  for (const line of text.split(/\r?\n/)) {
+    const match = TASK_BULLET.exec(line);
+    if (match) {
+      dropping = slugs.has(match[1]!);
+      if (!dropping) kept.push(line);
+      continue;
+    }
+    if (dropping && (line.trim() === "" || /^\s+\S/u.test(line))) continue;
+    dropping = false;
+    kept.push(line);
+  }
+  return kept.join("\n");
+}
+
+/**
  * The plan's explicit leave decisions: a line `cancelled: <slug> — reason`.
  * Absence of a bullet says nothing, so no cancellation is ever inferred from
  * the plan mentioning a task less. A line without the em dash and a reason is
@@ -254,7 +278,10 @@ function parsePlan(text: string): ParsedPlan {
 }
 
 /** All plans as one set of bullets, the first plan carrying a slug winning. */
-function parsePlans(plans: readonly PlanDocument[]): ParsedPlan {
+function parsePlans(
+  plans: readonly PlanDocument[],
+  closed: ReadonlySet<string> = new Set(),
+): ParsedPlan {
   const combined: ParsedPlan = {
     bullets: new Map(),
     unslugged: [],
@@ -263,9 +290,11 @@ function parsePlans(plans: readonly PlanDocument[]): ParsedPlan {
   for (const doc of plans) {
     const parsed = parsePlan(doc.text);
     for (const [slug, bullet] of parsed.bullets) {
+      if (closed.has(slug)) continue;
       if (!combined.bullets.has(slug)) combined.bullets.set(slug, bullet);
     }
     for (const [slug, reason] of parsed.cancellations) {
+      if (closed.has(slug)) continue;
       if (!combined.cancellations.has(slug)) {
         combined.cancellations.set(slug, reason);
       }
@@ -353,11 +382,12 @@ function sortDiff<T extends { slug?: string; heading?: string }>(
 export function formatPlanDiff(
   current: readonly PlanDocument[],
   previous: readonly PlanDocument[] | null,
+  closed: ReadonlySet<string> = new Set(),
 ): string {
   if (!previous) return "none";
   const diff: PlanDiff = { added: [], changed: [], cancelled: [] };
-  const now = parsePlans(current);
-  const before = parsePlans(previous);
+  const now = parsePlans(current, closed);
+  const before = parsePlans(previous, closed);
   diffSlugged(now, before, diff);
   diffCancellations(now, before, diff);
   diffUnslugged(now, before, diff);

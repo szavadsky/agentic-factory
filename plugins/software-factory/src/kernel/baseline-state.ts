@@ -12,6 +12,7 @@ import {
 } from "./gates.js";
 import type { CheckResult } from "../core/checks/types.js";
 import type { StepRecord } from "./types.js";
+import { recordDirName } from "./store/folder-records.js";
 
 export const BASELINE_INFRA_STEP = "baseline-infra";
 
@@ -54,6 +55,7 @@ export function recordedBaseGates(
   const repos = picked.map(
     (r): RepoBaseGateState => ({
       repo: r.repo ?? "",
+      record: recordDirName(r.seq, r),
       commit: r.base!,
       ok: r.ok !== false,
       checks: r.checks!,
@@ -62,6 +64,7 @@ export function recordedBaseGates(
   const [primary] = repos;
   const combined: BaseGateState = {
     commit: primary!.commit,
+    record: primary!.record,
     ok: repos.every((repo) => repo.ok),
     checks: repos.flatMap((repo) => repo.checks),
   };

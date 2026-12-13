@@ -20,6 +20,10 @@ export interface TestRuntimeRun {
   seq: number;
   iteration: number;
   step: string;
+  /** The run record's directory name, the pointer to its full per-test list. */
+  record: string;
+  /** The tester record joined into this run; part of its per-test map lives there. Absent when no tester run was joined. */
+  joinedRecord?: string;
   /** Sum of recorded passing test durations in milliseconds. */
   totalMs: number;
   /** Number of passing tests with recorded runtimes. */

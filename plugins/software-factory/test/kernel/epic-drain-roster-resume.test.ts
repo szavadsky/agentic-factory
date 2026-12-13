@@ -16,7 +16,6 @@ import { prepareIteration } from "../../src/kernel/launch-phases.js";
 import type { GoalRun } from "../../src/kernel/launch-run.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { appendPark, scriptMeta } from "../../src/kernel/record.js";
-import { RESUME_STEP } from "../../src/kernel/resume.js";
 import { createDrainController } from "../../src/kernel/signals.js";
 import type { KernelRuntime, Outcome } from "../../src/kernel/types.js";
 import {
@@ -206,15 +205,6 @@ describe("drained-epic roster across a resume", () => {
 
       await launch(goal.repo, second, 1);
 
-      const records = await storeOf(goal).listRecords();
-      expect(
-        records.some(
-          (record) =>
-            record.iteration === 2 &&
-            record.step === RESUME_STEP &&
-            record.actor === "script",
-        ),
-      ).toBe(true);
       const pack = fs.readFileSync(
         path.join(goal.goalDir, contextPackRelPath(2)),
         "utf8",

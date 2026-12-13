@@ -2,7 +2,7 @@
 
 ## Job
 
-Decide whether mechanical follow-ups still move the plan at net positive gain, or the architect steps in.
+Decide whether mechanical follow-ups move the plan at net positive gain, or the architect steps in.
 
 {{task_types}}
 
@@ -26,7 +26,7 @@ A task's status already accounts for its `deps`. A continuation is a task whose 
 
 ## Concerns
 
-The turn block lists only undisposed concerns sent to this check, by id; judge each. An omitted one reaches the architect unresolved; folded, closed, addressed and dismissed concerns are disposed and not listed (the pack at `{{pack_path}}` and the records keep them). A debt-kind concern retires only through `debtClosed` or a `debt closed:` line; the turn block lists the open debt register, and you close debt your own check shows is already gone, with the id and a reason.
+The turn block lists only undisposed concerns sent to this check, by id; judge each. An omitted one reaches the architect unresolved; folded, closed, addressed and dismissed concerns are disposed and not listed (the records keep them). A debt-kind concern retires only through `debtClosed` or a `debt closed:` line; the turn block lists the open debt register, and you close debt your own check shows is already gone, with the id and a reason.
 
 ## Scrutiny
 
@@ -73,5 +73,5 @@ Telegraphic entries; prose only for rationale.
 - tasks directory: `{{tasks_dir}}`
 - open task files with status: `{{existing_tasks}}`
 - open concerns: `{{open_concerns}}`
-- context pack (full lists and history): `{{pack_path}}`
+  {% if pack_path != '' %}- context pack (full lists/history): `{{pack_path}}`{% endif %}
 - last gate record: `{{gate_record_path}}`

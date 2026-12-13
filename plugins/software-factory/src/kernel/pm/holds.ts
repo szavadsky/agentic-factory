@@ -1,16 +1,20 @@
 import yaml from "yaml";
-import { openConcerns, raisedAt } from "../context-pack/misc.js";
-import { indexDismissals } from "../concern-dismissal.js";
-import { deriveConcerns } from "../concern-dispositions.js";
+import { openConcerns } from "../context-pack/misc.js";
+import {
+  deriveConcerns,
+  type DerivedConcern,
+} from "../concern-dispositions.js";
 import type { ForwardedConcern } from "../context-pack/types.js";
 import { expireHold, selfHeldSlugs } from "../mailbox.js";
 import { partitionDebts, type OpenDebt } from "../derive.js";
 import type {
   KernelRuntime,
+  State,
   SteerRoute,
   StepRecord,
   TaskFile,
 } from "../types.js";
+import type { ConcernBatch, ConcernHoldProblem } from "./types.js";
 
 type ParsedHold =
   | { status: "missing" }
@@ -21,7 +25,6 @@ type ParsedHold =
       slugs: unknown;
       goal: unknown;
       closed: unknown;
-      closedSeq: unknown;
     };
 
 async function parseHoldFile(
@@ -48,13 +51,12 @@ async function parseHoldFile(
   if (typeof parsed !== "object" || parsed === null) {
     return { status: "bad", message: "hold is not a mapping" };
   }
-  const { slugs, goal, closed, closedSeq } = parsed as {
+  const { slugs, goal, closed } = parsed as {
     slugs?: unknown;
     goal?: unknown;
     closed?: unknown;
-    closedSeq?: unknown;
   };
-  return { status: "ok", name, slugs, goal, closed, closedSeq };
+  return { status: "ok", name, slugs, goal, closed };
 }
 
 export async function stallHoldProblem(
@@ -117,7 +119,7 @@ export async function selfHoldProblem(
 }
 
 /**
- * The open concerns the wave-end PM has not marked yet. A hold file named by
+ * The open concerns the concern turn has not marked yet. A hold file named by
  * the concern's id is its mark — the tasks it blocks, or `slugs: []` when it
  * blocks nothing — so a judged concern is never asked again and its place in
  * the pack is unchanged.
@@ -137,107 +139,76 @@ export function concernsToJudge(
 }
 
 /**
- * A block a wave-end turn wrote for one open concern is usable: a hold file
- * named by the concern's id, `goal: false`, naming only tasks on disk. A
- * concern with no file was passed on, and `markPassedConcerns` records that.
+ * A concern a concern turn listed carries a disposition: a hold file named by
+ * the concern's id (`goal: false`, naming only tasks on disk, with `closed`
+ * to close it) or a task that cites its id. A concern with neither is reported
+ * as unjudged so the caller can keep the turn's validated judgements and defer
+ * it, instead of rejecting the rung over it.
  */
 export async function concernHoldProblem(
   runtime: KernelRuntime,
   concern: ForwardedConcern,
   tasks: readonly TaskFile[],
-): Promise<string | undefined> {
+  cited: ReadonlySet<string>,
+): Promise<ConcernHoldProblem | undefined> {
   const hold = await parseHoldFile(runtime, concern.id);
-  if (hold.status === "missing") return undefined;
+  if (hold.status === "missing") {
+    if (cited.has(concern.id)) return undefined;
+    return {
+      message: `concern ${concern.id} is left unjudged; fold it into a task that cites its id, close or forward it with \`${concern.id}.yaml\` (\`slugs: []\`, \`goal: false\`, plus \`closed: <reason>\` to close), or block with a hold naming the tasks it withholds`,
+      unjudged: true,
+    };
+  }
   if (hold.status === "bad") {
-    return `concern ${concern.id} hold is not valid YAML: ${hold.message}`;
+    return {
+      message: `concern ${concern.id} hold is not valid YAML: ${hold.message}`,
+      unjudged: false,
+    };
   }
   if (
     !Array.isArray(hold.slugs) ||
     !hold.slugs.every((slug) => typeof slug === "string")
   ) {
-    return `concern ${concern.id} hold slugs must be a list of task slugs; a concern that blocks nothing holds nothing with slugs: []`;
+    return {
+      message: `concern ${concern.id} hold slugs must be a list of task slugs; a concern that blocks nothing holds nothing with slugs: []`,
+      unjudged: false,
+    };
   }
   if (hold.goal !== false) {
-    return `concern ${concern.id} hold has no goal: false; goal: true stays reserved for stall`;
+    return {
+      message: `concern ${concern.id} hold has no goal: false; goal: true stays reserved for stall`,
+      unjudged: false,
+    };
   }
   if (hold.closed !== undefined) {
     if (typeof hold.closed !== "string" || !hold.closed.trim()) {
-      return `concern ${concern.id} hold "closed" must be a non-empty reason`;
+      return {
+        message: `concern ${concern.id} hold "closed" must be a non-empty reason`,
+        unjudged: false,
+      };
     }
     if (hold.slugs.length > 0) {
-      return `concern ${concern.id} hold is closed and also blocks tasks; a closed concern blocks nothing, so use slugs: []`;
+      return {
+        message: `concern ${concern.id} hold is closed and also blocks tasks; a closed concern blocks nothing, so use slugs: []`,
+        unjudged: false,
+      };
     }
-  }
-  if (
-    hold.closedSeq !== undefined &&
-    (typeof hold.closedSeq !== "number" ||
-      !Number.isInteger(hold.closedSeq) ||
-      hold.closedSeq < 0)
-  ) {
-    return `concern ${concern.id} hold "closedSeq" must be a non-negative integer; the kernel stamps it when the turn lands`;
   }
   const known = new Set(tasks.map((task) => task.slug));
   const unknown = hold.slugs.filter(
     (slug): slug is string => typeof slug === "string" && !known.has(slug),
   );
   if (unknown.length > 0) {
-    return `concern ${concern.id} hold names unknown task(s): ${unknown.join(", ")}; name only tasks on disk`;
+    return {
+      message: `concern ${concern.id} hold names unknown task(s): ${unknown.join(", ")}; name only tasks on disk`,
+      unjudged: false,
+    };
   }
   return undefined;
 }
 
-async function markPassedId(runtime: KernelRuntime, id: string): Promise<void> {
-  const hold = await parseHoldFile(runtime, id);
-  if (hold.status !== "missing") return;
-  await runtime.store.mailbox.write(
-    "holds",
-    `${id}.yaml`,
-    "slugs: []\ngoal: false\n",
-  );
-}
-
 /**
- * Stamps every listed concern's close with the raising record it covers: the
- * close's `closedSeq` is the concern's last raising seq, so an identical later
- * raise reopens. Runs once the turn's marks are accepted, never on a rung the
- * kernel rejects.
- */
-export async function stampClosedConcerns(
-  runtime: KernelRuntime,
-  concerns: readonly ForwardedConcern[],
-): Promise<void> {
-  const records = await runtime.store.listRecords();
-  const seqs = raisedAt(records, indexDismissals(records));
-  for (const concern of concerns) {
-    const hold = await parseHoldFile(runtime, concern.id);
-    if (hold.status !== "ok" || typeof hold.closed !== "string") continue;
-    await runtime.store.mailbox.write(
-      "holds",
-      hold.name,
-      yaml.stringify({
-        slugs: hold.slugs,
-        goal: hold.goal,
-        closed: hold.closed,
-        closedSeq: seqs.get(concern.id) ?? 0,
-      }),
-    );
-  }
-}
-
-/**
- * Records the wave-end pass on every listed concern the PM left unmarked: an
- * empty hold names no task, so the concern travels to the architect unchanged
- * and is never listed for a mark again. A hold the PM wrote is kept as it is.
- */
-export async function markPassedConcerns(
-  runtime: KernelRuntime,
-  concerns: readonly ForwardedConcern[],
-): Promise<void> {
-  for (const concern of concerns) await markPassedId(runtime, concern.id);
-}
-
-/**
- * Open debts the wave-end PM has not judged yet: a hold file named by the
+ * Open debts the concern turn has not judged yet: a hold file named by the
  * debt's id marks a debt the PM already saw and left open for the architect.
  */
 export function debtsToJudge(
@@ -248,6 +219,123 @@ export function debtsToJudge(
   return partitionDebts(records, undefined, tasks).open.filter(
     (debt) => !debt.id || !judged.has(debt.id),
   );
+}
+
+/**
+ * Sizes one concern turn against the PM prompt: the pm template is ~11KB and a
+ * median concern brief line (historic median text plus evidence) is ~0.6KB, so
+ * 25 items keep the batch near the template's own size while bounding one
+ * turn's prompt and judgement load; later turns take the rest.
+ */
+export const CONCERN_TURN_BATCH = 25;
+
+/**
+ * Whether a concern takes the fast path: an upscope always does, and any other
+ * non-FYI concern does when one of its raisers is blocking. This is also the
+ * batch ordering's blocking tier.
+ */
+export function isFastPathConcern(
+  concern: Pick<DerivedConcern, "kind" | "calibration" | "raisers">,
+  blocking: ReadonlySet<string>,
+): boolean {
+  if (concern.kind === "upscope") return true;
+  if (concern.calibration === "fyi") return false;
+  return concern.raisers.some(
+    (raiser) => raiser.slug !== undefined && blocking.has(raiser.slug),
+  );
+}
+
+/** Raiser slugs with a pending or ready dependent in the snapshot. */
+export function blockingRaisers(snapshot: State): Set<string> {
+  const out = new Set<string>();
+  for (const task of Object.values(snapshot.tasks)) {
+    if (task.status !== "pending" && task.status !== "ready") continue;
+    for (const dep of task.deps ?? []) out.add(dep);
+  }
+  return out;
+}
+
+/**
+ * The items one concern turn takes: blocking-first, then `firstSeq` ascending
+ * (debts by `seq`), ties keeping the original order with concerns before
+ * debts, and at most CONCERN_TURN_BATCH. Only concerns can take the fast path.
+ * Unlisted items stay unmarked for later turns.
+ *
+ * Owned debts need no judgement but are listed whole in the brief, so they are
+ * capped at the same count (oldest first) and their overflow joins the
+ * remainder count, keeping the turn's prompt bounded as open work grows.
+ */
+export function concernTurnBatch(
+  concerns: readonly ForwardedConcern[],
+  debts: readonly OpenDebt[],
+  owned: readonly { debt: OpenDebt; slug: string }[] = [],
+  derived: ReadonlyMap<string, DerivedConcern>,
+  state: State,
+): ConcernBatch {
+  const total = concerns.length + debts.length;
+  const cappedOwned = [...owned]
+    .sort((a, b) => a.debt.seq - b.debt.seq)
+    .slice(0, CONCERN_TURN_BATCH);
+  const ownedOverflow = Math.max(0, owned.length - CONCERN_TURN_BATCH);
+  if (total <= CONCERN_TURN_BATCH) {
+    return {
+      concerns: [...concerns],
+      debts: [...debts],
+      owned: cappedOwned,
+      remainder: ownedOverflow,
+    };
+  }
+  const blocking = blockingRaisers(state);
+  type ConcernItem = {
+    kind: "concern";
+    order: number;
+    firstSeq: number;
+    fast: boolean;
+    concern: ForwardedConcern;
+  };
+  type DebtItem = {
+    kind: "debt";
+    order: number;
+    firstSeq: number;
+    fast: boolean;
+    debt: OpenDebt;
+  };
+  const items: (ConcernItem | DebtItem)[] = [
+    ...concerns.map((concern, index): ConcernItem => {
+      const detail = derived.get(concern.id);
+      return {
+        kind: "concern",
+        order: index,
+        firstSeq: detail?.firstSeq ?? Number.POSITIVE_INFINITY,
+        fast: detail ? isFastPathConcern(detail, blocking) : false,
+        concern,
+      };
+    }),
+    ...debts.map(
+      (debt, index): DebtItem => ({
+        kind: "debt",
+        order: concerns.length + index,
+        firstSeq: debt.seq,
+        fast: false,
+        debt,
+      }),
+    ),
+  ];
+  items.sort(
+    (a, b) =>
+      Number(b.fast) - Number(a.fast) ||
+      a.firstSeq - b.firstSeq ||
+      a.order - b.order,
+  );
+  const batch = items.slice(0, CONCERN_TURN_BATCH);
+  return {
+    concerns: batch.flatMap((item) =>
+      item.kind === "concern" ? [item.concern] : [],
+    ),
+    debts: batch.flatMap((item) => (item.kind === "debt" ? [item.debt] : [])),
+    owned: cappedOwned,
+    remainder: total - batch.length + ownedOverflow,
+  };
 }
 
 /** The debts an open task owns by citation: shown in the brief, never judged. */
@@ -261,69 +349,12 @@ export async function ownedDebts(
   return partitionDebts(recs, undefined, taskFiles).owned;
 }
 
-/**
- * Records the wave-end pass on every open debt the PM left unowned and
- * unclosed so subsequent waves do not re-ask the PM about the same debt.
- */
-export async function markPassedDebts(
+/** Drops this turn's marks of the listed concerns and debts. A rejected rung's marks are the marks of a decision the kernel did not take, so they must not hold any task or keep any item judged: the next rung marks the same items again. */
+export async function expireTurnHolds(
   runtime: KernelRuntime,
-  debts: readonly OpenDebt[],
+  ids: readonly string[],
 ): Promise<void> {
-  for (const debt of debts) {
-    if (debt.id) await markPassedId(runtime, debt.id);
-  }
-}
-
-/**
- * The listed concerns no task owns after the turn: a folded or filed concern
- * is handled by its task and stays unmarked, so cancelling that task returns
- * it to the next concerns turn.
- */
-export async function stillOpen(
-  runtime: KernelRuntime,
-  concerns: readonly ForwardedConcern[],
-): Promise<ForwardedConcern[]> {
-  const open = new Set(
-    openConcerns(
-      await runtime.store.listRecords(),
-      await runtime.store.listTasks(),
-    ).map((concern) => concern.id),
-  );
-  return concerns.filter((concern) => open.has(concern.id));
-}
-
-/**
- * The listed debts still open after the turn: a folded or closed debt stays
- * unmarked, so cancelling its owning task returns it to the next PM turn.
- */
-export async function stillOpenDebts(
-  runtime: KernelRuntime,
-  debts: readonly OpenDebt[],
-): Promise<OpenDebt[]> {
-  const open = new Set(
-    partitionDebts(
-      await runtime.store.listRecords(),
-      undefined,
-      await runtime.store.listTasks(),
-    )
-      .open.map((debt) => debt.id)
-      .filter((id): id is string => id !== undefined),
-  );
-  return debts.filter((debt) => debt.id !== undefined && open.has(debt.id));
-}
-
-/**
- * Drops this turn's marks of the listed concerns. A rejected rung's marks are
- * the marks of a decision the kernel did not take, so they must not hold any
- * task: the next rung marks the same concerns again.
- */
-export async function expireConcernHolds(
-  runtime: KernelRuntime,
-  concerns: readonly ForwardedConcern[],
-): Promise<void> {
-  for (const concern of concerns) {
-    await expireHold(runtime.store, concern.id);
-  }
+  for (const id of ids) await expireHold(runtime.store, id);
 }
 
 export async function ensureSteerHold(
@@ -340,4 +371,12 @@ export async function ensureSteerHold(
     `${steerId}.yaml`,
     `slugs: []\ngoal: ${goal}\n`,
   );
+}
+
+/** Whether a hold file names this concern or steer. */
+export async function holdPresent(
+  runtime: KernelRuntime,
+  id: string,
+): Promise<boolean> {
+  return (await parseHoldFile(runtime, id)).status !== "missing";
 }

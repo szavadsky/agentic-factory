@@ -1,8 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { getRunLockPath, readGoalLock } from "../../src/cli/lock.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { runGoal } from "../../src/kernel/launch.js";
+import { prepareLaunch } from "../../src/kernel/launch-setup.js";
+import type { RunGoalOptions } from "../../src/kernel/launch-types.js";
 import { createDrainController } from "../../src/kernel/signals.js";
 import { redPin } from "../helpers/pin-gate.js";
 import { testPriceSource } from "../helpers/price-source.js";
@@ -60,6 +64,67 @@ function blockedProbeHarness(): {
     harness,
     entered: () => probeEntered,
     release: () => releaseProbe(),
+  };
+}
+
+/** A launch that reaches lock and log setup; the failure under test happens before any turn. */
+function launchToSetup(
+  goal: ReturnType<typeof makeGoal>,
+  pin: string,
+  extra: Partial<RunGoalOptions> = {},
+): RunGoalOptions {
+  return {
+    repo: goal.repo.dir,
+    goal: "demo",
+    iterations: 1,
+    pinBuild: pin,
+    pinGateOverride: "test override reason",
+    harnesses: { fake: doneHarness() },
+    priceSource: testPriceSource(goal.repo.dir),
+    ...extra,
+  };
+}
+
+interface ProcessState {
+  log: typeof console.log;
+  warn: typeof console.warn;
+  sigint: number;
+  sigterm: number;
+}
+
+/** Process-wide state a failed launch must restore: console sinks and signal listeners. */
+function captureProcessState(): ProcessState {
+  return {
+    log: console.log,
+    warn: console.warn,
+    sigint: process.listenerCount("SIGINT"),
+    sigterm: process.listenerCount("SIGTERM"),
+  };
+}
+
+function expectLaunchClean(before: ProcessState): void {
+  expect(console.log).toBe(before.log);
+  expect(console.warn).toBe(before.warn);
+  expect(process.listenerCount("SIGINT")).toBe(before.sigint);
+  expect(process.listenerCount("SIGTERM")).toBe(before.sigterm);
+}
+
+/** The goal's lock path, its free probe, and the parent of this launch's scratch root. */
+function goalLockOf(goal: ReturnType<typeof makeGoal>): {
+  path: string;
+  free: () => boolean;
+  scratchGoalDir: string;
+} {
+  const { worktreeRoot } = resolveGoalPaths(
+    loadConfigs(goal.repo.dir),
+    goal.repo.dir,
+    "demo",
+  );
+  const runtimeDir = path.join(worktreeRoot, ".factory-runtime");
+  return {
+    path: getRunLockPath(goal.repo.dir, "goal-demo", { runtimeDir }),
+    free: () => readGoalLock(goal.repo.dir, "demo", worktreeRoot).free,
+    scratchGoalDir: path.join(runtimeDir, "scratch", "demo"),
   };
 }
 
@@ -151,6 +216,92 @@ describe("launch lock first", () => {
     } finally {
       blocked.release();
       if (launched) await launched.catch(() => undefined);
+      cleanup(goal);
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  it("releases the lock and uninstalls handlers when lock acquisition throws", async () => {
+    const root = makeTmp("factory-launch-lock-");
+    const goal = makeGoal();
+    const pin = redPin(root);
+    const lock = goalLockOf(goal);
+    const before = captureProcessState();
+    const originalWarn = console.warn;
+    try {
+      fs.mkdirSync(path.dirname(lock.path), { recursive: true });
+      fs.writeFileSync(
+        lock.path,
+        JSON.stringify({
+          pid: 999_999_999,
+          host: os.hostname(),
+          start: new Date(0).toISOString(),
+        }),
+      );
+      const failure = new Error("takeover log write failed");
+      console.warn = () => {
+        throw failure;
+      };
+      try {
+        await expect(runGoal(launchToSetup(goal, pin))).rejects.toThrow(
+          failure.message,
+        );
+      } finally {
+        console.warn = originalWarn;
+      }
+      expectLaunchClean(before);
+      expect(lock.free()).toBe(true);
+    } finally {
+      console.warn = originalWarn;
+      cleanup(goal);
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  it("stops the tee and uninstalls handlers when the heartbeat start throws", async () => {
+    const root = makeTmp("factory-launch-lock-");
+    const goal = makeGoal();
+    const pin = redPin(root);
+    const lock = goalLockOf(goal);
+    const before = captureProcessState();
+    try {
+      await expect(
+        runGoal(launchToSetup(goal, pin, { runLogHeartbeatMs: 0 })),
+      ).rejects.toThrow(/positive interval/);
+      expectLaunchClean(before);
+      expect(lock.free()).toBe(true);
+      const scratch = fs.existsSync(lock.scratchGoalDir)
+        ? fs.readdirSync(lock.scratchGoalDir)
+        : [];
+      expect(scratch).toEqual([]);
+    } finally {
+      cleanup(goal);
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  it("tears down when the terminal log write throws", async () => {
+    const root = makeTmp("factory-launch-lock-");
+    const goal = makeGoal();
+    const pin = redPin(root);
+    const lock = goalLockOf(goal);
+    const before = captureProcessState();
+    let prepared: Awaited<ReturnType<typeof prepareLaunch>> | undefined;
+    try {
+      prepared = await prepareLaunch(launchToSetup(goal, pin));
+      fs.rmSync(path.join(goal.recordsDir, "logs"), {
+        recursive: true,
+        force: true,
+      });
+      expect(() => prepared?.finish()).toThrow(/ENOENT/);
+      expectLaunchClean(before);
+      expect(lock.free()).toBe(true);
+      const scratch = fs.existsSync(lock.scratchGoalDir)
+        ? fs.readdirSync(lock.scratchGoalDir)
+        : [];
+      expect(scratch).toEqual([]);
+    } finally {
+      prepared?.finish();
       cleanup(goal);
       fs.rmSync(root, { recursive: true, force: true });
     }

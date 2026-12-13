@@ -1,27 +1,18 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { FakeHarness } from "../../src/harness/fake/index.js";
 import {
   containmentSnapshot,
   containmentViolation,
   ensureTaskWorktree,
 } from "../../src/kernel/worktree.js";
 import { task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  goalCheckout,
-  makeRuntime,
-  setupFlowRepo,
-  writeTask,
-} from "./s2-helpers.js";
+import { goalCheckout, writeTask } from "./s2-helpers.js";
+import { withFlow } from "./flow-harness.js";
 
 function registerSandboxMainCheckoutRegression(): void {
   it("skips the main-checkout check when a sandbox is configured", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
+    await withFlow({}, async ({ repo, runtime }) => {
       const file = task("alpha");
       await writeTask(runtime, file);
       const ensured = await ensureTaskWorktree(runtime, file);
@@ -45,18 +36,13 @@ function registerSandboxMainCheckoutRegression(): void {
           (r) => r.step === "containment",
         ),
       ).toHaveLength(0);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    });
   }, 60_000);
 }
 
 function registerBoundaryMoveRegression(): void {
   it("does not fail a boundary turn on an operator goal-branch move and notes it once", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
+    await withFlow({}, async ({ repo, goal, runtime }) => {
       const file = task("alpha");
       await writeTask(runtime, file);
       await ensureTaskWorktree(runtime, file);
@@ -118,9 +104,7 @@ function registerBoundaryMoveRegression(): void {
         { mode: "boundary" },
       );
       expect(boundaryBreach).toContain("files changed outside the worktree");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    });
   }, 60_000);
 }
 

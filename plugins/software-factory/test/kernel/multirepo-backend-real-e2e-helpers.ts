@@ -150,9 +150,7 @@ export async function withPreparedRuntime<T>(
   try {
     return await fn(prepared.runtime);
   } finally {
-    prepared.closeRunLog();
-    prepared.lock.release();
-    prepared.uninstall?.();
+    prepared.finish();
   }
 }
 

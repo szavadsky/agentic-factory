@@ -4,7 +4,7 @@
  * gate request count. Pure reads over the record list.
  */
 import { recordedConcernId } from "../core/concerns.js";
-import { indexDismissals, isConcernDismissed } from "./concern-dismissal.js";
+import { deriveConcerns, isConcernDismissed } from "./concern-dispositions.js";
 import { DECIDE_STEP } from "./pending-signal.js";
 import {
   bySeq,
@@ -132,11 +132,11 @@ export function authorConcerns(
         authorStepIds.has(r.step),
     )
     .sort(bySeq);
-  const dismissals = indexDismissals(records);
+  const dispositions = deriveConcerns(records).dispositions;
   const byId = new Map<string, string>();
   for (const rec of authorRecords) {
     for (const concern of rec.outcome?.concerns ?? []) {
-      if (isConcernDismissed(dismissals, rec, concern)) continue;
+      if (isConcernDismissed(dispositions, rec, concern)) continue;
       byId.set(
         recordedConcernId(concern),
         `- [${concern.kind}/${concern.calibration}] ${concern.text}${

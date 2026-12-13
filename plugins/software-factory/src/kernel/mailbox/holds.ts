@@ -112,8 +112,10 @@ async function quarantineHold(
  * The launch's one hold quarantine, run under the run lock: parks every
  * malformed or unknown-slug hold with a record. A slug whose task file the
  * scan reports as an unconfigured type is not unknown: pre-flight refuses that
- * launch, and the hold stays for when the type is configured. A holds path
- * that is not a directory has nothing to park; dispatch reports it as infra.
+ * launch, and the hold stays for when the type is configured. A holds read that
+ * fails decides nothing: it is recorded as a quarantine so a resumed pass gets
+ * the repair turn, and dispatch still reports the unreadable holds as its infra
+ * stop.
  */
 export async function sweepHolds(
   store: ArtifactStore,
@@ -128,8 +130,14 @@ export async function sweepHolds(
   try {
     ({ findings } = await readHolds(store, { knownSlugs: known }));
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOTDIR") return;
-    throw err;
+    await store.appendRecord(scriptMeta(iteration, "hold-quarantine"), {
+      ok: false,
+      cause: makeCause(
+        "quarantine",
+        `holds could not be read: ${(err as Error).message}`,
+      ),
+    });
+    return;
   }
   for (const finding of findings) {
     await quarantineHold(store, finding, iteration);
