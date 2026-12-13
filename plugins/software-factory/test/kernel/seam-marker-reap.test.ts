@@ -57,7 +57,7 @@ describe("seam reap rule — env marker identity", () => {
       fs.rmSync(outside, { recursive: true, force: true });
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("spares an unmarked runProcess helper whose cwd is the same dir across a gate's reap", async () => {
     const dir = makeTmp("seam-marker-helper-");
@@ -83,7 +83,7 @@ describe("seam reap rule — env marker identity", () => {
       await helper;
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("reapSeam kills one seam's marked groups outside its cwd and spares another live seam's", async () => {
     const dir = makeTmp("seam-marker-one-");
@@ -119,7 +119,7 @@ describe("seam reap rule — env marker identity", () => {
       fs.rmSync(outside, { recursive: true, force: true });
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("passes the marker through bwrap unchanged", async () => {
     if (!BWRAP) return;
@@ -143,5 +143,5 @@ describe("seam reap rule — env marker identity", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 });

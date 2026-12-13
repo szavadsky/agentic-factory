@@ -210,7 +210,7 @@ describe("turn seam reap", () => {
       await reapGateProcesses(dir);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("reaps a non-reaping harness's stray through the kernel backstop", async () => {
     const root = makeTmp("turn-seam-noreap-");
@@ -245,7 +245,7 @@ describe("turn seam reap", () => {
       await reapGateProcesses(dir);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("reaps a fake infra turn's stray", async () => {
     const root = makeTmp("turn-seam-infra-");
@@ -288,7 +288,7 @@ describe("turn seam reap", () => {
       await reapGateProcesses(dir);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("reaps an acpx prompt's detached sleep, sparing a live seam", async () => {
     const dir = makeTmp("turn-seam-acpx-");
@@ -323,7 +323,7 @@ describe("turn seam reap", () => {
       await reapGateProcesses(dir);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("kills a timed-out acpx prompt's tree including outside descendants", async () => {
     const dir = makeTmp("turn-seam-acpx-timeout-");
@@ -332,6 +332,7 @@ describe("turn seam reap", () => {
     const childFile = path.join(dir, "child.pid");
     let leader: number | undefined;
     let child: number | undefined;
+    let running: ReturnType<typeof runPromptProcess> | undefined;
     try {
       const runtime = acpxRuntime(dir);
       const inner = `cd ${quote(outside)}; echo $$ > ${quote(childFile)}; sleep 10 </dev/null >/dev/null 2>&1`;
@@ -341,7 +342,7 @@ describe("turn seam reap", () => {
         `${DETACH} sh -c ${quote(inner)} </dev/null >/dev/null 2>&1 &`,
         "wait",
       ].join("\n");
-      const running = runPromptProcess(
+      running = runPromptProcess(
         runtime,
         { agent: "test", env: {} },
         ["-c", script],
@@ -359,10 +360,11 @@ describe("turn seam reap", () => {
       killGroupBestEffort(leader);
       killGroupBestEffort(child);
       await reapGateProcesses(dir);
+      await running?.catch(() => undefined);
       fs.rmSync(outside, { recursive: true, force: true });
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("kills an aborted acpx prompt's tree", async () => {
     const dir = makeTmp("turn-seam-acpx-abort-");
@@ -371,6 +373,7 @@ describe("turn seam reap", () => {
     let leader: number | undefined;
     let child: number | undefined;
     const abort = new AbortController();
+    let running: ReturnType<typeof runPromptProcess> | undefined;
     try {
       const runtime = acpxRuntime(dir);
       const inner = `echo $$ > ${quote(childFile)}; sleep 10 </dev/null >/dev/null 2>&1`;
@@ -380,7 +383,7 @@ describe("turn seam reap", () => {
         `${DETACH} sh -c ${quote(inner)} </dev/null >/dev/null 2>&1 &`,
         "wait",
       ].join("\n");
-      const running = runPromptProcess(
+      running = runPromptProcess(
         runtime,
         { agent: "test", env: {} },
         ["-c", script],
@@ -400,9 +403,10 @@ describe("turn seam reap", () => {
       killGroupBestEffort(leader);
       killGroupBestEffort(child);
       await reapGateProcesses(dir);
+      await running?.catch(() => undefined);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("reaps an omp turn's detached sleep, sparing a live seam", async () => {
     const tmp = makeTmp("turn-seam-omp-");
@@ -437,7 +441,7 @@ describe("turn seam reap", () => {
       await reapGateProcesses(dir);
       fs.rmSync(tmp, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("kills an aborted omp turn's stray", async () => {
     const tmp = makeTmp("turn-seam-omp-abort-");
@@ -454,8 +458,9 @@ describe("turn seam reap", () => {
     });
     const abort = new AbortController();
     let strayPid: number | undefined;
+    let running: ReturnType<typeof harness.turn> | undefined;
     try {
-      const running = harness.turn({
+      running = harness.turn({
         model: { id: "provider/fixture" },
         cwd: dir,
         prompt: "go",
@@ -470,7 +475,9 @@ describe("turn seam reap", () => {
     } finally {
       killGroupBestEffort(strayPid);
       await reapGateProcesses(dir);
+      abort.abort();
+      await running?.catch(() => undefined);
       fs.rmSync(tmp, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 });

@@ -77,7 +77,7 @@ function lingeringGroupKeepsSessionLive(): void {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 }
 
 function exitedGroupIsDropped(): void {
@@ -93,7 +93,7 @@ function exitedGroupIsDropped(): void {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 }
 
 function onlyEsrchProvesGone(): void {

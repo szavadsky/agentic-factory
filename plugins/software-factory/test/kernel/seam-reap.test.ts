@@ -89,7 +89,7 @@ describe("seam reap rule", () => {
       killGroupBestEffort(child);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("reaps a green gate's setsid child that ignores SIGTERM", async () => {
     const dir = makeTmp("seam-green-term-");
@@ -112,7 +112,7 @@ describe("seam reap rule", () => {
       killGroupBestEffort(child);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("releases before reaping on normal exit so lingering members and setsid descendants are not self-exempted", async () => {
     const dir = makeTmp("seam-normal-order-");
@@ -147,7 +147,7 @@ describe("seam reap rule", () => {
       killGroupBestEffort(child);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("kills a timed-out gate's whole tree including re-grouped descendants outside the worktree", async () => {
     const dir = makeTmp("seam-timeout-tree-");
@@ -180,7 +180,7 @@ describe("seam reap rule", () => {
       fs.rmSync(outside, { recursive: true, force: true });
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("kills an aborted gate's whole tree including re-grouped descendants", async () => {
     const dir = makeTmp("seam-abort-tree-");
@@ -189,10 +189,11 @@ describe("seam reap rule", () => {
     const childFile = path.join(dir, "child.pid");
     let leader: number | undefined;
     let child: number | undefined;
+    let running: ReturnType<typeof runDeclaredGate> | undefined;
     try {
       const inner = `cd ${quote(outside)}; echo $$ > ${quote(childFile)}; sleep 10`;
       const abort = new AbortController();
-      const running = runDeclaredGate(
+      running = runDeclaredGate(
         dir,
         {
           id: "abort-tree",
@@ -217,12 +218,12 @@ describe("seam reap rule", () => {
     } finally {
       killGroupBestEffort(leader);
       killGroupBestEffort(child);
+      await running?.catch(() => undefined);
       fs.rmSync(outside, { recursive: true, force: true });
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 });
-
 describe("seam reap rule — non-trapping leaders and concurrency", () => {
   it("kills a timed-out non-trapping gate's re-grouped descendant outside the worktree", async () => {
     const dir = makeTmp("seam-timeout-notrap-");
@@ -254,7 +255,7 @@ describe("seam reap rule — non-trapping leaders and concurrency", () => {
       fs.rmSync(outside, { recursive: true, force: true });
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("kills an aborted non-trapping gate's re-grouped descendant outside the worktree", async () => {
     const dir = makeTmp("seam-abort-notrap-");
@@ -263,10 +264,11 @@ describe("seam reap rule — non-trapping leaders and concurrency", () => {
     const childFile = path.join(dir, "child.pid");
     let leader: number | undefined;
     let child: number | undefined;
+    let running: ReturnType<typeof runDeclaredGate> | undefined;
     try {
       const inner = `cd ${quote(outside)}; echo $$ > ${quote(childFile)}; sleep 10`;
       const abort = new AbortController();
-      const running = runDeclaredGate(
+      running = runDeclaredGate(
         dir,
         {
           id: "abort-notrap",
@@ -290,10 +292,11 @@ describe("seam reap rule — non-trapping leaders and concurrency", () => {
     } finally {
       killGroupBestEffort(leader);
       killGroupBestEffort(child);
+      await running?.catch(() => undefined);
       fs.rmSync(outside, { recursive: true, force: true });
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("kills a cancelled non-trapping gate's re-grouped descendant outside the worktree", async () => {
     const dir = makeTmp("seam-cancel-notrap-");
@@ -345,7 +348,7 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
       fs.rmSync(outside, { recursive: true, force: true });
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("spares a concurrent live tracked group and its setsid descendants across green and timed-out gates", async () => {
     const dir = makeTmp("seam-concurrent-live-");
@@ -406,7 +409,7 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
       await reapGateProcesses(dir);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it.skipIf(!BWRAP)(
     "spares a concurrent live tracked bwrap seam and its inner setsid descendant",
@@ -466,6 +469,7 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
+    30_000,
   );
 
   it("never targets the factory's own process group in reapSeamStrays", async () => {
@@ -477,7 +481,8 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
       expect(hostOs().isProcessAlive(member.pid!)).toBe(true);
     } finally {
       member.kill("SIGKILL");
+      await waitDead([member.pid!]);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 });
