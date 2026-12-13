@@ -27,6 +27,7 @@ aliases:
     subscription: opencode-go-free
     escalateTo: escalation
     fallbacks:
+      # omp primary until acpx-crash-cause-fix lands (00883).
       - harness: opencode
         model: opencode-go/muse-ember-1.1-free
         effort: max
@@ -138,6 +139,7 @@ aliases:
     timeouts:
       abortMs: 14400000 # 4 h: same rule as implementer
     fallbacks:
+      # omp primary until acpx-crash-cause-fix lands (00883).
       - harness: opencode
         model: opencode-go/muse-ember-1.1-free
         effort: max
@@ -154,6 +156,7 @@ aliases:
     timeouts:
       abortMs: 14400000 # 4 h: same rule as implementer
     fallbacks:
+      # omp primary until acpx-crash-cause-fix lands (00883).
       - harness: opencode
         model: opencode-go/muse-ember-1.1-free
         effort: max
@@ -180,6 +183,7 @@ aliases:
     effort: max
     subscription: opencode-go-free
     fallbacks:
+      # omp primary until acpx-crash-cause-fix lands (00883).
       - harness: opencode
         model: opencode-go/muse-ember-1.1-free
         effort: max
@@ -194,6 +198,7 @@ aliases:
     effort: max
     subscription: opencode-go-free
     fallbacks:
+      # omp primary until acpx-crash-cause-fix lands (00883).
       - harness: opencode
         model: opencode-go/muse-ember-1.1-free
         effort: max
