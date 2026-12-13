@@ -1,4 +1,7 @@
-/** The one worktree-add site: clear the path, prune stale registrations, add. */
+/**
+ * The one worktree-add site: try the add first; only on failure reap the path,
+ * remove it, unlock and prune its registration, then retry once.
+ */
 
 import fs from "node:fs";
 import path from "node:path";
