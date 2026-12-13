@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { runProcess } from "../../src/core/proc.js";
 import { writeStubExecutable } from "./stub-exe.js";
@@ -16,6 +17,20 @@ function withBin(bin: string): Record<string, string> {
 /** Spawns through the runner harnesses use, with the stub's bin on PATH. */
 function run(command: string[], bin: string, cwd: string) {
   return runProcess({ cmd: command, cwd, env: withBin(bin) });
+}
+
+/** PE32+ optional-header subsystem word: 2 = GUI, 3 = console. */
+function exeSubsystem(exe: string): number {
+  const fd = fs.openSync(exe, "r");
+  try {
+    const peBuf = Buffer.alloc(4);
+    fs.readSync(fd, peBuf, 0, 4, 0x3c);
+    const subBuf = Buffer.alloc(2);
+    fs.readSync(fd, subBuf, 0, 2, peBuf.readUInt32LE(0) + 24 + 68);
+    return subBuf.readUInt16LE(0);
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 describe("writeStubExecutable", () => {
@@ -56,6 +71,186 @@ describe("writeStubExecutable", () => {
     expect(result.code).toBe(0);
     expect(result.stdout.trim()).toBe('a b|c"d');
   }, 20_000);
+
+  it.skipIf(process.platform !== "win32")(
+    "runs two different scripts from one cached runner, compiling nothing for the second",
+    async () => {
+      const dirA = makeTmp("stub-exe-runner-a-");
+      const binA = path.join(dirA, "bin");
+      const dirB = makeTmp("stub-exe-runner-b-");
+      const binB = path.join(dirB, "bin");
+      const cache = path.join(os.tmpdir(), "factory-stub-cache");
+      const runners = () =>
+        fs.readdirSync(cache).filter((name) => /^runner-.*\.exe$/i.test(name));
+      const stubA = writeStubExecutable(
+        binA,
+        "alpha",
+        [
+          "const stdin = await Bun.stdin.text();",
+          'console.log(["A", process.execPath, process.argv[1], process.argv.slice(2).join("|"), stdin.trim()].join("::"));',
+          "process.exit(3);",
+        ].join("\n"),
+      );
+      const before = runners();
+      expect(before).toHaveLength(1);
+      const runnerPath = path.join(cache, before[0]!);
+      const mtime = fs.statSync(runnerPath).mtimeMs;
+      const stubB = writeStubExecutable(
+        binB,
+        "beta",
+        'const q: string = process.argv[2] ?? "";\nconsole.log("B:" + q + ":" + process.execPath);',
+      );
+      expect(runners()).toEqual(before);
+      expect(fs.statSync(runnerPath).mtimeMs).toBe(mtime);
+      const a = await runProcess({
+        cmd: [stubA, "x", "y z"],
+        cwd: dirA,
+        env: withBin(binA),
+        stdin: "payload-a\n",
+      });
+      expect(a.code).toBe(3);
+      expect(a.stdout.trim()).toBe(`A::${stubA}::${stubA}::x|y z::payload-a`);
+      const b = await runProcess({
+        cmd: [stubB, "q"],
+        cwd: dirB,
+        env: withBin(binB),
+      });
+      expect(b.code).toBe(0);
+      expect(b.stdout.trim()).toBe(`B:q:${stubB}`);
+      expect(exeSubsystem(stubA)).toBe(2);
+      expect(exeSubsystem(stubB)).toBe(2);
+      // Hard-link pin: the stubs must share the cached runner as a hard link,
+      // not a per-stub copy. A copy-per-stub regression would pass inode-agnostic
+      // tests but leaves nlink 1 everywhere; cross-volume copy fallback stays correct.
+      // nlink is asserted only where a hard link is possible (same device), since
+      // a cross-volume copy fallback legitimately has nlink 1 by design.
+      const runnerStat = fs.statSync(runnerPath);
+      const aStat = fs.statSync(stubA);
+      const bStat = fs.statSync(stubB);
+      if (aStat.dev === runnerStat.dev) {
+        expect(aStat.ino).toBe(runnerStat.ino);
+        expect(aStat.nlink).toBeGreaterThan(1);
+      }
+      if (bStat.dev === runnerStat.dev) {
+        expect(bStat.ino).toBe(runnerStat.ino);
+        expect(bStat.nlink).toBeGreaterThan(1);
+      }
+      writeStubExecutable(
+        binB,
+        "beta",
+        'console.log("B2:" + process.argv.slice(2).join("|"));',
+      );
+      const b2 = await runProcess({
+        cmd: [stubB, "q"],
+        cwd: dirB,
+        env: withBin(binB),
+      });
+      expect(b2.stdout.trim()).toBe("B2:q");
+      const stale = path.join(cache, "runner-0.0.0-stale.exe");
+      fs.writeFileSync(stale, "stale");
+      const legacy = path.join(cache, `${"a".repeat(64)}.exe`);
+      fs.writeFileSync(legacy, "legacy");
+      writeStubExecutable(binB, "gamma", "process.exit(0);");
+      expect(fs.existsSync(stale)).toBe(false);
+      expect(fs.existsSync(legacy)).toBe(false);
+      expect(runners()).toEqual(before);
+      expect(fs.statSync(runnerPath).mtimeMs).toBe(mtime);
+      const loneDir = makeTmp("stub-exe-lone-");
+      const lone = path.join(loneDir, "beta.exe");
+      fs.copyFileSync(stubB, lone);
+      const orphan = await runProcess({
+        cmd: [lone],
+        cwd: loneDir,
+        env: withBin(loneDir),
+      });
+      expect(orphan.code).toBe(127);
+      expect(orphan.stderr).toContain("no script beside executable");
+    },
+    20_000,
+  );
+
+  it.skipIf(process.platform !== "win32")(
+    "skips pruning a stale runner that is still running, then prunes it on a later write",
+    async () => {
+      const cache = path.join(os.tmpdir(), "factory-stub-cache");
+      const current = fs
+        .readdirSync(cache)
+        .filter((name) => /^runner-.*\.exe$/i.test(name));
+      expect(current).toHaveLength(1);
+      const runnerPath = path.join(cache, current[0]!);
+      const staleBase = "runner-0.0.0-running";
+      const staleExe = path.join(cache, `${staleBase}.exe`);
+      const staleScript = path.join(cache, `${staleBase}.stub.mts`);
+      const started = path.join(cache, `${staleBase}.started`);
+      const release = path.join(cache, `${staleBase}.release`);
+      const dir = makeTmp("stub-exe-running-");
+      const bin = path.join(dir, "bin");
+      const controller = new AbortController();
+      let sleeper: ReturnType<typeof runProcess> | undefined;
+      const sleeperScript = [
+        'import fs from "node:fs";',
+        'import path from "node:path";',
+        "const dir = path.dirname(process.execPath);",
+        'const base = path.basename(process.execPath).replace(/\\.exe$/i, "");',
+        'fs.writeFileSync(path.join(dir, base + ".started"), "go");',
+        'while (!fs.existsSync(path.join(dir, base + ".release"))) {',
+        "  await Bun.sleep(25);",
+        "}",
+        'console.log("released");',
+      ].join("\n");
+      try {
+        // A concurrent suite's prune can delete the stale copy before it
+        // launches; only the started marker proves this attempt is running.
+        let running = false;
+        for (let attempt = 0; attempt < 3 && !running; attempt++) {
+          fs.rmSync(started, { force: true });
+          fs.rmSync(release, { force: true });
+          fs.copyFileSync(runnerPath, staleExe);
+          fs.writeFileSync(staleScript, `${sleeperScript}\n`, "utf8");
+          sleeper = runProcess({
+            cmd: [staleExe],
+            cwd: dir,
+            env: withBin(bin),
+            signal: controller.signal,
+          });
+          let settled = false;
+          void sleeper.then(() => {
+            settled = true;
+          });
+          const deadline = Date.now() + 15_000;
+          while (Date.now() < deadline && !settled) {
+            if (fs.existsSync(started)) {
+              running = true;
+              break;
+            }
+            await Bun.sleep(25);
+          }
+        }
+        expect(running).toBe(true);
+        if (!sleeper) throw new Error("sleeper never started");
+        const pending = sleeper;
+        expect(() =>
+          writeStubExecutable(bin, "trigger", "process.exit(0);"),
+        ).not.toThrow();
+        expect(fs.existsSync(staleExe)).toBe(true);
+        fs.writeFileSync(release, "go");
+        const done = await pending;
+        expect(done.code).toBe(0);
+        expect(done.stdout).toContain("released");
+        writeStubExecutable(bin, "trigger", "process.exit(0);");
+        expect(fs.existsSync(staleExe)).toBe(false);
+      } finally {
+        fs.writeFileSync(release, "go");
+        controller.abort();
+        await sleeper;
+        fs.rmSync(staleExe, { force: true });
+        fs.rmSync(staleScript, { force: true });
+        fs.rmSync(started, { force: true });
+        fs.rmSync(release, { force: true });
+      }
+    },
+    30_000,
+  );
 
   it.skipIf(process.platform === "win32")(
     "writes the unchanged shebang script with the executable bit on POSIX",
