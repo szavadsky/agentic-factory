@@ -234,8 +234,9 @@ export function openAcpxTranscript(path: string | undefined): {
 
 /**
  * Parser for acpx's `--format json` stdout: a raw ACP JSON-RPC transcript, not
- * an acpx event stream. Requests and responses share ids, so the prompt result
- * is the response to the `session/prompt` request.
+ * an acpx event stream. The two directions run independent id sequences in one
+ * stream, so an agent-to-client answer can reuse the prompt id; the prompt
+ * result is the id-matching `session/prompt` response carrying a `stopReason`.
  *
  * Agent text arrives as `agent_message_chunk` notifications. Flush on every
  * other session update so a banner and the model reply are separate messages;
@@ -362,6 +363,10 @@ export class AcpxTranscriptParser {
     if (!result || this.promptId === undefined || frame.id !== this.promptId) {
       return false;
     }
+    // Agent-to-client answers (permission asks) run their own id sequence in
+    // the same stream and can reuse the prompt id; only a PromptResponse
+    // (a string stopReason) settles the prompt.
+    if (typeof result.stopReason !== "string") return false;
     this.promptResult = result;
     if (typeof result.sessionId === "string") this.sessionId = result.sessionId;
     this.flush();
