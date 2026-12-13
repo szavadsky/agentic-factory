@@ -242,7 +242,8 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
   {
     name: "pack_path",
     level: "goal",
-    meaning: "Path to this iteration's (or epic's) context pack.",
+    meaning:
+      "Path to this iteration's (or epic's) context pack; empty when the turn runs before the pack is written.",
     sample:
       "/home/slava/aiexp/agentic-swarm/.factory/artifacts/dry-run/pack.md",
   },

@@ -451,6 +451,7 @@ export async function runPmTurn(
     state: State;
     cwd: string;
     scope?: PmScope;
+    packPath?: string;
   },
   target: TurnTarget,
   input: PmTurnInput,

@@ -69,7 +69,18 @@ interface PmPromptInput {
 /** The variables a PM-role turn renders, whichever step of the PM flow runs it. */
 export function pmTurnVars(
   runtime: KernelRuntime,
-  opts: { iteration: number; state: State; scope?: PmScope },
+  opts: {
+    iteration: number;
+    state: State;
+    scope?: PmScope;
+    /**
+     * The context pack path to render, overriding the iteration's pack.
+     * Plan-check turns pass `""` before the boundary writes the pack, or the
+     * written pack mid-iteration; other PM turns omit it and name the
+     * iteration's pack.
+     */
+    packPath?: string;
+  },
   input: PmPromptInput,
 ): Record<string, string> {
   const epic = scopeEpic(opts.scope ?? { kind: "goal" });
@@ -79,12 +90,14 @@ export function pmTurnVars(
     epic: epic ?? "",
     epic_scoped: epic ? "true" : "false",
     intent_path: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
-    pack_path: runtime.store.pathOf({
-      area: "goal",
-      rel: epic
-        ? epicContextPackRelPath(opts.iteration, epic)
-        : contextPackRelPath(opts.iteration),
-    }),
+    pack_path:
+      opts.packPath ??
+      runtime.store.pathOf({
+        area: "goal",
+        rel: epic
+          ? epicContextPackRelPath(opts.iteration, epic)
+          : contextPackRelPath(opts.iteration),
+      }),
     plans: input.planList,
     plan_diff: input.planDiff ?? "none",
     tasks_dir: runtime.store.tasks.dir,

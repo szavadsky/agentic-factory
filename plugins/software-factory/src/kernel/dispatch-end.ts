@@ -4,9 +4,11 @@
  * iteration end at the boundary or as infra. The infra wait behind the stop
  * lives in `dispatch-infra-wait.ts`.
  */
+import fs from "node:fs";
 import { errorMessage } from "../core/text.js";
 import { isOutageCause } from "../harness/fallback.js";
 import { formatCause, infraCause, makeCause } from "./cause.js";
+import { contextPackRelPath } from "./context-pack.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { derive } from "./derive.js";
 import { runEpicCheckStage } from "./dispatch-epic-check.js";
@@ -200,12 +202,21 @@ async function runPlanCheckStage(
     const round = await runBoundaryTurn(
       state.runtime,
       { iteration: state.iteration, step: PLAN_CHECK_STEP },
-      () =>
-        runPlanCheckRound(state.runtime, {
+      () => {
+        const packPath = state.runtime.store.pathOf({
+          area: "goal",
+          rel: contextPackRelPath(state.iteration),
+        });
+        return runPlanCheckRound(state.runtime, {
           iteration: state.iteration,
           round: rounds + 1,
           state: snapshot,
-        }),
+          // The checker reads the goal's context pack for this iteration.
+          // Mid-iteration this names the latest written pack; a boundary that
+          // continued dispatch before writing its pack wrote none, so name none.
+          packPath: fs.existsSync(packPath) ? packPath : undefined,
+        });
+      },
     );
     if (round.status === "architect") {
       state.planCheckFindings.push(...round.findings);

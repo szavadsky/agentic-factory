@@ -152,11 +152,11 @@ describe("resume repair — nothing dispatchable", () => {
         "utf8",
       );
       // An unreadable holds entry: nothing can be scanned from the mailbox.
-      fs.writeFileSync(
-        path.join(goalDir, "mailbox", "holds"),
-        "\nnot a directory\n",
-        "utf8",
-      );
+      // The goal layout may already have created holds as a directory, so
+      // remove it first or the file state is unreachable.
+      const holdsPath = path.join(goalDir, "mailbox", "holds");
+      fs.rmSync(holdsPath, { recursive: true, force: true });
+      fs.writeFileSync(holdsPath, "\nnot a directory\n", "utf8");
 
       const second = new FakeHarness({ id: "fake" });
       scriptRepairSecondLaunch(second, taskDir, goalDir);

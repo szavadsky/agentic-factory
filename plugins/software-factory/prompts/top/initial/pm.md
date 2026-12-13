@@ -148,7 +148,9 @@ goal: false
   {{plans}}
 - plan diff: {{plan_diff}}
 - tasks directory: `{{tasks_dir}}`
+  {%- if pack_path != '' %}
 - context pack (full lists and history): {{pack_path}}
+  {%- endif %}
 - open task files with status: `{{existing_tasks}}`
 - validator findings: `{{repair}}` — empty on the first ask
 - pending steers: `{{steers}}`

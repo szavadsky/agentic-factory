@@ -279,7 +279,8 @@ function planCheckProvenanceFindings(
  * `unmerged` park continues as a task. `leave` keeps the slug for the
  * architect with a reason. The record uses the PM step, so it stays out of the
  * item's turn count and prices into the iteration's spend like every other PM
- * turn.
+ * turn. The round's caller decides the pack: none at a boundary, the written
+ * pack mid-iteration.
  *
  * Accepted routes commit to a `plan-check-routes` script record after their
  * cancels; a failed rung's routes die with its rollback. A turn that exhausts
@@ -298,6 +299,7 @@ export async function runPlanCheckPm(
     state: State;
     followUps: PlanCheckFollowUp[];
     cwd: string;
+    packPath?: string;
     scope?: PmScope;
   },
 ): Promise<PlanCheckPmResult> {
@@ -305,13 +307,14 @@ export async function runPlanCheckPm(
   const left = [...slugs];
   const setup = await setupPmTurn(runtime, opts);
   const brief = await planCheckPmBrief(runtime, opts);
+  const turnOpts = { ...opts, packPath: opts.packPath ?? "" };
   let failure: string[] = [];
 
   for (const [index, rung] of rungSteps(runtime).entries()) {
     const round = index + 1;
     const target = boundaryTarget(runtime, "pm", rung.alias);
     const { tasks } = await readTasks(runtime);
-    const result = await runPmTurn(runtime, opts, target, {
+    const result = await runPmTurn(runtime, turnOpts, target, {
       round,
       mode: "plan-check",
       planList: setup.planList,

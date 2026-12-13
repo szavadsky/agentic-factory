@@ -5,7 +5,10 @@
  * drain stay the goal stage's.
  */
 
+import fs from "node:fs";
+
 import { makeCause } from "./cause.js";
+import { epicContextPackRelPath } from "./context-pack.js";
 import { derive } from "./derive.js";
 import { epicDrainsEnabled, setEpicDrain } from "./dispatch-state.js";
 import type { DispatchState } from "./dispatch-types.js";
@@ -100,13 +103,21 @@ export async function runEpicCheckStage(
     const turn = await runBoundaryTurn(
       runtime,
       { iteration: state.iteration, step: PLAN_CHECK_STEP },
-      () =>
-        runPlanCheck(runtime, {
+      () => {
+        const epicPack = runtime.store.pathOf({
+          area: "goal",
+          rel: epicContextPackRelPath(state.iteration, epic),
+        });
+        return runPlanCheck(runtime, {
           iteration: state.iteration,
           round: epicRound(records, state.iteration, epic),
           state: snapshot,
           epic,
-        }),
+          // Mid-iteration names the latest written epic pack; an epic no
+          // consult wrote a pack for gets none.
+          packPath: fs.existsSync(epicPack) ? epicPack : undefined,
+        });
+      },
     );
     if (turn.infra) return turn.infra;
     // A crashed checker only adds progress; it never drains the epic itself.
