@@ -2,12 +2,23 @@
 
 import { type PlanCheckPmResult } from "./pm.js";
 import type { OutageStop } from "./outage-retry.js";
+import type { ForwardedConcern } from "./context-pack/types.js";
+import type { OpenDebt } from "./derive.js";
 import {
   type Outcome,
   type PlanCheckEvidence,
   type PlanCheckFollowUp,
   type PlanCheckVerdict,
 } from "./types.js";
+
+/** The concerns, debts and held-back count one checker brief lists for an audience. */
+export interface CheckerConcernBatch {
+  concerns: ForwardedConcern[];
+  debts: OpenDebt[];
+  remainder: number;
+  ids: Set<string>;
+  lines: string;
+}
 
 export interface PlanCheckTurn {
   verdict: PlanCheckVerdict;

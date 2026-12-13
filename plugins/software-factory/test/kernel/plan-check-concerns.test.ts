@@ -273,7 +273,7 @@ function registerDebtKindValidation(): void {
         new Set([CONCERN_ID]),
       ),
     ).toEqual([
-      `concern id "${DEBT_ID}" is not an open concern; name an id from the brief's concern list`,
+      `concern id "${DEBT_ID}" is not in the brief's concern list; name an id from the brief's list`,
     ]);
   });
 }
@@ -318,7 +318,7 @@ function registerConcernValidation(): void {
         open,
       ),
     ).toEqual([
-      'concern id "c-ghost" is not an open concern; name an id from the brief\'s concern list',
+      "concern id \"c-ghost\" is not in the brief's concern list; name an id from the brief's list",
     ]);
     expect(
       validatePlanCheck([plan], check({ action: "task", slug: "gamma" }), open),

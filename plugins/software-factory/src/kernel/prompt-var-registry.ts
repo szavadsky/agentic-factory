@@ -380,7 +380,7 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
     name: "open_concerns",
     level: "iteration",
     meaning:
-      "Undisposed concerns sent to this checker, with id, kind, calibration, source and holds, `none` when empty; disposed concerns leave the prompt and stay in the pack and records.",
+      "One batch (blocking first, then oldest) of undisposed concerns sent to this checker plus open debt, with id, kind, calibration, source and holds, a held-back count when more remain, `none` when empty; disposed concerns leave the prompt and stay in the pack and records.",
     sample: "dry-run open_concerns",
   },
   {

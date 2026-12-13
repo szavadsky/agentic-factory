@@ -26,7 +26,7 @@ A task's status already accounts for its `deps`. A continuation is a task whose 
 
 ## Concerns
 
-The turn block lists only undisposed concerns sent to this check, by id; judge each. An omitted one reaches the architect unresolved; folded, closed, addressed and dismissed concerns are disposed and not listed (the records keep them). A debt-kind concern retires only through `debtClosed` or a `debt closed:` line; the turn block lists the open debt register, and you close debt your own check shows is already gone, with the id and a reason.
+The turn block lists one batch of undisposed concerns sent to this check, by id; judge each, name only listed ids. A count names held-back items a later check lists. An omitted one reaches the architect unresolved; folded, closed, addressed and dismissed concerns are disposed and not listed (records keep them). Debt in the same batch retires only through `debtClosed` or a `debt closed:` line; close debt your check shows gone, with id and reason.
 
 ## Scrutiny
 

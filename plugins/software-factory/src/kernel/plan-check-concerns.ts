@@ -3,15 +3,18 @@ import {
   normalizeSlug,
   type PlanCheckConcern,
   type PlanCheckFollowUp,
+  type State,
 } from "./types.js";
 import {
   debtRegisterLine,
   formatOpenConcern,
   heldByConcern,
-  openConcerns,
+  partitionConcerns,
   recordsForAudience,
 } from "./context-pack.js";
 import { partitionDebts } from "./derive.js";
+import type { CheckerConcernBatch } from "./plan-check-types.js";
+import { concernTurnBatch } from "./pm/holds.js";
 import type { StepRecord, TaskFile } from "./types.js";
 
 /**
@@ -36,7 +39,7 @@ export function concernFindings(
     seen.add(entry.id);
     if (knownConcernIds && !knownConcernIds.has(entry.id)) {
       findings.push(
-        `concern id "${entry.id}" is not an open concern; name an id from the brief's concern list`,
+        `concern id "${entry.id}" is not in the brief's concern list; name an id from the brief's list`,
       );
     }
     if (entry.action === "resolve" || entry.action === "reopen") {
@@ -80,55 +83,92 @@ export function citedConcernFindings(
 }
 
 /**
- * Only the items this checker must decide now, or `none`. Folded, closed,
- * addressed and dismissed concerns are disposed and leave the prompt; the
- * pack and records keep them.
+ * One batch selection for a checker audience (goal, or one epic): the open
+ * concerns and debts `concernTurnBatch` takes (blocking first, then oldest,
+ * at most `CONCERN_TURN_BATCH` items), plus the held-back remainder count.
+ * `lines` and `ids` both come from this selection, so the brief the checker
+ * reads and the ids its validator accepts cannot disagree. Held-back items
+ * stay open and later checks list them. Without a state snapshot no raiser
+ * blocks.
+ */
+export function checkerConcernBatch(
+  records: readonly StepRecord[],
+  tasks: readonly TaskFile[],
+  holds: readonly Hold[],
+  epic?: string,
+  state?: Pick<State, "tasks">,
+): CheckerConcernBatch {
+  const audience =
+    epic === undefined ? undefined : { kind: "epic" as const, epic };
+  const { open: concerns, derived } = partitionConcerns(records, {
+    tasks,
+    holds,
+    ...(audience ? { audience } : {}),
+  });
+  const debts = partitionDebts(
+    audience ? recordsForAudience(records, tasks, audience) : records,
+    undefined,
+    tasks,
+  ).open;
+  const batch = concernTurnBatch(
+    concerns,
+    debts,
+    [],
+    derived,
+    state ?? { tasks: {} },
+  );
+  const heldBy = heldByConcern(batch.concerns, holds);
+  const lines = [
+    ...batch.concerns.map((concern) =>
+      formatOpenConcern(concern, heldBy.get(concern.id) ?? []),
+    ),
+    ...(batch.debts.length > 0
+      ? [
+          "debt register (own one by citing its id in a task's `concerns:`, or close it with `debtClosed`):",
+          ...batch.debts.map(debtRegisterLine),
+        ]
+      : []),
+    ...(batch.remainder > 0
+      ? [
+          `… and ${batch.remainder} more open item(s) not listed in this brief; later checks list them (blocking first, then oldest)`,
+        ]
+      : []),
+  ];
+  return {
+    concerns: batch.concerns,
+    debts: batch.debts,
+    remainder: batch.remainder,
+    ids: new Set(batch.concerns.map((concern) => concern.id)),
+    lines: lines.length > 0 ? lines.join("\n") : "none",
+  };
+}
+
+/**
+ * Only the items this checker must decide now, or `none`: one batch of the
+ * audience's open concerns and debts, with the held-back remainder as a
+ * count. Folded, closed, addressed and dismissed concerns are disposed and
+ * leave the prompt; the pack and records keep them.
  */
 export function openConcernLines(
   records: readonly StepRecord[],
   tasks: readonly TaskFile[],
   holds: readonly Hold[],
   epic?: string,
+  state?: Pick<State, "tasks">,
 ): string {
-  const audience =
-    epic === undefined ? undefined : { kind: "epic" as const, epic };
-  const concerns = openConcerns(records, tasks, holds, audience);
-  const heldBy = heldByConcern(concerns, holds);
-  const debts = partitionDebts(
-    audience ? recordsForAudience(records, tasks, audience) : records,
-    undefined,
-    tasks,
-  ).open;
-  const lines = [
-    ...concerns.map((concern) =>
-      formatOpenConcern(concern, heldBy.get(concern.id) ?? []),
-    ),
-    ...(debts.length > 0
-      ? [
-          "debt register (own one by citing its id in a task's `concerns:`, or close it with `debtClosed`):",
-          ...debts.map(debtRegisterLine),
-        ]
-      : []),
-  ];
-  return lines.length > 0 ? lines.join("\n") : "none";
+  return checkerConcernBatch(records, tasks, holds, epic, state).lines;
 }
 
 /**
- * The ids the checker may name: exactly the ids the brief lists, the open
- * concerns for its audience.
+ * The ids the checker may name: exactly the ids the brief lists, one batch
+ * for its audience.
  */
 export function briefConcernIds(
   records: readonly StepRecord[],
   tasks: readonly TaskFile[],
   holds: readonly Hold[] = [],
   epic?: string,
+  state?: Pick<State, "tasks">,
 ): Set<string> {
-  return new Set(
-    openConcerns(
-      records,
-      tasks,
-      holds,
-      epic === undefined ? undefined : { kind: "epic" as const, epic },
-    ).map((concern) => concern.id),
-  );
+  return checkerConcernBatch(records, tasks, holds, epic, state).ids;
 }

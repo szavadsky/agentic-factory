@@ -132,7 +132,7 @@ function newLayoutConcerns(): void {
       );
       expect(ghost.code).toBe(1);
       expect(ghost.err).toContain(
-        'concern id "c-ghost" is not an open concern',
+        'concern id "c-ghost" is not in the brief\'s concern list',
       );
 
       const id = recordedConcernId({ kind: "risk", text: concernText });
@@ -200,7 +200,7 @@ function newLayoutTaskResolvedConcern(): void {
       );
       expect(alreadyResolved.code).toBe(1);
       expect(alreadyResolved.err).toContain(
-        `concern id "${id}" is not an open concern`,
+        `concern id "${id}" is not in the brief's concern list`,
       );
     }),
   );
