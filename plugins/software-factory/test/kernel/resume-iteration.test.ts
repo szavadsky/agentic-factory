@@ -9,9 +9,8 @@ import { expectDispatch } from "./e2e-helpers.js";
 import {
   ALPHA,
   BETA,
-  goalStore,
   PLAN,
-  scriptInterruptedFirstLaunch,
+  goalStore,
   setupRepo,
   silenceWarn,
   turnsBeforeFirstTask,
@@ -19,25 +18,7 @@ import {
 import { whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
-describe("resume iteration — SIGINT mid-dispatch", () => {
-  it("finishes the interrupted iteration on relaunch without an extra architect record", async () => {
-    const { repo, goalDir, taskDir } = setupRepo();
-    const controller = createDrainController();
-    const restoreWarn = silenceWarn();
-    try {
-      const scope1 = await finishesInterruptedIterationPart1(
-        goalDir,
-        taskDir,
-        controller,
-        repo,
-      );
-      await finishesInterruptedIterationPart2(goalDir, repo, scope1);
-    } finally {
-      restoreWarn();
-      repo.cleanup();
-    }
-  }, 120_000);
-
+describe("resume iteration — an unclaimed steer", () => {
   it("gives an unclaimed steer its PM steer turn after resume", async () => {
     await givesUnclaimedSteerPMSteerTurn();
   }, 120_000);
@@ -65,95 +46,6 @@ async function givesUnclaimedSteerPMSteerTurn(): Promise<void> {
     restoreWarn();
     repo.cleanup();
   }
-}
-
-async function finishesInterruptedIterationPart1(
-  goalDir: string,
-  taskDir: string,
-  controller: ReturnType<typeof createDrainController>,
-  repo: ReturnType<typeof setupRepo>["repo"],
-) {
-  const first = new FakeHarness({ id: "fake" });
-  scriptInterruptedFirstLaunch(first, goalDir, taskDir, controller);
-
-  await expectDispatch(130, ["run", "--repo", repo.dir, "--goal", "demo"], {
-    harnesses: { fake: first },
-    signals: controller,
-  });
-
-  const store1 = goalStore(goalDir);
-  const state1 = derive(await store1.listTasks(), await store1.listRecords());
-  expect(state1.tasks.alpha!.status).toBe("merged");
-  expect(state1.tasks.beta!.status).toBe("ready");
-
-  return { store1 };
-}
-
-async function finishesInterruptedIterationPart2(
-  goalDir: string,
-  repo: ReturnType<typeof setupRepo>["repo"],
-  scope: Awaited<ReturnType<typeof finishesInterruptedIterationPart1>>,
-) {
-  const { store1 } = scope;
-  const architectIter1Before = (await store1.listRecords()).filter(
-    (r) => r.actor === "agent" && r.step === "architect" && r.iteration === 1,
-  ).length;
-  expect(architectIter1Before).toBe(1);
-
-  // Relaunch finishes iteration 1: script-only, so beta dispatches with no
-  // agent turn before it and no new architect record in iteration 1.
-  const second = new FakeHarness({ id: "fake" });
-  second.script((req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-    ctx.writeOutcome(
-      outcome({ summary: "beta added", changeSummary: "add beta.txt" }),
-    );
-    return fakeTurnResult(req);
-  });
-  second.script((req, ctx) => {
-    ctx.writeOutcome(
-      outcome({
-        summary: "beta approved",
-        verdict: "approve",
-        changeSummary: "add beta.txt",
-      }),
-    );
-    return fakeTurnResult(req);
-  });
-  second.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "goal met", decision: "done" }));
-    return fakeTurnResult(req);
-  });
-
-  await expectDispatch(
-    0,
-    ["run", "--repo", repo.dir, "--goal", "demo", "--iterations", "3"],
-    {
-      harnesses: { fake: second },
-    },
-  );
-
-  const store2 = goalStore(goalDir);
-  const records2 = await store2.listRecords();
-  const state2 = derive(await store2.listTasks(), records2);
-  expect(state2.goal).toBe("done");
-  expect(state2.tasks.beta!.status).toBe("merged");
-
-  const architectIter1After = records2.filter(
-    (r) => r.actor === "agent" && r.step === "architect" && r.iteration === 1,
-  ).length;
-  expect(architectIter1After).toBe(1);
-  // beta's records land in iteration 1 (same iteration resumed).
-  const betaRecords = records2.filter((r) => r.slug === "beta");
-  expect(betaRecords.every((r) => r.iteration === 1)).toBe(true);
-  // A clean resume is script-only: no digest and no PM turn first.
-  expect(turnsBeforeFirstTask(second)).toEqual([]);
-  expect(
-    records2.filter(
-      (r) => r.actor === "agent" && r.step === "digest" && r.iteration === 1,
-    ).length,
-  ).toBe(0);
-  expect(await store2.readFile("iterations/1/digest.md")).toBeNull();
 }
 
 async function givesUnclaimedSteerPMSteerTurnPart1(

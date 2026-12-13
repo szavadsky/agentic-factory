@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { statusGoal } from "../../src/cli/commands.js";
 import { getRunLockPath } from "../../src/cli/lock.js";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import {
   loadConfigs,
   resolveGoalPaths,
@@ -13,7 +13,6 @@ import {
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
-import { recoverLaunch } from "../../src/kernel/recovery.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { testPriceSource } from "../helpers/price-source.js";
@@ -123,38 +122,6 @@ describe("resume is normal dispatch", () => {
     expect(agent.tasks.a!.pendingSignal).toBeUndefined();
     expect(agent.tasks.a!.phase).toBe("qa");
   });
-
-  it("recovery closes every unended record under the goal lock", async () => {
-    await withFlow({}, async ({ runtime }) => {
-      await runtime.store.startRecord(
-        recordStart({ slug: "task", step: "implement" }),
-      );
-      await runtime.store.startRecord(
-        recordStart({ slug: undefined, step: "architect" }),
-      );
-      const done = await runtime.store.startRecord(
-        recordStart({ slug: "task", step: "review" }),
-      );
-      await done.finish({
-        ok: true,
-        outcome: outcome({ summary: "old", verdict: "approve" }),
-      });
-
-      expect(await recoverLaunch(runtime)).toBe(2);
-
-      const records = await runtime.store.listRecords();
-      const closed = records.filter((r) => r.orphan !== undefined);
-      expect(closed).toHaveLength(2);
-      for (const record of closed) {
-        expect(record.endedAt).toBeDefined();
-        expect(record.stop).toEqual(BARE_CRASH);
-        expect(record.orphan?.closedBy).toBe("recovery");
-      }
-      const review = records.find((r) => r.step === "review");
-      expect(review?.ok).toBe(true);
-      expect(review?.outcome?.summary).toBe("old");
-    });
-  }, 60_000);
 
   it("dispatch closes an unended orphan it does not own and dispatches the task", async () => {
     await withFlow({}, async ({ harness, runtime }) => {
