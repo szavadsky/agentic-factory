@@ -179,7 +179,7 @@ function fileHash(file: string): string {
 }
 
 /** Snapshots the conflicted worktree before the resolve turn runs. */
-export async function snapshotConflictMerge(
+async function snapshotConflictMerge(
   cwd: string,
   conflicts: readonly string[],
 ): Promise<ConflictSnapshot> {

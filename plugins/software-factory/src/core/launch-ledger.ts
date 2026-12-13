@@ -10,7 +10,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "./os/index.js";
 import type { LaunchLedgerEntry } from "./launch-ledger-types.js";
-export type { LaunchLedgerEntry } from "./launch-ledger-types.js";
 
 /** Grace between SIGTERM and SIGKILL on a reaped ledger group. */
 const REAP_GRACE_MS = 200;
@@ -46,7 +45,7 @@ export function appendLaunchLedger(pgid: number): void {
 }
 
 /** The ledger's entries; a missing or corrupt ledger reads as empty. */
-export function readLaunchLedger(ledgerFile: string): LaunchLedgerEntry[] {
+function readLaunchLedger(ledgerFile: string): LaunchLedgerEntry[] {
   let raw: string;
   try {
     raw = fs.readFileSync(ledgerFile, "utf8");

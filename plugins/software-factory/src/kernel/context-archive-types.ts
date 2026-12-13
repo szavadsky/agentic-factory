@@ -15,7 +15,7 @@ export interface ArchivedTask {
  * `no-baseline-turn` when no usable previous architect turn exists (first
  * launch, or its counters went unreported) rather than a verdict.
  */
-export type ArchiveTurnStatus = "accept" | "reject" | "no-baseline-turn";
+type ArchiveTurnStatus = "accept" | "reject" | "no-baseline-turn";
 
 export interface ArchiveTurnBudget {
   status: ArchiveTurnStatus;

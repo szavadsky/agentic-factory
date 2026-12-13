@@ -52,7 +52,7 @@ export const architectureFlowStepSchema = baseStepSchema
   );
 
 /** One launch-reason flow: reasons, optional parity and steps ending in `pm`. */
-export const architectureFlowSchema = z
+const architectureFlowSchema = z
   .object({
     when: z.array(z.enum(ARCHITECT_REASONS)).min(1),
     parity: z.enum(FLOW_PARITIES).optional(),

@@ -68,7 +68,7 @@ export function lastAcceptance(
 }
 
 /** The latest productive agent turn: the fix whose dispositions a deferred review judges. */
-export function lastProductiveTurn(
+function lastProductiveTurn(
   records: StepRecord[],
   slug: string,
   flow: FlowDefinition,

@@ -26,7 +26,7 @@ import type { TaskFile, TaskFileFinding } from "./tasks.js";
 export type { RefMovePlan } from "../record-types.js";
 
 /** Result recorded by the kernel's `dev-pipeline` script for a dev CI/CD concern. */
-export interface CicdPipelineRecord {
+interface CicdPipelineRecord {
   concernSeq: number;
   kind: CicdConcernKind;
   outcome: DevPipelineOutcome;
@@ -323,7 +323,7 @@ export interface TurnRecord {
 /**
  * The directory a goal artifact lives in; `goal` owns the files no sub-store does.
  */
-export type ArtifactArea =
+type ArtifactArea =
   | "goal"
   | "records"
   | "tasks"
@@ -349,7 +349,7 @@ export interface RecordDir {
 }
 
 /** The files a record directory owns; nothing else is a record. */
-export type RecordFile = "started.yaml" | "outcome.yaml" | "end.yaml";
+type RecordFile = "started.yaml" | "outcome.yaml" | "end.yaml";
 
 export interface RecordStore {
   /** Absolute directory the record owns; prompts and briefs carry it. */
@@ -411,7 +411,7 @@ export interface PlanStore {
 }
 
 /** The files one iteration directory owns. */
-export type IterationFile =
+type IterationFile =
   | "context-pack.md"
   | "context-data.json"
   | "summary.md"

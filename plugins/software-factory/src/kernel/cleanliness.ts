@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 
-export const DEFAULT_MAX_FILE_SIZE_BYTES = 1048576; // 1 MB
+const DEFAULT_MAX_FILE_SIZE_BYTES = 1048576; // 1 MB
 
 /** The kernel cleanliness check's name in a checks record. */
 export const CLEANLINESS_CHECK = "cleanliness";

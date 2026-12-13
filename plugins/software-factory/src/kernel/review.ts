@@ -101,7 +101,7 @@ export function isVerdictStep(step: FlowStep | undefined): boolean {
 }
 
 /** Change requests a step's agent may issue before its call is the last one. */
-export function changeRequestBound(step: FlowStep): number {
+function changeRequestBound(step: FlowStep): number {
   return step.changeRequests ?? DEFAULT_CHANGE_REQUESTS;
 }
 

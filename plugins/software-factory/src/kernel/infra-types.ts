@@ -60,7 +60,7 @@ export const infraIncidentSchema = z
     }
   });
 
-export type InfraGate = z.infer<typeof infraGateSchema>;
+type InfraGate = z.infer<typeof infraGateSchema>;
 export type InfraIncident = z.infer<typeof infraIncidentSchema>;
 export type InfraReport = {
   gates: InfraGate[];

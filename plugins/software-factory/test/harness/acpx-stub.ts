@@ -27,7 +27,7 @@ export interface AcpxStubModel {
   effort: string[];
 }
 
-export interface AcpxStubBehavior {
+interface AcpxStubBehavior {
   usage?: Record<string, number> | null;
   sessionUsage?: {
     input: number;

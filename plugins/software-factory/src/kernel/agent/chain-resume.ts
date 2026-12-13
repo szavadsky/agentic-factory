@@ -6,9 +6,7 @@ import { resumeBlocker, resumeNote, sessionBlocker } from "../flow-context.js";
 import type { KernelRuntime } from "../types.js";
 import type { AgentTurnSpec, GitTreeState, Tier } from "./types.js";
 
-export async function gitTreeState(
-  cwd: string,
-): Promise<GitTreeState | undefined> {
+async function gitTreeState(cwd: string): Promise<GitTreeState | undefined> {
   const state = await branchStatus(cwd);
   if (state === undefined || state.head === "HEAD") return undefined;
   return {

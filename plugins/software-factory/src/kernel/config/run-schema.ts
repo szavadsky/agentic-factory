@@ -109,7 +109,7 @@ export const processOverrideSchema = processObjectSchema.extend({
 });
 
 /** Run layer: not tracked; aliases, price ids, limits, session store, scout pin. */
-export const fallbackSchema = z.union([
+const fallbackSchema = z.union([
   z
     .object({
       /** Run-config alias whose whole ladder this tier reuses. */
@@ -144,7 +144,7 @@ export const fallbackSchema = z.union([
     ),
 ]);
 
-export const aliasSchema = z
+const aliasSchema = z
   .object({
     harness: z.string().min(1),
     model: z.string().min(1),
@@ -313,7 +313,7 @@ export const harnessEntrySchema = z
   });
 
 /** Base sandbox wrapper for harness spawns; per-turn binds follow before `--`. */
-export const sandboxSchema = z
+const sandboxSchema = z
   .object({
     binary: z.string().min(1),
     args: z.array(z.string()).default([]),

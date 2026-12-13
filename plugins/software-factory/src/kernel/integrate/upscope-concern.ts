@@ -32,7 +32,7 @@ export const UPSCOPE_CONCERN_STEP = "upscope-concern";
  * brief a later revision replaced is stale, so only records from the current
  * revision count.
  */
-export function upscopeRaiseOf(
+function upscopeRaiseOf(
   records: readonly StepRecord[],
   slug: string,
   round: number,
@@ -111,7 +111,7 @@ export function openUpscopeRaiseText(
 }
 
 /** The remainder concern text for one raise: the slug's seam plus its evidence sentence. */
-export function upscopeConcernText(slug: string, summary: string): string {
+function upscopeConcernText(slug: string, summary: string): string {
   return `upscope remainder for ${slug}: ${summary}`;
 }
 

@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** Every fenced YAML block body, in order. */
-export function fencedYamlBlocks(text: string): string[] {
+function fencedYamlBlocks(text: string): string[] {
   return [...text.matchAll(/```ya?ml\n([\s\S]*?)```/g)].map(
     (match) => match[1]!,
   );

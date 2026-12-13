@@ -8,7 +8,7 @@ import { makeTmp } from "../helpers/tmp.js";
 import { type E2EGoal, writeTask } from "./e2e-helpers.js";
 import { outcome } from "./test-env.js";
 
-export const PLAN = "# Plan\n\n## probe\nAnswer the probe question.\n";
+const PLAN = "# Plan\n\n## probe\nAnswer the probe question.\n";
 
 export function typedTask(
   slug: string,

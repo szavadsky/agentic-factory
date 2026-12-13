@@ -29,7 +29,7 @@ function goalPathsOf(run: StepRun, repoRoot: string): GoalPaths {
   );
 }
 
-export function pendingTargets(run: StepRun): PendingTarget[] {
+function pendingTargets(run: StepRun): PendingTarget[] {
   return (run.pendingResolve ?? []).map((pending) => {
     const entry = run.ensured.repos.find(
       (wt) => path.basename(wt.repoRoot) === pending.repo,
@@ -44,7 +44,7 @@ export function pendingTargets(run: StepRun): PendingTarget[] {
 }
 
 /** A repo's file as the turn and the park cause name it: prefixed by its repo in a multi-repo project. */
-export function repoFile(run: StepRun, repo: string, file: string): string {
+function repoFile(run: StepRun, repo: string, file: string): string {
   return run.ensured.repos.length > 1 ? `${repo}/${file}` : file;
 }
 

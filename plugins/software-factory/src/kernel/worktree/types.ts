@@ -45,7 +45,7 @@ export interface RepoBranchSync {
 }
 
 /** One worktree as created or reused: its branch, base and setup outcome. */
-export interface WorktreeOutcome {
+interface WorktreeOutcome {
   path: string;
   branch: string;
   created: boolean;

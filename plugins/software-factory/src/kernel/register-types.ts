@@ -29,7 +29,7 @@ export interface ArchitectRegister {
 }
 
 /** Which pass shape one iteration runs: the top's first turn, a middle iteration, or the goal's last. */
-export type SagaIterationKind = "first" | "middle" | "done";
+type SagaIterationKind = "first" | "middle" | "done";
 
 /** One iteration's saga pass order, computed from the register before the top turn. */
 export interface SagaPassPlan {

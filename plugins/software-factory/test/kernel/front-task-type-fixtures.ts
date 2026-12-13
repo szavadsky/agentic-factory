@@ -50,7 +50,7 @@ export const TWO_TYPE_PROCESS = [
 ].join("\n");
 
 /** A process layer with one development type for the task class. */
-export const SINGLE_TYPE_PROCESS = [
+const SINGLE_TYPE_PROCESS = [
   "flows:",
   "  feature:",
   "    steps:",

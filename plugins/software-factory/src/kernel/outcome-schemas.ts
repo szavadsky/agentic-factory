@@ -15,7 +15,7 @@ import {
   type TaskTypeDefinition,
 } from "./types.js";
 
-export { baseOutcomeSchema, normalizeSlug, outcomeSchema, outcomeSlugSchema };
+export { normalizeSlug, outcomeSchema, outcomeSlugSchema };
 
 /** Tolerant fallback for `any`-expectation kernel steps and unflagged flow steps. The architect-only `resolveCicdConcern` flag stays architect-only on every other step. */
 export const generalOutcomeSchema = baseOutcomeSchema
@@ -25,7 +25,7 @@ export const generalOutcomeSchema = baseOutcomeSchema
   .loose();
 
 /** Strict implementer outcome: base + replies, CI/CD concern, change summary, and standalone upscope. */
-export const implementOutcomeSchema = baseOutcomeSchema
+const implementOutcomeSchema = baseOutcomeSchema
   .extend({
     replies: outcomeRoleFields.replies,
     cicdConcern: outcomeRoleFields.cicdConcern,
@@ -35,7 +35,7 @@ export const implementOutcomeSchema = baseOutcomeSchema
   .strict();
 
 /** Strict reviewer outcome: base + verdict, findings, standalone upscope, and change summary. */
-export const reviewOutcomeSchema = baseOutcomeSchema
+const reviewOutcomeSchema = baseOutcomeSchema
   .extend({
     verdict: outcomeRoleFields.verdict,
     findings: outcomeRoleFields.findings,
@@ -45,7 +45,7 @@ export const reviewOutcomeSchema = baseOutcomeSchema
   .strict();
 
 /** Strict adjudicator outcome: base + verdict, merged findings, standalone upscope, and change summary. */
-export const adjudicationOutcomeSchema = baseOutcomeSchema
+const adjudicationOutcomeSchema = baseOutcomeSchema
   .extend({
     verdict: outcomeRoleFields.verdict,
     findings: outcomeRoleFields.findings,
@@ -70,7 +70,7 @@ export const qaOutcomeSchema = baseOutcomeSchema
   .strict();
 
 /** Strict architect / subarchitect outcome: base + decision, decisions, epic consults, marks, review answers, tradeoffs, and CI/CD resolution. */
-export const architectOutcomeSchema = baseOutcomeSchema
+const architectOutcomeSchema = baseOutcomeSchema
   .extend({
     decision: outcomeRoleFields.decision,
     decisions: outcomeRoleFields.decisions,
@@ -83,7 +83,7 @@ export const architectOutcomeSchema = baseOutcomeSchema
   .strict();
 
 /** Strict PM outcome: base + steer, stall, and plan-check routes. */
-export const pmOutcomeSchema = baseOutcomeSchema
+const pmOutcomeSchema = baseOutcomeSchema
   .extend({
     steerRoutes: outcomeRoleFields.steerRoutes,
     stallRoutes: outcomeRoleFields.stallRoutes,
@@ -92,7 +92,7 @@ export const pmOutcomeSchema = baseOutcomeSchema
   .strict();
 
 /** Strict plan-checker outcome: base + planCheck report. */
-export const planCheckerOutcomeSchema = baseOutcomeSchema
+const planCheckerOutcomeSchema = baseOutcomeSchema
   .extend({
     planCheck: outcomeRoleFields.planCheck,
   })

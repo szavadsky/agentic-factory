@@ -34,7 +34,7 @@ import {
   type Spec,
 } from "./scale-model.js";
 
-export interface ConcernStats {
+interface ConcernStats {
   recorded: number;
   distinct: number;
   reRaises: number;

@@ -9,7 +9,7 @@ import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
 import { whenTurn } from "./s2-helpers.js";
 import { outcome as goalOutcome } from "./test-env.js";
 
-export const REPO_HEAD = [
+const REPO_HEAD = [
   "baseBranch: main",
   "artifactRoot: .factory/artifacts",
   "setup: []",

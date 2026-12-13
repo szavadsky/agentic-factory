@@ -28,7 +28,7 @@ const poolsFileSchema = z
   .strict();
 
 /** A `quota-pools.yaml` the session store cannot read. */
-export class QuotaPoolsError extends Error {
+class QuotaPoolsError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "QuotaPoolsError";

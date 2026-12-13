@@ -78,7 +78,7 @@ export const ARCHITECTURE_STEPS = ["planreview", "planreturn"] as const;
  * boundary-block step: it runs on the architect's alias, so no run config
  * needs a second alias, and its records carry `architect: <epic>`.
  */
-export const HIERARCHY_STEPS = ["subarchitect", "subarchitecthost"] as const;
+const HIERARCHY_STEPS = ["subarchitect", "subarchitecthost"] as const;
 
 /** Every kernel turn outside a task flow; none starts a task turn. */
 export const KERNEL_STEPS = [
@@ -89,7 +89,7 @@ export const KERNEL_STEPS = [
 export type KernelStep = (typeof KERNEL_STEPS)[number];
 
 /** A boundary- or architecture-turn prompt; the alias is named elsewhere. */
-export interface PromptSpec extends RepairSpec {
+interface PromptSpec extends RepairSpec {
   /** Prompt template name under `prompts/`. */
   prompt: string;
 }
@@ -303,7 +303,7 @@ export interface FollowUp {
  * Escalation for a step: after `afterLaunches` counted launches of this step,
  * later turns run on `alias`.
  */
-export interface StepEscalation {
+interface StepEscalation {
   /** Counted launches after which later turns escalate. */
   afterLaunches: number;
   /** Run-config alias later turns run on. */
@@ -311,7 +311,7 @@ export interface StepEscalation {
 }
 
 /** The decide turn's own change-request budget. */
-export interface DecideBudget {
+interface DecideBudget {
   /** Change requests the decide turn may issue before its call is the last one. */
   changeRequests: number;
 }

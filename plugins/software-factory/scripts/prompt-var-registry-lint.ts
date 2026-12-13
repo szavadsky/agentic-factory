@@ -193,7 +193,7 @@ export function usedPromptVariables(promptsDir: string): Set<string> {
  * to a fragment: for each include pattern of the variable, the concrete
  * `prefix + sample + suffix` (without a trailing `.md`) must name a fragment.
  */
-export function sampleProblems(
+function sampleProblems(
   fragments: readonly PromptFragment[],
   registry: readonly PromptVarDef[] = PROMPT_VARS,
 ): string[] {

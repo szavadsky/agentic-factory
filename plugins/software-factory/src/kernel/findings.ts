@@ -12,7 +12,7 @@ import type {
 export type { Finding } from "./findings-types.js";
 
 /** One zod issue as `path: message`; `fallback` names an unrooted issue. */
-export function issueText(
+function issueText(
   issue: { path: readonly PropertyKey[]; message: string },
   fallback = "(root)",
 ): string {

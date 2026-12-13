@@ -109,7 +109,7 @@ export function installRunLogTee(
 }
 
 /** The launch heartbeat cadence: a supervisor treats a quieter log as a dead launch. */
-export const RUN_LOG_HEARTBEAT_MS = 30_000;
+const RUN_LOG_HEARTBEAT_MS = 30_000;
 
 /** One `key=value` per present boundary field, in record order. */
 function boundaryFields(turn: RunLogTurn): string {

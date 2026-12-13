@@ -19,7 +19,7 @@ export function isTimeoutGate(check: {
  * the shell's cannot-execute codes. Gate output is not evidence — a failing
  * task may print anything, so output is never consulted.
  */
-export function isInfraGate(check: {
+function isInfraGate(check: {
   ok: boolean;
   summary: string;
   details?: unknown;
@@ -51,7 +51,7 @@ export function markInfraGates(checks: CheckResult[]): void {
 }
 
 /** Strips any infra stamp so a `red` verdict or a fallback enters normal gate adjudication. */
-export function clearInfraStamp(check: CheckResult): CheckResult {
+function clearInfraStamp(check: CheckResult): CheckResult {
   const details =
     typeof check.details === "object" && check.details !== null
       ? { ...(check.details as Record<string, unknown>) }

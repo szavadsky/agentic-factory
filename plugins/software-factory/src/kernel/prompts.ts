@@ -947,7 +947,7 @@ export const CHECK_HANDOFF_DEFAULTS = {
 } as const;
 
 /** Default author used by prompt renders. */
-export const DEFAULT_PROMPT_AUTHOR = "implementer";
+const DEFAULT_PROMPT_AUTHOR = "implementer";
 /**
  * A render that knows no hierarchy: depth 1 and no saga reminder. The hierarchy
  * turns and the dry-run supply their own blocks.
@@ -957,7 +957,7 @@ const HIERARCHY_DEFAULTS = {
   saga_reminder: "",
 } as const;
 /** The `FACTORY_PROMPT_*` entries of `source`, the environment prompts render. */
-export function promptEnv(
+function promptEnv(
   source: Readonly<Record<string, string | undefined>> = process.env,
 ): Record<string, string> {
   const env: Record<string, string> = {};

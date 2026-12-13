@@ -29,7 +29,7 @@ export function decideStep(flow: FlowDefinition): FlowStep {
 }
 
 /** The configured change request bound for decide turns. */
-export function decideChangeRequestBound(flow: FlowDefinition): number {
+function decideChangeRequestBound(flow: FlowDefinition): number {
   return flow.decide?.changeRequests ?? DEFAULT_CHANGE_REQUESTS;
 }
 

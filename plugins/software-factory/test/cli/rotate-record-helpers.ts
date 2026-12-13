@@ -76,7 +76,7 @@ export function fakeUsage(
   };
 }
 
-export function fakePolicy(): RotationPolicy {
+function fakePolicy(): RotationPolicy {
   return {
     dimensions: [
       {

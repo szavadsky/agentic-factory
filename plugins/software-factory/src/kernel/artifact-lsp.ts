@@ -28,7 +28,7 @@ export function artifactLspConfigPath(goalDir: string): string {
 }
 
 /** The frontmatter server omp starts for task files; Markdown is not a YAML document. */
-export function frontmatterServerScript(): string {
+function frontmatterServerScript(): string {
   return path.join(packageRoot, "src", "harness", "lsp", "frontmatter.ts");
 }
 
