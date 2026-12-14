@@ -51,6 +51,27 @@ export async function runBoundary(
   if (hasStopFile(runtime)) return stopResult();
   await partitionSteers(context);
   if (context.infraStop) return infraResult();
+  // Emergency gate (operator directive, 2026-12-13): skip the expensive
+  // consult while ready work exists with more pending behind it (plan not
+  // exhausted); consult runs when the plan wave drains to ready-only or
+  // nothing dispatchable. Explicit CI/CD architect launches, drained
+  // (architect-blocked) epics, architect-bound steers and an open CI/CD
+  // concern still consult.
+  const readyAndPending =
+    Object.values(context.state.tasks).some((t) => t.status === "ready") &&
+    Object.values(context.state.tasks).some((t) => t.status === "pending");
+  if (
+    !opts.cicdArchitect &&
+    !(opts.drainedEpics?.length ?? 0) &&
+    context.forArchitect.length === 0 &&
+    context.forEpicArchitect.size === 0 &&
+    context.state.cicdConcern === undefined &&
+    readyAndPending
+  )
+    return boundaryResult(context, "continue", {
+      cause:
+        "ready work exists and no steer awaits the architect; consult skipped, dispatch resumes",
+    });
   const flow = architectureFlowFor(context);
   // The flow's preparer step renders the pack after its turn.
   await writePack(context, {
