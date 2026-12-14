@@ -170,7 +170,7 @@ async function neverTruncatesStatusTableHundredPart2(
   expect(pack).toContain(
     `- run config: ${path.join(goal.repo.dir, ".factory/run.yaml")}`,
   );
-  expect(architect?.packBytes).toBe(Buffer.byteLength(pack, "utf8"));
+  expect(architect?.iterationPackBytes).toBe(Buffer.byteLength(pack, "utf8"));
 }
 
 async function fallsBackScriptRenderRecordsGlitchPart1(
@@ -415,7 +415,7 @@ function registerBoundaryContextPackPart1(): void {
       const packPath = path.join(goal.goalDir, contextPackRelPath(1));
       const written = fs.readFileSync(packPath);
       expect(written.length).toBeGreaterThan(0);
-      expect(architect?.packBytes).toBe(written.length);
+      expect(architect?.iterationPackBytes).toBe(written.length);
       const pack = fs.readFileSync(packPath, "utf8");
       expect(pack).toContain("(#paths)");
       expect(pack).not.toContain("- run config:");

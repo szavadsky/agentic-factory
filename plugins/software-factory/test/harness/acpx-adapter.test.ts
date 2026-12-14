@@ -1,4 +1,7 @@
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
+import { logger } from "../../src/core/logger.js";
+import { hostOs } from "../../src/core/os/index.js";
+import { reapGateProcesses } from "../../src/core/seam-processes.js";
 import fs from "node:fs";
 import path from "node:path";
 import type { AcpxConfig } from "../../src/harness/acpx/config.js";
@@ -396,4 +399,39 @@ describe("AcpxHarness", () => {
   registerAcpxHarnessPart8();
 
   registerAcpxHarnessPart9();
+});
+
+describe("AcpxHarness seam settlement", () => {
+  it("reports an unavailable process table as infra beside the turn's result", async () => {
+    const stub = createAcpxStub();
+    const harness = new AcpxHarness({
+      retention: "short",
+      id: "agent-a",
+      binary: stub.binary,
+      sessionDir: path.dirname(stub.binary),
+      acpx: AGENT_A_ACPX,
+    });
+    const os = hostOs();
+    const processes = spyOn(os, "processes").mockReturnValue(undefined);
+    const warned = spyOn(logger, "warn").mockImplementation(() => {});
+    try {
+      const cwd = path.dirname(stub.binary);
+      const result = await harness.turn(request(cwd, "Say [[text:HELD]]"));
+      expect(result.stop).toMatchObject({ kind: "infra", cause: "crash" });
+      if (result.stop.kind !== "infra") throw new Error("expected infra");
+      expect(result.stop.details).toContain("seam cleanup did not settle");
+      expect(result.text).toBe("HELD");
+      expect(result.session?.harness).toBe("agent-a");
+      expect(
+        warned.mock.calls.filter((call) =>
+          String(call[0]).includes("seam cleanup"),
+        ),
+      ).toHaveLength(0);
+    } finally {
+      processes.mockRestore();
+      warned.mockRestore();
+      await reapGateProcesses(path.dirname(stub.binary));
+      stub.cleanup();
+    }
+  }, 20_000);
 });

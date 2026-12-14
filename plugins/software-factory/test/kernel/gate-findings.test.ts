@@ -330,3 +330,113 @@ describe("a gate with no report", () => {
     }
   });
 });
+
+function ctrfWithFailures(count: number): string {
+  return JSON.stringify({
+    reportFormat: "CTRF",
+    specVersion: "0.3.0",
+    reportId: "00000000-0000-4000-8000-000000000021",
+    results: {
+      tool: { name: "vitest" },
+      summary: {
+        tests: count,
+        passed: 0,
+        failed: count,
+        pending: 0,
+        skipped: 0,
+        other: 0,
+        start: 0,
+        stop: 1,
+      },
+      tests: Array.from({ length: count }, (_, index) => ({
+        name: `case-${String(index).padStart(3, "0")}`,
+        status: "failed",
+        duration: 1,
+        filePath: "test/all.test.ts",
+        testId: `case-${index}`,
+        message: "expected true",
+      })),
+    },
+  });
+}
+
+describe("a report past the finding cap", () => {
+  it("charges an error the record cannot list", async () => {
+    const baseRoot = makeTmp("gate-cap-base-");
+    const taskRoot = makeTmp("gate-cap-task-");
+    try {
+      const gate = {
+        id: "js",
+        command: "mkdir -p reports && cp ctrf.json reports/ctrf.json",
+        format: { ctrf: "reports/ctrf.json" },
+      };
+
+      fs.writeFileSync(path.join(baseRoot, "ctrf.json"), ctrfWithFailures(200));
+      const [base] = await runGates(runtimeWith(baseRoot, [gate]), baseRoot);
+      expect(base!.ok).toBe(false);
+      expect(base!.details).not.toHaveProperty("findingOverflow");
+
+      fs.writeFileSync(path.join(taskRoot, "ctrf.json"), ctrfWithFailures(200));
+      const [same] = await runGates(runtimeWith(taskRoot, [gate]), taskRoot);
+      expect(newGateFailures([same!], gateFailureIdentities(base!))).toEqual(
+        [],
+      );
+
+      fs.writeFileSync(path.join(taskRoot, "ctrf.json"), ctrfWithFailures(201));
+      const [extra] = await runGates(runtimeWith(taskRoot, [gate]), taskRoot);
+      expect(extra!.ok).toBe(false);
+      expect(
+        extra!.summary.startsWith("201 failing: test/all.test.ts > case-000"),
+      ).toBe(true);
+      expect(extra!.details).toMatchObject({
+        findingSource: "report",
+        findingOverflow: { dropped: 1, droppedErrors: 1, errors: 201 },
+        identityIncomplete: true,
+      });
+      expect(
+        (extra!.details as { findings?: unknown[] }).findings,
+      ).toHaveLength(200);
+      expect(
+        newGateFailures([extra!], gateFailureIdentities(base!)).map(
+          (check) => check.name,
+        ),
+      ).toEqual(["js"]);
+    } finally {
+      fs.rmSync(baseRoot, { recursive: true, force: true });
+      fs.rmSync(taskRoot, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a report whose console capture is cut", () => {
+  it("keeps the report failure identity", async () => {
+    const baseRoot = makeTmp("gate-report-cut-base-");
+    const taskRoot = makeTmp("gate-report-cut-task-");
+    try {
+      const pad =
+        'i=0; while [ $i -lt 800 ]; do echo "noise line $i padding padding"; i=$((i+1)); done';
+      const gate = {
+        id: "js",
+        command: `mkdir -p reports && cp ctrf.json reports/ctrf.json; ${pad}; exit 1`,
+        format: { ctrf: "reports/ctrf.json" },
+      };
+
+      fs.writeFileSync(path.join(baseRoot, "ctrf.json"), ctrfWithFailures(1));
+      const [base] = await runGates(runtimeWith(baseRoot, [gate]), baseRoot);
+      expect(
+        (base!.details as { captureDroppedBytes?: number }).captureDroppedBytes,
+      ).toBeGreaterThan(0);
+      expect(base!.details).toMatchObject({ findingSource: "report" });
+      expect(base!.details).not.toHaveProperty("identityIncomplete");
+
+      fs.writeFileSync(path.join(taskRoot, "ctrf.json"), ctrfWithFailures(1));
+      const [task] = await runGates(runtimeWith(taskRoot, [gate]), taskRoot);
+      expect(newGateFailures([task!], gateFailureIdentities(base!))).toEqual(
+        [],
+      );
+    } finally {
+      fs.rmSync(baseRoot, { recursive: true, force: true });
+      fs.rmSync(taskRoot, { recursive: true, force: true });
+    }
+  });
+});

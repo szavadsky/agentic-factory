@@ -7,6 +7,7 @@ import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import { frontClassTypesVar } from "../../src/kernel/front-type.js";
 import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
 import { setupAgentRuntime } from "./agent-runtime-fixtures.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const vars = {
   turn: "boundary",
@@ -115,8 +116,10 @@ function registerDeliveryGuardPart6(): void {
   it("keeps the decision line but no verdict in an architect repair", async () => {
     const { root, fake, runtime } = await setupAgentRuntime("factory-guard-");
     try {
+      let repair = "";
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
       fake.script((req, ctx) => {
+        repair = promptWithMap(req);
         ctx.writeOutcome({
           status: "done",
           summary: "stopped",
@@ -134,7 +137,6 @@ function registerDeliveryGuardPart6(): void {
       });
 
       expect(fake.calls).toHaveLength(2);
-      const repair = fake.calls[1]!.prompt;
       expect(repair).toContain("decision: continue");
       expect(repair).toContain("decision: done");
       expect(repair).not.toContain("verdict:");

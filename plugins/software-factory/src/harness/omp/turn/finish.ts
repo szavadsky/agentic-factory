@@ -10,12 +10,13 @@ import type {
   TurnRequest,
 } from "../../types.js";
 import type { zeroUsage } from "../../usage.js";
-import { classifyOmpTurn } from "../classify.js";
 import type { OmpTurnFailure } from "../classify.js";
+import { classifyOmpTurn } from "../classify.js";
 import { OmpRpcExit, OmpRpcProtocol, OmpRpcTimeout } from "../rpc.js";
 import type { OmpRpc } from "../rpc.js";
 import { actualModel } from "../runtime.js";
 import type { OmpRuntime } from "../runtime.js";
+import { settlementFailureResult } from "../../settlement.js";
 import { OMP_ID } from "../types.js";
 import {
   isSessionCompacted,
@@ -262,7 +263,7 @@ export async function finishOmpTurn(
     state.lastModelEventAtMs,
   );
 
-  return {
+  const result: AdapterTurnResult = {
     stop,
     text,
     usage,
@@ -272,6 +273,10 @@ export async function finishOmpTurn(
     transcript: sessionFile,
     attempts: state.attempts,
   };
+  const cleanup = state.rpc.seamCleanupFailure();
+  return cleanup === undefined
+    ? result
+    : settlementFailureResult(result, cleanup);
 }
 
 /** The session's cwd must match the request's: omp sessions are cwd-bound. */

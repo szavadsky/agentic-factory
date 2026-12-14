@@ -9,7 +9,9 @@ const SCRIPT_SUFFIX = ".stub.mts";
 
 /**
  * A stub executable the product can spawn on every host. On POSIX it stays a
- * shebang script with the executable bit. On Windows neither a shebang script
+ * shebang script with the executable bit and the absolute Bun interpreter on
+ * its shebang line, so a stub named `bun` first on PATH never resolves its
+ * interpreter back through itself. On Windows neither a shebang script
  * (`EFTYPE`) nor an absolute `.cmd` (`EINVAL`) is spawnable through
  * `node:child_process`, so every stub is the one compiled runner, hard-linked
  * beside its script as `<name>.exe` + `<name>.stub.mts`. The runner imports
@@ -18,16 +20,21 @@ const SCRIPT_SUFFIX = ".stub.mts";
  * per-script compiled stubs: one process, no launcher hop, no metadata pair,
  * and no console window outside the spawner's own stdio.
  *
- * One runner is compiled per Bun version into the temp cache, flipped to the
- * GUI subsystem there before any link is made from it, and published by
- * rename. Runners of other Bun versions are dropped from the cache, as are
- * the per-script exes the pre-runner cache accumulated; a file still in use
- * cannot be removed on Windows and is retried on the next stub write. Each
- * stub then costs a script write and a hard link — a copy only when linking
- * is impossible, e.g. across volumes — instead of a fresh 115 MB compile per
- * distinct script. The `.mts` script keeps the old compile's acceptance of
- * TypeScript syntax. The compile itself runs hidden with piped stdio, racing
- * processes build to pid-unique outputs and losers use the winner's rename.
+ * One runner is compiled per Bun version and runner source hash into the temp
+ * cache, flipped to the GUI subsystem there before any link is made from it,
+ * and published by atomic rename. Runners of other Bun versions or sources and
+ * the per-script exes the pre-runner cache accumulated are pruned after each
+ * acquired stub. A running image cannot be unlinked on Windows: pruning skips
+ * it and a later write reclaims it; unexpected unlink errors surface. A
+ * concurrent writer with another cache key can prune the runner between lookup
+ * and link/copy, so acquisition retries a bounded number of times when the
+ * runner disappears, leaving the cache bounded to the last writer's runner.
+ * Each stub then costs a script write and a hard link — a copy only when
+ * linking is impossible, e.g. across volumes — instead of a fresh 115 MB
+ * compile per distinct script. The `.mts` script keeps the old compile's
+ * acceptance of TypeScript syntax. The compile itself runs hidden with piped
+ * stdio; racing processes build to pid-unique outputs and losers use the
+ * winner's rename.
  *
  * Returns the path a test configures: the script on POSIX, the `.exe` on
  * Windows. A bare name and an extensionless path resolve to the `.exe` through
@@ -38,15 +45,25 @@ const SCRIPT_SUFFIX = ".stub.mts";
  * the `--compile` flags changes only this file. Stub writers call
  * `writeStubExecutable` and never carry the build themselves.
  */
+export interface StubExecutableOptions {
+  /** Runner cache root; defaults to `<os.tmpdir()>/factory-stub-cache`. */
+  cacheRoot?: string;
+  /** Runner cache key; defaults to the Bun version and runner source hash. */
+  runnerKey?: string;
+}
+
 export function writeStubExecutable(
   dir: string,
   name: string,
   script: string,
+  options: StubExecutableOptions = {},
 ): string {
   fs.mkdirSync(dir, { recursive: true });
   if (process.platform !== "win32") {
     const file = path.join(dir, name);
-    fs.writeFileSync(file, `#!/usr/bin/env bun\n${script}\n`, { mode: 0o755 });
+    fs.writeFileSync(file, `#!${process.execPath}\n${script}\n`, {
+      mode: 0o755,
+    });
     return file;
   }
   const base = name.replace(/\.(?:[cm]?[jt]sx?|exe)$/i, "");
@@ -56,24 +73,47 @@ export function writeStubExecutable(
     `${script}\n`,
     "utf8",
   );
-  linkOrCopy(stubRunner(), exe);
+  const cache = runnerCache(options);
+  acquireRunner(cache, exe);
+  pruneStaleCache(cache.dir, cache.name);
   return exe;
 }
 
-/**
- * The one compiled runner for this Bun version, cached under the temp root
- * and flipped to the GUI subsystem before it is published. Runners of other
- * Bun versions are dropped; a runner still executing under one cannot be
- * removed on Windows and is retried on the next stub write.
- */
-function stubRunner(): string {
-  const cache = path.join(os.tmpdir(), "factory-stub-cache");
-  fs.mkdirSync(cache, { recursive: true });
-  const name = `runner-${Bun.version}-${createHash("sha256").update(RUNNER_SOURCE).digest("hex").slice(0, 16)}.exe`;
-  const runner = path.join(cache, name);
-  if (!fs.existsSync(runner)) compileRunner(cache, runner);
-  pruneStaleCache(cache, name);
-  return runner;
+interface RunnerCache {
+  dir: string;
+  name: string;
+  path: string;
+}
+
+/** Bounded retries when a concurrent prune removes the runner after lookup. */
+const MAX_ACQUIRE_ATTEMPTS = 5;
+
+function runnerCache(options: StubExecutableOptions): RunnerCache {
+  const dir = options.cacheRoot ?? path.join(os.tmpdir(), "factory-stub-cache");
+  const key =
+    options.runnerKey ??
+    `${Bun.version}-${createHash("sha256").update(RUNNER_SOURCE).digest("hex").slice(0, 16)}`;
+  const name = `runner-${key}.exe`;
+  return { dir, name, path: path.join(dir, name) };
+}
+
+function ensureRunner(cache: RunnerCache): string {
+  fs.mkdirSync(cache.dir, { recursive: true });
+  if (!fs.existsSync(cache.path)) compileRunner(cache.dir, cache.path);
+  return cache.path;
+}
+
+function acquireRunner(cache: RunnerCache, exe: string): void {
+  for (let attempt = 1; ; attempt++) {
+    const runner = ensureRunner(cache);
+    try {
+      linkOrCopy(runner, exe);
+      return;
+    } catch (error) {
+      const missingRunner = (error as NodeJS.ErrnoException).code === "ENOENT";
+      if (!missingRunner || attempt >= MAX_ACQUIRE_ATTEMPTS) throw error;
+    }
+  }
 }
 
 function compileRunner(cache: string, runner: string): void {
@@ -110,10 +150,23 @@ function pruneStaleCache(cache: string, keep: string): void {
     const staleRunner = /^runner-.*\.exe$/i.test(entry);
     const legacyStub = /^[0-9a-f]{64}\.exe$/i.test(entry);
     if (!staleRunner && !legacyStub) continue;
+    const file = path.join(cache, entry);
+    const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (!stat) continue;
+    if (stat.isDirectory()) {
+      throw new Error(
+        `stub cache prune: expected a file, found a directory: ${file}`,
+      );
+    }
     try {
-      fs.rmSync(path.join(cache, entry), { force: true });
-    } catch {
-      continue;
+      fs.unlinkSync(file);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      // A concurrent pruner already removed it, or a running image is locked
+      // on Windows and stays until a write after it exits. Anything else is a
+      // real failure and must surface.
+      if (code === "ENOENT" || code === "EPERM" || code === "EBUSY") continue;
+      throw error;
     }
   }
 }
@@ -121,14 +174,24 @@ function pruneStaleCache(cache: string, keep: string): void {
 /**
  * Links the cached runner to the stub path; linkSync cannot replace an
  * existing file, and a hard link cannot cross volumes, so only when linking
- * is impossible does the stub pay a copy.
+ * is impossible does the stub pay a copy. A runner pruned between lookup and
+ * use cannot be copied either: the original error lets acquisition retry.
  */
 function linkOrCopy(runner: string, exe: string): void {
-  fs.rmSync(exe, { force: true });
+  removeFile(exe);
   try {
     fs.linkSync(runner, exe);
-  } catch {
+  } catch (error) {
+    if (!fs.existsSync(runner)) throw error;
     fs.copyFileSync(runner, exe);
+  }
+}
+
+function removeFile(file: string): void {
+  try {
+    fs.unlinkSync(file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
 }
 

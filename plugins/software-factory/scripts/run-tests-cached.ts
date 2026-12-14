@@ -8,8 +8,8 @@
  * package replays the stored result on any worktree; turbo never caches a
  * failed run. The JUnit report and the runner's conditions sidecar are
  * turbo outputs, restored on a hit; this wrapper copies both to their declared
- * paths on hit and miss, and fails a report that covers fewer files than the
- * suite manifest.
+ * paths on hit and miss, and enforces this invocation's normalized JUnit
+ * case-file set against the suite selection after declared skips.
  *
  * Cache dir: TURBO_CACHE_DIR, default ~/.cache/factory/turbo.
  */
@@ -22,13 +22,11 @@ import { parseGateRunConditions } from "../src/kernel/run-conditions.js";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
 import {
   cacheState,
-  expectedFileCount,
-  reportedFileCount,
   reportedWorkers,
   resolveSuite,
-  shortFileSetMessage,
   suiteInputs,
 } from "./run-tests-cached-core.js";
+import { deliverSuiteReport, selectedSuiteFiles } from "./suite-report.js";
 import { listTestFiles, loadSuites, suiteProblems } from "./test-suites.js";
 import { cacheDir, purgeStaleEntries } from "./turbo-cache.js";
 
@@ -56,10 +54,12 @@ const turbo = path.join(packageDir, "node_modules", ".bin", "turbo");
 if (!fs.existsSync(turbo)) fail("turbo is not installed; run bun install");
 
 // The skip list's content, not its path, keys the cache: a changed skip set
-// must miss, and the suite's expected file count excludes what it disables.
+// must miss, and the suite's expected file set excludes what it disables.
 const skipped = skippedTestFiles(process.env);
 const skipKey = JSON.stringify([...skipped].sort());
-const expectedFiles = expectedFileCount(suite.files, skipped, packageDir);
+const selectedFiles = selectedSuiteFiles(suite.files, skipped, packageDir);
+const allSkipped =
+  skipped.length > 0 && suite.files.length > 0 && selectedFiles.length === 0;
 
 const workDir = path.join(packageDir, WORK_DIR);
 fs.mkdirSync(workDir, { recursive: true });
@@ -86,7 +86,7 @@ const taskConfig = {
   },
 };
 fs.writeFileSync(config, JSON.stringify(taskConfig, null, 2));
-// A report from an earlier run must not pass for this one's.
+// A report or conditions record from an earlier run must not pass for this one's.
 fs.rmSync(junit, { force: true });
 fs.rmSync(conditions, { force: true });
 
@@ -97,8 +97,16 @@ purgeStaleEntries(cache);
 const declaredJunit = process.env.FACTORY_JUNIT_PATH;
 const declaredConditions = process.env.FACTORY_RUN_CONDITIONS_PATH;
 const declaredFlakes = process.env.FACTORY_FLAKE_PATH;
-// A hit runs no tests, so it must not inherit the previous run's flake record.
+const declaredJunitPath = declaredJunit
+  ? path.resolve(declaredJunit)
+  : undefined;
+const declaredConditionsPath = declaredConditions
+  ? path.resolve(declaredConditions)
+  : undefined;
+// A hit runs no tests, so it must not inherit the previous run's records.
 if (declaredFlakes) fs.rmSync(path.resolve(declaredFlakes), { force: true });
+if (declaredJunitPath) fs.rmSync(declaredJunitPath, { force: true });
+if (declaredConditionsPath) fs.rmSync(declaredConditionsPath, { force: true });
 
 const run = spawnSync(
   turbo,
@@ -135,12 +143,7 @@ if (run.error) fail(`cannot run turbo: ${run.error.message}`);
 
 const cacheOutcome = cacheState(`${run.stdout ?? ""}${run.stderr ?? ""}`);
 
-if (declaredJunit && fs.existsSync(junit)) {
-  const target = path.resolve(declaredJunit);
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  fs.copyFileSync(junit, target);
-}
-if (declaredConditions) {
+if (declaredConditionsPath) {
   let workers = reportedWorkers(`${run.stdout ?? ""}${run.stderr ?? ""}`);
   if (fs.existsSync(conditions)) {
     try {
@@ -152,36 +155,31 @@ if (declaredConditions) {
       fail(`run conditions unreadable: ${errorMessage(error)}`);
     }
   }
-  const target = path.resolve(declaredConditions);
   const recorded: GateRunConditions = {
     cache: cacheOutcome,
     workers,
     suite: suiteName,
   };
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  fs.writeFileSync(target, `${JSON.stringify(recorded)}\n`);
+  fs.mkdirSync(path.dirname(declaredConditionsPath), { recursive: true });
+  fs.writeFileSync(declaredConditionsPath, `${JSON.stringify(recorded)}\n`);
 }
 
-if (fs.existsSync(junit)) {
-  let files: number | undefined;
-  try {
-    files = reportedFileCount(fs.readFileSync(junit, "utf8"));
-  } catch (error) {
-    console.error(
-      `tests gate: cannot read ${junitRel}: ${errorMessage(error)}`,
-    );
-  }
-  if (files !== undefined) {
-    const short = shortFileSetMessage(
-      files,
-      expectedFiles,
-      suiteName,
-      junitRel,
-    );
-    if (short !== undefined) {
-      console.error(short);
-      process.exit(1);
-    }
-  }
+const verdict = deliverSuiteReport({
+  reportPath: junit,
+  ...(declaredJunitPath ? { declaredPath: declaredJunitPath } : {}),
+  selected: selectedFiles,
+  base: packageDir,
+  label: `suite ${suiteName}`,
+  reportRel: junitRel,
+  allSkipped,
+});
+if (verdict.status === "failed") {
+  console.error(verdict.message);
+  process.exit(1);
+}
+if (verdict.status === "skipped") {
+  console.error(
+    `tests gate: suite ${suiteName}: all selected files are disabled by the CI/CD skip list; no report written`,
+  );
 }
 process.exit(run.status ?? 1);

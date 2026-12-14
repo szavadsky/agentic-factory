@@ -2,12 +2,10 @@ import type { CheckResult } from "../core/checks/types.js";
 import type { ParsedJunit } from "../core/checks/junit.js";
 import type { Finding } from "../core/checks/findings.js";
 import {
-  ANSI,
   caseLabel,
   findingDetails,
-  gateCheckMeta,
+  gateDiagnosticLines,
   junitDetails,
-  normaliseRoots,
 } from "./gates-normalise.js";
 
 /** The failures a report names; a `log` finding is console text, not a report finding. */
@@ -76,7 +74,6 @@ function junitGateSignatures(
  * output lines, so a shell-only gate that exits red is still identifiable.
  */
 export function gateSignatures(check: CheckResult): Set<string> {
-  const meta = gateCheckMeta(check);
   const findings = findingDetails(check);
   if (findings) {
     const fromFindings = findingGateSignatures(check, findings);
@@ -88,10 +85,8 @@ export function gateSignatures(check: CheckResult): Set<string> {
     if (fromJunit) return fromJunit;
   }
   const signatures = new Set<string>();
-  for (const raw of check.output.split("\n")) {
-    const line = normaliseRoots(raw.replace(ANSI, "").trim(), meta.roots);
-    if (line !== "") signatures.add(`line: ${line}`);
-  }
+  for (const line of gateDiagnosticLines(check))
+    signatures.add(`line: ${line}`);
   return signatures;
 }
 

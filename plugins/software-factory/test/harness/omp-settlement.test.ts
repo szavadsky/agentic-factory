@@ -1,0 +1,136 @@
+import { describe, expect, it, spyOn } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import { logger } from "../../src/core/logger.js";
+import { hostOs } from "../../src/core/os/index.js";
+import { reapGateProcesses } from "../../src/core/seam-processes.js";
+import { OmpHarness } from "../../src/harness/omp/harness.js";
+import {
+  OmpRpc,
+  OmpRpcExit,
+  OmpRpcTimeout,
+} from "../../src/harness/omp/rpc.js";
+import { killPids, waitForPid } from "../helpers/process.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
+
+/**
+ * A fake that exits while a detached descendant keeps its inherited stdio
+ * open, so the leader's `close` is withheld past the exit.
+ */
+function heldStdioOmpScript(holderFile: string): string {
+  return `
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+const holder = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000);"], {
+  detached: true,
+  stdio: "inherit",
+});
+holder.unref();
+fs.writeFileSync(${JSON.stringify(holderFile)}, String(holder.pid));
+process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\n");
+setTimeout(() => process.exit(3), 50);
+`;
+}
+
+/** A fake omp RPC that answers one prompt and the ended-session queries. */
+const TURN_OMP = `
+const readline = require("node:readline");
+const write = (frame) => process.stdout.write(JSON.stringify(frame) + "\\n");
+write({ type: "ready", protocolVersion: 1 });
+let prompted = false;
+const rl = readline.createInterface({ input: process.stdin });
+rl.on("close", () => process.exit(0));
+rl.on("line", (line) => {
+  let frame;
+  try { frame = JSON.parse(line); } catch { return; }
+  const respond = (data) => write({ id: frame.id, type: "response", command: frame.type, success: true, data });
+  if (frame.type === "get_session_stats") {
+    respond(prompted
+      ? { sessionId: "s", tokens: { input: 5, output: 3 } }
+      : { sessionId: "s", tokens: { input: 0, output: 0 } });
+  } else if (frame.type === "get_last_assistant_text") {
+    respond({ text: "PONG" });
+  } else if (frame.type === "get_state") {
+    respond({ sessionId: "s", model: { provider: "p", id: "m" } });
+  } else if (frame.type === "prompt") {
+    prompted = true;
+    write({ type: "message_end", message: { role: "assistant", usage: { input: 5, output: 3 }, stopReason: "stop", content: "PONG" } });
+    write({ type: "prompt_result", id: frame.id, status: "completed", sessionSettled: true });
+  }
+});
+`;
+
+describe("omp seam settlement", () => {
+  it("rejects frame waiters on exit while a surviving holder withholds close", async () => {
+    const dir = makeTmp("omp-held-stdio-");
+    const holderFile = path.join(dir, "holder.pid");
+    const binary = writeStubExecutable(
+      dir,
+      "fake-omp.js",
+      heldStdioOmpScript(holderFile),
+    );
+    let rpc: OmpRpc | undefined;
+    let holderPid = 0;
+    try {
+      rpc = new OmpRpc({ binary, args: [], cwd: dir });
+      holderPid = await waitForPid(holderFile);
+      let waiterError: unknown;
+      await rpc
+        .awaitFrame((frame) => frame.type === "never", 3_000, "ready")
+        .catch((error: unknown) => {
+          waiterError = error;
+        });
+      expect(waiterError).toBeInstanceOf(OmpRpcExit);
+      expect(waiterError).not.toBeInstanceOf(OmpRpcTimeout);
+      // The one settlement runs behind the rejection; `exited` waits for it
+      // rather than resolving on the leader's exit alone.
+      await rpc.exited;
+    } finally {
+      if (holderPid > 0) {
+        killPids([holderPid]);
+        hostOs().killGroup(holderPid, "SIGKILL");
+      }
+      if (rpc !== undefined) killPids([rpc.pid]);
+      removeTree(dir);
+    }
+  }, 20_000);
+
+  it("reports an unavailable process table as infra beside the turn's result", async () => {
+    const dir = makeTmp("omp-settlement-");
+    const binary = writeStubExecutable(dir, "fake-omp.js", TURN_OMP);
+    const harness = new OmpHarness({
+      binary,
+      sessionDir: path.join(dir, "sessions"),
+      retention: "short",
+      readyTimeoutMs: 5_000,
+    });
+    const os = hostOs();
+    const processes = spyOn(os, "processes").mockReturnValue(undefined);
+    const warned = spyOn(logger, "warn").mockImplementation(() => {});
+    try {
+      const result = await harness.turn({
+        model: { id: "provider/fixture" },
+        cwd: dir,
+        prompt: "go",
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 10_000 },
+      });
+      expect(result.stop).toMatchObject({ kind: "infra", cause: "crash" });
+      if (result.stop.kind !== "infra") throw new Error("expected infra");
+      expect(result.stop.details).toContain("seam cleanup did not settle");
+      expect(result.text).toBe("PONG");
+      expect(result.session?.id).toBe("s");
+      expect(result.usage.in).toBe(5);
+      expect(
+        warned.mock.calls.filter((call) =>
+          String(call[0]).includes("seam cleanup"),
+        ),
+      ).toHaveLength(0);
+    } finally {
+      processes.mockRestore();
+      warned.mockRestore();
+      await reapGateProcesses(dir);
+      removeTree(dir);
+    }
+  }, 20_000);
+});

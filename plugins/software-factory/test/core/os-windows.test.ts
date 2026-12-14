@@ -1,12 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
 import type { WindowsProcessRow } from "../../src/core/os/types.js";
 import {
   cimStartToken,
   readProcessTable,
   windowsOs,
+  windowsTempRoot,
 } from "../../src/core/os/windows.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { errno, primitives } from "./os-test-helpers.js";
 
 /** 2026-12-07T19:16:53.8984440-05:00 (2026-12-08T00:16:53.898444Z). */
@@ -233,5 +237,73 @@ describe("Windows OS driver", () => {
       executable: "/bin/echo",
       args: ["hi"],
     });
+  });
+});
+
+describe("Windows shell scratch", () => {
+  /** A driver whose `sh` probe answers the configured `/tmp` target. */
+  function probeOs(output: string) {
+    return windowsOs(primitives({ exec: () => output }));
+  }
+
+  it("passes a healthy target outside every checkout and names the user temp", () => {
+    const target = makeTmp("win-shell-scratch-");
+    const os = probeOs(`${target}\n`);
+
+    expect(os.shellScratchProblems()).toEqual([]);
+    expect(os.nativeTempRoot()).toBe(windowsTempRoot());
+  });
+
+  it("refuses a present sibling checkout target without writing there", () => {
+    const root = makeTmp("win-shell-scratch-sibling-");
+    fs.writeFileSync(path.join(root, ".git"), "gitdir: elsewhere\n");
+    const target = path.join(root, ".cache", "gate");
+    fs.mkdirSync(target, { recursive: true });
+    const sentinel = path.join(target, "sibling.txt");
+    fs.writeFileSync(sentinel, "sibling scratch\n");
+    const before = fs.readdirSync(target).sort();
+
+    const problems = probeOs(`${target}\n`).shellScratchProblems();
+
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(`resolves to ${target}`);
+    expect(problems[0]).toContain(`inside the checkout ${root}`);
+    expect(problems[0]).toContain(windowsTempRoot());
+    expect(fs.readdirSync(target).sort()).toEqual(before);
+    expect(fs.readFileSync(sentinel, "utf8")).toBe("sibling scratch\n");
+  });
+
+  it("refuses a missing target without creating it, naming target and remedy", () => {
+    const target = path.join(makeTmp("win-shell-scratch-missing-"), "absent");
+    const problems = probeOs(`${target}\n`).shellScratchProblems();
+
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(`resolves to ${target}`);
+    expect(problems[0]).toContain("missing");
+    expect(problems[0]).toContain(windowsTempRoot());
+    expect(fs.existsSync(target)).toBe(false);
+  });
+
+  it("refuses a target the shell could not resolve", () => {
+    const problems = probeOs("").shellScratchProblems();
+
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("did not resolve");
+  });
+
+  it("reports an unusable shell probe instead of throwing", () => {
+    const os = windowsOs(
+      primitives({
+        exec: () => {
+          throw new Error("spawn sh ENOENT");
+        },
+      }),
+    );
+
+    const problems = os.shellScratchProblems();
+
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("cannot be probed");
+    expect(problems[0]).toContain("spawn sh ENOENT");
   });
 });

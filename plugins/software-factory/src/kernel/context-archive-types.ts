@@ -42,7 +42,7 @@ export interface ArchiveReport {
   /**
    * UTF-8 bytes of the previous iteration's rendered pack, the context the
    * measured re-plan turn read; null when none was rendered. Falls back to
-   * that turn's recorded `packBytes` when the pack file itself is gone.
+   * that turn's recorded iteration-pack bytes when the pack file itself is gone.
    */
   packBytes: number | null;
   /** The previous re-plan turn's cached input against the FI-107 baseline. */

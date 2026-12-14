@@ -1,8 +1,9 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { runProcess } from "../../src/core/proc.js";
+import { killPids } from "./process.js";
 import { writeStubExecutable } from "./stub-exe.js";
 import { makeTmp } from "./tmp.js";
 
@@ -17,6 +18,14 @@ function withBin(bin: string): Record<string, string> {
 /** Spawns through the runner harnesses use, with the stub's bin on PATH. */
 function run(command: string[], bin: string, cwd: string) {
   return runProcess({ cmd: command, cwd, env: withBin(bin) });
+}
+
+/** Cached runner files in a cache root, sorted. */
+function runnerNames(cache: string): string[] {
+  return fs
+    .readdirSync(cache)
+    .filter((name) => /^runner-.*\.exe$/i.test(name))
+    .sort();
 }
 
 /** PE32+ optional-header subsystem word: 2 = GUI, 3 = console. */
@@ -75,13 +84,12 @@ describe("writeStubExecutable", () => {
   it.skipIf(process.platform !== "win32")(
     "runs two different scripts from one cached runner, compiling nothing for the second",
     async () => {
+      const cache = makeTmp("stub-exe-runner-cache-");
+      expect(fs.readdirSync(cache)).toEqual([]);
       const dirA = makeTmp("stub-exe-runner-a-");
       const binA = path.join(dirA, "bin");
       const dirB = makeTmp("stub-exe-runner-b-");
       const binB = path.join(dirB, "bin");
-      const cache = path.join(os.tmpdir(), "factory-stub-cache");
-      const runners = () =>
-        fs.readdirSync(cache).filter((name) => /^runner-.*\.exe$/i.test(name));
       const stubA = writeStubExecutable(
         binA,
         "alpha",
@@ -90,8 +98,9 @@ describe("writeStubExecutable", () => {
           'console.log(["A", process.execPath, process.argv[1], process.argv.slice(2).join("|"), stdin.trim()].join("::"));',
           "process.exit(3);",
         ].join("\n"),
+        { cacheRoot: cache },
       );
-      const before = runners();
+      const before = runnerNames(cache);
       expect(before).toHaveLength(1);
       const runnerPath = path.join(cache, before[0]!);
       const mtime = fs.statSync(runnerPath).mtimeMs;
@@ -99,8 +108,9 @@ describe("writeStubExecutable", () => {
         binB,
         "beta",
         'const q: string = process.argv[2] ?? "";\nconsole.log("B:" + q + ":" + process.execPath);',
+        { cacheRoot: cache },
       );
-      expect(runners()).toEqual(before);
+      expect(runnerNames(cache)).toEqual(before);
       expect(fs.statSync(runnerPath).mtimeMs).toBe(mtime);
       const a = await runProcess({
         cmd: [stubA, "x", "y z"],
@@ -139,6 +149,7 @@ describe("writeStubExecutable", () => {
         binB,
         "beta",
         'console.log("B2:" + process.argv.slice(2).join("|"));',
+        { cacheRoot: cache },
       );
       const b2 = await runProcess({
         cmd: [stubB, "q"],
@@ -150,10 +161,13 @@ describe("writeStubExecutable", () => {
       fs.writeFileSync(stale, "stale");
       const legacy = path.join(cache, `${"a".repeat(64)}.exe`);
       fs.writeFileSync(legacy, "legacy");
-      writeStubExecutable(binB, "gamma", "process.exit(0);");
+      writeStubExecutable(binB, "gamma", "process.exit(0);", {
+        cacheRoot: cache,
+      });
       expect(fs.existsSync(stale)).toBe(false);
       expect(fs.existsSync(legacy)).toBe(false);
-      expect(runners()).toEqual(before);
+      expect(runnerNames(cache)).toEqual(before);
+      expect(fs.readdirSync(cache).sort()).toEqual(before);
       expect(fs.statSync(runnerPath).mtimeMs).toBe(mtime);
       const loneDir = makeTmp("stub-exe-lone-");
       const lone = path.join(loneDir, "beta.exe");
@@ -172,10 +186,14 @@ describe("writeStubExecutable", () => {
   it.skipIf(process.platform !== "win32")(
     "skips pruning a stale runner that is still running, then prunes it on a later write",
     async () => {
-      const cache = path.join(os.tmpdir(), "factory-stub-cache");
-      const current = fs
-        .readdirSync(cache)
-        .filter((name) => /^runner-.*\.exe$/i.test(name));
+      const cache = makeTmp("stub-exe-running-cache-");
+      expect(fs.readdirSync(cache)).toEqual([]);
+      const dir = makeTmp("stub-exe-running-");
+      const bin = path.join(dir, "bin");
+      writeStubExecutable(bin, "seed", "process.exit(0);", {
+        cacheRoot: cache,
+      });
+      const current = runnerNames(cache);
       expect(current).toHaveLength(1);
       const runnerPath = path.join(cache, current[0]!);
       const staleBase = "runner-0.0.0-running";
@@ -183,8 +201,6 @@ describe("writeStubExecutable", () => {
       const staleScript = path.join(cache, `${staleBase}.stub.mts`);
       const started = path.join(cache, `${staleBase}.started`);
       const release = path.join(cache, `${staleBase}.release`);
-      const dir = makeTmp("stub-exe-running-");
-      const bin = path.join(dir, "bin");
       const controller = new AbortController();
       let sleeper: ReturnType<typeof runProcess> | undefined;
       const sleeperScript = [
@@ -199,46 +215,40 @@ describe("writeStubExecutable", () => {
         'console.log("released");',
       ].join("\n");
       try {
-        // A concurrent suite's prune can delete the stale copy before it
-        // launches; only the started marker proves this attempt is running.
-        let running = false;
-        for (let attempt = 0; attempt < 3 && !running; attempt++) {
-          fs.rmSync(started, { force: true });
-          fs.rmSync(release, { force: true });
-          fs.copyFileSync(runnerPath, staleExe);
-          fs.writeFileSync(staleScript, `${sleeperScript}\n`, "utf8");
-          sleeper = runProcess({
-            cmd: [staleExe],
-            cwd: dir,
-            env: withBin(bin),
-            signal: controller.signal,
-          });
-          let settled = false;
-          void sleeper.then(() => {
-            settled = true;
-          });
-          const deadline = Date.now() + 15_000;
-          while (Date.now() < deadline && !settled) {
-            if (fs.existsSync(started)) {
-              running = true;
-              break;
-            }
-            await Bun.sleep(25);
-          }
+        fs.copyFileSync(runnerPath, staleExe);
+        fs.writeFileSync(staleScript, `${sleeperScript}\n`, "utf8");
+        sleeper = runProcess({
+          cmd: [staleExe],
+          cwd: dir,
+          env: withBin(bin),
+          signal: controller.signal,
+        });
+        let settled = false;
+        void sleeper.then(() => {
+          settled = true;
+        });
+        const deadline = Date.now() + 15_000;
+        while (Date.now() < deadline && !settled && !fs.existsSync(started)) {
+          await Bun.sleep(25);
         }
-        expect(running).toBe(true);
-        if (!sleeper) throw new Error("sleeper never started");
+        expect(settled).toBe(false);
+        expect(fs.existsSync(started)).toBe(true);
         const pending = sleeper;
         expect(() =>
-          writeStubExecutable(bin, "trigger", "process.exit(0);"),
+          writeStubExecutable(bin, "trigger", "process.exit(0);", {
+            cacheRoot: cache,
+          }),
         ).not.toThrow();
         expect(fs.existsSync(staleExe)).toBe(true);
         fs.writeFileSync(release, "go");
         const done = await pending;
         expect(done.code).toBe(0);
         expect(done.stdout).toContain("released");
-        writeStubExecutable(bin, "trigger", "process.exit(0);");
+        writeStubExecutable(bin, "trigger", "process.exit(0);", {
+          cacheRoot: cache,
+        });
         expect(fs.existsSync(staleExe)).toBe(false);
+        expect(runnerNames(cache)).toEqual(current);
       } finally {
         fs.writeFileSync(release, "go");
         controller.abort();
@@ -252,17 +262,204 @@ describe("writeStubExecutable", () => {
     30_000,
   );
 
+  it.skipIf(process.platform !== "win32")(
+    "both different-key writers launch their stubs with pruning between lookup and use",
+    async () => {
+      const cache = makeTmp("stub-exe-keys-cache-");
+      expect(fs.readdirSync(cache)).toEqual([]);
+      const dirA = makeTmp("stub-exe-keys-a-");
+      const binA = path.join(dirA, "bin");
+      const dirB = makeTmp("stub-exe-keys-b-");
+      const binB = path.join(dirB, "bin");
+      const originalLink = fs.linkSync.bind(fs);
+      let alpha: string | undefined;
+      let beta: string | undefined;
+      let fired = false;
+      const spy = spyOn(fs, "linkSync").mockImplementation(
+        (source, destination) => {
+          if (!fired) {
+            fired = true;
+            // Writer B publishes its own key and prunes A's runner between A's
+            // lookup and this link.
+            beta = writeStubExecutable(binB, "beta", 'console.log("beta");', {
+              cacheRoot: cache,
+              runnerKey: "key-b",
+            });
+          }
+          return originalLink(source, destination);
+        },
+      );
+      try {
+        alpha = writeStubExecutable(binA, "alpha", 'console.log("alpha");', {
+          cacheRoot: cache,
+          runnerKey: "key-a",
+        });
+      } finally {
+        spy.mockRestore();
+      }
+      expect(fired).toBe(true);
+      if (alpha === undefined || beta === undefined) {
+        throw new Error("both writers must produce a stub");
+      }
+      expect(runnerNames(cache)).toEqual(["runner-key-a.exe"]);
+      const a = await runProcess({
+        cmd: [alpha],
+        cwd: dirA,
+        env: withBin(binA),
+      });
+      expect(a.code).toBe(0);
+      expect(a.stdout.trim()).toBe("alpha");
+      const b = await runProcess({
+        cmd: [beta],
+        cwd: dirB,
+        env: withBin(binB),
+      });
+      expect(b.code).toBe(0);
+      expect(b.stdout.trim()).toBe("beta");
+    },
+    60_000,
+  );
+
+  it.skipIf(process.platform !== "win32")(
+    "surfaces an unexpected pruning error and prunes on the next write",
+    () => {
+      const cache = makeTmp("stub-exe-prune-cache-");
+      expect(fs.readdirSync(cache)).toEqual([]);
+      const dir = makeTmp("stub-exe-prune-");
+      const bin = path.join(dir, "bin");
+      writeStubExecutable(bin, "seed", "process.exit(0);", {
+        cacheRoot: cache,
+      });
+      const current = runnerNames(cache);
+      expect(current).toHaveLength(1);
+      const stale = path.join(cache, "runner-0.0.0-stale.exe");
+      fs.mkdirSync(stale);
+      expect(() =>
+        writeStubExecutable(bin, "trigger", "process.exit(0);", {
+          cacheRoot: cache,
+        }),
+      ).toThrow(/expected a file, found a directory/);
+      expect(fs.existsSync(stale)).toBe(true);
+      fs.rmdirSync(stale);
+      const staleFile = path.join(cache, "runner-0.0.0-stale-file.exe");
+      fs.writeFileSync(staleFile, "stale");
+      writeStubExecutable(bin, "trigger", "process.exit(0);", {
+        cacheRoot: cache,
+      });
+      expect(fs.existsSync(staleFile)).toBe(false);
+      expect(fs.readdirSync(cache).sort()).toEqual(current);
+    },
+    20_000,
+  );
+
   it.skipIf(process.platform === "win32")(
-    "writes the unchanged shebang script with the executable bit on POSIX",
+    "writes the absolute-interpreter shebang script with the executable bit on POSIX",
     () => {
       const dir = makeTmp("stub-exe-posix-");
       const file = writeStubExecutable(dir, "tool.js", BODY);
 
       expect(file).toBe(path.join(dir, "tool.js"));
       expect(fs.readFileSync(file, "utf8")).toBe(
-        `#!/usr/bin/env bun\n${BODY}\n`,
+        `#!${process.execPath}\n${BODY}\n`,
       );
       expect(fs.statSync(file).mode & 0o777).toBe(0o755);
     },
+  );
+});
+
+describe("writeStubExecutable bun shims", () => {
+  it("runs a PATH-first bun stub once with arguments intact through paths with spaces", async () => {
+    const dir = makeTmp("stub-exe-bun-");
+    const bin = path.join(dir, "with space", "bin");
+    const log = path.join(dir, "calls.jsonl");
+    const stub = writeStubExecutable(
+      bin,
+      "bun",
+      [
+        'import fs from "node:fs";',
+        `fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({`,
+        "  args: process.argv.slice(2),",
+        "  execPath: process.execPath,",
+        '}) + "\\n");',
+      ].join("\n"),
+    );
+    expect(stub).toBe(
+      path.join(bin, process.platform === "win32" ? "bun.exe" : "bun"),
+    );
+
+    const result = await run(["bun", "a b", 'c"d', "--flag=x y"], bin, dir);
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe("");
+    const calls = fs
+      .readFileSync(log, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as { args: string[]; execPath: string });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.args).toEqual(["a b", 'c"d', "--flag=x y"]);
+    if (process.platform === "win32") {
+      expect(calls[0]!.execPath).toBe(stub);
+      expect(exeSubsystem(stub)).toBe(2);
+    } else {
+      // The shebang names the real interpreter, never the PATH-first shim.
+      expect(fs.realpathSync(calls[0]!.execPath)).toBe(
+        fs.realpathSync(process.execPath),
+      );
+      expect(path.resolve(calls[0]!.execPath)).not.toBe(path.resolve(stub));
+    }
+  }, 20_000);
+
+  it.skipIf(process.platform === "win32")(
+    "delivers a signal to the Bun script behind a PATH-first bun",
+    async () => {
+      const dir = makeTmp("stub-exe-bun-signal-");
+      const bin = path.join(dir, "with space", "bin");
+      const ready = path.join(dir, "ready");
+      const seen = path.join(dir, "signal");
+      writeStubExecutable(
+        bin,
+        "bun",
+        [
+          'import fs from "node:fs";',
+          `fs.writeFileSync(${JSON.stringify(ready)}, String(process.pid));`,
+          'process.on("SIGTERM", () => {',
+          `  fs.writeFileSync(${JSON.stringify(seen)}, "SIGTERM");`,
+          "  process.exit(0);",
+          "});",
+          "setInterval(() => {}, 1000);",
+        ].join("\n"),
+      );
+      const child = spawn("bun", [], {
+        cwd: dir,
+        env: {
+          ...process.env,
+          PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
+        },
+        stdio: "ignore",
+      });
+      try {
+        const deadline = Date.now() + 10_000;
+        while (!fs.existsSync(ready) && Date.now() < deadline) {
+          await Bun.sleep(25);
+        }
+        expect(fs.existsSync(ready)).toBe(true);
+        expect(fs.readFileSync(ready, "utf8")).toBe(String(child.pid));
+        child.kill("SIGTERM");
+        const code = await new Promise<number | null>((resolve) => {
+          child.on("close", (status) => resolve(status));
+        });
+        expect(code).toBe(0);
+        expect(fs.readFileSync(seen, "utf8")).toBe("SIGTERM");
+      } finally {
+        if (child.exitCode === null && child.signalCode === null) {
+          child.kill("SIGKILL");
+        }
+        if (fs.existsSync(ready)) {
+          killPids([Number(fs.readFileSync(ready, "utf8"))]);
+        }
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    20_000,
   );
 });

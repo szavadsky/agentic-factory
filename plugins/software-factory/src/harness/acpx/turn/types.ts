@@ -62,6 +62,8 @@ export interface PromptProcessResult {
   transcript?: string;
   /** First failure opening or writing the transcript; the caller raises it. */
   transcriptError?: Error;
+  /** The owned seam's failed settlement; the caller raises it with the result it decided. */
+  settlementError?: Error;
   /** The CLI, queue-owner and agent at prompt start and exit, when the prompt ran under a named session. */
   attribution?: AcpxProcessTrace;
 }

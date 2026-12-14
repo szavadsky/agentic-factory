@@ -1,0 +1,103 @@
+/** Building one hosted epic child's instruction: its own pointers and outcome shape. */
+
+import fs from "node:fs";
+import path from "node:path";
+import type { KernelRuntime } from "./types.js";
+import { applyTurnMap } from "./agent/turn-map.js";
+import { snapshotPlan } from "./architect-session.js";
+import { writeEpicPack } from "./boundary-consult.js";
+import { epicTurnKind } from "./boundary-context.js";
+import type { SteeredConsult, SteeredConsultOpts } from "./boundary-types.js";
+import { KERNEL_TURN_STEPS } from "./outcome.js";
+import { outcomeExampleVar } from "./outcome-example.js";
+import {
+  kernelStepOutcomeSchema,
+  outcomeSchemaPathForGoal,
+} from "./outcome-schemas.js";
+import { resolvePlan } from "./plan-file.js";
+
+/** The name the architect and the script address one epic's child by. */
+function subarchitectName(epic: string): string {
+  return `epic-${epic.replace(/[^a-zA-Z0-9_-]+/g, "-")}`;
+}
+
+/** Builds one epic child's consult, mapped prompt and plan snapshot before hosting. */
+export async function steeredConsult(
+  runtime: KernelRuntime,
+  opts: SteeredConsultOpts,
+  target: { prompt: string },
+  outcomeDir: string,
+  epic: string,
+): Promise<SteeredConsult> {
+  const plan = resolvePlan(runtime.store.goalDir, { kind: "epic", epic });
+  const turn = epicTurnKind(opts.records, epic, opts.turn === "relaunch");
+  const outcomePath = path.join(outcomeDir, `i${opts.iteration}-${epic}.yaml`);
+  fs.rmSync(outcomePath, { force: true });
+  // A live child reads its own epic's pack, not the top pack: the steer that
+  // is this epic's must not travel through the goal's context.
+  const pack = await writeEpicPack(runtime, {
+    iteration: opts.iteration,
+    epic,
+    goalPlanFile: opts.goalPlanFile,
+    records: opts.records,
+    turn,
+    pass: "direction",
+    tasks: opts.tasks,
+    state: opts.state,
+    planText: opts.planText,
+    steers: opts.steers.get(epic) ?? [],
+    ...(opts.digestPath ? { digestPath: opts.digestPath } : {}),
+  });
+  const outcomeSchema = kernelStepOutcomeSchema("subarchitect");
+  const vars: Record<string, unknown> = {
+    turn,
+    pass: "direction",
+    iteration: String(opts.iteration),
+    epic,
+    intent_path: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
+    plan_path: plan.path,
+    parent_plan_path: opts.goalPlanFile.path,
+    checkout: runtime.paths.goalCheckout,
+    pack_path: runtime.store.pathOf({ area: "goal", rel: pack.rel }),
+    digest_path: opts.digestPath ?? "",
+    outcome_path: outcomePath,
+    // The child copies its own epic outcome shape, not the renderer's
+    // default implementer example.
+    outcome_schema: outcomeExampleVar(
+      target.prompt,
+      KERNEL_TURN_STEPS.subarchitect,
+      outcomeSchema,
+    ),
+    outcome_schema_path: outcomeSchemaPathForGoal(
+      outcomeSchema,
+      runtime.paths?.goalDir,
+    ),
+  };
+  const prompt = runtime.prompts.child(vars).render(target.prompt);
+  const validateCmd = runtime.prompts.defaults.validate_cmd;
+  const mapped = applyTurnMap(
+    prompt,
+    { ...runtime.prompts.defaults, ...vars },
+    {
+      outcomePath,
+      cwd: runtime.paths.goalCheckout,
+      step: "subarchitect",
+      promptName: target.prompt,
+      ...(typeof validateCmd === "string" && validateCmd !== ""
+        ? { validateCmd }
+        : {}),
+    },
+  );
+  return {
+    epic,
+    plan,
+    planBefore: snapshotPlan(plan.path),
+    name: subarchitectName(epic),
+    outcomePath,
+    prompt: mapped.prompt,
+    promptBytes: Buffer.byteLength(mapped.prompt, "utf8"),
+    ...(mapped.mapBytes !== undefined ? { packBytes: mapped.mapBytes } : {}),
+    ...(mapped.mapPath ? { mapPath: mapped.mapPath } : {}),
+    shownConcerns: pack.shownConcerns,
+  };
+}

@@ -18,7 +18,11 @@ import type {
   GateIdentityLedger,
   GateLedgerEntry,
 } from "./gate-identity-ledger-types.js";
-import { isAdvisoryCheck, isInfraCheck } from "./gates-normalise.js";
+import {
+  isAdvisoryCheck,
+  isIncompleteGateEvidence,
+  isInfraCheck,
+} from "./gates-normalise.js";
 import { UNIDENTIFIED_GATE_FAILURE } from "./gates-signatures.js";
 import type { Hold } from "./mailbox.js";
 import { TESTER_STEP } from "./tester-types.js";
@@ -122,7 +126,13 @@ function mergeLedgerPreexisting(
 ): Set<string> {
   const merged = new Set(baseSet);
   for (const check of opts.base?.checks ?? []) {
-    if (check.ok || isInfraCheck(check) || isAdvisoryCheck(check)) continue;
+    if (
+      check.ok ||
+      isInfraCheck(check) ||
+      isAdvisoryCheck(check) ||
+      isIncompleteGateEvidence(check)
+    )
+      continue;
     for (const id of ledgerCheckIdentities(check)) {
       merged.add(ledgerPreexistingKey(id.gate, id.fingerprint));
     }

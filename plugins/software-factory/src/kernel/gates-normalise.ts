@@ -12,6 +12,7 @@ import {
 import { capFindings, type Finding } from "../core/checks/findings.js";
 import type {
   CappedGateOutput,
+  FindingSource,
   GateArtifacts,
   GateCheckMeta,
   GateReports,
@@ -26,6 +27,17 @@ import type { GateConfig } from "./types.js";
 
 /** Characters of gate output a fix turn gets to read. */
 export const GATE_OUTPUT_CAP = 4000;
+
+/** Characters of each captured stream: head and tail, memory bounded. */
+export const GATE_CAPTURE_CAP = GATE_OUTPUT_CAP * 4;
+
+/**
+ * The start failure's own line names the target and remedy; an empty stderr
+ * keeps the shell's cannot-execute code.
+ */
+export function gateStartCause(stderr: string, code: number): string {
+  return stderr.trim().split(/\r?\n/, 1)[0] || `exit ${code}`;
+}
 
 export const ANSI = new RegExp("\\u001b\\[[0-9;]*m", "g");
 /** An absolute path; its prefix is a run root, never part of the failure. */
@@ -80,42 +92,82 @@ export function gateCheckMeta(check: CheckResult): GateCheckMeta {
 }
 
 /**
- * Caps gate output for the prompt on a line boundary: a half line at the cut
- * cannot become a failure identity.
- *
- * When the run roots are known they are normalised before cutting: the window
- * is the last `GATE_OUTPUT_CAP` characters, so a longer root would otherwise
- * push the cut later and drop head names a shorter root keeps, reading an
- * unchanged red as new. The stored tail is the normalised text, which is what
- * the signatures read.
+ * Splits one gate run into the tail a fix turn reads and the complete captured
+ * evidence behind it. The display is cut on a line boundary so a half line
+ * cannot become a failure identity; the evidence keeps every captured line,
+ * bounded by `GATE_CAPTURE_CAP`, so findings and identities are read before
+ * that cut. When the run roots are known they are normalised before both: a
+ * longer root would otherwise push the cut later and drop head names a shorter
+ * root keeps, reading an unchanged red as new.
  */
 export function capGateOutput(
   text: string,
   roots: readonly string[] = [],
 ): CappedGateOutput {
-  const trimmed = text.trim();
-  const normalised =
-    roots.length === 0
-      ? trimmed
-      : trimmed
-          .split("\n")
-          .map((line) => normaliseRoots(line, roots))
-          .join("\n");
+  const normalised = normaliseGateLog(text, roots).trim();
   if (normalised.length <= GATE_OUTPUT_CAP)
-    return { output: normalised, truncated: false };
+    return { output: normalised, truncated: false, evidence: normalised };
   const boundary = normalised.indexOf(
     "\n",
     normalised.length - GATE_OUTPUT_CAP,
   );
-  // A single line longer than the cap has no complete line left to keep.
+  // A single line longer than the display cap keeps no whole display line;
+  // the complete line remains in the evidence.
   return boundary === -1
-    ? { output: "", truncated: true }
-    : { output: normalised.slice(boundary + 1), truncated: true };
+    ? { output: "", truncated: true, evidence: normalised }
+    : {
+        output: normalised.slice(boundary + 1),
+        truncated: true,
+        evidence: normalised,
+      };
+}
+
+/**
+ * Strips ANSI escapes, then root-normalises every line of a captured gate log
+ * before any display cut. ANSI must go first: a colour escape before an
+ * absolute path defeats `normaliseRoots`' lookbehind.
+ */
+function normaliseGateLog(text: string, roots: readonly string[]): string {
+  return text
+    .split("\n")
+    .map((line) => {
+      const clean = line.replace(ANSI, "");
+      return roots.length === 0 ? clean : normaliseRoots(clean, roots);
+    })
+    .join("\n");
+}
+
+/**
+ * The normalized diagnostic lines of a complete captured log: ANSI stripped,
+ * trimmed, empty lines dropped and duplicates collapsed, so a record keeps one
+ * bounded identity line per distinct failure.
+ */
+export function gateEvidenceLines(text: string): string[] {
+  const lines: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of text.split("\n")) {
+    const line = raw.replace(ANSI, "").trim();
+    if (line === "" || seen.has(line)) continue;
+    seen.add(line);
+    lines.push(line);
+  }
+  return lines;
 }
 
 /** A red the task is shown but never charged: an advisory gate or task. */
 export function isAdvisoryCheck(check: CheckResult): boolean {
   return check.advisory === true;
+}
+
+export function failingChecks(checks: readonly CheckResult[]): CheckResult[] {
+  return checks.filter((c) => !c.ok);
+}
+
+/** The reds that block: every failure except an advisory one. */
+export function blockingFailures(
+  checks: readonly CheckResult[],
+): CheckResult[] {
+  return failingChecks(checks).filter((c) => !isAdvisoryCheck(c));
 }
 
 export function isInfraCheck(check: CheckResult): boolean {
@@ -149,6 +201,45 @@ export function isStaleGateCheck(check: CheckResult): boolean {
   )
     return false;
   return ABSOLUTE_PATH_TEST.test(check.output);
+}
+
+/**
+ * The normalized diagnostic lines a check carries: the complete captured lines
+ * when the display cut kept them, else the stored display tail. `gateSignatures`
+ * and the ledger read identities here, never from the display cut alone.
+ */
+export function gateDiagnosticLines(check: CheckResult): string[] {
+  const roots = gateCheckMeta(check).roots;
+  const details = check.details;
+  if (typeof details === "object" && details !== null) {
+    const stored = (details as { evidenceLines?: unknown }).evidenceLines;
+    if (Array.isArray(stored)) {
+      return stored
+        .filter((line): line is string => typeof line === "string")
+        .map((line) => normaliseRoots(line.replace(ANSI, "").trim(), roots))
+        .filter((line) => line !== "");
+    }
+  }
+  const lines: string[] = [];
+  for (const raw of check.output.split("\n")) {
+    const line = normaliseRoots(raw.replace(ANSI, "").trim(), roots);
+    if (line !== "") lines.push(line);
+  }
+  return lines;
+}
+
+/**
+ * A check whose recorded failure identity is incomplete: a lost stream or a
+ * finding cap that dropped errors. A matching tail must never be inherited;
+ * the red needs fresh adjudication instead.
+ */
+export function isIncompleteGateEvidence(check: CheckResult): boolean {
+  const details = check.details;
+  return (
+    typeof details === "object" &&
+    details !== null &&
+    (details as { identityIncomplete?: unknown }).identityIncomplete === true
+  );
 }
 
 export function junitDetails(check: CheckResult): ParsedJunit | undefined {
@@ -186,20 +277,28 @@ export async function normaliseGateReports(
     : undefined;
   let testRuntimes: Record<string, number> | undefined;
   let reportFileCount: number | undefined;
-  const withRuntimes = (findings: Finding[]): NormalisedGateReports => ({
-    findings: capFindings(findings),
-    ...(testRuntimes
-      ? {
-          testRuntimes,
-          testRunConditions: {
-            cache: reported?.cache ?? "unknown",
-            workers: reported?.workers ?? null,
-            suite: reported?.suite ?? null,
-            fileCount: reportFileCount ?? 0,
-          } satisfies TestRunConditions,
-        }
-      : {}),
-  });
+  const withRuntimes = (
+    findings: Finding[],
+    findingSource: FindingSource,
+  ): NormalisedGateReports => {
+    const capped = capFindings(findings);
+    return {
+      findings: capped.findings,
+      findingSource,
+      ...(capped.overflow ? { findingOverflow: capped.overflow } : {}),
+      ...(testRuntimes
+        ? {
+            testRuntimes,
+            testRunConditions: {
+              cache: reported?.cache ?? "unknown",
+              workers: reported?.workers ?? null,
+              suite: reported?.suite ?? null,
+              fileCount: reportFileCount ?? 0,
+            } satisfies TestRunConditions,
+          }
+        : {}),
+    };
+  };
   if (artifacts.ctrf) {
     const report = parseCtrfReport(artifacts.ctrf);
     const runtimes = nonEmptyRuntimes(ctrfTestRuntimes(report, cwd));
@@ -208,7 +307,7 @@ export async function normaliseGateReports(
       reportFileCount = ctrfTestFileCount(report, cwd);
     }
     const findings = ctrfFindings(gate.id, report);
-    if (findings.length > 0) return withRuntimes(findings);
+    if (findings.length > 0) return withRuntimes(findings, "report");
   }
   if (artifacts.junit) {
     const report = await junitToCtrf(gate.id, artifacts.junit);
@@ -220,18 +319,18 @@ export async function normaliseGateReports(
       }
     }
     const findings = ctrfFindings(gate.id, report);
-    if (findings.length > 0) return withRuntimes(findings);
+    if (findings.length > 0) return withRuntimes(findings, "report");
   }
   if (artifacts.sarif) {
     const findings = sarifFindings(gate.id, parseSarifLog(artifacts.sarif));
-    if (findings.length > 0) return withRuntimes(findings);
+    if (findings.length > 0) return withRuntimes(findings, "report");
   }
   const fromRegex = regexFindings(
     gate.id,
     artifacts.log,
     gate.format?.regex ?? [],
   );
-  if (fromRegex.length > 0) return withRuntimes(fromRegex);
+  if (fromRegex.length > 0) return withRuntimes(fromRegex, "regex");
   return withRuntimes(
     logFindings(
       gate.id,
@@ -239,6 +338,7 @@ export async function normaliseGateReports(
       artifacts.exitCode,
       gate.format?.noise ?? [],
     ),
+    "log",
   );
 }
 

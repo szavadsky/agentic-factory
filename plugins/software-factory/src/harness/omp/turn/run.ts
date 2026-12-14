@@ -2,6 +2,7 @@
 
 import { HARNESS_YIELD_GRACE_MS } from "../../exit.js";
 import { DEFAULT_SILENCE_PROBE } from "../../silence-probe.js";
+import { settlementFailureResult } from "../../settlement.js";
 import type {
   AdapterTurnResult,
   ModelRef,
@@ -376,7 +377,11 @@ class OmpTurnRun {
     this.clearTimers();
     this.clearSignal();
     await this.rpc?.close(500);
-    return cancelledTurn(this.req.session, this.model, this.attempts);
+    const result = cancelledTurn(this.req.session, this.model, this.attempts);
+    const cleanup = this.rpc?.seamCleanupFailure();
+    return cleanup === undefined
+      ? result
+      : settlementFailureResult(result, cleanup);
   }
 }
 

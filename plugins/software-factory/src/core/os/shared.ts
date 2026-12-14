@@ -96,3 +96,8 @@ export function normalizedDirs(dirs: readonly string[]): string[] {
   }
   return [...unique];
 }
+
+/** The POSIX temp root: `/tmp` is the host's, not a shell mount. */
+export function posixTempRoot(): string {
+  return "/tmp";
+}

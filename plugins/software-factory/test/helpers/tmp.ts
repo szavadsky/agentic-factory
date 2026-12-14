@@ -20,17 +20,23 @@ function insideGitRepo(dir: string): boolean {
  * The temp base with the test harness's normalization: os.tmpdir() inherits
  * TMPDIR, and head-guard, fixture and config-root checks break when TMPDIR
  * sits under `/.factory-runtime` or inside a git repository (such as a gate's
- * worktree-relative `.cache/gate`). Fall back to /tmp whenever the inherited
- * dir is missing, factory-owned, or inside a git checkout.
+ * worktree-relative `.cache/gate`). Fall back to the host's own temp root
+ * whenever the inherited dir is missing, factory-owned, or inside a git
+ * checkout: never a shell `/tmp` path, which on Windows can land on the drive
+ * root or in another task's checkout.
  */
 export function tmpBase(): string {
   const rawTmp = os.tmpdir() ?? "";
-  return rawTmp &&
+  if (
+    rawTmp &&
     fs.existsSync(rawTmp) &&
     !rawTmp.includes(".factory") &&
     !insideGitRepo(rawTmp)
-    ? rawTmp
-    : "/tmp";
+  )
+    return rawTmp;
+  const native = hostOs().nativeTempRoot();
+  fs.mkdirSync(native, { recursive: true });
+  return native;
 }
 
 /** Write a file under a temp base, creating parent dirs. */

@@ -1,8 +1,18 @@
 import { fingerprintText } from "../fingerprint.js";
 import { errorMessage } from "../text.js";
-import type { Finding, FindingSeverity } from "./types.js";
+import type {
+  CappedFindings,
+  Finding,
+  FindingOverflow,
+  FindingSeverity,
+} from "./types.js";
 
-export type { Finding, FindingSeverity } from "./types.js";
+export type {
+  CappedFindings,
+  Finding,
+  FindingOverflow,
+  FindingSeverity,
+} from "./types.js";
 
 /** A declared report exists but cannot be read as the format it claims. */
 export class GateReportError extends Error {
@@ -94,10 +104,33 @@ export function makeFinding(
 /** Findings a check record keeps; failures come first and the tail is dropped. */
 const FINDINGS_CAP = 200;
 
-export function capFindings(findings: readonly Finding[]): Finding[] {
-  return [...findings]
-    .sort((a, b) => severityRank(a.severity) - severityRank(b.severity))
-    .slice(0, FINDINGS_CAP);
+export function capFindings(findings: readonly Finding[]): CappedFindings {
+  const ranked = [...findings].sort(
+    (a, b) => severityRank(a.severity) - severityRank(b.severity),
+  );
+  const kept = ranked.slice(0, FINDINGS_CAP);
+  if (ranked.length <= FINDINGS_CAP) return { findings: kept };
+  const dropped = ranked.slice(FINDINGS_CAP);
+  return {
+    findings: kept,
+    overflow: {
+      dropped: dropped.length,
+      droppedErrors: dropped.filter((finding) => finding.severity === "error")
+        .length,
+      errors: findings.filter((finding) => finding.severity === "error").length,
+    },
+  };
+}
+
+/** Error findings in a complete set: the kept ones plus any the cap dropped. */
+export function findingErrorCount(
+  findings: readonly Finding[],
+  overflow?: FindingOverflow,
+): number {
+  return (
+    overflow?.errors ??
+    findings.filter((finding) => finding.severity === "error").length
+  );
 }
 
 function severityRank(severity: FindingSeverity): number {

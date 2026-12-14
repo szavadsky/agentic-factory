@@ -139,7 +139,7 @@ function registerInheritedRedIsMatchedPerSignatureNotPerGatePart7(): void {
 }
 
 function registerInheritedRedIsMatchedPerSignatureNotPerGatePart11(): void {
-  it("emits no identity for a single line longer than the cap", async () => {
+  it("keeps a single line longer than the display cap as its identity", async () => {
     const root = makeRoot("gate-line-", {});
     try {
       const runtime = {
@@ -157,9 +157,11 @@ function registerInheritedRedIsMatchedPerSignatureNotPerGatePart11(): void {
         store: { goalDir: root },
       } as unknown as KernelRuntime;
       const [run] = await runGates(runtime, root);
-      expect(run!.output).toBe("");
-      expect([...gateSignatures(run!)]).toEqual([]);
-      // Nothing in it names a failure, so it matches only as unidentified.
+      expect(run!.output.length).toBeLessThanOrEqual(GATE_OUTPUT_CAP);
+      expect([...gateSignatures(run!)]).toContain(
+        `line: ${"x".repeat(GATE_OUTPUT_CAP + 1)}`,
+      );
+      // The line is complete in the capture, so it is a real identity.
       expect(newGateFailures([run!], new Set()).map((c) => c.name)).toEqual([
         "package",
       ]);

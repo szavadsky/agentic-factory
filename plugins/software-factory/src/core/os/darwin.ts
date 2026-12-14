@@ -9,7 +9,13 @@ import nodeOs from "node:os";
 import path from "node:path";
 import { expandHome } from "../env.js";
 import { SEAM_ENV } from "../seam-marker.js";
-import { normalizedDirs, pathApi, priorityApi, signalApi } from "./shared.js";
+import {
+  normalizedDirs,
+  pathApi,
+  posixTempRoot,
+  priorityApi,
+  signalApi,
+} from "./shared.js";
 import type {
   Os,
   OsPrimitives,
@@ -369,6 +375,8 @@ export function darwinOs(primitives: OsPrimitives): Os {
     },
     ...signalApi(primitives),
     ...priorityApi(primitives),
+    nativeTempRoot: posixTempRoot,
+    shellScratchProblems: () => [],
     ...pathApi(),
     ...darwinSandboxApi(),
     // macOS has shipped bash at this path since 10.0; the default zsh is not

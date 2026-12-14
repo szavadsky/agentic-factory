@@ -5,7 +5,13 @@ import nodeOs from "node:os";
 import path from "node:path";
 import { expandHome } from "../env.js";
 import { SEAM_ENV } from "../seam-marker.js";
-import { normalizedDirs, pathApi, priorityApi, signalApi } from "./shared.js";
+import {
+  normalizedDirs,
+  pathApi,
+  posixTempRoot,
+  priorityApi,
+  signalApi,
+} from "./shared.js";
 import type { Os, OsPrimitives, OsProcess } from "./types.js";
 
 /** The kernel marks a working directory that no longer exists this way. */
@@ -179,6 +185,8 @@ export function linuxOs(primitives: OsPrimitives): Os {
     },
     ...signalApi(primitives),
     ...priorityApi(primitives),
+    nativeTempRoot: posixTempRoot,
+    shellScratchProblems: () => [],
     ...pathApi(),
     ...sandboxApi(),
     shell: (command) => ({ executable: "bash", args: ["-c", command] }),

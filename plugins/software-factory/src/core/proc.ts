@@ -75,6 +75,11 @@ class HeadTailBuffer {
     }
   }
 
+  /** Bytes the ring dropped from the middle when the stream outgrew it. */
+  public get droppedBytes(): number {
+    return Math.max(0, this.totalBytes - this.headBytes - this.tailBytes);
+  }
+
   public toString(): string {
     if (this.totalBytes === 0) return "";
     if (this.totalBytes <= this.maxBytes) {
@@ -333,11 +338,14 @@ class ProcessRun {
       this.startMono,
       this.clock,
     );
+    const outputDroppedBytes =
+      this.stdoutRing.droppedBytes + this.stderrRing.droppedBytes;
     return {
       code: this.exitCode,
       signal: this.exitSignal,
       stdout: this.stdoutRing.toString(),
       stderr: this.stderrRing.toString(),
+      ...(outputDroppedBytes > 0 ? { outputDroppedBytes } : {}),
       timedOut: this.timedOut,
       aborted: this.aborted,
       durationMs: this.clock.now() - this.startWall,

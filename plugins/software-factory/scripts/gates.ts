@@ -24,6 +24,7 @@
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { errorMessage } from "../src/core/text.js";
 
@@ -222,7 +223,7 @@ function main(): number {
   process.env.FACTORY_REPO_ROOT = repoRoot();
   process.env.FACTORY_TREE_ROOT = treeRoot();
 
-  const tmpRoot = (process.env.TMPDIR ?? "/tmp").replace(/\/+$/, "");
+  const tmpRoot = (process.env.TMPDIR || os.tmpdir()).replace(/\/+$/, "");
   const tmp = fs.mkdtempSync(`${tmpRoot}/factory-gates.`);
   try {
     evictStaleTmp(tmpRoot, STALE_TMP_MINUTES, path.basename(tmp));

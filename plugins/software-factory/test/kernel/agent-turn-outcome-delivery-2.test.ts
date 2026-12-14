@@ -7,6 +7,7 @@ import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor, setupAgentRuntime } from "./agent-runtime-fixtures.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const vars = {
   turn: "boundary",
@@ -187,11 +188,13 @@ function registerDeliveryGuardPart1(): void {
   it("repairs a verdict-less review from the template, then fails naming the verdict", async () => {
     const { root, fake, runtime } = await setupAgentRuntime("factory-guard-");
     try {
+      let repair = "";
       fake.script((req, ctx) => {
         ctx.writeOutcome({ status: "done", summary: "looks fine" });
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
+        repair = promptWithMap(req);
         ctx.writeOutcome({ status: "done", summary: "still no verdict" });
         return fakeTurnResult(req);
       });
@@ -214,7 +217,6 @@ function registerDeliveryGuardPart1(): void {
       });
 
       expect(fake.calls).toHaveLength(4);
-      const repair = fake.calls[1]!.prompt;
       expect(repair).toContain("- verdict is required on a completed review");
       expect(repair).toContain("verdict: approve");
       expect(repair).toContain("verdict: changes");

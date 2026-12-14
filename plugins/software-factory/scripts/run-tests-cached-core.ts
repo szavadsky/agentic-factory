@@ -1,13 +1,11 @@
 /**
  * The pure decisions behind `scripts/run-tests-cached.ts`: the turbo inputs
  * one suite keys on, the cache outcome and worker count parsed from runner
- * output, and the suite resolution and report checks the wrapper applies
- * around its turbo run. Split out so the tests pin them by direct call
- * instead of a turbo round-trip each.
+ * output, and the suite resolution. Split out so the tests pin them by direct
+ * call instead of a turbo round-trip each.
  */
-import { parseJunit } from "../src/core/checks/junit.js";
 import type { RunCacheState } from "../src/kernel/run-conditions-types.js";
-import { omitSkipped, type TestSuite } from "./test-suites.js";
+import type { TestSuite } from "./test-suites.js";
 
 /** Files and trees every suite's result depends on. */
 const SHARED_INPUTS = [
@@ -60,28 +58,6 @@ export function reportedWorkers(output: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
-/** Distinct test files one JUnit report names. */
-export function reportedFileCount(xml: string): number {
-  const files = new Set<string>();
-  for (const test of parseJunit(xml).cases) {
-    if (test.file) files.add(test.file);
-  }
-  return files.size;
-}
-
-/** Suite files the report must name: the manifest minus the skipped ones. */
-export function expectedFileCount(
-  suiteFiles: readonly string[],
-  skipped: readonly string[],
-  pkg: string,
-): number {
-  return omitSkipped(
-    suiteFiles.map((file) => `./${file}`),
-    skipped,
-    pkg,
-  ).length;
-}
-
 export type ResolvedSuite = { suite: TestSuite } | { error: string };
 
 /** The named suite, or the reason it cannot run. */
@@ -95,16 +71,4 @@ export function resolveSuite(
     : {
         error: `unknown suite ${name}; known: ${suites.map((s) => s.name).join(", ")}`,
       };
-}
-
-/** The report check's verdict: a short report fails, a matching one passes. */
-export function shortFileSetMessage(
-  files: number,
-  expected: number,
-  suiteName: string,
-  junitRel: string,
-): string | undefined {
-  return files === expected
-    ? undefined
-    : `tests gate: short file set: ${files} of ${expected} files for suite ${suiteName} in ${junitRel}`;
 }

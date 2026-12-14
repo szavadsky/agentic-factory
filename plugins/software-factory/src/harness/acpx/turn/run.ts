@@ -1,12 +1,15 @@
 /** The acpx turn run: attempt loop and its outcome. */
 
 import path from "node:path";
+import { errorMessage } from "../../../core/text.js";
 import type {
   AdapterTurnResult,
   ModelRef,
   Stop,
   TurnRequest,
 } from "../../types.js";
+import { settlementFailureResult } from "../../settlement.js";
+import { zeroUsage } from "../../usage.js";
 import { acpxTurnSandbox } from "../sandbox.js";
 import type { AcpxRuntime, AcpxTurnContext, AttemptOutcome } from "./types.js";
 import {
@@ -32,11 +35,51 @@ async function runAttempt(
   canRetryDeNovo: boolean,
 ): Promise<AttemptOutcome> {
   const seam = new AcpxSeam(context.req.cwd);
+  let outcome: AttemptOutcome;
   try {
-    return await attemptPhases(context, attempt, canRetryDeNovo, seam);
-  } finally {
-    await settleAcpxSeam(seam);
+    outcome = await attemptPhases(context, attempt, canRetryDeNovo, seam);
+  } catch (error) {
+    // The attempt's own failure is the result; a seam that also failed to
+    // settle rides in the same message instead of being warned away.
+    const unsettled = await settleAcpxSeam(seam);
+    throw unsettled === undefined
+      ? error
+      : new Error(
+          `${errorMessage(error)}; seam cleanup did not settle: ${unsettled.message}`,
+        );
   }
+  const unsettled = await settleAcpxSeam(seam);
+  return unsettled === undefined
+    ? outcome
+    : settledAttempt(context, outcome, unsettled);
+}
+
+/**
+ * The attempt a failed settlement ends. A decided attempt keeps its whole
+ * result under an infra stop; a leg that was about to retry de novo never
+ * reached one, and its stop and usage already sit in `attempts`, so the retry
+ * is dropped rather than spawning another child into an unsettled seam.
+ */
+function settledAttempt(
+  context: AcpxTurnContext,
+  outcome: AttemptOutcome,
+  failure: Error,
+): AttemptOutcome {
+  if (!outcome.retry) {
+    return {
+      retry: false,
+      result: settlementFailureResult(outcome.result, failure),
+    };
+  }
+  const last = context.attempts.at(-1);
+  const base: AdapterTurnResult = {
+    stop: last?.stop ?? { kind: "infra", cause: "crash" },
+    text: "",
+    usage: zeroUsage(),
+    model: context.model,
+    attempts: context.attempts,
+  };
+  return { retry: false, result: settlementFailureResult(base, failure) };
 }
 
 /** The phases of one attempt, every spawn joined to `seam`. */

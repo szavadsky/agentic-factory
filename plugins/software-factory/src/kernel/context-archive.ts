@@ -19,6 +19,7 @@ import type {
   ArchiveTurnBudget,
 } from "./context-archive-types.js";
 import { terminalFactFromRecords } from "./derive-task-facts.js";
+import { iterationPackBytesOf } from "./record.js";
 import { TaskFileError } from "./tasks.js";
 import type {
   ArtifactStore,
@@ -199,9 +200,9 @@ function hasReportedUsage(record: StepRecord): boolean {
 
 /**
  * Bytes of the previous iteration's rendered pack, the context the measured
- * re-plan turn read. Falls back to that turn's recorded `packBytes` — the
- * same measurement, taken when the pack file existed — and null when neither
- * exists.
+ * re-plan turn read. Falls back to that turn's recorded iteration-pack
+ * measurement (or legacy `packBytes`), taken when the pack file existed, and
+ * null when neither exists.
  */
 async function previousPackBytes(
   store: ArtifactStore,
@@ -212,7 +213,8 @@ async function previousPackBytes(
     const pack = await store.iterations.read(iteration - 1, "context-pack.md");
     if (pack !== null) return byteLength(pack);
   }
-  const measured = previousArchitectTurn(records, iteration)?.packBytes;
+  const turn = previousArchitectTurn(records, iteration);
+  const measured = turn ? iterationPackBytesOf(turn) : undefined;
   return typeof measured === "number" && Number.isFinite(measured)
     ? measured
     : null;

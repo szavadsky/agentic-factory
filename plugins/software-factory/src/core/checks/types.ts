@@ -61,6 +61,25 @@ export interface Finding {
   /** Stable identity a later run matches against the base. */
   fingerprint: string;
 }
+/**
+ * What a complete finding set held beyond the findings a record keeps. The
+ * counts decide judgment: an error among the dropped findings means the
+ * record's failure identity is incomplete.
+ */
+export interface FindingOverflow {
+  /** Findings the record did not keep. */
+  dropped: number;
+  /** Error findings among the dropped ones. */
+  droppedErrors: number;
+  /** Error findings in the complete set, kept and dropped. */
+  errors: number;
+}
+
+/** The findings a record keeps plus what its cap had to drop. */
+export interface CappedFindings {
+  findings: Finding[];
+  overflow?: FindingOverflow;
+}
 
 export interface ParsedCase {
   name: string;

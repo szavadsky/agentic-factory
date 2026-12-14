@@ -6,6 +6,7 @@ import {
   gateFailureIdentities,
   gateSignatureKey,
   isAdvisoryCheck,
+  isIncompleteGateEvidence,
   isInfraCheck,
   isStaleGateCheck,
   UNIDENTIFIED_GATE_FAILURE,
@@ -124,7 +125,12 @@ function bypassSource(
   baseSet: ReadonlySet<string>,
   cutSet: ReadonlySet<string>,
 ): "base" | "cut" | undefined {
-  if (check.ok || isInfraCheck(check) || isAdvisoryCheck(check))
+  if (
+    check.ok ||
+    isInfraCheck(check) ||
+    isAdvisoryCheck(check) ||
+    isIncompleteGateEvidence(check)
+  )
     return undefined;
   const identities = gateFailureIdentities(check);
   const keys =
@@ -180,7 +186,8 @@ export function preexistingRed(base: BaseGateState | undefined): Set<string> {
       check.ok ||
       isInfraCheck(check) ||
       isAdvisoryCheck(check) ||
-      isStaleGateCheck(check)
+      isStaleGateCheck(check) ||
+      isIncompleteGateEvidence(check)
     )
       continue;
     const identities = gateFailureIdentities(check);
