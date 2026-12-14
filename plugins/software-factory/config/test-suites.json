@@ -14,6 +14,7 @@
         "test/cli/launch-bounds.test.ts",
         "test/cli/launch-crash-bound.test.ts",
         "test/cli/launch-ledger.test.ts",
+        "test/cli/launch-ledger-ownership.test.ts",
         "test/cli/launch-stop-and-infra.test.ts",
         "test/cli/lock.test.ts",
         "test/cli/log-level.test.ts",
