@@ -9,6 +9,7 @@ import path from "node:path";
 import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
 import { classifyProcess } from "../../src/harness/acpx/turn/attempts.js";
 import { runPromptProcess } from "../../src/harness/acpx/turn/process.js";
+import type { ChildGroupClaim } from "../../src/core/types.js";
 import type { AcpxRuntime } from "../../src/harness/acpx/turn/types.js";
 import {
   emptyUsage,
@@ -116,7 +117,7 @@ const vars = {
  * stop the adapter would report.
  */
 class PromptChildHarness implements Harness {
-  readonly pids = new Map<string, number>();
+  readonly pids = new Map<string, ChildGroupClaim>();
   private counter = 0;
 
   constructor(
@@ -350,7 +351,8 @@ function externalKill(): void {
         timeouts,
         "killed",
       );
-      leaderPid = runtime.activePids?.get("killed");
+      const killedClaim = runtime.activePids?.get("killed");
+      leaderPid = killedClaim?.pid;
       if (leaderPid === undefined) throw new Error("prompt child pid missing");
       [survivorPid] = await waitForPids(survivorPidFile);
       // Kill the leader only: its detached descendant keeps the inherited
@@ -556,7 +558,7 @@ function selfKilledTurn(): void {
         () => harness.pids.size > 0,
         "the prompt child pid",
       );
-      const leaderPid = [...harness.pids.values()][0];
+      const leaderPid = [...harness.pids.values()][0]?.pid;
       if (leaderPid === undefined) throw new Error("prompt child pid missing");
       [survivorPid] = await waitForPids(survivorPidFile);
       // Kill only the leader: the detached survivor keeps the stdio pipes.

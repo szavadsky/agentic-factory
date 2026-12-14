@@ -140,7 +140,7 @@ function isTreeChild(
  * descendants), excluding init, the factory's own group, any other live
  * tracked seam group, and the pids `reused` proves belong to a pid reuser.
  */
-function treeGroupsFor(
+export function treeGroupsFor(
   pgid: number,
   processes: readonly OsProcess[],
   reused: ReadonlySet<number> = NO_REUSED_PIDS,

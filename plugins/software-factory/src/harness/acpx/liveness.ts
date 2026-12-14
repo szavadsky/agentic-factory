@@ -4,19 +4,22 @@ import {
   isChildGroupAlive,
   unregisterChildGroup,
 } from "../../core/shutdown.js";
+import type { ChildGroupClaim } from "../../core/types.js";
 import type { SessionRef } from "../types.js";
 
-/** Whether the prompt child recorded for `session` still has a live group. */
+/** Whether the prompt child claim recorded for `session` still has a live group. */
 export function promptGroupIsLive(
-  activePids: Map<string, number> | undefined,
+  activePids: Map<string, ChildGroupClaim> | undefined,
   session?: SessionRef,
 ): boolean {
   if (!session) return false;
-  const pid = activePids?.get(session.id);
-  if (pid === undefined) return false;
-  if (isChildGroupAlive(pid)) return true;
+  const claim = activePids?.get(session.id);
+  if (claim === undefined) return false;
+  if (isChildGroupAlive(claim.pid)) return true;
   activePids?.delete(session.id);
-  unregisterChildGroup(pid);
+  // The session's own claim retires; a replacement registered under the
+  // reused pid by another owner keeps its claim.
+  unregisterChildGroup(claim);
   return false;
 }
 
@@ -25,7 +28,7 @@ export function promptGroupIsLive(
  * caller owns the bound and rechecks liveness, so an early return is safe.
  */
 export async function waitForPromptGroupExit(
-  activePids: Map<string, number> | undefined,
+  activePids: Map<string, ChildGroupClaim> | undefined,
   session?: SessionRef,
   timeoutMs = 0,
 ): Promise<void> {

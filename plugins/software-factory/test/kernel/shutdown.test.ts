@@ -167,7 +167,7 @@ function childProcessGroupShutdownPart2() {
     const sentinelPid = sentinel.pid;
     expect(sentinelPid).toBeDefined();
     if (sentinelPid === undefined) throw new Error("sentinel did not spawn");
-    registerChildGroup(sentinelPid);
+    const sentinelClaim = registerChildGroup(sentinelPid);
 
     const dir = makeTmp("shutdown-sentinel-");
     const grandchildPid = path.join(dir, "grandchild.pid");
@@ -199,7 +199,7 @@ function childProcessGroupShutdownPart2() {
       expect(hostOs().isProcessAlive(sentinelPid)).toBe(true);
     } finally {
       hostOs().killGroup(sentinelPid, "SIGKILL");
-      unregisterChildGroup(sentinelPid);
+      unregisterChildGroup(sentinelClaim);
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }, 20_000);
@@ -215,13 +215,13 @@ function childProcessGroupShutdownPart3() {
     const pid1 = 999901;
     const pid2 = 999902;
     os.processStartTime = () => "owned";
-    registerChildGroup(pid1);
-    registerChildGroup(pid2);
+    const claim1 = registerChildGroup(pid1);
+    const claim2 = registerChildGroup(pid2);
 
     os.killGroup = (pgid, signal) => {
       killCalls.push({ pgid, signal });
       if (pgid === pid1 && signal === "SIGTERM") {
-        unregisterChildGroup(pid1);
+        unregisterChildGroup(claim1);
       }
     };
 
@@ -240,8 +240,8 @@ function childProcessGroupShutdownPart3() {
     } finally {
       os.killGroup = originalKillGroup;
       os.processStartTime = originalStartTime;
-      unregisterChildGroup(pid1);
-      unregisterChildGroup(pid2);
+      unregisterChildGroup(claim1);
+      unregisterChildGroup(claim2);
     }
   });
 }

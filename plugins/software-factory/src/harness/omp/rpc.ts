@@ -11,10 +11,11 @@ import {
   trackSeamGroup,
 } from "../../core/seam-processes.js";
 import {
-  maySignalGroup,
+  maySignalClaim,
   registerChildGroup,
   unregisterChildGroup,
 } from "../../core/shutdown.js";
+import type { ChildGroupClaim } from "../../core/types.js";
 import { stopDetails } from "../details.js";
 import {
   closeHarnessChild,
@@ -65,8 +66,8 @@ export class OmpRpc {
   private nextId = 0;
   private exitResult?: { code: number | null; signal: string | null };
   private leaderExited = false;
-  /** The leader's start token; a later signal must still match it. */
-  private leaderStart: string | undefined;
+  /** The leader's registry claim; a later signal must still match its token. */
+  private leaderStart: ChildGroupClaim | undefined;
   readonly exited: Promise<{ code: number | null; signal: string | null }>;
   private readonly opts: OmpRpcOptions;
   private readonly seamId = newSeamId();
@@ -109,7 +110,7 @@ export class OmpRpc {
       const finish = (code: number | null, signal: string | null) => {
         if (this.exitResult) return;
         this.exitResult = { code, signal };
-        if (this.pid > 0) unregisterChildGroup(this.pid, this.leaderStart);
+        unregisterChildGroup(this.leaderStart);
         const abnormal = signal !== null && signal !== undefined;
         // A loaded host can take longer for seam cleanup than a caller's frame
         // timeout; the exit fact must win, so reject waiters before seam cleanup.
@@ -129,7 +130,7 @@ export class OmpRpc {
         if (this.seamEndedAt <= 0) this.seamEndedAt = Date.now();
         if (this.leaderExited) return;
         this.leaderExited = true;
-        if (this.pid > 0) unregisterChildGroup(this.pid, this.leaderStart);
+        unregisterChildGroup(this.leaderStart);
         void this.finishSeam(signal !== null && signal !== undefined);
       });
       this.child.on("close", (code, signal) => finish(code, signal));
@@ -266,7 +267,7 @@ export class OmpRpc {
   private kill(signal: NodeJS.Signals): void {
     if (this.exitResult || this.leaderExited) return;
     if (this.pid > 0) {
-      if (!maySignalGroup(this.pid, this.leaderStart)) {
+      if (!maySignalClaim(this.leaderStart)) {
         try {
           this.child.kill(signal);
         } catch {}

@@ -75,6 +75,24 @@ export interface SeamRoot {
   endedAt: number;
 }
 
+/** One shutdown registry claim: its leader pid and the optional OS start token it carries. */
+export interface ChildGroupClaim {
+  readonly pid: number;
+  /** The leader's start token captured at registration; absent when the host would not say. */
+  readonly token: string | undefined;
+}
+
+/** The start proof one tree capture observed for a group. */
+export type CapturedGroupIdentity =
+  | { readonly startedAt: number }
+  | { readonly token: string };
+
+/** A process group captured in a tree snapshot with the identity that snapshot proved. */
+export interface CapturedGroup {
+  readonly pgid: number;
+  /** Absent when neither the snapshot nor the host names the group's start. */
+  readonly identity: CapturedGroupIdentity | undefined;
+}
 /** The ended seam whose tree and strays `endSeam` reaps. */
 export interface EndedSeam {
   /** Seam id carried in `FACTORY_SEAM` by this seam's processes. */

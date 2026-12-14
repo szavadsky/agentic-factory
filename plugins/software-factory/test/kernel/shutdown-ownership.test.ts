@@ -6,11 +6,13 @@ import { makeTmp } from "../helpers/tmp.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { runProcess } from "../../src/core/proc.js";
 import {
+  maySignalClaim,
   maySignalGroup,
   registerChildGroup,
   terminateAllChildGroups,
   unregisterChildGroup,
 } from "../../src/core/shutdown.js";
+import type { ChildGroupClaim } from "../../src/core/types.js";
 
 /** A leader that leaves a detached survivor holding its stdio open, then idles. */
 const PIPE_HOLDING_LEADER = [
@@ -45,6 +47,7 @@ describe("child group ownership at shutdown", () => {
     const originalStartTime = os.processStartTime;
     const pid = 999_903;
     const signals: Array<{ pgid: number; signal: NodeJS.Signals }> = [];
+    let claim: ChildGroupClaim | undefined;
     let firstSignal = true;
     os.processStartTime = (target) =>
       target === pid
@@ -52,7 +55,7 @@ describe("child group ownership at shutdown", () => {
           ? "leader"
           : "reuser"
         : originalStartTime(target);
-    registerChildGroup(pid);
+    claim = registerChildGroup(pid);
     os.killGroup = (pgid, signal) => {
       signals.push({ pgid, signal });
       if (pgid === pid && signal === "SIGTERM") firstSignal = false;
@@ -65,7 +68,7 @@ describe("child group ownership at shutdown", () => {
     } finally {
       os.killGroup = originalKillGroup;
       os.processStartTime = originalStartTime;
-      unregisterChildGroup(pid);
+      unregisterChildGroup(claim);
     }
   });
 
@@ -147,13 +150,15 @@ describe("child group ownership at shutdown", () => {
     const pid = 999_905;
     let current = "leader";
     const signals: Array<{ pgid: number; signal: NodeJS.Signals }> = [];
+    let first: ChildGroupClaim | undefined;
+    let replacement: ChildGroupClaim | undefined;
     try {
       os.processStartTime = (target) =>
         target === pid ? current : originalStartTime(target);
-      registerChildGroup(pid);
+      first = registerChildGroup(pid);
       current = "reuser";
-      registerChildGroup(pid);
-      unregisterChildGroup(pid, "leader");
+      replacement = registerChildGroup(pid);
+      unregisterChildGroup(first);
       os.killGroup = (pgid, signal) => {
         signals.push({ pgid, signal });
       };
@@ -169,7 +174,7 @@ describe("child group ownership at shutdown", () => {
     } finally {
       os.killGroup = originalKillGroup;
       os.processStartTime = originalStartTime;
-      unregisterChildGroup(pid);
+      unregisterChildGroup(replacement);
     }
   });
 
@@ -178,18 +183,19 @@ describe("child group ownership at shutdown", () => {
     const originalKillGroup = os.killGroup;
     const originalStartTime = os.processStartTime;
     const pid = 999_906;
-    let current = "leader";
+    const current = "leader";
     const signals: Array<{ pgid: number; signal: NodeJS.Signals }> = [];
     let reRegistered = false;
+    let first: ChildGroupClaim | undefined;
+    let replacement: ChildGroupClaim | undefined;
     try {
       os.processStartTime = (target) =>
         target === pid ? current : originalStartTime(target);
-      registerChildGroup(pid);
+      first = registerChildGroup(pid);
       os.killGroup = (pgid, signal) => {
         signals.push({ pgid, signal });
         if (pgid === pid && signal === "SIGTERM" && !reRegistered) {
-          current = "reuser";
-          registerChildGroup(pid);
+          replacement = registerChildGroup(pid);
           reRegistered = true;
         }
       };
@@ -208,7 +214,8 @@ describe("child group ownership at shutdown", () => {
     } finally {
       os.killGroup = originalKillGroup;
       os.processStartTime = originalStartTime;
-      unregisterChildGroup(pid);
+      unregisterChildGroup(first);
+      unregisterChildGroup(replacement);
     }
   });
 
@@ -285,4 +292,116 @@ describe("child group ownership at shutdown", () => {
       await removeDir(dir);
     }
   }, 20_000);
+
+  it("a tokenless claim cannot unregister a replacement under the same pid", async () => {
+    const os = hostOs();
+    const originalKillGroup = os.killGroup;
+    const originalStartTime = os.processStartTime;
+    const pid = 999_907;
+    let current: string | undefined;
+    const signals: Array<{ pgid: number; signal: NodeJS.Signals }> = [];
+    let first: ChildGroupClaim | undefined;
+    let replacement: ChildGroupClaim | undefined;
+    try {
+      os.processStartTime = (target) =>
+        target === pid ? current : originalStartTime(target);
+      current = undefined;
+      first = registerChildGroup(pid);
+      current = "replacement";
+      replacement = registerChildGroup(pid);
+      // The first owner saw no token, so only its claim identity can tell the
+      // delayed callback from a replacement.
+      unregisterChildGroup(first);
+      os.killGroup = (pgid, signal) => {
+        signals.push({ pgid, signal });
+      };
+      await terminateAllChildGroups(0);
+      expect(
+        signals.filter((call) => call.pgid === pid).map((call) => call.signal),
+      ).toEqual(["SIGTERM", "SIGKILL"]);
+    } finally {
+      os.killGroup = originalKillGroup;
+      os.processStartTime = originalStartTime;
+      unregisterChildGroup(replacement);
+    }
+  });
+
+  it("a tokenless claim retires on its own exit and never authorizes a signal", async () => {
+    const os = hostOs();
+    const originalKillGroup = os.killGroup;
+    const originalStartTime = os.processStartTime;
+    const pid = 999_908;
+    const signals: Array<{ pgid: number; signal: NodeJS.Signals }> = [];
+    let claim: ChildGroupClaim | undefined;
+    try {
+      os.processStartTime = () => undefined;
+      claim = registerChildGroup(pid);
+      expect(claim).toBeDefined();
+      expect(maySignalClaim(claim)).toBe(false);
+      unregisterChildGroup(claim);
+      os.killGroup = (pgid, signal) => {
+        signals.push({ pgid, signal });
+      };
+      await terminateAllChildGroups(0);
+      expect(signals).toEqual([]);
+    } finally {
+      os.killGroup = originalKillGroup;
+      os.processStartTime = originalStartTime;
+      unregisterChildGroup(claim);
+    }
+  });
+
+  it("a captured descendant keeps the start identity its tree snapshot observed", async () => {
+    const os = hostOs();
+    const originalKillGroup = os.killGroup;
+    const originalStartTime = os.processStartTime;
+    const originalProcesses = os.processes;
+    const originalIsGroupAlive = os.isGroupAlive;
+    const leaderPid = 999_910;
+    const survivorPid = 999_911;
+    const signals: Array<{ pgid: number; signal: NodeJS.Signals }> = [];
+    let snapshots = 0;
+    let claim: ChildGroupClaim | undefined;
+    try {
+      os.processStartTime = (target) => {
+        if (target === leaderPid) return "leader";
+        // A later lookup by number names the pid's replacement.
+        if (target === survivorPid) return "replacement";
+        return originalStartTime(target);
+      };
+      claim = registerChildGroup(leaderPid);
+      os.processes = () => {
+        snapshots += 1;
+        // The capture snapshot proves the survivor's start; every later read
+        // sees a reuser of its pid.
+        const survivorStart = snapshots === 1 ? 2_000 : 9_000;
+        return [
+          { pid: leaderPid, ppid: 1, pgid: leaderPid, startedAt: 1_000 },
+          {
+            pid: survivorPid,
+            ppid: leaderPid,
+            pgid: survivorPid,
+            startedAt: survivorStart,
+          },
+        ];
+      };
+      os.isGroupAlive = () => true;
+      os.killGroup = (pgid, signal) => {
+        signals.push({ pgid, signal });
+      };
+      await terminateAllChildGroups(0);
+      expect(
+        signals
+          .filter((call) => call.pgid === survivorPid)
+          .map((call) => call.signal),
+      ).toEqual([]);
+      expect(signals.some((call) => call.pgid === leaderPid)).toBe(true);
+    } finally {
+      os.killGroup = originalKillGroup;
+      os.processStartTime = originalStartTime;
+      os.processes = originalProcesses;
+      os.isGroupAlive = originalIsGroupAlive;
+      unregisterChildGroup(claim);
+    }
+  });
 });

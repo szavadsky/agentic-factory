@@ -14,10 +14,11 @@ import {
 } from "../../../core/seam-processes.js";
 import {
   isChildGroupAlive,
-  maySignalGroup,
+  maySignalClaim,
   registerChildGroup,
   unregisterChildGroup,
 } from "../../../core/shutdown.js";
+import type { ChildGroupClaim } from "../../../core/types.js";
 import { scrubSecrets } from "../../details.js";
 import {
   closeHarnessChild,
@@ -74,8 +75,8 @@ export class PromptProcessRun {
   private closed = false;
   /** The leader exited; its stdio may still be held open by a descendant. */
   private leaderExited = false;
-  /** The leader's start token; a later signal must still match it. */
-  private leaderStart: string | undefined;
+  /** The leader's registry claim; a later signal must still match its token. */
+  private leaderStart: ChildGroupClaim | undefined;
   /** The result is decided; exit and close cannot settle it twice. */
   private settled = false;
   private exitSettleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -195,11 +196,12 @@ export class PromptProcessRun {
     }
     this.pid = this.child.pid ?? 0;
     if (this.pid > 0) {
-      this.leaderStart = registerChildGroup(this.pid);
+      const claim = registerChildGroup(this.pid);
+      this.leaderStart = claim;
       this.seamPgid = this.pid;
       this.seamRelease = trackSeamGroup(this.cwd, this.pid, this.seamId);
-      if (this.sessionName) {
-        this.runtime.activePids?.set(this.sessionName, this.pid);
+      if (this.sessionName && claim !== undefined) {
+        this.runtime.activePids?.set(this.sessionName, claim);
         this.tracer.start(this.pid);
       }
     }
@@ -255,8 +257,9 @@ export class PromptProcessRun {
    * for the outcome it may still write.
    */
   private releaseGroup(): void {
-    if (this.pid <= 0 || isChildGroupAlive(this.pid)) return;
-    unregisterChildGroup(this.pid, this.leaderStart);
+    const claim = this.leaderStart;
+    if (claim === undefined || isChildGroupAlive(claim.pid)) return;
+    unregisterChildGroup(claim);
     if (this.sessionName) this.runtime.activePids?.delete(this.sessionName);
   }
 
@@ -312,7 +315,7 @@ export class PromptProcessRun {
     if (this.settled || this.leaderExited) return;
     this.leaderExited = true;
     this.seamEndedAt = Date.now();
-    unregisterChildGroup(this.pid, this.leaderStart);
+    unregisterChildGroup(this.leaderStart);
     this.clearTimers();
     this.exitSettleTimer = setTimeout(() => {
       this.settle({ code, signal }, false);
@@ -381,7 +384,7 @@ export class PromptProcessRun {
 
   private killGroup(signal: NodeJS.Signals): void {
     if (this.closed || this.leaderExited) return;
-    if (this.pid > 0 && !maySignalGroup(this.pid, this.leaderStart)) {
+    if (this.pid > 0 && !maySignalClaim(this.leaderStart)) {
       try {
         this.child?.kill(signal);
       } catch {}
