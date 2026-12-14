@@ -33,6 +33,8 @@ export interface ProcessResult {
   durationMs: number;
   suspendDetected?: boolean;
   suspendGapMs?: number;
+  /** Bytes the bounded stream capture dropped from the middle; absent when complete. */
+  outputDroppedBytes?: number;
 }
 
 /** Options one `runProcess` invocation accepts. */

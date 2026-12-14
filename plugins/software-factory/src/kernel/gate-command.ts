@@ -13,7 +13,7 @@ import {
 } from "../core/seam-processes.js";
 import { errorMessage } from "../core/text.js";
 import { withGateLoad } from "./gate-load.js";
-import { GATE_OUTPUT_CAP } from "./gates-normalise.js";
+import { GATE_CAPTURE_CAP } from "./gates-normalise.js";
 import type { GateCommandRun } from "./gates-types.js";
 import type { GateConfig } from "./types.js";
 
@@ -135,7 +135,7 @@ export function runGateCommand(
         signal,
         seam: seamId,
         timeoutSec: gateTimeoutSec(gate),
-        maxOutputBytes: GATE_OUTPUT_CAP * 4,
+        maxOutputBytes: GATE_CAPTURE_CAP,
         onSpawn: (pid) => {
           pgid = pid;
           release = trackSeamGroup(cwd, pid, seamId);

@@ -16,7 +16,11 @@ import type {
   GateLedgerEntry,
   GateLedgerOwner,
 } from "./gate-identity-ledger-types.js";
-import { isAdvisoryCheck, isInfraCheck } from "./gates-normalise.js";
+import {
+  isAdvisoryCheck,
+  isIncompleteGateEvidence,
+  isInfraCheck,
+} from "./gates-normalise.js";
 import type { ArtifactStore, FlowDefinition } from "./types.js";
 
 export { readGateLedger };
@@ -142,6 +146,9 @@ function processTesterCheck(
     });
     return { fresh: [], mutated };
   }
+  // An incomplete identity cannot prove a failure new or resolved: leave the
+  // ledger untouched so a later run adjudicates it fresh.
+  if (isIncompleteGateEvidence(check)) return { fresh: [], mutated: false };
   const identities = ledgerCheckIdentities(check, {
     openUnstructuredFingerprints: openUnstructuredForGate(map, check.name),
   });
@@ -263,6 +270,9 @@ function processGoalCheck(
       byPass: true,
     });
   }
+  // An incomplete identity cannot prove a failure new or resolved: leave the
+  // ledger untouched so a later run adjudicates it fresh.
+  if (isIncompleteGateEvidence(check)) return false;
   const identities = ledgerCheckIdentities(check, {
     openUnstructuredFingerprints: openUnstructuredForGate(map, check.name),
   });

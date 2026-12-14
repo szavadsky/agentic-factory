@@ -1,9 +1,12 @@
 /** The gate types: what a producer's output normalises into, and one declared gate run. */
 
-import type { Finding } from "../core/checks/findings.js";
+import type { Finding, FindingOverflow } from "../core/checks/findings.js";
 import type { CheckResult } from "../core/checks/types.js";
 import type { ProcessResult } from "../core/proc.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
+
+/** Where a gate's findings came from: a report file or the captured stream. */
+export type FindingSource = "report" | "regex" | "log";
 
 /** What a gate producer knows about its own run but the signature reader cannot. */
 export interface GateCheckMeta {
@@ -13,8 +16,30 @@ export interface GateCheckMeta {
 
 export interface CappedGateOutput {
   output: string;
-  /** The head was dropped; the output is the tail of a longer log. */
+  /** The head was dropped; the display is the tail of a longer log. */
   truncated: boolean;
+  /** The complete captured text, root-normalised, before the display cut. */
+  evidence: string;
+}
+
+/**
+ * What one gate run's capture lost and the identity evidence it kept in place:
+ * a bounded display, the complete diagnostic lines behind it, and the finding
+ * cap's overflow. Judgment reads this before the display tail decides anything.
+ */
+export interface GateCapture {
+  /** The display output dropped head lines. */
+  displayTruncated: boolean;
+  /** Bytes the process capture dropped from the middle; the evidence is incomplete. */
+  droppedBytes: number;
+  /** Where the findings came from; a report file is independent of the stream. */
+  findingSource?: FindingSource;
+  /** The failure identity is incomplete; a matching tail must not inherit. */
+  identityIncomplete?: true;
+  /** Root-normalised complete diagnostic lines, kept when only the display was cut. */
+  lines?: string[];
+  /** Findings beyond the record's cap. */
+  findingOverflow?: FindingOverflow;
 }
 
 /** One sampled value at a gate's start and at its end. */
@@ -55,7 +80,7 @@ export interface GateArtifacts {
   sarif?: string;
   /** The runner's conditions sidecar beside its JUnit report, when written. */
   conditions?: string;
-  /** The capped, root-normalised gate output. */
+  /** The complete captured gate output, bounded and root-normalised. */
   log: string;
 }
 
@@ -76,6 +101,10 @@ export interface DeclaredGateRun {
 /** Normalised findings and optional passing per-test runtimes from one gate's reports. */
 export interface NormalisedGateReports {
   findings: Finding[];
+  /** Where the findings came from: a report file, declared regexes or the log lines. */
+  findingSource: FindingSource;
+  /** What the record's finding cap dropped; absent when it kept the complete set. */
+  findingOverflow?: FindingOverflow;
   testRuntimes?: Record<string, number>;
   /** The conditions the run reported, plus the report's distinct file count. */
   testRunConditions?: TestRunConditions;

@@ -3,11 +3,9 @@ import type { CheckResult } from "../core/checks/types.js";
 import { fingerprintText } from "../core/fingerprint.js";
 import type { GateFailureIdentity } from "./gate-identity-ledger-types.js";
 import {
-  ANSI,
   findingDetails,
-  gateCheckMeta,
+  gateDiagnosticLines,
   junitDetails,
-  normaliseRoots,
 } from "./gates-normalise.js";
 import {
   gateSignatureKey,
@@ -176,12 +174,8 @@ export function ledgerCheckIdentities(
       }));
     }
   }
-  const meta = gateCheckMeta(check);
-  const rawLines = check.output.split("\n");
   const items: GateFailureIdentity[] = [];
-  for (const raw of rawLines) {
-    const cleaned = normaliseRoots(raw.replace(ANSI, "").trim(), meta.roots);
-    if (cleaned === "") continue;
+  for (const cleaned of gateDiagnosticLines(check)) {
     const stripped = stripTimestamps(cleaned);
     if (!hasMeaningfulText(stripped)) continue;
     const sig = `line: ${stripped}`;

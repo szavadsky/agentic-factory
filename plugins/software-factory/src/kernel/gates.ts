@@ -1,5 +1,6 @@
 import fs from "node:fs";
-import type { Finding } from "../core/checks/findings.js";
+import { findingErrorCount } from "../core/checks/findings.js";
+import type { Finding, FindingOverflow } from "../core/checks/findings.js";
 import type { CheckAttribution, CheckResult } from "../core/checks/types.js";
 import { fingerprintText } from "../core/fingerprint.js";
 import type { ProcessResult } from "../core/proc.js";
@@ -16,11 +17,13 @@ import {
 } from "./gate-command.js";
 import { SKIP_EXCEPT_ENV, SKIP_TESTS_ENV, skipListPath } from "./cicd-skip.js";
 import { gateCpusEnv } from "./gates-cpus.js";
+import { applyCapture, captureSuffix, gateCapture } from "./gates-capture.js";
 import {
   capGateOutput,
   gateFlakePath,
   gateReportPaths,
   isAdvisoryCheck,
+  isIncompleteGateEvidence,
   isInfraCheck,
   normaliseGateReports,
   readGateFlakes,
@@ -32,7 +35,12 @@ import {
   gateSignatures,
   UNIDENTIFIED_GATE_FAILURE,
 } from "./gates-signatures.js";
-import type { DeclaredGateRun, GateLoad } from "./gates-types.js";
+import type {
+  DeclaredGateRun,
+  FindingSource,
+  GateCapture,
+  GateLoad,
+} from "./gates-types.js";
 import { resolveGates } from "./infra.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
 import { GATE_WALL_MS_DETAIL } from "./test-runtimes-types.js";
@@ -44,6 +52,7 @@ export {
   capGateOutput,
   GATE_OUTPUT_CAP,
   isAdvisoryCheck,
+  isIncompleteGateEvidence,
   isInfraCheck,
   isStaleGateCheck,
 } from "./gates-normalise.js";
@@ -68,13 +77,17 @@ function findingLabel(finding: Finding): string {
 }
 
 /** A red test report's summary names what failed; other gates keep exit code. */
-function reportSummary(findings: readonly Finding[]): string {
-  const failing = findings.filter((finding) => finding.severity === "error");
-  const shown = failing
+function reportSummary(
+  findings: readonly Finding[],
+  overflow: FindingOverflow | undefined,
+): string {
+  const failing = findingErrorCount(findings, overflow);
+  const shown = findings
+    .filter((finding) => finding.severity === "error")
     .slice(0, SUMMARY_CASES)
     .map((finding) => findingLabel(finding).slice(0, SUMMARY_NAME_CHARS));
-  const rest = failing.length - shown.length;
-  return `${failing.length} failing: ${shown.join(", ")}${rest > 0 ? `, +${rest} more` : ""}`;
+  const rest = failing - shown.length;
+  return `${failing} failing: ${shown.join(", ")}${rest > 0 ? `, +${rest} more` : ""}`;
 }
 
 /** A gate is green on a clean exit, and on a deciding report with no error. */
@@ -82,10 +95,11 @@ function gatePassed(
   res: ProcessResult,
   findings: readonly Finding[],
   reportDecides: boolean,
+  overflow: FindingOverflow | undefined,
 ): boolean {
   if (res.timedOut || res.code !== 0) return false;
   if (!reportDecides) return true;
-  return !findings.some((finding) => finding.severity === "error");
+  return findingErrorCount(findings, overflow) === 0;
 }
 
 /** The one line a fix turn reads: why the gate is red, or `pass`. */
@@ -93,29 +107,32 @@ function gateSummary(
   gate: GateConfig,
   res: ProcessResult,
   findings: readonly Finding[],
+  overflow: FindingOverflow | undefined,
   note: string | undefined,
   flakeError: string | undefined,
   ok: boolean,
   reportDecides: boolean,
+  capture: GateCapture,
 ): string {
   const suffix = note ? `; note: ${note}` : "";
   if (ok) return `pass${suffix}`;
   if (res.timedOut) return `timed out after ${gateTimeoutSec(gate)}s`;
   if (res.code === 126 || res.code === 127) return `exit ${res.code}`;
-  if (flakeError) return flakeError;
-  if (reportDecides && findings.some((finding) => finding.severity === "error"))
-    return `${reportSummary(findings)}${suffix}`;
-  return `exit ${res.code}${suffix}`;
+  if (flakeError) return `${flakeError}${captureSuffix(capture)}`;
+  if (reportDecides && findingErrorCount(findings, overflow) > 0)
+    return `${reportSummary(findings, overflow)}${suffix}${captureSuffix(capture)}`;
+  return `exit ${res.code}${suffix}${captureSuffix(capture)}`;
 }
 
 /**
  * What the record keeps of one gate run: roots, host load, its own wall,
- * findings, test runtimes and a failure kind.
+ * findings, the capture's evidence and its failure kind.
  */
 function gateDetails(
   gate: GateConfig,
   cwd: string,
   findings: readonly Finding[],
+  capture: GateCapture,
   note: string | undefined,
   flakeError: string | undefined,
   load: GateLoad,
@@ -136,6 +153,7 @@ function gateDetails(
   }
   if (res) details[GATE_WALL_MS_DETAIL] = Math.max(0, res.durationMs);
   if (findings.length > 0) details.findings = findings;
+  applyCapture(details, capture);
   if (testRuntimes) details.testRuntimes = testRuntimes;
   if (testRunConditions) details.testRunConditions = testRunConditions;
   if (note) details.note = note;
@@ -219,10 +237,12 @@ async function runGateUnheld(
     commandEnv,
     signal,
   );
-
   const reports = readGateReports(cwd, gate);
   const capped = capGateOutput(`${res.stdout}\n${res.stderr}`, [cwd]);
+  const droppedBytes = res.outputDroppedBytes ?? 0;
   let findings: Finding[] = [];
+  let findingSource: FindingSource = "log";
+  let findingOverflow: FindingOverflow | undefined;
   let testRuntimes: Record<string, number> | undefined;
   let testRunConditions: TestRunConditions | undefined;
   let note = reports.note;
@@ -233,19 +253,29 @@ async function runGateUnheld(
       {
         ...reports.contents,
         exitCode: res.code,
-        log: capped.output,
+        log: capped.evidence,
       },
       cwd,
     );
     findings = normalised.findings;
+    findingSource = normalised.findingSource;
+    findingOverflow = normalised.findingOverflow;
     testRuntimes = normalised.testRuntimes;
     testRunConditions = normalised.testRunConditions;
   } catch (error) {
     note ??= errorMessage(error);
   }
   const ok =
-    gatePassed(res, findings, reports.reportDecides) &&
+    gatePassed(res, findings, reports.reportDecides, findingOverflow) &&
     flakeError === undefined;
+  const capture = gateCapture(
+    capped,
+    droppedBytes,
+    ok,
+    findingSource,
+    findings,
+    findingOverflow,
+  );
   return {
     res,
     check: {
@@ -255,10 +285,12 @@ async function runGateUnheld(
         gate,
         res,
         findings,
+        findingOverflow,
         note,
         flakeError,
         ok,
         reports.reportDecides,
+        capture,
       ),
       output: capped.output,
       fingerprint: fingerprintText(
@@ -278,6 +310,7 @@ async function runGateUnheld(
         gate,
         cwd,
         findings,
+        capture,
         note,
         flakeError,
         load,
@@ -421,6 +454,9 @@ export function newGateFailures(
   preexisting: ReadonlySet<string>,
 ): CheckResult[] {
   return blockingFailures(checks).filter((check) => {
+    // An incomplete identity cannot be matched: fresh adjudication, never a
+    // matching tail read as inherited.
+    if (isIncompleteGateEvidence(check)) return true;
     const identities = gateFailureIdentities(check);
     // A silent red gate offers only its name, exactly as before signature
     // matching: there is no evidence that this run's failure is a new one.

@@ -86,6 +86,9 @@ function testScriptWithNoOutput() {
       expect(run!.summary).toBe("exit 1");
       expect(run!.output).toBe("");
       expect(isInfraCheck(run!)).toBe(false);
+      expect(run!.details).not.toHaveProperty("outputTruncated");
+      expect(run!.details).not.toHaveProperty("captureDroppedBytes");
+      expect(run!.details).not.toHaveProperty("evidenceLines");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

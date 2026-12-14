@@ -16,6 +16,7 @@ import { CUT_GATES_STEP, judgedTree } from "./gate-tree.js";
 import { recordGoalGateRun } from "./gate-identity-ledger.js";
 import {
   isAdvisoryCheck,
+  isIncompleteGateEvidence,
   isInfraCheck,
   isStaleGateCheck,
   runGates,
@@ -64,7 +65,8 @@ export function cutPreexisting(
       check.ok ||
       isInfraCheck(check) ||
       isAdvisoryCheck(check) ||
-      isStaleGateCheck(check)
+      isStaleGateCheck(check) ||
+      isIncompleteGateEvidence(check)
     )
       continue;
     for (const identity of ledgerCheckIdentities(check)) {
