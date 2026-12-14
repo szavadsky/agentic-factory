@@ -12,6 +12,7 @@ import {
 } from "../../../core/seam-processes.js";
 import {
   isChildGroupAlive,
+  maySignalGroup,
   registerChildGroup,
   unregisterChildGroup,
 } from "../../../core/shutdown.js";
@@ -71,6 +72,8 @@ export class PromptProcessRun {
   private closed = false;
   /** The leader exited; its stdio may still be held open by a descendant. */
   private leaderExited = false;
+  /** The leader's start token; a later signal must still match it. */
+  private leaderStart: string | undefined;
   /** The result is decided; exit and close cannot settle it twice. */
   private settled = false;
   private exitSettleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -187,7 +190,7 @@ export class PromptProcessRun {
     }
     this.pid = this.child.pid ?? 0;
     if (this.pid > 0) {
-      registerChildGroup(this.pid);
+      this.leaderStart = registerChildGroup(this.pid);
       this.seamPgid = this.pid;
       this.seamRelease = trackSeamGroup(this.cwd, this.pid, this.seamId);
       if (this.sessionName) {
@@ -248,7 +251,7 @@ export class PromptProcessRun {
    */
   private releaseGroup(): void {
     if (this.pid <= 0 || isChildGroupAlive(this.pid)) return;
-    unregisterChildGroup(this.pid);
+    unregisterChildGroup(this.pid, this.leaderStart);
     if (this.sessionName) this.runtime.activePids?.delete(this.sessionName);
   }
 
@@ -285,6 +288,7 @@ export class PromptProcessRun {
   private onExit(code: number | null, signal: NodeJS.Signals | null): void {
     if (this.settled || this.leaderExited) return;
     this.leaderExited = true;
+    unregisterChildGroup(this.pid, this.leaderStart);
     this.clearTimers();
     this.exitSettleTimer = setTimeout(() => {
       this.settle({ code, signal }, false);
@@ -351,7 +355,13 @@ export class PromptProcessRun {
   }
 
   private killGroup(signal: NodeJS.Signals): void {
-    if (this.closed) return;
+    if (this.closed || this.leaderExited) return;
+    if (this.pid > 0 && !maySignalGroup(this.pid, this.leaderStart)) {
+      try {
+        this.child?.kill(signal);
+      } catch {}
+      return;
+    }
     if (this.pid > 0) {
       this.seamCaptured = captureSeamTree(this.pid);
       hostOs().killGroup(this.pid, signal);
@@ -368,6 +378,7 @@ export class PromptProcessRun {
       closeStdin: () => this.child?.stdin?.end(),
       kill: (signal) => this.killGroup(signal),
       exited: this.exited,
+      hasExited: () => this.leaderExited || this.settled,
     };
   }
 

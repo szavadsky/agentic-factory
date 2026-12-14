@@ -2,7 +2,8 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { runProcess } from "../src/core/proc.js";
-import { waitDead } from "./helpers/process.js";
+import { hostOs } from "../src/core/os/index.js";
+import { waitDead, waitForCondition } from "./helpers/process.js";
 import { makeTmp } from "./helpers/tmp.js";
 
 /**
@@ -25,6 +26,7 @@ describe("Process runner & output capping (§5, §9)", () => {
   processRunnerOutputCapping59Part4();
   processRunnerOutputCapping59Part5();
   processRunnerOutputCapping59Part6();
+  processRunnerOutputCapping59Part7();
 });
 
 function processRunnerOutputCapping59Part1() {
@@ -279,4 +281,55 @@ function processRunnerOutputCapping59Part6() {
     expect(res.code).toBe(0);
     expect(res.signal).toBeUndefined();
   });
+}
+
+function processRunnerOutputCapping59Part7() {
+  it("a leader that exits before the kill grace gets no delayed SIGKILL", async () => {
+    const os = hostOs();
+    const originalKillGroup = os.killGroup;
+    const originalStartTime = os.processStartTime;
+    const signals: Array<{ pgid: number; signal: NodeJS.Signals }> = [];
+    const controller = new AbortController();
+    let pid: number | undefined;
+    os.processStartTime = () => "owned";
+    os.killGroup = (pgid, signal) => {
+      signals.push({ pgid, signal });
+    };
+    try {
+      const pending = runProcess({
+        cmd: bunChild("setInterval(() => {}, 1000)"),
+        cwd: process.cwd(),
+        signal: controller.signal,
+        onSpawn: (spawned) => {
+          pid = spawned;
+        },
+      });
+      await waitForCondition(() => pid !== undefined, "child spawn");
+      controller.abort();
+      const leader = pid;
+      if (leader === undefined) throw new Error("child pid missing");
+      // The recorded TERM is not delivered; kill the leader and let the
+      // runner observe its exit before the 500ms escalation fires.
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      process.kill(leader, "SIGKILL");
+      const result = await pending;
+      expect(result.aborted).toBe(true);
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      expect(
+        signals.filter(
+          (call) => call.pgid === leader && call.signal === "SIGKILL",
+        ),
+      ).toEqual([]);
+    } finally {
+      os.killGroup = originalKillGroup;
+      os.processStartTime = originalStartTime;
+      if (pid !== undefined) {
+        try {
+          process.kill(pid, "SIGKILL");
+        } catch {
+          // Already gone.
+        }
+      }
+    }
+  }, 20_000);
 }

@@ -2,7 +2,11 @@ import { spawn } from "node:child_process";
 import { createActiveTimer, detectSuspend, getClock } from "./clock.js";
 import { childEnv } from "./env.js";
 import { hostOs, type SandboxCommand } from "./os/index.js";
-import { registerChildGroup, unregisterChildGroup } from "./shutdown.js";
+import {
+  maySignalGroup,
+  registerChildGroup,
+  unregisterChildGroup,
+} from "./shutdown.js";
 import type { ProcessResult, RunProcessOptions, StdinPipe } from "./types.js";
 
 export type { ProcessResult, RunProcessOptions, StdinPipe } from "./types.js";
@@ -160,14 +164,18 @@ function spawnChild(
   }
 }
 
-/** Registers the child's process group when it has one. */
-function registerGrouped(child: ReturnType<typeof spawn>): void {
-  if (child.pid && child.pid > 0) registerChildGroup(child.pid);
+/** Registers the child's process group when it has one; the group stays registered only until the leader's exit is observed. */
+function registerGrouped(child: ReturnType<typeof spawn>): string | undefined {
+  if (!child.pid || child.pid <= 0) return undefined;
+  return registerChildGroup(child.pid);
 }
 
 /** Clears the child's process-group registration when it had one. */
-function unregisterGrouped(child: ReturnType<typeof spawn>): void {
-  if (child.pid && child.pid > 0) unregisterChildGroup(child.pid);
+function unregisterGrouped(
+  child: ReturnType<typeof spawn>,
+  token?: string,
+): void {
+  if (child.pid && child.pid > 0) unregisterChildGroup(child.pid, token);
 }
 
 /**
@@ -212,6 +220,8 @@ class ProcessRun {
   private child!: ReturnType<typeof spawn>;
   private timedOut = false;
   private aborted = false;
+  private leaderExited = false;
+  private leaderStart: string | undefined;
   private settled = false;
   private exitCode: number | null = null;
   private exitSignal: string | undefined;
@@ -251,7 +261,7 @@ class ProcessRun {
       return;
     }
     this.child = spawned.child;
-    registerGrouped(this.child);
+    this.leaderStart = registerGrouped(this.child);
     const pid = this.child.pid;
     if (pid && pid > 0) this.options.onSpawn?.(pid);
     this.wireStreams();
@@ -300,6 +310,8 @@ class ProcessRun {
     this.child.on("exit", (code, signal) => {
       this.exitCode = code;
       this.exitSignal = signal ?? undefined;
+      this.leaderExited = true;
+      unregisterGrouped(this.child, this.leaderStart);
       this.scheduleGraceFinish();
     });
     this.child.on("close", () => {
@@ -348,7 +360,7 @@ class ProcessRun {
     if (this.onAbort) {
       this.options.signal?.removeEventListener("abort", this.onAbort);
     }
-    unregisterGrouped(this.child);
+    unregisterGrouped(this.child, this.leaderStart);
     if (this.activeTimer) this.activeTimer.cancel();
     if (this.graceTimer) clearTimeout(this.graceTimer);
   }
@@ -369,17 +381,32 @@ class ProcessRun {
   }
 
   private killGroup(): void {
+    if (this.leaderExited) return;
     const pid = this.child.pid;
     if (!pid || pid <= 0) {
       killGroupNow(this.child);
       return;
     }
     this.options.onBeforeKill?.(pid);
-    hostOs().killGroup(pid, "SIGTERM");
+    if (maySignalGroup(pid, this.leaderStart)) {
+      hostOs().killGroup(pid, "SIGTERM");
+    } else {
+      this.killLeader("SIGTERM");
+    }
     setTimeout(() => {
-      const latePid = this.child.pid;
-      if (latePid && latePid > 0) killGroupNow(this.child);
+      if (this.leaderExited) return;
+      if (maySignalGroup(pid, this.leaderStart)) {
+        killGroupNow(this.child);
+      } else {
+        this.killLeader("SIGKILL");
+      }
     }, 500);
+  }
+
+  private killLeader(signal: "SIGTERM" | "SIGKILL"): void {
+    try {
+      this.child.kill(signal);
+    } catch {}
   }
 }
 

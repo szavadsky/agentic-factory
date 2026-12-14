@@ -359,8 +359,10 @@ export interface HarnessExitHandle {
   closeStdin: () => void;
   /** Signals the harness process group (capturing re-grouped trees first). */
   kill: (signal: NodeJS.Signals) => void;
-  /** Resolves when the harness leader exits. */
+  /** Resolves when the harness leader exits and its stdio closes. */
   exited: Promise<unknown>;
+  /** Observed leader exit (stdio may still be open). */
+  hasExited: () => boolean;
 }
 
 export interface Harness {

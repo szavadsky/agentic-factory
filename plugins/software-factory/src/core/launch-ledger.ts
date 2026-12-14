@@ -30,11 +30,13 @@ export function setLaunchLedgerPath(ledgerFile: string | undefined): void {
   ledgerPath = ledgerFile;
 }
 
-/** Appends one spawned child group to the current launch's ledger. */
-export function appendLaunchLedger(pgid: number): void {
+/** Appends one spawned child group to the current launch's ledger; the caller's start token is recorded. */
+export function appendLaunchLedger(
+  pgid: number,
+  startTime: string | undefined,
+): void {
   if (ledgerPath === undefined || pgid <= 0) return;
   try {
-    const startTime = hostOs().processStartTime(pgid);
     const entry: LaunchLedgerEntry =
       startTime === undefined ? { pgid } : { pgid, startTime };
     fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });

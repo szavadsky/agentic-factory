@@ -2,8 +2,10 @@ import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { waitForPids } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { hostOs } from "../../src/core/os/index.js";
+import { runProcess } from "../../src/core/proc.js";
 import {
   registerChildGroup,
   terminateAllChildGroups,
@@ -207,10 +209,12 @@ function childProcessGroupShutdownPart3() {
   it("a pid that unregistered during the grace gets no SIGKILL", async () => {
     const os = hostOs();
     const originalKillGroup = os.killGroup;
+    const originalStartTime = os.processStartTime;
     const killCalls: Array<{ pgid: number; signal: NodeJS.Signals }> = [];
 
     const pid1 = 999901;
     const pid2 = 999902;
+    os.processStartTime = () => "owned";
     registerChildGroup(pid1);
     registerChildGroup(pid2);
 
@@ -235,6 +239,7 @@ function childProcessGroupShutdownPart3() {
       expect(pid2KillCalls.length).toBeGreaterThan(0);
     } finally {
       os.killGroup = originalKillGroup;
+      os.processStartTime = originalStartTime;
       unregisterChildGroup(pid1);
       unregisterChildGroup(pid2);
     }
