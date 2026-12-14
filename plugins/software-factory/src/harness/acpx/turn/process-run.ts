@@ -85,6 +85,8 @@ export class PromptProcessRun {
   private seamPgid = 0;
   private seamRelease: (() => void) | undefined;
   private seamCaptured: number[] = [];
+  private seamSpawnedAt = 0;
+  private seamEndedAt = 0;
   private seamReaped = false;
   private lastEventAt: string | undefined;
   private readonly decoder = new TextDecoder();
@@ -166,6 +168,7 @@ export class PromptProcessRun {
         [...this.runtime.command.prefix, ...this.args],
         this.sandbox,
       );
+      this.seamSpawnedAt = Date.now();
       this.child = spawn(command.executable, command.args, {
         cwd: this.cwd,
         detached: true,
@@ -272,6 +275,16 @@ export class PromptProcessRun {
         captured: this.seamCaptured,
         abnormal,
         release,
+        roots:
+          this.seamPgid > 0 && this.seamSpawnedAt > 0
+            ? [
+                {
+                  pid: this.seamPgid,
+                  spawnedAt: this.seamSpawnedAt,
+                  endedAt: this.seamEndedAt > 0 ? this.seamEndedAt : Date.now(),
+                },
+              ]
+            : [],
       });
     } catch (error) {
       if (error instanceof SeamCleanupUnresolvedError) {
@@ -298,6 +311,7 @@ export class PromptProcessRun {
   private onExit(code: number | null, signal: NodeJS.Signals | null): void {
     if (this.settled || this.leaderExited) return;
     this.leaderExited = true;
+    this.seamEndedAt = Date.now();
     unregisterChildGroup(this.pid, this.leaderStart);
     this.clearTimers();
     this.exitSettleTimer = setTimeout(() => {
@@ -313,6 +327,7 @@ export class PromptProcessRun {
     failed = false,
   ): void {
     if (this.settled) return;
+    if (this.seamEndedAt <= 0) this.seamEndedAt = Date.now();
     this.settled = true;
     this.closed = true;
     if (this.buffer.trim()) {

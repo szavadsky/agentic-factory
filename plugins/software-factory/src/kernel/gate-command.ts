@@ -126,6 +126,7 @@ export function runGateCommand(
     let release: (() => void) | undefined;
     let capturedTree: number[] = [];
     let run: ProcessResult | undefined;
+    const rootSpawnedAt = Date.now();
     try {
       run = await runProcess({
         cmd: command,
@@ -145,6 +146,11 @@ export function runGateCommand(
       });
       return run;
     } finally {
+      const endedAt = Date.now();
+      const roots = [];
+      if (pgid !== undefined && pgid > 1) {
+        roots.push({ pid: pgid, spawnedAt: rootSpawnedAt, endedAt });
+      }
       await endSeam({
         seamId,
         pid: pgid,
@@ -155,6 +161,7 @@ export function runGateCommand(
           run.aborted ||
           run.signal !== undefined,
         release,
+        roots,
       });
     }
   });

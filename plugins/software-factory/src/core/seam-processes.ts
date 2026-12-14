@@ -7,12 +7,30 @@
  * neither is the factory's own process group.
  */
 
-import path from "node:path";
-import { canonicalPath } from "./fs.js";
 import { hostOs } from "./os/index.js";
 import type { OsProcess } from "./os/types.js";
 import { currentLaunchId, parseSeamMarker } from "./seam-marker.js";
-import type { EndedSeam } from "./types.js";
+import type { EndedSeam, SeamEntry, SeamRoot } from "./types.js";
+import {
+  lastRootExit,
+  occupantStartedAfter,
+  reusedRootPids,
+  seamTreeMembers,
+} from "./seam-tree.js";
+import {
+  dirKey,
+  forgetUnresolved,
+  liveSeamIds,
+  liveTrackedPgids,
+  recordUnresolved,
+  rememberUnresolved,
+  SeamCleanupUnresolvedError,
+  takeTrackedUnder,
+  trackSeamGroup,
+  trackedEntryFor,
+  unresolvedForDir,
+} from "./seam-registry.js";
+export { SeamCleanupUnresolvedError, seamTreeMembers, trackSeamGroup };
 
 /** Grace between SIGTERM and SIGKILL on a reaped group. */
 const REAP_GRACE_MS = 200;
@@ -25,90 +43,6 @@ const REAP_SETTLE_MS = 2_000;
 
 /** Poll step between fresh snapshots while a reaped leader is still alive. */
 const REAP_SETTLE_POLL_MS = 25;
-
-interface SeamEntry {
-  dir: string;
-  pgid: number;
-  seamId: string;
-}
-
-/** Live tracked seam groups; each entry is uniquely identified by reference. */
-const activeSeams = new Set<SeamEntry>();
-
-/**
- * A settlement read could not verify the process table. Tracking is already
- * released when this surfaces, and no group was killed from the failed read:
- * the named seam's cleanup is unresolved, not clean.
- */
-export class SeamCleanupUnresolvedError extends Error {
-  constructor(
-    readonly seamId: string,
-    readonly dir: string | undefined,
-  ) {
-    super(
-      `seam cleanup unresolved for seam ${seamId}` +
-        (dir === undefined ? "" : ` under ${dir}`) +
-        `: process table unavailable; no group was killed from that read`,
-    );
-    this.name = "SeamCleanupUnresolvedError";
-  }
-}
-
-/** A seam whose settlement read failed, keyed by seam id in `unresolvedCleanups` (dir = tracked dir key; pgid = leader pid/pgid if any). */
-interface UnresolvedCleanup {
-  dir: string;
-  pgid: number | undefined;
-}
-
-/** Settlements that failed on an unavailable table, by seam id. */
-const unresolvedCleanups = new Map<string, UnresolvedCleanup>();
-
-/** The live tracked entry for `seamId`, before its release callback runs. */
-function trackedEntryFor(seamId: string): SeamEntry | undefined {
-  for (const entry of activeSeams) if (entry.seamId === seamId) return entry;
-  return undefined;
-}
-
-/** Resolves a directory key consistently across symlinks and missing paths. */
-function dirKey(dir: string): string {
-  try {
-    return canonicalPath(dir);
-  } catch {
-    return path.resolve(dir);
-  }
-}
-
-/**
- * Registers a live seam's process group under `dir`; `seamId` is the id its
- * children's marker carries. Returns an idempotent release callback that
- * removes this registration when the seam ends.
- */
-export function trackSeamGroup(
-  dir: string,
-  pgid: number,
-  seamId: string,
-): () => void {
-  if (pgid <= 1) return () => {};
-  const entry: SeamEntry = { dir: dirKey(dir), pgid, seamId };
-  activeSeams.add(entry);
-  return () => {
-    activeSeams.delete(entry);
-  };
-}
-
-/** All currently tracked process group IDs across all live seams. */
-function liveTrackedPgids(): Set<number> {
-  const pgids = new Set<number>();
-  for (const entry of activeSeams) pgids.add(entry.pgid);
-  return pgids;
-}
-
-/** Seam ids of all live tracked seams. */
-function liveSeamIds(): Set<string> {
-  const ids = new Set<string>();
-  for (const entry of activeSeams) ids.add(entry.seamId);
-  return ids;
-}
 
 /**
  * Groups with a member marked for `launchId` whose seam id `pick` accepts.
@@ -160,23 +94,56 @@ function indexProcesses(processes: readonly OsProcess[]): {
   return { byPid, childrenByPpid };
 }
 
+/** No snapshot-proven pid reuser; the default for tables without start times. */
+const NO_REUSED_PIDS: ReadonlySet<number> = new Set();
+
 /** Whether a candidate group may be targeted by `treeGroupsFor`. */
 function isTargetGroup(
   group: number,
   ownPgid: number | undefined,
   otherTracked: ReadonlySet<number>,
+  reused: ReadonlySet<number> = NO_REUSED_PIDS,
 ): boolean {
-  return group > 1 && group !== ownPgid && !otherTracked.has(group);
+  return (
+    group > 1 &&
+    group !== ownPgid &&
+    !otherTracked.has(group) &&
+    !reused.has(group)
+  );
+}
+
+/** Whether `proc` is a seed for the tree rooted at `pgid`. */
+function isTreeSeed(
+  proc: OsProcess,
+  pgid: number,
+  reused: ReadonlySet<number>,
+): boolean {
+  if (proc.pid === process.pid) return false;
+  if (reused.has(proc.pid)) return false;
+  return proc.pid === pgid || proc.pgid === pgid;
+}
+
+/** Whether `child` joins the walk from `current`. */
+function isTreeChild(
+  child: OsProcess,
+  visited: ReadonlySet<number>,
+  otherTracked: ReadonlySet<number>,
+  reused: ReadonlySet<number>,
+): boolean {
+  if (child.pid === process.pid || visited.has(child.pid)) return false;
+  if (reused.has(child.pid)) return false;
+  return !otherTracked.has(child.pgid);
 }
 
 /**
  * Process groups in the tree rooted at `pgid` (including re-grouped
- * descendants), excluding init, the factory's own group, and any other live
- * tracked seam group.
+ * descendants), excluding init, the factory's own group, any other live
+ * tracked seam group, and the pids `reused` proves belong to a pid reuser.
  */
 function treeGroupsFor(
   pgid: number,
   processes: readonly OsProcess[],
+  reused: ReadonlySet<number> = NO_REUSED_PIDS,
 ): Set<number> {
   if (pgid <= 1) return new Set();
   const { byPid, childrenByPpid } = indexProcesses(processes);
@@ -186,24 +153,24 @@ function treeGroupsFor(
 
   const visited = new Set<number>();
   const queue = processes.filter((proc) => {
-    if (proc.pid === process.pid) return false;
-    if (proc.pid !== pgid && proc.pgid !== pgid) return false;
+    if (!isTreeSeed(proc, pgid, reused)) return false;
     visited.add(proc.pid);
     return true;
   });
 
   const groups = new Set<number>();
-  if (isTargetGroup(pgid, ownPgid, otherTracked)) groups.add(pgid);
+  if (isTargetGroup(pgid, ownPgid, otherTracked, reused)) {
+    groups.add(pgid);
+  }
 
   for (let i = 0; i < queue.length; i++) {
     const current = queue[i];
     if (current === undefined) continue;
-    if (isTargetGroup(current.pgid, ownPgid, otherTracked)) {
+    if (isTargetGroup(current.pgid, ownPgid, otherTracked, reused)) {
       groups.add(current.pgid);
     }
     for (const child of childrenByPpid.get(current.pid) ?? []) {
-      if (child.pid === process.pid || visited.has(child.pid)) continue;
-      if (otherTracked.has(child.pgid)) continue;
+      if (!isTreeChild(child, visited, otherTracked, reused)) continue;
       visited.add(child.pid);
       queue.push(child);
     }
@@ -284,24 +251,35 @@ export function captureSeamTree(pgid: number): number[] {
 
 /**
  * Kills the ending seam's whole process tree (re-grouped descendants included),
- * merging any `captured` groups snapshotted before the leader was signalled,
- * and sparing the factory's own group and any other live tracked seam groups.
+ * merging any `captured` groups snapshotted before the leader was signalled.
+ * On a snapshot with start times, a root pid's reuser and the processes it
+ * spawned are spared, and a captured group whose live occupant started after
+ * the exit of the root it was captured from (the latest root exit when that
+ * root is absent) is not the captured process. The factory's own
+ * group and other live tracked seam groups are never targets.
  */
 async function reapSeamTree(
   pgid: number,
   processes: readonly OsProcess[],
+  roots: readonly SeamRoot[],
   captured: readonly number[] = [],
 ): Promise<void> {
-  const groups = treeGroupsFor(pgid, processes);
+  const reused = reusedRootPids(processes, roots);
+  const groups = treeGroupsFor(pgid, processes, reused);
   if (captured.length > 0) {
     const ownPgid = processes.find((proc) => proc.pid === process.pid)?.pgid;
     const otherTracked = liveTrackedPgids();
     otherTracked.delete(pgid);
+    const lastRootEnd = lastRootExit(roots);
+    const capturedAtExit =
+      roots.find((root) => root.pid === pgid)?.endedAt ?? lastRootEnd;
     for (const candidate of captured) {
+      if (reused.has(candidate)) continue;
+      if (occupantStartedAfter(processes, candidate, capturedAtExit)) continue;
       if (isTargetGroup(candidate, ownPgid, otherTracked)) {
         groups.add(candidate);
       }
-      for (const descendant of treeGroupsFor(candidate, processes)) {
+      for (const descendant of treeGroupsFor(candidate, processes, reused)) {
         if (!otherTracked.has(descendant)) groups.add(descendant);
       }
     }
@@ -309,17 +287,54 @@ async function reapSeamTree(
   await terminateGroups(groups);
 }
 
+function ancestryGroups(
+  processes: readonly OsProcess[],
+  seam: EndedSeam,
+): Set<number> {
+  const spared = liveTrackedPgids();
+  if (seam.pid !== undefined) spared.delete(seam.pid);
+  for (const root of seam.roots) spared.delete(root.pid);
+  spared.add(process.pid);
+  const factoryPgid = processes.find((proc) => proc.pid === process.pid)?.pgid;
+  if (factoryPgid !== undefined) spared.add(factoryPgid);
+  const members = seamTreeMembers(processes, seam.roots, spared);
+  const byPid = new Map(processes.map((proc) => [proc.pid, proc]));
+  const groups = new Set<number>();
+  for (const pid of members) {
+    const pgid = byPid.get(pid)?.pgid;
+    if (pgid !== undefined && pgid > 1 && !spared.has(pgid)) {
+      groups.add(pgid);
+    }
+  }
+  return groups;
+}
+
+async function reapAncestryRoots(
+  processes: readonly OsProcess[],
+  seam: EndedSeam,
+): Promise<void> {
+  await terminateGroups(ancestryGroups(processes, seam));
+}
+
 /**
- * Groups to kill in a settle snapshot: the strays plus the leader's tree,
- * keeping only pgids that still have a member in the snapshot.
+ * Groups to kill in a settle snapshot: the strays plus the leader's tree
+ * plus ancestry roots, keeping only pgids that still have a member in the
+ * snapshot. A root pid's reuser is not part of the leader's tree.
  */
 function settleGroups(
   processes: readonly OsProcess[],
-  leaderPid: number | undefined,
+  seam: EndedSeam,
 ): Set<number> {
   const groups = strayGroups(processes);
+  const reused = reusedRootPids(processes, seam.roots);
+  const leaderPid = seam.pid;
   if (leaderPid !== undefined && leaderPid > 1) {
-    for (const group of treeGroupsFor(leaderPid, processes)) {
+    for (const group of treeGroupsFor(leaderPid, processes, reused)) {
+      groups.add(group);
+    }
+  }
+  if (seam.roots.length > 0) {
+    for (const group of ancestryGroups(processes, seam)) {
       groups.add(group);
     }
   }
@@ -332,19 +347,22 @@ function settleGroups(
   return groups;
 }
 
-/** Whether the ending seam's leader still has a process in this snapshot. */
+/** Whether this snapshot's occupant of the leader pid is still the seam's leader. */
 function leaderPresent(
   processes: readonly OsProcess[],
-  leaderPid: number | undefined,
+  seam: EndedSeam,
 ): boolean {
+  const leaderPid = seam.pid;
   if (leaderPid === undefined || leaderPid <= 1) return false;
-  return processes.some((proc) => proc.pid === leaderPid);
+  if (!processes.some((proc) => proc.pid === leaderPid)) return false;
+  const root = seam.roots.find((candidate) => candidate.pid === leaderPid);
+  return !occupantStartedAfter(processes, leaderPid, root?.endedAt);
 }
 
 /**
  * Reaps strays after a seam ends, settling the process table: each iteration
  * takes a fresh snapshot, kills the stray groups plus the ending seam's leader
- * tree, and repeats until a snapshot finds nothing left to kill. Returns once
+ * tree plus ancestry roots, and repeats until a snapshot finds nothing left to kill. Returns once
  * the leader is absent from a clean snapshot or the settle deadline passes,
  * polling while the leader is still alive.
  *
@@ -356,13 +374,13 @@ async function reapSeamStraysSettled(seam: EndedSeam): Promise<boolean> {
   for (;;) {
     const processes = hostOs().processes();
     if (processes === undefined) return false;
-    const groups = settleGroups(processes, seam.pid);
+    const groups = settleGroups(processes, seam);
     if (groups.size > 0) {
       await terminateGroups(groups);
       if (Date.now() >= deadline) return true;
       continue;
     }
-    if (!leaderPresent(processes, seam.pid) || Date.now() >= deadline) {
+    if (!leaderPresent(processes, seam) || Date.now() >= deadline) {
       return true;
     }
     await new Promise((resolve) => setTimeout(resolve, REAP_SETTLE_POLL_MS));
@@ -371,27 +389,37 @@ async function reapSeamStraysSettled(seam: EndedSeam): Promise<boolean> {
 
 /**
  * Runs the seam-end sequence in order: on an abnormal end with a live leader
- * pid, kills the captured/descendant tree and any marked members of `seamId`,
- * then always releases the seam's live tracking (so lingering members are not
- * self-exempted) and sweeps any remaining strays. An abnormal end sweeps on a
- * settling loop including the leader tree; a normal end sweeps strays only,
- * also on the settling loop, so a stray spawned by a dying member's TERM trap
- * (born after the first snapshot) is caught by a later one.
+ * pid, kills the captured/descendant tree and any marked members of `seamId`;
+ * the ancestry reap runs at every end, normal included. Then always releases
+ * the seam's live tracking (so lingering members are not self-exempted) and
+ * sweeps any remaining strays on a settling loop of fresh snapshots, so a
+ * stray spawned by a dying member's TERM trap (born after the first
+ * snapshot) is caught by a later one. One verified snapshot feeds the first
+ * tree, marked and ancestry selection; on that snapshot a root pid's reuser
+ * and the processes it spawned are spared.
  *
- * A settlement snapshot that is unavailable releases tracking but throws `SeamCleanupUnresolvedError`: no kill authorized;
- * unresolved seam recorded for `reapGateProcesses`; only verified-empty settles clean, earlier tree-reap error propagates.
+ * A settlement snapshot that is unavailable releases tracking but throws
+ * `SeamCleanupUnresolvedError`: no kill is authorized from that read, the
+ * unresolved seam is recorded for `reapGateProcesses`, and only a verified
+ * snapshot settles clean. An earlier tree-reap error propagates after a
+ * clean settlement.
  */
 export async function endSeam(seam: EndedSeam): Promise<void> {
   let primaryError: unknown;
   let primaryFailed = false;
   try {
-    if (seam.abnormal && seam.pid !== undefined && seam.pid > 1) {
+    const treeReap = seam.abnormal && seam.pid !== undefined && seam.pid > 1;
+    const hasRoots = seam.roots.some((root) => root.pid > 1);
+    if (treeReap || hasRoots) {
       const processes = hostOs().processes();
       // A failed read authorizes no kill, captured groups included: the
       // settled sweep re-reads strictly and reaps from a verified snapshot.
       if (processes !== undefined) {
-        await reapSeamTree(seam.pid, processes, seam.captured);
-        await reapSeam(seam.seamId, processes);
+        if (treeReap && seam.pid !== undefined) {
+          await reapSeamTree(seam.pid, processes, seam.roots, seam.captured);
+          await reapSeam(seam.seamId, processes);
+        }
+        if (hasRoots) await reapAncestryRoots(processes, seam);
       }
     }
   } catch (error) {
@@ -405,40 +433,12 @@ export async function endSeam(seam: EndedSeam): Promise<void> {
   );
   if (!settled) {
     if (tracked !== undefined) {
-      unresolvedCleanups.set(seam.seamId, { dir: tracked.dir, pgid: seam.pid });
+      rememberUnresolved(seam.seamId, tracked.dir, seam.pid);
     }
     throw new SeamCleanupUnresolvedError(seam.seamId, tracked?.dir);
   }
-  unresolvedCleanups.delete(seam.seamId);
+  forgetUnresolved(seam.seamId);
   if (primaryFailed) throw primaryError;
-}
-
-/** Tracked entries registered under `key`, removed from the registry. */
-function takeTrackedUnder(key: string): SeamEntry[] {
-  const removed: SeamEntry[] = [];
-  for (const entry of activeSeams) {
-    if (entry.dir !== key) continue;
-    removed.push(entry);
-    activeSeams.delete(entry);
-  }
-  return removed;
-}
-
-/** Recorded failed settlements for `key`, in recorded order. */
-function unresolvedForDir(key: string): [string, UnresolvedCleanup][] {
-  return Array.from(unresolvedCleanups.entries()).filter(
-    ([, record]) => record.dir === key,
-  );
-}
-
-/** Records removed entries as unresolved after a failed removal read. */
-function recordUnresolved(removed: readonly SeamEntry[], key: string): void {
-  for (const entry of removed) {
-    unresolvedCleanups.set(
-      entry.seamId,
-      unresolvedCleanups.get(entry.seamId) ?? { dir: key, pgid: entry.pgid },
-    );
-  }
 }
 
 /** Groups to kill at removal from one verified snapshot, present members only. */
@@ -453,18 +453,16 @@ function removalGroups(
       groups.add(group);
     }
   }
-  for (const [seamId, record] of unresolved) {
+  for (const [seamId] of unresolved) {
+    // a recorded pgid is never walked after a failed snapshot — it may name a
+    // replacement group; only marker-proven groups from this verified snapshot
+    // are reaped for an unresolved seam.
     for (const group of markedGroups(
       processes,
       currentLaunchId(),
       (id) => id === seamId,
     )) {
       groups.add(group);
-    }
-    if (record.pgid !== undefined && record.pgid > 1) {
-      for (const group of treeGroupsFor(record.pgid, processes)) {
-        groups.add(group);
-      }
     }
   }
   const present = new Set(processes.map((proc) => proc.pgid));
@@ -494,5 +492,5 @@ export async function reapGateProcesses(dir: string): Promise<void> {
     throw new SeamCleanupUnresolvedError(seamId, key);
   }
   await terminateGroups(removalGroups(processes, removed, unresolved));
-  for (const [seamId] of unresolved) unresolvedCleanups.delete(seamId);
+  for (const [seamId] of unresolved) forgetUnresolved(seamId);
 }

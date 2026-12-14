@@ -72,6 +72,8 @@ export class OmpRpc {
   private readonly seamId = newSeamId();
   private seamRelease: (() => void) | undefined;
   private seamCaptured: number[] = [];
+  private seamSpawnedAt = 0;
+  private seamEndedAt = 0;
   private seamReaped = false;
 
   constructor(opts: OmpRpcOptions) {
@@ -82,6 +84,7 @@ export class OmpRpc {
       opts.args,
       opts.sandbox,
     );
+    this.seamSpawnedAt = Date.now();
     this.child = spawn(command.executable, command.args, {
       cwd: opts.cwd,
       detached: true,
@@ -122,7 +125,8 @@ export class OmpRpc {
           resolve({ code, signal });
         });
       };
-      this.child.on("exit", (code, signal) => {
+      this.child.on("exit", (_code, signal) => {
+        if (this.seamEndedAt <= 0) this.seamEndedAt = Date.now();
         if (this.leaderExited) return;
         this.leaderExited = true;
         if (this.pid > 0) unregisterChildGroup(this.pid, this.leaderStart);
@@ -148,6 +152,16 @@ export class OmpRpc {
     this.seamReaped = true;
     const release = this.seamRelease;
     this.seamRelease = undefined;
+    const roots =
+      this.pid > 0 && this.seamSpawnedAt > 0
+        ? [
+            {
+              pid: this.pid,
+              spawnedAt: this.seamSpawnedAt,
+              endedAt: this.seamEndedAt || Date.now(),
+            },
+          ]
+        : [];
     try {
       await endSeam({
         seamId: this.seamId,
@@ -155,6 +169,7 @@ export class OmpRpc {
         captured: this.seamCaptured,
         abnormal,
         release,
+        roots,
       });
     } catch (error) {
       if (error instanceof SeamCleanupUnresolvedError) {

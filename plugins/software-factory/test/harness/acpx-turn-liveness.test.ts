@@ -23,7 +23,7 @@ import type {
 } from "../../src/harness/types.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget } from "../../src/kernel/flow-context.js";
-import { waitForCondition, waitForPids } from "../helpers/process.js";
+import { waitDead, waitForCondition, waitForPids } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor } from "../kernel/agent-runtime-fixtures.js";
 import { outcome } from "../kernel/test-env.js";
@@ -386,6 +386,41 @@ function externalKill(): void {
   }, 20_000);
 }
 
+function normalExitSurvivor(): void {
+  it("reaps a survivor holding the pipes when the prompt leader exits normally", async () => {
+    const dir = makeTmp("acpx-normal-exit-");
+    let survivorPid: number | undefined;
+    try {
+      const survivorScript = path.join(dir, "survivor.js");
+      fs.writeFileSync(survivorScript, SURVIVOR_SCRIPT);
+      const survivorPidFile = path.join(dir, "survivor.pid");
+      const script = path.join(dir, "leader.js");
+      fs.writeFileSync(
+        script,
+        [
+          'const { spawn } = require("node:child_process");',
+          'const fs = require("node:fs");',
+          `const survivor = spawn(process.execPath, [${JSON.stringify(survivorScript)}], { detached: true, stdio: "inherit" });`,
+          `fs.writeFileSync(${JSON.stringify(survivorPidFile)}, String(survivor.pid));`,
+          "survivor.unref();",
+        ].join("\n"),
+      );
+      const timeouts = { responseMs: 0, noProgressMs: 0, abortMs: 60_000 };
+      const { pending } = runScript(dir, script, timeouts, "normal-exit");
+      [survivorPid] = await waitForPids(survivorPidFile);
+      if (survivorPid === undefined) throw new Error("survivor pid missing");
+      const result = await pending;
+      expect(result.code).toBe(0);
+      expect(result.timedOut).toBe(false);
+      expect(result.aborted).toBe(false);
+      expect(await waitDead([survivorPid])).toEqual([]);
+    } finally {
+      kill(survivorPid);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
+}
+
 function fallbackHandoff(): void {
   it("hands a silent primary turn to its configured fallback and records the tier", async () => {
     const root = makeTmp("acpx-liveness-chain-");
@@ -572,6 +607,7 @@ describe("acpx turn liveness", () => {
   streamedProgress();
   openToolCallSilence();
   externalKill();
+  normalExitSurvivor();
   selfKilledTurn();
   fallbackHandoff();
 });
