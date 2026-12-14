@@ -25,6 +25,9 @@ const RECORD_HEAD_BYTES = 8 * 1024;
 /** Longest process line kept; the exit facts and error text share the 500-char stop cap. */
 const MAX_TRACE_CHARS = 300;
 
+/** How far a lock's recorded creation time may sit from the live row's start and still name the same process. */
+const IDENTITY_TOLERANCE_MS = 1_000;
+
 /**
  * Samples the CLI, queue owner and agent for a named session. Every read is
  * best-effort: a missing state directory leaves a note, never an exception.
@@ -226,10 +229,42 @@ function queueOwnerFact(
   return {
     fact: {
       pid,
-      alive: isPidAlive(pid),
+      alive: queueOwnerAlive(pid, record),
       ...(heartbeatAt ? { heartbeatAt } : {}),
     },
   };
+}
+
+/**
+ * The queue owner's liveness. A pid alone can lie after reuse: when the
+ * lock's `processIdentity` is a Windows creation time and the live process
+ * on that pid started more than a second away from it, the owner is gone
+ * and the pid is someone else's. An identity kind this cannot compare, or
+ * a process row without a start time, keeps the plain liveness answer.
+ */
+function queueOwnerAlive(
+  pid: number,
+  record: Record<string, unknown>,
+): boolean {
+  if (!hostOs().isProcessAlive(pid)) return false;
+  const identityMs = windowsCreationMs(record.processIdentity);
+  if (identityMs === undefined) return true;
+  const row = hostOs()
+    .processes()
+    .find((entry) => entry.pid === pid);
+  if (row?.startedAt === undefined) return true;
+  return Math.abs(row.startedAt - identityMs) <= IDENTITY_TOLERANCE_MS;
+}
+
+/** The epoch ms a lock's `windows-creation` identity names, or undefined for any other kind or an unparseable value. */
+function windowsCreationMs(identity: unknown): number | undefined {
+  if (typeof identity !== "object" || identity === null) return undefined;
+  const { kind, value } = identity as Record<string, unknown>;
+  if (kind !== "windows-creation") return undefined;
+  const text = stringField(value);
+  if (text === undefined) return undefined;
+  const ms = Date.parse(text);
+  return Number.isFinite(ms) ? ms : undefined;
 }
 
 /** The session record's agent pid and the exit it last observed. */
@@ -246,7 +281,7 @@ function sessionRecordFacts(
   const pid = positiveInt(record.pid);
   const startedAt = stringField(record.agent_started_at);
   if (pid !== undefined) {
-    const alive = isPidAlive(pid);
+    const alive = hostOs().isProcessAlive(pid);
     const exit = alive ? undefined : freshExit(record, startedAt);
     return {
       agent: {
@@ -288,10 +323,6 @@ function freshExit(
     ...(at ? { at } : {}),
     ...(reason ? { reason } : {}),
   };
-}
-
-function isPidAlive(pid: number): boolean {
-  return hostOs().isProcessAlive(pid);
 }
 
 function readJson(file: string): Record<string, unknown> | undefined {

@@ -4,11 +4,13 @@
  * the stop carries so the next tree-kill names its first death.
  */
 
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { hostOs } from "../../src/core/os/index.js";
+import type { OsProcess } from "../../src/core/os/types.js";
 import { classifyAcpxTurn } from "../../src/harness/acpx/classify.js";
 import {
   processTraceDetails,
@@ -86,7 +88,12 @@ function writeRecord(
   );
 }
 
-function writeLock(home: string, pid: number, heartbeatAt: string): void {
+function writeLock(
+  home: string,
+  pid: number,
+  heartbeatAt: string,
+  identity?: { kind: string; value: string },
+): void {
   const queues = path.join(home, ".acpx", "queues");
   fs.mkdirSync(queues, { recursive: true });
   const key = createHash("sha256").update(RECORD_ID).digest("hex").slice(0, 24);
@@ -98,6 +105,7 @@ function writeLock(home: string, pid: number, heartbeatAt: string): void {
       createdAt: new Date().toISOString(),
       heartbeatAt,
       queueDepth: 0,
+      ...(identity ? { processIdentity: identity } : {}),
     }),
   );
 }
@@ -162,6 +170,136 @@ describe("acpx process attribution", () => {
       cli.stop();
       owner.stop();
       agent.stop();
+    }
+  });
+
+  it("reads a live queue owner whose windows-creation identity matches the row start", () => {
+    const home = makeTmp("acpx-trace-identity-match-");
+    const owner = hold();
+    const startedAt = Date.parse("2026-12-08T02:26:42.001Z");
+    let rows: OsProcess[] = [
+      { pid: owner.pid, ppid: 0, pgid: owner.pid, startedAt },
+    ];
+    const table = spyOn(hostOs(), "processes").mockImplementation(() => rows);
+    try {
+      writeRecord(home, {});
+      writeLock(home, owner.pid, new Date().toISOString(), {
+        kind: "windows-creation",
+        value: "2026-12-08T02:26:42.0017170Z",
+      });
+
+      const matched = sampleAcpxProcesses({
+        sessionName: NAME,
+        cliPid: 123,
+        homeDir: home,
+      });
+      expect(matched.sample.queueOwner?.alive).toBe(true);
+
+      rows = [
+        {
+          pid: owner.pid,
+          ppid: 0,
+          pgid: owner.pid,
+          startedAt: startedAt + 1_000,
+        },
+      ];
+      const atTolerance = sampleAcpxProcesses({
+        sessionName: NAME,
+        cliPid: 123,
+        homeDir: home,
+      });
+      expect(atTolerance.sample.queueOwner?.alive).toBe(true);
+    } finally {
+      table.mockRestore();
+      owner.stop();
+    }
+  });
+
+  it("reads a reused queue-owner pid as gone when the row start differs from its windows-creation identity", () => {
+    const home = makeTmp("acpx-trace-identity-reused-");
+    const owner = hold();
+    const startedAt = Date.parse("2026-12-08T02:26:42.001Z");
+    const table = spyOn(hostOs(), "processes").mockImplementation(() => [
+      {
+        pid: owner.pid,
+        ppid: 0,
+        pgid: owner.pid,
+        startedAt: startedAt + 60_000,
+      },
+    ]);
+    try {
+      writeRecord(home, {});
+      writeLock(home, owner.pid, new Date().toISOString(), {
+        kind: "windows-creation",
+        value: "2026-12-08T02:26:42.0017170Z",
+      });
+
+      const sampled = sampleAcpxProcesses({
+        sessionName: NAME,
+        cliPid: 123,
+        homeDir: home,
+      });
+      expect(sampled.sample.queueOwner?.alive).toBe(false);
+      expect(table.mock.calls.length).toBe(1);
+    } finally {
+      table.mockRestore();
+      owner.stop();
+    }
+  });
+
+  it("keeps plain liveness for a queue-owner identity kind it cannot compare", () => {
+    const home = makeTmp("acpx-trace-identity-unknown-");
+    const owner = hold();
+    const startedAt = Date.parse("2026-12-08T02:26:42.001Z");
+    const table = spyOn(hostOs(), "processes").mockImplementation(() => [
+      {
+        pid: owner.pid,
+        ppid: 0,
+        pgid: owner.pid,
+        startedAt: startedAt + 60_000,
+      },
+    ]);
+    try {
+      writeRecord(home, {});
+      writeLock(home, owner.pid, new Date().toISOString(), {
+        kind: "unknown-kind",
+        value: "2026-12-08T02:26:42.0017170Z",
+      });
+
+      const sampled = sampleAcpxProcesses({
+        sessionName: NAME,
+        cliPid: 123,
+        homeDir: home,
+      });
+      expect(sampled.sample.queueOwner?.alive).toBe(true);
+    } finally {
+      table.mockRestore();
+      owner.stop();
+    }
+  });
+
+  it("keeps plain liveness when the queue-owner's process row has no start time", () => {
+    const home = makeTmp("acpx-trace-identity-nostart-");
+    const owner = hold();
+    const table = spyOn(hostOs(), "processes").mockImplementation(() => [
+      { pid: owner.pid, ppid: 0, pgid: owner.pid },
+    ]);
+    try {
+      writeRecord(home, {});
+      writeLock(home, owner.pid, new Date().toISOString(), {
+        kind: "windows-creation",
+        value: "2026-12-08T02:26:42.0017170Z",
+      });
+
+      const sampled = sampleAcpxProcesses({
+        sessionName: NAME,
+        cliPid: 123,
+        homeDir: home,
+      });
+      expect(sampled.sample.queueOwner?.alive).toBe(true);
+    } finally {
+      table.mockRestore();
+      owner.stop();
     }
   });
 

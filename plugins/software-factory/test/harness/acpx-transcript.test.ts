@@ -24,6 +24,7 @@ describe("acpx transcript", () => {
   acpxTranscriptPart7();
   acpxTranscriptPart8();
   acpxTranscriptPart9();
+  acpxTranscriptPart10();
 });
 
 function acpxTranscriptPart1() {
@@ -373,5 +374,56 @@ function acpxTranscriptPart9() {
 
     update({ sessionUpdate: "tool_call_update", toolCallId: "unknown" });
     expect(parser.hasOpenToolCall()).toBe(false);
+  });
+}
+
+function acpxTranscriptPart10() {
+  it("does not settle on a permission answer that reuses the prompt id", () => {
+    const parser = new AcpxTranscriptParser();
+    const send = (frame: unknown) => parser.feedLine(JSON.stringify(frame));
+    send({ jsonrpc: "2.0", id: 3, method: "session/prompt", params: {} });
+    // Agent-to-client permission asks run their own id sequence (0,1,2,3...)
+    // in the same stream; the answer reusing the prompt id (3) is not the
+    // prompt result and must not settle the turn.
+    for (const id of [0, 1, 2, 3]) {
+      send({
+        jsonrpc: "2.0",
+        id,
+        method: "session/request_permission",
+        params: { sessionId: "s", toolCall: { toolCallId: `t${id}` } },
+      });
+      send({
+        jsonrpc: "2.0",
+        id,
+        result: { outcome: { outcome: "selected", optionId: "once" } },
+      });
+    }
+    expect(parser.hasPromptResult()).toBe(false);
+
+    send({
+      jsonrpc: "2.0",
+      method: "session/update",
+      params: {
+        sessionId: "s",
+        update: {
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: "done text" },
+        },
+      },
+    });
+    send({
+      jsonrpc: "2.0",
+      id: 3,
+      result: {
+        stopReason: "end_turn",
+        usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
+      },
+    });
+    expect(parser.hasPromptResult()).toBe(true);
+    const summary = parser.result();
+    expect(summary.stopReason).toBe("end_turn");
+    expect(summary.text).toBe("done text");
+    expect(summary.usage.in).toBe(10);
+    expect(summary.usage.out).toBe(5);
   });
 }

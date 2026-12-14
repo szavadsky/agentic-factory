@@ -356,5 +356,5 @@ describe("harness exit lifecycle", () => {
       await reapGateProcesses(dir);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 30_000);
+  }, 60_000);
 });

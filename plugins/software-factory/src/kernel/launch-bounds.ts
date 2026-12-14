@@ -4,11 +4,8 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { aliasTiers } from "./alias-tiers.js";
 import { makeCause } from "./cause.js";
-import {
-  fallbackChangesPrimary,
-  fallbackTierSubscription,
-} from "./flow-context-targets.js";
 import { loadPriceTable } from "./openrouter.js";
 import {
   aliasEffortLevels,
@@ -18,19 +15,19 @@ import {
 } from "./pricing.js";
 import type { InfraWaitStop } from "./launch-types.js";
 import type { DrainController } from "./signals.js";
-import type { AliasConfig, Cause, KernelRuntime, StepRecord } from "./types.js";
+import type {
+  AliasConfig,
+  AliasTier,
+  Cause,
+  KernelRuntime,
+  StepRecord,
+} from "./types.js";
 
 /** Default pause between retries in `wait-and-retry` infra mode. */
 export const DEFAULT_INFRA_RETRY_MS = 5_000;
 
 /** Chunk size when sleeping on real timers so a stop file or signal wakes promptly. */
 const REAL_WAIT_CHUNK_MS = 1_000;
-
-interface TierSub {
-  harness: string;
-  model: string;
-  subscription?: string;
-}
 
 /** Canonical stop-file path for this launch; defaults to `<goalDir>/STOP`. */
 function stopFilePath(
@@ -75,45 +72,8 @@ export function launchSpend(
   return usd;
 }
 
-function collectAliasSubscriptions(
-  aliases: Record<string, AliasConfig>,
-  aliasName: string,
-  visited: Set<string>,
-  out: TierSub[],
-): void {
-  if (visited.has(aliasName)) return;
-  visited.add(aliasName);
-  const alias = aliases[aliasName];
-  if (!alias) return;
-  out.push({
-    harness: alias.harness,
-    model: alias.model,
-    ...(alias.subscription ? { subscription: alias.subscription } : {}),
-  });
-  for (const fallback of alias.fallbacks ?? []) {
-    if ("alias" in fallback) {
-      collectAliasSubscriptions(aliases, fallback.alias, visited, out);
-      continue;
-    }
-    const changesPrimary = fallbackChangesPrimary(fallback, {
-      harness: alias.harness,
-      model: alias.model,
-    });
-    const subscription = fallbackTierSubscription(
-      fallback,
-      alias.subscription,
-      changesPrimary,
-    );
-    out.push({
-      harness: fallback.harness ?? alias.harness,
-      model: fallback.model,
-      ...(subscription ? { subscription } : {}),
-    });
-  }
-}
-
 function attemptUsesSubscription(
-  tiers: readonly TierSub[],
+  tiers: readonly AliasTier[],
   modelId: string,
   harnessId?: string,
 ): boolean {
@@ -132,9 +92,9 @@ function recordSubscriptionUse(
 ): number {
   if (rec.actor !== "agent" || !rec.endedAt || !rec.alias) return 0;
   if (rec.stop?.kind === "infra" && rec.stop.cause === "unavailable") return 0;
-  const tiers: TierSub[] = [];
-  collectAliasSubscriptions(aliases, rec.alias, new Set(), tiers);
-  if (tiers.length === 0) return 0;
+  // A record from an earlier config: its alias names no ladder today.
+  if (!aliases[rec.alias]) return 0;
+  const tiers = aliasTiers(aliases, rec.alias);
   if (rec.attempts && rec.attempts.length > 0) {
     let used = 0;
     for (const attempt of rec.attempts) {

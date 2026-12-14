@@ -124,11 +124,6 @@ export function admittedTarget(
   };
 }
 
-export {
-  fallbackChangesPrimary,
-  fallbackTierSubscription,
-} from "./alias-tiers.js";
-
 /**
  * Names an alias whose every tier is exhausted, with each dead pool and the
  * stored time it may serve again. Dispatch defers the work under this cause

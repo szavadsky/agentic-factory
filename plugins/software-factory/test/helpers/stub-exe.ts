@@ -4,28 +4,35 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+/** Suffix of the script a stub `.exe` runs, written beside it. */
+const SCRIPT_SUFFIX = ".stub.mts";
+
 /**
  * A stub executable the product can spawn on every host. On POSIX it stays a
  * shebang script with the executable bit. On Windows neither a shebang script
  * (`EFTYPE`) nor an absolute `.cmd` (`EINVAL`) is spawnable through
- * `node:child_process`, so the script is compiled with `bun build --compile`
- * into a single self-contained `.exe`: one process, no launcher hop, no
- * metadata pair, so a stub spawn can neither fail between hops (the
- * intermittent `0x800700e8` the old `.bin`-shim pair showed) nor surface a
- * console window outside the spawner's own stdio.
+ * `node:child_process`, so every stub is the one compiled runner, hard-linked
+ * beside its script as `<name>.exe` + `<name>.stub.mts`. The runner imports
+ * the script beside it in-process, so argv, stdin, exit code and
+ * `process.execPath` (the stub's own path) behave as they did for the
+ * per-script compiled stubs: one process, no launcher hop, no metadata pair,
+ * and no console window outside the spawner's own stdio.
+ *
+ * One runner is compiled per Bun version into the temp cache, flipped to the
+ * GUI subsystem there before any link is made from it, and published by
+ * rename. Runners of other Bun versions are dropped from the cache, as are
+ * the per-script exes the pre-runner cache accumulated; a file still in use
+ * cannot be removed on Windows and is retried on the next stub write. Each
+ * stub then costs a script write and a hard link — a copy only when linking
+ * is impossible, e.g. across volumes — instead of a fresh 115 MB compile per
+ * distinct script. The `.mts` script keeps the old compile's acceptance of
+ * TypeScript syntax. The compile itself runs hidden with piped stdio, racing
+ * processes build to pid-unique outputs and losers use the winner's rename.
  *
  * Returns the path a test configures: the script on POSIX, the `.exe` on
  * Windows. A bare name and an extensionless path resolve to the `.exe` through
  * `PATH`/`CreateProcess`'s `.exe` suffix, which is how `node_modules/.bin/<tool>`
  * keeps working.
- *
- * Compiled binaries are cached by script hash under the temp root, so each
- * distinct stub compiles once per machine no matter how many tests use it;
- * the compile itself runs hidden with piped stdio. The copied `.exe` is
- * flipped to the GUI subsystem so it never allocates a console window
- * regardless of how a spawner launches it (proven: a console-subsystem child
- * of a console-less parent opens a Terminal window; `windowsHide` and
- * GUI-subsystem both prevent it).
  *
  * This module is the single seam for Bun upgrades: a Bun release that moves
  * the `--compile` flags changes only this file. Stub writers call
@@ -44,24 +51,35 @@ export function writeStubExecutable(
   }
   const base = name.replace(/\.(?:[cm]?[jt]sx?|exe)$/i, "");
   const exe = path.join(dir, `${base}.exe`);
-  fs.copyFileSync(compiledStub(script), exe);
-  flipToGuiSubsystem(exe);
+  fs.writeFileSync(
+    path.join(dir, `${base}${SCRIPT_SUFFIX}`),
+    `${script}\n`,
+    "utf8",
+  );
+  linkOrCopy(stubRunner(), exe);
   return exe;
 }
 
 /**
- * The compiled binary for one stub script, shared by hash across tests.
- * Concurrent first compiles race on an atomic rename; losers use the winner.
+ * The one compiled runner for this Bun version, cached under the temp root
+ * and flipped to the GUI subsystem before it is published. Runners of other
+ * Bun versions are dropped; a runner still executing under one cannot be
+ * removed on Windows and is retried on the next stub write.
  */
-function compiledStub(script: string): string {
-  const hash = createHash("sha256").update(script, "utf8").digest("hex");
+function stubRunner(): string {
   const cache = path.join(os.tmpdir(), "factory-stub-cache");
   fs.mkdirSync(cache, { recursive: true });
-  const cached = path.join(cache, `${hash}.exe`);
-  if (fs.existsSync(cached)) return cached;
-  const source = path.join(cache, `${hash}.ts`);
-  fs.writeFileSync(source, `${script}\n`, "utf8");
-  const out = path.join(cache, `${hash}.${process.pid}.exe`);
+  const name = `runner-${Bun.version}-${createHash("sha256").update(RUNNER_SOURCE).digest("hex").slice(0, 16)}.exe`;
+  const runner = path.join(cache, name);
+  if (!fs.existsSync(runner)) compileRunner(cache, runner);
+  pruneStaleCache(cache, name);
+  return runner;
+}
+
+function compileRunner(cache: string, runner: string): void {
+  const source = path.join(cache, `.runner-source.${process.pid}.ts`);
+  const out = path.join(cache, `.runner-compile.${process.pid}.exe`);
+  fs.writeFileSync(source, RUNNER_SOURCE, "utf8");
   const built = spawnSync(
     process.execPath,
     ["build", "--compile", source, "--outfile", out],
@@ -72,19 +90,70 @@ function compiledStub(script: string): string {
       const detail = built.error
         ? String(built.error)
         : (built.stderr?.toString() ?? "").trim() || `exit ${built.status}`;
-      throw new Error(`bun build --compile failed for test stub: ${detail}`);
+      throw new Error(`bun build --compile failed for stub runner: ${detail}`);
     }
+    flipToGuiSubsystem(out);
     try {
-      fs.renameSync(out, cached);
+      fs.renameSync(out, runner);
     } catch (error) {
-      if (!fs.existsSync(cached)) throw error;
+      if (!fs.existsSync(runner)) throw error;
     }
-    return cached;
   } finally {
     fs.rmSync(source, { force: true });
     fs.rmSync(out, { force: true });
   }
 }
+
+function pruneStaleCache(cache: string, keep: string): void {
+  for (const entry of fs.readdirSync(cache)) {
+    if (entry === keep) continue;
+    const staleRunner = /^runner-.*\.exe$/i.test(entry);
+    const legacyStub = /^[0-9a-f]{64}\.exe$/i.test(entry);
+    if (!staleRunner && !legacyStub) continue;
+    try {
+      fs.rmSync(path.join(cache, entry), { force: true });
+    } catch {
+      continue;
+    }
+  }
+}
+
+/**
+ * Links the cached runner to the stub path; linkSync cannot replace an
+ * existing file, and a hard link cannot cross volumes, so only when linking
+ * is impossible does the stub pay a copy.
+ */
+function linkOrCopy(runner: string, exe: string): void {
+  fs.rmSync(exe, { force: true });
+  try {
+    fs.linkSync(runner, exe);
+  } catch {
+    fs.copyFileSync(runner, exe);
+  }
+}
+
+/**
+ * The compiled runner's source. It finds `<exe basename>.stub.mts` beside
+ * itself (the exe path is the hard link's, so `process.execPath` inside the
+ * script is the stub's path), names argv[1] after the stub executable as a
+ * compiled stub did, and imports the script in-process so its argv, stdio
+ * and exit calls are the runner process's own.
+ */
+const RUNNER_SOURCE = [
+  'import fs from "node:fs";',
+  'import path from "node:path";',
+  'import { pathToFileURL } from "node:url";',
+  "const exe = process.execPath;",
+  'const base = path.basename(exe).replace(/\\.exe$/i, "");',
+  `const script = path.join(path.dirname(exe), base + "${SCRIPT_SUFFIX}");`,
+  "if (!fs.existsSync(script)) {",
+  '  console.error("stub runner: no script beside executable: " + script);',
+  "  process.exit(127);",
+  "}",
+  "process.argv[1] = exe;",
+  "await import(pathToFileURL(script).href);",
+  "",
+].join("\n");
 
 /**
  * Flip a PE executable's subsystem from console (3) to GUI (2).

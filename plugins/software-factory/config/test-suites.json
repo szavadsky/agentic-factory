@@ -10,6 +10,7 @@
         "test/cli/clean.test.ts",
         "test/cli/cli.test.ts",
         "test/cli/e2e.test.ts",
+        "test/cli/launch-bounds-subscriptions.test.ts",
         "test/cli/launch-bounds.test.ts",
         "test/cli/launch-crash-bound.test.ts",
         "test/cli/launch-ledger.test.ts",
