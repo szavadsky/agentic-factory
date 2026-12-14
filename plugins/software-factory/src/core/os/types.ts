@@ -79,8 +79,8 @@ export interface TurnSandbox {
 
 /** The OS-specific calls every module shares. */
 export interface Os {
-  /** Live processes; empty when the process table cannot be read. */
-  processes(): OsProcess[];
+  /** Live processes; undefined when the table cannot be read, empty only when a successful read verifiably found none. */
+  processes(): OsProcess[] | undefined;
   /** True when the pid exists; `EPERM` counts as alive. */
   isProcessAlive(pid: number): boolean;
   /**

@@ -79,11 +79,9 @@ describe("seam reap rule", () => {
 
       child = await waitForPid(childFile);
       expect(await waitDead([child])).toEqual([]);
-      const survivors = hostOs()
-        .processes()
-        .filter(
-          (proc) => proc.pid !== process.pid && isUnderDir(proc.cwd, dir),
-        );
+      const survivors = (hostOs().processes() ?? []).filter(
+        (proc) => proc.pid !== process.pid && isUnderDir(proc.cwd, dir),
+      );
       expect(survivors).toEqual([]);
     } finally {
       killGroupBestEffort(child);
@@ -436,7 +434,7 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
           () => fs.existsSync(readyFile),
           "bwrap setsid ready",
         );
-        const table = hostOs().processes();
+        const table = hostOs().processes() ?? [];
         const byPid = new Map(table.map((proc) => [proc.pid, proc]));
         const setsidMember = table.find(
           (proc) =>

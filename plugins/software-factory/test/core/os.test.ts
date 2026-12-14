@@ -61,7 +61,7 @@ describe("Linux OS driver", () => {
         return base.readText(file);
       },
     }).processes();
-    expect(processes.map((proc) => proc.seam)).toEqual([
+    expect((processes ?? []).map((proc) => proc.seam)).toEqual([
       undefined,
       "L1:S1",
       undefined,
@@ -97,8 +97,14 @@ describe("Linux OS driver", () => {
     expect(linuxOs(primitives()).bootId()).toBeUndefined();
   });
 
-  it("returns no processes when /proc itself cannot be read", () => {
-    expect(linuxOs(primitives()).processes()).toEqual([]);
+  it("returns undefined, not empty, when /proc itself cannot be read", () => {
+    expect(linuxOs(primitives()).processes()).toBeUndefined();
+  });
+
+  it("returns an empty array when /proc lists only non-numeric entries", () => {
+    expect(
+      linuxOs(primitives({ listDir: () => ["self", "version"] })).processes(),
+    ).toEqual([]);
   });
 
   it("treats EPERM as alive and ESRCH as gone for a pid and a group", () => {
@@ -240,12 +246,21 @@ describe("macOS OS driver", () => {
     ]);
   });
 
-  it("returns no processes when ps cannot run", () => {
+  it("returns undefined, not empty, when ps cannot run", () => {
     const os = darwinOs(
       primitives({
         exec: () => {
           throw errno("ENOENT");
         },
+      }),
+    );
+    expect(os.processes()).toBeUndefined();
+  });
+
+  it("returns an empty array when ps reports no processes", () => {
+    const os = darwinOs(
+      primitives({
+        exec: () => "",
       }),
     );
     expect(os.processes()).toEqual([]);

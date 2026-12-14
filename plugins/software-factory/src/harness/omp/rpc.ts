@@ -7,6 +7,7 @@ import { newSeamId } from "../../core/seam-marker.js";
 import {
   captureSeamTree,
   endSeam,
+  SeamCleanupUnresolvedError,
   trackSeamGroup,
 } from "../../core/seam-processes.js";
 import {
@@ -147,13 +148,21 @@ export class OmpRpc {
     this.seamReaped = true;
     const release = this.seamRelease;
     this.seamRelease = undefined;
-    await endSeam({
-      seamId: this.seamId,
-      pid: this.pid,
-      captured: this.seamCaptured,
-      abnormal,
-      release,
-    });
+    try {
+      await endSeam({
+        seamId: this.seamId,
+        pid: this.pid,
+        captured: this.seamCaptured,
+        abnormal,
+        release,
+      });
+    } catch (error) {
+      if (error instanceof SeamCleanupUnresolvedError) {
+        logger.warn(`[omp] ${error.message}`);
+        return;
+      }
+      throw error;
+    }
   }
 
   /** Waits for the protocol ready frame; a launch failure surfaces stderr. */

@@ -56,13 +56,13 @@ function processSeam(
   }
 }
 
-/** Every process the kernel exposes, with its cwd when that link is readable. */
-function linuxProcessTable(primitives: OsPrimitives): OsProcess[] {
+/** Every process the kernel exposes, or undefined when /proc is unavailable; cwd when that link is readable. */
+function linuxProcessTable(primitives: OsPrimitives): OsProcess[] | undefined {
   let entries: string[];
   try {
     entries = primitives.listDir("/proc");
   } catch {
-    return [];
+    return undefined;
   }
   const processes: OsProcess[] = [];
   for (const entry of entries) {

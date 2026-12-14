@@ -17,6 +17,16 @@ const REAP_GRACE_MS = 200;
 /** Poll step while waiting for a SIGTERM'd ledger group to exit. */
 const REAP_POLL_MS = 20;
 
+/** Thrown when a ledger reap cannot read the process table, so nothing is signalled. */
+export class LaunchLedgerUnresolvedError extends Error {
+  constructor(ledgerFile: string) {
+    super(
+      `launch ledger reap unresolved for ${ledgerFile}: process table unavailable; nothing was signalled and the ledger is intact`,
+    );
+    this.name = "LaunchLedgerUnresolvedError";
+  }
+}
+
 /** The ledger this process appends to; set when its launch takes its lock. */
 let ledgerPath: string | undefined;
 
@@ -89,16 +99,12 @@ function sleepSync(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
-/**
- * Reaps the ledger beside `lockPath`: every live entry whose leader still
- * carries the recorded start time is SIGTERM'd, then SIGKILL'd after the
- * grace period if it survives. The ledger is cleared either way. The
- * factory's own process group is never a target.
- */
-export function reapLaunchLedger(lockPath: string): void {
-  const ledgerFile = launchLedgerPathForLock(lockPath);
+/** Ledgered groups whose leader still carries its recorded start time. */
+function liveLedgerGroups(
+  ledgerFile: string,
+  ownPgid: number | undefined,
+): Set<number> {
   const os = hostOs();
-  const ownPgid = os.processes().find((proc) => proc.pid === process.pid)?.pgid;
   const live = new Set<number>();
   for (const entry of readLaunchLedger(ledgerFile)) {
     if (entry.pgid === ownPgid || entry.startTime === undefined) continue;
@@ -106,6 +112,24 @@ export function reapLaunchLedger(lockPath: string): void {
     if (os.processStartTime(entry.pgid) !== entry.startTime) continue;
     live.add(entry.pgid);
   }
+  return live;
+}
+
+/**
+ * Reaps the ledger beside `lockPath`: every live entry whose leader still
+ * carries the recorded start time is SIGTERM'd, then SIGKILL'd after the
+ * grace period if it survives. A verified process-table read clears the
+ * ledger; an unavailable table throws and leaves it intact. The factory's
+ * own process group is never a target.
+ */
+
+export function reapLaunchLedger(lockPath: string): void {
+  const ledgerFile = launchLedgerPathForLock(lockPath);
+  const os = hostOs();
+  const table = os.processes();
+  if (table === undefined) throw new LaunchLedgerUnresolvedError(ledgerFile);
+  const ownPgid = table.find((proc) => proc.pid === process.pid)?.pgid;
+  const live = liveLedgerGroups(ledgerFile, ownPgid);
   try {
     if (live.size > 0) {
       for (const pgid of live) os.killGroup(pgid, "SIGTERM");

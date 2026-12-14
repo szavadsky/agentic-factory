@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -7,7 +7,9 @@ import { pathToFileURL } from "node:url";
 import { acquireRunLock, getRunLockPath } from "../../src/cli/lock.js";
 import { hostOs } from "../../src/core/os/index.js";
 import {
+  LaunchLedgerUnresolvedError,
   launchLedgerPathForLock,
+  reapLaunchLedger,
   setLaunchLedgerPath,
 } from "../../src/core/launch-ledger.js";
 import {
@@ -50,7 +52,7 @@ function spawnSleepGroup(cwd?: string, marker?: string): number {
 async function waitForMarkers(pids: number[]): Promise<void> {
   const deadline = Date.now() + 5_000;
   while (Date.now() < deadline) {
-    const table = hostOs().processes();
+    const table = hostOs().processes() ?? [];
     if (pids.every((pid) => table.find((p) => p.pid === pid)?.seam)) return;
     await Bun.sleep(10);
   }
@@ -170,6 +172,143 @@ describe("launch ledger reap", () => {
     if (handle) handles.push(handle);
     expect(hostOs().isProcessAlive(sleepPid)).toBe(true);
     expect(fs.existsSync(ledgerPath)).toBe(false);
+  });
+
+  it("signals nothing and keeps the ledger when the process table is unavailable", async () => {
+    const task = "ledger-unavailable-task";
+    const sleepPid = spawnSleepGroup();
+    groups.push(sleepPid);
+    const lockPath = getRunLockPath(root, task, { runtimeDir });
+    const ledgerPath = launchLedgerPathForLock(lockPath);
+    fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
+    const startTime = hostOs().processStartTime(sleepPid);
+    fs.writeFileSync(
+      ledgerPath,
+      `${JSON.stringify({ pgid: sleepPid, startTime })}\n`,
+      "utf8",
+    );
+
+    const table = spyOn(hostOs(), "processes").mockReturnValue(undefined);
+    try {
+      expect(() => reapLaunchLedger(lockPath)).toThrow(
+        LaunchLedgerUnresolvedError,
+      );
+    } finally {
+      table.mockRestore();
+    }
+    expect(hostOs().isProcessAlive(sleepPid)).toBe(true);
+    expect(fs.existsSync(ledgerPath)).toBe(true);
+
+    reapLaunchLedger(lockPath);
+    expect(fs.existsSync(ledgerPath)).toBe(false);
+    if (startTime !== undefined) {
+      expect(await waitDead([sleepPid])).toEqual([]);
+    }
+  });
+
+  it("preserves the prior ledger through an unresolved takeover, release, and next claim", async () => {
+    const task = "ledger-unresolved-takeover-task";
+    const sleepPid = spawnSleepGroup();
+    groups.push(sleepPid);
+    const lockPath = getRunLockPath(root, task, { runtimeDir });
+    writeStaleLock(lockPath);
+    const ledgerPath = launchLedgerPathForLock(lockPath);
+    fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
+    const startTime = hostOs().processStartTime(sleepPid);
+    fs.writeFileSync(
+      ledgerPath,
+      `${JSON.stringify({ pgid: sleepPid, startTime })}\n`,
+      "utf8",
+    );
+    const reported: string[] = [];
+    const opts = {
+      runtimeDir,
+      onLedgerUnresolved: (info: { ledgerPath: string }) => {
+        reported.push(info.ledgerPath);
+      },
+    };
+
+    const table = spyOn(hostOs(), "processes").mockReturnValue(undefined);
+    try {
+      const first = acquireRunLock(root, task, opts);
+      expect(first?.tookOver).toBe(true);
+      expect(reported).toEqual([ledgerPath]);
+      expect(hostOs().isProcessAlive(sleepPid)).toBe(true);
+      expect(fs.existsSync(ledgerPath)).toBe(true);
+      first?.release();
+      expect(fs.existsSync(ledgerPath)).toBe(true);
+
+      const second = acquireRunLock(root, task, opts);
+      expect(second).not.toBeNull();
+      expect(reported).toEqual([ledgerPath, ledgerPath]);
+      expect(fs.existsSync(ledgerPath)).toBe(true);
+      second?.release();
+      expect(fs.existsSync(ledgerPath)).toBe(true);
+    } finally {
+      table.mockRestore();
+    }
+
+    const third = acquireRunLock(root, task, { runtimeDir });
+    expect(third).not.toBeNull();
+    if (third) handles.push(third);
+    expect(fs.existsSync(ledgerPath)).toBe(false);
+    if (startTime !== undefined) {
+      expect(await waitDead([sleepPid])).toEqual([]);
+    }
+  });
+
+  it("clears the ledger without signalling on a verified empty table", () => {
+    const task = "ledger-empty-table-task";
+    const lockPath = getRunLockPath(root, task, { runtimeDir });
+    const ledgerPath = launchLedgerPathForLock(lockPath);
+    fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
+    fs.writeFileSync(
+      ledgerPath,
+      `${JSON.stringify({ pgid: 999_999_999, startTime: "start:0" })}\n`,
+      "utf8",
+    );
+
+    const processes = spyOn(hostOs(), "processes").mockReturnValue([]);
+    const killGroup = spyOn(hostOs(), "killGroup").mockImplementation(() => {});
+    try {
+      reapLaunchLedger(lockPath);
+    } finally {
+      processes.mockRestore();
+      killGroup.mockRestore();
+    }
+    expect(killGroup.mock.calls).toEqual([]);
+    expect(fs.existsSync(ledgerPath)).toBe(false);
+  });
+
+  it("takes over on a verified empty table without reporting unresolved", async () => {
+    const task = "ledger-empty-table-takeover-task";
+    const lockPath = getRunLockPath(root, task, { runtimeDir });
+    writeStaleLock(lockPath);
+    const ledgerPath = launchLedgerPathForLock(lockPath);
+    fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
+    fs.writeFileSync(
+      ledgerPath,
+      `${JSON.stringify({ pgid: 999_999_999, startTime: "start:0" })}\n`,
+      "utf8",
+    );
+    const reported: string[] = [];
+    const opts = {
+      runtimeDir,
+      onLedgerUnresolved: (info: { ledgerPath: string }) => {
+        reported.push(info.ledgerPath);
+      },
+    };
+
+    const processes = spyOn(hostOs(), "processes").mockReturnValue([]);
+    try {
+      const handle = acquireRunLock(root, task, opts);
+      if (handle) handles.push(handle);
+      expect(handle?.tookOver).toBe(true);
+      expect(reported).toEqual([]);
+      expect(fs.existsSync(ledgerPath)).toBe(false);
+    } finally {
+      processes.mockRestore();
+    }
   });
 
   it("causes no reap while the lock owner is live", async () => {

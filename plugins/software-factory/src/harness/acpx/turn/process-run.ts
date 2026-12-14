@@ -2,12 +2,14 @@
 
 import { spawn } from "node:child_process";
 import { childEnv } from "../../../core/env.js";
+import { logger } from "../../../core/logger.js";
 import { hostOs, type SandboxCommand } from "../../../core/os/index.js";
 import { writeStdin } from "../../../core/proc.js";
 import { newSeamId } from "../../../core/seam-marker.js";
 import {
   captureSeamTree,
   endSeam,
+  SeamCleanupUnresolvedError,
   trackSeamGroup,
 } from "../../../core/seam-processes.js";
 import {
@@ -263,13 +265,21 @@ export class PromptProcessRun {
     this.seamReaped = true;
     const release = this.seamRelease;
     this.seamRelease = undefined;
-    await endSeam({
-      seamId: this.seamId,
-      pid: this.seamPgid,
-      captured: this.seamCaptured,
-      abnormal,
-      release,
-    });
+    try {
+      await endSeam({
+        seamId: this.seamId,
+        pid: this.seamPgid,
+        captured: this.seamCaptured,
+        abnormal,
+        release,
+      });
+    } catch (error) {
+      if (error instanceof SeamCleanupUnresolvedError) {
+        logger.warn(`[acpx] ${error.message}`);
+        return;
+      }
+      throw error;
+    }
   }
 
   private wireExit(): void {

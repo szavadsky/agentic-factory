@@ -307,8 +307,9 @@ export function windowsOs(
     }
   };
   return {
-    processes: () =>
-      (table() ?? []).map((row) => {
+    processes: () => {
+      const rows = table();
+      return rows?.map((row) => {
         const process: OsProcess = {
           pid: row.pid,
           ppid: row.ppid,
@@ -317,7 +318,8 @@ export function windowsOs(
         const startedAt = epochMsOf(row.createTicks);
         if (startedAt !== undefined) process.startedAt = startedAt;
         return process;
-      }),
+      });
+    },
     processStartTime: (pid) => {
       if (pid <= 0) return undefined;
       const row = table()?.find((entry) => entry.pid === pid);

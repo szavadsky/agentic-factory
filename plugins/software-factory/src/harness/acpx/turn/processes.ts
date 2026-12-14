@@ -226,10 +226,16 @@ function queueOwnerFact(
   const pid = positiveInt(record.pid);
   if (pid === undefined) return { note: "lock has no pid" };
   const heartbeatAt = stringField(record.heartbeatAt);
+  const alive = queueOwnerAlive(pid, record);
+  if (alive === undefined) {
+    return {
+      note: `queue owner pid ${pid} identity unverified (process table unavailable)`,
+    };
+  }
   return {
     fact: {
       pid,
-      alive: queueOwnerAlive(pid, record),
+      alive,
       ...(heartbeatAt ? { heartbeatAt } : {}),
     },
   };
@@ -240,18 +246,20 @@ function queueOwnerFact(
  * lock's `processIdentity` is a Windows creation time and the live process
  * on that pid started more than a second away from it, the owner is gone
  * and the pid is someone else's. An identity kind this cannot compare, or
- * a process row without a start time, keeps the plain liveness answer.
+ * a process row without a start time, keeps the plain liveness answer. An
+ * unavailable table returns undefined instead: the identity is unverified,
+ * never confirmed alive or gone.
  */
 function queueOwnerAlive(
   pid: number,
   record: Record<string, unknown>,
-): boolean {
+): boolean | undefined {
   if (!hostOs().isProcessAlive(pid)) return false;
   const identityMs = windowsCreationMs(record.processIdentity);
   if (identityMs === undefined) return true;
-  const row = hostOs()
-    .processes()
-    .find((entry) => entry.pid === pid);
+  const table = hostOs().processes();
+  if (table === undefined) return undefined;
+  const row = table.find((entry) => entry.pid === pid);
   if (row?.startedAt === undefined) return true;
   return Math.abs(row.startedAt - identityMs) <= IDENTITY_TOLERANCE_MS;
 }

@@ -64,15 +64,13 @@ function lingeringGroupKeepsSessionLive(): void {
       expect(promptGroupIsLive(runtime.activePids, sessionFor(dir, name))).toBe(
         false,
       );
-      const survivors = hostOs()
-        .processes()
-        .filter(
-          (proc) =>
-            proc.pid !== process.pid &&
-            proc.cwd !== undefined &&
-            (proc.cwd === path.resolve(dir) ||
-              proc.cwd.startsWith(`${path.resolve(dir)}${path.sep}`)),
-        );
+      const survivors = (hostOs().processes() ?? []).filter(
+        (proc) =>
+          proc.pid !== process.pid &&
+          proc.cwd !== undefined &&
+          (proc.cwd === path.resolve(dir) ||
+            proc.cwd.startsWith(`${path.resolve(dir)}${path.sep}`)),
+      );
       expect(survivors).toEqual([]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
