@@ -6,6 +6,10 @@
 import { z } from "zod";
 import type { StatusDocument } from "./status-types.js";
 import { causeSchema, steerRouteSchema } from "./types.js";
+import {
+  cicdConcernKindSchema,
+  devPipelineOutcomeSchema,
+} from "./types/outcome.js";
 
 const goalStatusSchema = z.enum(["active", "done", "blocked"]);
 const taskStatusSchema = z.enum([
@@ -217,6 +221,34 @@ const architectSchema = z
   })
   .strict();
 
+const cicdDispositionSchema = z
+  .object({
+    identity: z.string().min(1),
+    kind: z.enum(["architect", "task", "pipeline"]),
+    seq: z.number().int().nonnegative(),
+    resolvedSeq: z.number().int().nonnegative().optional(),
+    slug: z.string().min(1).optional(),
+    outcome: devPipelineOutcomeSchema,
+    couldNotStart: z.literal(true).optional(),
+    source: z.string().min(1),
+    worktree: z.string().min(1),
+  })
+  .strict();
+
+const coalescedCicdConcernSchema = z
+  .object({
+    seq: z.number().int().nonnegative(),
+    concernSeq: z.number().int().nonnegative(),
+    slug: z.string().min(1),
+    step: z.string().min(1),
+    source: z.string().min(1),
+    kind: cicdConcernKindSchema,
+    summary: z.string().min(1),
+    evidence: z.string().min(1).optional(),
+    disposition: cicdDispositionSchema,
+  })
+  .strict();
+
 /** The snapshot's published shape; `satisfies` keeps it aligned with the types. */
 export const statusSchema = z
   .object({
@@ -231,6 +263,7 @@ export const statusSchema = z
     recordedConcerns: z.number().int(),
     packBytes: z.number().int().optional(),
     openConcerns: z.array(openConcernSchema),
+    cicdCoalesced: z.array(coalescedCicdConcernSchema).optional(),
     steers: z.array(steerSchema),
     origins: originsSchema,
     summons: summonsSchema,

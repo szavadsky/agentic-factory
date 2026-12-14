@@ -214,6 +214,47 @@ export interface EpicState {
   done: boolean;
 }
 
+/**
+ * What owns a dev-raised CI/CD incident after its verdict. A repeat raised
+ * within the same scope coalesces to it instead of running another pipeline.
+ */
+export interface CicdIncidentDisposition {
+  /** Concern identity the incident was raised under (kind + normalized text). */
+  identity: string;
+  /** The owner the verdict leaves: the architect's design, a repair task, or the verdict record itself. */
+  kind: "architect" | "task" | "pipeline";
+  /** Seq of the dev-pipeline record that established the verdict. */
+  seq: number;
+  /** Architect record seq that resolved the incident (`kind: "architect"`). */
+  resolvedSeq?: number;
+  /** Repair task slug (`kind: "task"`). */
+  slug?: string;
+  /** The standing dev-pipeline verdict. */
+  outcome: DevPipelineOutcome;
+  /** True when the verdict was an unrunnable pipeline advisory. */
+  couldNotStart?: true;
+  /** `slug step rN` of the record that first raised the incident. */
+  source: string;
+  /** Worktree the verdict ran in; the coalesced repeat reports it without running. */
+  worktree: string;
+}
+
+/** One repeat coalesced to an owned incident, kept visible in status. */
+export interface CoalescedCicdConcern {
+  /** Seq of the coalescing `dev-pipeline` record. */
+  seq: number;
+  /** Seq of the development record that repeated the concern. */
+  concernSeq: number;
+  slug: string;
+  step: string;
+  /** `slug step rN` of the repeating record. */
+  source: string;
+  kind: CicdConcernKind;
+  summary: string;
+  evidence?: string;
+  disposition: CicdIncidentDisposition;
+}
+
 /** An open goal-branch CI/CD concern; blocking development dispatch until closed unless advisory (`blocking: false`). */
 export interface OpenDevCicdConcern {
   /** Seq of the ended development record that raised this concern. */
@@ -231,6 +272,8 @@ export interface OpenDevCicdConcern {
   needsArchitect: boolean;
   /** False when the pipeline could not run and the concern is advisory: development dispatch proceeds while the architect is consulted. Absent (legacy records) means blocking. */
   blocking?: boolean;
+  /** The owned incident this raise repeats; the pipeline coalesces without running. */
+  repeatOf?: CicdIncidentDisposition;
 }
 
 export interface State {
@@ -246,6 +289,8 @@ export interface State {
   interrupted: boolean;
   /** Present while a dev-raised CI/CD concern keeps development dispatch blocked. */
   cicdConcern?: OpenDevCicdConcern;
+  /** Repeats coalesced to owned incidents: source and disposition stay visible in status. */
+  cicdCoalesced?: CoalescedCicdConcern[];
   tasks: Record<string, TaskState>;
   /** Every epic the task files and subarchitect records name. */
   epics: Record<string, EpicState>;

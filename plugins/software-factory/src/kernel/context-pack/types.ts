@@ -8,6 +8,7 @@ import type { Hold, Steer } from "../mailbox.js";
 import type { WasteSpikeProposal } from "../metrics/types.js";
 import type { TestRuntimeComparison } from "../test-runtimes-types.js";
 import type {
+  CoalescedCicdConcern,
   OpenDevCicdConcern,
   PlanCheckEvidence,
   PlanReviewFinding,
@@ -237,6 +238,8 @@ export interface ContextPackInput {
   baseGates?: BaseGateState;
   /** Open dev-raised CI/CD concern keeping development dispatch blocked. */
   cicdConcern?: OpenDevCicdConcern;
+  /** Repeats coalesced to owned incidents: source and disposition stay visible. */
+  cicdCoalesced?: CoalescedCicdConcern[];
   /** CI/CD skips orphaned by a failed repair or owned by the architect plan. */
   cicdOrphanedSkips?: CicdSkipEntry[];
   /** Recorded CTRF per-test runtime comparison (current vs goal start); absent without CTRF runs. */

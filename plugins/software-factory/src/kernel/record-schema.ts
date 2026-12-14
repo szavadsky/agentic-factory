@@ -185,6 +185,20 @@ type _ExactDrainedEpic = AssertTrue<
   ExactKeys<DrainedEpic, z.infer<typeof drainedEpicSchema>>
 >;
 
+const cicdIncidentDispositionSchema = z
+  .object({
+    identity: z.string().min(1),
+    kind: z.enum(["architect", "task", "pipeline"]),
+    seq: z.number().int().nonnegative(),
+    resolvedSeq: z.number().int().nonnegative().optional(),
+    slug: z.string().min(1).optional(),
+    outcome: devPipelineOutcomeSchema,
+    couldNotStart: z.literal(true).optional(),
+    source: z.string().min(1),
+    worktree: z.string().min(1),
+  })
+  .strict();
+
 const cicdPipelineSchema = z.object({
   concernSeq: z.number().int(),
   kind: cicdConcernKindSchema,
@@ -192,6 +206,7 @@ const cicdPipelineSchema = z.object({
   summary: z.string().min(1),
   worktree: z.string().min(1),
   couldNotStart: z.literal(true).optional(),
+  coalesced: cicdIncidentDispositionSchema.optional(),
 });
 
 const recordOwnerSchema = z.object({

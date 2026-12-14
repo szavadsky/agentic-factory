@@ -3,14 +3,15 @@ import path from "node:path";
 import yaml from "yaml";
 import { runProcess } from "../core/proc.js";
 import { errorMessage } from "../core/text.js";
-import { makeCause } from "./cause.js";
 import {
   DEV_PIPELINE_STEP,
   type DevPipelineBodyResult,
   type DevPipelineError,
   type DevPipelineRunResult,
 } from "./dev-cicd-types.js";
+import { coalesceRepeat, finishFailedRun } from "./dev-cicd-admission.js";
 import { devCicdGateName, recoverCicdConcern } from "./dev-cicd-flaky.js";
+import { deriveCicdIncidents } from "./dev-cicd-incidents.js";
 import { gateTimeoutSec } from "./gate-command.js";
 import {
   customPipelineBody,
@@ -30,115 +31,22 @@ import {
   type OpenDevCicdConcern,
   type StepRecord,
   type TaskFile,
+  type TurnRecord,
 } from "./types.js";
 import { ensureTaskWorktree } from "./worktree.js";
 import { taskWorktreePath } from "./worktree/names.js";
 
-const IGNORED_STEPS = new Set([
-  "architect",
-  "subarchitect",
-  "pm",
-  "pm-validate",
-  "steer-reconcile",
-  "intent",
-  "plan-check",
-  "plan-review",
-  "pack-prep",
-  "packprep",
-  "setup",
-  "merge-checks",
-  "debt",
-  DEV_PIPELINE_STEP,
-]);
-
-function concernFromRecord(
-  rec: StepRecord,
-  tasksBySlug: ReadonlyMap<string, TaskFile>,
-): OpenDevCicdConcern | undefined {
-  const raised = rec.outcome?.cicdConcern;
-  if (
-    !raised ||
-    rec.actor !== "agent" ||
-    !rec.slug ||
-    IGNORED_STEPS.has(rec.step)
-  ) {
-    return undefined;
-  }
-  const task = tasksBySlug.get(rec.slug);
-  if (!task || task.kind !== "development") return undefined;
-  return {
-    concernSeq: rec.seq,
-    slug: rec.slug,
-    step: rec.step,
-    kind: raised.kind,
-    summary: raised.summary,
-    ...(raised.evidence ? { evidence: raised.evidence } : {}),
-    needsArchitect: false,
-  };
-}
-
-function architectResolvesConcern(
-  open: OpenDevCicdConcern,
-  rec: StepRecord,
-): boolean {
-  return (
-    open.needsArchitect &&
-    rec.step === "architect" &&
-    rec.actor === "agent" &&
-    open.pipelineSeq !== undefined &&
-    rec.seq > open.pipelineSeq &&
-    rec.outcome?.status === "done" &&
-    (rec.outcome.decision === "continue" || rec.outcome.decision === "done") &&
-    rec.outcome.resolveCicdConcern !== false &&
-    !rec.outcome.cicdConcern
-  );
-}
-
-function stepCicdConcern(
-  open: OpenDevCicdConcern,
-  rec: StepRecord,
-): OpenDevCicdConcern | undefined {
-  if (
-    rec.step === DEV_PIPELINE_STEP &&
-    rec.cicdPipeline?.concernSeq === open.concernSeq
-  ) {
-    if (rec.cicdPipeline.outcome !== "architect design needed")
-      return undefined;
-    const advisory = rec.cicdPipeline.couldNotStart === true;
-    return {
-      ...open,
-      pipelineSeq: rec.seq,
-      pipelineOutcome: rec.cicdPipeline.outcome,
-      pipelineSummary: rec.cicdPipeline.summary,
-      needsArchitect: true,
-      ...(advisory ? { blocking: false } : {}),
-    };
-  }
-  return architectResolvesConcern(open, rec) ? undefined : open;
-}
-
 /**
- * Derives the currently open dev-raised CI/CD concern, if any. Only structured
- * `outcome.cicdConcern` on a `development` task turn raises one; free-text
- * notes never do. Once closed (`ok`, `fixed`, `temporary workaround`, or
- * resolved by an architect design), a concern never blocks again.
+ * Derives the pending dev-raised CI/CD incident, if any: the earliest raise
+ * without a standing disposition. Exact repeats of a pending incident merge;
+ * repeats of an owned incident stay pending with `repeatOf` for the pipeline
+ * admission to coalesce without another suite or consult.
  */
 export function openDevCicdConcern(
   tasks: readonly TaskFile[],
   records: readonly StepRecord[],
 ): OpenDevCicdConcern | undefined {
-  const tasksBySlug = new Map(tasks.map((task) => [task.slug, task]));
-  let open: OpenDevCicdConcern | undefined;
-
-  for (const rec of records) {
-    if (rec.endedAt === undefined) continue;
-    open =
-      open === undefined
-        ? concernFromRecord(rec, tasksBySlug)
-        : stepCicdConcern(open, rec);
-  }
-
-  return open;
+  return deriveCicdIncidents(tasks, records).concern;
 }
 
 interface ParsedPipelineOutput {
@@ -386,16 +294,8 @@ export async function runDevPipeline(
   const turn = await runtime.store.startRecord(
     scriptMeta(iteration, DEV_PIPELINE_STEP, { slug: concern.slug }),
   );
-  const finishError = async (
-    message: string,
-  ): Promise<DevPipelineRunResult> => {
-    const record = await turn.finish({
-      ok: false,
-      wallMs: Math.max(0, Date.now() - startedAt),
-      cause: makeCause("error", message),
-    });
-    return { record, ok: false, error: message };
-  };
+  const finishError = (message: string) =>
+    finishFailedRun(turn, startedAt, message);
   const finishAdvisory = async (
     detail: string,
   ): Promise<DevPipelineRunResult> => {
@@ -421,6 +321,14 @@ export async function runDevPipeline(
     result.couldNotStart === true
       ? finishAdvisory(result.error)
       : finishError(result.error);
+
+  const coalescedRepeat = await coalesceRepeat(
+    runtime,
+    concern,
+    turn,
+    startedAt,
+  );
+  if (coalescedRepeat) return coalescedRepeat;
 
   let worktree: string;
   try {
