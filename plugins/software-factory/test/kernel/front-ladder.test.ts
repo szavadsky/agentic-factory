@@ -240,7 +240,9 @@ function registerFrontLadderPart6(): void {
       const architect = records.find((r) => r.step === "architect");
       expect(architect).toBeDefined();
       expect(fs.readFileSync(packPath, "utf8")).toBe(frontPack);
-      expect(architect?.packBytes).toBe(Buffer.byteLength(frontPack, "utf8"));
+      expect(architect?.iterationPackBytes).toBe(
+        Buffer.byteLength(frontPack, "utf8"),
+      );
       expect(records.filter((r) => r.step === "pm")).toEqual([]);
       expect(workCalls(harness)).toHaveLength(3);
     } finally {

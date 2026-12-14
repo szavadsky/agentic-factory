@@ -368,6 +368,12 @@ async function recordConsult(
         ? { spawns: consult.spawns }
         : {}),
       promptBytes: consult.promptBytes,
+      ...(consult.packBytes !== undefined
+        ? { packBytes: consult.packBytes }
+        : {}),
+      // Accounting-aware record: its packBytes is the turn map, not the
+      // goal iteration pack archive and status report.
+      iterationPackBytes: null,
     },
   );
   delivered.set(consult.epic, {

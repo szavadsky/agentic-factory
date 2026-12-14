@@ -29,7 +29,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { shellQuote } from "../prompts.js";
-import type { TurnMapFacts, TurnMapSection } from "./types.js";
+import type { MappedAsk, TurnMapFacts, TurnMapSection } from "./types.js";
 
 /** Prepared evidence over this many UTF-8 bytes rides in the map, not inline. */
 export const TURN_MAP_MIN_BYTES = 512;
@@ -185,13 +185,11 @@ export function applyTurnMap(
   values: Readonly<Record<string, unknown>>,
   facts: TurnMapFacts,
   registerMap?: (mapPath: string) => void,
-): { prompt: string; mapPath?: string } {
+): MappedAsk {
   const sections = turnMapSections(prompt, values);
   if (sections.length === 0) return { prompt };
-  const mapPath = publishTurnMap(
-    facts.outcomePath,
-    renderMap(sections, facts, values),
-  );
+  const content = renderMap(sections, facts, values);
+  const mapPath = publishTurnMap(facts.outcomePath, content);
   registerMap?.(mapPath);
   let instruction = prompt;
   const longestFirst = [...sections].sort(
@@ -207,7 +205,11 @@ export function applyTurnMap(
     `Context map prepared for you: \`${mapPath}\` — starting point in ` +
     `building context. Prepared inputs are in the map by section (§name); ` +
     `read it incrementally instead of expecting them inline below.\n\n`;
-  return { prompt: `${pointer}${instruction}`, mapPath };
+  return {
+    prompt: `${pointer}${instruction}`,
+    mapPath,
+    mapBytes: utf8Length(content),
+  };
 }
 
 /** Retires a turn's maps once its last reader (the repair loop) is done. */
@@ -218,16 +220,16 @@ export function retireTurnMaps(mapPaths: readonly string[]): void {
 }
 
 /**
- * Convenience wrapper: render an ask through the turn map, picking
- * `validateCmd` from the prompt variables only when it is a non-empty
- * string, and returning the instruction text.
+ * Renders an ask through the turn map, picking `validateCmd` from the prompt
+ * variables only when it is a non-empty string, and returning the instruction
+ * together with the published map's path and immediate UTF-8 bytes.
  */
-export function mappedAsk(
+export function mappedAskResult(
   prompt: string,
   values: Readonly<Record<string, unknown>>,
   facts: TurnMapFacts,
   register?: (mapPath: string) => void,
-): string {
+): MappedAsk {
   const fromValues = values.validate_cmd;
   const fromFacts = facts.validateCmd;
   const validateCmd =
@@ -242,5 +244,5 @@ export function mappedAsk(
   } else {
     delete nextFacts.validateCmd;
   }
-  return applyTurnMap(prompt, values, nextFacts, register).prompt;
+  return applyTurnMap(prompt, values, nextFacts, register);
 }

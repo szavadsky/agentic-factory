@@ -20,7 +20,7 @@ import type {
   RecordEnd,
   RecordStart,
 } from "../../src/kernel/types.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
 import { usage } from "../helpers/usage.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 
@@ -285,9 +285,23 @@ describe("archive budget report", () => {
           usage: usage({ cacheRead: 10 }),
           packBytes: 999,
         });
+        // A legacy record without the accounting marker keeps packBytes.
         expect((await archiveTerminalTasks(bareStore, 2)).packBytes).toBe(999);
+        await bareStore.appendRecord(architectStart(), {
+          usage: usage({ cacheRead: 10 }),
+          packBytes: 444,
+          iterationPackBytes: 6789,
+        });
+        // An accounting-aware record keeps turn-map bytes out of the pack measure.
+        expect((await archiveTerminalTasks(bareStore, 2)).packBytes).toBe(6789);
+        await bareStore.appendRecord(architectStart(), {
+          usage: usage({ cacheRead: 10 }),
+          packBytes: 555,
+          iterationPackBytes: null,
+        });
+        expect((await archiveTerminalTasks(bareStore, 2)).packBytes).toBeNull();
       } finally {
-        fs.rmSync(bare, { recursive: true, force: true });
+        removeTree(bare);
       }
       // A first boundary has neither a pack nor a turn.
       const first = makeTmp("factory-archive-budget-first-");
@@ -302,10 +316,10 @@ describe("archive budget report", () => {
         expect(firstReport.packBytes).toBeNull();
         expect(firstReport.turnBudget.detail).toBe("no baseline turn");
       } finally {
-        fs.rmSync(first, { recursive: true, force: true });
+        removeTree(first);
       }
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTree(root);
     }
   });
 
