@@ -9,7 +9,9 @@ const SCRIPT_SUFFIX = ".stub.mts";
 
 /**
  * A stub executable the product can spawn on every host. On POSIX it stays a
- * shebang script with the executable bit. On Windows neither a shebang script
+ * shebang script with the executable bit and the absolute Bun interpreter on
+ * its shebang line, so a stub named `bun` first on PATH never resolves its
+ * interpreter back through itself. On Windows neither a shebang script
  * (`EFTYPE`) nor an absolute `.cmd` (`EINVAL`) is spawnable through
  * `node:child_process`, so every stub is the one compiled runner, hard-linked
  * beside its script as `<name>.exe` + `<name>.stub.mts`. The runner imports
@@ -59,7 +61,9 @@ export function writeStubExecutable(
   fs.mkdirSync(dir, { recursive: true });
   if (process.platform !== "win32") {
     const file = path.join(dir, name);
-    fs.writeFileSync(file, `#!/usr/bin/env bun\n${script}\n`, { mode: 0o755 });
+    fs.writeFileSync(file, `#!${process.execPath}\n${script}\n`, {
+      mode: 0o755,
+    });
     return file;
   }
   const base = name.replace(/\.(?:[cm]?[jt]sx?|exe)$/i, "");

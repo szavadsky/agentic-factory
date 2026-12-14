@@ -1,7 +1,9 @@
 import { describe, expect, it, spyOn } from "bun:test";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { runProcess } from "../../src/core/proc.js";
+import { killPids } from "./process.js";
 import { writeStubExecutable } from "./stub-exe.js";
 import { makeTmp } from "./tmp.js";
 
@@ -351,16 +353,113 @@ describe("writeStubExecutable", () => {
   );
 
   it.skipIf(process.platform === "win32")(
-    "writes the unchanged shebang script with the executable bit on POSIX",
+    "writes the absolute-interpreter shebang script with the executable bit on POSIX",
     () => {
       const dir = makeTmp("stub-exe-posix-");
       const file = writeStubExecutable(dir, "tool.js", BODY);
 
       expect(file).toBe(path.join(dir, "tool.js"));
       expect(fs.readFileSync(file, "utf8")).toBe(
-        `#!/usr/bin/env bun\n${BODY}\n`,
+        `#!${process.execPath}\n${BODY}\n`,
       );
       expect(fs.statSync(file).mode & 0o777).toBe(0o755);
     },
+  );
+});
+
+describe("writeStubExecutable bun shims", () => {
+  it("runs a PATH-first bun stub once with arguments intact through paths with spaces", async () => {
+    const dir = makeTmp("stub-exe-bun-");
+    const bin = path.join(dir, "with space", "bin");
+    const log = path.join(dir, "calls.jsonl");
+    const stub = writeStubExecutable(
+      bin,
+      "bun",
+      [
+        'import fs from "node:fs";',
+        `fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({`,
+        "  args: process.argv.slice(2),",
+        "  execPath: process.execPath,",
+        '}) + "\\n");',
+      ].join("\n"),
+    );
+    expect(stub).toBe(
+      path.join(bin, process.platform === "win32" ? "bun.exe" : "bun"),
+    );
+
+    const result = await run(["bun", "a b", 'c"d', "--flag=x y"], bin, dir);
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe("");
+    const calls = fs
+      .readFileSync(log, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as { args: string[]; execPath: string });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.args).toEqual(["a b", 'c"d', "--flag=x y"]);
+    if (process.platform === "win32") {
+      expect(calls[0]!.execPath).toBe(stub);
+      expect(exeSubsystem(stub)).toBe(2);
+    } else {
+      // The shebang names the real interpreter, never the PATH-first shim.
+      expect(fs.realpathSync(calls[0]!.execPath)).toBe(
+        fs.realpathSync(process.execPath),
+      );
+      expect(path.resolve(calls[0]!.execPath)).not.toBe(path.resolve(stub));
+    }
+  }, 20_000);
+
+  it.skipIf(process.platform === "win32")(
+    "delivers a signal to the Bun script behind a PATH-first bun",
+    async () => {
+      const dir = makeTmp("stub-exe-bun-signal-");
+      const bin = path.join(dir, "with space", "bin");
+      const ready = path.join(dir, "ready");
+      const seen = path.join(dir, "signal");
+      writeStubExecutable(
+        bin,
+        "bun",
+        [
+          'import fs from "node:fs";',
+          `fs.writeFileSync(${JSON.stringify(ready)}, String(process.pid));`,
+          'process.on("SIGTERM", () => {',
+          `  fs.writeFileSync(${JSON.stringify(seen)}, "SIGTERM");`,
+          "  process.exit(0);",
+          "});",
+          "setInterval(() => {}, 1000);",
+        ].join("\n"),
+      );
+      const child = spawn("bun", [], {
+        cwd: dir,
+        env: {
+          ...process.env,
+          PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
+        },
+        stdio: "ignore",
+      });
+      try {
+        const deadline = Date.now() + 10_000;
+        while (!fs.existsSync(ready) && Date.now() < deadline) {
+          await Bun.sleep(25);
+        }
+        expect(fs.existsSync(ready)).toBe(true);
+        expect(fs.readFileSync(ready, "utf8")).toBe(String(child.pid));
+        child.kill("SIGTERM");
+        const code = await new Promise<number | null>((resolve) => {
+          child.on("close", (status) => resolve(status));
+        });
+        expect(code).toBe(0);
+        expect(fs.readFileSync(seen, "utf8")).toBe("SIGTERM");
+      } finally {
+        if (child.exitCode === null && child.signalCode === null) {
+          child.kill("SIGKILL");
+        }
+        if (fs.existsSync(ready)) {
+          killPids([Number(fs.readFileSync(ready, "utf8"))]);
+        }
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    20_000,
   );
 });
