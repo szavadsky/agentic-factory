@@ -9,41 +9,33 @@ import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { LiveAgents, SessionRef, SubagentInfo } from "../harness/types.js";
+import { retireTurnMaps } from "./agent/turn-map.js";
 import { missingPlanFinding, snapshotPlan } from "./architect-session.js";
-import { writeEpicPack } from "./boundary-consult.js";
-import {
-  epicJobDone,
-  epicTurnKind,
-  parseRegister,
-} from "./boundary-context.js";
+import { epicJobDone, parseRegister } from "./boundary-context.js";
 import type {
   ConsultFailure,
   EpicConsult,
   SteeredConsult,
+  SteeredConsultOpts,
   SteeredHosting,
 } from "./boundary-types.js";
+import { steeredConsult } from "./boundary-steer-consult.js";
 import { makeCause } from "./cause.js";
 import { compactSession, subarchitectTarget } from "./flow-context.js";
-import type { Steer } from "./mailbox.js";
 import {
   KERNEL_TURN_STEPS,
   OutcomeInvalidError,
   readDeliveredOutcome,
   validateExpectation,
 } from "./outcome.js";
-import { type PlanFile, resolvePlan } from "./plan-file.js";
+import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
 import { scriptMeta } from "./record.js";
 import type { EpicRow } from "./register.js";
 import { mergeSpawns, transcriptSpawns } from "./spawns.js";
-import type { KernelRuntime, State, StepRecord, TaskFile } from "./types.js";
+import type { KernelRuntime } from "./types.js";
 
 /** The agent id every steered subarchitect is launched under. */
 const SUBARCHITECT_AGENT = "subarchitect";
-
-/** The name the architect and the script address one epic's child by. */
-function subarchitectName(epic: string): string {
-  return `epic-${epic.replace(/[^a-zA-Z0-9_-]+/g, "-")}`;
-}
 
 /** Reads one consult's own children from the registry the parent session exposes. */
 function noteSpawns(
@@ -140,20 +132,9 @@ async function monitorSteers(
 }
 
 /** The inputs of one steered-hosting preparation. */
-interface SteeredHostingOpts {
-  iteration: number;
-  turn: string;
+interface SteeredHostingOpts extends SteeredConsultOpts {
   /** Only epics selected by the top outcome (or carrying pending steers). */
   epics: readonly string[];
-  goalPlanFile: PlanFile;
-  /** The shared plan text the epic packs render their debts from. */
-  planText: string;
-  digestPath?: string;
-  tasks: readonly TaskFile[];
-  state: State;
-  records: readonly StepRecord[];
-  /** Pending steers per epic: a child sees only its own epic's. */
-  steers: ReadonlyMap<string, readonly Steer[]>;
 }
 
 /** Selected active epics, first consult included, with open work or a pending steer. */
@@ -175,60 +156,6 @@ function steeredRows(opts: SteeredHostingOpts): EpicRow[] | undefined {
         (opts.steers.get(row.epic)?.length ?? 0) > 0),
   );
   return rows.length > 0 ? rows : undefined;
-}
-
-/** Builds one epic child's consult, prompt and snapshot before hosting. */
-async function steeredConsult(
-  runtime: KernelRuntime,
-  opts: SteeredHostingOpts,
-  target: ReturnType<typeof subarchitectTarget>,
-  outcomeDir: string,
-  epic: string,
-): Promise<SteeredConsult> {
-  const plan = resolvePlan(runtime.store.goalDir, { kind: "epic", epic });
-  const turn = epicTurnKind(opts.records, epic, opts.turn === "relaunch");
-  const outcomePath = path.join(outcomeDir, `i${opts.iteration}-${epic}.yaml`);
-  fs.rmSync(outcomePath, { force: true });
-  // A live child reads its own epic's pack, not the top pack: the steer that
-  // is this epic's must not travel through the goal's context.
-  const pack = await writeEpicPack(runtime, {
-    iteration: opts.iteration,
-    epic,
-    goalPlanFile: opts.goalPlanFile,
-    records: opts.records,
-    turn,
-    pass: "direction",
-    tasks: opts.tasks,
-    state: opts.state,
-    planText: opts.planText,
-    steers: opts.steers.get(epic) ?? [],
-    ...(opts.digestPath ? { digestPath: opts.digestPath } : {}),
-  });
-  const prompt = runtime.prompts
-    .child({
-      turn,
-      pass: "direction",
-      iteration: String(opts.iteration),
-      epic,
-      intent_path: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
-      plan_path: plan.path,
-      parent_plan_path: opts.goalPlanFile.path,
-      checkout: runtime.paths.goalCheckout,
-      pack_path: runtime.store.pathOf({ area: "goal", rel: pack.rel }),
-      digest_path: opts.digestPath ?? "",
-      outcome_path: outcomePath,
-    })
-    .render(target.prompt);
-  return {
-    epic,
-    plan,
-    planBefore: snapshotPlan(plan.path),
-    name: subarchitectName(epic),
-    outcomePath,
-    prompt,
-    promptBytes: Buffer.byteLength(prompt, "utf8"),
-    shownConcerns: pack.shownConcerns,
-  };
 }
 
 /** The launch rows naming every hosted subarchitect. */
@@ -325,7 +252,11 @@ function readConsultSource(
   outcomePath: string,
 ): ReturnType<typeof readDeliveredOutcome> {
   try {
-    return readDeliveredOutcome(outcomePath, "");
+    return readDeliveredOutcome(
+      outcomePath,
+      "",
+      kernelStepOutcomeSchema("subarchitect"),
+    );
   } catch (error) {
     if (!(error instanceof OutcomeInvalidError)) throw error;
     return null;
@@ -454,21 +385,29 @@ export async function collectSteered(
 ): Promise<{ delivered: Map<string, EpicConsult>; failure?: ConsultFailure }> {
   const delivered = new Map<string, EpicConsult>();
   const target = subarchitectTarget(runtime);
-  for (const consult of hosting.consults) {
-    const source = readConsultSource(consult.outcomePath);
-    if (!source) {
+  try {
+    for (const consult of hosting.consults) {
+      const source = readConsultSource(consult.outcomePath);
+      if (!source) {
+        fs.rmSync(consult.outcomePath, { force: true });
+        continue;
+      }
+      const reading = await readConsult(runtime, consult, source);
+      if (reading.kind === "skip") {
+        fs.rmSync(consult.outcomePath, { force: true });
+        continue;
+      }
+      if (reading.kind === "failure")
+        return { delivered, failure: reading.failure };
+      await recordConsult(runtime, consult, source, opts, target, delivered);
       fs.rmSync(consult.outcomePath, { force: true });
-      continue;
     }
-    const reading = await readConsult(runtime, consult, source);
-    if (reading.kind === "skip") {
-      fs.rmSync(consult.outcomePath, { force: true });
-      continue;
-    }
-    if (reading.kind === "failure")
-      return { delivered, failure: reading.failure };
-    await recordConsult(runtime, consult, source, opts, target, delivered);
-    fs.rmSync(consult.outcomePath, { force: true });
+  } finally {
+    retireTurnMaps(
+      hosting.consults.flatMap((consult) =>
+        consult.mapPath === undefined ? [] : [consult.mapPath],
+      ),
+    );
   }
   return { delivered };
 }

@@ -16,12 +16,13 @@
  * The map lives in the outcome directory: that directory is already the
  * one records-area path a sandboxed agent may read and write, so no
  * broader records, sibling or checkout grant is needed. Its name hashes
- * the ask's sections, so identical renders within a turn reuse one stable
- * map, distinct asks get distinct maps, and concurrent turns — each in
- * its own record directory — cannot overwrite one another. Publishing
- * fails loudly: a turn whose map cannot be written never falls back to
- * sending the prepared text inline or clipped. The map is retired with
- * the turn's transient inputs once repairs are done.
+ * the rendered map, so identical renders within a turn reuse one stable
+ * map, distinct asks — including two hosted children whose prepared
+ * sections match but whose assignment differs — get distinct maps, and
+ * concurrent turns each in its own record directory cannot overwrite one
+ * another. Publishing fails loudly: a turn whose map cannot be written
+ * never falls back to sending the prepared text inline or clipped. The map
+ * is retired with the turn's transient inputs once repairs are done.
  */
 
 import { createHash } from "node:crypto";
@@ -47,6 +48,8 @@ const ASSIGNMENT_LABELS: Readonly<Record<string, string>> = {
   pack_path: "context pack",
   plan_path: "plan",
   intent_path: "intent",
+  plans: "plans",
+  tasks_dir: "tasks dir",
 };
 
 function utf8Length(text: string): number {
@@ -78,16 +81,10 @@ export function turnMapSections(
   return sections;
 }
 
-/** The map's file name: a hash of its sections, stable per distinct ask. */
-function mapFileName(sections: readonly TurnMapSection[]): string {
-  const hash = createHash("sha1");
-  for (const section of sections) {
-    hash.update(section.name);
-    hash.update("\0");
-    hash.update(section.value);
-    hash.update("\0");
-  }
-  return `context-map-${hash.digest("hex").slice(0, 12)}.md`;
+/** The map's file name: a hash of its rendered content, stable per distinct ask. */
+function mapFileName(content: string): string {
+  const hash = createHash("sha1").update(content).digest("hex").slice(0, 12);
+  return `context-map-${hash}.md`;
 }
 
 /** The map document: entry points first, then one section per prepared input. */
@@ -101,8 +98,9 @@ function renderMap(
     "",
     "Context map prepared for you; starting point in building context. " +
       "Read it incrementally by section (§name) — only the sections you need, " +
-      "never the whole pack at once. The instruction carries the assignment, " +
-      "bounds and delivery; prepared evidence is below by reference.",
+      "never the whole pack at once. The instruction carries the delivery " +
+      "contract; a follow-up that names no assignment finds it in the entry " +
+      "points below. Prepared evidence is below by reference.",
     "",
     `- step: \`${facts.step}\` — instruction template \`${facts.promptName}\``,
     `- worktree: \`${facts.cwd}\``,
@@ -146,13 +144,9 @@ function publishError(file: string, error: unknown): Error {
  * map (or a collision), and silently replacing it would corrupt the
  * pointer that ask's instruction already carries.
  */
-export function publishTurnMap(
-  outcomePath: string,
-  sections: readonly TurnMapSection[],
-  content: string,
-): string {
+export function publishTurnMap(outcomePath: string, content: string): string {
   const dir = path.dirname(path.resolve(outcomePath));
-  const file = path.join(dir, mapFileName(sections));
+  const file = path.join(dir, mapFileName(content));
   try {
     fs.mkdirSync(dir, { recursive: true });
   } catch (error) {
@@ -196,7 +190,6 @@ export function applyTurnMap(
   if (sections.length === 0) return { prompt };
   const mapPath = publishTurnMap(
     facts.outcomePath,
-    sections,
     renderMap(sections, facts, values),
   );
   registerMap?.(mapPath);

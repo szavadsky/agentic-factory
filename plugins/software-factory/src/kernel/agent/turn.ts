@@ -411,7 +411,26 @@ function renderRepairPrompt(
     ask === "unfinished"
       ? state.runtime.prompts.child(state.spec.vars).child(vars)
       : state.runtime.prompts.child(vars);
-  return scope.render(template);
+  const prompt = scope.render(template);
+  // A repair may land in a fresh session when the turn's session is lost:
+  // the map entry point names the assignment again, and the outcome example
+  // and current findings ride in the map instead of the wire.
+  const values: Record<string, unknown> = {
+    ...state.runtime.prompts.defaults,
+    ...state.spec.vars,
+    ...vars,
+  };
+  return mappedAsk(
+    prompt,
+    values,
+    {
+      outcomePath: state.outcomePath,
+      cwd: state.spec.cwd,
+      step: state.spec.meta.step,
+      promptName: template,
+    },
+    (mapPath) => state.turnMaps.push(mapPath),
+  );
 }
 
 /** Bounded reminders: each repair ask re-reads the outcome it produced. */

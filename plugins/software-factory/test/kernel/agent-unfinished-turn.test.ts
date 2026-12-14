@@ -5,11 +5,7 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { outcomeExampleVar } from "../../src/kernel/outcome-example.js";
-import {
-  goalSchemasDir,
-  outcomeSchemaPathFor,
-} from "../../src/kernel/outcome-schemas.js";
-import { type KernelRuntime, outcomeSchema } from "../../src/kernel/types.js";
+import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { implementerTurn } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
@@ -18,6 +14,7 @@ import {
   runDispatchScenario,
 } from "./scenario-helpers.js";
 import { makeTestEnv, outcome } from "./test-env.js";
+import { mapPathOf } from "./turn-map-helpers.js";
 
 const implementerVars = {
   task_path: "/g/tasks/a.md",
@@ -206,15 +203,17 @@ function keepsOutcomeAskWhenExpectationFails(): void {
 }
 
 function rendersTodaysAskWithoutUnfinishedPrompt(): void {
-  it("renders today's ask byte for byte when the step names no unfinishedPrompt", async () => {
+  it("renders today's repair ask with its outcome example in the map", async () => {
     const { root, fake, runtime } = await setupDirect();
     try {
       let outcomePath = "";
+      let mapText = "";
       fake.script((req) => {
         outcomePath = req.outcomePath!;
         return fakeTurnResult(req, { text: "nothing" });
       });
       fake.script((req, ctx) => {
+        mapText = fs.readFileSync(mapPathOf(req.prompt), "utf8");
         ctx.writeOutcome({ status: "done", summary: "recovered" });
         return fakeTurnResult(req);
       });
@@ -222,21 +221,20 @@ function rendersTodaysAskWithoutUnfinishedPrompt(): void {
       const result = await turn(runtime, root);
 
       expect(result.record.asks).toEqual(["outcome"]);
-      expect(fake.calls[1]!.prompt).toBe(
-        runtime.prompts.render("delivery-repair", {
-          role: "implementer",
-          deliverable: "outcome",
-          done_allowed: "true",
-          findings:
-            "- no outcome written to the outcome path and no fenced YAML block in the final message",
-          outcome_path: outcomePath,
-          outcome_schema: outcomeExampleVar("implementer", "any"),
-          outcome_schema_path: outcomeSchemaPathFor(
-            outcomeSchema,
-            goalSchemasDir(runtime.paths.goalDir),
-          ),
-        }),
+      const ask = fake.calls[1]!.prompt;
+      const mapPath = mapPathOf(ask);
+      expect(ask).toContain(`Context map prepared for you: \`${mapPath}\``);
+      expect(ask).not.toContain("A complete outcome for this step:");
+      expect(ask).toContain(
+        `Write a corrected outcome to ${outcomePath} (YAML or JSON).`,
       );
+      expect(mapText).toContain("A complete outcome for this step:");
+      expect(mapText).toContain(outcomeExampleVar("implementer", "any"));
+      // A lost session recovers the assignment from the map's entry point.
+      expect(mapText).toContain(
+        `- task file: \`${implementerVars.task_path}\``,
+      );
+      expect(mapText).toContain(`- worktree: \`${root}\``);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -244,11 +242,13 @@ function rendersTodaysAskWithoutUnfinishedPrompt(): void {
 }
 
 function showsTheSameOutcomeExampleInTheRepairAsk(): void {
-  it("shows the outcome example in the first ask's map and inline in the repair ask", async () => {
+  it("shows the outcome example in the first ask's map and the repair ask's map", async () => {
     const { root, fake, runtime } = await setupDirect();
     try {
+      let secondMap = "";
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
       fake.script((req, ctx) => {
+        secondMap = fs.readFileSync(mapPathOf(req.prompt), "utf8");
         ctx.writeOutcome({ status: "done", summary: "recovered" });
         return fakeTurnResult(req);
       });
@@ -264,7 +264,9 @@ function showsTheSameOutcomeExampleInTheRepairAsk(): void {
       expect(examples(first)).toHaveLength(0);
       expect(first).toContain("§outcome_schema");
       const second = fake.calls[1]!.prompt;
-      expect(examples(second)).toEqual(
+      expect(examples(second)).toHaveLength(0);
+      expect(second).toContain("§outcome_schema");
+      expect(examples(secondMap)).toEqual(
         examples(outcomeExampleVar("implementer", "any")),
       );
     } finally {

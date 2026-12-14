@@ -182,6 +182,8 @@ export interface SteeredConsult {
   /** The full consult the script steers over IRC. */
   prompt: string;
   promptBytes: number;
+  /** The turn map published for this child, retired with its transient outcome. */
+  mapPath?: string;
   /** The concern ids this child's epic pack carried; recorded on its turn. */
   shownConcerns: string[];
   child?: SubagentInfo;
@@ -189,6 +191,21 @@ export interface SteeredConsult {
   spawns?: SpawnRef[];
   /** A failed registry read that may have left the spawns incomplete. */
   spawnsNote?: string;
+}
+
+/** The inputs a consult shares with the hosting preparation. */
+export interface SteeredConsultOpts {
+  iteration: number;
+  turn: string;
+  goalPlanFile: PlanFile;
+  /** The shared plan text the epic packs render their debts from. */
+  planText: string;
+  digestPath?: string;
+  tasks: readonly TaskFile[];
+  state: State;
+  records: readonly StepRecord[];
+  /** Pending steers per epic: a child sees only its own epic's. */
+  steers: ReadonlyMap<string, readonly Steer[]>;
 }
 
 /**
