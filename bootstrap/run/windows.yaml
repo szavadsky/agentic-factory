@@ -210,7 +210,7 @@ priceIds:
   opencode-go/muse-ember-1.1-free: meta/muse-ember
 
 semaphores:
-  - { name: opencode-go, max: 2 }
+  - { name: opencode-go, max: 4 }
   - { name: claude, max: 1 }
   - { name: opencode-go-free, max: 2 }
   - { name: openai-codex, max: 1 }
