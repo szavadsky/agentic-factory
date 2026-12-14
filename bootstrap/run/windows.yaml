@@ -5,7 +5,6 @@
 # opencode. base.yaml supplies the omp/opencode bindings, limits, session
 # store and worktree
 # root.
-# boundary primaries (pm/digest/intent/qa/plan-*/steward/pack-preparer) run ember via omp because the opencode acpx leg crashes factory-context (exit 1 zero usage, record 00883) though identical manual acpx works; opencode leg retained as first fallback.
 extends: base.yaml
 aliases:
   architect:
@@ -21,47 +20,32 @@ aliases:
         effort: xhigh
         subscription: claude
   pm:
-    harness: omp
+    harness: opencode
     model: opencode-go/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
     escalateTo: escalation
     fallbacks:
-      # omp primary until acpx-crash-cause-fix lands (00883).
-      - harness: opencode
-        model: opencode-go/muse-ember-1.1-free
-        effort: max
-        subscription: opencode-go-free
       - harness: omp
         model: opencode-go/deepseek-v4.1-flash
         effort: max
         subscription: opencode-go
   digest:
-    harness: omp
+    harness: opencode
     model: opencode-go/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
     fallbacks:
-      # omp primary until acpx-crash-cause-fix lands (00883: opencode leg exit 1 zero usage factory-context, manual acpx fine).
-      - harness: opencode
-        model: opencode-go/muse-ember-1.1-free
-        effort: max
-        subscription: opencode-go-free
       - harness: omp
         model: opencode-go/deepseek-v4.1-flash
         effort: max
         subscription: opencode-go
   intent:
-    harness: omp
+    harness: opencode
     model: opencode-go/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
     fallbacks:
-      # omp primary until acpx-crash-cause-fix lands (00883: opencode leg exit 1 zero usage factory-context, manual acpx fine).
-      - harness: opencode
-        model: opencode-go/muse-ember-1.1-free
-        effort: max
-        subscription: opencode-go-free
       - harness: omp
         model: opencode-go/deepseek-v4.1-flash
         effort: max
@@ -115,52 +99,37 @@ aliases:
         effort: max
         subscription: opencode-go
   qa:
-    harness: omp
+    harness: opencode
     model: opencode-go/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
     timeouts:
       abortMs: 14400000 # 4 h: same rule as implementer
     fallbacks:
-      # omp primary until acpx-crash-cause-fix lands (00883).
-      - harness: opencode
-        model: opencode-go/muse-ember-1.1-free
-        effort: max
-        subscription: opencode-go-free
       - harness: omp
         model: opencode-go/deepseek-v4.1-flash
         effort: max
         subscription: opencode-go
   plan-reviewer:
-    harness: omp
+    harness: opencode
     model: opencode-go/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
     timeouts:
       abortMs: 14400000 # 4 h: same rule as implementer
     fallbacks:
-      # omp primary until acpx-crash-cause-fix lands (00883).
-      - harness: opencode
-        model: opencode-go/muse-ember-1.1-free
-        effort: max
-        subscription: opencode-go-free
       - harness: omp
         model: opencode-go/deepseek-v4.1-flash
         effort: max
         subscription: opencode-go
   plan-checker:
-    harness: omp
+    harness: opencode
     model: opencode-go/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
     timeouts:
       abortMs: 14400000 # 4 h: same rule as implementer
     fallbacks:
-      # omp primary until acpx-crash-cause-fix lands (00883).
-      - harness: opencode
-        model: opencode-go/muse-ember-1.1-free
-        effort: max
-        subscription: opencode-go-free
       - harness: omp
         model: opencode-go/deepseek-v4.1-flash
         effort: max
@@ -178,31 +147,21 @@ aliases:
         effort: max
         subscription: opencode-go # the Go account, not a Claude pool leg
   steward:
-    harness: omp
+    harness: opencode
     model: opencode-go/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
     fallbacks:
-      # omp primary until acpx-crash-cause-fix lands (00883).
-      - harness: opencode
-        model: opencode-go/muse-ember-1.1-free
-        effort: max
-        subscription: opencode-go-free
       - harness: omp
         model: opencode-go/deepseek-v4.1-flash
         effort: max
         subscription: opencode-go
   pack-preparer:
-    harness: omp
+    harness: opencode
     model: opencode-go/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
     fallbacks:
-      # omp primary until acpx-crash-cause-fix lands (00883).
-      - harness: opencode
-        model: opencode-go/muse-ember-1.1-free
-        effort: max
-        subscription: opencode-go-free
       - harness: omp
         model: opencode-go/deepseek-v4.1-flash
         effort: max
@@ -210,8 +169,9 @@ aliases:
 
 harnesses:
   opencode:
-    # Built-in route: the raw `opencode acp` string is refused on Windows,
-    # and the built-in route works with the 1.19.6 data dir here.
+    # acpx refuses the base binding's raw `--agent "opencode acp"` string on
+    # Windows ("configure the agent with an argv array"), so the positional
+    # route runs here and completes turns against the installed data dir.
     acpx:
       agent: opencode
       raw: false
