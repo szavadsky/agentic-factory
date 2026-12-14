@@ -23,10 +23,12 @@ function shQuote(value: string): string {
 /**
  * A shell that prints the directory `mktemp -d` chose, then the directory a
  * native Bun child chose through `os.tmpdir()`: one root's shell and native
- * scratch, both derived from that root's exported TMPDIR.
+ * scratch, both derived from that root's exported TMPDIR. Bare `mktemp -d`
+ * honors TMPDIR on GNU but creates in the cwd on BSD/macOS, so the template
+ * names $TMPDIR explicitly.
  */
 const SCRATCH_CMD = [
-  "shell=$(mktemp -d)",
+  'shell=$(mktemp -d "${TMPDIR:-/tmp}/shell-XXXXXXXXXX")',
   'printf "shell=%s\\n" "$shell"',
   `${shQuote(process.execPath)} -e 'const fs = require("node:fs"); const os = require("node:os"); const path = require("node:path"); console.log("native=" + fs.mkdtempSync(path.join(os.tmpdir(), "native-")))'`,
 ].join("; ");
