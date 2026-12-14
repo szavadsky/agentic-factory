@@ -3,6 +3,7 @@ import { findingErrorCount } from "../core/checks/findings.js";
 import type { Finding, FindingOverflow } from "../core/checks/findings.js";
 import type { CheckAttribution, CheckResult } from "../core/checks/types.js";
 import { fingerprintText } from "../core/fingerprint.js";
+import type { Os } from "../core/os/index.js";
 import type { ProcessResult } from "../core/proc.js";
 import { errorMessage } from "../core/text.js";
 import { AcquireAborted, type Semaphores } from "../core/semaphores.js";
@@ -19,9 +20,12 @@ import { SKIP_EXCEPT_ENV, SKIP_TESTS_ENV, skipListPath } from "./cicd-skip.js";
 import { gateCpusEnv } from "./gates-cpus.js";
 import { applyCapture, captureSuffix, gateCapture } from "./gates-capture.js";
 import {
+  blockingFailures,
   capGateOutput,
+  failingChecks,
   gateFlakePath,
   gateReportPaths,
+  gateStartCause,
   isAdvisoryCheck,
   isIncompleteGateEvidence,
   isInfraCheck,
@@ -149,7 +153,7 @@ function gateDetails(
     details.cause = `timed out after ${gateTimeoutSec(gate)}s`;
   } else if (res && (res.code === 126 || res.code === 127)) {
     details.kind = "infra";
-    details.cause = `exit ${res.code}`;
+    details.cause = gateStartCause(res.stderr, res.code);
   }
   if (res) details[GATE_WALL_MS_DETAIL] = Math.max(0, res.durationMs);
   if (findings.length > 0) details.findings = findings;
@@ -173,6 +177,7 @@ export async function runDeclaredGate(
   semaphores?: Semaphores,
   signal?: AbortSignal,
   skipEnv?: Record<string, string>,
+  os?: Pick<Os, "shellScratchProblems">,
 ): Promise<DeclaredGateRun> {
   const names = gate.semaphores ?? [];
   const release = await semaphores?.acquire(names, signal);
@@ -180,7 +185,7 @@ export async function runDeclaredGate(
     // A grant can land in the abort's tick; spawning now would outlive the reap.
     if (signal?.aborted) throw new AcquireAborted();
     const env = { ...gateCpusEnv(names, semaphores), ...(skipEnv ?? {}) };
-    return await runGateUnheld(cwd, gate, env, signal);
+    return await runGateUnheld(cwd, gate, env, signal, os);
   } finally {
     release?.();
   }
@@ -215,6 +220,7 @@ async function runGateUnheld(
   gate: GateConfig,
   extraEnv?: Record<string, string>,
   signal?: AbortSignal,
+  os?: Pick<Os, "shellScratchProblems">,
 ): Promise<DeclaredGateRun> {
   const paths = gateReportPaths(gate, cwd);
   for (const file of Object.values(paths)) {
@@ -236,6 +242,7 @@ async function runGateUnheld(
     gate.command,
     commandEnv,
     signal,
+    os,
   );
   const reports = readGateReports(cwd, gate);
   const capped = capGateOutput(`${res.stdout}\n${res.stderr}`, [cwd]);
@@ -370,15 +377,6 @@ export async function runGates(
     }
   }
   return results;
-}
-
-function failingChecks(checks: readonly CheckResult[]): CheckResult[] {
-  return checks.filter((c) => !c.ok);
-}
-
-/** The reds that block: every failure except an advisory one. */
-function blockingFailures(checks: readonly CheckResult[]): CheckResult[] {
-  return failingChecks(checks).filter((c) => !isAdvisoryCheck(c));
 }
 
 /**

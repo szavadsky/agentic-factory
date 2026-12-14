@@ -4,6 +4,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { hostOs, type Os } from "../core/os/index.js";
 import { type ProcessResult, runProcess } from "../core/proc.js";
 import { newSeamId } from "../core/seam-marker.js";
 import {
@@ -94,7 +95,9 @@ export function gateScratchDirs(
 
 /**
  * Runs one declared gate command with its env dirs created; its host load and
- * gate concurrency are sampled around the run.
+ * gate concurrency are sampled around the run. A shell scratch the host
+ * reports as unusable is a start failure: no command runs and no env dir is
+ * created, so the callers record infra instead of a verdict on the tree.
  */
 export function runGateCommand(
   cwd: string,
@@ -102,8 +105,20 @@ export function runGateCommand(
   command: string,
   extraEnv?: Record<string, string>,
   signal?: AbortSignal,
+  os: Pick<Os, "shellScratchProblems"> = hostOs(),
 ): Promise<GateCommandRun> {
   return withGateLoad(async () => {
+    const scratch = os.shellScratchProblems();
+    if (scratch.length > 0) {
+      return {
+        code: 126,
+        stdout: "",
+        stderr: scratch.join("\n"),
+        timedOut: false,
+        aborted: false,
+        durationMs: 0,
+      };
+    }
     let env: Record<string, string> | undefined;
     try {
       env = gateEnvDirs(cwd, gate.env);

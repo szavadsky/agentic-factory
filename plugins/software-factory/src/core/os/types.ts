@@ -111,6 +111,19 @@ export interface Os {
   repoPathParts(rel: string): string[];
   /** Joins repo-relative components with the forward slash git uses. */
   joinRepoPath(...parts: readonly string[]): string;
+
+  /**
+   * The host's own temp root, ignoring the shell's `/tmp` mount and inherited
+   * temp env: `/tmp` on POSIX, the Windows user temp on Windows.
+   */
+  nativeTempRoot(): string;
+  /**
+   * Problems with the host shell's `/tmp` scratch found before a gate runs: a
+   * target that is missing, exists inside a checkout or cannot be written.
+   * Empty when the shell's scratch is usable; POSIX has no `/tmp` mount to
+   * check.
+   */
+  shellScratchProblems(): string[];
   /** Problems with a configured base sandbox wrapper on this platform; empty when valid. */
   sandboxBaseProblems(base: SandboxCommand): string[];
   /** Creates and resolves the writable harness state dirs a profile binds. */

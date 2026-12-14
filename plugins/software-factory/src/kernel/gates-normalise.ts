@@ -31,6 +31,14 @@ export const GATE_OUTPUT_CAP = 4000;
 /** Characters of each captured stream: head and tail, memory bounded. */
 export const GATE_CAPTURE_CAP = GATE_OUTPUT_CAP * 4;
 
+/**
+ * The start failure's own line names the target and remedy; an empty stderr
+ * keeps the shell's cannot-execute code.
+ */
+export function gateStartCause(stderr: string, code: number): string {
+  return stderr.trim().split(/\r?\n/, 1)[0] || `exit ${code}`;
+}
+
 export const ANSI = new RegExp("\\u001b\\[[0-9;]*m", "g");
 /** An absolute path; its prefix is a run root, never part of the failure. */
 const ABSOLUTE_PATH = /(?<![\w:/])\/(?:[^\s:'"()/]+\/)+[^\s:'"()/]+/g;
@@ -149,6 +157,17 @@ export function gateEvidenceLines(text: string): string[] {
 /** A red the task is shown but never charged: an advisory gate or task. */
 export function isAdvisoryCheck(check: CheckResult): boolean {
   return check.advisory === true;
+}
+
+export function failingChecks(checks: readonly CheckResult[]): CheckResult[] {
+  return checks.filter((c) => !c.ok);
+}
+
+/** The reds that block: every failure except an advisory one. */
+export function blockingFailures(
+  checks: readonly CheckResult[],
+): CheckResult[] {
+  return failingChecks(checks).filter((c) => !isAdvisoryCheck(c));
 }
 
 export function isInfraCheck(check: CheckResult): boolean {

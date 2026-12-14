@@ -20,7 +20,7 @@ describe("makeTmp", () => {
     expect(path.basename(dir).startsWith("tmp-helper-probe-")).toBe(true);
   });
 
-  test("falls back to /tmp when TMPDIR sits under a .factory directory", () => {
+  test("falls back to the host temp root when TMPDIR sits under a .factory directory", () => {
     const owner = makeTmp("tmp-helper-owner-");
     const factoryTmp = path.join(owner, ".factory-runtime");
     fs.mkdirSync(factoryTmp);
@@ -29,15 +29,15 @@ describe("makeTmp", () => {
     try {
       const dir = makeTmp("tmp-helper-guard-");
 
-      expect(tmpBase()).toBe("/tmp");
-      expect(path.dirname(dir)).toBe("/tmp");
+      expect(tmpBase()).toBe(hostOs().nativeTempRoot());
+      expect(path.dirname(dir)).toBe(hostOs().nativeTempRoot());
     } finally {
       if (priorTmpdir === undefined) delete process.env.TMPDIR;
       else process.env.TMPDIR = priorTmpdir;
     }
   });
 
-  test("falls back to /tmp when TMPDIR sits inside a git repository", () => {
+  test("falls back to the host temp root when TMPDIR sits inside a git repository", () => {
     const repo = makeTmp("tmp-helper-repo-");
     fs.mkdirSync(path.join(repo, ".git"));
     const gateTmp = path.join(repo, ".cache/gate");
@@ -47,8 +47,8 @@ describe("makeTmp", () => {
     try {
       const dir = makeTmp("tmp-helper-repo-guard-");
 
-      expect(tmpBase()).toBe("/tmp");
-      expect(path.dirname(dir)).toBe("/tmp");
+      expect(tmpBase()).toBe(hostOs().nativeTempRoot());
+      expect(path.dirname(dir)).toBe(hostOs().nativeTempRoot());
     } finally {
       if (priorTmpdir === undefined) delete process.env.TMPDIR;
       else process.env.TMPDIR = priorTmpdir;
