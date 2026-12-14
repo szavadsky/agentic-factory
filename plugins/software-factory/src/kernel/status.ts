@@ -17,6 +17,7 @@ import { aliasEffortLevels } from "./pricing.js";
 import type { PriceTable } from "./pricing.js";
 import { latestRunLog } from "./run-log.js";
 import { reportView } from "./report-view.js";
+import { iterationPackBytesOf } from "./record.js";
 import { duplicateSeqs, recordPath } from "./store.js";
 import {
   type StatusAccounting,
@@ -97,13 +98,14 @@ export function inFlightSlugs(
   return [...slugs].sort();
 }
 
-/** The pack size recorded by the highest-seq record that carries one. */
+/** The iteration-pack size from the highest-seq record that carries one, distinct from turn maps. */
 function lastPackBytes(records: readonly StepRecord[]): number | undefined {
   let last: { seq: number; packBytes: number } | undefined;
   for (const record of records) {
-    if (record.packBytes === undefined) continue;
+    const packBytes = iterationPackBytesOf(record);
+    if (packBytes === undefined) continue;
     if (!last || record.seq > last.seq) {
-      last = { seq: record.seq, packBytes: record.packBytes };
+      last = { seq: record.seq, packBytes };
     }
   }
   return last?.packBytes;

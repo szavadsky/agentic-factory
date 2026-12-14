@@ -69,6 +69,7 @@ export function chainOutcome(
     ...(state.servedOpen && state.served.length > 0
       ? { served: state.served }
       : {}),
+    ...(state.firstDispatch ? { firstDispatch: state.firstDispatch } : {}),
   };
 }
 

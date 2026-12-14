@@ -30,11 +30,13 @@ import {
   OUTCOME_SETTLE_MS,
   overflowed,
 } from "./chain.js";
-import { mappedAsk } from "./turn-map.js";
+import { mappedAskResult } from "./turn-map.js";
 import { settleLiveProcess } from "./turn-settle.js";
 import type {
   AgentTurnSpec,
   AgentTurnState,
+  ChainDispatch,
+  ChainInstruction,
   TurnPreparation,
 } from "./types.js";
 
@@ -90,10 +92,10 @@ async function prepareTurn(
   };
   const resumedEligible =
     spec.session !== undefined && spec.foreignSession !== true;
-  let initialPrompt: string | undefined;
-  let resumedPrompt: string | undefined;
-  const renderAsk = (fragment: string): string =>
-    mappedAsk(
+  let initialAsk: ChainInstruction | undefined;
+  let resumedAsk: ChainInstruction | undefined;
+  const renderAsk = (fragment: string): ChainInstruction => {
+    const mapped = mappedAskResult(
       prompts.render(fragment, renderVars),
       turnValues(),
       {
@@ -104,20 +106,21 @@ async function prepareTurn(
       },
       (mapPath) => turnMaps.push(mapPath),
     );
-  const promptFor = (resumes: boolean): string => {
+    return {
+      prompt: mapped.prompt,
+      ...(mapped.mapBytes !== undefined ? { mapBytes: mapped.mapBytes } : {}),
+    };
+  };
+  const promptFor = (resumes: boolean): ChainInstruction => {
     if (resumes && resumedEligible) {
-      resumedPrompt ??= renderAsk(
+      resumedAsk ??= renderAsk(
         firstAskFragment(runtime.prompts, spec.target.prompt, true),
       );
-      return resumedPrompt;
+      return resumedAsk;
     }
-    initialPrompt ??= renderAsk(spec.target.prompt);
-    return initialPrompt;
+    initialAsk ??= renderAsk(spec.target.prompt);
+    return initialAsk;
   };
-  const prompt = promptFor(resumedEligible);
-  // The rendered step prompt is the cost driver; a repair ask is small and
-  // replaces it in the same session, so the record carries the first ask.
-  const promptBytes = Buffer.byteLength(prompt, "utf8");
   const pack = await measurePack(runtime, spec);
   const timeouts = resolveTurnTimeouts([aliasTimeouts, spec.timeouts]);
   // The plan snapshot is taken once before the first attempt, so the repair
@@ -127,15 +130,23 @@ async function prepareTurn(
   const planBefore =
     spec.expectation === "architect" ? snapshotPlan(spec.vars.plan_path) : null;
   return {
-    prompt,
     promptFor,
-    promptBytes,
     turnMaps,
     pack,
     timeouts,
     planWho,
     planBefore,
   };
+}
+
+/** Keeps the first actually dispatched leg's bytes across retry and repair chains. */
+function absorbDispatch(
+  state: AgentTurnState,
+  dispatch: ChainDispatch | undefined,
+): void {
+  if (state.dispatch === undefined && dispatch !== undefined) {
+    state.dispatch = dispatch;
+  }
 }
 
 export async function startTurnState(
@@ -162,6 +173,7 @@ export async function startTurnState(
     started,
     outcomePath: started.outcomePath,
     ...prep,
+    ...(first.firstDispatch ? { dispatch: first.firstDispatch } : {}),
     deliverable: deliverableOf(spec),
     repairPrompt:
       spec.target.repairPrompt ??
@@ -215,6 +227,7 @@ export async function retryOverflow(state: AgentTurnState): Promise<void> {
     state.promptFor,
     undefined,
   );
+  absorbDispatch(state, retry.firstDispatch);
   state.lastResult = retry.result;
   state.attempts = [...state.attempts, ...retry.attempts];
   state.stop = retry.result.stop;
@@ -381,7 +394,7 @@ function renderRepairPrompt(
   state: AgentTurnState,
   template: string,
   ask: RepairAsk,
-): string {
+): ChainInstruction {
   const vars: Record<string, unknown> = {
     role: state.spec.target.prompt,
     deliverable: state.deliverable,
@@ -420,7 +433,7 @@ function renderRepairPrompt(
     ...state.spec.vars,
     ...vars,
   };
-  return mappedAsk(
+  const mapped = mappedAskResult(
     prompt,
     values,
     {
@@ -431,6 +444,10 @@ function renderRepairPrompt(
     },
     (mapPath) => state.turnMaps.push(mapPath),
   );
+  return {
+    prompt: mapped.prompt,
+    ...(mapped.mapBytes !== undefined ? { mapBytes: mapped.mapBytes } : {}),
+  };
 }
 
 /** Bounded reminders: each repair ask re-reads the outcome it produced. */
@@ -453,6 +470,7 @@ export async function repairLoop(state: AgentTurnState): Promise<void> {
       renderRepairPrompt(state, template, ask),
       state.session,
     );
+    absorbDispatch(state, repair.firstDispatch);
     state.repairs += 1;
     state.lastResult = repair.result;
     state.attempts = [...state.attempts, ...repair.attempts];

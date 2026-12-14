@@ -131,10 +131,12 @@ export interface StepRecord {
   diff?: string;
   /** Goal-checkout paths this turn declared it may write; see `RecordStart`. */
   checkoutWrites?: string[];
-  /** UTF-8 bytes of the rendered prompt sent to the harness (agent steps only). */
+  /** UTF-8 bytes of the first instruction actually dispatched to the harness (agent steps only); absent when every leg skipped. */
   promptBytes?: number;
-  /** Boundary roles only: UTF-8 bytes of the iteration context pack. */
+  /** UTF-8 bytes of the immediate turn context map that dispatched instruction points to (agent steps only); absent when it carries no map. Legacy records used this field for the iteration pack size. */
   packBytes?: number;
+  /** UTF-8 bytes of the iteration context pack a boundary turn read; null when an accounting-aware record measured none, absent on legacy records (whose packBytes held it). */
+  iterationPackBytes?: number | null;
   /** Concern ids the pack this turn read carried in its forwarded section; absent on records written before packs recorded it, where applyArchitectTurn instead shows a raise whose record endedAt precedes the boundary moment (same-iteration packprep start, else this turn's start) and is audience-visible. */
   shownConcerns?: string[];
   /** Raw stream transcript in the session store, when the harness keeps one. */
@@ -255,9 +257,11 @@ export interface RecordEnd {
   session?: SessionRef;
   /** Resumed turn: unsplit input is priced as the cached prefix. */
   cachedPrefix?: boolean;
-  /** Rendered prompt and, for the boundary roles, context-pack size. */
+  /** UTF-8 bytes of the first dispatched instruction and its immediate map; absent when no leg dispatched. */
   promptBytes?: number;
   packBytes?: number;
+  /** UTF-8 bytes of the iteration context pack, distinct from the turn map; null when none was measured. */
+  iterationPackBytes?: number | null;
   transcript?: string;
   /** Child agents the step's session spawned: registry order, then transcript-only children by name. */
   spawns?: SpawnRef[];

@@ -96,6 +96,7 @@ export async function steeredConsult(
     outcomePath,
     prompt: mapped.prompt,
     promptBytes: Buffer.byteLength(mapped.prompt, "utf8"),
+    ...(mapped.mapBytes !== undefined ? { packBytes: mapped.mapBytes } : {}),
     ...(mapped.mapPath ? { mapPath: mapped.mapPath } : {}),
     shownConcerns: pack.shownConcerns,
   };

@@ -91,8 +91,15 @@ function turnRecordEnd(
     state.findings.length === 0;
   return {
     ...settled,
-    promptBytes: state.promptBytes,
-    ...(state.pack ? { packBytes: state.pack.bytes } : {}),
+    // The first actually dispatched leg's instruction and immediate map;
+    // a turn whose every leg skipped records neither.
+    ...(state.dispatch ? { promptBytes: state.dispatch.promptBytes } : {}),
+    ...(state.dispatch?.packBytes !== undefined
+      ? { packBytes: state.dispatch.packBytes }
+      : {}),
+    // Distinct from the turn map above: the iteration context pack this
+    // boundary turn read, null on accounting-aware records that measured none.
+    iterationPackBytes: state.pack?.bytes ?? null,
     ...(pricing.actualModel ? { model: pricing.actualModel } : {}),
     ...(pricing.cachedPrefix ? { cachedPrefix: true } : {}),
     stop: state.stop,

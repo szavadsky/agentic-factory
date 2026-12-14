@@ -176,6 +176,45 @@ describe("status packBytes and the undisposed panel", () => {
     expect(noPack.packBytes).toBeUndefined();
     expect("packBytes" in noPack).toBe(false);
   });
+
+  it("keeps turn-map bytes apart from the iteration pack measurement", () => {
+    const records = [
+      rec(1, {
+        step: "architect",
+        packBytes: 4321,
+        iterationPackBytes: null,
+      }),
+      rec(2, {
+        step: "implement",
+        packBytes: 345,
+        iterationPackBytes: null,
+      }),
+      rec(3, {
+        step: "architect",
+        packBytes: 234,
+        iterationPackBytes: 6789,
+      }),
+    ];
+    const tasks = [task("open1")];
+    const status = buildStatus({
+      goal: "demo",
+      state: derive(tasks, records),
+      tasks,
+      records,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    expect(status.packBytes).toBe(6789);
+    const legacy = [rec(1, { step: "architect", packBytes: 4321 })];
+    expect(
+      buildStatus({
+        goal: "demo",
+        state: derive(tasks, legacy),
+        tasks,
+        records: legacy,
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      }).packBytes,
+    ).toBe(4321);
+  });
 });
 
 describe("plan bullet baseline carries open bullets only", () => {

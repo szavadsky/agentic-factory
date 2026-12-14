@@ -181,7 +181,10 @@ export interface SteeredConsult {
   outcomePath: string;
   /** The full consult the script steers over IRC. */
   prompt: string;
+  /** UTF-8 bytes of the pushed instruction. */
   promptBytes: number;
+  /** UTF-8 bytes of the immediate map the pushed instruction points to. */
+  packBytes?: number;
   /** The turn map published for this child, retired with its transient outcome. */
   mapPath?: string;
   /** The concern ids this child's epic pack carried; recorded on its turn. */

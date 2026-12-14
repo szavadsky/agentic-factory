@@ -134,6 +134,14 @@ export interface TurnMapFacts {
   validateCmd?: string;
 }
 
+/** One rendered instruction and the immediate map it points to, when one was published. */
+export interface MappedAsk {
+  prompt: string;
+  mapPath?: string;
+  /** UTF-8 bytes of the published map file (its content, not any linked files). */
+  mapBytes?: number;
+}
+
 /** The worktree's HEAD and porcelain status before the first tier call. */
 export interface GitTreeState {
   head: string;
@@ -145,6 +153,8 @@ export interface ChainState {
   served: ServedUsage[];
   servedOpen: boolean;
   usage: Usage | undefined;
+  /** Bytes of the first instruction actually dispatched by this chain, if any. */
+  firstDispatch?: ChainDispatch;
 }
 
 export interface ChainResult {
@@ -153,14 +163,31 @@ export interface ChainResult {
   attempts: TurnAttempt[];
   usage: Usage;
   served?: ServedUsage[];
+  firstDispatch?: ChainDispatch;
+}
+
+/** One ask rendered for dispatch and the immediate map bytes it points to. */
+export interface ChainInstruction {
+  prompt: string;
+  /** UTF-8 bytes of the map file the instruction points to; absent when it has none. */
+  mapBytes?: number;
+}
+
+/** Actual first dispatched payload of a turn: UTF-8 bytes of the instruction and its map. */
+export interface ChainDispatch {
+  promptBytes: number;
+  packBytes?: number;
 }
 
 /**
- * The ask a leg sends: a plain string, or a function that selects the initial
- * variant when `resumes` is false and the resumed variant when the leg
- * actually resumes a session.
+ * The ask a leg sends: a plain string, an instruction with its map bytes, or a
+ * function that selects the initial variant when `resumes` is false and the
+ * resumed variant when the leg actually resumes a session.
  */
-export type ChainAsk = string | ((resumes: boolean) => string);
+export type ChainAsk =
+  | string
+  | ChainInstruction
+  | ((resumes: boolean) => string | ChainInstruction);
 
 export interface AgentTurnState {
   runtime: KernelRuntime;
@@ -168,9 +195,9 @@ export interface AgentTurnState {
   started: TurnRecord;
   turnMaps: string[];
   outcomePath: string;
-  prompt: string;
-  promptFor: (resumes: boolean) => string;
-  promptBytes: number;
+  promptFor: (resumes: boolean) => ChainInstruction;
+  /** First actually dispatched leg, once one ran; absent when every leg skipped. */
+  dispatch?: ChainDispatch;
   pack: Awaited<ReturnType<typeof measurePack>>;
   timeouts: Timeouts;
   planWho: string;
@@ -199,9 +226,7 @@ export interface AgentTurnState {
 }
 
 export interface TurnPreparation {
-  prompt: string;
-  promptFor: (resumes: boolean) => string;
-  promptBytes: number;
+  promptFor: (resumes: boolean) => ChainInstruction;
   turnMaps: string[];
   pack: Awaited<ReturnType<typeof measurePack>>;
   timeouts: Timeouts;

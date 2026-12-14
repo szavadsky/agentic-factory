@@ -19,34 +19,11 @@ const JUNIT =
 const REPORTER_OUTFILE =
   'const outfile = args.find((arg) => arg.startsWith("--reporter-outfile="))?.slice("--reporter-outfile=".length);';
 
-/** A single-quoted POSIX shell word. */
-function shQuote(word: string): string {
-  return `'${word.replaceAll("'", `'\\''`)}'`;
-}
-
-/**
- * A `bun` stand-in the runner spawns. The shim body is a Bun file with
- * another name; on POSIX a `sh` launcher starts it, because a `bun`-named
- * `#!/usr/bin/env bun` script first on PATH would re-enter itself.
- */
-function writeBunShim(dir: string, script: string): void {
-  if (process.platform === "win32") {
-    writeStubExecutable(dir, "bun", script);
-    return;
-  }
-  const launch = path.join(dir, "bun-shim.ts");
-  fs.writeFileSync(launch, `${script}\n`, "utf8");
-  fs.writeFileSync(
-    path.join(dir, "bun"),
-    `#!/bin/sh\nexec ${shQuote(process.execPath)} ${shQuote(launch)} "$@"\n`,
-    { mode: 0o755 },
-  );
-}
-
 /** A `bun` stand-in that logs start and end around a short sleep and passes. */
 function writeSleepShim(dir: string): void {
-  writeBunShim(
+  writeStubExecutable(
     dir,
+    "bun",
     [
       'import fs from "node:fs";',
       "const args = process.argv.slice(2);",
@@ -279,8 +256,9 @@ describe("host test slots", () => {
 
   it("gives the tests bun none of the slot, junit or flake variables", async () => {
     const env = setup();
-    writeBunShim(
+    writeStubExecutable(
       env.dir,
+      "bun",
       [
         'import fs from "node:fs";',
         "const args = process.argv.slice(2);",

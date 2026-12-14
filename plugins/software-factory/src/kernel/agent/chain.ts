@@ -44,6 +44,7 @@ import { reapSeamStrays } from "../../core/seam-processes.js";
 import type {
   AgentTurnSpec,
   ChainAsk,
+  ChainInstruction,
   ChainResult,
   ChainState,
   Tier,
@@ -112,9 +113,30 @@ export function missingOutcomeFinding(
     : `${base} (missing deliverable: ${deliverable})`;
 }
 
+/** Records the first leg that actually dispatches, not a skipped one. */
+function noteFirstDispatch(
+  state: ChainState,
+  selected: ChainInstruction,
+  legAsk: string,
+): void {
+  if (state.firstDispatch !== undefined) return;
+  state.firstDispatch = {
+    promptBytes: Buffer.byteLength(legAsk, "utf8"),
+    ...(selected.mapBytes !== undefined
+      ? { packBytes: selected.mapBytes }
+      : {}),
+  };
+}
+
 /** Resolves a chain ask: a plain string stands, a function decides on resume. */
-function askFor(ask: ChainAsk, resumes: boolean): string {
-  return typeof ask === "string" ? ask : ask(resumes);
+function askFor(ask: ChainAsk, resumes: boolean): ChainInstruction {
+  const selected =
+    typeof ask === "string"
+      ? ask
+      : typeof ask === "function"
+        ? ask(resumes)
+        : ask;
+  return typeof selected === "string" ? { prompt: selected } : selected;
 }
 
 /**
@@ -355,7 +377,7 @@ async function retryRefusedResume(
     spec,
     tier,
     call,
-    fallbackAsk(runtime.prompts, askFor(ask, false), true),
+    fallbackAsk(runtime.prompts, askFor(ask, false).prompt, true),
     undefined,
     outcomePath,
     timeouts,
@@ -439,11 +461,9 @@ export async function callChain(
       priorSession,
       previousRefused,
     );
-    const legAsk = fallbackAsk(
-      runtime.prompts,
-      askFor(ask, resumed !== undefined),
-      noteEdited,
-    );
+    const selected = askFor(ask, resumed !== undefined);
+    const legAsk = fallbackAsk(runtime.prompts, selected.prompt, noteEdited);
+    noteFirstDispatch(state, selected, legAsk);
     result = await runTierCall(
       runtime,
       spec,

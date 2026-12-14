@@ -7,6 +7,7 @@ import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor, setupAgentRuntime } from "./agent-runtime-fixtures.js";
+import { cleanup, mapPathOf } from "./turn-map-helpers.js";
 
 const vars = {
   turn: "boundary",
@@ -106,7 +107,12 @@ function agentTurnPromptSizePart1() {
     const fake = new FakeHarness({ id: "fake" });
     const runtime = runtimeFor(fake, root);
     await runtime.store.ensureLayout();
+    let mapBytes = 0;
     fake.script((req, ctx) => {
+      mapBytes = Buffer.byteLength(
+        fs.readFileSync(mapPathOf(req.prompt), "utf8"),
+        "utf8",
+      );
       ctx.writeOutcome({ status: "done", summary: "ok" });
       return fakeTurnResult(req);
     });
@@ -123,8 +129,9 @@ function agentTurnPromptSizePart1() {
       Buffer.byteLength(fake.calls[0]!.prompt, "utf8"),
     );
     expect(result.record.promptBytes).toBeGreaterThan(0);
-    expect(result.record.packBytes).toBeUndefined();
-    fs.rmSync(root, { recursive: true, force: true });
+    expect(result.record.packBytes).toBe(mapBytes);
+    expect(result.record.iterationPackBytes).toBeNull();
+    await cleanup(root);
   });
 }
 

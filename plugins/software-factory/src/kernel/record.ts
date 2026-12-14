@@ -25,6 +25,21 @@ export function bySeq(a: StepRecord, b: StepRecord): number {
   return a.seq - b.seq || a.startedAt.localeCompare(b.startedAt);
 }
 
+/**
+ * UTF-8 bytes of the iteration context pack a record measured. Accounting-aware
+ * records keep it separate from the immediate turn map in `iterationPackBytes`
+ * (null when none was measured); legacy records used `packBytes` for the same
+ * iteration-pack measurement before turn maps took that field.
+ */
+export function iterationPackBytesOf(
+  record: Pick<StepRecord, "packBytes" | "iterationPackBytes">,
+): number | undefined {
+  if (record.iterationPackBytes !== undefined) {
+    return record.iterationPackBytes ?? undefined;
+  }
+  return record.packBytes;
+}
+
 export function scriptMeta(
   iteration: number,
   step: string,

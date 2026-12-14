@@ -9,10 +9,11 @@ import {
   steeredHosting,
 } from "../../src/kernel/boundary-steer.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
-import { latchFailedTier } from "../../src/kernel/flow-context-targets.js";
+import { latchPool } from "../../src/kernel/quota-pools.js";
 import { goalPlan } from "../../src/kernel/plan-file.js";
-import { setupAgentRuntime } from "./agent-runtime-fixtures.js";
+import { runtimeFor, setupAgentRuntime } from "./agent-runtime-fixtures.js";
 import { makeGoal, stateOf } from "./e2e-helpers.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { cleanupFlowRepo, makeRuntime } from "./s2-helpers.js";
 import {
   ALPHA_PLAN,
@@ -34,9 +35,13 @@ describe("turn continuation maps", () => {
       await setupAgentRuntime("factory-turn-map-");
     try {
       const finding = large("REPAIRFIND");
+      let firstPrompt = "";
+      let firstMap = "";
       let repair = "";
       let mapText = "";
       fake.script((req, ctx) => {
+        firstPrompt = req.prompt;
+        firstMap = fs.readFileSync(mapPathOf(req.prompt), "utf8");
         ctx.writeOutcome({ status: "done", summary: "first" });
         return fakeTurnResult(req);
       });
@@ -57,6 +62,14 @@ describe("turn continuation maps", () => {
       });
 
       expect(fake.calls).toHaveLength(2);
+      const firstPromptBytes = Buffer.byteLength(firstPrompt, "utf8");
+      const firstMapBytes = Buffer.byteLength(firstMap, "utf8");
+      const repairMapBytes = Buffer.byteLength(mapText, "utf8");
+      expect(repair).not.toBe(firstPrompt);
+      expect(firstMap).not.toContain(finding);
+      expect(firstMapBytes).not.toBe(repairMapBytes);
+      expect(result.record.promptBytes).toBe(firstPromptBytes);
+      expect(result.record.packBytes).toBe(firstMapBytes);
       expect(repair).not.toContain("REPAIRFIND");
       expect(repair).toContain("§findings");
       expect(mapText).toContain(finding);
@@ -86,8 +99,12 @@ describe("turn continuation maps", () => {
         compacted: false,
       };
       let mapText = "";
+      let promptBytes = 0;
+      let mapBytes = 0;
       fake.script((req, ctx) => {
         mapText = fs.readFileSync(mapPathOf(req.prompt), "utf8");
+        promptBytes = Buffer.byteLength(req.prompt, "utf8");
+        mapBytes = Buffer.byteLength(mapText, "utf8");
         ctx.writeOutcome({ status: "done", summary: "resumed" });
         return fakeTurnResult(req);
       });
@@ -116,6 +133,8 @@ describe("turn continuation maps", () => {
 
       expect(fake.calls).toHaveLength(1);
       expect(fake.calls[0]!.session?.id).toBe("s-1");
+      expect(result.record.promptBytes).toBe(promptBytes);
+      expect(result.record.packBytes).toBe(mapBytes);
       const prompt = fake.calls[0]!.prompt;
       expect(prompt).toContain("continuing this session");
       expect(prompt).toContain(`\`${implementerVars.task_path}\``);
@@ -131,40 +150,67 @@ describe("turn continuation maps", () => {
     }
   });
 
-  it("maps the fallback ask when the primary is skipped", async () => {
+  it("records the fresh fallback when the resumed primary is skipped", async () => {
     const t = await tierRuntime({
       harness: "a",
       model: "ma",
       fallbacks: [{ harness: "b", model: "mb" }],
     });
     try {
-      const target = resolveTurn(t.runtime, "implementer", "implementer");
-      latchFailedTier(t.runtime, target.tiers[0]!);
+      const session: SessionRef = {
+        harness: "a",
+        id: "resumed-a",
+        cwd: t.repo.dir,
+        model: { id: "ma" },
+        lastRequestStartedAt: new Date().toISOString(),
+        retentionTier: "short",
+        compacted: false,
+      };
+      const target = resolveTurn(
+        t.runtime,
+        "implementer",
+        "implementer",
+        undefined,
+        session,
+      );
+      expect(target.tiers.map((tier) => tier.harness.id)).toEqual(["a", "b"]);
+      latchPool(t.runtime.exhaustedPools, "a+ma", Date.now() + 60_000);
       const frontPack = large("SKIPPRIMARY");
       let fallback = "";
       let mapText = "";
+      let fallbackPromptBytes = 0;
+      let fallbackMapBytes = 0;
       t.b.script((req, ctx) => {
         fallback = req.prompt;
+        fallbackPromptBytes = Buffer.byteLength(req.prompt, "utf8");
         mapText = fs.readFileSync(mapPathOf(req.prompt), "utf8");
+        fallbackMapBytes = Buffer.byteLength(mapText, "utf8");
         ctx.writeOutcome({ status: "done", summary: "fallback" });
         return fakeTurnResult(req);
       });
       const result = await runAgentTurn(t.runtime, {
         target,
         cwd: t.repo.dir,
-        meta: { iteration: 1, slug: "a", step: "implement", round: 1 },
+        meta: { iteration: 1, slug: "a", step: "implement", round: 2 },
         vars: { ...implementerVars, front_pack: frontPack },
         expectation: "any",
+        session,
       });
 
       expect(t.a.calls).toHaveLength(0);
       expect(t.b.calls).toHaveLength(1);
+      expect(t.b.calls[0]!.session).toBeUndefined();
+      // A resumed primary would render the resume fragment; the fresh
+      // fallback dispatches the initial ask and map instead.
+      expect(fallback).not.toContain("continuing this session");
       expect(fallback).not.toContain("SKIPPRIMARY");
       expect(fallback).toContain("§front_pack");
       expect(mapText).toContain(frontPack);
       expect(mapText).toContain(
         `- task file: \`${implementerVars.task_path}\``,
       );
+      expect(result.record.promptBytes).toBe(fallbackPromptBytes);
+      expect(result.record.packBytes).toBe(fallbackMapBytes);
       expect(result.outcome?.summary).toBe("fallback");
     } finally {
       cleanupFlowRepo(t.repo);
@@ -242,6 +288,10 @@ describe("turn continuation maps", () => {
       expect(alpha.mapPath).not.toBe(beta.mapPath);
       const alphaMap = fs.readFileSync(alpha.mapPath!, "utf8");
       const betaMap = fs.readFileSync(beta.mapPath!, "utf8");
+      expect(alpha.promptBytes).toBe(Buffer.byteLength(alpha.prompt, "utf8"));
+      expect(alpha.packBytes).toBe(Buffer.byteLength(alphaMap, "utf8"));
+      expect(beta.promptBytes).toBe(Buffer.byteLength(beta.prompt, "utf8"));
+      expect(beta.packBytes).toBe(Buffer.byteLength(betaMap, "utf8"));
       expect(alpha.prompt).toContain(
         `Context map prepared for you: \`${alpha.mapPath}\``,
       );
@@ -277,11 +327,113 @@ describe("turn continuation maps", () => {
       });
       expect([...collected.delivered.keys()]).toEqual(["alpha"]);
       expect(collected.failure).toBeUndefined();
+      const subarchitect = (await runtime.store.listRecords()).find(
+        (record) => record.step === "subarchitect",
+      );
+      expect(subarchitect?.promptBytes).toBe(alpha.promptBytes);
+      expect(subarchitect?.packBytes).toBe(Buffer.byteLength(alphaMap, "utf8"));
+      expect(subarchitect?.iterationPackBytes).toBeNull();
       expect(fs.existsSync(alpha.outcomePath)).toBe(false);
       expect(fs.existsSync(alpha.mapPath!)).toBe(false);
       expect(fs.existsSync(beta.mapPath!)).toBe(false);
     } finally {
       await cleanup(goal.repo.dir);
+    }
+  });
+});
+
+describe("pointer accounting on chains", () => {
+  it("records the dispatched UTF-8 instruction and immediate map bytes, not linked files", async () => {
+    const base = makeTmp("factory-accounting-");
+    try {
+      const root = path.join(base, "gôal-✓");
+      fs.mkdirSync(root, { recursive: true });
+      const fake = new FakeHarness({ id: "fake" });
+      const runtime = runtimeFor(fake, root);
+      await runtime.store.ensureLayout();
+      const taskPath = path.join(root, "tâche-✓.md");
+      const frontPath = path.join(root, "frönt-pâck.md");
+      const linkedTask = "linked task content\n".repeat(400);
+      const linkedFront = "linked front content\n".repeat(400);
+      fs.writeFileSync(taskPath, linkedTask, "utf8");
+      fs.writeFileSync(frontPath, linkedFront, "utf8");
+      let sent = "";
+      let mapText = "";
+      fake.script((req, ctx) => {
+        sent = req.prompt;
+        mapText = fs.readFileSync(mapPathOf(req.prompt), "utf8");
+        ctx.writeOutcome({ status: "done", summary: "implemented" });
+        return fakeTurnResult(req);
+      });
+      const result = await runAgentTurn(runtime, {
+        target: resolveTurn(runtime, "implementer", "implementer"),
+        cwd: root,
+        meta: { iteration: 1, slug: "a", step: "implement", round: 1 },
+        vars: {
+          ...implementerVars,
+          task_path: taskPath,
+          front_pack: frontPath,
+          findings: large("ACCOUNTFIND"),
+        },
+        expectation: "any",
+      });
+
+      expect(result.record.promptBytes).toBe(Buffer.byteLength(sent, "utf8"));
+      expect(result.record.promptBytes).toBeGreaterThan(sent.length);
+      expect(result.record.packBytes).toBe(Buffer.byteLength(mapText, "utf8"));
+      expect(result.record.packBytes).toBeGreaterThan(mapText.length);
+      expect(mapText).toContain(taskPath);
+      expect(mapText).toContain(frontPath);
+      expect(result.record.packBytes).toBeLessThan(
+        Buffer.byteLength(linkedTask, "utf8") +
+          Buffer.byteLength(linkedFront, "utf8"),
+      );
+      expect(result.record.iterationPackBytes).toBeNull();
+    } finally {
+      await cleanup(base);
+    }
+  });
+
+  it("records no prompt, map or iteration bytes when every leg skips", async () => {
+    const { root, fake, runtime } = await setupAgentRuntime(
+      "factory-accounting-skip-",
+    );
+    try {
+      const base = resolveTurn(runtime, "implementer", "implementer");
+      const primary = base.tiers[0]!;
+      const fallback = {
+        ...primary,
+        model: { id: "fake-implementer-2" },
+      };
+      const target = { ...base, tiers: [primary, fallback] };
+      latchPool(
+        runtime.exhaustedPools,
+        "fake+fake-implementer",
+        Date.now() + 60_000,
+      );
+      latchPool(
+        runtime.exhaustedPools,
+        "fake+fake-implementer-2",
+        Date.now() + 60_000,
+      );
+      const result = await runAgentTurn(runtime, {
+        target,
+        cwd: root,
+        meta: { iteration: 1, slug: "a", step: "implement", round: 1 },
+        vars: { ...implementerVars, front_pack: large("ALLSKIP") },
+        expectation: "any",
+      });
+
+      expect(fake.calls).toHaveLength(0);
+      expect(result.record.stop).toMatchObject({
+        kind: "infra",
+        cause: "unavailable",
+      });
+      expect(result.record.promptBytes).toBeUndefined();
+      expect(result.record.packBytes).toBeUndefined();
+      expect(result.record.iterationPackBytes).toBeNull();
+    } finally {
+      await cleanup(root);
     }
   });
 });
