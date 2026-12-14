@@ -16,6 +16,7 @@ import {
 } from "../../src/kernel/mailbox.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -92,8 +93,10 @@ async function runSettledSteerSecondPass(
   harness: FakeHarness,
   full: string,
 ): Promise<void> {
+  let keepAlphaCalls = 0;
   harness.script((req, ctx) => {
-    expect(req.prompt).toContain(full);
+    expect(promptWithMap(req)).toContain(full);
+    if (promptWithMap(req).includes("Keep alpha")) keepAlphaCalls += 1;
     ctx.writeOutcome(outcome({ summary: "structured the settled steer" }));
     return fakeTurnResult(req);
   });
@@ -109,9 +112,7 @@ async function runSettledSteerSecondPass(
       (record) => record.step === "pm",
     ),
   ).toHaveLength(1);
-  expect(
-    harness.calls.filter((call) => call.prompt.includes("Keep alpha")),
-  ).toHaveLength(1);
+  expect(keepAlphaCalls).toBe(1);
 }
 
 function registerMidRunSteerHoldsPart1(): void {

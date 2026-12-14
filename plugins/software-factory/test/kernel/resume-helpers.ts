@@ -13,6 +13,7 @@ import { createFolderStore } from "../../src/kernel/store.js";
 import type { ArtifactStore } from "../../src/kernel/types.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { expectDispatch, recordsDirForGoal } from "./e2e-helpers.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 import { outcome } from "./test-env.js";
 
 export const PLAN = `# Milestone 1 — files
@@ -162,11 +163,11 @@ const DIGEST_STEER_HEADER = "# Launch digest before iteration";
 const DIGEST_SCOUT_MARKER = "## Loops\n- digest-scout-marker";
 
 function isDigestSteerTurn(req: TurnRequest): boolean {
-  return req.prompt.includes(DIGEST_STEER_HEADER);
+  return promptWithMap(req).includes(DIGEST_STEER_HEADER);
 }
 
 export function digestSteerId(req: TurnRequest): string {
-  const id = /- (digest-\S+) \(mailbox\/inbox\//.exec(req.prompt)?.[1];
+  const id = /- (digest-\S+) \(mailbox\/inbox\//.exec(promptWithMap(req))?.[1];
   if (!id) throw new Error("the PM steer turn carries no digest steer id");
   return id;
 }

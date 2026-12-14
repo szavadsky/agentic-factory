@@ -8,6 +8,7 @@ import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
 import { promptVars } from "../../src/kernel/flow-context.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -48,7 +49,7 @@ describe("standalone upscope", () => {
       tasks: [task("solo", { scope: ["task.txt"] })],
       script: (harness) => {
         harness.script((req, ctx) => {
-          prompts.push(req.prompt);
+          prompts.push(promptWithMap(req));
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
           ctx.writeOutcome(
             outcome({ summary: "implemented", changeSummary: "add task.txt" }),
@@ -56,7 +57,7 @@ describe("standalone upscope", () => {
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
-          prompts.push(req.prompt);
+          prompts.push(promptWithMap(req));
           ctx.writeOutcome(
             outcome({
               summary: "looks right",
@@ -269,7 +270,7 @@ describe("standalone reviewer-less upscope", () => {
       tasks: [solo],
       script: (harness) => {
         harness.script((req, ctx) => {
-          prompt = req.prompt;
+          prompt = promptWithMap(req);
           // A trivial turn keeps the front session's cwd; the work goes to the
           // task's own worktree.
           fs.writeFileSync(path.join(worktree, "task.txt"), "v1\n", "utf8");

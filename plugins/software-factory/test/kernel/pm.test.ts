@@ -11,6 +11,7 @@ import { parseTaskFile } from "../../src/kernel/tasks.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { simpleTask } from "./e2e-helpers.js";
 import { cause, causeText } from "./helpers.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 import { pmSetup } from "./pm-reconciliation-helpers.js";
 
 async function marksMergedFinishedTasksFrozenReadPart1(
@@ -179,7 +180,9 @@ async function restoresMergedTaskFinishedSpikePMPart2(
 ) {
   const { before } = scope;
   fake.script((req, ctx) => {
-    expect(req.prompt).toContain("[pm/frozen-readonly] A task whose status is");
+    expect(promptWithMap(req)).toContain(
+      "[pm/frozen-readonly] A task whose status is",
+    );
     for (const slug of ["alpha", "probe"]) {
       fs.appendFileSync(
         path.join(runtime.store.tasksDir, `${slug}.md`),
@@ -196,10 +199,10 @@ async function restoresMergedTaskFinishedSpikePMPart2(
     return fakeTurnResult(req);
   });
   fake.script((req, ctx) => {
-    expect(req.prompt).toContain(
+    expect(promptWithMap(req)).toContain(
       '[pm/frozen-readonly] frozen task "alpha" was edited; restored',
     );
-    expect(req.prompt).toContain(
+    expect(promptWithMap(req)).toContain(
       '[pm/frozen-readonly] frozen task "probe" was edited; restored',
     );
     for (const slug of ["alpha", "probe"]) {

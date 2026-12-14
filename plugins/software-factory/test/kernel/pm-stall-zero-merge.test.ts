@@ -10,6 +10,7 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 import { cleanupFlowRepo, makeRuntime, whenTurn } from "./s2-helpers.js";
 import { oneChangeReviewFlows } from "./last-call-flows.js";
 import { ALPHA_BODY, pmCalls, stallSetup } from "./stall-pm-helpers.js";
@@ -261,7 +262,7 @@ async function runsSecondStallWhenContinuationPart2(
   let secondBrief = "";
   harness.script(
     (req, ctx) => {
-      secondBrief = req.prompt;
+      secondBrief = promptWithMap(req);
       ctx.writeOutcome(
         outcome({
           summary: "leave alpha-2 for the architect",

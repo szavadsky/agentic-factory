@@ -19,6 +19,7 @@ import {
 import { latestPlanReview } from "../../src/kernel/plan-review-latest.js";
 import type { Outcome } from "../../src/kernel/types.js";
 import { causeText, rec } from "./helpers.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 import {
   ALIASES,
   FINDINGS,
@@ -264,8 +265,8 @@ function scriptArchitectureFlowTurns(
       expect(req.prompt).toContain("## Bounds");
       expect(req.prompt).toContain("## Plan format");
       expect(req.prompt).toContain("## Turn order");
-      expect(req.prompt).toContain("planReview:");
-      expect(req.prompt).toContain("planNotes:");
+      expect(promptWithMap(req)).toContain("planReview:");
+      expect(promptWithMap(req)).toContain("planNotes:");
       expect(req.prompt).not.toContain("verdict:");
       ctx.writeOutcome(reviewed("reviewed", FINDINGS));
       return fakeTurnResult(req);
@@ -274,7 +275,7 @@ function scriptArchitectureFlowTurns(
   );
   harness.script(
     (req, ctx) => {
-      onReturnPrompt(req.prompt);
+      onReturnPrompt(promptWithMap(req));
       fs.appendFileSync(planPath, "\n## addressed the finding\n", "utf8");
       fs.writeFileSync(strayPath, "# Stray\n", "utf8");
       ctx.writeOutcome(
@@ -437,7 +438,7 @@ function scriptTwoReviewerFlow(
   );
   harness.script(
     (req, ctx) => {
-      onReturnPrompt(req.prompt);
+      onReturnPrompt(promptWithMap(req));
       fs.appendFileSync(planPath, "\n## addressed the finding\n", "utf8");
       ctx.writeOutcome(
         outcome({

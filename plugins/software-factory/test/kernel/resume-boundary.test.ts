@@ -8,7 +8,6 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
-import { spikeReportPath } from "../../src/kernel/spike-report.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { Cause, Outcome } from "../../src/kernel/types.js";
 import { expectDispatch, recordsDirForGoal } from "./e2e-helpers.js";
@@ -76,29 +75,6 @@ async function deltaI5Goal(liveFinding: boolean): Promise<{
   return await deltaI5GoalPart2(liveFinding, scope1);
 }
 
-/** Routes the resume's digest steer to a spike, with the task it created. */
-function digestSpikeTurn(taskDir: string): FakeTurnHandler {
-  return (req, ctx) => {
-    const id = digestSteerId(req);
-    writeFile(
-      taskDir,
-      "digest-spike.md",
-      taskText("digest-spike", {
-        kind: "spike",
-        flow: "spike",
-        scope: ["digest.txt"],
-      }).replace("source: fixture / digest-spike", `source: "steer: ${id}"`),
-    );
-    ctx.writeOutcome(
-      outcome({
-        summary: `digest steer ${id} routed to a spike`,
-        steerRoutes: [{ steer: id, route: "spike" }],
-      }),
-    );
-    return fakeTurnResult(req);
-  };
-}
-
 function writesTaskFile(slug: string, file: string): FakeTurnHandler {
   return (req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, file), `${slug}\n`, "utf8");
@@ -108,21 +84,6 @@ function writesTaskFile(slug: string, file: string): FakeTurnHandler {
         changeSummary: `add ${file}`,
       }),
     );
-    return fakeTurnResult(req);
-  };
-}
-
-function writesSpikeReport(slug: string): FakeTurnHandler {
-  return (req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, "digest.txt"), "digest\n", "utf8");
-    const report = path.join(req.cwd!, spikeReportPath(slug));
-    fs.mkdirSync(path.dirname(report), { recursive: true });
-    fs.writeFileSync(
-      report,
-      "# Finding\n\nThe digest is already recorded.\n",
-      "utf8",
-    );
-    ctx.writeOutcome(outcome({ summary: `${slug} reported` }));
     return fakeTurnResult(req);
   };
 }
@@ -224,13 +185,15 @@ async function variantCleanFrozenBaseResumePart2(
 }
 
 async function variantBUnderivableLiveFindingRunsPart1(
-  taskDir: string,
+  _taskDir: string,
   goalDir: string,
   repo: Awaited<ReturnType<typeof deltaI5Goal>>["repo"],
   store: Awaited<ReturnType<typeof deltaI5Goal>>["store"],
 ) {
   const harness = new FakeHarness({ id: "fake" });
-  queueDigestSteer(harness, digestSpikeTurn(taskDir));
+  // The architect-routed digest steer keeps the boundary consult under the
+  // emergency gate.
+  queueDigestSteer(harness);
   harness.script(digestScoutTurn(goalDir, 2), {
     when: whenTurn({ step: "digest" }),
   });
@@ -257,10 +220,10 @@ async function variantBUnderivableLiveFindingRunsPart1(
       when: (req) =>
         whenTurn({ step: "pm" })(req) &&
         fakeTurnIdentity(req).record.includes("-i2-pm-"),
+      fallback: true,
     },
   );
   scriptTaskTurns(harness, "alpha", writesTaskFile("alpha", "alpha.txt"));
-  scriptTaskTurns(harness, "digest-spike", writesSpikeReport("digest-spike"));
 
   await expectDispatch(
     3,
