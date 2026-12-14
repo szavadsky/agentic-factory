@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -23,6 +23,12 @@ const LIVE_MODELS: AcpxStubModel[] = [
   { id: "model-a", effort: ["none", "high", "default"] },
   { id: "model-b", effort: ["low", "medium"] },
 ];
+
+// A stub process costs about a second to start on Windows, and live
+// pre-flight probes each alias.
+if (process.platform === "win32") {
+  setDefaultTimeout(60_000);
+}
 
 interface RunSpec {
   pmModel?: string;
@@ -194,7 +200,7 @@ function acpxLivePreFlightPart1() {
       expect(err.findings).toContainEqual(
         expect.objectContaining({
           key: "aliases.pm.effort",
-          file: expect.stringContaining(".factory/run-acpx.yaml"),
+          file: expect.stringContaining(path.join(".factory", "run-acpx.yaml")),
         }),
       );
       expect(err.report).toContain(
@@ -222,7 +228,7 @@ function acpxLivePreFlightPart2() {
       expect(err.findings).toContainEqual(
         expect.objectContaining({
           key: "aliases.reviewer.effort",
-          file: expect.stringContaining(".factory/run-acpx.yaml"),
+          file: expect.stringContaining(path.join(".factory", "run-acpx.yaml")),
         }),
       );
       expect(err.report).toContain(

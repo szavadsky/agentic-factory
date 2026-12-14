@@ -3,7 +3,7 @@
  * an externally killed one whose descendant holds the inherited stdio pipes.
  */
 
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
@@ -28,6 +28,7 @@ import { waitDead, waitForCondition, waitForPids } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor } from "../kernel/agent-runtime-fixtures.js";
 import { outcome } from "../kernel/test-env.js";
+if (process.platform === "win32") setDefaultTimeout(60_000);
 
 /** A child that writes nothing and never exits: the silent turn's reproduction. */
 const SILENT_SCRIPT = "setInterval(() => {}, 1_000);\n";

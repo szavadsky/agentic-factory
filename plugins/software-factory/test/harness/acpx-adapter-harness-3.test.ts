@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import type { AcpxConfig } from "../../src/harness/acpx/config.js";
@@ -7,6 +7,8 @@ import type { KillEvidence } from "../../src/harness/types.js";
 import { waitForPid } from "../helpers/process.js";
 import { request } from "./acpx-request.js";
 import { createAcpxStub } from "./acpx-stub.js";
+
+if (process.platform === "win32") setDefaultTimeout(60_000);
 
 const AGENT_A_ACPX: AcpxConfig = {
   agent: "agent-a",
@@ -22,6 +24,12 @@ const AGENT_B_ACPX: AcpxConfig = {
   },
   usage: { cache: true },
 };
+
+// Windows reaps an abnormal prompt tree with several CIM snapshots (~1 s
+// each), so seconds pass after the tier has already decided. Each attempt
+// starts a stub process and a three-case retry test runs nine attempts, so
+// the abnormal budget has to cover both the reap and the spawns.
+const ABNORMAL_TURN_MS = process.platform === "win32" ? 90_000 : 20_000;
 
 function expectDead(pid: number): void {
   expect(() => process.kill(pid, 0)).toThrow();
@@ -121,123 +129,150 @@ function acpxHarnessPromptResultPrecedencePart3(
   scope: ReturnType<typeof acpxHarnessPromptResultPrecedencePart1>,
 ) {
   const { turnOn } = scope;
-  it("classifies a transport error frame as transient network", async () => {
-    const cases = [
-      { message: "fetch failed ECONNRESET", needle: "fetch failed ECONNRESET" },
-      {
-        message: "connect ECONNREFUSED 127.0.0.1:443",
-        needle: "connect ECONNREFUSED",
-      },
-      {
-        message: "ECONNABORTED: The operation was aborted",
-        needle: "ECONNABORTED",
-      },
-    ] as const;
-    for (const testCase of cases) {
-      const stub = createAcpxStub({
-        promptExitCode: 5,
-        errorAfterResult: { code: -32603, message: testCase.message },
-      });
+  it(
+    "classifies a transport error frame as transient network",
+    async () => {
+      const cases = [
+        {
+          message: "fetch failed ECONNRESET",
+          needle: "fetch failed ECONNRESET",
+        },
+        {
+          message: "connect ECONNREFUSED 127.0.0.1:443",
+          needle: "connect ECONNREFUSED",
+        },
+        {
+          message: "ECONNABORTED: The operation was aborted",
+          needle: "ECONNABORTED",
+        },
+      ] as const;
+      for (const testCase of cases) {
+        const stub = createAcpxStub({
+          promptExitCode: 5,
+          errorAfterResult: { code: -32603, message: testCase.message },
+        });
+        try {
+          const result = await turnOn(stub, "Say [[text:COMPLETE]]");
+          expect(result.stop.kind).toBe("infra");
+          if (result.stop.kind !== "infra")
+            throw new Error("expected an infra stop");
+          expect(result.stop.cause).toBe("network");
+          expect(result.stop.details).toContain(testCase.needle);
+          // Zero backoff keeps every retry: the primary plus two retries.
+          expect(result.attempts).toHaveLength(3);
+        } finally {
+          stub.cleanup();
+        }
+      }
+    },
+    ABNORMAL_TURN_MS,
+  );
+
+  it(
+    "keeps an abort timeout over a parsed result",
+    async () => {
+      const stub = createAcpxStub({ hangAfterResult: true });
       try {
-        const result = await turnOn(stub, "Say [[text:COMPLETE]]");
-        expect(result.stop.kind).toBe("infra");
-        if (result.stop.kind !== "infra")
-          throw new Error("expected an infra stop");
-        expect(result.stop.cause).toBe("network");
-        expect(result.stop.details).toContain(testCase.needle);
-        // Zero backoff keeps every retry: the primary plus two retries.
-        expect(result.attempts).toHaveLength(3);
+        const result = await turnOn(stub, "Say [[text:COMPLETE]]", {
+          timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 250 },
+        });
+        expect(result.stop).toEqual({
+          kind: "infra",
+          cause: "timeout",
+          details: "abort timeout 250ms exceeded",
+        });
       } finally {
         stub.cleanup();
       }
-    }
-  }, 20_000);
+    },
+    ABNORMAL_TURN_MS,
+  );
 
-  it("keeps an abort timeout over a parsed result", async () => {
-    const stub = createAcpxStub({ hangAfterResult: true });
-    try {
-      const result = await turnOn(stub, "Say [[text:COMPLETE]]", {
-        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 250 },
-      });
-      expect(result.stop).toEqual({
-        kind: "infra",
-        cause: "timeout",
-        details: "abort timeout 250ms exceeded",
-      });
-    } finally {
-      stub.cleanup();
-    }
-  }, 20_000);
+  it(
+    "names the response tier when silence outlives the first-frame bound",
+    async () => {
+      const stub = createAcpxStub({});
+      try {
+        const result = await turnOn(stub, "Say [[mode:hang]]", {
+          timeouts: { responseMs: 150, noProgressMs: 0, abortMs: 30_000 },
+        });
+        expect(result.stop).toEqual({
+          kind: "infra",
+          cause: "timeout",
+          details: "response timeout 150ms exceeded",
+        });
+      } finally {
+        stub.cleanup();
+      }
+    },
+    ABNORMAL_TURN_MS,
+  );
 
-  it("names the response tier when silence outlives the first-frame bound", async () => {
-    const stub = createAcpxStub({});
-    try {
-      const result = await turnOn(stub, "Say [[mode:hang]]", {
-        timeouts: { responseMs: 150, noProgressMs: 0, abortMs: 30_000 },
-      });
-      expect(result.stop).toEqual({
-        kind: "infra",
-        cause: "timeout",
-        details: "response timeout 150ms exceeded",
-      });
-    } finally {
-      stub.cleanup();
-    }
-  }, 20_000);
+  it(
+    "records stderr, last stdout lines and provenance when SIGINT kills the child mid-turn",
+    async () => {
+      const stub = createAcpxStub({});
+      try {
+        const result = await turnOn(stub, "Say [[mode:sigint]]");
+        expect(result.stop).toMatchObject({
+          kind: "infra",
+          cause: "killed",
+          details: expect.stringContaining("exit 130, signal none"),
+        });
+        const evidence = (result.stop as { evidence?: KillEvidence }).evidence;
+        expect(evidence?.stderrTail).toContain("[acpx] interrupted");
+        expect(evidence?.stderrTail).not.toContain("hunter2secret");
+        expect(evidence?.transcriptTail.at(-1)).toContain(
+          "agent_message_chunk",
+        );
+        expect(evidence?.provenance).toMatchObject({
+          origin: "external",
+          timeoutTier: "none",
+          abortSignal: "not-fired",
+        });
+        expect(evidence?.provenance.missing.join(" ")).toContain("sender");
+      } finally {
+        stub.cleanup();
+      }
+    },
+    ABNORMAL_TURN_MS,
+  );
 
-  it("records stderr, last stdout lines and provenance when SIGINT kills the child mid-turn", async () => {
-    const stub = createAcpxStub({});
-    try {
-      const result = await turnOn(stub, "Say [[mode:sigint]]");
-      expect(result.stop).toMatchObject({
-        kind: "infra",
-        cause: "killed",
-        details: expect.stringContaining("exit 130, signal none"),
-      });
-      const evidence = (result.stop as { evidence?: KillEvidence }).evidence;
-      expect(evidence?.stderrTail).toContain("[acpx] interrupted");
-      expect(evidence?.stderrTail).not.toContain("hunter2secret");
-      expect(evidence?.transcriptTail.at(-1)).toContain("agent_message_chunk");
-      expect(evidence?.provenance).toMatchObject({
-        origin: "external",
-        timeoutTier: "none",
-        abortSignal: "not-fired",
-      });
-      expect(evidence?.provenance.missing.join(" ")).toContain("sender");
-    } finally {
-      stub.cleanup();
-    }
-  }, 20_000);
-
-  it("ends a silent unprobeable turn at the no-progress tier instead of waiting for abort", async () => {
-    const stub = createAcpxStub({});
-    try {
-      const started = Date.now();
-      const result = await turnOn(stub, "Say [[mode:hang]]", {
-        timeouts: { responseMs: 0, noProgressMs: 150, abortMs: 600 },
-      });
-      const elapsed = Date.now() - started;
-      // Several no-progress rounds pass silently, then the third fire ends the
-      // turn naming the unprobeable silence.
-      expect(elapsed).toBeGreaterThanOrEqual(400);
-      expect(elapsed).toBeLessThan(15_000);
-      expect(result.stop).toEqual({
-        kind: "infra",
-        cause: "timeout",
-        details:
-          "no-progress timeout 150ms exceeded (probe: unprobeable: no-progress silence, acpx never answers mid-turn)",
-      });
-      // No probe prompt ever reached the fake: one setup plus the one prompt.
-      expect(stub.invocations()).toHaveLength(2);
-      expect(
-        stub
-          .records()
-          .filter((record) => record.prompt?.includes("[[mode:hang]]")),
-      ).toHaveLength(1);
-    } finally {
-      stub.cleanup();
-    }
-  }, 20_000);
+  it(
+    "ends a silent unprobeable turn at the no-progress tier instead of waiting for abort",
+    async () => {
+      const stub = createAcpxStub({});
+      try {
+        const started = Date.now();
+        const result = await turnOn(stub, "Say [[mode:hang]]", {
+          timeouts: { responseMs: 0, noProgressMs: 150, abortMs: 600 },
+        });
+        const elapsed = Date.now() - started;
+        // Several no-progress rounds pass silently, then the third fire ends the
+        // turn naming the unprobeable silence.
+        expect(elapsed).toBeGreaterThanOrEqual(400);
+        // Windows pays several CIM snapshots (~1 s each) to reap the killed tree.
+        const ceilingMs = process.platform === "win32" ? 45_000 : 15_000;
+        expect(elapsed).toBeLessThan(ceilingMs);
+        expect(result.stop).toEqual({
+          kind: "infra",
+          cause: "timeout",
+          details:
+            "no-progress timeout 150ms exceeded (probe: unprobeable: no-progress silence, acpx never answers mid-turn)",
+        });
+        // No probe prompt ever reached the fake: one setup plus the one prompt.
+        expect(stub.invocations()).toHaveLength(2);
+        expect(
+          stub
+            .records()
+            .filter((record) => record.prompt?.includes("[[mode:hang]]")),
+        ).toHaveLength(1);
+      } finally {
+        stub.cleanup();
+      }
+    },
+    ABNORMAL_TURN_MS,
+  );
 }
 
 function acpxHarnessPromptResultPrecedencePart4(

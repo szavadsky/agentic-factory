@@ -1,12 +1,19 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { buildStubOwnerModule } from "../helpers/stub-identity.js";
+import { STUB_OWNERS } from "../helpers/stub-owner.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
+import { removeStubTree } from "../helpers/tmp.js";
 import { removeAtFileEnd } from "../setup/tmp-cleanup.js";
 import { stubJsonOptions } from "./acpx-stub-script.js";
 import type { AcpxInvocation } from "./acpx-stub-types.js";
 
 /** Bound on the stub's startup wait, so a failed spawn reports instead of hanging. */
 const READY_TIMEOUT_MS = 30_000;
+
+/** The ownership recorder the stub imports; see buildStubOwnerModule. */
+const OWNER_MODULE = await buildStubOwnerModule();
 
 export interface AcpxStub {
   binary: string;
@@ -125,13 +132,9 @@ export function createAcpxStub(opts: AcpxStubOptions = {}): AcpxStub {
   const logPath = path.join(dir, "invocations.ndjson");
   const readyPath = path.join(dir, "ready");
   const stateDir = path.join(dir, "state");
-  const binary = path.join(dir, "acpx-stub.js");
   const js = stubJsonOptions(opts);
-  const script = `#!/usr/bin/env bun
-import fs from "node:fs";
-import path from "node:path";
-import { spawnSync } from "node:child_process";
-
+  const script = `import { recordStubOwner } from ${JSON.stringify(OWNER_MODULE)}; import fs from "node:fs";
+import path from "node:path"; import { spawnSync } from "node:child_process";
 const args = process.argv.slice(2);
 const logPath = ${JSON.stringify(logPath)};
 const readyPath = ${JSON.stringify(readyPath)};
@@ -147,7 +150,7 @@ const flag = (names) => {
 };
 const promptFile = flag(["-f", "--file"]);
 const prompt = promptFile === "-" ? fs.readFileSync(0, "utf8") : (args[args.length - 1] ?? "");
-fs.appendFileSync(logPath, JSON.stringify(promptFile === "-" ? { args, prompt } : { args }) + "\\n"); fs.writeFileSync(readyPath, "ready");
+fs.appendFileSync(logPath, JSON.stringify(promptFile === "-" ? { args, prompt } : { args }) + "\\n"); recordStubOwner(${JSON.stringify(path.join(dir, STUB_OWNERS))}); fs.writeFileSync(readyPath, "ready");
 const emit = (frame) => fs.writeSync(1, JSON.stringify(frame) + "\\n"); // Synchronous: process.exit() right after an async pipe write can drop the frame.
 const session = flag(["-s", "--session"]);
 const marker = (name) => {
@@ -205,7 +208,6 @@ const noSession = () =>
       data: { acpxCode: "NO_SESSION", origin: "cli", sessionId: "unknown" },
     },
   });
-
 if (args.includes("sessions") && args.includes("new")) {
   const name = flag(["--name"]) ?? "default";
   const requested = flag(["--model"]) ?? defaultModel ?? models?.[0]?.id;
@@ -422,10 +424,9 @@ if (reply) {
 
 if (sigintOnPrompt || mode === "sigint") {
   fs.writeSync(2, "[acpx] interrupted token=hunter2secret\\n");
-  // The real child traps SIGINT and exits 130, so no signal reaches the parent.
-  process.on("SIGINT", () => process.exit(130));
-  process.kill(process.pid, "SIGINT");
-  await new Promise(() => {});
+  // A trapped SIGINT exits 130 with no signal reaching the parent, which is
+  // all the adapter observes; raising one is not portable to Windows.
+  process.exit(130);
 }
 
 if (mode === "cancelled") {
@@ -451,7 +452,7 @@ if (hangAfterResult) {
 process.exit(promptExitCode);
 `;
 
-  fs.writeFileSync(binary, script, { mode: 0o755 });
+  const binary = writeStubExecutable(dir, "acpx-stub.js", script);
 
   const readRecords = (): AcpxInvocation[] =>
     fs.existsSync(logPath)
@@ -466,7 +467,7 @@ process.exit(promptExitCode);
     binary,
     cleanup: () => {
       unregisterCleanup();
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeStubTree(dir);
     },
     sessionNames: () => {
       if (!fs.existsSync(stateDir)) return [];

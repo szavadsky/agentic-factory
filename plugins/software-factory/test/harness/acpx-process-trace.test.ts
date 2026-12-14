@@ -4,7 +4,7 @@
  * the stop carries so the next tree-kill names its first death.
  */
 
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
 import { hostOs } from "../../src/core/os/index.js";
 import type { OsProcess } from "../../src/core/os/types.js";
 import { classifyAcpxTurn } from "../../src/harness/acpx/classify.js";
@@ -26,6 +26,8 @@ import {
   writeLock,
   writeRecord,
 } from "../helpers/acpx-trace.js";
+
+if (process.platform === "win32") setDefaultTimeout(60_000);
 
 /** A trace shaped like a tree-killed mid-stream turn, for classification tests. */
 function killedTrace(): AcpxProcessTrace {

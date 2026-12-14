@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { hostOs } from "../../src/core/os/index.js";
 import { removeAtFileEnd } from "../setup/tmp-cleanup.js";
+import { STUB_OWNERS, type StubOwner } from "./stub-owner.js";
 
 function insideGitRepo(dir: string): boolean {
   let current = fs.realpathSync(dir);
@@ -42,6 +44,112 @@ export function makeTmp(prefix: string): string {
   const dir = fs.mkdtempSync(path.join(tmpBase(), prefix));
   removeAtFileEnd(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
+}
+
+/**
+ * Removes a temp tree whose child may still hold a handle. Windows can hold
+ * a killed child's directory handle for several seconds after its exit, so a
+ * cleanup racing that release retries instead of failing the test.
+ */
+export function removeTree(dir: string): void {
+  const deadline = performance.now() + 10_000;
+  for (;;) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "EPERM" && code !== "EBUSY") throw error;
+      if (performance.now() >= deadline) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
+}
+
+/** The ownership records a stub appended; a missing file reads as none. */
+function readStubRecords(file: string): StubOwner[] {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+  const records: StubOwner[] = [];
+  for (const line of raw.split(/\r?\n/)) {
+    if (line.trim() === "") continue;
+    let value: unknown;
+    try {
+      value = JSON.parse(line);
+    } catch {
+      // A torn append names no trusted pid; a live holder still surfaces when
+      // the tree itself cannot be removed.
+      continue;
+    }
+    if (typeof value !== "object" || value === null) continue;
+    const { pid, start } = value as { pid?: unknown; start?: unknown };
+    if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 1) continue;
+    records.push(
+      typeof start === "string" && start !== "" ? { pid, start } : { pid },
+    );
+  }
+  return records;
+}
+
+/** How long a signalled stub may take to disappear before its removal is unresolved. */
+const STUB_EXIT_DEADLINE_MS = 5_000;
+
+/**
+ * Ends the stub invocations recorded in `dir` before removing it, so a
+ * hanging stub cannot keep the tree locked. Each record carries the pid and
+ * the host start token the stub read for itself; a pid is signalled only
+ * while a fresh host read still reports that token, so a pid reuser is
+ * spared and no stale number is ever signalled (design item 27). A live pid
+ * whose token is missing or unreadable, or one that survives the signal, is
+ * surfaced instead of guessed at; a mismatched token names a reuser, which
+ * the cleanup leaves alone.
+ */
+export function removeStubTree(dir: string): void {
+  const os = hostOs();
+  const signalled: number[] = [];
+  for (const record of readStubRecords(path.join(dir, STUB_OWNERS))) {
+    if (record.pid === process.pid || !os.isProcessAlive(record.pid)) continue;
+    if (record.start === undefined) {
+      throw new Error(
+        `stub cleanup: pid ${record.pid} is alive but recorded no start token; refusing an unproven kill`,
+      );
+    }
+    const start = os.processStartTime(record.pid);
+    if (start === undefined) {
+      if (!os.isProcessAlive(record.pid)) continue;
+      throw new Error(
+        `stub cleanup: the host reports no start token for live pid ${record.pid}; refusing an unproven kill`,
+      );
+    }
+    if (start !== record.start) continue;
+    try {
+      process.kill(record.pid, "SIGKILL");
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "ESRCH") throw error;
+      continue;
+    }
+    if (!signalled.includes(record.pid)) signalled.push(record.pid);
+  }
+
+  const deadline = performance.now() + STUB_EXIT_DEADLINE_MS;
+  for (const pid of signalled) {
+    while (os.isProcessAlive(pid) && performance.now() < deadline) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+    if (os.isProcessAlive(pid)) {
+      throw new Error(
+        `stub cleanup: pid ${pid} survived SIGKILL; its removal is unresolved`,
+      );
+    }
+  }
+
+  removeTree(dir);
 }
 
 export function tempPoolPaths(): { sessionsDir: string; goalDir: string } {
