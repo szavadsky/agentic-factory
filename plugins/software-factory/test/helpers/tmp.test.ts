@@ -156,7 +156,12 @@ describe("removeStubTree", () => {
 
   test("spares a pid whose host start token belongs to another process", async () => {
     const holder = await spawnHolder();
-    const other = await spawnHolder();
+    let other = await spawnHolder();
+    while (other.start === holder.start) {
+      other.stop();
+      await Bun.sleep(20);
+      other = await spawnHolder();
+    }
     // A pid reuser starts after the recorded stub exits, so a token that
     // names another process proves the pid is no longer the recorded stub.
     const dir = recordStub("tmp-helper-stub-reused-", [

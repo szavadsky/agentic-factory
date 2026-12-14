@@ -20,8 +20,9 @@ export function removeAtFileEnd(remove: () => void): () => void {
 
 // Standalone fixtures can import the helpers in this module without running
 // under `bun test`. Bun then rejects the `afterAll` registration because it is
-// outside of the test runner; ignore only that error and rethrow everything
-// else.
+// outside of the test runner; in that case fall back to a `process.on("exit")`
+// handler that runs the pending removers best-effort, and rethrow every other
+// error.
 try {
   afterAll(() => {
     const removers = [...pending];
@@ -45,4 +46,15 @@ try {
   ) {
     throw err;
   }
+  process.on("exit", () => {
+    const removers = [...pending];
+    pending.clear();
+    for (const remove of removers) {
+      try {
+        remove();
+      } catch {
+        // Best-effort: an exit handler cannot report failures.
+      }
+    }
+  });
 }
