@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { hostOs } from "../../src/core/os/index.js";
 import { removeAtFileEnd } from "../setup/tmp-cleanup.js";
 import { STUB_OWNERS, type StubOwner } from "./stub-owner.js";
@@ -100,6 +101,31 @@ function readStubRecords(file: string): StubOwner[] {
 const STUB_EXIT_DEADLINE_MS = 5_000;
 
 /**
+ * A killed stub whose parent is this process lingers as a zombie until
+ * reaped, and the synchronous poll never yields the event loop to reap it,
+ * so liveness alone never clears.
+ */
+function isZombie(pid: number): boolean {
+  try {
+    if (fs.existsSync("/proc")) {
+      const stat = fs.readFileSync(`/proc/${pid}/stat`, "utf8");
+      const state = stat
+        .slice(stat.lastIndexOf(")") + 1)
+        .trim()
+        .charAt(0);
+      return state === "Z" || state === "X";
+    }
+    const result = spawnSync("ps", ["-o", "stat=", "-p", String(pid)], {
+      encoding: "utf8",
+    });
+    if (result.error) return false;
+    return (result.stdout ?? "").trim().startsWith("Z");
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Ends the stub invocations recorded in `dir` before removing it, so a
  * hanging stub cannot keep the tree locked. Each record carries the pid and
  * the host start token the stub read for itself; a pid is signalled only
@@ -139,10 +165,14 @@ export function removeStubTree(dir: string): void {
 
   const deadline = performance.now() + STUB_EXIT_DEADLINE_MS;
   for (const pid of signalled) {
-    while (os.isProcessAlive(pid) && performance.now() < deadline) {
+    while (
+      os.isProcessAlive(pid) &&
+      !isZombie(pid) &&
+      performance.now() < deadline
+    ) {
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
     }
-    if (os.isProcessAlive(pid)) {
+    if (os.isProcessAlive(pid) && !isZombie(pid)) {
       throw new Error(
         `stub cleanup: pid ${pid} survived SIGKILL; its removal is unresolved`,
       );
