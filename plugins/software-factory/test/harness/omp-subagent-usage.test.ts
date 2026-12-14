@@ -2,13 +2,13 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const FIXTURES = path.resolve(import.meta.dir, "../fixtures/omp");
 
-const FAKE_OMP = `#!/usr/bin/env bun
-const path = require("node:path");
-const readline = require("node:readline");
+const FAKE_OMP = `import path from "node:path";
+import readline from "node:readline";
 const sessionsDir = process.argv[process.argv.indexOf("--session-dir") + 1];
 const sessionFile = path.join(sessionsDir, "parent.jsonl");
 let statsCalls = 0;
@@ -52,8 +52,7 @@ describe("omp subagent usage", () => {
       path.join(FIXTURES, "child-session-cost.jsonl"),
       path.join(childDir, "Scout.jsonl"),
     );
-    const binary = path.join(tmp, "fake-omp.js");
-    fs.writeFileSync(binary, FAKE_OMP, { mode: 0o755 });
+    const binary = writeStubExecutable(tmp, "fake-omp.js", FAKE_OMP);
     try {
       const harness = new OmpHarness({
         retention: "short",

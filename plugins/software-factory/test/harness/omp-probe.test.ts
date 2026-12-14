@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 /** A catalogue shaped like `omp models --json`, without a live model call. */
@@ -19,13 +20,11 @@ const MODELS = {
 };
 
 function fakeModelsBinary(dir: string): string {
-  const binary = path.join(dir, "fake-omp");
-  fs.writeFileSync(
-    binary,
-    `#!/usr/bin/env bun\nprocess.stdout.write(${JSON.stringify(JSON.stringify(MODELS))} + "\\n");\n`,
-    { mode: 0o755 },
+  return writeStubExecutable(
+    dir,
+    "fake-omp",
+    `process.stdout.write(${JSON.stringify(JSON.stringify(MODELS))} + "\\n");\n`,
   );
-  return binary;
 }
 
 async function withProbe(

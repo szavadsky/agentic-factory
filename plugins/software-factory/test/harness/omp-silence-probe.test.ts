@@ -9,6 +9,7 @@ import {
   silentWaitMs,
 } from "../../src/harness/silence-probe.js";
 import type { HarnessProbe } from "../../src/harness/silence-probe-types.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 /**
@@ -19,10 +20,9 @@ import { makeTmp } from "../helpers/tmp.js";
  * FAKE_STEER_LOG records steer messages,
  * FAKE_STEER_CHATTER emits that many textless tool updates after a steer.
  */
-const PROBE_OMP = `#!/usr/bin/env bun
+const PROBE_OMP = `import fs from "node:fs";
+import readline from "node:readline";
 if (process.argv.includes("--version")) { console.log(process.env.FAKE_VERSION || "omp 19.4.5"); process.exit(0); }
-const fs = require("node:fs");
-const readline = require("node:readline");
 process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\n");
 let promptId = null;
 const emit = (o) => process.stdout.write(JSON.stringify(o) + "\\n");
@@ -104,25 +104,7 @@ function probeHarness(): {
   cleanup: () => void;
 } {
   const dir = makeTmp("omp-silence-");
-  const script = path.join(dir, "fake-omp.js");
-  fs.writeFileSync(script, PROBE_OMP, { mode: 0o755 });
-  // The version check runs inside the first no-progress window, whose tier
-  // budgets are wall-clock: answer it from sh so a load-inflated bun cold start
-  // stays out of the probe chain. The RPC face still runs the fake script.
-  const binary = path.join(dir, "fake-omp");
-  fs.writeFileSync(
-    binary,
-    `#!/bin/sh
-for arg in "$@"; do
-  if [ "$arg" = "--version" ]; then
-    echo "\${FAKE_VERSION:-omp 19.4.5}"
-    exit 0
-  fi
-done
-exec bun "${script}" "$@"
-`,
-    { mode: 0o755 },
-  );
+  const binary = writeStubExecutable(dir, "fake-omp", PROBE_OMP);
   const harness = new OmpHarness({
     retention: "short",
     binary,

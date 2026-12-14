@@ -2,16 +2,16 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 /**
  * A stub omp whose transcript serves two models while its session stats carry
  * a different aggregate, so a test can tell which source priced the turn.
  */
-const FAKE_OMP = `#!/usr/bin/env bun
-const fs = require("node:fs");
-const path = require("node:path");
-const readline = require("node:readline");
+const FAKE_OMP = `import fs from "node:fs";
+import path from "node:path";
+import readline from "node:readline";
 const modelIndex = process.argv.indexOf("--model");
 const model = modelIndex > 0 ? process.argv[modelIndex + 1] : "unknown";
 const sessionsDir = process.argv[process.argv.indexOf("--session-dir") + 1];
@@ -74,8 +74,7 @@ async function turn(
   const tmp = makeTmp("omp-alias-usage-");
   const sessionDir = path.join(tmp, "sessions");
   fs.mkdirSync(path.join(sessionDir, "omp", "sessions"), { recursive: true });
-  const binary = path.join(tmp, "fake-omp.js");
-  fs.writeFileSync(binary, FAKE_OMP, { mode: 0o755 });
+  const binary = writeStubExecutable(tmp, "fake-omp.js", FAKE_OMP);
   return {
     tmp,
     harness: new OmpHarness({

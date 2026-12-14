@@ -8,6 +8,7 @@ import { compactSession } from "../../src/kernel/flow-context.js";
 import { sessionCacheHot } from "../../src/kernel/sessions.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { installFakeClock } from "../helpers/fake-clock.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 function fakeOmpScript(
@@ -15,9 +16,8 @@ function fakeOmpScript(
   promptsPath: string,
   promptDelayMs = 0,
 ): string {
-  return `#!/usr/bin/env bun
-const fs = require("node:fs");
-const readline = require("node:readline");
+  return `import fs from "node:fs";
+import readline from "node:readline";
 const argv = process.argv.slice(2);
 const logPath = ${JSON.stringify(logPath)};
 const promptsPath = ${JSON.stringify(promptsPath)};
@@ -98,11 +98,10 @@ function createFakeOmp(options: { promptDelayMs?: number } = {}): FakeOmp {
   const tmp = makeTmp("omp-resume-");
   const logPath = path.join(tmp, "invocations.ndjson");
   const promptsPath = path.join(tmp, "prompts.ndjson");
-  const binary = path.join(tmp, "fake-omp.js");
-  fs.writeFileSync(
-    binary,
+  const binary = writeStubExecutable(
+    tmp,
+    "fake-omp.js",
     fakeOmpScript(logPath, promptsPath, options.promptDelayMs),
-    { mode: 0o755 },
   );
   return {
     binary,

@@ -8,6 +8,7 @@ import type { SandboxCommand } from "../../src/core/os/index.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import { OmpRpc } from "../../src/harness/omp/rpc.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createAcpxStub } from "./acpx-stub.js";
 import { BWRAP, bwrapBase, recordingWrapper } from "./sandbox-helpers.js";
@@ -64,10 +65,10 @@ function fakeOmp(
     seenFile?: string;
   },
 ): string {
-  const binary = path.join(dir, "fake-omp.js");
-  fs.writeFileSync(
-    binary,
-    `#!/usr/bin/env bun
+  return writeStubExecutable(
+    dir,
+    "fake-omp.js",
+    `
 import fs from "node:fs";
 import path from "node:path";
 ${opts.seenFile ? `fs.appendFileSync(${JSON.stringify(opts.seenFile)}, JSON.stringify(process.argv.slice(2)) + "\\n");` : ""}
@@ -127,9 +128,7 @@ process.stdin.on("data", (chunk) => {
   }
 });
 `,
-    { mode: 0o755 },
   );
-  return binary;
 }
 
 describe("RunProcessOptions.sandbox", () => {

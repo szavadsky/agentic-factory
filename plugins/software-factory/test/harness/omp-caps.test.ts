@@ -2,31 +2,22 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { OmpHarness } from "../../src/harness/omp/index.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 /** A stand-in binary that answers the two probes `caps` makes. */
 function ompBinary(sessionDir: string, version: string): string {
   const dir = path.join(sessionDir, "bin");
-  fs.mkdirSync(dir, { recursive: true });
-  const binary = path.join(dir, "omp");
-  fs.writeFileSync(
-    binary,
+  return writeStubExecutable(
+    dir,
+    "omp",
     [
-      "#!/bin/sh",
-      'if [ "$1" = "--version" ]; then',
-      `  echo "omp/${version}"`,
-      "  exit 0",
-      "fi",
-      'if [ "$1" = "models" ]; then',
-      "  echo '{\"models\":[]}'",
-      "  exit 0",
-      "fi",
-      "exit 1",
-      "",
+      "const argv = process.argv.slice(2);",
+      `if (argv[0] === "--version") { process.stdout.write("omp/${version}\\n"); process.exit(0); }`,
+      `if (argv[0] === "models") { process.stdout.write('{"models":[]}\\n'); process.exit(0); }`,
+      "process.exit(1);",
     ].join("\n"),
-    { mode: 0o755 },
   );
-  return binary;
 }
 
 describe("omp caps", () => {

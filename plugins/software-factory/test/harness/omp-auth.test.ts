@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { probeOmpAuth } from "../../src/harness/omp/auth.js";
 import { OmpRuntime } from "../../src/harness/omp/runtime.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const MODELS = JSON.stringify({
@@ -13,32 +14,38 @@ const MODELS = JSON.stringify({
   ],
 });
 
-const STUB = `#!/bin/sh
-case "$*" in
-  *"models --json"*)
-    printf '%s\\n' '${MODELS}'
-    exit 0
-    ;;
-  *"token dead"*)
-    printf '%s\\n' 'No active credential found for provider "dead".' >&2
-    exit 1
-    ;;
-  *"token live"*) exit 0 ;;
-  *"token bad"*)
-    printf '%s\\n' 'Unauthorized: invalid api key' >&2
-    exit 1
-    ;;
-  *"--model @dead"*)
-    printf '%s\\n' 'Unauthorized: invalid api key' >&2
-    exit 1
-    ;;
-  *"--model @live"*)
-    printf '%s\\n' 'OK'
-    exit 0
-    ;;
-esac
-printf '%s\\n' "unexpected args: $*" >&2
-exit 9
+const STUB = `
+const argv = process.argv.slice(2);
+const joined = argv.join(" ");
+if (joined.includes("models --json")) {
+  process.stdout.write(${JSON.stringify(MODELS)} + "\\n");
+  process.exit(0);
+}
+const tokenIndex = argv.indexOf("token");
+if (tokenIndex >= 0) {
+  const provider = argv[tokenIndex + 1];
+  if (provider === "dead") {
+    process.stderr.write('No active credential found for provider "dead".\\n');
+    process.exit(1);
+  }
+  if (provider === "live") process.exit(0);
+  if (provider === "bad") {
+    process.stderr.write("Unauthorized: invalid api key\\n");
+    process.exit(1);
+  }
+}
+const modelIndex = argv.indexOf("--model");
+const model = modelIndex >= 0 ? argv[modelIndex + 1] : "";
+if (model === "@dead") {
+  process.stderr.write("Unauthorized: invalid api key\\n");
+  process.exit(1);
+}
+if (model === "@live") {
+  process.stdout.write("OK\\n");
+  process.exit(0);
+}
+process.stderr.write("unexpected args: " + joined + "\\n");
+process.exit(9);
 `;
 
 interface Stub {
@@ -48,8 +55,7 @@ interface Stub {
 
 function stubRuntime(): Stub {
   const root = makeTmp("omp-auth-");
-  const binary = path.join(root, "omp");
-  fs.writeFileSync(binary, STUB, { mode: 0o755 });
+  const binary = writeStubExecutable(root, "omp", STUB);
   const sessionDir = path.join(root, "sessions");
   return {
     runtime: new OmpRuntime({ sessionDir, retention: "short", binary }),

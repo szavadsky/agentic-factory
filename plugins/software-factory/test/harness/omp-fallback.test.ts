@@ -3,10 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import type { Stop } from "../../src/harness/types.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 
-const FAKE_OMP = `#!/usr/bin/env bun
-const readline = require("node:readline");
+const FAKE_OMP = `import readline from "node:readline";
 const modelIndex = process.argv.indexOf("--model");
 const model = modelIndex > 0 ? process.argv[modelIndex + 1] : "unknown";
 let prompted = false;
@@ -66,8 +66,7 @@ function ompHarnessFallbackChainPart1() {
   it("makes one call on a quota stop, latches the pool and skips the fallback", async () => {
     const tmp = makeTmp("omp-fallback-");
     try {
-      const binary = path.join(tmp, "fake-omp.js");
-      fs.writeFileSync(binary, FAKE_OMP, { mode: 0o755 });
+      const binary = writeStubExecutable(tmp, "fake-omp.js", FAKE_OMP);
       const harness = new OmpHarness({
         retention: "short",
         binary,
@@ -109,8 +108,7 @@ function ompHarnessFallbackChainPart2() {
   it("backs off and fails over when the backend resets the socket", async () => {
     const tmp = makeTmp("omp-reset-");
     try {
-      const binary = path.join(tmp, "fake-omp.js");
-      fs.writeFileSync(binary, FAKE_OMP, { mode: 0o755 });
+      const binary = writeStubExecutable(tmp, "fake-omp.js", FAKE_OMP);
       const harness = new OmpHarness({
         retention: "short",
         binary,
