@@ -389,6 +389,7 @@
         "test/kernel/agent-timeout-usage.test.ts",
         "test/kernel/agent-turn-outcome-delivery-2.test.ts",
         "test/kernel/agent-turn-prompt-size.test.ts",
+        "test/kernel/turn-map.test.ts",
         "test/kernel/agent-unfinished-turn.test.ts",
         "test/kernel/agent.test.ts",
         "test/kernel/analysis-branch-sync.test.ts",

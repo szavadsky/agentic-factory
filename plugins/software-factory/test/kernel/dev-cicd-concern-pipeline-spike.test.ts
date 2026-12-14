@@ -28,6 +28,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 describe("dev CI/CD concern pipeline and spike dispatch", () => {
   const reposToClean: ReturnType<typeof setupFlowRepo>["repo"][] = [];
@@ -136,7 +137,7 @@ printf 'outcome: %s\\nsummary: resolved as %s\\n' ${JSON.stringify(closingOutcom
             return fakeTurnResult(req);
           }
           if (slug === "dev-raise" && step === "implement") {
-            expect(req.prompt).toContain("cicdConcern:");
+            expect(promptWithMap(req)).toContain("cicdConcern:");
             fs.writeFileSync(
               path.join(req.cwd!, `${slug}.txt`),
               `${slug}\n`,

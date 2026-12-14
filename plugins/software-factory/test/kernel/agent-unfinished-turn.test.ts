@@ -244,7 +244,7 @@ function rendersTodaysAskWithoutUnfinishedPrompt(): void {
 }
 
 function showsTheSameOutcomeExampleInTheRepairAsk(): void {
-  it("shows the step's outcome example in the first ask and the repair ask", async () => {
+  it("shows the outcome example in the first ask's map and inline in the repair ask", async () => {
     const { root, fake, runtime } = await setupDirect();
     try {
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
@@ -260,9 +260,13 @@ function showsTheSameOutcomeExampleInTheRepairAsk(): void {
         [...text.matchAll(/```ya?ml\n([\s\S]*?)```/g)]
           .map((match) => match[1]!)
           .filter((block) => /^status:/m.test(block));
-      const first = examples(fake.calls[0]!.prompt);
-      expect(first).toHaveLength(1);
-      expect(examples(fake.calls[1]!.prompt)).toEqual(first);
+      const first = fake.calls[0]!.prompt;
+      expect(examples(first)).toHaveLength(0);
+      expect(first).toContain("§outcome_schema");
+      const second = fake.calls[1]!.prompt;
+      expect(examples(second)).toEqual(
+        examples(outcomeExampleVar("implementer", "any")),
+      );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

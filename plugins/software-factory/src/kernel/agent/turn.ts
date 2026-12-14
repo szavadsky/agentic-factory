@@ -30,6 +30,7 @@ import {
   OUTCOME_SETTLE_MS,
   overflowed,
 } from "./chain.js";
+import { mappedAsk } from "./turn-map.js";
 import { settleLiveProcess } from "./turn-settle.js";
 import type {
   AgentTurnSpec,
@@ -77,19 +78,40 @@ async function prepareTurn(
   // legs render the bare initial/messages template. A foreign session never
   // resumes. Both variants are memoized so each leg reuses its render.
   const prompts = runtime.prompts.child(spec.vars);
+  const turnMaps: string[] = [];
+  let cachedValues: Record<string, unknown> | undefined;
+  const turnValues = (): Record<string, unknown> => {
+    cachedValues ??= {
+      ...prompts.defaults,
+      ...spec.vars,
+      ...renderVars,
+    };
+    return cachedValues;
+  };
   const resumedEligible =
     spec.session !== undefined && spec.foreignSession !== true;
   let initialPrompt: string | undefined;
   let resumedPrompt: string | undefined;
+  const renderAsk = (fragment: string): string =>
+    mappedAsk(
+      prompts.render(fragment, renderVars),
+      turnValues(),
+      {
+        outcomePath: started.outcomePath,
+        cwd: spec.cwd,
+        step: spec.meta.step,
+        promptName: spec.target.prompt,
+      },
+      (mapPath) => turnMaps.push(mapPath),
+    );
   const promptFor = (resumes: boolean): string => {
     if (resumes && resumedEligible) {
-      resumedPrompt ??= prompts.render(
+      resumedPrompt ??= renderAsk(
         firstAskFragment(runtime.prompts, spec.target.prompt, true),
-        renderVars,
       );
       return resumedPrompt;
     }
-    initialPrompt ??= prompts.render(spec.target.prompt, renderVars);
+    initialPrompt ??= renderAsk(spec.target.prompt);
     return initialPrompt;
   };
   const prompt = promptFor(resumedEligible);
@@ -108,6 +130,7 @@ async function prepareTurn(
     prompt,
     promptFor,
     promptBytes,
+    turnMaps,
     pack,
     timeouts,
     planWho,
