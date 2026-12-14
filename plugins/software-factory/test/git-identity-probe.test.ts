@@ -1,10 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import fs from "node:fs";
-import path from "node:path";
 import { git } from "../src/core/git/exec.js";
-import { realGitPath } from "./helpers/real-git.js";
-import { writeStubExecutable } from "./helpers/stub-exe.js";
-import { makeTmp } from "./helpers/tmp.js";
+import { installGitCounter } from "./helpers/git-counter.js";
 import { createTmpRepo, type TmpRepo } from "./helpers/tmp-repo.js";
 
 const CALLER_IDENTITY: Record<string, string> = {
@@ -16,17 +12,11 @@ const CALLER_IDENTITY: Record<string, string> = {
 
 const FALLBACK_IDENTITY = "Software Factory <factory@local>";
 
-interface SpawnCounter {
-  read(): string[];
-  reset(): void;
-  restore(): void;
-}
-
-let counter: SpawnCounter;
+let counter: ReturnType<typeof installGitCounter>;
 
 describe("repo identity probe", () => {
   beforeAll(() => {
-    counter = installSpawnCounter();
+    counter = installGitCounter();
   }, 120_000);
 
   afterAll(() => {
@@ -143,50 +133,4 @@ async function lastAuthor(
 /** Args of the batch identity probe spawns in the shim's log. */
 function probeSpawns(spawns: string[]): string[] {
   return spawns.filter((args) => args.startsWith("config --local"));
-}
-
-/**
- * Puts a recording `git` ahead of the real one so the probe's spawns can be
- * counted; each shim line carries the arguments the child received. The shim
- * is a real executable on every host: a shebang script is unspawnable on
- * Windows and a bare `git` there resolves only to `git.exe`.
- */
-function installSpawnCounter(): SpawnCounter {
-  const shimDir = makeTmp("factory-git-shim-");
-  // Build the shared template repo before the shim shadows `git`: fixture
-  // setup is not a spawn under test, and its git calls would pay the shim.
-  createTmpRepo();
-
-  const logPath = path.join(shimDir, "spawns.log");
-  const gitPath = realGitPath();
-  writeStubExecutable(
-    shimDir,
-    "git",
-    [
-      'import fs from "node:fs";',
-      "const args = process.argv.slice(2);",
-      `fs.appendFileSync(${JSON.stringify(logPath)}, args.join(" ") + "\\n");`,
-      `const child = Bun.spawn([${JSON.stringify(gitPath)}, ...args], {`,
-      "  windowsHide: true,",
-      '  stdin: "inherit",',
-      '  stdout: "inherit",',
-      '  stderr: "inherit",',
-      "});",
-      "process.exit(await child.exited);",
-    ].join("\n"),
-  );
-  const originalPath = process.env.PATH ?? "";
-  process.env.PATH = `${shimDir}${path.delimiter}${originalPath}`;
-  return {
-    read(): string[] {
-      if (!fs.existsSync(logPath)) return [];
-      return fs.readFileSync(logPath, "utf8").split("\n").filter(Boolean);
-    },
-    reset(): void {
-      fs.writeFileSync(logPath, "");
-    },
-    restore(): void {
-      process.env.PATH = originalPath;
-    },
-  };
 }
