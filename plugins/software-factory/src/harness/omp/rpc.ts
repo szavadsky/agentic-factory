@@ -7,12 +7,15 @@ import { newSeamId } from "../../core/seam-marker.js";
 import {
   captureSeamTree,
   endSeam,
+  SeamCleanupUnresolvedError,
   trackSeamGroup,
 } from "../../core/seam-processes.js";
 import {
+  maySignalClaim,
   registerChildGroup,
   unregisterChildGroup,
 } from "../../core/shutdown.js";
+import type { ChildGroupClaim } from "../../core/types.js";
 import { stopDetails } from "../details.js";
 import {
   closeHarnessChild,
@@ -62,11 +65,16 @@ export class OmpRpc {
   private readonly maxStderrBytes: number;
   private nextId = 0;
   private exitResult?: { code: number | null; signal: string | null };
+  private leaderExited = false;
+  /** The leader's registry claim; a later signal must still match its token. */
+  private leaderStart: ChildGroupClaim | undefined;
   readonly exited: Promise<{ code: number | null; signal: string | null }>;
   private readonly opts: OmpRpcOptions;
   private readonly seamId = newSeamId();
   private seamRelease: (() => void) | undefined;
   private seamCaptured: number[] = [];
+  private seamSpawnedAt = 0;
+  private seamEndedAt = 0;
   private seamReaped = false;
 
   constructor(opts: OmpRpcOptions) {
@@ -77,6 +85,7 @@ export class OmpRpc {
       opts.args,
       opts.sandbox,
     );
+    this.seamSpawnedAt = Date.now();
     this.child = spawn(command.executable, command.args, {
       cwd: opts.cwd,
       detached: true,
@@ -85,7 +94,7 @@ export class OmpRpc {
       env: childEnv({ allow: opts.envAllowlist, seam: this.seamId }),
     });
     this.pid = this.child.pid ?? 0;
-    if (this.pid > 0) registerChildGroup(this.pid);
+    this.leaderStart = this.pid > 0 ? registerChildGroup(this.pid) : undefined;
     if (this.pid > 0)
       this.seamRelease = trackSeamGroup(opts.cwd, this.pid, this.seamId);
 
@@ -101,7 +110,7 @@ export class OmpRpc {
       const finish = (code: number | null, signal: string | null) => {
         if (this.exitResult) return;
         this.exitResult = { code, signal };
-        if (this.pid > 0) unregisterChildGroup(this.pid);
+        unregisterChildGroup(this.leaderStart);
         const abnormal = signal !== null && signal !== undefined;
         // A loaded host can take longer for seam cleanup than a caller's frame
         // timeout; the exit fact must win, so reject waiters before seam cleanup.
@@ -117,6 +126,13 @@ export class OmpRpc {
           resolve({ code, signal });
         });
       };
+      this.child.on("exit", (_code, signal) => {
+        if (this.seamEndedAt <= 0) this.seamEndedAt = Date.now();
+        if (this.leaderExited) return;
+        this.leaderExited = true;
+        unregisterChildGroup(this.leaderStart);
+        void this.finishSeam(signal !== null && signal !== undefined);
+      });
       this.child.on("close", (code, signal) => finish(code, signal));
       this.child.on("error", (error) => {
         this.stderrText =
@@ -137,13 +153,32 @@ export class OmpRpc {
     this.seamReaped = true;
     const release = this.seamRelease;
     this.seamRelease = undefined;
-    await endSeam({
-      seamId: this.seamId,
-      pid: this.pid,
-      captured: this.seamCaptured,
-      abnormal,
-      release,
-    });
+    const roots =
+      this.pid > 0 && this.seamSpawnedAt > 0
+        ? [
+            {
+              pid: this.pid,
+              spawnedAt: this.seamSpawnedAt,
+              endedAt: this.seamEndedAt || Date.now(),
+            },
+          ]
+        : [];
+    try {
+      await endSeam({
+        seamId: this.seamId,
+        pid: this.pid,
+        captured: this.seamCaptured,
+        abnormal,
+        release,
+        roots,
+      });
+    } catch (error) {
+      if (error instanceof SeamCleanupUnresolvedError) {
+        logger.warn(`[omp] ${error.message}`);
+        return;
+      }
+      throw error;
+    }
   }
 
   /** Waits for the protocol ready frame; a launch failure surfaces stderr. */
@@ -230,8 +265,14 @@ export class OmpRpc {
   }
 
   private kill(signal: NodeJS.Signals): void {
-    if (this.exitResult) return;
+    if (this.exitResult || this.leaderExited) return;
     if (this.pid > 0) {
+      if (!maySignalClaim(this.leaderStart)) {
+        try {
+          this.child.kill(signal);
+        } catch {}
+        return;
+      }
       this.seamCaptured = captureSeamTree(this.pid);
       hostOs().killGroup(this.pid, signal);
       return;
@@ -248,6 +289,7 @@ export class OmpRpc {
         closeStdin: () => this.child.stdin.end(),
         kill: (signal) => this.kill(signal),
         exited: this.exited,
+        hasExited: () => this.leaderExited || this.exitResult !== undefined,
       },
       graceMs,
       HARNESS_TERM_GRACE_MS,
@@ -277,6 +319,7 @@ export class OmpRpc {
         closeStdin: () => this.child.stdin.end(),
         kill: (signal) => this.kill(signal),
         exited: this.exited,
+        hasExited: () => this.leaderExited || this.exitResult !== undefined,
       },
       HARNESS_STDIN_SETTLE_MS,
       HARNESS_TERM_GRACE_MS,

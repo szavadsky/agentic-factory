@@ -16,6 +16,7 @@ import type { SummonTrigger, TaskOrigin } from "./origin-metrics-types.js";
 import type { PlanDocument } from "./plan-file-types.js";
 import type {
   ArtifactStore,
+  CoalescedCicdConcern,
   FlowDefinition,
   GoalStatus,
   ReportTask,
@@ -110,6 +111,8 @@ export interface StatusDocument {
   packBytes?: number;
   /** Open, non-FYI concerns: what the dashboard's default view lists. */
   openConcerns: StatusOpenConcern[];
+  /** Repeats coalesced to owned CI/CD incidents: source and disposition stay visible. */
+  cicdCoalesced?: CoalescedCicdConcern[];
   /** Every steer the mailbox or a route record names. */
   steers: StatusSteer[];
   /** Tasks by origin: where each task file came from, first match wins. */

@@ -1,14 +1,21 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
-import { isChildGroupAlive } from "../../src/core/shutdown.js";
+import {
+  isChildGroupAlive,
+  registerChildGroup,
+  terminateAllChildGroups,
+  unregisterChildGroup,
+} from "../../src/core/shutdown.js";
+import type { ChildGroupClaim } from "../../src/core/types.js";
 import { promptGroupIsLive } from "../../src/harness/acpx/liveness.js";
 import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
 import { runPromptProcess } from "../../src/harness/acpx/turn/process.js";
 import type { AcpxRuntime } from "../../src/harness/acpx/turn/types.js";
 import type { SessionRef } from "../../src/harness/types.js";
 import { makeTmp } from "../helpers/tmp.js";
+if (process.platform === "win32") setDefaultTimeout(60_000);
 
 function runtimeFor(dir: string): AcpxRuntime {
   return {
@@ -64,15 +71,13 @@ function lingeringGroupKeepsSessionLive(): void {
       expect(promptGroupIsLive(runtime.activePids, sessionFor(dir, name))).toBe(
         false,
       );
-      const survivors = hostOs()
-        .processes()
-        .filter(
-          (proc) =>
-            proc.pid !== process.pid &&
-            proc.cwd !== undefined &&
-            (proc.cwd === path.resolve(dir) ||
-              proc.cwd.startsWith(`${path.resolve(dir)}${path.sep}`)),
-        );
+      const survivors = (hostOs().processes() ?? []).filter(
+        (proc) =>
+          proc.pid !== process.pid &&
+          proc.cwd !== undefined &&
+          (proc.cwd === path.resolve(dir) ||
+            proc.cwd.startsWith(`${path.resolve(dir)}${path.sep}`)),
+      );
       expect(survivors).toEqual([]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -119,8 +124,51 @@ function onlyEsrchProvesGone(): void {
   });
 }
 
+function staleLivenessKeepsNewerClaim(): void {
+  it("a stale liveness callback cannot unregister a newer claim for the same pid", async () => {
+    const os = hostOs();
+    const originalIsGroupAlive = os.isGroupAlive;
+    const originalKillGroup = os.killGroup;
+    const originalStartTime = os.processStartTime;
+    const pid = 999_912;
+    const name = "reused";
+    const activePids = new Map<string, ChildGroupClaim>();
+    const signals: Array<{ pgid: number; signal: NodeJS.Signals }> = [];
+    let current: string | undefined = "first";
+    let newer: ChildGroupClaim | undefined;
+    try {
+      os.processStartTime = (target) =>
+        target === pid ? current : originalStartTime(target);
+      const stale = registerChildGroup(pid);
+      if (stale === undefined) throw new Error("claim missing");
+      current = "second";
+      newer = registerChildGroup(pid);
+      activePids.set(name, stale);
+      os.isGroupAlive = () => false;
+      os.killGroup = (pgid, signal) => {
+        signals.push({ pgid, signal });
+      };
+      expect(promptGroupIsLive(activePids, sessionFor("/tmp", name))).toBe(
+        false,
+      );
+      expect(activePids.has(name)).toBe(false);
+      await terminateAllChildGroups(0);
+      expect(
+        signals.filter((call) => call.pgid === pid).map((call) => call.signal),
+      ).toEqual(["SIGTERM", "SIGKILL"]);
+    } finally {
+      os.isGroupAlive = originalIsGroupAlive;
+      os.killGroup = originalKillGroup;
+      os.processStartTime = originalStartTime;
+      unregisterChildGroup(newer);
+      activePids.clear();
+    }
+  });
+}
+
 describe("acpx prompt child liveness", () => {
   lingeringGroupKeepsSessionLive();
   exitedGroupIsDropped();
   onlyEsrchProvesGone();
+  staleLivenessKeepsNewerClaim();
 });

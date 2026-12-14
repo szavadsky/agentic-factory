@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import type { SessionRef } from "../../src/harness/types.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 /**
@@ -13,9 +14,8 @@ import { makeTmp } from "../helpers/tmp.js";
  * usage report, so that turn is not a glitch.
  */
 function fakeOmpScript(logPath: string, servedPath: string): string {
-  return `#!/usr/bin/env bun
-const fs = require("node:fs");
-const readline = require("node:readline");
+  return `import fs from "node:fs";
+import readline from "node:readline";
 const argv = process.argv.slice(2);
 const logPath = ${JSON.stringify(logPath)};
 const servedPath = ${JSON.stringify(servedPath)};
@@ -63,8 +63,11 @@ function fixture(): {
   const tmp = makeTmp("omp-glitch-");
   const logPath = path.join(tmp, "invocations.ndjson");
   const servedPath = path.join(tmp, "served.ndjson");
-  const binary = path.join(tmp, "fake-omp.js");
-  fs.writeFileSync(binary, fakeOmpScript(logPath, servedPath), { mode: 0o755 });
+  const binary = writeStubExecutable(
+    tmp,
+    "fake-omp.js",
+    fakeOmpScript(logPath, servedPath),
+  );
   const lines = (file: string): unknown[] =>
     fs.existsSync(file)
       ? fs

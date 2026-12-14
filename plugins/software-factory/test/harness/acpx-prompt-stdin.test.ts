@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -9,6 +9,7 @@ import type { AcpxRuntime } from "../../src/harness/acpx/turn/types.js";
 import { runAcpxTurn } from "../../src/harness/acpx/turn.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { request } from "./acpx-request.js";
+if (process.platform === "win32") setDefaultTimeout(60_000);
 
 /**
  * A stand-in for acpx launched through the running Bun (`process.execPath`),

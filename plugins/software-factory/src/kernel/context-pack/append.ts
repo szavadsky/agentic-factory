@@ -369,6 +369,27 @@ export function appendCodeMap(
   lines.push(...input.codeMap.map((entry) => `- ${entry}`));
 }
 
+/** Repeats coalesced to owned incidents: source, disposition and no-run. */
+function appendCoalesced(
+  lines: string[],
+  coalesced: ContextPackInput["cicdCoalesced"],
+): void {
+  if (!coalesced || coalesced.length === 0) return;
+  lines.push("", "### Coalesced goal-branch CI/CD repeats");
+  for (const repeat of coalesced) {
+    const d = repeat.disposition;
+    const owner = d.slug
+      ? `; repair task \`${d.slug}\``
+      : d.resolvedSeq !== undefined
+        ? `; architect record #${d.resolvedSeq}`
+        : "";
+    const advisory = d.couldNotStart ? ", advisory" : "";
+    lines.push(
+      `- \`${repeat.source}\` (record #${repeat.concernSeq}): coalesced to record #${d.seq} (${d.outcome}${advisory}${owner}); disposition from \`${d.source}\`; no pipeline run`,
+    );
+  }
+}
+
 export function appendInfra(lines: string[], input: ContextPackInput): void {
   lines.push(
     "",
@@ -400,6 +421,7 @@ export function appendInfra(lines: string[], input: ContextPackInput): void {
       "- resolution: address the CI/CD architecture/design issue; ending the architect turn with decision `continue` or `done` resolves it unless `resolveCicdConcern: false` is set",
     );
   }
+  appendCoalesced(lines, input.cicdCoalesced);
   const orphans = input.cicdOrphanedSkips;
   if (orphans && orphans.length > 0) {
     lines.push(

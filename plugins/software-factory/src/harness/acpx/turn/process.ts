@@ -6,6 +6,7 @@ import type { AcpxRunConfig } from "../config.js";
 import type { AcpxTranscriptParser } from "../transcript.js";
 import { PromptProcessRun } from "./process-run.js";
 import type { AcpxRuntime, PromptProcessResult } from "./types.js";
+import type { AcpxSeam } from "./seam.js";
 
 /** One prompt process: stream stdout into the parser, enforce the three tier bounds. */
 export function runPromptProcess(
@@ -21,6 +22,7 @@ export function runPromptProcess(
   sandbox?: SandboxCommand,
   onDeadline?: TurnRequest["onDeadline"],
   prompt?: string,
+  seam?: AcpxSeam,
 ): Promise<PromptProcessResult> {
   if (signal?.aborted) {
     return Promise.resolve({
@@ -46,6 +48,7 @@ export function runPromptProcess(
       sandbox,
       onDeadline,
       prompt,
+      seam,
     ).start();
   });
 }

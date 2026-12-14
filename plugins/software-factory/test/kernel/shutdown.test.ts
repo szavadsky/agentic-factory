@@ -2,8 +2,10 @@ import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { waitForPids } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { hostOs } from "../../src/core/os/index.js";
+import { runProcess } from "../../src/core/proc.js";
 import {
   registerChildGroup,
   terminateAllChildGroups,
@@ -165,7 +167,7 @@ function childProcessGroupShutdownPart2() {
     const sentinelPid = sentinel.pid;
     expect(sentinelPid).toBeDefined();
     if (sentinelPid === undefined) throw new Error("sentinel did not spawn");
-    registerChildGroup(sentinelPid);
+    const sentinelClaim = registerChildGroup(sentinelPid);
 
     const dir = makeTmp("shutdown-sentinel-");
     const grandchildPid = path.join(dir, "grandchild.pid");
@@ -197,7 +199,7 @@ function childProcessGroupShutdownPart2() {
       expect(hostOs().isProcessAlive(sentinelPid)).toBe(true);
     } finally {
       hostOs().killGroup(sentinelPid, "SIGKILL");
-      unregisterChildGroup(sentinelPid);
+      unregisterChildGroup(sentinelClaim);
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }, 20_000);
@@ -207,17 +209,19 @@ function childProcessGroupShutdownPart3() {
   it("a pid that unregistered during the grace gets no SIGKILL", async () => {
     const os = hostOs();
     const originalKillGroup = os.killGroup;
+    const originalStartTime = os.processStartTime;
     const killCalls: Array<{ pgid: number; signal: NodeJS.Signals }> = [];
 
     const pid1 = 999901;
     const pid2 = 999902;
-    registerChildGroup(pid1);
-    registerChildGroup(pid2);
+    os.processStartTime = () => "owned";
+    const claim1 = registerChildGroup(pid1);
+    const claim2 = registerChildGroup(pid2);
 
     os.killGroup = (pgid, signal) => {
       killCalls.push({ pgid, signal });
       if (pgid === pid1 && signal === "SIGTERM") {
-        unregisterChildGroup(pid1);
+        unregisterChildGroup(claim1);
       }
     };
 
@@ -235,8 +239,9 @@ function childProcessGroupShutdownPart3() {
       expect(pid2KillCalls.length).toBeGreaterThan(0);
     } finally {
       os.killGroup = originalKillGroup;
-      unregisterChildGroup(pid1);
-      unregisterChildGroup(pid2);
+      os.processStartTime = originalStartTime;
+      unregisterChildGroup(claim1);
+      unregisterChildGroup(claim2);
     }
   });
 }

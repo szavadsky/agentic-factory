@@ -17,6 +17,7 @@ import {
   writeTask,
 } from "./e2e-helpers.js";
 import { workCalls } from "./fake-defaults.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 import {
   classifyOnlyFront,
   SPIKE_ONLY_DEFAULTS,
@@ -164,7 +165,7 @@ function registerCustomTypeDispatch(): void {
     try {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
-        expect(req.prompt).toContain("feature (flow: feature");
+        expect(promptWithMap(req)).toContain("feature (flow: feature");
         expect(req.prompt).not.toContain("`feature` for task");
         return customTypeFront(goal, "feature")(req, ctx);
       });

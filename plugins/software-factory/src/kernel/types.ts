@@ -66,6 +66,8 @@ export type {
   AdmittedTier,
   Cause,
   CauseKind,
+  CicdIncidentDisposition,
+  CoalescedCicdConcern,
   StoredCauseKind,
   EpicState,
   GoalStatus,

@@ -10,6 +10,7 @@ import type {
 } from "../../src/harness/types.js";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import { turnWithTimeout } from "../../src/kernel/agent/turn-timeout.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createAcpxStub } from "../harness/acpx-stub.js";
 
@@ -21,9 +22,8 @@ import { createAcpxStub } from "../harness/acpx-stub.js";
  * it acks the steer, yields while the reply is pending, then sends a
  * `Silent 60` text that must not be consumed as the probe reply.
  */
-const OMP_PREAMBLE = `#!/usr/bin/env bun
+const OMP_PREAMBLE = `import readline from "node:readline";
 if (process.argv.includes("--version")) { console.log("omp 19.4.5"); process.exit(0); }
-const readline = require("node:readline");
 const out = (o) => process.stdout.write(JSON.stringify(o) + "\\n");
 out({ type: "ready", protocolVersion: 1 });
 let promptId = null;
@@ -74,8 +74,7 @@ function ompHarnessFor(script: string): {
   cleanup: () => void;
 } {
   const dir = makeTmp("omp-wall-");
-  const binary = path.join(dir, "fake-omp.js");
-  fs.writeFileSync(binary, script, { mode: 0o755 });
+  const binary = writeStubExecutable(dir, "fake-omp.js", script);
   const harness = new OmpHarness({
     retention: "short",
     binary,

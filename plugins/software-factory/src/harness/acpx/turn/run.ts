@@ -22,23 +22,40 @@ import {
   turnSession,
   zeroUsageStop,
 } from "./attempts.js";
+import { AcpxSeam, settleAcpxSeam } from "./seam.js";
 import { acpxAgentSelection, acpxGlobalArgs, turnConfig } from "./setup.js";
 
-/** One attempt: setup commands, the prompt, then the returned facts. */
+/** One attempt: every spawn joins one seam, and the seam ends with the attempt. */
 async function runAttempt(
   context: AcpxTurnContext,
   attempt: number,
   canRetryDeNovo: boolean,
 ): Promise<AttemptOutcome> {
-  const created = await createSession(context, attempt, canRetryDeNovo);
+  const seam = new AcpxSeam(context.req.cwd);
+  try {
+    return await attemptPhases(context, attempt, canRetryDeNovo, seam);
+  } finally {
+    await settleAcpxSeam(seam);
+  }
+}
+
+/** The phases of one attempt, every spawn joined to `seam`. */
+async function attemptPhases(
+  context: AcpxTurnContext,
+  attempt: number,
+  canRetryDeNovo: boolean,
+  seam: AcpxSeam,
+): Promise<AttemptOutcome> {
+  const created = await createSession(context, attempt, canRetryDeNovo, seam);
   if (created) return created;
-  const effort = await applyEffort(context, canRetryDeNovo);
+  const effort = await applyEffort(context, canRetryDeNovo, seam);
   if (effort) return effort;
 
   const resumed = context.resume !== undefined && attempt === 0;
   const { processResult, summary, lost } = await runPromptPhase(
     context,
     resumed,
+    seam,
   );
   // ACP `usage_update.cost` is cumulative for the session, so a resumed one
   // already carries earlier turns. Only a fresh session's figure is this
@@ -67,6 +84,7 @@ async function runAttempt(
     session,
     resumed,
     processResult,
+    seam,
   );
   stop = zeroUsageStop(stop, measurement, summary);
   return {

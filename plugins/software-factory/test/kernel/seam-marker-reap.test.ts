@@ -103,10 +103,9 @@ describe("seam reap rule — env marker identity", () => {
     try {
       await waitForCondition(
         () =>
-          hostOs()
-            .processes()
-            .filter((proc) => proc.seam !== undefined && proc.cwd === outside)
-            .length >= 2,
+          (hostOs().processes() ?? []).filter(
+            (proc) => proc.seam !== undefined && proc.cwd === outside,
+          ).length >= 2,
         "markers visible",
       );
       await reapSeam(target);

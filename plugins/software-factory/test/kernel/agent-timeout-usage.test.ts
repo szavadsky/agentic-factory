@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { Repo } from "../../src/core/git/repo.js";
 import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
@@ -248,14 +249,14 @@ describe("wall-bounded streamed usage and attempts", () => {
 
   it("records omp streamed message_end usage when killed at the kernel wall bound", async () => {
     const root = makeTmp("timeout-omp-");
-    const binary = path.join(root, "fake-omp.js");
     // Child emits one message_end with usage, then ignores abort so the kernel
     // wall bound fires before OmpHarness.turn returns. The bound is generous so
     // a loaded spawn still streams its usage before it fires.
-    fs.writeFileSync(
-      binary,
-      `#!/usr/bin/env bun
-const readline = require("node:readline");
+    const binary = writeStubExecutable(
+      root,
+      "fake-omp.js",
+      `
+import readline from "node:readline";
 process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\n");
 readline.createInterface({ input: process.stdin }).on("line", (line) => {
   let frame;
@@ -278,7 +279,6 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
 });
 setInterval(() => {}, 1000);
 `,
-      { mode: 0o755 },
     );
     const harness = new OmpHarness({
       retention: "short",

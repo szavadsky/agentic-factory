@@ -109,13 +109,17 @@ describe("Windows OS driver", () => {
       const os = windowsOs(primitives(), () =>
         readProcessTable(() => -1073741823),
       );
-      expect(os.processes()).toEqual([]);
+      expect(os.processes()).toBeUndefined();
       expect(os.processStartTime(4321)).toBeUndefined();
     } finally {
       console.warn = original;
     }
     expect(warnings).toHaveLength(1);
     expect(String(warnings[0]?.[0])).toContain("NTSTATUS 0xC0000001");
+  });
+
+  it("returns an empty list for a genuinely empty table", () => {
+    expect(windowsOs(primitives(), () => []).processes()).toEqual([]);
   });
 
   it("throws the production NTSTATUS the native read reports", () => {
@@ -128,7 +132,7 @@ describe("Windows OS driver", () => {
     "matches the CIM start-time token for live pids on this host",
     () => {
       const cim = cimTokens();
-      const native = hostOs().processes();
+      const native = hostOs().processes() ?? [];
       expect(native.length).toBeGreaterThan(0);
       let compared = 0;
       for (const process of native) {

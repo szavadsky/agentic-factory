@@ -29,6 +29,7 @@ import {
   waitDead,
   waitForPid,
 } from "../helpers/process.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor } from "./agent-runtime-fixtures.js";
 
@@ -114,18 +115,20 @@ class NoReapHarness implements Harness {
 }
 
 function fakeOmpScript(strayFile: string, promptDelayMs = 0): string {
-  return `#!/usr/bin/env bun
-const fs = require("node:fs");
-const readline = require("node:readline");
-const { spawn } = require("node:child_process");
-const stray = spawn("sleep", ["10"], { cwd: process.cwd(), detached: true, stdio: "ignore" });
+  return `
+import fs from "node:fs";
+const sleeperMode = process.argv.includes("-e");
+if (sleeperMode) setInterval(() => {}, 1000);
+import readline from "node:readline";
+import { spawn } from "node:child_process";
+const stray = sleeperMode ? { pid: process.pid, unref: () => {} } : spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { cwd: process.cwd(), detached: true, stdio: "ignore" });
 stray.unref();
-fs.writeFileSync(${JSON.stringify(strayFile)}, String(stray.pid));
+if (!sleeperMode) fs.writeFileSync(${JSON.stringify(strayFile)}, String(stray.pid));
 const write = (frame) => process.stdout.write(JSON.stringify(frame) + "\\n");
 write({ type: "ready", protocolVersion: 1 });
 let prompted = false;
 const rl = readline.createInterface({ input: process.stdin });
-rl.on("close", () => process.exit(0));
+if (!sleeperMode) rl.on("close", () => process.exit(0));
 rl.on("line", (line) => {
   let frame;
   try { frame = JSON.parse(line); } catch { return; }
@@ -413,8 +416,11 @@ describe("turn seam reap", () => {
     const dir = path.join(tmp, "wt");
     fs.mkdirSync(dir, { recursive: true });
     const strayFile = path.join(dir, "omp-stray.pid");
-    const binary = path.join(tmp, "fake-omp.js");
-    fs.writeFileSync(binary, fakeOmpScript(strayFile), { mode: 0o755 });
+    const binary = writeStubExecutable(
+      tmp,
+      "fake-omp.js",
+      fakeOmpScript(strayFile),
+    );
     const harness = new OmpHarness({
       retention: "short",
       binary,
@@ -448,8 +454,11 @@ describe("turn seam reap", () => {
     const dir = path.join(tmp, "wt");
     fs.mkdirSync(dir, { recursive: true });
     const strayFile = path.join(dir, "omp-abort-stray.pid");
-    const binary = path.join(tmp, "fake-omp.js");
-    fs.writeFileSync(binary, fakeOmpScript(strayFile, 5_000), { mode: 0o755 });
+    const binary = writeStubExecutable(
+      tmp,
+      "fake-omp.js",
+      fakeOmpScript(strayFile, 5_000),
+    );
     const harness = new OmpHarness({
       retention: "short",
       binary,

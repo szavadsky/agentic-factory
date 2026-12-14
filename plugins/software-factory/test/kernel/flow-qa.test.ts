@@ -13,6 +13,7 @@ import type { StepRecord } from "../../src/kernel/types.js";
 import { rec, task } from "./helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 import { outcome } from "./test-env.js";
 
 function qaOutcome(
@@ -53,8 +54,8 @@ function scriptAcceptFlow(harness: FakeHarness): void {
   });
   harness.script(
     (req: TurnRequest, ctx) => {
-      expect(req.prompt).toContain("qa:");
-      expect(req.prompt).toContain("verdict: accept");
+      expect(promptWithMap(req)).toContain("qa:");
+      expect(promptWithMap(req)).toContain("verdict: accept");
       ctx.writeOutcome(
         outcome({ summary: "accepted", qa: { verdict: "accept" } }),
       );

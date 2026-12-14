@@ -1,11 +1,15 @@
-import { describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
+import { describe, expect, spyOn, test } from "bun:test";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp, tmpBase } from "./tmp.js";
+import { hostOs } from "../../src/core/os/index.js";
+import { waitDead } from "./process.js";
+import { makeTmp, removeStubTree, tmpBase } from "./tmp.js";
+import { STUB_OWNERS, type StubOwner } from "./stub-owner.js";
 
 const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
 const TMP_MODULE = path.join(import.meta.dir, "tmp.ts");
+const HOLDER = "setInterval(() => {}, 1_000);";
 
 describe("makeTmp", () => {
   test("creates an existing directory named by the prefix under the tmp base", () => {
@@ -83,4 +87,162 @@ describe("makeTmp", () => {
     expect(path.basename(dir).startsWith("tmp-helper-leak-")).toBe(true);
     expect(fs.existsSync(dir)).toBe(false);
   }, 60_000);
+});
+
+/** The host's opaque start token for `pid`, polled while it starts. */
+async function startToken(pid: number): Promise<string> {
+  const deadline = Date.now() + 5_000;
+  let token = hostOs().processStartTime(pid);
+  while (token === undefined && Date.now() < deadline) {
+    await Bun.sleep(10);
+    token = hostOs().processStartTime(pid);
+  }
+  if (token === undefined) {
+    throw new Error(`the host never reported pid ${pid}'s start token`);
+  }
+  return token;
+}
+
+/** A live child standing in for a stub that recorded itself. */
+async function spawnHolder(): Promise<{
+  pid: number;
+  start: string;
+  stop: () => void;
+}> {
+  const child = spawn(process.execPath, ["-e", HOLDER], {
+    stdio: "ignore",
+    windowsHide: true,
+  });
+  const pid = child.pid;
+  if (pid === undefined) throw new Error("the holder child did not start");
+  return {
+    pid,
+    start: await startToken(pid),
+    stop: () => {
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        // Already gone.
+      }
+    },
+  };
+}
+
+/** A fresh temp dir holding the stub's ownership records. */
+function recordStub(prefix: string, records: StubOwner[]): string {
+  const dir = makeTmp(prefix);
+  fs.writeFileSync(
+    path.join(dir, STUB_OWNERS),
+    records.map((record) => `${JSON.stringify(record)}\n`).join(""),
+  );
+  return dir;
+}
+
+describe("removeStubTree", () => {
+  test("kills a recorded stub whose host start token still matches", async () => {
+    const holder = await spawnHolder();
+    const dir = recordStub("tmp-helper-stub-live-", [
+      { pid: holder.pid, start: holder.start },
+    ]);
+    try {
+      removeStubTree(dir);
+
+      expect(await waitDead([holder.pid])).toEqual([]);
+      expect(fs.existsSync(dir)).toBe(false);
+    } finally {
+      holder.stop();
+    }
+  }, 20_000);
+
+  test("spares a pid whose host start token belongs to another process", async () => {
+    const holder = await spawnHolder();
+    let other = await spawnHolder();
+    while (other.start === holder.start) {
+      other.stop();
+      await Bun.sleep(20);
+      other = await spawnHolder();
+    }
+    // A pid reuser starts after the recorded stub exits, so a token that
+    // names another process proves the pid is no longer the recorded stub.
+    const dir = recordStub("tmp-helper-stub-reused-", [
+      { pid: holder.pid, start: other.start },
+    ]);
+    try {
+      removeStubTree(dir);
+
+      expect(() => process.kill(holder.pid, 0)).not.toThrow();
+      expect(fs.existsSync(dir)).toBe(false);
+    } finally {
+      holder.stop();
+      other.stop();
+    }
+  }, 20_000);
+
+  test("refuses to kill a live pid whose record has no start token", async () => {
+    const holder = await spawnHolder();
+    const dir = recordStub("tmp-helper-stub-unproven-", [{ pid: holder.pid }]);
+    try {
+      expect(() => removeStubTree(dir)).toThrow(/recorded no start token/);
+      expect(() => process.kill(holder.pid, 0)).not.toThrow();
+    } finally {
+      holder.stop();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
+
+  test("refuses to kill a live pid whose start token the host cannot report", async () => {
+    const holder = await spawnHolder();
+    const dir = recordStub("tmp-helper-stub-unreadable-", [
+      { pid: holder.pid, start: holder.start },
+    ]);
+    const startTime = spyOn(hostOs(), "processStartTime").mockReturnValue(
+      undefined,
+    );
+    try {
+      expect(() => removeStubTree(dir)).toThrow(/reports no start token/);
+      expect(() => process.kill(holder.pid, 0)).not.toThrow();
+    } finally {
+      startTime.mockRestore();
+      holder.stop();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
+
+  test("surfaces a stub that survives the kill instead of removing its tree", async () => {
+    const holder = await spawnHolder();
+    const dir = recordStub("tmp-helper-stub-survivor-", [
+      { pid: holder.pid, start: holder.start },
+    ]);
+    const realKill = process.kill.bind(process);
+    const kill = spyOn(process, "kill").mockImplementation(((
+      pid: number,
+      signal?: string | number,
+    ) =>
+      signal === "SIGKILL"
+        ? true
+        : realKill(pid, signal)) as typeof process.kill);
+    try {
+      expect(() => removeStubTree(dir)).toThrow(/survived SIGKILL/);
+    } finally {
+      kill.mockRestore();
+      holder.stop();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
+
+  test("removes the dir without signalling when the recorded pid is gone", () => {
+    const exited = spawnSync(process.execPath, ["-e", ""], {
+      windowsHide: true,
+      timeout: 60_000,
+    });
+    expect(exited.status).toBe(0);
+    if (exited.pid === undefined) throw new Error("the child did not start");
+    const dir = recordStub("tmp-helper-stub-dead-", [
+      { pid: exited.pid, start: "start:another-process" },
+    ]);
+
+    removeStubTree(dir);
+
+    expect(fs.existsSync(dir)).toBe(false);
+  }, 20_000);
 });

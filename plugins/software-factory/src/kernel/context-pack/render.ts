@@ -215,7 +215,8 @@ function appendPackSection(
     input.fullSections?.includes(section) ||
     (section === "infra" &&
       (input.cicdConcern ||
-        (input.cicdOrphanedSkips && input.cicdOrphanedSkips.length > 0)))
+        (input.cicdOrphanedSkips && input.cicdOrphanedSkips.length > 0) ||
+        (input.cicdCoalesced && input.cicdCoalesced.length > 0)))
   ) {
     lines.push(...full);
     return;
@@ -454,6 +455,9 @@ export function renderContextData(input: ContextPackInput): string {
       setup: input.setup,
       gates: input.gates,
       ...(input.cicdConcern ? { cicdConcern: input.cicdConcern } : {}),
+      ...(input.cicdCoalesced && input.cicdCoalesced.length > 0
+        ? { cicdCoalesced: input.cicdCoalesced }
+        : {}),
       ...(input.cicdOrphanedSkips
         ? { cicdOrphanedSkips: input.cicdOrphanedSkips }
         : {}),

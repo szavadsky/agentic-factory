@@ -58,12 +58,49 @@ export interface RunProcessOptions {
   sandbox?: SandboxCommand;
 }
 
+/** One live tracked seam: its directory key, leader pgid and marker id. */
+export interface SeamEntry {
+  dir: string;
+  pgid: number;
+  seamId: string;
+}
+
+/** One process spawn that belongs to a seam. */
+export interface SeamRoot {
+  /** Leader pid of this spawn. */
+  pid: number;
+  /** Epoch-ms wall clock at the spawn call. */
+  spawnedAt: number;
+  /** Epoch-ms wall clock at observed exit. */
+  endedAt: number;
+}
+
+/** One shutdown registry claim: its leader pid and the optional OS start token it carries. */
+export interface ChildGroupClaim {
+  readonly pid: number;
+  /** The leader's start token captured at registration; absent when the host would not say. */
+  readonly token: string | undefined;
+}
+
+/** The start proof one tree capture observed for a group. */
+export type CapturedGroupIdentity =
+  | { readonly startedAt: number }
+  | { readonly token: string };
+
+/** A process group captured in a tree snapshot with the identity that snapshot proved. */
+export interface CapturedGroup {
+  readonly pgid: number;
+  /** Absent when neither the snapshot nor the host names the group's start. */
+  readonly identity: CapturedGroupIdentity | undefined;
+}
 /** The ended seam whose tree and strays `endSeam` reaps. */
 export interface EndedSeam {
   /** Seam id carried in `FACTORY_SEAM` by this seam's processes. */
   seamId: string;
   /** Leader pid/pgid of the ended seam, when a child process was spawned. */
   pid: number | undefined;
+  /** Leader plus every other spawn joined to the seam. */
+  roots: readonly SeamRoot[];
   /** Process groups snapshotted before the leader was signalled. */
   captured?: readonly number[];
   /** Whether the seam ended abnormally (timeout, abort, signal, or spawn error). */

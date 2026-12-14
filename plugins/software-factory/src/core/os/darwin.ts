@@ -91,12 +91,12 @@ function seamTable(primitives: OsPrimitives): Map<number, string> {
 }
 
 /** The process table, with cwds joined in when `lsof` reports them. */
-function darwinProcessTable(primitives: OsPrimitives): OsProcess[] {
+function darwinProcessTable(primitives: OsPrimitives): OsProcess[] | undefined {
   let ps: string;
   try {
     ps = primitives.exec(PS, PS_ARGS);
   } catch {
-    return [];
+    return undefined;
   }
   const cwds = cwdTable(primitives);
   const seams = seamTable(primitives);

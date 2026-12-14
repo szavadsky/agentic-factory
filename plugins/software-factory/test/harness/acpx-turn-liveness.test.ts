@@ -3,12 +3,13 @@
  * an externally killed one whose descendant holds the inherited stdio pipes.
  */
 
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
 import { classifyProcess } from "../../src/harness/acpx/turn/attempts.js";
 import { runPromptProcess } from "../../src/harness/acpx/turn/process.js";
+import type { ChildGroupClaim } from "../../src/core/types.js";
 import type { AcpxRuntime } from "../../src/harness/acpx/turn/types.js";
 import {
   emptyUsage,
@@ -23,10 +24,11 @@ import type {
 } from "../../src/harness/types.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget } from "../../src/kernel/flow-context.js";
-import { waitForCondition, waitForPids } from "../helpers/process.js";
+import { waitDead, waitForCondition, waitForPids } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor } from "../kernel/agent-runtime-fixtures.js";
 import { outcome } from "../kernel/test-env.js";
+if (process.platform === "win32") setDefaultTimeout(60_000);
 
 /** A child that writes nothing and never exits: the silent turn's reproduction. */
 const SILENT_SCRIPT = "setInterval(() => {}, 1_000);\n";
@@ -116,7 +118,7 @@ const vars = {
  * stop the adapter would report.
  */
 class PromptChildHarness implements Harness {
-  readonly pids = new Map<string, number>();
+  readonly pids = new Map<string, ChildGroupClaim>();
   private counter = 0;
 
   constructor(
@@ -350,7 +352,8 @@ function externalKill(): void {
         timeouts,
         "killed",
       );
-      leaderPid = runtime.activePids?.get("killed");
+      const killedClaim = runtime.activePids?.get("killed");
+      leaderPid = killedClaim?.pid;
       if (leaderPid === undefined) throw new Error("prompt child pid missing");
       [survivorPid] = await waitForPids(survivorPidFile);
       // Kill the leader only: its detached descendant keeps the inherited
@@ -381,6 +384,41 @@ function externalKill(): void {
     } finally {
       kill(survivorPid);
       kill(leaderPid);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
+}
+
+function normalExitSurvivor(): void {
+  it("reaps a survivor holding the pipes when the prompt leader exits normally", async () => {
+    const dir = makeTmp("acpx-normal-exit-");
+    let survivorPid: number | undefined;
+    try {
+      const survivorScript = path.join(dir, "survivor.js");
+      fs.writeFileSync(survivorScript, SURVIVOR_SCRIPT);
+      const survivorPidFile = path.join(dir, "survivor.pid");
+      const script = path.join(dir, "leader.js");
+      fs.writeFileSync(
+        script,
+        [
+          'const { spawn } = require("node:child_process");',
+          'const fs = require("node:fs");',
+          `const survivor = spawn(process.execPath, [${JSON.stringify(survivorScript)}], { detached: true, stdio: "inherit" });`,
+          `fs.writeFileSync(${JSON.stringify(survivorPidFile)}, String(survivor.pid));`,
+          "survivor.unref();",
+        ].join("\n"),
+      );
+      const timeouts = { responseMs: 0, noProgressMs: 0, abortMs: 60_000 };
+      const { pending } = runScript(dir, script, timeouts, "normal-exit");
+      [survivorPid] = await waitForPids(survivorPidFile);
+      if (survivorPid === undefined) throw new Error("survivor pid missing");
+      const result = await pending;
+      expect(result.code).toBe(0);
+      expect(result.timedOut).toBe(false);
+      expect(result.aborted).toBe(false);
+      expect(await waitDead([survivorPid])).toEqual([]);
+    } finally {
+      kill(survivorPid);
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }, 20_000);
@@ -521,7 +559,7 @@ function selfKilledTurn(): void {
         () => harness.pids.size > 0,
         "the prompt child pid",
       );
-      const leaderPid = [...harness.pids.values()][0];
+      const leaderPid = [...harness.pids.values()][0]?.pid;
       if (leaderPid === undefined) throw new Error("prompt child pid missing");
       [survivorPid] = await waitForPids(survivorPidFile);
       // Kill only the leader: the detached survivor keeps the stdio pipes.
@@ -572,6 +610,7 @@ describe("acpx turn liveness", () => {
   streamedProgress();
   openToolCallSilence();
   externalKill();
+  normalExitSurvivor();
   selfKilledTurn();
   fallbackHandoff();
 });

@@ -38,4 +38,10 @@ export interface AcquireRunLockOptions {
   worktreeRoot?: string;
   taskDir?: string;
   onTakeover?: (info: { previousLock?: LockData; newLock: LockData }) => void;
+  /** Called when the prior launch ledger could not be reaped (process table unavailable or ownership unproven); the ledger is preserved for the next claim. */
+  onLedgerUnresolved?: (info: {
+    task: string;
+    ledgerPath: string;
+    previousLock?: LockData;
+  }) => void;
 }

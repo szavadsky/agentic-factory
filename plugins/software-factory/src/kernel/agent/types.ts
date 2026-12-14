@@ -112,6 +112,28 @@ export interface AgentTurnResult {
 
 export type Tier = TurnTarget["tiers"][number];
 
+/** One prepared input as a map section, under its prompt variable's name. */
+export interface TurnMapSection {
+  /** The prompt variable the section carries. */
+  name: string;
+  /** Its exact rendered value. */
+  value: string;
+}
+
+/** The turn facts the map's entry point (assignment, bounds, delivery) names. */
+export interface TurnMapFacts {
+  /** Path to the outcome file. */
+  outcomePath: string;
+  /** Working directory. */
+  cwd: string;
+  /** Step name. */
+  step: string;
+  /** The bare prompt name the instruction rendered from. */
+  promptName: string;
+  /** The `validate_cmd` prompt variable, when the library supplies one. */
+  validateCmd?: string;
+}
+
 /** The worktree's HEAD and porcelain status before the first tier call. */
 export interface GitTreeState {
   head: string;
@@ -144,6 +166,7 @@ export interface AgentTurnState {
   runtime: KernelRuntime;
   spec: AgentTurnSpec;
   started: TurnRecord;
+  turnMaps: string[];
   outcomePath: string;
   prompt: string;
   promptFor: (resumes: boolean) => string;
@@ -179,6 +202,7 @@ export interface TurnPreparation {
   prompt: string;
   promptFor: (resumes: boolean) => string;
   promptBytes: number;
+  turnMaps: string[];
   pack: Awaited<ReturnType<typeof measurePack>>;
   timeouts: Timeouts;
   planWho: string;

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import path from "node:path";
 import type { AcpxConfig } from "../../src/harness/acpx/config.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
@@ -21,6 +21,10 @@ const AGENT_A_ACPX: AcpxConfig = {
   effort: { configId: "thought_level" },
   usage: { cache: true, command: "/session" },
 };
+
+// Windows starts each stub process in about a second, so the
+// fallback-chain turns can exceed the shared 20 s default.
+if (process.platform === "win32") setDefaultTimeout(60_000);
 
 const request = acpxRequest("fake-host/primary");
 

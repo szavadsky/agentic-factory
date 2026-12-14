@@ -4,17 +4,14 @@ import { spawn } from "node:child_process";
 import { childEnv } from "../../../core/env.js";
 import { hostOs, type SandboxCommand } from "../../../core/os/index.js";
 import { writeStdin } from "../../../core/proc.js";
-import { newSeamId } from "../../../core/seam-marker.js";
-import {
-  captureSeamTree,
-  endSeam,
-  trackSeamGroup,
-} from "../../../core/seam-processes.js";
+import { captureSeamTree } from "../../../core/seam-processes.js";
 import {
   isChildGroupAlive,
+  maySignalClaim,
   registerChildGroup,
   unregisterChildGroup,
 } from "../../../core/shutdown.js";
+import type { ChildGroupClaim } from "../../../core/types.js";
 import { scrubSecrets } from "../../details.js";
 import {
   closeHarnessChild,
@@ -35,6 +32,7 @@ import {
   type AcpxTranscriptParser,
   openAcpxTranscript,
 } from "../transcript.js";
+import { AcpxSeam, settleAcpxSeam } from "./seam.js";
 import { MAX_STDERR_BYTES } from "./setup.js";
 import type { AcpxRuntime, PromptProcessResult } from "./types.js";
 import { AcpxProcessTracer } from "./trace.js";
@@ -71,16 +69,18 @@ export class PromptProcessRun {
   private closed = false;
   /** The leader exited; its stdio may still be held open by a descendant. */
   private leaderExited = false;
+  /** The leader's registry claim; a later signal must still match its token. */
+  private leaderStart: ChildGroupClaim | undefined;
   /** The result is decided; exit and close cannot settle it twice. */
   private settled = false;
   private exitSettleTimer: ReturnType<typeof setTimeout> | undefined;
   private child: ReturnType<typeof spawn> | undefined;
   private pid = 0;
-  private readonly seamId = newSeamId();
-  private seamPgid = 0;
-  private seamRelease: (() => void) | undefined;
-  private seamCaptured: number[] = [];
-  private seamReaped = false;
+  private readonly seam: AcpxSeam;
+  /** This run created the seam and ends it; a turn-owned seam ends with the turn. */
+  private readonly ownsSeam: boolean;
+  private seamSpawnedAt = 0;
+  private seamEndedAt = 0;
   private lastEventAt: string | undefined;
   private readonly decoder = new TextDecoder();
   private buffer = "";
@@ -103,7 +103,10 @@ export class PromptProcessRun {
     private readonly sandbox?: SandboxCommand,
     private readonly onDeadline?: TurnRequest["onDeadline"],
     private readonly prompt?: string,
+    seam?: AcpxSeam,
   ) {
+    this.ownsSeam = seam === undefined;
+    this.seam = seam ?? new AcpxSeam(cwd);
     this.opened = openAcpxTranscript(transcriptPath);
     this.transcript = this.opened.transcript;
     this.exited = new Promise<void>((resolve) => {
@@ -161,6 +164,7 @@ export class PromptProcessRun {
         [...this.runtime.command.prefix, ...this.args],
         this.sandbox,
       );
+      this.seamSpawnedAt = Date.now();
       this.child = spawn(command.executable, command.args, {
         cwd: this.cwd,
         detached: true,
@@ -169,7 +173,7 @@ export class PromptProcessRun {
         env: childEnv({
           allow: this.runtime.envAllowlist,
           set: this.config.env,
-          seam: this.seamId,
+          seam: this.seam.seamId,
         }),
       });
     } catch (error) {
@@ -187,11 +191,12 @@ export class PromptProcessRun {
     }
     this.pid = this.child.pid ?? 0;
     if (this.pid > 0) {
-      registerChildGroup(this.pid);
-      this.seamPgid = this.pid;
-      this.seamRelease = trackSeamGroup(this.cwd, this.pid, this.seamId);
+      const claim = registerChildGroup(this.pid);
+      this.leaderStart = claim;
+      this.seam.spawn(this.pid, this.seamSpawnedAt);
       if (this.sessionName) {
-        this.runtime.activePids?.set(this.sessionName, this.pid);
+        if (claim !== undefined)
+          this.runtime.activePids?.set(this.sessionName, claim);
         this.tracer.start(this.pid);
       }
     }
@@ -247,26 +252,10 @@ export class PromptProcessRun {
    * for the outcome it may still write.
    */
   private releaseGroup(): void {
-    if (this.pid <= 0 || isChildGroupAlive(this.pid)) return;
-    unregisterChildGroup(this.pid);
+    const claim = this.leaderStart;
+    if (claim === undefined || isChildGroupAlive(claim.pid)) return;
+    unregisterChildGroup(claim);
     if (this.sessionName) this.runtime.activePids?.delete(this.sessionName);
-  }
-
-  /**
-   * Ends the seam once per turn via the shared `endSeam` ordering; the turn resolves after it.
-   */
-  private async finishSeam(abnormal: boolean): Promise<void> {
-    if (this.seamReaped) return;
-    this.seamReaped = true;
-    const release = this.seamRelease;
-    this.seamRelease = undefined;
-    await endSeam({
-      seamId: this.seamId,
-      pid: this.seamPgid,
-      captured: this.seamCaptured,
-      abnormal,
-      release,
-    });
   }
 
   private wireExit(): void {
@@ -285,6 +274,9 @@ export class PromptProcessRun {
   private onExit(code: number | null, signal: NodeJS.Signals | null): void {
     if (this.settled || this.leaderExited) return;
     this.leaderExited = true;
+    this.seamEndedAt = Date.now();
+    this.seam.exit(this.pid, this.seamEndedAt);
+    unregisterChildGroup(this.leaderStart);
     this.clearTimers();
     this.exitSettleTimer = setTimeout(() => {
       this.settle({ code, signal }, false);
@@ -292,13 +284,15 @@ export class PromptProcessRun {
     this.exitSettleTimer.unref?.();
   }
 
-  /** Ends the run once the leader's stdio is closed, or a survivor past the grace, and reaps the seam before the promise resolves. A withheld close is abnormal even on exit code 0: someone in the seam still holds the pipes. */
+  /** Ends the run once the leader's stdio is closed, or a survivor past the grace, and ends an owned seam before the promise resolves. A withheld close is abnormal even on exit code 0: someone in the seam still holds the pipes. */
   private settle(
     outcome: { code: number | null; signal: NodeJS.Signals | null } | null,
     streamsClosed: boolean,
     failed = false,
   ): void {
     if (this.settled) return;
+    if (this.seamEndedAt <= 0) this.seamEndedAt = Date.now();
+    this.seam.exit(this.pid, this.seamEndedAt);
     this.settled = true;
     this.closed = true;
     if (this.buffer.trim()) {
@@ -343,17 +337,31 @@ export class PromptProcessRun {
       this.timedOut ||
       this.aborted ||
       result.signal !== null;
-    void this.finishSeam(abnormal).then(() => {
-      this.exitResolve?.();
-      this.releaseGroup();
-      this.resolve(result);
-    });
+    if (abnormal) this.seam.markAbnormal();
+    if (this.ownsSeam) {
+      void settleAcpxSeam(this.seam).then(() => this.finish(result));
+      return;
+    }
+    this.finish(result);
+  }
+
+  /** Resolves the run after its seam is settled; the turn owned the reap otherwise. */
+  private finish(result: PromptProcessResult): void {
+    this.exitResolve?.();
+    this.releaseGroup();
+    this.resolve(result);
   }
 
   private killGroup(signal: NodeJS.Signals): void {
-    if (this.closed) return;
+    if (this.closed || this.leaderExited) return;
+    if (this.pid > 0 && !maySignalClaim(this.leaderStart)) {
+      try {
+        this.child?.kill(signal);
+      } catch {}
+      return;
+    }
     if (this.pid > 0) {
-      this.seamCaptured = captureSeamTree(this.pid);
+      this.seam.capture(captureSeamTree(this.pid));
       hostOs().killGroup(this.pid, signal);
       return;
     }
@@ -368,6 +376,7 @@ export class PromptProcessRun {
       closeStdin: () => this.child?.stdin?.end(),
       kill: (signal) => this.killGroup(signal),
       exited: this.exited,
+      hasExited: () => this.leaderExited || this.settled,
     };
   }
 

@@ -82,9 +82,9 @@ describe("seam reap at removal", () => {
     try {
       await waitForCondition(
         () =>
-          hostOs()
-            .processes()
-            .some((proc) => proc.pid === cp.pid && proc.seam !== undefined),
+          (hostOs().processes() ?? []).some(
+            (proc) => proc.pid === cp.pid && proc.seam !== undefined,
+          ),
         "untracked seam visible",
       );
       await reapGateProcesses(dir);

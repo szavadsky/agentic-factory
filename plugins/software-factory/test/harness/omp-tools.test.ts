@@ -5,13 +5,13 @@ import path from "node:path";
 import { readYaml } from "../../src/core/records/io.js";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import type { SessionRef } from "../../src/harness/types.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 /** A fake omp that logs every launch argv and completes one prompt. */
 function fakeOmpScript(logPath: string): string {
-  return `#!/usr/bin/env bun
-const fs = require("node:fs");
-const readline = require("node:readline");
+  return `import fs from "node:fs";
+import readline from "node:readline";
 const argv = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(logPath)}, JSON.stringify(argv) + "\\n");
 const flag = (name) => {
@@ -55,8 +55,11 @@ interface FakeOmp {
 function createFakeOmp(): FakeOmp {
   const tmp = makeTmp("omp-tools-");
   const logPath = path.join(tmp, "invocations.ndjson");
-  const binary = path.join(tmp, "fake-omp.js");
-  fs.writeFileSync(binary, fakeOmpScript(logPath), { mode: 0o755 });
+  const binary = writeStubExecutable(
+    tmp,
+    "fake-omp.js",
+    fakeOmpScript(logPath),
+  );
   return {
     harness: new OmpHarness({
       retention: "short",

@@ -1,28 +1,74 @@
 /**
  * Child process-group registry used by signal handling and the process runner.
+ *
+ * A registration is a claim object, distinct from the optional OS start token
+ * it carries: a delayed exit, close or liveness callback retires only the claim
+ * it was handed, never a newer claim under a reused pid, and a claim carrying
+ * no token still retires when its owner observes the leader's exit. A signal
+ * needs the token, so missing proof never authorizes one. Signals to captured
+ * descendants use the identity their tree snapshot observed, never a later
+ * lookup by number.
  */
 
 import { hostOs } from "./os/index.js";
-import { captureSeamTree } from "./seam-processes.js";
+import { captureSeamTreeGroups } from "./seam-capture.js";
 import { appendLaunchLedger } from "./launch-ledger.js";
+import type { CapturedGroup, ChildGroupClaim } from "./types.js";
 
-const activeChildGroups = new Set<number>();
+/** The latest claim registered for each leader pid. */
+const activeChildGroups = new Map<number, ChildGroupClaim>();
+
+/** The identity token a later signal to `pid` must still match. */
+function captureGroupIdentity(pid: number): string | undefined {
+  return pid > 0 ? hostOs().processStartTime(pid) : undefined;
+}
 
 /**
- * Registers an active child process group PID.
+ * Whether a numeric signal to `pid` is still authorized: the token captured
+ * when the group was claimed must be defined and still name the same process.
+ * A missing or mismatched token never authorizes the signal.
  */
-export function registerChildGroup(pid: number): void {
-  if (pid > 0) {
-    activeChildGroups.add(pid);
-    appendLaunchLedger(pid);
+export function maySignalGroup(
+  pid: number,
+  token: string | undefined,
+): boolean {
+  return token !== undefined && hostOs().processStartTime(pid) === token;
+}
+
+/** Whether `claim`'s group is still the one its owner registered. */
+export function maySignalClaim(claim: ChildGroupClaim | undefined): boolean {
+  return claim !== undefined && maySignalGroup(claim.pid, claim.token);
+}
+
+/**
+ * Registers an active child process group PID and returns its claim. The start
+ * token is optional; the claim is not. The owner must call
+ * `unregisterChildGroup` with the returned claim from the child's `exit`
+ * event, not its `close` event.
+ */
+export function registerChildGroup(pid: number): ChildGroupClaim | undefined {
+  if (pid <= 0) return undefined;
+  const claim: ChildGroupClaim = { pid, token: captureGroupIdentity(pid) };
+  activeChildGroups.set(pid, claim);
+  appendLaunchLedger(pid, claim.token);
+  return claim;
+}
+
+/** Deletes the claim only while it is still the one registered for its pid. */
+function retire(claim: ChildGroupClaim): void {
+  if (activeChildGroups.get(claim.pid) === claim) {
+    activeChildGroups.delete(claim.pid);
   }
 }
 
 /**
- * Unregisters a child process group PID upon exit.
+ * Retires a registration once its owner observes the leader's exit. Only the
+ * handed-in claim is retired, so a stale exit, close or liveness callback
+ * cannot remove a replacement registered under the reused pid — even when the
+ * stale claim carried no start token.
  */
-export function unregisterChildGroup(pid: number): void {
-  activeChildGroups.delete(pid);
+export function unregisterChildGroup(claim: ChildGroupClaim | undefined): void {
+  if (claim !== undefined) retire(claim);
 }
 
 /**
@@ -44,44 +90,119 @@ function terminateChildGroup(
   hostOs().killGroup(pid, signal);
 }
 
-/**
- * Terminates all registered child process groups (SIGTERM followed by SIGKILL after grace period).
- */
-export async function terminateAllChildGroups(graceMs = 500): Promise<void> {
-  const pids = Array.from(activeChildGroups);
-  if (pids.length === 0) return;
+/** The current start instant of one pid, read from a single fresh table per sweep. */
+type StartAtLookup = (pid: number) => number | undefined;
 
-  const extra = new Set<number>();
-  for (const pid of pids) {
-    for (const group of captureSeamTree(pid)) {
-      if (!activeChildGroups.has(group)) extra.add(group);
+/** A lazy process-table read for the captured groups that need a start instant. */
+function startAtLookup(): StartAtLookup {
+  let starts: Map<number, number> | undefined;
+  return (pid) => {
+    if (starts === undefined) {
+      starts = new Map<number, number>();
+      for (const proc of hostOs().processes() ?? []) {
+        if (proc.startedAt !== undefined) starts.set(proc.pid, proc.startedAt);
+      }
+    }
+    return starts.get(pid);
+  };
+}
+
+/**
+ * Whether a captured group still carries the identity its tree snapshot
+ * observed: a captured start instant must still name the same process in a
+ * fresh table, and a captured token must still match. Absent proof never
+ * authorizes a signal.
+ */
+function maySignalCaptured(
+  group: CapturedGroup,
+  startAt: StartAtLookup,
+): boolean {
+  const identity = group.identity;
+  if (identity === undefined) return false;
+  if ("startedAt" in identity) {
+    return startAt(group.pgid) === identity.startedAt;
+  }
+  return maySignalGroup(group.pgid, identity.token);
+}
+
+/** Groups in the registered trees that have no claim of their own. */
+function extraTargets(claims: readonly ChildGroupClaim[]): CapturedGroup[] {
+  const extra = new Map<number, CapturedGroup>();
+  for (const claim of claims) {
+    if (!maySignalClaim(claim)) continue;
+    for (const group of captureSeamTreeGroups(claim.pid)) {
+      if (activeChildGroups.has(group.pgid)) continue;
+      if (!extra.has(group.pgid)) extra.set(group.pgid, group);
     }
   }
-  const extraTargets = Array.from(extra);
+  return Array.from(extra.values());
+}
 
-  // 1. Send SIGTERM to all child groups and any re-grouped descendants
-  for (const pid of pids) {
-    terminateChildGroup(pid, "SIGTERM");
+/** SIGTERM every captured group whose captured identity still holds. */
+function signalOwned(groups: readonly CapturedGroup[]): void {
+  const startAt = startAtLookup();
+  for (const group of groups) {
+    if (maySignalCaptured(group, startAt)) {
+      terminateChildGroup(group.pgid, "SIGTERM");
+    }
   }
-  for (const group of extraTargets) {
-    terminateChildGroup(group, "SIGTERM");
-  }
+}
 
-  // 2. Wait up to graceMs
+/** SIGTERM the still-owned claims, retiring those whose identity lapsed. */
+function signalRegistered(claims: readonly ChildGroupClaim[]): void {
+  for (const claim of claims) {
+    if (!maySignalClaim(claim)) {
+      retire(claim);
+      continue;
+    }
+    terminateChildGroup(claim.pid, "SIGTERM");
+  }
+}
+
+/** SIGKILL the claims that survived the grace and are still the registered ones. */
+function killRegisteredSurvivors(claims: readonly ChildGroupClaim[]): void {
+  for (const claim of claims) {
+    if (activeChildGroups.get(claim.pid) !== claim) continue;
+    if (!maySignalClaim(claim)) {
+      retire(claim);
+      continue;
+    }
+    terminateChildGroup(claim.pid, "SIGKILL");
+    retire(claim);
+  }
+}
+
+/** SIGKILL the still-owned captured groups that survived the grace. */
+function killExtraSurvivors(groups: readonly CapturedGroup[]): void {
+  const startAt = startAtLookup();
+  for (const group of groups) {
+    if (!maySignalCaptured(group, startAt)) continue;
+    if (isChildGroupAlive(group.pgid)) {
+      terminateChildGroup(group.pgid, "SIGKILL");
+    }
+  }
+}
+
+/**
+ * Terminates all registered child process groups (SIGTERM followed by SIGKILL
+ * after the grace period). Every signal is sent only while the pid still
+ * carries the start token captured at registration, and every captured
+ * descendant only while a fresh read proves the start its capture observed; an
+ * exit observed during the grace retires the registration and spares any
+ * reuser of its pid.
+ */
+export async function terminateAllChildGroups(graceMs = 500): Promise<void> {
+  const claims: ChildGroupClaim[] = Array.from(activeChildGroups.values());
+  if (claims.length === 0) return;
+
+  const extras = extraTargets(claims);
+  signalRegistered(claims);
+  signalOwned(extras);
+
   if (graceMs > 0) {
     await new Promise((resolve) => setTimeout(resolve, graceMs));
   }
 
-  // 3. For any still active, send SIGKILL
-  for (const pid of pids) {
-    if (activeChildGroups.has(pid)) {
-      terminateChildGroup(pid, "SIGKILL");
-      activeChildGroups.delete(pid);
-    }
-  }
-  for (const group of extraTargets) {
-    if (isChildGroupAlive(group)) {
-      terminateChildGroup(group, "SIGKILL");
-    }
-  }
+  killRegisteredSurvivors(claims);
+  killExtraSurvivors(extras);
 }

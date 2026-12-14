@@ -96,7 +96,9 @@ export function spawnLiveSeam(dir: string): {
   release: () => void;
 } {
   const seamId = newSeamId();
-  const child = spawn("sleep", ["10"], {
+  // 60s outlasts a Windows turn teardown measured at 14.7s in
+  // harness-exit-lifecycle (the 10s sleeper expired before its live-seam assertion).
+  const child = spawn("sleep", ["60"], {
     cwd: dir,
     detached: true,
     stdio: "ignore",

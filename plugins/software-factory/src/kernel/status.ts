@@ -164,6 +164,9 @@ export function buildStatus(input: StatusInput): StatusDocument {
     recordedConcerns: deliveredConcerns(input.records).length,
     ...(packBytes !== undefined ? { packBytes } : {}),
     openConcerns: openConcernEntries(input.records, input.tasks, input.holds),
+    ...(input.state.cicdCoalesced && input.state.cicdCoalesced.length > 0
+      ? { cicdCoalesced: input.state.cicdCoalesced }
+      : {}),
     steers: statusSteers(input.records, input.mailbox),
     origins: countOrigins(input.tasks, input.plans),
     summons: countSummons(input.records),

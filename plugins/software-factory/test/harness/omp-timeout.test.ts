@@ -4,12 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import { waitForPid } from "../helpers/process.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 
-const FAKE_OMP = `#!/usr/bin/env bun
+const FAKE_OMP = `import fs from "node:fs";
+import readline from "node:readline";
 if (process.argv.includes("--version")) { console.log("omp 19.4.5"); process.exit(0); }
-const fs = require("node:fs");
-const readline = require("node:readline");
 if (process.env.FAKE_OMP_PID_FILE) fs.writeFileSync(process.env.FAKE_OMP_PID_FILE, String(process.pid));
 process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\n");
 let stats = { tokens: { input: 0, output: 0 }, cost: 0 };
@@ -54,9 +54,8 @@ rl.on("line", (line) => {
  * A fake omp that answers one prompt but ignores stdin close: the only fake
  * that keeps the old stubborn shape, pinning the 2s close grace below.
  */
-const STUBBORN_OMP = `#!/usr/bin/env bun
-const fs = require("node:fs");
-const readline = require("node:readline");
+const STUBBORN_OMP = `import fs from "node:fs";
+import readline from "node:readline";
 if (process.env.FAKE_OMP_PID_FILE) fs.writeFileSync(process.env.FAKE_OMP_PID_FILE, String(process.pid));
 process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\n");
 let prompted = false;
@@ -96,8 +95,7 @@ function fakeHarness(): {
   cleanup: () => void;
 } {
   const tmp = makeTmp("omp-fake-");
-  const binary = path.join(tmp, "fake-omp.js");
-  fs.writeFileSync(binary, FAKE_OMP, { mode: 0o755 });
+  const binary = writeStubExecutable(tmp, "fake-omp.js", FAKE_OMP);
   const harness = new OmpHarness({
     retention: "short",
     binary,
@@ -290,8 +288,7 @@ function ompHarnessFakeProcessPart5() {
 function ompHarnessFakeProcessPart6() {
   it("a stubborn process eats the 2s close grace before SIGTERM reaps it", async () => {
     const tmp = makeTmp("omp-stubborn-");
-    const binary = path.join(tmp, "fake-omp.js");
-    fs.writeFileSync(binary, STUBBORN_OMP, { mode: 0o755 });
+    const binary = writeStubExecutable(tmp, "fake-omp.js", STUBBORN_OMP);
     const harness = new OmpHarness({
       retention: "short",
       binary,
@@ -325,8 +322,7 @@ function ompHarnessFakeProcessPart6() {
 }
 
 /** A fake omp that answers housekeeping frames but never the prompt. */
-const SILENT_OMP = `#!/usr/bin/env bun
-const readline = require("node:readline");
+const SILENT_OMP = `import readline from "node:readline";
 process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\n");
 const rl = readline.createInterface({ input: process.stdin });
 rl.on("close", () => process.exit(0));
@@ -345,8 +341,7 @@ rl.on("line", (line) => {
 function ompHarnessFakeProcessPart7() {
   it("response timeout names the tier when the harness never answers", async () => {
     const tmp = makeTmp("omp-silent-");
-    const binary = path.join(tmp, "fake-omp.js");
-    fs.writeFileSync(binary, SILENT_OMP, { mode: 0o755 });
+    const binary = writeStubExecutable(tmp, "fake-omp.js", SILENT_OMP);
     const harness = new OmpHarness({
       retention: "short",
       binary,
@@ -375,9 +370,8 @@ function ompHarnessFakeProcessPart7() {
  * A fake omp that ignores abort and, per FAKE_OMP_MODE, answers or swallows
  * post-abort queries; it logs stdin EOF and SIGTERM in order to FAKE_OMP_LOG.
  */
-const ABORT_ORDER_OMP = `#!/usr/bin/env bun
-const fs = require("node:fs");
-const readline = require("node:readline");
+const ABORT_ORDER_OMP = `import fs from "node:fs";
+import readline from "node:readline";
 const log = (event) => fs.appendFileSync(process.env.FAKE_OMP_LOG, event + "\\n");
 process.on("SIGTERM", () => { log("sigterm"); process.exit(0); });
 process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\n");
@@ -403,8 +397,7 @@ setInterval(() => {}, 1000);
 function ompHarnessFakeProcessPart8() {
   const run = async (mode: "hung" | "responsive") => {
     const tmp = makeTmp("omp-abort-order-");
-    const binary = path.join(tmp, "fake-omp.js");
-    fs.writeFileSync(binary, ABORT_ORDER_OMP, { mode: 0o755 });
+    const binary = writeStubExecutable(tmp, "fake-omp.js", ABORT_ORDER_OMP);
     const logFile = path.join(tmp, "events.log");
     process.env.FAKE_OMP_LOG = logFile;
     process.env.FAKE_OMP_MODE = mode;

@@ -21,6 +21,7 @@ import { AcpxTranscriptParser, acpxTranscriptPath } from "../transcript.js";
 import type { AcpxTurnSummary } from "../types.js";
 import { turnUsageFromTotals } from "../usage.js";
 import { runPromptProcess } from "./process.js";
+import type { AcpxSeam } from "./seam.js";
 import { runSetup } from "./setup.js";
 import type {
   AcpxRuntime,
@@ -100,6 +101,7 @@ export async function createSession(
   context: AcpxTurnContext,
   attempt: number,
   canRetryDeNovo: boolean,
+  seam: AcpxSeam,
 ): Promise<AttemptOutcome | undefined> {
   if (context.resume !== undefined && attempt === 0) return undefined;
   const failure = await runSetup(
@@ -107,6 +109,7 @@ export async function createSession(
     context.config,
     [...modelArgs(context), "sessions", "new", "--name", context.name],
     context.req.cwd,
+    seam,
     context.req.signal,
     context.sandbox,
   );
@@ -128,6 +131,7 @@ function modelArgs(context: AcpxTurnContext): string[] {
 export async function applyEffort(
   context: AcpxTurnContext,
   canRetryDeNovo: boolean,
+  seam: AcpxSeam,
 ): Promise<AttemptOutcome | undefined> {
   const effort = context.model.effort;
   if (!effort) return undefined;
@@ -147,6 +151,7 @@ export async function applyEffort(
     context.config,
     set,
     context.req.cwd,
+    seam,
     context.req.signal,
     context.sandbox,
   );
@@ -226,6 +231,7 @@ export async function measureUsage(
   session: SessionRef | undefined,
   resumed: boolean,
   processResult: PromptProcessResult,
+  seam: AcpxSeam,
 ): Promise<UsageMeasurement> {
   const unchanged = { usage: summary.usage, storedSession: session };
   if (!context.config.usage) return { ...unchanged, usageMeasured: false };
@@ -239,6 +245,7 @@ export async function measureUsage(
     session,
     context.req.signal,
     context.sandbox,
+    seam,
   );
   if (!cumulative) return { ...unchanged, usageMeasured: false };
   const previous = resumed ? context.req.session?.cumulativeUsage : undefined;
@@ -259,6 +266,7 @@ export async function measureUsage(
 export async function runPromptPhase(
   context: AcpxTurnContext,
   resumed: boolean,
+  seam: AcpxSeam,
 ): Promise<PromptPhase> {
   const parser = new AcpxTranscriptParser(
     context.config.usage?.fields,
@@ -284,6 +292,7 @@ export async function runPromptPhase(
     context.sandbox,
     context.req.onDeadline,
     context.req.prompt,
+    seam,
   );
   if (processResult.transcriptError) {
     throw new Error(

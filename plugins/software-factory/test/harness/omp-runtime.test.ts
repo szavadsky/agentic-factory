@@ -1,8 +1,17 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { hostOs } from "../../src/core/os/index.js";
+import { currentLaunchId, newSeamId } from "../../src/core/seam-marker.js";
+import {
+  OmpRpc,
+  OmpRpcExit,
+  OmpRpcTimeout,
+} from "../../src/harness/omp/rpc.js";
 import { OmpRuntime } from "../../src/harness/omp/runtime.js";
+import { killPids, waitDead, waitForPid } from "../helpers/process.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const RUNTIME = fileURLToPath(
@@ -12,7 +21,7 @@ const RUNTIME = fileURLToPath(
 function ompBinary(options: string, env: Record<string, string>): string {
   const dir = makeTmp("factory-omp-");
   try {
-    fs.writeFileSync(path.join(dir, "omp"), "#!/bin/sh\n", { mode: 0o755 });
+    writeStubExecutable(dir, "omp", "process.exit(0);");
     const script = path.join(dir, "probe.ts");
     fs.writeFileSync(
       script,
@@ -48,7 +57,7 @@ describe("omp binary resolution", () => {
     const binary = ompBinary('{ sessionDir: "/tmp" }', {
       OMP_PATH: "/nonexistent/omp-from-env",
     });
-    expect(binary).toMatch(/\/omp$/);
+    expect(binary.replaceAll("\\", "/")).toMatch(/\/omp(\.exe)?$/);
     expect(binary).not.toBe("/nonexistent/omp-from-env");
   });
 });
@@ -100,18 +109,318 @@ describe("omp transient agent definitions", () => {
   });
 });
 
-describe("omp ready timeout", () => {
-  it("defaults to 60000", () => {
-    const runtime = new OmpRuntime({ sessionDir: "/tmp", retention: "short" });
-    expect(runtime.readyTimeoutMs).toBe(60_000);
-  });
+/** The timer the test process itself waits on, captured before any virtual clock installs. */
+const realSetTimeout = globalThis.setTimeout;
 
-  it("allows an explicit override", () => {
+function flushIo(ms = 0): Promise<void> {
+  return new Promise((resolve) => realSetTimeout(resolve, ms));
+}
+
+interface Settlement {
+  settled: boolean;
+  error: unknown;
+}
+
+function track(promise: Promise<unknown>): Settlement {
+  const state: Settlement = { settled: false, error: undefined };
+  promise.then(
+    () => {
+      state.settled = true;
+    },
+    (error: unknown) => {
+      state.settled = true;
+      state.error = error;
+    },
+  );
+  return state;
+}
+
+/** Lets real process IO run until `state` settles, bounded so a hang fails instead of blocking. */
+async function flushUntil(state: Settlement): Promise<void> {
+  for (let attempt = 0; attempt < 500 && !state.settled; attempt++) {
+    await flushIo(10);
+  }
+}
+
+interface VirtualClock {
+  advance(ms: number): void;
+  restore(): void;
+}
+
+/**
+ * Replaces the process-wide timers with a manually advanced scheduler, so a
+ * ready deadline is crossed in virtual time while the spawned fake still runs
+ * on real process IO. Only `setTimeout`/`clearTimeout` are virtualized; the
+ * test drives real IO through the captured real timer.
+ */
+function installVirtualTimers(): VirtualClock {
+  const realClearTimeout = globalThis.clearTimeout;
+  let now = 0;
+  let nextId = 0;
+  const timers = new Map<
+    number,
+    { fireAt: number; cb: (...args: unknown[]) => void; args: unknown[] }
+  >();
+  globalThis.setTimeout = ((
+    cb: (...args: unknown[]) => void,
+    ms?: number,
+    ...args: unknown[]
+  ) => {
+    const id = ++nextId;
+    timers.set(id, { fireAt: now + Math.max(0, ms ?? 0), cb, args });
+    return id;
+  }) as unknown as typeof setTimeout;
+  globalThis.clearTimeout = ((id?: number) => {
+    timers.delete(id ?? -1);
+  }) as unknown as typeof clearTimeout;
+  return {
+    advance(ms) {
+      const target = now + ms;
+      for (;;) {
+        let dueId = -1;
+        let dueAt = Number.POSITIVE_INFINITY;
+        for (const [id, timer] of timers) {
+          if (
+            timer.fireAt <= target &&
+            (timer.fireAt < dueAt || (timer.fireAt === dueAt && id < dueId))
+          ) {
+            dueId = id;
+            dueAt = timer.fireAt;
+          }
+        }
+        if (dueId < 0) break;
+        const timer = timers.get(dueId);
+        if (!timer) break;
+        timers.delete(dueId);
+        now = timer.fireAt;
+        timer.cb(...timer.args);
+      }
+      now = target;
+    },
+    restore() {
+      globalThis.setTimeout = realSetTimeout;
+      globalThis.clearTimeout = realClearTimeout;
+      timers.clear();
+    },
+  };
+}
+
+/** A fake that never sends the ready frame and exits when stdin closes. */
+const NEVER_READY_OMP = `
+import readline from "node:readline";
+const rl = readline.createInterface({ input: process.stdin });
+rl.on("close", () => process.exit(0));
+rl.on("line", () => {});
+`;
+
+/** A fake that crashes before ready, with the crash on stderr. */
+const CRASH_OMP = `
+process.stderr.write("boom: crash before ready\\n");
+process.exit(3);
+`;
+
+describe("omp ready timeout", () => {
+  async function expectReadyTimeout(
+    readyTimeoutMs: number | undefined,
+    deadline: number,
+  ): Promise<void> {
+    const dir = makeTmp("omp-ready-");
+    const binary = writeStubExecutable(dir, "fake-omp.js", NEVER_READY_OMP);
     const runtime = new OmpRuntime({
-      sessionDir: "/tmp",
+      binary,
+      sessionDir: path.join(dir, "sessions"),
+      retention: "short",
+      ...(readyTimeoutMs === undefined ? {} : { readyTimeoutMs }),
+    });
+    const clock = installVirtualTimers();
+    try {
+      const state = track(
+        runtime.launch(
+          { id: "fake/model" },
+          dir,
+          path.join(dir, "overlay.yaml"),
+          path.join(dir, "sessions"),
+          undefined,
+          [],
+        ),
+      );
+      await flushIo(50);
+      clock.advance(deadline - 1);
+      await flushIo(20);
+      expect(state.settled).toBe(false);
+      clock.advance(1);
+      await flushUntil(state);
+      expect(state.settled).toBe(true);
+      expect(state.error).toBeInstanceOf(OmpRpcTimeout);
+      const timeout = state.error as OmpRpcTimeout;
+      expect(timeout.label).toBe("ready");
+      expect(timeout.timeoutMs).toBe(deadline);
+    } finally {
+      clock.restore();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it("times out a never-ready fake at the 60s default", async () => {
+    await expectReadyTimeout(undefined, 60_000);
+  }, 20_000);
+
+  it("times out a never-ready fake at the supplied deadline", async () => {
+    await expectReadyTimeout(5_000, 5_000);
+  }, 20_000);
+
+  it("a fake exiting before ready rejects with its crash, not a ready timeout", async () => {
+    const dir = makeTmp("omp-crash-");
+    const binary = writeStubExecutable(dir, "fake-omp.js", CRASH_OMP);
+    const runtime = new OmpRuntime({
+      binary,
+      sessionDir: path.join(dir, "sessions"),
       retention: "short",
       readyTimeoutMs: 5_000,
     });
-    expect(runtime.readyTimeoutMs).toBe(5_000);
-  });
+    const clock = installVirtualTimers();
+    try {
+      const state = track(
+        runtime.launch(
+          { id: "fake/model" },
+          dir,
+          path.join(dir, "overlay.yaml"),
+          path.join(dir, "sessions"),
+          undefined,
+          [],
+        ),
+      );
+      await flushUntil(state);
+      expect(state.settled).toBe(true);
+      expect(state.error).toBeInstanceOf(OmpRpcExit);
+      expect(state.error).not.toBeInstanceOf(OmpRpcTimeout);
+      const exit = state.error as OmpRpcExit;
+      expect(exit.code).toBe(3);
+      expect(exit.stderr).toContain("boom: crash before ready");
+    } finally {
+      clock.restore();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
+});
+
+/**
+ * A fake that spawns a SIGTERM-ignoring descendant, reports its pid, then
+ * waits for the go file before exiting 3 without a ready frame. The test
+ * installs its slow seam view between the descendant report and the go file,
+ * so the seam end is still running when the leader's exit lands.
+ */
+function slowSeamOmpScript(descendantFile: string, goFile: string): string {
+  return `
+import fs from "node:fs";
+import os from "node:os";
+const sleeperMode = process.argv.includes("__sleeper");
+if (sleeperMode) { process.on("SIGTERM", () => {}); setInterval(() => {}, 1000); }
+import { spawn } from "node:child_process";
+const descendant = sleeperMode ? { pid: process.pid, unref: () => {} } : spawn(process.execPath, ["__sleeper", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);"], { cwd: os.tmpdir(), detached: true, stdio: "ignore" });
+descendant.unref();
+if (!sleeperMode) fs.writeFileSync(${JSON.stringify(descendantFile)}, String(descendant.pid));
+const go = sleeperMode ? 0 : setInterval(() => {
+  if (fs.existsSync(${JSON.stringify(goFile)})) {
+    clearInterval(go);
+    process.stderr.write("boom: slow seam crash\\n");
+    process.exit(3);
+  }
+}, 10);
+`;
+}
+
+describe("OmpRpc exit ordering", () => {
+  it("rejects frame waiters with the crash before the slowed seam end finishes", async () => {
+    const dir = makeTmp("omp-slow-seam-");
+    const descendantFile = path.join(dir, "descendant.pid");
+    const goFile = path.join(dir, "go");
+    const binary = writeStubExecutable(
+      dir,
+      "fake-omp.js",
+      slowSeamOmpScript(descendantFile, goFile),
+    );
+    const rpc = new OmpRpc({ binary, args: [], cwd: dir });
+    const leaderPid = rpc.pid;
+    expect(leaderPid).toBeGreaterThan(1);
+    let descendantPid = 0;
+    const os = hostOs();
+    const realProcesses = os.processes;
+    const realIsGroupAlive = os.isGroupAlive;
+    const realIsProcessAlive = os.isProcessAlive;
+    // While the descendant lives, the seam view keeps the leader group in
+    // the snapshot and alive, so the settled sweep keeps polling through its
+    // grace instead of finishing inside the waiter's deadline. On Windows
+    // the real table carries no seam marker and each process is its own
+    // group, so the rows are normalized to the leader group the sweep reads.
+    const strayMarker = currentLaunchId() + ":" + newSeamId();
+    const processesSpy = spyOn(os, "processes").mockImplementation(() => {
+      let rows = realProcesses();
+      if (descendantPid > 0 && realIsProcessAlive(descendantPid)) {
+        rows ??= [];
+        if (!rows.some((row) => row.pid === leaderPid)) {
+          rows.push({
+            pid: leaderPid,
+            ppid: process.pid,
+            pgid: leaderPid,
+            seam: strayMarker,
+          });
+        }
+        const descendant = rows.find((row) => row.pid === descendantPid);
+        if (descendant) {
+          descendant.pgid = leaderPid;
+          descendant.seam = strayMarker;
+        } else {
+          rows.push({
+            pid: descendantPid,
+            ppid: leaderPid,
+            pgid: leaderPid,
+            seam: strayMarker,
+          });
+        }
+      }
+      return rows;
+    });
+    const groupSpy = spyOn(os, "isGroupAlive").mockImplementation(
+      (pgid: number) =>
+        pgid === leaderPid
+          ? descendantPid > 0 && realIsProcessAlive(descendantPid)
+          : realIsGroupAlive(pgid),
+    );
+    try {
+      descendantPid = await waitForPid(descendantFile);
+      let waiterError: unknown;
+      let exitedAt = 0;
+      const waiter = rpc
+        .awaitFrame((frame) => frame.type === "ready", 1_500, "ready")
+        .catch((error: unknown) => {
+          waiterError = error;
+        });
+      const exited = rpc.exited.then(() => {
+        exitedAt = Date.now();
+      });
+      fs.writeFileSync(goFile, "go");
+      await waiter;
+      expect(waiterError).toBeInstanceOf(OmpRpcExit);
+      expect(waiterError).not.toBeInstanceOf(OmpRpcTimeout);
+      expect((waiterError as OmpRpcExit).code).toBe(3);
+      expect((waiterError as OmpRpcExit).stderr).toContain(
+        "boom: slow seam crash",
+      );
+      // The crash rejection landed while the seam end was still running:
+      // `exited` resolves only after finishSeam, so it must lag the waiter.
+      expect(exitedAt).toBe(0);
+      await exited;
+      expect(exitedAt).toBeGreaterThan(0);
+    } finally {
+      processesSpy.mockRestore();
+      groupSpy.mockRestore();
+      if (descendantPid > 0) {
+        killPids([descendantPid]);
+        hostOs().killGroup(descendantPid, "SIGKILL");
+        await waitDead([descendantPid]);
+      }
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
 });

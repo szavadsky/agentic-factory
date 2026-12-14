@@ -35,6 +35,20 @@ const ALLOWLIST: Record<string, string> = {
     "bootstrap entrypoint scripts/bootstrap-dispatch.ts runs from the tree, not imported by production",
   "src/cli/commands/shakedown.ts":
     "bootstrap entrypoints scripts/shakedown-*.ts run from the tree, not imported by production",
+  "src/core/os/window-observer-types.ts":
+    "Windows window-observer core: exercised by tests; production wiring not yet landed",
+  "src/core/os/window-observer.ts":
+    "Windows window-observer core: exercised by tests; production wiring not yet landed",
+  "src/core/os/window-seeds.ts":
+    "Windows window-observer core: exercised by tests; production wiring not yet landed",
+  "src/core/os/window-surfaces.ts":
+    "Windows window-observer core: exercised by tests; production wiring not yet landed",
+  "src/core/os/windows-window-api.ts":
+    "Windows window-observer platform source: exercised by tests; production wiring not yet landed",
+  "src/core/os/windows-window-observer.ts":
+    "Windows window-observer platform source: exercised by tests; production wiring not yet landed",
+  "src/core/os/windows-window-types.ts":
+    "Windows window-observer platform source: exercised by tests; production wiring not yet landed",
 };
 
 /** Matches `import … from "x"`, `export … from "x"`, including `import type`. */

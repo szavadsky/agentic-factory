@@ -7,11 +7,11 @@ import { OmpHarness } from "../../src/harness/omp/harness.js";
 import { turnLspConfigPath } from "../../src/harness/omp/lsp.js";
 import { writeArtifactLsp } from "../../src/kernel/artifact-lsp.js";
 import { FrameReader, sendFrame } from "../helpers/lsp-frames.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 
-const FAKE_OMP = `#!/usr/bin/env bun
-const fs = require("node:fs");
-const readline = require("node:readline");
+const FAKE_OMP = `import fs from "node:fs";
+import readline from "node:readline";
 const argv = process.argv.slice(2);
 if (process.env.FAKE_OMP_ARGV) fs.appendFileSync(process.env.FAKE_OMP_ARGV, JSON.stringify(argv) + "\\n");
 if (argv[0] === "models") {
@@ -57,11 +57,11 @@ function fixture(lspConfig?: string): {
   dir: string;
   cwd: string;
   argvFile: string;
+  binary: string;
   cleanup: () => void;
 } {
   const dir = makeTmp("omp-lsp-");
-  const binary = path.join(dir, "fake-omp.js");
-  fs.writeFileSync(binary, FAKE_OMP, { mode: 0o755 });
+  const binary = writeStubExecutable(dir, "fake-omp.js", FAKE_OMP);
   const argvFile = path.join(dir, "argv.jsonl");
   process.env.FAKE_OMP_ARGV = argvFile;
   const cwd = path.join(dir, "worktree");
@@ -80,6 +80,7 @@ function fixture(lspConfig?: string): {
     dir,
     cwd,
     argvFile,
+    binary,
     cleanup: () => {
       delete process.env.FAKE_OMP_ARGV;
       fs.rmSync(dir, { recursive: true, force: true });
@@ -372,7 +373,7 @@ function ompArtifactLSPPart2() {
         sessionDir: path.join(f.dir, "factory-sessions"),
         harnesses: {
           omp: {
-            binary: path.join(f.dir, "fake-omp.js"),
+            binary: f.binary,
             compaction: { enabled: true },
           },
         },

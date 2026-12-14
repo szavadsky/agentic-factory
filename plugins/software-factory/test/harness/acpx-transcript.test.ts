@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import {
   AcpxTranscriptParser,
   usageFromAcpxResult,
@@ -7,6 +7,8 @@ import {
   turnUsageFromTotals,
   usageFromAcpxSessionText,
 } from "../../src/harness/acpx/usage.js";
+
+if (process.platform === "win32") setDefaultTimeout(60_000);
 
 function feed(lines: unknown[]): ReturnType<AcpxTranscriptParser["result"]> {
   const parser = new AcpxTranscriptParser();

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { createRealModelCatalog } from "../src/cli/harnesses.js";
@@ -9,7 +9,10 @@ import type { AcpxConfig } from "../src/harness/acpx/config.js";
 import { AcpxHarness } from "../src/harness/acpx/harness.js";
 import { OmpRpc } from "../src/harness/omp/rpc.js";
 import { createAcpxStub } from "./harness/acpx-stub.js";
-import { makeTmp } from "./helpers/tmp.js";
+import { writeStubExecutable } from "./helpers/stub-exe.js";
+import { makeTmp, removeTree } from "./helpers/tmp.js";
+
+if (process.platform === "win32") setDefaultTimeout(60_000);
 
 /** Planted in the factory's own environment; no child may inherit it unasked. */
 const PLANTED = "FACTORY_PLANTED_SECRET";
@@ -53,17 +56,11 @@ process.stdin.on("end", () => process.exit(0));
 
 /** An `omp models --json` stand-in that dumps its environment first. */
 function fakeOmpModelsBinary(dir: string, envFile: string): string {
-  const binary = path.join(dir, "fake-omp-models.js");
-  fs.writeFileSync(
-    binary,
-    `#!/usr/bin/env bun
-import fs from "node:fs";
-fs.writeFileSync(${JSON.stringify(envFile)}, JSON.stringify(process.env));
-process.stdout.write(JSON.stringify({ models: [{ provider: "p", id: "m" }] }) + "\\n");
-`,
-    { mode: 0o755 },
+  return writeStubExecutable(
+    dir,
+    "fake-omp-models",
+    `import fs from "node:fs";\nfs.writeFileSync(${JSON.stringify(envFile)}, JSON.stringify(process.env));\nprocess.stdout.write(JSON.stringify({ models: [{ provider: "p", id: "m" }] }) + "\\n");\n`,
   );
-  return binary;
 }
 
 describe("child environment allowlist", () => {
@@ -184,6 +181,7 @@ function spawnedChildEnvironmentsPart1() {
       const env = await spawnedEnv();
 
       expect(env[PLANTED]).toBeUndefined();
+      expect(Object.values(env)).not.toContain("s3cret");
       expect(env.PATH).toBe(process.env.PATH);
     } finally {
       delete process.env[PLANTED];
@@ -284,7 +282,7 @@ function spawnedChildEnvironmentsPart4() {
     } finally {
       delete process.env[PLANTED];
       stub.cleanup();
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTree(dir);
     }
   });
 }
@@ -315,7 +313,7 @@ function spawnedChildEnvironmentsPart5() {
     } finally {
       delete process.env[PLANTED];
       stub.cleanup();
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTree(dir);
     }
   });
 }

@@ -1,6 +1,7 @@
 /** The acpx turn's public runtime shape and its internal turn state. */
 
 import type { SandboxCommand } from "../../../core/os/index.js";
+import type { ChildGroupClaim } from "../../../core/types.js";
 import type { TimeoutTier } from "../../types.js";
 import type {
   AdapterTurnResult,
@@ -32,8 +33,8 @@ export interface AcpxRuntime {
   sandbox?: SandboxCommand;
   /** Kernel records root; every child masks it unless the turn grants the step read access. */
   recordsRoot?: string;
-  /** Prompt child group pids by session name, for the liveness probe. */
-  activePids?: Map<string, number>;
+  /** Prompt child group claims by session name, for the liveness probe. */
+  activePids?: Map<string, ChildGroupClaim>;
 }
 
 export interface SetupFailure {

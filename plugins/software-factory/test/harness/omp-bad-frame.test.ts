@@ -3,10 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 
-const FAKE_OMP = `#!/usr/bin/env bun
-const readline = require("node:readline");
+const FAKE_OMP = `import readline from "node:readline";
 process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\n");
 const rl = readline.createInterface({ input: process.stdin });
 rl.on("line", (line) => {
@@ -31,8 +31,7 @@ rl.on("close", () => process.exit(0));
 /** One turn against a fake that answers the baseline stats and then emits a bad line. */
 async function badFrameTurn(prompt: string) {
   const tmp = makeTmp("omp-bad-frame-");
-  const binary = path.join(tmp, "fake-omp.js");
-  fs.writeFileSync(binary, FAKE_OMP, { mode: 0o755 });
+  const binary = writeStubExecutable(tmp, "fake-omp.js", FAKE_OMP);
   const harness = new OmpHarness({
     retention: "short",
     binary,

@@ -6,7 +6,10 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { runBoundary } from "../../src/kernel/boundary.js";
+import {
+  runBoundary,
+  type BoundaryOptions,
+} from "../../src/kernel/boundary.js";
 import { makeCause } from "../../src/kernel/cause.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runPlanCheckPm, runStallPm } from "../../src/kernel/pm.js";
@@ -20,6 +23,7 @@ import type { KernelRuntime } from "../../src/kernel/types.js";
 import { simpleTask } from "./e2e-helpers.js";
 import { ALIASES } from "./plan-review-fixtures.js";
 import { makeRuntime, setupFlowRepo, whenTurn } from "./s2-helpers.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 import { outcome } from "./test-env.js";
 
 /** The review fixtures plus the boundary roles a second iteration runs. */
@@ -190,8 +194,23 @@ export async function expectNoNewReturn(fixture: Fixture): Promise<void> {
     ).length;
   const reviewsBefore = reviews();
   const returnCount = returns(fixture).length;
-  await secondBoundary(fixture, (plan) =>
-    plan.replace("# Plan", "# Plan (reviewed)"),
+  await secondBoundary(
+    fixture,
+    (plan) => plan.replace("# Plan", "# Plan (reviewed)"),
+    undefined,
+    undefined,
+    1,
+    {
+      drainedEpics: [
+        {
+          epic: "alpha",
+          cause: makeCause(
+            "blocked",
+            "alpha bullet edited upstream while alpha is started",
+          ),
+        },
+      ],
+    },
   );
   expect(reviews()).toBeGreaterThan(reviewsBefore);
   expect(returns(fixture)).toHaveLength(returnCount);
@@ -204,6 +223,7 @@ export async function secondBoundary(
   returnPrompt?: (prompt: string) => void,
   onPm?: () => void,
   marks = 1,
+  opts: { drainedEpics?: BoundaryOptions["drainedEpics"] } = {},
 ): Promise<Fixture> {
   const { runtime, harness, planPath } = fixture;
   harness.script(
@@ -234,7 +254,7 @@ export async function secondBoundary(
   );
   harness.script(
     (req, ctx) => {
-      returnPrompt?.(req.prompt);
+      returnPrompt?.(promptWithMap(req));
       ctx.writeOutcome(
         outcome({
           summary: "answered the finding",
@@ -256,7 +276,7 @@ export async function secondBoundary(
     },
     { when: whenTurn({ step: "pm" }) },
   );
-  const result = await runBoundary(runtime, { relaunch: false });
+  const result = await runBoundary(runtime, { relaunch: false, ...opts });
   expect(result.decision).toBe("continue");
   return fixture;
 }

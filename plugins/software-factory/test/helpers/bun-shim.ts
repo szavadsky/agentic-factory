@@ -1,17 +1,26 @@
 import fs from "node:fs";
 import path from "node:path";
+import { writeStubExecutable } from "./stub-exe.js";
 
 /**
  * A `bun` stand-in for the tests gate runner: the first logged call answers
  * red (one failing `fails` case in fake.test.ts), later calls green. SHIM_RETRY_RED
  * keeps every call red; SHIM_CRASH exits red without writing a JUnit report.
- * `SHIM_LINGER` appends the pid of a TERM/INT-ignoring background process, and
- * `SHIM_HOLD` keeps the shim running so a signal test can catch it mid-run.
+ * `SHIM_LINGER` appends the pid of a background process the shim leaves running
+ * (`TERM/INT`-ignoring on POSIX), and `SHIM_HOLD` keeps the shim running so a
+ * signal test can catch it mid-run.
+ *
+ * On Windows the shim is the portable stub helper's runner, named `bun.exe`:
+ * an extensionless `#!/bin/sh` file is not spawnable there. On POSIX it stays
+ * the `sh` script below with the executable bit.
  */
 export function writeBunShim(dir: string): void {
-  const shim = path.join(dir, "bun");
+  if (process.platform === "win32") {
+    writeStubExecutable(dir, "bun", WINDOWS_SHIM.join("\n"));
+    return;
+  }
   fs.writeFileSync(
-    shim,
+    path.join(dir, "bun"),
     `#!/bin/sh
 outfile=""
 for arg in "$@"; do
@@ -43,3 +52,38 @@ exit "$status"
     { mode: 0o755 },
   );
 }
+
+/** The Windows shim body: the same contract, run in-process by the stub runner. */
+const WINDOWS_SHIM = [
+  'import fs from "node:fs";',
+  "const args = process.argv.slice(2);",
+  'const prefix = "--reporter-outfile=";',
+  'const outfile = args.find((arg) => arg.startsWith(prefix))?.slice(prefix.length) ?? "";',
+  'const log = process.env.SHIM_LOG ?? "";',
+  'fs.appendFileSync(log, args.join(" ") + "\\n");',
+  "if (process.env.SHIM_CRASH) process.exit(1);",
+  'const calls = fs.readFileSync(log, "utf8").split("\\n").filter((line) => line !== "").length;',
+  "const red = calls === 1 || process.env.SHIM_RETRY_RED !== undefined;",
+  "const status = red ? 1 : 0;",
+  `const failure = red ? '<failure message="boom">boom</failure>' : "";`,
+  "const xml = [",
+  `  '<?xml version="1.0" encoding="UTF-8"?>',`,
+  `  "<testsuites>",`,
+  `  '  <testsuite name="fake.test.ts" file="fake.test.ts" tests="1" failures="' + status + '">',`,
+  `  '    <testcase name="fails" file="fake.test.ts">' + failure + "</testcase>",`,
+  `  "  </testsuite>",`,
+  `  "</testsuites>",`,
+  `  "",`,
+  `].join("\\n");`,
+  "fs.writeFileSync(outfile, xml);",
+  "if (process.env.SHIM_LINGER) {",
+  "  const child = Bun.spawn(",
+  '    ["ping", "-n", "3600", "127.0.0.1"],',
+  '    { stdin: "ignore", stdout: "ignore", stderr: "ignore", windowsHide: true },',
+  "  );",
+  "  child.unref();",
+  '  fs.appendFileSync(process.env.SHIM_LINGER, child.pid + "\\n");',
+  "}",
+  "if (process.env.SHIM_HOLD) await Bun.sleep(5000);",
+  "process.exit(red ? 1 : 0);",
+];

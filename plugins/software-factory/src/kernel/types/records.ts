@@ -19,7 +19,7 @@ import type {
   Outcome,
   RecordedOutcome,
 } from "./outcome.js";
-import type { Cause } from "./state.js";
+import type { Cause, CicdIncidentDisposition } from "./state.js";
 import type { DrainedEpic } from "../dispatch-types.js";
 import type { TaskFile, TaskFileFinding } from "./tasks.js";
 
@@ -34,6 +34,8 @@ interface CicdPipelineRecord {
   worktree: string;
   /** Present when the pipeline could not start; the derived concern is advisory (`blocking: false`). Absent on records that ran. */
   couldNotStart?: true;
+  /** Present when this raise repeated an owned incident: no pipeline ran, the disposition stands. */
+  coalesced?: CicdIncidentDisposition;
 }
 
 /** Process/launch identity stamped on `started.yaml` when a record opens. */

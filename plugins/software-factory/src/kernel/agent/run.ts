@@ -12,6 +12,7 @@ import {
   startTurnState,
 } from "./turn.js";
 import type { AgentTurnResult, AgentTurnSpec } from "./types.js";
+import { retireTurnMaps } from "./turn-map.js";
 
 /** The record stop on the turn's end line. */
 function describeTurnStop(result: AgentTurnResult): string {
@@ -71,8 +72,19 @@ async function runAgentTurnInner(
     return { record, outcome: undefined, text: "" };
   }
   const state = await startTurnState(runtime, spec, started);
-  await retryOverflow(state);
-  await assessTurn(state, false);
-  await repairLoop(state);
+  let thrown: unknown;
+  try {
+    await retryOverflow(state);
+    await assessTurn(state, false);
+    await repairLoop(state);
+  } catch (error) {
+    thrown = error;
+  }
+  try {
+    retireTurnMaps(state.turnMaps);
+  } catch (error) {
+    if (thrown === undefined) throw error;
+  }
+  if (thrown !== undefined) throw thrown;
   return finalizeTurn(state);
 }

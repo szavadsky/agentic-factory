@@ -30,6 +30,7 @@ type PackGovernance = Pick<
   | "gates"
   | "baseGates"
   | "cicdConcern"
+  | "cicdCoalesced"
   | "cicdOrphanedSkips"
   | "testRuntimes"
   | "forwarded"
@@ -62,6 +63,9 @@ export async function packGovernance(
     gates,
     baseGates: recordedBaseGates(context.records),
     cicdConcern: context.state.cicdConcern,
+    ...(context.state.cicdCoalesced && context.state.cicdCoalesced.length > 0
+      ? { cicdCoalesced: context.state.cicdCoalesced }
+      : {}),
     ...(orphans.length > 0 ? { cicdOrphanedSkips: orphans } : {}),
     ...(testRuntimes ? { testRuntimes } : {}),
     ...turnBudgetFunnel(context, holds, planText),

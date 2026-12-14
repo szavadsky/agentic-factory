@@ -11,6 +11,7 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -193,7 +194,7 @@ function steerPMRoutingPart3() {
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
-          expect(req.prompt).toContain("frozen");
+          expect(promptWithMap(req)).toContain("frozen");
           const gammaFile = path.join(runtime.store.tasksDir, "gamma.md");
           fs.appendFileSync(gammaFile, "\nPM amended: edge Z.\n", "utf8");
           writeHold(runtime, "s1", []);

@@ -21,10 +21,38 @@ export const HARNESS_KILL_GRACE_MS = 500;
 /** Grace after a harness turn returned while its group is still live. */
 export const HARNESS_LIVE_SETTLE_GRACE_MS = 2_000;
 
+/** Poll step that notices a leader exit whose stdio never closes. */
+const EXIT_POLL_MS = 20;
+
+/**
+ * Waits up to `waitMs` for the leader to exit, whether its stdio closes or a
+ * descendant keeps the pipes open. A leader whose exit is observed is never
+ * signalled by the caller, even if `close` never arrives.
+ */
+async function waitedExit(
+  handle: HarnessExitHandle,
+  waitMs: number,
+): Promise<boolean> {
+  const deadline = Date.now() + waitMs;
+  for (;;) {
+    if (handle.hasExited()) return true;
+    const left = deadline - Date.now();
+    if (left <= 0) return false;
+    const settled = await Promise.race([
+      handle.exited.then(() => true),
+      new Promise<boolean>((resolve) =>
+        setTimeout(() => resolve(false), Math.min(left, EXIT_POLL_MS)),
+      ),
+    ]);
+    if (settled) return true;
+  }
+}
+
 /**
  * The shared exit path: close stdin, wait the grace, SIGTERM, wait, SIGKILL.
  * Resolves once the leader exits or the kill grace ends; the caller's seam
- * reap runs on the exit path.
+ * reap runs on the exit path. A leader whose exit is already observed is
+ * never signalled, even while a descendant still holds its stdio open.
  */
 export async function closeHarnessChild(
   handle: HarnessExitHandle,
@@ -37,25 +65,12 @@ export async function closeHarnessChild(
   } catch {
     // Stdin already gone; the exit path carries the result.
   }
-  const closed = await Promise.race([
-    handle.exited.then(() => true),
-    new Promise<boolean>((resolve) =>
-      setTimeout(() => resolve(false), graceMs),
-    ),
-  ]);
-  if (closed) return;
+  if (await waitedExit(handle, graceMs)) return;
   handle.kill("SIGTERM");
-  const graceful = await Promise.race([
-    handle.exited.then(() => true),
-    new Promise<boolean>((resolve) =>
-      setTimeout(() => resolve(false), termGraceMs),
-    ),
+  if (await waitedExit(handle, termGraceMs)) return;
+  handle.kill("SIGKILL");
+  await Promise.race([
+    handle.exited,
+    new Promise<void>((resolve) => setTimeout(resolve, killGraceMs)),
   ]);
-  if (!graceful) {
-    handle.kill("SIGKILL");
-    await Promise.race([
-      handle.exited,
-      new Promise<void>((resolve) => setTimeout(resolve, killGraceMs)),
-    ]);
-  }
 }

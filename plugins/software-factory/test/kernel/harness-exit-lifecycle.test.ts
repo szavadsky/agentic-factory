@@ -15,6 +15,7 @@ import { OmpHarness } from "../../src/harness/omp/harness.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget } from "../../src/kernel/flow-context.js";
 import { spawnLiveSeam, waitDead, waitForPid } from "../helpers/process.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor } from "./agent-runtime-fixtures.js";
 
@@ -43,13 +44,13 @@ function quote(value: string): string {
  * wall bound without the shared yield grace.
  */
 function yieldingOmpScript(strayFile: string): string {
-  return `#!/usr/bin/env bun
-const fs = require("node:fs");
-const readline = require("node:readline");
-const { spawn } = require("node:child_process");
-const stray = spawn("sleep", ["30"], { cwd: process.cwd(), detached: true, stdio: "ignore" });
+  return `import fs from "node:fs";
+const sleeperMode = process.argv.includes("-e");
+import readline from "node:readline";
+import { spawn } from "node:child_process";
+const stray = sleeperMode ? { pid: process.pid, unref: () => {} } : spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { cwd: process.cwd(), detached: true, stdio: "ignore" });
 stray.unref();
-fs.writeFileSync(${JSON.stringify(strayFile)}, String(stray.pid));
+if (!sleeperMode) fs.writeFileSync(${JSON.stringify(strayFile)}, String(stray.pid));
 const write = (frame) => process.stdout.write(JSON.stringify(frame) + "\\n");
 write({ type: "ready", protocolVersion: 1 });
 const rl = readline.createInterface({ input: process.stdin });
@@ -81,16 +82,16 @@ function sigtermIgnoringOmpScript(
   strayFile: string,
   leaderFile: string,
 ): string {
-  return `#!/usr/bin/env bun
-const fs = require("node:fs");
-const readline = require("node:readline");
-const { spawn } = require("node:child_process");
-fs.writeFileSync(${JSON.stringify(leaderFile)}, String(process.pid));
+  return `import fs from "node:fs";
+const sleeperMode = process.argv.includes("-e");
+import readline from "node:readline";
+import { spawn } from "node:child_process";
+if (!sleeperMode) fs.writeFileSync(${JSON.stringify(leaderFile)}, String(process.pid));
 process.on("SIGTERM", () => {});
 process.on("SIGINT", () => {});
-const stray = spawn("sleep", ["30"], { cwd: process.cwd(), detached: true, stdio: "ignore" });
+const stray = sleeperMode ? { pid: process.pid, unref: () => {} } : spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { cwd: process.cwd(), detached: true, stdio: "ignore" });
 stray.unref();
-fs.writeFileSync(${JSON.stringify(strayFile)}, String(stray.pid));
+if (!sleeperMode) fs.writeFileSync(${JSON.stringify(strayFile)}, String(stray.pid));
 const write = (frame) => process.stdout.write(JSON.stringify(frame) + "\\n");
 write({ type: "ready", protocolVersion: 1 });
 const rl = readline.createInterface({ input: process.stdin });
@@ -119,8 +120,7 @@ setInterval(() => {}, 1000);
  * survive the grace and report done.
  */
 function subarchitectOmpScript(): string {
-  return `#!/usr/bin/env bun
-const readline = require("node:readline");
+  return `import readline from "node:readline";
 const write = (frame) => process.stdout.write(JSON.stringify(frame) + "\\n");
 write({ type: "ready", protocolVersion: 1 });
 let stats = { sessionId: "s", tokens: { input: 0, output: 0 }, cost: 0 };
@@ -191,8 +191,11 @@ describe("harness exit lifecycle", () => {
     const dir = path.join(tmp, "wt");
     fs.mkdirSync(dir, { recursive: true });
     const strayFile = path.join(dir, "omp-yield-stray.pid");
-    const binary = path.join(tmp, "fake-omp.js");
-    fs.writeFileSync(binary, yieldingOmpScript(strayFile), { mode: 0o755 });
+    const binary = writeStubExecutable(
+      tmp,
+      "fake-omp.js",
+      yieldingOmpScript(strayFile),
+    );
     const harness = new OmpHarness({
       retention: "short",
       binary,
@@ -235,10 +238,11 @@ describe("harness exit lifecycle", () => {
     fs.mkdirSync(dir, { recursive: true });
     const strayFile = path.join(dir, "omp-kill-stray.pid");
     const leaderFile = path.join(dir, "omp-kill-leader.pid");
-    const binary = path.join(tmp, "fake-omp.js");
-    fs.writeFileSync(binary, sigtermIgnoringOmpScript(strayFile, leaderFile), {
-      mode: 0o755,
-    });
+    const binary = writeStubExecutable(
+      tmp,
+      "fake-omp.js",
+      sigtermIgnoringOmpScript(strayFile, leaderFile),
+    );
     const harness = new OmpHarness({
       retention: "short",
       binary,
@@ -281,8 +285,11 @@ describe("harness exit lifecycle", () => {
     const tmp = makeTmp("harness-exit-omp-settle-");
     const dir = path.join(tmp, "wt");
     fs.mkdirSync(dir, { recursive: true });
-    const binary = path.join(tmp, "fake-omp.js");
-    fs.writeFileSync(binary, subarchitectOmpScript(), { mode: 0o755 });
+    const binary = writeStubExecutable(
+      tmp,
+      "fake-omp.js",
+      subarchitectOmpScript(),
+    );
     const harness = new OmpHarness({
       retention: "short",
       binary,
