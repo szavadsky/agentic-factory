@@ -428,6 +428,18 @@ describe("an upstream bullet edit alongside a downstream deps change", () => {
               .replace("deps: [alpha]", "deps: [gamma]"),
           );
         },
+        1,
+        {
+          drainedEpics: [
+            {
+              epic: "alpha",
+              cause: makeCause(
+                "blocked",
+                "alpha bullet edited upstream while alpha is started",
+              ),
+            },
+          ],
+        },
       );
       expect(returns(fixture)).toHaveLength(1);
       expect(prompt).toContain('"alpha"');

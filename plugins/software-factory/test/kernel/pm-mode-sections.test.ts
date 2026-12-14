@@ -19,6 +19,7 @@ import {
   stallWithConcern,
 } from "./concern-fixtures.js";
 import { cause, task } from "./helpers.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -286,7 +287,7 @@ describe("rejected PM edits name the rule and restored files", () => {
       const prompts: string[] = [];
       harness.script(
         (req, ctx) => {
-          prompts.push(req.prompt);
+          prompts.push(promptWithMap(req));
           if (prompts.length === 1) {
             fs.appendFileSync(betaPath, "\npm was here.\n");
             writeHold(runtime, "s1", []);
@@ -353,7 +354,7 @@ describe("rejected PM edits name the rule and restored files", () => {
       const prompts: string[] = [];
       harness.script(
         (req, ctx) => {
-          prompts.push(req.prompt);
+          prompts.push(promptWithMap(req));
           if (prompts.length === 1) {
             fs.appendFileSync(alphaPath, "\npm was here.\n");
             ctx.writeOutcome(
@@ -430,7 +431,7 @@ describe("rejected PM edits name the rule and restored files", () => {
       const prompts: string[] = [];
       harness.script(
         async (req, ctx) => {
-          prompts.push(req.prompt);
+          prompts.push(promptWithMap(req));
           if (prompts.length === 1) {
             await writeTask(
               runtime,

@@ -17,6 +17,7 @@ import type { KernelRuntime } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { cause, causeText, task } from "./helpers.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 import {
   bumpRevision,
   expectMovedHeadAmend,
@@ -193,7 +194,7 @@ function scriptBetaAmendPm(
 ): void {
   harness.script(
     (req, ctx) => {
-      onPrompt(req.prompt);
+      onPrompt(promptWithMap(req));
       bumpRevision(runtime, "beta");
       ctx.writeOutcome(
         outcome({
@@ -344,7 +345,7 @@ function scriptSecondAmendRefused(
 ): void {
   harness.script(
     (req, ctx) => {
-      onBrief(req.prompt);
+      onBrief(promptWithMap(req));
       bumpRevision(runtime, "alpha");
       ctx.writeOutcome(
         outcome({

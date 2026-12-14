@@ -8,8 +8,10 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
+import { makeCause } from "../../src/kernel/cause.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { task } from "./helpers.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 import { epicOf } from "./saga-helpers.js";
 import {
   cleanupFlowRepo,
@@ -51,19 +53,21 @@ function turnStep(req: Parameters<FakeTurnHandler>[0]): string {
 
 /** The checker prompt's plan list names one epic's plan alone. */
 function epicCheck(req: Parameters<FakeTurnHandler>[0], epic: string): boolean {
+  const prompt = promptWithMap(req);
   return (
     turnStep(req) === PLAN_CHECK_STEP &&
-    req.prompt.includes(`epics/${epic}.md`) &&
-    !req.prompt.includes(epic === "alpha" ? "epics/beta.md" : "epics/alpha.md")
+    prompt.includes(`epics/${epic}.md`) &&
+    !prompt.includes(epic === "alpha" ? "epics/beta.md" : "epics/alpha.md")
   );
 }
 
 /** The goal checker reads every plan. */
 function goalCheck(req: Parameters<FakeTurnHandler>[0]): boolean {
+  const prompt = promptWithMap(req);
   return (
     turnStep(req) === PLAN_CHECK_STEP &&
-    req.prompt.includes("epics/alpha.md") &&
-    req.prompt.includes("epics/beta.md")
+    prompt.includes("epics/alpha.md") &&
+    prompt.includes("epics/beta.md")
   );
 }
 
@@ -120,7 +124,7 @@ function scriptPlanCheckLeave(harness: FakeHarness): void {
     {
       when: (req) =>
         turnStep(req) === "pm" &&
-        !req.prompt.includes("checker follow-ups: `none`"),
+        !promptWithMap(req).includes("checker follow-ups: `none`"),
     },
   );
 }
@@ -282,6 +286,15 @@ function registerCheckerBudget(): void {
       const third = await runBoundary(runtime, {
         relaunch: false,
         iteration: 3,
+        drainedEpics: [
+          {
+            epic: "alpha",
+            cause: makeCause(
+              "blocked",
+              "alpha checker budget spent; alpha.fix left for the architect",
+            ),
+          },
+        ],
       });
       expect(third.decision).toBe("done");
       expectBudgetRecords(await runtime.store.listRecords());
