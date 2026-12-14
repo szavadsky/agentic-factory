@@ -39,11 +39,16 @@ function snapshot(root: string, skip?: string): string[] {
   const out: string[] = [];
   const walk = (dir: string): void => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      // git auto-maintenance creates this transient lock; it says nothing about the fixture.
+      if (entry.name === "maintenance.lock") continue;
       if (skip && path.join(dir, entry.name) === skip) continue;
       const full = path.join(dir, entry.name);
       const stat = fs.statSync(full);
+      // A directory's mtime moves as entries come and go, and those entries are listed anyway.
       out.push(
-        `${path.relative(root, full)} ${entry.isDirectory() ? "" : stat.size} ${stat.mtimeMs}`,
+        entry.isDirectory()
+          ? path.relative(root, full)
+          : `${path.relative(root, full)} ${stat.size} ${stat.mtimeMs}`,
       );
       if (entry.isDirectory()) walk(full);
     }
