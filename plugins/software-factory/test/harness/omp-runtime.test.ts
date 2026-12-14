@@ -347,16 +347,15 @@ describe("OmpRpc exit ordering", () => {
     const os = hostOs();
     const realProcesses = os.processes;
     const realIsGroupAlive = os.isGroupAlive;
-    const realIsProcessAlive = os.isProcessAlive;
-    // While the descendant lives, the seam view keeps the leader group in
-    // the snapshot and alive, so the settled sweep keeps polling through its
-    // grace instead of finishing inside the waiter's deadline. On Windows
-    // the real table carries no seam marker and each process is its own
-    // group, so the rows are normalized to the leader group the sweep reads.
+    // The seam view keeps the leader group in the snapshot and alive for as
+    // long as the test watches, so the settled sweep runs to its deadline.
+    // On Windows the real table carries no seam marker and each process is
+    // its own group, so the rows are normalized to the leader group the
+    // sweep reads.
     const strayMarker = currentLaunchId() + ":" + newSeamId();
     const processesSpy = spyOn(os, "processes").mockImplementation(() => {
       let rows = realProcesses();
-      if (descendantPid > 0 && realIsProcessAlive(descendantPid)) {
+      if (descendantPid > 0) {
         rows ??= [];
         if (!rows.some((row) => row.pid === leaderPid)) {
           rows.push({
@@ -383,9 +382,7 @@ describe("OmpRpc exit ordering", () => {
     });
     const groupSpy = spyOn(os, "isGroupAlive").mockImplementation(
       (pgid: number) =>
-        pgid === leaderPid
-          ? descendantPid > 0 && realIsProcessAlive(descendantPid)
-          : realIsGroupAlive(pgid),
+        pgid === leaderPid ? descendantPid > 0 : realIsGroupAlive(pgid),
     );
     try {
       descendantPid = await waitForPid(descendantFile);
@@ -408,10 +405,13 @@ describe("OmpRpc exit ordering", () => {
         "boom: slow seam crash",
       );
       // The crash rejection landed while the seam end was still running:
-      // `exited` resolves only after finishSeam, so it must lag the waiter.
+      // `exited` resolves only after the one settlement, so it must lag the
+      // waiter by the sweep it runs to its deadline here.
+      const rejectedAt = Date.now();
       expect(exitedAt).toBe(0);
       await exited;
       expect(exitedAt).toBeGreaterThan(0);
+      expect(exitedAt - rejectedAt).toBeGreaterThan(1_000);
     } finally {
       processesSpy.mockRestore();
       groupSpy.mockRestore();

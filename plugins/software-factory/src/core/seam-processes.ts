@@ -39,7 +39,7 @@ const REAP_GRACE_MS = 200;
 const REAP_POLL_MS = 20;
 
 /** Longest the settled stray sweep keeps re-snapshotting after a seam ends. */
-const REAP_SETTLE_MS = 2_000;
+export const REAP_SETTLE_MS = 2_000;
 
 /** Poll step between fresh snapshots while a reaped leader is still alive. */
 const REAP_SETTLE_POLL_MS = 25;

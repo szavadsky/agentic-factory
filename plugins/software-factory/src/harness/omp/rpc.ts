@@ -7,7 +7,6 @@ import { newSeamId } from "../../core/seam-marker.js";
 import {
   captureSeamTree,
   endSeam,
-  SeamCleanupUnresolvedError,
   trackSeamGroup,
 } from "../../core/seam-processes.js";
 import {
@@ -66,6 +65,7 @@ export class OmpRpc {
   private nextId = 0;
   private exitResult?: { code: number | null; signal: string | null };
   private leaderExited = false;
+  private leaderExit?: { code: number | null; signal: string | null };
   /** The leader's registry claim; a later signal must still match its token. */
   private leaderStart: ChildGroupClaim | undefined;
   readonly exited: Promise<{ code: number | null; signal: string | null }>;
@@ -75,7 +75,8 @@ export class OmpRpc {
   private seamCaptured: number[] = [];
   private seamSpawnedAt = 0;
   private seamEndedAt = 0;
-  private seamReaped = false;
+  private seamSettlement?: Promise<void>;
+  private seamFailure?: Error;
 
   constructor(opts: OmpRpcOptions) {
     this.opts = opts;
@@ -114,24 +115,23 @@ export class OmpRpc {
         const abnormal = signal !== null && signal !== undefined;
         // A loaded host can take longer for seam cleanup than a caller's frame
         // timeout; the exit fact must win, so reject waiters before seam cleanup.
-        this.rejectWaiters(
-          new OmpRpcExit(
-            `omp RPC exited (code ${code ?? "null"}, signal ${signal ?? "none"})`,
-            code,
-            signal,
-            this.stderr(),
-          ),
-        );
-        void this.finishSeam(abnormal).then(() => {
+        this.rejectWaiters(this.exitFailure(code, signal));
+        void this.beginSeamSettlement(abnormal).then(() => {
           resolve({ code, signal });
         });
       };
-      this.child.on("exit", (_code, signal) => {
+      this.child.on("exit", (code, signal) => {
         if (this.seamEndedAt <= 0) this.seamEndedAt = Date.now();
         if (this.leaderExited) return;
         this.leaderExited = true;
+        this.leaderExit = { code, signal };
         unregisterChildGroup(this.leaderStart);
-        void this.finishSeam(signal !== null && signal !== undefined);
+        // The leader is gone: its waiters get that fact now, while the one
+        // settlement behind them runs to its own end.
+        this.rejectWaiters(this.exitFailure(code, signal));
+        void this.beginSeamSettlement(
+          signal !== null && signal !== undefined,
+        ).then(() => resolve({ code, signal }));
       });
       this.child.on("close", (code, signal) => finish(code, signal));
       this.child.on("error", (error) => {
@@ -144,17 +144,39 @@ export class OmpRpc {
     });
   }
 
+  /** The rejection a waiter reads for the observed exit facts. */
+  private exitFailure(
+    code: number | null,
+    signal: string | null,
+    label?: string,
+  ): OmpRpcExit {
+    return new OmpRpcExit(
+      label === undefined
+        ? `omp RPC exited (code ${code ?? "null"}, signal ${signal ?? "none"})`
+        : `omp RPC exited before ${label}`,
+      code,
+      signal,
+      this.stderr(),
+    );
+  }
+
   /**
-   * Ends the seam once via the shared `endSeam` ordering; `exited` resolves
-   * after it.
+   * Joins the one seam settlement. The first path to observe the end names its
+   * abnormal flag; every later path — exit, close or abort — awaits the same
+   * run, so a delayed settlement is never overtaken by a later close.
    */
-  private async finishSeam(abnormal: boolean): Promise<void> {
-    if (this.seamReaped) return;
-    this.seamReaped = true;
+  private beginSeamSettlement(abnormal: boolean): Promise<void> {
+    this.seamSettlement ??= this.settleSeam(abnormal);
+    return this.seamSettlement;
+  }
+
+  /** Ends the seam once via the shared `endSeam` ordering; failures stay for the turn result. */
+  private async settleSeam(abnormal: boolean): Promise<void> {
     const release = this.seamRelease;
     this.seamRelease = undefined;
+    if (this.pid <= 0) return;
     const roots =
-      this.pid > 0 && this.seamSpawnedAt > 0
+      this.seamSpawnedAt > 0
         ? [
             {
               pid: this.pid,
@@ -173,12 +195,14 @@ export class OmpRpc {
         roots,
       });
     } catch (error) {
-      if (error instanceof SeamCleanupUnresolvedError) {
-        logger.warn(`[omp] ${error.message}`);
-        return;
-      }
-      throw error;
+      this.seamFailure =
+        error instanceof Error ? error : new Error(String(error));
     }
+  }
+
+  /** The failed settlement, once an exit path has run it; the turn reports it as infra. */
+  seamCleanupFailure(): Error | undefined {
+    return this.seamFailure;
   }
 
   /** Waits for the protocol ready frame; a launch failure surfaces stderr. */
@@ -216,11 +240,12 @@ export class OmpRpc {
   }
 
   send(command: string, payload: Record<string, unknown> = {}): string {
-    if (this.exitResult) {
+    const ended = this.exitResult ?? this.leaderExit;
+    if (ended !== undefined) {
       throw new OmpRpcExit(
         "omp RPC already exited",
-        this.exitResult.code,
-        this.exitResult.signal,
+        ended.code,
+        ended.signal,
         this.stderr(),
       );
     }
@@ -230,7 +255,7 @@ export class OmpRpc {
     try {
       this.child.stdin.write(`${JSON.stringify(frame)}\n`);
     } catch (error) {
-      const exited = this.exitInfo();
+      const exited = this.exitInfo() ?? this.leaderExit;
       throw new OmpRpcExit(
         `omp RPC stdin write failed: ${(error as Error).message}`,
         exited?.code ?? null,
@@ -295,6 +320,9 @@ export class OmpRpc {
       HARNESS_TERM_GRACE_MS,
       HARNESS_KILL_GRACE_MS,
     );
+    // A leader that survived the kill bound still has a seam: settle it from
+    // the last verified snapshot instead of waiting for an exit that never comes.
+    await this.beginSeamSettlement(true);
   }
 
   /**
@@ -325,6 +353,7 @@ export class OmpRpc {
       HARNESS_TERM_GRACE_MS,
       HARNESS_KILL_GRACE_MS,
     );
+    await this.beginSeamSettlement(true);
   }
 
   private onStdout(chunk: string): void {
@@ -388,11 +417,15 @@ export class OmpRpc {
       return Promise.resolve(this.retained.splice(existing, 1)[0]);
     if (this.exitResult) {
       return Promise.reject(
-        new OmpRpcExit(
-          `omp RPC exited before ${label}`,
-          this.exitResult.code,
-          this.exitResult.signal,
-          this.stderr(),
+        this.exitFailure(this.exitResult.code, this.exitResult.signal, label),
+      );
+    }
+    if (this.leaderExited) {
+      return Promise.reject(
+        this.exitFailure(
+          this.leaderExit?.code ?? null,
+          this.leaderExit?.signal ?? null,
+          label,
         ),
       );
     }

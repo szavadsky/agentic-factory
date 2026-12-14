@@ -21,6 +21,8 @@ import type { AcpxSeam } from "./seam.js";
  * command is the whole prompt and `--model` is omitted, so `/compact` reaches
  * the adapter instead of spending a model turn. Returns the parsed transcript
  * (ACP errors included) and the process facts so callers can classify it.
+ * A seam this call created itself must settle clean or the failure is raised:
+ * no warning can stand in for the cleanup a caller's result implies.
  */
 export async function runAcpxCommand(
   runtime: AcpxRuntime,
@@ -53,6 +55,7 @@ export async function runAcpxCommand(
     command,
     seam,
   );
+  if (result.settlementError) throw result.settlementError;
   return {
     summary: parser.result(),
     code: result.code,

@@ -1,12 +1,7 @@
 /** One seam shared by every spawn of an acpx turn attempt or probe. */
 
-import { logger } from "../../../core/logger.js";
 import { newSeamId } from "../../../core/seam-marker.js";
-import {
-  endSeam,
-  SeamCleanupUnresolvedError,
-  trackSeamGroup,
-} from "../../../core/seam-processes.js";
+import { endSeam, trackSeamGroup } from "../../../core/seam-processes.js";
 import type { SeamRoot } from "../../../core/types.js";
 
 /**
@@ -76,18 +71,17 @@ export class AcpxSeam {
 }
 
 /**
- * Ends a seam whose cleanup policy is a warning: an unavailable process table
- * keeps its unresolved record for the gate sweep instead of failing the turn
- * (`harness-settlement` owns surfacing it with the result).
+ * Ends the seam once and returns its failure instead of warning: the turn
+ * result carries an unclean settlement to the kernel as infra, beside whatever
+ * the turn produced. `undefined` means a verified settlement.
  */
-export async function settleAcpxSeam(seam: AcpxSeam): Promise<void> {
+export async function settleAcpxSeam(
+  seam: AcpxSeam,
+): Promise<Error | undefined> {
   try {
     await seam.end();
+    return undefined;
   } catch (error) {
-    if (error instanceof SeamCleanupUnresolvedError) {
-      logger.warn(`[acpx] ${error.message}`);
-      return;
-    }
-    throw error;
+    return error instanceof Error ? error : new Error(String(error));
   }
 }

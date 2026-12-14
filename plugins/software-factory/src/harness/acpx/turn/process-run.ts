@@ -339,7 +339,10 @@ export class PromptProcessRun {
       result.signal !== null;
     if (abnormal) this.seam.markAbnormal();
     if (this.ownsSeam) {
-      void settleAcpxSeam(this.seam).then(() => this.finish(result));
+      void settleAcpxSeam(this.seam).then((failure) => {
+        if (failure !== undefined) result.settlementError = failure;
+        this.finish(result);
+      });
       return;
     }
     this.finish(result);
@@ -380,6 +383,21 @@ export class PromptProcessRun {
     };
   }
 
+  /**
+   * Runs the shared exit machine and then settles the seam even when the
+   * leader survived its kill bound: timeout, abort and yield all end on the
+   * same settlement instead of leaving a decided run unsettled.
+   */
+  private async exitPath(graceMs: number): Promise<void> {
+    await closeHarnessChild(
+      this.exitHandle(),
+      graceMs,
+      HARNESS_TERM_GRACE_MS,
+      HARNESS_KILL_GRACE_MS,
+    );
+    if (!this.settled && !this.leaderExited) this.settle(null, false, true);
+  }
+
   private clearTimers = (): void => {
     if (this.responseTimer) clearTimeout(this.responseTimer);
     if (this.noProgressTimer) clearTimeout(this.noProgressTimer);
@@ -396,23 +414,13 @@ export class PromptProcessRun {
       return;
     this.timedOut = true;
     this.timeoutTier = tier;
-    void closeHarnessChild(
-      this.exitHandle(),
-      0,
-      HARNESS_TERM_GRACE_MS,
-      HARNESS_KILL_GRACE_MS,
-    );
+    void this.exitPath(0);
   };
 
   private externalAbort = (): void => {
     if (this.aborted || this.settled || this.leaderExited) return;
     this.aborted = true;
-    void closeHarnessChild(
-      this.exitHandle(),
-      0,
-      HARNESS_TERM_GRACE_MS,
-      HARNESS_KILL_GRACE_MS,
-    );
+    void this.exitPath(0);
   };
 
   /**
@@ -422,12 +430,7 @@ export class PromptProcessRun {
   private beginYieldClose(): void {
     if (this.ended) return;
     this.yielded = true;
-    void closeHarnessChild(
-      this.exitHandle(),
-      HARNESS_YIELD_GRACE_MS,
-      HARNESS_TERM_GRACE_MS,
-      HARNESS_KILL_GRACE_MS,
-    );
+    void this.exitPath(HARNESS_YIELD_GRACE_MS);
   }
 
   private clearSignal = (): void => {
