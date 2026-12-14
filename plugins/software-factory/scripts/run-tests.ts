@@ -12,9 +12,10 @@
  * must account for its failed files before their suites replace the sweep's,
  * retaining the sweep's other cases and the flake record.
  *
- * Each bun test run is its own process group. A worker that outlives its bun
- * parent is reparented, and with inherited stdio only a group kill reaches it
- * before the retry run contends with it.
+ * Each bun test run is its own process group. The runner retires the leader's
+ * ownership on exit and reaps surviving workers by proven identity or group
+ * membership before a retry starts or the slot is released; POSIX group kill
+ * still reaches workers that outlived their bun parent.
  *
  * `--suite <name>` runs the files config/test-suites.json assigns to that
  * suite (see scripts/test-suites.ts), as one parallel run; an unknown name or
@@ -40,7 +41,6 @@ import {
   failedFiles,
   failedTests,
   mergeJunitReports,
-  type ParsedJunit,
 } from "../src/core/checks/junit.js";
 import { hostOs } from "../src/core/os/index.js";
 import {
@@ -58,6 +58,8 @@ import {
 } from "../src/kernel/cicd-skip.js";
 import { GATE_CPUS_ENV } from "../src/kernel/gates-cpus.js";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
+import { type FlakeRecord, recoveredFlakes } from "./run-tests-flakes.js";
+import { OwnedRun } from "./run-tests-ownership.js";
 import { checkSuiteReport, normalizeReportFile } from "./suite-report.js";
 import {
   listTestFiles,
@@ -125,40 +127,6 @@ function isTestFileArg(arg: string): boolean {
 function displayPath(file: string): string {
   const relative = hostOs().repoPath(path.relative(process.cwd(), file));
   return relative === "" ? path.basename(file) : relative;
-}
-
-/** One test the sweep failed and the retry passed. */
-interface FlakeRecord {
-  file: string;
-  test: string;
-  /** Wall seconds of the retry that cleared it. */
-  wall: number;
-  /** Host 1-minute load average when the retry ended. */
-  load: number;
-}
-
-/** The sweep-red cases the retry turned green, with the retry's wall and load. */
-function recoveredFlakes(
-  sweep: ParsedJunit | undefined,
-  retry: ParsedJunit | undefined,
-  wall: number,
-  normalizeFile: (file: string) => string,
-): FlakeRecord[] {
-  const passed = new Set(
-    (retry?.cases ?? []).flatMap((c) =>
-      c.status === "pass" && c.file
-        ? [`${normalizeFile(c.file)}\0${c.name}`]
-        : [],
-    ),
-  );
-  const load = os.loadavg()[0] ?? 0;
-  return (sweep?.cases ?? []).flatMap((c) => {
-    if (c.status !== "fail" || !c.file) return [];
-    const file = normalizeFile(c.file);
-    return passed.has(`${file}\0${c.name}`)
-      ? [{ file, test: c.name, wall, load }]
-      : [];
-  });
 }
 
 interface RunResult {
@@ -260,13 +228,13 @@ const runs: string[][] =
   forwarded.length > 0
     ? [[`--parallel=${WORKERS}`, ...forwarded]]
     : [[`--parallel=${WORKERS}`]];
-/** The bun test process group running now, if any. */
-let active: ReturnType<typeof spawn> | undefined;
+/** The bun run currently owning its spawned tree, if any. */
+let active: OwnedRun | undefined;
 let interrupted: NodeJS.Signals | undefined;
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
     interrupted = signal;
-    if (active?.pid !== undefined) hostOs().killGroup(active.pid, signal);
+    active?.signal(signal);
   });
 }
 
@@ -309,21 +277,13 @@ function testEnv(): Record<string, string | undefined> {
   return env;
 }
 
-/**
- * SIGKILL the run's group so workers reparented from the exited bun cannot
- * hold the gate open or burn CPU. `killGroup` is best-effort.
- */
-function killRemainder(pid: number | undefined): void {
-  if (pid === undefined) return;
-  hostOs().killGroup(pid, "SIGKILL");
-}
-
 function spawnBun(
   argv: string[],
   reportPath: string,
   updateTimings: boolean,
 ): Promise<RunResult> {
   return new Promise((resolve, reject) => {
+    const spawnedAt = Date.now();
     const child = spawn(
       "bun",
       [
@@ -338,17 +298,43 @@ function spawnBun(
       ],
       { stdio: "inherit", env: testEnv(), detached: true },
     );
-    active = child;
+    const owned =
+      child.pid === undefined
+        ? undefined
+        : new OwnedRun(child.pid, spawnedAt, child);
+    active = owned;
+    let settled = false;
+    let cleanup: Promise<void> = Promise.resolve();
     child.on("error", (error) => {
-      active = undefined;
+      owned?.retire();
+      if (active === owned) active = undefined;
+      if (settled) return;
+      settled = true;
       reject(error);
     });
-    // Kill at exit, not close, because a worker that outlives bun is reparented
-    // and nothing else signals it once the run ends.
-    child.on("exit", () => killRemainder(child.pid));
+    // Retire at exit, not close, so an interrupt in the exit-to-close window
+    // cannot signal a retired or reused leader; cleanup awaits survivors dead.
+    child.on("exit", () => {
+      owned?.retire();
+      if (active === owned) active = undefined;
+      if (owned !== undefined) {
+        cleanup = owned.reap();
+        void cleanup.catch(() => {});
+      }
+    });
     child.on("close", (code, signal) => {
-      active = undefined;
-      resolve({ code, signal });
+      void cleanup.then(
+        () => {
+          if (settled) return;
+          settled = true;
+          resolve({ code, signal });
+        },
+        (error) => {
+          if (settled) return;
+          settled = true;
+          reject(error);
+        },
+      );
     });
   });
 }

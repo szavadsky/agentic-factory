@@ -381,6 +381,7 @@
         "test/scripts/real-names-gate.test.ts",
         "test/scripts/run-tests-cached.test.ts",
         "test/scripts/run-tests-slots.test.ts",
+        "test/scripts/run-tests-ownership.test.ts",
         "test/scripts/run-tests.test.ts",
         "test/scripts/suite-report.test.ts",
         "test/scripts/shell-lint.test.ts",
