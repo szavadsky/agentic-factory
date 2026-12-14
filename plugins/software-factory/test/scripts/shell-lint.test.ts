@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
-import fs from "node:fs";
 import path from "node:path";
 import { runLintGate } from "../../scripts/lint.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
@@ -10,6 +9,7 @@ import {
 } from "../../scripts/shell-lint.js";
 import { treeFile } from "../helpers/run-configs.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
+import { stubTools } from "./lint-helpers.js";
 
 const PACKAGE = path.join(import.meta.dir, "..", "..");
 const LINT_GATE = path.join(PACKAGE, "scripts", "lint.ts");
@@ -117,12 +117,8 @@ describe("shellLintProblems", () => {
 /** A package with stubbed tools and a wrapper script, ready to commit. */
 function stagePackage(repo: TmpRepo, wrapSource: string): string {
   const pkg = path.join(repo.dir, "pkg");
-  fs.mkdirSync(path.join(pkg, "node_modules", ".bin"), { recursive: true });
-  for (const tool of ["biome", "knip"]) {
-    const bin = path.join(pkg, "node_modules", ".bin", tool);
-    fs.writeFileSync(bin, "#!/usr/bin/env bash\nexit 0\n");
-    fs.chmodSync(bin, 0o755);
-  }
+  stubTools(pkg);
+  repo.writeFile(".gitignore", "node_modules/\n");
   repo.writeFile(
     `pkg/${MANIFEST}`,
     JSON.stringify({ name: "fixture-plugin", skills: "./skills/" }),

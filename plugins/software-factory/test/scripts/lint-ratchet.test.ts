@@ -9,6 +9,8 @@ import { MANIFEST } from "../../scripts/plugin-manifest.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { GATE_OUTPUT_CAP } from "../../src/kernel/gates.js";
 import { makeTmp } from "../helpers/tmp.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
+import { stubTools } from "./lint-helpers.js";
 
 const PACKAGE = path.join(import.meta.dir, "..", "..");
 const BIOME = path.join(PACKAGE, "node_modules", ".bin", "biome");
@@ -143,20 +145,19 @@ describe("lint gate order", () => {
    */
   function writeOrderFixture(root: string): void {
     const bin = path.join(root, "node_modules", ".bin");
-    fs.mkdirSync(bin, { recursive: true });
-    const biome = path.join(bin, "biome");
-    fs.writeFileSync(
-      biome,
+    writeStubExecutable(
+      bin,
+      "biome",
       [
-        "#!/usr/bin/env bash",
-        'case "$*" in',
-        "  *--diagnostic-level=error*)",
-        '    echo "a000.ts:1:17 lint/complexity/noExcessiveCognitiveComplexity"; exit 1 ;;',
-        '  *) echo "a001.ts:2:3 lint/style/useConst"; exit 1 ;;',
-        "esac",
+        "const args = process.argv.slice(2);",
+        'if (args.includes("--diagnostic-level=error")) {',
+        '  console.log("a000.ts:1:17 lint/complexity/noExcessiveCognitiveComplexity");',
+        "  process.exit(1);",
+        "}",
+        'console.log("a001.ts:2:3 lint/style/useConst");',
+        "process.exit(1);",
       ].join("\n"),
     );
-    fs.chmodSync(biome, 0o755);
   }
 
   it("prints the error-only pass after the report, so a capped tail can hold it", () => {
@@ -435,10 +436,7 @@ function stubLintGate(): void {
     "skills/run/SKILL.md",
     "---\nname: run\ndescription: Run it.\n---\n",
   );
-  for (const tool of ["biome", "knip"]) {
-    writeFixture(`node_modules/.bin/${tool}`, "#!/usr/bin/env bash\nexit 0\n");
-    fs.chmodSync(path.join(root, "node_modules", ".bin", tool), 0o755);
-  }
+  stubTools(root);
 }
 
 function lintGate(): { code: number; output: string } {

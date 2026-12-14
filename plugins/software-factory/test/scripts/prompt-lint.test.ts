@@ -7,6 +7,7 @@ import { runLintGate } from "../../scripts/lint.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
 import { promptProblems } from "../../scripts/prompt-lint.js";
 import { makeTmp } from "../helpers/tmp.js";
+import { stubTools } from "./lint-helpers.js";
 
 const PACKAGE = path.join(import.meta.dir, "..", "..");
 const LINT_GATE = path.join(PACKAGE, "scripts", "lint.ts");
@@ -18,15 +19,6 @@ function write(relative: string, text: string): string {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, text);
   return file;
-}
-
-function stubBinaries(): void {
-  for (const name of ["biome", "knip"]) {
-    const file = path.join(root, "node_modules", ".bin", name);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, "#!/usr/bin/env bash\nexit 0\n");
-    fs.chmodSync(file, 0o755);
-  }
 }
 
 function runLint(): ReturnType<typeof spawnSync> {
@@ -349,7 +341,7 @@ describe("duplicate helper check", () => {
 
 describe("lint gate", () => {
   it("fails on an orphan fragment and a duplicated paragraph", () => {
-    stubBinaries();
+    stubTools(root);
     write("prompts/alpha.md", `## Work\n\n${SHARED_PARAGRAPH}\n`);
     write("prompts/beta.md", `## Instructions\n\n${SHARED_PARAGRAPH}\n`);
     write("prompts/orphan.md", "This fragment is never referenced.\n");
@@ -366,7 +358,7 @@ describe("lint gate", () => {
   });
 
   it("fails on a helper name two source files both define", () => {
-    stubBinaries();
+    stubTools(root);
     write(
       MANIFEST,
       JSON.stringify({ name: "demo-plugin", skills: "./skills/" }),
@@ -394,7 +386,7 @@ describe("lint gate", () => {
   });
 
   it("passes when the prompt inventory and the source are clean", () => {
-    stubBinaries();
+    stubTools(root);
     write(
       MANIFEST,
       JSON.stringify({ name: "demo-plugin", skills: "./skills/" }),

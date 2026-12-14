@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import path from "node:path";
 import { runLintGate } from "../../scripts/lint.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
 import { testPolicyProblems } from "../../scripts/test-policy-lint.js";
 import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
+import { stubTools } from "./lint-helpers.js";
 
 let root: string;
 
@@ -390,14 +390,7 @@ describe("test policy in the lint gate", () => {
       "skills/run/SKILL.md",
       "---\nname: run\ndescription: Run it.\n---\n",
     );
-    for (const tool of ["biome", "knip"]) {
-      writeTmpFile(
-        root,
-        `node_modules/.bin/${tool}`,
-        "#!/usr/bin/env bash\nexit 0\n",
-      );
-      fs.chmodSync(path.join(root, "node_modules", ".bin", tool), 0o755);
-    }
+    stubTools(root);
   });
 
   it("passes a clean tree and fails one with a test asserting shipped prompts", () => {
