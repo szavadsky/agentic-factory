@@ -276,6 +276,7 @@ describe("macOS OS driver", () => {
           if (pid === "44") return "";
           throw errno("ENOENT");
         },
+        signal: () => {},
       }),
     );
     expect(os.isProcessAlive(42)).toBe(true);

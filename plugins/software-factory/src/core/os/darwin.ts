@@ -10,6 +10,7 @@ import path from "node:path";
 import { expandHome } from "../env.js";
 import { SEAM_ENV } from "../seam-marker.js";
 import {
+  errorCode,
   normalizedDirs,
   pathApi,
   posixTempRoot,
@@ -378,6 +379,12 @@ export function darwinOs(primitives: OsPrimitives): Os {
     // A zombie still answers kill(pid, 0) until reaped but reports no lstart,
     // so token proofs would otherwise see a live unproven pid forever.
     isProcessAlive: (pid) => {
+      try {
+        primitives.signal(pid, 0);
+      } catch (error) {
+        // EPERM still means the pid exists, just not ours to signal.
+        if (errorCode(error) !== "EPERM") return false;
+      }
       try {
         const stat = primitives.exec(PS, [...PS_STAT_ARGS, String(pid)]).trim();
         return stat !== "" && !stat.startsWith("Z");
