@@ -8,7 +8,9 @@
  * Re-run policy: A red run re-runs its red files once. A test red in the sweep
  * and green in the retry is a flake; when the gate exports FACTORY_FLAKE_PATH
  * the run leaves a JSON record of those tests (file, test, retry wall, host
- * load) there for the kernel to read after this process exits.
+ * load) there for the kernel to read after this process exits. A green retry
+ * must account for its failed files before their suites replace the sweep's,
+ * retaining the sweep's other cases and the flake record.
  *
  * Each bun test run is its own process group. A worker that outlives its bun
  * parent is reparented, and with inherited stdio only a group kill reaches it
@@ -19,7 +21,8 @@
  * a manifest that does not partition the test files exits 1 before any test
  * runs. Extra argv after it still forwards. When the gate exports
  * FACTORY_RUN_CONDITIONS_PATH the run writes its worker count and suite there
- * for the kernel's runtime comparison.
+ * for the kernel's runtime comparison. The final report's case files must
+ * equal the selected files after declared skips.
  *
  * Admission: a run that is not nested waits for one of the host's test slots
  * (src/core/test-slots.ts) before it spawns bun, so concurrent runs from any
@@ -37,10 +40,8 @@ import {
   failedFiles,
   failedTests,
   mergeJunitReports,
-  parseJunit,
   type ParsedJunit,
 } from "../src/core/checks/junit.js";
-import { errorMessage } from "../src/core/text.js";
 import { hostOs } from "../src/core/os/index.js";
 import {
   acquireTestSlot,
@@ -57,6 +58,7 @@ import {
 } from "../src/kernel/cicd-skip.js";
 import { GATE_CPUS_ENV } from "../src/kernel/gates-cpus.js";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
+import { checkSuiteReport, normalizeReportFile } from "./suite-report.js";
 import {
   listTestFiles,
   loadSuites,
@@ -115,21 +117,14 @@ function slowestFiles(
   }
 }
 
-/**
- * The run's JUnit report. Bun writes none when a worker crashes, and a killed
- * worker can leave one cut mid-element; both are failures the caller reports
- * from its own lines, not an exception out of the gate.
- */
-function readJunitReport(): ParsedJunit | undefined {
-  if (!fs.existsSync(junitPath)) return undefined;
-  try {
-    return parseJunit(fs.readFileSync(junitPath, "utf8"));
-  } catch (error) {
-    console.error(
-      `tests gate: cannot read ${junitPath}: ${errorMessage(error)}`,
-    );
-    return undefined;
-  }
+function isTestFileArg(arg: string): boolean {
+  return /\.test\.[cm]?[jt]sx?$/.test(arg);
+}
+
+/** A path shown in gate messages, relative to the runner's cwd when possible. */
+function displayPath(file: string): string {
+  const relative = hostOs().repoPath(path.relative(process.cwd(), file));
+  return relative === "" ? path.basename(file) : relative;
 }
 
 /** One test the sweep failed and the retry passed. */
@@ -147,21 +142,23 @@ function recoveredFlakes(
   sweep: ParsedJunit | undefined,
   retry: ParsedJunit | undefined,
   wall: number,
+  normalizeFile: (file: string) => string,
 ): FlakeRecord[] {
   const passed = new Set(
-    (retry?.cases ?? [])
-      .filter((c) => c.status === "pass")
-      .map((c) => `${c.file}\0${c.name}`),
+    (retry?.cases ?? []).flatMap((c) =>
+      c.status === "pass" && c.file
+        ? [`${normalizeFile(c.file)}\0${c.name}`]
+        : [],
+    ),
   );
   const load = os.loadavg()[0] ?? 0;
-  return (sweep?.cases ?? [])
-    .filter(
-      (c) =>
-        c.status === "fail" && c.file && passed.has(`${c.file}\0${c.name}`),
-    )
-    .flatMap((c) =>
-      c.file === undefined ? [] : [{ file: c.file, test: c.name, wall, load }],
-    );
+  return (sweep?.cases ?? []).flatMap((c) => {
+    if (c.status !== "fail" || !c.file) return [];
+    const file = normalizeFile(c.file);
+    return passed.has(`${file}\0${c.name}`)
+      ? [{ file, test: c.name, wall, load }]
+      : [];
+  });
 }
 
 interface RunResult {
@@ -241,9 +238,24 @@ if (forwarded.length === 0 && skipped.length > 0) {
   console.error(
     "tests gate: every selected test file is disabled by the CI/CD skip list; nothing to run",
   );
+  // An explicit all-skipped selection writes no report and leaves no stale one.
+  fs.rmSync(junitPath, { force: true });
   fs.rmSync(tmpDir, { recursive: true, force: true });
   process.exit(0);
 }
+const reportBase = suiteName !== undefined ? packageDir : process.cwd();
+const expectedFiles =
+  suiteName !== undefined || forwarded.some(isTestFileArg)
+    ? forwarded.filter(isTestFileArg)
+    : undefined;
+const reportLabel =
+  suiteName !== undefined
+    ? `suite ${suiteName}`
+    : expectedFiles !== undefined
+      ? "focused run"
+      : "tests run";
+const junitRel = displayPath(junitPath);
+const retryRel = displayPath(retryJunitPath);
 const runs: string[][] =
   forwarded.length > 0
     ? [[`--parallel=${WORKERS}`, ...forwarded]]
@@ -364,7 +376,13 @@ try {
     if (interrupted) break;
     const result = await runBun(argv);
     if (result.signal !== null || result.code !== 0) {
-      const sweepReport = readJunitReport();
+      const sweepRead = checkSuiteReport({
+        reportPath: junitPath,
+        base: reportBase,
+        label: reportLabel,
+        reportRel: junitRel,
+      });
+      const sweepReport = sweepRead.report;
       const red = failedFiles(sweepReport);
       if (red.length > 0 && interrupted === undefined) {
         console.log(
@@ -373,31 +391,39 @@ try {
         const retryStarted = performance.now();
         const retryStatus = await rerunRed(red);
         const retryWall = (performance.now() - retryStarted) / 1000;
-        if (fs.existsSync(retryJunitPath)) {
-          try {
-            flakes.push(
-              ...recoveredFlakes(
-                sweepReport,
-                parseJunit(fs.readFileSync(retryJunitPath, "utf8")),
-                retryWall,
-              ),
-            );
-          } catch (error) {
-            console.error(
-              `tests gate: cannot read ${retryJunitPath}: ${errorMessage(error)}`,
-            );
-          }
-          // A green retry must not drop the sweep's other tests; a still-red
-          // file is reported from its retry.
-          fs.writeFileSync(
-            junitPath,
-            mergeJunitReports(
-              fs.readFileSync(junitPath, "utf8"),
-              fs.readFileSync(retryJunitPath, "utf8"),
-              red,
-            ),
-          );
+        const retryCheck = checkSuiteReport({
+          reportPath: retryJunitPath,
+          selected: red,
+          base: reportBase,
+          label: `retry for ${reportLabel}`,
+          reportRel: retryRel,
+        });
+        if (!retryCheck.ok) {
+          console.error(retryCheck.message);
+          failed = true;
+          break;
         }
+        const normalizeCaseFile = (file: string): string =>
+          normalizeReportFile(file, reportBase);
+        flakes.push(
+          ...recoveredFlakes(
+            sweepReport,
+            retryCheck.report,
+            retryWall,
+            normalizeCaseFile,
+          ),
+        );
+        // A green retry replaces only its failed files, keeping the sweep's
+        // other cases; a still-red file is reported from its retry.
+        fs.writeFileSync(
+          junitPath,
+          mergeJunitReports(
+            fs.readFileSync(junitPath, "utf8"),
+            fs.readFileSync(retryJunitPath, "utf8"),
+            red,
+            normalizeCaseFile,
+          ),
+        );
         if (retryStatus !== 0) {
           failed = true;
           break;
@@ -418,7 +444,6 @@ try {
   if (flakePath && flakes.length > 0) {
     fs.writeFileSync(flakePath, `${JSON.stringify(flakes, null, 2)}\n`);
   }
-  const report = readJunitReport();
   const conditionsPath = process.env.FACTORY_RUN_CONDITIONS_PATH;
   if (conditionsPath) {
     const conditions: GateRunConditions = {
@@ -430,6 +455,18 @@ try {
     fs.mkdirSync(path.dirname(resolved), { recursive: true });
     fs.writeFileSync(resolved, `${JSON.stringify(conditions)}\n`);
   }
+  const finalCheck = checkSuiteReport({
+    reportPath: junitPath,
+    ...(expectedFiles !== undefined ? { selected: expectedFiles } : {}),
+    base: reportBase,
+    label: reportLabel,
+    reportRel: junitRel,
+  });
+  if (!finalCheck.ok) {
+    console.error(finalCheck.message);
+    failed = true;
+  }
+  const report = finalCheck.report;
   const wall = (performance.now() - started) / 1000;
   const slowest = slowestFiles(timingsPath, 5)
     .map(([file, ms]) => `${file} ${(ms / 1000).toFixed(1)}s`)

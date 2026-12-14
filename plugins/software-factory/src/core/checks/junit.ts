@@ -81,19 +81,22 @@ function suiteCases(suite: XML.Node, cases: XML.Node[]): void {
 
 /**
  * Merges a sweep report with the retry report: the suites of the retried files
- * are replaced by the retry's, and the root totals are recomputed.
+ * are replaced by the retry's, and the root totals are recomputed. `normalizeFile`
+ * maps a report or selection path into one namespace so aliases replace the
+ * same suite.
  */
 export function mergeJunitReports(
   sweepXml: string,
   retryXml: string,
   replaced: readonly string[],
+  normalizeFile: (file: string) => string = (file) => file,
 ): string {
   const sweep = XML.parse(sweepXml, { compact: false });
   const retry = XML.parse(retryXml, { compact: false });
-  const replacedFiles = new Set(replaced);
+  const replacedFiles = new Set(replaced.map(normalizeFile));
   const kept = reportSuites(sweep).filter((suite) => {
     const file = suite.attributes.file ?? suite.attributes.name;
-    return file === undefined || !replacedFiles.has(file);
+    return file === undefined || !replacedFiles.has(normalizeFile(file));
   });
   const suites = [...kept, ...reportSuites(retry)];
   const cases: XML.Node[] = [];
