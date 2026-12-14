@@ -8,6 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { logger } from "../core/logger.js";
+import { errorMessage } from "../core/text.js";
 import type { Harness } from "../harness/types.js";
 import { aliasTiers } from "../kernel/alias-tiers.js";
 import {
@@ -101,22 +102,33 @@ function canaryContext(
 }
 
 /**
- * Removes a canary temp dir. A real acpx turn's queue owner may still hold the
- * cwd for its TTL after the probe settles, so a locked dir is left and named
- * instead of failing a probe that already passed.
+ * Removes a canary temp dir. A path still held after the turn's seam reap
+ * fails the probe naming it: the holder is a leak, never a warning or a
+ * blind retry.
  */
 function removeCanaryDir(dir: string): void {
   try {
-    fs.rmSync(dir, {
-      recursive: true,
-      force: true,
-      maxRetries: 10,
-      retryDelay: 100,
-    });
+    fs.rmSync(dir, { recursive: true, force: true });
   } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    if (code !== "EBUSY" && code !== "EPERM") throw err;
-    logger.warn(`canary left ${dir} (${code}): a queue owner still holds it`);
+    throw new Error(`canary could not remove ${dir}: ${errorMessage(err)}`, {
+      cause: err,
+    });
+  }
+}
+
+/** Removes every canary dir, raising each failure instead of dropping one for the next. */
+function removeCanaryDirs(dirs: readonly string[]): void {
+  const failures: Error[] = [];
+  for (const dir of dirs) {
+    try {
+      removeCanaryDir(dir);
+    } catch (err) {
+      failures.push(err as Error);
+    }
+  }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length > 1) {
+    throw new AggregateError(failures, "canary cleanup failed");
   }
 }
 
@@ -137,7 +149,14 @@ async function canaryHarnesses(
       sessionDir,
     };
   } catch (err) {
-    removeCanaryDir(sessionDir);
+    try {
+      removeCanaryDir(sessionDir);
+    } catch (cleanupErr) {
+      throw new AggregateError(
+        [err, cleanupErr],
+        "canary harness factory and cleanup both failed",
+      );
+    }
     throw err;
   }
 }
@@ -217,7 +236,6 @@ export async function canaryCommand(
     }
     return 0;
   } finally {
-    removeCanaryDir(cwd);
-    if (sessionDir) removeCanaryDir(sessionDir);
+    removeCanaryDirs(sessionDir === undefined ? [cwd] : [cwd, sessionDir]);
   }
 }

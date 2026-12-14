@@ -14,6 +14,7 @@ import {
   acpxGlobalArgs,
 } from "./setup.js";
 import { runPromptProcess } from "./process.js";
+import type { AcpxSeam } from "./seam.js";
 
 /**
  * One adapter slash command on a named session, with no model prompt: the
@@ -28,6 +29,7 @@ export async function runAcpxCommand(
   command: string,
   signal?: AbortSignal,
   sandbox = acpxTurnSandbox(runtime, config, ref.cwd),
+  seam?: AcpxSeam,
 ): Promise<AcpxCommandResult> {
   const globals = acpxGlobalArgs(config, ref.cwd);
   const selection = acpxAgentSelection(config);
@@ -49,6 +51,7 @@ export async function runAcpxCommand(
     sandbox,
     undefined,
     command,
+    seam,
   );
   return {
     summary: parser.result(),
@@ -71,6 +74,7 @@ export async function readAcpxSessionUsage(
   ref: Pick<SessionRef, "id" | "cwd">,
   signal?: AbortSignal,
   sandbox?: SandboxCommand,
+  seam?: AcpxSeam,
 ): Promise<Usage | undefined> {
   const command = config.usage?.command;
   if (!command) return undefined;
@@ -81,6 +85,7 @@ export async function readAcpxSessionUsage(
     command,
     signal,
     sandbox,
+    seam,
   );
   if (
     result.aborted ||

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -77,6 +77,7 @@ describe("factory canary", () => {
   registerCanaryFail();
   registerCanaryLogLevel();
   registerCanaryRejections();
+  registerCanaryCleanup();
   registerCanaryHelp();
 });
 
@@ -373,4 +374,73 @@ function registerCanaryHelp(): void {
     const root = await capture(() => dispatch([]));
     expect(root.out).toContain("canary");
   });
+}
+
+function registerCanaryCleanup(): void {
+  it("cleans up its temporary workspace and session dir", async () => {
+    const repo = canaryRepo();
+    try {
+      const harness = passingHarness();
+      let seen: HarnessFactoryContext | undefined;
+      const result = await capture(() =>
+        dispatch(["canary", "--repo", repo.dir, "fake/fake-impl"], {
+          harnessFactory: (context) => {
+            seen = context;
+            expect(fs.existsSync(context.sessionDir)).toBe(true);
+            return { fake: harness };
+          },
+        }),
+      );
+      expect(result.code).toBe(0);
+      const cwd = harness.calls[0]?.cwd;
+      expect(cwd?.startsWith(os.tmpdir())).toBe(true);
+      expect(fs.existsSync(cwd!)).toBe(false);
+      expect(fs.existsSync(seen!.sessionDir)).toBe(false);
+    } finally {
+      repo.cleanup();
+    }
+  }, 30_000);
+
+  it("fails the probe naming a temp dir a surviving holder keeps", async () => {
+    const repo = canaryRepo();
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      let cwd: string | undefined;
+      harness.script(
+        (req) => {
+          if (!cwd) cwd = req.cwd;
+          return fakeTurnResult(req);
+        },
+        { fallback: true },
+      );
+      const originalRmSync = fs.rmSync.bind(fs);
+      const spy = spyOn(fs, "rmSync").mockImplementation(
+        (target: fs.PathLike, options?: fs.RmOptions) => {
+          if (cwd && target === cwd) {
+            throw Object.assign(new Error("EBUSY: resource busy or locked"), {
+              code: "EBUSY",
+            });
+          }
+          return originalRmSync(target, options);
+        },
+      );
+      try {
+        const result = await capture(() =>
+          dispatch(["canary", "--repo", repo.dir, "fake/fake-impl"], {
+            harnesses: { fake: harness },
+          }),
+        );
+        expect(result.code).toBe(1);
+        expect(cwd).toBeDefined();
+        expect(result.err).toContain("canary could not remove");
+        expect(result.err).toContain(cwd!);
+        expect(result.err).not.toContain("canary left");
+      } finally {
+        spy.mockRestore();
+        if (cwd !== undefined) fs.rmSync(cwd, { recursive: true, force: true });
+      }
+    } finally {
+      repo.cleanup();
+    }
+  }, 30_000);
 }

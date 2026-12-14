@@ -16,6 +16,7 @@ import {
   acpxGlobalArgs,
   type AcpxRuntime,
 } from "./turn.js";
+import { AcpxSeam } from "./turn/seam.js";
 
 const PROBE_TIMEOUT_SEC = 120;
 const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
@@ -33,8 +34,11 @@ async function runProbeCommand(
   config: AcpxRunConfig,
   args: string[],
   cwd: string,
+  seam: AcpxSeam,
   timeoutSec = PROBE_TIMEOUT_SEC,
 ): Promise<ProbeProcessResult> {
+  const spawnedAt = Date.now();
+  let pid: number | undefined;
   const result = await runProcess({
     cmd: acpxCommandLine(runtime, args),
     cwd,
@@ -43,7 +47,17 @@ async function runProbeCommand(
     sandbox: acpxTurnSandbox(runtime, config, cwd),
     timeoutSec,
     maxOutputBytes: MAX_OUTPUT_BYTES,
+    seam: seam.seamId,
+    onSpawn: (spawned) => {
+      pid = spawned;
+      seam.spawn(spawned, spawnedAt);
+    },
+  }).finally(() => {
+    if (pid !== undefined) seam.exit(pid, Date.now());
   });
+  if (result.timedOut || result.aborted || result.signal !== undefined) {
+    seam.markAbnormal();
+  }
   return {
     code: result.code,
     stdout: result.stdout,
@@ -169,6 +183,7 @@ interface ProbeContext {
   agent: string[];
   name: string;
   cwd: string;
+  seam: AcpxSeam;
 }
 
 /** The probe's optional effort field, absent when the model names none. */
@@ -225,6 +240,7 @@ async function readSession(context: ProbeContext): Promise<ModelProbe> {
     context.config,
     [...context.globals, ...context.agent, "sessions", "show", context.name],
     context.cwd,
+    context.seam,
   );
   if (show.aborted) throw new Error("acpx session probe was aborted");
   if (show.timedOut)
@@ -268,10 +284,21 @@ async function closeSession(context: ProbeContext): Promise<unknown[]> {
       context.config,
       [...context.globals, ...context.agent, "sessions", "close", context.name],
       context.cwd,
+      context.seam,
     );
     if (close.aborted || close.timedOut || close.code !== 0) {
       return [failure("sessions close", close, context.selection.id)];
     }
+    return [];
+  } catch (err) {
+    return [err];
+  }
+}
+
+/** Ends the probe's seam, collecting its failure like the other cleanup steps. */
+async function closeSeam(seam: AcpxSeam): Promise<unknown[]> {
+  try {
+    await seam.end();
     return [];
   } catch (err) {
     return [err];
@@ -321,6 +348,7 @@ export async function probeAcpxAuth(
 ): Promise<AuthProbe> {
   const selection = acpxModel(config, model);
   const cwd = makeLaunchScratchDir("preflight-acpx-auth-");
+  const seam = new AcpxSeam(cwd);
   const context: ProbeContext = {
     runtime,
     config,
@@ -329,6 +357,7 @@ export async function probeAcpxAuth(
     agent: acpxAgentSelection(config),
     name: `${runtime.id}-preflight-auth-${randomUUID()}`,
     cwd,
+    seam,
   };
   let created = false;
   let outcome: AuthProbe | undefined;
@@ -339,6 +368,7 @@ export async function probeAcpxAuth(
       config,
       createSessionArgs(context),
       cwd,
+      seam,
     );
     if (create.aborted) throw new Error("acpx auth probe was aborted");
     if (create.timedOut)
@@ -355,6 +385,7 @@ export async function probeAcpxAuth(
   }
 
   const cleanupFailures = created ? await closeSession(context) : [];
+  cleanupFailures.push(...(await closeSeam(seam)));
   cleanupFailures.push(...(await removeCwd(cwd)));
 
   const failures = [
@@ -385,6 +416,7 @@ export async function probeAcpxModel(
 ): Promise<ModelProbe> {
   const selection = acpxModel(config, model);
   const cwd = makeLaunchScratchDir("preflight-acpx-");
+  const seam = new AcpxSeam(cwd);
   const context: ProbeContext = {
     runtime,
     config,
@@ -393,6 +425,7 @@ export async function probeAcpxModel(
     agent: acpxAgentSelection(config),
     name: `${runtime.id}-preflight-${randomUUID()}`,
     cwd,
+    seam,
   };
   let created = false;
   let outcome: ModelProbe | undefined;
@@ -403,6 +436,7 @@ export async function probeAcpxModel(
       config,
       createSessionArgs(context),
       cwd,
+      seam,
     );
     if (create.aborted) throw new Error("acpx session probe was aborted");
     if (create.timedOut)
@@ -418,6 +452,7 @@ export async function probeAcpxModel(
   }
 
   const cleanupFailures = created ? await closeSession(context) : [];
+  cleanupFailures.push(...(await closeSeam(seam)));
   cleanupFailures.push(...(await removeCwd(cwd)));
 
   const failures = [

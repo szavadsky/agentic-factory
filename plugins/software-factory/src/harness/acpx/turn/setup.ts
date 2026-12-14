@@ -10,6 +10,7 @@ import { acpxCommandLine, resolveRawAgentCommand } from "../command.js";
 import { acpxErrors } from "../transcript.js";
 import type { AcpxConfig, AcpxRunConfig, AcpxTurnOpaque } from "../config.js";
 import type { AcpxRuntime, SetupFailure } from "./types.js";
+import type { AcpxSeam } from "./seam.js";
 
 const SETUP_TIMEOUT_SEC = 120;
 export const MAX_STDERR_BYTES = 64 * 1024;
@@ -61,9 +62,12 @@ export async function runSetup(
   config: AcpxRunConfig,
   args: string[],
   cwd: string,
+  seam: AcpxSeam,
   signal?: AbortSignal,
   sandbox?: SandboxCommand,
 ): Promise<SetupFailure | undefined> {
+  const spawnedAt = Date.now();
+  let pid: number | undefined;
   const result = await runProcess({
     cmd: acpxCommandLine(runtime, args),
     cwd,
@@ -73,7 +77,16 @@ export async function runSetup(
     timeoutSec: SETUP_TIMEOUT_SEC,
     maxOutputBytes: 4 * 1024 * 1024,
     signal,
+    seam: seam.seamId,
+    onSpawn: (spawned) => {
+      pid = spawned;
+      seam.spawn(spawned, spawnedAt);
+    },
+  }).finally(() => {
+    if (pid !== undefined) seam.exit(pid, Date.now());
   });
+  if (result.timedOut || result.aborted || result.signal !== undefined)
+    seam.markAbnormal();
   if (result.aborted) return { stop: { kind: "cancelled" }, noSession: false };
   const errors = acpxErrors(result.stdout);
   const error = errors.at(-1);
