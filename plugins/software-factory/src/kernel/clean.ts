@@ -11,6 +11,7 @@ import {
   resolveGoalRepos,
   resolveLaunchTarget,
 } from "./config.js";
+import { reapTakeoverBackstop } from "./launch-setup.js";
 import { pruneLaunchSessions } from "./sessions.js";
 import { createArtifactStore } from "./store-backend.js";
 import { removeMergeScratches } from "./worktree/checkout.js";
@@ -57,7 +58,9 @@ async function removeTempArtifacts(
  * Cleans one goal: the merge scratches, task worktrees of terminal tasks,
  * landed-goal checkouts, temp files the atomic writers left, and session runs
  * past `keepRuns`. The goal lock refuses while a launch runs; no unmerged or
- * dirty worktree is touched.
+ * dirty worktree is touched. Prior-launch recovery must complete before any
+ * destructive step; an unreadable ledger or unavailable required snapshot
+ * releases the claim and throws the visible cause for the next claim to retry.
  */
 export async function cleanGoal(
   repo: string,
@@ -75,6 +78,14 @@ export async function cleanGoal(
   });
   if (!lock) {
     throw new Error(`goal "${goal}" is already running in another process`);
+  }
+  if (lock.tookOver) {
+    try {
+      await reapTakeoverBackstop(lock.previousLaunchId);
+    } catch (err) {
+      lock.releasePreservingPrior();
+      throw err;
+    }
   }
   try {
     const store = createArtifactStore(paths, configs.process.taskTypes);

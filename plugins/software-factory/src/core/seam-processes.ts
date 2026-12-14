@@ -20,6 +20,7 @@ import {
 import {
   dirKey,
   forgetUnresolved,
+  LaunchTakeoverUnresolvedError,
   liveSeamIds,
   liveTrackedPgids,
   recordUnresolved,
@@ -229,11 +230,12 @@ export async function reapSeam(
 
 /**
  * Kills every group with a member marked with `launchId`, any seam. A takeover
- * calls this with the dead launch's id.
+ * calls this with the dead launch's id; an unavailable table throws unresolved.
  */
 export async function reapLaunchProcesses(launchId: string): Promise<void> {
   const processes = hostOs().processes();
-  if (processes === undefined) return;
+  if (processes === undefined)
+    throw new LaunchTakeoverUnresolvedError(launchId);
   const groups = markedGroups(processes, launchId, () => true);
   await terminateGroups(groups);
 }

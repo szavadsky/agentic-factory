@@ -30,6 +30,20 @@ export class SeamCleanupUnresolvedError extends Error {
   }
 }
 
+/**
+ * Thrown when takeover cleanup of a dead launch's marked strays cannot verify
+ * the process table: no stray was signalled and the prior marker stays for the
+ * next claim.
+ */
+export class LaunchTakeoverUnresolvedError extends Error {
+  constructor(launchId: string) {
+    super(
+      `launch takeover cleanup unresolved for launch ${launchId}: process table unavailable; no stray group was signalled`,
+    );
+    this.name = "LaunchTakeoverUnresolvedError";
+  }
+}
+
 /** A seam whose settlement read failed (dir = tracked dir key). */
 interface UnresolvedCleanup {
   dir: string;

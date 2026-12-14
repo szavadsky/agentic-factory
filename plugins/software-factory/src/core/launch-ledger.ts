@@ -10,9 +10,11 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { isENOENT } from "./fs.js";
 import type { LaunchLedgerEntry } from "./launch-ledger-types.js";
 import { hostOs } from "./os/index.js";
 import type { Os } from "./os/types.js";
+import { errorMessage } from "./text.js";
 
 /** Grace between SIGTERM and SIGKILL on a reaped ledger group. */
 const REAP_GRACE_MS = 200;
@@ -21,15 +23,16 @@ const REAP_GRACE_MS = 200;
 const REAP_POLL_MS = 20;
 
 /**
- * Thrown when a ledger reap cannot verify ownership: the process table is
+ * Thrown when a ledger reap cannot verify ownership or read the prior
+ * evidence: the ledger is unreadable or corrupt, the process table is
  * unavailable, or a live group's leader no longer reports its recorded start
  * token. No group whose ownership was not proven is signalled, and the ledger
  * stays intact for the next claim.
  */
 export class LaunchLedgerUnresolvedError extends Error {
-  constructor(ledgerFile: string) {
+  constructor(ledgerFile: string, reason = "ownership could not be verified") {
     super(
-      `launch ledger reap unresolved for ${ledgerFile}: ownership could not be verified; no unproven group was signalled and the ledger is intact`,
+      `launch ledger reap unresolved for ${ledgerFile}: ${reason}; no unproven group was signalled and the ledger is intact`,
     );
     this.name = "LaunchLedgerUnresolvedError";
   }
@@ -64,32 +67,58 @@ export function appendLaunchLedger(
   }
 }
 
-/** The ledger's entries; a missing or corrupt ledger reads as empty. */
+/**
+ * The ledger's entries; a missing ledger reads as empty. Any other read
+ * failure or a corrupt line is unresolved evidence, never an empty ledger.
+ */
 function readLaunchLedger(ledgerFile: string): LaunchLedgerEntry[] {
   let raw: string;
   try {
     raw = fs.readFileSync(ledgerFile, "utf8");
-  } catch {
-    return [];
+  } catch (error) {
+    if (isENOENT(error)) return [];
+    throw new LaunchLedgerUnresolvedError(
+      ledgerFile,
+      `ledger unreadable (${errorMessage(error)})`,
+    );
   }
   const entries: LaunchLedgerEntry[] = [];
-  for (const line of raw.split("\n")) {
-    if (line.trim() === "") continue;
+  const lines = raw.split("\n");
+  for (let index = 0; index < lines.length; index++) {
+    const line = (lines[index] ?? "").trim();
+    if (line === "") continue;
+    let value: unknown;
     try {
-      const value: unknown = JSON.parse(line);
-      if (typeof value !== "object" || value === null) continue;
-      const { pgid, startTime } = value as {
-        pgid?: unknown;
-        startTime?: unknown;
-      };
-      if (typeof pgid !== "number" || !Number.isInteger(pgid) || pgid <= 1)
-        continue;
-      entries.push(
-        typeof startTime === "string" ? { pgid, startTime } : { pgid },
+      value = JSON.parse(line);
+    } catch (error) {
+      throw new LaunchLedgerUnresolvedError(
+        ledgerFile,
+        `ledger line ${index + 1} unreadable (${errorMessage(error)})`,
       );
-    } catch {
-      // A corrupt line contributes no entry.
     }
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+      throw new LaunchLedgerUnresolvedError(
+        ledgerFile,
+        `ledger line ${index + 1} is not an entry`,
+      );
+    }
+    const { pgid, startTime } = value as {
+      pgid?: unknown;
+      startTime?: unknown;
+    };
+    if (typeof pgid !== "number" || !Number.isInteger(pgid) || pgid <= 1) {
+      throw new LaunchLedgerUnresolvedError(
+        ledgerFile,
+        `ledger line ${index + 1} has an invalid pgid`,
+      );
+    }
+    if (startTime !== undefined && typeof startTime !== "string") {
+      throw new LaunchLedgerUnresolvedError(
+        ledgerFile,
+        `ledger line ${index + 1} has an invalid start token`,
+      );
+    }
+    entries.push(startTime === undefined ? { pgid } : { pgid, startTime });
   }
   return entries;
 }
@@ -137,12 +166,12 @@ function groupOwnership(os: Os, target: LedgerTarget): GroupOwnership {
  */
 function claimedLedgerTargets(
   os: Os,
-  ledgerFile: string,
+  entries: readonly LaunchLedgerEntry[],
   ownPgid: number | undefined,
 ): { targets: LedgerTarget[]; unresolved: boolean } {
   const targets: LedgerTarget[] = [];
   let unresolved = false;
-  for (const entry of readLaunchLedger(ledgerFile)) {
+  for (const entry of entries) {
     if (entry.pgid === ownPgid || entry.startTime === undefined) continue;
     const target = { pgid: entry.pgid, startTime: entry.startTime };
     const ownership = groupOwnership(os, target);
@@ -185,16 +214,28 @@ function reapLedgerTargets(os: Os, targets: readonly LedgerTarget[]): boolean {
  * leader start token is SIGTERM'd, and SIGKILL'd after the grace if that token
  * still names it. A group replaced by a pid reuser is spared; the factory's
  * own group is never a target. A verified process-table read clears the
- * ledger once ownership was resolved for every entry; an unavailable table or
- * an unreadable live owner throws and leaves it intact for the next claim.
+ * ledger once ownership was resolved for every entry; an unreadable or
+ * corrupt ledger, an unavailable table, or an unreadable live owner throws and
+ * leaves it intact for the next claim. With no token entries (a missing,
+ * empty or legacy ledger) nothing is signalled and no snapshot is required.
  */
 export function reapLaunchLedger(lockPath: string): void {
   const ledgerFile = launchLedgerPathForLock(lockPath);
+  const entries = readLaunchLedger(ledgerFile);
+  if (!entries.some((entry) => entry.startTime !== undefined)) {
+    clearLaunchLedger(ledgerFile);
+    return;
+  }
   const os = hostOs();
   const table = os.processes();
-  if (table === undefined) throw new LaunchLedgerUnresolvedError(ledgerFile);
+  if (table === undefined) {
+    throw new LaunchLedgerUnresolvedError(
+      ledgerFile,
+      "process table unavailable",
+    );
+  }
   const ownPgid = table.find((proc) => proc.pid === process.pid)?.pgid;
-  const claimed = claimedLedgerTargets(os, ledgerFile, ownPgid);
+  const claimed = claimedLedgerTargets(os, entries, ownPgid);
   const reaped = reapLedgerTargets(os, claimed.targets);
   if (claimed.unresolved || reaped) {
     throw new LaunchLedgerUnresolvedError(ledgerFile);
