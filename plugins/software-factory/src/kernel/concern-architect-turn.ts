@@ -23,6 +23,33 @@ function architectAudience(rec: StepRecord): ConcernAudience | undefined {
   return undefined;
 }
 
+/**
+ * The newest architect-turn seq that showed each concern id to the audience's
+ * pack (every turn when no audience is given): the ids a completed turn's pack
+ * recorded carrying. A record with no outcome or no carried set showed nothing
+ * an architect read.
+ */
+export function lastShownSeqs(
+  records: readonly StepRecord[],
+  audience: ConcernAudience | undefined,
+): Map<string, number> {
+  const shown = new Map<string, number>();
+  for (const rec of records) {
+    if (!rec.outcome || rec.shownConcerns === undefined) continue;
+    const turn = architectAudience(rec);
+    if (turn === undefined) continue;
+    if (audience !== undefined && !sameAudience(audience, turn)) continue;
+    for (const id of rec.shownConcerns)
+      shown.set(id, Math.max(shown.get(id) ?? rec.seq, rec.seq));
+  }
+  return shown;
+}
+
+function sameAudience(a: ConcernAudience, b: ConcernAudience): boolean {
+  if (a.kind === "goal") return b.kind === "goal";
+  return b.kind === "epic" && b.epic === a.epic;
+}
+
 function boundaryMoment(
   records: readonly StepRecord[],
   rec: StepRecord,

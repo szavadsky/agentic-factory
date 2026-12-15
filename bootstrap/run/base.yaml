@@ -187,7 +187,7 @@ priceIds:
   opencode-go/muse-ember-1.1-free: meta/muse-ember
 
 semaphores:
-  - { name: all-turns, max: 3 }
+  - { name: all-turns, max: 5 }
 
 limits:
   overallSemaphore: all-turns

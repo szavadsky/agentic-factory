@@ -24,6 +24,9 @@ import {
 } from "./s2-helpers.js";
 import { PLAN } from "./steer-holds-helpers.js";
 import { outcome } from "./test-env.js";
+import { funnelSections } from "../../src/kernel/context-pack/funnel.js";
+import type { ConcernAudience } from "../../src/kernel/context-pack/types.js";
+import type { StepRecord, TaskFile } from "../../src/kernel/types.js";
 
 function turn(seq: number, patch: Record<string, unknown> = {}) {
   return rec(seq, {
@@ -367,4 +370,68 @@ describe("architect turn reads the written pack's carried set", () => {
       cleanupFlowRepo(repo);
     }
   }, 60_000);
+});
+
+describe("forwarded concerns are brought once per evidence epoch", () => {
+  const GOAL: ConcernAudience = { kind: "goal" };
+  const EPIC: ConcernAudience = { kind: "epic", epic: "e1" };
+  const epicTasks = [task("alpha", { epic: "e1", scope: ["a.txt"] })];
+  const ownerRaise = (seq: number) =>
+    rec(seq, {
+      slug: "alpha",
+      outcome: outcome({
+        summary: "x",
+        concerns: [{ kind: "risk", calibration: "owner", text: CONCERN_TEXT }],
+      }),
+    });
+  const epicPack = (seq: number, shownConcerns: string[]) =>
+    turn(seq, { step: "subarchitect", architect: "e1", shownConcerns });
+  const forwarded = (
+    concernRecords: readonly StepRecord[],
+    audience: ConcernAudience,
+    tasks: readonly TaskFile[] = [],
+  ): string[] =>
+    funnelSections({
+      concernRecords,
+      debtRecords: [],
+      tasks,
+      scope: { audience },
+      planText: "",
+    }).forwarded.map((concern) => concern.id);
+
+  it("forwards an open concern no architect turn has shown", () => {
+    expect(forwarded([ownerRaise(1)], GOAL)).toEqual([CONCERN_ID]);
+  });
+
+  it("omits a concern the goal pack showed until a later raise lands", () => {
+    const shown = [ownerRaise(1), mainTurn(2, [CONCERN_ID])];
+    expect(forwarded(shown, GOAL)).toEqual([]);
+    expect(forwarded([...shown, ownerRaise(3)], GOAL)).toEqual([CONCERN_ID]);
+  });
+
+  it("does not let a subarchitect's shown set hide the concern from the goal architect", () => {
+    expect(forwarded([ownerRaise(1), epicPack(2, [CONCERN_ID])], GOAL)).toEqual(
+      [CONCERN_ID],
+    );
+  });
+
+  it("hides the concern from its epic's later consults until a later raise lands", () => {
+    const shown = [ownerRaise(1), epicPack(2, [CONCERN_ID])];
+    expect(forwarded(shown, EPIC, epicTasks)).toEqual([]);
+    expect(forwarded([...shown, ownerRaise(3)], EPIC, epicTasks)).toEqual([
+      CONCERN_ID,
+    ]);
+  });
+
+  it("does not count a turn without an outcome or a carried set as showing it", () => {
+    const unfinished = turn(2, {
+      step: "architect",
+      architect: "main",
+      shownConcerns: [CONCERN_ID],
+      outcome: undefined,
+    });
+    const legacy = turn(3, { step: "architect", architect: "main" });
+    expect(forwarded([ownerRaise(1), unfinished], GOAL)).toEqual([CONCERN_ID]);
+    expect(forwarded([ownerRaise(1), legacy], GOAL)).toEqual([CONCERN_ID]);
+  });
 });

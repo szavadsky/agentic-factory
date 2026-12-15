@@ -2,8 +2,9 @@
  * The boundary's consult gate: the expensive architect consult runs only when
  * dispatchable ready plan work cannot simply proceed. A forced consult reason,
  * a checker routing to the architect, a missing plan, no dispatchable ready
- * work, an exhausted plan, remaining work blocked on the architect, or work
- * made moot by a pending steer or concern each keep the consult. Otherwise the
+ * work, an exhausted plan, or remaining work blocked on the architect keeps
+ * the consult. Pending work held by a steer or concern waits behind the
+ * dispatchable ready queue, so ready work drains first. Otherwise the
  * iteration resumes dispatch without invoking the architecture flow.
  */
 import type { ConsultContext } from "./boundary-types.js";
@@ -167,16 +168,15 @@ export async function boundaryGate(
   const pending = open.filter(([, task]) => task.status === "pending");
   if (pending.length === 0)
     return consult("plan exhausted: no pending work behind the ready queue");
-  if (pending.every(([slug, task]) => held(slug, task)))
-    return consult(
-      "remaining work is moot in light of a pending steer or concern",
-    );
-  const productivePending = pending.filter(([slug, task]) => {
-    if (held(slug, task)) return false;
+
+  // Held pending work stays productive: the ready queue drains first, and the
+  // no-ready consult above takes over once it is exhausted.
+  const noHold: HeldTest = () => false;
+  const productivePending = pending.filter(([slug]) => {
     const file = taskFiles.get(slug);
     if (file === undefined) return false;
     if (dependencies.blockedByType(slug)) return false;
-    return dependencies.satisfiesWith(file, held);
+    return dependencies.satisfiesWith(file, noHold);
   });
   if (productivePending.length === 0)
     return consult("all remaining open work is blocked on the architect");

@@ -127,8 +127,8 @@ function registerExhaustedAndBlockedTests(): void {
   }, 120_000);
 }
 
-function registerMootTests(): void {
-  it("consults when a pending boundary steer makes the remaining work moot", async () => {
+function registerHeldPendingTests(): void {
+  it("consults when a pending boundary steer holds all the remaining work", async () => {
     const fx = await boundaryFixture({
       tasks: [task("alpha"), task("beta", { deps: ["alpha"] })],
       prepare: async (runtime) => {
@@ -161,12 +161,37 @@ function registerMootTests(): void {
     }
   }, 120_000);
 
-  it("consults when an open concern holds the pending work behind ready work", async () => {
+  it("skips the consult when an open concern holds the pending work behind ready work", async () => {
     const fx = await boundaryFixture({
       tasks: [task("alpha"), task("beta", { deps: ["alpha"] })],
       prepare: async (runtime) => {
         await recordConcern(runtime, "reporter");
         writeHold(runtime, CONCERN_ID, ["beta"]);
+      },
+    });
+    try {
+      let consulted = false;
+      scriptConsult(fx.harness, fx.runtime.store.goalDir, {
+        onConsult: () => {
+          consulted = true;
+        },
+      });
+      const boundary = await runBoundary(fx.runtime, { relaunch: false });
+      expect(boundary.decision).toBe("continue");
+      expect(boundary.cause).toContain("consult skipped");
+      expect(consulted).toBe(false);
+      expect(architectCalled(fx.harness)).toBe(false);
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 120_000);
+
+  it("consults when an open concern holds all the remaining work", async () => {
+    const fx = await boundaryFixture({
+      tasks: [task("alpha"), task("beta", { deps: ["alpha"] })],
+      prepare: async (runtime) => {
+        await recordConcern(runtime, "reporter");
+        writeHold(runtime, CONCERN_ID, ["alpha", "beta"]);
       },
     });
     try {
@@ -228,5 +253,5 @@ function registerMootTests(): void {
 describe("boundary consult gate", () => {
   registerSkipTests();
   registerExhaustedAndBlockedTests();
-  registerMootTests();
+  registerHeldPendingTests();
 });
