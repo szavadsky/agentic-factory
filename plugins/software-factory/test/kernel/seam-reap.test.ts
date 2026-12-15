@@ -180,47 +180,51 @@ describe("seam reap rule", () => {
     }
   }, 30_000);
 
-  it("kills an aborted gate's whole tree including re-grouped descendants", async () => {
-    const dir = makeTmp("seam-abort-tree-");
-    const outside = makeTmp("seam-abort-outside-");
-    const leaderFile = path.join(dir, "leader.pid");
-    const childFile = path.join(dir, "child.pid");
-    let leader: number | undefined;
-    let child: number | undefined;
-    let running: ReturnType<typeof runDeclaredGate> | undefined;
-    try {
-      const inner = `cd ${quote(outside)}; echo $$ > ${quote(childFile)}; sleep 10`;
-      const abort = new AbortController();
-      running = runDeclaredGate(
-        dir,
-        {
-          id: "abort-tree",
-          command: [
-            `trap "" TERM`,
-            `echo $$ > ${quote(leaderFile)}`,
-            `${DETACH} sh -c ${quote(inner)} &`,
-            "wait",
-          ].join("\n"),
-          timeoutSec: 10,
-        },
-        undefined,
-        abort.signal,
-      );
+  it.skipIf(process.platform === "win32")(
+    "kills an aborted gate's whole tree including re-grouped descendants",
+    async () => {
+      const dir = makeTmp("seam-abort-tree-");
+      const outside = makeTmp("seam-abort-outside-");
+      const leaderFile = path.join(dir, "leader.pid");
+      const childFile = path.join(dir, "child.pid");
+      let leader: number | undefined;
+      let child: number | undefined;
+      let running: ReturnType<typeof runDeclaredGate> | undefined;
+      try {
+        const inner = `cd ${quote(outside)}; echo $$ > ${quote(childFile)}; sleep 10`;
+        const abort = new AbortController();
+        running = runDeclaredGate(
+          dir,
+          {
+            id: "abort-tree",
+            command: [
+              `trap "" TERM`,
+              `echo $$ > ${quote(leaderFile)}`,
+              `${DETACH} sh -c ${quote(inner)} &`,
+              "wait",
+            ].join("\n"),
+            timeoutSec: 10,
+          },
+          undefined,
+          abort.signal,
+        );
 
-      leader = await waitForPid(leaderFile);
-      child = await waitForPid(childFile);
-      abort.abort();
-      const { res } = await running;
-      expect(res.aborted).toBe(true);
-      expect(await waitDead([leader, child])).toEqual([]);
-    } finally {
-      killGroupBestEffort(leader);
-      killGroupBestEffort(child);
-      await running?.catch(() => undefined);
-      fs.rmSync(outside, { recursive: true, force: true });
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  }, 30_000);
+        leader = await waitForPid(leaderFile);
+        child = await waitForPid(childFile);
+        abort.abort();
+        const { res } = await running;
+        expect(res.aborted).toBe(true);
+        expect(await waitDead([leader, child])).toEqual([]);
+      } finally {
+        killGroupBestEffort(leader);
+        killGroupBestEffort(child);
+        await running?.catch(() => undefined);
+        fs.rmSync(outside, { recursive: true, force: true });
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
 });
 describe("seam reap rule — non-trapping leaders and concurrency", () => {
   it("kills a timed-out non-trapping gate's re-grouped descendant outside the worktree", async () => {
@@ -255,46 +259,50 @@ describe("seam reap rule — non-trapping leaders and concurrency", () => {
     }
   }, 30_000);
 
-  it("kills an aborted non-trapping gate's re-grouped descendant outside the worktree", async () => {
-    const dir = makeTmp("seam-abort-notrap-");
-    const outside = makeTmp("seam-abort-notrap-out-");
-    const leaderFile = path.join(dir, "leader.pid");
-    const childFile = path.join(dir, "child.pid");
-    let leader: number | undefined;
-    let child: number | undefined;
-    let running: ReturnType<typeof runDeclaredGate> | undefined;
-    try {
-      const inner = `cd ${quote(outside)}; echo $$ > ${quote(childFile)}; sleep 10`;
-      const abort = new AbortController();
-      running = runDeclaredGate(
-        dir,
-        {
-          id: "abort-notrap",
-          command: [
-            `echo $$ > ${quote(leaderFile)}`,
-            `${DETACH} sh -c ${quote(inner)} &`,
-            "sleep 10",
-          ].join("\n"),
-          timeoutSec: 10,
-        },
-        undefined,
-        abort.signal,
-      );
+  it.skipIf(process.platform === "win32")(
+    "kills an aborted non-trapping gate's re-grouped descendant outside the worktree",
+    async () => {
+      const dir = makeTmp("seam-abort-notrap-");
+      const outside = makeTmp("seam-abort-notrap-out-");
+      const leaderFile = path.join(dir, "leader.pid");
+      const childFile = path.join(dir, "child.pid");
+      let leader: number | undefined;
+      let child: number | undefined;
+      let running: ReturnType<typeof runDeclaredGate> | undefined;
+      try {
+        const inner = `cd ${quote(outside)}; echo $$ > ${quote(childFile)}; sleep 10`;
+        const abort = new AbortController();
+        running = runDeclaredGate(
+          dir,
+          {
+            id: "abort-notrap",
+            command: [
+              `echo $$ > ${quote(leaderFile)}`,
+              `${DETACH} sh -c ${quote(inner)} &`,
+              "sleep 10",
+            ].join("\n"),
+            timeoutSec: 10,
+          },
+          undefined,
+          abort.signal,
+        );
 
-      leader = await waitForPid(leaderFile);
-      child = await waitForPid(childFile);
-      abort.abort();
-      const { res } = await running;
-      expect(res.aborted).toBe(true);
-      expect(await waitDead([leader, child])).toEqual([]);
-    } finally {
-      killGroupBestEffort(leader);
-      killGroupBestEffort(child);
-      await running?.catch(() => undefined);
-      fs.rmSync(outside, { recursive: true, force: true });
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  }, 30_000);
+        leader = await waitForPid(leaderFile);
+        child = await waitForPid(childFile);
+        abort.abort();
+        const { res } = await running;
+        expect(res.aborted).toBe(true);
+        expect(await waitDead([leader, child])).toEqual([]);
+      } finally {
+        killGroupBestEffort(leader);
+        killGroupBestEffort(child);
+        await running?.catch(() => undefined);
+        fs.rmSync(outside, { recursive: true, force: true });
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
 
   it.skipIf(process.platform === "win32")(
     "kills a cancelled non-trapping gate's re-grouped descendant outside the worktree",

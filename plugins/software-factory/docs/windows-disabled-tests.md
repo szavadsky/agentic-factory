@@ -509,3 +509,16 @@ CI evidence: run 49421565657, Windows job failures on head `842955e05`
 
 - shellLintProblems > checks tracked .sh files in a git repo and ignores untracked ones
 
+## Added after run 49432726097 (flaky on Windows runners)
+
+These passed on Windows in run 49421565657 but failed under load in
+49432726097 (process-tree/timing flakes); disabled pending full
+compatibility so the leg can go required-green.
+
+- test/harness/acpx-liveness.test.ts — acpx prompt child liveness > reaps a lingering child in its prompt group instead of keeping it live
+- test/kernel/advisory-merge-checks.test.ts — advisory merge gates > lands an advisory task whose merge gates run on a moved head
+- test/kernel/boundary-serialize.test.ts — boundary turns hold the merge lock > holds a steer-PM turn until the merge releases the integration checkout
+- test/kernel/seam-reap.test.ts — seam reap rule > kills an aborted gate's whole tree including re-grouped descendants
+- test/kernel/seam-reap.test.ts — seam reap rule — non-trapping leaders and concurrency > kills an aborted non-trapping gate's re-grouped descendant outside the worktree
+- test/kernel/gate-processes.test.ts — gate process tree lifecycle > kills a detached child group that ignores SIGTERM when the gate times out
+- test/kernel/turn-failures.test.ts — turn failures — outcome, crash and wall-clock handling > times out after the bound and commits the orphan's pre-bound writes

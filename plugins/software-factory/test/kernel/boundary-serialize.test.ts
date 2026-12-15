@@ -77,46 +77,50 @@ async function waitFor(file: string, timeoutMs: number): Promise<void> {
 }
 
 describe("boundary turns hold the merge lock", () => {
-  it("holds a steer-PM turn until the merge releases the integration checkout", async () => {
-    const shared = makeTmp("boundary-lock-");
-    const holding = path.join(shared, "merge-holding");
-    const release = path.join(shared, "release");
-    const steerPosted = path.join(shared, "steer-posted");
-    const goalName = "demo";
-    const { repo, goal } = setupFlowRepo({
-      goal: goalName,
-      gates: [
-        {
-          id: "probe",
-          command: blockingMergeGate(shared, `${goalName}-merge`),
-        },
-      ],
-      semaphores: [{ name: "overall", max: 3 }],
-      limits: { overallSemaphore: "overall" },
-    });
-    try {
-      const scope1 = await holdsSteerPMTurnUntilMergeReleasesPart1(
-        repo,
-        goal,
-        holding,
-        steerPosted,
-      );
-      const scope2 = await holdsSteerPMTurnUntilMergeReleasesPart2(
-        holding,
-        release,
-        scope1,
-      );
-      await holdsSteerPMTurnUntilMergeReleasesPart3(
-        holding,
-        steerPosted,
-        release,
-        scope2,
-      );
-    } finally {
-      cleanupFlowRepo(repo);
-      fs.rmSync(shared, { recursive: true, force: true });
-    }
-  }, 60_000);
+  it.skipIf(process.platform === "win32")(
+    "holds a steer-PM turn until the merge releases the integration checkout",
+    async () => {
+      const shared = makeTmp("boundary-lock-");
+      const holding = path.join(shared, "merge-holding");
+      const release = path.join(shared, "release");
+      const steerPosted = path.join(shared, "steer-posted");
+      const goalName = "demo";
+      const { repo, goal } = setupFlowRepo({
+        goal: goalName,
+        gates: [
+          {
+            id: "probe",
+            command: blockingMergeGate(shared, `${goalName}-merge`),
+          },
+        ],
+        semaphores: [{ name: "overall", max: 3 }],
+        limits: { overallSemaphore: "overall" },
+      });
+      try {
+        const scope1 = await holdsSteerPMTurnUntilMergeReleasesPart1(
+          repo,
+          goal,
+          holding,
+          steerPosted,
+        );
+        const scope2 = await holdsSteerPMTurnUntilMergeReleasesPart2(
+          holding,
+          release,
+          scope1,
+        );
+        await holdsSteerPMTurnUntilMergeReleasesPart3(
+          holding,
+          steerPosted,
+          release,
+          scope2,
+        );
+      } finally {
+        cleanupFlowRepo(repo);
+        fs.rmSync(shared, { recursive: true, force: true });
+      }
+    },
+    60_000,
+  );
 });
 
 describe("boundary turn containment", () => {
