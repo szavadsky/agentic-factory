@@ -394,8 +394,8 @@ describe("inherited red attribution on a dispatch run", () => {
           harnesses: runtime.harnesses,
         });
       },
-      assert: ({ records }) => {
-        expect(pre!.base?.ok).toBe(false);
+      assert: async ({ records }) => {
+        expect((await pre!.base)?.ok).toBe(false);
         expectLandedRun(prompts, records);
       },
     });

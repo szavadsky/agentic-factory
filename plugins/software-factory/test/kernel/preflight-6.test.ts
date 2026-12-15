@@ -46,7 +46,7 @@ function registerPreFlightPart45(): void {
     console.warn = (msg: string) => warnings.push(msg);
     try {
       const result = await preflight(f.input);
-      expect(result.base?.infra).toBe(true);
+      expect((await result.base)?.infra).toBe(true);
       expect(
         recordedBaseGates(await f.input.store.listRecords()),
       ).toBeUndefined();
@@ -84,8 +84,8 @@ function registerPreFlightPart46(): void {
       process.env.TMPDIR = tmp;
       try {
         const result = await preflight(f.input);
-        expect(result.base?.fresh).toBe(true);
-        expect(result.base?.checks.map((c) => c.ok)).toEqual([true]);
+        expect((await result.base)?.fresh).toBe(true);
+        expect((await result.base)?.checks.map((c) => c.ok)).toEqual([true]);
 
         const scratch = fs.readFileSync(cwdFile, "utf8").trim();
         expect(
@@ -339,6 +339,41 @@ function registerFallbackPoolEdges(): void {
   });
 }
 
+function registerProbeConcurrency(): void {
+  it("probes two aliases concurrently", async () => {
+    const f = await preflightFixture();
+    try {
+      const harness = f.input.harnesses.get("fake");
+      if (!harness) throw new Error("fake harness is absent");
+      let active = 0;
+      let maxActive = 0;
+      let release = () => {};
+      const bothStarted = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const timer = setTimeout(release, 2_000);
+      (harness as FakeHarness).probe = async (model) => {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        if (active >= 2) release();
+        await bothStarted;
+        active -= 1;
+        return {
+          listed: true,
+          available: [model.id],
+          effort: ["low", "high", "max"],
+        };
+      };
+      const result = await preflight(f.input);
+      await result.base;
+      clearTimeout(timer);
+      expect(maxActive).toBeGreaterThanOrEqual(2);
+    } finally {
+      f.repo.cleanup();
+    }
+  });
+}
+
 describe("pre-flight", () => {
   registerPreFlightPart45();
 
@@ -351,6 +386,8 @@ describe("pre-flight", () => {
   registerPreFlightPart49();
 
   registerPreFlightPart50();
+
+  registerProbeConcurrency();
 });
 
 describe("configuration report", () => {

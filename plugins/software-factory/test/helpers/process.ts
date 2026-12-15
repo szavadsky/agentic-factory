@@ -90,6 +90,25 @@ export function seamEnv(seamId: string): Record<string, string> {
   return childEnv({ seam: seamId });
 }
 
+/**
+ * A detached, unref'd `sleep 30`; returns its pid, which is also its group id.
+ */
+export function spawnSleepGroup(
+  options: string | { cwd?: string; env?: Record<string, string> } = {},
+): number {
+  const cwd = typeof options === "string" ? options : options.cwd;
+  const env = typeof options === "string" ? undefined : options.env;
+  const child = spawn("sleep", ["30"], {
+    cwd,
+    detached: true,
+    stdio: "ignore",
+    env,
+  });
+  child.unref();
+  if (child.pid === undefined) throw new Error("sleep did not spawn");
+  return child.pid;
+}
+
 /** A tracked live `sleep` seam under `dir`; `release` ends its registration. */
 export function spawnLiveSeam(dir: string): {
   pid: number;

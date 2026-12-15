@@ -12,10 +12,10 @@
  * must account for its failed files before their suites replace the sweep's,
  * retaining the sweep's other cases and the flake record.
  *
- * Each bun test run is its own process group. The runner retires the leader's
- * ownership on exit and reaps surviving workers by proven identity or group
- * membership before a retry starts or the slot is released; POSIX group kill
- * still reaches workers that outlived their bun parent.
+ * Each bun test run goes through `runProcess` under its own seam, so the
+ * production timeout/abort group kill bounds it and ending the seam reaps
+ * surviving workers before a retry or slot release; no bun worker outlives
+ * this runner.
  *
  * `--suite <name>` runs the files config/test-suites.json assigns to that
  * suite (see scripts/test-suites.ts), as one parallel run; an unknown name or
@@ -33,7 +33,6 @@
  *
  * Extra argv forwards to `bun test`: a focused run names exact files.
  */
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -45,22 +44,26 @@ import {
 import { hostOs } from "../src/core/os/index.js";
 import {
   acquireTestSlot,
+  TestSlotTimeoutError,
   TEST_SLOT_HELD_ENV,
-  TEST_SLOT_RUNNER_ENV,
   testSlotCount,
   testSlotDir,
   workersPerSlot,
 } from "../src/core/test-slots.js";
-import {
-  SKIP_EXCEPT_ENV,
-  SKIP_TESTS_ENV,
-  skippedTestFiles,
-} from "../src/kernel/cicd-skip.js";
+import { skippedTestFiles } from "../src/kernel/cicd-skip.js";
 import { GATE_CPUS_ENV } from "../src/kernel/gates-cpus.js";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
+import { positiveSecEnv } from "./run-tests-env.js";
 import { type FlakeRecord, recoveredFlakes } from "./run-tests-flakes.js";
-import { OwnedRun } from "./run-tests-ownership.js";
+import {
+  reportSuiteDeadline,
+  runBunTest,
+  slowestFiles,
+} from "./run-tests-run.js";
+import type { BunRunContext, BunRunResult } from "./run-tests-run-types.js";
+import { scratchRoot } from "./run-tests-scratch.js";
 import { checkSuiteReport, normalizeReportFile } from "./suite-report.js";
+import { loadQuarantine, quarantinedFiles } from "./test-quarantine.js";
 import {
   listTestFiles,
   loadSuites,
@@ -93,31 +96,18 @@ const WORKERS = Math.min(
 );
 
 /**
- * The host runs several worktrees' gates at once, and spawn-heavy tests exceed
- * bun's 5s default under that load (observed 5010ms kills while the same files
- * pass alone).
+ * How long, in seconds, a run waits for a host test slot before giving up.
+ * Overridable with `FACTORY_SLOT_WAIT_SEC`; defaults to 600.
  */
-const TEST_TIMEOUT_MS = 20_000;
+const SLOT_WAIT_SEC = positiveSecEnv("FACTORY_SLOT_WAIT_SEC", 600);
 
-interface FileTimings {
-  version: number;
-  files: Record<string, number>;
-}
-
-function slowestFiles(
-  timingsPath: string,
-  limit: number,
-): Array<[string, number]> {
-  try {
-    const raw = fs.readFileSync(timingsPath, "utf8");
-    const parsed = JSON.parse(raw) as FileTimings;
-    return Object.entries(parsed.files)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, limit);
-  } catch {
-    return [];
-  }
-}
+/**
+ * How long, in milliseconds, slot waiting lasts before the waiting line is
+ * announced on stderr. Brief contention stays quiet, and a slot-wait
+ * timeout's exceeded line stays first on stderr (the kernel keeps the first
+ * stderr line as the 126 cause).
+ */
+const SLOT_WAIT_ANNOUNCE_MS = 10_000;
 
 function isTestFileArg(arg: string): boolean {
   return /\.test\.[cm]?[jt]sx?$/.test(arg);
@@ -129,14 +119,18 @@ function displayPath(file: string): string {
   return relative === "" ? path.basename(file) : relative;
 }
 
-interface RunResult {
-  code: number | null;
-  signal: NodeJS.Signals | null;
-}
+/**
+ * Scratch dir for this run, created only after the slot is acquired (below)
+ * and removed on every exit path via `removeScratch()`.
+ */
+let tmpDir: string | undefined;
+let timingsPath = "";
+let retryJunitPath = "";
 
-const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-tests-"));
-const timingsPath = path.join(tmpDir, "timings.json");
-const retryJunitPath = path.join(tmpDir, "retry-junit.xml");
+/** Remove the scratch dir if it was created. */
+function removeScratch(): void {
+  if (tmpDir !== undefined) fs.rmSync(tmpDir, { recursive: true, force: true });
+}
 /**
  * Where this run writes its JUnit report. A gate that declares
  * `format: { junit: ... }` passes the absolute path in the environment; the
@@ -144,9 +138,7 @@ const retryJunitPath = path.join(tmpDir, "retry-junit.xml");
  * the same file it wrote. A direct run keeps it in its own temp dir.
  */
 const declaredJunit = process.env.FACTORY_JUNIT_PATH;
-const junitPath = declaredJunit
-  ? path.resolve(declaredJunit)
-  : path.join(tmpDir, "junit.xml");
+let junitPath = declaredJunit ? path.resolve(declaredJunit) : "";
 if (declaredJunit) fs.mkdirSync(path.dirname(junitPath), { recursive: true });
 const declaredFlakes = process.env.FACTORY_FLAKE_PATH;
 const flakePath = declaredFlakes ? path.resolve(declaredFlakes) : undefined;
@@ -167,14 +159,12 @@ function suiteFiles(): string[] {
   const problems = suiteProblems(suites, listTestFiles(packageDir));
   if (problems.length > 0) {
     for (const problem of problems) console.error(`tests gate: ${problem}`);
-    fs.rmSync(tmpDir, { recursive: true, force: true });
     process.exit(1);
   }
   const suite = suites.find((candidate) => candidate.name === suiteName);
   if (suite === undefined) {
     const known = suites.map((candidate) => candidate.name).join(", ");
     console.error(`tests gate: unknown suite ${suiteName}; known: ${known}`);
-    fs.rmSync(tmpDir, { recursive: true, force: true });
     process.exit(1);
   }
   return suite.files.map((file) => `./${file}`);
@@ -186,7 +176,6 @@ const suiteFlag = argv.indexOf("--suite");
 const suiteName = suiteFlag >= 0 ? argv[suiteFlag + 1] : undefined;
 if (suiteFlag >= 0 && (suiteName === undefined || suiteName.startsWith("--"))) {
   console.error("tests gate: --suite needs a name");
-  fs.rmSync(tmpDir, { recursive: true, force: true });
   process.exit(1);
 }
 const rest =
@@ -195,20 +184,46 @@ const rest =
     : argv;
 const skipped = skippedTestFiles(process.env);
 const selected = [...suiteFiles(), ...rest];
-const forwarded = omitSkipped(
-  selected.length === 0 && skipped.length > 0
+const platform = hostOs().platform;
+const quarantined = quarantinedFiles(loadQuarantine(packageDir), platform);
+const quarantineApplies = suiteName !== undefined || selected.length === 0;
+const omissions = quarantineApplies ? [...skipped, ...quarantined] : skipped;
+/**
+ * Whether this unfocused run sweeps this package itself: nothing was
+ * selected and the cwd resolves to the package dir. A sweep from another
+ * cwd keeps bun discovery there instead of forwarding this package's files.
+ */
+function resolvedDir(dir: string): string {
+  try {
+    return fs.realpathSync(dir);
+  } catch {
+    return path.resolve(dir);
+  }
+}
+const sweepingPackage =
+  selected.length === 0 &&
+  resolvedDir(process.cwd()) === resolvedDir(packageDir);
+const baseList =
+  sweepingPackage && omissions.length > 0
     ? listTestFiles(packageDir).map((file) => `./${file}`)
-    : selected,
-  skipped,
-  packageDir,
-);
-if (forwarded.length === 0 && skipped.length > 0) {
+    : selected;
+const quarantinedOmitted = quarantineApplies
+  ? baseList.length - omitSkipped(baseList, quarantined, packageDir).length
+  : 0;
+if (quarantinedOmitted > 0) {
   console.error(
-    "tests gate: every selected test file is disabled by the CI/CD skip list; nothing to run",
+    `tests gate: quarantined on ${platform}: ${quarantinedOmitted} file(s)`,
+  );
+}
+const forwarded = omitSkipped(baseList, omissions, packageDir);
+if (forwarded.length === 0 && (skipped.length > 0 || quarantinedOmitted > 0)) {
+  console.error(
+    skipped.length > 0
+      ? "tests gate: every selected test file is disabled by the CI/CD skip list; nothing to run"
+      : `tests gate: every selected test file is quarantined on ${platform}; nothing to run`,
   );
   // An explicit all-skipped selection writes no report and leaves no stale one.
-  fs.rmSync(junitPath, { force: true });
-  fs.rmSync(tmpDir, { recursive: true, force: true });
+  if (declaredJunit) fs.rmSync(junitPath, { force: true });
   process.exit(0);
 }
 const reportBase = suiteName !== undefined ? packageDir : process.cwd();
@@ -222,138 +237,100 @@ const reportLabel =
     : expectedFiles !== undefined
       ? "focused run"
       : "tests run";
-const junitRel = displayPath(junitPath);
-const retryRel = displayPath(retryJunitPath);
 const runs: string[][] =
   forwarded.length > 0
     ? [[`--parallel=${WORKERS}`, ...forwarded]]
     : [[`--parallel=${WORKERS}`]];
-/** The bun run currently owning its spawned tree, if any. */
-let active: OwnedRun | undefined;
+const abortController = new AbortController();
 let interrupted: NodeJS.Signals | undefined;
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
     interrupted = signal;
-    active?.signal(signal);
+    abortController.abort();
   });
 }
 
-const releaseSlot = process.env[TEST_SLOT_HELD_ENV]
-  ? undefined
-  : await acquireTestSlot({
+let releaseSlot: Awaited<ReturnType<typeof acquireTestSlot>>;
+let waitAnnounce: NodeJS.Timeout | undefined;
+if (!process.env[TEST_SLOT_HELD_ENV]) {
+  try {
+    releaseSlot = await acquireTestSlot({
       dir: testSlotDir(process.env),
       slots: SLOTS,
       hostOs: hostOs(),
+      timeoutMs: SLOT_WAIT_SEC * 1000,
       cancelled: () => interrupted !== undefined,
-      onWait: () =>
-        console.error(
-          `tests gate: waiting for one of ${SLOTS} host test slots`,
-        ),
+      onWait: () => {
+        if (waitAnnounce !== undefined) return;
+        waitAnnounce = setTimeout(() => {
+          console.error(
+            `tests gate: waiting for one of ${SLOTS} host test slots`,
+          );
+        }, SLOT_WAIT_ANNOUNCE_MS);
+      },
     });
-if (!process.env[TEST_SLOT_HELD_ENV]) {
+  } catch (error) {
+    if (error instanceof TestSlotTimeoutError) {
+      if (waitAnnounce !== undefined) clearTimeout(waitAnnounce);
+      const holderText =
+        error.holders.length > 0 ? error.holders.join(", ") : error.message;
+      console.error(`tests gate: test slot wait exceeded: ${holderText}`);
+      process.exit(126);
+    }
+    throw error;
+  }
+  if (waitAnnounce !== undefined) clearTimeout(waitAnnounce);
   if (releaseSlot === undefined) {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
     process.exit(1);
   }
   // Every exit path, including process.exit, frees the slot.
   process.on("exit", releaseSlot);
 }
+tmpDir = fs.mkdtempSync(path.join(scratchRoot(), "factory-tests-"));
+timingsPath = path.join(tmpDir, "timings.json");
+retryJunitPath = path.join(tmpDir, "retry-junit.xml");
+if (!declaredJunit) junitPath = path.join(tmpDir, "junit.xml");
+const junitRel = displayPath(junitPath);
+const retryRel = displayPath(retryJunitPath);
 const started = performance.now();
-
 /**
- * The test process's environment. The report variable names this gate's
- * report; a test that spawns another runner must not overwrite it, so the
- * child does not inherit it.
+ * Wall-clock bound, in seconds, on the sweep and its retry, which share this
+ * one budget. Overridable with `FACTORY_SUITE_TIMEOUT_SEC`; defaults to 600
+ * only for `--suite` runs, while unfocused full runs are unbounded unless
+ * the env var is set (their recorded walls exceed 600s).
  */
-function testEnv(): Record<string, string | undefined> {
-  const env = { ...process.env };
-  delete env.FACTORY_JUNIT_PATH;
-  delete env.FACTORY_FLAKE_PATH;
-  // The skip applied to this run's file list; a nested runner must see the whole suite.
-  delete env[SKIP_TESTS_ENV];
-  delete env[SKIP_EXCEPT_ENV];
-  delete env[TEST_SLOT_HELD_ENV];
-  env[TEST_SLOT_RUNNER_ENV] = "1";
-  return env;
-}
+const suiteTimeoutSec = positiveSecEnv(
+  "FACTORY_SUITE_TIMEOUT_SEC",
+  suiteName !== undefined ? 600 : Number.POSITIVE_INFINITY,
+);
+const suiteDeadlineAt = started + suiteTimeoutSec * 1000;
+const runContext: BunRunContext = {
+  timingsPath,
+  deadlineAt: suiteDeadlineAt,
+  signal: abortController.signal,
+};
 
-function spawnBun(
-  argv: string[],
-  reportPath: string,
-  updateTimings: boolean,
-): Promise<RunResult> {
-  return new Promise((resolve, reject) => {
-    const spawnedAt = Date.now();
-    const child = spawn(
-      "bun",
-      [
-        "test",
-        ...(updateTimings
-          ? ["--timings", timingsPath, "--update-timings"]
-          : []),
-        "--reporter=junit",
-        `--reporter-outfile=${reportPath}`,
-        `--timeout=${TEST_TIMEOUT_MS}`,
-        ...argv,
-      ],
-      { stdio: "inherit", env: testEnv(), detached: true },
-    );
-    const owned =
-      child.pid === undefined
-        ? undefined
-        : new OwnedRun(child.pid, spawnedAt, child);
-    active = owned;
-    let settled = false;
-    let cleanup: Promise<void> = Promise.resolve();
-    child.on("error", (error) => {
-      owned?.retire();
-      if (active === owned) active = undefined;
-      if (settled) return;
-      settled = true;
-      reject(error);
-    });
-    // Retire at exit, not close, so an interrupt in the exit-to-close window
-    // cannot signal a retired or reused leader; cleanup awaits survivors dead.
-    child.on("exit", () => {
-      owned?.retire();
-      if (active === owned) active = undefined;
-      if (owned !== undefined) {
-        cleanup = owned.reap();
-        void cleanup.catch(() => {});
-      }
-    });
-    child.on("close", (code, signal) => {
-      void cleanup.then(
-        () => {
-          if (settled) return;
-          settled = true;
-          resolve({ code, signal });
-        },
-        (error) => {
-          if (settled) return;
-          settled = true;
-          reject(error);
-        },
-      );
-    });
-  });
-}
-
-function runBun(argv: string[]): Promise<RunResult> {
+function runBun(argv: string[]): Promise<BunRunResult> {
   // Each run's report must describe that run, not the previous run's.
   fs.rmSync(junitPath, { force: true });
-  return spawnBun(argv, junitPath, true);
+  return runBunTest(runContext, argv, junitPath, true);
 }
 
 /** The report the one retry wrote, so a flake that passed no longer reads red. */
-async function rerunRed(red: readonly string[]): Promise<number | null> {
+async function rerunRed(
+  red: readonly string[],
+): Promise<{ status: number | null; timedOut: boolean }> {
   fs.rmSync(retryJunitPath, { force: true });
-  const result = await spawnBun(
+  const result = await runBunTest(
+    runContext,
     [`--parallel=${WORKERS}`, ...red],
     retryJunitPath,
     false,
   );
-  return result.signal === null ? result.code : null;
+  return {
+    status: result.signal === null ? result.code : null,
+    timedOut: result.timedOut,
+  };
 }
 
 try {
@@ -361,6 +338,15 @@ try {
   for (const argv of runs) {
     if (interrupted) break;
     const result = await runBun(argv);
+    if (result.timedOut) {
+      reportSuiteDeadline(
+        timingsPath,
+        suiteTimeoutSec,
+        expectedFiles ?? forwarded.filter(isTestFileArg),
+      );
+      failed = true;
+      break;
+    }
     if (result.signal !== null || result.code !== 0) {
       const sweepRead = checkSuiteReport({
         reportPath: junitPath,
@@ -375,7 +361,17 @@ try {
           `tests gate: run red; re-running ${red.length} failed file(s) once: ${red.join(", ")}`,
         );
         const retryStarted = performance.now();
-        const retryStatus = await rerunRed(red);
+        const retry = await rerunRed(red);
+        if (retry.timedOut) {
+          reportSuiteDeadline(
+            timingsPath,
+            suiteTimeoutSec,
+            expectedFiles ?? forwarded.filter(isTestFileArg),
+          );
+          failed = true;
+          break;
+        }
+        const retryStatus = retry.status;
         const retryWall = (performance.now() - retryStarted) / 1000;
         const retryCheck = checkSuiteReport({
           reportPath: retryJunitPath,
@@ -469,10 +465,10 @@ try {
       console.error(test);
     }
   }
-  fs.rmSync(tmpDir, { recursive: true, force: true });
+  removeScratch();
   process.exit(failed || interrupted ? 1 : 0);
 } catch (error) {
-  fs.rmSync(tmpDir, { recursive: true, force: true });
+  removeScratch();
   console.error(`tests gate: failed to run bun test: ${String(error)}`);
   process.exit(1);
 }

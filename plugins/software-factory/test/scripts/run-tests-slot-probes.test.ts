@@ -21,7 +21,6 @@ describe("host test slot holder probes", () => {
             throw errno("EPERM");
           },
         }),
-        darwinProbeOs({ status: () => "", signal: () => {} }),
       ];
       for (const probe of probes) {
         let polls = 0;
@@ -52,6 +51,7 @@ describe("host test slot holder probes", () => {
           signal: () => {},
         }),
         darwinProbeOs({ status: () => "" }),
+        darwinProbeOs({ status: () => "", signal: () => {} }),
       ];
       for (const probe of probes) {
         fs.writeFileSync(claim, held);

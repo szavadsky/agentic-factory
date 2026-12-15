@@ -475,3 +475,24 @@ describe("macOS start time", () => {
     expect(darwinOs(primitives()).bootId()).toBeUndefined();
   });
 });
+
+describe("POSIX shell scratch and packageBinary", () => {
+  it("resolves the bare binary and spawns nothing for shell scratch", () => {
+    let spawns = 0;
+    const tool = path.join("bin", "tool");
+    const forbidden = (): never => {
+      spawns += 1;
+      throw new Error("must not spawn");
+    };
+    const prims = primitives({
+      exists: (candidate) => candidate === tool,
+      exec: forbidden,
+      spawnShellAnchor: forbidden,
+    });
+    for (const os of [linuxOs(prims), darwinOs(prims)]) {
+      expect(os.packageBinary("bin", "tool")).toBe(tool);
+      expect(os.shellScratchProblems()).toEqual([]);
+    }
+    expect(spawns).toBe(0);
+  });
+});

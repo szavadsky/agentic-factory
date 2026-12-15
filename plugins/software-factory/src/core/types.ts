@@ -43,7 +43,8 @@ export interface RunProcessOptions {
   cwd: string;
   /** Names the run config allows this child to inherit; `env` values land regardless. */
   envAllowlist?: readonly string[];
-  env?: Record<string, string>;
+  /** Values the caller sets explicitly; an `undefined` value deletes the name even when the base set would inherit it. */
+  env?: Record<string, string | undefined>;
   timeoutSec?: number;
   maxOutputBytes?: number;
   /** Written then closed; without it stdin closes at once. */
@@ -56,6 +57,8 @@ export interface RunProcessOptions {
   seam?: string;
   /** Runs synchronously before timeout/abort signals the child's group. */
   onBeforeKill?: (pid: number) => void;
+  /** Called for each decoded chunk as it arrives; bounded capture is unchanged. */
+  onOutput?: (stream: "stdout" | "stderr", chunk: string) => void;
   /** Per-spawn sandbox wrapper; absent means unwrapped. */
   sandbox?: SandboxCommand;
 }

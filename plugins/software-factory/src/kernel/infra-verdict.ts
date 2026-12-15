@@ -2,6 +2,7 @@
  * Gate timeout and cannot-start adjudication: routes persistent infra gate
  * failures to a resumable infra turn, returning either a `red` verdict
  * (unstamped so normal gate adjudication runs) or an `infra` verdict stop.
+ * Gate-start host faults share one turn and one cached verdict per launch epoch (infra-fingerprint); timeouts keep per-task turns.
  */
 import fs from "node:fs";
 import type { CheckResult } from "../core/checks/types.js";
@@ -17,7 +18,6 @@ import {
   recordGateFlips,
 } from "./gate-identity-ledger.js";
 import type { GateFailureIdentity } from "./gate-identity-ledger-types.js";
-import { gateLoadNote } from "./gate-load.js";
 import {
   isIncompleteGateEvidence,
   isInfraCheck,
@@ -27,34 +27,35 @@ import {
 import { gateFlakeTests } from "./gates.js";
 import { applyInfraHandling } from "./infra-handling.js";
 import {
-  clearInfraStamps,
-  isTimeoutGate,
-  markInfraGates,
-} from "./infra-gates.js";
+  formatIncidentEvidence,
+  infraTurnVars,
+  validateInfraIncident,
+} from "./infra-incident-evidence.js";
+import {
+  clearHostEpoch,
+  dropHostVerdictsExcept,
+  getHostVerdict,
+  hostFaultFingerprint,
+  rememberHostVerdict,
+  singleFlightHostFault,
+} from "./infra-fingerprint.js";
+import type { HostFaultVerdict } from "./infra-fingerprint-types.js";
+import { clearInfraStamps, markInfraGates } from "./infra-gates.js";
 import { appendGateFlake } from "./record.js";
 import { generalOutcomeSchema } from "./outcome-schemas.js";
 import { resolveRoleAlias } from "./role-alias.js";
-import {
-  gateCommandsText,
-  gateTiersText,
-  INFRA_FILE,
-  InfraError,
-  type InfraReport,
-  infraPath,
-  readInfra,
-  readInfraRaw,
-  resolveGates,
-} from "./infra.js";
+import { InfraError, type InfraReport, readInfra } from "./infra.js";
 import type {
   InfraAdjudicationResult,
+  InfraIncident,
   KernelExceptionAdjudication,
 } from "./infra-types.js";
 import { hasStopFile } from "./launch-bounds.js";
 import {
-  runBoundaryTurn,
+  integrationExclusive,
   runContainedBoundaryTurn,
 } from "./integration-lock.js";
-import type { KernelRuntime, Outcome, StepRecord } from "./types.js";
+import type { KernelRuntime, StepRecord } from "./types.js";
 
 function infraTurnTarget(runtime: KernelRuntime): TurnTarget {
   reloadConfigsIfChanged(runtime);
@@ -88,96 +89,6 @@ async function infraResumableSession(
   return session;
 }
 
-function validateInfraIncident(runtime: KernelRuntime) {
-  return (outcome: Outcome): string[] => {
-    if (outcome.status !== "done") return [];
-    const file = infraPath(runtime.store.goalDir);
-    let report: InfraReport | undefined;
-    try {
-      report = readInfra(runtime.store.goalDir);
-    } catch (err) {
-      if (err instanceof InfraError) return [err.message];
-      throw err;
-    }
-    if (!report) {
-      return [`infra incident turn wrote no ${INFRA_FILE} at ${file}`];
-    }
-    if (!report.incident) {
-      return [
-        `${file}: incident is required on an infra incident turn (verdict: infra | red)`,
-      ];
-    }
-    return [];
-  };
-}
-
-function formatIncidentEvidence(
-  runtime: KernelRuntime,
-  source: "checks" | "merge-checks" | "goal-head",
-  worktree: string,
-  infraChecks: readonly CheckResult[],
-  opts: { slug?: string; round?: number },
-): string {
-  const commands = new Map(
-    resolveGates(runtime.store.goalDir, runtime.configs.repo.gates).map((g) => [
-      g.id,
-      g.command,
-    ]),
-  );
-  const header = opts.slug
-    ? `${source} on task "${opts.slug}" round ${opts.round ?? 1} in ${worktree}`
-    : `${source} in ${worktree}`;
-  const parts = [`source: ${header}`];
-  for (const check of infraChecks) {
-    const command = commands.get(check.name);
-    const kind = isTimeoutGate(check)
-      ? "timed out twice"
-      : "could not start / infra failure";
-    const note = gateLoadNote(check.details);
-    const lines = [
-      `- gate \`${check.name}\`${command ? ` (\`${command}\`)` : ""}: ${check.summary} (${kind}${note ? `; ${note}` : ""})`,
-    ];
-    if (check.output.trim()) {
-      lines.push(`  output:\n${check.output.trim()}`);
-    }
-    parts.push(lines.join("\n"));
-  }
-  return parts.join("\n");
-}
-
-function infraTurnVars(
-  runtime: KernelRuntime,
-  iteration: number,
-  evidence: string,
-): Record<string, string> {
-  return {
-    iteration: String(iteration),
-    intent_path: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
-    checkout: runtime.paths.goalCheckout,
-    setup_command: runtime.configs.repo.setup.join(" && ") || "none",
-    gate_commands: gateCommandsText(
-      runtime.store.goalDir,
-      runtime.configs.repo.gates,
-    ),
-    infra_path: infraPath(runtime.store.goalDir),
-    incident_evidence: evidence,
-    gate_tiers: gateTiersText(),
-    current_infra: readInfraRaw(runtime.store.goalDir),
-  };
-}
-
-async function runContainedInfraTurn(
-  runtime: KernelRuntime,
-  iteration: number,
-  lock: boolean,
-  turn: () => ReturnType<typeof runAgentTurn>,
-) {
-  const meta = { iteration, step: "infra" as const };
-  return lock
-    ? runBoundaryTurn(runtime, meta, turn)
-    : runContainedBoundaryTurn(runtime, meta, turn);
-}
-
 async function runInfraIncidentTurn(
   runtime: KernelRuntime,
   iteration: number,
@@ -185,39 +96,47 @@ async function runInfraIncidentTurn(
   lock: boolean,
   opts: { retryLostResume?: boolean } = {},
 ) {
-  const target = infraTurnTarget(runtime);
-  const records = await runtime.store.listRecords();
-  const session = await infraResumableSession(runtime, records, target);
-  const baseRound =
-    records.filter(
-      (r) =>
-        r.iteration === iteration && r.step === "infra" && r.actor === "agent",
-    ).length + 1;
-  const vars = infraTurnVars(runtime, iteration, evidence);
-  const call = (resumed: SessionRef | undefined, round: number) =>
-    runContainedInfraTurn(runtime, iteration, lock, () =>
-      runAgentTurn(runtime, {
-        target,
-        cwd: runtime.paths.goalCheckout,
-        meta: { iteration, step: "infra", round },
-        vars,
-        expectation: "any",
-        outcomeSchema: generalOutcomeSchema,
-        session: resumed,
-        validate: validateInfraIncident(runtime),
-      }),
-    );
-  let result = await call(session, baseRound);
-  const stop = result.record.stop;
-  const lostResume =
-    session !== undefined &&
-    !result.outcome &&
-    stop?.kind === "infra" &&
-    stop.cause !== "overflow";
-  if (lostResume && opts.retryLostResume !== false) {
-    result = await call(undefined, baseRound + 1);
-  }
-  return result;
+  const run = async () => {
+    const target = infraTurnTarget(runtime);
+    const records = await runtime.store.listRecords();
+    const session = await infraResumableSession(runtime, records, target);
+    const baseRound =
+      records.filter(
+        (r) =>
+          r.iteration === iteration &&
+          r.step === "infra" &&
+          r.actor === "agent",
+      ).length + 1;
+    const vars = infraTurnVars(runtime, iteration, evidence);
+    const call = (resumed: SessionRef | undefined, round: number) =>
+      runContainedBoundaryTurn(
+        runtime,
+        { iteration, step: "infra" as const },
+        () =>
+          runAgentTurn(runtime, {
+            target,
+            cwd: runtime.paths.goalCheckout,
+            meta: { iteration, step: "infra", round },
+            vars,
+            expectation: "any",
+            outcomeSchema: generalOutcomeSchema,
+            session: resumed,
+            validate: validateInfraIncident(runtime),
+          }),
+      );
+    let result = await call(session, baseRound);
+    const stop = result.record.stop;
+    const lostResume =
+      session !== undefined &&
+      !result.outcome &&
+      stop?.kind === "infra" &&
+      stop.cause !== "overflow";
+    if (lostResume && opts.retryLostResume !== false) {
+      result = await call(undefined, baseRound + 1);
+    }
+    return result;
+  };
+  return lock ? integrationExclusive(runtime, run) : run();
 }
 
 function turnFailureCause(
@@ -308,6 +227,103 @@ export async function rerunGateSubset(
   });
 }
 
+type InfraTurnOutcome =
+  | { kind: "cancelled" }
+  | { kind: "failed"; infra: NonNullable<InfraAdjudicationResult["infra"]> }
+  | { kind: "red"; incident: InfraIncident }
+  | { kind: "infra"; incident: InfraIncident };
+
+function hostOutcome(cached: HostFaultVerdict): InfraTurnOutcome {
+  return cached.incident.verdict === "red"
+    ? { kind: "red", incident: cached.incident }
+    : { kind: "infra", incident: cached.incident };
+}
+
+async function runInfraTurnOutcome(
+  runtime: KernelRuntime,
+  iteration: number,
+  evidence: string,
+  lock: boolean,
+  fingerprint?: string,
+): Promise<InfraTurnOutcome> {
+  const result = await runInfraIncidentTurn(runtime, iteration, evidence, lock);
+  if (!result.outcome && result.record.stop?.kind === "cancelled") {
+    return { kind: "cancelled" };
+  }
+  if (!result.outcome || result.outcome.status !== "done") {
+    return { kind: "failed", infra: turnFailureCause(result) };
+  }
+  let report: InfraReport | undefined;
+  try {
+    report = readInfra(runtime.store.goalDir);
+  } catch (err) {
+    if (err instanceof InfraError) {
+      return {
+        kind: "failed",
+        infra: { cause: "crash", details: err.message },
+      };
+    }
+    throw err;
+  }
+  const incident = report?.incident;
+  if (!incident) {
+    return {
+      kind: "failed",
+      infra: {
+        cause: "crash",
+        details: "infra incident turn wrote no incident verdict",
+      },
+    };
+  }
+  if (fingerprint !== undefined) {
+    rememberHostVerdict(runtime, { fingerprint, incident });
+  }
+  return incident.verdict === "red"
+    ? { kind: "red", incident }
+    : { kind: "infra", incident };
+}
+
+async function settleInfraOutcome(
+  outcome: InfraTurnOutcome,
+  runtime: KernelRuntime,
+  iteration: number,
+  source: "checks" | "merge-checks" | "goal-head",
+  worktree: string,
+  checks: CheckResult[],
+  red: CheckResult[],
+  preexisting: ReadonlySet<string>,
+  slug?: string,
+): Promise<InfraAdjudicationResult> {
+  if (outcome.kind === "cancelled") {
+    return { checks, cancelled: true };
+  }
+  if (outcome.kind === "failed") {
+    return { checks, infra: outcome.infra };
+  }
+  if (outcome.kind === "red") {
+    return {
+      checks: clearInfraStamps(checks, new Set(red.map((check) => check.name))),
+      incident: outcome.incident,
+    };
+  }
+  const handled = await applyInfraHandling({
+    runtime,
+    iteration,
+    source,
+    ...(slug !== undefined ? { slug } : {}),
+    worktree,
+    checks,
+    red,
+    incident: outcome.incident,
+    preexisting,
+  });
+  return {
+    checks: handled.checks,
+    incident: outcome.incident,
+    ...(handled.infra ? { infra: handled.infra } : {}),
+  };
+}
+
 /**
  * Routes persistent gate timeouts and cannot-start failures to the infra
  * agent. A `red` verdict clears any infra stamp so normal gate adjudication
@@ -324,64 +340,90 @@ export async function adjudicateInfraChecks(
   opts: { slug?: string; round?: number; lock: boolean },
 ): Promise<InfraAdjudicationResult> {
   const red = newGateFailures(checks, preexisting);
-  if (red.length === 0 || !red.every(isInfraCheck) || hasStopFile(runtime)) {
+  const stopped = hasStopFile(runtime);
+  if (red.length === 0 || !red.every(isInfraCheck) || stopped) {
+    if (
+      !stopped &&
+      checks.length > 0 &&
+      !checks.some((check) => !check.ok && isInfraCheck(check))
+    ) {
+      clearHostEpoch(runtime);
+    }
     return { checks };
   }
+  const fingerprint = hostFaultFingerprint(red);
+  if (fingerprint) {
+    const cached = getHostVerdict(runtime, fingerprint);
+    if (cached) {
+      return settleInfraOutcome(
+        hostOutcome(cached),
+        runtime,
+        iteration,
+        source,
+        worktree,
+        checks,
+        red,
+        preexisting,
+        opts.slug,
+      );
+    }
+    dropHostVerdictsExcept(runtime, fingerprint);
+    const evidence = formatIncidentEvidence(
+      runtime,
+      source,
+      worktree,
+      red,
+      opts,
+    );
+    const outcome = await singleFlightHostFault(
+      runtime,
+      `${fingerprint}|${opts.lock ? "lock" : "contained"}`,
+      async (): Promise<InfraTurnOutcome> => {
+        const turn = async (): Promise<InfraTurnOutcome> => {
+          const raced = getHostVerdict(runtime, fingerprint);
+          if (raced) return hostOutcome(raced);
+          return runInfraTurnOutcome(
+            runtime,
+            iteration,
+            evidence,
+            false,
+            fingerprint,
+          );
+        };
+        return opts.lock ? integrationExclusive(runtime, turn) : turn();
+      },
+    );
+    return settleInfraOutcome(
+      outcome,
+      runtime,
+      iteration,
+      source,
+      worktree,
+      checks,
+      red,
+      preexisting,
+      opts.slug,
+    );
+  }
   const evidence = formatIncidentEvidence(runtime, source, worktree, red, opts);
-  const result = await runInfraIncidentTurn(
+  const outcome = await runInfraTurnOutcome(
     runtime,
     iteration,
     evidence,
     opts.lock,
+    undefined,
   );
-  if (!result.outcome && result.record.stop?.kind === "cancelled") {
-    return { checks, cancelled: true };
-  }
-  if (!result.outcome || result.outcome.status !== "done") {
-    return { checks, infra: turnFailureCause(result) };
-  }
-  let report: InfraReport | undefined;
-  try {
-    report = readInfra(runtime.store.goalDir);
-  } catch (err) {
-    if (err instanceof InfraError) {
-      return { checks, infra: { cause: "crash", details: err.message } };
-    }
-    throw err;
-  }
-  const incident = report?.incident;
-  if (!incident) {
-    return {
-      checks,
-      infra: {
-        cause: "crash",
-        details: "infra incident turn wrote no incident verdict",
-      },
-    };
-  }
-  if (incident.verdict === "red") {
-    const names = new Set(red.map((check) => check.name));
-    return {
-      checks: clearInfraStamps(checks, names),
-      incident,
-    };
-  }
-  const handled = await applyInfraHandling({
+  return settleInfraOutcome(
+    outcome,
     runtime,
     iteration,
     source,
-    ...(opts.slug !== undefined ? { slug: opts.slug } : {}),
     worktree,
     checks,
     red,
-    incident,
     preexisting,
-  });
-  return {
-    checks: handled.checks,
-    incident,
-    ...(handled.infra ? { infra: handled.infra } : {}),
-  };
+    opts.slug,
+  );
 }
 
 export async function adjudicateKernelException(

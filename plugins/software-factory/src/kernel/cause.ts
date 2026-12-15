@@ -23,8 +23,8 @@ export function formatStop(stop: StepRecord["stop"]): string {
 }
 
 /**
- * A crash-class stop: infra stopped by a crash or kill. These count after
- * recovery seals them exactly like reported ones.
+ * A crash-class stop: infra stopped by a crash or kill. Derive leaves the ones
+ * launch recovery sealed out of crash-repeat strikes (`isRecoverySealedCrash`).
  */
 export function isCrashStop(stop: StepRecord["stop"]): boolean {
   return (

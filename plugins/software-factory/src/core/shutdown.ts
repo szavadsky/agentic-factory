@@ -12,7 +12,10 @@
 
 import { hostOs } from "./os/index.js";
 import { captureSeamTreeGroups } from "./seam-capture.js";
-import { appendLaunchLedger } from "./launch-ledger.js";
+import {
+  appendLaunchLedger,
+  removeLaunchLedgerEntry,
+} from "./launch-ledger.js";
 import type { CapturedGroup, ChildGroupClaim } from "./types.js";
 
 /** The latest claim registered for each leader pid. */
@@ -65,10 +68,16 @@ function retire(claim: ChildGroupClaim): void {
  * Retires a registration once its owner observes the leader's exit. Only the
  * handed-in claim is retired, so a stale exit, close or liveness callback
  * cannot remove a replacement registered under the reused pid — even when the
- * stale claim carried no start token.
+ * stale claim carried no start token. When the handed-in claim is still the
+ * registered one, its launch-ledger entry is also removed, so the ledger
+ * stays O(live children).
  */
 export function unregisterChildGroup(claim: ChildGroupClaim | undefined): void {
-  if (claim !== undefined) retire(claim);
+  if (claim === undefined) return;
+  if (activeChildGroups.get(claim.pid) === claim) {
+    retire(claim);
+    removeLaunchLedgerEntry(claim.pid);
+  }
 }
 
 /**

@@ -6,7 +6,7 @@ import { resolveAcpxCommand } from "../../harness/acpx/command.js";
 import { acpxOptionProblems } from "../../harness/acpx/options.js";
 import { OMP_ID } from "../../harness/omp/types.js";
 import { YAML_LSP_BINARY, yamlLspBinary } from "../artifact-lsp.js";
-import { resolveBaseCommit } from "../baseline.js";
+import { resolveBaseCommit } from "../baseline-recheck.js";
 import { processFilePath, type configFilePaths } from "../config.js";
 import type { Finding } from "../findings.js";
 import { outcomeSchemaFor, outcomeSchemaNames } from "../outcome-schemas.js";

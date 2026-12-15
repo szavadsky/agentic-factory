@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { hostOs } from "../src/core/os/index.js";
 import { bootstrapRunProblems } from "./bootstrap-run-lint.js";
 import { ciWorkflowProblems } from "./ci-workflow-lint.js";
 import { checkDocLinks } from "./doc-links.js";
@@ -116,7 +117,11 @@ export function runLintGate(root: string): LintGateResult {
   const bin = path.join(root, "node_modules", ".bin");
 
   function runBinary(command: string, args: readonly string[]): number {
-    const result = spawnSync(command, [...args], {
+    const resolved = hostOs().packageBinary(bin, command);
+    if (resolved === undefined) {
+      throw new Error(`${command} is not installed; run bun install`);
+    }
+    const result = spawnSync(resolved, [...args], {
       windowsHide: true,
       cwd: root,
       encoding: "utf8",
@@ -126,8 +131,8 @@ export function runLintGate(root: string): LintGateResult {
     return result.status ?? 1;
   }
 
-  const report = runBinary(path.join(bin, "biome"), ["lint", "."]);
-  const errors = runBinary(path.join(bin, "biome"), [
+  const report = runBinary("biome", ["lint", "."]);
+  const errors = runBinary("biome", [
     "lint",
     ".",
     "--diagnostic-level=error",
@@ -143,7 +148,7 @@ export function runLintGate(root: string): LintGateResult {
     });
   }
 
-  const knip = runBinary(path.join(bin, "knip"), []);
+  const knip = runBinary("knip", []);
   return assembleLintGate({ report, errors, knip, toolOutput, problems });
 }
 

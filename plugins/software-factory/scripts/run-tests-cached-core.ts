@@ -20,6 +20,7 @@ const SHARED_INPUTS = [
   "prompts/**",
   "schemas/**",
   "config/**",
+  "config/test-quarantine.json",
   "skills/**",
   "vendor/**",
   "docs/**",

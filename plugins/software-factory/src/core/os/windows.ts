@@ -12,11 +12,7 @@
 
 import { dlopen, FFIType } from "bun:ffi";
 import fs from "node:fs";
-import nodeOs from "node:os";
-import path from "node:path";
 import { logger } from "../logger.js";
-import { errorMessage } from "../text.js";
-import { scratchProblems } from "./shell-scratch.js";
 import { normalizedDirs, pathApi, priorityApi, signalApi } from "./shared.js";
 import type {
   Os,
@@ -25,6 +21,7 @@ import type {
   WindowsProcessReader,
   WindowsProcessRow,
 } from "./types.js";
+import { windowsShellScratchApi } from "./windows-scratch.js";
 
 const POWERSHELL = "powershell.exe";
 /** The native table carries no boot token; this one query runs off the hot path. */
@@ -278,69 +275,6 @@ function windowsSandboxApi(): Pick<
   };
 }
 
-/** One `sh` spawn: the configured `/tmp` target (`cygpath -w`), stderr dropped. */
-const SHELL_SCRATCH_PROBE = "cygpath -w /tmp 2>/dev/null";
-
-/** The user temp the `usertemp` mount belongs at: the preflight's remedy target. */
-export function windowsTempRoot(): string {
-  const local = process.env.LOCALAPPDATA;
-  const base =
-    local !== undefined && path.isAbsolute(local)
-      ? local
-      : path.join(nodeOs.homedir(), "AppData", "Local");
-  return path.join(base, "Temp");
-}
-
-/** The configured `/tmp` target; absent when `cygpath` did not resolve it. */
-function probeShellScratchTarget(primitives: OsPrimitives): string | undefined {
-  const lines = primitives
-    .exec("sh", ["-c", SHELL_SCRATCH_PROBE])
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line !== "");
-  return lines.at(-1);
-}
-
-/** Whether `target` accepts a write, read without writing to it. */
-function canWrite(target: string): boolean {
-  try {
-    fs.accessSync(target, fs.constants.W_OK);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * The Windows shell-scratch checks. The probe spawn's own stderr is dropped,
- * so a warning from it never reaches gate output; a failed spawn is a problem,
- * not a throw, because the gate runner records it as infra.
- */
-function shellScratchApi(
-  primitives: OsPrimitives,
-): Pick<Os, "nativeTempRoot" | "shellScratchProblems"> {
-  return {
-    nativeTempRoot: windowsTempRoot,
-    shellScratchProblems: () => {
-      let target: string | undefined;
-      try {
-        target = probeShellScratchTarget(primitives);
-      } catch (err) {
-        return [
-          `Git shell /tmp cannot be probed: ${errorMessage(err)}; operator: put Git for Windows sh on PATH and re-run`,
-        ];
-      }
-      const exists = target !== undefined && fs.existsSync(target);
-      return scratchProblems(
-        target,
-        exists,
-        target !== undefined && exists && canWrite(target),
-        windowsTempRoot(),
-      );
-    },
-  };
-}
-
 /** The Windows driver over injected primitives and process-table reader. */
 export function windowsOs(
   primitives: OsPrimitives,
@@ -374,6 +308,7 @@ export function windowsOs(
     }
   };
   return {
+    platform: "windows",
     processes: () => {
       const rows = table();
       return rows?.map((row) => {
@@ -418,7 +353,7 @@ export function windowsOs(
     },
     ...windowsSignalApi(primitives),
     ...priorityApi(primitives),
-    ...shellScratchApi(primitives),
+    ...windowsShellScratchApi(primitives),
     ...pathApi(),
     ...windowsSandboxApi(),
     // Gate commands are POSIX sh; Git for Windows ships sh.exe on PATH.

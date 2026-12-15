@@ -3,6 +3,9 @@ import fs from "node:fs";
 /**
  * Test-suite membership gate: every test file is in exactly one suite of
  * config/test-suites.json, and every manifest entry names a test file.
+ * Also validates the quarantine manifest (config/test-quarantine.json)
+ * alongside suite membership: every quarantined entry names a test file
+ * in exactly one suite.
  *
  * Repo gates running `--suite <name>` must carry that suite's description as
  * their `describe` (nearest .factory/repo.yaml above the package, if any).
@@ -10,6 +13,11 @@ import fs from "node:fs";
  * Usage: bun scripts/check-test-suites.ts [package-dir]
  */
 import path from "node:path";
+import {
+  loadQuarantine,
+  quarantinePath,
+  quarantineProblems,
+} from "./test-quarantine.js";
 import {
   describeProblems,
   findRepoConfig,
@@ -20,7 +28,13 @@ import {
 
 const pkg = path.resolve(process.argv[2] ?? ".");
 const suites = loadSuites(pkg);
-const problems = suiteProblems(suites, listTestFiles(pkg));
+const onDisk = listTestFiles(pkg);
+const problems = suiteProblems(suites, onDisk);
+if (!fs.existsSync(quarantinePath(pkg))) {
+  problems.push(`missing quarantine manifest: ${quarantinePath(pkg)}`);
+} else {
+  problems.push(...quarantineProblems(loadQuarantine(pkg), suites, onDisk));
+}
 const repoConfig = findRepoConfig(pkg);
 if (repoConfig) {
   problems.push(

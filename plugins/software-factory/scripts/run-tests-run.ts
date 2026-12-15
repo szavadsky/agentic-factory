@@ -1,0 +1,162 @@
+/**
+ * One `bun test` run of the tests gate: spawned through the production
+ * `runProcess` under its own seam, so the timeout/abort group kill bounds
+ * it and ending the seam reaps surviving workers before return. Also the
+ * suite-deadline report and the timings reads behind the gate's wall line.
+ */
+import fs from "node:fs";
+import { runProcess } from "../src/core/proc.js";
+import { newSeamId } from "../src/core/seam-marker.js";
+import {
+  captureSeamTree,
+  endSeam,
+  trackSeamGroup,
+} from "../src/core/seam-processes.js";
+import type { CapturedGroup } from "../src/core/types.js";
+import { testEnvAllowlist, testEnvSet } from "./run-tests-env.js";
+import type { BunRunContext, BunRunResult } from "./run-tests-run-types.js";
+
+/**
+ * The host runs several worktrees' gates at once, and spawn-heavy tests exceed
+ * bun's 5s default under that load (observed 5010ms kills while the same files
+ * pass alone).
+ */
+const TEST_TIMEOUT_MS = 20_000;
+
+interface FileTimings {
+  version: number;
+  files: Record<string, number>;
+}
+
+/** The slowest finished files in the timings file, slowest first. */
+export function slowestFiles(
+  timingsPath: string,
+  limit: number,
+): Array<[string, number]> {
+  try {
+    const raw = fs.readFileSync(timingsPath, "utf8");
+    const parsed = JSON.parse(raw) as FileTimings;
+    return Object.entries(parsed.files)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, limit);
+  } catch {
+    return [];
+  }
+}
+
+function timingFiles(timingsPath: string): string[] {
+  try {
+    const raw = fs.readFileSync(timingsPath, "utf8");
+    const parsed = JSON.parse(raw) as FileTimings;
+    return Object.keys(parsed.files);
+  } catch {
+    return [];
+  }
+}
+
+/** A timing-file path as gate messages show it: no leading `./`, `/` separators. */
+function normalizeTimingPath(file: string): string {
+  const slashed = file.replace(/\\/g, "/");
+  return slashed.startsWith("./") ? slashed.slice(2) : slashed;
+}
+
+/**
+ * Report that the suite deadline stopped the run, with the slowest finished
+ * files and the selected files that never finished, when either is known.
+ */
+export function reportSuiteDeadline(
+  timingsPath: string,
+  timeoutSec: number,
+  candidates: readonly string[],
+): void {
+  console.error(`tests gate: suite deadline ${timeoutSec}s exceeded`);
+  const slowest = slowestFiles(timingsPath, 5);
+  const finished = new Set(timingFiles(timingsPath).map(normalizeTimingPath));
+  const unfinished = candidates.filter(
+    (file) => !finished.has(normalizeTimingPath(file)),
+  );
+  if (slowest.length === 0 && unfinished.length === 0) return;
+  const slowestText = slowest
+    .map(([file, ms]) => `${file} ${(ms / 1000).toFixed(1)}s`)
+    .join(", ");
+  console.error(
+    `tests gate: slowest: ${slowestText}; unfinished: ${unfinished.join(", ")}`,
+  );
+}
+
+/**
+ * Runs one bun test sweep (or the retry) under its own seam. The production
+ * timeout/abort group kill bounds the run and ending the seam reaps
+ * surviving workers before return.
+ */
+export async function runBunTest(
+  context: BunRunContext,
+  argv: string[],
+  reportPath: string,
+  updateTimings: boolean,
+): Promise<BunRunResult> {
+  const remainingSec = (context.deadlineAt - performance.now()) / 1000;
+  if (remainingSec <= 0) {
+    return { code: null, signal: null, timedOut: true };
+  }
+  const seamId = newSeamId();
+  const spawnedAt = Date.now();
+  let pid: number | undefined;
+  let release: ReturnType<typeof trackSeamGroup> | undefined;
+  let captured: CapturedGroup[] = [];
+  let completed = false;
+  let timedOutFlag = false;
+  let abortedFlag = false;
+  try {
+    const result = await runProcess({
+      cmd: [
+        "bun",
+        "test",
+        ...(updateTimings
+          ? ["--timings", context.timingsPath, "--update-timings"]
+          : []),
+        "--reporter=junit",
+        `--reporter-outfile=${reportPath}`,
+        `--timeout=${TEST_TIMEOUT_MS}`,
+        ...argv,
+      ],
+      cwd: process.cwd(),
+      env: testEnvSet(),
+      envAllowlist: testEnvAllowlist(),
+      // Inherited gate marker passes through the env allowlist so workers stay takeover-reapable by marker at the next launch.
+      seam: process.env.FACTORY_SEAM ? undefined : seamId,
+      signal: context.signal,
+      timeoutSec: Number.isFinite(remainingSec) ? remainingSec : undefined,
+      onOutput: (stream, chunk) => {
+        (stream === "stderr" ? process.stderr : process.stdout).write(chunk);
+      },
+      onSpawn: (p) => {
+        pid = p;
+        release = trackSeamGroup(process.cwd(), p, seamId);
+      },
+      onBeforeKill: (p) => {
+        captured = captureSeamTree(p);
+      },
+    });
+    completed = true;
+    timedOutFlag = result.timedOut;
+    abortedFlag = result.aborted || result.signal !== undefined;
+    return {
+      code: result.code,
+      signal: (result.signal ?? null) as NodeJS.Signals | null,
+      timedOut: result.timedOut,
+    };
+  } finally {
+    await endSeam({
+      seamId,
+      pid,
+      captured,
+      abnormal: !completed || timedOutFlag || abortedFlag,
+      release,
+      roots:
+        pid !== undefined && pid > 1
+          ? [{ pid, spawnedAt, endedAt: Date.now() }]
+          : [],
+    });
+  }
+}

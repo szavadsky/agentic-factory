@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { hostOs } from "../../../src/core/os/index.js";
 
 /** Fake harness executables no default test may spawn, by exact basename. */
 const HARNESS_BINARIES = new Set([
@@ -57,10 +58,21 @@ export function harnessName(token: string): string | undefined {
   return HARNESS_BINARIES.has(name) ? name : undefined;
 }
 
-/** Tmp roots stubs may live under; tmp-repo falls back to /tmp, so do we. */
+/**
+ * Tmp roots stubs may live under: the inherited temp dirs, plus the host's
+ * native temp root that test/helpers/tmp.ts falls back to when TMPDIR sits
+ * inside a checkout (a gate's `.cache/gate`); tmp-repo falls back to /tmp.
+ */
 const tmpRoots: string[] = [
   ...new Set(
-    [os.tmpdir(), process.env.TMPDIR, process.env.TMP, process.env.TEMP, "/tmp"]
+    [
+      os.tmpdir(),
+      process.env.TMPDIR,
+      process.env.TMP,
+      process.env.TEMP,
+      hostOs().nativeTempRoot(),
+      "/tmp",
+    ]
       .filter((d): d is string => !!d)
       .map((d) => {
         try {

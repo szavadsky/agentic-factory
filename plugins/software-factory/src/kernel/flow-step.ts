@@ -1,5 +1,6 @@
 import type { Release } from "../core/semaphores-types.js";
 import { preexistingRed, recordedBaseGates } from "./baseline.js";
+import { waitForInFlightBaseChecks } from "./baseline-recheck.js";
 import { preexistingWithLedger } from "./gate-identity-ledger.js";
 import { makeCause } from "./cause.js";
 import { maybeReloadConfigs } from "./config-reload.js";
@@ -186,6 +187,9 @@ async function prepareBase(
 async function prepareResolveStage(
   run: StepRun,
 ): Promise<TaskActionResult | undefined> {
+  // Never attribute against a stale/missing background base.
+  await waitForInFlightBaseChecks(run.runtime.store.goalDir);
+  run.records = await run.runtime.store.listRecords();
   const base = recordedBaseGates(run.records);
   run.preexisting = await preexistingWithLedger(
     run.runtime.store,

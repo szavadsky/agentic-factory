@@ -26,7 +26,10 @@ import { outcome } from "./test-env.js";
 const BARE_CRASH = { kind: "infra", cause: "crash" } as const;
 
 describe("resume is normal dispatch", () => {
-  it("counts recovery-sealed crashes like reported ones toward the infra signal", () => {
+  it("counts reported bare crashes toward the infra signal", () => {
+    // These bare crashes carry no `orphan.closedBy: "recovery"` seal, so they
+    // are the reported shape and still count toward the infra signal, while
+    // recovery-sealed records are excluded (covered in derive-2).
     const agent = derive(
       [task("a")],
       [

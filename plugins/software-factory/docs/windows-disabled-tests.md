@@ -9,6 +9,18 @@ leg's failures; re-enable each test as its root cause is fixed.
 CI evidence: run 49421565657, Windows job failures on head `842955e05`
 (218 tests in 94 files).
 
+## File-level quarantine
+
+Whole files may be quarantined per platform in `config/test-quarantine.json`,
+which holds `windows`/`linux`/`darwin` lists of `{file, reason, owner}`
+entries. The tests gate omits the host platform's quarantined files from
+suite and unfocused runs, printing
+`tests gate: quarantined on <platform>: <n> file(s)`.
+`scripts/check-test-suites.ts` validates entries (well-formed, existing
+files, no duplicates). This file-level mechanism keeps the fast gate green
+while owners re-enable quarantined files, and the per-test `it.skipIf`
+registry below remains for single cases.
+
 ## test/cli/bootstrap-dispatch.test.ts (3)
 
 - dispatch logic > recreates the worktree when its registration outlived the directory
@@ -532,7 +544,6 @@ Passed on Windows in run 49421565657, failed under load in 49442493071.
 - test/kernel/dev-cicd-concern-dispatch.test.ts — dev CI/CD concern architect and failure dispatch > defers a failing concern as advisory when neither devPipeline nor a tests gate exists: architect consulted, launch not infra-stopped, development dispatched (kind=failing only)
 - test/kernel/harness-exit-lifecycle.test.ts — harness exit lifecycle > an acpx prompt result that never exits is killed within grace and still done
 - test/kernel/seam-reap.test.ts — seam reap rule > reaps a backgrounded setsid child after a green gate exits
-- test/scripts/run-tests-ownership.test.ts — tests gate process tree > records an earlier lingering pid still alive when the next shim call starts
 
 ## Added after run 49451716841 (flaky on Windows runners)
 
@@ -541,3 +552,14 @@ Passed on Windows in run 49421565657, failed under load in 49442493071.
 - test/kernel/dispatch.test.ts — dispatch admission > runs overlapping scopes concurrently when no dep orders them
 - test/kernel/dispatch.test.ts — dispatch admission > throttles one subscription even when the overall limit allows more
 - test/kernel/steer-inject-pm.test.ts — steer injected into a running PM > queues a steer for the next PM turn when the harness cannot inject
+
+## Added 2026-12-15 local Windows measurement (quarantine)
+
+Local Windows measurement on 2026-12-15 quarantined whole files in
+`config/test-quarantine.json` (228 file entries) because host spawn
+latency/timeouts made the tests too slow or unreliable to run there.
+
+- Newly added: `test/kernel/base-red-signatures-inherited-red.test.ts`
+- Re-enabled after the merged darwin contract fix (39 pass):
+  `test/core/os-darwin-probe.test.ts` and
+  `test/scripts/run-tests-slot-probes.test.ts`

@@ -99,13 +99,15 @@ export function applyChecks(
     state.lastChecksTree = rec.tree;
   // A dead or reported crash/timeout checks run is an infra crash, not a red
   // gate: count it and keep pendingChecks so a retry resumes the same gate.
+  // A crash launch recovery sealed is not counted — the gate simply reruns.
   if (
     state.pendingChecks &&
     rec.ok !== true &&
     !rec.outcome?.status &&
     isTimeoutOrCrashStop(rec.stop)
   ) {
-    recordStepCrashRepeat(state, rec.step, rec.stop);
+    if (!isRecoverySealedCrash(rec))
+      recordStepCrashRepeat(state, rec.step, rec.stop);
     return;
   }
   const pending = state.pendingChecks;
@@ -313,7 +315,8 @@ function applyMergeConflict(
  * of redispatching forever. A script record that mirrors the agent crash
  * already counted for this attempt is skipped. Only crash-class script
  * failures on flow steps count; non-flow steps and
- * quota/rate/network/auth/overflow/glitch/drain stay free.
+ * quota/rate/network/auth/overflow/glitch/drain stay free. A crash launch
+ * recovery sealed is not a reported script failure and never counts.
  */
 export function applyScriptFailure(
   context: ReduceContext,
@@ -325,6 +328,7 @@ export function applyScriptFailure(
   if (
     !timeoutOrCrash ||
     rec.outcome?.status ||
+    isRecoverySealedCrash(rec) ||
     !context.flowIndex.has(rec.step)
   )
     return;
@@ -335,7 +339,25 @@ export function applyScriptFailure(
   recordStepCrashRepeat(state, rec.step, stop);
 }
 
-/** Counts a repeated infra crash on one step; the second raises the `infra` signal. */
+/**
+ * Whether this record's crash was sealed by launch recovery: an `infra` stop
+ * with cause `crash` and `rec.orphan?.closedBy === "recovery"`.
+ */
+export function isRecoverySealedCrash(rec: StepRecord): boolean {
+  const stop = rec.stop;
+  return (
+    stop !== undefined &&
+    stop.kind === "infra" &&
+    stop.cause === "crash" &&
+    rec.orphan?.closedBy === "recovery"
+  );
+}
+
+/**
+ * Counts a repeated live-reported infra crash on one step; the second raises
+ * the `infra` signal. Callers skip recovery-sealed crashes via
+ * `isRecoverySealedCrash`.
+ */
 export function recordStepCrashRepeat(
   state: ReduceState,
   step: string,

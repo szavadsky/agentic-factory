@@ -94,11 +94,11 @@ function registerBaseFollowRed(): void {
           store: runtime.store,
           harnesses: runtime.harnesses,
         });
-        expect(pre.base?.commit).toBe(integrationHead);
-        expect(pre.base?.ok).toBe(false);
-        expect(pre.base?.checks.map((c) => c.output).join("\n")).toContain(
-          "reason X",
-        );
+        expect((await pre.base)?.commit).toBe(integrationHead);
+        expect((await pre.base)?.ok).toBe(false);
+        expect(
+          (await pre.base)?.checks.map((c) => c.output).join("\n"),
+        ).toContain("reason X");
       });
       expect(warnings.join("\n")).toContain("merged");
 
@@ -147,7 +147,7 @@ function registerMergePreviewRecheck(): void {
           store: runtime.store,
           harnesses: runtime.harnesses,
         });
-        expect(red.base?.ok).toBe(false);
+        expect((await red.base)?.ok).toBe(false);
 
         // Base fixes its own red: a baseline keyed by the integration commit
         // alone would keep suppressing reason X for a task that never saw it.
@@ -160,8 +160,8 @@ function registerMergePreviewRecheck(): void {
           store: runtime.store,
           harnesses: runtime.harnesses,
         });
-        expect(green.base?.fresh).toBe(true);
-        expect(green.base?.ok).toBe(true);
+        expect((await green.base)?.fresh).toBe(true);
+        expect((await green.base)?.ok).toBe(true);
       });
     } finally {
       cleanupFlowRepo(repo);
@@ -196,8 +196,8 @@ function registerConflictInfra(): void {
           store: runtime.store,
           harnesses: runtime.harnesses,
         });
-        expect(pre.base?.infra).toBe(true);
-        expect(pre.base?.ok).toBe(false);
+        expect((await pre.base)?.infra).toBe(true);
+        expect((await pre.base)?.ok).toBe(false);
       });
       expect(warnings.join("\n")).toContain("would not merge");
       expect(

@@ -1,10 +1,11 @@
 # Windows dogfood: architect runs openai-codex/gpt-6.3-astra at high via omp;
-# every other role runs ember-free at max with deepseek fallback; architect
-# fallback is anthropic/claude-opus-5-5 at xhigh on omp (claude pool). The
-# claude-code harness block is now unused by any alias. Harnesses are omp, pi and
-# opencode. base.yaml supplies the omp/opencode bindings, limits, session
-# store and worktree
-# root.
+# every other role runs ember-free at max on omp with deepseek fallback;
+# architect fallback is anthropic/claude-opus-5-5 at xhigh on omp (claude
+# pool). The opencode, pi and claude-code harness blocks are now unused by
+# any alias: their acpx session probes timed out on this host (120 s
+# preflight) while the same ember model probes ok on omp, so every primary
+# switched to omp. base.yaml supplies the omp binding, limits, session
+# store and worktree root.
 extends: base.yaml
 aliases:
   architect:
@@ -20,7 +21,7 @@ aliases:
         effort: xhigh
         subscription: claude
   pm:
-    harness: opencode
+    harness: omp
     model: opencode-go/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
@@ -31,7 +32,7 @@ aliases:
         effort: max
         subscription: opencode-go
   digest:
-    harness: opencode
+    harness: omp
     model: opencode-go/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
@@ -41,7 +42,7 @@ aliases:
         effort: max
         subscription: opencode-go
   intent:
-    harness: opencode
+    harness: omp
     model: opencode-go/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
@@ -83,23 +84,19 @@ aliases:
         effort: max
         subscription: opencode-go
   reviewer:
-    harness: pi
+    harness: omp
     model: opencode-go/muse-ember-1.1-free
-    effort: xhigh
+    effort: max
     subscription: opencode-go-free
     timeouts:
       abortMs: 14400000 # 4 h: same rule as implementer
     fallbacks:
       - harness: omp
-        model: opencode-go/muse-ember-1.1-free
-        effort: max
-        subscription: opencode-go-free
-      - harness: omp
         model: opencode-go/deepseek-v4.1-flash
         effort: max
         subscription: opencode-go
   qa:
-    harness: opencode
+    harness: omp
     model: opencode-go/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
@@ -111,7 +108,7 @@ aliases:
         effort: max
         subscription: opencode-go
   plan-reviewer:
-    harness: opencode
+    harness: omp
     model: opencode-go/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
@@ -123,7 +120,7 @@ aliases:
         effort: max
         subscription: opencode-go
   plan-checker:
-    harness: opencode
+    harness: omp
     model: opencode-go/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
@@ -147,7 +144,7 @@ aliases:
         effort: max
         subscription: opencode-go # the Go account, not a Claude pool leg
   steward:
-    harness: opencode
+    harness: omp
     model: opencode-go/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
@@ -157,7 +154,7 @@ aliases:
         effort: max
         subscription: opencode-go
   pack-preparer:
-    harness: opencode
+    harness: omp
     model: opencode-go/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free

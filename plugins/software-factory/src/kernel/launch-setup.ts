@@ -13,6 +13,7 @@ import { logger } from "../core/logger.js";
 import { errorMessage } from "../core/text.js";
 import type { Harness } from "../harness/types.js";
 import { artifactLspConfigPath } from "./artifact-lsp.js";
+import { waitForInFlightBaseChecks } from "./baseline-recheck.js";
 import { makeCause } from "./cause.js";
 import {
   configFilePaths,
@@ -368,11 +369,20 @@ async function prepareRun(
   // signal during pre-flight drains through the normal cleanup path.
   const { signals, uninstall, lock } = await acquireLaunchLock(opts, setup);
   const teardown: Array<() => void> = [];
-  let finished = false;
-  const finish = (): void => {
-    if (finished) return;
-    finished = true;
-    finishLaunch(teardown);
+  const basePromises: Array<Promise<unknown>> = [];
+  let finishPromise: Promise<void> | undefined;
+  const finish = (): Promise<void> => {
+    finishPromise ??= (async (): Promise<void> => {
+      try {
+        await Promise.allSettled([
+          ...basePromises,
+          waitForInFlightBaseChecks(setup.paths.goalDir),
+        ]);
+      } finally {
+        finishLaunch(teardown);
+      }
+    })();
+    return finishPromise;
   };
   teardown.push(() => uninstall?.());
   teardown.push(() => lock.release());
@@ -419,6 +429,8 @@ async function prepareRun(
       catalog: opts.modelCatalog,
       baseGates: opts.baseGates,
     });
+    if (checked.base) basePromises.push(checked.base);
+    if (checked.bases) basePromises.push(checked.bases);
     await reportWarnings(store, checked.warnings);
     const runtime = await buildRuntime(
       opts,
@@ -439,7 +451,7 @@ async function prepareRun(
     };
   } catch (err) {
     try {
-      finish();
+      await finish();
     } catch (teardownError) {
       logger.warn(`[factory] teardown failed: ${errorMessage(teardownError)}`);
     }

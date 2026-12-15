@@ -21,7 +21,8 @@ export interface PreparedLaunch {
   /**
    * Finishes this launch: writes the terminal log line, then tears down the
    * log tee, the heartbeat, the scratch dir, the run lock and the handlers.
-   * Idempotent.
+   * Awaits the background base check(s) before teardown so no gate process
+   * outlives the launch (lock release included). Idempotent.
    */
-  finish: () => void;
+  finish: () => Promise<void>;
 }

@@ -12,6 +12,7 @@ import { SEAM_ENV } from "../seam-marker.js";
 import {
   errorCode,
   normalizedDirs,
+  packageBinaryApi,
   pathApi,
   posixTempRoot,
   priorityApi,
@@ -355,6 +356,7 @@ function darwinSandboxApi(): Pick<
 export function darwinOs(primitives: OsPrimitives): Os {
   const signal = signalApi(primitives);
   return {
+    platform: "darwin",
     processes: () => darwinProcessTable(primitives),
     processStartTime: (pid) => {
       try {
@@ -399,6 +401,7 @@ export function darwinOs(primitives: OsPrimitives): Os {
     ...priorityApi(primitives),
     nativeTempRoot: posixTempRoot,
     shellScratchProblems: () => [],
+    ...packageBinaryApi(primitives, [""]),
     ...pathApi(),
     ...darwinSandboxApi(),
     // macOS has shipped bash at this path since 10.0; the default zsh is not

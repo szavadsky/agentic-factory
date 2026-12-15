@@ -182,7 +182,7 @@ describe("goal branch cuts from current checkout without touching it", () => {
           store: runtime.store,
           harnesses: runtime.harnesses,
         });
-        expect(pre.base?.commit).toBe(v2);
+        expect((await pre.base)?.commit).toBe(v2);
       } finally {
         cleanupFlowRepo(repo);
       }

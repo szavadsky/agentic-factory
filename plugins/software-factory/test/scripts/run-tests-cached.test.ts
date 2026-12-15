@@ -21,7 +21,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * suite `other` owns test/b.test.ts.
  * src/unrelated.ts is imported by neither suite; prompts/shared.md is a runtime-read shared input of every suite.
  */
-function miniPackage(): string {
+function miniPackage(options: { turbo?: boolean } = {}): string {
   const pkg = makeTmp("run-tests-cached-");
   for (const dir of ["scripts", "src"]) {
     fs.cpSync(path.join(REAL, dir), path.join(pkg, dir), { recursive: true });
@@ -29,7 +29,18 @@ function miniPackage(): string {
   for (const file of ["package.json", "bun.lock"]) {
     fs.copyFileSync(path.join(REAL, file), path.join(pkg, file));
   }
-  linkDir(path.join(REAL, "node_modules"), path.join(pkg, "node_modules"));
+  if (options.turbo === false) {
+    fs.mkdirSync(path.join(pkg, "node_modules"), { recursive: true });
+    for (const entry of fs.readdirSync(path.join(REAL, "node_modules"))) {
+      if (entry === ".bin") continue;
+      const source = path.join(REAL, "node_modules", entry);
+      if (!fs.statSync(source).isDirectory()) continue;
+      linkDir(source, path.join(pkg, "node_modules", entry));
+    }
+    fs.mkdirSync(path.join(pkg, "node_modules", ".bin"), { recursive: true });
+  } else {
+    linkDir(path.join(REAL, "node_modules"), path.join(pkg, "node_modules"));
+  }
   const files: Record<string, string> = {
     "config/test-suites.json": JSON.stringify({
       suites: [
@@ -438,6 +449,15 @@ describe("run-tests-cached", () => {
     const result = cached(pkg, "nope", cache, junit);
     expect(result.code).toBe(1);
     expect(result.output).toContain("unknown suite nope; known: fast, other");
+  });
+
+  it("fails with the install message when no turbo binary is present", () => {
+    const pkg = miniPackage({ turbo: false });
+    const cache = makeTmp("turbo-cache-");
+    const junit = path.join(makeTmp("junit-"), "junit.xml");
+    const result = cached(pkg, "fast", cache, junit);
+    expect(result.code).toBe(1);
+    expect(result.output).toContain("turbo is not installed; run bun install");
   });
 });
 

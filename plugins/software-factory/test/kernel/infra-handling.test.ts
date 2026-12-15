@@ -151,10 +151,10 @@ function testStop(): void {
         expect(state.incidents[0]).toMatchObject({
           handling: "stop",
           source: "checks",
-          slug: "a",
           gates: ["broken"],
           cause: "crash",
         });
+        expect(state.incidents[0]?.slug).toBeUndefined();
         expect(state.advisoryGates.size).toBe(0);
       },
     });

@@ -150,7 +150,7 @@ export async function withPreparedRuntime<T>(
   try {
     return await fn(prepared.runtime);
   } finally {
-    prepared.finish();
+    await prepared.finish();
   }
 }
 

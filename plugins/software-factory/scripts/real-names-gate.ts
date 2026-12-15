@@ -4,7 +4,8 @@
  * config/real-names.json appears under src/ or test/. The omp adapter is
  * the only place real names may remain; the name list itself is excluded.
  * Shipped kernel config (config/*.json) carries no harness names either;
- * the test manifest lists file paths, not config, and is excluded too.
+ * the test manifest and the test quarantine list file paths, not config, and
+ * are excluded too.
  * The openrouter.ai API endpoint is not a name: `openrouter` is not listed.
  *
  * The sibling self-improve plugin ships prompts, config and a skill to any
@@ -58,6 +59,7 @@ function isExcluded(rel: string): boolean {
   if (normalized.startsWith(`${OMP_ADAPTER}/`)) return true;
   if (normalized.endsWith("config/real-names.json")) return true;
   if (normalized.endsWith("config/test-suites.json")) return true;
+  if (normalized.endsWith("config/test-quarantine.json")) return true;
   return false;
 }
 

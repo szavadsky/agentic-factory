@@ -395,64 +395,6 @@ function registerDerivePart55(): void {
   });
 }
 
-function registerDerivePart56(): void {
-  it("crash records no longer block resume: interrupted follows the decision and ready work", () => {
-    const decision = rec(1, {
-      slug: undefined,
-      step: "architect",
-      iteration: 1,
-      outcome: {
-        status: "done",
-        summary: "continue",
-        concerns: [],
-        forward: [],
-        decision: "continue",
-      },
-    });
-    for (const stop of [
-      { kind: "infra", cause: "crash", details: "worker died" },
-      { kind: "infra", cause: "killed", details: "killed externally" },
-      { kind: "infra", cause: "killed" },
-    ] as const) {
-      const records = [
-        decision,
-        rec(2, { iteration: 1, ok: false, stop, outcome: undefined }),
-      ];
-      expect(derive([task("a")], records).interrupted).toBe(true);
-    }
-
-    // Bare recovery crash still interrupts.
-    const recovery = [
-      decision,
-      rec(2, {
-        iteration: 1,
-        ok: false,
-        stop: { kind: "infra", cause: "crash" },
-        outcome: undefined,
-      }),
-    ];
-    expect(derive([task("a")], recovery).interrupted).toBe(true);
-
-    // An ingestion-phase kill also interrupts.
-    const killedIngestion = [
-      script(1, {
-        slug: undefined,
-        step: "branch",
-        iteration: 1,
-        ok: true,
-      }),
-      rec(2, {
-        slug: undefined,
-        step: "architect",
-        iteration: 1,
-        ok: false,
-        stop: { kind: "infra", cause: "killed" },
-      }),
-    ];
-    expect(derive([task("a")], killedIngestion).interrupted).toBe(true);
-  });
-}
-
 describe("derive", () => {
   registerDerivePart45();
 
@@ -475,6 +417,4 @@ describe("derive", () => {
   registerDerivePart54();
 
   registerDerivePart55();
-
-  registerDerivePart56();
 });

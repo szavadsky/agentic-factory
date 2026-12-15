@@ -6,6 +6,7 @@
  */
 
 import { preexistingRed, recordedBaseGates } from "./baseline.js";
+import { waitForInFlightBaseChecks } from "./baseline-recheck.js";
 import { withCutPreexisting } from "./cut-gates.js";
 import { runTaskGates } from "./flow-gates.js";
 import { taskMeta } from "./flow-meta.js";
@@ -42,6 +43,8 @@ export async function runChecks(
       return {};
     }
   }
+  // Gate attribution never races an in-flight base check or recheck.
+  await waitForInFlightBaseChecks(runtime.store.goalDir);
   const prior = await runtime.store.listRecords();
   const base = recordedBaseGates(prior);
   const preexisting = await preexistingWithLedger(

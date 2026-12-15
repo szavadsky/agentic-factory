@@ -270,10 +270,11 @@ describe("multi-repo pre-flight and base gates", () => {
         store: runtime.store,
         harnesses: runtime.harnesses,
       });
-      expect(checked.base?.ok).toBe(true);
-      expect(checked.bases).toHaveLength(2);
-      expect(checked.bases!.map((base) => base.ok)).toEqual([true, false]);
-      expect(checked.bases!.map((base) => base.repo)).toEqual(
+      expect((await checked.base)?.ok).toBe(true);
+      const basesResult = await checked.bases;
+      expect(basesResult).toHaveLength(2);
+      expect(basesResult!.map((base) => base.ok)).toEqual([true, false]);
+      expect(basesResult!.map((base) => base.repo)).toEqual(
         runtime.repoPaths.map((paths) => repositoryId(paths.repoRoot)),
       );
 

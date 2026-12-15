@@ -107,6 +107,10 @@ describe("check-test-suites.ts repo describe", () => {
       JSON.stringify({ suites: [suite("fast", ["test/a.test.ts"])] }),
     );
     fs.writeFileSync(
+      path.join(pkg, "config/test-quarantine.json"),
+      JSON.stringify({ windows: [], linux: [], darwin: [] }),
+    );
+    fs.writeFileSync(
       path.join(root, ".factory/repo.yaml"),
       [
         "gates:",
