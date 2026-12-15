@@ -182,7 +182,6 @@ async function buildHarnesses(
       : undefined,
     harnesses: configs.run.harnesses,
     retention: configs.run.sessions.retention,
-    envAllowlist: configs.run.envAllowlist,
     ...(configs.run.lsp
       ? { lsp: { config: artifactLspConfigPath(setup.paths.goalDir) } }
       : {}),

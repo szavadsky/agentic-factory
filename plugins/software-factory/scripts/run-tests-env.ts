@@ -2,7 +2,8 @@
  * Environment decisions shared by the tests gate runners: positive-second
  * timeout knobs, and the names the `bun test` child must not inherit from
  * its gate (the report variables name that gate's report, and the skip
- * list applied to its file selection must not leak into a nested runner).
+ * list applied to its file selection must not leak into a nested runner);
+ * those names are deleted explicitly via `testEnvSet`'s `undefined` values.
  */
 import {
   TEST_SLOT_HELD_ENV,
@@ -22,32 +23,8 @@ export function positiveSecEnv(name: string, fallback: number): number {
 }
 
 /**
- * Environment names the test process must not inherit from this gate. The
- * report variables name this gate's report, so a test that spawns another
- * runner must not overwrite them. The skip names applied to this run's file
- * list must also be dropped, so a nested runner sees the whole suite.
- */
-const TEST_ENV_DELETIONS = [
-  "FACTORY_JUNIT_PATH",
-  "FACTORY_FLAKE_PATH",
-  SKIP_TESTS_ENV,
-  SKIP_EXCEPT_ENV,
-  TEST_SLOT_HELD_ENV,
-] as const;
-
-/**
- * The names this gate passes to the test process: the full inherited
- * environment minus {@link TEST_ENV_DELETIONS}.
- */
-export function testEnvAllowlist(): string[] {
-  return Object.keys(process.env).filter(
-    (key) => !(TEST_ENV_DELETIONS as readonly string[]).includes(key),
-  );
-}
-
-/**
  * The test process's environment overrides. The `undefined` values delete
- * even names inherited from the base environment; the preload re-derives
+ * even names the inherited environment carries; the preload re-derives
  * `TEST_SLOT_HELD_ENV` from `TEST_SLOT_RUNNER_ENV` for the child.
  */
 export function testEnvSet(): Record<string, string | undefined> {

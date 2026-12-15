@@ -16,8 +16,6 @@ export interface AcpxHarnessOptions {
   compactCommand?: string;
   /** Harness-entry `options`: `args`/`env`, validated then passed to the acpx child. */
   options?: Record<string, unknown>;
-  /** Run-config names this harness's children may inherit on top of the base set. */
-  envAllowlist?: readonly string[];
   /** Base sandbox profile; wrapped per turn via `turnSandbox`. */
   sandbox?: SandboxCommand;
   /** Kernel records root; every child masks it unless the turn grants the step read access. */

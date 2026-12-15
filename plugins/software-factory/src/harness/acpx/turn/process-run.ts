@@ -171,7 +171,6 @@ export class PromptProcessRun {
         windowsHide: true,
         stdio: ["pipe", "pipe", "pipe"],
         env: childEnv({
-          allow: this.runtime.envAllowlist,
           set: this.config.env,
           seam: this.seam.seamId,
         }),

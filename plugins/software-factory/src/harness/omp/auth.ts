@@ -31,7 +31,6 @@ async function tokenProbe(
       provider,
     ],
     cwd: os.tmpdir(),
-    envAllowlist: runtime.envAllowlist,
     sandbox: runtime.sandboxFor(os.tmpdir()),
     timeoutSec: PROBE_TIMEOUT_SEC,
     maxOutputBytes: 64 * 1024,

@@ -71,9 +71,7 @@ function fixture(lspConfig?: string): {
       retention: "short",
       binary,
       sessionDir: path.join(dir, "sessions"),
-      // The fake records argv through the parent env; a child inherits a name
-      // only when declared, like a run config's allowlist.
-      envAllowlist: ["FAKE_OMP_ARGV"],
+      // The fake records argv through the parent env, which children inherit.
       readyTimeoutMs: 5_000,
       lspConfig,
     }),
@@ -377,7 +375,6 @@ function ompArtifactLSPPart2() {
             compaction: { enabled: true },
           },
         },
-        envAllowlist: ["FAKE_OMP_ARGV"],
         lsp: { config: source },
       });
       const result = await harnesses.omp!.turn({

@@ -151,7 +151,6 @@ const run = await runProcess({
     "--log-prefix=none",
   ],
   cwd: packageDir,
-  envAllowlist: Object.keys(process.env),
   env: {
     FACTORY_SUITE: suiteName,
     FACTORY_SKIP_KEY: skipKey,

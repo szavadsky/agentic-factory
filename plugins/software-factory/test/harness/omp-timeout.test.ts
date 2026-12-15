@@ -100,9 +100,7 @@ function fakeHarness(): {
     retention: "short",
     binary,
     sessionDir: path.join(tmp, "sessions"),
-    // The fake reports its pid and can delay stats through the parent env;
-    // names reach a child only when declared, like a run config's allowlist.
-    envAllowlist: ["FAKE_OMP_PID_FILE", "FAKE_OMP_SLOW_STATS"],
+    // The fake reports its pid and can delay stats through the parent env, which children inherit.
     readyTimeoutMs: 5_000,
   });
   return {
@@ -293,7 +291,6 @@ function ompHarnessFakeProcessPart6() {
       retention: "short",
       binary,
       sessionDir: path.join(tmp, "sessions"),
-      envAllowlist: ["FAKE_OMP_PID_FILE"],
       readyTimeoutMs: 5_000,
     });
     const pidFile = path.join(tmp, "child.pid");
@@ -406,7 +403,6 @@ function ompHarnessFakeProcessPart8() {
         retention: "short",
         binary,
         sessionDir: path.join(tmp, "sessions"),
-        envAllowlist: ["FAKE_OMP_LOG", "FAKE_OMP_MODE"],
         readyTimeoutMs: 5_000,
       });
       const started = Date.now();

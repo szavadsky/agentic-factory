@@ -127,8 +127,7 @@ function commandSpec(
 }
 
 /**
- * The child environment: the effective TMPDIR's derived TMP/TEMP plus the run
- * config's allowlist.
+ * The child environment: the effective TMPDIR's derived TMP/TEMP over the factory's inherited environment.
  */
 function processEnv(options: RunProcessOptions): Record<string, string> {
   // A caller's TMPDIR (a gate's `env`) replaces the factory's and gets the same
@@ -145,7 +144,6 @@ function processEnv(options: RunProcessOptions): Record<string, string> {
     else setEnv[name] = value;
   }
   const env = childEnv({
-    allow: options.envAllowlist,
     set: { ...tmpEnv, ...setEnv },
     seam: options.seam,
   });

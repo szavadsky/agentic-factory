@@ -13,7 +13,7 @@ import {
   trackSeamGroup,
 } from "../src/core/seam-processes.js";
 import type { CapturedGroup } from "../src/core/types.js";
-import { testEnvAllowlist, testEnvSet } from "./run-tests-env.js";
+import { testEnvSet } from "./run-tests-env.js";
 import type { BunRunContext, BunRunResult } from "./run-tests-run-types.js";
 
 /**
@@ -122,8 +122,7 @@ export async function runBunTest(
       ],
       cwd: process.cwd(),
       env: testEnvSet(),
-      envAllowlist: testEnvAllowlist(),
-      // Inherited gate marker passes through the env allowlist so workers stay takeover-reapable by marker at the next launch.
+      // The inherited gate marker reaches workers by full environment inheritance, so they stay takeover-reapable by marker at the next launch; a fresh seam is minted only when none is inherited.
       seam: process.env.FACTORY_SEAM ? undefined : seamId,
       signal: context.signal,
       timeoutSec: Number.isFinite(remainingSec) ? remainingSec : undefined,

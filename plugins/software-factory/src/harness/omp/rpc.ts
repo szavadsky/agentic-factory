@@ -92,7 +92,7 @@ export class OmpRpc {
       detached: true,
       windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
-      env: childEnv({ allow: opts.envAllowlist, seam: this.seamId }),
+      env: childEnv({ seam: this.seamId }),
     });
     this.pid = this.child.pid ?? 0;
     this.leaderStart = this.pid > 0 ? registerChildGroup(this.pid) : undefined;

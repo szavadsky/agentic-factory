@@ -88,7 +88,6 @@ function canaryContext(
     recordsRoot,
     retention: run.sessions.retention,
     ...(run.harnesses ? { harnesses: run.harnesses } : {}),
-    ...(run.envAllowlist ? { envAllowlist: run.envAllowlist } : {}),
     ...(run.sandbox ? { sandbox: run.sandbox } : {}),
     ...(run.scouts
       ? {

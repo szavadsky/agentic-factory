@@ -84,7 +84,7 @@ export function killPids(pids: number[]): void {
 
 /**
  * The environment a test child needs to count as a seam's member: the seam
- * marker over the allowlisted base. A seam never tracked reads as ended.
+ * marker over the inherited environment. A seam never tracked reads as ended.
  */
 export function seamEnv(seamId: string): Record<string, string> {
   return childEnv({ seam: seamId });

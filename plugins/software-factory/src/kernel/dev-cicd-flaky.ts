@@ -437,7 +437,6 @@ async function runFocusedTests(
     const result = await runProcess({
       cmd: ["bun", RUN_TESTS, ...files],
       cwd: runnerDir,
-      envAllowlist: runtime.configs.run.envAllowlist,
       env: { FACTORY_JUNIT_PATH: path.join(tmp, "junit.xml") },
       timeoutSec: effectiveTimeoutSec,
     });

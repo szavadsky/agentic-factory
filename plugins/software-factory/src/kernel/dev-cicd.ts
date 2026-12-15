@@ -189,7 +189,6 @@ async function runPipelineCommands(
     const res = await runProcess({
       cmd,
       cwd: worktree,
-      envAllowlist: runtime.configs.run.envAllowlist,
       env,
       timeoutSec: remainingSec,
     });

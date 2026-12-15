@@ -8,8 +8,6 @@ import type { SandboxCommand } from "./os/types.js";
 
 /** Options one child environment is built from. */
 export interface ChildEnvOptions {
-  /** Extra names the run config allows (`envAllowlist`). */
-  allow?: readonly string[];
   /** Values the caller sets explicitly; they always reach the child. */
   set?: Record<string, string>;
   /** Parent environment; callers default to `process.env`, tests pass a fixture. */
@@ -41,9 +39,7 @@ export interface ProcessResult {
 export interface RunProcessOptions {
   cmd: string | string[];
   cwd: string;
-  /** Names the run config allows this child to inherit; `env` values land regardless. */
-  envAllowlist?: readonly string[];
-  /** Values the caller sets explicitly; an `undefined` value deletes the name even when the base set would inherit it. */
+  /** Values the caller sets explicitly; an `undefined` value deletes the name even when the inherited environment carries it. */
   env?: Record<string, string | undefined>;
   timeoutSec?: number;
   maxOutputBytes?: number;

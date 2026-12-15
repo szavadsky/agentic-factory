@@ -42,7 +42,6 @@ async function runProbeCommand(
   const result = await runProcess({
     cmd: acpxCommandLine(runtime, args),
     cwd,
-    envAllowlist: runtime.envAllowlist,
     env: config.env,
     sandbox: acpxTurnSandbox(runtime, config, cwd),
     timeoutSec,

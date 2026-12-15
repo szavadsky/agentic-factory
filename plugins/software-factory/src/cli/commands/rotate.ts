@@ -127,7 +127,6 @@ async function probeRenderedLegs(
               recordsRoot: roots.recordsRoot,
               retention: configs.run.sessions.retention,
               harnesses: configs.run.harnesses,
-              envAllowlist: configs.run.envAllowlist,
               sandbox: configs.run.sandbox,
             }),
           ),
@@ -138,7 +137,6 @@ async function probeRenderedLegs(
       ? undefined
       : createRealModelCatalog(
           binaries,
-          configs.run.envAllowlist,
           configs.run.sandbox,
           roots.recordsRoot,
         ));

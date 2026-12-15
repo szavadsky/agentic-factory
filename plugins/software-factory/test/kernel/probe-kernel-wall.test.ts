@@ -79,13 +79,6 @@ function ompHarnessFor(script: string): {
     retention: "short",
     binary,
     sessionDir: path.join(dir, "sessions"),
-    envAllowlist: [
-      "FAKE_TOOL_START",
-      "FAKE_STEER_REPLY",
-      "FAKE_STEER_REPLY_DELAY_MS",
-      "FAKE_TOOL_DONE_MS",
-      "FAKE_STEER_LOG",
-    ],
     readyTimeoutMs: 5_000,
   });
   return {

@@ -306,8 +306,6 @@ export interface RunConfig {
   harnesses?: Record<string, HarnessConfig>;
   /** Named semaphores this layer declares: overall, harness and subscription limits. */
   semaphores?: SemaphoreDeclaration[];
-  /** Extra environment names a spawned harness or agent inherits. */
-  envAllowlist?: string[];
   /** Harness model id -> OpenRouter model id, for ids matching cannot resolve. */
   priceIds?: Record<string, string>;
   limits: {

@@ -14,7 +14,7 @@ import { makeTmp, removeTree } from "./helpers/tmp.js";
 
 if (process.platform === "win32") setDefaultTimeout(60_000);
 
-/** Planted in the factory's own environment; no child may inherit it unasked. */
+/** Planted in the factory's own environment; children inherit it unless a caller deletes or overrides it. */
 const PLANTED = "FACTORY_PLANTED_SECRET";
 
 const FAKE_ACPX: AcpxConfig = { agent: "fake-agent" };
@@ -28,7 +28,7 @@ function readEnvFile(file: string): Record<string, string> {
  * executable every host has.
  */
 async function spawnedEnv(
-  options: { envAllowlist?: string[]; env?: Record<string, string> } = {},
+  options: { env?: Record<string, string | undefined>; seam?: string } = {},
 ): Promise<Record<string, string>> {
   const res = await runProcess({
     cmd: [process.execPath, "-e", "console.log(JSON.stringify(process.env))"],
@@ -63,14 +63,16 @@ function fakeOmpModelsBinary(dir: string, envFile: string): string {
   );
 }
 
-describe("child environment allowlist", () => {
-  it("keeps the base toolchain and drops everything else", () => {
+describe("child environment inheritance", () => {
+  it("keeps the whole source environment, provider keys included", () => {
     const env = childEnv({
       source: {
         PATH: "/usr/bin",
         HOME: "/home/operator",
         BUN_INSTALL: "/home/operator/.bun",
         LC_ALL: "C.UTF-8",
+        HTTP_PROXY: "http://proxy.invalid",
+        FACTORY_TEST_SLOT_HELD: "1",
         [PLANTED]: "s3cret",
         OPENAI_API_KEY: "sk-test",
       },
@@ -80,86 +82,36 @@ describe("child environment allowlist", () => {
     expect(env.HOME).toBe("/home/operator");
     expect(env.BUN_INSTALL).toBe("/home/operator/.bun");
     expect(env.LC_ALL).toBe("C.UTF-8");
-    expect(env[PLANTED]).toBeUndefined();
-    expect(env.OPENAI_API_KEY).toBeUndefined();
+    expect(env.HTTP_PROXY).toBe("http://proxy.invalid");
+    expect(env.FACTORY_TEST_SLOT_HELD).toBe("1");
+    expect(env[PLANTED]).toBe("s3cret");
+    expect(env.OPENAI_API_KEY).toBe("sk-test");
+    expect(childEnv({ source: {} }).FACTORY_TEST_SLOT_HELD).toBeUndefined();
   });
 
-  it("adds configured names, and explicit values win over inherited ones", () => {
+  it("explicit values win over inherited ones", () => {
     const env = childEnv({
-      source: { [PLANTED]: "inherited", UNLISTED: "hidden" },
-      allow: [PLANTED],
+      source: { [PLANTED]: "inherited", UNLISTED: "still-inherited" },
       set: { [PLANTED]: "explicit" },
     });
 
     expect(env[PLANTED]).toBe("explicit");
-    expect(env.UNLISTED).toBeUndefined();
-  });
-
-  it("preserves FACTORY_TEST_SLOT_HELD when set so nested test children skip admission", () => {
-    expect(
-      childEnv({ source: { FACTORY_TEST_SLOT_HELD: "1" } })
-        .FACTORY_TEST_SLOT_HELD,
-    ).toBe("1");
-    expect(childEnv({ source: {} }).FACTORY_TEST_SLOT_HELD).toBeUndefined();
-  });
-
-  it("passes proxy and TLS-trust variables through by default in both cases", () => {
-    const source: Record<string, string> = {
-      HTTP_PROXY: "HTTP_PROXY-value",
-      HTTPS_PROXY: "HTTPS_PROXY-value",
-      NO_PROXY: "NO_PROXY-value",
-      ALL_PROXY: "ALL_PROXY-value",
-      http_proxy: "http_proxy-value",
-      https_proxy: "https_proxy-value",
-      no_proxy: "no_proxy-value",
-      all_proxy: "all_proxy-value",
-      NODE_EXTRA_CA_CERTS: "NODE_EXTRA_CA_CERTS-value",
-      SSL_CERT_FILE: "SSL_CERT_FILE-value",
-      SSL_CERT_DIR: "SSL_CERT_DIR-value",
-      [PLANTED]: "secret",
-    };
-
-    const env = childEnv({ source });
-
-    expect(env.HTTP_PROXY).toBe("HTTP_PROXY-value");
-    expect(env.HTTPS_PROXY).toBe("HTTPS_PROXY-value");
-    expect(env.NO_PROXY).toBe("NO_PROXY-value");
-    expect(env.ALL_PROXY).toBe("ALL_PROXY-value");
-    expect(env.http_proxy).toBe("http_proxy-value");
-    expect(env.https_proxy).toBe("https_proxy-value");
-    expect(env.no_proxy).toBe("no_proxy-value");
-    expect(env.all_proxy).toBe("all_proxy-value");
-    expect(env.NODE_EXTRA_CA_CERTS).toBe("NODE_EXTRA_CA_CERTS-value");
-    expect(env.SSL_CERT_FILE).toBe("SSL_CERT_FILE-value");
-    expect(env.SSL_CERT_DIR).toBe("SSL_CERT_DIR-value");
-    expect(env[PLANTED]).toBeUndefined();
-
-    const empty = childEnv({ source: {} });
-    expect(empty.HTTP_PROXY).toBeUndefined();
-    expect(empty.HTTPS_PROXY).toBeUndefined();
-    expect(empty.NO_PROXY).toBeUndefined();
-    expect(empty.ALL_PROXY).toBeUndefined();
-    expect(empty.http_proxy).toBeUndefined();
-    expect(empty.https_proxy).toBeUndefined();
-    expect(empty.no_proxy).toBeUndefined();
-    expect(empty.all_proxy).toBeUndefined();
-    expect(empty.NODE_EXTRA_CA_CERTS).toBeUndefined();
-    expect(empty.SSL_CERT_FILE).toBeUndefined();
-    expect(empty.SSL_CERT_DIR).toBeUndefined();
+    expect(env.UNLISTED).toBe("still-inherited");
   });
 });
 
 describe("seam marker", () => {
-  it("never passes through from the parent environment", () => {
-    const env = childEnv({ source: { FACTORY_SEAM: "forged:seam" } });
-    expect(env.FACTORY_SEAM).toBeUndefined();
+  it("passes through from the parent environment when no seam is given", () => {
+    const env = childEnv({
+      source: { FACTORY_SEAM: `${currentLaunchId()}:gate` },
+    });
+    expect(env.FACTORY_SEAM).toBe(`${currentLaunchId()}:gate`);
   });
 
-  it("is injected from the seam option and wins over an explicit value", () => {
+  it("is injected from the seam option and wins over inherited and explicit values", () => {
     const env = childEnv({
       seam: "turn-9",
       source: { FACTORY_SEAM: "forged:seam" },
-      allow: ["FACTORY_SEAM"],
       set: { FACTORY_SEAM: "also:forged" },
     });
     expect(env.FACTORY_SEAM).toBe(`${currentLaunchId()}:turn-9`);
@@ -175,36 +127,48 @@ describe("spawned child environments", () => {
 });
 
 function spawnedChildEnvironmentsPart1() {
-  it("runProcess spawns with only the allowlisted environment", async () => {
+  it("runProcess spawns with the factory's full inherited environment", async () => {
     process.env[PLANTED] = "s3cret";
     try {
       const env = await spawnedEnv();
 
-      expect(env[PLANTED]).toBeUndefined();
-      expect(Object.values(env)).not.toContain("s3cret");
+      expect(env[PLANTED]).toBe("s3cret");
       expect(env.PATH).toBe(process.env.PATH);
     } finally {
       delete process.env[PLANTED];
     }
   });
 
-  it("runProcess inherits a name the config allows and a value the caller sets", async () => {
+  it("runProcess explicit env values win over the inherited environment", async () => {
     process.env[PLANTED] = "inherited";
     try {
-      const allowed = await spawnedEnv({ envAllowlist: [PLANTED] });
-      expect(allowed[PLANTED]).toBe("inherited");
-
       const explicit = await spawnedEnv({ env: { [PLANTED]: "explicit" } });
       expect(explicit[PLANTED]).toBe("explicit");
     } finally {
       delete process.env[PLANTED];
     }
   });
+
+  it("runProcess deletes a name whose explicit value is undefined", async () => {
+    process.env[PLANTED] = "inherited";
+    try {
+      const env = await spawnedEnv({ env: { [PLANTED]: undefined } });
+      expect(env[PLANTED]).toBeUndefined();
+      expect(env.PATH).toBe(process.env.PATH);
+    } finally {
+      delete process.env[PLANTED];
+    }
+  });
+
+  it("runProcess stamps the seam marker when a seam is given", async () => {
+    const env = await spawnedEnv({ seam: "gate-1" });
+    expect(env.FACTORY_SEAM).toBe(`${currentLaunchId()}:gate-1`);
+  });
 }
 
 function spawnedChildEnvironmentsPart2() {
-  it("OmpRpc spawns with only the allowlisted environment", async () => {
-    const dir = makeTmp("env-allowlist-omp-");
+  it("OmpRpc spawns with the factory's full inherited environment", async () => {
+    const dir = makeTmp("env-inherit-omp-");
     const envFile = path.join(dir, "env.json");
     process.env[PLANTED] = "s3cret";
     try {
@@ -219,7 +183,7 @@ function spawnedChildEnvironmentsPart2() {
       await rpc.close();
 
       const env = readEnvFile(envFile);
-      expect(env[PLANTED]).toBeUndefined();
+      expect(env[PLANTED]).toBe("s3cret");
       expect(env.PATH).toBe(process.env.PATH);
     } finally {
       delete process.env[PLANTED];
@@ -229,34 +193,29 @@ function spawnedChildEnvironmentsPart2() {
 }
 
 function spawnedChildEnvironmentsPart3() {
-  it("the omp model catalog probe inherits the configured allowlist", async () => {
-    const dir = makeTmp("env-allowlist-catalog-");
+  it("the omp model catalog probe inherits the factory environment", async () => {
+    const dir = makeTmp("env-inherit-catalog-");
     const envFile = path.join(dir, "env.json");
-    const unshared = "FACTORY_PLANTED_UNSHARED";
     process.env[PLANTED] = "s3cret";
-    process.env[unshared] = "s3cret";
     try {
-      const catalog = createRealModelCatalog(
-        { omp: fakeOmpModelsBinary(dir, envFile) },
-        [PLANTED],
-      );
+      const catalog = createRealModelCatalog({
+        omp: fakeOmpModelsBinary(dir, envFile),
+      });
       expect(await catalog("omp", "p/m")).toBe(true);
 
       const env = readEnvFile(envFile);
       expect(env[PLANTED]).toBe("s3cret");
       expect(env.PATH).toBe(process.env.PATH);
-      expect(env[unshared]).toBeUndefined();
     } finally {
       delete process.env[PLANTED];
-      delete process.env[unshared];
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 }
 
 function spawnedChildEnvironmentsPart4() {
-  it("AcpxHarness's prompt child inherits only the allowlisted environment", async () => {
-    const dir = makeTmp("env-allowlist-acpx-");
+  it("AcpxHarness's prompt child inherits the factory environment", async () => {
+    const dir = makeTmp("env-inherit-acpx-");
     const envFile = path.join(dir, "env.json");
     const stub = createAcpxStub({ envFile });
     const harness = new AcpxHarness({
@@ -277,7 +236,7 @@ function spawnedChildEnvironmentsPart4() {
 
       expect(result.stop).toEqual({ kind: "done" });
       const env = readEnvFile(envFile);
-      expect(env[PLANTED]).toBeUndefined();
+      expect(env[PLANTED]).toBe("s3cret");
       expect(env.PATH).toBe(process.env.PATH);
     } finally {
       delete process.env[PLANTED];
@@ -288,8 +247,8 @@ function spawnedChildEnvironmentsPart4() {
 }
 
 function spawnedChildEnvironmentsPart5() {
-  it("AcpxHarness's prompt child inherits a name the config allows", async () => {
-    const dir = makeTmp("env-allowlist-acpx-");
+  it("AcpxHarness's prompt child inherits an explicit entry env value over the factory's", async () => {
+    const dir = makeTmp("env-inherit-acpx-");
     const envFile = path.join(dir, "env.json");
     const stub = createAcpxStub({ envFile });
     const harness = new AcpxHarness({
@@ -298,7 +257,7 @@ function spawnedChildEnvironmentsPart5() {
       binary: stub.binary,
       sessionDir: path.dirname(stub.binary),
       acpx: FAKE_ACPX,
-      envAllowlist: [PLANTED],
+      options: { env: { [PLANTED]: "explicit" } },
     });
     process.env[PLANTED] = "inherited";
     try {
@@ -309,7 +268,7 @@ function spawnedChildEnvironmentsPart5() {
         timeouts: { responseMs: 0, noProgressMs: 10_000, abortMs: 30_000 },
       });
 
-      expect(readEnvFile(envFile)[PLANTED]).toBe("inherited");
+      expect(readEnvFile(envFile)[PLANTED]).toBe("explicit");
     } finally {
       delete process.env[PLANTED];
       stub.cleanup();

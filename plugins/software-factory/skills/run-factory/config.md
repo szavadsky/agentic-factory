@@ -448,7 +448,6 @@ worktreeRoot: ~/.local/share/factory/worktrees
 promptsDir: ~/.local/share/factory/prompts        # run-layer prompt overlays
 lsp: true
 priceIds: { opencode/beam-free: reflection/beam-1.0-501b-a23b }
-envAllowlist: [ANTHROPIC_API_KEY]
 sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, /proc, --unshare-all, --share-net, --die-with-parent] }
 ```
 
@@ -618,11 +617,7 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   layers, process `calibration` text replaces `include/rules/calibration` and
   repo `codingRules` replaces `include/rules/clean-code`. An active preset is a
   run-layer addendum appending to the calibration.
-- Every child runs on a fixed base environment; proxy and TLS-trust variables
-  (HTTP_PROXY, HTTPS_PROXY, NO_PROXY, ALL_PROXY and their lowercase variants,
-  plus NODE_EXTRA_CA_CERTS, SSL_CERT_FILE, SSL_CERT_DIR) are in the base set;
-  only names in `envAllowlist` (and an acpx entry's `options.env`) inherit
-  from the factory.
+- Every child inherits the factory process's full environment by operator decision — gates and harness turns included — so provider keys reach gate and harness children. There is no environment allowlist or scrubbing; a caller that must keep a name out of one child deletes it explicitly, and explicit `env` values (an acpx entry's `options.env` included) win over the inherited ones.
 - `portability: [{ from, to }]` declares harness edges a session may resume
   across. `scouts.model` pins the omp architect's subagent model.
 
