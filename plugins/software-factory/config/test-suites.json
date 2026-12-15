@@ -569,6 +569,11 @@
       "name": "state-steering",
       "description": "Kernel state and steering behaviour: records, store backends, boundaries, containment, metrics, steers, holds and routing.",
       "files": [
+        "test/kernel/boundary-gate-coverage.test.ts",
+        "test/kernel/boundary-gate-forced.test.ts",
+        "test/kernel/boundary-gate-seam.test.ts",
+        "test/kernel/boundary-gate-sticky.test.ts",
+        "test/kernel/boundary-gate.test.ts",
         "test/kernel/boundary-flow-config.test.ts",
         "test/kernel/boundary-pack-context-pack.test.ts",
         "test/kernel/boundary-pack-debt-register.test.ts",

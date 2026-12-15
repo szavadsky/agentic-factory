@@ -1,7 +1,6 @@
 /** Step records, artifact references and the stores that read them. */
 
 import type { CheckResult } from "../../core/checks/types.js";
-import type { BaseFallback, RefMovePlan, SpawnRef } from "../record-types.js";
 import type {
   ModelRef,
   ServedUsage,
@@ -10,7 +9,9 @@ import type {
   TurnAttempt,
   Usage,
 } from "../../harness/types.js";
+import type { DrainedEpic } from "../dispatch-types.js";
 import type { PlanFile, PlanScope } from "../plan-file.js";
+import type { BaseFallback, RefMovePlan, SpawnRef } from "../record-types.js";
 import type { SlowFastMode } from "./config.js";
 import type { ArchitectReason, LaunchKind, StepActor } from "./flow.js";
 import type {
@@ -20,7 +21,6 @@ import type {
   RecordedOutcome,
 } from "./outcome.js";
 import type { Cause, CicdIncidentDisposition } from "./state.js";
-import type { DrainedEpic } from "../dispatch-types.js";
 import type { TaskFile, TaskFileFinding } from "./tasks.js";
 
 export type { RefMovePlan } from "../record-types.js";
@@ -58,8 +58,8 @@ export interface RecordOrphanEvidence {
  * One append-only record, materialized from `records/<dir>/`: `started.yaml`
  * exists before a turn, `end.yaml` commits it and seals its files read-only,
  * `outcome/<step>.yaml` (legacy: `outcome.yaml`) holds the agent's accepted outcome. Script steps have actor
- * `script` and no outcome, except `steer-routes`: it stores the accepted
- * steer-route map so the boundary never reads a failed rung's routes.
+ * `script` and no outcome, except `steer-routes` and `plan-check-routes`: they store their accepted
+ * route maps so the boundary never reads a failed rung's routes.
  */
 export interface StepRecord {
   seq: number;
@@ -176,6 +176,8 @@ export interface StepRecord {
   cause?: Cause;
   /** `epic-drains` records only: the epics a dispatch left drained, with their causes. */
   drainedEpics?: DrainedEpic[];
+  /** `plan-check-routes` records only: baseline findings the plan-check PM ladder could not fix; non-empty marks the round routed to the architect. */
+  planCheckFindings?: string[];
   /** The `slow-fast-mode` record only: the mode this launch resolved. */
   slowFastMode?: SlowFastMode;
   /** The `tester` record only: the launch ended before the tester finished. */
@@ -308,6 +310,8 @@ export interface RecordEnd {
   cause?: Cause;
   /** `epic-drains` records only: the epics a dispatch left drained, with their causes. */
   drainedEpics?: DrainedEpic[];
+  /** `plan-check-routes` records only: baseline findings the plan-check PM ladder could not fix; non-empty marks the round routed to the architect. */
+  planCheckFindings?: string[];
   /** The `slow-fast-mode` record only: the mode this launch resolved. */
   slowFastMode?: SlowFastMode;
   /** The `tester` record only: the launch ended before the tester finished. */

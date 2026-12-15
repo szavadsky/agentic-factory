@@ -14,18 +14,18 @@ import {
   type TurnAttempt,
   type Usage,
 } from "../harness/types.js";
-import { slowFastModeSchema } from "./slow-fast-mode.js";
+import type { DrainedEpic } from "./dispatch-types.js";
 import type { SpawnRef } from "./record-types.js";
-import type { StepRecord, WorkEdits } from "./types/records.js";
+import { slowFastModeSchema } from "./slow-fast-mode.js";
+import { ARCHITECT_REASONS } from "./types/flow.js";
 import {
   cicdConcernKindSchema,
   concernSchema,
   devPipelineOutcomeSchema,
   outcomeSchema,
 } from "./types/outcome.js";
+import type { StepRecord, WorkEdits } from "./types/records.js";
 import { causeSchema } from "./types/state.js";
-import { ARCHITECT_REASONS } from "./types/flow.js";
-import type { DrainedEpic } from "./dispatch-types.js";
 
 /** Evaluates to `true` only when `Inferred` covers every key of `Target` (including optional) and admits no unretired extra keys. */
 type AssertTrue<T extends true> = T;
@@ -289,6 +289,7 @@ const rawStepRecordSchema = z
     ok: z.boolean().optional(),
     cause: causeSchema.optional(),
     drainedEpics: z.array(drainedEpicSchema).optional(),
+    planCheckFindings: z.array(z.string().min(1)).optional(),
     startedAt: z.string(),
     endedAt: z.string().optional(),
   })

@@ -1,0 +1,411 @@
+import { describe, expect, it } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  type FakeHarness,
+  fakeTurnIdentity,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
+import { runBoundary } from "../../src/kernel/boundary.js";
+import { boundaryGate } from "../../src/kernel/boundary-gate.js";
+import { prepareBoundary } from "../../src/kernel/boundary-stage.js";
+import { postSteer } from "../../src/kernel/mailbox.js";
+import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { scriptMeta } from "../../src/kernel/record.js";
+import {
+  architectCalled,
+  boundaryFixture,
+  expectConsult,
+  scriptConsult,
+} from "./boundary-gate-helpers.js";
+import { CONCERN_ID, recordConcern } from "./concern-fixtures.js";
+import { cause, deriveState, task } from "./helpers.js";
+import { cleanupFlowRepo, whenTurn } from "./s2-helpers.js";
+import { writeHold } from "./steer-helpers.js";
+import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
+
+const TWO_TASKS = [task("alpha"), task("beta", { deps: ["alpha"] })];
+
+const EPIC_PLAN = `# Plan
+
+## Architect register
+
+- epic \`alpha\` | architect \`subarchitect\` | plan \`epics/alpha.md\` | scope \`alpha.txt\` | opened i1 | active
+`;
+
+function scriptAmendFollowUpChecker(harness: FakeHarness, slug: string): void {
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(
+        outcome({
+          summary: "the brief is stale",
+          planCheck: {
+            verdict: "progress",
+            evidence: [],
+            followUps: [
+              {
+                kind: "amend",
+                slug,
+                reason: "the brief is stale",
+              },
+            ],
+            concerns: [],
+          },
+        }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+  );
+}
+
+function scriptLeaveRoutePm(harness: FakeHarness, slug: string): void {
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(
+        outcome({
+          summary: `left ${slug} for the architect`,
+          planCheckRoutes: [
+            {
+              slug,
+              action: "leave",
+              reason: "the brief is stale",
+            },
+          ],
+        }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: checkerFollowUpPrompt },
+  );
+}
+
+function checkerFollowUpPrompt(
+  req: Parameters<typeof fakeTurnResult>[0],
+): boolean {
+  return (
+    whenTurn({ step: "pm" })(req) &&
+    promptWithMap(req).includes("checker follow-ups:") &&
+    !promptWithMap(req).includes("checker follow-ups: `none`")
+  );
+}
+
+function registerSkipAndDispatchabilityTests(): void {
+  it("skips when pending work resolves through a merged continuation and a resolved milestone", async () => {
+    const fx = await boundaryFixture({
+      tasks: [
+        task("alpha"),
+        task("gamma"),
+        task("delta", { base: "gamma" }),
+        task("m1-one", { milestone: "m1" }),
+        task("m1-two", { milestone: "m1" }),
+        task("beta", { deps: ["alpha", "gamma", "m1"] }),
+      ],
+      prepare: async (runtime) => {
+        await runtime.store.appendRecord(
+          scriptMeta(1, "park", { slug: "gamma", round: 1 }),
+          { ok: true, cause: cause("failed: gamma could not finish") },
+        );
+        for (const slug of ["delta", "m1-one", "m1-two"]) {
+          await runtime.store.appendRecord(scriptMeta(1, "merge", { slug }), {
+            ok: true,
+            commit: `commit-${slug}`,
+          });
+        }
+      },
+    });
+    try {
+      let consulted = false;
+      scriptConsult(fx.harness, fx.runtime.store.goalDir, {
+        onConsult: () => {
+          consulted = true;
+        },
+      });
+      const boundary = await runBoundary(fx.runtime, { relaunch: false });
+      expect(boundary.decision).toBe("continue");
+      expect(boundary.cause).toContain("consult skipped");
+      expect(consulted).toBe(false);
+      expect(architectCalled(fx.harness)).toBe(false);
+      const state = await deriveState(fx.runtime);
+      expect(state.tasks.alpha?.status).toBe("ready");
+      expect(state.tasks.beta?.status).toBe("pending");
+      expect(state.tasks.gamma?.status).toBe("parked");
+      expect(state.tasks.delta?.status).toBe("merged");
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 120_000);
+
+  it("consults at the gate when an open concern holds the only ready task with productive pending work", async () => {
+    const fx = await boundaryFixture({
+      tasks: [task("alpha"), task("beta", { deps: ["gamma"] }), task("gamma")],
+      prepare: async (runtime) => {
+        await recordConcern(runtime, "reporter");
+        writeHold(runtime, CONCERN_ID, ["alpha"]);
+      },
+    });
+    try {
+      const context = await prepareBoundary(fx.runtime, { relaunch: false });
+      const running = context.state.tasks.gamma;
+      if (running === undefined) throw new Error("gamma state missing");
+      running.status = "running";
+      await expect(
+        boundaryGate(context, { checkerRouted: false }),
+      ).resolves.toEqual({
+        consult: true,
+        cause: "no dispatchable ready plan work remains",
+      });
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 120_000);
+
+  it("consults at the gate when the only ready task is type-blocked with productive pending work", async () => {
+    const fx = await boundaryFixture({
+      tasks: [
+        task("alpha", { type: "blocked-type" }),
+        task("beta", { deps: ["gamma"] }),
+        task("gamma"),
+      ],
+      prepare: async (runtime) => {
+        runtime.infraHandling = {
+          incidents: [],
+          advisoryGates: new Set(),
+          blockedTaskTypes: new Set(["blocked-type"]),
+        };
+      },
+    });
+    try {
+      const context = await prepareBoundary(fx.runtime, { relaunch: false });
+      const running = context.state.tasks.gamma;
+      if (running === undefined) throw new Error("gamma state missing");
+      running.status = "running";
+      await expect(
+        boundaryGate(context, { checkerRouted: false }),
+      ).resolves.toEqual({
+        consult: true,
+        cause: "no dispatchable ready plan work remains",
+      });
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 120_000);
+
+  it("consults when a pending steer names an epic architect", async () => {
+    const fx = await boundaryFixture({
+      tasks: TWO_TASKS,
+      plan: EPIC_PLAN,
+      prepare: async (runtime) => {
+        await postSteer(
+          runtime.store,
+          "s1",
+          "---\nepic: alpha\nat: boundary\n---\nHold this epic for its architect.\n",
+        );
+      },
+    });
+    try {
+      await expectConsult(fx);
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 120_000);
+
+  it("consults when the holds read fails", async () => {
+    const fx = await boundaryFixture({
+      tasks: TWO_TASKS,
+      prepare: async (runtime) => {
+        const holds = runtime.store.mailbox.holds;
+        fs.rmSync(holds, { recursive: true, force: true });
+        fs.mkdirSync(path.dirname(holds), { recursive: true });
+        fs.writeFileSync(holds, "not a directory\n", "utf8");
+      },
+    });
+    try {
+      await expectConsult(fx);
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 120_000);
+}
+
+function registerCheckerRoutingTests(): void {
+  it("consults when the checker's PM exhausts on productive ready and pending work", async () => {
+    const fx = await boundaryFixture({
+      tasks: TWO_TASKS,
+      planCheckRounds: 1,
+      check: (harness) => {
+        scriptAmendFollowUpChecker(harness, "alpha");
+        harness.script(
+          (req, ctx) => {
+            ctx.writeOutcome(outcome({ summary: "no routes to offer" }));
+            return fakeTurnResult(req);
+          },
+          { when: checkerFollowUpPrompt, fallback: true },
+        );
+      },
+    });
+    try {
+      let consulted = false;
+      scriptConsult(fx.harness, fx.runtime.store.goalDir, {
+        onConsult: () => {
+          consulted = true;
+        },
+      });
+      const boundary = await runBoundary(fx.runtime, { relaunch: false });
+      expect(boundary.stop).toBeUndefined();
+      expect(consulted).toBe(true);
+      expect(architectCalled(fx.harness)).toBe(true);
+      expect(
+        fx.harness.calls.filter(
+          (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
+        ),
+      ).toHaveLength(1);
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 120_000);
+
+  it("consults on the next boundary when the spent checker round's PM left a follow-up", async () => {
+    const fx = await boundaryFixture({
+      tasks: [
+        task("alpha"),
+        task("beta", { deps: ["alpha"] }),
+        task("historical", { deps: ["missing"] }),
+      ],
+      planCheckRounds: 1,
+      check: (harness) => {
+        scriptAmendFollowUpChecker(harness, "alpha");
+        scriptLeaveRoutePm(harness, "alpha");
+      },
+      prepare: async (runtime) => {
+        await runtime.store.appendRecord(
+          scriptMeta(1, "merge", { slug: "historical" }),
+          { ok: true, commit: "historical-commit" },
+        );
+      },
+    });
+    try {
+      let consulted = false;
+      scriptConsult(fx.harness, fx.runtime.store.goalDir, {
+        onConsult: () => {
+          consulted = true;
+        },
+      });
+      const first = await runBoundary(fx.runtime, { relaunch: false });
+      expect(first.decision).toBe("continue");
+      expect(first.cause).toContain("PM ladder routed to the architect");
+      expect(consulted).toBe(false);
+      expect(architectCalled(fx.harness)).toBe(false);
+
+      const second = await runBoundary(fx.runtime, { relaunch: false });
+      expect(second.stop).toBeUndefined();
+      expect(consulted).toBe(true);
+      expect(architectCalled(fx.harness)).toBe(true);
+      expect(
+        fx.harness.calls.filter(
+          (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
+        ),
+      ).toHaveLength(1);
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 120_000);
+
+  it("consults when a spent checker budget's last check returned an architect verdict", async () => {
+    const fx = await boundaryFixture({
+      tasks: TWO_TASKS,
+      planCheckRounds: 1,
+      prepare: async (runtime) => {
+        await runtime.store.appendRecord(
+          { iteration: 1, step: PLAN_CHECK_STEP, round: 1, actor: "agent" },
+          {
+            ok: true,
+            outcome: outcome({
+              summary: "direction problem",
+              planCheck: {
+                verdict: "architect",
+                evidence: [],
+                followUps: [],
+                concerns: [],
+              },
+            }),
+          },
+        );
+      },
+    });
+    try {
+      let consulted = false;
+      scriptConsult(fx.harness, fx.runtime.store.goalDir, {
+        onConsult: () => {
+          consulted = true;
+        },
+      });
+      const boundary = await runBoundary(fx.runtime, { relaunch: false });
+      expect(boundary.stop).toBeUndefined();
+      expect(consulted).toBe(true);
+      expect(architectCalled(fx.harness)).toBe(true);
+      expect(
+        fx.harness.calls.filter(
+          (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
+        ),
+      ).toHaveLength(0);
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 120_000);
+
+  it("consults when a spent checker budget's last check left uncommitted follow-ups", async () => {
+    const fx = await boundaryFixture({
+      tasks: TWO_TASKS,
+      planCheckRounds: 1,
+      prepare: async (runtime) => {
+        await runtime.store.appendRecord(
+          { iteration: 1, step: PLAN_CHECK_STEP, round: 1, actor: "agent" },
+          {
+            ok: true,
+            outcome: outcome({
+              summary: "unrouted follow-ups",
+              planCheck: {
+                verdict: "progress",
+                evidence: [],
+                followUps: [
+                  {
+                    kind: "amend",
+                    slug: "alpha",
+                    reason: "the brief is stale",
+                  },
+                ],
+                concerns: [],
+              },
+            }),
+          },
+        );
+      },
+    });
+    try {
+      let consulted = false;
+      scriptConsult(fx.harness, fx.runtime.store.goalDir, {
+        onConsult: () => {
+          consulted = true;
+        },
+      });
+      const boundary = await runBoundary(fx.runtime, { relaunch: false });
+      expect(boundary.stop).toBeUndefined();
+      expect(consulted).toBe(true);
+      expect(architectCalled(fx.harness)).toBe(true);
+      expect(
+        fx.harness.calls.filter(
+          (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
+        ),
+      ).toHaveLength(0);
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 120_000);
+}
+
+describe("boundary consult gate branch coverage", () => {
+  registerSkipAndDispatchabilityTests();
+  registerCheckerRoutingTests();
+});

@@ -1,0 +1,187 @@
+/**
+ * The boundary's consult gate: the expensive architect consult runs only when
+ * dispatchable ready plan work cannot simply proceed. A forced consult reason,
+ * a checker routing to the architect, a missing plan, no dispatchable ready
+ * work, an exhausted plan, remaining work blocked on the architect, or work
+ * made moot by a pending steer or concern each keep the consult. Otherwise the
+ * iteration resumes dispatch without invoking the architecture flow.
+ */
+import type { ConsultContext } from "./boundary-types.js";
+import { openConcernIds } from "./context-pack/misc.js";
+import { baseContinuations, milestoneMembers } from "./derive/shared.js";
+import { openTask } from "./derive.js";
+import { activeHolds } from "./dispatch-holds.js";
+import { taskTypeBlocked } from "./infra-handling.js";
+import { type Hold, readHolds, scanInbox } from "./mailbox.js";
+import type { TaskFile, TaskState } from "./types.js";
+
+/** The gate's decision and the cause that names why it consulted or skipped. */
+interface GateDecision {
+  consult: boolean;
+  cause: string;
+}
+
+function consult(cause: string): GateDecision {
+  return { consult: true, cause };
+}
+
+function skip(cause: string): GateDecision {
+  return { consult: false, cause };
+}
+
+/** Holds decide nothing when unreadable: the gate consults instead of skipping blindly. */
+async function readGateHolds(
+  context: ConsultContext,
+): Promise<Hold[] | undefined> {
+  try {
+    return (
+      await readHolds(context.runtime.store, {
+        knownSlugs: context.tasks.map((task) => task.slug),
+      })
+    ).holds;
+  } catch {
+    return undefined;
+  }
+}
+
+type HeldTest = (slug: string, task: TaskState) => boolean;
+
+/**
+ * Whether the work's dependencies can still resolve through normal dispatch:
+ * landed slugs resolve, ready/running slugs resolve unless held or type-blocked,
+ * pending slugs resolve when every dependency does, and parked/cancelled slugs
+ * resolve through a live or landed continuation.
+ */
+function dependencyResolver(context: ConsultContext) {
+  const { runtime, state } = context;
+  const taskFiles = new Map(context.tasks.map((task) => [task.slug, task]));
+  const continuations = baseContinuations(context.tasks);
+  const milestones = milestoneMembers(context.tasks);
+
+  const blockedByType = (slug: string): boolean => {
+    const file = taskFiles.get(slug);
+    return file !== undefined && taskTypeBlocked(runtime, file);
+  };
+
+  function resolvesMilestone(
+    slug: string,
+    visiting: ReadonlySet<string>,
+    held: HeldTest,
+  ): boolean {
+    const members = milestones.get(slug);
+    if (members === undefined) return false;
+    return members.every((member) => resolvesWith(member, visiting, held));
+  }
+
+  function resolvesPending(
+    slug: string,
+    visiting: ReadonlySet<string>,
+    held: HeldTest,
+  ): boolean {
+    const file = taskFiles.get(slug);
+    if (file === undefined) return false;
+    return file.deps.every((dep) => resolvesWith(dep, visiting, held));
+  }
+
+  function resolvesContinuation(
+    slug: string,
+    visiting: ReadonlySet<string>,
+    held: HeldTest,
+  ): boolean {
+    return (continuations.get(slug) ?? []).some((child) =>
+      resolvesWith(child, visiting, held),
+    );
+  }
+
+  function resolvesWith(
+    slug: string,
+    visiting: ReadonlySet<string>,
+    held: HeldTest,
+  ): boolean {
+    if (visiting.has(slug)) return false;
+    const next = new Set(visiting).add(slug);
+    const task = state.tasks[slug];
+    if (task === undefined) return resolvesMilestone(slug, next, held);
+    if (task.status === "merged" || task.status === "finished") return true;
+    if (held(slug, task) || blockedByType(slug)) return false;
+    if (task.status === "ready" || task.status === "running") return true;
+    if (task.status === "pending") return resolvesPending(slug, next, held);
+    if (task.status === "parked" || task.status === "cancelled")
+      return resolvesContinuation(slug, next, held);
+    return false;
+  }
+
+  return {
+    blockedByType,
+    satisfiesWith: (task: TaskFile, held: HeldTest): boolean =>
+      task.deps.every((dep) => resolvesWith(dep, new Set([task.slug]), held)),
+  };
+}
+
+/**
+ * The gate's one decision over the boundary's prepared context and the
+ * checker's routing signal.
+ */
+export async function boundaryGate(
+  context: ConsultContext,
+  opts: { checkerRouted: boolean },
+): Promise<GateDecision> {
+  const { runtime, state, opts: boundaryOpts } = context;
+  if (boundaryOpts.cicdArchitect)
+    return consult("explicit CI/CD architect launch");
+  if (boundaryOpts.relaunch) return consult("relaunch");
+  if ((boundaryOpts.drainedEpics?.length ?? 0) > 0)
+    return consult("drained epic escalation");
+  if (context.steers.some((steer) => steer.urgent))
+    return consult("urgent steer");
+  if (opts.checkerRouted)
+    return consult("the plan checker routed to the architect");
+  if (!(await runtime.store.plans.exists())) return consult("no plan exists");
+  if (context.forArchitect.length > 0 || context.forEpicArchitect.size > 0)
+    return consult("a pending steer awaits the architect");
+  if (state.cicdConcern !== undefined) return consult("open CI/CD concern");
+
+  const holds = await readGateHolds(context);
+  if (holds === undefined)
+    return consult("holds unreadable; consult not skipped");
+  const pendingSteerIds = new Set(
+    (await scanInbox(runtime.store, { settleMs: 0 })).map((steer) => steer.id),
+  );
+  const openConcerns = openConcernIds(context.records, context.tasks, holds);
+  const active = activeHolds(holds, pendingSteerIds, openConcerns);
+  const held: HeldTest = (slug, task) =>
+    task.started !== true &&
+    (active.goal !== undefined || active.slugs.has(slug));
+  const taskFiles = new Map(context.tasks.map((task) => [task.slug, task]));
+  const dependencies = dependencyResolver(context);
+  const open = Object.entries(state.tasks).filter(([, task]) => openTask(task));
+  const ready = open.filter(([, task]) => task.status === "ready");
+  const readyDispatchable = ready.filter(
+    ([slug, task]) =>
+      !held(slug, task) &&
+      !(taskFiles.has(slug) && dependencies.blockedByType(slug)),
+  );
+  if (readyDispatchable.length === 0)
+    return consult("no dispatchable ready plan work remains");
+
+  const pending = open.filter(([, task]) => task.status === "pending");
+  if (pending.length === 0)
+    return consult("plan exhausted: no pending work behind the ready queue");
+  if (pending.every(([slug, task]) => held(slug, task)))
+    return consult(
+      "remaining work is moot in light of a pending steer or concern",
+    );
+  const productivePending = pending.filter(([slug, task]) => {
+    if (held(slug, task)) return false;
+    const file = taskFiles.get(slug);
+    if (file === undefined) return false;
+    if (dependencies.blockedByType(slug)) return false;
+    return dependencies.satisfiesWith(file, held);
+  });
+  if (productivePending.length === 0)
+    return consult("all remaining open work is blocked on the architect");
+
+  return skip(
+    "dispatchable ready plan work and productive pending work exist; consult skipped, dispatch resumes",
+  );
+}
