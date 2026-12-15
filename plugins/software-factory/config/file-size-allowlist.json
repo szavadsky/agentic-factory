@@ -17,6 +17,7 @@
   "test/kernel/merge-conflict-parks.test.ts": "split-merge-conflict-parks-test",
   "test/kernel/multirepo-tree-seam.test.ts": "split-multirepo-tree-seam-test",
   "test/kernel/saga-helpers.ts": "split-saga-helpers",
+  "test/kernel/seam-reap.test.ts": "split-seam-reap-test",
   "test/kernel/schema-validation.test.ts": "split-schema-validation-test",
   "test/kernel/turn-outage-retry.test.ts": "split-turn-outage-retry-test",
   "test/kernel/turn-seam-reap.test.ts": "split-turn-seam-reap-test",
