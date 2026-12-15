@@ -81,6 +81,11 @@ export const PM_RULES = [
     text: "A folded or cited concern's brief carries the concern text with the validity ask.",
   },
   {
+    id: "concern-scope",
+    modes: CONCERN_MODES,
+    text: 'This turn decides only the listed concerns and debts: fold a listed concern into a pending or ready task that has not started, file its follow-up (`source: "concern: <iteration>"` citing the concern), or close, forward or block it with a hold. It derives no plan bullet, re-derives no brief and edits no other task; derivation is the boundary derive turn\'s work, so a concern asking for it is forwarded, not derived here.',
+  },
+  {
     id: "dep-fix",
     modes: PLAN_CHECK_MODES,
     text: "A `missing-dep` continue may drop dead deps from its own slug's list — deps on missing or cancelled tasks or milestones — and adds none.",

@@ -713,6 +713,7 @@
         "test/kernel/pm-flow-config.test.ts",
         "test/kernel/pm-ladder-baseline.test.ts",
         "test/kernel/pm-mode-sections.test.ts",
+        "test/kernel/pm-concern-scope.test.ts",
         "test/kernel/pm-over-plan-scopes.test.ts",
         "test/kernel/pm-stall-held-amend.test.ts",
         "test/kernel/pm-stall-validation.test.ts",
