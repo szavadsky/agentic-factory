@@ -450,55 +450,59 @@ async function expectLaunch3(ctx: E2ECtx): Promise<void> {
 }
 
 function registerCrossSliceE2EInitSteerAndThreeLaunchesThroughS2S3S4Part1(): void {
-  it.skipIf(process.platform === "win32")("merges, parks, continues with base, answers the steer and ends done", async () => {
-    const repo = createTmpRepo();
-    const goalDir = path.join(repo.dir, ".factory/artifacts/demo");
-    const ctx: E2ECtx = {
-      repo,
-      goalDir,
-      goal: {
+  it.skipIf(process.platform === "win32")(
+    "merges, parks, continues with base, answers the steer and ends done",
+    async () => {
+      const repo = createTmpRepo();
+      const goalDir = path.join(repo.dir, ".factory/artifacts/demo");
+      const ctx: E2ECtx = {
         repo,
         goalDir,
-        recordsDir: path.join(goalDir, "records"),
-        planPath: path.join(goalDir, "plan.md"),
-        tasksDir: path.join(goalDir, "tasks"),
-      },
-      steerId: "",
-      betaTip: "",
-      integrationBefore: "",
-    };
-    try {
-      await e2eInit(ctx);
+        goal: {
+          repo,
+          goalDir,
+          recordsDir: path.join(goalDir, "records"),
+          planPath: path.join(goalDir, "plan.md"),
+          tasksDir: path.join(goalDir, "tasks"),
+        },
+        steerId: "",
+        betaTip: "",
+        integrationBefore: "",
+      };
+      try {
+        await e2eInit(ctx);
 
-      // Launch 1: alpha merges, beta is rejected on review, gamma waits.
-      const first = new FakeHarness({ id: "fake" });
-      scriptLaunch1Planning(first, ctx);
-      scriptLaunch1Tasks(first);
-      await expectDispatch(3, ["run", "--repo", repo.dir, "--goal", "demo"], {
-        harnesses: { fake: first },
-      });
-      await expectLaunch1(ctx);
-      await steerBeta2(ctx);
+        // Launch 1: alpha merges, beta is rejected on review, gamma waits.
+        const first = new FakeHarness({ id: "fake" });
+        scriptLaunch1Planning(first, ctx);
+        scriptLaunch1Tasks(first);
+        await expectDispatch(3, ["run", "--repo", repo.dir, "--goal", "demo"], {
+          harnesses: { fake: first },
+        });
+        await expectLaunch1(ctx);
+        await steerBeta2(ctx);
 
-      // Launch 2: architect answers the steer, PM reconciles, beta2 continues
-      // beta's kept branch, gamma follows beta2.
-      const second = new FakeHarness({ id: "fake" });
-      scriptLaunch2Planning(second, ctx);
-      scriptLaunch2Tasks(second);
-      ctx.integrationBefore = repo
-        .git(["rev-parse", "factory/demo"])
-        .stdout.trim();
-      await expectDispatch(3, ["run", "--repo", repo.dir, "--goal", "demo"], {
-        harnesses: { fake: second },
-      });
-      await expectLaunch2Merged(ctx);
-      await expectLaunch2Continuation(ctx);
-      await expectLaunch2Steer(ctx);
+        // Launch 2: architect answers the steer, PM reconciles, beta2 continues
+        // beta's kept branch, gamma follows beta2.
+        const second = new FakeHarness({ id: "fake" });
+        scriptLaunch2Planning(second, ctx);
+        scriptLaunch2Tasks(second);
+        ctx.integrationBefore = repo
+          .git(["rev-parse", "factory/demo"])
+          .stdout.trim();
+        await expectDispatch(3, ["run", "--repo", repo.dir, "--goal", "demo"], {
+          harnesses: { fake: second },
+        });
+        await expectLaunch2Merged(ctx);
+        await expectLaunch2Continuation(ctx);
+        await expectLaunch2Steer(ctx);
 
-      await launch3(ctx);
-      await expectLaunch3(ctx);
-    } finally {
-      cleanup(ctx.goal);
-    }
-  }, 90_000);
+        await launch3(ctx);
+        await expectLaunch3(ctx);
+      } finally {
+        cleanup(ctx.goal);
+      }
+    },
+    90_000,
+  );
 }

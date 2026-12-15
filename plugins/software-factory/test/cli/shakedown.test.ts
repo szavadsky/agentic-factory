@@ -120,36 +120,41 @@ function seedRepo(): TmpRepo {
 }
 
 describe("makeShakedownRepo", () => {
-  it.skipIf(process.platform === "win32")("creates an initial green git repository at dest", () => {
-    const tmp = makeTmp("shakedown-make-");
-    const dest = path.join(tmp, "kv");
-    const { dir: bunDir, argvLog } = fakeBunDir("ok");
-    try {
-      const created = makeShakedownRepo({
-        dest,
-        env: { ...process.env, PATH: `${bunDir}:${process.env.PATH}` },
-      });
-      expect(created).toBe(dest);
-      expect(fs.existsSync(path.join(dest, "package.json"))).toBe(true);
-      expect(fs.existsSync(path.join(dest, "tsconfig.json"))).toBe(true);
-      expect(fs.existsSync(path.join(dest, ".gitignore"))).toBe(true);
-      expect(fs.existsSync(path.join(dest, "README.md"))).toBe(true);
-      expect(fs.existsSync(path.join(dest, "src/version.ts"))).toBe(true);
-      expect(fs.existsSync(path.join(dest, "test/version.test.ts"))).toBe(true);
+  it.skipIf(process.platform === "win32")(
+    "creates an initial green git repository at dest",
+    () => {
+      const tmp = makeTmp("shakedown-make-");
+      const dest = path.join(tmp, "kv");
+      const { dir: bunDir, argvLog } = fakeBunDir("ok");
+      try {
+        const created = makeShakedownRepo({
+          dest,
+          env: { ...process.env, PATH: `${bunDir}:${process.env.PATH}` },
+        });
+        expect(created).toBe(dest);
+        expect(fs.existsSync(path.join(dest, "package.json"))).toBe(true);
+        expect(fs.existsSync(path.join(dest, "tsconfig.json"))).toBe(true);
+        expect(fs.existsSync(path.join(dest, ".gitignore"))).toBe(true);
+        expect(fs.existsSync(path.join(dest, "README.md"))).toBe(true);
+        expect(fs.existsSync(path.join(dest, "src/version.ts"))).toBe(true);
+        expect(fs.existsSync(path.join(dest, "test/version.test.ts"))).toBe(
+          true,
+        );
 
-      const gitLog = spawnSync("git", ["log", "-1", "--pretty=%s"], {
-        cwd: dest,
-        encoding: "utf8",
-      });
-      expect(gitLog.stdout.trim()).toBe("empty green project");
+        const gitLog = spawnSync("git", ["log", "-1", "--pretty=%s"], {
+          cwd: dest,
+          encoding: "utf8",
+        });
+        expect(gitLog.stdout.trim()).toBe("empty green project");
 
-      const calls = fs.readFileSync(argvLog, "utf8").trim().split("\n");
-      expect(calls).toEqual(["install --silent", "test", "run typecheck"]);
-    } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
-      fs.rmSync(bunDir, { recursive: true, force: true });
-    }
-  });
+        const calls = fs.readFileSync(argvLog, "utf8").trim().split("\n");
+        expect(calls).toEqual(["install --silent", "test", "run typecheck"]);
+      } finally {
+        fs.rmSync(tmp, { recursive: true, force: true });
+        fs.rmSync(bunDir, { recursive: true, force: true });
+      }
+    },
+  );
 
   it("refuses to overwrite an existing destination and fails on missing dest", () => {
     const tmp = makeTmp("shakedown-exists-");
@@ -165,27 +170,30 @@ describe("makeShakedownRepo", () => {
     }
   });
 
-  it.skipIf(process.platform === "win32")("fails loudly when bun test fails before committing", () => {
-    const tmp = makeTmp("shakedown-red-");
-    const dest = path.join(tmp, "kv");
-    const { dir: bunDir } = fakeBunDir("fail-test");
-    try {
-      expect(() =>
-        makeShakedownRepo({
-          dest,
-          env: { ...process.env, PATH: `${bunDir}:${process.env.PATH}` },
-        }),
-      ).toThrow("bun failed with exit 1");
-      const gitLog = spawnSync("git", ["rev-parse", "HEAD"], {
-        cwd: dest,
-        encoding: "utf8",
-      });
-      expect(gitLog.status).not.toBe(0);
-    } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
-      fs.rmSync(bunDir, { recursive: true, force: true });
-    }
-  });
+  it.skipIf(process.platform === "win32")(
+    "fails loudly when bun test fails before committing",
+    () => {
+      const tmp = makeTmp("shakedown-red-");
+      const dest = path.join(tmp, "kv");
+      const { dir: bunDir } = fakeBunDir("fail-test");
+      try {
+        expect(() =>
+          makeShakedownRepo({
+            dest,
+            env: { ...process.env, PATH: `${bunDir}:${process.env.PATH}` },
+          }),
+        ).toThrow("bun failed with exit 1");
+        const gitLog = spawnSync("git", ["rev-parse", "HEAD"], {
+          cwd: dest,
+          encoding: "utf8",
+        });
+        expect(gitLog.status).not.toBe(0);
+      } finally {
+        fs.rmSync(tmp, { recursive: true, force: true });
+        fs.rmSync(bunDir, { recursive: true, force: true });
+      }
+    },
+  );
 });
 
 describe("runShakedown", () => {

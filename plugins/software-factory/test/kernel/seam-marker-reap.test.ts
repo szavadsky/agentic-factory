@@ -32,93 +32,105 @@ function killGroupBestEffort(pgid: number | undefined): void {
 }
 
 describe("seam reap rule — env marker identity", () => {
-  it.skipIf(process.platform === "win32")("kills a setsid child that a TERM trap spawns and that leaves the worktree before the timeout reap (QA 00050)", async () => {
-    const dir = makeTmp("seam-marker-trap-");
-    const outside = makeTmp("seam-marker-trap-out-");
-    const childFile = path.join(outside, "child.pid");
-    let child: number | undefined;
-    try {
-      const inner = `cd ${quote(outside)}; echo $$ > ${quote(childFile)}; sleep 10`;
-      const gate: GateConfig = {
-        id: "term-trap-escape",
-        command: [
-          `trap ${quote(`${DETACH} sh -c ${quote(inner)} </dev/null >/dev/null 2>&1 & sleep 0.5`)} TERM`,
-          "while :; do sleep 0.05; done",
-        ].join("\n"),
-        timeoutSec: 0.3,
-      };
-      const { res } = await runDeclaredGate(dir, gate);
-      expect(res.timedOut).toBe(true);
+  it.skipIf(process.platform === "win32")(
+    "kills a setsid child that a TERM trap spawns and that leaves the worktree before the timeout reap (QA 00050)",
+    async () => {
+      const dir = makeTmp("seam-marker-trap-");
+      const outside = makeTmp("seam-marker-trap-out-");
+      const childFile = path.join(outside, "child.pid");
+      let child: number | undefined;
+      try {
+        const inner = `cd ${quote(outside)}; echo $$ > ${quote(childFile)}; sleep 10`;
+        const gate: GateConfig = {
+          id: "term-trap-escape",
+          command: [
+            `trap ${quote(`${DETACH} sh -c ${quote(inner)} </dev/null >/dev/null 2>&1 & sleep 0.5`)} TERM`,
+            "while :; do sleep 0.05; done",
+          ].join("\n"),
+          timeoutSec: 0.3,
+        };
+        const { res } = await runDeclaredGate(dir, gate);
+        expect(res.timedOut).toBe(true);
 
-      child = await waitForPid(childFile);
-      expect(await waitDead([child])).toEqual([]);
-    } finally {
-      killGroupBestEffort(child);
-      fs.rmSync(outside, { recursive: true, force: true });
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  }, 30_000);
+        child = await waitForPid(childFile);
+        expect(await waitDead([child])).toEqual([]);
+      } finally {
+        killGroupBestEffort(child);
+        fs.rmSync(outside, { recursive: true, force: true });
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
 
-  it.skipIf(process.platform === "win32")("spares an unmarked runProcess helper whose cwd is the same dir across a gate's reap", async () => {
-    const dir = makeTmp("seam-marker-helper-");
-    const helperFile = path.join(dir, "helper.pid");
-    const helper = runProcess({
-      cmd: `echo $$ > ${quote(helperFile)}; exec sleep 10`,
-      cwd: dir,
-    });
-    let helperPid: number | undefined;
-    try {
-      helperPid = await waitForPid(helperFile);
-      const { res } = await runDeclaredGate(dir, {
-        id: "green-beside-helper",
-        command: `${DETACH} sh -c 'sleep 10' </dev/null >/dev/null 2>&1 &`,
-        timeoutSec: 10,
+  it.skipIf(process.platform === "win32")(
+    "spares an unmarked runProcess helper whose cwd is the same dir across a gate's reap",
+    async () => {
+      const dir = makeTmp("seam-marker-helper-");
+      const helperFile = path.join(dir, "helper.pid");
+      const helper = runProcess({
+        cmd: `echo $$ > ${quote(helperFile)}; exec sleep 10`,
+        cwd: dir,
       });
-      expect(res.code).toBe(0);
-      expect(hostOs().isProcessAlive(helperPid)).toBe(true);
-      await reapGateProcesses(dir);
-      expect(hostOs().isProcessAlive(helperPid)).toBe(true);
-    } finally {
-      killGroupBestEffort(helperPid);
-      await helper;
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  }, 30_000);
+      let helperPid: number | undefined;
+      try {
+        helperPid = await waitForPid(helperFile);
+        const { res } = await runDeclaredGate(dir, {
+          id: "green-beside-helper",
+          command: `${DETACH} sh -c 'sleep 10' </dev/null >/dev/null 2>&1 &`,
+          timeoutSec: 10,
+        });
+        expect(res.code).toBe(0);
+        expect(hostOs().isProcessAlive(helperPid)).toBe(true);
+        await reapGateProcesses(dir);
+        expect(hostOs().isProcessAlive(helperPid)).toBe(true);
+      } finally {
+        killGroupBestEffort(helperPid);
+        await helper;
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
 
-  it.skipIf(process.platform === "win32")("reapSeam kills one seam's marked groups outside its cwd and spares another live seam's", async () => {
-    const dir = makeTmp("seam-marker-one-");
-    const outside = makeTmp("seam-marker-one-out-");
-    const target = newSeamId();
-    const other = newSeamId();
-    const mark = (seamId: string) =>
-      spawn("sleep", ["10"], {
-        cwd: outside,
-        detached: true,
-        stdio: "ignore",
-        env: seamEnv(seamId),
-      });
-    const targeted = mark(target);
-    const spared = mark(other);
-    const releaseOther = trackSeamGroup(dir, spared.pid!, other);
-    try {
-      await waitForCondition(
-        () =>
-          (hostOs().processes() ?? []).filter(
-            (proc) => proc.seam !== undefined && proc.cwd === outside,
-          ).length >= 2,
-        "markers visible",
-      );
-      await reapSeam(target);
-      expect(await waitDead([targeted.pid!])).toEqual([]);
-      expect(hostOs().isProcessAlive(spared.pid!)).toBe(true);
-    } finally {
-      releaseOther();
-      killGroupBestEffort(targeted.pid);
-      killGroupBestEffort(spared.pid);
-      fs.rmSync(outside, { recursive: true, force: true });
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  }, 30_000);
+  it.skipIf(process.platform === "win32")(
+    "reapSeam kills one seam's marked groups outside its cwd and spares another live seam's",
+    async () => {
+      const dir = makeTmp("seam-marker-one-");
+      const outside = makeTmp("seam-marker-one-out-");
+      const target = newSeamId();
+      const other = newSeamId();
+      const mark = (seamId: string) =>
+        spawn("sleep", ["10"], {
+          cwd: outside,
+          detached: true,
+          stdio: "ignore",
+          env: seamEnv(seamId),
+        });
+      const targeted = mark(target);
+      const spared = mark(other);
+      const releaseOther = trackSeamGroup(dir, spared.pid!, other);
+      try {
+        await waitForCondition(
+          () =>
+            (hostOs().processes() ?? []).filter(
+              (proc) => proc.seam !== undefined && proc.cwd === outside,
+            ).length >= 2,
+          "markers visible",
+        );
+        await reapSeam(target);
+        expect(await waitDead([targeted.pid!])).toEqual([]);
+        expect(hostOs().isProcessAlive(spared.pid!)).toBe(true);
+      } finally {
+        releaseOther();
+        killGroupBestEffort(targeted.pid);
+        killGroupBestEffort(spared.pid);
+        fs.rmSync(outside, { recursive: true, force: true });
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
 
   it("passes the marker through bwrap unchanged", async () => {
     if (!BWRAP) return;

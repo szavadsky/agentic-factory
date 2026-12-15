@@ -137,48 +137,56 @@ describe("goal branch cuts from current checkout without touching it", () => {
     }
   }, 60_000);
 
-  it.skipIf(process.platform === "win32")("follows advances on the feature branch it was cut from even after the user switches branches", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      repo.git(["checkout", "-b", "feature/origin"]);
-      repo.writeFile("origin.txt", "v1\n");
-      const v1 = repo.commit("feature v1");
+  it.skipIf(process.platform === "win32")(
+    "follows advances on the feature branch it was cut from even after the user switches branches",
+    async () => {
+      const { repo, goal } = setupFlowRepo();
+      try {
+        repo.git(["checkout", "-b", "feature/origin"]);
+        repo.writeFile("origin.txt", "v1\n");
+        const v1 = repo.commit("feature v1");
 
-      const runtime = await makeRuntime(repo, goal, {
-        fake: new FakeHarness({ id: "fake" }),
-      });
-      const checkout = goalCheckout(repo, goal);
-      expect(repo.git(["rev-parse", `factory/${goal}`]).stdout.trim()).toBe(v1);
+        const runtime = await makeRuntime(repo, goal, {
+          fake: new FakeHarness({ id: "fake" }),
+        });
+        const checkout = goalCheckout(repo, goal);
+        expect(repo.git(["rev-parse", `factory/${goal}`]).stdout.trim()).toBe(
+          v1,
+        );
 
-      // Advance feature/origin and switch the user's checkout elsewhere.
-      repo.writeFile("origin.txt", "v2\n");
-      const v2 = repo.commit("feature v2");
-      repo.git(["checkout", "main"]);
-      repo.writeFile("main-unrelated.txt", "main\n");
-      repo.commit("main move");
+        // Advance feature/origin and switch the user's checkout elsewhere.
+        repo.writeFile("origin.txt", "v2\n");
+        const v2 = repo.commit("feature v2");
+        repo.git(["checkout", "main"]);
+        repo.writeFile("main-unrelated.txt", "main\n");
+        repo.commit("main move");
 
-      await prepareIntegrationCheckout(runtime);
-      expect(repo.git(["rev-parse", `factory/${goal}`]).stdout.trim()).toBe(v2);
-      expect(fs.readFileSync(path.join(checkout, "origin.txt"), "utf8")).toBe(
-        "v2\n",
-      );
-      expect(fs.existsSync(path.join(checkout, "main-unrelated.txt"))).toBe(
-        false,
-      );
-      expect(repo.git(["rev-parse", "--abbrev-ref", "HEAD"]).stdout).toBe(
-        "main",
-      );
+        await prepareIntegrationCheckout(runtime);
+        expect(repo.git(["rev-parse", `factory/${goal}`]).stdout.trim()).toBe(
+          v2,
+        );
+        expect(fs.readFileSync(path.join(checkout, "origin.txt"), "utf8")).toBe(
+          "v2\n",
+        );
+        expect(fs.existsSync(path.join(checkout, "main-unrelated.txt"))).toBe(
+          false,
+        );
+        expect(repo.git(["rev-parse", "--abbrev-ref", "HEAD"]).stdout).toBe(
+          "main",
+        );
 
-      // Preflight also baselines the followed origin branch tip, not main.
-      const pre = await preflight({
-        configs: runtime.configs,
-        paths: runtime.paths,
-        store: runtime.store,
-        harnesses: runtime.harnesses,
-      });
-      expect(pre.base?.commit).toBe(v2);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+        // Preflight also baselines the followed origin branch tip, not main.
+        const pre = await preflight({
+          configs: runtime.configs,
+          paths: runtime.paths,
+          store: runtime.store,
+          harnesses: runtime.harnesses,
+        });
+        expect(pre.base?.commit).toBe(v2);
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    60_000,
+  );
 });

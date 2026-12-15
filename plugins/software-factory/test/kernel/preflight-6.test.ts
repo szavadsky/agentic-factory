@@ -59,48 +59,51 @@ function registerPreFlightPart45(): void {
 }
 
 function registerPreFlightPart46(): void {
-  it.skipIf(process.platform === "win32")("keeps the base-gate scratch out of the swept tmp prefix", async () => {
-    // A private TMPDIR stands in for os.tmpdir(): the gate sweeps exactly the
-    // prefix this package's own test helper sweeps, and must not reach the
-    // worktree it is running in.
-    const tmp = makeTmp("preflight-gate-tmp-");
-    const probePrefix = path.join(tmp, "preflight-probe-");
-    const cwdFile = path.join(tmp, "scratch-cwd.txt");
-    const repoYaml = [
-      "baseBranch: main",
-      "artifactRoot: .factory/artifacts",
-      "gates:",
-      "  - id: sweep",
-      "    command: |",
-      `      rm -rf "${probePrefix}"*`,
-      `      pwd > "${cwdFile}"`,
-      "      test -f README.md",
-      "",
-    ].join("\n");
-    const f = await preflightFixture(undefined, repoYaml);
-    const previousTmp = process.env.TMPDIR;
-    process.env.TMPDIR = tmp;
-    try {
-      const result = await preflight(f.input);
-      expect(result.base?.fresh).toBe(true);
-      expect(result.base?.checks.map((c) => c.ok)).toEqual([true]);
+  it.skipIf(process.platform === "win32")(
+    "keeps the base-gate scratch out of the swept tmp prefix",
+    async () => {
+      // A private TMPDIR stands in for os.tmpdir(): the gate sweeps exactly the
+      // prefix this package's own test helper sweeps, and must not reach the
+      // worktree it is running in.
+      const tmp = makeTmp("preflight-gate-tmp-");
+      const probePrefix = path.join(tmp, "preflight-probe-");
+      const cwdFile = path.join(tmp, "scratch-cwd.txt");
+      const repoYaml = [
+        "baseBranch: main",
+        "artifactRoot: .factory/artifacts",
+        "gates:",
+        "  - id: sweep",
+        "    command: |",
+        `      rm -rf "${probePrefix}"*`,
+        `      pwd > "${cwdFile}"`,
+        "      test -f README.md",
+        "",
+      ].join("\n");
+      const f = await preflightFixture(undefined, repoYaml);
+      const previousTmp = process.env.TMPDIR;
+      process.env.TMPDIR = tmp;
+      try {
+        const result = await preflight(f.input);
+        expect(result.base?.fresh).toBe(true);
+        expect(result.base?.checks.map((c) => c.ok)).toEqual([true]);
 
-      const scratch = fs.readFileSync(cwdFile, "utf8").trim();
-      expect(
-        scratch.startsWith(path.resolve(f.paths.worktreeRoot) + path.sep),
-      ).toBe(true);
-      expect(scratch.startsWith(path.resolve(f.repo.dir) + path.sep)).toBe(
-        false,
-      );
-      // Kept rather than deleted: the next baseline reuses its setup.
-      expect(fs.existsSync(scratch)).toBe(true);
-    } finally {
-      if (previousTmp === undefined) delete process.env.TMPDIR;
-      else process.env.TMPDIR = previousTmp;
-      f.repo.cleanup();
-      fs.rmSync(tmp, { recursive: true, force: true });
-    }
-  });
+        const scratch = fs.readFileSync(cwdFile, "utf8").trim();
+        expect(
+          scratch.startsWith(path.resolve(f.paths.worktreeRoot) + path.sep),
+        ).toBe(true);
+        expect(scratch.startsWith(path.resolve(f.repo.dir) + path.sep)).toBe(
+          false,
+        );
+        // Kept rather than deleted: the next baseline reuses its setup.
+        expect(fs.existsSync(scratch)).toBe(true);
+      } finally {
+        if (previousTmp === undefined) delete process.env.TMPDIR;
+        else process.env.TMPDIR = previousTmp;
+        f.repo.cleanup();
+        fs.rmSync(tmp, { recursive: true, force: true });
+      }
+    },
+  );
 }
 
 function ghostRun(): string {

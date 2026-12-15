@@ -260,22 +260,26 @@ async function baseConflictAssert(
 }
 
 function registerBaseConflict(): void {
-  it.skipIf(process.platform === "win32")("takes a base-conflict park at wave end and lands the resolution", async () => {
-    // Last-call review: alpha's first call rejects and parks.
-    const { repo, goal } = setupFlowRepo({
-      process: { flows: lastCallReviewFlows() },
-      aliases: stewardAliases,
-    });
-    const checkout = goalCheckout(repo, goal);
-    try {
-      await baseConflictAssert(
-        repo,
-        await baseConflictRun(repo, goal, checkout),
-      );
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+  it.skipIf(process.platform === "win32")(
+    "takes a base-conflict park at wave end and lands the resolution",
+    async () => {
+      // Last-call review: alpha's first call rejects and parks.
+      const { repo, goal } = setupFlowRepo({
+        process: { flows: lastCallReviewFlows() },
+        aliases: stewardAliases,
+      });
+      const checkout = goalCheckout(repo, goal);
+      try {
+        await baseConflictAssert(
+          repo,
+          await baseConflictRun(repo, goal, checkout),
+        );
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    60_000,
+  );
 }
 
 function registerStewardPart2(): void {

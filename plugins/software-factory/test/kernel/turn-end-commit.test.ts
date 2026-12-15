@@ -54,174 +54,192 @@ function expectCommitted(
 }
 
 describe("every turn end commits its worktree", () => {
-  it.skipIf(process.platform === "win32")("a timed-out turn commits once its orphan is reaped; the retry sees its files", async () => {
-    const { repo, goal } = setupFlowRepo({
-      aliases: {
-        ...DEFAULT_ALIASES,
-        implementer: {
-          harness: "fake",
-          model: "fake-impl",
-          timeouts: { abortMs: 600 },
+  it.skipIf(process.platform === "win32")(
+    "a timed-out turn commits once its orphan is reaped; the retry sees its files",
+    async () => {
+      const { repo, goal } = setupFlowRepo({
+        aliases: {
+          ...DEFAULT_ALIASES,
+          implementer: {
+            harness: "fake",
+            model: "fake-impl",
+            timeouts: { abortMs: 600 },
+          },
         },
-      },
-    });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const seen: { worktree?: string; retrySaw?: string } = {};
-      let implementCalls = 0;
-      harness.script(
-        async (req, ctx) => {
-          seen.worktree = req.cwd;
-          implementCalls += 1;
-          if (implementCalls === 1) {
-            fs.writeFileSync(
+      });
+      try {
+        const harness = new FakeHarness({ id: "fake" });
+        const seen: { worktree?: string; retrySaw?: string } = {};
+        let implementCalls = 0;
+        harness.script(
+          async (req, ctx) => {
+            seen.worktree = req.cwd;
+            implementCalls += 1;
+            if (implementCalls === 1) {
+              fs.writeFileSync(
+                path.join(req.cwd!, "timed.txt"),
+                "timeout-work\n",
+                "utf8",
+              );
+              // The orphan ignores the abort and finishes late; the settle
+              // reaps it (bounded grace) before committing its files. The sleep
+              // leaves margin for suite-parallel load.
+              await sleep(1200);
+              ctx.writeOutcome(
+                outcome({
+                  summary: "late",
+                  changeSummary: "add timed.txt",
+                }),
+              );
+              return fakeTurnResult(req);
+            }
+            seen.retrySaw = fs.readFileSync(
               path.join(req.cwd!, "timed.txt"),
-              "timeout-work\n",
               "utf8",
             );
-            // The orphan ignores the abort and finishes late; the settle
-            // reaps it (bounded grace) before committing its files. The sleep
-            // leaves margin for suite-parallel load.
-            await sleep(1200);
             ctx.writeOutcome(
               outcome({
-                summary: "late",
+                summary: "finished after timeout",
                 changeSummary: "add timed.txt",
               }),
             );
             return fakeTurnResult(req);
-          }
-          seen.retrySaw = fs.readFileSync(
-            path.join(req.cwd!, "timed.txt"),
-            "utf8",
-          );
-          ctx.writeOutcome(
-            outcome({
-              summary: "finished after timeout",
-              changeSummary: "add timed.txt",
-            }),
-          );
-          return fakeTurnResult(req);
-        },
-        {
-          when: whenTurn({ slug: "task", step: "implement" }),
-          fallback: true,
-        },
-      );
-      harness.script(
-        (req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              summary: "approved",
-              verdict: "approve",
-              changeSummary: "add timed.txt",
-            }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ slug: "task", step: "review" }), fallback: true },
-      );
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("task", { scope: ["timed.txt"] }));
+          },
+          {
+            when: whenTurn({ slug: "task", step: "implement" }),
+            fallback: true,
+          },
+        );
+        harness.script(
+          (req, ctx) => {
+            ctx.writeOutcome(
+              outcome({
+                summary: "approved",
+                verdict: "approve",
+                changeSummary: "add timed.txt",
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ slug: "task", step: "review" }), fallback: true },
+        );
+        const runtime = await makeRuntime(repo, goal, { fake: harness });
+        await writeTask(runtime, task("task", { scope: ["timed.txt"] }));
 
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
-      const first = await runtime.store.listRecords();
-      const timedOut = implementRecord(first, "task");
-      expect(timedOut.stop).toMatchObject({ kind: "infra", cause: "timeout" });
-      expectCommitted(
-        timedOut,
-        seen.worktree!,
-        repo,
-        "timed.txt",
-        "timeout-work\n",
-      );
+        await runDispatch(runtime, { ...noBound, iteration: 1 });
+        const first = await runtime.store.listRecords();
+        const timedOut = implementRecord(first, "task");
+        expect(timedOut.stop).toMatchObject({
+          kind: "infra",
+          cause: "timeout",
+        });
+        expectCommitted(
+          timedOut,
+          seen.worktree!,
+          repo,
+          "timed.txt",
+          "timeout-work\n",
+        );
 
-      // Infra backoff may defer the retry across dispatches.
-      for (const iteration of [2, 3, 4]) {
-        await runDispatch(runtime, { ...noBound, iteration });
-        if (seen.retrySaw !== undefined) break;
+        // Infra backoff may defer the retry across dispatches.
+        for (const iteration of [2, 3, 4]) {
+          await runDispatch(runtime, { ...noBound, iteration });
+          if (seen.retrySaw !== undefined) break;
+        }
+        expect(seen.retrySaw).toBe("timeout-work\n");
+        const records = await runtime.store.listRecords();
+        const state = derive(
+          await runtime.store.listTasks(),
+          records,
+          runtime.configs.process.flows,
+        );
+        expect(state.tasks.task!.status).toBe("merged");
+      } finally {
+        cleanupFlowRepo(repo);
       }
-      expect(seen.retrySaw).toBe("timeout-work\n");
-      const records = await runtime.store.listRecords();
-      const state = derive(
-        await runtime.store.listTasks(),
-        records,
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks.task!.status).toBe("merged");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 120_000);
+    },
+    120_000,
+  );
 
-  it.skipIf(process.platform === "win32")("a failed turn commits its files and leaves a clean tree", async () => {
-    let worktree = "";
-    await runDispatchScenario({
-      tasks: [task("task", { scope: ["task.txt"], repairTurns: 0 })],
-      script: (harness) => {
-        harness.script((req) => {
-          worktree = req.cwd!;
-          fs.writeFileSync(path.join(req.cwd!, "task.txt"), "work\n", "utf8");
-          return fakeTurnResult(req, { text: "nothing" });
-        });
-        scriptStallLeave(harness, ["task"]);
-        harness.script((req) => {
-          fs.writeFileSync(path.join(req.cwd!, "task.txt"), "work\n", "utf8");
-          return fakeTurnResult(req, { text: "still nothing" });
-        });
-      },
-      assert: ({ records, state, repo }) => {
-        expect(state.tasks.task!.status).toBe("parked");
-        const record = implementRecord(records, "task");
-        expect(record.commit).toBeDefined();
-        expect(
-          repo
-            .git(["show", `${record.commit}:task.txt`], { cwd: worktree })
-            .stdout.trim(),
-        ).toBe("work");
-        expect(
-          repo.git(["status", "--porcelain"], { cwd: worktree }).stdout,
-        ).toBe("");
-      },
-    });
-  }, 60_000);
+  it.skipIf(process.platform === "win32")(
+    "a failed turn commits its files and leaves a clean tree",
+    async () => {
+      let worktree = "";
+      await runDispatchScenario({
+        tasks: [task("task", { scope: ["task.txt"], repairTurns: 0 })],
+        script: (harness) => {
+          harness.script((req) => {
+            worktree = req.cwd!;
+            fs.writeFileSync(path.join(req.cwd!, "task.txt"), "work\n", "utf8");
+            return fakeTurnResult(req, { text: "nothing" });
+          });
+          scriptStallLeave(harness, ["task"]);
+          harness.script((req) => {
+            fs.writeFileSync(path.join(req.cwd!, "task.txt"), "work\n", "utf8");
+            return fakeTurnResult(req, { text: "still nothing" });
+          });
+        },
+        assert: ({ records, state, repo }) => {
+          expect(state.tasks.task!.status).toBe("parked");
+          const record = implementRecord(records, "task");
+          expect(record.commit).toBeDefined();
+          expect(
+            repo
+              .git(["show", `${record.commit}:task.txt`], { cwd: worktree })
+              .stdout.trim(),
+          ).toBe("work");
+          expect(
+            repo.git(["status", "--porcelain"], { cwd: worktree }).stdout,
+          ).toBe("");
+        },
+      });
+    },
+    60_000,
+  );
 
-  it.skipIf(process.platform === "win32")("a breaching turn commits its worktree files before the decider rejects it", async () => {
-    let worktree = "";
-    await runDispatchScenario({
-      tasks: [task("task", { scope: ["task.txt"] })],
-      script: (harness, { repo, checkout }) => {
-        harness.script((req, ctx) => {
-          worktree = req.cwd!;
-          fs.writeFileSync(path.join(checkout, "OUTSIDE.txt"), "rogue\n");
-          repo.git(["checkout", "-b", "rogue"], { cwd: req.cwd! });
-          fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-          ctx.writeOutcome(
-            outcome({ summary: "implemented", changeSummary: "add task.txt" }),
-          );
-          return fakeTurnResult(req);
-        });
-        scriptDecider(harness, {
-          verdict: "reject",
-          summary: "rogue branch stands",
-        });
-        scriptStallLeave(harness, ["task"]);
-      },
-      assert: ({ records, state, repo }) => {
-        expect(state.tasks.task!.status).toBe("parked");
-        expect(causeText(state.tasks.task!.cause)).toContain("containment:");
-        const record = implementRecord(records, "task");
-        expect(record.ok).toBe(false);
-        expect(record.commit).toBeDefined();
-        expect(
-          repo
-            .git(["show", `${record.commit}:task.txt`], { cwd: worktree })
-            .stdout.trim(),
-        ).toBe("task");
-        expect(
-          repo.git(["status", "--porcelain"], { cwd: worktree }).stdout,
-        ).toBe("");
-      },
-    });
-  }, 60_000);
+  it.skipIf(process.platform === "win32")(
+    "a breaching turn commits its worktree files before the decider rejects it",
+    async () => {
+      let worktree = "";
+      await runDispatchScenario({
+        tasks: [task("task", { scope: ["task.txt"] })],
+        script: (harness, { repo, checkout }) => {
+          harness.script((req, ctx) => {
+            worktree = req.cwd!;
+            fs.writeFileSync(path.join(checkout, "OUTSIDE.txt"), "rogue\n");
+            repo.git(["checkout", "-b", "rogue"], { cwd: req.cwd! });
+            fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
+            ctx.writeOutcome(
+              outcome({
+                summary: "implemented",
+                changeSummary: "add task.txt",
+              }),
+            );
+            return fakeTurnResult(req);
+          });
+          scriptDecider(harness, {
+            verdict: "reject",
+            summary: "rogue branch stands",
+          });
+          scriptStallLeave(harness, ["task"]);
+        },
+        assert: ({ records, state, repo }) => {
+          expect(state.tasks.task!.status).toBe("parked");
+          expect(causeText(state.tasks.task!.cause)).toContain("containment:");
+          const record = implementRecord(records, "task");
+          expect(record.ok).toBe(false);
+          expect(record.commit).toBeDefined();
+          expect(
+            repo
+              .git(["show", `${record.commit}:task.txt`], { cwd: worktree })
+              .stdout.trim(),
+          ).toBe("task");
+          expect(
+            repo.git(["status", "--porcelain"], { cwd: worktree }).stdout,
+          ).toBe("");
+        },
+      });
+    },
+    60_000,
+  );
 });

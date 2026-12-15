@@ -20,40 +20,46 @@ describe("makeTmp", () => {
     expect(path.basename(dir).startsWith("tmp-helper-probe-")).toBe(true);
   });
 
-  test.skipIf(process.platform === "win32")("falls back to the host temp root when TMPDIR sits under a .factory directory", () => {
-    const owner = makeTmp("tmp-helper-owner-");
-    const factoryTmp = path.join(owner, ".factory-runtime");
-    fs.mkdirSync(factoryTmp);
-    const priorTmpdir = process.env.TMPDIR;
-    process.env.TMPDIR = factoryTmp;
-    try {
-      const dir = makeTmp("tmp-helper-guard-");
+  test.skipIf(process.platform === "win32")(
+    "falls back to the host temp root when TMPDIR sits under a .factory directory",
+    () => {
+      const owner = makeTmp("tmp-helper-owner-");
+      const factoryTmp = path.join(owner, ".factory-runtime");
+      fs.mkdirSync(factoryTmp);
+      const priorTmpdir = process.env.TMPDIR;
+      process.env.TMPDIR = factoryTmp;
+      try {
+        const dir = makeTmp("tmp-helper-guard-");
 
-      expect(tmpBase()).toBe(hostOs().nativeTempRoot());
-      expect(path.dirname(dir)).toBe(hostOs().nativeTempRoot());
-    } finally {
-      if (priorTmpdir === undefined) delete process.env.TMPDIR;
-      else process.env.TMPDIR = priorTmpdir;
-    }
-  });
+        expect(tmpBase()).toBe(hostOs().nativeTempRoot());
+        expect(path.dirname(dir)).toBe(hostOs().nativeTempRoot());
+      } finally {
+        if (priorTmpdir === undefined) delete process.env.TMPDIR;
+        else process.env.TMPDIR = priorTmpdir;
+      }
+    },
+  );
 
-  test.skipIf(process.platform === "win32")("falls back to the host temp root when TMPDIR sits inside a git repository", () => {
-    const repo = makeTmp("tmp-helper-repo-");
-    fs.mkdirSync(path.join(repo, ".git"));
-    const gateTmp = path.join(repo, ".cache/gate");
-    fs.mkdirSync(gateTmp, { recursive: true });
-    const priorTmpdir = process.env.TMPDIR;
-    process.env.TMPDIR = gateTmp;
-    try {
-      const dir = makeTmp("tmp-helper-repo-guard-");
+  test.skipIf(process.platform === "win32")(
+    "falls back to the host temp root when TMPDIR sits inside a git repository",
+    () => {
+      const repo = makeTmp("tmp-helper-repo-");
+      fs.mkdirSync(path.join(repo, ".git"));
+      const gateTmp = path.join(repo, ".cache/gate");
+      fs.mkdirSync(gateTmp, { recursive: true });
+      const priorTmpdir = process.env.TMPDIR;
+      process.env.TMPDIR = gateTmp;
+      try {
+        const dir = makeTmp("tmp-helper-repo-guard-");
 
-      expect(tmpBase()).toBe(hostOs().nativeTempRoot());
-      expect(path.dirname(dir)).toBe(hostOs().nativeTempRoot());
-    } finally {
-      if (priorTmpdir === undefined) delete process.env.TMPDIR;
-      else process.env.TMPDIR = priorTmpdir;
-    }
-  });
+        expect(tmpBase()).toBe(hostOs().nativeTempRoot());
+        expect(path.dirname(dir)).toBe(hostOs().nativeTempRoot());
+      } finally {
+        if (priorTmpdir === undefined) delete process.env.TMPDIR;
+        else process.env.TMPDIR = priorTmpdir;
+      }
+    },
+  );
 
   test("removes its directory when the test file ends", () => {
     const work = makeTmp("tmp-helper-cleanup-");

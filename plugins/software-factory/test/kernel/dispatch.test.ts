@@ -230,36 +230,48 @@ function registerDispatchAdmissionPart2(): void {
 }
 
 function registerDispatchAdmissionPart3(): void {
-  it.skipIf(process.platform === "win32")("runs separate subscriptions in parallel within the overall limit", async () => {
-    const run = await runPair({
-      scopeA: ["alpha-area"],
-      scopeB: ["beta-area"],
-      semaphores: [
-        { name: "overall", max: 2 },
-        { name: "pool-a", max: 1 },
-        { name: "pool-b", max: 1 },
-      ],
-      limits: { overallSemaphore: "overall" },
-      aliases: {
-        architect: { harness: "fake", model: "fake-architect" },
-        pm: { harness: "fake", model: "fake-pm" },
-        implementer: { harness: "fake", model: "fake-impl" },
-        reviewer: { harness: "fake", model: "fake-review" },
-        steward: { harness: "fake", model: "fake-steward" },
-        "plan-checker": { harness: "fake", model: "fake-check" },
-        intent: { harness: "fake", model: "fake-intent" },
-        "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
-        "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
-        "tier-a": { harness: "fake", model: "fake-a", subscription: "pool-a" },
-        "tier-b": { harness: "fake", model: "fake-b", subscription: "pool-b" },
-      },
-      tierA: "tier-a",
-      tierB: "tier-b",
-      rendezvous: true,
-    });
-    expect(run.reason).toBe("boundary");
-    expect(run.max).toBe(2);
-  }, 60_000);
+  it.skipIf(process.platform === "win32")(
+    "runs separate subscriptions in parallel within the overall limit",
+    async () => {
+      const run = await runPair({
+        scopeA: ["alpha-area"],
+        scopeB: ["beta-area"],
+        semaphores: [
+          { name: "overall", max: 2 },
+          { name: "pool-a", max: 1 },
+          { name: "pool-b", max: 1 },
+        ],
+        limits: { overallSemaphore: "overall" },
+        aliases: {
+          architect: { harness: "fake", model: "fake-architect" },
+          pm: { harness: "fake", model: "fake-pm" },
+          implementer: { harness: "fake", model: "fake-impl" },
+          reviewer: { harness: "fake", model: "fake-review" },
+          steward: { harness: "fake", model: "fake-steward" },
+          "plan-checker": { harness: "fake", model: "fake-check" },
+          intent: { harness: "fake", model: "fake-intent" },
+          "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
+          "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
+          "tier-a": {
+            harness: "fake",
+            model: "fake-a",
+            subscription: "pool-a",
+          },
+          "tier-b": {
+            harness: "fake",
+            model: "fake-b",
+            subscription: "pool-b",
+          },
+        },
+        tierA: "tier-a",
+        tierB: "tier-b",
+        rendezvous: true,
+      });
+      expect(run.reason).toBe("boundary");
+      expect(run.max).toBe(2);
+    },
+    60_000,
+  );
 }
 
 function registerDispatchAdmissionPart4(): void {

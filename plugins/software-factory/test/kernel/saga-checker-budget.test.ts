@@ -273,35 +273,39 @@ function expectBudgetRecords(
 }
 
 function registerCheckerBudget(): void {
-  it.skipIf(process.platform === "win32")("stops an escalating epic checker at planCheckRounds and still runs the top", async () => {
-    const { repo, runtime } = await setUpBudgetGoal();
-    try {
-      const second = await runBoundary(runtime, {
-        relaunch: false,
-        iteration: 2,
-      });
-      expect(second.decision).toBe("continue");
-      expect(second.cause).toContain("PM ladder routed to the architect");
+  it.skipIf(process.platform === "win32")(
+    "stops an escalating epic checker at planCheckRounds and still runs the top",
+    async () => {
+      const { repo, runtime } = await setUpBudgetGoal();
+      try {
+        const second = await runBoundary(runtime, {
+          relaunch: false,
+          iteration: 2,
+        });
+        expect(second.decision).toBe("continue");
+        expect(second.cause).toContain("PM ladder routed to the architect");
 
-      const third = await runBoundary(runtime, {
-        relaunch: false,
-        iteration: 3,
-        drainedEpics: [
-          {
-            epic: "alpha",
-            cause: makeCause(
-              "blocked",
-              "alpha checker budget spent; alpha.fix left for the architect",
-            ),
-          },
-        ],
-      });
-      expect(third.decision).toBe("done");
-      expectBudgetRecords(await runtime.store.listRecords());
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+        const third = await runBoundary(runtime, {
+          relaunch: false,
+          iteration: 3,
+          drainedEpics: [
+            {
+              epic: "alpha",
+              cause: makeCause(
+                "blocked",
+                "alpha checker budget spent; alpha.fix left for the architect",
+              ),
+            },
+          ],
+        });
+        expect(third.decision).toBe("done");
+        expectBudgetRecords(await runtime.store.listRecords());
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    60_000,
+  );
 }
 
 describe("saga checker budget at depth 2", () => {

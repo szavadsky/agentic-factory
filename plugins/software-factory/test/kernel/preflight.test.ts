@@ -258,27 +258,30 @@ function registerPreFlightPart7(): void {
     }
   });
 
-  it.skipIf(process.platform === "win32")("reports a renamed boundary alias missing from the run config", async () => {
-    const f = await preflightFixture();
-    try {
-      f.configs.process.boundary.architect = {
-        prompt: "architect",
-        alias: "boss",
-      };
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual(
-        expect.objectContaining({
-          file: path.join(f.repo.dir, ".factory/run.yaml"),
-          key: "aliases.boss",
-        }),
-      );
-      expect(err.report).toContain("aliases.boss");
-      expect(err.report).toContain('boundary step "architect"');
-      expect(err.report).toContain(".factory/run.yaml");
-    } finally {
-      f.repo.cleanup();
-    }
-  });
+  it.skipIf(process.platform === "win32")(
+    "reports a renamed boundary alias missing from the run config",
+    async () => {
+      const f = await preflightFixture();
+      try {
+        f.configs.process.boundary.architect = {
+          prompt: "architect",
+          alias: "boss",
+        };
+        const err = await preflightRefusal(f.input);
+        expect(err.findings).toContainEqual(
+          expect.objectContaining({
+            file: path.join(f.repo.dir, ".factory/run.yaml"),
+            key: "aliases.boss",
+          }),
+        );
+        expect(err.report).toContain("aliases.boss");
+        expect(err.report).toContain('boundary step "architect"');
+        expect(err.report).toContain(".factory/run.yaml");
+      } finally {
+        f.repo.cleanup();
+      }
+    },
+  );
 }
 
 function registerPreFlightPart8(): void {

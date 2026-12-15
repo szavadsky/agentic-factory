@@ -241,42 +241,46 @@ function expectZeroMergeStall(
 }
 
 function registerStallPMZeroMergeStallInTheRunningIterationPart1(): void {
-  it.skipIf(process.platform === "win32")("runs one stall turn on exhaustion with 0 merges and a park; the continuation merges in the same iteration", async () => {
-    const { repo, goal, harness } = stallSetup();
-    try {
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await runtime.store.writeTask(
-        task("alpha", { scope: ["alpha.txt"], body: ALPHA_BODY }),
-      );
-      harness.script(
-        (req, ctx) => {
-          ctx.writeOutcome(
-            outcome({ status: "blocked", summary: "alpha stuck on the API" }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ slug: "alpha", step: "implement" }) },
-      );
-      let stallPrompt = "";
-      scriptStallReplace(harness, runtime, (prompt) => {
-        stallPrompt = prompt;
-      });
-      scriptAlpha2Continuation(harness);
+  it.skipIf(process.platform === "win32")(
+    "runs one stall turn on exhaustion with 0 merges and a park; the continuation merges in the same iteration",
+    async () => {
+      const { repo, goal, harness } = stallSetup();
+      try {
+        const runtime = await makeRuntime(repo, goal, { fake: harness });
+        await runtime.store.writeTask(
+          task("alpha", { scope: ["alpha.txt"], body: ALPHA_BODY }),
+        );
+        harness.script(
+          (req, ctx) => {
+            ctx.writeOutcome(
+              outcome({ status: "blocked", summary: "alpha stuck on the API" }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ slug: "alpha", step: "implement" }) },
+        );
+        let stallPrompt = "";
+        scriptStallReplace(harness, runtime, (prompt) => {
+          stallPrompt = prompt;
+        });
+        scriptAlpha2Continuation(harness);
 
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("boundary");
+        const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+        expect(result.reason).toBe("boundary");
 
-      const records = await runtime.store.listRecords();
-      const state = derive(
-        await runtime.store.listTasks(),
-        records,
-        runtime.configs.process.flows,
-      );
-      expectZeroMergeStall(runtime, records, state, harness, stallPrompt);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+        const records = await runtime.store.listRecords();
+        const state = derive(
+          await runtime.store.listTasks(),
+          records,
+          runtime.configs.process.flows,
+        );
+        expectZeroMergeStall(runtime, records, state, harness, stallPrompt);
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    60_000,
+  );
 }
 
 function registerStallPMZeroMergeStallInTheRunningIterationPart2(): void {

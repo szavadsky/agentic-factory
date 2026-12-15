@@ -123,40 +123,45 @@ describe("Run lock edge cases", () => {
     }
   });
 
-  it.skipIf(process.platform === "win32")("recovers from a crash-left takeover marker without operator cleanup", () => {
-    const task = "stale-marker-task";
-    const lockPath = getRunLockPath(root, task, { runtimeDir });
-    const staleRaw = JSON.stringify({
-      pid: 999_999_999,
-      host: os.hostname(),
-      start: new Date(0).toISOString(),
-    });
-    writeAtomic(lockPath, staleRaw);
-
-    const markerPath = markerPathFor(lockPath, staleRaw);
-    fs.writeFileSync(markerPath, "", "utf8");
-    const expired = new Date(Date.now() - MARKER_STALE_MS - 1_000);
-    fs.utimesSync(markerPath, expired, expired);
-
-    const events: Array<{ previousLock?: LockData; newLock: LockData }> = [];
-    const warnSpy = spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      const handle = acquireRunLock(root, task, {
-        runtimeDir,
-        onTakeover: (info) => events.push(info),
+  it.skipIf(process.platform === "win32")(
+    "recovers from a crash-left takeover marker without operator cleanup",
+    () => {
+      const task = "stale-marker-task";
+      const lockPath = getRunLockPath(root, task, { runtimeDir });
+      const staleRaw = JSON.stringify({
+        pid: 999_999_999,
+        host: os.hostname(),
+        start: new Date(0).toISOString(),
       });
-      expect(handle).not.toBeNull();
-      expect(fs.existsSync(markerPath)).toBe(false);
-      expect(events).toHaveLength(1);
-      expect(events[0]?.previousLock?.pid).toBe(999_999_999);
-      const current = JSON.parse(fs.readFileSync(lockPath, "utf8")) as LockData;
-      expect(current.pid).toBe(process.pid);
-      expect(current.startedAt).toBe(processIdentity(process.pid));
-      handle?.release();
-    } finally {
-      warnSpy.mockRestore();
-    }
-  });
+      writeAtomic(lockPath, staleRaw);
+
+      const markerPath = markerPathFor(lockPath, staleRaw);
+      fs.writeFileSync(markerPath, "", "utf8");
+      const expired = new Date(Date.now() - MARKER_STALE_MS - 1_000);
+      fs.utimesSync(markerPath, expired, expired);
+
+      const events: Array<{ previousLock?: LockData; newLock: LockData }> = [];
+      const warnSpy = spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const handle = acquireRunLock(root, task, {
+          runtimeDir,
+          onTakeover: (info) => events.push(info),
+        });
+        expect(handle).not.toBeNull();
+        expect(fs.existsSync(markerPath)).toBe(false);
+        expect(events).toHaveLength(1);
+        expect(events[0]?.previousLock?.pid).toBe(999_999_999);
+        const current = JSON.parse(
+          fs.readFileSync(lockPath, "utf8"),
+        ) as LockData;
+        expect(current.pid).toBe(process.pid);
+        expect(current.startedAt).toBe(processIdentity(process.pid));
+        handle?.release();
+      } finally {
+        warnSpy.mockRestore();
+      }
+    },
+  );
 
   it("waits when a fresh takeover marker indicates an active reaper", () => {
     const task = "fresh-marker-task";
@@ -177,79 +182,85 @@ describe("Run lock edge cases", () => {
     expect(JSON.parse(fs.readFileSync(lockPath, "utf8")).pid).toBe(999_999_999);
   });
 
-  it.skipIf(process.platform === "win32")("treats a reused PID with an older start identity as stale", () => {
-    const liveChild = spawnSleeper();
-    sleepers.push(liveChild);
+  it.skipIf(process.platform === "win32")(
+    "treats a reused PID with an older start identity as stale",
+    () => {
+      const liveChild = spawnSleeper();
+      sleepers.push(liveChild);
 
-    const task = "reused-pid-task";
-    const lockPath = getRunLockPath(root, task, { runtimeDir });
-    writeAtomic(
-      lockPath,
-      JSON.stringify({
-        pid: liveChild.pid,
-        host: os.hostname(),
-        start: new Date(0).toISOString(),
-        startedAt: "start:1000000000000",
-      }),
-    );
-
-    expect(isRunLockFree(root, task, { runtimeDir }).free).toBe(true);
-
-    const warnSpy = spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      const handle = acquireRunLock(root, task, { runtimeDir });
-      expect(handle).not.toBeNull();
-      expect(JSON.parse(fs.readFileSync(lockPath, "utf8")).pid).toBe(
-        process.pid,
+      const task = "reused-pid-task";
+      const lockPath = getRunLockPath(root, task, { runtimeDir });
+      writeAtomic(
+        lockPath,
+        JSON.stringify({
+          pid: liveChild.pid,
+          host: os.hostname(),
+          start: new Date(0).toISOString(),
+          startedAt: "start:1000000000000",
+        }),
       );
-      handle?.release();
-    } finally {
-      warnSpy.mockRestore();
-    }
-  });
 
-  it.skipIf(process.platform === "win32")("treats a reused PID across Linux boot/tick identity as stale while respecting a live holder", () => {
-    const liveChild = spawnSleeper();
-    sleepers.push(liveChild);
-    const liveIdentity = processIdentity(liveChild.pid);
-    expect(liveIdentity).not.toBeNull();
+      expect(isRunLockFree(root, task, { runtimeDir }).free).toBe(true);
 
-    const task = "live-and-linux-reuse";
-    const lockPath = getRunLockPath(root, task, { runtimeDir });
-
-    // Live holder with matching process identity keeps the lock.
-    writeAtomic(
-      lockPath,
-      JSON.stringify({
-        pid: liveChild.pid,
-        host: os.hostname(),
-        start: new Date().toISOString(),
-        startedAt: liveIdentity,
-      }),
-    );
-    expect(isRunLockFree(root, task, { runtimeDir }).free).toBe(false);
-    expect(acquireRunLock(root, task, { runtimeDir })).toBeNull();
-
-    if (process.platform === "linux" && liveIdentity?.startsWith("linux:")) {
-      const [, bootId] = liveIdentity.split(":");
-      // Same PID on an earlier tick in this boot or a prior boot is reused, never live.
-      for (const staleId of [
-        `linux:${bootId}:1`,
-        "linux:00000000-0000-0000-0000-000000000000:1",
-      ]) {
-        writeAtomic(
-          lockPath,
-          JSON.stringify({
-            pid: liveChild.pid,
-            host: os.hostname(),
-            start: new Date(0).toISOString(),
-            startedAt: staleId,
-          }),
+      const warnSpy = spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const handle = acquireRunLock(root, task, { runtimeDir });
+        expect(handle).not.toBeNull();
+        expect(JSON.parse(fs.readFileSync(lockPath, "utf8")).pid).toBe(
+          process.pid,
         );
-        expect(isRunLockFree(root, task, { runtimeDir }).free).toBe(true);
+        handle?.release();
+      } finally {
+        warnSpy.mockRestore();
       }
-    }
-  });
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "treats a reused PID across Linux boot/tick identity as stale while respecting a live holder",
+    () => {
+      const liveChild = spawnSleeper();
+      sleepers.push(liveChild);
+      const liveIdentity = processIdentity(liveChild.pid);
+      expect(liveIdentity).not.toBeNull();
+
+      const task = "live-and-linux-reuse";
+      const lockPath = getRunLockPath(root, task, { runtimeDir });
+
+      // Live holder with matching process identity keeps the lock.
+      writeAtomic(
+        lockPath,
+        JSON.stringify({
+          pid: liveChild.pid,
+          host: os.hostname(),
+          start: new Date().toISOString(),
+          startedAt: liveIdentity,
+        }),
+      );
+      expect(isRunLockFree(root, task, { runtimeDir }).free).toBe(false);
+      expect(acquireRunLock(root, task, { runtimeDir })).toBeNull();
+
+      if (process.platform === "linux" && liveIdentity?.startsWith("linux:")) {
+        const [, bootId] = liveIdentity.split(":");
+        // Same PID on an earlier tick in this boot or a prior boot is reused, never live.
+        for (const staleId of [
+          `linux:${bootId}:1`,
+          "linux:00000000-0000-0000-0000-000000000000:1",
+        ]) {
+          writeAtomic(
+            lockPath,
+            JSON.stringify({
+              pid: liveChild.pid,
+              host: os.hostname(),
+              start: new Date(0).toISOString(),
+              startedAt: staleId,
+            }),
+          );
+          expect(isRunLockFree(root, task, { runtimeDir }).free).toBe(true);
+        }
+      }
+    },
+  );
 
   it("does not release another holder's lock after takeover and respects other-host locks", () => {
     const task = "token-and-host";

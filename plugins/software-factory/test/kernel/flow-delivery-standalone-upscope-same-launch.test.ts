@@ -104,112 +104,116 @@ describe("standalone implementer upscope", () => {
 });
 
 function registerSameLaunchUpscope(): void {
-  it.skipIf(process.platform === "win32")("reaches the architect in the same launch with the kept branch and concerns in the pack", async () => {
-    const goal = makeGoal({ classYaml: "class: task\nslug: solo\n" });
-    try {
-      writeGoalTask(goal.goalDir, simpleTask("solo", "solo.txt"));
-      const harness = new FakeHarness({ id: "fake" });
-      let implementerWorktree = "";
-      const concernText =
-        "one service cannot carry both seams; split the boundary";
-      harness.script((req, ctx) => {
-        implementerWorktree = req.cwd!;
-        fs.writeFileSync(path.join(req.cwd!, "solo.txt"), "v1\n", "utf8");
-        ctx.writeOutcome(
-          outcome({
-            summary: "implemented the first seam",
-            changeSummary: "add solo.txt",
-          }),
-        );
-        return fakeTurnResult(req);
-      });
-      harness.script((req, ctx) => {
-        ctx.writeOutcome(
-          outcome({
-            summary: "needs an architect: two services, not one",
-            verdict: "approve",
-            changeSummary: "add solo.txt",
-            upscope: "yes",
-            concerns: [
-              {
-                kind: "risk",
-                calibration: "architect",
-                text: concernText,
-                evidence: "solo.txt",
-              },
-            ],
-          }),
-        );
-        return fakeTurnResult(req);
-      });
-      scriptPmNote(harness);
-      let architectPrompt = "";
-      harness.script((req, ctx) => {
-        architectPrompt = req.prompt;
-        writePlan(goal.goalDir, "# Plan\n\nSplit the boundary.\n");
-        ctx.writeOutcome(
-          outcome({ summary: "planned the split", decision: "done" }),
-        );
-        return fakeTurnResult(req);
-      });
+  it.skipIf(process.platform === "win32")(
+    "reaches the architect in the same launch with the kept branch and concerns in the pack",
+    async () => {
+      const goal = makeGoal({ classYaml: "class: task\nslug: solo\n" });
+      try {
+        writeGoalTask(goal.goalDir, simpleTask("solo", "solo.txt"));
+        const harness = new FakeHarness({ id: "fake" });
+        let implementerWorktree = "";
+        const concernText =
+          "one service cannot carry both seams; split the boundary";
+        harness.script((req, ctx) => {
+          implementerWorktree = req.cwd!;
+          fs.writeFileSync(path.join(req.cwd!, "solo.txt"), "v1\n", "utf8");
+          ctx.writeOutcome(
+            outcome({
+              summary: "implemented the first seam",
+              changeSummary: "add solo.txt",
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "needs an architect: two services, not one",
+              verdict: "approve",
+              changeSummary: "add solo.txt",
+              upscope: "yes",
+              concerns: [
+                {
+                  kind: "risk",
+                  calibration: "architect",
+                  text: concernText,
+                  evidence: "solo.txt",
+                },
+              ],
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        scriptPmNote(harness);
+        let architectPrompt = "";
+        harness.script((req, ctx) => {
+          architectPrompt = req.prompt;
+          writePlan(goal.goalDir, "# Plan\n\nSplit the boundary.\n");
+          ctx.writeOutcome(
+            outcome({ summary: "planned the split", decision: "done" }),
+          );
+          return fakeTurnResult(req);
+        });
 
-      await expectLaunch(0, goal.repo, harness);
+        await expectLaunch(0, goal.repo, harness);
 
-      expect(architectPrompt).toContain("iterations/1/context-pack.md");
-      const store = createFolderStore(
-        goal.goalDir,
-        undefined,
-        {},
-        undefined,
-        goal.recordsDir,
-      );
-      const records = await store.listRecords();
-      // The architect ran in the escalation's own iteration, and no front stop
-      // ended the goal before it.
-      expect(
-        records.find((record) => record.step === "architect")?.iteration,
-      ).toBe(1);
-      expect(records.filter((record) => record.step === "front-stop")).toEqual(
-        [],
-      );
-      expect(readClass(goal.goalDir)).toEqual({ class: "bigger" });
-      const escalated = await stateOf(goal.goalDir);
-      expect(escalated.tasks.solo!.status).toBe("merged");
-      expect(
-        records.filter(
-          (record) => record.step === "park" && record.slug === "solo",
-        ),
-      ).toEqual([]);
-      expect(
-        records.filter(
-          (record) =>
-            record.step === "upscope-concern" && record.slug === "solo",
-        ),
-      ).toHaveLength(1);
+        expect(architectPrompt).toContain("iterations/1/context-pack.md");
+        const store = createFolderStore(
+          goal.goalDir,
+          undefined,
+          {},
+          undefined,
+          goal.recordsDir,
+        );
+        const records = await store.listRecords();
+        // The architect ran in the escalation's own iteration, and no front stop
+        // ended the goal before it.
+        expect(
+          records.find((record) => record.step === "architect")?.iteration,
+        ).toBe(1);
+        expect(
+          records.filter((record) => record.step === "front-stop"),
+        ).toEqual([]);
+        expect(readClass(goal.goalDir)).toEqual({ class: "bigger" });
+        const escalated = await stateOf(goal.goalDir);
+        expect(escalated.tasks.solo!.status).toBe("merged");
+        expect(
+          records.filter(
+            (record) => record.step === "park" && record.slug === "solo",
+          ),
+        ).toEqual([]);
+        expect(
+          records.filter(
+            (record) =>
+              record.step === "upscope-concern" && record.slug === "solo",
+          ),
+        ).toHaveLength(1);
 
-      const branchTip = goal.repo
-        .git(["rev-parse", "--verify", "factory-task/demo/solo"])
-        .stdout.trim();
-      expect(branchTip.length).toBeGreaterThan(0);
-      const pack = fs.readFileSync(
-        path.join(goal.goalDir, "iterations/1/context-pack.md"),
-        "utf8",
-      );
-      expect(pack).toContain("## Escalated task (upscope)");
-      expect(pack).toContain("- task: solo");
-      expect(pack).toContain("- class: bigger");
-      expect(pack).toContain("- upscope: yes");
-      expect(pack).toContain(
-        "- summary: needs an architect: two services, not one",
-      );
-      expect(pack).toContain("- branch: factory-task/demo/solo");
-      expect(pack).toContain(`- worktree: ${implementerWorktree}`);
-      expect(pack).toContain(`- head: ${branchTip}`);
-      expect(pack).toContain(`[architect/risk] ${concernText} (solo.txt)`);
-    } finally {
-      cleanupGoal(goal);
-    }
-  }, 90_000);
+        const branchTip = goal.repo
+          .git(["rev-parse", "--verify", "factory-task/demo/solo"])
+          .stdout.trim();
+        expect(branchTip.length).toBeGreaterThan(0);
+        const pack = fs.readFileSync(
+          path.join(goal.goalDir, "iterations/1/context-pack.md"),
+          "utf8",
+        );
+        expect(pack).toContain("## Escalated task (upscope)");
+        expect(pack).toContain("- task: solo");
+        expect(pack).toContain("- class: bigger");
+        expect(pack).toContain("- upscope: yes");
+        expect(pack).toContain(
+          "- summary: needs an architect: two services, not one",
+        );
+        expect(pack).toContain("- branch: factory-task/demo/solo");
+        expect(pack).toContain(`- worktree: ${implementerWorktree}`);
+        expect(pack).toContain(`- head: ${branchTip}`);
+        expect(pack).toContain(`[architect/risk] ${concernText} (solo.txt)`);
+      } finally {
+        cleanupGoal(goal);
+      }
+    },
+    90_000,
+  );
 }
 
 describe("standalone same-launch upscope", () => {

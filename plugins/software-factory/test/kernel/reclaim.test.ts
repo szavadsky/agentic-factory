@@ -53,89 +53,99 @@ function taskWtPath(goal: E2EGoal, slug: string): string {
 }
 
 describe("reclaim at the terminal fact", () => {
-  it.skipIf(process.platform === "win32")("removes merged, finished and cancelled trees and keeps parked ones", async () => {
-    const { repo, goal } = setupFlowRepo({ goal: "reclaim-demo" });
-    const root = makeTmp("factory-reclaim-root-");
-    try {
-      const runtime = await makeRuntime(repo, goal, {});
-      const place = (slug: string): string => {
-        const wt = path.join(root, slug);
-        repo.createWorktree(`factory-task/${goal}/${slug}`, wt);
-        return wt;
-      };
-      const merged = place("merged");
-      await writeTask(runtime, task("merged"));
-      await terminalRecord(runtime, "merged", "merge");
-      const gateScratch = path.join(merged, ".cache", "gate");
-      fs.mkdirSync(gateScratch, { recursive: true });
-      fs.writeFileSync(path.join(gateScratch, "blob"), "x", "utf8");
+  it.skipIf(process.platform === "win32")(
+    "removes merged, finished and cancelled trees and keeps parked ones",
+    async () => {
+      const { repo, goal } = setupFlowRepo({ goal: "reclaim-demo" });
+      const root = makeTmp("factory-reclaim-root-");
+      try {
+        const runtime = await makeRuntime(repo, goal, {});
+        const place = (slug: string): string => {
+          const wt = path.join(root, slug);
+          repo.createWorktree(`factory-task/${goal}/${slug}`, wt);
+          return wt;
+        };
+        const merged = place("merged");
+        await writeTask(runtime, task("merged"));
+        await terminalRecord(runtime, "merged", "merge");
+        const gateScratch = path.join(merged, ".cache", "gate");
+        fs.mkdirSync(gateScratch, { recursive: true });
+        fs.writeFileSync(path.join(gateScratch, "blob"), "x", "utf8");
 
-      const finished = place("finished");
-      await writeTask(
-        runtime,
-        task("finished", { kind: "spike", flow: "spike" }),
-      );
-      await terminalRecord(runtime, "finished", "finish");
+        const finished = place("finished");
+        await writeTask(
+          runtime,
+          task("finished", { kind: "spike", flow: "spike" }),
+        );
+        await terminalRecord(runtime, "finished", "finish");
 
-      const cancelled = place("cancelled");
-      await writeTask(runtime, task("cancelled"));
-      await terminalRecord(runtime, "cancelled", "cancel");
+        const cancelled = place("cancelled");
+        await writeTask(runtime, task("cancelled"));
+        await terminalRecord(runtime, "cancelled", "cancel");
 
-      // A parked tree is the tree a pending kept-land or steward resolve
-      // still needs; reclaim must leave it standing.
-      const parked = place("parked");
-      await writeTask(runtime, task("parked"));
-      await terminalRecord(runtime, "parked", "park");
+        // A parked tree is the tree a pending kept-land or steward resolve
+        // still needs; reclaim must leave it standing.
+        const parked = place("parked");
+        await writeTask(runtime, task("parked"));
+        await terminalRecord(runtime, "parked", "park");
 
-      expect(await reclaimTaskTree(runtime, "merged")).toEqual([merged]);
-      expect(fs.existsSync(merged)).toBe(false);
-      expect(fs.existsSync(gateScratch)).toBe(false);
-      expect(await reclaimTaskTree(runtime, "finished")).toEqual([finished]);
-      expect(fs.existsSync(finished)).toBe(false);
-      expect(await reclaimTaskTree(runtime, "cancelled")).toEqual([cancelled]);
-      expect(fs.existsSync(cancelled)).toBe(false);
-      expect(await reclaimTaskTree(runtime, "parked")).toEqual([]);
-      expect(fs.existsSync(parked)).toBe(true);
-      expect(
-        repo.git([
-          "rev-parse",
-          "--verify",
-          "--quiet",
-          `refs/heads/factory-task/${goal}/parked`,
-        ]).code,
-      ).toBe(0);
-    } finally {
-      cleanupFlowRepo(repo);
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  }, 90_000);
+        expect(await reclaimTaskTree(runtime, "merged")).toEqual([merged]);
+        expect(fs.existsSync(merged)).toBe(false);
+        expect(fs.existsSync(gateScratch)).toBe(false);
+        expect(await reclaimTaskTree(runtime, "finished")).toEqual([finished]);
+        expect(fs.existsSync(finished)).toBe(false);
+        expect(await reclaimTaskTree(runtime, "cancelled")).toEqual([
+          cancelled,
+        ]);
+        expect(fs.existsSync(cancelled)).toBe(false);
+        expect(await reclaimTaskTree(runtime, "parked")).toEqual([]);
+        expect(fs.existsSync(parked)).toBe(true);
+        expect(
+          repo.git([
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            `refs/heads/factory-task/${goal}/parked`,
+          ]).code,
+        ).toBe(0);
+      } finally {
+        cleanupFlowRepo(repo);
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+    90_000,
+  );
 
-  it.skipIf(process.platform === "win32")("keeps the tree while a turn of the task is open", async () => {
-    const { repo, goal } = setupFlowRepo({ goal: "reclaim-demo" });
-    const root = makeTmp("factory-reclaim-root-");
-    try {
-      const runtime = await makeRuntime(repo, goal, {});
-      const wt = path.join(root, "merged");
-      repo.createWorktree(`factory-task/${goal}/merged`, wt);
-      await writeTask(runtime, task("merged"));
-      await terminalRecord(runtime, "merged", "merge");
-      const open = await runtime.store.startRecord({
-        iteration: 1,
-        slug: "merged",
-        step: "implement",
-        round: 1,
-        actor: "agent",
-      });
-      expect(await reclaimTaskTree(runtime, "merged")).toEqual([]);
-      expect(fs.existsSync(wt)).toBe(true);
-      await open.finish({ ok: true });
-      expect(await reclaimTaskTree(runtime, "merged")).toEqual([wt]);
-      expect(fs.existsSync(wt)).toBe(false);
-    } finally {
-      cleanupFlowRepo(repo);
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  }, 90_000);
+  it.skipIf(process.platform === "win32")(
+    "keeps the tree while a turn of the task is open",
+    async () => {
+      const { repo, goal } = setupFlowRepo({ goal: "reclaim-demo" });
+      const root = makeTmp("factory-reclaim-root-");
+      try {
+        const runtime = await makeRuntime(repo, goal, {});
+        const wt = path.join(root, "merged");
+        repo.createWorktree(`factory-task/${goal}/merged`, wt);
+        await writeTask(runtime, task("merged"));
+        await terminalRecord(runtime, "merged", "merge");
+        const open = await runtime.store.startRecord({
+          iteration: 1,
+          slug: "merged",
+          step: "implement",
+          round: 1,
+          actor: "agent",
+        });
+        expect(await reclaimTaskTree(runtime, "merged")).toEqual([]);
+        expect(fs.existsSync(wt)).toBe(true);
+        await open.finish({ ok: true });
+        expect(await reclaimTaskTree(runtime, "merged")).toEqual([wt]);
+        expect(fs.existsSync(wt)).toBe(false);
+      } finally {
+        cleanupFlowRepo(repo);
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+    90_000,
+  );
 
   const posixOnly = process.platform !== "win32" ? it : it.skip;
   posixOnly(

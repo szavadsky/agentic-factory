@@ -375,15 +375,19 @@ async function storesCompactedRefReDerivesAfterPart2(
 }
 
 function registerArchitectSessionContinuityPart1(): void {
-  it.skipIf(process.platform === "win32")("stores the compacted ref, re-derives it after a restart, and backfills a missing summary", async () => {
-    const goal = makeGoal();
-    try {
-      const scope1 = await storesCompactedRefReDerivesAfterPart1(goal);
-      await storesCompactedRefReDerivesAfterPart2(goal, scope1);
-    } finally {
-      cleanup(goal);
-    }
-  }, 90_000);
+  it.skipIf(process.platform === "win32")(
+    "stores the compacted ref, re-derives it after a restart, and backfills a missing summary",
+    async () => {
+      const goal = makeGoal();
+      try {
+        const scope1 = await storesCompactedRefReDerivesAfterPart1(goal);
+        await storesCompactedRefReDerivesAfterPart2(goal, scope1);
+      } finally {
+        cleanup(goal);
+      }
+    },
+    90_000,
+  );
 
   it("does not resume when the harness says it cannot", async () => {
     const goal = makeGoal();

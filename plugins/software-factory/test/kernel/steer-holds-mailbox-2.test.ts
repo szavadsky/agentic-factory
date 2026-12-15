@@ -308,25 +308,36 @@ function registerMidRunSteerHoldsPart3(): void {
     }
   }, 60_000);
 
-  it.skipIf(process.platform === "win32")("expires an unanswered steer whose id contains a quote", async () => {
-    const { repo, goal } = setupFlowRepo({});
-    try {
-      const scope1 = await expiresUnansweredSteerWhoseIdPart1(repo, goal);
-      await expiresUnansweredSteerWhoseIdPart2(scope1);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+  it.skipIf(process.platform === "win32")(
+    "expires an unanswered steer whose id contains a quote",
+    async () => {
+      const { repo, goal } = setupFlowRepo({});
+      try {
+        const scope1 = await expiresUnansweredSteerWhoseIdPart1(repo, goal);
+        await expiresUnansweredSteerWhoseIdPart2(scope1);
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    60_000,
+  );
 
-  it.skipIf(process.platform === "win32")("answers a steer file named with spaces or a colon and deletes its hold", async () => {
-    const { repo, goal } = setupFlowRepo({});
-    try {
-      const scope1 = await answersSteerFileNamedSpacesOrColonPart1(repo, goal);
-      await answersSteerFileNamedSpacesOrColonPart2(scope1);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+  it.skipIf(process.platform === "win32")(
+    "answers a steer file named with spaces or a colon and deletes its hold",
+    async () => {
+      const { repo, goal } = setupFlowRepo({});
+      try {
+        const scope1 = await answersSteerFileNamedSpacesOrColonPart1(
+          repo,
+          goal,
+        );
+        await answersSteerFileNamedSpacesOrColonPart2(scope1);
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    60_000,
+  );
 }
 
 function registerMidRunSteerHoldsPart4(): void {

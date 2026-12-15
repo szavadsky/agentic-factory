@@ -172,54 +172,58 @@ function registerInheritedRedIsMatchedPerSignatureNotPerGatePart11(): void {
 }
 
 function registerInheritedRedIsMatchedPerSignatureNotPerGatePart12(): void {
-  it.skipIf(process.platform === "win32")("records the baseline root its gate ran from so a task worktree matches", async () => {
-    const { repo, goal } = setupFlowRepo({
-      gates: [
-        {
-          id: "package",
-          command: 'echo "cannot read $(pwd)/src/x.txt"; exit 1',
-        },
-      ],
-    });
-    try {
-      const runtime = await makeRuntime(repo, goal, {});
-      const commit = repo.git(["rev-parse", "HEAD"]).stdout.trim();
-      const warn = console.warn;
-      console.warn = () => {};
-      let baseline: { ok: boolean };
+  it.skipIf(process.platform === "win32")(
+    "records the baseline root its gate ran from so a task worktree matches",
+    async () => {
+      const { repo, goal } = setupFlowRepo({
+        gates: [
+          {
+            id: "package",
+            command: 'echo "cannot read $(pwd)/src/x.txt"; exit 1',
+          },
+        ],
+      });
       try {
-        baseline = await checkBase(
-          runtime.configs,
-          runtime.store,
-          repo.dir,
-          "main",
-          commit,
-        );
-      } finally {
-        console.warn = warn;
-      }
-      expect(baseline.ok).toBe(false);
-      const recorded = recordedBaseGates(await runtime.store.listRecords())!;
-      expect([...gateSignatures(recorded.checks[0]!)]).toEqual([
-        "line: cannot read <root>/src/x.txt",
-      ]);
-
-      // A task worktree is a different absolute root; the same red must still
-      // match, or every task on this base is blamed for the inherited failure.
-      const taskRoot = makeTmp("gate-task-");
-      try {
-        const [run] = await runGates(runtime, taskRoot);
-        expect([...gateSignatures(run!)]).toEqual([
+        const runtime = await makeRuntime(repo, goal, {});
+        const commit = repo.git(["rev-parse", "HEAD"]).stdout.trim();
+        const warn = console.warn;
+        console.warn = () => {};
+        let baseline: { ok: boolean };
+        try {
+          baseline = await checkBase(
+            runtime.configs,
+            runtime.store,
+            repo.dir,
+            "main",
+            commit,
+          );
+        } finally {
+          console.warn = warn;
+        }
+        expect(baseline.ok).toBe(false);
+        const recorded = recordedBaseGates(await runtime.store.listRecords())!;
+        expect([...gateSignatures(recorded.checks[0]!)]).toEqual([
           "line: cannot read <root>/src/x.txt",
         ]);
-        expect(newGateFailures([run!], preexistingRed(recorded))).toEqual([]);
+
+        // A task worktree is a different absolute root; the same red must still
+        // match, or every task on this base is blamed for the inherited failure.
+        const taskRoot = makeTmp("gate-task-");
+        try {
+          const [run] = await runGates(runtime, taskRoot);
+          expect([...gateSignatures(run!)]).toEqual([
+            "line: cannot read <root>/src/x.txt",
+          ]);
+          expect(newGateFailures([run!], preexistingRed(recorded))).toEqual([]);
+        } finally {
+          fs.rmSync(taskRoot, { recursive: true, force: true });
+        }
       } finally {
-        fs.rmSync(taskRoot, { recursive: true, force: true });
+        cleanupFlowRepo(repo);
       }
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+    },
+    60_000,
+  );
 }
 
 function registerInheritedRedIsMatchedPerSignatureNotPerGatePart13(): void {

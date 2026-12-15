@@ -358,45 +358,49 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart2(): void {
 }
 
 function registerParkedContinuationSyncsToTheIntegrationHeadPart3(): void {
-  it.skipIf(process.platform === "win32")("does not resync a continuation worktree that already exists", async () => {
-    const { repo, goal } = setupFlowRepo({});
-    try {
-      const runtime = await makeRuntime(repo, goal, {
-        fake: new FakeHarness({ id: "fake" }),
-      });
-      const checkout = goalCheckout(repo, goal);
-      repo.git(["branch", "factory-task/demo/alpha", head(repo, checkout)]);
+  it.skipIf(process.platform === "win32")(
+    "does not resync a continuation worktree that already exists",
+    async () => {
+      const { repo, goal } = setupFlowRepo({});
+      try {
+        const runtime = await makeRuntime(repo, goal, {
+          fake: new FakeHarness({ id: "fake" }),
+        });
+        const checkout = goalCheckout(repo, goal);
+        repo.git(["branch", "factory-task/demo/alpha", head(repo, checkout)]);
 
-      const first = await ensureTaskWorktree(
-        runtime,
-        task("beta", { base: "alpha", scope: ["beta.txt"] }),
-      );
-      expect(first.created).toBe(true);
-      expect(first.error).toBeUndefined();
-      const synced = head(repo, first.path);
+        const first = await ensureTaskWorktree(
+          runtime,
+          task("beta", { base: "alpha", scope: ["beta.txt"] }),
+        );
+        expect(first.created).toBe(true);
+        expect(first.error).toBeUndefined();
+        const synced = head(repo, first.path);
 
-      const laterSha = commitIn(
-        repo,
-        checkout,
-        "after.txt",
-        "after\n",
-        "factory: merge after the worktree",
-      );
-      const second = await ensureTaskWorktree(
-        runtime,
-        task("beta", { base: "alpha", scope: ["beta.txt"] }),
-      );
-      expect(second.created).toBe(false);
-      // ensureTaskWorktree never rewrites an existing worktree; the advance to
-      // the current integration head happens at the turn seam (runStep), only
-      // for a clean tree, and is covered by the turn-failures tests.
-      expect(head(repo, second.path)).toBe(synced);
-      expect(fs.existsSync(path.join(second.path, "after.txt"))).toBe(false);
-      expect(second.startPoint).toBe(laterSha);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+        const laterSha = commitIn(
+          repo,
+          checkout,
+          "after.txt",
+          "after\n",
+          "factory: merge after the worktree",
+        );
+        const second = await ensureTaskWorktree(
+          runtime,
+          task("beta", { base: "alpha", scope: ["beta.txt"] }),
+        );
+        expect(second.created).toBe(false);
+        // ensureTaskWorktree never rewrites an existing worktree; the advance to
+        // the current integration head happens at the turn seam (runStep), only
+        // for a clean tree, and is covered by the turn-failures tests.
+        expect(head(repo, second.path)).toBe(synced);
+        expect(fs.existsSync(path.join(second.path, "after.txt"))).toBe(false);
+        expect(second.startPoint).toBe(laterSha);
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    60_000,
+  );
 }
 
 function registerParkedContinuationSyncsToTheIntegrationHeadPart4(): void {
@@ -414,18 +418,25 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart4(): void {
     }
   }, 60_000);
 
-  it.skipIf(process.platform === "win32")("parks base-conflict when markers remain after the first resolve turn", async () => {
-    // Last-call review: alpha's reject parks on its first call.
-    const { repo, goal } = setupFlowRepo({
-      process: { flows: lastCallReviewFlows() },
-    });
-    try {
-      const scope1 = await parksBaseConflictWhenMarkersRemainPart1(repo, goal);
-      await parksBaseConflictWhenMarkersRemainPart2(repo, goal, scope1);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+  it.skipIf(process.platform === "win32")(
+    "parks base-conflict when markers remain after the first resolve turn",
+    async () => {
+      // Last-call review: alpha's reject parks on its first call.
+      const { repo, goal } = setupFlowRepo({
+        process: { flows: lastCallReviewFlows() },
+      });
+      try {
+        const scope1 = await parksBaseConflictWhenMarkersRemainPart1(
+          repo,
+          goal,
+        );
+        await parksBaseConflictWhenMarkersRemainPart2(repo, goal, scope1);
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    60_000,
+  );
 }
 
 function registerParkedContinuationSyncsToTheIntegrationHeadPart5(): void {

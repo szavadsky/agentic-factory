@@ -432,12 +432,16 @@ describe("real backend end-to-end across git and repo-xml", () => {
 });
 
 describe("nested workspace layout in repo-xml task trees", () => {
-  it.skipIf(process.platform === "win32")("mirrors a nested primary beside a sibling, lands through a workspace-relative gate and attributes containment", async () => {
-    const fixture = buildNestedWorkspaceFixture();
-    try {
-      await verifyNestedWorkspace(fixture);
-    } finally {
-      cleanupFixture(fixture);
-    }
-  }, 180_000);
+  it.skipIf(process.platform === "win32")(
+    "mirrors a nested primary beside a sibling, lands through a workspace-relative gate and attributes containment",
+    async () => {
+      const fixture = buildNestedWorkspaceFixture();
+      try {
+        await verifyNestedWorkspace(fixture);
+      } finally {
+        cleanupFixture(fixture);
+      }
+    },
+    180_000,
+  );
 });

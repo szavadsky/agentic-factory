@@ -40,75 +40,88 @@ function scriptImplement(harness: FakeHarness): void {
 }
 
 describe("containment approve settle", () => {
-  it.skipIf(process.platform === "win32")("decider approve merges a diverged branch-switching turn's work onto the task branch", async () => {
-    await runDispatchScenario({
-      tasks: [task("task", { scope: ["task.txt", "qa.txt"] })],
-      script: (harness, { repo }) => {
-        scriptImplement(harness);
-        harness.script((req, ctx) => {
-          repo.git(["checkout", "-b", "rogue", "HEAD~1"], { cwd: req.cwd! });
-          fs.writeFileSync(path.join(req.cwd!, "qa.txt"), "qa\n");
-          ctx.writeOutcome(
-            outcome({ summary: "qa done", changeSummary: "add qa.txt" }),
+  it.skipIf(process.platform === "win32")(
+    "decider approve merges a diverged branch-switching turn's work onto the task branch",
+    async () => {
+      await runDispatchScenario({
+        tasks: [task("task", { scope: ["task.txt", "qa.txt"] })],
+        script: (harness, { repo }) => {
+          scriptImplement(harness);
+          harness.script((req, ctx) => {
+            repo.git(["checkout", "-b", "rogue", "HEAD~1"], { cwd: req.cwd! });
+            fs.writeFileSync(path.join(req.cwd!, "qa.txt"), "qa\n");
+            ctx.writeOutcome(
+              outcome({ summary: "qa done", changeSummary: "add qa.txt" }),
+            );
+            return fakeTurnResult(req);
+          });
+          scriptDecider(harness, {
+            verdict: "approve",
+            summary: "stale branch accepted; merge it in",
+          });
+          scriptReviewApprove(harness);
+          scriptStallLeave(harness, ["task"]);
+        },
+        assert: ({ records, state, checkout }) => {
+          const byKind = (kind: string) =>
+            records.filter((r) => r.cause?.kind === kind);
+          const steps = (step: string) =>
+            records.filter((r) => r.step === step);
+          expect(state.tasks.task!.status).toBe("merged");
+          expect(fs.readFileSync(path.join(checkout, "task.txt"), "utf8")).toBe(
+            "task\n",
           );
-          return fakeTurnResult(req);
-        });
-        scriptDecider(harness, {
-          verdict: "approve",
-          summary: "stale branch accepted; merge it in",
-        });
-        scriptReviewApprove(harness);
-        scriptStallLeave(harness, ["task"]);
-      },
-      assert: ({ records, state, checkout }) => {
-        const byKind = (kind: string) =>
-          records.filter((r) => r.cause?.kind === kind);
-        const steps = (step: string) => records.filter((r) => r.step === step);
-        expect(state.tasks.task!.status).toBe("merged");
-        expect(fs.readFileSync(path.join(checkout, "task.txt"), "utf8")).toBe(
-          "task\n",
-        );
-        expect(fs.readFileSync(path.join(checkout, "qa.txt"), "utf8")).toBe(
-          "qa\n",
-        );
-        expect(byKind("containment")).toHaveLength(1);
-        expect(steps("decide")).toHaveLength(1);
-        expect(steps("decide")[0]!.outcome?.verdict).toBe("approve");
-        expect(steps("park")).toHaveLength(0);
-      },
-    });
-  }, 60_000);
+          expect(fs.readFileSync(path.join(checkout, "qa.txt"), "utf8")).toBe(
+            "qa\n",
+          );
+          expect(byKind("containment")).toHaveLength(1);
+          expect(steps("decide")).toHaveLength(1);
+          expect(steps("decide")[0]!.outcome?.verdict).toBe("approve");
+          expect(steps("park")).toHaveLength(0);
+        },
+      });
+    },
+    60_000,
+  );
 
-  it.skipIf(process.platform === "win32")("decider approve of a diverged turn that conflicts on settle parks containment instead of merging", async () => {
-    await runDispatchScenario({
-      tasks: [task("task", { scope: ["task.txt"] })],
-      script: (harness, { repo }) => {
-        scriptImplement(harness);
-        harness.script((req, ctx) => {
-          repo.git(["checkout", "-b", "rogue", "HEAD~1"], { cwd: req.cwd! });
-          fs.writeFileSync(path.join(req.cwd!, "task.txt"), "qa\n");
-          ctx.writeOutcome(
-            outcome({ summary: "qa done", changeSummary: "rewrite task.txt" }),
-          );
-          return fakeTurnResult(req);
-        });
-        scriptReviewApprove(harness);
-        scriptDecider(harness, {
-          verdict: "approve",
-          summary: "stale branch accepted",
-        });
-        scriptStallLeave(harness, ["task"]);
-      },
-      assert: ({ records, state, checkout }) => {
-        const steps = (step: string) => records.filter((r) => r.step === step);
-        expect(state.tasks.task!.status).toBe("parked");
-        expect(state.tasks.task!.cause?.kind).toBe("containment");
-        expect(state.tasks.task!.cause?.detail).toContain("CONFLICT");
-        expect(steps("decide")[0]!.outcome?.verdict).toBe("approve");
-        expect(fs.existsSync(path.join(checkout, "task.txt"))).toBe(false);
-      },
-    });
-  }, 60_000);
+  it.skipIf(process.platform === "win32")(
+    "decider approve of a diverged turn that conflicts on settle parks containment instead of merging",
+    async () => {
+      await runDispatchScenario({
+        tasks: [task("task", { scope: ["task.txt"] })],
+        script: (harness, { repo }) => {
+          scriptImplement(harness);
+          harness.script((req, ctx) => {
+            repo.git(["checkout", "-b", "rogue", "HEAD~1"], { cwd: req.cwd! });
+            fs.writeFileSync(path.join(req.cwd!, "task.txt"), "qa\n");
+            ctx.writeOutcome(
+              outcome({
+                summary: "qa done",
+                changeSummary: "rewrite task.txt",
+              }),
+            );
+            return fakeTurnResult(req);
+          });
+          scriptReviewApprove(harness);
+          scriptDecider(harness, {
+            verdict: "approve",
+            summary: "stale branch accepted",
+          });
+          scriptStallLeave(harness, ["task"]);
+        },
+        assert: ({ records, state, checkout }) => {
+          const steps = (step: string) =>
+            records.filter((r) => r.step === step);
+          expect(state.tasks.task!.status).toBe("parked");
+          expect(state.tasks.task!.cause?.kind).toBe("containment");
+          expect(state.tasks.task!.cause?.detail).toContain("CONFLICT");
+          expect(steps("decide")[0]!.outcome?.verdict).toBe("approve");
+          expect(fs.existsSync(path.join(checkout, "task.txt"))).toBe(false);
+        },
+      });
+    },
+    60_000,
+  );
 });
 
 describe("containment approve settle multi-repo", () => {
@@ -218,25 +231,41 @@ describe("containment approve settle multi-repo", () => {
     expect(steps("park")).toHaveLength(0);
   }
 
-  it.skipIf(process.platform === "win32")("decider approve merges a primary-repo branch switch onto its task branch", async () => {
-    await withMultiRepoApprove([0], (ctx) => expectApprovedMerge(ctx, [0]));
-  }, 90_000);
+  it.skipIf(process.platform === "win32")(
+    "decider approve merges a primary-repo branch switch onto its task branch",
+    async () => {
+      await withMultiRepoApprove([0], (ctx) => expectApprovedMerge(ctx, [0]));
+    },
+    90_000,
+  );
 
-  it.skipIf(process.platform === "win32")("decider approve merges a secondary-repo branch switch onto its task branch", async () => {
-    await withMultiRepoApprove([1], (ctx) => expectApprovedMerge(ctx, [1]));
-  }, 90_000);
+  it.skipIf(process.platform === "win32")(
+    "decider approve merges a secondary-repo branch switch onto its task branch",
+    async () => {
+      await withMultiRepoApprove([1], (ctx) => expectApprovedMerge(ctx, [1]));
+    },
+    90_000,
+  );
 
-  it.skipIf(process.platform === "win32")("decider approve merges both repos' branch switches on the repo-xml backend", async () => {
-    await withMultiRepoApprove([0, 1], (ctx) =>
-      expectApprovedMerge(ctx, [0, 1]),
-    );
-  }, 90_000);
+  it.skipIf(process.platform === "win32")(
+    "decider approve merges both repos' branch switches on the repo-xml backend",
+    async () => {
+      await withMultiRepoApprove([0, 1], (ctx) =>
+        expectApprovedMerge(ctx, [0, 1]),
+      );
+    },
+    90_000,
+  );
 
-  it.skipIf(process.platform === "win32")("kernel layout: decider approve merges a secondary-repo branch switch onto its task branch", async () => {
-    await withMultiRepoApprove([1], (ctx) => expectApprovedMerge(ctx, [1]), {
-      kernelLayout: true,
-    });
-  }, 90_000);
+  it.skipIf(process.platform === "win32")(
+    "kernel layout: decider approve merges a secondary-repo branch switch onto its task branch",
+    async () => {
+      await withMultiRepoApprove([1], (ctx) => expectApprovedMerge(ctx, [1]), {
+        kernelLayout: true,
+      });
+    },
+    90_000,
+  );
 });
 
 describe("settleApprovedBranch failure cause", () => {

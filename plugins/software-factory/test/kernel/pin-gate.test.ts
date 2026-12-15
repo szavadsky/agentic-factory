@@ -350,59 +350,71 @@ describe("pin gate override record", () => {
 });
 
 describe("factory run, the binary", () => {
-  it.skipIf(process.platform === "win32")("exits non-zero before any goal write when its pin has no gate", () => {
-    const root = tmpDir("factory-pin-cli-");
-    const goal = makeGoal();
-    try {
-      const pin = fakePin(path.join(root, "pins"), REV);
-      const { code, err } = runPin(pin, goal);
-      expect(code).toBe(1);
-      expect(err).toContain(`pin ${pin} cannot launch: gate.yaml is missing`);
-      expect(err).toContain("--pin-gate-override");
-      expect(fs.existsSync(path.join(goal.goalDir, "records"))).toBe(false);
-    } finally {
-      cleanup(goal);
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  }, 60_000);
+  it.skipIf(process.platform === "win32")(
+    "exits non-zero before any goal write when its pin has no gate",
+    () => {
+      const root = tmpDir("factory-pin-cli-");
+      const goal = makeGoal();
+      try {
+        const pin = fakePin(path.join(root, "pins"), REV);
+        const { code, err } = runPin(pin, goal);
+        expect(code).toBe(1);
+        expect(err).toContain(`pin ${pin} cannot launch: gate.yaml is missing`);
+        expect(err).toContain("--pin-gate-override");
+        expect(fs.existsSync(path.join(goal.goalDir, "records"))).toBe(false);
+      } finally {
+        cleanup(goal);
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+    60_000,
+  );
 
-  it.skipIf(process.platform === "win32")("exits non-zero with the red gates when its pin is recorded red", () => {
-    const root = tmpDir("factory-pin-cli-red-");
-    const goal = makeGoal();
-    try {
-      const pin = fakePin(path.join(root, "pins"), REV);
-      writeGate(pin, { typecheck: "pass", tests: "fail" });
-      const { code, err } = runPin(pin, goal);
-      expect(code).toBe(1);
-      expect(err).toContain("gate red: tests fail");
-    } finally {
-      cleanup(goal);
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  }, 60_000);
+  it.skipIf(process.platform === "win32")(
+    "exits non-zero with the red gates when its pin is recorded red",
+    () => {
+      const root = tmpDir("factory-pin-cli-red-");
+      const goal = makeGoal();
+      try {
+        const pin = fakePin(path.join(root, "pins"), REV);
+        writeGate(pin, { typecheck: "pass", tests: "fail" });
+        const { code, err } = runPin(pin, goal);
+        expect(code).toBe(1);
+        expect(err).toContain("gate red: tests fail");
+      } finally {
+        cleanup(goal);
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+    60_000,
+  );
 });
 
 describe("pin gate override, the binary", () => {
-  it.skipIf(process.platform === "win32")("continues past the refusal and records the reason", () => {
-    const root = tmpDir("factory-pin-cli-override-");
-    const goal = makeGoal();
-    try {
-      const pin = fakePin(path.join(root, "pins"), REV);
-      writeGate(pin, { typecheck: "fail" });
-      const { code, err } = runPin(pin, goal, [
-        "--pin-gate-override",
-        "known red snapshot test, owner promotion ruling",
-      ]);
-      // The fake harness is not registered in a real launch: pre-flight stops
-      // after the override record proves the pin check was passed.
-      expect(code).toBe(1);
-      expect(err).toContain("pre-flight refused");
-      expect(overrideRecord(goal.recordsDir)?.cause?.detail).toContain(
-        "known red snapshot test, owner promotion ruling",
-      );
-    } finally {
-      cleanup(goal);
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  }, 60_000);
+  it.skipIf(process.platform === "win32")(
+    "continues past the refusal and records the reason",
+    () => {
+      const root = tmpDir("factory-pin-cli-override-");
+      const goal = makeGoal();
+      try {
+        const pin = fakePin(path.join(root, "pins"), REV);
+        writeGate(pin, { typecheck: "fail" });
+        const { code, err } = runPin(pin, goal, [
+          "--pin-gate-override",
+          "known red snapshot test, owner promotion ruling",
+        ]);
+        // The fake harness is not registered in a real launch: pre-flight stops
+        // after the override record proves the pin check was passed.
+        expect(code).toBe(1);
+        expect(err).toContain("pre-flight refused");
+        expect(overrideRecord(goal.recordsDir)?.cause?.detail).toContain(
+          "known red snapshot test, owner promotion ruling",
+        );
+      } finally {
+        cleanup(goal);
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+    60_000,
+  );
 });

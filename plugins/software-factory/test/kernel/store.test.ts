@@ -300,30 +300,33 @@ function registerCreateFolderStorePart7(): void {
 }
 
 function registerCreateFolderStorePart8(): void {
-  it.skipIf(process.platform === "win32")("reads outcome.yaml when present and prefers it over end.yaml", async () => {
-    const store = createFolderStore(goalDir, undefined, {});
-    const turn = await store.startRecord(start());
-    await turn.finish({
-      stop: { kind: "done" },
-      outcome: {
-        status: "failed",
-        summary: "stale",
+  it.skipIf(process.platform === "win32")(
+    "reads outcome.yaml when present and prefers it over end.yaml",
+    async () => {
+      const store = createFolderStore(goalDir, undefined, {});
+      const turn = await store.startRecord(start());
+      await turn.finish({
+        stop: { kind: "done" },
+        outcome: {
+          status: "failed",
+          summary: "stale",
+          concerns: [],
+          forward: [],
+        },
+      });
+      const rewritten = {
+        status: "done" as const,
+        summary: "fresh",
         concerns: [],
         forward: [],
-      },
-    });
-    const rewritten = {
-      status: "done" as const,
-      summary: "fresh",
-      concerns: [],
-      forward: [],
-    };
-    await writeYamlAtomic(turn.outcomePath, rewritten);
+      };
+      await writeYamlAtomic(turn.outcomePath, rewritten);
 
-    const records = await store.listRecords();
-    expect(records).toHaveLength(1);
-    expect(records[0]!.outcome).toEqual(rewritten);
-  });
+      const records = await store.listRecords();
+      expect(records).toHaveLength(1);
+      expect(records[0]!.outcome).toEqual(rewritten);
+    },
+  );
 
   it("survives a truncated agent-written outcome.yaml (rehydrates without outcome)", async () => {
     const store = createFolderStore(goalDir, undefined, {});

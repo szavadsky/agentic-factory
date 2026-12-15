@@ -210,14 +210,17 @@ async function checksDebtClosedIdAgainstRecordPart2(
 }
 
 function validateCmdPart1() {
-  it.skipIf(process.platform === "win32")("resolves to the running build's bin/factory.ts, absolute", () => {
-    const bin = path.join(packageRoot, "bin", "factory.ts");
-    expect(fs.existsSync(bin)).toBe(true);
-    expect(validateCmd()).toBe(
-      `${shellQuote(process.execPath)} ${bin} validate`,
-    );
-    expect(path.isAbsolute(bin)).toBe(true);
-  });
+  it.skipIf(process.platform === "win32")(
+    "resolves to the running build's bin/factory.ts, absolute",
+    () => {
+      const bin = path.join(packageRoot, "bin", "factory.ts");
+      expect(fs.existsSync(bin)).toBe(true);
+      expect(validateCmd()).toBe(
+        `${shellQuote(process.execPath)} ${bin} validate`,
+      );
+      expect(path.isAbsolute(bin)).toBe(true);
+    },
+  );
 
   it("quotes a build path or runtime path with spaces", () => {
     expect(validateCmd("/tmp/with space/bin/factory.ts")).toBe(
@@ -269,34 +272,38 @@ function validateCmdPart1() {
 
 function validateCmdPart2() {
   for (const role of Object.keys(ROLES)) {
-    it.skipIf(process.platform === "win32")(`renders ${role} with the build's validate command`, async () => {
-      const lib = library();
-      const placeholders = lib.placeholders(role);
-      expect(placeholders).toContain("validate_cmd");
-      const rendered = renderPrompt(role);
-      expect(rendered).not.toContain("factory validate");
-      expect(extractCommand(rendered)).toBe(validateCmd());
+    it.skipIf(process.platform === "win32")(
+      `renders ${role} with the build's validate command`,
+      async () => {
+        const lib = library();
+        const placeholders = lib.placeholders(role);
+        expect(placeholders).toContain("validate_cmd");
+        const rendered = renderPrompt(role);
+        expect(rendered).not.toContain("factory validate");
+        expect(extractCommand(rendered)).toBe(validateCmd());
 
-      const worktree = makeTmp("validate-cmd-wt-");
-      try {
-        const good = path.join(worktree, "outcome.yaml");
-        const badDir = path.join(worktree, "bad");
-        fs.mkdirSync(badDir, { recursive: true });
-        const bad = path.join(badDir, "outcome.yaml");
-        fs.writeFileSync(good, VALID_OUTCOME);
-        fs.writeFileSync(bad, INVALID_OUTCOME);
+        const worktree = makeTmp("validate-cmd-wt-");
+        try {
+          const good = path.join(worktree, "outcome.yaml");
+          const badDir = path.join(worktree, "bad");
+          fs.mkdirSync(badDir, { recursive: true });
+          const bad = path.join(badDir, "outcome.yaml");
+          fs.writeFileSync(good, VALID_OUTCOME);
+          fs.writeFileSync(bad, INVALID_OUTCOME);
 
-        const valid = await runValidate(good, ["--repo", worktree]);
-        expect(valid.code).toBe(0);
-        expect(valid.out).toContain("valid");
+          const valid = await runValidate(good, ["--repo", worktree]);
+          expect(valid.code).toBe(0);
+          expect(valid.out).toContain("valid");
 
-        const invalid = await runValidate(bad, ["--repo", worktree]);
-        expect(invalid.code).not.toBe(0);
-        expect(invalid.err).toContain("summary");
-      } finally {
-        fs.rmSync(worktree, { recursive: true, force: true });
-      }
-    }, 30_000);
+          const invalid = await runValidate(bad, ["--repo", worktree]);
+          expect(invalid.code).not.toBe(0);
+          expect(invalid.err).toContain("summary");
+        } finally {
+          fs.rmSync(worktree, { recursive: true, force: true });
+        }
+      },
+      30_000,
+    );
   }
 }
 
@@ -344,97 +351,102 @@ function validateCmdPart4() {
 }
 
 function validateCmdPart5() {
-  it.skipIf(process.platform === "win32")("accepts a PM amend the launch's raised parkAmends allows", () => {
-    const root = makeTmp("validate-cmd-amend-");
-    try {
-      const goal = path.join(root, "artifacts", "demo");
-      writeFile(root, "artifacts/demo/tasks/alpha.md", taskFile("alpha", []));
-      writeFile(root, ".records/demo/goal.yaml", `goalDir: ${goal}\n`);
-      const runFile = writeFile(
-        root,
-        ".factory/run.yaml",
-        "limits:\n  parkAmends: 2\n",
-      );
-      // The launch allows two amends; one is already spent here.
-      const spent = ".records/demo/00010-i1-alpha-stall-routes-r1";
-      writeFile(
-        root,
-        `${spent}/started.yaml`,
-        "seq: 10\niteration: 1\nslug: alpha\nstep: stall-routes\nround: 1\nactor: script\n",
-      );
-      writeFile(
-        root,
-        `${spent}/end.yaml`,
-        [
-          "ok: true",
-          "endedAt: 2026-01-02T03:04:05.000Z",
-          "outcome:",
-          "  status: done",
-          "  summary: routed",
-          "  concerns: []",
-          "  forward: []",
-          "  stallRoutes:",
-          "    - slug: alpha",
-          "      action: amend",
-          "      reason: clarified brief",
-        ].join("\n") + "\n",
-      );
-      const pmRecord = ".records/demo/00043-i1-alpha-pm-r1";
-      writeFile(
-        root,
-        `${pmRecord}/started.yaml`,
-        "seq: 43\niteration: 1\nslug: alpha\nstep: pm\nround: 1\nactor: agent\n",
-      );
-      const outcome = writeFile(
-        root,
-        `${pmRecord}/outcome.yaml`,
-        "status: done\nsummary: routed\nstallRoutes:\n  - slug: alpha\n    action: amend\n    reason: clarified brief\n",
-      );
-
-      const target = repoTarget(root);
-      const configs = loadConfigs(target, { runConfigPath: runFile });
-      const renderPm = (runConfigPath?: string): string => {
-        const lib = loadPrompts(configs.process, target, {
-          aliases: configs.run.aliases,
-          run: configs.run,
-          repo: configs.repo,
-          ...(runConfigPath === undefined ? {} : { runConfigPath }),
-        });
-        const filled: Record<string, string> = {
-          ...ROLES.pm!,
-          outcome_path: outcome,
-        };
-        for (const name of lib.placeholders("pm"))
-          if (name !== "validate_cmd" && name !== "author") filled[name] ??= "";
-        return lib.render("pm", filled);
-      };
-      const run = (rendered: string) => {
-        const result = spawnSync(
-          "bash",
-          ["-c", extractValidationInvocation(rendered, outcome)],
-          { cwd: root, encoding: "utf8" },
+  it.skipIf(process.platform === "win32")(
+    "accepts a PM amend the launch's raised parkAmends allows",
+    () => {
+      const root = makeTmp("validate-cmd-amend-");
+      try {
+        const goal = path.join(root, "artifacts", "demo");
+        writeFile(root, "artifacts/demo/tasks/alpha.md", taskFile("alpha", []));
+        writeFile(root, ".records/demo/goal.yaml", `goalDir: ${goal}\n`);
+        const runFile = writeFile(
+          root,
+          ".factory/run.yaml",
+          "limits:\n  parkAmends: 2\n",
         );
-        return {
-          code: result.status ?? -1,
-          output: `${result.stdout}${result.stderr}`,
+        // The launch allows two amends; one is already spent here.
+        const spent = ".records/demo/00010-i1-alpha-stall-routes-r1";
+        writeFile(
+          root,
+          `${spent}/started.yaml`,
+          "seq: 10\niteration: 1\nslug: alpha\nstep: stall-routes\nround: 1\nactor: script\n",
+        );
+        writeFile(
+          root,
+          `${spent}/end.yaml`,
+          [
+            "ok: true",
+            "endedAt: 2026-01-02T03:04:05.000Z",
+            "outcome:",
+            "  status: done",
+            "  summary: routed",
+            "  concerns: []",
+            "  forward: []",
+            "  stallRoutes:",
+            "    - slug: alpha",
+            "      action: amend",
+            "      reason: clarified brief",
+          ].join("\n") + "\n",
+        );
+        const pmRecord = ".records/demo/00043-i1-alpha-pm-r1";
+        writeFile(
+          root,
+          `${pmRecord}/started.yaml`,
+          "seq: 43\niteration: 1\nslug: alpha\nstep: pm\nround: 1\nactor: agent\n",
+        );
+        const outcome = writeFile(
+          root,
+          `${pmRecord}/outcome.yaml`,
+          "status: done\nsummary: routed\nstallRoutes:\n  - slug: alpha\n    action: amend\n    reason: clarified brief\n",
+        );
+
+        const target = repoTarget(root);
+        const configs = loadConfigs(target, { runConfigPath: runFile });
+        const renderPm = (runConfigPath?: string): string => {
+          const lib = loadPrompts(configs.process, target, {
+            aliases: configs.run.aliases,
+            run: configs.run,
+            repo: configs.repo,
+            ...(runConfigPath === undefined ? {} : { runConfigPath }),
+          });
+          const filled: Record<string, string> = {
+            ...ROLES.pm!,
+            outcome_path: outcome,
+          };
+          for (const name of lib.placeholders("pm"))
+            if (name !== "validate_cmd" && name !== "author")
+              filled[name] ??= "";
+          return lib.render("pm", filled);
         };
-      };
+        const run = (rendered: string) => {
+          const result = spawnSync(
+            "bash",
+            ["-c", extractValidationInvocation(rendered, outcome)],
+            { cwd: root, encoding: "utf8" },
+          );
+          return {
+            code: result.status ?? -1,
+            output: `${result.stdout}${result.stderr}`,
+          };
+        };
 
-      const allowed = run(renderPm(configs.files?.run));
-      expect(allowed.code).toBe(0);
-      expect(allowed.output).toContain(": valid");
+        const allowed = run(renderPm(configs.files?.run));
+        expect(allowed.code).toBe(0);
+        expect(allowed.output).toContain(": valid");
 
-      const rendered = renderPm();
-      expect(extractCommand(rendered)).not.toContain("--run-config");
-      expect(
-        extractCommand(renderPm(path.join(root, "absent.yaml"))),
-      ).not.toContain("--run-config");
-      const denied = run(rendered);
-      expect(denied.code).toBe(1);
-      expect(denied.output).toContain("[pm/amend-budget]");
-      expect(denied.output).toContain("already spent 1 of 1");
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  }, 60_000);
+        const rendered = renderPm();
+        expect(extractCommand(rendered)).not.toContain("--run-config");
+        expect(
+          extractCommand(renderPm(path.join(root, "absent.yaml"))),
+        ).not.toContain("--run-config");
+        const denied = run(rendered);
+        expect(denied.code).toBe(1);
+        expect(denied.output).toContain("[pm/amend-budget]");
+        expect(denied.output).toContain("already spent 1 of 1");
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+    60_000,
+  );
 }

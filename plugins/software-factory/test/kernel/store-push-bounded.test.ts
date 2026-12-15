@@ -82,148 +82,165 @@ async function waitFor(
 }
 
 describe("git-repo push timeout and recovery", () => {
-  it.skipIf(process.platform === "win32")("bounds a hanging git push and leaves the store usable", async () => {
-    const goal = await makeBackendGoal("git-repo");
-    try {
-      const { storeRoot, bare } = gitRepoPaths(goal);
-      const remote = installHangingReceivePack(storeRoot, goal.temp);
-      remote.enableHang();
+  it.skipIf(process.platform === "win32")(
+    "bounds a hanging git push and leaves the store usable",
+    async () => {
+      const goal = await makeBackendGoal("git-repo");
+      try {
+        const { storeRoot, bare } = gitRepoPaths(goal);
+        const remote = installHangingReceivePack(storeRoot, goal.temp);
+        remote.enableHang();
 
-      const store = createArtifactStore(
-        tempGoalPaths(goal.repo),
-        {},
-        { pushTimeoutSec: 0.3 },
-      );
+        const store = createArtifactStore(
+          tempGoalPaths(goal.repo),
+          {},
+          { pushTimeoutSec: 0.3 },
+        );
 
-      const startedAt = Date.now();
-      await expect(
-        store.writeFile("notes.txt", "local-first\n"),
-      ).rejects.toThrow(/push/i);
-      const elapsedMs = Date.now() - startedAt;
-      expect(elapsedMs).toBeLessThan(10_000);
+        const startedAt = Date.now();
+        await expect(
+          store.writeFile("notes.txt", "local-first\n"),
+        ).rejects.toThrow(/push/i);
+        const elapsedMs = Date.now() - startedAt;
+        expect(elapsedMs).toBeLessThan(10_000);
 
-      // Local write and commit completed; the store remains readable and clean.
-      expect(await store.readFile("notes.txt")).toBe("local-first\n");
-      expect(
-        gitIn(storeRoot, ["ls-tree", "-r", "--name-only", "HEAD"]),
-      ).toContain("demo/notes.txt");
-      expect(gitIn(storeRoot, ["status", "--porcelain"])).toBe("");
-      expect(bareFiles(bare)).not.toContain("demo/notes.txt");
+        // Local write and commit completed; the store remains readable and clean.
+        expect(await store.readFile("notes.txt")).toBe("local-first\n");
+        expect(
+          gitIn(storeRoot, ["ls-tree", "-r", "--name-only", "HEAD"]),
+        ).toContain("demo/notes.txt");
+        expect(gitIn(storeRoot, ["status", "--porcelain"])).toBe("");
+        expect(bareFiles(bare)).not.toContain("demo/notes.txt");
 
-      // Further reads and writes continue to work once the remote recovers.
-      remote.disableHang();
-      await store.writeFile("recovered.txt", "ok\n");
-      expect(bareFiles(bare)).toContain("demo/notes.txt");
-      expect(bareFiles(bare)).toContain("demo/recovered.txt");
-    } finally {
-      removeGoal(goal);
-    }
-  }, 60_000);
+        // Further reads and writes continue to work once the remote recovers.
+        remote.disableHang();
+        await store.writeFile("recovered.txt", "ok\n");
+        expect(bareFiles(bare)).toContain("demo/notes.txt");
+        expect(bareFiles(bare)).toContain("demo/recovered.txt");
+      } finally {
+        removeGoal(goal);
+      }
+    },
+    60_000,
+  );
 
-  it.skipIf(process.platform === "win32")("keeps the push timeout outside the checkout queue so local commits do not block on the network", async () => {
-    const goal = await makeBackendGoal("git-repo");
-    try {
-      const { storeRoot } = gitRepoPaths(goal);
-      const remote = installHangingReceivePack(storeRoot, goal.temp);
-      remote.enableHang();
+  it.skipIf(process.platform === "win32")(
+    "keeps the push timeout outside the checkout queue so local commits do not block on the network",
+    async () => {
+      const goal = await makeBackendGoal("git-repo");
+      try {
+        const { storeRoot } = gitRepoPaths(goal);
+        const remote = installHangingReceivePack(storeRoot, goal.temp);
+        remote.enableHang();
 
-      const store = createArtifactStore(
-        tempGoalPaths(goal.repo),
-        {},
-        { pushTimeoutSec: 0.5 },
-      );
+        const store = createArtifactStore(
+          tempGoalPaths(goal.repo),
+          {},
+          { pushTimeoutSec: 0.5 },
+        );
 
-      let firstSettled = false;
-      const firstWrite = store.writeFile("first.txt", "1\n").finally(() => {
-        firstSettled = true;
-      });
+        let firstSettled = false;
+        const firstWrite = store.writeFile("first.txt", "1\n").finally(() => {
+          firstSettled = true;
+        });
 
-      // Wait until the first write has released the checkout queue and entered `git push`.
-      await waitFor(() => fs.existsSync(remote.startedFile));
-      expect(firstSettled).toBe(false);
+        // Wait until the first write has released the checkout queue and entered `git push`.
+        await waitFor(() => fs.existsSync(remote.startedFile));
+        expect(firstSettled).toBe(false);
 
-      // Start a second write while the first push is actively hanging on the network.
-      const secondWrite = store.writeFile("second.txt", "2\n");
+        // Start a second write while the first push is actively hanging on the network.
+        const secondWrite = store.writeFile("second.txt", "2\n");
 
-      // The second write must acquire the checkout queue and commit locally BEFORE
-      // the first write's 0.5s push timeout expires.
-      await waitFor(() =>
-        gitIn(storeRoot, ["ls-tree", "-r", "--name-only", "HEAD"])
-          .split("\n")
-          .includes("demo/second.txt"),
-      );
-      expect(firstSettled).toBe(false);
+        // The second write must acquire the checkout queue and commit locally BEFORE
+        // the first write's 0.5s push timeout expires.
+        await waitFor(() =>
+          gitIn(storeRoot, ["ls-tree", "-r", "--name-only", "HEAD"])
+            .split("\n")
+            .includes("demo/second.txt"),
+        );
+        expect(firstSettled).toBe(false);
 
-      await expect(firstWrite).rejects.toThrow(/push/i);
-      await expect(secondWrite).rejects.toThrow(/push/i);
-      expect(await store.readFile("first.txt")).toBe("1\n");
-      expect(await store.readFile("second.txt")).toBe("2\n");
-    } finally {
-      removeGoal(goal);
-    }
-  }, 60_000);
+        await expect(firstWrite).rejects.toThrow(/push/i);
+        await expect(secondWrite).rejects.toThrow(/push/i);
+        expect(await store.readFile("first.txt")).toBe("1\n");
+        expect(await store.readFile("second.txt")).toBe("2\n");
+      } finally {
+        removeGoal(goal);
+      }
+    },
+    60_000,
+  );
 
-  it.skipIf(process.platform === "win32")("retries a failed push on the next store write even when there is no new diff", async () => {
-    const goal = await makeBackendGoal("git-repo");
-    try {
-      const { storeRoot, bare } = gitRepoPaths(goal);
-      const remote = installHangingReceivePack(storeRoot, goal.temp);
-      remote.enableHang();
+  it.skipIf(process.platform === "win32")(
+    "retries a failed push on the next store write even when there is no new diff",
+    async () => {
+      const goal = await makeBackendGoal("git-repo");
+      try {
+        const { storeRoot, bare } = gitRepoPaths(goal);
+        const remote = installHangingReceivePack(storeRoot, goal.temp);
+        remote.enableHang();
 
-      const store = createArtifactStore(
-        tempGoalPaths(goal.repo),
-        {},
-        { pushTimeoutSec: 0.3 },
-      );
-      await expect(store.writeFile("notes.txt", "unpushed\n")).rejects.toThrow(
-        /push/i,
-      );
-      expect(bareFiles(bare)).not.toContain("demo/notes.txt");
+        const store = createArtifactStore(
+          tempGoalPaths(goal.repo),
+          {},
+          { pushTimeoutSec: 0.3 },
+        );
+        await expect(
+          store.writeFile("notes.txt", "unpushed\n"),
+        ).rejects.toThrow(/push/i);
+        expect(bareFiles(bare)).not.toContain("demo/notes.txt");
 
-      remote.disableHang();
-      // Re-writing the exact same content leaves changedPaths() empty, yet the
-      // store must still retry and land the unpushed commit on origin.
-      await store.writeFile("notes.txt", "unpushed\n");
-      expect(bareFiles(bare)).toContain("demo/notes.txt");
-    } finally {
-      removeGoal(goal);
-    }
-  }, 60_000);
+        remote.disableHang();
+        // Re-writing the exact same content leaves changedPaths() empty, yet the
+        // store must still retry and land the unpushed commit on origin.
+        await store.writeFile("notes.txt", "unpushed\n");
+        expect(bareFiles(bare)).toContain("demo/notes.txt");
+      } finally {
+        removeGoal(goal);
+      }
+    },
+    60_000,
+  );
 
-  it.skipIf(process.platform === "win32")("retries a failed push at launch", async () => {
-    const goal = await makeBackendGoal("git-repo");
-    try {
-      const { storeRoot, bare } = gitRepoPaths(goal);
-      const remote = installHangingReceivePack(storeRoot, goal.temp);
-      remote.enableHang();
+  it.skipIf(process.platform === "win32")(
+    "retries a failed push at launch",
+    async () => {
+      const goal = await makeBackendGoal("git-repo");
+      try {
+        const { storeRoot, bare } = gitRepoPaths(goal);
+        const remote = installHangingReceivePack(storeRoot, goal.temp);
+        remote.enableHang();
 
-      const store = createArtifactStore(
-        tempGoalPaths(goal.repo),
-        {},
-        { pushTimeoutSec: 0.3 },
-      );
-      await expect(
-        store.writeFile("prelaunch.txt", "pending\n"),
-      ).rejects.toThrow(/push/i);
-      expect(bareFiles(bare)).not.toContain("demo/prelaunch.txt");
+        const store = createArtifactStore(
+          tempGoalPaths(goal.repo),
+          {},
+          { pushTimeoutSec: 0.3 },
+        );
+        await expect(
+          store.writeFile("prelaunch.txt", "pending\n"),
+        ).rejects.toThrow(/push/i);
+        expect(bareFiles(bare)).not.toContain("demo/prelaunch.txt");
 
-      // Remote recovers before the next launch (new process / store instance).
-      remote.disableHang();
+        // Remote recovers before the next launch (new process / store instance).
+        remote.disableHang();
 
-      let pushedBeforeFirstTurn = false;
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script((req, ctx) => {
-        pushedBeforeFirstTurn = bareFiles(bare).includes("demo/prelaunch.txt");
-        ctx.writeOutcome(outcome({ summary: "goal done", decision: "done" }));
-        return fakeTurnResult(req);
-      });
+        let pushedBeforeFirstTurn = false;
+        const harness = new FakeHarness({ id: "fake" });
+        harness.script((req, ctx) => {
+          pushedBeforeFirstTurn =
+            bareFiles(bare).includes("demo/prelaunch.txt");
+          ctx.writeOutcome(outcome({ summary: "goal done", decision: "done" }));
+          return fakeTurnResult(req);
+        });
 
-      await expectLaunch(0, goal.repo, harness);
-      expect(pushedBeforeFirstTurn).toBe(true);
-    } finally {
-      removeGoal(goal);
-    }
-  }, 60_000);
+        await expectLaunch(0, goal.repo, harness);
+        expect(pushedBeforeFirstTurn).toBe(true);
+      } finally {
+        removeGoal(goal);
+      }
+    },
+    60_000,
+  );
 
   it("pushes the existing history when the configured remote changes", async () => {
     const goal = await makeBackendGoal("git-repo");

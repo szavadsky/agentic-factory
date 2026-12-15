@@ -157,117 +157,129 @@ async function launch(
 }
 
 describe("an operator abort commits the turn and ends its record", () => {
-  it.skipIf(process.platform === "win32")("commits the aborted turn's files; the relaunch finishes from the committed tree", async () => {
-    const scope = setupRepo();
-    const restoreWarn = silenceWarn();
-    try {
-      const controller = createDrainController(() => Promise.resolve());
-      const harness = new FakeHarness({ id: "fake" });
-      const interrupted: { worktree?: string } = {};
-      scriptFirstLaunch(harness, scope, controller, interrupted);
-      await launch(scope.repo, harness, controller, 130);
+  it.skipIf(process.platform === "win32")(
+    "commits the aborted turn's files; the relaunch finishes from the committed tree",
+    async () => {
+      const scope = setupRepo();
+      const restoreWarn = silenceWarn();
+      try {
+        const controller = createDrainController(() => Promise.resolve());
+        const harness = new FakeHarness({ id: "fake" });
+        const interrupted: { worktree?: string } = {};
+        scriptFirstLaunch(harness, scope, controller, interrupted);
+        await launch(scope.repo, harness, controller, 130);
 
-      const records = await recordsOf(scope.goalDir);
-      const impl = implementRecords(records);
-      expect(impl).toHaveLength(1);
-      expectAbortedTurnCommitted(
-        impl[0]!,
-        interrupted.worktree!,
-        scope.repo,
-        "alpha.txt",
-        "half\n",
-      );
-      expect(commitRecords(records).map((record) => record.commit)).toContain(
-        impl[0]!.commit,
-      );
-      const state = derive(
-        await createFolderStore(scope.goalDir, undefined, {}).listTasks(),
-        records,
-      );
-      expect(state.tasks.alpha!.status).not.toBe("merged");
-
-      const finish = new FakeHarness({ id: "fake" });
-      scriptFinishedRelaunch(finish, interrupted.worktree!);
-      await launch(scope.repo, finish, undefined, 0);
-
-      const after = await recordsOf(scope.goalDir);
-      const implAfter = implementRecords(after);
-      expect(implAfter).toHaveLength(2);
-      expect(implAfter[0]!.stop).toEqual({ kind: "cancelled" });
-      expect(implAfter[0]!.commit).toBe(impl[0]!.commit);
-      expect(implAfter[1]!.outcome?.status).toBe("done");
-      expect(commitRecords(after).map((record) => record.commit)).toContain(
-        implAfter[1]!.commit,
-      );
-      const store = createFolderStore(scope.goalDir, undefined, {});
-      const final = derive(await store.listTasks(), after);
-      expect(final.goal).toBe("done");
-      expect(final.tasks.alpha!.status).toBe("merged");
-    } finally {
-      restoreWarn();
-      scope.repo.cleanup();
-    }
-  }, 180_000);
-
-  it.skipIf(process.platform === "win32")("commits and keeps the outcome when the abort lands after the harness delivered its result", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: {},
-    });
-    const restoreWarn = silenceWarn();
-    try {
-      const controller = createDrainController(() => Promise.resolve());
-      const harness = new FakeHarness({ id: "fake" });
-      const worktree: { path?: string } = {};
-      harness.script((req, ctx) => {
-        worktree.path = req.cwd;
-        fs.writeFileSync(path.join(req.cwd!, "partial.txt"), "half\n", "utf8");
-        ctx.writeOutcome(
-          outcome({
-            summary: "delivered before the abort",
-            changeSummary: "add partial.txt",
-          }),
+        const records = await recordsOf(scope.goalDir);
+        const impl = implementRecords(records);
+        expect(impl).toHaveLength(1);
+        expectAbortedTurnCommitted(
+          impl[0]!,
+          interrupted.worktree!,
+          scope.repo,
+          "alpha.txt",
+          "half\n",
         );
-        // The result is built and delivered; the abort reaches the kernel
-        // after it and before the step settles.
-        const result = fakeTurnResult(req);
-        controller.handleSignal("SIGINT");
-        controller.handleSignal("SIGINT");
-        return result;
+        expect(commitRecords(records).map((record) => record.commit)).toContain(
+          impl[0]!.commit,
+        );
+        const state = derive(
+          await createFolderStore(scope.goalDir, undefined, {}).listTasks(),
+          records,
+        );
+        expect(state.tasks.alpha!.status).not.toBe("merged");
+
+        const finish = new FakeHarness({ id: "fake" });
+        scriptFinishedRelaunch(finish, interrupted.worktree!);
+        await launch(scope.repo, finish, undefined, 0);
+
+        const after = await recordsOf(scope.goalDir);
+        const implAfter = implementRecords(after);
+        expect(implAfter).toHaveLength(2);
+        expect(implAfter[0]!.stop).toEqual({ kind: "cancelled" });
+        expect(implAfter[0]!.commit).toBe(impl[0]!.commit);
+        expect(implAfter[1]!.outcome?.status).toBe("done");
+        expect(commitRecords(after).map((record) => record.commit)).toContain(
+          implAfter[1]!.commit,
+        );
+        const store = createFolderStore(scope.goalDir, undefined, {});
+        const final = derive(await store.listTasks(), after);
+        expect(final.goal).toBe("done");
+        expect(final.tasks.alpha!.status).toBe("merged");
+      } finally {
+        restoreWarn();
+        scope.repo.cleanup();
+      }
+    },
+    180_000,
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "commits and keeps the outcome when the abort lands after the harness delivered its result",
+    async () => {
+      const { repo, goal } = setupFlowRepo({
+        limits: {},
       });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("a", { scope: ["a-area"] }));
-      const result = await runDispatch(runtime, {
-        ...noBound,
-        iteration: 1,
-        signals: controller,
-      });
-      expect(result.reason).toBe("cancelled");
-      const records = await runtime.store.listRecords();
-      const implement = records.find(
-        (record) => record.slug === "a" && record.step === "implement",
-      );
-      expect(implement?.endedAt).toBeDefined();
-      expect(implement?.outcome?.status).toBe("done");
-      expect(implement?.commit).toBeDefined();
-      expect(
-        repo
-          .git(["show", `${implement!.commit}:partial.txt`], {
-            cwd: worktree.path!,
-          })
-          .stdout.trim(),
-      ).toBe("half");
-      expect(
-        repo.git(["status", "--porcelain"], { cwd: worktree.path! }).stdout,
-      ).toBe("");
-      const state = derive(
-        await runtime.store.listTasks(),
-        records,
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks.a!.status).not.toBe("merged");
-    } finally {
-      restoreWarn();
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+      const restoreWarn = silenceWarn();
+      try {
+        const controller = createDrainController(() => Promise.resolve());
+        const harness = new FakeHarness({ id: "fake" });
+        const worktree: { path?: string } = {};
+        harness.script((req, ctx) => {
+          worktree.path = req.cwd;
+          fs.writeFileSync(
+            path.join(req.cwd!, "partial.txt"),
+            "half\n",
+            "utf8",
+          );
+          ctx.writeOutcome(
+            outcome({
+              summary: "delivered before the abort",
+              changeSummary: "add partial.txt",
+            }),
+          );
+          // The result is built and delivered; the abort reaches the kernel
+          // after it and before the step settles.
+          const result = fakeTurnResult(req);
+          controller.handleSignal("SIGINT");
+          controller.handleSignal("SIGINT");
+          return result;
+        });
+        const runtime = await makeRuntime(repo, goal, { fake: harness });
+        await writeTask(runtime, task("a", { scope: ["a-area"] }));
+        const result = await runDispatch(runtime, {
+          ...noBound,
+          iteration: 1,
+          signals: controller,
+        });
+        expect(result.reason).toBe("cancelled");
+        const records = await runtime.store.listRecords();
+        const implement = records.find(
+          (record) => record.slug === "a" && record.step === "implement",
+        );
+        expect(implement?.endedAt).toBeDefined();
+        expect(implement?.outcome?.status).toBe("done");
+        expect(implement?.commit).toBeDefined();
+        expect(
+          repo
+            .git(["show", `${implement!.commit}:partial.txt`], {
+              cwd: worktree.path!,
+            })
+            .stdout.trim(),
+        ).toBe("half");
+        expect(
+          repo.git(["status", "--porcelain"], { cwd: worktree.path! }).stdout,
+        ).toBe("");
+        const state = derive(
+          await runtime.store.listTasks(),
+          records,
+          runtime.configs.process.flows,
+        );
+        expect(state.tasks.a!.status).not.toBe("merged");
+      } finally {
+        restoreWarn();
+        cleanupFlowRepo(repo);
+      }
+    },
+    60_000,
+  );
 });

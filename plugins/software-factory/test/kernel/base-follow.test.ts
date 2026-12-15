@@ -144,100 +144,112 @@ async function abortsConflictingBaseLeavesPart2(
 }
 
 function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart1(): void {
-  it.skipIf(process.platform === "win32")("fast-forwards an existing integration branch and then no-ops while base is an ancestor", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const runtime = await makeRuntime(repo, goal, {});
-      const checkout = goalCheckout(repo, goal);
+  it.skipIf(process.platform === "win32")(
+    "fast-forwards an existing integration branch and then no-ops while base is an ancestor",
+    async () => {
+      const { repo, goal } = setupFlowRepo();
+      try {
+        const runtime = await makeRuntime(repo, goal, {});
+        const checkout = goalCheckout(repo, goal);
 
-      repo.writeFile("base-fix.txt", "fixed on base\n");
-      const baseSha = repo.commit("base fix");
+        repo.writeFile("base-fix.txt", "fixed on base\n");
+        const baseSha = repo.commit("base fix");
 
-      await prepareIntegrationCheckout(runtime);
-      expect(fs.readFileSync(path.join(checkout, "base-fix.txt"), "utf8")).toBe(
-        "fixed on base\n",
-      );
-      expect(head(repo, checkout)).toBe(baseSha);
-      expect(parentCount(repo, checkout)).toBe(1);
+        await prepareIntegrationCheckout(runtime);
+        expect(
+          fs.readFileSync(path.join(checkout, "base-fix.txt"), "utf8"),
+        ).toBe("fixed on base\n");
+        expect(head(repo, checkout)).toBe(baseSha);
+        expect(parentCount(repo, checkout)).toBe(1);
 
-      const commits = repo
-        .git(["rev-list", "--count", "HEAD"], { cwd: checkout })
-        .stdout.trim();
-      await prepareIntegrationCheckout(runtime);
-      expect(head(repo, checkout)).toBe(baseSha);
-      expect(
-        repo
+        const commits = repo
           .git(["rev-list", "--count", "HEAD"], { cwd: checkout })
-          .stdout.trim(),
-      ).toBe(commits);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+          .stdout.trim();
+        await prepareIntegrationCheckout(runtime);
+        expect(head(repo, checkout)).toBe(baseSha);
+        expect(
+          repo
+            .git(["rev-list", "--count", "HEAD"], { cwd: checkout })
+            .stdout.trim(),
+        ).toBe(commits);
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    60_000,
+  );
 }
 
 function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart2(): void {
-  it.skipIf(process.platform === "win32")("makes a merge commit when the integration branch has moved on", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const runtime = await makeRuntime(repo, goal, {});
-      const checkout = goalCheckout(repo, goal);
-      commitFile(repo, checkout, "task.txt", "task\n", "factory: merge task");
+  it.skipIf(process.platform === "win32")(
+    "makes a merge commit when the integration branch has moved on",
+    async () => {
+      const { repo, goal } = setupFlowRepo();
+      try {
+        const runtime = await makeRuntime(repo, goal, {});
+        const checkout = goalCheckout(repo, goal);
+        commitFile(repo, checkout, "task.txt", "task\n", "factory: merge task");
 
-      repo.writeFile("base-fix.txt", "fixed on base\n");
-      const baseSha = repo.commit("base fix");
+        repo.writeFile("base-fix.txt", "fixed on base\n");
+        const baseSha = repo.commit("base fix");
 
-      await prepareIntegrationCheckout(runtime);
-      expect(fs.readFileSync(path.join(checkout, "base-fix.txt"), "utf8")).toBe(
-        "fixed on base\n",
-      );
-      expect(fs.readFileSync(path.join(checkout, "task.txt"), "utf8")).toBe(
-        "task\n",
-      );
-      expect(parentCount(repo, checkout)).toBe(2);
-      expect(
-        repo.git(["merge-base", "--is-ancestor", baseSha, "HEAD"], {
-          cwd: checkout,
-        }).code,
-      ).toBe(0);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+        await prepareIntegrationCheckout(runtime);
+        expect(
+          fs.readFileSync(path.join(checkout, "base-fix.txt"), "utf8"),
+        ).toBe("fixed on base\n");
+        expect(fs.readFileSync(path.join(checkout, "task.txt"), "utf8")).toBe(
+          "task\n",
+        );
+        expect(parentCount(repo, checkout)).toBe(2);
+        expect(
+          repo.git(["merge-base", "--is-ancestor", baseSha, "HEAD"], {
+            cwd: checkout,
+          }).code,
+        ).toBe(0);
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    60_000,
+  );
 }
 
 function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart3(): void {
-  it.skipIf(process.platform === "win32")("merges cleanly when the integration branch squashed the same base delta", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const runtime = await makeRuntime(repo, goal, {});
-      const checkout = goalCheckout(repo, goal);
-      // The integration branch already carries the base delta's content under a
-      // different commit, as a sync-base squash leaves it.
-      commitFile(
-        repo,
-        checkout,
-        "delta.txt",
-        "same content\n",
-        "factory: merge base delta",
-      );
-      repo.writeFile("delta.txt", "same content\n");
-      const baseSha = repo.commit("base delta");
+  it.skipIf(process.platform === "win32")(
+    "merges cleanly when the integration branch squashed the same base delta",
+    async () => {
+      const { repo, goal } = setupFlowRepo();
+      try {
+        const runtime = await makeRuntime(repo, goal, {});
+        const checkout = goalCheckout(repo, goal);
+        // The integration branch already carries the base delta's content under a
+        // different commit, as a sync-base squash leaves it.
+        commitFile(
+          repo,
+          checkout,
+          "delta.txt",
+          "same content\n",
+          "factory: merge base delta",
+        );
+        repo.writeFile("delta.txt", "same content\n");
+        const baseSha = repo.commit("base delta");
 
-      await prepareIntegrationCheckout(runtime);
-      expect(fs.readFileSync(path.join(checkout, "delta.txt"), "utf8")).toBe(
-        "same content\n",
-      );
-      expect(parentCount(repo, checkout)).toBe(2);
-      expect(
-        repo.git(["merge-base", "--is-ancestor", baseSha, "HEAD"], {
-          cwd: checkout,
-        }).code,
-      ).toBe(0);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+        await prepareIntegrationCheckout(runtime);
+        expect(fs.readFileSync(path.join(checkout, "delta.txt"), "utf8")).toBe(
+          "same content\n",
+        );
+        expect(parentCount(repo, checkout)).toBe(2);
+        expect(
+          repo.git(["merge-base", "--is-ancestor", baseSha, "HEAD"], {
+            cwd: checkout,
+          }).code,
+        ).toBe(0);
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    60_000,
+  );
 }
 
 function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart4(): void {
@@ -270,101 +282,113 @@ function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart4(): void 
 }
 
 function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart5(): void {
-  it.skipIf(process.platform === "win32")("reports git's stderr when the target repo refuses a non-fast-forward merge", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const runtime = await makeRuntime(repo, goal, {});
-      const checkout = goalCheckout(repo, goal);
-      commitFile(repo, checkout, "task.txt", "task\n", "factory: merge task");
-      const integrationSha = head(repo, checkout);
+  it.skipIf(process.platform === "win32")(
+    "reports git's stderr when the target repo refuses a non-fast-forward merge",
+    async () => {
+      const { repo, goal } = setupFlowRepo();
+      try {
+        const runtime = await makeRuntime(repo, goal, {});
+        const checkout = goalCheckout(repo, goal);
+        commitFile(repo, checkout, "task.txt", "task\n", "factory: merge task");
+        const integrationSha = head(repo, checkout);
 
-      repo.writeFile("base-fix.txt", "fixed on base\n");
-      repo.commit("base fix");
-      repo.git(["config", "merge.ff", "only"]);
+        repo.writeFile("base-fix.txt", "fixed on base\n");
+        repo.commit("base fix");
+        repo.git(["config", "merge.ff", "only"]);
 
-      const refusal = await prepareIntegrationCheckout(runtime).catch(
-        (err: unknown) => err,
-      );
-      expect(refusal).toBeInstanceOf(GitError);
-      expect(refusal).not.toBeInstanceOf(BaseFollowConflictError);
-      expect((refusal as Error).message).toContain(
-        "Not possible to fast-forward",
-      );
-      expect((refusal as Error).message).not.toContain("conflicts");
-      expect(head(repo, checkout)).toBe(integrationSha);
-      expect(
-        repo.git(["status", "--porcelain"], { cwd: checkout }).stdout,
-      ).toBe("");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+        const refusal = await prepareIntegrationCheckout(runtime).catch(
+          (err: unknown) => err,
+        );
+        expect(refusal).toBeInstanceOf(GitError);
+        expect(refusal).not.toBeInstanceOf(BaseFollowConflictError);
+        expect((refusal as Error).message).toContain(
+          "Not possible to fast-forward",
+        );
+        expect((refusal as Error).message).not.toContain("conflicts");
+        expect(head(repo, checkout)).toBe(integrationSha);
+        expect(
+          repo.git(["status", "--porcelain"], { cwd: checkout }).stdout,
+        ).toBe("");
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    60_000,
+  );
 }
 
 function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart6(): void {
-  it.skipIf(process.platform === "win32")("recovers a crash-sealed merge before following the base", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const runtime = await makeRuntime(repo, goal, {});
-      const checkout = goalCheckout(repo, goal);
-      const start = head(repo, checkout);
-      repo.git(["checkout", "-b", "wip", start], { cwd: checkout });
-      commitFile(repo, checkout, "shared.txt", "wip\n", "wip edit");
-      repo.git(["checkout", runtime.paths.integrationBranch], {
-        cwd: checkout,
-      });
-      commitFile(
-        repo,
-        checkout,
-        "shared.txt",
-        "integration\n",
-        "factory: merge task",
-      );
-      const merge = repo.git(["merge", "wip"], {
-        cwd: checkout,
-        allowFail: true,
-      });
-      expect(merge.code).not.toBe(0);
-      expect(
-        repo.git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], {
+  it.skipIf(process.platform === "win32")(
+    "recovers a crash-sealed merge before following the base",
+    async () => {
+      const { repo, goal } = setupFlowRepo();
+      try {
+        const runtime = await makeRuntime(repo, goal, {});
+        const checkout = goalCheckout(repo, goal);
+        const start = head(repo, checkout);
+        repo.git(["checkout", "-b", "wip", start], { cwd: checkout });
+        commitFile(repo, checkout, "shared.txt", "wip\n", "wip edit");
+        repo.git(["checkout", runtime.paths.integrationBranch], {
+          cwd: checkout,
+        });
+        commitFile(
+          repo,
+          checkout,
+          "shared.txt",
+          "integration\n",
+          "factory: merge task",
+        );
+        const merge = repo.git(["merge", "wip"], {
           cwd: checkout,
           allowFail: true,
-        }).code,
-      ).toBe(0);
+        });
+        expect(merge.code).not.toBe(0);
+        expect(
+          repo.git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], {
+            cwd: checkout,
+            allowFail: true,
+          }).code,
+        ).toBe(0);
 
-      repo.writeFile("base-fix.txt", "fixed on base\n");
-      repo.commit("base fix");
+        repo.writeFile("base-fix.txt", "fixed on base\n");
+        repo.commit("base fix");
 
-      await prepareIntegrationCheckout(runtime);
-      expect(
-        repo.git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], {
-          cwd: checkout,
-          allowFail: true,
-        }).code,
-      ).not.toBe(0);
-      expect(
-        repo.git(["status", "--porcelain"], { cwd: checkout }).stdout,
-      ).toBe("");
-      expect(fs.readFileSync(path.join(checkout, "base-fix.txt"), "utf8")).toBe(
-        "fixed on base\n",
-      );
-      expect(fs.readFileSync(path.join(checkout, "shared.txt"), "utf8")).toBe(
-        "integration\n",
-      );
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+        await prepareIntegrationCheckout(runtime);
+        expect(
+          repo.git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], {
+            cwd: checkout,
+            allowFail: true,
+          }).code,
+        ).not.toBe(0);
+        expect(
+          repo.git(["status", "--porcelain"], { cwd: checkout }).stdout,
+        ).toBe("");
+        expect(
+          fs.readFileSync(path.join(checkout, "base-fix.txt"), "utf8"),
+        ).toBe("fixed on base\n");
+        expect(fs.readFileSync(path.join(checkout, "shared.txt"), "utf8")).toBe(
+          "integration\n",
+        );
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    60_000,
+  );
 }
 
 function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart7(): void {
-  it.skipIf(process.platform === "win32")("aborts a conflicting base, replaces the previous stop badge and names the paths", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const scope1 = await abortsConflictingBaseLeavesPart1(repo, goal);
-      await abortsConflictingBaseLeavesPart2(repo, goal, scope1);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+  it.skipIf(process.platform === "win32")(
+    "aborts a conflicting base, replaces the previous stop badge and names the paths",
+    async () => {
+      const { repo, goal } = setupFlowRepo();
+      try {
+        const scope1 = await abortsConflictingBaseLeavesPart1(repo, goal);
+        await abortsConflictingBaseLeavesPart2(repo, goal, scope1);
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    60_000,
+  );
 }

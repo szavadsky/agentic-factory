@@ -139,81 +139,90 @@ function relaunchRun(runtime: KernelRuntime): GoalRun {
 }
 
 describe("drained-epic roster across a resume", () => {
-  it.skipIf(process.platform === "win32")("names the iteration before the resumed front phase in its boundary pack", async () => {
-    const goal = makeGoal({ processYaml: FLAG_ON_YAML });
-    try {
-      writePlans(goal.goalDir);
-      writeTask(goal.goalDir, epicTask("alpha.build", "alpha", "alpha.txt"));
-      const first = new FakeHarness({ id: "fake" });
-      const firstRuntime = await makeRuntime(goal.repo, "demo", {
-        fake: first,
-      });
-      // The parked task keeps dispatch from starting it. The epic plan checker
-      // is what ends iteration 1 drained: the parallel consult now runs
-      // mid-iteration at iterations: 1, so the epic ends drained from the
-      // re-check's verdict after the consult, not from spent rounds.
-      await appendPark(
-        firstRuntime.store,
-        { iteration: 0, slug: "alpha.build", round: 1, revision: 0 },
-        makeCause("failed", "parked for the test"),
-      );
-      scriptDrainedLaunch(goal.goalDir, first);
-      await launch(goal.repo, first, 1);
+  it.skipIf(process.platform === "win32")(
+    "names the iteration before the resumed front phase in its boundary pack",
+    async () => {
+      const goal = makeGoal({ processYaml: FLAG_ON_YAML });
+      try {
+        writePlans(goal.goalDir);
+        writeTask(goal.goalDir, epicTask("alpha.build", "alpha", "alpha.txt"));
+        const first = new FakeHarness({ id: "fake" });
+        const firstRuntime = await makeRuntime(goal.repo, "demo", {
+          fake: first,
+        });
+        // The parked task keeps dispatch from starting it. The epic plan checker
+        // is what ends iteration 1 drained: the parallel consult now runs
+        // mid-iteration at iterations: 1, so the epic ends drained from the
+        // re-check's verdict after the consult, not from spent rounds.
+        await appendPark(
+          firstRuntime.store,
+          { iteration: 0, slug: "alpha.build", round: 1, revision: 0 },
+          makeCause("failed", "parked for the test"),
+        );
+        scriptDrainedLaunch(goal.goalDir, first);
+        await launch(goal.repo, first, 1);
 
-      const drained = recordedEpicDrains(await storeOf(goal).listRecords(), 1);
-      expect(drained.map(({ epic }) => epic)).toEqual(["alpha"]);
-      const cause = formatCause(drained[0]!.cause);
-      expect(cause).toContain(
-        "epic alpha plan checker: architect; alpha.build (missing): alpha gap",
-      );
+        const drained = recordedEpicDrains(
+          await storeOf(goal).listRecords(),
+          1,
+        );
+        expect(drained.map(({ epic }) => epic)).toEqual(["alpha"]);
+        const cause = formatCause(drained[0]!.cause);
+        expect(cause).toContain(
+          "epic alpha plan checker: architect; alpha.build (missing): alpha gap",
+        );
 
-      // Iteration 2 died in its front phase after ingestion started: only the
-      // persisted branch record remains, with no decision and no task turn.
-      await storeOf(goal).appendRecord(scriptMeta(2, "branch"), {
-        ok: true,
-        outcome: BRANCH_OUTCOME,
-      });
+        // Iteration 2 died in its front phase after ingestion started: only the
+        // persisted branch record remains, with no decision and no task turn.
+        await storeOf(goal).appendRecord(scriptMeta(2, "branch"), {
+          ok: true,
+          outcome: BRANCH_OUTCOME,
+        });
 
-      const second = new FakeHarness({ id: "fake" });
-      second.script(
-        (req, ctx) => {
-          ctx.writeOutcome(outcome({ summary: "goal met", decision: "done" }));
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "architect" }), fallback: true },
-      );
-      second.script(
-        (req, ctx) => {
-          ctx.writeOutcome(
-            outcome({ summary: "epic consulted", decision: "continue" }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "subarchitect" }), fallback: true },
-      );
-      for (const step of ["pm", "subarchitecthost"]) {
+        const second = new FakeHarness({ id: "fake" });
         second.script(
           (req, ctx) => {
             ctx.writeOutcome(
-              outcome({ summary: `${step} has nothing to add` }),
+              outcome({ summary: "goal met", decision: "done" }),
             );
             return fakeTurnResult(req);
           },
-          { when: whenTurn({ step }), fallback: true },
+          { when: whenTurn({ step: "architect" }), fallback: true },
         );
+        second.script(
+          (req, ctx) => {
+            ctx.writeOutcome(
+              outcome({ summary: "epic consulted", decision: "continue" }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "subarchitect" }), fallback: true },
+        );
+        for (const step of ["pm", "subarchitecthost"]) {
+          second.script(
+            (req, ctx) => {
+              ctx.writeOutcome(
+                outcome({ summary: `${step} has nothing to add` }),
+              );
+              return fakeTurnResult(req);
+            },
+            { when: whenTurn({ step }), fallback: true },
+          );
+        }
+
+        await launch(goal.repo, second, 1);
+
+        const pack = fs.readFileSync(
+          path.join(goal.goalDir, contextPackRelPath(2)),
+          "utf8",
+        );
+        expect(pack).toContain(`- epic \`alpha\` drained: ${cause}`);
+      } finally {
+        cleanup(goal);
       }
-
-      await launch(goal.repo, second, 1);
-
-      const pack = fs.readFileSync(
-        path.join(goal.goalDir, contextPackRelPath(2)),
-        "utf8",
-      );
-      expect(pack).toContain(`- epic \`alpha\` drained: ${cause}`);
-    } finally {
-      cleanup(goal);
-    }
-  }, 90_000);
+    },
+    90_000,
+  );
 
   it("keeps a work-phase resume on its own iteration's roster", async () => {
     const { repo, goal } = setupFlowRepo({ process: FLAG_ON, limits: {} });

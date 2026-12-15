@@ -94,46 +94,49 @@ describe("one settle grace per timed-out or cancelled turn", () => {
     }
   });
 
-  it.skipIf(process.platform === "win32")("reaps a cooperative orphan's seam child before the turn settles", async () => {
-    const root = makeTmp("timeout-cooperative-");
-    const fake = new FakeHarness({ id: "fake" });
-    let childPid = 0;
-    fake.script((req) => {
-      const child = spawn("sleep", ["30"], {
-        cwd: req.cwd,
-        detached: true,
-        stdio: "ignore",
-        env: seamEnv(newSeamId()),
+  it.skipIf(process.platform === "win32")(
+    "reaps a cooperative orphan's seam child before the turn settles",
+    async () => {
+      const root = makeTmp("timeout-cooperative-");
+      const fake = new FakeHarness({ id: "fake" });
+      let childPid = 0;
+      fake.script((req) => {
+        const child = spawn("sleep", ["30"], {
+          cwd: req.cwd,
+          detached: true,
+          stdio: "ignore",
+          env: seamEnv(newSeamId()),
+        });
+        childPid = child.pid ?? 0;
+        child.unref();
+        return new Promise<TurnResult>(() => {});
       });
-      childPid = child.pid ?? 0;
-      child.unref();
-      return new Promise<TurnResult>(() => {});
-    });
-    try {
-      const result = await turnWithTimeout(
-        fake,
-        {
-          model: { id: "fake-architect" },
-          cwd: root,
-          prompt: "spawn and hang",
-          timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 80 },
-        },
-        { graceMs: 1_000 },
-      );
-      expect(result.stop.kind).toBe("infra");
-      expect(childPid).toBeGreaterThan(0);
-      // The fake ends on abort and its finally reap kills the stray before
-      // the synthesized result resolves, so no grace wait was needed.
-      expect(() => process.kill(childPid, 0)).toThrow();
-    } finally {
-      if (childPid > 0) {
-        try {
-          process.kill(childPid, "SIGKILL");
-        } catch {
-          // Already reaped.
+      try {
+        const result = await turnWithTimeout(
+          fake,
+          {
+            model: { id: "fake-architect" },
+            cwd: root,
+            prompt: "spawn and hang",
+            timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 80 },
+          },
+          { graceMs: 1_000 },
+        );
+        expect(result.stop.kind).toBe("infra");
+        expect(childPid).toBeGreaterThan(0);
+        // The fake ends on abort and its finally reap kills the stray before
+        // the synthesized result resolves, so no grace wait was needed.
+        expect(() => process.kill(childPid, 0)).toThrow();
+      } finally {
+        if (childPid > 0) {
+          try {
+            process.kill(childPid, "SIGKILL");
+          } catch {
+            // Already reaped.
+          }
         }
+        fs.rmSync(root, { recursive: true, force: true });
       }
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
+    },
+  );
 });
