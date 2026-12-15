@@ -212,51 +212,54 @@ describe("runShakedown", () => {
     }
   });
 
-  it("runs init, run, status against the pin, preserves run exit code and tolerates status failure", () => {
-    const root = makeTmp("shakedown-run-");
-    const pinRoot = path.join(root, "pins");
-    const target = path.join(root, "kv-target");
-    const customConfig = path.join(root, "custom.yaml");
-    fs.writeFileSync(customConfig, "aliases: {}\n", "utf8");
-    const { pin, callsLog } = fakePinDir(pinRoot, {
-      runExit: 3,
-      statusExit: 1,
-    });
-    const { dir: bunDir } = fakeBunDir("ok");
-    const shakedownDir = path.join(root, "shakedown");
-    fs.mkdirSync(shakedownDir, { recursive: true });
-    fs.writeFileSync(path.join(shakedownDir, "intent.md"), "# kv\n", "utf8");
-    const lines: string[] = [];
-    const origLog = console.log;
-    console.log = (msg: string) => lines.push(msg);
-    try {
-      const code = runShakedown({
-        shakedownDir,
-        target,
-        env: {
-          ...process.env,
-          PATH: `${bunDir}:${process.env.PATH}`,
-          FACTORY_PIN_ROOT: pinRoot,
-          RUN_CONFIG: customConfig,
-          ITERATIONS: "2",
-        },
+  it.skipIf(process.platform === "win32")(
+    "runs init, run, status against the pin, preserves run exit code and tolerates status failure",
+    () => {
+      const root = makeTmp("shakedown-run-");
+      const pinRoot = path.join(root, "pins");
+      const target = path.join(root, "kv-target");
+      const customConfig = path.join(root, "custom.yaml");
+      fs.writeFileSync(customConfig, "aliases: {}\n", "utf8");
+      const { pin, callsLog } = fakePinDir(pinRoot, {
+        runExit: 3,
+        statusExit: 1,
       });
-      expect(code).toBe(3);
-      expect(lines.at(-1)).toBe(
-        `target=${target} pin=${fs.realpathSync(pin)} run_exit=3`,
-      );
-      const calls = fs.readFileSync(callsLog, "utf8").trim().split("\n");
-      expect(calls).toEqual([
-        `init --repo ${target} --goal kv --intent ${path.join(shakedownDir, "intent.md")}`,
-        `run --repo ${target} --goal kv --run-config ${customConfig} --iterations 2`,
-        `status --repo ${target} --goal kv`,
-      ]);
-    } finally {
-      console.log = origLog;
-      fs.rmSync(root, { recursive: true, force: true });
-      fs.rmSync(bunDir, { recursive: true, force: true });
-    }
-  });
+      const { dir: bunDir } = fakeBunDir("ok");
+      const shakedownDir = path.join(root, "shakedown");
+      fs.mkdirSync(shakedownDir, { recursive: true });
+      fs.writeFileSync(path.join(shakedownDir, "intent.md"), "# kv\n", "utf8");
+      const lines: string[] = [];
+      const origLog = console.log;
+      console.log = (msg: string) => lines.push(msg);
+      try {
+        const code = runShakedown({
+          shakedownDir,
+          target,
+          env: {
+            ...process.env,
+            PATH: `${bunDir}:${process.env.PATH}`,
+            FACTORY_PIN_ROOT: pinRoot,
+            RUN_CONFIG: customConfig,
+            ITERATIONS: "2",
+          },
+        });
+        expect(code).toBe(3);
+        expect(lines.at(-1)).toBe(
+          `target=${target} pin=${fs.realpathSync(pin)} run_exit=3`,
+        );
+        const calls = fs.readFileSync(callsLog, "utf8").trim().split("\n");
+        expect(calls).toEqual([
+          `init --repo ${target} --goal kv --intent ${path.join(shakedownDir, "intent.md")}`,
+          `run --repo ${target} --goal kv --run-config ${customConfig} --iterations 2`,
+          `status --repo ${target} --goal kv`,
+        ]);
+      } finally {
+        console.log = origLog;
+        fs.rmSync(root, { recursive: true, force: true });
+        fs.rmSync(bunDir, { recursive: true, force: true });
+      }
+    },
+  );
 
   it("defaults target under HOME with timestamp when target is omitted and fails if init fails", () => {
     const root = makeTmp("shakedown-home-");

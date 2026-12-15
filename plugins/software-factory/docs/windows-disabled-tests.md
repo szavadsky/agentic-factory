@@ -533,3 +533,11 @@ Passed on Windows in run 49421565657, failed under load in 49442493071.
 - test/kernel/harness-exit-lifecycle.test.ts — harness exit lifecycle > an acpx prompt result that never exits is killed within grace and still done
 - test/kernel/seam-reap.test.ts — seam reap rule > reaps a backgrounded setsid child after a green gate exits
 - test/scripts/run-tests-ownership.test.ts — tests gate process tree > records an earlier lingering pid still alive when the next shim call starts
+
+## Added after run 49451716841 (flaky on Windows runners)
+
+- test/cli/shakedown.test.ts — runShakedown > runs init, run, status against the pin, preserves run exit code and tolerates status failure
+- test/kernel/dispatch.test.ts — dispatch admission > runs disjoint areas concurrently even when their diffs touch the same file
+- test/kernel/dispatch.test.ts — dispatch admission > runs overlapping scopes concurrently when no dep orders them
+- test/kernel/dispatch.test.ts — dispatch admission > throttles one subscription even when the overall limit allows more
+- test/kernel/steer-inject-pm.test.ts — steer injected into a running PM > queues a steer for the next PM turn when the harness cannot inject

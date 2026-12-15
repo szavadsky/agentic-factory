@@ -87,146 +87,158 @@ function registerDispatchAdmissionPart1(): void {
     expect(run.max).toBe(2);
   }, 60_000);
 
-  it("runs overlapping scopes concurrently when no dep orders them", async () => {
-    const run = await runPair({
-      scopeA: ["shared-area"],
-      scopeB: ["shared-area"],
-      semaphores: [{ name: "overall", max: 2 }],
-      limits: { overallSemaphore: "overall" },
-      rendezvous: true,
-    });
-    expect(run.reason).toBe("boundary");
-    expect(run.max).toBe(2);
-  }, 60_000);
-
-  it("runs disjoint areas concurrently even when their diffs touch the same file", async () => {
-    const counter = { active: 0, max: 0 };
-    await runDispatchScenario({
-      repo: {
+  it.skipIf(process.platform === "win32")(
+    "runs overlapping scopes concurrently when no dep orders them",
+    async () => {
+      const run = await runPair({
+        scopeA: ["shared-area"],
+        scopeB: ["shared-area"],
         semaphores: [{ name: "overall", max: 2 }],
         limits: { overallSemaphore: "overall" },
-      },
-      tasks: [
-        task("alpha", { scope: ["alpha-area"] }),
-        task("beta", { scope: ["beta-area"] }),
-      ],
-      script: (harness) => {
-        const arrive = twoPartyBarrier();
-        const handler: FakeTurnHandler = async (req, ctx) => {
-          counter.active += 1;
-          counter.max = Math.max(counter.max, counter.active);
-          try {
-            await arrive();
-            const slug = path.basename(req.cwd!);
-            if (fakeTurnIdentity(req).step === "review") {
-              ctx.writeOutcome(
-                outcome({
-                  summary: `${slug} approved`,
-                  verdict: "approve",
-                  changeSummary: "add shared.txt",
-                }),
-              );
-            } else {
-              fs.writeFileSync(
-                path.join(req.cwd!, "shared.txt"),
-                "shared\n",
-                "utf8",
-              );
-              ctx.writeOutcome(
-                outcome({
-                  summary: `${slug} implemented`,
-                  changeSummary: "add shared.txt",
-                }),
-              );
+        rendezvous: true,
+      });
+      expect(run.reason).toBe("boundary");
+      expect(run.max).toBe(2);
+    },
+    60_000,
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "runs disjoint areas concurrently even when their diffs touch the same file",
+    async () => {
+      const counter = { active: 0, max: 0 };
+      await runDispatchScenario({
+        repo: {
+          semaphores: [{ name: "overall", max: 2 }],
+          limits: { overallSemaphore: "overall" },
+        },
+        tasks: [
+          task("alpha", { scope: ["alpha-area"] }),
+          task("beta", { scope: ["beta-area"] }),
+        ],
+        script: (harness) => {
+          const arrive = twoPartyBarrier();
+          const handler: FakeTurnHandler = async (req, ctx) => {
+            counter.active += 1;
+            counter.max = Math.max(counter.max, counter.active);
+            try {
+              await arrive();
+              const slug = path.basename(req.cwd!);
+              if (fakeTurnIdentity(req).step === "review") {
+                ctx.writeOutcome(
+                  outcome({
+                    summary: `${slug} approved`,
+                    verdict: "approve",
+                    changeSummary: "add shared.txt",
+                  }),
+                );
+              } else {
+                fs.writeFileSync(
+                  path.join(req.cwd!, "shared.txt"),
+                  "shared\n",
+                  "utf8",
+                );
+                ctx.writeOutcome(
+                  outcome({
+                    summary: `${slug} implemented`,
+                    changeSummary: "add shared.txt",
+                  }),
+                );
+              }
+              return fakeTurnResult(req);
+            } finally {
+              counter.active -= 1;
             }
-            return fakeTurnResult(req);
-          } finally {
-            counter.active -= 1;
+          };
+          // Bound by step so either task's turn takes the matching handler no
+          // matter which calls first; the rendezvous (not a sleep) is what the
+          // max-concurrency assertion measures.
+          for (let i = 0; i < 2; i += 1) {
+            harness.script(handler, { when: whenTurn({ step: "implement" }) });
+            harness.script(handler, { when: whenTurn({ step: "review" }) });
           }
-        };
-        // Bound by step so either task's turn takes the matching handler no
-        // matter which calls first; the rendezvous (not a sleep) is what the
-        // max-concurrency assertion measures.
-        for (let i = 0; i < 2; i += 1) {
-          harness.script(handler, { when: whenTurn({ step: "implement" }) });
-          harness.script(handler, { when: whenTurn({ step: "review" }) });
-        }
-      },
-      prime: (runtime, { harness }) => {
-        harness.script(
-          async (req, ctx) => {
-            const state = derive(
-              await runtime.store.listTasks(),
-              await runtime.store.listRecords(),
-              runtime.configs.process.flows,
-            );
-            const slugs = Object.keys(state.tasks)
-              .filter((slug) => state.tasks[slug]!.status === "parked")
-              .sort();
-            ctx.writeOutcome(
-              outcome({
-                summary: "left the park for the architect",
-                stallRoutes: slugs.map((slug) => ({
-                  slug,
-                  action: "leave",
-                  reason: "merge queue parked it",
-                })),
-              }),
-            );
-            return fakeTurnResult(req);
-          },
-          { when: whenTurn({ step: "pm" }) },
-        );
-      },
-      assert: ({ dispatch, records }) => {
-        expect(dispatch.reason).toBe("boundary");
-        expect(counter.max).toBe(2);
-        // Admission gates on limits, not files: both implement turns ran even
-        // though both diffs touch shared.txt. The second merge parks as a
-        // no-progress empty diff; that is the merge queue's verdict, not dispatch.
-        expect(
-          records.some((r) => r.slug === "alpha" && r.step === "implement"),
-        ).toBe(true);
-        expect(
-          records.some((r) => r.slug === "beta" && r.step === "implement"),
-        ).toBe(true);
-      },
-    });
-  }, 60_000);
+        },
+        prime: (runtime, { harness }) => {
+          harness.script(
+            async (req, ctx) => {
+              const state = derive(
+                await runtime.store.listTasks(),
+                await runtime.store.listRecords(),
+                runtime.configs.process.flows,
+              );
+              const slugs = Object.keys(state.tasks)
+                .filter((slug) => state.tasks[slug]!.status === "parked")
+                .sort();
+              ctx.writeOutcome(
+                outcome({
+                  summary: "left the park for the architect",
+                  stallRoutes: slugs.map((slug) => ({
+                    slug,
+                    action: "leave",
+                    reason: "merge queue parked it",
+                  })),
+                }),
+              );
+              return fakeTurnResult(req);
+            },
+            { when: whenTurn({ step: "pm" }) },
+          );
+        },
+        assert: ({ dispatch, records }) => {
+          expect(dispatch.reason).toBe("boundary");
+          expect(counter.max).toBe(2);
+          // Admission gates on limits, not files: both implement turns ran even
+          // though both diffs touch shared.txt. The second merge parks as a
+          // no-progress empty diff; that is the merge queue's verdict, not dispatch.
+          expect(
+            records.some((r) => r.slug === "alpha" && r.step === "implement"),
+          ).toBe(true);
+          expect(
+            records.some((r) => r.slug === "beta" && r.step === "implement"),
+          ).toBe(true);
+        },
+      });
+    },
+    60_000,
+  );
 }
 
 function registerDispatchAdmissionPart2(): void {
-  it("throttles one subscription even when the overall limit allows more", async () => {
-    const run = await runPair({
-      scopeA: ["alpha-area"],
-      scopeB: ["beta-area"],
-      semaphores: [
-        { name: "overall", max: 2 },
-        { name: "pool", max: 1 },
-      ],
-      limits: { overallSemaphore: "overall" },
-      aliases: {
-        architect: { harness: "fake", model: "fake-architect" },
-        pm: { harness: "fake", model: "fake-pm" },
-        implementer: {
-          harness: "fake",
-          model: "fake-impl",
-          subscription: "pool",
+  it.skipIf(process.platform === "win32")(
+    "throttles one subscription even when the overall limit allows more",
+    async () => {
+      const run = await runPair({
+        scopeA: ["alpha-area"],
+        scopeB: ["beta-area"],
+        semaphores: [
+          { name: "overall", max: 2 },
+          { name: "pool", max: 1 },
+        ],
+        limits: { overallSemaphore: "overall" },
+        aliases: {
+          architect: { harness: "fake", model: "fake-architect" },
+          pm: { harness: "fake", model: "fake-pm" },
+          implementer: {
+            harness: "fake",
+            model: "fake-impl",
+            subscription: "pool",
+          },
+          reviewer: {
+            harness: "fake",
+            model: "fake-review",
+            subscription: "pool",
+          },
+          steward: { harness: "fake", model: "fake-steward" },
+          "plan-checker": { harness: "fake", model: "fake-check" },
+          intent: { harness: "fake", model: "fake-intent" },
+          "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
+          "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
         },
-        reviewer: {
-          harness: "fake",
-          model: "fake-review",
-          subscription: "pool",
-        },
-        steward: { harness: "fake", model: "fake-steward" },
-        "plan-checker": { harness: "fake", model: "fake-check" },
-        intent: { harness: "fake", model: "fake-intent" },
-        "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
-        "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
-      },
-    });
-    expect(run.max).toBe(1);
-  }, 60_000);
+      });
+      expect(run.max).toBe(1);
+    },
+    60_000,
+  );
 }
 
 function registerDispatchAdmissionPart3(): void {
