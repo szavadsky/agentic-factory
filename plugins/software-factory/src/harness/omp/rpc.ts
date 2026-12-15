@@ -14,7 +14,7 @@ import {
   registerChildGroup,
   unregisterChildGroup,
 } from "../../core/shutdown.js";
-import type { ChildGroupClaim } from "../../core/types.js";
+import type { CapturedGroup, ChildGroupClaim } from "../../core/types.js";
 import { stopDetails } from "../details.js";
 import {
   closeHarnessChild,
@@ -72,7 +72,7 @@ export class OmpRpc {
   private readonly opts: OmpRpcOptions;
   private readonly seamId = newSeamId();
   private seamRelease: (() => void) | undefined;
-  private seamCaptured: number[] = [];
+  private seamCaptured: CapturedGroup[] = [];
   private seamSpawnedAt = 0;
   private seamEndedAt = 0;
   private seamSettlement?: Promise<void>;

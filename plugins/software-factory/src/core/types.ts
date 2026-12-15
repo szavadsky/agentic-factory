@@ -103,8 +103,8 @@ export interface EndedSeam {
   pid: number | undefined;
   /** Leader plus every other spawn joined to the seam. */
   roots: readonly SeamRoot[];
-  /** Process groups snapshotted before the leader was signalled. */
-  captured?: readonly number[];
+  /** Process groups snapshotted before the leader was signalled, with the identity that snapshot observed. */
+  captured?: readonly CapturedGroup[];
   /** Whether the seam ended abnormally (timeout, abort, signal, or spawn error). */
   abnormal: boolean;
   /** Idempotent release callback from `trackSeamGroup`. */

@@ -1,0 +1,112 @@
+/**
+ * Process-group tree membership over one snapshot: which groups belong to the
+ * tree rooted at a seam leader, excluding init, the factory's own group, other
+ * live tracked seam groups and snapshot-proven non-targets.
+ */
+
+import type { OsProcess } from "./os/types.js";
+import { liveTrackedPgids } from "./seam-registry.js";
+
+/** No snapshot-proven non-target pids; the default for tables without start times. */
+const NO_REUSED_PIDS: ReadonlySet<number> = new Set();
+
+/** Indexes processes by pid and by parent pid. */
+function indexProcesses(processes: readonly OsProcess[]): {
+  byPid: Map<number, OsProcess>;
+  childrenByPpid: Map<number, OsProcess[]>;
+} {
+  const byPid = new Map<number, OsProcess>();
+  const childrenByPpid = new Map<number, OsProcess[]>();
+  for (const proc of processes) {
+    byPid.set(proc.pid, proc);
+    let list = childrenByPpid.get(proc.ppid);
+    if (list === undefined) {
+      list = [];
+      childrenByPpid.set(proc.ppid, list);
+    }
+    list.push(proc);
+  }
+  return { byPid, childrenByPpid };
+}
+
+/** Whether a candidate group may be targeted by `treeGroupsFor`. */
+function isTargetGroup(
+  group: number,
+  ownPgid: number | undefined,
+  otherTracked: ReadonlySet<number>,
+  reused: ReadonlySet<number>,
+): boolean {
+  return (
+    group > 1 &&
+    group !== ownPgid &&
+    !otherTracked.has(group) &&
+    !reused.has(group)
+  );
+}
+
+/** Whether `proc` is a seed for the tree rooted at `pgid`. */
+function isTreeSeed(
+  proc: OsProcess,
+  pgid: number,
+  reused: ReadonlySet<number>,
+): boolean {
+  if (proc.pid === process.pid) return false;
+  if (reused.has(proc.pid)) return false;
+  return proc.pid === pgid || proc.pgid === pgid;
+}
+
+/** Whether `child` joins the walk from `current`. */
+function isTreeChild(
+  child: OsProcess,
+  visited: ReadonlySet<number>,
+  otherTracked: ReadonlySet<number>,
+  reused: ReadonlySet<number>,
+): boolean {
+  if (child.pid === process.pid || visited.has(child.pid)) return false;
+  if (reused.has(child.pid)) return false;
+  return !otherTracked.has(child.pgid);
+}
+
+/**
+ * Process groups in the tree rooted at `pgid` (including re-grouped
+ * descendants), excluding init, the factory's own group, any other live
+ * tracked seam group, and the pids `reused` proves are not targets.
+ */
+export function treeGroupsFor(
+  pgid: number,
+  processes: readonly OsProcess[],
+  reused: ReadonlySet<number> = NO_REUSED_PIDS,
+): Set<number> {
+  if (pgid <= 1) return new Set();
+  const { byPid, childrenByPpid } = indexProcesses(processes);
+  const ownPgid = byPid.get(process.pid)?.pgid;
+  const otherTracked = liveTrackedPgids();
+  otherTracked.delete(pgid);
+
+  const visited = new Set<number>();
+  const queue = processes.filter((proc) => {
+    if (!isTreeSeed(proc, pgid, reused)) return false;
+    visited.add(proc.pid);
+    return true;
+  });
+
+  const groups = new Set<number>();
+  if (isTargetGroup(pgid, ownPgid, otherTracked, reused)) {
+    groups.add(pgid);
+  }
+
+  for (let i = 0; i < queue.length; i++) {
+    const current = queue[i];
+    if (current === undefined) continue;
+    if (isTargetGroup(current.pgid, ownPgid, otherTracked, reused)) {
+      groups.add(current.pgid);
+    }
+    for (const child of childrenByPpid.get(current.pid) ?? []) {
+      if (!isTreeChild(child, visited, otherTracked, reused)) continue;
+      visited.add(child.pid);
+      queue.push(child);
+    }
+  }
+
+  return groups;
+}

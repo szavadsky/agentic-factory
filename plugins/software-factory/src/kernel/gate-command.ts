@@ -14,6 +14,7 @@ import {
 } from "../core/seam-processes.js";
 import { errorMessage } from "../core/text.js";
 import { withGateLoad } from "./gate-load.js";
+import type { CapturedGroup } from "../core/types.js";
 import { GATE_CAPTURE_CAP } from "./gates-normalise.js";
 import type { GateCommandRun } from "./gates-types.js";
 import type { GateConfig } from "./types.js";
@@ -159,7 +160,7 @@ export async function runGateCommand(
     const seamId = newSeamId();
     let pgid: number | undefined;
     let release: (() => void) | undefined;
-    let capturedTree: number[] = [];
+    let capturedTree: CapturedGroup[] = [];
     let run: ProcessResult | undefined;
     const rootSpawnedAt = Date.now();
     try {
