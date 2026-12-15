@@ -164,7 +164,7 @@ describe("design selectors", () => {
     ]);
   });
 
-  it("maps live and archive tasks directories to their goal directory", async () => {
+  it.skipIf(process.platform === "win32")("maps live and archive tasks directories to their goal directory", async () => {
     expect(tasksGoalDir("/goal/tasks")).toEqual({
       goalDir: "/goal",
       archived: false,

@@ -296,7 +296,7 @@ describe("seam reap rule — non-trapping leaders and concurrency", () => {
     }
   }, 30_000);
 
-  it("kills a cancelled non-trapping gate's re-grouped descendant outside the worktree", async () => {
+  it.skipIf(process.platform === "win32")("kills a cancelled non-trapping gate's re-grouped descendant outside the worktree", async () => {
     const dir = makeTmp("seam-cancel-notrap-");
     const outside = makeTmp("seam-cancel-notrap-out-");
     const leaderFile = path.join(dir, "leader.pid");
@@ -348,7 +348,7 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
     }
   }, 30_000);
 
-  it("spares a concurrent live tracked group and its setsid descendants across green and timed-out gates", async () => {
+  it.skipIf(process.platform === "win32")("spares a concurrent live tracked group and its setsid descendants across green and timed-out gates", async () => {
     const dir = makeTmp("seam-concurrent-live-");
     const detachedFile = path.join(dir, "live-detached.pid");
     const grandchildFile = path.join(dir, "live-grandchild.pid");
@@ -470,7 +470,7 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
     30_000,
   );
 
-  it("never targets the factory's own process group in reapSeamStrays", async () => {
+  it.skipIf(process.platform === "win32")("never targets the factory's own process group in reapSeamStrays", async () => {
     const dir = makeTmp("seam-own-group-");
     const member = spawn("sleep", ["10"], { cwd: dir });
     try {

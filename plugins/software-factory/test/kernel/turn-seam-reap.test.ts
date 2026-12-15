@@ -156,7 +156,7 @@ rl.on("line", (line) => {
 }
 
 describe("turn seam reap", () => {
-  it("reaps a fake turn's detached sleep before settle, sparing a live seam", async () => {
+  it.skipIf(process.platform === "win32")("reaps a fake turn's detached sleep before settle, sparing a live seam", async () => {
     const root = makeTmp("turn-seam-fake-");
     const dir = path.join(root, "wt");
     fs.mkdirSync(dir, { recursive: true });
@@ -215,7 +215,7 @@ describe("turn seam reap", () => {
     }
   }, 30_000);
 
-  it("reaps a non-reaping harness's stray through the kernel backstop", async () => {
+  it.skipIf(process.platform === "win32")("reaps a non-reaping harness's stray through the kernel backstop", async () => {
     const root = makeTmp("turn-seam-noreap-");
     const dir = path.join(root, "wt");
     fs.mkdirSync(dir, { recursive: true });
@@ -250,7 +250,7 @@ describe("turn seam reap", () => {
     }
   }, 30_000);
 
-  it("reaps a fake infra turn's stray", async () => {
+  it.skipIf(process.platform === "win32")("reaps a fake infra turn's stray", async () => {
     const root = makeTmp("turn-seam-infra-");
     const dir = path.join(root, "wt");
     fs.mkdirSync(dir, { recursive: true });

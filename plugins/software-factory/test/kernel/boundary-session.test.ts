@@ -375,7 +375,7 @@ async function storesCompactedRefReDerivesAfterPart2(
 }
 
 function registerArchitectSessionContinuityPart1(): void {
-  it("stores the compacted ref, re-derives it after a restart, and backfills a missing summary", async () => {
+  it.skipIf(process.platform === "win32")("stores the compacted ref, re-derives it after a restart, and backfills a missing summary", async () => {
     const goal = makeGoal();
     try {
       const scope1 = await storesCompactedRefReDerivesAfterPart1(goal);

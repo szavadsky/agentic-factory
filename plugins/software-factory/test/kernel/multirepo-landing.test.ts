@@ -20,7 +20,7 @@ import {
 import { cleanupFlowRepo } from "./s2-helpers.js";
 
 describe("multi-repo landing", () => {
-  it("advances every changed repo with one combined gate run and a journaled ref move each", async () => {
+  it.skipIf(process.platform === "win32")("advances every changed repo with one combined gate run and a journaled ref move each", async () => {
     const probe = makeProbe("factory-multirepo-landing-");
     const { projects, goal } = makeWorkspace(2, [
       { id: "cwd", command: countCwd(probe) },

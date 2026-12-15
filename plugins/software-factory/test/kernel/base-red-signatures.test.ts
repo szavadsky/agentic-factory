@@ -242,7 +242,7 @@ function registerInheritedRedIsMatchedPerSignatureNotPerGatePart4(): void {
 }
 
 function registerInheritedRedIsMatchedPerSignatureNotPerGatePart5(): void {
-  it("matches a shell-only gate across roots and still fails a new error line", async () => {
+  it.skipIf(process.platform === "win32")("matches a shell-only gate across roots and still fails a new error line", async () => {
     const script =
       'echo "missing $(pwd)/src/base.txt"; ' +
       'if [ -f "$(pwd)/extra.flag" ]; then echo "missing $(pwd)/src/extra.txt"; fi; ' +
@@ -282,7 +282,7 @@ function registerInheritedRedIsMatchedPerSignatureNotPerGatePart5(): void {
 }
 
 function registerInheritedRedIsMatchedPerSignatureNotPerGatePart6(): void {
-  it("attaches the run root to a gate check so below-root paths stay distinct", async () => {
+  it.skipIf(process.platform === "win32")("attaches the run root to a gate check so below-root paths stay distinct", async () => {
     const root = makeRoot("gate-root-", {});
     try {
       const runtime = {

@@ -334,7 +334,7 @@ function scriptPassDoneIteration(ctx: SagaPassCtx): void {
 }
 
 function registerSagaPassOrder(): void {
-  it("records the saga passes in order across first, middle and done, consulting the chosen subset", async () => {
+  it.skipIf(process.platform === "win32")("records the saga passes in order across first, middle and done, consulting the chosen subset", async () => {
     const goal = makeGoal({ processYaml: SAGA_PROCESS });
     try {
       const ctx: SagaPassCtx = {

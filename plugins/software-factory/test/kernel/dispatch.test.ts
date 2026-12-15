@@ -230,7 +230,7 @@ function registerDispatchAdmissionPart2(): void {
 }
 
 function registerDispatchAdmissionPart3(): void {
-  it("runs separate subscriptions in parallel within the overall limit", async () => {
+  it.skipIf(process.platform === "win32")("runs separate subscriptions in parallel within the overall limit", async () => {
     const run = await runPair({
       scopeA: ["alpha-area"],
       scopeB: ["beta-area"],

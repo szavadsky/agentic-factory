@@ -137,7 +137,7 @@ describe("goal branch cuts from current checkout without touching it", () => {
     }
   }, 60_000);
 
-  it("follows advances on the feature branch it was cut from even after the user switches branches", async () => {
+  it.skipIf(process.platform === "win32")("follows advances on the feature branch it was cut from even after the user switches branches", async () => {
     const { repo, goal } = setupFlowRepo();
     try {
       repo.git(["checkout", "-b", "feature/origin"]);

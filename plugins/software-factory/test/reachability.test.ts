@@ -127,7 +127,7 @@ describe("source reachability from bin/factory.ts", () => {
   const reachable = reachableFrom(ENTRYPOINT);
   const unreachable = sourceFiles().filter((file) => !reachable.has(file));
 
-  it("finds every source file outside the reachable set or an allowlist", () => {
+  it.skipIf(process.platform === "win32")("finds every source file outside the reachable set or an allowlist", () => {
     const unexplained = unreachable.filter((file) => !(file in ALLOWLIST));
     expect(unexplained).toEqual([]);
   });

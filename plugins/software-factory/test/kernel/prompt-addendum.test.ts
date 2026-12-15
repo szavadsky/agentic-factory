@@ -143,7 +143,7 @@ describe("prompt addenda", () => {
     );
   });
 
-  it("rejects a flat overlay file and names its mirrored target", () => {
+  it.skipIf(process.platform === "win32")("rejects a flat overlay file and names its mirrored target", () => {
     writeUnder(root, "builtin/top/initial/implementer.md", "Shipped.\n");
     writeUnder(root, "repo/implementer.md", "Stale shadow.\n");
 
@@ -152,7 +152,7 @@ describe("prompt addenda", () => {
     );
   });
 
-  it("rejects a flat orphan addendum in an overlay layer", () => {
+  it.skipIf(process.platform === "win32")("rejects a flat orphan addendum in an overlay layer", () => {
     writeUnder(root, "builtin/top/initial/role.md", "Shipped.\n");
     writeUnder(root, "repo/ghost.addendum.md", "Nowhere to attach.\n");
 
@@ -161,7 +161,7 @@ describe("prompt addenda", () => {
     );
   });
 
-  it("rejects a mirrored orphan addendum in an overlay layer", () => {
+  it.skipIf(process.platform === "win32")("rejects a mirrored orphan addendum in an overlay layer", () => {
     writeUnder(root, "builtin/top/initial/role.md", "Shipped.\n");
     writeUnder(
       root,

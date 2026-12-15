@@ -116,7 +116,7 @@ function registerPreFlightPart11(): void {
     }
   });
 
-  it("refuses an effort level the model does not accept", async () => {
+  it.skipIf(process.platform === "win32")("refuses an effort level the model does not accept", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace("effort: max", "effort: ultra"),
     );

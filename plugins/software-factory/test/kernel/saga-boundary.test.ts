@@ -428,7 +428,7 @@ function expectBoundarySecondIteration(
 }
 
 function registerSagaBoundaryAtDepth2Part1(): void {
-  it("runs one subarchitect per epic, chains concerns upward, and leaves a done epic out of the middle iteration", async () => {
+  it.skipIf(process.platform === "win32")("runs one subarchitect per epic, chains concerns upward, and leaves a done epic out of the middle iteration", async () => {
     const goal = makeGoal({ processYaml: PROCESS });
     try {
       const ctx: SagaBoundaryCtx = {

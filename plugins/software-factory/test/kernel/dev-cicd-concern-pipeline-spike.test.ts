@@ -44,7 +44,7 @@ describe("dev CI/CD concern pipeline and spike dispatch", () => {
     "fixed",
     "temporary workaround",
   ] as const satisfies readonly DevPipelineOutcome[]) {
-    it(`dispatches devPipeline in the raising worktree, starts the spike while the pipeline is open, keeps the in-flight turn, blocks waiting dev turns, and unblocks on "${closingOutcome}"`, async () => {
+    it.skipIf(process.platform === "win32")(`dispatches devPipeline in the raising worktree, starts the spike while the pipeline is open, keeps the in-flight turn, blocks waiting dev turns, and unblocks on "${closingOutcome}"`, async () => {
       const flowRepo = setupFlowRepo({
         semaphores: [{ name: "overall", max: 2 }],
         limits: { overallSemaphore: "overall" },

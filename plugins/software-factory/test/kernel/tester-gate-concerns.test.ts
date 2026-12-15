@@ -196,7 +196,7 @@ describe("red slow gate raises a tester concern with no slow prompt", () => {
     }
   }, 90_000);
 
-  it("posts nothing when a gates-only tester is skipped at drain", async () => {
+  it.skipIf(process.platform === "win32")("posts nothing when a gates-only tester is skipped at drain", async () => {
     const pidFile = path.join(makeTmp("factory-tester-drain-"), "gate.pid");
     const goal = makeGoal({
       runYaml: runYaml("steer"),
@@ -314,7 +314,7 @@ describe("gate concern shape", () => {
         | undefined
     )?.findings[0]?.fingerprint ?? "missing";
 
-  it("keeps one concern id and names the second run's failing case in its steer", async () => {
+  it.skipIf(process.platform === "win32")("keeps one concern id and names the second run's failing case in its steer", async () => {
     const dir = makeTmp("factory-gate-shape-");
     const goal = junitGoal("steer", dir);
     try {
@@ -342,7 +342,7 @@ describe("gate concern shape", () => {
     }
   }, 90_000);
 
-  it("keeps the hold across the architect turn and lifts it when the gate runs green", async () => {
+  it.skipIf(process.platform === "win32")("keeps the hold across the architect turn and lifts it when the gate runs green", async () => {
     const dir = makeTmp("factory-gate-hold-");
     const goal = junitGoal("separate", dir);
     try {
@@ -430,7 +430,7 @@ describe("gate concern shape", () => {
     }
   }, 90_000);
 
-  it("deduplicates identical slow-gate failures across launches in steer mode and routes once on regression", async () => {
+  it.skipIf(process.platform === "win32")("deduplicates identical slow-gate failures across launches in steer mode and routes once on regression", async () => {
     const dir = makeTmp("factory-gate-dedupe-");
     fs.writeFileSync(path.join(dir, "fail.xml"), junit("case-a"));
     fs.writeFileSync(

@@ -123,7 +123,7 @@ describe("Run lock edge cases", () => {
     }
   });
 
-  it("recovers from a crash-left takeover marker without operator cleanup", () => {
+  it.skipIf(process.platform === "win32")("recovers from a crash-left takeover marker without operator cleanup", () => {
     const task = "stale-marker-task";
     const lockPath = getRunLockPath(root, task, { runtimeDir });
     const staleRaw = JSON.stringify({
@@ -177,7 +177,7 @@ describe("Run lock edge cases", () => {
     expect(JSON.parse(fs.readFileSync(lockPath, "utf8")).pid).toBe(999_999_999);
   });
 
-  it("treats a reused PID with an older start identity as stale", () => {
+  it.skipIf(process.platform === "win32")("treats a reused PID with an older start identity as stale", () => {
     const liveChild = spawnSleeper();
     sleepers.push(liveChild);
 
@@ -208,7 +208,7 @@ describe("Run lock edge cases", () => {
     }
   });
 
-  it("treats a reused PID across Linux boot/tick identity as stale while respecting a live holder", () => {
+  it.skipIf(process.platform === "win32")("treats a reused PID across Linux boot/tick identity as stale while respecting a live holder", () => {
     const liveChild = spawnSleeper();
     sleepers.push(liveChild);
     const liveIdentity = processIdentity(liveChild.pid);

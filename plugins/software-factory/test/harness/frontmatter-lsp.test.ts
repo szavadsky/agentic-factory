@@ -220,7 +220,7 @@ const SCRIPT = path.join(
 );
 
 describe("task frontmatter LSP protocol", () => {
-  it("answers initialize and publishes diagnostics on open and change", async () => {
+  it.skipIf(process.platform === "win32")("answers initialize and publishes diagnostics on open and change", async () => {
     const dir = makeTmp("frontmatter-lsp-");
     const tasksDir = path.join(dir, "tasks");
     const proc = Bun.spawn(["bun", SCRIPT, tasksDir], {

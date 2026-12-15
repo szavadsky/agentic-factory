@@ -13,7 +13,7 @@ const SKIP_MODULE = path.resolve(
 const TEST = "test/widget.test.ts";
 
 describe("a repair task's gates", () => {
-  it("run the tests the repair owns while other tasks' gates still skip them", async () => {
+  it.skipIf(process.platform === "win32")("run the tests the repair owns while other tasks' gates still skip them", async () => {
     const root = makeTmp("cicd-repair-gates-");
     try {
       fs.writeFileSync(

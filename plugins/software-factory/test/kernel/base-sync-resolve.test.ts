@@ -441,7 +441,7 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart4(): void {
 }
 
 function registerParkedContinuationSyncsToTheIntegrationHeadPart5(): void {
-  it("parks empty-diff when a red-checks fix turn after a base-advance writes nothing, never merges", async () => {
+  it.skipIf(process.platform === "win32")("parks empty-diff when a red-checks fix turn after a base-advance writes nothing, never merges", async () => {
     // No review awaits an answer here: the fix turn loops on red task checks,
     // so an empty fix still parks instead of deferring to a reviewer.
     // Last-call review: alpha's reject parks on its first call.

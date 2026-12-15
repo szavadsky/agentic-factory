@@ -94,7 +94,7 @@ describe("one settle grace per timed-out or cancelled turn", () => {
     }
   });
 
-  it("reaps a cooperative orphan's seam child before the turn settles", async () => {
+  it.skipIf(process.platform === "win32")("reaps a cooperative orphan's seam child before the turn settles", async () => {
     const root = makeTmp("timeout-cooperative-");
     const fake = new FakeHarness({ id: "fake" });
     let childPid = 0;

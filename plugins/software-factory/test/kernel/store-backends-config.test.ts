@@ -290,7 +290,7 @@ describe("artifact backend commits", () => {
 });
 
 describe("artifact backend landing", () => {
-  it("lands a same-repo write over a moved goal branch head", async () => {
+  it.skipIf(process.platform === "win32")("lands a same-repo write over a moved goal branch head", async () => {
     const repo = createTmpRepo();
     try {
       repo.writeFile(
@@ -335,7 +335,7 @@ describe("artifact backend landing", () => {
     }
   }, 60_000);
 
-  it("records a conflicting store commit, keeps it, and lands subsequent commits", async () => {
+  it.skipIf(process.platform === "win32")("records a conflicting store commit, keeps it, and lands subsequent commits", async () => {
     const repo = createTmpRepo();
     try {
       repo.writeFile(

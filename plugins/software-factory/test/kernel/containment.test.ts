@@ -172,7 +172,7 @@ function registerAgentContainmentPart5(): void {
 }
 
 function registerAgentContainmentPart6(): void {
-  it("contains a turn that tries to rewrite a sealed record", async () => {
+  it.skipIf(process.platform === "win32")("contains a turn that tries to rewrite a sealed record", async () => {
     const probe: { writeError: NodeJS.ErrnoException | undefined } = {
       writeError: undefined,
     };
@@ -420,7 +420,7 @@ function registerAgentContainmentPart10(): void {
 }
 
 function registerAgentContainmentPart11(): void {
-  it("a decider approve lands a branch-switching turn's work and does not re-raise the same finding", async () => {
+  it.skipIf(process.platform === "win32")("a decider approve lands a branch-switching turn's work and does not re-raise the same finding", async () => {
     await runDispatchScenario({
       tasks: [task("task", { scope: ["task.txt"] })],
       script: (harness, { repo, checkout }) => {

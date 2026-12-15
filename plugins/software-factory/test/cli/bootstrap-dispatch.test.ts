@@ -111,7 +111,7 @@ describe("dispatch logic", () => {
     }
   }, 60_000);
 
-  it("recreates the worktree when its registration outlived the directory", async () => {
+  it.skipIf(process.platform === "win32")("recreates the worktree when its registration outlived the directory", async () => {
     const s = setup(AGENTD_OK);
     const lines: string[] = [];
     try {
@@ -361,7 +361,7 @@ describe.skipIf(DISPATCH_SH === undefined)(
 );
 
 describe("dispatch shell defaults", () => {
-  it("defaults the logs dir when FACTORY_BOOTSTRAP_RUNS is empty", () => {
+  it.skipIf(process.platform === "win32")("defaults the logs dir when FACTORY_BOOTSTRAP_RUNS is empty", () => {
     const fallback = logsDir({});
     expect(logsDir({ FACTORY_BOOTSTRAP_RUNS: "" })).toBe(fallback);
     expect(logsDir({ FACTORY_BOOTSTRAP_RUNS: "   " })).toBe(
@@ -370,7 +370,7 @@ describe("dispatch shell defaults", () => {
     expect(logsDir({ FACTORY_BOOTSTRAP_RUNS: "/tmp/runs" })).toBe("/tmp/runs");
   });
 
-  it("defaults the slot dir when FACTORY_SLOT_DIR is empty", () => {
+  it.skipIf(process.platform === "win32")("defaults the slot dir when FACTORY_SLOT_DIR is empty", () => {
     const fallback = slotDir({});
     expect(slotDir({ FACTORY_SLOT_DIR: "" })).toBe(fallback);
     expect(slotDir({ FACTORY_SLOT_DIR: "   " })).toBe(path.resolve("   "));

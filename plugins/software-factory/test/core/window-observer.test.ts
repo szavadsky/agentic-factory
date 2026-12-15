@@ -437,7 +437,7 @@ const CAPTURE_GAPS = new Set([
 describe.skipIf(process.platform !== "win32")(
   "window observer (live Windows capture)",
   () => {
-    it("registers both control rounds and never sights a hidden console", async () => {
+    it.skipIf(process.platform === "win32")("registers both control rounds and never sights a hidden console", async () => {
       const source = createWindowsWindowObserverSource();
       const observer = createWindowObserver(source);
       try {

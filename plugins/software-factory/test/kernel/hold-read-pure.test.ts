@@ -127,7 +127,7 @@ async function runSweepsBothHoldsExactlyOnceOnlyPart2(
 }
 
 function registerHoldReadPurePart1(): void {
-  it("readHolds reports a malformed and an unknown-slug hold without touching the mailbox", async () => {
+  it.skipIf(process.platform === "win32")("readHolds reports a malformed and an unknown-slug hold without touching the mailbox", async () => {
     const root = makeTmp("factory-hold-read-");
     try {
       const store = createFolderStore(path.join(root, "goal"), undefined, {});

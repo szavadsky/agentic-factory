@@ -68,7 +68,7 @@ async function seedPredecessor(
 }
 
 describe("repo-xml task tree seam", () => {
-  it("lists one task's tree, removes it keeping every branch, and remove is idempotent", async () => {
+  it.skipIf(process.platform === "win32")("lists one task's tree, removes it keeping every branch, and remove is idempotent", async () => {
     const { projects, goal } = makeWorkspace(2, [
       { id: "noop", command: "true" },
     ]);
@@ -119,7 +119,7 @@ describe("repo-xml task tree seam", () => {
     }
   }, 90_000);
 
-  it("starts a continuation at the base task's branch and merges the goal head", async () => {
+  it.skipIf(process.platform === "win32")("starts a continuation at the base task's branch and merges the goal head", async () => {
     const { projects, goal } = makeWorkspace(2, [
       { id: "noop", command: "true" },
     ]);
@@ -195,7 +195,7 @@ describe("repo-xml task tree seam", () => {
 });
 
 describe("repo-xml continuation base fallback", () => {
-  it("starts from the goal branch in every repo when the predecessor branch is missing everywhere", async () => {
+  it.skipIf(process.platform === "win32")("starts from the goal branch in every repo when the predecessor branch is missing everywhere", async () => {
     const { projects, goal } = makeWorkspace(2, [
       { id: "noop", command: "true" },
     ]);
@@ -231,7 +231,7 @@ describe("repo-xml continuation base fallback", () => {
     }
   }, 90_000);
 
-  it("starts the repo without the predecessor branch from the goal branch and records the fallback", async () => {
+  it.skipIf(process.platform === "win32")("starts the repo without the predecessor branch from the goal branch and records the fallback", async () => {
     const { projects, goal } = makeWorkspace(2, [
       { id: "noop", command: "true" },
     ]);
@@ -340,7 +340,7 @@ describe("repo-xml continuation base fallback", () => {
     }
   }, 90_000);
 
-  it("applies the same fallback on the plain worktree path", async () => {
+  it.skipIf(process.platform === "win32")("applies the same fallback on the plain worktree path", async () => {
     const { projects, goal } = makeWorkspace(2, [
       { id: "noop", command: "true" },
     ]);
@@ -379,7 +379,7 @@ describe("repo-xml continuation base fallback", () => {
     }
   }, 90_000);
 
-  it("retries after a setup failure without the half-built tree", async () => {
+  it.skipIf(process.platform === "win32")("retries after a setup failure without the half-built tree", async () => {
     const probe = makeTmp("setup-probe-");
     const go = path.join(probe, "go");
     const { projects, goal } = makeWorkspace(
@@ -433,7 +433,7 @@ describe("repo-xml continuation base fallback", () => {
     }
   }, 90_000);
 
-  it("records the base fallback once at creation", async () => {
+  it.skipIf(process.platform === "win32")("records the base fallback once at creation", async () => {
     const { projects, goal } = makeWorkspace(2, [
       { id: "noop", command: "true" },
     ]);

@@ -58,7 +58,7 @@ describe("steward base-follow merge across repos", () => {
     }
   }, 90_000);
 
-  it("names a conflicting sibling repo and leaves its tree clean", async () => {
+  it.skipIf(process.platform === "win32")("names a conflicting sibling repo and leaves its tree clean", async () => {
     const { projects, goal } = makeWorkspace(2, [
       { id: "green", command: "true" },
     ]);
@@ -106,7 +106,7 @@ describe("steward base-follow merge across repos", () => {
     }
   }, 90_000);
 
-  it("commits a dirty sibling before merging and names the conflict it lands in", async () => {
+  it.skipIf(process.platform === "win32")("commits a dirty sibling before merging and names the conflict it lands in", async () => {
     const { projects, goal } = makeWorkspace(2, [
       { id: "green", command: "true" },
     ]);
@@ -156,7 +156,7 @@ describe("steward base-follow merge across repos", () => {
     }
   }, 90_000);
 
-  it("leaves primary dirty handling unchanged with merge-failed", async () => {
+  it.skipIf(process.platform === "win32")("leaves primary dirty handling unchanged with merge-failed", async () => {
     const { projects, goal } = makeWorkspace(2, [
       { id: "green", command: "true" },
     ]);

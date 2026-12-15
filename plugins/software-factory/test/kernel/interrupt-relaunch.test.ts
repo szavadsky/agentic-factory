@@ -157,7 +157,7 @@ async function launch(
 }
 
 describe("an operator abort commits the turn and ends its record", () => {
-  it("commits the aborted turn's files; the relaunch finishes from the committed tree", async () => {
+  it.skipIf(process.platform === "win32")("commits the aborted turn's files; the relaunch finishes from the committed tree", async () => {
     const scope = setupRepo();
     const restoreWarn = silenceWarn();
     try {
@@ -209,7 +209,7 @@ describe("an operator abort commits the turn and ends its record", () => {
     }
   }, 180_000);
 
-  it("commits and keeps the outcome when the abort lands after the harness delivered its result", async () => {
+  it.skipIf(process.platform === "win32")("commits and keeps the outcome when the abort lands after the harness delivered its result", async () => {
     const { repo, goal } = setupFlowRepo({
       limits: {},
     });

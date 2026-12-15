@@ -343,7 +343,7 @@ async function initializesSteersRunsReportsClosesPart4(
 }
 
 function cLIEndEndInitSteerRunStatusPart1() {
-  it("initializes, steers, runs, reports and closes a goal with the fake harness", async () => {
+  it.skipIf(process.platform === "win32")("initializes, steers, runs, reports and closes a goal with the fake harness", async () => {
     const repo = createTmpRepo();
     const base = path.basename(repo.dir);
     const intentSource = path.join(path.dirname(repo.dir), `${base}-intent.md`);

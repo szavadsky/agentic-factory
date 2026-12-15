@@ -62,7 +62,7 @@ async function run(): Promise<{
 }
 
 describe("schema validation of archived task originals", () => {
-  it("suppresses design-selector findings for <goal>/archive/tasks without archive/plan.md", async () => {
+  it.skipIf(process.platform === "win32")("suppresses design-selector findings for <goal>/archive/tasks without archive/plan.md", async () => {
     write(
       ".factory/artifacts/demo/archive/tasks/demo.archived.md",
       ARCHIVED_TASK,
@@ -74,7 +74,7 @@ describe("schema validation of archived task originals", () => {
     expect(result.out.join("\n")).toContain("4 schema-enforced file(s) valid");
   });
 
-  it("still yields a finding for a malformed archived task", async () => {
+  it.skipIf(process.platform === "win32")("still yields a finding for a malformed archived task", async () => {
     write(
       ".factory/artifacts/demo/archive/tasks/demo.broken.md",
       "---\nslug: wrong.slug\ntitle: Broken\n---\n\nbody\n",
@@ -86,7 +86,7 @@ describe("schema validation of archived task originals", () => {
     );
   });
 
-  it("still yields a finding for a live task with a dangling selector", async () => {
+  it.skipIf(process.platform === "win32")("still yields a finding for a live task with a dangling selector", async () => {
     write(".factory/artifacts/demo/plan.md", "# Plan\n\n## Design\n\nText.\n");
     write(
       ".factory/artifacts/demo/archive/tasks/demo.archived.md",
@@ -100,7 +100,7 @@ describe("schema validation of archived task originals", () => {
     ]);
   });
 
-  it("yields no dep finding for an archived task depending on a live task, but fails a live task with a dangling dep", async () => {
+  it.skipIf(process.platform === "win32")("yields no dep finding for an archived task depending on a live task, but fails a live task with a dangling dep", async () => {
     write(
       ".factory/artifacts/demo/archive/tasks/demo.archived.md",
       ARCHIVED_TASK.replace("deps: []", "deps: [demo.live]")

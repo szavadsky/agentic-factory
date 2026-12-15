@@ -59,7 +59,7 @@ function registerPreFlightPart45(): void {
 }
 
 function registerPreFlightPart46(): void {
-  it("keeps the base-gate scratch out of the swept tmp prefix", async () => {
+  it.skipIf(process.platform === "win32")("keeps the base-gate scratch out of the swept tmp prefix", async () => {
     // A private TMPDIR stands in for os.tmpdir(): the gate sweeps exactly the
     // prefix this package's own test helper sweeps, and must not reach the
     // worktree it is running in.

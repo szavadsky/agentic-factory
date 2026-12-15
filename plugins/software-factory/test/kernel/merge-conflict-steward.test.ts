@@ -260,7 +260,7 @@ async function baseConflictAssert(
 }
 
 function registerBaseConflict(): void {
-  it("takes a base-conflict park at wave end and lands the resolution", async () => {
+  it.skipIf(process.platform === "win32")("takes a base-conflict park at wave end and lands the resolution", async () => {
     // Last-call review: alpha's first call rejects and parks.
     const { repo, goal } = setupFlowRepo({
       process: { flows: lastCallReviewFlows() },

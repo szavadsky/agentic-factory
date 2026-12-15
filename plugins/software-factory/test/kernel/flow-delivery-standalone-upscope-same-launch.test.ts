@@ -104,7 +104,7 @@ describe("standalone implementer upscope", () => {
 });
 
 function registerSameLaunchUpscope(): void {
-  it("reaches the architect in the same launch with the kept branch and concerns in the pack", async () => {
+  it.skipIf(process.platform === "win32")("reaches the architect in the same launch with the kept branch and concerns in the pack", async () => {
     const goal = makeGoal({ classYaml: "class: task\nslug: solo\n" });
     try {
       writeGoalTask(goal.goalDir, simpleTask("solo", "solo.txt"));

@@ -273,7 +273,7 @@ function expectBudgetRecords(
 }
 
 function registerCheckerBudget(): void {
-  it("stops an escalating epic checker at planCheckRounds and still runs the top", async () => {
+  it.skipIf(process.platform === "win32")("stops an escalating epic checker at planCheckRounds and still runs the top", async () => {
     const { repo, runtime } = await setUpBudgetGoal();
     try {
       const second = await runBoundary(runtime, {

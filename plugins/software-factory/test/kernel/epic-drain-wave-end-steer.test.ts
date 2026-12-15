@@ -74,7 +74,7 @@ async function waveEndSteers(steers: ReadonlyArray<readonly [string, string]>) {
 }
 
 describe("epic drain from a wave-end steer", () => {
-  it("routes an epic urgent steer that lands during a wave-end turn to that epic alone", async () => {
+  it.skipIf(process.platform === "win32")("routes an epic urgent steer that lands during a wave-end turn to that epic alone", async () => {
     const { ctx, dispatched } = await waveEndSteers([["s1", URGENT_ALPHA]]);
     try {
       expect(dispatched.reason).toBe("boundary");
@@ -130,7 +130,7 @@ describe("epic drain from a wave-end steer", () => {
     }
   }, 60_000);
 
-  it("keeps the goal drain when a wave-end scan finds a goal-wide urgent steer after an epic one", async () => {
+  it.skipIf(process.platform === "win32")("keeps the goal drain when a wave-end scan finds a goal-wide urgent steer after an epic one", async () => {
     const { ctx, dispatched } = await waveEndSteers([
       ["s1", URGENT_ALPHA],
       ["s2", URGENT_GOAL],

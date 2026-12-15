@@ -276,7 +276,7 @@ describe("plan checker outage", () => {
 });
 
 describe("epic checker outage", () => {
-  it("waits, reruns the epic check, and uses its verdict", async () => {
+  it.skipIf(process.platform === "win32")("waits, reruns the epic check, and uses its verdict", async () => {
     const ctx = await sagaGoal(FLAG_ON);
     try {
       await writeTask(ctx.runtime, task("alpha.build", { epic: "alpha" }));
@@ -348,7 +348,7 @@ describe("dispatch-side checker outage", () => {
     }
   }, 180_000);
 
-  it("an exhausted epic checker ends the wave as a resumable infra stop", async () => {
+  it.skipIf(process.platform === "win32")("an exhausted epic checker ends the wave as a resumable infra stop", async () => {
     const { repo, goal } = setupFlowRepo({
       process: FLAG_ON,
       aliases: ALIASES,

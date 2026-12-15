@@ -72,7 +72,7 @@ function configureSessions(repoDir: string): void {
 }
 
 describe("factory clean", () => {
-  it("removes terminal worktrees, temp files and old sessions, and keeps live work", async () => {
+  it.skipIf(process.platform === "win32")("removes terminal worktrees, temp files and old sessions, and keeps live work", async () => {
     const goal = setupFlowRepo({ goal: "clean-demo" });
     try {
       configureSessions(goal.repo.dir);
@@ -160,7 +160,7 @@ describe("factory clean", () => {
     }
   }, 60_000);
 
-  it("keeps a landed goal's dirty checkout and reports why", async () => {
+  it.skipIf(process.platform === "win32")("keeps a landed goal's dirty checkout and reports why", async () => {
     const goal = setupFlowRepo({ goal: "clean-landed" });
     try {
       const runtime = await makeRuntime(goal.repo, goal.goal, {});

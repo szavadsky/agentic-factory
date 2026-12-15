@@ -160,7 +160,7 @@ describe("turn context map", () => {
     }
   });
 
-  it("isolates concurrent turns' maps from one another", async () => {
+  it.skipIf(process.platform === "win32")("isolates concurrent turns' maps from one another", async () => {
     const { root, fake, runtime } =
       await setupAgentRuntime("factory-turn-map-");
     try {

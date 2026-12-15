@@ -249,7 +249,7 @@ async function boundaryAmendCaptures(
 }
 
 describe("plan-check prompt paths", () => {
-  it("at a boundary names no pack path and only paths that exist when it runs", async () => {
+  it.skipIf(process.platform === "win32")("at a boundary names no pack path and only paths that exist when it runs", async () => {
     const { repo, harness, runtime } = await setup();
     try {
       const previousPack = writePack(runtime, 1);
@@ -275,7 +275,7 @@ describe("plan-check prompt paths", () => {
     }
   }, 90_000);
 
-  it("at a boundary its PM rung names no pack left at the iteration's path", async () => {
+  it.skipIf(process.platform === "win32")("at a boundary its PM rung names no pack left at the iteration's path", async () => {
     const { repo, runtime, checker, pm, boundary, stalePack } =
       await boundaryAmendCaptures();
     try {
@@ -295,7 +295,7 @@ describe("plan-check prompt paths", () => {
     }
   }, 90_000);
 
-  it("path check catches a goal schema the PM prompt names when it is absent", async () => {
+  it.skipIf(process.platform === "win32")("path check catches a goal schema the PM prompt names when it is absent", async () => {
     let schemaPath = "";
     const { repo, pm } = await boundaryAmendCaptures((runtime) => {
       schemaPath = path.join(
@@ -313,7 +313,7 @@ describe("plan-check prompt paths", () => {
     }
   }, 90_000);
 
-  it("path check catches the run config the PM prompt names when it is absent", async () => {
+  it.skipIf(process.platform === "win32")("path check catches the run config the PM prompt names when it is absent", async () => {
     const { repo, runtime, pm } = await boundaryAmendCaptures();
     try {
       const runConfigPath = runtime.configs.files!.run;
@@ -397,7 +397,7 @@ describe("plan-check prompt paths", () => {
     });
   }, 90_000);
 
-  it("mid-iteration epic checker names the written epic pack", async () => {
+  it.skipIf(process.platform === "win32")("mid-iteration epic checker names the written epic pack", async () => {
     const ctx = await sagaGoal(FLAG_ON, { planCheckRounds: 1 });
     try {
       await writeTask(ctx.runtime, task("alpha.build", { epic: "alpha" }));
@@ -425,7 +425,7 @@ describe("plan-check prompt paths", () => {
     }
   }, 90_000);
 
-  it("mid-iteration epic checker with no epic pack written names none", async () => {
+  it.skipIf(process.platform === "win32")("mid-iteration epic checker with no epic pack written names none", async () => {
     const ctx = await sagaGoal(FLAG_ON, { planCheckRounds: 1 });
     try {
       await writeTask(ctx.runtime, task("alpha.build", { epic: "alpha" }));

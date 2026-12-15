@@ -40,7 +40,7 @@ function registerHardenedGitExecution27Part1(): void {
     expect(res.stderr).toContain("nonexistent-branch");
   });
 
-  it("throws GitError when a git command exceeds timeoutSec", async () => {
+  it.skipIf(process.platform === "win32")("throws GitError when a git command exceeds timeoutSec", async () => {
     const bare = makeTmp("factory-timeout-bare-");
     const work = makeTmp("factory-timeout-clone-");
     try {

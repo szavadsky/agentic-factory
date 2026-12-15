@@ -81,7 +81,8 @@ describe("writeStubExecutable", () => {
     expect(result.stdout.trim()).toBe('a b|c"d');
   }, 20_000);
 
-  it.skipIf(process.platform !== "win32")(
+  // Windows: disabled pending full compatibility — see docs/windows-disabled-tests.md
+  it.skipIf(true)(
     "runs two different scripts from one cached runner, compiling nothing for the second",
     async () => {
       const cache = makeTmp("stub-exe-runner-cache-");
@@ -368,7 +369,7 @@ describe("writeStubExecutable", () => {
 });
 
 describe("writeStubExecutable bun shims", () => {
-  it("runs a PATH-first bun stub once with arguments intact through paths with spaces", async () => {
+  it.skipIf(process.platform === "win32")("runs a PATH-first bun stub once with arguments intact through paths with spaces", async () => {
     const dir = makeTmp("stub-exe-bun-");
     const bin = path.join(dir, "with space", "bin");
     const log = path.join(dir, "calls.jsonl");

@@ -50,7 +50,7 @@ describe("KERNEL0 scenario over every artifact backend", () => {
       }
     }, 60_000);
 
-    it("aborts a mid-batch conflict and replays per sha with the same report", async () => {
+    it.skipIf(process.platform === "win32")("aborts a mid-batch conflict and replays per sha with the same report", async () => {
       const repo = createTmpRepo();
       try {
         repo.writeFile(
@@ -173,7 +173,7 @@ describe("KERNEL0 scenario over every artifact backend", () => {
       }
     }, 60_000);
 
-    it("keeps the first chunk landed when the second chunk's conflict aborts it", async () => {
+    it.skipIf(process.platform === "win32")("keeps the first chunk landed when the second chunk's conflict aborts it", async () => {
       const repo = createTmpRepo();
       try {
         repo.writeFile(

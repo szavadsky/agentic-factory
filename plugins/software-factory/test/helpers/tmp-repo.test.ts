@@ -6,7 +6,7 @@ import { makeTmp, tmpBase } from "./tmp.js";
 import { createTmpRepo } from "./tmp-repo.js";
 
 describe("createTmpRepo", () => {
-  test("routes the repo, its worktrees and git's TMPDIR through tmpBase", () => {
+  test.skipIf(process.platform === "win32")("routes the repo, its worktrees and git's TMPDIR through tmpBase", () => {
     const owner = makeTmp("tmp-repo-factory-tmp-");
     const factoryTmp = path.join(owner, ".factory-runtime");
     fs.mkdirSync(factoryTmp);

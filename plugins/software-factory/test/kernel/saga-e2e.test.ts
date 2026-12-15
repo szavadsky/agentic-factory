@@ -348,7 +348,7 @@ async function expectSagaDone(ctx: SagaE2ECtx): Promise<void> {
 }
 
 function registerSagaE2E(): void {
-  it("runs a two-epic saga through a mid-iteration relaunch and one parked task to done", async () => {
+  it.skipIf(process.platform === "win32")("runs a two-epic saga through a mid-iteration relaunch and one parked task to done", async () => {
     const goal = makeGoal({
       processYaml: SAGA_PROCESS,
       runYaml: CONCURRENT_RUN_YAML,

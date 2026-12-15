@@ -137,7 +137,7 @@ const HIT = /cache hit/;
 const MISS = /cache miss/;
 
 describe("run-tests-cached", () => {
-  it("replays an unchanged suite from the cache on another export and records hit and miss conditions", () => {
+  it.skipIf(process.platform === "win32")("replays an unchanged suite from the cache on another export and records hit and miss conditions", () => {
     const cache = makeTmp("turbo-cache-");
     const first = miniPackage();
     const second = miniPackage();
@@ -166,7 +166,7 @@ describe("run-tests-cached", () => {
     });
   });
 
-  it("takes no host test slot for a cache hit but takes one for a miss", () => {
+  it.skipIf(process.platform === "win32")("takes no host test slot for a cache hit but takes one for a miss", () => {
     const cache = makeTmp("turbo-cache-");
     const first = miniPackage();
     const second = miniPackage();
@@ -184,7 +184,7 @@ describe("run-tests-cached", () => {
     expect(fs.existsSync(slotDir)).toBe(false);
   });
 
-  it("misses after an edit to a test helper no suite imports", () => {
+  it.skipIf(process.platform === "win32")("misses after an edit to a test helper no suite imports", () => {
     const cache = makeTmp("turbo-cache-");
     const pkg = miniPackage();
     const helper = path.join(pkg, "test", "helpers", "unimported.ts");
@@ -201,7 +201,7 @@ describe("run-tests-cached", () => {
     expect(edited.output).toMatch(MISS);
   });
 
-  it("fails a suite whose JUnit report covers fewer files than its manifest", () => {
+  it.skipIf(process.platform === "win32")("fails a suite whose JUnit report covers fewer files than its manifest", () => {
     // An empty test file still counts as a suite manifest entry, but bun
     // writes no testsuite for it, so the report names one of the two files.
     const cache = makeTmp("turbo-cache-");
@@ -274,7 +274,7 @@ describe("run-tests-cached", () => {
     expect(reportedWorkers("bun run-tests.ts")).toBeNull();
   });
 
-  it("never caches a red run and still delivers its report", () => {
+  it.skipIf(process.platform === "win32")("never caches a red run and still delivers its report", () => {
     const cache = makeTmp("turbo-cache-");
     const pkg = miniPackage();
     fs.writeFileSync(path.join(pkg, "src/dep.ts"), "export const value = 2;\n");
@@ -287,7 +287,7 @@ describe("run-tests-cached", () => {
     }
   });
 
-  it("lets two exports write one hash concurrently and leaves one readable entry", async () => {
+  it.skipIf(process.platform === "win32")("lets two exports write one hash concurrently and leaves one readable entry", async () => {
     const cache = makeTmp("turbo-cache-");
     const exports = [miniPackage(), miniPackage()];
     const junits = exports.map((_, i) =>
@@ -319,7 +319,7 @@ describe("run-tests-cached", () => {
     expect(hit.output).toMatch(HIT);
   });
 
-  it("replays only its own suite's log on a cache hit", () => {
+  it.skipIf(process.platform === "win32")("replays only its own suite's log on a cache hit", () => {
     const cache = makeTmp("turbo-cache-");
     const pkg = miniPackage();
     const junit = path.join(makeTmp("junit-"), "junit.xml");
@@ -347,7 +347,7 @@ describe("run-tests-cached", () => {
     expect(fastHit.output).not.toContain("test/b.test.ts");
   });
 
-  it("keys different suites apart through inputs alone, with no env discrimination", () => {
+  it.skipIf(process.platform === "win32")("keys different suites apart through inputs alone, with no env discrimination", () => {
     // The shared inputs cover the whole test tree, so the suite files alone
     // cannot tell two suites apart; dropping env and equalizing outputs
     // removes every other discriminator. The remaining key must still

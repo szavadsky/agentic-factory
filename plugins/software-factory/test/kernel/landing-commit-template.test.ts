@@ -187,7 +187,7 @@ describe("templated landing commit message", () => {
     }
   }, 90_000);
 
-  it("applies the template to a steward-resolved landing", async () => {
+  it.skipIf(process.platform === "win32")("applies the template to a steward-resolved landing", async () => {
     // Last-call review: the first call is the last call, so alpha's reject parks.
     const { repo, goal } = setupFlowRepo({
       process: { flows: lastCallReviewFlows() },

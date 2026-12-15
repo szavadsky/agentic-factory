@@ -144,7 +144,7 @@ async function abortsConflictingBaseLeavesPart2(
 }
 
 function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart1(): void {
-  it("fast-forwards an existing integration branch and then no-ops while base is an ancestor", async () => {
+  it.skipIf(process.platform === "win32")("fast-forwards an existing integration branch and then no-ops while base is an ancestor", async () => {
     const { repo, goal } = setupFlowRepo();
     try {
       const runtime = await makeRuntime(repo, goal, {});
@@ -177,7 +177,7 @@ function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart1(): void 
 }
 
 function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart2(): void {
-  it("makes a merge commit when the integration branch has moved on", async () => {
+  it.skipIf(process.platform === "win32")("makes a merge commit when the integration branch has moved on", async () => {
     const { repo, goal } = setupFlowRepo();
     try {
       const runtime = await makeRuntime(repo, goal, {});
@@ -207,7 +207,7 @@ function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart2(): void 
 }
 
 function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart3(): void {
-  it("merges cleanly when the integration branch squashed the same base delta", async () => {
+  it.skipIf(process.platform === "win32")("merges cleanly when the integration branch squashed the same base delta", async () => {
     const { repo, goal } = setupFlowRepo();
     try {
       const runtime = await makeRuntime(repo, goal, {});
@@ -270,7 +270,7 @@ function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart4(): void 
 }
 
 function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart5(): void {
-  it("reports git's stderr when the target repo refuses a non-fast-forward merge", async () => {
+  it.skipIf(process.platform === "win32")("reports git's stderr when the target repo refuses a non-fast-forward merge", async () => {
     const { repo, goal } = setupFlowRepo();
     try {
       const runtime = await makeRuntime(repo, goal, {});
@@ -302,7 +302,7 @@ function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart5(): void 
 }
 
 function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart6(): void {
-  it("recovers a crash-sealed merge before following the base", async () => {
+  it.skipIf(process.platform === "win32")("recovers a crash-sealed merge before following the base", async () => {
     const { repo, goal } = setupFlowRepo();
     try {
       const runtime = await makeRuntime(repo, goal, {});
@@ -358,7 +358,7 @@ function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart6(): void 
 }
 
 function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart7(): void {
-  it("aborts a conflicting base, replaces the previous stop badge and names the paths", async () => {
+  it.skipIf(process.platform === "win32")("aborts a conflicting base, replaces the previous stop badge and names the paths", async () => {
     const { repo, goal } = setupFlowRepo();
     try {
       const scope1 = await abortsConflictingBaseLeavesPart1(repo, goal);

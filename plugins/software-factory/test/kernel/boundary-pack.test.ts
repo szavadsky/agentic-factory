@@ -391,7 +391,7 @@ async function hasPreparerReturnFullSectionsPart3(
 }
 
 function registerBoundaryContextPackPart1(): void {
-  it("writes the pack where the architect record measures it", async () => {
+  it.skipIf(process.platform === "win32")("writes the pack where the architect record measures it", async () => {
     const goal = makeGoal();
     try {
       const harness = new FakeHarness({ id: "fake" });

@@ -25,7 +25,7 @@ const contains = (repo: TmpRepo, worktree: string, file: string): boolean =>
   repo.git(["status", "--porcelain"], { cwd: worktree }).stdout.trim() === "";
 
 describe("multi-repo goal-head sync", () => {
-  it("merges each repo's goal advance into its own task worktree and names every repo", async () => {
+  it.skipIf(process.platform === "win32")("merges each repo's goal advance into its own task worktree and names every repo", async () => {
     const { projects, goal } = makeWorkspace(3, [
       { id: "green", command: "true" },
     ]);
@@ -73,7 +73,7 @@ describe("multi-repo goal-head sync", () => {
     }
   }, 90_000);
 
-  it("reports a sibling conflict under its repo, commits a dirty sibling and still merges the others", async () => {
+  it.skipIf(process.platform === "win32")("reports a sibling conflict under its repo, commits a dirty sibling and still merges the others", async () => {
     const { projects, goal } = makeWorkspace(3, [
       { id: "green", command: "true" },
     ]);

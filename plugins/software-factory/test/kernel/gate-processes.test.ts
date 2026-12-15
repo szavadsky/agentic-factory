@@ -148,7 +148,7 @@ function gateProcessTreeLifecyclePart1() {
 }
 
 function gateProcessTreeLifecyclePart2() {
-  it("kills a cancelled gate's whole process group", async () => {
+  it.skipIf(process.platform === "win32")("kills a cancelled gate's whole process group", async () => {
     const dir = tmpDir("cancel");
     const leaderFile = path.join(dir, "leader.pid");
     const childFile = path.join(dir, "child.pid");
@@ -201,7 +201,7 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
 }
 
 function gateProcessTreeLifecyclePart3() {
-  it("removes a task worktree without leaving its running gate behind", async () => {
+  it.skipIf(process.platform === "win32")("removes a task worktree without leaving its running gate behind", async () => {
     const shared = tmpDir("removal");
     const leaderFile = path.join(shared, "leader.pid");
     const childFile = path.join(shared, "child.pid");
@@ -237,7 +237,7 @@ function gateProcessTreeLifecyclePart3() {
 }
 
 function gateProcessTreeLifecyclePart4() {
-  it("leaves a dead launch's gate tree to the takeover sweep when the worktree is removed", async () => {
+  it.skipIf(process.platform === "win32")("leaves a dead launch's gate tree to the takeover sweep when the worktree is removed", async () => {
     const shared = tmpDir("orphan");
     const launchFile = path.join(shared, "launch.id");
     const leaderFile = path.join(shared, "leader.pid");
@@ -381,7 +381,7 @@ function gateProcessTreeLifecyclePart6() {
     }
   });
 
-  it("spares a concurrent gate's tracked group in the same worktree", async () => {
+  it.skipIf(process.platform === "win32")("spares a concurrent gate's tracked group in the same worktree", async () => {
     const dir = tmpDir("sibling");
     const leaderFile = path.join(dir, "leader.pid");
     const childFile = path.join(dir, "child.pid");

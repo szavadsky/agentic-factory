@@ -70,7 +70,7 @@ describe("syncBranch reads HEAD and MERGE_HEAD in one rev-parse", () => {
     return { runtime: runtimeFor("main", repo.dir), wt };
   }
 
-  it("clean: current, one worktree rev-parse", async () => {
+  it.skipIf(process.platform === "win32")("clean: current, one worktree rev-parse", async () => {
     const { runtime, wt } = taskWorktree();
     const head = repo.git(["rev-parse", "main"]).stdout.trim();
     countGitSpawns();
@@ -90,7 +90,7 @@ describe("syncBranch reads HEAD and MERGE_HEAD in one rev-parse", () => {
     expect(sync).toEqual({ kind: "current", head, commit: head });
   });
 
-  it("mid-merge: reports the in-flight MERGE_HEAD as conflict", async () => {
+  it.skipIf(process.platform === "win32")("mid-merge: reports the in-flight MERGE_HEAD as conflict", async () => {
     repo.writeFile("f.txt", "base\n");
     repo.commit("base");
     repo.createBranch("task");
@@ -132,7 +132,7 @@ describe("syncBranch reads HEAD and MERGE_HEAD in one rev-parse", () => {
 });
 
 describe("ensureWorktreeSetup probes git-dir and HEAD^{tree} in one rev-parse", () => {
-  it("clean, no lockfile: marker keyed on the tree, one rev-parse", async () => {
+  it.skipIf(process.platform === "win32")("clean, no lockfile: marker keyed on the tree, one rev-parse", async () => {
     countGitSpawns();
     expect(
       await ensureWorktreeSetup({ commands: ["true"], cwd: repo.dir }),

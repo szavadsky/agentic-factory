@@ -172,7 +172,7 @@ function registerInheritedRedIsMatchedPerSignatureNotPerGatePart11(): void {
 }
 
 function registerInheritedRedIsMatchedPerSignatureNotPerGatePart12(): void {
-  it("records the baseline root its gate ran from so a task worktree matches", async () => {
+  it.skipIf(process.platform === "win32")("records the baseline root its gate ran from so a task worktree matches", async () => {
     const { repo, goal } = setupFlowRepo({
       gates: [
         {

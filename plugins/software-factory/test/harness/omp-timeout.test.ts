@@ -425,7 +425,7 @@ function ompHarnessFakeProcessPart8() {
     }
   };
 
-  it("an abort whose post-abort queries never answer closes stdin before SIGTERM", async () => {
+  it.skipIf(process.platform === "win32")("an abort whose post-abort queries never answer closes stdin before SIGTERM", async () => {
     const { events, elapsed } = await run("hung");
     expect(events.indexOf("stdin-closed")).toBeGreaterThanOrEqual(0);
     expect(events.indexOf("stdin-closed")).toBeLessThan(

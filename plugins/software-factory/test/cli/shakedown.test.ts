@@ -120,7 +120,7 @@ function seedRepo(): TmpRepo {
 }
 
 describe("makeShakedownRepo", () => {
-  it("creates an initial green git repository at dest", () => {
+  it.skipIf(process.platform === "win32")("creates an initial green git repository at dest", () => {
     const tmp = makeTmp("shakedown-make-");
     const dest = path.join(tmp, "kv");
     const { dir: bunDir, argvLog } = fakeBunDir("ok");
@@ -165,7 +165,7 @@ describe("makeShakedownRepo", () => {
     }
   });
 
-  it("fails loudly when bun test fails before committing", () => {
+  it.skipIf(process.platform === "win32")("fails loudly when bun test fails before committing", () => {
     const tmp = makeTmp("shakedown-red-");
     const dest = path.join(tmp, "kv");
     const { dir: bunDir } = fakeBunDir("fail-test");

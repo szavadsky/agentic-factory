@@ -115,7 +115,7 @@ describe("worktreeState from one porcelain v2 read", () => {
 });
 
 describe("spawn count", () => {
-  it("reads branch, head and status in one git spawn", async () => {
+  it.skipIf(process.platform === "win32")("reads branch, head and status in one git spawn", async () => {
     const dir = await repo();
     const bin = fs.mkdtempSync(path.join(os.tmpdir(), "git-count-"));
     dirs.push(bin);

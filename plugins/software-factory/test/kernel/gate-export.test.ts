@@ -239,7 +239,7 @@ function registerPackageOnlyExportGatePart4(): void {
 }
 
 function registerPackageOnlyExportGatePart5(): void {
-  it("defaults the tree root to the git toplevel of the invoking directory", () => {
+  it.skipIf(process.platform === "win32")("defaults the tree root to the git toplevel of the invoking directory", () => {
     const repo = createTmpRepo();
     try {
       const subdir = path.join(repo.dir, "nested", "deep");

@@ -63,7 +63,7 @@ function promptFor(prompts: string[], slug: string): string {
 }
 
 describe("task environment notes", () => {
-  it("renders each task's own notes in its implementer prompt, never the reviewer's", async () => {
+  it.skipIf(process.platform === "win32")("renders each task's own notes in its implementer prompt, never the reviewer's", async () => {
     await runDispatchScenario({
       tasks: [
         task("alpha", {

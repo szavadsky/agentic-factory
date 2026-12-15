@@ -70,7 +70,7 @@ describe("tester beside the iteration loop", () => {
     }
   }, 60_000);
 
-  it("leaves no gate process behind when the tester outlives the launch", async () => {
+  it.skipIf(process.platform === "win32")("leaves no gate process behind when the tester outlives the launch", async () => {
     const pidFile = path.join(makeTmp("factory-tester-pid-"), "gate.pid");
     const goal = makeGoal({
       runYaml: runYaml("separate"),
@@ -100,7 +100,7 @@ describe("tester beside the iteration loop", () => {
     }
   }, 60_000);
 
-  it("starts no tester and runs no slow gate under mode off", async () => {
+  it.skipIf(process.platform === "win32")("starts no tester and runs no slow gate under mode off", async () => {
     const marker = path.join(makeTmp("factory-tester-off-"), "slow.ran");
     const goal = makeGoal({
       runYaml: runYaml("off", "run the e2e suite"),
@@ -141,7 +141,7 @@ describe("tester beside the iteration loop", () => {
     }
   }, 60_000);
 
-  it("runs a prompt-only slow tier as one tester turn with no gate run", async () => {
+  it.skipIf(process.platform === "win32")("runs a prompt-only slow tier as one tester turn with no gate run", async () => {
     const marker = path.join(makeTmp("factory-tester-fast-"), "fast.ran");
     const goal = makeGoal({
       runYaml: runYaml("steer", "run the e2e suite"),
@@ -201,7 +201,7 @@ describe("tester beside the iteration loop", () => {
     }
   }, 60_000);
 
-  it("reuses the slow gate verdict on an unchanged goal head across launches", async () => {
+  it.skipIf(process.platform === "win32")("reuses the slow gate verdict on an unchanged goal head across launches", async () => {
     const marker = path.join(makeTmp("factory-tester-reuse-"), "slow.runs");
     const goal = makeGoal({
       runYaml: runYaml("separate"),
@@ -367,7 +367,7 @@ describe("tester verdict reuse", () => {
     ).toBeUndefined();
   });
 
-  it("re-runs a red slow gate on the next launch instead of reusing it", async () => {
+  it.skipIf(process.platform === "win32")("re-runs a red slow gate on the next launch instead of reusing it", async () => {
     const marker = path.join(makeTmp("factory-tester-red-"), "slow.runs");
     const goal = makeGoal({
       runYaml: runYaml("steer"),

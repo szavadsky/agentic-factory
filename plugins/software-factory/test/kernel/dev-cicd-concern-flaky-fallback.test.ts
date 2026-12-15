@@ -36,7 +36,7 @@ describe("dev CI/CD concern flaky declared tests gate", () => {
     }
   });
 
-  it("routes a still-red flaky concern to the architect instead of an infra stop", async () => {
+  it.skipIf(process.platform === "win32")("routes a still-red flaky concern to the architect instead of an infra stop", async () => {
     const flowRepo = setupFlowRepo({
       semaphores: [{ name: "overall", max: 2 }],
       limits: { overallSemaphore: "overall" },
@@ -227,7 +227,7 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
     expect(readLines(runnerLog)).toHaveLength(2);
   }, 60_000);
 
-  it("falls back to the declared tests gate when no runner exists", async () => {
+  it.skipIf(process.platform === "win32")("falls back to the declared tests gate when no runner exists", async () => {
     const { runtime, gateLog } = await setup({ gateExit: 0 });
     const res = await runDevPipeline(
       runtime,

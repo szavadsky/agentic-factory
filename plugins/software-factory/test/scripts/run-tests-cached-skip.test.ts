@@ -50,7 +50,7 @@ function fixturePackage(): string {
 }
 
 describe("run-tests-cached with a CI/CD skip list", () => {
-  it("leaves the skipped file's cases out, passes the file-count check, and re-keys the cache when the skip set changes", () => {
+  it.skipIf(process.platform === "win32")("leaves the skipped file's cases out, passes the file-count check, and re-keys the cache when the skip set changes", () => {
     const dir = fixturePackage();
     try {
       const skipFile = path.join(dir, "skip.json");

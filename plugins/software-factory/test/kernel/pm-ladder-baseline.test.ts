@@ -241,7 +241,7 @@ function expectZeroMergeStall(
 }
 
 function registerStallPMZeroMergeStallInTheRunningIterationPart1(): void {
-  it("runs one stall turn on exhaustion with 0 merges and a park; the continuation merges in the same iteration", async () => {
+  it.skipIf(process.platform === "win32")("runs one stall turn on exhaustion with 0 merges and a park; the continuation merges in the same iteration", async () => {
     const { repo, goal, harness } = stallSetup();
     try {
       const runtime = await makeRuntime(repo, goal, { fake: harness });

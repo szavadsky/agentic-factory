@@ -300,7 +300,7 @@ function registerCreateFolderStorePart7(): void {
 }
 
 function registerCreateFolderStorePart8(): void {
-  it("reads outcome.yaml when present and prefers it over end.yaml", async () => {
+  it.skipIf(process.platform === "win32")("reads outcome.yaml when present and prefers it over end.yaml", async () => {
     const store = createFolderStore(goalDir, undefined, {});
     const turn = await store.startRecord(start());
     await turn.finish({

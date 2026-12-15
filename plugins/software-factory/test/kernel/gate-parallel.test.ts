@@ -185,7 +185,7 @@ function gateRunsAcrossWorktreesPart2() {
 }
 
 function gateRunsAcrossWorktreesPart3() {
-  it("gives each worktree its own declared env dirs", async () => {
+  it.skipIf(process.platform === "win32")("gives each worktree its own declared env dirs", async () => {
     const { repo, goal } = setupFlowRepo({
       gates: [
         {

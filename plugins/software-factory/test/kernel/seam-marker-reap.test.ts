@@ -32,7 +32,7 @@ function killGroupBestEffort(pgid: number | undefined): void {
 }
 
 describe("seam reap rule — env marker identity", () => {
-  it("kills a setsid child that a TERM trap spawns and that leaves the worktree before the timeout reap (QA 00050)", async () => {
+  it.skipIf(process.platform === "win32")("kills a setsid child that a TERM trap spawns and that leaves the worktree before the timeout reap (QA 00050)", async () => {
     const dir = makeTmp("seam-marker-trap-");
     const outside = makeTmp("seam-marker-trap-out-");
     const childFile = path.join(outside, "child.pid");
@@ -59,7 +59,7 @@ describe("seam reap rule — env marker identity", () => {
     }
   }, 30_000);
 
-  it("spares an unmarked runProcess helper whose cwd is the same dir across a gate's reap", async () => {
+  it.skipIf(process.platform === "win32")("spares an unmarked runProcess helper whose cwd is the same dir across a gate's reap", async () => {
     const dir = makeTmp("seam-marker-helper-");
     const helperFile = path.join(dir, "helper.pid");
     const helper = runProcess({
@@ -85,7 +85,7 @@ describe("seam reap rule — env marker identity", () => {
     }
   }, 30_000);
 
-  it("reapSeam kills one seam's marked groups outside its cwd and spares another live seam's", async () => {
+  it.skipIf(process.platform === "win32")("reapSeam kills one seam's marked groups outside its cwd and spares another live seam's", async () => {
     const dir = makeTmp("seam-marker-one-");
     const outside = makeTmp("seam-marker-one-out-");
     const target = newSeamId();

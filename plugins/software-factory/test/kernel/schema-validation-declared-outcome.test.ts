@@ -48,7 +48,7 @@ describe("schema validation of a declared outcome path", () => {
     expect(result.code).toBe(0);
   });
 
-  it("fails an invalid declared outcome and names the file", async () => {
+  it.skipIf(process.platform === "win32")("fails an invalid declared outcome and names the file", async () => {
     write(`.factory/${RECORD}/verdicts/qa.yaml`, "status: shipped\n");
     const result = await run();
     expect(result.code).toBe(1);

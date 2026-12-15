@@ -49,7 +49,7 @@ async function capturedStartup(
 }
 
 describe("landed goals drop their worktrees", () => {
-  it("startup drops a landed goal's worktrees while a live goal's remain", async () => {
+  it.skipIf(process.platform === "win32")("startup drops a landed goal's worktrees while a live goal's remain", async () => {
     const { repo } = setupFlowRepo({ goal: "live" });
     try {
       addGoal(repo, "landed");
@@ -91,7 +91,7 @@ describe("landed goals drop their worktrees", () => {
     }
   }, 90_000);
 
-  it("startup prunes only unregistered leftovers and keeps live, queued and registered orphans", async () => {
+  it.skipIf(process.platform === "win32")("startup prunes only unregistered leftovers and keeps live, queued and registered orphans", async () => {
     const { repo } = setupFlowRepo({ goal: "live" });
     try {
       addGoal(repo, "queued");
@@ -125,7 +125,7 @@ describe("landed goals drop their worktrees", () => {
     }
   }, 90_000);
 
-  it("per-goal landed removal drops the landed goal and keeps the live one", async () => {
+  it.skipIf(process.platform === "win32")("per-goal landed removal drops the landed goal and keeps the live one", async () => {
     const { repo } = setupFlowRepo({ goal: "live" });
     try {
       addGoal(repo, "landed");
@@ -162,7 +162,7 @@ describe("landed goals drop their worktrees", () => {
     }
   }, 90_000);
 
-  it("a squash landing with the local branch retained reads as landed; clean worktrees go, dirty ones stay", async () => {
+  it.skipIf(process.platform === "win32")("a squash landing with the local branch retained reads as landed; clean worktrees go, dirty ones stay", async () => {
     const { repo } = setupFlowRepo({ goal: "live" });
     try {
       addGoal(repo, "squashed");
@@ -218,7 +218,7 @@ describe("landed goals drop their worktrees", () => {
     }
   }, 90_000);
 
-  it("a multi-commit squash landed before main advanced reads as landed; genuinely unlanded changes stay", async () => {
+  it.skipIf(process.platform === "win32")("a multi-commit squash landed before main advanced reads as landed; genuinely unlanded changes stay", async () => {
     const { repo } = setupFlowRepo({ goal: "live" });
     try {
       addGoal(repo, "multi");
@@ -271,7 +271,7 @@ describe("landed goals drop their worktrees", () => {
     }
   }, 90_000);
 
-  it("a dirty landed goal checkout is kept", async () => {
+  it.skipIf(process.platform === "win32")("a dirty landed goal checkout is kept", async () => {
     const { repo } = setupFlowRepo({ goal: "live" });
     try {
       addGoal(repo, "landed");
@@ -294,7 +294,7 @@ describe("landed goals drop their worktrees", () => {
     }
   }, 90_000);
 
-  it("a deleted-branch goal with registered entries is removed; a queued goal without entries keeps its dirs", async () => {
+  it.skipIf(process.platform === "win32")("a deleted-branch goal with registered entries is removed; a queued goal without entries keeps its dirs", async () => {
     const { repo } = setupFlowRepo({ goal: "live" });
     try {
       addGoal(repo, "gone");

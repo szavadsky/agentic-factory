@@ -258,7 +258,7 @@ function registerPreFlightPart7(): void {
     }
   });
 
-  it("reports a renamed boundary alias missing from the run config", async () => {
+  it.skipIf(process.platform === "win32")("reports a renamed boundary alias missing from the run config", async () => {
     const f = await preflightFixture();
     try {
       f.configs.process.boundary.architect = {

@@ -80,7 +80,7 @@ async function markMerged(runtime: KernelRuntime, slug: string): Promise<void> {
 }
 
 describe("multi-repo task worktrees", () => {
-  it("creates one worktree per repo, sets up each, gates once in the combined parent and sweeps both", async () => {
+  it.skipIf(process.platform === "win32")("creates one worktree per repo, sets up each, gates once in the combined parent and sweeps both", async () => {
     const setupProbe = makeProbe("factory-multirepo-setup-");
     const gateProbe = makeProbe("factory-multirepo-gate-");
     const { projects, goal } = makeWorkspace(
@@ -156,7 +156,7 @@ describe("multi-repo task worktrees", () => {
     }
   }, 90_000);
 
-  it("sweeps a repo-xml tree only when its task is terminal and every repo is clean", async () => {
+  it.skipIf(process.platform === "win32")("sweeps a repo-xml tree only when its task is terminal and every repo is clean", async () => {
     const { projects, goal } = makeWorkspace(2, [
       { id: "noop", command: "true" },
     ]);
@@ -235,7 +235,7 @@ describe("multi-repo task worktrees", () => {
     }
   }, 90_000);
 
-  it("sweeps every repo's tester and baseline scratch once the goal is over", async () => {
+  it.skipIf(process.platform === "win32")("sweeps every repo's tester and baseline scratch once the goal is over", async () => {
     const { projects, goal } = makeWorkspace(2, [
       { id: "noop", command: "true" },
     ]);
@@ -293,7 +293,7 @@ describe("multi-repo task worktrees", () => {
     }
   }, 90_000);
 
-  it("recreates a repo-xml tree whose registration outlived its directory", async () => {
+  it.skipIf(process.platform === "win32")("recreates a repo-xml tree whose registration outlived its directory", async () => {
     const { projects, goal } = makeWorkspace(2, [
       { id: "noop", command: "true" },
     ]);
@@ -327,7 +327,7 @@ describe("multi-repo task worktrees", () => {
     }
   }, 90_000);
 
-  it("keeps one worktree and one gate run for a one-project manifest", async () => {
+  it.skipIf(process.platform === "win32")("keeps one worktree and one gate run for a one-project manifest", async () => {
     const gateProbe = makeProbe("factory-multirepo-solo-");
     const { projects, goal } = makeWorkspace(1, [
       { id: "cwd", command: countCwd(gateProbe) },

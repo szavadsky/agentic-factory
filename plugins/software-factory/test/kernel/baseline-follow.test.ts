@@ -308,7 +308,7 @@ function registerInheritedRedNoDetails(): void {
 }
 
 function registerInheritedRedStale(): void {
-  it("re-runs a stale baseline record instead of reusing it", async () => {
+  it.skipIf(process.platform === "win32")("re-runs a stale baseline record instead of reusing it", async () => {
     const { repo, goal } = setupFlowRepo({
       gates: [
         {

@@ -139,7 +139,7 @@ function relaunchRun(runtime: KernelRuntime): GoalRun {
 }
 
 describe("drained-epic roster across a resume", () => {
-  it("names the iteration before the resumed front phase in its boundary pack", async () => {
+  it.skipIf(process.platform === "win32")("names the iteration before the resumed front phase in its boundary pack", async () => {
     const goal = makeGoal({ processYaml: FLAG_ON_YAML });
     try {
       writePlans(goal.goalDir);

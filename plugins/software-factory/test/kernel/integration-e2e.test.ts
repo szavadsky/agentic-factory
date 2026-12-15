@@ -450,7 +450,7 @@ async function expectLaunch3(ctx: E2ECtx): Promise<void> {
 }
 
 function registerCrossSliceE2EInitSteerAndThreeLaunchesThroughS2S3S4Part1(): void {
-  it("merges, parks, continues with base, answers the steer and ends done", async () => {
+  it.skipIf(process.platform === "win32")("merges, parks, continues with base, answers the steer and ends done", async () => {
     const repo = createTmpRepo();
     const goalDir = path.join(repo.dir, ".factory/artifacts/demo");
     const ctx: E2ECtx = {

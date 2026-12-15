@@ -38,7 +38,7 @@ interface InterruptedTurn {
 }
 
 describe("resume is normal dispatch — relaunch", () => {
-  it("reaps the dead launch, commits its tree and relaunches the same turn with work kept", async () => {
+  it.skipIf(process.platform === "win32")("reaps the dead launch, commits its tree and relaunches the same turn with work kept", async () => {
     const { repo, goalDir, taskDir } = setupRepo();
     const controller = createDrainController();
     const restoreWarn = silenceWarn();

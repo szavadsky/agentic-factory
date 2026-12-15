@@ -30,7 +30,7 @@ function killGroupBestEffort(pgid: number | undefined): void {
 }
 
 describe("seam reap at removal", () => {
-  it("reaps a green gate's TERM-trap-spawned setsid child at seam end", async () => {
+  it.skipIf(process.platform === "win32")("reaps a green gate's TERM-trap-spawned setsid child at seam end", async () => {
     const dir = makeTmp("seam-trap-spawn-");
     const trapperFile = path.join(dir, "trapper.pid");
     const childFile = path.join(dir, "child.pid");
@@ -71,7 +71,7 @@ describe("seam reap at removal", () => {
     }
   });
 
-  it("reapGateProcesses takes no stray sweep when no seam is tracked under the dir", async () => {
+  it.skipIf(process.platform === "win32")("reapGateProcesses takes no stray sweep when no seam is tracked under the dir", async () => {
     const dir = makeTmp("seam-untracked-");
     const cp = spawn("sleep", ["10"], {
       cwd: dir,

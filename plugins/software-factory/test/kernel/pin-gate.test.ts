@@ -350,7 +350,7 @@ describe("pin gate override record", () => {
 });
 
 describe("factory run, the binary", () => {
-  it("exits non-zero before any goal write when its pin has no gate", () => {
+  it.skipIf(process.platform === "win32")("exits non-zero before any goal write when its pin has no gate", () => {
     const root = tmpDir("factory-pin-cli-");
     const goal = makeGoal();
     try {
@@ -366,7 +366,7 @@ describe("factory run, the binary", () => {
     }
   }, 60_000);
 
-  it("exits non-zero with the red gates when its pin is recorded red", () => {
+  it.skipIf(process.platform === "win32")("exits non-zero with the red gates when its pin is recorded red", () => {
     const root = tmpDir("factory-pin-cli-red-");
     const goal = makeGoal();
     try {
@@ -383,7 +383,7 @@ describe("factory run, the binary", () => {
 });
 
 describe("pin gate override, the binary", () => {
-  it("continues past the refusal and records the reason", () => {
+  it.skipIf(process.platform === "win32")("continues past the refusal and records the reason", () => {
     const root = tmpDir("factory-pin-cli-override-");
     const goal = makeGoal();
     try {

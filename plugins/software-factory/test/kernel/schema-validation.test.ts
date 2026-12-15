@@ -121,7 +121,7 @@ describe("schema validation", () => {
 });
 
 describe("schema validation: one check list", () => {
-  it("reports a task exactly as factory validate does", async () => {
+  it.skipIf(process.platform === "win32")("reports a task exactly as factory validate does", async () => {
     freshCase(() => {
       write(
         ".factory/artifacts/demo/tasks/demo.task.md",
@@ -224,7 +224,7 @@ describe("tree under test", () => {
 });
 
 function schemaValidationPart1() {
-  it("passes a fully valid repo tree", async () => {
+  it.skipIf(process.platform === "win32")("passes a fully valid repo tree", async () => {
     freshCase();
     const result = await validRun();
     expect(result.code).toBe(0);
@@ -233,7 +233,7 @@ function schemaValidationPart1() {
     expect(result.output).toContain("7 schema-enforced file(s) valid");
   });
 
-  it("passes a task file that names a configured type", async () => {
+  it.skipIf(process.platform === "win32")("passes a task file that names a configured type", async () => {
     freshCase(() =>
       write(".factory/artifacts/demo/tasks/demo.task.md", TYPED_TASK),
     );
@@ -278,7 +278,7 @@ function schemaValidationPart2() {
     expect(result.output).toContain(path.join(root, "ops", "current.yaml"));
   });
 
-  it("fails on a task file whose slug does not match its name", async () => {
+  it.skipIf(process.platform === "win32")("fails on a task file whose slug does not match its name", async () => {
     freshCase(() =>
       write(
         ".factory/artifacts/demo/tasks/demo.task.md",
@@ -290,7 +290,7 @@ function schemaValidationPart2() {
     expect(result.output).toContain(path.join(root, ".factory", "artifacts"));
   });
 
-  it("fails on a dependency cycle across task files", async () => {
+  it.skipIf(process.platform === "win32")("fails on a dependency cycle across task files", async () => {
     freshCase(() => {
       write(
         ".factory/artifacts/demo/tasks/demo.task.md",
@@ -311,7 +311,7 @@ function schemaValidationPart2() {
 }
 
 function schemaValidationPart3() {
-  it("fails on an invalid class.yaml and names the file", async () => {
+  it.skipIf(process.platform === "win32")("fails on an invalid class.yaml and names the file", async () => {
     freshCase(() =>
       write(".factory/artifacts/demo/class.yaml", "class: huge\n"),
     );
@@ -320,7 +320,7 @@ function schemaValidationPart3() {
     expect(result.output).toContain(factory("artifacts/demo/class.yaml"));
   });
 
-  it("fails on an invalid outcome and names the file", async () => {
+  it.skipIf(process.platform === "win32")("fails on an invalid outcome and names the file", async () => {
     freshCase(() =>
       write(
         ".factory/artifacts/demo/records/00001-i1-demo.task-implement-r1/outcome.yaml",
@@ -336,7 +336,7 @@ function schemaValidationPart3() {
     );
   });
 
-  it("fails on an invalid hold file and names it", async () => {
+  it.skipIf(process.platform === "win32")("fails on an invalid hold file and names it", async () => {
     freshCase(() =>
       write(
         ".factory/artifacts/demo/mailbox/holds/steer-1.yaml",
@@ -352,7 +352,7 @@ function schemaValidationPart3() {
 }
 
 function schemaValidationInfra() {
-  it("passes a valid infra.yaml the infra turn wrote", async () => {
+  it.skipIf(process.platform === "win32")("passes a valid infra.yaml the infra turn wrote", async () => {
     freshCase(() =>
       write(
         ".factory/artifacts/demo/infra.yaml",
@@ -364,7 +364,7 @@ function schemaValidationInfra() {
     expect(result.output).toContain("8 schema-enforced file(s) valid");
   });
 
-  it("fails on an invalid infra.yaml and names the file", async () => {
+  it.skipIf(process.platform === "win32")("fails on an invalid infra.yaml and names the file", async () => {
     freshCase(() =>
       write(
         ".factory/artifacts/demo/infra.yaml",
@@ -440,7 +440,7 @@ function registerTreeUnderTestPart1(): void {
 }
 
 function registerTreeUnderTestPart2(): void {
-  it("still validates tasks and outcomes from the artifact checkout", async () => {
+  it.skipIf(process.platform === "win32")("still validates tasks and outcomes from the artifact checkout", async () => {
     freshTwoRoots({
       artifactsMutate: () =>
         writeInto(

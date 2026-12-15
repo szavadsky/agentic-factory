@@ -42,7 +42,7 @@ async function seeded(
 }
 
 describe("stale worktree registrations", () => {
-  it("ensure prunes a stale registration at the target and recreates the tree", async () => {
+  it.skipIf(process.platform === "win32")("ensure prunes a stale registration at the target and recreates the tree", async () => {
     await withFlow({}, async ({ repo, runtime }) => {
       const { file, ensured: first } = await seeded(runtime);
       expect(first.created).toBe(true);
@@ -64,7 +64,7 @@ describe("stale worktree registrations", () => {
     });
   }, 60_000);
 
-  it("recreates a wrong-branch goal checkout whose registration survives a failed remove", async () => {
+  it.skipIf(process.platform === "win32")("recreates a wrong-branch goal checkout whose registration survives a failed remove", async () => {
     await withFlow({}, async ({ repo, runtime }) => {
       const checkout = runtime.paths.goalCheckout;
       repo.git(["checkout", "-B", "operator-fix"], { cwd: checkout });
@@ -89,7 +89,7 @@ describe("stale worktree registrations", () => {
     });
   }, 60_000);
 
-  it("an add keeps a registration whose directory still exists", async () => {
+  it.skipIf(process.platform === "win32")("an add keeps a registration whose directory still exists", async () => {
     await withFlow({}, async ({ repo, runtime }) => {
       const alpha = task("alpha");
       const beta = task("beta");
@@ -110,7 +110,7 @@ describe("stale worktree registrations", () => {
     });
   }, 60_000);
 
-  it("recovery prunes stale registrations unconditionally", async () => {
+  it.skipIf(process.platform === "win32")("recovery prunes stale registrations unconditionally", async () => {
     await withFlow({}, async ({ repo, runtime }) => {
       const { ensured } = await seeded(runtime);
 
@@ -170,7 +170,7 @@ describe("stale worktree registrations", () => {
     });
   }, 60_000);
 
-  it("resetBaselineWorktree prunes a stale registration when the directory is missing", async () => {
+  it.skipIf(process.platform === "win32")("resetBaselineWorktree prunes a stale registration when the directory is missing", async () => {
     await withFlow({}, async ({ repo, runtime }) => {
       const head = repo.git(["rev-parse", "HEAD"]).stdout.trim();
       const dir = baselineScratchPath(

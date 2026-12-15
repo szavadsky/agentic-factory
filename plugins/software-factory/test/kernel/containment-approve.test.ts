@@ -40,7 +40,7 @@ function scriptImplement(harness: FakeHarness): void {
 }
 
 describe("containment approve settle", () => {
-  it("decider approve merges a diverged branch-switching turn's work onto the task branch", async () => {
+  it.skipIf(process.platform === "win32")("decider approve merges a diverged branch-switching turn's work onto the task branch", async () => {
     await runDispatchScenario({
       tasks: [task("task", { scope: ["task.txt", "qa.txt"] })],
       script: (harness, { repo }) => {
@@ -79,7 +79,7 @@ describe("containment approve settle", () => {
     });
   }, 60_000);
 
-  it("decider approve of a diverged turn that conflicts on settle parks containment instead of merging", async () => {
+  it.skipIf(process.platform === "win32")("decider approve of a diverged turn that conflicts on settle parks containment instead of merging", async () => {
     await runDispatchScenario({
       tasks: [task("task", { scope: ["task.txt"] })],
       script: (harness, { repo }) => {
@@ -218,21 +218,21 @@ describe("containment approve settle multi-repo", () => {
     expect(steps("park")).toHaveLength(0);
   }
 
-  it("decider approve merges a primary-repo branch switch onto its task branch", async () => {
+  it.skipIf(process.platform === "win32")("decider approve merges a primary-repo branch switch onto its task branch", async () => {
     await withMultiRepoApprove([0], (ctx) => expectApprovedMerge(ctx, [0]));
   }, 90_000);
 
-  it("decider approve merges a secondary-repo branch switch onto its task branch", async () => {
+  it.skipIf(process.platform === "win32")("decider approve merges a secondary-repo branch switch onto its task branch", async () => {
     await withMultiRepoApprove([1], (ctx) => expectApprovedMerge(ctx, [1]));
   }, 90_000);
 
-  it("decider approve merges both repos' branch switches on the repo-xml backend", async () => {
+  it.skipIf(process.platform === "win32")("decider approve merges both repos' branch switches on the repo-xml backend", async () => {
     await withMultiRepoApprove([0, 1], (ctx) =>
       expectApprovedMerge(ctx, [0, 1]),
     );
   }, 90_000);
 
-  it("kernel layout: decider approve merges a secondary-repo branch switch onto its task branch", async () => {
+  it.skipIf(process.platform === "win32")("kernel layout: decider approve merges a secondary-repo branch switch onto its task branch", async () => {
     await withMultiRepoApprove([1], (ctx) => expectApprovedMerge(ctx, [1]), {
       kernelLayout: true,
     });

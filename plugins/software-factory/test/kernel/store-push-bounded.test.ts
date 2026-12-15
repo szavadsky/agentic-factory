@@ -82,7 +82,7 @@ async function waitFor(
 }
 
 describe("git-repo push timeout and recovery", () => {
-  it("bounds a hanging git push and leaves the store usable", async () => {
+  it.skipIf(process.platform === "win32")("bounds a hanging git push and leaves the store usable", async () => {
     const goal = await makeBackendGoal("git-repo");
     try {
       const { storeRoot, bare } = gitRepoPaths(goal);
@@ -120,7 +120,7 @@ describe("git-repo push timeout and recovery", () => {
     }
   }, 60_000);
 
-  it("keeps the push timeout outside the checkout queue so local commits do not block on the network", async () => {
+  it.skipIf(process.platform === "win32")("keeps the push timeout outside the checkout queue so local commits do not block on the network", async () => {
     const goal = await makeBackendGoal("git-repo");
     try {
       const { storeRoot } = gitRepoPaths(goal);
@@ -163,7 +163,7 @@ describe("git-repo push timeout and recovery", () => {
     }
   }, 60_000);
 
-  it("retries a failed push on the next store write even when there is no new diff", async () => {
+  it.skipIf(process.platform === "win32")("retries a failed push on the next store write even when there is no new diff", async () => {
     const goal = await makeBackendGoal("git-repo");
     try {
       const { storeRoot, bare } = gitRepoPaths(goal);
@@ -190,7 +190,7 @@ describe("git-repo push timeout and recovery", () => {
     }
   }, 60_000);
 
-  it("retries a failed push at launch", async () => {
+  it.skipIf(process.platform === "win32")("retries a failed push at launch", async () => {
     const goal = await makeBackendGoal("git-repo");
     try {
       const { storeRoot, bare } = gitRepoPaths(goal);

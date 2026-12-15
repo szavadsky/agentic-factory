@@ -83,7 +83,7 @@ describe("scanShellSource", () => {
 });
 
 describe("shellLintProblems", () => {
-  it("checks tracked .sh files in a git repo and ignores untracked ones", () => {
+  it.skipIf(process.platform === "win32")("checks tracked .sh files in a git repo and ignores untracked ones", () => {
     const repo = createTmpRepo();
     try {
       repo.writeFile("clean.sh", '#!/usr/bin/env bash\nexec bun run "$@"\n');

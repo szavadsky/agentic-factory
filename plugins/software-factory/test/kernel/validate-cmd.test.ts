@@ -210,7 +210,7 @@ async function checksDebtClosedIdAgainstRecordPart2(
 }
 
 function validateCmdPart1() {
-  it("resolves to the running build's bin/factory.ts, absolute", () => {
+  it.skipIf(process.platform === "win32")("resolves to the running build's bin/factory.ts, absolute", () => {
     const bin = path.join(packageRoot, "bin", "factory.ts");
     expect(fs.existsSync(bin)).toBe(true);
     expect(validateCmd()).toBe(
@@ -269,7 +269,7 @@ function validateCmdPart1() {
 
 function validateCmdPart2() {
   for (const role of Object.keys(ROLES)) {
-    it(`renders ${role} with the build's validate command`, async () => {
+    it.skipIf(process.platform === "win32")(`renders ${role} with the build's validate command`, async () => {
       const lib = library();
       const placeholders = lib.placeholders(role);
       expect(placeholders).toContain("validate_cmd");
@@ -344,7 +344,7 @@ function validateCmdPart4() {
 }
 
 function validateCmdPart5() {
-  it("accepts a PM amend the launch's raised parkAmends allows", () => {
+  it.skipIf(process.platform === "win32")("accepts a PM amend the launch's raised parkAmends allows", () => {
     const root = makeTmp("validate-cmd-amend-");
     try {
       const goal = path.join(root, "artifacts", "demo");

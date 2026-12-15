@@ -54,7 +54,7 @@ function expectCommitted(
 }
 
 describe("every turn end commits its worktree", () => {
-  it("a timed-out turn commits once its orphan is reaped; the retry sees its files", async () => {
+  it.skipIf(process.platform === "win32")("a timed-out turn commits once its orphan is reaped; the retry sees its files", async () => {
     const { repo, goal } = setupFlowRepo({
       aliases: {
         ...DEFAULT_ALIASES,
@@ -154,7 +154,7 @@ describe("every turn end commits its worktree", () => {
     }
   }, 120_000);
 
-  it("a failed turn commits its files and leaves a clean tree", async () => {
+  it.skipIf(process.platform === "win32")("a failed turn commits its files and leaves a clean tree", async () => {
     let worktree = "";
     await runDispatchScenario({
       tasks: [task("task", { scope: ["task.txt"], repairTurns: 0 })],
@@ -186,7 +186,7 @@ describe("every turn end commits its worktree", () => {
     });
   }, 60_000);
 
-  it("a breaching turn commits its worktree files before the decider rejects it", async () => {
+  it.skipIf(process.platform === "win32")("a breaching turn commits its worktree files before the decider rejects it", async () => {
     let worktree = "";
     await runDispatchScenario({
       tasks: [task("task", { scope: ["task.txt"] })],

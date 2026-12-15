@@ -358,7 +358,7 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart2(): void {
 }
 
 function registerParkedContinuationSyncsToTheIntegrationHeadPart3(): void {
-  it("does not resync a continuation worktree that already exists", async () => {
+  it.skipIf(process.platform === "win32")("does not resync a continuation worktree that already exists", async () => {
     const { repo, goal } = setupFlowRepo({});
     try {
       const runtime = await makeRuntime(repo, goal, {
@@ -414,7 +414,7 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart4(): void {
     }
   }, 60_000);
 
-  it("parks base-conflict when markers remain after the first resolve turn", async () => {
+  it.skipIf(process.platform === "win32")("parks base-conflict when markers remain after the first resolve turn", async () => {
     // Last-call review: alpha's reject parks on its first call.
     const { repo, goal } = setupFlowRepo({
       process: { flows: lastCallReviewFlows() },

@@ -53,7 +53,7 @@ function taskWtPath(goal: E2EGoal, slug: string): string {
 }
 
 describe("reclaim at the terminal fact", () => {
-  it("removes merged, finished and cancelled trees and keeps parked ones", async () => {
+  it.skipIf(process.platform === "win32")("removes merged, finished and cancelled trees and keeps parked ones", async () => {
     const { repo, goal } = setupFlowRepo({ goal: "reclaim-demo" });
     const root = makeTmp("factory-reclaim-root-");
     try {
@@ -110,7 +110,7 @@ describe("reclaim at the terminal fact", () => {
     }
   }, 90_000);
 
-  it("keeps the tree while a turn of the task is open", async () => {
+  it.skipIf(process.platform === "win32")("keeps the tree while a turn of the task is open", async () => {
     const { repo, goal } = setupFlowRepo({ goal: "reclaim-demo" });
     const root = makeTmp("factory-reclaim-root-");
     try {

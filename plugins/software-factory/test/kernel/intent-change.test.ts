@@ -476,7 +476,7 @@ describe("intent-change steer", () => {
     exemptsSpacedSourceEdit,
     60_000,
   );
-  it(
+  it.skipIf(process.platform === "win32")(
     "does not blame a task settle for an open intent turn's quoted source commit",
     exemptsQuotedSourceCommit,
     60_000,

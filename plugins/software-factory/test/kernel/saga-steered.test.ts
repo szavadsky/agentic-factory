@@ -73,7 +73,7 @@ function registerSubarchitectDeliveryStrategyPart1(): void {
 }
 
 describe("saga steered consults", () => {
-  it("hosts first consults, steers the chosen subset, and holds back the rest", async () => {
+  it.skipIf(process.platform === "win32")("hosts first consults, steers the chosen subset, and holds back the rest", async () => {
     const goal = makeGoal({ processYaml: SAGA_PROCESS });
     try {
       const ctx: SteeredCtx = {

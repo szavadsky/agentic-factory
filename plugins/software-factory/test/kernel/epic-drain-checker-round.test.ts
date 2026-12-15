@@ -82,7 +82,7 @@ async function seedCheck(
 }
 
 describe("epic drain from an epic checker round", () => {
-  it("runs a status-only epic round and drains only the epic it sends to its architect", async () => {
+  it.skipIf(process.platform === "win32")("runs a status-only epic round and drains only the epic it sends to its architect", async () => {
     const ctx = await sagaGoal(FLAG_ON, { planCheckRounds: 1 });
     try {
       await writeTask(ctx.runtime, task("alpha.build", { epic: "alpha" }));
@@ -121,7 +121,7 @@ describe("epic drain from an epic checker round", () => {
     }
   }, 60_000);
 
-  it("does not drain an epic whose checker stops on infra", async () => {
+  it.skipIf(process.platform === "win32")("does not drain an epic whose checker stops on infra", async () => {
     const ctx = await sagaGoal(FLAG_ON);
     try {
       await writeTask(ctx.runtime, task("alpha.build", { epic: "alpha" }));

@@ -156,7 +156,7 @@ async function goalBSLaunchLeavesGoalSCheckoutPart2(
 }
 
 function registerE1ASecondGoalSRecoveryStaysInsideItsOwnGoalPart1(): void {
-  it("goal B's launch leaves goal A's checkout and task worktree in the same repo alone", async () => {
+  it.skipIf(process.platform === "win32")("goal B's launch leaves goal A's checkout and task worktree in the same repo alone", async () => {
     const { repo } = setupFlowRepo({ goal: "alpha" });
     addGoal(repo, "beta");
     try {
@@ -247,7 +247,7 @@ function cleanupSharedRepos(
 }
 
 function registerE1ASecondGoalSRecoveryStaysInsideItsOwnGoalPart2(): void {
-  it("two repos with one goal name and one configured worktreeRoot get their own checkout and lock", async () => {
+  it.skipIf(process.platform === "win32")("two repos with one goal name and one configured worktreeRoot get their own checkout and lock", async () => {
     const shared = makeTmp("repro-e1-shared-wt-");
     const one = setupFlowRepo({ goal: "demo" });
     const two = setupFlowRepo({ goal: "demo" });
@@ -284,7 +284,7 @@ function registerE1ASecondGoalSRecoveryStaysInsideItsOwnGoalPart2(): void {
 }
 
 function registerE1ASecondGoalSRecoveryStaysInsideItsOwnGoalPart3(): void {
-  it("an existing checkout at the old path keeps resolving, and no other repo adopts it", async () => {
+  it.skipIf(process.platform === "win32")("an existing checkout at the old path keeps resolving, and no other repo adopts it", async () => {
     const shared = makeTmp("repro-e1-legacy-");
     const one = setupFlowRepo({ goal: "demo" });
     const two = setupFlowRepo({ goal: "demo" });

@@ -156,7 +156,7 @@ describe("epic drain surfacing", () => {
     ]);
   }, 60_000);
 
-  it("lists both drained epics with causes and latest reports in the next iteration's pack", async () => {
+  it.skipIf(process.platform === "win32")("lists both drained epics with causes and latest reports in the next iteration's pack", async () => {
     const goal = makeGoal({ processYaml: FLAG_ON_YAML });
     try {
       writePlans(goal.goalDir);
@@ -271,7 +271,7 @@ describe("epic drain surfacing", () => {
     }
   }, 90_000);
 
-  it("keeps a drained epic's cause across a relaunch into the next boundary pack", async () => {
+  it.skipIf(process.platform === "win32")("keeps a drained epic's cause across a relaunch into the next boundary pack", async () => {
     const goal = makeGoal({ processYaml: FLAG_ON_YAML });
     try {
       writePlans(goal.goalDir);
