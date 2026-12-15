@@ -471,6 +471,7 @@
         "test/kernel/resume-guards.test.ts",
         "test/kernel/resume-iteration.test.ts",
         "test/kernel/resume-repair-damaged-task.test.ts",
+        "test/kernel/resume-ready-graph-finding.test.ts",
         "test/kernel/resume-repair-still-stuck.test.ts",
         "test/kernel/retry-alternate.test.ts",
         "test/kernel/saga-after-chain.test.ts",
