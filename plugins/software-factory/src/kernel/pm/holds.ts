@@ -122,7 +122,8 @@ export async function selfHoldProblem(
  * The open concerns the concern turn has not marked yet. A hold file named by
  * the concern's id is its mark — the tasks it blocks, or `slugs: []` when it
  * blocks nothing — so a judged concern is never asked again and its place in
- * the pack is unchanged.
+ * the pack is unchanged. The alias closure includes forward incarnations:
+ * judging a concern also counts its whole forward-by-id chain as judged.
  */
 export function concernsToJudge(
   records: readonly StepRecord[],
@@ -130,9 +131,19 @@ export function concernsToJudge(
   tasks?: readonly TaskFile[],
 ): ForwardedConcern[] {
   const { aliases } = deriveConcerns(records);
-  const resolved = new Set(
-    [...judged].flatMap((name) => aliases.get(name) ?? [name]),
-  );
+  const resolved = new Set(judged);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const name of resolved) {
+      for (const alias of aliases.get(name) ?? []) {
+        if (!resolved.has(alias)) {
+          resolved.add(alias);
+          changed = true;
+        }
+      }
+    }
+  }
   return openConcerns(records, tasks).filter(
     (concern) => !resolved.has(concern.id),
   );

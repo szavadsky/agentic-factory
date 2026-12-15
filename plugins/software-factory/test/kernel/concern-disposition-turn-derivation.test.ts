@@ -15,11 +15,12 @@ import {
   type DerivedConcern,
   deriveConcerns,
 } from "../../src/kernel/concern-dispositions.js";
+import { forwardConcernId } from "../../src/kernel/concern-identities.js";
 import { partitionConcerns } from "../../src/kernel/context-pack/misc.js";
 import { derive, openDebts } from "../../src/kernel/derive.js";
 import { isFastPathConcern } from "../../src/kernel/pm/holds.js";
 import { stallStageNeeds } from "../../src/kernel/dispatch-holds.js";
-import { debtsToJudge } from "../../src/kernel/pm/holds.js";
+import { concernsToJudge, debtsToJudge } from "../../src/kernel/pm/holds.js";
 import { STALL_ROUTES_STEP } from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import {
@@ -230,5 +231,51 @@ describe("debt leave", () => {
     });
     expect(dispositions.get(identity)?.kind).toBe("architect");
     expect(openDebts(records).map((debt) => debt.id)).toEqual(["r1#0"]);
+  });
+});
+
+describe("forwarded-by-id concern", () => {
+  const originId = recordedConcernId({
+    kind: "risk",
+    text: CONCERN_TEXT,
+  });
+  const forwardedId = forwardConcernId(originId);
+  const raise = raisedRecord(1, "alpha", {
+    kind: "risk",
+    calibration: "architect",
+    text: CONCERN_TEXT,
+  });
+  const pmForward = (seq: number, text: string) =>
+    rec(seq, {
+      slug: "pm",
+      step: "pm",
+      outcome: {
+        status: "done",
+        summary: "x",
+        concerns: [],
+        forward: [text],
+      } as never,
+    });
+  const records = [raise, pmForward(2, originId)];
+
+  it("lists origin and its forward incarnation while unjudged", () => {
+    const ids = concernsToJudge(records, new Set()).map(
+      (concern) => concern.id,
+    );
+    expect(ids.sort()).toEqual([forwardedId, originId].sort());
+  });
+
+  it("lists nothing once the origin id is judged, including a second forward link", () => {
+    expect(concernsToJudge(records, new Set([originId]))).toEqual([]);
+    const chained = [...records, pmForward(3, forwardedId)];
+    expect(concernsToJudge(chained, new Set([originId]))).toEqual([]);
+  });
+
+  it("keeps origin and forward incarnation open for the architect under a bare hold", () => {
+    const open = partitionConcerns(records, {
+      holds: [{ steer: originId }],
+    }).open.map((concern) => concern.id);
+    expect(open).toContain(originId);
+    expect(open).toContain(forwardedId);
   });
 });
