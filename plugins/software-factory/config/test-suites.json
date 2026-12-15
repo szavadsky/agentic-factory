@@ -418,6 +418,7 @@
         "test/kernel/agent-turn-prompt-size.test.ts",
         "test/kernel/turn-map.test.ts",
         "test/kernel/turn-map-continuations.test.ts",
+        "test/kernel/turn-map-envelope.test.ts",
         "test/kernel/agent-unfinished-turn.test.ts",
         "test/kernel/agent.test.ts",
         "test/kernel/analysis-branch-sync.test.ts",

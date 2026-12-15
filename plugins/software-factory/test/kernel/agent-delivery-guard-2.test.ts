@@ -7,7 +7,7 @@ import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor, setupAgentRuntime } from "./agent-runtime-fixtures.js";
-import { cleanup, mapPathOf } from "./turn-map-helpers.js";
+import { cleanup, mapPathOf, promptWithMap } from "./turn-map-helpers.js";
 
 const vars = {
   turn: "boundary",
@@ -37,6 +37,7 @@ async function repairsArchitectContinueOverPart1(
   root: string,
   fake: FakeHarness,
 ) {
+  const captured: { repair?: string } = {};
   const planPath = path.join(runtime.store.goalDir, "plan.md");
   fs.writeFileSync(planPath, "# Plan\n", "utf8");
   const turn = () =>
@@ -57,6 +58,7 @@ async function repairsArchitectContinueOverPart1(
     return fakeTurnResult(req);
   });
   fake.script((req, ctx) => {
+    captured.repair = promptWithMap(req);
     ctx.writeOutcome({
       status: "done",
       summary: "still going",
@@ -73,7 +75,7 @@ async function repairsArchitectContinueOverPart1(
     return fakeTurnResult(req);
   });
 
-  return { planPath, turn };
+  return { planPath, turn, captured };
 }
 
 async function repairsArchitectContinueOverPart2(
@@ -93,7 +95,7 @@ async function repairsArchitectContinueOverPart2(
   const result = await turn();
 
   expect(fake.calls).toHaveLength(4);
-  const repair = fake.calls[1]!.prompt;
+  const repair = scope.captured.repair ?? fake.calls[1]!.prompt;
   expect(repair).toContain(`${planPath} is unchanged since the turn started`);
   expect(result.outcome?.status).toBe("failed");
   expect(result.outcome?.summary).toContain(

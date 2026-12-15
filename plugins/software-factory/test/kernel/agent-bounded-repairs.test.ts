@@ -5,6 +5,7 @@ import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import { setupAgentRuntime } from "./agent-runtime-fixtures.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const vars = {
   turn: "boundary",
@@ -39,15 +40,19 @@ function registerBoundedRepairsPart7(): void {
     try {
       const firstBad = invalidYaml("one");
       const secondBad = `status: done\nsummary: [bad\n: oops\n`;
+      let firstAsk = "";
+      let secondAsk = "";
       fake.script((req) => {
         fs.writeFileSync(req.outcomePath!, firstBad, "utf8");
         return fakeTurnResult(req);
       });
       fake.script((req) => {
+        firstAsk = promptWithMap(req);
         fs.writeFileSync(req.outcomePath!, secondBad, "utf8");
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
+        secondAsk = promptWithMap(req);
         ctx.writeOutcome({ status: "done", summary: "recovered" });
         return fakeTurnResult(req);
       });
@@ -63,8 +68,6 @@ function registerBoundedRepairsPart7(): void {
 
       expect(fake.calls).toHaveLength(3);
       expect(result.outcome?.summary).toBe("recovered");
-      const firstAsk = fake.calls[1]!.prompt;
-      const secondAsk = fake.calls[2]!.prompt;
       expect(firstAsk).toContain("not valid YAML");
       expect(firstAsk).toMatch(/line \d+, column \d+/);
       expect(secondAsk).toContain("not valid YAML");
@@ -177,6 +180,8 @@ function registerBoundedRepairsPart11(): void {
     try {
       const planPath = path.join(runtime.store.goalDir, "plan.md");
       fs.writeFileSync(planPath, "# Plan\n", "utf8");
+      let firstRepairAsk = "";
+      let secondRepairAsk = "";
       fake.script((req, ctx) => {
         ctx.writeOutcome({
           status: "done",
@@ -186,6 +191,7 @@ function registerBoundedRepairsPart11(): void {
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
+        firstRepairAsk = promptWithMap(req);
         ctx.writeOutcome({
           status: "done",
           summary: "still going",
@@ -194,6 +200,7 @@ function registerBoundedRepairsPart11(): void {
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
+        secondRepairAsk = promptWithMap(req);
         fs.writeFileSync(planPath, "# Plan\n\n## alpha\n", "utf8");
         ctx.writeOutcome({
           status: "done",
@@ -214,12 +221,8 @@ function registerBoundedRepairsPart11(): void {
 
       expect(fake.calls).toHaveLength(3);
       expect(result.outcome?.decision).toBe("continue");
-      expect(fake.calls[1]!.prompt).toContain(
-        "is unchanged since the turn started",
-      );
-      expect(fake.calls[2]!.prompt).toContain(
-        "is unchanged since the turn started",
-      );
+      expect(firstRepairAsk).toContain("is unchanged since the turn started");
+      expect(secondRepairAsk).toContain("is unchanged since the turn started");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

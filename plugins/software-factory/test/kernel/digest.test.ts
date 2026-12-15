@@ -23,6 +23,7 @@ import type {
 import { usage } from "../helpers/usage.js";
 import { runtimeFor } from "./digest-fixtures.js";
 import { TEST_ARCHITECTURE, TEST_BOUNDARY } from "./helpers.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 interface DigestCostRow {
   role: string;
@@ -121,7 +122,7 @@ async function writesScriptFactsThenScoutAddsPart2(
   const records = await runtime.store.listRecords();
 
   fake.script((req, ctx) => {
-    expect(req.prompt).toContain(path.join(root, "sessions"));
+    expect(promptWithMap(req)).toContain(path.join(root, "sessions"));
     fs.appendFileSync(
       path.join(runtime.store.goalDir, "iterations/2/digest.md"),
       "\n## Loops\n- a implement repeated 2 rounds\n",

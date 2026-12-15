@@ -14,7 +14,7 @@ import {
   runDispatchScenario,
 } from "./scenario-helpers.js";
 import { makeTestEnv, outcome } from "./test-env.js";
-import { mapPathOf } from "./turn-map-helpers.js";
+import { mapPathOf, promptWithMap } from "./turn-map-helpers.js";
 
 const implementerVars = {
   task_path: "/g/tasks/a.md",
@@ -82,8 +82,10 @@ function asksNoOutcomeNoEditToFinish(): void {
   it("asks a no-outcome, no-edit turn to finish the task, in the same session", async () => {
     const { root, fake, runtime } = await setupDirect();
     try {
+      let askText = "";
       fake.script((req) => fakeTurnResult(req, { text: "planned only" }));
       fake.script((req, ctx) => {
+        askText = promptWithMap(req);
         ctx.writeOutcome({ status: "done", summary: "finished" });
         return fakeTurnResult(req);
       });
@@ -94,9 +96,8 @@ function asksNoOutcomeNoEditToFinish(): void {
 
       expect(fake.calls).toHaveLength(2);
       expect(result.record.asks).toEqual(["unfinished"]);
-      const ask = fake.calls[1]!.prompt;
-      expect(ask).toContain(implementerVars.task_path);
-      expect(ask).toContain(implementerVars.worktree);
+      expect(askText).toContain(implementerVars.task_path);
+      expect(askText).toContain(implementerVars.worktree);
       // One session: the finish ask resumes the turn that explored.
       expect(fake.calls[1]!.session).toBeDefined();
       expect(fake.knownSessions().size).toBe(1);
@@ -137,12 +138,14 @@ function keepsOutcomeAskForMalformedOutcome(): void {
     const { root, fake, runtime } = await setupDirect();
     try {
       let outcomePath = "";
+      let askText = "";
       fake.script((req) => {
         outcomePath = req.outcomePath!;
         fs.writeFileSync(req.outcomePath!, "status: [unclosed\nsummary: x\n");
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
+        askText = promptWithMap(req);
         ctx.writeOutcome({ status: "done", summary: "recovered" });
         return fakeTurnResult(req);
       });
@@ -153,8 +156,7 @@ function keepsOutcomeAskForMalformedOutcome(): void {
 
       expect(fake.calls).toHaveLength(2);
       expect(result.record.asks).toEqual(["outcome"]);
-      const ask = fake.calls[1]!.prompt;
-      expect(ask).toContain("not valid YAML");
+      expect(askText).toContain("not valid YAML");
       expect(result.outcome?.summary).toBe("recovered");
       expect(outcomePath).not.toBe("");
     } finally {
@@ -167,11 +169,13 @@ function keepsOutcomeAskWhenExpectationFails(): void {
   it("keeps the outcome-only ask when a delivered outcome fails the expectation", async () => {
     const { root, fake, runtime } = await setupDirect();
     try {
+      let askText = "";
       fake.script((req, ctx) => {
         ctx.writeOutcome({ status: "done", summary: "no verdict yet" });
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
+        askText = promptWithMap(req);
         ctx.writeOutcome({
           status: "done",
           summary: "recovered",
@@ -193,8 +197,7 @@ function keepsOutcomeAskWhenExpectationFails(): void {
 
       expect(fake.calls).toHaveLength(2);
       expect(result.record.asks).toEqual(["outcome"]);
-      const ask = fake.calls[1]!.prompt;
-      expect(ask).toContain("verdict is required");
+      expect(askText).toContain("verdict is required");
       expect(result.outcome?.verdict).toBe("approve");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
@@ -208,11 +211,13 @@ function rendersTodaysAskWithoutUnfinishedPrompt(): void {
     try {
       let outcomePath = "";
       let mapText = "";
+      let askText = "";
       fake.script((req) => {
         outcomePath = req.outcomePath!;
         return fakeTurnResult(req, { text: "nothing" });
       });
       fake.script((req, ctx) => {
+        askText = promptWithMap(req);
         mapText = fs.readFileSync(mapPathOf(req.prompt), "utf8");
         ctx.writeOutcome({ status: "done", summary: "recovered" });
         return fakeTurnResult(req);
@@ -225,7 +230,7 @@ function rendersTodaysAskWithoutUnfinishedPrompt(): void {
       const mapPath = mapPathOf(ask);
       expect(ask).toContain(`Context map prepared for you: \`${mapPath}\``);
       expect(ask).not.toContain("A complete outcome for this step:");
-      expect(ask).toContain(
+      expect(askText).toContain(
         `Write a corrected outcome to ${outcomePath} (YAML or JSON).`,
       );
       expect(mapText).toContain("A complete outcome for this step:");
@@ -306,7 +311,10 @@ describe("unfinished implement turn", () => {
   sendsNoAskAfterHaltedStop();
 });
 
-function expectUnfinishedFlow(scope: DispatchScenarioResult): void {
+function expectUnfinishedFlow(
+  scope: DispatchScenarioResult,
+  finishAsk: string,
+): void {
   const { repo, runtime, harness, records, state, dispatch } = scope;
   expect(dispatch.reason).toBe("boundary");
   expect(state.tasks.task!.status).toBe("merged");
@@ -317,9 +325,8 @@ function expectUnfinishedFlow(scope: DispatchScenarioResult): void {
   expect(implement.asks).toEqual(["unfinished"]);
   // Implement, the finish ask, QA and the review.
   expect(harness.calls).toHaveLength(4);
-  const ask = harness.calls[1]!.prompt;
-  expect(ask).toContain(runtime.store.tasks.path("task"));
-  expect(ask).toContain(
+  expect(finishAsk).toContain(runtime.store.tasks.path("task"));
+  expect(finishAsk).toContain(
     path.join(path.dirname(runtime.paths.goalCheckout), "demo-tasks", "task"),
   );
 
@@ -335,6 +342,7 @@ function expectUnfinishedFlow(scope: DispatchScenarioResult): void {
 
 function landsEditsInShippedFlow(): void {
   it("lands the edits made in answer through the commit and the checks", async () => {
+    let finishAsk = "";
     await runDispatchScenario({
       repo: { gates: [{ id: "work", command: "test -f task.txt" }] },
       tasks: [task("task", { scope: ["task.txt"] })],
@@ -342,7 +350,10 @@ function landsEditsInShippedFlow(): void {
         harness.script((req) =>
           fakeTurnResult(req, { text: "read the task and planned" }),
         );
-        harness.script(implementerTurn("task.txt"));
+        harness.script((req, ctx) => {
+          finishAsk = promptWithMap(req);
+          return implementerTurn("task.txt")(req, ctx);
+        });
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
@@ -354,7 +365,7 @@ function landsEditsInShippedFlow(): void {
           return fakeTurnResult(req);
         });
       },
-      assert: expectUnfinishedFlow,
+      assert: (scope) => expectUnfinishedFlow(scope, finishAsk),
     });
   }, 60_000);
 }
