@@ -13,6 +13,7 @@ interface StubJsonOptions {
   compactUsageJs: string;
   bannerJs: string;
   promptDelayJs: string;
+  ownerRecordDelayJs: string;
   costJs: string;
   compactJs: string;
   modelsJs: string;
@@ -40,6 +41,7 @@ export function stubJsonOptions(opts: AcpxStubOptions): StubJsonOptions {
     compactUsageJs: jsonOr(opts.compactUsage, null),
     bannerJs: jsonOr(opts.banner, null),
     promptDelayJs: jsonOr(opts.promptDelayMs, 0),
+    ownerRecordDelayJs: jsonOr(opts.ownerRecordDelayMs, 0),
     costJs: jsonOr(opts.cost, null),
     compactJs: jsonOr(opts.compact, "ok"),
     modelsJs: jsonOr(opts.models, null),

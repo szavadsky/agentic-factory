@@ -77,6 +77,8 @@ export interface AcpxStubOptions {
   banner?: string;
   /** Delay before a prompt turn's result frames, simulating a long turn. */
   promptDelayMs?: number;
+  /** Forces the cleanup race gap: delay between the log append and owner record. */
+  ownerRecordDelayMs?: number;
   /** ACP `usage_update` cost payload; absent means the update carries none. */
   cost?: { amount: number; currency: string };
   /**
@@ -101,7 +103,7 @@ export interface AcpxStubOptions {
   errorAfterResult?: { code: number; message: string };
   /** Keep the process alive after the prompt result, so a wall timeout wins. */
   hangAfterResult?: boolean;
-  /** Trap SIGINT and exit 130 on the prompt phase, like a child killed mid-turn. */
+  /** Exit 130 directly on the prompt phase, like a child killed mid-turn. */
   sigintOnPrompt?: boolean;
   /** session_info_update adapter error frame emitted during prompt */
   sessionInfoError?: {
@@ -116,10 +118,7 @@ export interface AcpxStubOptions {
   sessionsNewError?: string;
   /** Prompt-phase child writes its environment here as JSON; env-filter tests read it. */
   envFile?: string;
-  /**
-   * Nested agent the stub spawns once per prompt, like acpx spawning its
-   * adapter inside the sandbox.
-   */
+  /** Nested agent the stub spawns once per prompt, like acpx's sandbox adapter. */
   nestedAgent?: {
     binary: string;
     args?: string[];
@@ -150,7 +149,8 @@ const flag = (names) => {
 };
 const promptFile = flag(["-f", "--file"]);
 const prompt = promptFile === "-" ? fs.readFileSync(0, "utf8") : (args[args.length - 1] ?? "");
-fs.appendFileSync(logPath, JSON.stringify(promptFile === "-" ? { args, prompt } : { args }) + "\\n"); recordStubOwner(${JSON.stringify(path.join(dir, STUB_OWNERS))}); fs.writeFileSync(readyPath, "ready");
+fs.appendFileSync(logPath, JSON.stringify(promptFile === "-" ? { args, prompt } : { args }) + "\\n");
+const ownerRecordDelayMs = ${js.ownerRecordDelayJs}; if (ownerRecordDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, ownerRecordDelayMs)); recordStubOwner(${JSON.stringify(path.join(dir, STUB_OWNERS))}); fs.writeFileSync(readyPath, "ready");
 const emit = (frame) => fs.writeSync(1, JSON.stringify(frame) + "\\n"); // Synchronous: process.exit() right after an async pipe write can drop the frame.
 const session = flag(["-s", "--session"]);
 const marker = (name) => {

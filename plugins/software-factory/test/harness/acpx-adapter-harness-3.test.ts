@@ -25,10 +25,11 @@ const AGENT_B_ACPX: AcpxConfig = {
   usage: { cache: true },
 };
 
-// Windows reaps an abnormal prompt tree with several CIM snapshots (~1 s
-// each), so seconds pass after the tier has already decided. Each attempt
-// starts a stub process and a three-case retry test runs nine attempts, so
-// the abnormal budget has to cover both the reap and the spawns.
+// Windows reaps an abnormal prompt tree through NtQuery process-table reads
+// plus `taskkill /T` (CIM appears only in the boot query), so seconds pass
+// after the tier has already decided. Each attempt starts a stub process and
+// a three-case retry test runs nine attempts, so the abnormal budget has to
+// cover both the reap and the spawns.
 const ABNORMAL_TURN_MS = process.platform === "win32" ? 90_000 : 20_000;
 
 function expectDead(pid: number): void {
@@ -251,7 +252,8 @@ function acpxHarnessPromptResultPrecedencePart3(
         // Several no-progress rounds pass silently, then the third fire ends the
         // turn naming the unprobeable silence.
         expect(elapsed).toBeGreaterThanOrEqual(400);
-        // Windows pays several CIM snapshots (~1 s each) to reap the killed tree.
+        // Windows pays NtQuery process-table reads plus `taskkill /T` (CIM
+        // only in the boot query) to reap the killed tree.
         const ceilingMs = process.platform === "win32" ? 45_000 : 15_000;
         expect(elapsed).toBeLessThan(ceilingMs);
         expect(result.stop).toEqual({
