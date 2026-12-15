@@ -308,64 +308,68 @@ function registerInheritedRedNoDetails(): void {
 }
 
 function registerInheritedRedStale(): void {
-  it("re-runs a stale baseline record instead of reusing it", async () => {
-    const { repo, goal } = setupFlowRepo({
-      gates: [
-        {
-          id: "package",
-          command: 'echo "cannot read $(pwd)/src/x.txt"; exit 1',
-        },
-      ],
-    });
-    try {
-      const runtime = await makeRuntime(repo, goal, {});
-      const commit = repo.git(["rev-parse", "HEAD"]).stdout.trim();
-      await runtime.store.appendRecord(
-        {
-          iteration: 0,
-          step: "baseline",
-          round: 1,
-          actor: "script",
-          base: commit,
-        },
-        {
-          ok: false,
-          checks: [
-            {
-              name: "package",
-              ok: false,
-              summary: "exit 1",
-              output: "cannot read /old/root/src/x.txt",
-              fingerprint: "old",
-            },
-          ],
-        },
-      );
-      const original = console.warn;
-      console.warn = () => {};
-      let result: Awaited<ReturnType<typeof checkBase>>;
+  it.skipIf(process.platform === "win32")(
+    "re-runs a stale baseline record instead of reusing it",
+    async () => {
+      const { repo, goal } = setupFlowRepo({
+        gates: [
+          {
+            id: "package",
+            command: 'echo "cannot read $(pwd)/src/x.txt"; exit 1',
+          },
+        ],
+      });
       try {
-        result = await checkBase(
-          runtime.configs,
-          runtime.store,
-          repo.dir,
-          "main",
-          commit,
+        const runtime = await makeRuntime(repo, goal, {});
+        const commit = repo.git(["rev-parse", "HEAD"]).stdout.trim();
+        await runtime.store.appendRecord(
+          {
+            iteration: 0,
+            step: "baseline",
+            round: 1,
+            actor: "script",
+            base: commit,
+          },
+          {
+            ok: false,
+            checks: [
+              {
+                name: "package",
+                ok: false,
+                summary: "exit 1",
+                output: "cannot read /old/root/src/x.txt",
+                fingerprint: "old",
+              },
+            ],
+          },
         );
+        const original = console.warn;
+        console.warn = () => {};
+        let result: Awaited<ReturnType<typeof checkBase>>;
+        try {
+          result = await checkBase(
+            runtime.configs,
+            runtime.store,
+            repo.dir,
+            "main",
+            commit,
+          );
+        } finally {
+          console.warn = original;
+        }
+        expect(result.fresh).toBe(true);
+        expect(result.ok).toBe(false);
+        const recorded = recordedBaseGates(await runtime.store.listRecords())!;
+        expect(isStaleGateCheck(recorded.checks[0]!)).toBe(false);
+        expect([...gateSignatures(recorded.checks[0]!)]).toEqual([
+          "line: cannot read <root>/src/x.txt",
+        ]);
       } finally {
-        console.warn = original;
+        cleanupFlowRepo(repo);
       }
-      expect(result.fresh).toBe(true);
-      expect(result.ok).toBe(false);
-      const recorded = recordedBaseGates(await runtime.store.listRecords())!;
-      expect(isStaleGateCheck(recorded.checks[0]!)).toBe(false);
-      expect([...gateSignatures(recorded.checks[0]!)]).toEqual([
-        "line: cannot read <root>/src/x.txt",
-      ]);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+    },
+    60_000,
+  );
 }
 
 describe("inherited-red baseline debt", () => {

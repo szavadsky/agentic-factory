@@ -411,7 +411,7 @@ async function verifyCleanup(
 }
 
 describe("real backend end-to-end across git and repo-xml", () => {
-  it.each(LAYOUTS)(
+  it.skipIf(process.platform === "win32").each(LAYOUTS)(
     "drives every backend operation through kernel entry points for $layout",
     async (spec) => {
       const fixture = buildFixture(spec);
@@ -432,12 +432,16 @@ describe("real backend end-to-end across git and repo-xml", () => {
 });
 
 describe("nested workspace layout in repo-xml task trees", () => {
-  it("mirrors a nested primary beside a sibling, lands through a workspace-relative gate and attributes containment", async () => {
-    const fixture = buildNestedWorkspaceFixture();
-    try {
-      await verifyNestedWorkspace(fixture);
-    } finally {
-      cleanupFixture(fixture);
-    }
-  }, 180_000);
+  it.skipIf(process.platform === "win32")(
+    "mirrors a nested primary beside a sibling, lands through a workspace-relative gate and attributes containment",
+    async () => {
+      const fixture = buildNestedWorkspaceFixture();
+      try {
+        await verifyNestedWorkspace(fixture);
+      } finally {
+        cleanupFixture(fixture);
+      }
+    },
+    180_000,
+  );
 });

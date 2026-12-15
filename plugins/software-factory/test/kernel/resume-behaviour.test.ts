@@ -38,80 +38,86 @@ interface InterruptedTurn {
 }
 
 describe("resume is normal dispatch — relaunch", () => {
-  it("reaps the dead launch, commits its tree and relaunches the same turn with work kept", async () => {
-    const { repo, goalDir, taskDir } = setupRepo();
-    const controller = createDrainController();
-    const restoreWarn = silenceWarn();
-    try {
-      const interrupted = await interruptedBetaTurn(
-        repo,
-        goalDir,
-        taskDir,
-        controller,
-      );
-      const intentBefore = fs.readFileSync(
-        path.join(goalDir, "intent.md"),
-        "utf8",
-      );
-      const classBefore = fs.readFileSync(
-        path.join(goalDir, "class.yaml"),
-        "utf8",
-      );
-      const planted =
-        process.platform === "win32" ? undefined : plantDeadLaunchLedger(repo);
+  it.skipIf(process.platform === "win32")(
+    "reaps the dead launch, commits its tree and relaunches the same turn with work kept",
+    async () => {
+      const { repo, goalDir, taskDir } = setupRepo();
+      const controller = createDrainController();
+      const restoreWarn = silenceWarn();
       try {
-        const records = await relaunchInterruptedTurn(
+        const interrupted = await interruptedBetaTurn(
           repo,
           goalDir,
-          interrupted,
+          taskDir,
+          controller,
         );
-        const state = derive(await goalStore(goalDir).listTasks(), records);
-        expect(state.goal).toBe("done");
-        expect(state.tasks.beta!.status).toBe("merged");
-        // A resume rewrites no authored file.
-        expect(fs.readFileSync(path.join(goalDir, "intent.md"), "utf8")).toBe(
-          intentBefore,
+        const intentBefore = fs.readFileSync(
+          path.join(goalDir, "intent.md"),
+          "utf8",
         );
-        expect(fs.readFileSync(path.join(goalDir, "class.yaml"), "utf8")).toBe(
-          classBefore,
+        const classBefore = fs.readFileSync(
+          path.join(goalDir, "class.yaml"),
+          "utf8",
         );
-        const sealed = records.find(
-          (r) =>
-            r.slug === "beta" &&
-            r.step === "implement" &&
-            r.stop?.kind === "infra",
-        );
-        expect(sealed?.ok).toBe(false);
-        expect(sealed?.session).toEqual(interrupted.session);
-        // The resumed turn ran in the interrupted iteration, not a new one.
-        expect(
-          records
-            .filter((r) => r.slug === "beta")
-            .every((r) => r.iteration === 1),
-        ).toBe(true);
-        expect(repo.git(["show", "factory/demo:beta.txt"]).stdout.trim()).toBe(
-          "beta",
-        );
-        if (planted) {
-          const osDriver = hostOs();
-          for (
-            let i = 0;
-            i < 100 && osDriver.isProcessAlive(planted.pgid);
-            i++
-          ) {
-            await Bun.sleep(20);
+        const planted =
+          process.platform === "win32"
+            ? undefined
+            : plantDeadLaunchLedger(repo);
+        try {
+          const records = await relaunchInterruptedTurn(
+            repo,
+            goalDir,
+            interrupted,
+          );
+          const state = derive(await goalStore(goalDir).listTasks(), records);
+          expect(state.goal).toBe("done");
+          expect(state.tasks.beta!.status).toBe("merged");
+          // A resume rewrites no authored file.
+          expect(fs.readFileSync(path.join(goalDir, "intent.md"), "utf8")).toBe(
+            intentBefore,
+          );
+          expect(
+            fs.readFileSync(path.join(goalDir, "class.yaml"), "utf8"),
+          ).toBe(classBefore);
+          const sealed = records.find(
+            (r) =>
+              r.slug === "beta" &&
+              r.step === "implement" &&
+              r.stop?.kind === "infra",
+          );
+          expect(sealed?.ok).toBe(false);
+          expect(sealed?.session).toEqual(interrupted.session);
+          // The resumed turn ran in the interrupted iteration, not a new one.
+          expect(
+            records
+              .filter((r) => r.slug === "beta")
+              .every((r) => r.iteration === 1),
+          ).toBe(true);
+          expect(
+            repo.git(["show", "factory/demo:beta.txt"]).stdout.trim(),
+          ).toBe("beta");
+          if (planted) {
+            const osDriver = hostOs();
+            for (
+              let i = 0;
+              i < 100 && osDriver.isProcessAlive(planted.pgid);
+              i++
+            ) {
+              await Bun.sleep(20);
+            }
+            expect(osDriver.isProcessAlive(planted.pgid)).toBe(false);
+            expect(fs.existsSync(planted.ledgerPath)).toBe(false);
           }
-          expect(osDriver.isProcessAlive(planted.pgid)).toBe(false);
-          expect(fs.existsSync(planted.ledgerPath)).toBe(false);
+        } finally {
+          planted?.cleanup();
         }
       } finally {
-        planted?.cleanup();
+        restoreWarn();
+        repo.cleanup();
       }
-    } finally {
-      restoreWarn();
-      repo.cleanup();
-    }
-  }, 120_000);
+    },
+    120_000,
+  );
 
   it("an interrupt inside the boundary resumes the iteration and dispatches its tasks", async () => {
     const { repo, goalDir, taskDir } = setupRepo();

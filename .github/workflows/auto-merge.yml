@@ -1,6 +1,6 @@
 name: Auto-merge
 
-# Enables auto-merge (squash) on pull requests targeting main when the PR is
+# Enables auto-merge (merge commit) on pull requests targeting main when the PR is
 #   - a Dependabot update,
 #   - raised by an owner/admin, or
 #   - approved by an owner/admin.
@@ -101,7 +101,7 @@ jobs:
               echo "PR #$pr is not eligible (author $author, no admin approval)."
               continue
             fi
-            if gh pr merge --auto --squash "$url"; then
+            if gh pr merge --auto --merge "$url"; then
               echo "PR #$pr: auto-merge enabled ($eligible)."
             else
               echo "::warning::PR #$pr: could not enable auto-merge ($eligible); retries on next push or gate run."

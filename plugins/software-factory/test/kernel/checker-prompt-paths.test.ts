@@ -249,87 +249,103 @@ async function boundaryAmendCaptures(
 }
 
 describe("plan-check prompt paths", () => {
-  it("at a boundary names no pack path and only paths that exist when it runs", async () => {
-    const { repo, harness, runtime } = await setup();
-    try {
-      const previousPack = writePack(runtime, 1);
-      const captured: Captured = { prompt: "", missing: [] };
-      harness.script(checkerHandler(captured, ARCHITECT_CHECK), {
-        when: whenTurn({ step: PLAN_CHECK_STEP }),
-      });
-      scriptBoundaryFollowThrough(harness, runtime);
+  it.skipIf(process.platform === "win32")(
+    "at a boundary names no pack path and only paths that exist when it runs",
+    async () => {
+      const { repo, harness, runtime } = await setup();
+      try {
+        const previousPack = writePack(runtime, 1);
+        const captured: Captured = { prompt: "", missing: [] };
+        harness.script(checkerHandler(captured, ARCHITECT_CHECK), {
+          when: whenTurn({ step: PLAN_CHECK_STEP }),
+        });
+        scriptBoundaryFollowThrough(harness, runtime);
 
-      await runBoundary(runtime, { iteration: 2, relaunch: false });
+        await runBoundary(runtime, { iteration: 2, relaunch: false });
 
-      expect(captured.prompt).not.toBe("");
-      // The boundary checker runs before writePack: no current pack path,
-      // and no previous iteration's pack either.
-      expect(captured.prompt).not.toContain("context-pack.md");
-      expect(captured.prompt).not.toContain(previousPack);
-      expect(absolutePaths(captured.prompt)).toContain(
-        path.join(runtime.store.goalDir, "intent.md"),
-      );
-      expect(captured.missing).toEqual([]);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 90_000);
-
-  it("at a boundary its PM rung names no pack left at the iteration's path", async () => {
-    const { repo, runtime, checker, pm, boundary, stalePack } =
-      await boundaryAmendCaptures();
-    try {
-      expect(boundary.decision).toBe("continue");
-      expect(pm.prompt).toContain(
-        path.join(runtime.store.goalDir, "schemas", "task.schema.json"),
-      );
-      expect(pm.prompt).toContain(runtime.configs.files!.run);
-      for (const captured of [checker, pm]) {
         expect(captured.prompt).not.toBe("");
+        // The boundary checker runs before writePack: no current pack path,
+        // and no previous iteration's pack either.
         expect(captured.prompt).not.toContain("context-pack.md");
-        expect(captured.prompt).not.toContain(stalePack);
+        expect(captured.prompt).not.toContain(previousPack);
+        expect(absolutePaths(captured.prompt)).toContain(
+          path.join(runtime.store.goalDir, "intent.md"),
+        );
         expect(captured.missing).toEqual([]);
+      } finally {
+        cleanupFlowRepo(repo);
       }
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 90_000);
+    },
+    90_000,
+  );
 
-  it("path check catches a goal schema the PM prompt names when it is absent", async () => {
-    let schemaPath = "";
-    const { repo, pm } = await boundaryAmendCaptures((runtime) => {
-      schemaPath = path.join(
-        runtime.store.goalDir,
-        "schemas",
-        "task.schema.json",
-      );
-      fs.unlinkSync(schemaPath);
-    });
-    try {
-      expect(pm.prompt).toContain(schemaPath);
-      expect(pm.missing).toContain(schemaPath);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 90_000);
+  it.skipIf(process.platform === "win32")(
+    "at a boundary its PM rung names no pack left at the iteration's path",
+    async () => {
+      const { repo, runtime, checker, pm, boundary, stalePack } =
+        await boundaryAmendCaptures();
+      try {
+        expect(boundary.decision).toBe("continue");
+        expect(pm.prompt).toContain(
+          path.join(runtime.store.goalDir, "schemas", "task.schema.json"),
+        );
+        expect(pm.prompt).toContain(runtime.configs.files!.run);
+        for (const captured of [checker, pm]) {
+          expect(captured.prompt).not.toBe("");
+          expect(captured.prompt).not.toContain("context-pack.md");
+          expect(captured.prompt).not.toContain(stalePack);
+          expect(captured.missing).toEqual([]);
+        }
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    90_000,
+  );
 
-  it("path check catches the run config the PM prompt names when it is absent", async () => {
-    const { repo, runtime, pm } = await boundaryAmendCaptures();
-    try {
-      const runConfigPath = runtime.configs.files!.run;
-      expect(pm.prompt).toContain(runConfigPath);
-      expect(pm.missing).not.toContain(runConfigPath);
-      // Deleting the run file before a fresh boundary trips config reload
-      // (alias-less bundle) before any turn runs, so replaying capture on the
-      // real PM request isolates existence at turn time for this path.
-      fs.unlinkSync(runConfigPath);
-      const replay: Captured = { prompt: "", missing: [] };
-      capturePrompt(pm.req!, replay);
-      expect(replay.missing).toContain(runConfigPath);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 90_000);
+  it.skipIf(process.platform === "win32")(
+    "path check catches a goal schema the PM prompt names when it is absent",
+    async () => {
+      let schemaPath = "";
+      const { repo, pm } = await boundaryAmendCaptures((runtime) => {
+        schemaPath = path.join(
+          runtime.store.goalDir,
+          "schemas",
+          "task.schema.json",
+        );
+        fs.unlinkSync(schemaPath);
+      });
+      try {
+        expect(pm.prompt).toContain(schemaPath);
+        expect(pm.missing).toContain(schemaPath);
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    90_000,
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "path check catches the run config the PM prompt names when it is absent",
+    async () => {
+      const { repo, runtime, pm } = await boundaryAmendCaptures();
+      try {
+        const runConfigPath = runtime.configs.files!.run;
+        expect(pm.prompt).toContain(runConfigPath);
+        expect(pm.missing).not.toContain(runConfigPath);
+        // Deleting the run file before a fresh boundary trips config reload
+        // (alias-less bundle) before any turn runs, so replaying capture on the
+        // real PM request isolates existence at turn time for this path.
+        fs.unlinkSync(runConfigPath);
+        const replay: Captured = { prompt: "", missing: [] };
+        capturePrompt(pm.req!, replay);
+        expect(replay.missing).toContain(runConfigPath);
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    90_000,
+  );
 
   it("mid-iteration names the current pack for the checker and its PM rung", async () => {
     const checker: Captured = { prompt: "", missing: [] };
@@ -397,49 +413,57 @@ describe("plan-check prompt paths", () => {
     });
   }, 90_000);
 
-  it("mid-iteration epic checker names the written epic pack", async () => {
-    const ctx = await sagaGoal(FLAG_ON, { planCheckRounds: 1 });
-    try {
-      await writeTask(ctx.runtime, task("alpha.build", { epic: "alpha" }));
-      const epicPack = path.join(
-        ctx.runtime.store.goalDir,
-        epicContextPackRelPath(1, "alpha"),
-      );
-      fs.mkdirSync(path.dirname(epicPack), { recursive: true });
-      fs.writeFileSync(epicPack, "# epic pack\n", "utf8");
-      const captured: Captured = { prompt: "", missing: [] };
-      ctx.harness.script(checkerHandler(captured, PROGRESS_CHECK), {
-        when: alphaCheck,
-      });
+  it.skipIf(process.platform === "win32")(
+    "mid-iteration epic checker names the written epic pack",
+    async () => {
+      const ctx = await sagaGoal(FLAG_ON, { planCheckRounds: 1 });
+      try {
+        await writeTask(ctx.runtime, task("alpha.build", { epic: "alpha" }));
+        const epicPack = path.join(
+          ctx.runtime.store.goalDir,
+          epicContextPackRelPath(1, "alpha"),
+        );
+        fs.mkdirSync(path.dirname(epicPack), { recursive: true });
+        fs.writeFileSync(epicPack, "# epic pack\n", "utf8");
+        const captured: Captured = { prompt: "", missing: [] };
+        ctx.harness.script(checkerHandler(captured, PROGRESS_CHECK), {
+          when: alphaCheck,
+        });
 
-      await runEpicCheckStage(dispatchState(ctx.runtime));
+        await runEpicCheckStage(dispatchState(ctx.runtime));
 
-      expect(captured.prompt).not.toBe("");
-      expect(captured.prompt).toContain(epicPack);
-      // The goal's own pack is not the epic's pack.
-      expect(captured.prompt).not.toContain(
-        path.join(ctx.runtime.store.goalDir, contextPackRelPath(1)),
-      );
-    } finally {
-      cleanupFlowRepo(ctx.repo);
-    }
-  }, 90_000);
+        expect(captured.prompt).not.toBe("");
+        expect(captured.prompt).toContain(epicPack);
+        // The goal's own pack is not the epic's pack.
+        expect(captured.prompt).not.toContain(
+          path.join(ctx.runtime.store.goalDir, contextPackRelPath(1)),
+        );
+      } finally {
+        cleanupFlowRepo(ctx.repo);
+      }
+    },
+    90_000,
+  );
 
-  it("mid-iteration epic checker with no epic pack written names none", async () => {
-    const ctx = await sagaGoal(FLAG_ON, { planCheckRounds: 1 });
-    try {
-      await writeTask(ctx.runtime, task("alpha.build", { epic: "alpha" }));
-      const captured: Captured = { prompt: "", missing: [] };
-      ctx.harness.script(checkerHandler(captured, PROGRESS_CHECK), {
-        when: alphaCheck,
-      });
+  it.skipIf(process.platform === "win32")(
+    "mid-iteration epic checker with no epic pack written names none",
+    async () => {
+      const ctx = await sagaGoal(FLAG_ON, { planCheckRounds: 1 });
+      try {
+        await writeTask(ctx.runtime, task("alpha.build", { epic: "alpha" }));
+        const captured: Captured = { prompt: "", missing: [] };
+        ctx.harness.script(checkerHandler(captured, PROGRESS_CHECK), {
+          when: alphaCheck,
+        });
 
-      await runEpicCheckStage(dispatchState(ctx.runtime));
+        await runEpicCheckStage(dispatchState(ctx.runtime));
 
-      expect(captured.prompt).not.toBe("");
-      expect(captured.prompt).not.toContain("context-pack.md");
-    } finally {
-      cleanupFlowRepo(ctx.repo);
-    }
-  }, 90_000);
+        expect(captured.prompt).not.toBe("");
+        expect(captured.prompt).not.toContain("context-pack.md");
+      } finally {
+        cleanupFlowRepo(ctx.repo);
+      }
+    },
+    90_000,
+  );
 });

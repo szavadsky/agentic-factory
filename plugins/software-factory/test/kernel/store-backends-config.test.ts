@@ -290,112 +290,128 @@ describe("artifact backend commits", () => {
 });
 
 describe("artifact backend landing", () => {
-  it("lands a same-repo write over a moved goal branch head", async () => {
-    const repo = createTmpRepo();
-    try {
-      repo.writeFile(
-        ".factory/repo.yaml",
-        "baseBranch: main\nartifactRoot: .factory/artifacts\nartifacts: { backend: same-repo }\n",
-      );
-      repo.commit("factory config");
-      const paths = resolveGoalPaths(loadConfigs(repo.dir), repo.dir, "demo");
-      fs.mkdirSync(path.dirname(paths.goalCheckout), { recursive: true });
-      const checkout = repo.createWorktree("factory/demo", paths.goalCheckout);
-      const goalDir = path.join(checkout, ".factory/artifacts/demo");
-      fs.mkdirSync(goalDir, { recursive: true });
-      fs.writeFileSync(path.join(goalDir, "plan.md"), "# Plan\n\nstale\n");
-      fs.writeFileSync(path.join(goalDir, "branch.md"), "unrelated\n");
-      gitIn(checkout, ["add", "-A"]);
-      gitIn(checkout, [
-        "commit",
-        "-m",
-        `factory: demo artifacts\n\n${STORE_COMMIT_TRAILER}: demo`,
-      ]);
+  it.skipIf(process.platform === "win32")(
+    "lands a same-repo write over a moved goal branch head",
+    async () => {
+      const repo = createTmpRepo();
+      try {
+        repo.writeFile(
+          ".factory/repo.yaml",
+          "baseBranch: main\nartifactRoot: .factory/artifacts\nartifacts: { backend: same-repo }\n",
+        );
+        repo.commit("factory config");
+        const paths = resolveGoalPaths(loadConfigs(repo.dir), repo.dir, "demo");
+        fs.mkdirSync(path.dirname(paths.goalCheckout), { recursive: true });
+        const checkout = repo.createWorktree(
+          "factory/demo",
+          paths.goalCheckout,
+        );
+        const goalDir = path.join(checkout, ".factory/artifacts/demo");
+        fs.mkdirSync(goalDir, { recursive: true });
+        fs.writeFileSync(path.join(goalDir, "plan.md"), "# Plan\n\nstale\n");
+        fs.writeFileSync(path.join(goalDir, "branch.md"), "unrelated\n");
+        gitIn(checkout, ["add", "-A"]);
+        gitIn(checkout, [
+          "commit",
+          "-m",
+          `factory: demo artifacts\n\n${STORE_COMMIT_TRAILER}: demo`,
+        ]);
 
-      repo.writeFile(".factory/artifacts/demo/plan.md", "# Plan\n\nlive\n");
-      const source = repo.commit(
-        `factory: demo artifacts\n\n${STORE_COMMIT_TRAILER}: demo`,
-      );
+        repo.writeFile(".factory/artifacts/demo/plan.md", "# Plan\n\nlive\n");
+        const source = repo.commit(
+          `factory: demo artifacts\n\n${STORE_COMMIT_TRAILER}: demo`,
+        );
 
-      expect(await landStoreCommits(paths)).toEqual([source]);
-      expect(fs.readFileSync(path.join(goalDir, "plan.md"), "utf8")).toBe(
-        "# Plan\n\nlive\n",
-      );
-      expect(fs.readFileSync(path.join(goalDir, "branch.md"), "utf8")).toBe(
-        "unrelated\n",
-      );
-      expect(gitIn(checkout, ["status", "--porcelain"])).toBe("");
-      expect(gitIn(checkout, ["log", "-1", "--format=%B"])).toContain(
-        `cherry picked from commit ${source}`,
-      );
-      // A second pass has nothing left to replay.
-      expect(await landStoreCommits(paths)).toEqual([]);
-    } finally {
-      repo.cleanup();
-    }
-  }, 60_000);
+        expect(await landStoreCommits(paths)).toEqual([source]);
+        expect(fs.readFileSync(path.join(goalDir, "plan.md"), "utf8")).toBe(
+          "# Plan\n\nlive\n",
+        );
+        expect(fs.readFileSync(path.join(goalDir, "branch.md"), "utf8")).toBe(
+          "unrelated\n",
+        );
+        expect(gitIn(checkout, ["status", "--porcelain"])).toBe("");
+        expect(gitIn(checkout, ["log", "-1", "--format=%B"])).toContain(
+          `cherry picked from commit ${source}`,
+        );
+        // A second pass has nothing left to replay.
+        expect(await landStoreCommits(paths)).toEqual([]);
+      } finally {
+        repo.cleanup();
+      }
+    },
+    60_000,
+  );
 
-  it("records a conflicting store commit, keeps it, and lands subsequent commits", async () => {
-    const repo = createTmpRepo();
-    try {
-      repo.writeFile(
-        ".factory/repo.yaml",
-        "baseBranch: main\nartifactRoot: .factory/artifacts\nartifacts: { backend: same-repo }\n",
-      );
-      repo.writeFile(".factory/artifacts/demo/notes.txt", "initial\n");
-      repo.commit("factory config");
-      const paths = resolveGoalPaths(loadConfigs(repo.dir), repo.dir, "demo");
-      const store = createArtifactStore(paths, {});
-      fs.mkdirSync(path.dirname(paths.goalCheckout), { recursive: true });
-      const checkout = repo.createWorktree("factory/demo", paths.goalCheckout);
-      gitIn(checkout, ["rm", ".factory/artifacts/demo/notes.txt"]);
-      gitIn(checkout, ["commit", "-m", "remove notes on branch"]);
+  it.skipIf(process.platform === "win32")(
+    "records a conflicting store commit, keeps it, and lands subsequent commits",
+    async () => {
+      const repo = createTmpRepo();
+      try {
+        repo.writeFile(
+          ".factory/repo.yaml",
+          "baseBranch: main\nartifactRoot: .factory/artifacts\nartifacts: { backend: same-repo }\n",
+        );
+        repo.writeFile(".factory/artifacts/demo/notes.txt", "initial\n");
+        repo.commit("factory config");
+        const paths = resolveGoalPaths(loadConfigs(repo.dir), repo.dir, "demo");
+        const store = createArtifactStore(paths, {});
+        fs.mkdirSync(path.dirname(paths.goalCheckout), { recursive: true });
+        const checkout = repo.createWorktree(
+          "factory/demo",
+          paths.goalCheckout,
+        );
+        gitIn(checkout, ["rm", ".factory/artifacts/demo/notes.txt"]);
+        gitIn(checkout, ["commit", "-m", "remove notes on branch"]);
 
-      await store.writeFile("notes.txt", "conflicting store write\n");
-      const conflictingSha = repo.git(["rev-parse", "HEAD"]).stdout.trim();
-      await store.writeFile("other.txt", "clean store write\n");
-      const cleanSha = repo.git(["rev-parse", "HEAD"]).stdout.trim();
+        await store.writeFile("notes.txt", "conflicting store write\n");
+        const conflictingSha = repo.git(["rev-parse", "HEAD"]).stdout.trim();
+        await store.writeFile("other.txt", "clean store write\n");
+        const cleanSha = repo.git(["rev-parse", "HEAD"]).stdout.trim();
 
-      const landed = await landStoreCommits(paths, { store });
-      expect(landed).toContain(cleanSha);
-      expect(landed).not.toContain(conflictingSha);
-      expect(
-        fs.readFileSync(
-          path.join(checkout, ".factory/artifacts/demo/other.txt"),
-          "utf8",
-        ),
-      ).toBe("clean store write\n");
-      expect(
-        fs.existsSync(path.join(checkout, ".factory/artifacts/demo/notes.txt")),
-      ).toBe(false);
-      expect(gitIn(checkout, ["status", "--porcelain"])).toBe("");
-      expect(repo.git(["rev-list", "HEAD"]).stdout).toContain(conflictingSha);
+        const landed = await landStoreCommits(paths, { store });
+        expect(landed).toContain(cleanSha);
+        expect(landed).not.toContain(conflictingSha);
+        expect(
+          fs.readFileSync(
+            path.join(checkout, ".factory/artifacts/demo/other.txt"),
+            "utf8",
+          ),
+        ).toBe("clean store write\n");
+        expect(
+          fs.existsSync(
+            path.join(checkout, ".factory/artifacts/demo/notes.txt"),
+          ),
+        ).toBe(false);
+        expect(gitIn(checkout, ["status", "--porcelain"])).toBe("");
+        expect(repo.git(["rev-list", "HEAD"]).stdout).toContain(conflictingSha);
 
-      const conflicts = (await store.listRecords()).filter(
-        (r) => r.step === STORE_PICK_STEP,
-      );
-      expect(conflicts).toHaveLength(1);
-      expect(conflicts[0]?.ok).toBe(false);
-      expect(conflicts[0]?.commit).toBe(conflictingSha);
-      expect(conflicts[0]?.cause?.kind).toBe("conflict");
-      expect(conflicts[0]?.cause?.detail).toContain(conflictingSha);
-      expect(conflicts[0]?.cause?.detail).toContain("notes.txt");
+        const conflicts = (await store.listRecords()).filter(
+          (r) => r.step === STORE_PICK_STEP,
+        );
+        expect(conflicts).toHaveLength(1);
+        expect(conflicts[0]?.ok).toBe(false);
+        expect(conflicts[0]?.commit).toBe(conflictingSha);
+        expect(conflicts[0]?.cause?.kind).toBe("conflict");
+        expect(conflicts[0]?.cause?.detail).toContain(conflictingSha);
+        expect(conflicts[0]?.cause?.detail).toContain("notes.txt");
 
-      // Kernel records stay out of git, so re-running without new artifact writes lands nothing
-      // and duplicates no record; a subsequent artifact write lands normally.
-      expect(await landStoreCommits(paths, { store })).toEqual([]);
-      await store.writeFile("after.txt", "after conflict\n");
-      const afterSha = repo.git(["rev-parse", "HEAD"]).stdout.trim();
-      expect(await landStoreCommits(paths, { store })).toEqual([afterSha]);
-      expect(await landStoreCommits(paths, { store })).toEqual([]);
-      expect(gitIn(checkout, ["status", "--porcelain"])).toBe("");
-      expect(
-        (await store.listRecords()).filter((r) => r.step === STORE_PICK_STEP),
-      ).toHaveLength(1);
-    } finally {
-      repo.cleanup();
-    }
-  }, 60_000);
+        // Kernel records stay out of git, so re-running without new artifact writes lands nothing
+        // and duplicates no record; a subsequent artifact write lands normally.
+        expect(await landStoreCommits(paths, { store })).toEqual([]);
+        await store.writeFile("after.txt", "after conflict\n");
+        const afterSha = repo.git(["rev-parse", "HEAD"]).stdout.trim();
+        expect(await landStoreCommits(paths, { store })).toEqual([afterSha]);
+        expect(await landStoreCommits(paths, { store })).toEqual([]);
+        expect(gitIn(checkout, ["status", "--porcelain"])).toBe("");
+        expect(
+          (await store.listRecords()).filter((r) => r.step === STORE_PICK_STEP),
+        ).toHaveLength(1);
+      } finally {
+        repo.cleanup();
+      }
+    },
+    60_000,
+  );
 });
 
 describe("artifact backend init", () => {

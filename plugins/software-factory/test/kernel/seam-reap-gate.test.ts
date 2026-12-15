@@ -30,70 +30,76 @@ function killGroupBestEffort(pgid: number | undefined): void {
 }
 
 describe("seam reap at removal", () => {
-  it("reaps a green gate's TERM-trap-spawned setsid child at seam end", async () => {
-    const dir = makeTmp("seam-trap-spawn-");
-    const trapperFile = path.join(dir, "trapper.pid");
-    const childFile = path.join(dir, "child.pid");
-    fs.writeFileSync(
-      path.join(dir, "spawn.sh"),
-      [
-        `${DETACH} sh -c ${quote(`trap "" TERM; sleep 10`)} &`,
-        "echo $! > child.pid",
-      ].join("\n"),
-    );
-    fs.writeFileSync(
-      path.join(dir, "trapper.sh"),
-      [
-        "trap 'sh spawn.sh; exit 0' TERM",
-        "echo $$ > trapper.pid",
-        "while true; do sleep 1; done",
-      ].join("\n"),
-    );
-    let trapper: number | undefined;
-    let child: number | undefined;
-    try {
-      const gate: GateConfig = {
-        id: "green-term-trap-spawn",
-        command: `${DETACH} sh trapper.sh </dev/null >/dev/null 2>&1 & while [ ! -s trapper.pid ]; do sleep 0.01; done`,
-        timeoutSec: 10,
-      };
-      const { res } = await runDeclaredGate(dir, gate);
-      expect(res.timedOut).toBe(false);
-      expect(res.code).toBe(0);
-
-      trapper = await waitForPid(trapperFile);
-      child = await waitForPid(childFile);
-      expect(await waitDead([trapper, child])).toEqual([]);
-    } finally {
-      killGroupBestEffort(trapper);
-      killGroupBestEffort(child);
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it("reapGateProcesses takes no stray sweep when no seam is tracked under the dir", async () => {
-    const dir = makeTmp("seam-untracked-");
-    const cp = spawn("sleep", ["10"], {
-      cwd: dir,
-      detached: true,
-      stdio: "ignore",
-      env: seamEnv(newSeamId()),
-    });
-    try {
-      await waitForCondition(
-        () =>
-          (hostOs().processes() ?? []).some(
-            (proc) => proc.pid === cp.pid && proc.seam !== undefined,
-          ),
-        "untracked seam visible",
+  it.skipIf(process.platform === "win32")(
+    "reaps a green gate's TERM-trap-spawned setsid child at seam end",
+    async () => {
+      const dir = makeTmp("seam-trap-spawn-");
+      const trapperFile = path.join(dir, "trapper.pid");
+      const childFile = path.join(dir, "child.pid");
+      fs.writeFileSync(
+        path.join(dir, "spawn.sh"),
+        [
+          `${DETACH} sh -c ${quote(`trap "" TERM; sleep 10`)} &`,
+          "echo $! > child.pid",
+        ].join("\n"),
       );
-      await reapGateProcesses(dir);
-      expect(hostOs().isProcessAlive(cp.pid!)).toBe(true);
-    } finally {
-      killGroupBestEffort(cp.pid);
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
+      fs.writeFileSync(
+        path.join(dir, "trapper.sh"),
+        [
+          "trap 'sh spawn.sh; exit 0' TERM",
+          "echo $$ > trapper.pid",
+          "while true; do sleep 1; done",
+        ].join("\n"),
+      );
+      let trapper: number | undefined;
+      let child: number | undefined;
+      try {
+        const gate: GateConfig = {
+          id: "green-term-trap-spawn",
+          command: `${DETACH} sh trapper.sh </dev/null >/dev/null 2>&1 & while [ ! -s trapper.pid ]; do sleep 0.01; done`,
+          timeoutSec: 10,
+        };
+        const { res } = await runDeclaredGate(dir, gate);
+        expect(res.timedOut).toBe(false);
+        expect(res.code).toBe(0);
+
+        trapper = await waitForPid(trapperFile);
+        child = await waitForPid(childFile);
+        expect(await waitDead([trapper, child])).toEqual([]);
+      } finally {
+        killGroupBestEffort(trapper);
+        killGroupBestEffort(child);
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "reapGateProcesses takes no stray sweep when no seam is tracked under the dir",
+    async () => {
+      const dir = makeTmp("seam-untracked-");
+      const cp = spawn("sleep", ["10"], {
+        cwd: dir,
+        detached: true,
+        stdio: "ignore",
+        env: seamEnv(newSeamId()),
+      });
+      try {
+        await waitForCondition(
+          () =>
+            (hostOs().processes() ?? []).some(
+              (proc) => proc.pid === cp.pid && proc.seam !== undefined,
+            ),
+          "untracked seam visible",
+        );
+        await reapGateProcesses(dir);
+        expect(hostOs().isProcessAlive(cp.pid!)).toBe(true);
+      } finally {
+        killGroupBestEffort(cp.pid);
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 
   it("reapGateProcesses still kills a tracked seam under the dir and spares other live tracked seams", async () => {
     const dir = makeTmp("seam-reap-tracked-");

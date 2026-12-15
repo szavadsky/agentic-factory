@@ -9,7 +9,7 @@ import { logger } from "../logger.js";
 import type { Os, OsPrimitives } from "./types.js";
 
 /** The errno code a thrown host primitive carries, when any. */
-function errorCode(err: unknown): string | undefined {
+export function errorCode(err: unknown): string | undefined {
   return (err as NodeJS.ErrnoException | null | undefined)?.code;
 }
 

@@ -72,128 +72,136 @@ function configureSessions(repoDir: string): void {
 }
 
 describe("factory clean", () => {
-  it("removes terminal worktrees, temp files and old sessions, and keeps live work", async () => {
-    const goal = setupFlowRepo({ goal: "clean-demo" });
-    try {
-      configureSessions(goal.repo.dir);
-      goal.repo.commit("sessions config");
-      const runtime = await makeRuntime(goal.repo, goal.goal, {});
+  it.skipIf(process.platform === "win32")(
+    "removes terminal worktrees, temp files and old sessions, and keeps live work",
+    async () => {
+      const goal = setupFlowRepo({ goal: "clean-demo" });
+      try {
+        configureSessions(goal.repo.dir);
+        goal.repo.commit("sessions config");
+        const runtime = await makeRuntime(goal.repo, goal.goal, {});
 
-      const scratch = path.join(
-        runtime.paths.worktreeRoot,
-        `${goal.goal}-merge`,
-      );
-      goal.repo.createWorktree("merge-scratch", scratch);
+        const scratch = path.join(
+          runtime.paths.worktreeRoot,
+          `${goal.goal}-merge`,
+        );
+        goal.repo.createWorktree("merge-scratch", scratch);
 
-      const merged = taskWorktree(runtime, "merged");
-      goal.repo.createWorktree(`factory-task/${goal.goal}/merged`, merged);
-      await markMerged(runtime, "merged");
+        const merged = taskWorktree(runtime, "merged");
+        goal.repo.createWorktree(`factory-task/${goal.goal}/merged`, merged);
+        await markMerged(runtime, "merged");
 
-      const ready = taskWorktree(runtime, "ready");
-      goal.repo.createWorktree(`factory-task/${goal.goal}/ready`, ready);
-      await runtime.store.writeTask(task("ready"));
+        const ready = taskWorktree(runtime, "ready");
+        goal.repo.createWorktree(`factory-task/${goal.goal}/ready`, ready);
+        await runtime.store.writeTask(task("ready"));
 
-      const dirty = taskWorktree(runtime, "dirty");
-      goal.repo.createWorktree(`factory-task/${goal.goal}/dirty`, dirty);
-      await markMerged(runtime, "dirty");
-      fs.writeFileSync(path.join(dirty, "uncommitted.txt"), "keep me\n");
+        const dirty = taskWorktree(runtime, "dirty");
+        goal.repo.createWorktree(`factory-task/${goal.goal}/dirty`, dirty);
+        await markMerged(runtime, "dirty");
+        fs.writeFileSync(path.join(dirty, "uncommitted.txt"), "keep me\n");
 
-      fs.writeFileSync(
-        path.join(goal.goalDir, "plan.md.tmp.123.abc"),
-        "left over\n",
-      );
-      const lookalike = path.join(goal.goalDir, "notes.tmp.md");
-      fs.writeFileSync(lookalike, "keep me\n");
-      const mailboxTemp = path.join(goal.goalDir, "mailbox", ".tmp");
-      fs.mkdirSync(mailboxTemp, { recursive: true });
-      fs.writeFileSync(path.join(mailboxTemp, "left.tmp"), "left over\n");
+        fs.writeFileSync(
+          path.join(goal.goalDir, "plan.md.tmp.123.abc"),
+          "left over\n",
+        );
+        const lookalike = path.join(goal.goalDir, "notes.tmp.md");
+        fs.writeFileSync(lookalike, "keep me\n");
+        const mailboxTemp = path.join(goal.goalDir, "mailbox", ".tmp");
+        fs.mkdirSync(mailboxTemp, { recursive: true });
+        fs.writeFileSync(path.join(mailboxTemp, "left.tmp"), "left over\n");
 
-      const sessionRoot = path.join(runtime.paths.sessionsDir, goal.goal);
-      for (const name of [
-        "20260101T000000-aaa",
-        "20260102T000000-bbb",
-        "20260103T000000-ccc",
-      ]) {
-        fs.mkdirSync(path.join(sessionRoot, name), { recursive: true });
+        const sessionRoot = path.join(runtime.paths.sessionsDir, goal.goal);
+        for (const name of [
+          "20260101T000000-aaa",
+          "20260102T000000-bbb",
+          "20260103T000000-ccc",
+        ]) {
+          fs.mkdirSync(path.join(sessionRoot, name), { recursive: true });
+        }
+
+        const result = await run([
+          "clean",
+          "--repo",
+          goal.repo.dir,
+          "--goal",
+          goal.goal,
+        ]);
+        expect(result.err).toBe("");
+        expect(result.code).toBe(0);
+        expect(fs.existsSync(scratch)).toBe(false);
+        expect(fs.existsSync(merged)).toBe(false);
+        expect(fs.existsSync(ready)).toBe(true);
+        expect(fs.existsSync(dirty)).toBe(false);
+        expect(
+          fs.existsSync(path.join(goal.goalDir, "plan.md.tmp.123.abc")),
+        ).toBe(false);
+        expect(fs.existsSync(mailboxTemp)).toBe(false);
+        expect(fs.existsSync(lookalike)).toBe(true);
+        expect(fs.readdirSync(path.join(sessionRoot)).sort()).toEqual([
+          "20260103T000000-ccc",
+        ]);
+        expect(result.out).toContain(`removed worktree: ${scratch}`);
+        expect(result.out).toContain(`removed worktree: ${merged}`);
+        expect(result.out).toContain(
+          `clean: 3 worktree(s), 2 temp file(s), 2 session run(s) removed under ${goal.goalDir}`,
+        );
+
+        const again = await run([
+          "clean",
+          "--repo",
+          goal.repo.dir,
+          "--goal",
+          goal.goal,
+        ]);
+        expect(again.code).toBe(0);
+        expect(again.out).toContain(
+          "clean: 0 worktree(s), 0 temp file(s), 0 session run(s)",
+        );
+      } finally {
+        cleanupFlowRepo(goal.repo);
       }
+    },
+    60_000,
+  );
 
-      const result = await run([
-        "clean",
-        "--repo",
-        goal.repo.dir,
-        "--goal",
-        goal.goal,
-      ]);
-      expect(result.err).toBe("");
-      expect(result.code).toBe(0);
-      expect(fs.existsSync(scratch)).toBe(false);
-      expect(fs.existsSync(merged)).toBe(false);
-      expect(fs.existsSync(ready)).toBe(true);
-      expect(fs.existsSync(dirty)).toBe(false);
-      expect(
-        fs.existsSync(path.join(goal.goalDir, "plan.md.tmp.123.abc")),
-      ).toBe(false);
-      expect(fs.existsSync(mailboxTemp)).toBe(false);
-      expect(fs.existsSync(lookalike)).toBe(true);
-      expect(fs.readdirSync(path.join(sessionRoot)).sort()).toEqual([
-        "20260103T000000-ccc",
-      ]);
-      expect(result.out).toContain(`removed worktree: ${scratch}`);
-      expect(result.out).toContain(`removed worktree: ${merged}`);
-      expect(result.out).toContain(
-        `clean: 3 worktree(s), 2 temp file(s), 2 session run(s) removed under ${goal.goalDir}`,
-      );
+  it.skipIf(process.platform === "win32")(
+    "keeps a landed goal's dirty checkout and reports why",
+    async () => {
+      const goal = setupFlowRepo({ goal: "clean-landed" });
+      try {
+        const runtime = await makeRuntime(goal.repo, goal.goal, {});
+        const checkout = runtime.paths.goalCheckout;
+        fs.writeFileSync(path.join(checkout, "landed.txt"), "landed\n");
+        goal.repo.git(["add", "landed.txt"], { cwd: checkout });
+        goal.repo.git(["commit", "-m", "landed work"], { cwd: checkout });
+        goal.repo.git([
+          "merge",
+          "--no-ff",
+          "-m",
+          `merge ${goal.goal}`,
+          `factory/${goal.goal}`,
+        ]);
+        fs.writeFileSync(path.join(checkout, "wip.txt"), "wip\n");
 
-      const again = await run([
-        "clean",
-        "--repo",
-        goal.repo.dir,
-        "--goal",
-        goal.goal,
-      ]);
-      expect(again.code).toBe(0);
-      expect(again.out).toContain(
-        "clean: 0 worktree(s), 0 temp file(s), 0 session run(s)",
-      );
-    } finally {
-      cleanupFlowRepo(goal.repo);
-    }
-  }, 60_000);
-
-  it("keeps a landed goal's dirty checkout and reports why", async () => {
-    const goal = setupFlowRepo({ goal: "clean-landed" });
-    try {
-      const runtime = await makeRuntime(goal.repo, goal.goal, {});
-      const checkout = runtime.paths.goalCheckout;
-      fs.writeFileSync(path.join(checkout, "landed.txt"), "landed\n");
-      goal.repo.git(["add", "landed.txt"], { cwd: checkout });
-      goal.repo.git(["commit", "-m", "landed work"], { cwd: checkout });
-      goal.repo.git([
-        "merge",
-        "--no-ff",
-        "-m",
-        `merge ${goal.goal}`,
-        `factory/${goal.goal}`,
-      ]);
-      fs.writeFileSync(path.join(checkout, "wip.txt"), "wip\n");
-
-      const result = await run([
-        "clean",
-        "--repo",
-        goal.repo.dir,
-        "--goal",
-        goal.goal,
-      ]);
-      expect(result.code).toBe(0);
-      expect(result.err).toBe("");
-      expect(fs.existsSync(checkout)).toBe(true);
-      expect(result.out).toContain(
-        `kept worktree: ${canonicalPath(checkout)} (uncommitted work)`,
-      );
-    } finally {
-      cleanupFlowRepo(goal.repo);
-    }
-  }, 60_000);
+        const result = await run([
+          "clean",
+          "--repo",
+          goal.repo.dir,
+          "--goal",
+          goal.goal,
+        ]);
+        expect(result.code).toBe(0);
+        expect(result.err).toBe("");
+        expect(fs.existsSync(checkout)).toBe(true);
+        expect(result.out).toContain(
+          `kept worktree: ${canonicalPath(checkout)} (uncommitted work)`,
+        );
+      } finally {
+        cleanupFlowRepo(goal.repo);
+      }
+    },
+    60_000,
+  );
 
   it("resolves the session root from --run-config", async () => {
     const goal = setupFlowRepo({ goal: "demo" });

@@ -30,18 +30,17 @@ export interface RunLockHandle {
   /** The dead holder's launch id on a takeover, when its lock recorded one. */
   previousLaunchId?: string;
   release: () => void;
+  /**
+   * Releases this claim after prior-launch recovery could not complete: the
+   * claim is freed, and the prior ledger and stale launch marker stay on disk
+   * for the next claim to finish recovery first.
+   */
+  releasePreservingPrior: () => void;
 }
 
-/** Options `acquireRunLock` reads: where the lock lives and whether to journal a takeover. */
+/** Options `acquireRunLock` reads: where the lock lives and takeover reporting. */
 export interface AcquireRunLockOptions {
   runtimeDir?: string;
   worktreeRoot?: string;
-  taskDir?: string;
   onTakeover?: (info: { previousLock?: LockData; newLock: LockData }) => void;
-  /** Called when the prior launch ledger could not be reaped (process table unavailable or ownership unproven); the ledger is preserved for the next claim. */
-  onLedgerUnresolved?: (info: {
-    task: string;
-    ledgerPath: string;
-    previousLock?: LockData;
-  }) => void;
 }

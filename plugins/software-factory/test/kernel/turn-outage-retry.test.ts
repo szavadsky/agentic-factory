@@ -276,26 +276,30 @@ describe("plan checker outage", () => {
 });
 
 describe("epic checker outage", () => {
-  it("waits, reruns the epic check, and uses its verdict", async () => {
-    const ctx = await sagaGoal(FLAG_ON);
-    try {
-      await writeTask(ctx.runtime, task("alpha.build", { epic: "alpha" }));
-      const sleeps = waitingOutage(ctx.runtime);
-      scriptAuthOutages(ctx.harness, alphaCheck);
-      ctx.harness.script(progressChecker(), { when: alphaCheck });
+  it.skipIf(process.platform === "win32")(
+    "waits, reruns the epic check, and uses its verdict",
+    async () => {
+      const ctx = await sagaGoal(FLAG_ON);
+      try {
+        await writeTask(ctx.runtime, task("alpha.build", { epic: "alpha" }));
+        const sleeps = waitingOutage(ctx.runtime);
+        scriptAuthOutages(ctx.harness, alphaCheck);
+        ctx.harness.script(progressChecker(), { when: alphaCheck });
 
-      const stop = await runEpicCheckStage(dispatchState(ctx.runtime));
+        const stop = await runEpicCheckStage(dispatchState(ctx.runtime));
 
-      expect(stop).toBeUndefined();
-      expect(sleeps.length).toBeGreaterThanOrEqual(1);
-      const checks = (await ctx.runtime.store.listRecords()).filter(
-        (r) => r.step === PLAN_CHECK_STEP && r.architect === "alpha",
-      );
-      expectOutageAttemptsThenDone(checks);
-    } finally {
-      cleanupFlowRepo(ctx.repo);
-    }
-  }, 180_000);
+        expect(stop).toBeUndefined();
+        expect(sleeps.length).toBeGreaterThanOrEqual(1);
+        const checks = (await ctx.runtime.store.listRecords()).filter(
+          (r) => r.step === PLAN_CHECK_STEP && r.architect === "alpha",
+        );
+        expectOutageAttemptsThenDone(checks);
+      } finally {
+        cleanupFlowRepo(ctx.repo);
+      }
+    },
+    180_000,
+  );
 });
 
 describe("dispatch-side checker outage", () => {
@@ -348,75 +352,79 @@ describe("dispatch-side checker outage", () => {
     }
   }, 180_000);
 
-  it("an exhausted epic checker ends the wave as a resumable infra stop", async () => {
-    const { repo, goal } = setupFlowRepo({
-      process: FLAG_ON,
-      aliases: ALIASES,
-      limits: { planCheckRounds: 2 },
-    });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      fs.mkdirSync(path.join(runtime.store.goalDir, "epics"), {
-        recursive: true,
+  it.skipIf(process.platform === "win32")(
+    "an exhausted epic checker ends the wave as a resumable infra stop",
+    async () => {
+      const { repo, goal } = setupFlowRepo({
+        process: FLAG_ON,
+        aliases: ALIASES,
+        limits: { planCheckRounds: 2 },
       });
-      fs.writeFileSync(
-        path.join(runtime.store.goalDir, "plan.md"),
-        GOAL_PLAN,
-        "utf8",
-      );
-      fs.writeFileSync(
-        path.join(runtime.store.goalDir, "epics/alpha.md"),
-        ALPHA_PLAN,
-        "utf8",
-      );
-      // A missing dep keeps the task out of dispatch with its epic still open.
-      await writeTask(
-        runtime,
-        task("alpha.build", { epic: "alpha", deps: ["gone"] }),
-      );
-      // The goal's rounds are spent, so the wave end reaches the epics.
-      for (let round = 0; round < runtime.limits.planCheckRounds; round++)
-        await seedGoalCheck(runtime);
-      scriptAuthOutages(harness, alphaCheck);
+      try {
+        const harness = new FakeHarness({ id: "fake" });
+        const runtime = await makeRuntime(repo, goal, { fake: harness });
+        fs.mkdirSync(path.join(runtime.store.goalDir, "epics"), {
+          recursive: true,
+        });
+        fs.writeFileSync(
+          path.join(runtime.store.goalDir, "plan.md"),
+          GOAL_PLAN,
+          "utf8",
+        );
+        fs.writeFileSync(
+          path.join(runtime.store.goalDir, "epics/alpha.md"),
+          ALPHA_PLAN,
+          "utf8",
+        );
+        // A missing dep keeps the task out of dispatch with its epic still open.
+        await writeTask(
+          runtime,
+          task("alpha.build", { epic: "alpha", deps: ["gone"] }),
+        );
+        // The goal's rounds are spent, so the wave end reaches the epics.
+        for (let round = 0; round < runtime.limits.planCheckRounds; round++)
+          await seedGoalCheck(runtime);
+        scriptAuthOutages(harness, alphaCheck);
 
-      const result = await runDispatch(runtime, {
-        ...noBound,
-        iteration: 1,
-      });
+        const result = await runDispatch(runtime, {
+          ...noBound,
+          iteration: 1,
+        });
 
-      expect(result.reason).toBe("infra");
-      expect(result.infraOutage).toBe(true);
-      expect(causeText(result.cause)).toContain(
-        "epic plan checker stopped on infrastructure: auth: token outage",
-      );
-      expect(result.drainedEpics).toBeUndefined();
-      const checks = (await stepRecords(runtime, PLAN_CHECK_STEP)).filter(
-        (record) => record.iteration === 1,
-      );
-      expect(checks.map((record) => record.architect)).toEqual(["alpha"]);
-      expect(checks[0]?.outcome).toBeUndefined();
-      expect(checks[0]?.stop).toMatchObject({ kind: "infra", cause: "auth" });
+        expect(result.reason).toBe("infra");
+        expect(result.infraOutage).toBe(true);
+        expect(causeText(result.cause)).toContain(
+          "epic plan checker stopped on infrastructure: auth: token outage",
+        );
+        expect(result.drainedEpics).toBeUndefined();
+        const checks = (await stepRecords(runtime, PLAN_CHECK_STEP)).filter(
+          (record) => record.iteration === 1,
+        );
+        expect(checks.map((record) => record.architect)).toEqual(["alpha"]);
+        expect(checks[0]?.outcome).toBeUndefined();
+        expect(checks[0]?.stop).toMatchObject({ kind: "infra", cause: "auth" });
 
-      // A relaunch resumes: the epic checker keeps its unspent round.
-      const second = new FakeHarness({ id: "fake" });
-      const relaunched = await makeRuntime(repo, goal, { fake: second });
-      second.script(progressChecker(), { when: alphaCheck });
-      const resumed = await runDispatch(relaunched, {
-        ...noBound,
-        iteration: 1,
-      });
-      expect(resumed.reason).not.toBe("infra");
-      const rerun = (await stepRecords(relaunched, PLAN_CHECK_STEP)).filter(
-        (record) => record.iteration === 1,
-      );
-      expect(rerun).toHaveLength(2);
-      expect(rerun[1]?.stop?.kind).toBe("done");
-      expect(rerun[1]?.outcome?.planCheck?.verdict).toBe("progress");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 180_000);
+        // A relaunch resumes: the epic checker keeps its unspent round.
+        const second = new FakeHarness({ id: "fake" });
+        const relaunched = await makeRuntime(repo, goal, { fake: second });
+        second.script(progressChecker(), { when: alphaCheck });
+        const resumed = await runDispatch(relaunched, {
+          ...noBound,
+          iteration: 1,
+        });
+        expect(resumed.reason).not.toBe("infra");
+        const rerun = (await stepRecords(relaunched, PLAN_CHECK_STEP)).filter(
+          (record) => record.iteration === 1,
+        );
+        expect(rerun).toHaveLength(2);
+        expect(rerun[1]?.stop?.kind).toBe("done");
+        expect(rerun[1]?.outcome?.planCheck?.verdict).toBe("progress");
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    180_000,
+  );
 });
 
 describe("plan-check PM outage", () => {

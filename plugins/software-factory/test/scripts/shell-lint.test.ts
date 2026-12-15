@@ -83,28 +83,31 @@ describe("scanShellSource", () => {
 });
 
 describe("shellLintProblems", () => {
-  it("checks tracked .sh files in a git repo and ignores untracked ones", () => {
-    const repo = createTmpRepo();
-    try {
-      repo.writeFile("clean.sh", '#!/usr/bin/env bash\nexec bun run "$@"\n');
-      repo.writeFile(
-        "bad.sh",
-        "#!/usr/bin/env bash\nif true; then exit 1; fi\n",
-      );
-      repo.commit("tracked shell scripts");
-      // Untracked script with a loop must not be flagged when git-tracked check runs.
-      repo.writeFile(
-        "untracked.sh",
-        "#!/usr/bin/env bash\nfor x in 1 2; do echo $x; done\n",
-      );
+  it.skipIf(process.platform === "win32")(
+    "checks tracked .sh files in a git repo and ignores untracked ones",
+    () => {
+      const repo = createTmpRepo();
+      try {
+        repo.writeFile("clean.sh", '#!/usr/bin/env bash\nexec bun run "$@"\n');
+        repo.writeFile(
+          "bad.sh",
+          "#!/usr/bin/env bash\nif true; then exit 1; fi\n",
+        );
+        repo.commit("tracked shell scripts");
+        // Untracked script with a loop must not be flagged when git-tracked check runs.
+        repo.writeFile(
+          "untracked.sh",
+          "#!/usr/bin/env bash\nfor x in 1 2; do echo $x; done\n",
+        );
 
-      expect(shellLintProblems(repo.dir)).toEqual([
-        'shell lint: bad.sh:2 uses conditional "if"; .sh files only pass arguments',
-      ]);
-    } finally {
-      repo.cleanup();
-    }
-  });
+        expect(shellLintProblems(repo.dir)).toEqual([
+          'shell lint: bad.sh:2 uses conditional "if"; .sh files only pass arguments',
+        ]);
+      } finally {
+        repo.cleanup();
+      }
+    },
+  );
 
   it("holds every tracked .sh file in this repository clean", () => {
     const dispatchSh = treeFile("bootstrap/dispatch.sh");

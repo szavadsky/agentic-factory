@@ -55,6 +55,9 @@ jobs:
           - label: macOS
             os: macos-latest
             bwrap: false
+          - label: Windows
+            os: windows-latest
+            bwrap: false
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -89,4 +92,5 @@ jobs:
         run: bun install --cwd plugins/software-factory --frozen-lockfile --silent
 
       - name: Run test suite gate
+        shell: bash
         run: plugins/software-factory/scripts/gates.sh plugins/software-factory tests

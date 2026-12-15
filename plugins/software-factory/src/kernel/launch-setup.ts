@@ -298,7 +298,7 @@ export async function acquireLaunchLock(
     try {
       await reapTakeoverBackstop(lock.previousLaunchId);
     } catch (err) {
-      lock.release();
+      lock.releasePreservingPrior();
       uninstall?.();
       throw err;
     }

@@ -10,6 +10,7 @@ import path from "node:path";
 import { expandHome } from "../env.js";
 import { SEAM_ENV } from "../seam-marker.js";
 import {
+  errorCode,
   normalizedDirs,
   pathApi,
   posixTempRoot,
@@ -27,6 +28,7 @@ import type {
 const PS = "/bin/ps";
 const PS_ARGS = ["-axo", "pid=,ppid=,pgid="] as const;
 const PS_START_ARGS = ["-o", "lstart=", "-p"] as const;
+const PS_STAT_ARGS = ["-o", "stat=", "-p"] as const;
 const PS_ENV_ARGS = ["eww", "-ax", "-o", "pid=,command="] as const;
 const LSOF = "/usr/sbin/lsof";
 const LSOF_ARGS = ["-a", "-d", "cwd", "-Fpn"] as const;
@@ -374,6 +376,22 @@ export function darwinOs(primitives: OsPrimitives): Os {
       }
     },
     ...signalApi(primitives),
+    // A zombie still answers kill(pid, 0) until reaped but reports no lstart,
+    // so token proofs would otherwise see a live unproven pid forever.
+    isProcessAlive: (pid) => {
+      try {
+        primitives.signal(pid, 0);
+      } catch (error) {
+        // EPERM still means the pid exists, just not ours to signal.
+        if (errorCode(error) !== "EPERM") return false;
+      }
+      try {
+        const stat = primitives.exec(PS, [...PS_STAT_ARGS, String(pid)]).trim();
+        return stat !== "" && !stat.startsWith("Z");
+      } catch {
+        return false;
+      }
+    },
     ...priorityApi(primitives),
     nativeTempRoot: posixTempRoot,
     shellScratchProblems: () => [],

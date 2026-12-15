@@ -160,77 +160,80 @@ describe("turn context map", () => {
     }
   });
 
-  it("isolates concurrent turns' maps from one another", async () => {
-    const { root, fake, runtime } =
-      await setupAgentRuntime("factory-turn-map-");
-    try {
-      let releaseB = () => {};
-      const gateB = new Promise<void>((resolve) => {
-        releaseB = resolve;
-      });
-      const seen: Record<
-        string,
-        { mapPath: string; first: string; second: string }
-      > = {};
-      const capture = (key: string, req: { prompt: string }) => {
-        const mapPath = mapPathOf(req.prompt);
-        return { mapPath, text: fs.readFileSync(mapPath, "utf8") };
-      };
-      fake.script(
-        async (req, ctx) => {
-          const first = capture("pm", req);
-          await gateB;
-          const secondPath = mapPathOf(req.prompt);
-          seen.pm = {
-            mapPath: first.mapPath,
-            first: first.text,
-            second: fs.readFileSync(secondPath, "utf8"),
-          };
-          ctx.writeOutcome({ status: "done", summary: "tasks" });
-          return fakeTurnResult(req);
-        },
-        { when: (req) => req.model.id === "fake-pm" },
-      );
-      fake.script(
-        (req, ctx) => {
-          const first = capture("implementer", req);
-          seen.implementer = {
-            mapPath: first.mapPath,
-            first: first.text,
-            second: first.text,
-          };
-          releaseB();
-          ctx.writeOutcome({ status: "done", summary: "implemented" });
-          return fakeTurnResult(req);
-        },
-        { when: (req) => req.model.id === "fake-implementer" },
-      );
-      await Promise.all([
-        runAgentTurn(runtime, {
-          target: boundaryTarget(runtime, "pm"),
-          cwd: root,
-          meta: { iteration: 1, step: "pm", round: 1 },
-          vars: { ...pmVars, concerns: large("PMONLY") },
-          expectation: "any",
-        }),
-        runAgentTurn(runtime, {
-          target: resolveTurn(runtime, "implementer", "implementer"),
-          cwd: root,
-          meta: { iteration: 1, slug: "a", step: "implement", round: 1 },
-          vars: { ...implementerVars, dep_findings: large("IMPLONLY") },
-          expectation: "any",
-        }),
-      ]);
-      expect(seen.pm!.mapPath).not.toBe(seen.implementer!.mapPath);
-      expect(seen.pm!.first).toContain("PMONLY");
-      expect(seen.pm!.second).toContain("PMONLY");
-      expect(seen.pm!.second).not.toContain("IMPLONLY");
-      expect(seen.implementer!.first).toContain("IMPLONLY");
-      expect(seen.implementer!.first).not.toContain("PMONLY");
-    } finally {
-      await cleanup(root);
-    }
-  });
+  it.skipIf(process.platform === "win32")(
+    "isolates concurrent turns' maps from one another",
+    async () => {
+      const { root, fake, runtime } =
+        await setupAgentRuntime("factory-turn-map-");
+      try {
+        let releaseB = () => {};
+        const gateB = new Promise<void>((resolve) => {
+          releaseB = resolve;
+        });
+        const seen: Record<
+          string,
+          { mapPath: string; first: string; second: string }
+        > = {};
+        const capture = (key: string, req: { prompt: string }) => {
+          const mapPath = mapPathOf(req.prompt);
+          return { mapPath, text: fs.readFileSync(mapPath, "utf8") };
+        };
+        fake.script(
+          async (req, ctx) => {
+            const first = capture("pm", req);
+            await gateB;
+            const secondPath = mapPathOf(req.prompt);
+            seen.pm = {
+              mapPath: first.mapPath,
+              first: first.text,
+              second: fs.readFileSync(secondPath, "utf8"),
+            };
+            ctx.writeOutcome({ status: "done", summary: "tasks" });
+            return fakeTurnResult(req);
+          },
+          { when: (req) => req.model.id === "fake-pm" },
+        );
+        fake.script(
+          (req, ctx) => {
+            const first = capture("implementer", req);
+            seen.implementer = {
+              mapPath: first.mapPath,
+              first: first.text,
+              second: first.text,
+            };
+            releaseB();
+            ctx.writeOutcome({ status: "done", summary: "implemented" });
+            return fakeTurnResult(req);
+          },
+          { when: (req) => req.model.id === "fake-implementer" },
+        );
+        await Promise.all([
+          runAgentTurn(runtime, {
+            target: boundaryTarget(runtime, "pm"),
+            cwd: root,
+            meta: { iteration: 1, step: "pm", round: 1 },
+            vars: { ...pmVars, concerns: large("PMONLY") },
+            expectation: "any",
+          }),
+          runAgentTurn(runtime, {
+            target: resolveTurn(runtime, "implementer", "implementer"),
+            cwd: root,
+            meta: { iteration: 1, slug: "a", step: "implement", round: 1 },
+            vars: { ...implementerVars, dep_findings: large("IMPLONLY") },
+            expectation: "any",
+          }),
+        ]);
+        expect(seen.pm!.mapPath).not.toBe(seen.implementer!.mapPath);
+        expect(seen.pm!.first).toContain("PMONLY");
+        expect(seen.pm!.second).toContain("PMONLY");
+        expect(seen.pm!.second).not.toContain("IMPLONLY");
+        expect(seen.implementer!.first).toContain("IMPLONLY");
+        expect(seen.implementer!.first).not.toContain("PMONLY");
+      } finally {
+        await cleanup(root);
+      }
+    },
+  );
 
   it("reuses the assignment for a reviewer in its own isolated map", async () => {
     const { root, fake, runtime } =

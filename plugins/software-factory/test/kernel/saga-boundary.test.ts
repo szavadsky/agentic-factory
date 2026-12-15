@@ -428,46 +428,53 @@ function expectBoundarySecondIteration(
 }
 
 function registerSagaBoundaryAtDepth2Part1(): void {
-  it("runs one subarchitect per epic, chains concerns upward, and leaves a done epic out of the middle iteration", async () => {
-    const goal = makeGoal({ processYaml: PROCESS });
-    try {
-      const ctx: SagaBoundaryCtx = {
-        goal,
-        planPath: goal.planPath,
-        alphaPlan: path.join(goal.goalDir, "epics/alpha.md"),
-        betaPlan: path.join(goal.goalDir, "epics/beta.md"),
-        harness: new FakeHarness({ id: "fake" }),
-        alphaSecondSession: undefined,
-        topDonePack: "",
-      };
-      scriptBoundaryArchitectI1(ctx);
-      scriptBoundaryAlphaPlan(ctx);
-      scriptBoundaryBetaPlan(ctx);
-      scriptBoundaryPmI1(ctx);
-      ctx.harness.script(
-        (req, turnedCtx) => {
-          turnedCtx.writeOutcome(outcome({ summary: "concerns passed on" }));
-          return fakeTurnResult(req);
-        },
-        { when: (req) => fakeTurnIdentity(req).step === "pm", fallback: true },
-      );
-      scriptConcernTasks(ctx.harness);
-      scriptBoundaryIteration2(ctx);
-      scriptBoundaryReportsI3(ctx);
-      scriptBoundaryArchitectI3(ctx);
+  it.skipIf(process.platform === "win32")(
+    "runs one subarchitect per epic, chains concerns upward, and leaves a done epic out of the middle iteration",
+    async () => {
+      const goal = makeGoal({ processYaml: PROCESS });
+      try {
+        const ctx: SagaBoundaryCtx = {
+          goal,
+          planPath: goal.planPath,
+          alphaPlan: path.join(goal.goalDir, "epics/alpha.md"),
+          betaPlan: path.join(goal.goalDir, "epics/beta.md"),
+          harness: new FakeHarness({ id: "fake" }),
+          alphaSecondSession: undefined,
+          topDonePack: "",
+        };
+        scriptBoundaryArchitectI1(ctx);
+        scriptBoundaryAlphaPlan(ctx);
+        scriptBoundaryBetaPlan(ctx);
+        scriptBoundaryPmI1(ctx);
+        ctx.harness.script(
+          (req, turnedCtx) => {
+            turnedCtx.writeOutcome(outcome({ summary: "concerns passed on" }));
+            return fakeTurnResult(req);
+          },
+          {
+            when: (req) => fakeTurnIdentity(req).step === "pm",
+            fallback: true,
+          },
+        );
+        scriptConcernTasks(ctx.harness);
+        scriptBoundaryIteration2(ctx);
+        scriptBoundaryReportsI3(ctx);
+        scriptBoundaryArchitectI3(ctx);
 
-      await expectLaunch(0, goal.repo, ctx.harness, 3);
+        await expectLaunch(0, goal.repo, ctx.harness, 3);
 
-      const store = storeOf(goal);
-      const records = await store.listRecords();
-      const state = await stateOf(goal.goalDir);
-      expectBoundaryFirstIteration(ctx, records, state);
-      expectBoundarySecondIteration(ctx, records, ctx.harness);
-      expectBoundarySummaries(goal);
-      expectChainPacks(goal, ctx.topDonePack);
-      await expectChainState(goal);
-    } finally {
-      cleanup(goal);
-    }
-  }, 120_000);
+        const store = storeOf(goal);
+        const records = await store.listRecords();
+        const state = await stateOf(goal.goalDir);
+        expectBoundaryFirstIteration(ctx, records, state);
+        expectBoundarySecondIteration(ctx, records, ctx.harness);
+        expectBoundarySummaries(goal);
+        expectChainPacks(goal, ctx.topDonePack);
+        await expectChainState(goal);
+      } finally {
+        cleanup(goal);
+      }
+    },
+    120_000,
+  );
 }

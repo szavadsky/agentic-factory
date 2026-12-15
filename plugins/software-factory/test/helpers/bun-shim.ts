@@ -7,8 +7,9 @@ import { writeStubExecutable } from "./stub-exe.js";
  * red (one failing `fails` case in fake.test.ts), later calls green. SHIM_RETRY_RED
  * keeps every call red; SHIM_CRASH exits red without writing a JUnit report.
  * `SHIM_LINGER` appends the pid of a background process the shim leaves running
- * (`TERM/INT`-ignoring on POSIX), and `SHIM_HOLD` keeps the shim running so a
- * signal test can catch it mid-run.
+ * (`TERM/INT`-ignoring on POSIX, detached on Windows), `SHIM_OVERLAP` receives
+ * any earlier `SHIM_LINGER` pid still alive when the next call starts, and
+ * `SHIM_HOLD` keeps the shim running so a signal test can catch it mid-run.
  *
  * On Windows the shim is the portable stub helper's runner, named `bun.exe`:
  * an extensionless `#!/bin/sh` file is not spawnable there. On POSIX it stays
@@ -29,6 +30,13 @@ for arg in "$@"; do
   esac
 done
 printf '%s\\n' "$*" >> "$SHIM_LOG"
+if [ -n "$SHIM_OVERLAP" ] && [ -n "$SHIM_LINGER" ] && [ -f "$SHIM_LINGER" ]; then
+  while IFS= read -r pid; do
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+      printf '%s\\n' "$pid" >> "$SHIM_OVERLAP"
+    fi
+  done < "$SHIM_LINGER"
+fi
 if [ -n "$SHIM_CRASH" ]; then exit 1; fi
 if [ "$(wc -l < "$SHIM_LOG")" -eq 1 ] || [ -n "$SHIM_RETRY_RED" ]; then
   failures=1
@@ -61,6 +69,15 @@ const WINDOWS_SHIM = [
   'const outfile = args.find((arg) => arg.startsWith(prefix))?.slice(prefix.length) ?? "";',
   'const log = process.env.SHIM_LOG ?? "";',
   'fs.appendFileSync(log, args.join(" ") + "\\n");',
+  "const linger = process.env.SHIM_LINGER ?? '';",
+  "const overlap = process.env.SHIM_OVERLAP ?? '';",
+  "if (linger && overlap && fs.existsSync(linger)) {",
+  '  for (const line of fs.readFileSync(linger, "utf8").split(/\\r?\\n/)) {',
+  "    const pid = Number(line);",
+  "    if (!Number.isInteger(pid) || pid <= 0) continue;",
+  '    try { process.kill(pid, 0); fs.appendFileSync(overlap, pid + "\\n"); } catch {}',
+  "  }",
+  "}",
   "if (process.env.SHIM_CRASH) process.exit(1);",
   'const calls = fs.readFileSync(log, "utf8").split("\\n").filter((line) => line !== "").length;',
   "const red = calls === 1 || process.env.SHIM_RETRY_RED !== undefined;",
@@ -79,10 +96,10 @@ const WINDOWS_SHIM = [
   "if (process.env.SHIM_LINGER) {",
   "  const child = Bun.spawn(",
   '    ["ping", "-n", "3600", "127.0.0.1"],',
-  '    { stdin: "ignore", stdout: "ignore", stderr: "ignore", windowsHide: true },',
+  '    { stdin: "ignore", stdout: "ignore", stderr: "ignore", windowsHide: true, detached: true },',
   "  );",
   "  child.unref();",
-  '  fs.appendFileSync(process.env.SHIM_LINGER, child.pid + "\\n");',
+  `  fs.appendFileSync(process.env.SHIM_LINGER, child.pid + "\\n");`,
   "}",
   "if (process.env.SHIM_HOLD) await Bun.sleep(5000);",
   "process.exit(red ? 1 : 0);",

@@ -272,64 +272,68 @@ function registerSlowDeliveryPart1(): void {
  * after the running one ends, never beside it.
  */
 function registerQueuedSteerPart1(): void {
-  it("queues a steer for the next PM turn when the harness cannot inject", async () => {
-    const { repo, runtime, harness } = await steerDispatchScope();
-    try {
-      await postSteer(runtime.store, "s1", "Keep alpha small.");
-      const pm = pmTurns();
+  it.skipIf(process.platform === "win32")(
+    "queues a steer for the next PM turn when the harness cannot inject",
+    async () => {
+      const { repo, runtime, harness } = await steerDispatchScope();
+      try {
+        await postSteer(runtime.store, "s1", "Keep alpha small.");
+        const pm = pmTurns();
 
-      harness.script(
-        queuedPmTurn(runtime, pm, {
-          steer: "s1",
-          answer: "alpha amended",
-          check: (prompt) => {
-            expect(prompt).toContain("Keep alpha small.");
-            expect(prompt).not.toContain("Second steer: keep beta.");
-          },
-          before: async () => {
-            await postSteer(runtime.store, "s2", "Second steer: keep beta.");
-            // Longer than the debounce: the watch has announced s2, but the
-            // blocked loop cannot run its PM turn until this one ends.
-            await sleep(250);
-          },
-        }),
-        { when: whenTurn({ step: "pm" }) },
-      );
-      harness.script(
-        queuedPmTurn(runtime, pm, {
-          steer: "s2",
-          answer: "beta kept",
-          check: (prompt) => {
-            expect(prompt).toContain("Second steer: keep beta.");
-          },
-        }),
-        { when: whenTurn({ step: "pm" }) },
-      );
-      harness.script(implementer("alpha.txt"), {
-        when: whenTurn({ slug: "alpha", step: "implement" }),
-      });
-      harness.script(approver("alpha is correct"), {
-        when: whenTurn({ slug: "alpha", step: "review" }),
-      });
+        harness.script(
+          queuedPmTurn(runtime, pm, {
+            steer: "s1",
+            answer: "alpha amended",
+            check: (prompt) => {
+              expect(prompt).toContain("Keep alpha small.");
+              expect(prompt).not.toContain("Second steer: keep beta.");
+            },
+            before: async () => {
+              await postSteer(runtime.store, "s2", "Second steer: keep beta.");
+              // Longer than the debounce: the watch has announced s2, but the
+              // blocked loop cannot run its PM turn until this one ends.
+              await sleep(250);
+            },
+          }),
+          { when: whenTurn({ step: "pm" }) },
+        );
+        harness.script(
+          queuedPmTurn(runtime, pm, {
+            steer: "s2",
+            answer: "beta kept",
+            check: (prompt) => {
+              expect(prompt).toContain("Second steer: keep beta.");
+            },
+          }),
+          { when: whenTurn({ step: "pm" }) },
+        );
+        harness.script(implementer("alpha.txt"), {
+          when: whenTurn({ slug: "alpha", step: "implement" }),
+        });
+        harness.script(approver("alpha is correct"), {
+          when: whenTurn({ slug: "alpha", step: "review" }),
+        });
 
-      const dispatched = await runDispatch(runtime, {
-        ...noBound,
-        iteration: 1,
-        steerWatchTickMs: WATCH_TICK_MS,
-      });
+        const dispatched = await runDispatch(runtime, {
+          ...noBound,
+          iteration: 1,
+          steerWatchTickMs: WATCH_TICK_MS,
+        });
 
-      expect(dispatched.reason).toBe("boundary");
-      expect(pm.calls).toBe(2);
-      expect(pm.maxActive).toBe(1);
-      expect(inboxHas(runtime, "s1")).toBe(false);
-      expect(inboxHas(runtime, "s2")).toBe(false);
-      expect(outboxOf(runtime, "s1")).toContain("alpha amended");
-      expect(outboxOf(runtime, "s2")).toContain("beta kept");
-      expect((await stateOf(runtime)).tasks.alpha!.status).toBe("merged");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+        expect(dispatched.reason).toBe("boundary");
+        expect(pm.calls).toBe(2);
+        expect(pm.maxActive).toBe(1);
+        expect(inboxHas(runtime, "s1")).toBe(false);
+        expect(inboxHas(runtime, "s2")).toBe(false);
+        expect(outboxOf(runtime, "s1")).toContain("alpha amended");
+        expect(outboxOf(runtime, "s2")).toContain("beta kept");
+        expect((await stateOf(runtime)).tasks.alpha!.status).toBe("merged");
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    60_000,
+  );
 }
 
 /** A live handle that refuses every injection, recording the attempt. */

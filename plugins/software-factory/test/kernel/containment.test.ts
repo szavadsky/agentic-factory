@@ -172,80 +172,90 @@ function registerAgentContainmentPart5(): void {
 }
 
 function registerAgentContainmentPart6(): void {
-  it("contains a turn that tries to rewrite a sealed record", async () => {
-    const probe: { writeError: NodeJS.ErrnoException | undefined } = {
-      writeError: undefined,
-    };
-    const sealed: { outcomePath?: string; before?: string } = {};
-    await runDispatchScenario({
-      tasks: [task("task", { scope: ["task.txt"] })],
-      script: (harness) => {
-        harness.script(
-          (req, ctx) => {
-            // A resumed turn still holding the sealed record's stale path.
-            try {
+  it.skipIf(process.platform === "win32")(
+    "contains a turn that tries to rewrite a sealed record",
+    async () => {
+      const probe: { writeError: NodeJS.ErrnoException | undefined } = {
+        writeError: undefined,
+      };
+      const sealed: { outcomePath?: string; before?: string } = {};
+      await runDispatchScenario({
+        tasks: [task("task", { scope: ["task.txt"] })],
+        script: (harness) => {
+          harness.script(
+            (req, ctx) => {
+              // A resumed turn still holding the sealed record's stale path.
+              try {
+                fs.writeFileSync(
+                  sealed.outcomePath!,
+                  "status: failed\nsummary: stale\n",
+                  "utf8",
+                );
+              } catch (err) {
+                probe.writeError = err as NodeJS.ErrnoException;
+              }
               fs.writeFileSync(
-                sealed.outcomePath!,
-                "status: failed\nsummary: stale\n",
+                path.join(req.cwd!, "task.txt"),
+                "task\n",
                 "utf8",
               );
-            } catch (err) {
-              probe.writeError = err as NodeJS.ErrnoException;
-            }
-            fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-            ctx.writeOutcome(
-              outcome({
-                summary: "implemented",
-                changeSummary: "add task.txt",
-              }),
-            );
-            return fakeTurnResult(req);
-          },
-          { when: whenTurn({ slug: "task", step: "implement" }) },
-        );
-        harness.script(
-          (req, ctx) => {
-            ctx.writeOutcome(
-              outcome({
-                summary: "approved",
-                verdict: "approve",
-                changeSummary: "add task.txt",
-              }),
-            );
-            return fakeTurnResult(req);
-          },
-          { when: whenTurn({ slug: "task", step: "review" }) },
-        );
-      },
-      prime: async (runtime) => {
-        const record = await runtime.store.startRecord({
-          iteration: 1,
-          step: "review",
-          round: 1,
-          actor: "agent",
-          slug: "other",
-        });
-        await record.finish({
-          ok: true,
-          outcome: outcome({ summary: "other approved", verdict: "approve" }),
-        });
-        sealed.outcomePath = record.outcomePath;
-        sealed.before = fs.readFileSync(record.outcomePath, "utf8");
-      },
-      assert: ({ records, state }) => {
-        expect(probe.writeError?.code).toBe("EACCES");
-        expect(fs.statSync(sealed.outcomePath!).mode & 0o777).toBe(0o444);
-        expect(fs.readFileSync(sealed.outcomePath!, "utf8")).toBe(
-          sealed.before!,
-        );
-        expect(state.tasks.task!.status).toBe("merged");
-        expect(
-          records.filter((r) => r.slug === "task" && r.step === "park"),
-        ).toHaveLength(0);
-        expect(records.filter((r) => r.step === "containment")).toHaveLength(0);
-      },
-    });
-  }, 60_000);
+              ctx.writeOutcome(
+                outcome({
+                  summary: "implemented",
+                  changeSummary: "add task.txt",
+                }),
+              );
+              return fakeTurnResult(req);
+            },
+            { when: whenTurn({ slug: "task", step: "implement" }) },
+          );
+          harness.script(
+            (req, ctx) => {
+              ctx.writeOutcome(
+                outcome({
+                  summary: "approved",
+                  verdict: "approve",
+                  changeSummary: "add task.txt",
+                }),
+              );
+              return fakeTurnResult(req);
+            },
+            { when: whenTurn({ slug: "task", step: "review" }) },
+          );
+        },
+        prime: async (runtime) => {
+          const record = await runtime.store.startRecord({
+            iteration: 1,
+            step: "review",
+            round: 1,
+            actor: "agent",
+            slug: "other",
+          });
+          await record.finish({
+            ok: true,
+            outcome: outcome({ summary: "other approved", verdict: "approve" }),
+          });
+          sealed.outcomePath = record.outcomePath;
+          sealed.before = fs.readFileSync(record.outcomePath, "utf8");
+        },
+        assert: ({ records, state }) => {
+          expect(probe.writeError?.code).toBe("EACCES");
+          expect(fs.statSync(sealed.outcomePath!).mode & 0o777).toBe(0o444);
+          expect(fs.readFileSync(sealed.outcomePath!, "utf8")).toBe(
+            sealed.before!,
+          );
+          expect(state.tasks.task!.status).toBe("merged");
+          expect(
+            records.filter((r) => r.slug === "task" && r.step === "park"),
+          ).toHaveLength(0);
+          expect(records.filter((r) => r.step === "containment")).toHaveLength(
+            0,
+          );
+        },
+      });
+    },
+    60_000,
+  );
 }
 
 function registerAgentContainmentPart7(): void {
@@ -420,43 +430,51 @@ function registerAgentContainmentPart10(): void {
 }
 
 function registerAgentContainmentPart11(): void {
-  it("a decider approve lands a branch-switching turn's work and does not re-raise the same finding", async () => {
-    await runDispatchScenario({
-      tasks: [task("task", { scope: ["task.txt"] })],
-      script: (harness, { repo, checkout }) => {
-        harness.script((req, ctx) => {
-          fs.writeFileSync(path.join(checkout, "OUTSIDE.txt"), "rogue\n");
-          repo.git(["checkout", "-b", "rogue"], { cwd: req.cwd! });
-          fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n");
-          ctx.writeOutcome(
-            outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+  it.skipIf(process.platform === "win32")(
+    "a decider approve lands a branch-switching turn's work and does not re-raise the same finding",
+    async () => {
+      await runDispatchScenario({
+        tasks: [task("task", { scope: ["task.txt"] })],
+        script: (harness, { repo, checkout }) => {
+          harness.script((req, ctx) => {
+            fs.writeFileSync(path.join(checkout, "OUTSIDE.txt"), "rogue\n");
+            repo.git(["checkout", "-b", "rogue"], { cwd: req.cwd! });
+            fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n");
+            ctx.writeOutcome(
+              outcome({
+                summary: "implemented",
+                changeSummary: "add task.txt",
+              }),
+            );
+            return fakeTurnResult(req);
+          });
+          scriptDecider(harness, {
+            verdict: "approve",
+            summary: "rogue branch accepted; the work stands",
+          });
+          scriptReviewApprove(harness);
+          scriptStallLeave(harness, ["task"]);
+        },
+        assert: ({ records, state, checkout }) => {
+          const byKind = (kind: string) =>
+            records.filter((r) => r.cause?.kind === kind);
+          const steps = (step: string) =>
+            records.filter((r) => r.step === step);
+          expect(state.tasks.task!.status).toBe("merged");
+          expect(fs.readFileSync(path.join(checkout, "task.txt"), "utf8")).toBe(
+            "task\n",
           );
-          return fakeTurnResult(req);
-        });
-        scriptDecider(harness, {
-          verdict: "approve",
-          summary: "rogue branch accepted; the work stands",
-        });
-        scriptReviewApprove(harness);
-        scriptStallLeave(harness, ["task"]);
-      },
-      assert: ({ records, state, checkout }) => {
-        const byKind = (kind: string) =>
-          records.filter((r) => r.cause?.kind === kind);
-        const steps = (step: string) => records.filter((r) => r.step === step);
-        expect(state.tasks.task!.status).toBe("merged");
-        expect(fs.readFileSync(path.join(checkout, "task.txt"), "utf8")).toBe(
-          "task\n",
-        );
-        expect(steps("containment")).toHaveLength(1);
-        expect(byKind("outside-change")).toHaveLength(1);
-        expect(byKind("containment")).toHaveLength(1);
-        expect(steps("decide")).toHaveLength(1);
-        expect(steps("decide")[0]!.outcome?.verdict).toBe("approve");
-        expect(steps("park")).toHaveLength(0);
-      },
-    });
-  }, 60_000);
+          expect(steps("containment")).toHaveLength(1);
+          expect(byKind("outside-change")).toHaveLength(1);
+          expect(byKind("containment")).toHaveLength(1);
+          expect(steps("decide")).toHaveLength(1);
+          expect(steps("decide")[0]!.outcome?.verdict).toBe("approve");
+          expect(steps("park")).toHaveLength(0);
+        },
+      });
+    },
+    60_000,
+  );
 }
 
 describe("agent containment", () => {

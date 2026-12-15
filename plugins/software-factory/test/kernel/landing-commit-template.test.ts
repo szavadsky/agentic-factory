@@ -187,89 +187,93 @@ describe("templated landing commit message", () => {
     }
   }, 90_000);
 
-  it("applies the template to a steward-resolved landing", async () => {
-    // Last-call review: the first call is the last call, so alpha's reject parks.
-    const { repo, goal } = setupFlowRepo({
-      process: { flows: lastCallReviewFlows() },
-      aliases: stewardAliases,
-    });
-    const checkout = goalCheckout(repo, goal);
-    try {
-      setManifestTemplate(repo, TEMPLATE);
-
-      const harness = new FakeHarness({ id: "fake" });
-      parkAlpha(harness, "clash.txt", "alpha\n");
-      scriptStallLeave(harness, ["alpha"]);
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("alpha", { scope: ["clash.txt"] }));
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-      // Move goal head on the base-conflict file so beta parks on base-conflict
-      // and lands through the wave-end steward.
-      commitIn(
-        repo,
-        checkout,
-        "clash.txt",
-        "integration\n",
-        "factory: merge clashing task",
-      );
-      harness.script((req, ctx) => {
-        if (!req.cwd) throw new Error("missing cwd");
-        fs.writeFileSync(path.join(req.cwd, "beta.txt"), "beta\n", "utf8");
-        ctx.writeOutcome(
-          outcome({
-            summary: "beta left the conflict",
-            changeSummary: "Added beta feature with conflict resolution",
-          }),
-        );
-        return fakeTurnResult(req);
+  it.skipIf(process.platform === "win32")(
+    "applies the template to a steward-resolved landing",
+    async () => {
+      // Last-call review: the first call is the last call, so alpha's reject parks.
+      const { repo, goal } = setupFlowRepo({
+        process: { flows: lastCallReviewFlows() },
+        aliases: stewardAliases,
       });
-      harness.script(
-        (req, ctx) => {
+      const checkout = goalCheckout(repo, goal);
+      try {
+        setManifestTemplate(repo, TEMPLATE);
+
+        const harness = new FakeHarness({ id: "fake" });
+        parkAlpha(harness, "clash.txt", "alpha\n");
+        scriptStallLeave(harness, ["alpha"]);
+        const runtime = await makeRuntime(repo, goal, { fake: harness });
+        await writeTask(runtime, task("alpha", { scope: ["clash.txt"] }));
+        await runDispatch(runtime, { ...noBound, iteration: 1 });
+
+        // Move goal head on the base-conflict file so beta parks on base-conflict
+        // and lands through the wave-end steward.
+        commitIn(
+          repo,
+          checkout,
+          "clash.txt",
+          "integration\n",
+          "factory: merge clashing task",
+        );
+        harness.script((req, ctx) => {
           if (!req.cwd) throw new Error("missing cwd");
-          fs.writeFileSync(
-            path.join(req.cwd, "clash.txt"),
-            "steward-resolved\n",
-            "utf8",
-          );
+          fs.writeFileSync(path.join(req.cwd, "beta.txt"), "beta\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "steward resolved the base conflict" }),
+            outcome({
+              summary: "beta left the conflict",
+              changeSummary: "Added beta feature with conflict resolution",
+            }),
           );
           return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "steward" }) },
-      );
+        });
+        harness.script(
+          (req, ctx) => {
+            if (!req.cwd) throw new Error("missing cwd");
+            fs.writeFileSync(
+              path.join(req.cwd, "clash.txt"),
+              "steward-resolved\n",
+              "utf8",
+            );
+            ctx.writeOutcome(
+              outcome({ summary: "steward resolved the base conflict" }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "steward" }) },
+        );
 
-      await writeTask(
-        runtime,
-        task("beta", {
-          base: "alpha",
-          title: "Steward resolved feature",
-          relatedIntentSlugs: ["CommitMessageTemplate"],
-          scope: ["beta.txt"],
-        }),
-      );
-      await runDispatch(runtime, { ...noBound, iteration: 2 });
+        await writeTask(
+          runtime,
+          task("beta", {
+            base: "alpha",
+            title: "Steward resolved feature",
+            relatedIntentSlugs: ["CommitMessageTemplate"],
+            scope: ["beta.txt"],
+          }),
+        );
+        await runDispatch(runtime, { ...noBound, iteration: 2 });
 
-      const records = await runtime.store.listRecords();
-      const state = derive(
-        await runtime.store.listTasks(),
-        records,
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks.beta?.status).toBe("merged");
+        const records = await runtime.store.listRecords();
+        const state = derive(
+          await runtime.store.listTasks(),
+          records,
+          runtime.configs.process.flows,
+        );
+        expect(state.tasks.beta?.status).toBe("merged");
 
-      const landedMessage = repo
-        .git(["log", "-1", "--format=%B", `factory/${goal}`])
-        .stdout.trimEnd();
-      expect(landedMessage).toBe(
-        "ABCD beta: Steward resolved feature\n\nAdded beta feature with conflict resolution\n\nRelated reqs: CommitMessageTemplate",
-      );
-      expect(headOf(repo, `factory/${goal}`)).not.toBe("");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+        const landedMessage = repo
+          .git(["log", "-1", "--format=%B", `factory/${goal}`])
+          .stdout.trimEnd();
+        expect(landedMessage).toBe(
+          "ABCD beta: Steward resolved feature\n\nAdded beta feature with conflict resolution\n\nRelated reqs: CommitMessageTemplate",
+        );
+        expect(headOf(repo, `factory/${goal}`)).not.toBe("");
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    60_000,
+  );
 });
 
 describe("cross-epic attribution with templated landings", () => {

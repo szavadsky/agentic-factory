@@ -19,7 +19,7 @@ import {
 import type { LaunchSetup } from "../../src/kernel/launch-setup-types.js";
 import type { RunGoalOptions } from "../../src/kernel/launch-types.js";
 import { killPids, waitDead, waitForPid } from "../helpers/process.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
 
 const SRC = path.resolve(import.meta.dir, "../../src");
 
@@ -66,13 +66,14 @@ function writeAtomic(target: string, raw: string): void {
   fs.renameSync(tmp, target);
 }
 
-function writeStaleLock(lockPath: string): void {
+function writeStaleLock(lockPath: string, launchId?: string): void {
   writeAtomic(
     lockPath,
     JSON.stringify({
       pid: 999_999_999,
       host: os.hostname(),
       start: new Date(0).toISOString(),
+      ...(launchId === undefined ? {} : { launchId }),
     }),
   );
 }
@@ -92,7 +93,7 @@ describe("launch ledger reap", () => {
     for (const handle of handles.splice(0).reverse()) handle.release();
     setLaunchLedgerPath(undefined);
     killPids(groups.splice(0));
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTree(root);
   });
 
   it("reaps a SIGKILLed launch's ledgered group on stale-lock takeover", async () => {
@@ -206,12 +207,12 @@ describe("launch ledger reap", () => {
     }
   });
 
-  it("preserves the prior ledger through an unresolved takeover, release, and next claim", async () => {
+  it("stops on an unavailable snapshot, releases the claim, and lets the next claim recover", async () => {
     const task = "ledger-unresolved-takeover-task";
     const sleepPid = spawnSleepGroup();
     groups.push(sleepPid);
     const lockPath = getRunLockPath(root, task, { runtimeDir });
-    writeStaleLock(lockPath);
+    writeStaleLock(lockPath, "prior-launch");
     const ledgerPath = launchLedgerPathForLock(lockPath);
     fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
     const startTime = hostOs().processStartTime(sleepPid);
@@ -220,37 +221,31 @@ describe("launch ledger reap", () => {
       `${JSON.stringify({ pgid: sleepPid, startTime })}\n`,
       "utf8",
     );
-    const reported: string[] = [];
-    const opts = {
-      runtimeDir,
-      onLedgerUnresolved: (info: { ledgerPath: string }) => {
-        reported.push(info.ledgerPath);
-      },
-    };
 
     const table = spyOn(hostOs(), "processes").mockReturnValue(undefined);
     try {
-      const first = acquireRunLock(root, task, opts);
-      expect(first?.tookOver).toBe(true);
-      expect(reported).toEqual([ledgerPath]);
+      expect(() => acquireRunLock(root, task, { runtimeDir })).toThrow(
+        LaunchLedgerUnresolvedError,
+      );
       expect(hostOs().isProcessAlive(sleepPid)).toBe(true);
       expect(fs.existsSync(ledgerPath)).toBe(true);
-      first?.release();
-      expect(fs.existsSync(ledgerPath)).toBe(true);
+      expect(JSON.parse(fs.readFileSync(lockPath, "utf8")).launchId).toBe(
+        "prior-launch",
+      );
 
-      const second = acquireRunLock(root, task, opts);
-      expect(second).not.toBeNull();
-      expect(reported).toEqual([ledgerPath, ledgerPath]);
-      expect(fs.existsSync(ledgerPath)).toBe(true);
-      second?.release();
+      expect(() => acquireRunLock(root, task, { runtimeDir })).toThrow(
+        LaunchLedgerUnresolvedError,
+      );
       expect(fs.existsSync(ledgerPath)).toBe(true);
     } finally {
       table.mockRestore();
     }
 
-    const third = acquireRunLock(root, task, { runtimeDir });
-    expect(third).not.toBeNull();
-    if (third) handles.push(third);
+    const next = acquireRunLock(root, task, { runtimeDir });
+    expect(next).not.toBeNull();
+    expect(next?.tookOver).toBe(true);
+    expect(next?.previousLaunchId).toBe("prior-launch");
+    if (next) handles.push(next);
     expect(fs.existsSync(ledgerPath)).toBe(false);
     if (startTime !== undefined) {
       expect(await waitDead([sleepPid])).toEqual([]);
@@ -280,7 +275,7 @@ describe("launch ledger reap", () => {
     expect(fs.existsSync(ledgerPath)).toBe(false);
   });
 
-  it("takes over on a verified empty table without reporting unresolved", async () => {
+  it("takes over on a verified empty table without an unresolved stop", async () => {
     const task = "ledger-empty-table-takeover-task";
     const lockPath = getRunLockPath(root, task, { runtimeDir });
     writeStaleLock(lockPath);
@@ -291,20 +286,12 @@ describe("launch ledger reap", () => {
       `${JSON.stringify({ pgid: 999_999_999, startTime: "start:0" })}\n`,
       "utf8",
     );
-    const reported: string[] = [];
-    const opts = {
-      runtimeDir,
-      onLedgerUnresolved: (info: { ledgerPath: string }) => {
-        reported.push(info.ledgerPath);
-      },
-    };
 
     const processes = spyOn(hostOs(), "processes").mockReturnValue([]);
     try {
-      const handle = acquireRunLock(root, task, opts);
+      const handle = acquireRunLock(root, task, { runtimeDir });
       if (handle) handles.push(handle);
       expect(handle?.tookOver).toBe(true);
-      expect(reported).toEqual([]);
       expect(fs.existsSync(ledgerPath)).toBe(false);
     } finally {
       processes.mockRestore();

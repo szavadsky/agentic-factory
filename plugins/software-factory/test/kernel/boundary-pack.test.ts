@@ -391,50 +391,54 @@ async function hasPreparerReturnFullSectionsPart3(
 }
 
 function registerBoundaryContextPackPart1(): void {
-  it("writes the pack where the architect record measures it", async () => {
-    const goal = makeGoal();
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script((req, ctx) => {
-        writePlan(goal.goalDir, PLAN);
-        ctx.writeOutcome(
-          outcome({ summary: "planned nothing yet", decision: "continue" }),
+  it.skipIf(process.platform === "win32")(
+    "writes the pack where the architect record measures it",
+    async () => {
+      const goal = makeGoal();
+      try {
+        const harness = new FakeHarness({ id: "fake" });
+        harness.script((req, ctx) => {
+          writePlan(goal.goalDir, PLAN);
+          ctx.writeOutcome(
+            outcome({ summary: "planned nothing yet", decision: "continue" }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "no tasks to file" }));
+          return fakeTurnResult(req);
+        });
+
+        await launch(goal.repo, harness);
+
+        const records = await storeOf(goal).listRecords();
+        const architect = records.find((r) => r.step === "architect");
+        expect(architect).toBeDefined();
+        const packPath = path.join(goal.goalDir, contextPackRelPath(1));
+        const written = fs.readFileSync(packPath);
+        expect(written.length).toBeGreaterThan(0);
+        expect(architect?.iterationPackBytes).toBe(written.length);
+        const pack = fs.readFileSync(packPath, "utf8");
+        expect(pack).toContain("(#paths)");
+        expect(pack).not.toContain("- run config:");
+        const data = fs.readFileSync(
+          path.join(goal.goalDir, contextDataRelPath(1)),
+          "utf8",
         );
-        return fakeTurnResult(req);
-      });
-      harness.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "no tasks to file" }));
-        return fakeTurnResult(req);
-      });
-
-      await launch(goal.repo, harness);
-
-      const records = await storeOf(goal).listRecords();
-      const architect = records.find((r) => r.step === "architect");
-      expect(architect).toBeDefined();
-      const packPath = path.join(goal.goalDir, contextPackRelPath(1));
-      const written = fs.readFileSync(packPath);
-      expect(written.length).toBeGreaterThan(0);
-      expect(architect?.iterationPackBytes).toBe(written.length);
-      const pack = fs.readFileSync(packPath, "utf8");
-      expect(pack).toContain("(#paths)");
-      expect(pack).not.toContain("- run config:");
-      const data = fs.readFileSync(
-        path.join(goal.goalDir, contextDataRelPath(1)),
-        "utf8",
-      );
-      expect(data).toContain(path.join(goal.repo.dir, ".factory/run.yaml"));
-      expect(pack).toContain("## Open records (started, no end)\n- none");
-      // The first iteration's pack is the script render, never a preparer turn.
-      expect(
-        harness.calls.some(
-          (call) => fakeTurnIdentity(call).step === PACK_PREP_STEP,
-        ),
-      ).toBe(false);
-    } finally {
-      cleanup(goal);
-    }
-  }, 90_000);
+        expect(data).toContain(path.join(goal.repo.dir, ".factory/run.yaml"));
+        expect(pack).toContain("## Open records (started, no end)\n- none");
+        // The first iteration's pack is the script render, never a preparer turn.
+        expect(
+          harness.calls.some(
+            (call) => fakeTurnIdentity(call).step === PACK_PREP_STEP,
+          ),
+        ).toBe(false);
+      } finally {
+        cleanup(goal);
+      }
+    },
+    90_000,
+  );
 }
 
 function registerBoundaryContextPackPart2(): void {

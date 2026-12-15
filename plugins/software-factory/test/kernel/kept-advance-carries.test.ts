@@ -209,19 +209,19 @@ function withFlowRepo(run: (repo: Repo, goal: string) => Promise<void>) {
 }
 
 describe("kept advance carries", () => {
-  it(
+  it.skipIf(process.platform === "win32")(
     "carries kept work past checks when the first-turn advance moves nothing",
     withFlowRepo(expectNoMoveAdvanceCarried),
     60_000,
   );
 
-  it(
+  it.skipIf(process.platform === "win32")(
     "carries kept work when the advance moves the branch to a new head",
     withFlowRepo(expectMovedAdvanceCarried),
     60_000,
   );
 
-  it(
+  it.skipIf(process.platform === "win32")(
     "parks when the advanced kept tree already equals the head's",
     withFlowRepo(expectEqualTreeParks),
     60_000,

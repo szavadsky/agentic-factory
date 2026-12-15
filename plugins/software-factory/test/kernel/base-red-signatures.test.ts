@@ -242,71 +242,77 @@ function registerInheritedRedIsMatchedPerSignatureNotPerGatePart4(): void {
 }
 
 function registerInheritedRedIsMatchedPerSignatureNotPerGatePart5(): void {
-  it("matches a shell-only gate across roots and still fails a new error line", async () => {
-    const script =
-      'echo "missing $(pwd)/src/base.txt"; ' +
-      'if [ -f "$(pwd)/extra.flag" ]; then echo "missing $(pwd)/src/extra.txt"; fi; ' +
-      "exit 1";
-    const baseline = makeRoot("preflight-probe-", {});
-    const worktree = makeRoot("gate-worktree-", {});
-    const exported = makeRoot("factory-gates.", { "extra.flag": "1" });
-    const runtimeFor = (dir: string) =>
-      ({
-        paths: { repoRoot: dir },
-        configs: {
-          repo: {
-            gates: [{ id: "shell", command: script }],
+  it.skipIf(process.platform === "win32")(
+    "matches a shell-only gate across roots and still fails a new error line",
+    async () => {
+      const script =
+        'echo "missing $(pwd)/src/base.txt"; ' +
+        'if [ -f "$(pwd)/extra.flag" ]; then echo "missing $(pwd)/src/extra.txt"; fi; ' +
+        "exit 1";
+      const baseline = makeRoot("preflight-probe-", {});
+      const worktree = makeRoot("gate-worktree-", {});
+      const exported = makeRoot("factory-gates.", { "extra.flag": "1" });
+      const runtimeFor = (dir: string) =>
+        ({
+          paths: { repoRoot: dir },
+          configs: {
+            repo: {
+              gates: [{ id: "shell", command: script }],
+            },
           },
-        },
-        store: { goalDir: dir },
-      }) as unknown as KernelRuntime;
-    try {
-      const [baseRun] = await runGates(runtimeFor(baseline), baseline);
-      expect([...gateSignatures(baseRun!)]).toEqual([
-        "line: missing <root>/src/base.txt",
-      ]);
+          store: { goalDir: dir },
+        }) as unknown as KernelRuntime;
+      try {
+        const [baseRun] = await runGates(runtimeFor(baseline), baseline);
+        expect([...gateSignatures(baseRun!)]).toEqual([
+          "line: missing <root>/src/base.txt",
+        ]);
 
-      const inherited = preexistingRed(base([baseRun!]));
-      const [worktreeRun] = await runGates(runtimeFor(worktree), worktree);
-      expect(newGateFailures([worktreeRun!], inherited)).toEqual([]);
+        const inherited = preexistingRed(base([baseRun!]));
+        const [worktreeRun] = await runGates(runtimeFor(worktree), worktree);
+        expect(newGateFailures([worktreeRun!], inherited)).toEqual([]);
 
-      const [extraRun] = await runGates(runtimeFor(exported), exported);
-      expect(
-        newGateFailures([extraRun!], inherited).map((c) => c.name),
-      ).toEqual(["shell"]);
-    } finally {
-      for (const root of [baseline, worktree, exported])
-        fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
+        const [extraRun] = await runGates(runtimeFor(exported), exported);
+        expect(
+          newGateFailures([extraRun!], inherited).map((c) => c.name),
+        ).toEqual(["shell"]);
+      } finally {
+        for (const root of [baseline, worktree, exported])
+          fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
 }
 
 function registerInheritedRedIsMatchedPerSignatureNotPerGatePart6(): void {
-  it("attaches the run root to a gate check so below-root paths stay distinct", async () => {
-    const root = makeRoot("gate-root-", {});
-    try {
-      const runtime = {
-        paths: { repoRoot: root },
-        configs: {
-          repo: {
-            gates: [
-              {
-                id: "package",
-                command: 'echo "cannot read $(pwd)/src/a/notes.txt"; exit 1',
-              },
-            ],
+  it.skipIf(process.platform === "win32")(
+    "attaches the run root to a gate check so below-root paths stay distinct",
+    async () => {
+      const root = makeRoot("gate-root-", {});
+      try {
+        const runtime = {
+          paths: { repoRoot: root },
+          configs: {
+            repo: {
+              gates: [
+                {
+                  id: "package",
+                  command: 'echo "cannot read $(pwd)/src/a/notes.txt"; exit 1',
+                },
+              ],
+            },
           },
-        },
-        store: { goalDir: root },
-      } as unknown as KernelRuntime;
-      const [run] = await runGates(runtime, root);
-      expect([...gateSignatures(run!)]).toEqual([
-        "line: cannot read <root>/src/a/notes.txt",
-      ]);
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
+          store: { goalDir: root },
+        } as unknown as KernelRuntime;
+        const [run] = await runGates(runtime, root);
+        expect([...gateSignatures(run!)]).toEqual([
+          "line: cannot read <root>/src/a/notes.txt",
+        ]);
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
 }
 
 describe("gate failure signatures", () => {

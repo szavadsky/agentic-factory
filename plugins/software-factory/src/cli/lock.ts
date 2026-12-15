@@ -12,9 +12,9 @@ import {
 import { logger } from "../core/logger.js";
 import { hostOs } from "../core/os/index.js";
 import { generateLaunchId, setLaunchId } from "../core/seam-marker.js";
+import { errorMessage } from "../core/text.js";
 import {
   clearLaunchLedger,
-  LaunchLedgerUnresolvedError,
   launchLedgerPathForLock,
   reapLaunchLedger,
   setLaunchLedgerPath,
@@ -171,31 +171,7 @@ export function readGoalLock(
   });
 }
 
-/** Appends the `lock_takeover` journal entry, ignoring write failures. */
-function appendTakeoverJournal(
-  taskDir: string,
-  task: string,
-  previousLock: LockData | undefined,
-): void {
-  try {
-    const journalPath = path.join(taskDir, "journal.ndjson");
-    const entry = `${JSON.stringify({
-      ts: new Date().toISOString(),
-      type: "lock_takeover",
-      task,
-      previousPid: previousLock?.pid,
-      previousHost: previousLock?.host,
-      newPid: process.pid,
-      newHost: os.hostname(),
-    })}\n`;
-    fs.mkdirSync(taskDir, { recursive: true });
-    fs.appendFileSync(journalPath, entry, "utf8");
-  } catch {
-    // Ignore journal write failures during lock takeover
-  }
-}
-
-/** Reports a takeover and records it in the task journal when one is named. */
+/** Reports a takeover when one occurred. */
 function recordTakeover(
   opts: AcquireRunLockOptions | undefined,
   task: string,
@@ -208,42 +184,50 @@ function recordTakeover(
   if (opts?.onTakeover) {
     opts.onTakeover({ previousLock, newLock: payload });
   }
-  if (opts?.taskDir) {
-    appendTakeoverJournal(opts.taskDir, task, previousLock);
+}
+
+/**
+ * The prior ledger's bytes, or undefined when absent or unreadable. An
+ * unreadable ledger is left for `reapLaunchLedger` to report and stays as is.
+ */
+function snapshotLedgerRaw(ledgerPath: string): string | undefined {
+  try {
+    return fs.readFileSync(ledgerPath, "utf8");
+  } catch {
+    return undefined;
   }
 }
 
-/** Reports an unresolved launch ledger encountered during takeover. */
-function reportLedgerUnresolved(
-  opts: AcquireRunLockOptions | undefined,
-  task: string,
-  ledgerPath: string,
-  previousLock: LockData | undefined,
-): void {
-  logger.warn(
-    `[factory lock] Unresolved launch ledger for task "${task}" (${ledgerPath})`,
-  );
-  opts?.onLedgerUnresolved?.({
-    task,
-    ledgerPath,
-    ...(previousLock ? { previousLock } : {}),
-  });
-  if (opts?.taskDir) {
+/**
+ * Replaces this claim's lock with the prior stale lock content while it still
+ * holds `token`, so a failed claim leaves the prior launch marker in place for
+ * the next claimant. Returns false when the lock is no longer ours or the
+ * replacement failed.
+ */
+function restoreHeldLock(
+  lockPath: string,
+  token: string,
+  raw: string,
+): boolean {
+  let current: LockContent<Partial<LockData>> | null;
+  try {
+    current = parseLockObject(fs.readFileSync(lockPath, "utf8"));
+  } catch {
+    return false;
+  }
+  if (current?.token !== token) return false;
+  const tmp = `${lockPath}.restore-${token}`;
+  try {
+    fs.writeFileSync(tmp, raw, "utf8");
+    fs.renameSync(tmp, lockPath);
+    return true;
+  } catch {
     try {
-      const journalPath = path.join(opts.taskDir, "journal.ndjson");
-      const entry = `${JSON.stringify({
-        ts: new Date().toISOString(),
-        type: "lock_takeover_ledger_unresolved",
-        task,
-        ledgerPath,
-        previousPid: previousLock?.pid,
-        newPid: process.pid,
-      })}\n`;
-      fs.mkdirSync(opts.taskDir, { recursive: true });
-      fs.appendFileSync(journalPath, entry, "utf8");
+      fs.rmSync(tmp, { force: true });
     } catch {
-      // Ignore journal write failures during unresolved ledger reporting
+      // Best-effort cleanup of the temporary file.
     }
+    return false;
   }
 }
 
@@ -251,6 +235,10 @@ function reportLedgerUnresolved(
  * Attempts to acquire the exclusive run lock for a task (§2).
  * Uses `@osdlc/file-lock` with process-start identity and race-safe stale takeover.
  * Returns a handle with `release()` on success, or `null` if held by a live process.
+ * Prior-launch recovery (the preserved ledger and stale takeover marker) must
+ * finish before the claim is usable: an unreadable ledger or unavailable
+ * required snapshot releases the claim, preserves the prior ledger and launch
+ * marker, and throws the visible cause so the next claim retries recovery.
  */
 export function acquireRunLock(
   repoRoot: string,
@@ -272,12 +260,14 @@ export function acquireRunLock(
 
   let tookOver = false;
   let previousLock: LockData | undefined;
+  let previousRaw: string | undefined;
   const claim = claimLock<Partial<LockData>>(lockPath, payload, {
     isStale: (held) => {
       const stale = isHeldLockStale(held);
       if (stale) {
         tookOver = true;
         previousLock = stripToken(held.content);
+        previousRaw = held.raw;
       }
       return stale;
     },
@@ -288,40 +278,41 @@ export function acquireRunLock(
   }
 
   const ledgerPath = launchLedgerPathForLock(lockPath);
-  // Every claim first reaps any preserved ledger; unresolved preserves it for
-  // the next claim.
-  const ledgerState = { unresolved: false };
+  const previousLaunchId =
+    typeof previousLock?.launchId === "string" &&
+    previousLock.launchId.length > 0
+      ? previousLock.launchId
+      : undefined;
   const handle = createRunLockHandle(
     lockPath,
     claim.token,
     tookOver,
     ledgerPath,
-    ledgerState,
-    previousLock?.launchId,
+    previousLaunchId,
+    {
+      ...(previousLaunchId !== undefined && previousRaw !== undefined
+        ? { priorLockRaw: previousRaw }
+        : {}),
+      priorLedgerRaw: snapshotLedgerRaw(ledgerPath),
+    },
   );
   try {
-    try {
-      reapLaunchLedger(lockPath);
-    } catch (error) {
-      if (!(error instanceof LaunchLedgerUnresolvedError)) {
-        throw error;
-      }
-      ledgerState.unresolved = true;
-      reportLedgerUnresolved(opts, task, ledgerPath, previousLock);
-    }
+    reapLaunchLedger(lockPath);
     setLaunchLedgerPath(ledgerPath);
     setLaunchId(launchId);
-
     if (tookOver) {
       recordTakeover(opts, task, previousLock, payload);
     }
     return handle;
   } catch (error) {
-    // A throw past the claim leaves no caller holding the handle, so release
-    // it rather than strand the goal locked by a failed launch.
-    handle.release();
+    handle.releasePreservingPrior();
     throw error;
   }
+}
+
+interface PriorState {
+  priorLockRaw?: string;
+  priorLedgerRaw?: string;
 }
 
 function createRunLockHandle(
@@ -329,8 +320,8 @@ function createRunLockHandle(
   token: string,
   tookOver: boolean,
   ledgerPath: string,
-  ledgerState: { unresolved: boolean },
   previousLaunchId: string | undefined,
+  prior: PriorState,
 ): RunLockHandle {
   let released = false;
   const release = () => {
@@ -341,9 +332,29 @@ function createRunLockHandle(
     } catch {
       // ignore
     }
-    // An unresolved ledger survives release for the next claim.
-    if (!ledgerState.unresolved) {
-      clearLaunchLedger(ledgerPath);
+    clearLaunchLedger(ledgerPath);
+  };
+  const releasePreservingPrior = () => {
+    if (released) return;
+    released = true;
+    if (prior.priorLedgerRaw !== undefined) {
+      try {
+        fs.writeFileSync(ledgerPath, prior.priorLedgerRaw, "utf8");
+      } catch (error) {
+        logger.warn(
+          `[factory lock] could not preserve prior ledger ${ledgerPath}: ${errorMessage(error)}`,
+        );
+      }
+    }
+    const restored =
+      prior.priorLockRaw !== undefined &&
+      restoreHeldLock(lockPath, token, prior.priorLockRaw);
+    if (!restored) {
+      try {
+        releaseLock(lockPath, token);
+      } catch {
+        // ignore
+      }
     }
   };
   return {
@@ -352,5 +363,6 @@ function createRunLockHandle(
     tookOver,
     ...(previousLaunchId !== undefined ? { previousLaunchId } : {}),
     release,
+    releasePreservingPrior,
   };
 }

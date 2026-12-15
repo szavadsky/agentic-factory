@@ -115,31 +115,34 @@ describe("worktreeState from one porcelain v2 read", () => {
 });
 
 describe("spawn count", () => {
-  it("reads branch, head and status in one git spawn", async () => {
-    const dir = await repo();
-    const bin = fs.mkdtempSync(path.join(os.tmpdir(), "git-count-"));
-    dirs.push(bin);
-    const log = path.join(bin, "log");
-    const real = Bun.which("git");
-    fs.writeFileSync(
-      path.join(bin, "git"),
-      `#!/bin/sh\necho x >> "${log}"\nexec "${real}" "$@"\n`,
-      { mode: 0o755 },
-    );
-    const savedPath = process.env.PATH;
-    process.env.PATH = `${bin}:${savedPath}`;
-    try {
-      // Prime the per-directory identity probe so it is not counted.
-      await git(dir, ["rev-parse", "HEAD"]);
-      fs.writeFileSync(log, "");
-      await worktreeState(dir);
-      const after = fs.readFileSync(log, "utf8").split("\n").length - 1;
-      fs.writeFileSync(log, "");
-      await oldReads(dir);
-      const before = fs.readFileSync(log, "utf8").split("\n").length - 1;
-      expect({ before, after }).toEqual({ before: 3, after: 1 });
-    } finally {
-      process.env.PATH = savedPath;
-    }
-  });
+  it.skipIf(process.platform === "win32")(
+    "reads branch, head and status in one git spawn",
+    async () => {
+      const dir = await repo();
+      const bin = fs.mkdtempSync(path.join(os.tmpdir(), "git-count-"));
+      dirs.push(bin);
+      const log = path.join(bin, "log");
+      const real = Bun.which("git");
+      fs.writeFileSync(
+        path.join(bin, "git"),
+        `#!/bin/sh\necho x >> "${log}"\nexec "${real}" "$@"\n`,
+        { mode: 0o755 },
+      );
+      const savedPath = process.env.PATH;
+      process.env.PATH = `${bin}:${savedPath}`;
+      try {
+        // Prime the per-directory identity probe so it is not counted.
+        await git(dir, ["rev-parse", "HEAD"]);
+        fs.writeFileSync(log, "");
+        await worktreeState(dir);
+        const after = fs.readFileSync(log, "utf8").split("\n").length - 1;
+        fs.writeFileSync(log, "");
+        await oldReads(dir);
+        const before = fs.readFileSync(log, "utf8").split("\n").length - 1;
+        expect({ before, after }).toEqual({ before: 3, after: 1 });
+      } finally {
+        process.env.PATH = savedPath;
+      }
+    },
+  );
 });

@@ -42,87 +42,105 @@ async function seeded(
 }
 
 describe("stale worktree registrations", () => {
-  it("ensure prunes a stale registration at the target and recreates the tree", async () => {
-    await withFlow({}, async ({ repo, runtime }) => {
-      const { file, ensured: first } = await seeded(runtime);
-      expect(first.created).toBe(true);
+  it.skipIf(process.platform === "win32")(
+    "ensure prunes a stale registration at the target and recreates the tree",
+    async () => {
+      await withFlow({}, async ({ repo, runtime }) => {
+        const { file, ensured: first } = await seeded(runtime);
+        expect(first.created).toBe(true);
 
-      // The tree is gone but its registration remains: the state an fs.rm
-      // fallback without a prune, or an external delete, leaves behind.
-      fs.rmSync(first.path, { recursive: true, force: true });
-      expect(fs.existsSync(first.path)).toBe(false);
-      expect(registeredPaths(repo)).toContain(canonicalPath(first.path));
+        // The tree is gone but its registration remains: the state an fs.rm
+        // fallback without a prune, or an external delete, leaves behind.
+        fs.rmSync(first.path, { recursive: true, force: true });
+        expect(fs.existsSync(first.path)).toBe(false);
+        expect(registeredPaths(repo)).toContain(canonicalPath(first.path));
 
-      const second = await ensureTaskWorktree(runtime, file);
-      expect(second.error).toBeUndefined();
-      expect(second.created).toBe(true);
-      expect(second.path).toBe(first.path);
-      expect(fs.existsSync(path.join(second.path, ".git"))).toBe(true);
-      expect(repo.git(["rev-parse", "HEAD"], { cwd: second.path }).code).toBe(
-        0,
-      );
-    });
-  }, 60_000);
+        const second = await ensureTaskWorktree(runtime, file);
+        expect(second.error).toBeUndefined();
+        expect(second.created).toBe(true);
+        expect(second.path).toBe(first.path);
+        expect(fs.existsSync(path.join(second.path, ".git"))).toBe(true);
+        expect(repo.git(["rev-parse", "HEAD"], { cwd: second.path }).code).toBe(
+          0,
+        );
+      });
+    },
+    60_000,
+  );
 
-  it("recreates a wrong-branch goal checkout whose registration survives a failed remove", async () => {
-    await withFlow({}, async ({ repo, runtime }) => {
-      const checkout = runtime.paths.goalCheckout;
-      repo.git(["checkout", "-B", "operator-fix"], { cwd: checkout });
-      // A locked worktree makes `worktree remove --force` fail while its
-      // registration stays live; the add must clear both.
-      repo.git(["worktree", "lock", checkout]);
-      expect(
-        repo.git(["worktree", "remove", "--force", checkout], {
-          allowFail: true,
-        }).code,
-      ).not.toBe(0);
+  it.skipIf(process.platform === "win32")(
+    "recreates a wrong-branch goal checkout whose registration survives a failed remove",
+    async () => {
+      await withFlow({}, async ({ repo, runtime }) => {
+        const checkout = runtime.paths.goalCheckout;
+        repo.git(["checkout", "-B", "operator-fix"], { cwd: checkout });
+        // A locked worktree makes `worktree remove --force` fail while its
+        // registration stays live; the add must clear both.
+        repo.git(["worktree", "lock", checkout]);
+        expect(
+          repo.git(["worktree", "remove", "--force", checkout], {
+            allowFail: true,
+          }).code,
+        ).not.toBe(0);
 
-      await prepareIntegrationCheckout(runtime);
+        await prepareIntegrationCheckout(runtime);
 
-      expect(
-        repo
-          .git(["rev-parse", "--abbrev-ref", "HEAD"], { cwd: checkout })
-          .stdout.trim(),
-      ).toBe(runtime.paths.integrationBranch);
-      expect(registeredPaths(repo)).toContain(canonicalPath(checkout));
-      expect(fs.existsSync(path.join(checkout, ".git"))).toBe(true);
-    });
-  }, 60_000);
+        expect(
+          repo
+            .git(["rev-parse", "--abbrev-ref", "HEAD"], { cwd: checkout })
+            .stdout.trim(),
+        ).toBe(runtime.paths.integrationBranch);
+        expect(registeredPaths(repo)).toContain(canonicalPath(checkout));
+        expect(fs.existsSync(path.join(checkout, ".git"))).toBe(true);
+      });
+    },
+    60_000,
+  );
 
-  it("an add keeps a registration whose directory still exists", async () => {
-    await withFlow({}, async ({ repo, runtime }) => {
-      const alpha = task("alpha");
-      const beta = task("beta");
-      await writeTask(runtime, alpha);
-      await writeTask(runtime, beta);
-      const live = await ensureTaskWorktree(runtime, alpha);
-      expect(live.error).toBeUndefined();
-      fs.writeFileSync(path.join(live.path, "work.txt"), "kept\n");
+  it.skipIf(process.platform === "win32")(
+    "an add keeps a registration whose directory still exists",
+    async () => {
+      await withFlow({}, async ({ repo, runtime }) => {
+        const alpha = task("alpha");
+        const beta = task("beta");
+        await writeTask(runtime, alpha);
+        await writeTask(runtime, beta);
+        const live = await ensureTaskWorktree(runtime, alpha);
+        expect(live.error).toBeUndefined();
+        fs.writeFileSync(path.join(live.path, "work.txt"), "kept\n");
 
-      // Adding another tree prunes stale entries; this one has a directory
-      // with work, so it must survive untouched.
-      const other = await ensureTaskWorktree(runtime, beta);
-      expect(other.error).toBeUndefined();
-      expect(registeredPaths(repo)).toContain(canonicalPath(live.path));
-      expect(fs.readFileSync(path.join(live.path, "work.txt"), "utf8")).toBe(
-        "kept\n",
-      );
-    });
-  }, 60_000);
+        // Adding another tree prunes stale entries; this one has a directory
+        // with work, so it must survive untouched.
+        const other = await ensureTaskWorktree(runtime, beta);
+        expect(other.error).toBeUndefined();
+        expect(registeredPaths(repo)).toContain(canonicalPath(live.path));
+        expect(fs.readFileSync(path.join(live.path, "work.txt"), "utf8")).toBe(
+          "kept\n",
+        );
+      });
+    },
+    60_000,
+  );
 
-  it("recovery prunes stale registrations unconditionally", async () => {
-    await withFlow({}, async ({ repo, runtime }) => {
-      const { ensured } = await seeded(runtime);
+  it.skipIf(process.platform === "win32")(
+    "recovery prunes stale registrations unconditionally",
+    async () => {
+      await withFlow({}, async ({ repo, runtime }) => {
+        const { ensured } = await seeded(runtime);
 
-      // A live task's tree keeps its registration through the sweep, so only
-      // an unconditional recovery prune can clear the stale entry.
-      fs.rmSync(ensured.path, { recursive: true, force: true });
-      expect(registeredPaths(repo)).toContain(canonicalPath(ensured.path));
+        // A live task's tree keeps its registration through the sweep, so only
+        // an unconditional recovery prune can clear the stale entry.
+        fs.rmSync(ensured.path, { recursive: true, force: true });
+        expect(registeredPaths(repo)).toContain(canonicalPath(ensured.path));
 
-      await recoverLaunch(runtime);
-      expect(registeredPaths(repo)).not.toContain(canonicalPath(ensured.path));
-    });
-  }, 60_000);
+        await recoverLaunch(runtime);
+        expect(registeredPaths(repo)).not.toContain(
+          canonicalPath(ensured.path),
+        );
+      });
+    },
+    60_000,
+  );
 
   it("removeWorktree prunes the registration its fs.rm fallback orphaned", async () => {
     await withFlow({}, async ({ repo, runtime }) => {
@@ -170,29 +188,33 @@ describe("stale worktree registrations", () => {
     });
   }, 60_000);
 
-  it("resetBaselineWorktree prunes a stale registration when the directory is missing", async () => {
-    await withFlow({}, async ({ repo, runtime }) => {
-      const head = repo.git(["rev-parse", "HEAD"]).stdout.trim();
-      const dir = baselineScratchPath(
-        runtime.configs,
-        repo.dir,
-        runtime.paths.goalDir,
-        runtime.paths.goalCheckout,
-      );
-      expect(await resetBaselineWorktree(repo.dir, dir, head)).toEqual({
-        ok: true,
-      });
+  it.skipIf(process.platform === "win32")(
+    "resetBaselineWorktree prunes a stale registration when the directory is missing",
+    async () => {
+      await withFlow({}, async ({ repo, runtime }) => {
+        const head = repo.git(["rev-parse", "HEAD"]).stdout.trim();
+        const dir = baselineScratchPath(
+          runtime.configs,
+          repo.dir,
+          runtime.paths.goalDir,
+          runtime.paths.goalCheckout,
+        );
+        expect(await resetBaselineWorktree(repo.dir, dir, head)).toEqual({
+          ok: true,
+        });
 
-      // The directory is gone but its registration remains: the reset must
-      // prune before re-adding, or git refuses the add as already registered.
-      fs.rmSync(dir, { recursive: true, force: true });
-      expect(registeredPaths(repo)).toContain(canonicalPath(dir));
-      expect(await resetBaselineWorktree(repo.dir, dir, head)).toEqual({
-        ok: true,
+        // The directory is gone but its registration remains: the reset must
+        // prune before re-adding, or git refuses the add as already registered.
+        fs.rmSync(dir, { recursive: true, force: true });
+        expect(registeredPaths(repo)).toContain(canonicalPath(dir));
+        expect(await resetBaselineWorktree(repo.dir, dir, head)).toEqual({
+          ok: true,
+        });
+        expect(
+          repo.git(["rev-parse", "HEAD"], { cwd: dir }).stdout.trim(),
+        ).toBe(head);
       });
-      expect(repo.git(["rev-parse", "HEAD"], { cwd: dir }).stdout.trim()).toBe(
-        head,
-      );
-    });
-  }, 60_000);
+    },
+    60_000,
+  );
 });

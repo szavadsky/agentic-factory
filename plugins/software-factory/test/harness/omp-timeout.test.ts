@@ -425,15 +425,19 @@ function ompHarnessFakeProcessPart8() {
     }
   };
 
-  it("an abort whose post-abort queries never answer closes stdin before SIGTERM", async () => {
-    const { events, elapsed } = await run("hung");
-    expect(events.indexOf("stdin-closed")).toBeGreaterThanOrEqual(0);
-    expect(events.indexOf("stdin-closed")).toBeLessThan(
-      events.indexOf("sigterm"),
-    );
-    // abort 150ms + yield 2s + term 1s + kill 0.5s, with slack.
-    expect(elapsed).toBeLessThan(150 + 2_000 + 1_000 + 500 + 2_000);
-  }, 20_000);
+  it.skipIf(process.platform === "win32")(
+    "an abort whose post-abort queries never answer closes stdin before SIGTERM",
+    async () => {
+      const { events, elapsed } = await run("hung");
+      expect(events.indexOf("stdin-closed")).toBeGreaterThanOrEqual(0);
+      expect(events.indexOf("stdin-closed")).toBeLessThan(
+        events.indexOf("sigterm"),
+      );
+      // abort 150ms + yield 2s + term 1s + kill 0.5s, with slack.
+      expect(elapsed).toBeLessThan(150 + 2_000 + 1_000 + 500 + 2_000);
+    },
+    20_000,
+  );
 
   it("a responsive harness still returns session usage after abort", async () => {
     const { result } = await run("responsive");

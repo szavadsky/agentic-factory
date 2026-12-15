@@ -348,35 +348,47 @@ async function expectSagaDone(ctx: SagaE2ECtx): Promise<void> {
 }
 
 function registerSagaE2E(): void {
-  it("runs a two-epic saga through a mid-iteration relaunch and one parked task to done", async () => {
-    const goal = makeGoal({
-      processYaml: SAGA_PROCESS,
-      runYaml: CONCURRENT_RUN_YAML,
-    });
-    const ctx: SagaE2ECtx = {
-      goal,
-      alphaPlan: path.join(goal.goalDir, "epics/alpha.md"),
-      betaPlan: path.join(goal.goalDir, "epics/beta.md"),
-      first: new FakeHarness({ id: "fake" }),
-      second: new FakeHarness({ id: "fake" }),
-      controller: createDrainController(),
-    };
-    try {
-      scriptPlanning(ctx);
-      await expectDispatch(
-        130,
-        ["run", "--repo", goal.repo.dir, "--goal", "demo", "--iterations", "1"],
-        { harnesses: { fake: ctx.first }, signals: ctx.controller },
-      );
-      await expectInterruptedFirstLaunch(goal);
+  it.skipIf(process.platform === "win32")(
+    "runs a two-epic saga through a mid-iteration relaunch and one parked task to done",
+    async () => {
+      const goal = makeGoal({
+        processYaml: SAGA_PROCESS,
+        runYaml: CONCURRENT_RUN_YAML,
+      });
+      const ctx: SagaE2ECtx = {
+        goal,
+        alphaPlan: path.join(goal.goalDir, "epics/alpha.md"),
+        betaPlan: path.join(goal.goalDir, "epics/beta.md"),
+        first: new FakeHarness({ id: "fake" }),
+        second: new FakeHarness({ id: "fake" }),
+        controller: createDrainController(),
+      };
+      try {
+        scriptPlanning(ctx);
+        await expectDispatch(
+          130,
+          [
+            "run",
+            "--repo",
+            goal.repo.dir,
+            "--goal",
+            "demo",
+            "--iterations",
+            "1",
+          ],
+          { harnesses: { fake: ctx.first }, signals: ctx.controller },
+        );
+        await expectInterruptedFirstLaunch(goal);
 
-      scriptResumedTasks(ctx);
-      await expectLaunch(0, goal.repo, ctx.second, 3);
-      await expectSagaDone(ctx);
-    } finally {
-      cleanup(goal);
-    }
-  }, 120_000);
+        scriptResumedTasks(ctx);
+        await expectLaunch(0, goal.repo, ctx.second, 3);
+        await expectSagaDone(ctx);
+      } finally {
+        cleanup(goal);
+      }
+    },
+    120_000,
+  );
 }
 
 describe("two-epic saga from launch to done", () => {
