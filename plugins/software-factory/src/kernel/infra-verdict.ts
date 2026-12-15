@@ -16,8 +16,14 @@ import {
   ledgerCheckIdentities,
   recordGateFlips,
 } from "./gate-identity-ledger.js";
+import type { GateFailureIdentity } from "./gate-identity-ledger-types.js";
 import { gateLoadNote } from "./gate-load.js";
-import { isInfraCheck, newGateFailures, runGates } from "./gates.js";
+import {
+  isIncompleteGateEvidence,
+  isInfraCheck,
+  newGateFailures,
+  runGates,
+} from "./gates.js";
 import { gateFlakeTests } from "./gates.js";
 import { applyInfraHandling } from "./infra-handling.js";
 import {
@@ -230,6 +236,15 @@ function turnFailureCause(
   };
 }
 
+/** Flip identities for flaky quarantine; incomplete evidence cannot name one. */
+export function flakeFlipIdentities(
+  checks: readonly CheckResult[],
+): GateFailureIdentity[] {
+  return checks.flatMap((check) =>
+    isIncompleteGateEvidence(check) ? [] : ledgerCheckIdentities(check),
+  );
+}
+
 /**
  * Re-runs a subset of gates once on the same tree, recording a `gate-flake`
  * when any flips green. Timed-out targets keep their fresh result even if the
@@ -275,7 +290,7 @@ export async function rerunGateSubset(
   if (flipped.length > 0) {
     await recordGateFlips(
       runtime.store,
-      flipped.flatMap((check) => ledgerCheckIdentities(check)),
+      flakeFlipIdentities(flipped),
       opts.meta ? { meta: opts.meta } : {},
     );
   }

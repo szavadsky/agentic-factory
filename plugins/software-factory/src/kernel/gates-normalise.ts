@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { escapeRegExp, errorMessage } from "../core/text.js";
+import { errorMessage } from "../core/text.js";
+import { isAdvisoryCheck, normaliseRoots } from "./gate-evidence.js";
 import type { CheckResult } from "../core/checks/types.js";
 import type { ParsedCase, ParsedJunit } from "../core/checks/junit.js";
 import {
@@ -40,45 +41,6 @@ export function gateStartCause(stderr: string, code: number): string {
 }
 
 export const ANSI = new RegExp("\\u001b\\[[0-9;]*m", "g");
-/** An absolute path; its prefix is a run root, never part of the failure. */
-const ABSOLUTE_PATH = /(?<![\w:/])\/(?:[^\s:'"()/]+\/)+[^\s:'"()/]+/g;
-/** Stateless membership test for the pattern above (`/g` makes `.test` stateful). */
-const ABSOLUTE_PATH_TEST = new RegExp(ABSOLUTE_PATH.source);
-
-/**
- * The task worktree, the baseline scratch worktree and the gate export temp dir
- * all print absolute paths with a different prefix, so a failure seen from one
- * root must not look new from another. Replacing only the roots its caller
- * knows keeps the directories below the root, so two failures that differ only
- * there stay distinct. A path outside every known root falls back to its
- * basename: the gate may create its own temp root (the export dir), and that
- * random prefix must not leak into an identity.
- */
-export function normaliseRoots(line: string, roots: readonly string[]): string {
-  // Ends in a word character so the basename fallback below cannot re-match the
-  // path that follows the token.
-  const rootToken = "\u0000root";
-  // Already-normalised output is stored capped, so the signature reader meets
-  // `<root>` again: protect it first, or the fallback below would re-match the
-  // `/dir/file` tail as a new absolute path.
-  let normalised = line.replaceAll("<root>", rootToken);
-  for (const root of [...roots].sort((a, b) => b.length - a.length)) {
-    const prefix = root.replace(/\/+$/, "");
-    if (!prefix) continue;
-    const pattern = new RegExp(
-      `(?<![\\w:/])${escapeRegExp(prefix)}(?=/|$)`,
-      "g",
-    );
-    normalised = normalised.replace(pattern, rootToken);
-  }
-  return normalised
-    .replace(
-      ABSOLUTE_PATH,
-      (match) => `<root>/${match.slice(match.lastIndexOf("/") + 1)}`,
-    )
-    .replaceAll(rootToken, "<root>");
-}
-
 /** What a gate producer knows about its own run but the signature reader cannot. */
 export function gateCheckMeta(check: CheckResult): GateCheckMeta {
   const details = check.details;
@@ -154,10 +116,13 @@ export function gateEvidenceLines(text: string): string[] {
   return lines;
 }
 
-/** A red the task is shown but never charged: an advisory gate or task. */
-export function isAdvisoryCheck(check: CheckResult): boolean {
-  return check.advisory === true;
-}
+export {
+  isAdvisoryCheck,
+  isIncompleteGateEvidence,
+  isInfraCheck,
+  isStaleGateCheck,
+  normaliseRoots,
+} from "./gate-evidence.js";
 
 export function failingChecks(checks: readonly CheckResult[]): CheckResult[] {
   return checks.filter((c) => !c.ok);
@@ -168,39 +133,6 @@ export function blockingFailures(
   checks: readonly CheckResult[],
 ): CheckResult[] {
   return failingChecks(checks).filter((c) => !isAdvisoryCheck(c));
-}
-
-export function isInfraCheck(check: CheckResult): boolean {
-  const details = check.details;
-  if (typeof details === "object" && details !== null) {
-    const record = details as { kind?: unknown; verdict?: unknown };
-    if (record.verdict === "red") return false;
-    if (record.kind === "infra") return true;
-  }
-  // A missing gate runner reports `exit 127` with no details at all (00801):
-  // the summary is kernel-owned — a failing task cannot forge it — so the
-  // shell's cannot-execute codes are infra evidence on their own.
-  return !check.ok && /exit 12[67]/.test(check.summary);
-}
-
-/**
- * A red check recorded before run roots were stored whose output prints an
- * absolute path: without roots its paths collapse to basenames while current
- * runs keep the tail below their known root, so it must never contribute
- * inherited red. `checkBase` re-runs a baseline containing one instead of
- * reusing it. Outputs without absolute paths (reason lines, relative
- * diagnostics, silent) match the same with or without roots and stay usable.
- */
-export function isStaleGateCheck(check: CheckResult): boolean {
-  if (check.ok || isInfraCheck(check)) return false;
-  const details = check.details;
-  if (
-    typeof details === "object" &&
-    details !== null &&
-    Array.isArray((details as { roots?: unknown }).roots)
-  )
-    return false;
-  return ABSOLUTE_PATH_TEST.test(check.output);
 }
 
 /**
@@ -226,20 +158,6 @@ export function gateDiagnosticLines(check: CheckResult): string[] {
     if (line !== "") lines.push(line);
   }
   return lines;
-}
-
-/**
- * A check whose recorded failure identity is incomplete: a lost stream or a
- * finding cap that dropped errors. A matching tail must never be inherited;
- * the red needs fresh adjudication instead.
- */
-export function isIncompleteGateEvidence(check: CheckResult): boolean {
-  const details = check.details;
-  return (
-    typeof details === "object" &&
-    details !== null &&
-    (details as { identityIncomplete?: unknown }).identityIncomplete === true
-  );
 }
 
 export function junitDetails(check: CheckResult): ParsedJunit | undefined {
@@ -306,11 +224,11 @@ export async function normaliseGateReports(
       testRuntimes = runtimes;
       reportFileCount = ctrfTestFileCount(report, cwd);
     }
-    const findings = ctrfFindings(gate.id, report);
+    const findings = ctrfFindings(gate.id, report, cwd);
     if (findings.length > 0) return withRuntimes(findings, "report");
   }
   if (artifacts.junit) {
-    const report = await junitToCtrf(gate.id, artifacts.junit);
+    const report = await junitToCtrf(gate.id, artifacts.junit, cwd);
     if (!testRuntimes) {
       const runtimes = nonEmptyRuntimes(ctrfTestRuntimes(report, cwd));
       if (runtimes) {
@@ -318,11 +236,15 @@ export async function normaliseGateReports(
         reportFileCount = ctrfTestFileCount(report, cwd);
       }
     }
-    const findings = ctrfFindings(gate.id, report);
+    const findings = ctrfFindings(gate.id, report, cwd);
     if (findings.length > 0) return withRuntimes(findings, "report");
   }
   if (artifacts.sarif) {
-    const findings = sarifFindings(gate.id, parseSarifLog(artifacts.sarif));
+    const findings = sarifFindings(
+      gate.id,
+      parseSarifLog(artifacts.sarif),
+      cwd,
+    );
     if (findings.length > 0) return withRuntimes(findings, "report");
   }
   const fromRegex = regexFindings(

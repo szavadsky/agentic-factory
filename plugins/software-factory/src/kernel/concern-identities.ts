@@ -13,6 +13,7 @@ import type {
 } from "./concern-disposition-types.js";
 import { baseContinuations } from "./derive/shared.js";
 import { ledgerCheckIdentities } from "./gate-identity-ledger-identities.js";
+import { isIncompleteGateEvidence } from "./gates-normalise.js";
 import { UNIDENTIFIED_GATE_FAILURE } from "./gates-signatures.js";
 import { concernProvenance } from "./mailbox/routes.js";
 import type { RecordedConcern, StepRecord, TaskFile } from "./types.js";
@@ -50,6 +51,10 @@ export function concernIdentitiesForRecord(
       concern.text === slowGateRedText(c.name),
   );
   if (!check) return [recordedConcernId(concern)];
+  // The partial identities of an incomplete check cannot name the concern:
+  // key it at the gate until a complete run names the failure.
+  if (isIncompleteGateEvidence(check))
+    return [gateConcernIdentity(check.name, UNIDENTIFIED_GATE_FAILURE)];
   const ids = ledgerCheckIdentities(check).map((identity) =>
     gateConcernIdentity(check.name, identity.fingerprint),
   );

@@ -33,35 +33,50 @@ export function gateTimeoutSec(gate: Pick<GateConfig, "timeoutSec">): number {
     : GATE_TIMEOUT_SEC;
 }
 
+interface GateEnvPlan {
+  vars: Record<string, string> | undefined;
+  roots: string[];
+  toCreate: { name: string; declared: string; absolute: string }[];
+}
+
 /**
- * The directories a gate declared in `env`, exported as absolute paths. An
- * absolute declaration is exported unchanged and not created; a relative one
- * is resolved under the worktree (`cwd`) and created there, so the same
- * declaration yields a separate directory per worktree and concurrent runs
- * never share one.
+ * Plans the directories a gate declared in `env`, exported as absolute paths.
+ * An absolute declaration is exported unchanged; a relative one is resolved
+ * under the worktree (`cwd`). Both resolved paths become run roots and are
+ * created only after the shell-scratch preflight passes.
  */
-function gateEnvDirs(
+function planGateEnv(
   cwd: string,
   env: Record<string, string> | undefined,
-): Record<string, string> | undefined {
-  if (!env) return undefined;
-  const dirs: Record<string, string> = {};
+): GateEnvPlan {
+  if (!env) return { vars: undefined, roots: [], toCreate: [] };
+  const vars: Record<string, string> = {};
+  const roots: string[] = [];
+  const toCreate: GateEnvPlan["toCreate"] = [];
   for (const [name, dir] of Object.entries(env)) {
     if (path.isAbsolute(dir)) {
-      dirs[name] = dir;
+      vars[name] = dir;
+      roots.push(path.resolve(dir));
       continue;
     }
     const absolute = path.resolve(cwd, dir);
+    vars[name] = absolute;
+    roots.push(absolute);
+    toCreate.push({ name, declared: dir, absolute });
+  }
+  return { vars, roots, toCreate };
+}
+
+function createGateEnvDirs(plan: GateEnvPlan["toCreate"]): void {
+  for (const entry of plan) {
     try {
-      fs.mkdirSync(absolute, { recursive: true });
+      fs.mkdirSync(entry.absolute, { recursive: true });
     } catch (error) {
       throw new Error(
-        `cannot create env dir ${name}="${dir}": ${errorMessage(error)}`,
+        `cannot create env dir ${entry.name}="${entry.declared}": ${errorMessage(error)}`,
       );
     }
-    dirs[name] = absolute;
   }
-  return dirs;
 }
 
 /**
@@ -95,11 +110,13 @@ export function gateScratchDirs(
 
 /**
  * Runs one declared gate command with its env dirs created; its host load and
- * gate concurrency are sampled around the run. A shell scratch the host
- * reports as unusable is a start failure: no command runs and no env dir is
- * created, so the callers record infra instead of a verdict on the tree.
+ * gate concurrency are sampled around the run. The returned roots name the
+ * checkout or probe cwd and every resolved gate scratch directory. A shell
+ * scratch the host reports as unusable is a start failure: no command runs and
+ * no env dir is created, so the callers record infra instead of a verdict on
+ * the tree.
  */
-export function runGateCommand(
+export async function runGateCommand(
   cwd: string,
   gate: GateConfig,
   command: string,
@@ -107,7 +124,10 @@ export function runGateCommand(
   signal?: AbortSignal,
   os: Pick<Os, "shellScratchProblems"> = hostOs(),
 ): Promise<GateCommandRun> {
-  return withGateLoad(async () => {
+  let roots: string[] = [cwd];
+  const { result, load } = await withGateLoad(async () => {
+    const plan = planGateEnv(cwd, gate.env);
+    roots = [...new Set([cwd, ...plan.roots])];
     const scratch = os.shellScratchProblems();
     if (scratch.length > 0) {
       return {
@@ -119,9 +139,8 @@ export function runGateCommand(
         durationMs: 0,
       };
     }
-    let env: Record<string, string> | undefined;
     try {
-      env = gateEnvDirs(cwd, gate.env);
+      createGateEnvDirs(plan.toCreate);
     } catch (error) {
       // An env dir that cannot be created is an environment failure, not a
       // verdict on the tree: report it as a command that could not start so
@@ -135,6 +154,7 @@ export function runGateCommand(
         durationMs: 0,
       };
     }
+    let env = plan.vars;
     if (extraEnv) env = { ...env, ...extraEnv };
     const seamId = newSeamId();
     let pgid: number | undefined;
@@ -180,4 +200,5 @@ export function runGateCommand(
       });
     }
   });
+  return { result, load, roots };
 }

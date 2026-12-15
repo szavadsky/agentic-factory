@@ -2,11 +2,16 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import type { CheckResult } from "../../src/core/checks/types.js";
+import { preexistingRed } from "../../src/kernel/baseline.js";
+import { capGateOutput, newGateFailures } from "../../src/kernel/gates.js";
 import { makeTmp } from "../helpers/tmp.js";
+import { exportPathRewriter, producerDiagnostic } from "../../scripts/gates.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 
 const PACKAGE_ROOT = path.join(import.meta.dir, "..", "..");
 const GATES = path.join(PACKAGE_ROOT, "scripts", "gates.sh");
+const GATES_TS = path.join(PACKAGE_ROOT, "scripts", "gates.ts");
 
 interface Run {
   code: number;
@@ -97,6 +102,7 @@ describe("package-only export gate", () => {
   registerPackageOnlyExportGatePart3();
   registerPackageOnlyExportGatePart4();
   registerPackageOnlyExportGatePart5();
+  registerPackageOnlyExportGatePart6();
 });
 
 function registerPackageOnlyExportGatePart1(): void {
@@ -267,6 +273,101 @@ function registerPackageOnlyExportGatePart5(): void {
       expect(result.stdout).toContain(`tree-root:${repo.dir}`);
     } finally {
       repo.cleanup();
+    }
+  });
+}
+
+function registerPackageOnlyExportGatePart6(): void {
+  it("makes paths under relocated exports package-relative before matching identity", () => {
+    const root = makeTmp("gate-export-relative-");
+    const pkg = path.join(root, "pkg");
+    const tmpA = path.join(root, "tmp-a");
+    const tmpB = path.join(root, "tmp-b");
+    try {
+      fs.mkdirSync(pkg, { recursive: true });
+      fs.mkdirSync(tmpA, { recursive: true });
+      fs.mkdirSync(tmpB, { recursive: true });
+      fs.writeFileSync(
+        path.join(pkg, "package.json"),
+        `${JSON.stringify({
+          name: "gate-export-relative",
+          private: true,
+          scripts: { format: "bun emit.mjs" },
+        })}\n`,
+      );
+      fs.writeFileSync(
+        path.join(pkg, "emit.mjs"),
+        [
+          'import path from "node:path";',
+          'const nested = path.join(process.cwd(), "src", "nested", "a.ts");',
+          'const esc = "\\x1b[31m";',
+          'console.log(nested + ":7: error: shared");',
+          'console.log(esc + nested + ":7: error: shared");',
+          "console.log(JSON.stringify({ file: nested, dir: process.cwd() }));",
+          "process.exit(1);",
+          "",
+        ].join("\n"),
+      );
+      const runExport = (tmpDir: string) =>
+        run(root, process.execPath, [GATES_TS, pkg, "format"], {
+          ...process.env,
+          TMPDIR: tmpDir,
+        });
+      const first = runExport(tmpA);
+      const second = runExport(tmpB);
+      expect(first.code).toBe(1);
+      expect(second.code).toBe(1);
+      const relative = `${path.join("src", "nested", "a.ts")}:7: error: shared`;
+      expect(first.output).toContain(relative);
+      expect(second.output).toContain(relative);
+      expect(first.output).not.toContain("factory-gates.");
+      expect(second.output).not.toContain("factory-gates.");
+      const checkFor = (output: string): CheckResult => {
+        const capped = capGateOutput(output, []);
+        return {
+          name: "format",
+          ok: false,
+          summary: "exit 1",
+          output: capped.output,
+          fingerprint: "format",
+          details: { roots: [], findingSource: "log" },
+        };
+      };
+      const baseCheck = checkFor(first.output);
+      const taskCheck = checkFor(second.output);
+      expect(
+        newGateFailures(
+          [taskCheck],
+          preexistingRed({
+            commit: "base",
+            ok: false,
+            checks: [baseCheck],
+          }),
+        ),
+      ).toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("rewrites fresh export paths in producer diagnostics", () => {
+    const root = makeTmp("gate-producer-diag-");
+    const exportDir = fs.mkdtempSync(path.join(root, "factory-gates."));
+    try {
+      const rewrite = exportPathRewriter(exportDir);
+      const cleanup = producerDiagnostic(
+        rewrite,
+        `could not remove ${exportDir}: EBUSY ... '${path.join(exportDir, "src", "a.ts")}'`,
+      );
+      const exported = producerDiagnostic(
+        rewrite,
+        `could not export ${root}: EACCES ... '${path.join(exportDir, "src", "a.ts")}'`,
+      );
+      expect(cleanup).not.toContain("factory-gates.");
+      expect(exported).not.toContain("factory-gates.");
+      expect(cleanup).toContain("could not remove .:");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
     }
   });
 }

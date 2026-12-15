@@ -44,6 +44,7 @@ describe("gate-identity-ledger: holds read failures", () => {
         summary: "exit 1",
         output: "boom",
         fingerprint: "fp-boom",
+        details: { findingSource: "log" },
       };
 
       const first = await evaluateTesterChecks(store, [checkA], {

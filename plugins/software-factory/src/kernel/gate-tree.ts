@@ -6,6 +6,7 @@
 import type { CheckResult } from "../core/checks/types.js";
 import { CLEANLINESS_CHECK } from "./cleanliness.js";
 import {
+  isIncompleteGateEvidence,
   isInfraCheck,
   isStaleGateCheck,
   newGateFailures,
@@ -60,7 +61,14 @@ function treeVerdict(
   if (record.endedAt === undefined || record.checks === undefined)
     return undefined;
   const checks = treeChecks(record.checks);
-  if (checks.some((check) => isInfraCheck(check) || isStaleGateCheck(check)))
+  if (
+    checks.some(
+      (check) =>
+        isInfraCheck(check) ||
+        isStaleGateCheck(check) ||
+        isIncompleteGateEvidence(check),
+    )
+  )
     return undefined;
   const decided =
     newGateFailures(checks, preexisting).length === 0 ||

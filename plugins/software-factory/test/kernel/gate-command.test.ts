@@ -60,6 +60,7 @@ describe("runGateCommand scratch preflight", () => {
 
     expect(run.result.code).toBe(126);
     expect(run.result.stderr).toBe(message);
+    expect(run.roots).toEqual([root, path.join(root, ".cache", "gate")]);
     expect(fs.existsSync(path.join(root, "marker.txt"))).toBe(false);
     expect(fs.existsSync(path.join(root, ".cache", "gate"))).toBe(false);
   });
@@ -77,6 +78,7 @@ describe("runGateCommand scratch preflight", () => {
     );
 
     expect(run.result.code).toBe(0);
+    expect(run.roots).toEqual([root, path.join(root, ".cache", "gate")]);
     expect(fs.readFileSync(path.join(root, "marker.txt"), "utf8")).toBe("ran");
   });
 
@@ -148,7 +150,10 @@ describe("a gate refused by the shell-scratch preflight", () => {
       expect(run.summary).toBe("exit 126");
       expect(isInfraCheck(run)).toBe(true);
       expect(run.details).toMatchObject({ kind: "infra", cause: message });
-      expect(run.output).toContain(message);
+      expect(run.output).toContain(
+        "Git shell /tmp resolves to C:\\sibling\\.cache\\gate, which is missing; operator: restore Git for Windows /tmp (usertemp) to C:\\Users\\op\\Temp and re-run",
+      );
+
       expect(fs.existsSync(path.join(root, "marker.txt"))).toBe(false);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });

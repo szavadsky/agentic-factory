@@ -6,7 +6,11 @@
  * upstream. Two tasks cut from one goal head share the one judged run.
  */
 
+import fs from "node:fs";
+import path from "node:path";
+import { ensureWorktreeSetup } from "../core/checks/setup.js";
 import type { CheckResult } from "../core/checks/types.js";
+import { git } from "../core/git/exec.js";
 import { preexistingRed } from "./baseline-state.js";
 import {
   ledgerCheckIdentities,
@@ -24,9 +28,19 @@ import {
 import { markInfraGates } from "./infra-gates.js";
 import { finishChecks, finishWithInfraError, startChecks } from "./record.js";
 import { fastTierOnly } from "./slow-fast.js";
-import type { KernelRuntime, StepRecord, TaskFile } from "./types.js";
+import type {
+  GoalPaths,
+  KernelRuntime,
+  StepRecord,
+  TaskFile,
+} from "./types.js";
 import {
+  addWorktree,
+  cutScratchPath,
+  cutScratchRoot,
   ensuredHeadTreeTuple,
+  removeWorktree,
+  repoFor,
   taskTreeTuple,
   taskWorktreesRoot,
   type EnsuredWorktree,
@@ -105,55 +119,125 @@ async function recordReusedCut(
   });
 }
 
+function cutRepoPaths(runtime: KernelRuntime): readonly GoalPaths[] {
+  return runtime.repoPaths && runtime.repoPaths.length > 0
+    ? runtime.repoPaths
+    : [runtime.paths];
+}
+
+interface CutScratch {
+  root: string;
+  dirs: string[];
+  repos: { paths: GoalPaths; dir: string }[];
+}
+
+async function removeCutScratch(
+  runtime: KernelRuntime,
+  root: string,
+  repos: readonly { paths: GoalPaths; dir: string }[],
+): Promise<void> {
+  for (const entry of repos) {
+    await removeWorktree(
+      repoFor(runtime, entry.paths),
+      entry.paths.repoRoot,
+      entry.dir,
+    );
+  }
+  fs.rmSync(root, { recursive: true, force: true });
+}
+
 /**
- * Ensures the task's cut run exists and is recorded under its slug. A tree
- * another run already judged is reused (`reusedFrom`), never re-run; a fresh
- * run happens only while the worktree still is the cut tree, so edited trees
- * are never judged at cut after the fact. No-op when the option is off.
+ * Checks out the recorded per-repo tree tuple in detached scratch worktrees,
+ * one per repo. A temporary commit carries the tree so each worktree opens
+ * clean with that exact content even after the task branch moved past it.
  */
-export async function ensureCutBaseline(
+async function materializeCutTree(
+  runtime: KernelRuntime,
+  task: TaskFile,
+  treeTuple: string,
+): Promise<CutScratch> {
+  const repoPaths = cutRepoPaths(runtime);
+  const trees = treeTuple.split(":");
+  if (trees.length !== repoPaths.length) {
+    throw new Error(
+      `recorded cut tree ${treeTuple} names ${trees.length} repo(s), expected ${repoPaths.length}`,
+    );
+  }
+  const base = cutScratchRoot(runtime);
+  fs.mkdirSync(base, { recursive: true });
+  const root = fs.mkdtempSync(path.join(base, `${task.slug}-`));
+  const created: { paths: GoalPaths; dir: string }[] = [];
+  try {
+    for (const [index, paths] of repoPaths.entries()) {
+      const tree = trees[index]!;
+      const commit = (
+        await git(paths.repoRoot, [
+          "commit-tree",
+          tree,
+          "-m",
+          `factory cut recheck ${tree}`,
+        ])
+      ).stdout.trim();
+      const dir = cutScratchPath(runtime, paths, root);
+      if (dir === root) fs.rmSync(root, { recursive: true, force: true });
+      fs.mkdirSync(path.dirname(dir), { recursive: true });
+      const repo = repoFor(runtime, paths);
+      await repo.writeLock.runExclusive(() =>
+        addWorktree(paths.repoRoot, dir, { detach: commit }, { quiet: true }),
+      );
+      created.push({ paths, dir });
+    }
+  } catch (err) {
+    await removeCutScratch(runtime, root, created);
+    throw err;
+  }
+  return {
+    root,
+    dirs: created.map((entry) => entry.dir),
+    repos: created,
+  };
+}
+
+async function recordFreshCut(
   runtime: KernelRuntime,
   task: TaskFile,
   ensured: EnsuredWorktree,
   meta: { iteration: number; round: number },
+  opts: {
+    tree: string;
+    gateCwd: string;
+    only: ReadonlySet<string>;
+    setupDirs?: readonly string[];
+  },
 ): Promise<void> {
-  if (runtime.configs.repo.gateBaseline !== true || task.nogit) return;
-  const records = await runtime.store.listRecords();
-  const already = records.some(
-    (r) =>
-      r.step === CUT_GATES_STEP &&
-      r.slug === task.slug &&
-      r.actor === "script" &&
-      r.endedAt,
-  );
-  if (already) return;
-  const tree = await ensuredHeadTreeTuple(runtime, ensured);
-  const judged = judgedTree(records, tree, NO_PREEXISTING);
-  if (judged) {
-    await recordReusedCut(runtime, task.slug, meta, tree, judged);
-    return;
-  }
-  // Pristine cut only: the worktree must still carry the cut tree.
-  if ((await taskTreeTuple(runtime, task.slug, ensured.path)) !== tree) return;
-  if (fastTierOnly(runtime).only.size === 0) return;
   const turn = await startChecks(
     runtime.store,
     { iteration: meta.iteration, slug: task.slug, round: meta.round },
     { step: CUT_GATES_STEP },
   );
   try {
-    const checks = await runGates(
-      runtime,
-      taskWorktreesRoot(runtime, task.slug),
-      {
-        ...fastTierOnly(runtime),
-        owner: task.slug,
-      },
-    );
+    for (const dir of opts.setupDirs ?? []) {
+      const setup = await ensureWorktreeSetup({
+        commands: runtime.configs.repo.setup,
+        cwd: dir,
+      });
+      if (setup && !setup.ok) {
+        throw new Error(
+          `cut recheck setup failed: ${setup.error ?? "setup failed"}`,
+        );
+      }
+    }
+    const checks =
+      opts.only.size === 0
+        ? []
+        : await runGates(runtime, opts.gateCwd, {
+            only: opts.only,
+            owner: task.slug,
+          });
     markInfraGates(checks);
     const record = await finishChecks(turn, checks, {
       preexisting: NO_PREEXISTING,
-      tree,
+      tree: opts.tree,
     });
     // Record the reds once, linked upstream: an already-open entry keeps its
     // owner and only gains a sighting, so a known failure is counted, not
@@ -166,5 +250,92 @@ export async function ensureCutBaseline(
   } catch (err) {
     await finishWithInfraError(turn, err);
     throw err;
+  }
+}
+
+/**
+ * Ensures the task's cut run exists and is recorded under its slug. A tree
+ * another run already judged is reused (`reusedFrom`), never re-run. A stale,
+ * incomplete or infra record is re-run in the worktree while it still carries
+ * a candidate tree, else the recorded cut tree is materialized in scratch and
+ * judged there; pristine cuts are never judged after the task tree moved.
+ * No-op when the option is off.
+ */
+export async function ensureCutBaseline(
+  runtime: KernelRuntime,
+  task: TaskFile,
+  ensured: EnsuredWorktree,
+  meta: { iteration: number; round: number },
+): Promise<void> {
+  if (runtime.configs.repo.gateBaseline !== true || task.nogit) return;
+  const records = await runtime.store.listRecords();
+  const existing = records
+    .filter(
+      (r) =>
+        r.step === CUT_GATES_STEP &&
+        r.slug === task.slug &&
+        r.actor === "script" &&
+        r.endedAt,
+    )
+    .sort((a, b) => b.seq - a.seq)[0];
+  // A cut record whose evidence is stale, incomplete or infra is rechecked:
+  // reusing it would either skew identity, force every fix round to
+  // re-adjudicate, or leave a host stop as final cut evidence.
+  if (
+    existing &&
+    !(existing.checks ?? []).some(
+      (check) =>
+        isInfraCheck(check) ||
+        isStaleGateCheck(check) ||
+        isIncompleteGateEvidence(check),
+    )
+  )
+    return;
+  // A stale or incomplete record still names the tree it judged; recheck that
+  // tree even after the task branch or goal head has moved past it.
+  const recordedTree = existing?.tree;
+  const currentTree = await ensuredHeadTreeTuple(runtime, ensured);
+  const candidates =
+    recordedTree !== undefined && recordedTree !== currentTree
+      ? [recordedTree, currentTree]
+      : [recordedTree ?? currentTree];
+  for (const candidate of candidates) {
+    const judged = judgedTree(records, candidate, NO_PREEXISTING);
+    if (judged) {
+      await recordReusedCut(runtime, task.slug, meta, candidate, judged);
+      return;
+    }
+  }
+  const only = fastTierOnly(runtime).only;
+  const taskTree = await taskTreeTuple(runtime, task.slug, ensured.path);
+  if (only.size === 0) {
+    if (existing !== undefined && recordedTree !== undefined) {
+      await recordFreshCut(runtime, task, ensured, meta, {
+        tree: recordedTree,
+        gateCwd: taskWorktreesRoot(runtime, task.slug),
+        only,
+      });
+    }
+    return;
+  }
+  if (candidates.includes(taskTree)) {
+    await recordFreshCut(runtime, task, ensured, meta, {
+      tree: taskTree,
+      gateCwd: taskWorktreesRoot(runtime, task.slug),
+      only,
+    });
+    return;
+  }
+  if (existing === undefined || recordedTree === undefined) return;
+  const scratch = await materializeCutTree(runtime, task, recordedTree);
+  try {
+    await recordFreshCut(runtime, task, ensured, meta, {
+      tree: recordedTree,
+      gateCwd: scratch.root,
+      only,
+      setupDirs: scratch.dirs,
+    });
+  } finally {
+    await removeCutScratch(runtime, scratch.root, scratch.repos);
   }
 }

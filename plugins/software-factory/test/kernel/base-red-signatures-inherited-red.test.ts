@@ -15,6 +15,7 @@ import {
   newGateFailures,
   runGates,
 } from "../../src/kernel/gates.js";
+import { gateEvidenceLines } from "../../src/kernel/gates-normalise.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import {
   base,
@@ -119,21 +120,35 @@ function registerInheritedRedIsMatchedPerSignatureNotPerGatePart7(): void {
     expect(first.output.length).toBeLessThanOrEqual(GATE_OUTPUT_CAP);
     expect(second.output).toBe(first.output);
 
-    const baseline = rooted("shell", first.output, "/base/scratch/probe");
+    const checkFor = (capped: typeof first, root: string): CheckResult =>
+      rooted("shell", capped.output, root);
+    const withEvidence = (capped: typeof first, root: string): CheckResult => ({
+      ...checkFor(capped, root),
+      summary: "exit 1; output truncated for display",
+      details: {
+        roots: [root],
+        outputTruncated: true,
+        evidenceLines: gateEvidenceLines(capped.evidence),
+        findingSource: "log",
+      },
+    });
+    const baseline = withEvidence(first, "/base/scratch/probe");
     const inherited = preexistingRed(base([baseline]));
     expect(
-      newGateFailures([rooted("shell", second.output, "/task/wt")], inherited),
+      newGateFailures([withEvidence(second, "/task/wt")], inherited),
     ).toEqual([]);
 
+    // The tail is identical, but a new cause ahead of the cut is still the
+    // task's own red.
     const extra = capGateOutput(
-      `${rawFor("/task/wt")}\nerror: brand new failure`,
+      `error: brand new failure\n${rawFor("/task/wt")}`,
       ["/task/wt"],
     );
+    expect(extra.output).toBe(second.output);
     expect(
-      newGateFailures(
-        [rooted("shell", extra.output, "/task/wt")],
-        inherited,
-      ).map((c) => c.name),
+      newGateFailures([withEvidence(extra, "/task/wt")], inherited).map(
+        (c) => c.name,
+      ),
     ).toEqual(["shell"]);
   });
 }

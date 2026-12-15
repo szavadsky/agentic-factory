@@ -23,6 +23,7 @@ import {
   type GateInfra,
   gateTimeoutSec,
   isAdvisoryCheck,
+  isIncompleteGateEvidence,
   isInfraCheck,
   isStaleGateCheck,
   reapGateProcesses,
@@ -221,11 +222,14 @@ function reusableBaseline(
 ): StepRecord | undefined {
   // A merge preview is a function of base too, so a record keyed by the
   // integration commit alone may predate the base it was gated with. A record
-  // from before run roots were stored is stale: reusing it would collapse its
-  // basename-only paths into current runs, so it is re-gated instead.
+  // from before run roots were stored is stale, and a record whose failure
+  // identity is incomplete cannot be inherited: both are re-gated instead.
   if (mergeFrom) return undefined;
   const found = baselineRecord(records, target, repo);
-  return found && (found.checks ?? []).some(isStaleGateCheck)
+  return found &&
+    (found.checks ?? []).some(
+      (check) => isStaleGateCheck(check) || isIncompleteGateEvidence(check),
+    )
     ? undefined
     : found;
 }

@@ -244,11 +244,15 @@ describe("failing-check identity and mechanical close", () => {
   it("keys failing checks on gate + test identity", () => {
     const a = gateRaised(
       1,
-      gateCheck({ details: { findings: [finding("fp-a")] } }),
+      gateCheck({
+        details: { findingSource: "regex", findings: [finding("fp-a")] },
+      }),
     );
     const b = gateRaised(
       2,
-      gateCheck({ details: { findings: [finding("fp-b")] } }),
+      gateCheck({
+        details: { findingSource: "regex", findings: [finding("fp-b")] },
+      }),
     );
     const open = openConcerns([a, b]);
     expect(open).toHaveLength(2);
@@ -256,7 +260,9 @@ describe("failing-check identity and mechanical close", () => {
     // Same test identity again: one concern, one more occurrence.
     const again = gateRaised(
       3,
-      gateCheck({ details: { findings: [finding("fp-a")] } }),
+      gateCheck({
+        details: { findingSource: "regex", findings: [finding("fp-a")] },
+      }),
     );
     const merged = openConcerns([a, b, again]);
     expect(merged).toHaveLength(2);
@@ -271,7 +277,9 @@ describe("failing-check identity and mechanical close", () => {
     expect(open[0]?.occurrences).toBe(2);
     const identified = gateRaised(
       3,
-      gateCheck({ details: { findings: [finding("fp-a")] } }),
+      gateCheck({
+        details: { findingSource: "regex", findings: [finding("fp-a")] },
+      }),
     );
     expect(openConcerns([a, identified])).toHaveLength(2);
   });
@@ -279,7 +287,9 @@ describe("failing-check identity and mechanical close", () => {
   it("closes mechanically when the gate is green on a later goal-head tester run, and reopens when it fails again", () => {
     const red = gateRaised(
       1,
-      gateCheck({ details: { findings: [finding("fp-a")] } }),
+      gateCheck({
+        details: { findingSource: "regex", findings: [finding("fp-a")] },
+      }),
     );
     const green = rec(2, {
       slug: undefined,
@@ -300,7 +310,9 @@ describe("failing-check identity and mechanical close", () => {
 
     const redAgain = gateRaised(
       3,
-      gateCheck({ details: { findings: [finding("fp-a")] } }),
+      gateCheck({
+        details: { findingSource: "regex", findings: [finding("fp-a")] },
+      }),
     );
     expect(openConcerns([red, green, redAgain])).toHaveLength(1);
   });
@@ -308,7 +320,9 @@ describe("failing-check identity and mechanical close", () => {
   it("does not close on a green task-scoped checks record", () => {
     const red = gateRaised(
       1,
-      gateCheck({ details: { findings: [finding("fp-a")] } }),
+      gateCheck({
+        details: { findingSource: "regex", findings: [finding("fp-a")] },
+      }),
     );
     const taskGreen = rec(2, {
       slug: "alpha",

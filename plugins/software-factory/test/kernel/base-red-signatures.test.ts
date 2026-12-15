@@ -54,24 +54,33 @@ function gateFailureSignaturesPart2() {
     ]).toEqual(["line: reason Y: task-broken.txt"]);
   });
 
-  it("normalises a run root it was not told about down to the basename", () => {
-    const worktree = check(
+  it("keeps outside paths sharing a basename distinct in identity and display", () => {
+    const first = rooted(
       "package",
-      "cannot read /home/me/worktrees/task-1/notes.txt",
+      "cannot read /tmp/a/gate/notes.txt",
+      "/task/wt",
     );
-    const scratch = check(
+    const second = rooted(
       "package",
-      "cannot read /home/me/.factory-runtime/preflight-probe-ab12/notes.txt",
+      "cannot read /tmp/b/gate/notes.txt",
+      "/task/wt",
     );
-    const exported = check(
+    expect([...gateSignatures(first)]).toEqual([
+      "line: cannot read /tmp/a/gate/notes.txt",
+    ]);
+    expect([...gateSignatures(second)]).toEqual([
+      "line: cannot read /tmp/b/gate/notes.txt",
+    ]);
+    const inherited = preexistingRed(base([first]));
+    expect(newGateFailures([second], inherited).map((c) => c.name)).toEqual([
       "package",
-      "cannot read /tmp/factory-gates.cd34/notes.txt",
-    );
-    for (const output of [worktree, scratch, exported]) {
-      expect([...gateSignatures(output)]).toEqual([
-        "line: cannot read <root>/notes.txt",
-      ]);
-    }
+    ]);
+    expect(
+      newGateFailures(
+        [rooted("package", "cannot read /tmp/a/gate/notes.txt", "/task/wt")],
+        inherited,
+      ),
+    ).toEqual([]);
   });
 }
 
@@ -103,6 +112,17 @@ function gateFailureSignaturesPart3() {
     expect(newGateFailures([otherFile], inherited).map((c) => c.name)).toEqual([
       "package",
     ]);
+    const outsideSibling = rooted(
+      "package",
+      "cannot read /base/root2/src/a/notes.txt",
+      "/base/root",
+    );
+    expect([...gateSignatures(outsideSibling)]).toEqual([
+      "line: cannot read /base/root2/src/a/notes.txt",
+    ]);
+    expect(
+      newGateFailures([outsideSibling], inherited).map((c) => c.name),
+    ).toEqual(["package"]);
   });
 }
 

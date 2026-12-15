@@ -134,7 +134,7 @@ function gateSummary(
  */
 function gateDetails(
   gate: GateConfig,
-  cwd: string,
+  roots: readonly string[],
   findings: readonly Finding[],
   capture: GateCapture,
   note: string | undefined,
@@ -145,7 +145,7 @@ function gateDetails(
   testRunConditions?: TestRunConditions,
 ): Record<string, unknown> {
   const details: Record<string, unknown> = {
-    roots: [cwd],
+    roots: [...roots],
     ...load,
   };
   if (res?.timedOut) {
@@ -236,16 +236,13 @@ async function runGateUnheld(
       ? { FACTORY_RUN_CONDITIONS_PATH: paths.conditions }
       : {}),
   };
-  const { result: res, load } = await runGateCommand(
-    cwd,
-    gate,
-    gate.command,
-    commandEnv,
-    signal,
-    os,
-  );
+  const {
+    result: res,
+    load,
+    roots,
+  } = await runGateCommand(cwd, gate, gate.command, commandEnv, signal, os);
   const reports = readGateReports(cwd, gate);
-  const capped = capGateOutput(`${res.stdout}\n${res.stderr}`, [cwd]);
+  const capped = capGateOutput(`${res.stdout}\n${res.stderr}`, roots);
   const droppedBytes = res.outputDroppedBytes ?? 0;
   let findings: Finding[] = [];
   let findingSource: FindingSource = "log";
@@ -315,7 +312,7 @@ async function runGateUnheld(
       ...(flaky.length > 0 ? { flaky } : {}),
       details: gateDetails(
         gate,
-        cwd,
+        roots,
         findings,
         capture,
         note,
@@ -491,6 +488,7 @@ export function newRedChecks(
  * recorded as the unidentified failure its checks record matches on.
  */
 export function gateFlakeTests(check: CheckResult): string[] {
+  if (isIncompleteGateEvidence(check)) return [UNIDENTIFIED_GATE_FAILURE];
   const signatures = gateSignatures(check);
   if (signatures.size === 0) return [UNIDENTIFIED_GATE_FAILURE];
   return [...signatures].sort();

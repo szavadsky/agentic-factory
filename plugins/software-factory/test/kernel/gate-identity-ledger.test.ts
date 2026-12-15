@@ -43,7 +43,7 @@ function makeSlowJunitCheck(
     summary: `${findings.length} failing: ${cases.map((c) => c.rule).join(", ")}`,
     output: "",
     fingerprint: `check-${gate}`,
-    details: { findings },
+    details: { findings, findingSource: "report" },
   };
 }
 
@@ -284,6 +284,7 @@ describe("gate-identity-ledger: timestamp normalization and boundary debounce", 
         summary: "exit 1",
         output: "2026-12-06T06:49:07.123Z",
         fingerprint: "fp1",
+        details: { findingSource: "log" },
       };
       expect(ledgerCheckIdentities(tsOnly).map((i) => i.fingerprint)).toEqual([
         UNIDENTIFIED_GATE_FAILURE,
@@ -297,6 +298,7 @@ describe("gate-identity-ledger: timestamp normalization and boundary debounce", 
         output: "",
         fingerprint: "fp-r1",
         details: {
+          findingSource: "report",
           findings: [
             makeFinding({
               check: "e2e",
@@ -314,6 +316,7 @@ describe("gate-identity-ledger: timestamp normalization and boundary debounce", 
         output: "",
         fingerprint: "fp-r2",
         details: {
+          findingSource: "report",
           findings: [
             makeFinding({
               check: "e2e",
@@ -384,6 +387,7 @@ describe("gate-identity-ledger: timestamp normalization and boundary debounce", 
         summary: "exit 1",
         output: msg,
         fingerprint: msg,
+        details: { findingSource: "log" },
       });
       for (const [idx, msg] of [
         "err alpha",

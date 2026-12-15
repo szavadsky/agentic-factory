@@ -1,4 +1,3 @@
-import path from "node:path";
 import { type CTRFReport, validate } from "ctrf";
 import {
   GateReportError,
@@ -6,24 +5,14 @@ import {
   parseReport,
   type Finding,
 } from "./findings.js";
-
-/** Normalizes a CTRF test's filePath relative to `cwd` when inside it. */
-function normalizeTestFile(filePath: string | undefined, cwd?: string): string {
-  if (!filePath) return "";
-  if (!cwd || !path.isAbsolute(filePath)) return filePath.replace(/\\/g, "/");
-  const rel = path.relative(cwd, filePath);
-  if (rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel)) {
-    return rel.replace(/\\/g, "/");
-  }
-  return filePath.replace(/\\/g, "/");
-}
+import { normalizeFindingFile } from "./paths.js";
 
 /** Stable display label for one CTRF test entry across worktrees. */
 function ctrfTestLabel(
   test: CTRFReport["results"]["tests"][number],
   cwd?: string,
 ): string {
-  const file = normalizeTestFile(test.filePath, cwd);
+  const file = normalizeFindingFile(test.filePath, cwd);
   const suite = (test.suite ?? []).filter(
     (name) => name !== test.filePath && name !== file && name !== "",
   );
@@ -61,7 +50,7 @@ export function ctrfTestRuntimes(
 export function ctrfTestFileCount(report: CTRFReport, cwd?: string): number {
   const files = new Set<string>();
   for (const test of report.results.tests) {
-    const file = normalizeTestFile(test.filePath, cwd);
+    const file = normalizeFindingFile(test.filePath, cwd);
     if (file !== "") files.add(file);
   }
   return files.size;
@@ -85,25 +74,36 @@ export function parseCtrfReport(text: string): CTRFReport {
 }
 
 /** The failures a validated CTRF report names, never its passing tests. */
-export function ctrfFindings(check: string, report: CTRFReport): Finding[] {
+export function ctrfFindings(
+  check: string,
+  report: CTRFReport,
+  cwd?: string,
+): Finding[] {
   const tool = report.results.tool.name || "ctrf";
   const findings: Finding[] = [];
   for (const test of report.results.tests) {
     if (test.status !== "failed" && test.status !== "other") continue;
-    const suite = (test.suite ?? []).filter((name) => name !== test.filePath);
+    const file = normalizeFindingFile(test.filePath, cwd);
+    const suite = (test.suite ?? [])
+      .filter((name) => name !== test.filePath && name !== file && name !== "")
+      .map((name) => normalizeFindingFile(name, cwd));
     const rule = [...suite, test.name].join(" > ");
+    const testId =
+      test.testId === undefined
+        ? undefined
+        : normalizeFindingFile(test.testId, cwd);
     findings.push(
       makeFinding(
         {
           check,
           tool,
-          ...(test.filePath ? { file: test.filePath } : {}),
+          ...(file ? { file } : {}),
           ...(test.line !== undefined ? { line: test.line } : {}),
           rule,
           severity: "error",
           message: test.message ?? test.trace ?? test.name,
         },
-        test.testId,
+        testId,
       ),
     );
   }

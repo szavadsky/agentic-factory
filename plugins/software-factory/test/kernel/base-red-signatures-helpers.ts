@@ -16,6 +16,7 @@ export function check(
     output,
     fingerprint: `${name}:${output}`,
     ...patch,
+    details: { findingSource: "log", ...(patch.details as object) },
   };
 }
 

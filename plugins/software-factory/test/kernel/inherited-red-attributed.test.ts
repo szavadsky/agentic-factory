@@ -46,6 +46,7 @@ function check(
     summary: ok ? "pass" : "exit 1",
     output: ok ? "" : `${name} failed`,
     fingerprint: `fp-${name}`,
+    ...(ok ? {} : { details: { findingSource: "log" as const } }),
     ...patch,
   };
 }

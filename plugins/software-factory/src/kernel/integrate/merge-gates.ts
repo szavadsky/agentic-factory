@@ -55,6 +55,14 @@ function mergeRedCause(red: CheckResult[]): Cause {
   return makeCause("gates", actionable.map((check) => check.name).join(", "));
 }
 
+/** New failing merge gates against the inherited set; incomplete evidence always charges. */
+export function mergeGateFailures(
+  checks: readonly CheckResult[],
+  preexisting: ReadonlySet<string>,
+): CheckResult[] {
+  return newGateFailures(checks, preexisting);
+}
+
 async function settleMergeChecks(
   runtime: KernelRuntime,
   task: TaskFile,
@@ -117,7 +125,7 @@ async function settleMergeChecks(
       ...(adjudicated.cancelled ? { cancelled: true } : {}),
     };
   }
-  const red = newGateFailures(ran, preexisting);
+  const red = mergeGateFailures(ran, preexisting);
   if (red.length > 0) {
     // The merge record closes outside `finishChecks`, so stamp its checks
     // here: its merge-gate names read the same attribution as the run.
@@ -194,7 +202,7 @@ async function rerunMergeGates(
   checks: CheckResult[],
   preexisting: ReadonlySet<string>,
 ): Promise<CheckResult[]> {
-  const failing = newGateFailures(checks, preexisting);
+  const failing = mergeGateFailures(checks, preexisting);
   const timedOut = failing.filter(isTimeoutGate);
   const red = failing.filter((check) => !isInfraCheck(check));
   const targets = new Set([
