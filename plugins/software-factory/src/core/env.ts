@@ -20,6 +20,7 @@ export type { ChildEnvOptions } from "./types.js";
 const BASE_ENV_NAMES: readonly string[] = [
   // Executable resolution and the per-user config/cache roots harnesses read.
   "PATH",
+  "PATHEXT",
   "HOME",
   "USER",
   "LOGNAME",
