@@ -93,6 +93,7 @@ function seedRepo(): TmpRepo {
     "src/core/os/linux.ts",
     "src/core/os/darwin.ts",
     "src/core/os/windows.ts",
+    "src/core/os/windows-scratch.ts",
     "src/core/os/shell-scratch.ts",
     "src/kernel/pins-root.ts",
   ]) {

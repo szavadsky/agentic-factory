@@ -211,15 +211,16 @@ async function variantBUnderivableLiveFindingRunsPart1(
     },
     { when: whenTurn({ step: "architect" }) },
   );
+  // Readable findings reach the boundary through settled-resume accounting,
+  // not resume repair, so the PM ladder turn happens at the resumed iteration
+  // after dispatch (not as a resume-repair PM turn).
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(outcome({ summary: "nothing to file" }));
       return fakeTurnResult(req);
     },
     {
-      when: (req) =>
-        whenTurn({ step: "pm" })(req) &&
-        fakeTurnIdentity(req).record.includes("-i2-pm-"),
+      when: whenTurn({ step: "pm" }),
       fallback: true,
     },
   );
@@ -245,25 +246,25 @@ async function variantBUnderivableLiveFindingRunsPart2(
     records
       .filter(
         (r) =>
-          r.actor === "agent" && r.step === "architect" && r.iteration === 2,
+          r.actor === "agent" && r.step === "architect" && r.iteration === 3,
       )
       .map((r) => r.outcome?.summary),
   ).toContain(RULING);
   // The PM ladder reported the pre-existing finding instead of spending
   // rungs on it: no rung failure, and the boundary recorded its cause.
   expect(records.filter((r) => r.step === "pm-validate")).toHaveLength(0);
-  expect(await store.readFile("iterations/2/summary.md")).toContain(
+  expect(await store.readFile("iterations/3/summary.md")).toContain(
     "PM ladder routed to the architect",
   );
-  expect(await store.readFile("iterations/2/summary.md")).toContain(
+  expect(await store.readFile("iterations/3/summary.md")).toContain(
     'task "beta" continues "gone", which is cancelled',
   );
   // A resume that only ruled counts as the pass's progress: with one pass
-  // of budget the launch does not refund it and consult a third iteration.
-  expect(await store.readFile("iterations/3/summary.md")).toBeNull();
+  // of budget the launch does not refund it and consult a fourth iteration.
+  expect(await store.readFile("iterations/4/summary.md")).toBeNull();
   expect(
     records.filter(
-      (r) => r.actor === "agent" && r.step === "architect" && r.iteration === 3,
+      (r) => r.actor === "agent" && r.step === "architect" && r.iteration === 4,
     ),
   ).toHaveLength(0);
 }
