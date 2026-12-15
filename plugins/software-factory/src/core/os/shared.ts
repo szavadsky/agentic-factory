@@ -22,12 +22,12 @@ export function signalApi(
 ): Pick<Os, "isProcessAlive" | "isGroupAlive" | "killGroup"> {
   return {
     isProcessAlive: (pid) => {
-      if (pid <= 0) return false;
+      if (!Number.isInteger(pid) || pid <= 0) return false;
       try {
         primitives.signal(pid, 0);
         return true;
       } catch (err) {
-        return errorCode(err) === "EPERM";
+        return errorCode(err) !== "ESRCH";
       }
     },
     isGroupAlive: (pgid) => {

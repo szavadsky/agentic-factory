@@ -81,7 +81,7 @@ export interface TurnSandbox {
 export interface Os {
   /** Live processes; undefined when the table cannot be read, empty only when a successful read verifiably found none. */
   processes(): OsProcess[] | undefined;
-  /** True when the pid exists; `EPERM` counts as alive. */
+  /** True when the pid exists; only `ESRCH` or a non-positive pid proves absence, and denied/other probe failures count as alive. */
   isProcessAlive(pid: number): boolean;
   /**
    * An opaque token for when the process started; equal tokens on one pid

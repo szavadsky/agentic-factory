@@ -352,6 +352,7 @@ function darwinSandboxApi(): Pick<
 
 /** The macOS driver over injected primitives. */
 export function darwinOs(primitives: OsPrimitives): Os {
+  const signal = signalApi(primitives);
   return {
     processes: () => darwinProcessTable(primitives),
     processStartTime: (pid) => {
@@ -374,16 +375,19 @@ export function darwinOs(primitives: OsPrimitives): Os {
         return undefined;
       }
     },
-    ...signalApi(primitives),
-    // A zombie still answers kill(pid, 0) until reaped but reports no lstart,
-    // so token proofs would otherwise see a live unproven pid forever.
+    ...signal,
+    // A zombie still answers kill(pid, 0) until reaped but reports a Z stat.
+    // A failed or empty ps probe cannot prove death; fall back to the signal probe.
     isProcessAlive: (pid) => {
+      if (!Number.isInteger(pid) || pid <= 0) return false;
+      let stat: string;
       try {
-        const stat = primitives.exec(PS, [...PS_STAT_ARGS, String(pid)]).trim();
-        return stat !== "" && !stat.startsWith("Z");
+        stat = primitives.exec(PS, [...PS_STAT_ARGS, String(pid)]).trim();
       } catch {
-        return false;
+        stat = "";
       }
+      if (stat === "") return signal.isProcessAlive(pid);
+      return !stat.startsWith("Z");
     },
     ...priorityApi(primitives),
     nativeTempRoot: posixTempRoot,

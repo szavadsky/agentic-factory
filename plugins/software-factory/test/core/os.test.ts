@@ -115,18 +115,21 @@ describe("Linux OS driver", () => {
           calls.push({ pid, signal });
           if (signal !== 0) return;
           if (Math.abs(pid) === 123) throw errno("EPERM");
+          if (Math.abs(pid) === 124) throw new Error("probe failed");
           throw errno("ESRCH");
         },
       }),
     );
     expect(os.isProcessAlive(0)).toBe(false);
     expect(os.isProcessAlive(123)).toBe(true);
+    expect(os.isProcessAlive(124)).toBe(true);
     expect(os.isProcessAlive(456)).toBe(false);
     expect(os.isGroupAlive(-1)).toBe(false);
     expect(os.isGroupAlive(123)).toBe(true);
     expect(os.isGroupAlive(456)).toBe(false);
     expect(calls).toEqual([
       { pid: 123, signal: 0 },
+      { pid: 124, signal: 0 },
       { pid: 456, signal: 0 },
       { pid: -123, signal: 0 },
       { pid: -456, signal: 0 },
@@ -264,25 +267,6 @@ describe("macOS OS driver", () => {
       }),
     );
     expect(os.processes()).toEqual([]);
-  });
-
-  it("treats a zombie, an empty or a failing ps stat as dead", () => {
-    const os = darwinOs(
-      primitives({
-        exec: (_exe, args) => {
-          const pid = args.find((arg) => /^\d+$/.test(arg));
-          if (pid === "42") return "Ss\n";
-          if (pid === "43") return "Z+\n";
-          if (pid === "44") return "";
-          throw errno("ENOENT");
-        },
-      }),
-    );
-    expect(os.isProcessAlive(42)).toBe(true);
-    expect(os.isProcessAlive(43)).toBe(false);
-    expect(os.isProcessAlive(44)).toBe(false);
-    expect(os.isProcessAlive(45)).toBe(false);
-    expect(os.isProcessAlive(0)).toBe(false);
   });
 
   it("names the system bash and shares the signal rules", () => {

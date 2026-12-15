@@ -318,7 +318,7 @@ const SLOT_POLL_MS = 250;
 const UNWRITTEN_CLAIM_MS = 5000;
 
 /** Takes the slot when it is free or its holder died; false while a live run holds it. */
-function tryTakeSlot(lock: string): boolean {
+export function tryTakeSlot(lock: string): boolean {
   try {
     fs.writeFileSync(lock, `${process.pid}\n`, { flag: "wx" });
     return true;
