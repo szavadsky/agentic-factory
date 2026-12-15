@@ -522,3 +522,14 @@ compatibility so the leg can go required-green.
 - test/kernel/seam-reap.test.ts — seam reap rule — non-trapping leaders and concurrency > kills an aborted non-trapping gate's re-grouped descendant outside the worktree
 - test/kernel/gate-processes.test.ts — gate process tree lifecycle > kills a detached child group that ignores SIGTERM when the gate times out
 - test/kernel/turn-failures.test.ts — turn failures — outcome, crash and wall-clock handling > times out after the bound and commits the orphan's pre-bound writes
+
+## Added after run 49442493071 (flaky on Windows runners)
+
+Passed on Windows in run 49421565657, failed under load in 49442493071.
+
+- test/cli/shakedown.test.ts — shakedown shell faces > forwards arguments from make-repo.sh and run.sh to the TypeScript commands
+- test/kernel/cicd-unblock-all-kinds.test.ts — CI/CD unblock turn: failing and slow scenarios > a slow-test scenario skips only files exceeding the suite bound, opens one repair, and its merge empties the skip
+- test/kernel/dev-cicd-concern-dispatch.test.ts — dev CI/CD concern architect and failure dispatch > defers a failing concern as advisory when neither devPipeline nor a tests gate exists: architect consulted, launch not infra-stopped, development dispatched (kind=failing only)
+- test/kernel/harness-exit-lifecycle.test.ts — harness exit lifecycle > an acpx prompt result that never exits is killed within grace and still done
+- test/kernel/seam-reap.test.ts — seam reap rule > reaps a backgrounded setsid child after a green gate exits
+- test/scripts/run-tests-ownership.test.ts — tests gate process tree > records an earlier lingering pid still alive when the next shim call starts

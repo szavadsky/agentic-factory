@@ -299,49 +299,52 @@ describe.skipIf(
     INTENT_MD === undefined ||
     SHAKEDOWN_RUN_YAML === undefined,
 )("shakedown shell faces", () => {
-  it("forwards arguments from make-repo.sh and run.sh to the TypeScript commands", () => {
-    const repo = seedRepo();
-    const tmp = makeTmp("shakedown-sh-");
-    const pinRoot = path.join(tmp, "pins");
-    const { pin } = fakePinDir(pinRoot, { runExit: 0 });
-    const { dir: bunDir } = fakeBunDir("ok");
-    const makeDest = path.join(tmp, "repo-direct");
-    const runDest = path.join(tmp, "repo-via-run");
-    const env = {
-      ...process.env,
-      PATH: `${bunDir}:${process.env.PATH}`,
-      FACTORY_PIN_ROOT: pinRoot,
-    };
-    try {
-      const missing = spawnSync(
-        "bash",
-        [path.join(repo.dir, "bootstrap/shakedown/make-repo.sh")],
-        { cwd: repo.dir, env, encoding: "utf8" },
-      );
-      expect(missing.status).toBe(1);
-      expect(missing.stderr).toContain("usage: make-repo.sh <dest-dir>");
+  it.skipIf(process.platform === "win32")(
+    "forwards arguments from make-repo.sh and run.sh to the TypeScript commands",
+    () => {
+      const repo = seedRepo();
+      const tmp = makeTmp("shakedown-sh-");
+      const pinRoot = path.join(tmp, "pins");
+      const { pin } = fakePinDir(pinRoot, { runExit: 0 });
+      const { dir: bunDir } = fakeBunDir("ok");
+      const makeDest = path.join(tmp, "repo-direct");
+      const runDest = path.join(tmp, "repo-via-run");
+      const env = {
+        ...process.env,
+        PATH: `${bunDir}:${process.env.PATH}`,
+        FACTORY_PIN_ROOT: pinRoot,
+      };
+      try {
+        const missing = spawnSync(
+          "bash",
+          [path.join(repo.dir, "bootstrap/shakedown/make-repo.sh")],
+          { cwd: repo.dir, env, encoding: "utf8" },
+        );
+        expect(missing.status).toBe(1);
+        expect(missing.stderr).toContain("usage: make-repo.sh <dest-dir>");
 
-      const made = spawnSync(
-        "bash",
-        [path.join(repo.dir, "bootstrap/shakedown/make-repo.sh"), makeDest],
-        { cwd: repo.dir, env, encoding: "utf8" },
-      );
-      expect(made.status).toBe(0);
-      expect(made.stdout.trim()).toBe(makeDest);
+        const made = spawnSync(
+          "bash",
+          [path.join(repo.dir, "bootstrap/shakedown/make-repo.sh"), makeDest],
+          { cwd: repo.dir, env, encoding: "utf8" },
+        );
+        expect(made.status).toBe(0);
+        expect(made.stdout.trim()).toBe(makeDest);
 
-      const ran = spawnSync(
-        "bash",
-        [path.join(repo.dir, "bootstrap/shakedown/run.sh"), runDest],
-        { cwd: repo.dir, env, encoding: "utf8" },
-      );
-      expect(ran.status).toBe(0);
-      expect(ran.stdout).toContain(
-        `target=${runDest} pin=${fs.realpathSync(pin)} run_exit=0`,
-      );
-    } finally {
-      repo.cleanup();
-      fs.rmSync(tmp, { recursive: true, force: true });
-      fs.rmSync(bunDir, { recursive: true, force: true });
-    }
-  });
+        const ran = spawnSync(
+          "bash",
+          [path.join(repo.dir, "bootstrap/shakedown/run.sh"), runDest],
+          { cwd: repo.dir, env, encoding: "utf8" },
+        );
+        expect(ran.status).toBe(0);
+        expect(ran.stdout).toContain(
+          `target=${runDest} pin=${fs.realpathSync(pin)} run_exit=0`,
+        );
+      } finally {
+        repo.cleanup();
+        fs.rmSync(tmp, { recursive: true, force: true });
+        fs.rmSync(bunDir, { recursive: true, force: true });
+      }
+    },
+  );
 });

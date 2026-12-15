@@ -62,32 +62,36 @@ function killGroupBestEffort(pgid: number | undefined): void {
 }
 
 describe("seam reap rule", () => {
-  it("reaps a backgrounded setsid child after a green gate exits", async () => {
-    const dir = makeTmp("seam-green-setsid-");
-    const childFile = path.join(dir, "child.pid");
-    let child: number | undefined;
-    try {
-      const gate: GateConfig = {
-        id: "green-setsid",
-        command: `${DETACH} sh -c ${quote(`echo $$ > ${quote(childFile)}; sleep 10`)} &`,
-        timeoutSec: 10,
-      };
-      const { res, check } = await runDeclaredGate(dir, gate);
-      expect(res.timedOut).toBe(false);
-      expect(res.code).toBe(0);
-      expect(check.ok).toBe(true);
+  it.skipIf(process.platform === "win32")(
+    "reaps a backgrounded setsid child after a green gate exits",
+    async () => {
+      const dir = makeTmp("seam-green-setsid-");
+      const childFile = path.join(dir, "child.pid");
+      let child: number | undefined;
+      try {
+        const gate: GateConfig = {
+          id: "green-setsid",
+          command: `${DETACH} sh -c ${quote(`echo $$ > ${quote(childFile)}; sleep 10`)} &`,
+          timeoutSec: 10,
+        };
+        const { res, check } = await runDeclaredGate(dir, gate);
+        expect(res.timedOut).toBe(false);
+        expect(res.code).toBe(0);
+        expect(check.ok).toBe(true);
 
-      child = await waitForPid(childFile);
-      expect(await waitDead([child])).toEqual([]);
-      const survivors = (hostOs().processes() ?? []).filter(
-        (proc) => proc.pid !== process.pid && isUnderDir(proc.cwd, dir),
-      );
-      expect(survivors).toEqual([]);
-    } finally {
-      killGroupBestEffort(child);
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  }, 30_000);
+        child = await waitForPid(childFile);
+        expect(await waitDead([child])).toEqual([]);
+        const survivors = (hostOs().processes() ?? []).filter(
+          (proc) => proc.pid !== process.pid && isUnderDir(proc.cwd, dir),
+        );
+        expect(survivors).toEqual([]);
+      } finally {
+        killGroupBestEffort(child);
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
 
   it("reaps a green gate's setsid child that ignores SIGTERM", async () => {
     const dir = makeTmp("seam-green-term-");
