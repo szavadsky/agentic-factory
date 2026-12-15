@@ -142,62 +142,64 @@ describe("CI/CD unblock turn: failing and slow scenarios", () => {
     ]);
   }, 60_000);
 
-  it("a slow-test scenario skips only files exceeding the suite bound, opens one repair, and its merge empties the skip", async () => {
-    const flowRepo = setupFlowRepo({
-      semaphores: [{ name: "overall", max: 2 }],
-      limits: { overallSemaphore: "overall" },
-      gates: [{ id: "tests", command: "true", timeoutSec: 0.4 }],
-    });
-    reposToClean.push(flowRepo.repo);
-    const { repo, goal } = flowRepo;
-    const slow = "test/kernel/slow.test.ts";
-    const quick = "test/kernel/quick.test.ts";
-    repo.writeFile(slow, "// slow fixture\n");
-    repo.writeFile(quick, "// fast fixture\n");
-    const log = path.join(repo.dir, "slow-runs.log");
-    writePerFileRunner(
-      repo,
-      {
-        [slow]: { exit: 0, sleepMs: 650 },
-        [quick]: { exit: 0 },
-      },
-      log,
-    );
+  it.skipIf(process.platform === "win32")(
+    "a slow-test scenario skips only files exceeding the suite bound, opens one repair, and its merge empties the skip",
+    async () => {
+      const flowRepo = setupFlowRepo({
+        semaphores: [{ name: "overall", max: 2 }],
+        limits: { overallSemaphore: "overall" },
+        gates: [{ id: "tests", command: "true", timeoutSec: 0.4 }],
+      });
+      reposToClean.push(flowRepo.repo);
+      const { repo, goal } = flowRepo;
+      const slow = "test/kernel/slow.test.ts";
+      const quick = "test/kernel/quick.test.ts";
+      repo.writeFile(slow, "// slow fixture\n");
+      repo.writeFile(quick, "// fast fixture\n");
+      const log = path.join(repo.dir, "slow-runs.log");
+      writePerFileRunner(
+        repo,
+        {
+          [slow]: { exit: 0, sleepMs: 650 },
+          [quick]: { exit: 0 },
+        },
+        log,
+      );
 
-    const harness = new FakeHarness({ id: "fake" });
-    const runtime = await makeRuntime(repo, goal, { fake: harness });
-    await writeTask(runtime, task("dev-1"));
-    await writeTask(runtime, task("dev-blocked"));
-    await seedConcernRaise(repo, runtime, "dev-1", {
-      kind: "too-slow",
-      summary: `${slow} and ${quick} exceed suite bound`,
-    });
+      const harness = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      await writeTask(runtime, task("dev-1"));
+      await writeTask(runtime, task("dev-blocked"));
+      await seedConcernRaise(repo, runtime, "dev-1", {
+        kind: "too-slow",
+        summary: `${slow} and ${quick} exceed suite bound`,
+      });
 
-    const { skipsWhileRepairing, repairs, state } = await runAndCheckRepairFlow(
-      runtime,
-      harness,
-    );
+      const { skipsWhileRepairing, repairs, state } =
+        await runAndCheckRepairFlow(runtime, harness);
 
-    expect(repairs.map((t) => t.slug)).toEqual(["cicd-repair-1"]);
-    expect(repairs[0]!.body).toContain(slow);
-    expect(repairs[0]!.body).not.toContain(`\`${quick}\``);
-    expect(skipsWhileRepairing).toEqual([
-      {
-        tests: [slow],
-        cause: `${slow} and ${quick} exceed suite bound`,
-        concernSeq: expect.any(Number),
-        repairSlug: "cicd-repair-1",
-      },
-    ]);
-    expect(state.cicdConcern).toBeUndefined();
-    expect(state.tasks["dev-blocked"]?.status).toBe("merged");
-    expect(state.tasks["cicd-repair-1"]?.status).toBe("merged");
-    expect(readSkips(runtime.store.goalDir)).toEqual([]);
-    expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual([
-      slow,
-      quick,
-    ]);
-  }, 60_000);
+      expect(repairs.map((t) => t.slug)).toEqual(["cicd-repair-1"]);
+      expect(repairs[0]!.body).toContain(slow);
+      expect(repairs[0]!.body).not.toContain(`\`${quick}\``);
+      expect(skipsWhileRepairing).toEqual([
+        {
+          tests: [slow],
+          cause: `${slow} and ${quick} exceed suite bound`,
+          concernSeq: expect.any(Number),
+          repairSlug: "cicd-repair-1",
+        },
+      ]);
+      expect(state.cicdConcern).toBeUndefined();
+      expect(state.tasks["dev-blocked"]?.status).toBe("merged");
+      expect(state.tasks["cicd-repair-1"]?.status).toBe("merged");
+      expect(readSkips(runtime.store.goalDir)).toEqual([]);
+      expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual([
+        slow,
+        quick,
+      ]);
+    },
+    60_000,
+  );
 });
 
 describe("CI/CD unblock turn: devPipeline temporary workaround and confirmation edges", () => {

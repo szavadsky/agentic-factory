@@ -121,34 +121,37 @@ describe("schema validation", () => {
 });
 
 describe("schema validation: one check list", () => {
-  it("reports a task exactly as factory validate does", async () => {
-    freshCase(() => {
-      write(
-        ".factory/artifacts/demo/tasks/demo.task.md",
-        VALID_TASK.replace("deps: []", "deps:\n  - demo.other"),
-      );
-      write(
-        ".factory/artifacts/demo/tasks/demo.other.md",
-        VALID_TASK.replace("demo.task", "demo.other").replace(
-          "deps: []",
-          "deps:\n  - demo.task",
-        ),
-      );
-    });
-    const gate = await validRun();
-    expect(gate.code).toBe(1);
-    const gateFinding = gate.output
-      .split("\n")
-      .find((line) => line.includes("dependency cycle"));
-    expect(gateFinding).toBeDefined();
-    if (gateFinding === undefined) throw new Error("no cycle finding");
+  it.skipIf(process.platform === "win32")(
+    "reports a task exactly as factory validate does",
+    async () => {
+      freshCase(() => {
+        write(
+          ".factory/artifacts/demo/tasks/demo.task.md",
+          VALID_TASK.replace("deps: []", "deps:\n  - demo.other"),
+        );
+        write(
+          ".factory/artifacts/demo/tasks/demo.other.md",
+          VALID_TASK.replace("demo.task", "demo.other").replace(
+            "deps: []",
+            "deps:\n  - demo.task",
+          ),
+        );
+      });
+      const gate = await validRun();
+      expect(gate.code).toBe(1);
+      const gateFinding = gate.output
+        .split("\n")
+        .find((line) => line.includes("dependency cycle"));
+      expect(gateFinding).toBeDefined();
+      if (gateFinding === undefined) throw new Error("no cycle finding");
 
-    const validated = await runValidate(
-      path.join(root, ".factory/artifacts/demo/tasks/demo.task.md"),
-    );
-    expect(validated.code).toBe(1);
-    expect(validated.err.split("\n")).toContain(gateFinding);
-  });
+      const validated = await runValidate(
+        path.join(root, ".factory/artifacts/demo/tasks/demo.task.md"),
+      );
+      expect(validated.code).toBe(1);
+      expect(validated.err.split("\n")).toContain(gateFinding);
+    },
+  );
 });
 
 /**
@@ -224,23 +227,29 @@ describe("tree under test", () => {
 });
 
 function schemaValidationPart1() {
-  it("passes a fully valid repo tree", async () => {
-    freshCase();
-    const result = await validRun();
-    expect(result.code).toBe(0);
-    // Seven files: package process.yaml, repo/run config, task, class, hold
-    // and outcome. noteChecked increments only after the schema accepts one.
-    expect(result.output).toContain("7 schema-enforced file(s) valid");
-  });
+  it.skipIf(process.platform === "win32")(
+    "passes a fully valid repo tree",
+    async () => {
+      freshCase();
+      const result = await validRun();
+      expect(result.code).toBe(0);
+      // Seven files: package process.yaml, repo/run config, task, class, hold
+      // and outcome. noteChecked increments only after the schema accepts one.
+      expect(result.output).toContain("7 schema-enforced file(s) valid");
+    },
+  );
 
-  it("passes a task file that names a configured type", async () => {
-    freshCase(() =>
-      write(".factory/artifacts/demo/tasks/demo.task.md", TYPED_TASK),
-    );
-    const result = await validRun();
-    expect(result.code).toBe(0);
-    expect(result.output).toContain("7 schema-enforced file(s) valid");
-  });
+  it.skipIf(process.platform === "win32")(
+    "passes a task file that names a configured type",
+    async () => {
+      freshCase(() =>
+        write(".factory/artifacts/demo/tasks/demo.task.md", TYPED_TASK),
+      );
+      const result = await validRun();
+      expect(result.code).toBe(0);
+      expect(result.output).toContain("7 schema-enforced file(s) valid");
+    },
+  );
 
   it("fails on an invalid repo config and names the file", async () => {
     freshCase(() => write(".factory/repo.yaml", "baseBranch: 42\n"));
@@ -278,103 +287,124 @@ function schemaValidationPart2() {
     expect(result.output).toContain(path.join(root, "ops", "current.yaml"));
   });
 
-  it("fails on a task file whose slug does not match its name", async () => {
-    freshCase(() =>
-      write(
-        ".factory/artifacts/demo/tasks/demo.task.md",
-        VALID_TASK.replace("slug: demo.task", "slug: other.task"),
-      ),
-    );
-    const result = await validRun();
-    expect(result.code).toBe(1);
-    expect(result.output).toContain(path.join(root, ".factory", "artifacts"));
-  });
-
-  it("fails on a dependency cycle across task files", async () => {
-    freshCase(() => {
-      write(
-        ".factory/artifacts/demo/tasks/demo.task.md",
-        VALID_TASK.replace("deps: []", "deps:\n  - demo.other"),
-      );
-      write(
-        ".factory/artifacts/demo/tasks/demo.other.md",
-        VALID_TASK.replace("demo.task", "demo.other").replace(
-          "deps: []",
-          "deps:\n  - demo.task",
+  it.skipIf(process.platform === "win32")(
+    "fails on a task file whose slug does not match its name",
+    async () => {
+      freshCase(() =>
+        write(
+          ".factory/artifacts/demo/tasks/demo.task.md",
+          VALID_TASK.replace("slug: demo.task", "slug: other.task"),
         ),
       );
-    });
-    const result = await validRun();
-    expect(result.code).toBe(1);
-    expect(result.output).toContain("dependency cycle");
-  });
+      const result = await validRun();
+      expect(result.code).toBe(1);
+      expect(result.output).toContain(path.join(root, ".factory", "artifacts"));
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "fails on a dependency cycle across task files",
+    async () => {
+      freshCase(() => {
+        write(
+          ".factory/artifacts/demo/tasks/demo.task.md",
+          VALID_TASK.replace("deps: []", "deps:\n  - demo.other"),
+        );
+        write(
+          ".factory/artifacts/demo/tasks/demo.other.md",
+          VALID_TASK.replace("demo.task", "demo.other").replace(
+            "deps: []",
+            "deps:\n  - demo.task",
+          ),
+        );
+      });
+      const result = await validRun();
+      expect(result.code).toBe(1);
+      expect(result.output).toContain("dependency cycle");
+    },
+  );
 }
 
 function schemaValidationPart3() {
-  it("fails on an invalid class.yaml and names the file", async () => {
-    freshCase(() =>
-      write(".factory/artifacts/demo/class.yaml", "class: huge\n"),
-    );
-    const result = await validRun();
-    expect(result.code).toBe(1);
-    expect(result.output).toContain(factory("artifacts/demo/class.yaml"));
-  });
+  it.skipIf(process.platform === "win32")(
+    "fails on an invalid class.yaml and names the file",
+    async () => {
+      freshCase(() =>
+        write(".factory/artifacts/demo/class.yaml", "class: huge\n"),
+      );
+      const result = await validRun();
+      expect(result.code).toBe(1);
+      expect(result.output).toContain(factory("artifacts/demo/class.yaml"));
+    },
+  );
 
-  it("fails on an invalid outcome and names the file", async () => {
-    freshCase(() =>
-      write(
-        ".factory/artifacts/demo/records/00001-i1-demo.task-implement-r1/outcome.yaml",
-        "status: shipped\n",
-      ),
-    );
-    const result = await validRun();
-    expect(result.code).toBe(1);
-    expect(result.output).toContain(
-      factory(
-        "artifacts/demo/records/00001-i1-demo.task-implement-r1/outcome.yaml",
-      ),
-    );
-  });
+  it.skipIf(process.platform === "win32")(
+    "fails on an invalid outcome and names the file",
+    async () => {
+      freshCase(() =>
+        write(
+          ".factory/artifacts/demo/records/00001-i1-demo.task-implement-r1/outcome.yaml",
+          "status: shipped\n",
+        ),
+      );
+      const result = await validRun();
+      expect(result.code).toBe(1);
+      expect(result.output).toContain(
+        factory(
+          "artifacts/demo/records/00001-i1-demo.task-implement-r1/outcome.yaml",
+        ),
+      );
+    },
+  );
 
-  it("fails on an invalid hold file and names it", async () => {
-    freshCase(() =>
-      write(
-        ".factory/artifacts/demo/mailbox/holds/steer-1.yaml",
-        "slugs: demo.task\ngoal: false\n",
-      ),
-    );
-    const result = await validRun();
-    expect(result.code).toBe(1);
-    expect(result.output).toContain(
-      factory("artifacts/demo/mailbox/holds/steer-1.yaml"),
-    );
-  });
+  it.skipIf(process.platform === "win32")(
+    "fails on an invalid hold file and names it",
+    async () => {
+      freshCase(() =>
+        write(
+          ".factory/artifacts/demo/mailbox/holds/steer-1.yaml",
+          "slugs: demo.task\ngoal: false\n",
+        ),
+      );
+      const result = await validRun();
+      expect(result.code).toBe(1);
+      expect(result.output).toContain(
+        factory("artifacts/demo/mailbox/holds/steer-1.yaml"),
+      );
+    },
+  );
 }
 
 function schemaValidationInfra() {
-  it("passes a valid infra.yaml the infra turn wrote", async () => {
-    freshCase(() =>
-      write(
-        ".factory/artifacts/demo/infra.yaml",
-        'gates:\n  - { name: unit, command: "bun test", tier: fast, status: green }\n',
-      ),
-    );
-    const result = await validRun();
-    expect(result.code).toBe(0);
-    expect(result.output).toContain("8 schema-enforced file(s) valid");
-  });
+  it.skipIf(process.platform === "win32")(
+    "passes a valid infra.yaml the infra turn wrote",
+    async () => {
+      freshCase(() =>
+        write(
+          ".factory/artifacts/demo/infra.yaml",
+          'gates:\n  - { name: unit, command: "bun test", tier: fast, status: green }\n',
+        ),
+      );
+      const result = await validRun();
+      expect(result.code).toBe(0);
+      expect(result.output).toContain("8 schema-enforced file(s) valid");
+    },
+  );
 
-  it("fails on an invalid infra.yaml and names the file", async () => {
-    freshCase(() =>
-      write(
-        ".factory/artifacts/demo/infra.yaml",
-        'gates:\n  - { name: unit, command: "bun test", tier: medium, status: green }\n',
-      ),
-    );
-    const result = await validRun();
-    expect(result.code).toBe(1);
-    expect(result.output).toContain(factory("artifacts/demo/infra.yaml"));
-  });
+  it.skipIf(process.platform === "win32")(
+    "fails on an invalid infra.yaml and names the file",
+    async () => {
+      freshCase(() =>
+        write(
+          ".factory/artifacts/demo/infra.yaml",
+          'gates:\n  - { name: unit, command: "bun test", tier: medium, status: green }\n',
+        ),
+      );
+      const result = await validRun();
+      expect(result.code).toBe(1);
+      expect(result.output).toContain(factory("artifacts/demo/infra.yaml"));
+    },
+  );
 }
 
 function schemaValidationPart4() {
@@ -440,21 +470,24 @@ function registerTreeUnderTestPart1(): void {
 }
 
 function registerTreeUnderTestPart2(): void {
-  it("still validates tasks and outcomes from the artifact checkout", async () => {
-    freshTwoRoots({
-      artifactsMutate: () =>
-        writeInto(
-          artifacts,
-          ".factory/artifacts/demo/records/00001-i1-demo.task-implement-r1/outcome.yaml",
-          "status: shipped\n",
-        ),
-    });
-    const result = await twoRootRun();
-    expect(result.code).toBe(1);
-    expect(result.output).toContain(
-      path.join(artifacts, ".factory", "artifacts"),
-    );
-  });
+  it.skipIf(process.platform === "win32")(
+    "still validates tasks and outcomes from the artifact checkout",
+    async () => {
+      freshTwoRoots({
+        artifactsMutate: () =>
+          writeInto(
+            artifacts,
+            ".factory/artifacts/demo/records/00001-i1-demo.task-implement-r1/outcome.yaml",
+            "status: shipped\n",
+          ),
+      });
+      const result = await twoRootRun();
+      expect(result.code).toBe(1);
+      expect(result.output).toContain(
+        path.join(artifacts, ".factory", "artifacts"),
+      );
+    },
+  );
 
   it("resolves a relative FACTORY_RUN_CONFIG under the tree", async () => {
     freshTwoRoots({

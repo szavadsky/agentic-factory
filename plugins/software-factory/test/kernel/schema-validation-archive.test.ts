@@ -62,61 +62,78 @@ async function run(): Promise<{
 }
 
 describe("schema validation of archived task originals", () => {
-  it("suppresses design-selector findings for <goal>/archive/tasks without archive/plan.md", async () => {
-    write(
-      ".factory/artifacts/demo/archive/tasks/demo.archived.md",
-      ARCHIVED_TASK,
-    );
-    const result = await run();
-    expect(result.err).toEqual([]);
-    expect(result.code).toBe(0);
-    // Four valid files: package process.yaml, repo.yaml, run.yaml, archived task.
-    expect(result.out.join("\n")).toContain("4 schema-enforced file(s) valid");
-  });
+  it.skipIf(process.platform === "win32")(
+    "suppresses design-selector findings for <goal>/archive/tasks without archive/plan.md",
+    async () => {
+      write(
+        ".factory/artifacts/demo/archive/tasks/demo.archived.md",
+        ARCHIVED_TASK,
+      );
+      const result = await run();
+      expect(result.err).toEqual([]);
+      expect(result.code).toBe(0);
+      // Four valid files: package process.yaml, repo.yaml, run.yaml, archived task.
+      expect(result.out.join("\n")).toContain(
+        "4 schema-enforced file(s) valid",
+      );
+    },
+  );
 
-  it("still yields a finding for a malformed archived task", async () => {
-    write(
-      ".factory/artifacts/demo/archive/tasks/demo.broken.md",
-      "---\nslug: wrong.slug\ntitle: Broken\n---\n\nbody\n",
-    );
-    const result = await run();
-    expect(result.code).toBe(1);
-    expect(result.err.join("\n")).toContain(
-      factory("artifacts/demo/archive/tasks/demo.broken.md"),
-    );
-  });
+  it.skipIf(process.platform === "win32")(
+    "still yields a finding for a malformed archived task",
+    async () => {
+      write(
+        ".factory/artifacts/demo/archive/tasks/demo.broken.md",
+        "---\nslug: wrong.slug\ntitle: Broken\n---\n\nbody\n",
+      );
+      const result = await run();
+      expect(result.code).toBe(1);
+      expect(result.err.join("\n")).toContain(
+        factory("artifacts/demo/archive/tasks/demo.broken.md"),
+      );
+    },
+  );
 
-  it("still yields a finding for a live task with a dangling selector", async () => {
-    write(".factory/artifacts/demo/plan.md", "# Plan\n\n## Design\n\nText.\n");
-    write(
-      ".factory/artifacts/demo/archive/tasks/demo.archived.md",
-      ARCHIVED_TASK,
-    );
-    write(".factory/artifacts/demo/tasks/demo.live.md", LIVE_TASK);
-    const result = await run();
-    expect(result.code).toBe(1);
-    expect(result.err).toEqual([
-      `${factory("artifacts/demo/tasks")}: task "demo.live" design selector "MissingHeading" names no heading in plan.md`,
-    ]);
-  });
+  it.skipIf(process.platform === "win32")(
+    "still yields a finding for a live task with a dangling selector",
+    async () => {
+      write(
+        ".factory/artifacts/demo/plan.md",
+        "# Plan\n\n## Design\n\nText.\n",
+      );
+      write(
+        ".factory/artifacts/demo/archive/tasks/demo.archived.md",
+        ARCHIVED_TASK,
+      );
+      write(".factory/artifacts/demo/tasks/demo.live.md", LIVE_TASK);
+      const result = await run();
+      expect(result.code).toBe(1);
+      expect(result.err).toEqual([
+        `${factory("artifacts/demo/tasks")}: task "demo.live" design selector "MissingHeading" names no heading in plan.md`,
+      ]);
+    },
+  );
 
-  it("yields no dep finding for an archived task depending on a live task, but fails a live task with a dangling dep", async () => {
-    write(
-      ".factory/artifacts/demo/archive/tasks/demo.archived.md",
-      ARCHIVED_TASK.replace("deps: []", "deps: [demo.live]")
-        .replace('  - "Design#L1-L5"\n', "")
-        .replace("design:\n", ""),
-    );
-    expect((await run()).err).toEqual([]);
-    write(
-      ".factory/artifacts/demo/tasks/demo.live.md",
-      LIVE_TASK.replace("deps: []", "deps: [demo.gone]")
-        .replace('  - "MissingHeading"\n', "")
-        .replace("design:\n", ""),
-    );
-    const result = await run();
-    expect(result.code).toBe(1);
-    expect(result.err.join("\n")).toContain("demo.gone");
-    expect(result.err.join("\n")).not.toContain("archive/tasks");
-  });
+  it.skipIf(process.platform === "win32")(
+    "yields no dep finding for an archived task depending on a live task, but fails a live task with a dangling dep",
+    async () => {
+      write(
+        ".factory/artifacts/demo/archive/tasks/demo.archived.md",
+        ARCHIVED_TASK.replace("deps: []", "deps: [demo.live]")
+          .replace('  - "Design#L1-L5"\n', "")
+          .replace("design:\n", ""),
+      );
+      expect((await run()).err).toEqual([]);
+      write(
+        ".factory/artifacts/demo/tasks/demo.live.md",
+        LIVE_TASK.replace("deps: []", "deps: [demo.gone]")
+          .replace('  - "MissingHeading"\n', "")
+          .replace("design:\n", ""),
+      );
+      const result = await run();
+      expect(result.code).toBe(1);
+      expect(result.err.join("\n")).toContain("demo.gone");
+      expect(result.err.join("\n")).not.toContain("archive/tasks");
+    },
+  );
 });

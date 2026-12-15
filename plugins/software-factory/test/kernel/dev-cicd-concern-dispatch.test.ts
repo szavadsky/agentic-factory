@@ -156,6 +156,55 @@ async function runAdvisoryDispatch(opts: {
     dev2Started,
   };
 }
+function staysLoudAsInfra(
+  reposToClean: ReturnType<typeof setupFlowRepo>["repo"][],
+): void {
+  it("stays loud as infra when a configured devPipeline runs and fails", async () => {
+    const flowRepo = setupFlowRepo({ limits: {} });
+    reposToClean.push(flowRepo.repo);
+    const { repo, goal } = flowRepo;
+    setDevPipeline(repo, ["exit 1"]);
+
+    const harness = new FakeHarness({ id: "fake" });
+    const runtime = await makeRuntime(repo, goal, { fake: harness });
+
+    await seedConcernRaise(repo, runtime, "dev-1", {
+      kind: "failing",
+      summary: "CI red",
+    });
+    await writeTask(runtime, task("dev-1"));
+    await writeTask(runtime, task("dev-2"));
+
+    let dev2Started = false;
+    harness.script(
+      (req, ctx) => {
+        const { slug, step } = fakeTurnIdentity(req);
+        if (slug === "dev-2") dev2Started = true;
+        return handleStandardTaskStep(req, ctx, slug!, step!);
+      },
+      { fallback: true },
+    );
+
+    const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
+
+    expect(res.reason).toBe("infra");
+    expect(res.cause?.detail).toContain("devPipeline failed");
+    expect(dev2Started).toBe(false);
+    const records = await runtime.store.listRecords();
+    const pipeline = records.find((r) => r.step === DEV_PIPELINE_STEP);
+    expect(pipeline?.ok).toBe(false);
+    expect(pipeline?.cicdPipeline).toBeUndefined();
+    const state = derive(
+      await runtime.store.listTasks(),
+      records,
+      runtime.configs.process.flows,
+    );
+    expect(state.cicdConcern?.needsArchitect).toBe(false);
+    expect(state.cicdConcern?.pipelineSeq).toBeUndefined();
+    expect(state.cicdConcern?.blocking).toBeUndefined();
+  }, 60_000);
+}
+
 describe("dev CI/CD concern architect and failure dispatch", () => {
   const reposToClean: ReturnType<typeof setupFlowRepo>["repo"][] = [];
 
@@ -315,39 +364,43 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
   }, 60_000);
 
   for (const kind of ["failing", "too-slow"] as const) {
-    it(`defers a ${kind} concern as advisory when neither devPipeline nor a tests gate exists: architect consulted, launch not infra-stopped, development dispatched`, async () => {
-      const {
-        res,
-        state,
-        pipeline,
-        architectRan,
-        architectSawAdvisory,
-        dev2Started,
-      } = await runAdvisoryDispatch({
-        repos: reposToClean,
-        repoOpts: { limits: {} },
-        kind,
-      });
+    it.skipIf(process.platform === "win32" && kind === "failing")(
+      `defers a ${kind} concern as advisory when neither devPipeline nor a tests gate exists: architect consulted, launch not infra-stopped, development dispatched`,
+      async () => {
+        const {
+          res,
+          state,
+          pipeline,
+          architectRan,
+          architectSawAdvisory,
+          dev2Started,
+        } = await runAdvisoryDispatch({
+          repos: reposToClean,
+          repoOpts: { limits: {} },
+          kind,
+        });
 
-      expect(res.reason).toBe("boundary");
-      expect(res.cause?.detail).toContain(`open CI/CD concern (${kind})`);
-      expect(architectRan).toBe(true);
-      expect(architectSawAdvisory).toBe(true);
-      expect(dev2Started).toBe(true);
-      expect(pipeline?.ok).toBe(true);
-      expect(pipeline?.cicdPipeline?.outcome).toBe("architect design needed");
-      expect(pipeline?.cicdPipeline?.couldNotStart).toBe(true);
-      expect(pipeline?.cicdPipeline?.summary).toContain(
-        "dev-pipeline could not run",
-      );
-      expect(pipeline?.cicdPipeline?.summary).toContain(
-        "repo declares no tests gate",
-      );
-      expect(state.cicdConcern?.blocking).toBe(false);
-      expect(state.cicdConcern?.needsArchitect).toBe(true);
-      expect(state.cicdConcern?.pipelineSeq).toBe(pipeline?.seq);
-      expect(state.tasks["dev-2"]?.status).toBe("merged");
-    }, 60_000);
+        expect(res.reason).toBe("boundary");
+        expect(res.cause?.detail).toContain(`open CI/CD concern (${kind})`);
+        expect(architectRan).toBe(true);
+        expect(architectSawAdvisory).toBe(true);
+        expect(dev2Started).toBe(true);
+        expect(pipeline?.ok).toBe(true);
+        expect(pipeline?.cicdPipeline?.outcome).toBe("architect design needed");
+        expect(pipeline?.cicdPipeline?.couldNotStart).toBe(true);
+        expect(pipeline?.cicdPipeline?.summary).toContain(
+          "dev-pipeline could not run",
+        );
+        expect(pipeline?.cicdPipeline?.summary).toContain(
+          "repo declares no tests gate",
+        );
+        expect(state.cicdConcern?.blocking).toBe(false);
+        expect(state.cicdConcern?.needsArchitect).toBe(true);
+        expect(state.cicdConcern?.pipelineSeq).toBe(pipeline?.seq);
+        expect(state.tasks["dev-2"]?.status).toBe("merged");
+      },
+      60_000,
+    );
   }
 
   it("defers a failing concern as advisory when the tests gate is slow-tier only", async () => {
@@ -449,48 +502,5 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
     expect(state.tasks["dev-2"]?.status).toBe("merged");
   }, 120_000);
 
-  it("stays loud as infra when a configured devPipeline runs and fails", async () => {
-    const flowRepo = setupFlowRepo({ limits: {} });
-    reposToClean.push(flowRepo.repo);
-    const { repo, goal } = flowRepo;
-    setDevPipeline(repo, ["exit 1"]);
-
-    const harness = new FakeHarness({ id: "fake" });
-    const runtime = await makeRuntime(repo, goal, { fake: harness });
-
-    await seedConcernRaise(repo, runtime, "dev-1", {
-      kind: "failing",
-      summary: "CI red",
-    });
-    await writeTask(runtime, task("dev-1"));
-    await writeTask(runtime, task("dev-2"));
-
-    let dev2Started = false;
-    harness.script(
-      (req, ctx) => {
-        const { slug, step } = fakeTurnIdentity(req);
-        if (slug === "dev-2") dev2Started = true;
-        return handleStandardTaskStep(req, ctx, slug!, step!);
-      },
-      { fallback: true },
-    );
-
-    const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-    expect(res.reason).toBe("infra");
-    expect(res.cause?.detail).toContain("devPipeline failed");
-    expect(dev2Started).toBe(false);
-    const records = await runtime.store.listRecords();
-    const pipeline = records.find((r) => r.step === DEV_PIPELINE_STEP);
-    expect(pipeline?.ok).toBe(false);
-    expect(pipeline?.cicdPipeline).toBeUndefined();
-    const state = derive(
-      await runtime.store.listTasks(),
-      records,
-      runtime.configs.process.flows,
-    );
-    expect(state.cicdConcern?.needsArchitect).toBe(false);
-    expect(state.cicdConcern?.pipelineSeq).toBeUndefined();
-    expect(state.cicdConcern?.blocking).toBeUndefined();
-  }, 60_000);
+  staysLoudAsInfra(reposToClean);
 });

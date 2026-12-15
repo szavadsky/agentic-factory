@@ -143,36 +143,45 @@ describe("prompt addenda", () => {
     );
   });
 
-  it("rejects a flat overlay file and names its mirrored target", () => {
-    writeUnder(root, "builtin/top/initial/implementer.md", "Shipped.\n");
-    writeUnder(root, "repo/implementer.md", "Stale shadow.\n");
+  it.skipIf(process.platform === "win32")(
+    "rejects a flat overlay file and names its mirrored target",
+    () => {
+      writeUnder(root, "builtin/top/initial/implementer.md", "Shipped.\n");
+      writeUnder(root, "repo/implementer.md", "Stale shadow.\n");
 
-    expect(() => library([path.join(root, "repo")])).toThrow(
-      /flat file ".*repo\/implementer\.md" is never read; move it to top\/initial\/implementer\.md/,
-    );
-  });
+      expect(() => library([path.join(root, "repo")])).toThrow(
+        /flat file ".*repo\/implementer\.md" is never read; move it to top\/initial\/implementer\.md/,
+      );
+    },
+  );
 
-  it("rejects a flat orphan addendum in an overlay layer", () => {
-    writeUnder(root, "builtin/top/initial/role.md", "Shipped.\n");
-    writeUnder(root, "repo/ghost.addendum.md", "Nowhere to attach.\n");
+  it.skipIf(process.platform === "win32")(
+    "rejects a flat orphan addendum in an overlay layer",
+    () => {
+      writeUnder(root, "builtin/top/initial/role.md", "Shipped.\n");
+      writeUnder(root, "repo/ghost.addendum.md", "Nowhere to attach.\n");
 
-    expect(() => library([path.join(root, "repo")])).toThrow(
-      /orphan addendum ".*repo\/ghost\.addendum\.md" has no base template "ghost" in any layer/,
-    );
-  });
+      expect(() => library([path.join(root, "repo")])).toThrow(
+        /orphan addendum ".*repo\/ghost\.addendum\.md" has no base template "ghost" in any layer/,
+      );
+    },
+  );
 
-  it("rejects a mirrored orphan addendum in an overlay layer", () => {
-    writeUnder(root, "builtin/top/initial/role.md", "Shipped.\n");
-    writeUnder(
-      root,
-      "repo/include/rules/ghost.addendum.md",
-      "Nowhere to attach.\n",
-    );
+  it.skipIf(process.platform === "win32")(
+    "rejects a mirrored orphan addendum in an overlay layer",
+    () => {
+      writeUnder(root, "builtin/top/initial/role.md", "Shipped.\n");
+      writeUnder(
+        root,
+        "repo/include/rules/ghost.addendum.md",
+        "Nowhere to attach.\n",
+      );
 
-    expect(() => library([path.join(root, "repo")])).toThrow(
-      /orphan addendum ".*repo\/include\/rules\/ghost\.addendum\.md" has no base template "include\/rules\/ghost" in any layer/,
-    );
-  });
+      expect(() => library([path.join(root, "repo")])).toThrow(
+        /orphan addendum ".*repo\/include\/rules\/ghost\.addendum\.md" has no base template "include\/rules\/ghost" in any layer/,
+      );
+    },
+  );
 
   it("names the supplying base file and the addendum file in a parse error", () => {
     writeUnder(

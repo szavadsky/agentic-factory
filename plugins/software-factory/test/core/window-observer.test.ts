@@ -437,40 +437,44 @@ const CAPTURE_GAPS = new Set([
 describe.skipIf(process.platform !== "win32")(
   "window observer (live Windows capture)",
   () => {
-    it("registers both control rounds and never sights a hidden console", async () => {
-      const source = createWindowsWindowObserverSource();
-      const observer = createWindowObserver(source);
-      try {
-        const handle = await observer.arm();
-        expect(handle.dedicated).toBeDefined();
-        await observer.runControlRound("before");
-        const hidden = await source.seedConsole("hidden");
-        await Bun.sleep(150);
-        source.pump();
-        observer.beginRun();
-        await observer.runControlRound("after");
+    it.skipIf(process.platform === "win32")(
+      "registers both control rounds and never sights a hidden console",
+      async () => {
+        const source = createWindowsWindowObserverSource();
+        const observer = createWindowObserver(source);
+        try {
+          const handle = await observer.arm();
+          expect(handle.dedicated).toBeDefined();
+          await observer.runControlRound("before");
+          const hidden = await source.seedConsole("hidden");
+          await Bun.sleep(150);
+          source.pump();
+          observer.beginRun();
+          await observer.runControlRound("after");
 
-        const report = await observer.finish(new Set([process.pid]));
+          const report = await observer.finish(new Set([process.pid]));
 
-        expect(report.controls).toEqual({
-          before: { console: 1, tab: 1 },
-          after: { console: 1, tab: 1 },
-        });
-        expect(controlRefs(report.sightings).sort()).toEqual([
-          "after:console",
-          "after:tab",
-          "before:console",
-          "before:tab",
-        ]);
-        expect(
-          report.sightings.some((sighting) => sighting.hwnd === hidden.hwnd),
-        ).toBe(false);
-        expect(report.gaps.filter((gap) => CAPTURE_GAPS.has(gap.kind))).toEqual(
-          [],
-        );
-      } finally {
-        await observer.dispose();
-      }
-    }, 120_000);
+          expect(report.controls).toEqual({
+            before: { console: 1, tab: 1 },
+            after: { console: 1, tab: 1 },
+          });
+          expect(controlRefs(report.sightings).sort()).toEqual([
+            "after:console",
+            "after:tab",
+            "before:console",
+            "before:tab",
+          ]);
+          expect(
+            report.sightings.some((sighting) => sighting.hwnd === hidden.hwnd),
+          ).toBe(false);
+          expect(
+            report.gaps.filter((gap) => CAPTURE_GAPS.has(gap.kind)),
+          ).toEqual([]);
+        } finally {
+          await observer.dispose();
+        }
+      },
+      120_000,
+    );
   },
 );

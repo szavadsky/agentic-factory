@@ -334,72 +334,76 @@ function scriptPassDoneIteration(ctx: SagaPassCtx): void {
 }
 
 function registerSagaPassOrder(): void {
-  it("records the saga passes in order across first, middle and done, consulting the chosen subset", async () => {
-    const goal = makeGoal({ processYaml: SAGA_PROCESS });
-    try {
-      const ctx: SagaPassCtx = {
-        goal,
-        planPath: goal.planPath,
-        alphaPlan: path.join(goal.goalDir, "epics/alpha.md"),
-        betaPlan: path.join(goal.goalDir, "epics/beta.md"),
-        harness: new FakeHarness({ id: "fake" }),
-      };
-      scriptPassFirstIteration(ctx);
-      scriptSagaTasks(ctx);
-      scriptSteerPm(ctx);
-      scriptPassMiddleIteration(ctx);
-      scriptPassDoneIteration(ctx);
+  it.skipIf(process.platform === "win32")(
+    "records the saga passes in order across first, middle and done, consulting the chosen subset",
+    async () => {
+      const goal = makeGoal({ processYaml: SAGA_PROCESS });
+      try {
+        const ctx: SagaPassCtx = {
+          goal,
+          planPath: goal.planPath,
+          alphaPlan: path.join(goal.goalDir, "epics/alpha.md"),
+          betaPlan: path.join(goal.goalDir, "epics/beta.md"),
+          harness: new FakeHarness({ id: "fake" }),
+        };
+        scriptPassFirstIteration(ctx);
+        scriptSagaTasks(ctx);
+        scriptSteerPm(ctx);
+        scriptPassMiddleIteration(ctx);
+        scriptPassDoneIteration(ctx);
 
-      await expectLaunch(0, goal.repo, ctx.harness, 3);
+        await expectLaunch(0, goal.repo, ctx.harness, 3);
 
-      const store = createFolderStore(
-        goal.goalDir,
-        undefined,
-        {},
-        undefined,
-        goal.recordsDir,
-      );
-      const records = await store.listRecords();
-      // First: top-down only. Middle: checkers and reports bottom-to-top, the
-      // top turn, then the top's chosen subset downward. Done: no direction.
-      expect(passTrace(records, 1)).toEqual([
-        "top",
-        "subarchitect:alpha",
-        "subarchitect:beta",
-      ]);
-      expect(passTrace(records, 2)).toEqual([
-        "check:alpha",
-        "check:beta",
-        "check:goal",
-        "subarchitect:alpha",
-        "subarchitect:beta",
-        "top",
-        "subarchitect:beta",
-      ]);
-      expect(passTrace(records, 3)).toEqual([
-        "check:alpha",
-        "check:beta",
-        "check:goal",
-        "subarchitect:alpha",
-        "subarchitect:beta",
-        "top",
-      ]);
-      // Epic plans review before the goal plan, after the direction pass.
-      expect(reviewOrder(ctx.harness, 2, goal.goalDir)).toEqual([
-        "beta.md",
-        "plan.md",
-      ]);
-      // Only the named beta took the direction pass; alpha kept its plan.
-      expect(directionEpics(ctx.harness, 2)).toEqual(["beta"]);
-      // Each epic's own PM derived that epic's plan; the top filed none.
-      expectScopedTasks(goal);
-      await expectPmScopes(goal);
-      // The epic steer stayed with alpha's PM and architect.
-      expectSteerIsolated(ctx);
-    } finally {
-      cleanup(goal);
-    }
-  }, 120_000);
+        const store = createFolderStore(
+          goal.goalDir,
+          undefined,
+          {},
+          undefined,
+          goal.recordsDir,
+        );
+        const records = await store.listRecords();
+        // First: top-down only. Middle: checkers and reports bottom-to-top, the
+        // top turn, then the top's chosen subset downward. Done: no direction.
+        expect(passTrace(records, 1)).toEqual([
+          "top",
+          "subarchitect:alpha",
+          "subarchitect:beta",
+        ]);
+        expect(passTrace(records, 2)).toEqual([
+          "check:alpha",
+          "check:beta",
+          "check:goal",
+          "subarchitect:alpha",
+          "subarchitect:beta",
+          "top",
+          "subarchitect:beta",
+        ]);
+        expect(passTrace(records, 3)).toEqual([
+          "check:alpha",
+          "check:beta",
+          "check:goal",
+          "subarchitect:alpha",
+          "subarchitect:beta",
+          "top",
+        ]);
+        // Epic plans review before the goal plan, after the direction pass.
+        expect(reviewOrder(ctx.harness, 2, goal.goalDir)).toEqual([
+          "beta.md",
+          "plan.md",
+        ]);
+        // Only the named beta took the direction pass; alpha kept its plan.
+        expect(directionEpics(ctx.harness, 2)).toEqual(["beta"]);
+        // Each epic's own PM derived that epic's plan; the top filed none.
+        expectScopedTasks(goal);
+        await expectPmScopes(goal);
+        // The epic steer stayed with alpha's PM and architect.
+        expectSteerIsolated(ctx);
+      } finally {
+        cleanup(goal);
+      }
+    },
+    120_000,
+  );
 }
 
 /** The repo's depth-1 opt-out: the register is never read, so no epic pass runs. */

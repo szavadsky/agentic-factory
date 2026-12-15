@@ -113,54 +113,60 @@ function gateProcessTreeLifecyclePart1() {
     }
   });
 
-  it("kills a detached child group that ignores SIGTERM when the gate times out", async () => {
-    const dir = tmpDir("detached");
-    const leaderFile = path.join(dir, "leader.pid");
-    const grandchildFile = path.join(dir, "grandchild.pid");
-    const innerScript = [
-      `trap "" TERM;`,
-      `echo $$ > ${shellQuote(leaderFile)};`,
-      "sleep 300 &",
-      `echo $! > ${shellQuote(grandchildFile)};`,
-      "wait",
-    ].join(" ");
-    let leader: number | undefined;
-    try {
-      const gate: GateConfig = {
-        id: "detached",
-        command: [`${DETACH} sh -c ${shellQuote(innerScript)} &`, "wait"].join(
-          "\n",
-        ),
-        timeoutSec: 1,
-      };
-      const { res } = await runDeclaredGate(dir, gate);
-      expect(res.timedOut).toBe(true);
+  it.skipIf(process.platform === "win32")(
+    "kills a detached child group that ignores SIGTERM when the gate times out",
+    async () => {
+      const dir = tmpDir("detached");
+      const leaderFile = path.join(dir, "leader.pid");
+      const grandchildFile = path.join(dir, "grandchild.pid");
+      const innerScript = [
+        `trap "" TERM;`,
+        `echo $$ > ${shellQuote(leaderFile)};`,
+        "sleep 300 &",
+        `echo $! > ${shellQuote(grandchildFile)};`,
+        "wait",
+      ].join(" ");
+      let leader: number | undefined;
+      try {
+        const gate: GateConfig = {
+          id: "detached",
+          command: [
+            `${DETACH} sh -c ${shellQuote(innerScript)} &`,
+            "wait",
+          ].join("\n"),
+          timeoutSec: 1,
+        };
+        const { res } = await runDeclaredGate(dir, gate);
+        expect(res.timedOut).toBe(true);
 
-      leader = await waitForPid(leaderFile);
-      const grandchild = await waitForPid(grandchildFile);
-      await expectDead(grandchild);
-      await expectDead(leader);
-    } finally {
-      killGroup(leader);
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
+        leader = await waitForPid(leaderFile);
+        const grandchild = await waitForPid(grandchildFile);
+        await expectDead(grandchild);
+        await expectDead(leader);
+      } finally {
+        killGroup(leader);
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 }
 
 function gateProcessTreeLifecyclePart2() {
-  it("kills a cancelled gate's whole process group", async () => {
-    const dir = tmpDir("cancel");
-    const leaderFile = path.join(dir, "leader.pid");
-    const childFile = path.join(dir, "child.pid");
-    const gatesPath = path.resolve(
-      import.meta.dir,
-      "../../src/kernel/gates.ts",
-    );
-    const shutdownPath = path.resolve(
-      import.meta.dir,
-      "../../src/core/shutdown.ts",
-    );
-    const code = `
+  it.skipIf(process.platform === "win32")(
+    "kills a cancelled gate's whole process group",
+    async () => {
+      const dir = tmpDir("cancel");
+      const leaderFile = path.join(dir, "leader.pid");
+      const childFile = path.join(dir, "child.pid");
+      const gatesPath = path.resolve(
+        import.meta.dir,
+        "../../src/kernel/gates.ts",
+      );
+      const shutdownPath = path.resolve(
+        import.meta.dir,
+        "../../src/core/shutdown.ts",
+      );
+      const code = `
 import fs from "node:fs";
 import { runDeclaredGate } from ${JSON.stringify(gatesPath)};
 import { terminateAllChildGroups } from ${JSON.stringify(shutdownPath)};
@@ -177,81 +183,90 @@ await terminateAllChildGroups(100);
 const { res } = await running;
 process.exit(res.signal === "SIGTERM" ? 0 : 2);
 `;
-    let leader: number | undefined;
-    try {
-      const command = sleepingGate(leaderFile, childFile);
-      const exitCode = await new Promise<number>((resolve, reject) => {
-        const cp = spawn("bun", ["-e", code, dir, command, childFile], {
-          stdio: "inherit",
+      let leader: number | undefined;
+      try {
+        const command = sleepingGate(leaderFile, childFile);
+        const exitCode = await new Promise<number>((resolve, reject) => {
+          const cp = spawn("bun", ["-e", code, dir, command, childFile], {
+            stdio: "inherit",
+          });
+          cp.on("error", reject);
+          cp.on("exit", (status) => resolve(status ?? 1));
         });
-        cp.on("error", reject);
-        cp.on("exit", (status) => resolve(status ?? 1));
-      });
-      expect(exitCode).toBe(0);
+        expect(exitCode).toBe(0);
 
-      leader = await waitForPid(leaderFile);
-      const child = await waitForPid(childFile);
-      await expectDead(child);
-      await expectDead(leader);
-    } finally {
-      killGroup(leader);
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
+        leader = await waitForPid(leaderFile);
+        const child = await waitForPid(childFile);
+        await expectDead(child);
+        await expectDead(leader);
+      } finally {
+        killGroup(leader);
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 }
 
 function gateProcessTreeLifecyclePart3() {
-  it("removes a task worktree without leaving its running gate behind", async () => {
-    const shared = tmpDir("removal");
-    const leaderFile = path.join(shared, "leader.pid");
-    const childFile = path.join(shared, "child.pid");
-    const { repo, goal } = setupFlowRepo({
-      gates: [{ id: "sleepy", command: sleepingGate(leaderFile, childFile) }],
-    });
-    let leader: number | undefined;
-    try {
-      const runtime = await makeRuntime(repo, goal, {});
-      await mergedTask(runtime, "sleepy");
-      const tasksRoot = path.join(runtime.paths.worktreeRoot, `${goal}-tasks`);
-      const worktree = path.join(tasksRoot, "sleepy");
-      repo.createWorktree(`factory-task/${goal}/sleepy`, worktree);
+  it.skipIf(process.platform === "win32")(
+    "removes a task worktree without leaving its running gate behind",
+    async () => {
+      const shared = tmpDir("removal");
+      const leaderFile = path.join(shared, "leader.pid");
+      const childFile = path.join(shared, "child.pid");
+      const { repo, goal } = setupFlowRepo({
+        gates: [{ id: "sleepy", command: sleepingGate(leaderFile, childFile) }],
+      });
+      let leader: number | undefined;
+      try {
+        const runtime = await makeRuntime(repo, goal, {});
+        await mergedTask(runtime, "sleepy");
+        const tasksRoot = path.join(
+          runtime.paths.worktreeRoot,
+          `${goal}-tasks`,
+        );
+        const worktree = path.join(tasksRoot, "sleepy");
+        repo.createWorktree(`factory-task/${goal}/sleepy`, worktree);
 
-      const running = runGates(runtime, worktree);
-      leader = await waitForPid(leaderFile);
-      const child = await waitForPid(childFile);
-      expect(alive(child)).toBe(true);
+        const running = runGates(runtime, worktree);
+        leader = await waitForPid(leaderFile);
+        const child = await waitForPid(childFile);
+        expect(alive(child)).toBe(true);
 
-      await prepareIntegrationCheckout(runtime);
-      const checks = await running;
+        await prepareIntegrationCheckout(runtime);
+        const checks = await running;
 
-      expect(checks.map((check) => check.name)).toEqual(["sleepy"]);
-      await expectDead(child);
-      await expectDead(leader);
-      expect(fs.existsSync(worktree)).toBe(false);
-    } finally {
-      killGroup(leader);
-      cleanupFlowRepo(repo);
-      fs.rmSync(shared, { recursive: true, force: true });
-    }
-  });
+        expect(checks.map((check) => check.name)).toEqual(["sleepy"]);
+        await expectDead(child);
+        await expectDead(leader);
+        expect(fs.existsSync(worktree)).toBe(false);
+      } finally {
+        killGroup(leader);
+        cleanupFlowRepo(repo);
+        fs.rmSync(shared, { recursive: true, force: true });
+      }
+    },
+  );
 }
 
 function gateProcessTreeLifecyclePart4() {
-  it("leaves a dead launch's gate tree to the takeover sweep when the worktree is removed", async () => {
-    const shared = tmpDir("orphan");
-    const launchFile = path.join(shared, "launch.id");
-    const leaderFile = path.join(shared, "leader.pid");
-    const childFile = path.join(shared, "child.pid");
-    const { repo, goal } = setupFlowRepo({});
-    const gatesPath = path.resolve(
-      import.meta.dir,
-      "../../src/kernel/gates.ts",
-    );
-    const markerPath = path.resolve(
-      import.meta.dir,
-      "../../src/core/seam-marker.ts",
-    );
-    const code = `
+  it.skipIf(process.platform === "win32")(
+    "leaves a dead launch's gate tree to the takeover sweep when the worktree is removed",
+    async () => {
+      const shared = tmpDir("orphan");
+      const launchFile = path.join(shared, "launch.id");
+      const leaderFile = path.join(shared, "leader.pid");
+      const childFile = path.join(shared, "child.pid");
+      const { repo, goal } = setupFlowRepo({});
+      const gatesPath = path.resolve(
+        import.meta.dir,
+        "../../src/kernel/gates.ts",
+      );
+      const markerPath = path.resolve(
+        import.meta.dir,
+        "../../src/core/seam-marker.ts",
+      );
+      const code = `
 import fs from "node:fs";
 import { runDeclaredGate } from ${JSON.stringify(gatesPath)};
 import { currentLaunchId } from ${JSON.stringify(markerPath)};
@@ -270,45 +285,50 @@ for (let i = 0; i < 500; i++) {
 }
 process.exit(0);
 `;
-    let leader: number | undefined;
-    try {
-      const runtime = await makeRuntime(repo, goal, {});
-      await mergedTask(runtime, "sleepy");
-      const tasksRoot = path.join(runtime.paths.worktreeRoot, `${goal}-tasks`);
-      const worktree = path.join(tasksRoot, "sleepy");
-      repo.createWorktree(`factory-task/${goal}/sleepy`, worktree);
-
-      const command = sleepingGate(leaderFile, childFile);
-      const exitCode = await new Promise<number>((resolve, reject) => {
-        const cp = spawn(
-          "bun",
-          ["-e", code, worktree, command, leaderFile, childFile, launchFile],
-          { stdio: "inherit" },
+      let leader: number | undefined;
+      try {
+        const runtime = await makeRuntime(repo, goal, {});
+        await mergedTask(runtime, "sleepy");
+        const tasksRoot = path.join(
+          runtime.paths.worktreeRoot,
+          `${goal}-tasks`,
         );
-        cp.on("error", reject);
-        cp.on("exit", (status) => resolve(status ?? 1));
-      });
-      expect(exitCode).toBe(0);
+        const worktree = path.join(tasksRoot, "sleepy");
+        repo.createWorktree(`factory-task/${goal}/sleepy`, worktree);
 
-      leader = await waitForPid(leaderFile);
-      const child = await waitForPid(childFile);
-      expect(alive(child)).toBe(true);
+        const command = sleepingGate(leaderFile, childFile);
+        const exitCode = await new Promise<number>((resolve, reject) => {
+          const cp = spawn(
+            "bun",
+            ["-e", code, worktree, command, leaderFile, childFile, launchFile],
+            { stdio: "inherit" },
+          );
+          cp.on("error", reject);
+          cp.on("exit", (status) => resolve(status ?? 1));
+        });
+        expect(exitCode).toBe(0);
 
-      await prepareIntegrationCheckout(runtime);
-      // The tree carries another launch's marker, so removal in this launch
-      // leaves it; only that launch's takeover sweep may kill it.
-      expect(alive(child)).toBe(true);
+        leader = await waitForPid(leaderFile);
+        const child = await waitForPid(childFile);
+        expect(alive(child)).toBe(true);
 
-      await reapTakeoverBackstop(fs.readFileSync(launchFile, "utf8"));
+        await prepareIntegrationCheckout(runtime);
+        // The tree carries another launch's marker, so removal in this launch
+        // leaves it; only that launch's takeover sweep may kill it.
+        expect(alive(child)).toBe(true);
 
-      await expectDead(child);
-      await expectDead(leader);
-    } finally {
-      killGroup(leader);
-      cleanupFlowRepo(repo);
-      fs.rmSync(shared, { recursive: true, force: true });
-    }
-  }, 30_000);
+        await reapTakeoverBackstop(fs.readFileSync(launchFile, "utf8"));
+
+        await expectDead(child);
+        await expectDead(leader);
+      } finally {
+        killGroup(leader);
+        cleanupFlowRepo(repo);
+        fs.rmSync(shared, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
 }
 
 function gateProcessTreeLifecyclePart5() {
@@ -381,32 +401,35 @@ function gateProcessTreeLifecyclePart6() {
     }
   });
 
-  it("spares a concurrent gate's tracked group in the same worktree", async () => {
-    const dir = tmpDir("sibling");
-    const leaderFile = path.join(dir, "leader.pid");
-    const childFile = path.join(dir, "child.pid");
-    const live = runDeclaredGate(dir, {
-      id: "live",
-      command: sleepingGate(leaderFile, childFile),
-      timeoutSec: 30,
-    });
-    let leader: number | undefined;
-    try {
-      leader = await waitForPid(leaderFile);
-      const child = await waitForPid(childFile);
-      const timed: GateConfig = {
-        id: "timed",
-        command: "sleep 300",
-        timeoutSec: 0.2,
-      };
-      const { res } = await runDeclaredGate(dir, timed);
-      expect(res.timedOut).toBe(true);
-      expect(alive(leader)).toBe(true);
-      expect(alive(child)).toBe(true);
-    } finally {
-      killGroup(leader);
-      await live;
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
+  it.skipIf(process.platform === "win32")(
+    "spares a concurrent gate's tracked group in the same worktree",
+    async () => {
+      const dir = tmpDir("sibling");
+      const leaderFile = path.join(dir, "leader.pid");
+      const childFile = path.join(dir, "child.pid");
+      const live = runDeclaredGate(dir, {
+        id: "live",
+        command: sleepingGate(leaderFile, childFile),
+        timeoutSec: 30,
+      });
+      let leader: number | undefined;
+      try {
+        leader = await waitForPid(leaderFile);
+        const child = await waitForPid(childFile);
+        const timed: GateConfig = {
+          id: "timed",
+          command: "sleep 300",
+          timeoutSec: 0.2,
+        };
+        const { res } = await runDeclaredGate(dir, timed);
+        expect(res.timedOut).toBe(true);
+        expect(alive(leader)).toBe(true);
+        expect(alive(child)).toBe(true);
+      } finally {
+        killGroup(leader);
+        await live;
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 }

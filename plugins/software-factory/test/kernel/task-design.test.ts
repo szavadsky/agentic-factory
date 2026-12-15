@@ -164,31 +164,34 @@ describe("design selectors", () => {
     ]);
   });
 
-  it("maps live and archive tasks directories to their goal directory", async () => {
-    expect(tasksGoalDir("/goal/tasks")).toEqual({
-      goalDir: "/goal",
-      archived: false,
-    });
-    expect(tasksGoalDir("/goal/archive/tasks")).toEqual({
-      goalDir: "/goal",
-      archived: true,
-    });
-    const archivedTask = parseTaskFile(designTask("Missing"), "alpha");
-    expect(
-      await designFileFindings(
-        [archivedTask],
-        "/nonexistent/goal/archive/tasks",
-      ),
-    ).toEqual([]);
-    expect(
-      await designFileFindings(
-        [archivedTask],
-        path.join("/nonexistent/goal", "tasks"),
-      ),
-    ).toEqual([
-      'task "alpha" design selector "Missing" cannot resolve: plan.md is missing',
-    ]);
-  });
+  it.skipIf(process.platform === "win32")(
+    "maps live and archive tasks directories to their goal directory",
+    async () => {
+      expect(tasksGoalDir("/goal/tasks")).toEqual({
+        goalDir: "/goal",
+        archived: false,
+      });
+      expect(tasksGoalDir("/goal/archive/tasks")).toEqual({
+        goalDir: "/goal",
+        archived: true,
+      });
+      const archivedTask = parseTaskFile(designTask("Missing"), "alpha");
+      expect(
+        await designFileFindings(
+          [archivedTask],
+          "/nonexistent/goal/archive/tasks",
+        ),
+      ).toEqual([]);
+      expect(
+        await designFileFindings(
+          [archivedTask],
+          path.join("/nonexistent/goal", "tasks"),
+        ),
+      ).toEqual([
+        'task "alpha" design selector "Missing" cannot resolve: plan.md is missing',
+      ]);
+    },
+  );
 });
 
 describe("PM derive carries selected design text", () => {

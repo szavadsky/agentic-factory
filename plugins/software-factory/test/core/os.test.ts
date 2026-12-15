@@ -269,6 +269,26 @@ describe("macOS OS driver", () => {
     expect(os.processes()).toEqual([]);
   });
 
+  it("treats a zombie or an empty ps stat as dead and a failing ps stat as the signal verdict", () => {
+    const os = darwinOs(
+      primitives({
+        exec: (_exe, args) => {
+          const pid = args.find((arg) => /^\d+$/.test(arg));
+          if (pid === "42") return "Ss\n";
+          if (pid === "43") return "Z+\n";
+          if (pid === "44") return "";
+          throw errno("ENOENT");
+        },
+        signal: () => {},
+      }),
+    );
+    expect(os.isProcessAlive(42)).toBe(true);
+    expect(os.isProcessAlive(43)).toBe(false);
+    expect(os.isProcessAlive(44)).toBe(false);
+    expect(os.isProcessAlive(45)).toBe(true);
+    expect(os.isProcessAlive(0)).toBe(false);
+  });
+
   it("names the system bash and shares the signal rules", () => {
     const calls: SignalCall[] = [];
     const os = darwinOs(primitives());

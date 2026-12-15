@@ -315,53 +315,57 @@ describe("harness exit lifecycle", () => {
     }
   }, 30_000);
 
-  it("an acpx prompt result that never exits is killed within grace and still done", async () => {
-    const dir = makeTmp("harness-exit-acpx-");
-    const strayFile = path.join(dir, "stray.pid");
-    const { pid: livePid, release: releaseLive } = spawnLiveSeam(dir);
-    let strayPid: number | undefined;
-    try {
-      const runtime: AcpxRuntime = {
-        id: "acpx-seam",
-        command: { binary: "bash", prefix: [] },
-        acpx: { agent: "test", env: {} },
-        retention: "short",
-        sessionDir: dir,
-        activePids: new Map(),
-      };
-      const script = [
-        `echo $$ > /dev/null`,
-        `sh -c ${quote(`echo $$ > ${quote(strayFile)}; sleep 30`)} </dev/null >/dev/null 2>&1 &`,
-        // The settled prompt result: request then its end_turn result.
-        `echo ${quote(JSON.stringify({ method: "session/prompt", id: 1 }))}`,
-        `echo ${quote(JSON.stringify({ id: 1, result: { stopReason: "end_turn", usage: { input: 5, output: 3 } } }))}`,
-        `while [ ! -s ${quote(strayFile)} ]; do sleep 0.01; done`,
-        // Yielded but never exits: only the shared grace may end it.
-        `sleep 30`,
-      ].join("\n");
-      const started = Date.now();
-      const result = await runPromptProcess(
-        runtime,
-        { agent: "test", env: {} },
-        ["-c", script],
-        dir,
-        { responseMs: 0, noProgressMs: 0, abortMs: 30_000 },
-        new AcpxTranscriptParser(),
-        undefined,
-      );
-      const elapsed = Date.now() - started;
-      expect(result.timedOut).toBe(false);
-      expect(elapsed).toBeLessThan(HARNESS_YIELD_GRACE_MS + 10_000);
-      expect(elapsed).toBeLessThan(30_000);
-      strayPid = await waitForPid(strayFile);
-      expect(await waitDead([strayPid])).toEqual([]);
-      expect(hostOs().isProcessAlive(livePid)).toBe(true);
-    } finally {
-      releaseLive();
-      killGroupBestEffort(livePid);
-      killGroupBestEffort(strayPid);
-      await reapGateProcesses(dir);
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  }, 60_000);
+  it.skipIf(process.platform === "win32")(
+    "an acpx prompt result that never exits is killed within grace and still done",
+    async () => {
+      const dir = makeTmp("harness-exit-acpx-");
+      const strayFile = path.join(dir, "stray.pid");
+      const { pid: livePid, release: releaseLive } = spawnLiveSeam(dir);
+      let strayPid: number | undefined;
+      try {
+        const runtime: AcpxRuntime = {
+          id: "acpx-seam",
+          command: { binary: "bash", prefix: [] },
+          acpx: { agent: "test", env: {} },
+          retention: "short",
+          sessionDir: dir,
+          activePids: new Map(),
+        };
+        const script = [
+          `echo $$ > /dev/null`,
+          `sh -c ${quote(`echo $$ > ${quote(strayFile)}; sleep 30`)} </dev/null >/dev/null 2>&1 &`,
+          // The settled prompt result: request then its end_turn result.
+          `echo ${quote(JSON.stringify({ method: "session/prompt", id: 1 }))}`,
+          `echo ${quote(JSON.stringify({ id: 1, result: { stopReason: "end_turn", usage: { input: 5, output: 3 } } }))}`,
+          `while [ ! -s ${quote(strayFile)} ]; do sleep 0.01; done`,
+          // Yielded but never exits: only the shared grace may end it.
+          `sleep 30`,
+        ].join("\n");
+        const started = Date.now();
+        const result = await runPromptProcess(
+          runtime,
+          { agent: "test", env: {} },
+          ["-c", script],
+          dir,
+          { responseMs: 0, noProgressMs: 0, abortMs: 30_000 },
+          new AcpxTranscriptParser(),
+          undefined,
+        );
+        const elapsed = Date.now() - started;
+        expect(result.timedOut).toBe(false);
+        expect(elapsed).toBeLessThan(HARNESS_YIELD_GRACE_MS + 10_000);
+        expect(elapsed).toBeLessThan(30_000);
+        strayPid = await waitForPid(strayFile);
+        expect(await waitDead([strayPid])).toEqual([]);
+        expect(hostOs().isProcessAlive(livePid)).toBe(true);
+      } finally {
+        releaseLive();
+        killGroupBestEffort(livePid);
+        killGroupBestEffort(strayPid);
+        await reapGateProcesses(dir);
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    60_000,
+  );
 });

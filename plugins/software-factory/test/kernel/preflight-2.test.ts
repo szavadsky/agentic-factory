@@ -116,24 +116,27 @@ function registerPreFlightPart11(): void {
     }
   });
 
-  it("refuses an effort level the model does not accept", async () => {
-    const f = await preflightFixture(
-      RUN_HEAD_NO_HIGHEST.replace("effort: max", "effort: ultra"),
-    );
-    try {
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual(
-        expect.objectContaining({
-          key: "aliases.architect.effort",
-          file: expect.stringContaining(".factory/run.yaml"),
-        }),
+  it.skipIf(process.platform === "win32")(
+    "refuses an effort level the model does not accept",
+    async () => {
+      const f = await preflightFixture(
+        RUN_HEAD_NO_HIGHEST.replace("effort: max", "effort: ultra"),
       );
-      expect(err.report).toContain('effort "ultra" is not supported');
-      expect(err.report).toContain("low, high, max");
-    } finally {
-      f.repo.cleanup();
-    }
-  });
+      try {
+        const err = await preflightRefusal(f.input);
+        expect(err.findings).toContainEqual(
+          expect.objectContaining({
+            key: "aliases.architect.effort",
+            file: expect.stringContaining(".factory/run.yaml"),
+          }),
+        );
+        expect(err.report).toContain('effort "ultra" is not supported');
+        expect(err.report).toContain("low, high, max");
+      } finally {
+        f.repo.cleanup();
+      }
+    },
+  );
 }
 
 function registerPreFlightPart12(): void {

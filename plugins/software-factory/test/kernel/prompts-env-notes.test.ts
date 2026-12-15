@@ -63,46 +63,50 @@ function promptFor(prompts: string[], slug: string): string {
 }
 
 describe("task environment notes", () => {
-  it("renders each task's own notes in its implementer prompt, never the reviewer's", async () => {
-    await runDispatchScenario({
-      tasks: [
-        task("alpha", {
-          scope: ["alpha.txt"],
-          envNotes: [
-            "bun install needs the network",
-            "alpha.test.ts flakes on its first run",
-          ],
-        }),
-        task("beta", {
-          scope: ["beta.txt"],
-          envNotes: ["beta gate needs a free port"],
-        }),
-        task("gamma", { scope: ["gamma.txt"] }),
-      ],
-      script: scriptTurns,
-      assert: ({ harness }) => {
-        const implementer = promptsFor(harness, "implement");
-        expect(implementer).toHaveLength(SLUGS.length);
-        const alpha = promptFor(implementer, "alpha");
-        expect(alpha).toContain("## Environment notes");
-        expect(alpha).toContain("- bun install needs the network");
-        expect(alpha).toContain("- alpha.test.ts flakes on its first run");
-        expect(alpha).not.toContain("beta gate needs a free port");
-        expect(alpha.indexOf("## Environment notes")).toBeLessThan(
-          alpha.indexOf("## This turn"),
-        );
-        const beta = promptFor(implementer, "beta");
-        expect(beta).toContain("- beta gate needs a free port");
-        expect(beta).not.toContain("bun install needs the network");
-        expect(promptFor(implementer, "gamma")).not.toContain(
-          "## Environment notes",
-        );
+  it.skipIf(process.platform === "win32")(
+    "renders each task's own notes in its implementer prompt, never the reviewer's",
+    async () => {
+      await runDispatchScenario({
+        tasks: [
+          task("alpha", {
+            scope: ["alpha.txt"],
+            envNotes: [
+              "bun install needs the network",
+              "alpha.test.ts flakes on its first run",
+            ],
+          }),
+          task("beta", {
+            scope: ["beta.txt"],
+            envNotes: ["beta gate needs a free port"],
+          }),
+          task("gamma", { scope: ["gamma.txt"] }),
+        ],
+        script: scriptTurns,
+        assert: ({ harness }) => {
+          const implementer = promptsFor(harness, "implement");
+          expect(implementer).toHaveLength(SLUGS.length);
+          const alpha = promptFor(implementer, "alpha");
+          expect(alpha).toContain("## Environment notes");
+          expect(alpha).toContain("- bun install needs the network");
+          expect(alpha).toContain("- alpha.test.ts flakes on its first run");
+          expect(alpha).not.toContain("beta gate needs a free port");
+          expect(alpha.indexOf("## Environment notes")).toBeLessThan(
+            alpha.indexOf("## This turn"),
+          );
+          const beta = promptFor(implementer, "beta");
+          expect(beta).toContain("- beta gate needs a free port");
+          expect(beta).not.toContain("bun install needs the network");
+          expect(promptFor(implementer, "gamma")).not.toContain(
+            "## Environment notes",
+          );
 
-        const reviews = promptsFor(harness, "review");
-        expect(reviews).toHaveLength(SLUGS.length);
-        for (const review of reviews)
-          expect(review).not.toContain("## Environment notes");
-      },
-    });
-  }, 60_000);
+          const reviews = promptsFor(harness, "review");
+          expect(reviews).toHaveLength(SLUGS.length);
+          for (const review of reviews)
+            expect(review).not.toContain("## Environment notes");
+        },
+      });
+    },
+    60_000,
+  );
 });

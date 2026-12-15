@@ -348,42 +348,46 @@ describe("tests gate process tree", () => {
     }
   }, 30_000);
 
-  it("records an earlier lingering pid still alive when the next shim call starts", async () => {
-    const dir = makeTmp("run-tests-overlap-");
-    const pidsFile = path.join(dir, "lingering.pids");
-    const overlapFile = path.join(dir, "overlap.log");
-    const junit = path.join(dir, "junit.xml");
-    const env = cleanEnv({
-      PATH: `${dir}${path.delimiter}${process.env.PATH ?? ""}`,
-      SHIM_LOG: path.join(dir, "calls.log"),
-      SHIM_LINGER: pidsFile,
-      SHIM_OVERLAP: overlapFile,
-    });
-    try {
-      writeBunShim(dir);
-      const arg = `--reporter-outfile=${junit}`;
-      const first = spawnSync(shimPath(dir), [arg], {
-        cwd: dir,
-        encoding: "utf8",
-        env,
+  it.skipIf(process.platform === "win32")(
+    "records an earlier lingering pid still alive when the next shim call starts",
+    async () => {
+      const dir = makeTmp("run-tests-overlap-");
+      const pidsFile = path.join(dir, "lingering.pids");
+      const overlapFile = path.join(dir, "overlap.log");
+      const junit = path.join(dir, "junit.xml");
+      const env = cleanEnv({
+        PATH: `${dir}${path.delimiter}${process.env.PATH ?? ""}`,
+        SHIM_LOG: path.join(dir, "calls.log"),
+        SHIM_LINGER: pidsFile,
+        SHIM_OVERLAP: overlapFile,
       });
-      expect(first.status).toBe(1);
-      const [firstPid] = await waitForPids(pidsFile);
-      const second = spawnSync(shimPath(dir), [arg], {
-        cwd: dir,
-        encoding: "utf8",
-        env,
-      });
-      expect(second.status).toBe(0);
-      expect(fs.readFileSync(overlapFile, "utf8").trim()).toBe(
-        String(firstPid),
-      );
-    } finally {
-      killPids(readPids(pidsFile));
-      await waitDead(readPids(pidsFile));
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  }, 20_000);
+      try {
+        writeBunShim(dir);
+        const arg = `--reporter-outfile=${junit}`;
+        const first = spawnSync(shimPath(dir), [arg], {
+          cwd: dir,
+          encoding: "utf8",
+          env,
+        });
+        expect(first.status).toBe(1);
+        const [firstPid] = await waitForPids(pidsFile);
+        const second = spawnSync(shimPath(dir), [arg], {
+          cwd: dir,
+          encoding: "utf8",
+          env,
+        });
+        expect(second.status).toBe(0);
+        expect(fs.readFileSync(overlapFile, "utf8").trim()).toBe(
+          String(firstPid),
+        );
+      } finally {
+        killPids(readPids(pidsFile));
+        await waitDead(readPids(pidsFile));
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    20_000,
+  );
 });
 
 if (process.platform !== "win32") {

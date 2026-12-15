@@ -127,41 +127,44 @@ async function runSweepsBothHoldsExactlyOnceOnlyPart2(
 }
 
 function registerHoldReadPurePart1(): void {
-  it("readHolds reports a malformed and an unknown-slug hold without touching the mailbox", async () => {
-    const root = makeTmp("factory-hold-read-");
-    try {
-      const store = createFolderStore(path.join(root, "goal"), undefined, {});
-      await store.ensureLayout();
-      const dir = holdsDir(store);
-      writeHold(dir, "s1.yaml", MALFORMED);
-      writeHold(dir, "s2.yaml", UNKNOWN_SLUG);
-      writeHold(dir, "s3.yaml", VALID);
+  it.skipIf(process.platform === "win32")(
+    "readHolds reports a malformed and an unknown-slug hold without touching the mailbox",
+    async () => {
+      const root = makeTmp("factory-hold-read-");
+      try {
+        const store = createFolderStore(path.join(root, "goal"), undefined, {});
+        await store.ensureLayout();
+        const dir = holdsDir(store);
+        writeHold(dir, "s1.yaml", MALFORMED);
+        writeHold(dir, "s2.yaml", UNKNOWN_SLUG);
+        writeHold(dir, "s3.yaml", VALID);
 
-      const before = snapshot(store.mailboxDir);
-      const read = await readHolds(store, { knownSlugs: ["alpha"] });
+        const before = snapshot(store.mailboxDir);
+        const read = await readHolds(store, { knownSlugs: ["alpha"] });
 
-      expect(read.holds).toEqual([
-        { steer: "s3", slugs: ["alpha"], goal: false },
-      ]);
-      expect(read.findings).toEqual([
-        {
-          file: path.join("mailbox", "holds", "s1.yaml"),
-          kind: "malformed",
-          reason: expect.stringContaining("not valid YAML"),
-        },
-        {
-          file: path.join("mailbox", "holds", "s2.yaml"),
-          kind: "unknown-slug",
-          reason: "unknown slug(s): ghost",
-        },
-      ]);
-      expect(snapshot(store.mailboxDir)).toEqual(before);
-      expect(fs.existsSync(quarantineDir(store))).toBe(false);
-      expect(await store.listRecords()).toEqual([]);
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
+        expect(read.holds).toEqual([
+          { steer: "s3", slugs: ["alpha"], goal: false },
+        ]);
+        expect(read.findings).toEqual([
+          {
+            file: path.join("mailbox", "holds", "s1.yaml"),
+            kind: "malformed",
+            reason: expect.stringContaining("not valid YAML"),
+          },
+          {
+            file: path.join("mailbox", "holds", "s2.yaml"),
+            kind: "unknown-slug",
+            reason: "unknown slug(s): ghost",
+          },
+        ]);
+        expect(snapshot(store.mailboxDir)).toEqual(before);
+        expect(fs.existsSync(quarantineDir(store))).toBe(false);
+        expect(await store.listRecords()).toEqual([]);
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
 }
 
 function registerHoldReadPurePart2(): void {

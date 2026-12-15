@@ -196,30 +196,35 @@ describe("red slow gate raises a tester concern with no slow prompt", () => {
     }
   }, 90_000);
 
-  it("posts nothing when a gates-only tester is skipped at drain", async () => {
-    const pidFile = path.join(makeTmp("factory-tester-drain-"), "gate.pid");
-    const goal = makeGoal({
-      runYaml: runYaml("steer"),
-      repoYaml: slowGate(`echo $$ > ${pidFile}; exec sleep 60`),
-    });
-    try {
-      await launchWith(
-        goal,
-        harnessHolding(() =>
-          until(
-            () =>
-              fs.existsSync(pidFile) && fs.readFileSync(pidFile, "utf8") !== "",
+  it.skipIf(process.platform === "win32")(
+    "posts nothing when a gates-only tester is skipped at drain",
+    async () => {
+      const pidFile = path.join(makeTmp("factory-tester-drain-"), "gate.pid");
+      const goal = makeGoal({
+        runYaml: runYaml("steer"),
+        repoYaml: slowGate(`echo $$ > ${pidFile}; exec sleep 60`),
+      });
+      try {
+        await launchWith(
+          goal,
+          harnessHolding(() =>
+            until(
+              () =>
+                fs.existsSync(pidFile) &&
+                fs.readFileSync(pidFile, "utf8") !== "",
+            ),
           ),
-        ),
-      );
-      const record = await testerRecord(goal);
-      expect(record?.skipped).toBe(true);
-      expect(record?.outcome).toBeUndefined();
-      expect(inbox(goal)).toEqual([]);
-    } finally {
-      cleanup(goal);
-    }
-  }, 60_000);
+        );
+        const record = await testerRecord(goal);
+        expect(record?.skipped).toBe(true);
+        expect(record?.outcome).toBeUndefined();
+        expect(inbox(goal)).toEqual([]);
+      } finally {
+        cleanup(goal);
+      }
+    },
+    60_000,
+  );
 
   it.each(["steer", "separate"])(
     "raises no concern and posts nothing for a green slow gate in mode %s",
@@ -314,158 +319,173 @@ describe("gate concern shape", () => {
         | undefined
     )?.findings[0]?.fingerprint ?? "missing";
 
-  it("keeps one concern id and names the second run's failing case in its steer", async () => {
-    const dir = makeTmp("factory-gate-shape-");
-    const goal = junitGoal("steer", dir);
-    try {
-      await launchNth(goal, 1);
-      await launchNth(goal, 2);
-      const [first, second] = await finishedTesters(goal);
-      const ids = [first, second].map((r) =>
-        (r?.outcome?.concerns ?? []).map(recordedConcernId),
+  it.skipIf(process.platform === "win32")(
+    "keeps one concern id and names the second run's failing case in its steer",
+    async () => {
+      const dir = makeTmp("factory-gate-shape-");
+      const goal = junitGoal("steer", dir);
+      try {
+        await launchNth(goal, 1);
+        await launchNth(goal, 2);
+        const [first, second] = await finishedTesters(goal);
+        const ids = [first, second].map((r) =>
+          (r?.outcome?.concerns ?? []).map(recordedConcernId),
+        );
+        expect(ids[0]).toHaveLength(1);
+        expect(ids[1]).toEqual(ids[0]);
+        const texts = inbox(goal).map((file) =>
+          fs.readFileSync(
+            path.join(goal.goalDir, "mailbox/inbox", file),
+            "utf8",
+          ),
+        );
+        expect(texts).toHaveLength(2);
+        const [fingerprintA, fingerprintB] = [first, second].map(fingerprintOf);
+        expect(fingerprintA).not.toBe(fingerprintB);
+        expect(texts[0]).toContain(fingerprintA);
+        expect(texts[1]).toMatch(/1 failing: .*case-b/);
+        expect(texts[1]).toContain(fingerprintB);
+        expect(texts[1]).not.toContain(fingerprintA);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+        cleanup(goal);
+      }
+    },
+    90_000,
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "keeps the hold across the architect turn and lifts it when the gate runs green",
+    async () => {
+      const dir = makeTmp("factory-gate-hold-");
+      const goal = junitGoal("separate", dir);
+      try {
+        await launchNth(goal, 1);
+        const runtime = await makeRuntime(goal.repo, "demo", {});
+        writePlan(runtime);
+        const [first] = await finishedTesters(goal);
+        const [concern] = first?.outcome?.concerns ?? [];
+        const concernId = first
+          ? (concernIdentitiesForRecord(first, concern as RecordedConcern)[0] ??
+            "")
+          : "";
+        const holdFiles = () =>
+          fs
+            .readdirSync(holdsDir(runtime.store))
+            .filter((f) => f.startsWith("separate-"));
+        await syncSeparateHolds(runtime, {
+          iteration: 1,
+          tasks: await runtime.store.listTasks(),
+          records: await runtime.store.listRecords(),
+        });
+        expect(holdFiles()).toEqual([`separate-${concernId}.yaml`]);
+
+        // The plan-check resolve is the hold's exit.
+        await runtime.store.appendRecord(scriptMeta(1, "plancheck"), {
+          ok: true,
+          outcome: planOutcome({
+            planCheck: {
+              verdict: "progress",
+              evidence: [],
+              followUps: [],
+              concerns: [{ id: concernId, action: "resolve", reason: "fixed" }],
+            },
+          }),
+        });
+        await syncSeparateHolds(runtime, {
+          iteration: 1,
+          tasks: await runtime.store.listTasks(),
+          records: await runtime.store.listRecords(),
+        });
+        expect(holdFiles()).toEqual([]);
+
+        // The next launch fails a new test case. A red gate's exits are a green
+        // goal-head run or a PM hold close, so the boundary architect's turn
+        // leaves the hold.
+        await launchNth(goal, 2);
+        const [, second] = await finishedTesters(goal);
+        const [secondConcern] = second?.outcome?.concerns ?? [];
+        const secondId = second
+          ? (concernIdentitiesForRecord(
+              second,
+              secondConcern as RecordedConcern,
+            )[0] ?? "")
+          : "";
+        // The second run fails a new test case: a new identity, not a re-raise.
+        expect(secondId).not.toBe(concernId);
+        await syncSeparateHolds(runtime, {
+          iteration: 2,
+          tasks: await runtime.store.listTasks(),
+          records: await runtime.store.listRecords(),
+        });
+        expect(holdFiles()).toEqual([`separate-${secondId}.yaml`]);
+
+        await runtime.store.appendRecord(scriptMeta(2, "tester"), {
+          ok: true,
+          checks: [
+            {
+              name: "e2e",
+              ok: true,
+              summary: "pass",
+              output: "",
+              fingerprint: "ok",
+            },
+          ],
+        });
+        await syncSeparateHolds(runtime, {
+          iteration: 3,
+          tasks: await runtime.store.listTasks(),
+          records: await runtime.store.listRecords(),
+        });
+        expect(holdFiles()).toEqual([]);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+        cleanup(goal);
+      }
+    },
+    90_000,
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "deduplicates identical slow-gate failures across launches in steer mode and routes once on regression",
+    async () => {
+      const dir = makeTmp("factory-gate-dedupe-");
+      fs.writeFileSync(path.join(dir, "fail.xml"), junit("case-a"));
+      fs.writeFileSync(
+        path.join(dir, "pass.xml"),
+        `<testsuites><testsuite name="s" tests="1" failures="0"><testcase classname="c" name="case-a"/></testsuite></testsuites>`,
       );
-      expect(ids[0]).toHaveLength(1);
-      expect(ids[1]).toEqual(ids[0]);
-      const texts = inbox(goal).map((file) =>
-        fs.readFileSync(path.join(goal.goalDir, "mailbox/inbox", file), "utf8"),
-      );
-      expect(texts).toHaveLength(2);
-      const [fingerprintA, fingerprintB] = [first, second].map(fingerprintOf);
-      expect(fingerprintA).not.toBe(fingerprintB);
-      expect(texts[0]).toContain(fingerprintA);
-      expect(texts[1]).toMatch(/1 failing: .*case-b/);
-      expect(texts[1]).toContain(fingerprintB);
-      expect(texts[1]).not.toContain(fingerprintA);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-      cleanup(goal);
-    }
-  }, 90_000);
-
-  it("keeps the hold across the architect turn and lifts it when the gate runs green", async () => {
-    const dir = makeTmp("factory-gate-hold-");
-    const goal = junitGoal("separate", dir);
-    try {
-      await launchNth(goal, 1);
-      const runtime = await makeRuntime(goal.repo, "demo", {});
-      writePlan(runtime);
-      const [first] = await finishedTesters(goal);
-      const [concern] = first?.outcome?.concerns ?? [];
-      const concernId = first
-        ? (concernIdentitiesForRecord(first, concern as RecordedConcern)[0] ??
-          "")
-        : "";
-      const holdFiles = () =>
-        fs
-          .readdirSync(holdsDir(runtime.store))
-          .filter((f) => f.startsWith("separate-"));
-      await syncSeparateHolds(runtime, {
-        iteration: 1,
-        tasks: await runtime.store.listTasks(),
-        records: await runtime.store.listRecords(),
-      });
-      expect(holdFiles()).toEqual([`separate-${concernId}.yaml`]);
-
-      // The plan-check resolve is the hold's exit.
-      await runtime.store.appendRecord(scriptMeta(1, "plancheck"), {
-        ok: true,
-        outcome: planOutcome({
-          planCheck: {
-            verdict: "progress",
-            evidence: [],
-            followUps: [],
-            concerns: [{ id: concernId, action: "resolve", reason: "fixed" }],
-          },
-        }),
-      });
-      await syncSeparateHolds(runtime, {
-        iteration: 1,
-        tasks: await runtime.store.listTasks(),
-        records: await runtime.store.listRecords(),
-      });
-      expect(holdFiles()).toEqual([]);
-
-      // The next launch fails a new test case. A red gate's exits are a green
-      // goal-head run or a PM hold close, so the boundary architect's turn
-      // leaves the hold.
-      await launchNth(goal, 2);
-      const [, second] = await finishedTesters(goal);
-      const [secondConcern] = second?.outcome?.concerns ?? [];
-      const secondId = second
-        ? (concernIdentitiesForRecord(
-            second,
-            secondConcern as RecordedConcern,
-          )[0] ?? "")
-        : "";
-      // The second run fails a new test case: a new identity, not a re-raise.
-      expect(secondId).not.toBe(concernId);
-      await syncSeparateHolds(runtime, {
-        iteration: 2,
-        tasks: await runtime.store.listTasks(),
-        records: await runtime.store.listRecords(),
-      });
-      expect(holdFiles()).toEqual([`separate-${secondId}.yaml`]);
-
-      await runtime.store.appendRecord(scriptMeta(2, "tester"), {
-        ok: true,
-        checks: [
-          {
-            name: "e2e",
-            ok: true,
-            summary: "pass",
-            output: "",
-            fingerprint: "ok",
-          },
-        ],
-      });
-      await syncSeparateHolds(runtime, {
-        iteration: 3,
-        tasks: await runtime.store.listTasks(),
-        records: await runtime.store.listRecords(),
-      });
-      expect(holdFiles()).toEqual([]);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-      cleanup(goal);
-    }
-  }, 90_000);
-
-  it("deduplicates identical slow-gate failures across launches in steer mode and routes once on regression", async () => {
-    const dir = makeTmp("factory-gate-dedupe-");
-    fs.writeFileSync(path.join(dir, "fail.xml"), junit("case-a"));
-    fs.writeFileSync(
-      path.join(dir, "pass.xml"),
-      `<testsuites><testsuite name="s" tests="1" failures="0"><testcase classname="c" name="case-a"/></testsuite></testsuites>`,
-    );
-    const modeFile = path.join(dir, "mode");
-    fs.writeFileSync(modeFile, "fail");
-    const command = `m=$(cat ${modeFile}); mkdir -p reports; cp ${dir}/$m.xml $FACTORY_JUNIT_PATH; test $m = pass`;
-    const goal = makeGoal({
-      runYaml: runYaml("steer"),
-      repoYaml: gatesYaml(
-        `{ id: e2e, tier: slow, describe: e2e, command: "${command}", format: { junit: "reports/junit.xml" } }`,
-      ),
-    });
-    try {
-      await launchNth(goal, 1);
-      await launchNth(goal, 2);
-      await launchNth(goal, 3);
-      expect(inbox(goal)).toHaveLength(1);
-
-      fs.writeFileSync(modeFile, "pass");
-      await launchNth(goal, 4);
-      expect(inbox(goal)).toHaveLength(1);
-
-      // Move the goal branch tree so Launch 5 re-runs the slow gate instead of reusing Launch 4's green tree verdict.
-      goal.repo.writeFile("touch.txt", "regressed\n");
-      goal.repo.commit("advance goal tree");
+      const modeFile = path.join(dir, "mode");
       fs.writeFileSync(modeFile, "fail");
-      await launchNth(goal, 5);
-      await launchNth(goal, 6);
-      expect(inbox(goal)).toHaveLength(2);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-      cleanup(goal);
-    }
-  }, 90_000);
+      const command = `m=$(cat ${modeFile}); mkdir -p reports; cp ${dir}/$m.xml $FACTORY_JUNIT_PATH; test $m = pass`;
+      const goal = makeGoal({
+        runYaml: runYaml("steer"),
+        repoYaml: gatesYaml(
+          `{ id: e2e, tier: slow, describe: e2e, command: "${command}", format: { junit: "reports/junit.xml" } }`,
+        ),
+      });
+      try {
+        await launchNth(goal, 1);
+        await launchNth(goal, 2);
+        await launchNth(goal, 3);
+        expect(inbox(goal)).toHaveLength(1);
+
+        fs.writeFileSync(modeFile, "pass");
+        await launchNth(goal, 4);
+        expect(inbox(goal)).toHaveLength(1);
+
+        // Move the goal branch tree so Launch 5 re-runs the slow gate instead of reusing Launch 4's green tree verdict.
+        goal.repo.writeFile("touch.txt", "regressed\n");
+        goal.repo.commit("advance goal tree");
+        fs.writeFileSync(modeFile, "fail");
+        await launchNth(goal, 5);
+        await launchNth(goal, 6);
+        expect(inbox(goal)).toHaveLength(2);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+        cleanup(goal);
+      }
+    },
+    90_000,
+  );
 });

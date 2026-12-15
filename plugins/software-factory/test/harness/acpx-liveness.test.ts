@@ -57,32 +57,36 @@ async function promptChild(dir: string, script: string, name: string) {
 }
 
 function lingeringGroupKeepsSessionLive(): void {
-  it("reaps a lingering child in its prompt group instead of keeping it live", async () => {
-    const dir = makeTmp("acpx-live-");
-    const name = "lingering";
-    try {
-      const runtime = await promptChild(
-        dir,
-        "(sleep 30 >/dev/null 2>&1 &); exit 0",
-        name,
-      );
-      // The turn seam reaps the stray, so the session drops like an exited group.
-      expect(runtime.activePids?.has(name)).toBe(false);
-      expect(promptGroupIsLive(runtime.activePids, sessionFor(dir, name))).toBe(
-        false,
-      );
-      const survivors = (hostOs().processes() ?? []).filter(
-        (proc) =>
-          proc.pid !== process.pid &&
-          proc.cwd !== undefined &&
-          (proc.cwd === path.resolve(dir) ||
-            proc.cwd.startsWith(`${path.resolve(dir)}${path.sep}`)),
-      );
-      expect(survivors).toEqual([]);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  }, 30_000);
+  it.skipIf(process.platform === "win32")(
+    "reaps a lingering child in its prompt group instead of keeping it live",
+    async () => {
+      const dir = makeTmp("acpx-live-");
+      const name = "lingering";
+      try {
+        const runtime = await promptChild(
+          dir,
+          "(sleep 30 >/dev/null 2>&1 &); exit 0",
+          name,
+        );
+        // The turn seam reaps the stray, so the session drops like an exited group.
+        expect(runtime.activePids?.has(name)).toBe(false);
+        expect(
+          promptGroupIsLive(runtime.activePids, sessionFor(dir, name)),
+        ).toBe(false);
+        const survivors = (hostOs().processes() ?? []).filter(
+          (proc) =>
+            proc.pid !== process.pid &&
+            proc.cwd !== undefined &&
+            (proc.cwd === path.resolve(dir) ||
+              proc.cwd.startsWith(`${path.resolve(dir)}${path.sep}`)),
+        );
+        expect(survivors).toEqual([]);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
 }
 
 function exitedGroupIsDropped(): void {

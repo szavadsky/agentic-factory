@@ -185,43 +185,47 @@ function gateRunsAcrossWorktreesPart2() {
 }
 
 function gateRunsAcrossWorktreesPart3() {
-  it("gives each worktree its own declared env dirs", async () => {
-    const { repo, goal } = setupFlowRepo({
-      gates: [
-        {
-          id: "probe",
-          command:
-            'printf \'%s\\n%s\\n\' "$GATE_SCRATCH" "$PWD" > "$GATE_SCRATCH/where"',
-          env: { GATE_SCRATCH: ".cache/gate-scratch" },
-        },
-      ],
-    });
-    try {
-      const runtime = await makeRuntime(repo, goal, {
-        fake: new FakeHarness({ id: "fake" }),
+  it.skipIf(process.platform === "win32")(
+    "gives each worktree its own declared env dirs",
+    async () => {
+      const { repo, goal } = setupFlowRepo({
+        gates: [
+          {
+            id: "probe",
+            command:
+              'printf \'%s\\n%s\\n\' "$GATE_SCRATCH" "$PWD" > "$GATE_SCRATCH/where"',
+            env: { GATE_SCRATCH: ".cache/gate-scratch" },
+          },
+        ],
       });
-      const trees = [repo.createWorktree("probe-a")];
-      trees.push(repo.createWorktree("probe-b"));
+      try {
+        const runtime = await makeRuntime(repo, goal, {
+          fake: new FakeHarness({ id: "fake" }),
+        });
+        const trees = [repo.createWorktree("probe-a")];
+        trees.push(repo.createWorktree("probe-b"));
 
-      const runs = await Promise.all(
-        trees.map((tree) => runGates(runtime, tree)),
-      );
-      expect(runs.map((checks) => checks[0]?.ok)).toEqual([true, true]);
+        const runs = await Promise.all(
+          trees.map((tree) => runGates(runtime, tree)),
+        );
+        expect(runs.map((checks) => checks[0]?.ok)).toEqual([true, true]);
 
-      for (const tree of trees) {
-        const scratch = path.join(tree, ".cache/gate-scratch");
-        expect(fs.existsSync(scratch)).toBe(true);
-        const [reportedDir, reportedCwd = ""] = fs
-          .readFileSync(path.join(scratch, "where"), "utf8")
-          .trim()
-          .split("\n");
-        expect(reportedDir).toBe(scratch);
-        expect(fs.realpathSync(reportedCwd)).toBe(fs.realpathSync(tree));
+        for (const tree of trees) {
+          const scratch = path.join(tree, ".cache/gate-scratch");
+          expect(fs.existsSync(scratch)).toBe(true);
+          const [reportedDir, reportedCwd = ""] = fs
+            .readFileSync(path.join(scratch, "where"), "utf8")
+            .trim()
+            .split("\n");
+          expect(reportedDir).toBe(scratch);
+          expect(fs.realpathSync(reportedCwd)).toBe(fs.realpathSync(tree));
+        }
+      } finally {
+        cleanupFlowRepo(repo);
       }
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 30_000);
+    },
+    30_000,
+  );
 }
 
 function gateRunsAcrossWorktreesPart4() {

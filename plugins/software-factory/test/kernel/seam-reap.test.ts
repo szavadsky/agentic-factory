@@ -62,32 +62,36 @@ function killGroupBestEffort(pgid: number | undefined): void {
 }
 
 describe("seam reap rule", () => {
-  it("reaps a backgrounded setsid child after a green gate exits", async () => {
-    const dir = makeTmp("seam-green-setsid-");
-    const childFile = path.join(dir, "child.pid");
-    let child: number | undefined;
-    try {
-      const gate: GateConfig = {
-        id: "green-setsid",
-        command: `${DETACH} sh -c ${quote(`echo $$ > ${quote(childFile)}; sleep 10`)} &`,
-        timeoutSec: 10,
-      };
-      const { res, check } = await runDeclaredGate(dir, gate);
-      expect(res.timedOut).toBe(false);
-      expect(res.code).toBe(0);
-      expect(check.ok).toBe(true);
+  it.skipIf(process.platform === "win32")(
+    "reaps a backgrounded setsid child after a green gate exits",
+    async () => {
+      const dir = makeTmp("seam-green-setsid-");
+      const childFile = path.join(dir, "child.pid");
+      let child: number | undefined;
+      try {
+        const gate: GateConfig = {
+          id: "green-setsid",
+          command: `${DETACH} sh -c ${quote(`echo $$ > ${quote(childFile)}; sleep 10`)} &`,
+          timeoutSec: 10,
+        };
+        const { res, check } = await runDeclaredGate(dir, gate);
+        expect(res.timedOut).toBe(false);
+        expect(res.code).toBe(0);
+        expect(check.ok).toBe(true);
 
-      child = await waitForPid(childFile);
-      expect(await waitDead([child])).toEqual([]);
-      const survivors = (hostOs().processes() ?? []).filter(
-        (proc) => proc.pid !== process.pid && isUnderDir(proc.cwd, dir),
-      );
-      expect(survivors).toEqual([]);
-    } finally {
-      killGroupBestEffort(child);
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  }, 30_000);
+        child = await waitForPid(childFile);
+        expect(await waitDead([child])).toEqual([]);
+        const survivors = (hostOs().processes() ?? []).filter(
+          (proc) => proc.pid !== process.pid && isUnderDir(proc.cwd, dir),
+        );
+        expect(survivors).toEqual([]);
+      } finally {
+        killGroupBestEffort(child);
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
 
   it("reaps a green gate's setsid child that ignores SIGTERM", async () => {
     const dir = makeTmp("seam-green-term-");
@@ -180,47 +184,51 @@ describe("seam reap rule", () => {
     }
   }, 30_000);
 
-  it("kills an aborted gate's whole tree including re-grouped descendants", async () => {
-    const dir = makeTmp("seam-abort-tree-");
-    const outside = makeTmp("seam-abort-outside-");
-    const leaderFile = path.join(dir, "leader.pid");
-    const childFile = path.join(dir, "child.pid");
-    let leader: number | undefined;
-    let child: number | undefined;
-    let running: ReturnType<typeof runDeclaredGate> | undefined;
-    try {
-      const inner = `cd ${quote(outside)}; echo $$ > ${quote(childFile)}; sleep 10`;
-      const abort = new AbortController();
-      running = runDeclaredGate(
-        dir,
-        {
-          id: "abort-tree",
-          command: [
-            `trap "" TERM`,
-            `echo $$ > ${quote(leaderFile)}`,
-            `${DETACH} sh -c ${quote(inner)} &`,
-            "wait",
-          ].join("\n"),
-          timeoutSec: 10,
-        },
-        undefined,
-        abort.signal,
-      );
+  it.skipIf(process.platform === "win32")(
+    "kills an aborted gate's whole tree including re-grouped descendants",
+    async () => {
+      const dir = makeTmp("seam-abort-tree-");
+      const outside = makeTmp("seam-abort-outside-");
+      const leaderFile = path.join(dir, "leader.pid");
+      const childFile = path.join(dir, "child.pid");
+      let leader: number | undefined;
+      let child: number | undefined;
+      let running: ReturnType<typeof runDeclaredGate> | undefined;
+      try {
+        const inner = `cd ${quote(outside)}; echo $$ > ${quote(childFile)}; sleep 10`;
+        const abort = new AbortController();
+        running = runDeclaredGate(
+          dir,
+          {
+            id: "abort-tree",
+            command: [
+              `trap "" TERM`,
+              `echo $$ > ${quote(leaderFile)}`,
+              `${DETACH} sh -c ${quote(inner)} &`,
+              "wait",
+            ].join("\n"),
+            timeoutSec: 10,
+          },
+          undefined,
+          abort.signal,
+        );
 
-      leader = await waitForPid(leaderFile);
-      child = await waitForPid(childFile);
-      abort.abort();
-      const { res } = await running;
-      expect(res.aborted).toBe(true);
-      expect(await waitDead([leader, child])).toEqual([]);
-    } finally {
-      killGroupBestEffort(leader);
-      killGroupBestEffort(child);
-      await running?.catch(() => undefined);
-      fs.rmSync(outside, { recursive: true, force: true });
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  }, 30_000);
+        leader = await waitForPid(leaderFile);
+        child = await waitForPid(childFile);
+        abort.abort();
+        const { res } = await running;
+        expect(res.aborted).toBe(true);
+        expect(await waitDead([leader, child])).toEqual([]);
+      } finally {
+        killGroupBestEffort(leader);
+        killGroupBestEffort(child);
+        await running?.catch(() => undefined);
+        fs.rmSync(outside, { recursive: true, force: true });
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
 });
 describe("seam reap rule — non-trapping leaders and concurrency", () => {
   it("kills a timed-out non-trapping gate's re-grouped descendant outside the worktree", async () => {
@@ -255,61 +263,67 @@ describe("seam reap rule — non-trapping leaders and concurrency", () => {
     }
   }, 30_000);
 
-  it("kills an aborted non-trapping gate's re-grouped descendant outside the worktree", async () => {
-    const dir = makeTmp("seam-abort-notrap-");
-    const outside = makeTmp("seam-abort-notrap-out-");
-    const leaderFile = path.join(dir, "leader.pid");
-    const childFile = path.join(dir, "child.pid");
-    let leader: number | undefined;
-    let child: number | undefined;
-    let running: ReturnType<typeof runDeclaredGate> | undefined;
-    try {
-      const inner = `cd ${quote(outside)}; echo $$ > ${quote(childFile)}; sleep 10`;
-      const abort = new AbortController();
-      running = runDeclaredGate(
-        dir,
-        {
-          id: "abort-notrap",
-          command: [
-            `echo $$ > ${quote(leaderFile)}`,
-            `${DETACH} sh -c ${quote(inner)} &`,
-            "sleep 10",
-          ].join("\n"),
-          timeoutSec: 10,
-        },
-        undefined,
-        abort.signal,
+  it.skipIf(process.platform === "win32")(
+    "kills an aborted non-trapping gate's re-grouped descendant outside the worktree",
+    async () => {
+      const dir = makeTmp("seam-abort-notrap-");
+      const outside = makeTmp("seam-abort-notrap-out-");
+      const leaderFile = path.join(dir, "leader.pid");
+      const childFile = path.join(dir, "child.pid");
+      let leader: number | undefined;
+      let child: number | undefined;
+      let running: ReturnType<typeof runDeclaredGate> | undefined;
+      try {
+        const inner = `cd ${quote(outside)}; echo $$ > ${quote(childFile)}; sleep 10`;
+        const abort = new AbortController();
+        running = runDeclaredGate(
+          dir,
+          {
+            id: "abort-notrap",
+            command: [
+              `echo $$ > ${quote(leaderFile)}`,
+              `${DETACH} sh -c ${quote(inner)} &`,
+              "sleep 10",
+            ].join("\n"),
+            timeoutSec: 10,
+          },
+          undefined,
+          abort.signal,
+        );
+
+        leader = await waitForPid(leaderFile);
+        child = await waitForPid(childFile);
+        abort.abort();
+        const { res } = await running;
+        expect(res.aborted).toBe(true);
+        expect(await waitDead([leader, child])).toEqual([]);
+      } finally {
+        killGroupBestEffort(leader);
+        killGroupBestEffort(child);
+        await running?.catch(() => undefined);
+        fs.rmSync(outside, { recursive: true, force: true });
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "kills a cancelled non-trapping gate's re-grouped descendant outside the worktree",
+    async () => {
+      const dir = makeTmp("seam-cancel-notrap-");
+      const outside = makeTmp("seam-cancel-notrap-out-");
+      const leaderFile = path.join(dir, "leader.pid");
+      const childFile = path.join(dir, "child.pid");
+      const gatesPath = path.resolve(
+        import.meta.dir,
+        "../../src/kernel/gates.ts",
       );
-
-      leader = await waitForPid(leaderFile);
-      child = await waitForPid(childFile);
-      abort.abort();
-      const { res } = await running;
-      expect(res.aborted).toBe(true);
-      expect(await waitDead([leader, child])).toEqual([]);
-    } finally {
-      killGroupBestEffort(leader);
-      killGroupBestEffort(child);
-      await running?.catch(() => undefined);
-      fs.rmSync(outside, { recursive: true, force: true });
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  }, 30_000);
-
-  it("kills a cancelled non-trapping gate's re-grouped descendant outside the worktree", async () => {
-    const dir = makeTmp("seam-cancel-notrap-");
-    const outside = makeTmp("seam-cancel-notrap-out-");
-    const leaderFile = path.join(dir, "leader.pid");
-    const childFile = path.join(dir, "child.pid");
-    const gatesPath = path.resolve(
-      import.meta.dir,
-      "../../src/kernel/gates.ts",
-    );
-    const shutdownPath = path.resolve(
-      import.meta.dir,
-      "../../src/core/shutdown.ts",
-    );
-    const code = `
+      const shutdownPath = path.resolve(
+        import.meta.dir,
+        "../../src/core/shutdown.ts",
+      );
+      const code = `
 import fs from "node:fs";
 import { runDeclaredGate } from ${JSON.stringify(gatesPath)};
 import { terminateAllChildGroups } from ${JSON.stringify(shutdownPath)};
@@ -320,94 +334,102 @@ await terminateAllChildGroups(100);
 const { res } = await running;
 process.exit(res.signal === "SIGTERM" ? 0 : 2);
 `;
-    let leader: number | undefined;
-    let child: number | undefined;
-    try {
-      const inner = `cd ${quote(outside)}; echo $$ > ${quote(childFile)}; sleep 10`;
-      const command = [
-        `echo $$ > ${quote(leaderFile)}`,
-        `${DETACH} sh -c ${quote(inner)} &`,
-        "sleep 10",
-      ].join("\n");
-      const exitCode = await new Promise<number>((resolve, reject) => {
-        const cp = spawn("bun", ["-e", code, dir, command, childFile], {
-          stdio: "inherit",
+      let leader: number | undefined;
+      let child: number | undefined;
+      try {
+        const inner = `cd ${quote(outside)}; echo $$ > ${quote(childFile)}; sleep 10`;
+        const command = [
+          `echo $$ > ${quote(leaderFile)}`,
+          `${DETACH} sh -c ${quote(inner)} &`,
+          "sleep 10",
+        ].join("\n");
+        const exitCode = await new Promise<number>((resolve, reject) => {
+          const cp = spawn("bun", ["-e", code, dir, command, childFile], {
+            stdio: "inherit",
+          });
+          cp.on("error", reject);
+          cp.on("exit", (status) => resolve(status ?? 1));
         });
-        cp.on("error", reject);
-        cp.on("exit", (status) => resolve(status ?? 1));
-      });
-      expect(exitCode).toBe(0);
-      leader = await waitForPid(leaderFile);
-      child = await waitForPid(childFile);
-      expect(await waitDead([leader, child])).toEqual([]);
-    } finally {
-      killGroupBestEffort(leader);
-      killGroupBestEffort(child);
-      fs.rmSync(outside, { recursive: true, force: true });
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  }, 30_000);
+        expect(exitCode).toBe(0);
+        leader = await waitForPid(leaderFile);
+        child = await waitForPid(childFile);
+        expect(await waitDead([leader, child])).toEqual([]);
+      } finally {
+        killGroupBestEffort(leader);
+        killGroupBestEffort(child);
+        fs.rmSync(outside, { recursive: true, force: true });
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
 
-  it("spares a concurrent live tracked group and its setsid descendants across green and timed-out gates", async () => {
-    const dir = makeTmp("seam-concurrent-live-");
-    const detachedFile = path.join(dir, "live-detached.pid");
-    const grandchildFile = path.join(dir, "live-grandchild.pid");
-    const greenStrayFile = path.join(dir, "green-stray.pid");
-    const timedStrayFile = path.join(dir, "timed-stray.pid");
+  it.skipIf(process.platform === "win32")(
+    "spares a concurrent live tracked group and its setsid descendants across green and timed-out gates",
+    async () => {
+      const dir = makeTmp("seam-concurrent-live-");
+      const detachedFile = path.join(dir, "live-detached.pid");
+      const grandchildFile = path.join(dir, "live-grandchild.pid");
+      const greenStrayFile = path.join(dir, "green-stray.pid");
+      const timedStrayFile = path.join(dir, "timed-stray.pid");
 
-    const liveInner = `echo $$ > ${quote(detachedFile)}; sleep 10 & echo $! > ${quote(grandchildFile)}; wait`;
-    const liveSeamId = newSeamId();
-    const liveSeam = spawn(
-      "sh",
-      ["-c", `${DETACH} sh -c ${quote(liveInner)} & wait`],
-      { cwd: dir, detached: true, stdio: "ignore", env: seamEnv(liveSeamId) },
-    );
-    const livePid = liveSeam.pid!;
-    const release = trackSeamGroup(dir, livePid, liveSeamId);
+      const liveInner = `echo $$ > ${quote(detachedFile)}; sleep 10 & echo $! > ${quote(grandchildFile)}; wait`;
+      const liveSeamId = newSeamId();
+      const liveSeam = spawn(
+        "sh",
+        ["-c", `${DETACH} sh -c ${quote(liveInner)} & wait`],
+        { cwd: dir, detached: true, stdio: "ignore", env: seamEnv(liveSeamId) },
+      );
+      const livePid = liveSeam.pid!;
+      const release = trackSeamGroup(dir, livePid, liveSeamId);
 
-    let detachedPid: number | undefined;
-    let grandchildPid: number | undefined;
-    let greenStray: number | undefined;
-    let timedStray: number | undefined;
-    try {
-      detachedPid = await waitForPid(detachedFile);
-      grandchildPid = await waitForPid(grandchildFile);
+      let detachedPid: number | undefined;
+      let grandchildPid: number | undefined;
+      let greenStray: number | undefined;
+      let timedStray: number | undefined;
+      try {
+        detachedPid = await waitForPid(detachedFile);
+        grandchildPid = await waitForPid(grandchildFile);
 
-      const green = await runDeclaredGate(dir, {
-        id: "green-with-stray",
-        command: `${DETACH} sh -c ${quote(`echo $$ > ${quote(greenStrayFile)}; sleep 10`)} &`,
-        timeoutSec: 10,
-      });
-      expect(green.res.code).toBe(0);
-      greenStray = await waitForPid(greenStrayFile);
-      expect(await waitDead([greenStray])).toEqual([]);
+        const green = await runDeclaredGate(dir, {
+          id: "green-with-stray",
+          command: `${DETACH} sh -c ${quote(`echo $$ > ${quote(greenStrayFile)}; sleep 10`)} &`,
+          timeoutSec: 10,
+        });
+        expect(green.res.code).toBe(0);
+        greenStray = await waitForPid(greenStrayFile);
+        expect(await waitDead([greenStray])).toEqual([]);
 
-      const timed = await runDeclaredGate(dir, {
-        id: "timed-with-stray",
-        command: `${DETACH} sh -c ${quote(`echo $$ > ${quote(timedStrayFile)}; sleep 10`)} & wait`,
-        timeoutSec: 0.2,
-      });
-      expect(timed.res.timedOut).toBe(true);
-      timedStray = await waitForPid(timedStrayFile);
-      expect(await waitDead([timedStray])).toEqual([]);
+        const timed = await runDeclaredGate(dir, {
+          id: "timed-with-stray",
+          command: `${DETACH} sh -c ${quote(`echo $$ > ${quote(timedStrayFile)}; sleep 10`)} & wait`,
+          timeoutSec: 0.2,
+        });
+        expect(timed.res.timedOut).toBe(true);
+        timedStray = await waitForPid(timedStrayFile);
+        expect(await waitDead([timedStray])).toEqual([]);
 
-      expect(hostOs().isProcessAlive(livePid)).toBe(true);
-      expect(hostOs().isProcessAlive(detachedPid)).toBe(true);
-      expect(hostOs().isProcessAlive(grandchildPid)).toBe(true);
+        expect(hostOs().isProcessAlive(livePid)).toBe(true);
+        expect(hostOs().isProcessAlive(detachedPid)).toBe(true);
+        expect(hostOs().isProcessAlive(grandchildPid)).toBe(true);
 
-      release();
-      await reapSeamStrays();
-      expect(await waitDead([livePid, detachedPid, grandchildPid])).toEqual([]);
-    } finally {
-      release();
-      killGroupBestEffort(livePid);
-      killGroupBestEffort(detachedPid);
-      killGroupBestEffort(greenStray);
-      killGroupBestEffort(timedStray);
-      await reapGateProcesses(dir);
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  }, 30_000);
+        release();
+        await reapSeamStrays();
+        expect(await waitDead([livePid, detachedPid, grandchildPid])).toEqual(
+          [],
+        );
+      } finally {
+        release();
+        killGroupBestEffort(livePid);
+        killGroupBestEffort(detachedPid);
+        killGroupBestEffort(greenStray);
+        killGroupBestEffort(timedStray);
+        await reapGateProcesses(dir);
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
 
   it.skipIf(!BWRAP)(
     "spares a concurrent live tracked bwrap seam and its inner setsid descendant",
@@ -470,17 +492,21 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
     30_000,
   );
 
-  it("never targets the factory's own process group in reapSeamStrays", async () => {
-    const dir = makeTmp("seam-own-group-");
-    const member = spawn("sleep", ["10"], { cwd: dir });
-    try {
-      expect(hostOs().isProcessAlive(member.pid!)).toBe(true);
-      await reapSeamStrays();
-      expect(hostOs().isProcessAlive(member.pid!)).toBe(true);
-    } finally {
-      member.kill("SIGKILL");
-      await waitDead([member.pid!]);
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  }, 30_000);
+  it.skipIf(process.platform === "win32")(
+    "never targets the factory's own process group in reapSeamStrays",
+    async () => {
+      const dir = makeTmp("seam-own-group-");
+      const member = spawn("sleep", ["10"], { cwd: dir });
+      try {
+        expect(hostOs().isProcessAlive(member.pid!)).toBe(true);
+        await reapSeamStrays();
+        expect(hostOs().isProcessAlive(member.pid!)).toBe(true);
+      } finally {
+        member.kill("SIGKILL");
+        await waitDead([member.pid!]);
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
 });

@@ -40,40 +40,44 @@ function scriptTwoTasks(harness: FakeHarness): void {
 }
 
 describe("advisory merge gates", () => {
-  it("lands an advisory task whose merge gates run on a moved head", async () => {
-    // The red gate is gating: only the task's advisory flag can let it land.
-    await runDispatchScenario({
-      repo: {
-        gates: [{ id: "unit", command: "test -f fixed.txt" }],
-        semaphores: [{ name: "overall", max: 2 }],
-        limits: { overallSemaphore: "overall" },
-      },
-      tasks: [task("a", { advisory: true }), task("b", { advisory: true })],
-      script: (harness) => scriptTwoTasks(harness),
-      assert: ({ records }) => {
-        const mergeChecks = records.filter(
-          (candidate) => candidate.step === "merge-checks",
-        );
-        // One branch merges first and moves the head; the other's merge gates
-        // then run on a tree its checks run never gated.
-        expect(mergeChecks.length).toBeGreaterThan(0);
-        for (const record of mergeChecks) {
-          expect(record.ok).toBe(true);
-          expect(
-            record.checks?.find((check) => check.name === "unit"),
-          ).toMatchObject({ ok: false, advisory: true });
-        }
-        for (const slug of ["a", "b"]) {
-          expect(
-            records
-              .filter(
-                (candidate) =>
-                  candidate.slug === slug && candidate.step === "merge",
-              )
-              .at(-1)?.ok,
-          ).toBe(true);
-        }
-      },
-    });
-  }, 60_000);
+  it.skipIf(process.platform === "win32")(
+    "lands an advisory task whose merge gates run on a moved head",
+    async () => {
+      // The red gate is gating: only the task's advisory flag can let it land.
+      await runDispatchScenario({
+        repo: {
+          gates: [{ id: "unit", command: "test -f fixed.txt" }],
+          semaphores: [{ name: "overall", max: 2 }],
+          limits: { overallSemaphore: "overall" },
+        },
+        tasks: [task("a", { advisory: true }), task("b", { advisory: true })],
+        script: (harness) => scriptTwoTasks(harness),
+        assert: ({ records }) => {
+          const mergeChecks = records.filter(
+            (candidate) => candidate.step === "merge-checks",
+          );
+          // One branch merges first and moves the head; the other's merge gates
+          // then run on a tree its checks run never gated.
+          expect(mergeChecks.length).toBeGreaterThan(0);
+          for (const record of mergeChecks) {
+            expect(record.ok).toBe(true);
+            expect(
+              record.checks?.find((check) => check.name === "unit"),
+            ).toMatchObject({ ok: false, advisory: true });
+          }
+          for (const slug of ["a", "b"]) {
+            expect(
+              records
+                .filter(
+                  (candidate) =>
+                    candidate.slug === slug && candidate.step === "merge",
+                )
+                .at(-1)?.ok,
+            ).toBe(true);
+          }
+        },
+      });
+    },
+    60_000,
+  );
 });

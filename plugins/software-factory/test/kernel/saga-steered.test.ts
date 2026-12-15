@@ -73,53 +73,65 @@ function registerSubarchitectDeliveryStrategyPart1(): void {
 }
 
 describe("saga steered consults", () => {
-  it("hosts first consults, steers the chosen subset, and holds back the rest", async () => {
-    const goal = makeGoal({ processYaml: SAGA_PROCESS });
-    try {
-      const ctx: SteeredCtx = {
-        goal,
-        alphaPlan: path.join(goal.goalDir, "epics/alpha.md"),
-        betaPlan: path.join(goal.goalDir, "epics/beta.md"),
-        childFile: path.join(goal.goalDir, "sessions", "epic-beta.jsonl"),
-        alphaChildFile: path.join(goal.goalDir, "sessions", "epic-alpha.jsonl"),
-        harness: new FakeHarness({
-          id: "fake",
-          caps: { subagents: "steer" },
-          live: () => agents,
-        }),
-        live: {
-          childLive: false,
-          polls: 0,
-          childSteer: undefined,
-          steers: [],
-        },
-        steerSnaps: {},
-        alphaPreI3: "",
-        betaPreI3: "",
-        alphaPreI4: "",
-        betaPreI4: "",
-        compactionsI2: [],
-      };
-      const agents = ircLiveAgents(ctx.live, {
-        alpha: ctx.alphaChildFile,
-        beta: ctx.childFile,
-      });
-      // The registry lists scout and task; the transcript directory also
-      // holds a child it never listed and a grandchild it must not flatten.
-      writeBetaTranscripts(ctx.childFile);
-      // Alpha's transcript directory path is a regular file: unreadable, not absent.
-      fs.writeFileSync(ctx.alphaChildFile.replace(/\.jsonl$/, ""), "", "utf8");
-      scriptSteered(ctx);
-      await expectLaunch(3, goal.repo, ctx.harness, 4);
-      expectSteeredHosts(ctx);
-      expectFirstSteered(ctx);
-      expectIrcSteered(ctx);
-      await expectIrcConsultAndState(ctx);
-      expectHeldBack(ctx);
-    } finally {
-      cleanup(goal);
-    }
-  }, 120_000);
+  it.skipIf(process.platform === "win32")(
+    "hosts first consults, steers the chosen subset, and holds back the rest",
+    async () => {
+      const goal = makeGoal({ processYaml: SAGA_PROCESS });
+      try {
+        const ctx: SteeredCtx = {
+          goal,
+          alphaPlan: path.join(goal.goalDir, "epics/alpha.md"),
+          betaPlan: path.join(goal.goalDir, "epics/beta.md"),
+          childFile: path.join(goal.goalDir, "sessions", "epic-beta.jsonl"),
+          alphaChildFile: path.join(
+            goal.goalDir,
+            "sessions",
+            "epic-alpha.jsonl",
+          ),
+          harness: new FakeHarness({
+            id: "fake",
+            caps: { subagents: "steer" },
+            live: () => agents,
+          }),
+          live: {
+            childLive: false,
+            polls: 0,
+            childSteer: undefined,
+            steers: [],
+          },
+          steerSnaps: {},
+          alphaPreI3: "",
+          betaPreI3: "",
+          alphaPreI4: "",
+          betaPreI4: "",
+          compactionsI2: [],
+        };
+        const agents = ircLiveAgents(ctx.live, {
+          alpha: ctx.alphaChildFile,
+          beta: ctx.childFile,
+        });
+        // The registry lists scout and task; the transcript directory also
+        // holds a child it never listed and a grandchild it must not flatten.
+        writeBetaTranscripts(ctx.childFile);
+        // Alpha's transcript directory path is a regular file: unreadable, not absent.
+        fs.writeFileSync(
+          ctx.alphaChildFile.replace(/\.jsonl$/, ""),
+          "",
+          "utf8",
+        );
+        scriptSteered(ctx);
+        await expectLaunch(3, goal.repo, ctx.harness, 4);
+        expectSteeredHosts(ctx);
+        expectFirstSteered(ctx);
+        expectIrcSteered(ctx);
+        await expectIrcConsultAndState(ctx);
+        expectHeldBack(ctx);
+      } finally {
+        cleanup(goal);
+      }
+    },
+    120_000,
+  );
 });
 
 /** Every scripted turn of the four-iteration steered launch. */

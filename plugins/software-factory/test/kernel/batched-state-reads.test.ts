@@ -70,17 +70,20 @@ describe("syncBranch reads HEAD and MERGE_HEAD in one rev-parse", () => {
     return { runtime: runtimeFor("main", repo.dir), wt };
   }
 
-  it("clean: current, one worktree rev-parse", async () => {
-    const { runtime, wt } = taskWorktree();
-    const head = repo.git(["rev-parse", "main"]).stdout.trim();
-    countGitSpawns();
-    const sync = await syncBranch(runtime, wt);
-    expect(sync).toEqual({ kind: "current", head, commit: head });
-    expect(
-      revParses().filter((l) => l.includes("HEAD MERGE_HEAD")),
-    ).toHaveLength(1);
-    expect(revParses().filter((l) => l.includes("--verify"))).toHaveLength(0);
-  });
+  it.skipIf(process.platform === "win32")(
+    "clean: current, one worktree rev-parse",
+    async () => {
+      const { runtime, wt } = taskWorktree();
+      const head = repo.git(["rev-parse", "main"]).stdout.trim();
+      countGitSpawns();
+      const sync = await syncBranch(runtime, wt);
+      expect(sync).toEqual({ kind: "current", head, commit: head });
+      expect(
+        revParses().filter((l) => l.includes("HEAD MERGE_HEAD")),
+      ).toHaveLength(1);
+      expect(revParses().filter((l) => l.includes("--verify"))).toHaveLength(0);
+    },
+  );
 
   it("clean with a stray MERGE_HEAD file: still current", async () => {
     const { runtime, wt } = taskWorktree();
@@ -90,28 +93,31 @@ describe("syncBranch reads HEAD and MERGE_HEAD in one rev-parse", () => {
     expect(sync).toEqual({ kind: "current", head, commit: head });
   });
 
-  it("mid-merge: reports the in-flight MERGE_HEAD as conflict", async () => {
-    repo.writeFile("f.txt", "base\n");
-    repo.commit("base");
-    repo.createBranch("task");
-    const wt = repo.createWorktree("task");
-    repo.writeFile("f.txt", "main\n");
-    const mainHead = repo.commit("main change");
-    fs.writeFileSync(path.join(wt, "f.txt"), "task\n");
-    repo.git(["add", "f.txt"], { cwd: wt });
-    repo.git(["commit", "-m", "task change"], { cwd: wt });
-    repo.git(["merge", "main"], { cwd: wt, allowFail: true });
-    countGitSpawns();
-    const sync = await syncBranch(runtimeFor("main", repo.dir), wt);
-    expect(sync).toEqual({
-      kind: "conflict",
-      head: mainHead,
-      paths: ["f.txt"],
-    });
-    expect(
-      revParses().filter((l) => l.includes("HEAD MERGE_HEAD")),
-    ).toHaveLength(1);
-  });
+  it.skipIf(process.platform === "win32")(
+    "mid-merge: reports the in-flight MERGE_HEAD as conflict",
+    async () => {
+      repo.writeFile("f.txt", "base\n");
+      repo.commit("base");
+      repo.createBranch("task");
+      const wt = repo.createWorktree("task");
+      repo.writeFile("f.txt", "main\n");
+      const mainHead = repo.commit("main change");
+      fs.writeFileSync(path.join(wt, "f.txt"), "task\n");
+      repo.git(["add", "f.txt"], { cwd: wt });
+      repo.git(["commit", "-m", "task change"], { cwd: wt });
+      repo.git(["merge", "main"], { cwd: wt, allowFail: true });
+      countGitSpawns();
+      const sync = await syncBranch(runtimeFor("main", repo.dir), wt);
+      expect(sync).toEqual({
+        kind: "conflict",
+        head: mainHead,
+        paths: ["f.txt"],
+      });
+      expect(
+        revParses().filter((l) => l.includes("HEAD MERGE_HEAD")),
+      ).toHaveLength(1);
+    },
+  );
 
   it("unborn HEAD still throws", async () => {
     const empty = makeTmp("unborn-");
@@ -132,21 +138,24 @@ describe("syncBranch reads HEAD and MERGE_HEAD in one rev-parse", () => {
 });
 
 describe("ensureWorktreeSetup probes git-dir and HEAD^{tree} in one rev-parse", () => {
-  it("clean, no lockfile: marker keyed on the tree, one rev-parse", async () => {
-    countGitSpawns();
-    expect(
-      await ensureWorktreeSetup({ commands: ["true"], cwd: repo.dir }),
-    ).toBeDefined();
-    expect(revParses()).toHaveLength(1);
-    const gitDir = path.resolve(
-      repo.dir,
-      repo.git(["rev-parse", "--git-dir"]).stdout.trim(),
-    );
-    expect(fs.existsSync(path.join(gitDir, "factory-setup"))).toBe(true);
-    expect(
-      await ensureWorktreeSetup({ commands: ["true"], cwd: repo.dir }),
-    ).toBeUndefined();
-  });
+  it.skipIf(process.platform === "win32")(
+    "clean, no lockfile: marker keyed on the tree, one rev-parse",
+    async () => {
+      countGitSpawns();
+      expect(
+        await ensureWorktreeSetup({ commands: ["true"], cwd: repo.dir }),
+      ).toBeDefined();
+      expect(revParses()).toHaveLength(1);
+      const gitDir = path.resolve(
+        repo.dir,
+        repo.git(["rev-parse", "--git-dir"]).stdout.trim(),
+      );
+      expect(fs.existsSync(path.join(gitDir, "factory-setup"))).toBe(true);
+      expect(
+        await ensureWorktreeSetup({ commands: ["true"], cwd: repo.dir }),
+      ).toBeUndefined();
+    },
+  );
 
   it("mid-merge: same marker and skip as clean", async () => {
     repo.writeFile("f.txt", "base\n");

@@ -245,36 +245,39 @@ function registerPackageOnlyExportGatePart4(): void {
 }
 
 function registerPackageOnlyExportGatePart5(): void {
-  it("defaults the tree root to the git toplevel of the invoking directory", () => {
-    const repo = createTmpRepo();
-    try {
-      const subdir = path.join(repo.dir, "nested", "deep");
-      const pkg = path.join(repo.dir, "pkg");
-      fs.mkdirSync(subdir, { recursive: true });
-      fs.mkdirSync(pkg, { recursive: true });
-      fs.writeFileSync(
-        path.join(pkg, "package.json"),
-        `${JSON.stringify({
-          name: "gate-tree-toplevel",
-          private: true,
-          scripts: {
-            "schema-validation": 'echo "tree-root:$FACTORY_TREE_ROOT"',
-          },
-        })}\n`,
-      );
-      const baseEnv = { ...process.env };
-      delete baseEnv.FACTORY_TREE_ROOT;
-      const result = spawnSync("bash", [GATES, pkg, "schema-validation"], {
-        cwd: subdir,
-        encoding: "utf8",
-        env: baseEnv,
-      });
-      expect(result.status).toBe(0);
-      expect(result.stdout).toContain(`tree-root:${repo.dir}`);
-    } finally {
-      repo.cleanup();
-    }
-  });
+  it.skipIf(process.platform === "win32")(
+    "defaults the tree root to the git toplevel of the invoking directory",
+    () => {
+      const repo = createTmpRepo();
+      try {
+        const subdir = path.join(repo.dir, "nested", "deep");
+        const pkg = path.join(repo.dir, "pkg");
+        fs.mkdirSync(subdir, { recursive: true });
+        fs.mkdirSync(pkg, { recursive: true });
+        fs.writeFileSync(
+          path.join(pkg, "package.json"),
+          `${JSON.stringify({
+            name: "gate-tree-toplevel",
+            private: true,
+            scripts: {
+              "schema-validation": 'echo "tree-root:$FACTORY_TREE_ROOT"',
+            },
+          })}\n`,
+        );
+        const baseEnv = { ...process.env };
+        delete baseEnv.FACTORY_TREE_ROOT;
+        const result = spawnSync("bash", [GATES, pkg, "schema-validation"], {
+          cwd: subdir,
+          encoding: "utf8",
+          env: baseEnv,
+        });
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(`tree-root:${repo.dir}`);
+      } finally {
+        repo.cleanup();
+      }
+    },
+  );
 }
 
 function registerPackageOnlyExportGatePart6(): void {

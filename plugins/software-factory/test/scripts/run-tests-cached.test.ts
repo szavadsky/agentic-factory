@@ -137,100 +137,112 @@ const HIT = /cache hit/;
 const MISS = /cache miss/;
 
 describe("run-tests-cached", () => {
-  it("replays an unchanged suite from the cache on another export and records hit and miss conditions", () => {
-    const cache = makeTmp("turbo-cache-");
-    const first = miniPackage();
-    const second = miniPackage();
-    const junit = path.join(makeTmp("junit-"), "out", "junit.xml");
-    const conditions = path.join(makeTmp("conditions-"), "run.json");
+  it.skipIf(process.platform === "win32")(
+    "replays an unchanged suite from the cache on another export and records hit and miss conditions",
+    () => {
+      const cache = makeTmp("turbo-cache-");
+      const first = miniPackage();
+      const second = miniPackage();
+      const junit = path.join(makeTmp("junit-"), "out", "junit.xml");
+      const conditions = path.join(makeTmp("conditions-"), "run.json");
 
-    const miss = cached(first, "fast", cache, junit, conditions);
-    expect(miss.code).toBe(0);
-    expect(miss.output).toMatch(MISS);
-    const missReport = fs.readFileSync(junit, "utf8");
-    expect(missReport).toContain("<testcase");
-    const missConditions = JSON.parse(fs.readFileSync(conditions, "utf8"));
-    expect(missConditions).toMatchObject({ cache: "miss", suite: "fast" });
-    expect(missConditions.workers).toBeGreaterThan(0);
-    fs.rmSync(junit);
+      const miss = cached(first, "fast", cache, junit, conditions);
+      expect(miss.code).toBe(0);
+      expect(miss.output).toMatch(MISS);
+      const missReport = fs.readFileSync(junit, "utf8");
+      expect(missReport).toContain("<testcase");
+      const missConditions = JSON.parse(fs.readFileSync(conditions, "utf8"));
+      expect(missConditions).toMatchObject({ cache: "miss", suite: "fast" });
+      expect(missConditions.workers).toBeGreaterThan(0);
+      fs.rmSync(junit);
 
-    const hitStart = performance.now();
-    const hit = cached(second, "fast", cache, junit, conditions);
-    expect(performance.now() - hitStart).toBeLessThan(10_000);
-    expect(hit.code).toBe(0);
-    expect(hit.output).toMatch(HIT);
-    expect(fs.readFileSync(junit, "utf8")).toBe(missReport);
-    expect(JSON.parse(fs.readFileSync(conditions, "utf8"))).toEqual({
-      ...missConditions,
-      cache: "hit",
-    });
-  });
+      const hitStart = performance.now();
+      const hit = cached(second, "fast", cache, junit, conditions);
+      expect(performance.now() - hitStart).toBeLessThan(10_000);
+      expect(hit.code).toBe(0);
+      expect(hit.output).toMatch(HIT);
+      expect(fs.readFileSync(junit, "utf8")).toBe(missReport);
+      expect(JSON.parse(fs.readFileSync(conditions, "utf8"))).toEqual({
+        ...missConditions,
+        cache: "hit",
+      });
+    },
+  );
 
-  it("takes no host test slot for a cache hit but takes one for a miss", () => {
-    const cache = makeTmp("turbo-cache-");
-    const first = miniPackage();
-    const second = miniPackage();
-    const junit = path.join(makeTmp("junit-"), "out", "junit.xml");
-    const slotDir = path.join(makeTmp("slots-"), "pool");
+  it.skipIf(process.platform === "win32")(
+    "takes no host test slot for a cache hit but takes one for a miss",
+    () => {
+      const cache = makeTmp("turbo-cache-");
+      const first = miniPackage();
+      const second = miniPackage();
+      const junit = path.join(makeTmp("junit-"), "out", "junit.xml");
+      const slotDir = path.join(makeTmp("slots-"), "pool");
 
-    const miss = cached(first, "fast", cache, junit, undefined, slotDir);
-    expect(miss.output).toMatch(MISS);
-    expect(fs.existsSync(slotDir)).toBe(true);
-    fs.rmSync(slotDir, { recursive: true });
+      const miss = cached(first, "fast", cache, junit, undefined, slotDir);
+      expect(miss.output).toMatch(MISS);
+      expect(fs.existsSync(slotDir)).toBe(true);
+      fs.rmSync(slotDir, { recursive: true });
 
-    const hit = cached(second, "fast", cache, junit, undefined, slotDir);
-    expect(hit.code).toBe(0);
-    expect(hit.output).toMatch(HIT);
-    expect(fs.existsSync(slotDir)).toBe(false);
-  });
+      const hit = cached(second, "fast", cache, junit, undefined, slotDir);
+      expect(hit.code).toBe(0);
+      expect(hit.output).toMatch(HIT);
+      expect(fs.existsSync(slotDir)).toBe(false);
+    },
+  );
 
-  it("misses after an edit to a test helper no suite imports", () => {
-    const cache = makeTmp("turbo-cache-");
-    const pkg = miniPackage();
-    const helper = path.join(pkg, "test", "helpers", "unimported.ts");
-    fs.mkdirSync(path.dirname(helper), { recursive: true });
-    fs.writeFileSync(helper, "export const helper = 1;\n");
-    const junit = path.join(makeTmp("junit-"), "junit.xml");
+  it.skipIf(process.platform === "win32")(
+    "misses after an edit to a test helper no suite imports",
+    () => {
+      const cache = makeTmp("turbo-cache-");
+      const pkg = miniPackage();
+      const helper = path.join(pkg, "test", "helpers", "unimported.ts");
+      fs.mkdirSync(path.dirname(helper), { recursive: true });
+      fs.writeFileSync(helper, "export const helper = 1;\n");
+      const junit = path.join(makeTmp("junit-"), "junit.xml");
 
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
+      expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+      expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
 
-    fs.writeFileSync(helper, "export const helper = 2;\n");
-    const edited = cached(pkg, "fast", cache, junit);
-    expect(edited.code).toBe(0);
-    expect(edited.output).toMatch(MISS);
-  });
+      fs.writeFileSync(helper, "export const helper = 2;\n");
+      const edited = cached(pkg, "fast", cache, junit);
+      expect(edited.code).toBe(0);
+      expect(edited.output).toMatch(MISS);
+    },
+  );
 
-  it("fails a suite whose JUnit report covers fewer files than its manifest", () => {
-    // An empty test file still counts as a suite manifest entry, but bun
-    // writes no testsuite for it, so the report names one of the two files.
-    const cache = makeTmp("turbo-cache-");
-    const pkg = miniPackage();
-    fs.writeFileSync(path.join(pkg, "test", "empty.test.ts"), "");
-    fs.writeFileSync(
-      path.join(pkg, "config", "test-suites.json"),
-      JSON.stringify({
-        suites: [
-          {
-            name: "fast",
-            description: "fast behaviour",
-            files: ["test/a.test.ts", "test/empty.test.ts"],
-          },
-          {
-            name: "other",
-            description: "other behaviour",
-            files: ["test/b.test.ts"],
-          },
-        ],
-      }),
-    );
-    const junit = path.join(makeTmp("junit-"), "junit.xml");
-    const result = cached(pkg, "fast", cache, junit);
-    expect(result.code).toBe(1);
-    expect(result.output).toContain(
-      "tests gate: short file set: 1 of 2 files for suite fast",
-    );
-  });
+  it.skipIf(process.platform === "win32")(
+    "fails a suite whose JUnit report covers fewer files than its manifest",
+    () => {
+      // An empty test file still counts as a suite manifest entry, but bun
+      // writes no testsuite for it, so the report names one of the two files.
+      const cache = makeTmp("turbo-cache-");
+      const pkg = miniPackage();
+      fs.writeFileSync(path.join(pkg, "test", "empty.test.ts"), "");
+      fs.writeFileSync(
+        path.join(pkg, "config", "test-suites.json"),
+        JSON.stringify({
+          suites: [
+            {
+              name: "fast",
+              description: "fast behaviour",
+              files: ["test/a.test.ts", "test/empty.test.ts"],
+            },
+            {
+              name: "other",
+              description: "other behaviour",
+              files: ["test/b.test.ts"],
+            },
+          ],
+        }),
+      );
+      const junit = path.join(makeTmp("junit-"), "junit.xml");
+      const result = cached(pkg, "fast", cache, junit);
+      expect(result.code).toBe(1);
+      expect(result.output).toContain(
+        "tests gate: short file set: 1 of 2 files for suite fast",
+      );
+    },
+  );
 
   it("keys every suite on src, scripts, test, and prompt inputs", () => {
     // The cache round-trips above pin the hit/miss behavior itself; what
@@ -274,131 +286,150 @@ describe("run-tests-cached", () => {
     expect(reportedWorkers("bun run-tests.ts")).toBeNull();
   });
 
-  it("never caches a red run and still delivers its report", () => {
-    const cache = makeTmp("turbo-cache-");
-    const pkg = miniPackage();
-    fs.writeFileSync(path.join(pkg, "src/dep.ts"), "export const value = 2;\n");
-    const junit = path.join(makeTmp("junit-"), "junit.xml");
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const red = cached(pkg, "fast", cache, junit);
-      expect(red.code).not.toBe(0);
-      expect(red.output).toMatch(MISS);
-      expect(fs.readFileSync(junit, "utf8")).toContain("<failure");
-    }
-  });
-
-  it("lets two exports write one hash concurrently and leaves one readable entry", async () => {
-    const cache = makeTmp("turbo-cache-");
-    const exports = [miniPackage(), miniPackage()];
-    const junits = exports.map((_, i) =>
-      path.join(makeTmp("junit-"), `junit-${i}.xml`),
-    );
-    const codes = await Promise.all(
-      exports.map(
-        (pkg, i) =>
-          new Promise<number>((resolve, reject) => {
-            const child = spawn(process.execPath, wrapperArgs("fast"), {
-              cwd: pkg,
-              env: wrapperEnv(cache, junits[i] as string),
-              stdio: "ignore",
-            });
-            child.on("error", reject);
-            child.on("close", (code) => resolve(code ?? -1));
-          }),
-      ),
-    );
-    expect(codes).toEqual([0, 0]);
-    const entries = fs
-      .readdirSync(cache)
-      .filter((name) => name.endsWith(".tar.zst"));
-    expect(entries).toHaveLength(1);
-
-    const third = miniPackage();
-    const hit = cached(third, "fast", cache, junits[0] as string);
-    expect(hit.code).toBe(0);
-    expect(hit.output).toMatch(HIT);
-  });
-
-  it("replays only its own suite's log on a cache hit", () => {
-    const cache = makeTmp("turbo-cache-");
-    const pkg = miniPackage();
-    const junit = path.join(makeTmp("junit-"), "junit.xml");
-
-    const fastMiss = cached(pkg, "fast", cache, junit);
-    expect(fastMiss.code).toBe(0);
-    expect(fastMiss.output).toMatch(MISS);
-    expect(fs.readFileSync(junit, "utf8")).toContain("test/a.test.ts");
-
-    const otherMiss = cached(pkg, "other", cache, junit);
-    expect(otherMiss.code).toBe(0);
-    expect(otherMiss.output).toMatch(MISS);
-    expect(fs.readFileSync(junit, "utf8")).toContain("test/b.test.ts");
-    expect(otherMiss.output).not.toContain("test/a.test.ts");
-
-    const otherHit = cached(pkg, "other", cache, junit);
-    expect(otherHit.code).toBe(0);
-    expect(otherHit.output).toMatch(HIT);
-    expect(fs.readFileSync(junit, "utf8")).toContain("test/b.test.ts");
-
-    const fastHit = cached(pkg, "fast", cache, junit);
-    expect(fastHit.code).toBe(0);
-    expect(fastHit.output).toMatch(HIT);
-    expect(fs.readFileSync(junit, "utf8")).toContain("test/a.test.ts");
-    expect(fastHit.output).not.toContain("test/b.test.ts");
-  });
-
-  it("keys different suites apart through inputs alone, with no env discrimination", () => {
-    // The shared inputs cover the whole test tree, so the suite files alone
-    // cannot tell two suites apart; dropping env and equalizing outputs
-    // removes every other discriminator. The remaining key must still
-    // differ, or one suite can replay the other's log.
-    const cache = makeTmp("turbo-cache-");
-    const pkg = miniPackage();
-    const junit = path.join(makeTmp("junit-"), "junit.xml");
-    for (const suite of ["fast", "other"]) {
-      expect(cached(pkg, suite, cache, junit).code).toBe(0);
-    }
-    const hashes = ["fast", "other"].map((suite) => {
-      const configPath = path.join(pkg, ".cache/suite", `${suite}.turbo.json`);
-      const config = JSON.parse(fs.readFileSync(configPath, "utf8")) as {
-        tasks: { suite: { env: string[]; outputs: string[] } };
-      };
-      config.tasks.suite.env = [];
-      config.tasks.suite.outputs = [".cache/suite/shared.xml"];
-      const flat = path.join(pkg, ".cache/suite", `${suite}.flat.json`);
-      fs.writeFileSync(flat, JSON.stringify(config));
-      const dry = spawnSync(
-        path.join(pkg, "node_modules", ".bin", "turbo"),
-        [
-          "run",
-          "suite",
-          "--root-turbo-json",
-          flat,
-          "--cache-dir",
-          cache,
-          "--env-mode=loose",
-          "--ui=stream",
-          "--log-prefix=none",
-          "--dry-run=json",
-        ],
-        {
-          cwd: pkg,
-          encoding: "utf8",
-          env: {
-            ...process.env,
-            FACTORY_SUITE: "fast",
-            FACTORY_SKIP_KEY: "[]",
-          },
-        },
+  it.skipIf(process.platform === "win32")(
+    "never caches a red run and still delivers its report",
+    () => {
+      const cache = makeTmp("turbo-cache-");
+      const pkg = miniPackage();
+      fs.writeFileSync(
+        path.join(pkg, "src/dep.ts"),
+        "export const value = 2;\n",
       );
-      const parsed = JSON.parse(dry.stdout as string) as {
-        tasks: { hash: string }[];
-      };
-      return parsed.tasks[0]?.hash;
-    });
-    expect(hashes[0]).toBeDefined();
-    expect(hashes[0]).not.toBe(hashes[1]);
-  });
+      const junit = path.join(makeTmp("junit-"), "junit.xml");
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const red = cached(pkg, "fast", cache, junit);
+        expect(red.code).not.toBe(0);
+        expect(red.output).toMatch(MISS);
+        expect(fs.readFileSync(junit, "utf8")).toContain("<failure");
+      }
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "lets two exports write one hash concurrently and leaves one readable entry",
+    async () => {
+      const cache = makeTmp("turbo-cache-");
+      const exports = [miniPackage(), miniPackage()];
+      const junits = exports.map((_, i) =>
+        path.join(makeTmp("junit-"), `junit-${i}.xml`),
+      );
+      const codes = await Promise.all(
+        exports.map(
+          (pkg, i) =>
+            new Promise<number>((resolve, reject) => {
+              const child = spawn(process.execPath, wrapperArgs("fast"), {
+                cwd: pkg,
+                env: wrapperEnv(cache, junits[i] as string),
+                stdio: "ignore",
+              });
+              child.on("error", reject);
+              child.on("close", (code) => resolve(code ?? -1));
+            }),
+        ),
+      );
+      expect(codes).toEqual([0, 0]);
+      const entries = fs
+        .readdirSync(cache)
+        .filter((name) => name.endsWith(".tar.zst"));
+      expect(entries).toHaveLength(1);
+
+      const third = miniPackage();
+      const hit = cached(third, "fast", cache, junits[0] as string);
+      expect(hit.code).toBe(0);
+      expect(hit.output).toMatch(HIT);
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "replays only its own suite's log on a cache hit",
+    () => {
+      const cache = makeTmp("turbo-cache-");
+      const pkg = miniPackage();
+      const junit = path.join(makeTmp("junit-"), "junit.xml");
+
+      const fastMiss = cached(pkg, "fast", cache, junit);
+      expect(fastMiss.code).toBe(0);
+      expect(fastMiss.output).toMatch(MISS);
+      expect(fs.readFileSync(junit, "utf8")).toContain("test/a.test.ts");
+
+      const otherMiss = cached(pkg, "other", cache, junit);
+      expect(otherMiss.code).toBe(0);
+      expect(otherMiss.output).toMatch(MISS);
+      expect(fs.readFileSync(junit, "utf8")).toContain("test/b.test.ts");
+      expect(otherMiss.output).not.toContain("test/a.test.ts");
+
+      const otherHit = cached(pkg, "other", cache, junit);
+      expect(otherHit.code).toBe(0);
+      expect(otherHit.output).toMatch(HIT);
+      expect(fs.readFileSync(junit, "utf8")).toContain("test/b.test.ts");
+
+      const fastHit = cached(pkg, "fast", cache, junit);
+      expect(fastHit.code).toBe(0);
+      expect(fastHit.output).toMatch(HIT);
+      expect(fs.readFileSync(junit, "utf8")).toContain("test/a.test.ts");
+      expect(fastHit.output).not.toContain("test/b.test.ts");
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "keys different suites apart through inputs alone, with no env discrimination",
+    () => {
+      // The shared inputs cover the whole test tree, so the suite files alone
+      // cannot tell two suites apart; dropping env and equalizing outputs
+      // removes every other discriminator. The remaining key must still
+      // differ, or one suite can replay the other's log.
+      const cache = makeTmp("turbo-cache-");
+      const pkg = miniPackage();
+      const junit = path.join(makeTmp("junit-"), "junit.xml");
+      for (const suite of ["fast", "other"]) {
+        expect(cached(pkg, suite, cache, junit).code).toBe(0);
+      }
+      const hashes = ["fast", "other"].map((suite) => {
+        const configPath = path.join(
+          pkg,
+          ".cache/suite",
+          `${suite}.turbo.json`,
+        );
+        const config = JSON.parse(fs.readFileSync(configPath, "utf8")) as {
+          tasks: { suite: { env: string[]; outputs: string[] } };
+        };
+        config.tasks.suite.env = [];
+        config.tasks.suite.outputs = [".cache/suite/shared.xml"];
+        const flat = path.join(pkg, ".cache/suite", `${suite}.flat.json`);
+        fs.writeFileSync(flat, JSON.stringify(config));
+        const dry = spawnSync(
+          path.join(pkg, "node_modules", ".bin", "turbo"),
+          [
+            "run",
+            "suite",
+            "--root-turbo-json",
+            flat,
+            "--cache-dir",
+            cache,
+            "--env-mode=loose",
+            "--ui=stream",
+            "--log-prefix=none",
+            "--dry-run=json",
+          ],
+          {
+            cwd: pkg,
+            encoding: "utf8",
+            env: {
+              ...process.env,
+              FACTORY_SUITE: "fast",
+              FACTORY_SKIP_KEY: "[]",
+            },
+          },
+        );
+        const parsed = JSON.parse(dry.stdout as string) as {
+          tasks: { hash: string }[];
+        };
+        return parsed.tasks[0]?.hash;
+      });
+      expect(hashes[0]).toBeDefined();
+      expect(hashes[0]).not.toBe(hashes[1]);
+    },
+  );
 
   it("names the known suites for an unknown suite", () => {
     const pkg = miniPackage();

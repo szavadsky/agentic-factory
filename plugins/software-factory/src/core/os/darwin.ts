@@ -10,6 +10,7 @@ import path from "node:path";
 import { expandHome } from "../env.js";
 import { SEAM_ENV } from "../seam-marker.js";
 import {
+  errorCode,
   normalizedDirs,
   pathApi,
   posixTempRoot,
@@ -376,18 +377,24 @@ export function darwinOs(primitives: OsPrimitives): Os {
       }
     },
     ...signal,
-    // A zombie still answers kill(pid, 0) until reaped but reports a Z stat.
-    // A failed or empty ps probe cannot prove death; fall back to the signal probe.
+    // Signal probe first (EPERM still proves existence); a zombie still
+    // answers it but reports a Z stat, and an empty stat reads dead. A
+    // failing ps probe cannot prove death, so it falls back to the signal
+    // probe — lock ownership survives unreadable process status.
     isProcessAlive: (pid) => {
       if (!Number.isInteger(pid) || pid <= 0) return false;
-      let stat: string;
       try {
-        stat = primitives.exec(PS, [...PS_STAT_ARGS, String(pid)]).trim();
-      } catch {
-        stat = "";
+        primitives.signal(pid, 0);
+      } catch (error) {
+        // EPERM still means the pid exists, just not ours to signal.
+        if (errorCode(error) !== "EPERM") return false;
       }
-      if (stat === "") return signal.isProcessAlive(pid);
-      return !stat.startsWith("Z");
+      try {
+        const stat = primitives.exec(PS, [...PS_STAT_ARGS, String(pid)]).trim();
+        return stat !== "" && !stat.startsWith("Z");
+      } catch {
+        return signal.isProcessAlive(pid);
+      }
     },
     ...priorityApi(primitives),
     nativeTempRoot: posixTempRoot,

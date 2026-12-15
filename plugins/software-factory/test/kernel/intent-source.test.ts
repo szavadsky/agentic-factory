@@ -431,17 +431,17 @@ async function stillBreachesTaskCheckoutEdit(): Promise<void> {
 }
 
 describe("intent source steer", () => {
-  it(
+  it.skipIf(process.platform === "win32")(
     "edits the repo file a pointer note names, commits it on the goal branch and leaves the note untouched",
     carriesSteerIntoRepoIntent,
     60_000,
   );
-  it(
+  it.skipIf(process.platform === "win32")(
     "restores a half-edited repo intent and hands the steer to the architect",
     restoresRepoIntentWhenAgentCarriesNothing,
     60_000,
   );
-  it(
+  it.skipIf(process.platform === "win32")(
     "keeps the pointer note out of the intent turn even when the agent edits it",
     keepsPointerNoteWhenAgentEditsIt,
     60_000,

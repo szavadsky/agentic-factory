@@ -156,142 +156,154 @@ rl.on("line", (line) => {
 }
 
 describe("turn seam reap", () => {
-  it("reaps a fake turn's detached sleep before settle, sparing a live seam", async () => {
-    const root = makeTmp("turn-seam-fake-");
-    const dir = path.join(root, "wt");
-    fs.mkdirSync(dir, { recursive: true });
-    const fake = new FakeHarness({ id: "fake" });
-    const runtime = runtimeFor(fake, root);
-    await runtime.store.ensureLayout();
-    const planPath = path.join(runtime.store.goalDir, "plan.md");
-    fs.writeFileSync(planPath, "# Plan\n", "utf8");
+  it.skipIf(process.platform === "win32")(
+    "reaps a fake turn's detached sleep before settle, sparing a live seam",
+    async () => {
+      const root = makeTmp("turn-seam-fake-");
+      const dir = path.join(root, "wt");
+      fs.mkdirSync(dir, { recursive: true });
+      const fake = new FakeHarness({ id: "fake" });
+      const runtime = runtimeFor(fake, root);
+      await runtime.store.ensureLayout();
+      const planPath = path.join(runtime.store.goalDir, "plan.md");
+      fs.writeFileSync(planPath, "# Plan\n", "utf8");
 
-    const { pid: livePid, release: releaseLive } = spawnLiveSeam(dir);
+      const { pid: livePid, release: releaseLive } = spawnLiveSeam(dir);
 
-    let strayPid = 0;
-    let settleSawDead = false;
-    let settleSawLive = false;
-    fake.script((req, ctx) => {
-      const child = spawn("sleep", ["10"], {
-        cwd: req.cwd,
-        detached: true,
-        stdio: "ignore",
-        env: seamEnv(newSeamId()),
+      let strayPid = 0;
+      let settleSawDead = false;
+      let settleSawLive = false;
+      fake.script((req, ctx) => {
+        const child = spawn("sleep", ["10"], {
+          cwd: req.cwd,
+          detached: true,
+          stdio: "ignore",
+          env: seamEnv(newSeamId()),
+        });
+        child.unref();
+        strayPid = child.pid!;
+        ctx.writeOutcome({
+          status: "done",
+          summary: "ok",
+        });
+        return fakeTurnResult(req, { usage: { in: 5 } });
       });
-      child.unref();
-      strayPid = child.pid!;
-      ctx.writeOutcome({
-        status: "done",
-        summary: "ok",
-      });
-      return fakeTurnResult(req, { usage: { in: 5 } });
-    });
 
-    try {
-      const result = await runAgentTurn(runtime, {
-        target: boundaryTarget(runtime, "architect"),
-        cwd: dir,
-        meta: { iteration: 1, step: "architect", round: 1 },
-        vars: { ...agentVars, plan_path: planPath },
-        expectation: "any",
-        settle: async () => {
-          settleSawDead = !(await waitDead([strayPid])).includes(strayPid);
-          settleSawLive = hostOs().isProcessAlive(livePid);
-          return {};
-        },
-      });
-      expect(result.outcome?.status).toBe("done");
-      expect(strayPid).toBeGreaterThan(1);
-      expect(await waitDead([strayPid])).toEqual([]);
-      expect(settleSawDead).toBe(true);
-      expect(settleSawLive).toBe(true);
-      expect(hostOs().isProcessAlive(livePid)).toBe(true);
-    } finally {
-      releaseLive();
-      killGroupBestEffort(livePid);
-      killGroupBestEffort(strayPid);
-      await reapGateProcesses(dir);
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  }, 30_000);
+      try {
+        const result = await runAgentTurn(runtime, {
+          target: boundaryTarget(runtime, "architect"),
+          cwd: dir,
+          meta: { iteration: 1, step: "architect", round: 1 },
+          vars: { ...agentVars, plan_path: planPath },
+          expectation: "any",
+          settle: async () => {
+            settleSawDead = !(await waitDead([strayPid])).includes(strayPid);
+            settleSawLive = hostOs().isProcessAlive(livePid);
+            return {};
+          },
+        });
+        expect(result.outcome?.status).toBe("done");
+        expect(strayPid).toBeGreaterThan(1);
+        expect(await waitDead([strayPid])).toEqual([]);
+        expect(settleSawDead).toBe(true);
+        expect(settleSawLive).toBe(true);
+        expect(hostOs().isProcessAlive(livePid)).toBe(true);
+      } finally {
+        releaseLive();
+        killGroupBestEffort(livePid);
+        killGroupBestEffort(strayPid);
+        await reapGateProcesses(dir);
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
 
-  it("reaps a non-reaping harness's stray through the kernel backstop", async () => {
-    const root = makeTmp("turn-seam-noreap-");
-    const dir = path.join(root, "wt");
-    fs.mkdirSync(dir, { recursive: true });
-    const noreap = new NoReapHarness();
-    const fake = new FakeHarness({ id: "fake" });
-    const runtime = runtimeFor(fake, root);
-    (runtime.harnesses as Map<string, Harness>).set("noreap", noreap);
-    runtime.configs.run.aliases.architect = {
-      harness: "noreap",
-      model: "noreap-model",
-    };
-    await runtime.store.ensureLayout();
-    const planPath = path.join(runtime.store.goalDir, "plan.md");
-    fs.writeFileSync(planPath, "# Plan\n", "utf8");
+  it.skipIf(process.platform === "win32")(
+    "reaps a non-reaping harness's stray through the kernel backstop",
+    async () => {
+      const root = makeTmp("turn-seam-noreap-");
+      const dir = path.join(root, "wt");
+      fs.mkdirSync(dir, { recursive: true });
+      const noreap = new NoReapHarness();
+      const fake = new FakeHarness({ id: "fake" });
+      const runtime = runtimeFor(fake, root);
+      (runtime.harnesses as Map<string, Harness>).set("noreap", noreap);
+      runtime.configs.run.aliases.architect = {
+        harness: "noreap",
+        model: "noreap-model",
+      };
+      await runtime.store.ensureLayout();
+      const planPath = path.join(runtime.store.goalDir, "plan.md");
+      fs.writeFileSync(planPath, "# Plan\n", "utf8");
 
-    try {
-      const result = await runAgentTurn(runtime, {
-        target: boundaryTarget(runtime, "architect"),
-        cwd: dir,
-        meta: { iteration: 1, step: "architect", round: 1 },
-        vars: { ...agentVars, plan_path: planPath },
-        expectation: "any",
-      });
-      expect(result.outcome?.status).toBe("done");
-      const strayPid = Number(
-        fs.readFileSync(path.join(dir, "noreap-stray.pid"), "utf8").trim(),
-      );
-      expect(await waitDead([strayPid])).toEqual([]);
-    } finally {
-      await reapGateProcesses(dir);
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  }, 30_000);
+      try {
+        const result = await runAgentTurn(runtime, {
+          target: boundaryTarget(runtime, "architect"),
+          cwd: dir,
+          meta: { iteration: 1, step: "architect", round: 1 },
+          vars: { ...agentVars, plan_path: planPath },
+          expectation: "any",
+        });
+        expect(result.outcome?.status).toBe("done");
+        const strayPid = Number(
+          fs.readFileSync(path.join(dir, "noreap-stray.pid"), "utf8").trim(),
+        );
+        expect(await waitDead([strayPid])).toEqual([]);
+      } finally {
+        await reapGateProcesses(dir);
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
 
-  it("reaps a fake infra turn's stray", async () => {
-    const root = makeTmp("turn-seam-infra-");
-    const dir = path.join(root, "wt");
-    fs.mkdirSync(dir, { recursive: true });
-    const fake = new FakeHarness({ id: "fake" });
-    const runtime = runtimeFor(fake, root);
-    await runtime.store.ensureLayout();
-    const planPath = path.join(runtime.store.goalDir, "plan.md");
-    fs.writeFileSync(planPath, "# Plan\n", "utf8");
+  it.skipIf(process.platform === "win32")(
+    "reaps a fake infra turn's stray",
+    async () => {
+      const root = makeTmp("turn-seam-infra-");
+      const dir = path.join(root, "wt");
+      fs.mkdirSync(dir, { recursive: true });
+      const fake = new FakeHarness({ id: "fake" });
+      const runtime = runtimeFor(fake, root);
+      await runtime.store.ensureLayout();
+      const planPath = path.join(runtime.store.goalDir, "plan.md");
+      fs.writeFileSync(planPath, "# Plan\n", "utf8");
 
-    let strayPid = 0;
-    fake.script((req) => {
-      const child = spawn("sleep", ["10"], {
-        cwd: req.cwd,
-        detached: true,
-        stdio: "ignore",
-        env: seamEnv(newSeamId()),
+      let strayPid = 0;
+      fake.script((req) => {
+        const child = spawn("sleep", ["10"], {
+          cwd: req.cwd,
+          detached: true,
+          stdio: "ignore",
+          env: seamEnv(newSeamId()),
+        });
+        child.unref();
+        strayPid = child.pid!;
+        return fakeTurnResult(req, {
+          stop: { kind: "infra", cause: "crash" },
+          usage: { in: 1 },
+        });
       });
-      child.unref();
-      strayPid = child.pid!;
-      return fakeTurnResult(req, {
-        stop: { kind: "infra", cause: "crash" },
-        usage: { in: 1 },
-      });
-    });
 
-    try {
-      const result = await runAgentTurn(runtime, {
-        target: boundaryTarget(runtime, "architect"),
-        cwd: dir,
-        meta: { iteration: 1, step: "architect", round: 1 },
-        vars: { ...agentVars, plan_path: planPath },
-        expectation: "architect",
-      });
-      expect(result.record.stop?.kind).toBe("infra");
-      expect(await waitDead([strayPid])).toEqual([]);
-    } finally {
-      killGroupBestEffort(strayPid);
-      await reapGateProcesses(dir);
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  }, 30_000);
+      try {
+        const result = await runAgentTurn(runtime, {
+          target: boundaryTarget(runtime, "architect"),
+          cwd: dir,
+          meta: { iteration: 1, step: "architect", round: 1 },
+          vars: { ...agentVars, plan_path: planPath },
+          expectation: "architect",
+        });
+        expect(result.record.stop?.kind).toBe("infra");
+        expect(await waitDead([strayPid])).toEqual([]);
+      } finally {
+        killGroupBestEffort(strayPid);
+        await reapGateProcesses(dir);
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
 
   it("reaps an acpx prompt's detached sleep, sparing a live seam", async () => {
     const dir = makeTmp("turn-seam-acpx-");

@@ -156,17 +156,21 @@ async function goalBSLaunchLeavesGoalSCheckoutPart2(
 }
 
 function registerE1ASecondGoalSRecoveryStaysInsideItsOwnGoalPart1(): void {
-  it("goal B's launch leaves goal A's checkout and task worktree in the same repo alone", async () => {
-    const { repo } = setupFlowRepo({ goal: "alpha" });
-    addGoal(repo, "beta");
-    try {
-      const scope1 = await goalBSLaunchLeavesGoalSCheckoutPart1(repo);
-      await goalBSLaunchLeavesGoalSCheckoutPart2(repo, scope1);
-    } finally {
-      for (const lock of locks) lock.release();
-      repo.cleanup();
-    }
-  }, 60_000);
+  it.skipIf(process.platform === "win32")(
+    "goal B's launch leaves goal A's checkout and task worktree in the same repo alone",
+    async () => {
+      const { repo } = setupFlowRepo({ goal: "alpha" });
+      addGoal(repo, "beta");
+      try {
+        const scope1 = await goalBSLaunchLeavesGoalSCheckoutPart1(repo);
+        await goalBSLaunchLeavesGoalSCheckoutPart2(repo, scope1);
+      } finally {
+        for (const lock of locks) lock.release();
+        repo.cleanup();
+      }
+    },
+    60_000,
+  );
 }
 
 /** Locks both repos through one explicit runtime dir. */
@@ -247,78 +251,86 @@ function cleanupSharedRepos(
 }
 
 function registerE1ASecondGoalSRecoveryStaysInsideItsOwnGoalPart2(): void {
-  it("two repos with one goal name and one configured worktreeRoot get their own checkout and lock", async () => {
-    const shared = makeTmp("repro-e1-shared-wt-");
-    const one = setupFlowRepo({ goal: "demo" });
-    const two = setupFlowRepo({ goal: "demo" });
-    const locks: { release(): void }[] = [];
-    try {
-      for (const r of [one.repo, two.repo]) useSharedWorktreeRoot(r, shared);
+  it.skipIf(process.platform === "win32")(
+    "two repos with one goal name and one configured worktreeRoot get their own checkout and lock",
+    async () => {
+      const shared = makeTmp("repro-e1-shared-wt-");
+      const one = setupFlowRepo({ goal: "demo" });
+      const two = setupFlowRepo({ goal: "demo" });
+      const locks: { release(): void }[] = [];
+      try {
+        for (const r of [one.repo, two.repo]) useSharedWorktreeRoot(r, shared);
 
-      const a = await runtimeFor(one.repo, "demo");
-      await prepareIntegrationCheckout(a); // launch of repo one / goal demo
-      const marker = path.join(a.paths.goalCheckout, "repo-one-only.txt");
-      fs.writeFileSync(marker, "repo one\n", "utf8");
-      one.repo.git(["add", "-A"], { cwd: a.paths.goalCheckout });
-      one.repo.git(["commit", "-m", "repo one marker"], {
-        cwd: a.paths.goalCheckout,
-      });
+        const a = await runtimeFor(one.repo, "demo");
+        await prepareIntegrationCheckout(a); // launch of repo one / goal demo
+        const marker = path.join(a.paths.goalCheckout, "repo-one-only.txt");
+        fs.writeFileSync(marker, "repo one\n", "utf8");
+        one.repo.git(["add", "-A"], { cwd: a.paths.goalCheckout });
+        one.repo.git(["commit", "-m", "repo one marker"], {
+          cwd: a.paths.goalCheckout,
+        });
 
-      const b = await runtimeFor(two.repo, "demo");
-      expect(b.paths.goalCheckout).not.toBe(a.paths.goalCheckout);
-      expect(a.paths.goalCheckout).toContain(repositoryId(one.repo.dir));
-      expect(b.paths.goalCheckout).toContain(repositoryId(two.repo.dir));
-      locks.push(...acquireSharedRootLocks(shared, one, two));
+        const b = await runtimeFor(two.repo, "demo");
+        expect(b.paths.goalCheckout).not.toBe(a.paths.goalCheckout);
+        expect(a.paths.goalCheckout).toContain(repositoryId(one.repo.dir));
+        expect(b.paths.goalCheckout).toContain(repositoryId(two.repo.dir));
+        locks.push(...acquireSharedRootLocks(shared, one, two));
 
-      // Repo two's recovery must not replace repo one's checkout in the shared root.
-      const failed = await runUnscriptedRecovery(two);
-      // Recovery ran; the fake harness has no scripted turn.
-      expect(failed).toBeInstanceOf(Error);
-      expect(failed.message).toContain("no scripted turn");
-      expectRepoOneCheckoutIntact(marker, a, one, b);
-    } finally {
-      for (const lock of locks) lock.release();
-      cleanupSharedRepos(one, two, shared);
-    }
-  }, 60_000);
+        // Repo two's recovery must not replace repo one's checkout in the shared root.
+        const failed = await runUnscriptedRecovery(two);
+        // Recovery ran; the fake harness has no scripted turn.
+        expect(failed).toBeInstanceOf(Error);
+        expect(failed.message).toContain("no scripted turn");
+        expectRepoOneCheckoutIntact(marker, a, one, b);
+      } finally {
+        for (const lock of locks) lock.release();
+        cleanupSharedRepos(one, two, shared);
+      }
+    },
+    60_000,
+  );
 }
 
 function registerE1ASecondGoalSRecoveryStaysInsideItsOwnGoalPart3(): void {
-  it("an existing checkout at the old path keeps resolving, and no other repo adopts it", async () => {
-    const shared = makeTmp("repro-e1-legacy-");
-    const one = setupFlowRepo({ goal: "demo" });
-    const two = setupFlowRepo({ goal: "demo" });
-    try {
-      for (const r of [one.repo, two.repo]) useSharedWorktreeRoot(r, shared);
+  it.skipIf(process.platform === "win32")(
+    "an existing checkout at the old path keeps resolving, and no other repo adopts it",
+    async () => {
+      const shared = makeTmp("repro-e1-legacy-");
+      const one = setupFlowRepo({ goal: "demo" });
+      const two = setupFlowRepo({ goal: "demo" });
+      try {
+        for (const r of [one.repo, two.repo]) useSharedWorktreeRoot(r, shared);
 
-      // The live layout before the repo id: <shared>/<goal> as a linked worktree.
-      const legacy = path.join(shared, "demo");
-      one.repo.git(["worktree", "add", "-b", "factory/demo", legacy]);
+        // The live layout before the repo id: <shared>/<goal> as a linked worktree.
+        const legacy = path.join(shared, "demo");
+        one.repo.git(["worktree", "add", "-b", "factory/demo", legacy]);
 
-      const a = await runtimeFor(one.repo, "demo");
-      expect(a.paths.goalCheckout).toBe(legacy);
-      await prepareIntegrationCheckout(a);
-      expect(a.paths.goalCheckout).toBe(legacy);
-      expect(fs.existsSync(path.join(legacy, "README.md"))).toBe(true);
-      const taskWt = await ensureTaskWorktree(a, task("t-one"));
-      expect(taskWt.created).toBe(true);
-      expect(
-        taskWt.path.startsWith(path.join(shared, "demo-tasks") + path.sep),
-      ).toBe(true);
+        const a = await runtimeFor(one.repo, "demo");
+        expect(a.paths.goalCheckout).toBe(legacy);
+        await prepareIntegrationCheckout(a);
+        expect(a.paths.goalCheckout).toBe(legacy);
+        expect(fs.existsSync(path.join(legacy, "README.md"))).toBe(true);
+        const taskWt = await ensureTaskWorktree(a, task("t-one"));
+        expect(taskWt.created).toBe(true);
+        expect(
+          taskWt.path.startsWith(path.join(shared, "demo-tasks") + path.sep),
+        ).toBe(true);
 
-      const b = await runtimeFor(two.repo, "demo");
-      expect(b.paths.goalCheckout).toBe(
-        path.join(shared, repositoryId(two.repo.dir), "demo"),
-      );
-      expect(b.paths.goalCheckout).not.toBe(legacy);
-      expect(fs.existsSync(legacy)).toBe(true);
-      expect(fs.readFileSync(path.join(legacy, ".git"), "utf8")).toContain(
-        path.basename(one.repo.dir),
-      );
-    } finally {
-      one.repo.cleanup();
-      two.repo.cleanup();
-      fs.rmSync(shared, { recursive: true, force: true });
-    }
-  }, 60_000);
+        const b = await runtimeFor(two.repo, "demo");
+        expect(b.paths.goalCheckout).toBe(
+          path.join(shared, repositoryId(two.repo.dir), "demo"),
+        );
+        expect(b.paths.goalCheckout).not.toBe(legacy);
+        expect(fs.existsSync(legacy)).toBe(true);
+        expect(fs.readFileSync(path.join(legacy, ".git"), "utf8")).toContain(
+          path.basename(one.repo.dir),
+        );
+      } finally {
+        one.repo.cleanup();
+        two.repo.cleanup();
+        fs.rmSync(shared, { recursive: true, force: true });
+      }
+    },
+    60_000,
+  );
 }

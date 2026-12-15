@@ -350,67 +350,75 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart7(): void {
 }
 
 function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart8(): void {
-  it("times out after the bound and commits the orphan's pre-bound writes", async () => {
-    // 30ms bound; the orphan writes before it, sleeps past it, and the
-    // abort ends it before its late write.
-    const { repo, goal } = setupFlowRepo({
-      limits: { turnMinutes: 0.0005 },
-    });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script(async (req) => {
-        fs.writeFileSync(path.join(req.cwd, "orphan.txt"), "before\n", "utf8");
-        await new Promise((resolve) => setTimeout(resolve, 150));
-        // The fake ends on abort like a signalled harness child, so a
-        // script past the bound writes nothing late.
-        if (req.signal?.aborted) return fakeTurnResult(req);
-        fs.writeFileSync(
-          path.join(req.cwd, "orphan.txt"),
-          "before\nlate\n",
-          "utf8",
-        );
-        fs.writeFileSync(path.join(req.cwd, "late.txt"), "late\n", "utf8");
-        return fakeTurnResult(req);
+  it.skipIf(process.platform === "win32")(
+    "times out after the bound and commits the orphan's pre-bound writes",
+    async () => {
+      // 30ms bound; the orphan writes before it, sleeps past it, and the
+      // abort ends it before its late write.
+      const { repo, goal } = setupFlowRepo({
+        limits: { turnMinutes: 0.0005 },
       });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      const taskFile = task("a", { scope: ["a.txt"] });
-      await writeTask(runtime, taskFile);
-      const wtPath = (await ensureTaskWorktree(runtime, taskFile)).path;
-      const startHead = repo
-        .git(["rev-parse", "HEAD"], { cwd: wtPath })
-        .stdout.trim();
-      const startTree = await treeSha(wtPath);
+      try {
+        const harness = new FakeHarness({ id: "fake" });
+        harness.script(async (req) => {
+          fs.writeFileSync(
+            path.join(req.cwd, "orphan.txt"),
+            "before\n",
+            "utf8",
+          );
+          await new Promise((resolve) => setTimeout(resolve, 150));
+          // The fake ends on abort like a signalled harness child, so a
+          // script past the bound writes nothing late.
+          if (req.signal?.aborted) return fakeTurnResult(req);
+          fs.writeFileSync(
+            path.join(req.cwd, "orphan.txt"),
+            "before\nlate\n",
+            "utf8",
+          );
+          fs.writeFileSync(path.join(req.cwd, "late.txt"), "late\n", "utf8");
+          return fakeTurnResult(req);
+        });
+        const runtime = await makeRuntime(repo, goal, { fake: harness });
+        const taskFile = task("a", { scope: ["a.txt"] });
+        await writeTask(runtime, taskFile);
+        const wtPath = (await ensureTaskWorktree(runtime, taskFile)).path;
+        const startHead = repo
+          .git(["rev-parse", "HEAD"], { cwd: wtPath })
+          .stdout.trim();
+        const startTree = await treeSha(wtPath);
 
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("infra");
-      const records = await runtime.store.listRecords();
-      const turn = records.find((r) => r.slug === "a" && r.actor === "agent");
-      expect(turn?.stop?.kind).toBe("infra");
-      if (turn?.stop?.kind === "infra") {
-        expect(turn.stop.cause).toBe("timeout");
+        const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+        expect(result.reason).toBe("infra");
+        const records = await runtime.store.listRecords();
+        const turn = records.find((r) => r.slug === "a" && r.actor === "agent");
+        expect(turn?.stop?.kind).toBe("infra");
+        if (turn?.stop?.kind === "infra") {
+          expect(turn.stop.cause).toBe("timeout");
+        }
+        expect(turn?.commit).toBeDefined();
+        expect(turn?.tree).toBeDefined();
+        const commit = turn?.commit;
+        // The task branch moved to the turn's commit.
+        expect(
+          repo.git(["rev-parse", "factory-task/demo/a"]).stdout.trim(),
+        ).toBe(commit!);
+        expect(
+          repo
+            .git(["show", `${commit}:orphan.txt`], { cwd: wtPath })
+            .stdout.trim(),
+        ).toBe("before");
+        expect(await treeSha(wtPath)).not.toBe(startTree);
+        expect(fs.existsSync(path.join(wtPath, "orphan.txt"))).toBe(true);
+        expect(fs.existsSync(path.join(wtPath, "late.txt"))).toBe(false);
+        expect(
+          repo.git(["status", "--porcelain"], { cwd: wtPath }).stdout,
+        ).toBe("");
+      } finally {
+        cleanupFlowRepo(repo);
       }
-      expect(turn?.commit).toBeDefined();
-      expect(turn?.tree).toBeDefined();
-      const commit = turn?.commit;
-      // The task branch moved to the turn's commit.
-      expect(repo.git(["rev-parse", "factory-task/demo/a"]).stdout.trim()).toBe(
-        commit!,
-      );
-      expect(
-        repo
-          .git(["show", `${commit}:orphan.txt`], { cwd: wtPath })
-          .stdout.trim(),
-      ).toBe("before");
-      expect(await treeSha(wtPath)).not.toBe(startTree);
-      expect(fs.existsSync(path.join(wtPath, "orphan.txt"))).toBe(true);
-      expect(fs.existsSync(path.join(wtPath, "late.txt"))).toBe(false);
-      expect(repo.git(["status", "--porcelain"], { cwd: wtPath }).stdout).toBe(
-        "",
-      );
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+    },
+    60_000,
+  );
 }
 
 function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart9(): void {

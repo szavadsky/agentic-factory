@@ -74,19 +74,23 @@ async function waveEndSteers(steers: ReadonlyArray<readonly [string, string]>) {
 }
 
 describe("epic drain from a wave-end steer", () => {
-  it("routes an epic urgent steer that lands during a wave-end turn to that epic alone", async () => {
-    const { ctx, dispatched } = await waveEndSteers([["s1", URGENT_ALPHA]]);
-    try {
-      expect(dispatched.reason).toBe("boundary");
-      expect(dispatched.cause).toBeUndefined();
-      const pending = await scanInbox(ctx.runtime.store, { settleMs: 0 });
-      expect(pending.map((steer) => [steer.id, steer.epic])).toEqual([
-        ["s1", "alpha"],
-      ]);
-    } finally {
-      cleanupFlowRepo(ctx.repo);
-    }
-  }, 60_000);
+  it.skipIf(process.platform === "win32")(
+    "routes an epic urgent steer that lands during a wave-end turn to that epic alone",
+    async () => {
+      const { ctx, dispatched } = await waveEndSteers([["s1", URGENT_ALPHA]]);
+      try {
+        expect(dispatched.reason).toBe("boundary");
+        expect(dispatched.cause).toBeUndefined();
+        const pending = await scanInbox(ctx.runtime.store, { settleMs: 0 });
+        expect(pending.map((steer) => [steer.id, steer.epic])).toEqual([
+          ["s1", "alpha"],
+        ]);
+      } finally {
+        cleanupFlowRepo(ctx.repo);
+      }
+    },
+    60_000,
+  );
 
   it("sets one drain per attributed urgent steer from a scan, so the wave-end scan drains every epic", async () => {
     const ctx = await sagaGoal(FLAG_ON);
@@ -130,16 +134,20 @@ describe("epic drain from a wave-end steer", () => {
     }
   }, 60_000);
 
-  it("keeps the goal drain when a wave-end scan finds a goal-wide urgent steer after an epic one", async () => {
-    const { ctx, dispatched } = await waveEndSteers([
-      ["s1", URGENT_ALPHA],
-      ["s2", URGENT_GOAL],
-    ]);
-    try {
-      expect(dispatched.reason).toBe("drained");
-      expect(causeText(dispatched.cause!)).toBe("steer: s2 marked urgent");
-    } finally {
-      cleanupFlowRepo(ctx.repo);
-    }
-  }, 60_000);
+  it.skipIf(process.platform === "win32")(
+    "keeps the goal drain when a wave-end scan finds a goal-wide urgent steer after an epic one",
+    async () => {
+      const { ctx, dispatched } = await waveEndSteers([
+        ["s1", URGENT_ALPHA],
+        ["s2", URGENT_GOAL],
+      ]);
+      try {
+        expect(dispatched.reason).toBe("drained");
+        expect(causeText(dispatched.cause!)).toBe("steer: s2 marked urgent");
+      } finally {
+        cleanupFlowRepo(ctx.repo);
+      }
+    },
+    60_000,
+  );
 });

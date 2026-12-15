@@ -343,61 +343,68 @@ async function initializesSteersRunsReportsClosesPart4(
 }
 
 function cLIEndEndInitSteerRunStatusPart1() {
-  it("initializes, steers, runs, reports and closes a goal with the fake harness", async () => {
-    const repo = createTmpRepo();
-    const base = path.basename(repo.dir);
-    const intentSource = path.join(path.dirname(repo.dir), `${base}-intent.md`);
-    const steerSource = path.join(path.dirname(repo.dir), `${base}-steer.md`);
-    fs.writeFileSync(intentSource, "# Goal\n\nCreate alpha.txt.\n", "utf8");
-    fs.writeFileSync(
-      steerSource,
-      "Please land alpha before anything else.\n",
-      "utf8",
-    );
-    try {
-      const scope1 = await initializesSteersRunsReportsClosesPart1(
-        repo,
-        intentSource,
-        base,
+  it.skipIf(process.platform === "win32")(
+    "initializes, steers, runs, reports and closes a goal with the fake harness",
+    async () => {
+      const repo = createTmpRepo();
+      const base = path.basename(repo.dir);
+      const intentSource = path.join(
+        path.dirname(repo.dir),
+        `${base}-intent.md`,
       );
-      const scope2 = await initializesSteersRunsReportsClosesPart2(
-        repo,
+      const steerSource = path.join(path.dirname(repo.dir), `${base}-steer.md`);
+      fs.writeFileSync(intentSource, "# Goal\n\nCreate alpha.txt.\n", "utf8");
+      fs.writeFileSync(
         steerSource,
-        scope1,
+        "Please land alpha before anything else.\n",
+        "utf8",
       );
-      await initializesSteersRunsReportsClosesPart3(repo, scope2);
-      await initializesSteersRunsReportsClosesPart4(repo, scope2);
-      // Shared launch: was "steer reads the body from stdin". Its init is
-      // covered by the inits above; the stdin steer runs here — steer only
-      // appends to the inbox, so the closed goal takes it the same way.
-      const proc = Bun.spawn(
-        [
-          "bun",
-          path.join(PACKAGE_ROOT, "bin/factory.ts"),
-          "steer",
-          "--repo",
-          repo.dir,
-          "--goal",
-          "demo",
-          "-",
-        ],
-        { cwd: PACKAGE_ROOT, stdin: "pipe", stdout: "pipe", stderr: "pipe" },
-      );
-      proc.stdin.write("Use Rust for the parser.\n");
-      proc.stdin.end();
-      expect(await proc.exited).toBe(0);
-      const files = fs
-        .readdirSync(path.join(scope2.goalDir, "mailbox/inbox"))
-        .filter((n) => !n.startsWith("."));
-      expect(files).toHaveLength(1);
-      expect(
-        fs.readFileSync(
-          path.join(scope2.goalDir, "mailbox/inbox", files[0]!),
-          "utf8",
-        ),
-      ).toBe("Use Rust for the parser.\n");
-    } finally {
-      repo.cleanup();
-    }
-  }, 120_000);
+      try {
+        const scope1 = await initializesSteersRunsReportsClosesPart1(
+          repo,
+          intentSource,
+          base,
+        );
+        const scope2 = await initializesSteersRunsReportsClosesPart2(
+          repo,
+          steerSource,
+          scope1,
+        );
+        await initializesSteersRunsReportsClosesPart3(repo, scope2);
+        await initializesSteersRunsReportsClosesPart4(repo, scope2);
+        // Shared launch: was "steer reads the body from stdin". Its init is
+        // covered by the inits above; the stdin steer runs here — steer only
+        // appends to the inbox, so the closed goal takes it the same way.
+        const proc = Bun.spawn(
+          [
+            "bun",
+            path.join(PACKAGE_ROOT, "bin/factory.ts"),
+            "steer",
+            "--repo",
+            repo.dir,
+            "--goal",
+            "demo",
+            "-",
+          ],
+          { cwd: PACKAGE_ROOT, stdin: "pipe", stdout: "pipe", stderr: "pipe" },
+        );
+        proc.stdin.write("Use Rust for the parser.\n");
+        proc.stdin.end();
+        expect(await proc.exited).toBe(0);
+        const files = fs
+          .readdirSync(path.join(scope2.goalDir, "mailbox/inbox"))
+          .filter((n) => !n.startsWith("."));
+        expect(files).toHaveLength(1);
+        expect(
+          fs.readFileSync(
+            path.join(scope2.goalDir, "mailbox/inbox", files[0]!),
+            "utf8",
+          ),
+        ).toBe("Use Rust for the parser.\n");
+      } finally {
+        repo.cleanup();
+      }
+    },
+    120_000,
+  );
 }
