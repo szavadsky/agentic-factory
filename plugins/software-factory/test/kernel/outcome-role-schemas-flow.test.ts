@@ -13,6 +13,7 @@ import { rec, script, task } from "./helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 describe("per-role outcome schemas: flow, upscope, and pre-change derive", () => {
   it("rejects an implementer outcome carrying decision and triggers a repair turn", async () => {
@@ -34,7 +35,7 @@ describe("per-role outcome schemas: flow, upscope, and pre-change derive", () =>
                 }),
               );
             } else {
-              repairPrompt = req.prompt;
+              repairPrompt = promptWithMap(req);
               ctx.writeOutcome(
                 outcome({
                   summary: "implemented cleanly",

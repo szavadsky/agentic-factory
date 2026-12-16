@@ -28,6 +28,7 @@ import {
   WATCH_TICK_MS,
 } from "./steer-urgent-boundary-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 describe("boundary steers held unprocessed until the next consult", () => {
   it("holds a steer saying 'wait for the boundary' unprocessed through dispatch and boundary PM", async () => {
@@ -92,8 +93,12 @@ describe("boundary steers held unprocessed until the next consult", () => {
 
       harness.script(
         (req, ctx) => {
-          expect(req.prompt).toContain("s-wait (mailbox/inbox/s-wait.md)");
-          expect(req.prompt).toContain("s-eval (mailbox/inbox/s-eval.md)");
+          expect(promptWithMap(req)).toContain(
+            "s-wait (mailbox/inbox/s-wait.md)",
+          );
+          expect(promptWithMap(req)).toContain(
+            "s-eval (mailbox/inbox/s-eval.md)",
+          );
           editPlan(runtime);
           ctx.writeOutcome(
             outcome({
@@ -192,7 +197,7 @@ describe("boundary steers held unprocessed until the next consult", () => {
       });
       harness.script(
         (req, ctx) => {
-          expect(req.prompt).toContain(
+          expect(promptWithMap(req)).toContain(
             "Validate inputs at the boundary in beta.",
           );
           fs.appendFileSync(

@@ -32,6 +32,7 @@ import {
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const stewardAliases = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -99,7 +100,7 @@ function scriptRedAfterMerge(
   });
   harness.script(
     (req, ctx) => {
-      onStewardTurn(req.prompt ?? "");
+      onStewardTurn(promptWithMap(req));
       fs.writeFileSync(path.join(req.cwd!, "check.txt"), "repair\n", "utf8");
       ctx.writeOutcome(outcome({ summary: "steward restored the gate file" }));
       return fakeTurnResult(req);

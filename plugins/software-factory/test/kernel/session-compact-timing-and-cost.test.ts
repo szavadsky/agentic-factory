@@ -18,6 +18,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 async function resumesReviewsWhileImplementPart1() {
   const { repo, goal } = setupFlowRepo({
@@ -261,8 +262,8 @@ function registerReviewSessionResumePart1(): void {
       expect(harness.calls[5]!.session?.id).not.toBe(impl[1]!.session!.id);
 
       // The delta prompt: the diff since r1 plus the fix dispositions.
-      const r1Prompt = harness.calls[2]!.prompt;
-      const r2Prompt = harness.calls[5]!.prompt;
+      const r1Prompt = promptWithMap(harness.calls[2]!);
+      const r2Prompt = promptWithMap(harness.calls[5]!);
       expect(r1Prompt).toContain(`${impl[0]!.base}..${impl[0]!.commit}`);
       expect(r2Prompt).toContain(`${review[0]!.commit}..${impl[1]!.commit}`);
       expect(review[0]!.commit).not.toBe(impl[0]!.base);

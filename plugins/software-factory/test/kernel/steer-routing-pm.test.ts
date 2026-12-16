@@ -31,6 +31,7 @@ import {
 } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 async function packListsOnlyArchitectRoutedSteersPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -81,8 +82,10 @@ async function packListsOnlyArchitectRoutedSteersPart2(
 ) {
   const { harness, runtime } = scope;
   harness.script((req, ctx) => {
-    expect(req.prompt).toContain("s-arch (mailbox/inbox/s-arch.md)");
-    expect(req.prompt).not.toContain("s-task (mailbox/inbox/s-task.md)");
+    expect(promptWithMap(req)).toContain("s-arch (mailbox/inbox/s-arch.md)");
+    expect(promptWithMap(req)).not.toContain(
+      "s-task (mailbox/inbox/s-task.md)",
+    );
     editPlan(runtime);
     ctx.writeOutcome(
       outcome({
@@ -183,7 +186,7 @@ async function spikeWritesStandaloneTaskWhosePart2(
   expect(inboxHas(runtime, "s1")).toBe(false);
 
   harness.script((req, ctx) => {
-    expect(req.prompt).not.toContain("s1 (mailbox/inbox/s1.md)");
+    expect(promptWithMap(req)).not.toContain("s1 (mailbox/inbox/s1.md)");
     editPlan(runtime);
     ctx.writeOutcome(outcome({ summary: "no steers", decision: "continue" }));
     return fakeTurnResult(req);

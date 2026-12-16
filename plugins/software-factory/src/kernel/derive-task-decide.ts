@@ -152,7 +152,9 @@ function grantGateFix(
   state: ReduceState,
   resume: ReduceState["signalResume"],
 ): void {
-  state.gateFixCount = 0;
+  // The grant is the first fix call of the fresh budget, as the first red's
+  // automatic fix used to be: count it so the flow's bound holds.
+  state.gateFixCount = 1;
   clearEmptyFixStreak(state);
   state.gateFix = true;
   state.gateLastCall = false;

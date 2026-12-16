@@ -26,6 +26,7 @@ import {
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const INFRA_INGESTION = {
   ingestion: [
@@ -160,12 +161,12 @@ function testResumableTimeout() {
       );
       expect(infraCalls).toHaveLength(2);
       expect(infraCalls[1]!.session?.id).toBe("ingest-infra-sess");
-      expect(infraCalls[1]!.prompt).toContain("hang");
-      expect(infraCalls[1]!.prompt).toContain("timed out twice");
-      expect(infraCalls[1]!.prompt).toMatch(
+      expect(promptWithMap(infraCalls[1]!)).toContain("hang");
+      expect(promptWithMap(infraCalls[1]!)).toContain("timed out twice");
+      expect(promptWithMap(infraCalls[1]!)).toMatch(
         /host load [\d.]+->[\d.]+; gates running \d+->\d+/,
       );
-      expect(infraCalls[1]!.prompt).toContain("status: green");
+      expect(promptWithMap(infraCalls[1]!)).toContain("status: green");
       expect(readInfra(goalDir)?.incident).toEqual({
         verdict: "infra",
         handling: "stop",
@@ -243,8 +244,10 @@ function testFreshWhenUnrecorded() {
         expect(infraCalls).toHaveLength(1);
         expect(infraCalls[0]!.session).toBeUndefined();
         expect(infraCalls[0]!.model.id).toBe("fake-review");
-        expect(infraCalls[0]!.prompt).toContain("Custom infra for source:");
-        expect(infraCalls[0]!.prompt).toContain("timed out twice");
+        expect(promptWithMap(infraCalls[0]!)).toContain(
+          "Custom infra for source:",
+        );
+        expect(promptWithMap(infraCalls[0]!)).toContain("timed out twice");
         expect(readInfra(goalDir)?.incident).toEqual({
           verdict: "infra",
           handling: "escalate",

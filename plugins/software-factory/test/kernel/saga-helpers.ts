@@ -18,6 +18,7 @@ import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
 import type { createFolderStore } from "../../src/kernel/store.js";
 import { makeGoal, stateOf, storeOf } from "./e2e-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 export const SAGA_PROCESS = "hierarchy:\n  depth: 2\n";
 
@@ -193,13 +194,16 @@ export function packOf(prompt: string): string {
 
 /** The pack a turn was pointed at, read from disk. */
 export function readPack(req: Parameters<FakeTurnHandler>[0]): string {
-  return fs.readFileSync(packOf(req.prompt), "utf8");
+  return fs.readFileSync(packOf(promptWithMap(req)), "utf8");
 }
 
 /** The context data beside the pack a turn was pointed at, read from disk. */
 export function readPackData(req: Parameters<FakeTurnHandler>[0]): string {
   return fs.readFileSync(
-    packOf(req.prompt).replace(/context-pack\.md$/, "context-data.json"),
+    packOf(promptWithMap(req)).replace(
+      /context-pack\.md$/,
+      "context-data.json",
+    ),
     "utf8",
   );
 }
@@ -460,7 +464,7 @@ function isAlphaI2Report(req: Parameters<FakeTurnHandler>[0]): boolean {
 /** The epic steer's only PM and architect are alpha's; the top and beta never see it. */
 export function expectSteerIsolated(ctx: SagaPassCtx): void {
   const steerTurns = ctx.harness.calls.filter(
-    (call) => stepOf(call) === "pm" && call.prompt.includes(STEER_TEXT),
+    (call) => stepOf(call) === "pm" && promptWithMap(call).includes(STEER_TEXT),
   );
   expect(steerTurns.length).toBeGreaterThan(0);
   for (const call of steerTurns) expect(epicOf(call)).toBe("alpha");
@@ -481,7 +485,7 @@ export function expectSteerIsolated(ctx: SagaPassCtx): void {
     if (!["pm", "subarchitect", "architect"].includes(stepOf(call))) continue;
     if (iterationOf(call).includes("-i1-")) continue;
     if (isAlphaI2Report(call)) continue;
-    expect(call.prompt).not.toContain(STEER_TEXT);
+    expect(promptWithMap(call)).not.toContain(STEER_TEXT);
   }
 }
 

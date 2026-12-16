@@ -201,7 +201,7 @@ function registerHeldPendingTests(): void {
     }
   }, 120_000);
 
-  it("consults when an open CI/CD concern blocks development dispatch", async () => {
+  it("skips the consult for an open CI/CD concern while the plan checker runs", async () => {
     const fx = await boundaryFixture({
       tasks: [
         task("alpha"),
@@ -231,7 +231,22 @@ function registerHeldPendingTests(): void {
       },
     });
     try {
-      await expectConsult(fx);
+      let consulted = false;
+      scriptConsult(fx.harness, fx.runtime.store.goalDir, {
+        onConsult: () => {
+          consulted = true;
+        },
+      });
+      const boundary = await runBoundary(fx.runtime, { relaunch: false });
+      expect(consulted).toBe(false);
+      expect(architectCalled(fx.harness)).toBe(false);
+      expect(boundary.decision).toBe("continue");
+      expect(boundary.stop).toBeUndefined();
+      expect(
+        fx.harness.calls.filter(
+          (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
+        ).length,
+      ).toBeGreaterThanOrEqual(1);
     } finally {
       cleanupFlowRepo(fx.repo);
     }

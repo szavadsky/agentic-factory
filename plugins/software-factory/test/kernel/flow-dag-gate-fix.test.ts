@@ -50,6 +50,18 @@ describe("fix-turn no-progress debounce in DAG flows", () => {
         let polishes = 0;
         harness.script(
           (req, ctx) => {
+            ctx.writeOutcome(
+              outcome({
+                summary: "lint may be the task's; fix round",
+                verdict: "changes",
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "decide" }) },
+        );
+        harness.script(
+          (req, ctx) => {
             implCount += 1;
             if (implCount === 1) {
               fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");

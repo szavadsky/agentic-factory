@@ -112,7 +112,7 @@ printf 'outcome: %s\\nsummary: resolved as %s\\n' ${JSON.stringify(closingOutcom
               expect(state.cicdConcern).toBeUndefined();
             }
             if (slug === "spk" && step === "implement") {
-              expect(req.prompt).not.toContain("cicdConcern");
+              expect(promptWithMap(req)).not.toContain("cicdConcern");
               const spikeDeadline = Date.now() + 5_000;
               while (
                 !fs.existsSync(pipelineStarted) &&

@@ -35,6 +35,7 @@ import {
   scriptConcernTasks,
 } from "./saga-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const PROCESS = "hierarchy:\n  depth: 2\n";
 
@@ -81,7 +82,7 @@ interface SagaBoundaryCtx {
 function scriptBoundaryArchitectI1(ctx: SagaBoundaryCtx): void {
   ctx.harness.script(
     (req, turnedCtx) => {
-      expect(req.prompt).toContain("## Architect register");
+      expect(promptWithMap(req)).toContain("## Architect register");
       fs.writeFileSync(ctx.planPath, GOAL_PLAN, "utf8");
       turnedCtx.writeOutcome(
         outcome({
@@ -145,8 +146,8 @@ function scriptBoundaryPmI1(ctx: SagaBoundaryCtx): void {
           turnedCtx.writeOutcome(outcome({ summary: "no goal-level tasks" }));
           return fakeTurnResult(req);
         }
-        expect(req.prompt).toContain(`epics/${epic}.md`);
-        expect(req.prompt).not.toContain("- goal:");
+        expect(promptWithMap(req)).toContain(`epics/${epic}.md`);
+        expect(promptWithMap(req)).not.toContain("- goal:");
         fs.mkdirSync(ctx.goal.tasksDir, { recursive: true });
         fs.writeFileSync(
           path.join(ctx.goal.tasksDir, `${slug}.md`),
@@ -202,7 +203,7 @@ function scriptBoundaryI2Report(ctx: SagaBoundaryCtx): void {
 function scriptBoundaryI2Architect(ctx: SagaBoundaryCtx): void {
   ctx.harness.script(
     (req, turnedCtx) => {
-      expect(req.prompt).toContain("## Architect register");
+      expect(promptWithMap(req)).toContain("## Architect register");
       const pack = readPack(req);
       expect(pack).not.toContain(ALPHA_RISK);
       expect(pack).not.toContain(BETA_RISK);

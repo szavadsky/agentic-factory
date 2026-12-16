@@ -262,12 +262,12 @@ function scriptArchitectureFlowTurns(
   });
   harness.script(
     (req, ctx) => {
-      expect(req.prompt).toContain("## Bounds");
-      expect(req.prompt).toContain("## Plan format");
-      expect(req.prompt).toContain("## Turn order");
+      expect(promptWithMap(req)).toContain("## Bounds");
+      expect(promptWithMap(req)).toContain("## Plan format");
+      expect(promptWithMap(req)).toContain("## Turn order");
       expect(promptWithMap(req)).toContain("planReview:");
       expect(promptWithMap(req)).toContain("planNotes:");
-      expect(req.prompt).not.toContain("verdict:");
+      expect(promptWithMap(req)).not.toContain("verdict:");
       ctx.writeOutcome(reviewed("reviewed", FINDINGS));
       return fakeTurnResult(req);
     },

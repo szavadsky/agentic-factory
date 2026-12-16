@@ -16,6 +16,7 @@ import {
   scriptDecider,
   scriptStallLeave,
   setupFlowRepo,
+  whenTurn,
   writeTask,
 } from "./s2-helpers.js";
 import { lastCallReviewFlows } from "./last-call-flows.js";
@@ -136,10 +137,30 @@ async function parksEmptyDiffWhenRedChecksFixTurnPart1(
     "factory: merge later task",
   );
 
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(
+        outcome({
+          summary: "the red is broken by the task branch",
+          verdict: "changes",
+        }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "decide" }) },
+  );
   let sawSince = false;
   harness.script((req, ctx) => {
     sawSince = fs.existsSync(path.join(req.cwd!, "merged-since.txt"));
     // Writes nothing: the tree stays at the post-advance head.
+    ctx.writeOutcome(
+      outcome({ summary: "beta fixed", changeSummary: "no-op fix" }),
+    );
+    return fakeTurnResult(req);
+  });
+  // The first zero-edit gate fix earns one reminder turn; a second zero-edit
+  // is the deterministic red the decider answers.
+  harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({ summary: "beta fixed", changeSummary: "no-op fix" }),
     );
@@ -209,15 +230,18 @@ async function parksEmptyDiffWhenRedChecksFixTurnPart3(
   const advances = records
     .filter((r) => r.slug === "beta" && r.step === "base-advance")
     .sort((a, b) => a.seq - b.seq);
-  expect(betaImplements).toHaveLength(2);
+  expect(betaImplements).toHaveLength(3);
   expect(advances.length).toBeGreaterThanOrEqual(2);
   const firstTree = betaImplements[0]!.tree;
   const fixTree = betaImplements[1]!.tree;
+  const reminderTree = betaImplements[2]!.tree;
   const postAdvance = advances[advances.length - 1]!.tree;
   expect(firstTree).toBeDefined();
   expect(fixTree).toBeDefined();
+  expect(reminderTree).toBeDefined();
   expect(postAdvance).toBeDefined();
   expect(fixTree).toBe(postAdvance);
+  expect(reminderTree).toBe(postAdvance);
   expect(firstTree).not.toBe(postAdvance);
 }
 

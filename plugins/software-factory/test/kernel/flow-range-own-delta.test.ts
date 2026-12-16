@@ -21,6 +21,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const KERNEL = { name: "Kernel Test", email: "kernel@test" };
 
@@ -57,7 +58,7 @@ function captureRange(
   verdict: Record<string, unknown>,
 ): FakeTurnHandler {
   return (req, ctx) => {
-    const { base, head } = renderedRange(req.prompt ?? "");
+    const { base, head } = renderedRange(promptWithMap(req));
     seen.base = base;
     seen.files = changedFiles(repo, req.cwd!, base, head);
     seen.session = req.session?.id;

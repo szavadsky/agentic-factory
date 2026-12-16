@@ -24,6 +24,7 @@ import {
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -304,7 +305,7 @@ function scriptOutsideFollowUpRepair(
 ): void {
   harness.script(
     (req, ctx) => {
-      onPrompt(req.prompt);
+      onPrompt(promptWithMap(req));
       ctx.writeOutcome(
         outcome({
           summary: "beta can continue",
@@ -330,7 +331,7 @@ function scriptLeaveFollowUpPm(
 ): void {
   harness.script(
     (req, ctx) => {
-      onPrompt(req.prompt);
+      onPrompt(promptWithMap(req));
       ctx.writeOutcome(
         outcome({
           summary: "left beta",

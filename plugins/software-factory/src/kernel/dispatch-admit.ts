@@ -349,7 +349,8 @@ export async function admitAction(
   if (!task) throw new Error(`action names unknown task "${action.slug}"`);
   if (
     snapshot.cicdConcern &&
-    snapshot.cicdConcern.blocking !== false &&
+    (snapshot.cicdConcern.blocking !== false ||
+      snapshot.cicdConcern.pipelineSeq === undefined) &&
     task.type !== CICD_REPAIR_TYPE &&
     task.kind !== "spike"
   )

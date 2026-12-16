@@ -18,6 +18,7 @@ import { writeRecordOutcome } from "./outcome-fixtures.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 import { writePlan } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const STATUS = "- KernelCore — satisfied: src/kernel\n";
 
@@ -198,7 +199,9 @@ describe("architect boundary and dashboard on a pointer intent", () => {
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        expect(req.prompt).toContain('unknown intent slug "UnknownSlug"');
+        expect(promptWithMap(req)).toContain(
+          'unknown intent slug "UnknownSlug"',
+        );
         ctx.writeOutcome(
           outcome({
             summary: "verified against INTENT.md",

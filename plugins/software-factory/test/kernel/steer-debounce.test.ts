@@ -25,6 +25,7 @@ import {
   writePlan,
 } from "./steer-holds-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const TICK_MS = 20;
 
@@ -35,7 +36,7 @@ function steerTurnPm(
   ran?: () => void,
 ): FakeTurnHandler {
   return (req, ctx) => {
-    for (const text of texts) expect(req.prompt).toContain(text);
+    for (const text of texts) expect(promptWithMap(req)).toContain(text);
     ctx.writeOutcome(
       outcome({
         summary: `routed ${ids.join(", ")}`,
@@ -132,7 +133,7 @@ describe("steers dropped inside one debounce", () => {
         {
           when: (call) => {
             if (!whenTurn({ step: "pm" })(call)) return false;
-            const stalledParks = call.prompt
+            const stalledParks = promptWithMap(call)
               .match(/^-\s*stalled parks:\s*(.*)$/m)?.[1]
               ?.trim()
               .replace(/^`|`$/g, "");
@@ -154,10 +155,11 @@ describe("steers dropped inside one debounce", () => {
       const batchPm = harness.calls.filter(
         (call) =>
           fakeTurnIdentity(call).step === "pm" &&
-          steers.every((text) => call.prompt.includes(text)),
+          steers.every((text) => promptWithMap(call).includes(text)),
       );
       expect(batchPm).toHaveLength(1);
-      for (const text of steers) expect(batchPm[0]!.prompt).toContain(text);
+      for (const text of steers)
+        expect(promptWithMap(batchPm[0]!)).toContain(text);
       const merged = (await flowTasks(runtime)).tasks;
       for (const slug of slugs) {
         expect(merged[slug]!.status).toBe("merged");
@@ -206,7 +208,7 @@ describe("steers dropped inside one debounce", () => {
         (call) => fakeTurnIdentity(call).step === "pm",
       );
       expect(pm).toHaveLength(1);
-      for (const text of steers) expect(pm[0]!.prompt).toContain(text);
+      for (const text of steers) expect(promptWithMap(pm[0]!)).toContain(text);
     } finally {
       cleanupFlowRepo(repo);
     }

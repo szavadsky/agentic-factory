@@ -38,6 +38,7 @@ import {
 } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const DISPATCH = { ...noBound, iteration: 1 };
 
@@ -321,8 +322,8 @@ function injectedSteerIsClaimedOnce(): void {
               );
               return fakeTurnResult(req);
             }
-            expect(req.prompt).toContain("s1");
-            expect(req.prompt).not.toContain("Add a beta note.");
+            expect(promptWithMap(req)).toContain("s1");
+            expect(promptWithMap(req)).not.toContain("Add a beta note.");
             await postSteer(runtime.store, "s2", "Add a beta note.");
             const message = await within(
               injectedOnce.promise,

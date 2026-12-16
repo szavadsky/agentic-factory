@@ -35,6 +35,7 @@ import {
   writeEpicSteer,
 } from "./saga-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 /** A PM turn scoped to one epic, or the goal-level top PM when absent. */
 function pmTurn(req: Parameters<FakeTurnHandler>[0], epic?: string): boolean {
@@ -72,7 +73,7 @@ function scriptSagaTasks(ctx: {
 function scriptPassFirstIteration(ctx: SagaPassCtx): void {
   ctx.harness.script(
     (req, turnedCtx) => {
-      expect(req.prompt).toContain("## Architect register");
+      expect(promptWithMap(req)).toContain("## Architect register");
       fs.writeFileSync(ctx.planPath, GOAL_PLAN, "utf8");
       turnedCtx.writeOutcome(
         outcome({ summary: "split into alpha and beta", decision: "continue" }),
@@ -109,9 +110,9 @@ function scriptPassDerivePms(ctx: SagaPassCtx): void {
     ctx.harness.script(
       (req, turnedCtx) => {
         expect(pmScope(req)).toBe(epic);
-        expect(req.prompt).toContain(`epics/${epic}.md`);
-        expect(req.prompt).not.toContain("- goal:");
-        expect(req.prompt).not.toContain(STEER_TEXT);
+        expect(promptWithMap(req)).toContain(`epics/${epic}.md`);
+        expect(promptWithMap(req)).not.toContain("- goal:");
+        expect(promptWithMap(req)).not.toContain(STEER_TEXT);
         fs.mkdirSync(ctx.goal.tasksDir, { recursive: true });
         fs.writeFileSync(
           path.join(ctx.goal.tasksDir, `${slug}.md`),
@@ -129,12 +130,12 @@ function scriptPassDerivePms(ctx: SagaPassCtx): void {
   ctx.harness.script(
     (req, turnedCtx) => {
       expect(pmScope(req)).toBe("goal");
-      expect(req.prompt).toContain("- goal:");
-      expect(req.prompt).not.toContain("- epic `alpha`: ");
-      expect(req.prompt).not.toContain("- epic `beta`: ");
-      expect(req.prompt).not.toContain(STEER_TEXT);
-      expect(req.prompt).toContain("alpha.build");
-      expect(req.prompt).toContain("beta.build");
+      expect(promptWithMap(req)).toContain("- goal:");
+      expect(promptWithMap(req)).not.toContain("- epic `alpha`: ");
+      expect(promptWithMap(req)).not.toContain("- epic `beta`: ");
+      expect(promptWithMap(req)).not.toContain(STEER_TEXT);
+      expect(promptWithMap(req)).toContain("alpha.build");
+      expect(promptWithMap(req)).toContain("beta.build");
       // The steer drops after the top PM turn, so alpha's PM routes it next.
       writeEpicSteer(ctx.goal.goalDir, STEER, "alpha", STEER_TEXT);
       turnedCtx.writeOutcome(outcome({ summary: "no goal-level tasks" }));
@@ -154,8 +155,8 @@ function scriptSteerPm(ctx: SagaPassCtx): void {
   ctx.harness.script(
     (req, turnedCtx) => {
       expect(epicOf(req)).toBe("alpha");
-      expect(req.prompt).not.toContain("- goal:");
-      expect(req.prompt).toContain(STEER_TEXT);
+      expect(promptWithMap(req)).not.toContain("- goal:");
+      expect(promptWithMap(req)).toContain(STEER_TEXT);
       turnedCtx.writeOutcome(
         outcome({
           summary: "alpha owns the steer",
@@ -164,7 +165,10 @@ function scriptSteerPm(ctx: SagaPassCtx): void {
       );
       return fakeTurnResult(req);
     },
-    { when: (req) => pmTurn(req, "alpha") && req.prompt.includes(STEER_TEXT) },
+    {
+      when: (req) =>
+        pmTurn(req, "alpha") && promptWithMap(req).includes(STEER_TEXT),
+    },
   );
 }
 
@@ -281,9 +285,9 @@ function scriptPassMiddleIteration(ctx: SagaPassCtx): void {
     const summary = `${epic} has no new work`;
     ctx.harness.script(
       (req, turnedCtx) => {
-        expect(req.prompt).toContain(`- epic \`${epic}\`:`);
-        expect(req.prompt).not.toContain("- goal:");
-        expect(req.prompt).not.toContain(STEER_TEXT);
+        expect(promptWithMap(req)).toContain(`- epic \`${epic}\`:`);
+        expect(promptWithMap(req)).not.toContain("- goal:");
+        expect(promptWithMap(req)).not.toContain(STEER_TEXT);
         turnedCtx.writeOutcome(outcome({ summary }));
         return fakeTurnResult(req);
       },
@@ -291,16 +295,16 @@ function scriptPassMiddleIteration(ctx: SagaPassCtx): void {
         when: (req) =>
           pmTurn(req, epic) &&
           iterationOf(req).includes("-i2-") &&
-          !req.prompt.includes(STEER_TEXT),
+          !promptWithMap(req).includes(STEER_TEXT),
       },
     );
   }
   ctx.harness.script(
     (req, turnedCtx) => {
-      expect(req.prompt).toContain("- goal:");
-      expect(req.prompt).not.toContain("- epic `alpha`: ");
-      expect(req.prompt).not.toContain("- epic `beta`: ");
-      expect(req.prompt).not.toContain(STEER_TEXT);
+      expect(promptWithMap(req)).toContain("- goal:");
+      expect(promptWithMap(req)).not.toContain("- epic `alpha`: ");
+      expect(promptWithMap(req)).not.toContain("- epic `beta`: ");
+      expect(promptWithMap(req)).not.toContain(STEER_TEXT);
       turnedCtx.writeOutcome(outcome({ summary: "no new tasks" }));
       return fakeTurnResult(req);
     },
@@ -414,8 +418,8 @@ function registerSagaDepthOneOptOut(): void {
       const harness = new FakeHarness({ id: "fake" });
       harness.script(
         (req, turnedCtx) => {
-          expect(req.prompt).not.toContain("## Architect register");
-          expect(req.prompt).not.toContain("- depth: `2`");
+          expect(promptWithMap(req)).not.toContain("## Architect register");
+          expect(promptWithMap(req)).not.toContain("- depth: `2`");
           // A depth-1 architect may still write a register; no pass reads it.
           fs.writeFileSync(goal.planPath, GOAL_PLAN, "utf8");
           turnedCtx.writeOutcome(

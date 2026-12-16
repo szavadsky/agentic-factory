@@ -17,6 +17,7 @@ import {
   whenTurn,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 /** Moves `branch` to an orphan commit: it shares no ancestor with the base. */
 function orphanBranch(repo: TmpRepo, branch: string): void {
@@ -82,7 +83,7 @@ describe("launch recovery exceptions reach the infra agent once", () => {
       harness.script(
         async (req, ctx) => {
           infra.calls += 1;
-          infra.prompt = req.prompt;
+          infra.prompt = promptWithMap(req);
           // The fix: base becomes an ancestor of the goal branch.
           await git(req.cwd!, [
             "merge",

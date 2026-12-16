@@ -228,7 +228,7 @@ describe("CI/CD unblock turn: skip list and one repair task", () => {
     expect(repairs[0]!.source).toBe("cicd-concern 99");
     expect(repairs[0]!.body).toContain(cause);
     expect(repairs[0]!.body).toContain("quarantine");
-    expect(repairs[0]!.body).toContain("no tests skipped");
+    expect(repairs[0]!.body).toContain("no tests were skipped");
     expect(readSkips(runtime.store.goalDir)).toEqual([]);
   });
 });

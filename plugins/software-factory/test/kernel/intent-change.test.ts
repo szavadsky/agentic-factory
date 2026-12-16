@@ -37,6 +37,7 @@ import {
   writePlan,
 } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const BEFORE = "# Goal\n\nTest goal.\nDrop the export requirement.\n";
 const EXPORT = "# Goal\n\nTest goal.\nExport is in scope.\n";
@@ -56,7 +57,7 @@ function packAt(runtime: KernelRuntime, packPath: string | undefined): string {
 
 function intentAgent(runtime: KernelRuntime, text: string): FakeTurnHandler {
   return (req, ctx) => {
-    expect(req.prompt).toContain("Amend intent: export is in scope.");
+    expect(promptWithMap(req)).toContain("Amend intent: export is in scope.");
     expect(req.model.id).toBe("fake-intent");
     fs.writeFileSync(intentPath(runtime), text, "utf8");
     ctx.writeOutcome(outcome({ summary: "intent now covers export" }));
@@ -75,7 +76,7 @@ function scriptArchitect(
 ): void {
   harness.script((req, ctx) => {
     if (opts.expectSteer) {
-      expect(req.prompt).toContain("- s1 (mailbox/inbox/s1.md)");
+      expect(promptWithMap(req)).toContain("- s1 (mailbox/inbox/s1.md)");
     }
     editPlan(runtime);
     ctx.writeOutcome(

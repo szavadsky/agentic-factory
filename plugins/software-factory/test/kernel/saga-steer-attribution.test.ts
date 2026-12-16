@@ -30,6 +30,7 @@ import {
 import { ALPHA_PLAN, BETA_PLAN, GOAL_PLAN, pmScope } from "./saga-helpers.js";
 import { writeHold } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const S3 = "s3";
 const S3_TEXT = "tighten the shared API";
@@ -86,7 +87,8 @@ function scriptPm(
     return fakeTurnResult(req);
   };
   ctx.harness.script(handler, {
-    when: (req) => pmScope(req) === scope && req.prompt.includes(S3_TEXT),
+    when: (req) =>
+      pmScope(req) === scope && promptWithMap(req).includes(S3_TEXT),
   });
 }
 
@@ -261,7 +263,7 @@ describe("steer attribution edges", () => {
       scriptPm(ctx, "goal", { route: "architect", epics: ["beta", "alpha"] });
       for (const epic of ["alpha", "beta"]) {
         const handler: FakeTurnHandler = (req, turnedCtx) => {
-          prompts.set(epic, req.prompt);
+          prompts.set(epic, promptWithMap(req));
           turnedCtx.writeOutcome(
             outcome({
               summary: `${epic} routes the shared steer`,
@@ -271,7 +273,8 @@ describe("steer attribution edges", () => {
           return fakeTurnResult(req);
         };
         ctx.harness.script(handler, {
-          when: (req) => pmScope(req) === epic && req.prompt.includes(S3_TEXT),
+          when: (req) =>
+            pmScope(req) === epic && promptWithMap(req).includes(S3_TEXT),
         });
       }
       await runTop(ctx);

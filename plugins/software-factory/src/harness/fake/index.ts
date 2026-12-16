@@ -7,4 +7,5 @@ export {
   FakeHarness,
   fakeTurnIdentity,
   fakeTurnResult,
+  fakeVisibleAsk,
 } from "./fake-harness.js";

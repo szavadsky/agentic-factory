@@ -30,6 +30,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const quote = (value: string): string => `'${value}'`;
 
@@ -215,7 +216,7 @@ describe("normal-landing merge gate retry", () => {
       let decidePrompt = "";
       harness.script(
         (req, ctx) => {
-          decidePrompt = req.prompt ?? "";
+          decidePrompt = promptWithMap(req);
           ctx.writeOutcome(
             outcome({ summary: "merge gate stayed red", verdict: "reject" }),
           );
@@ -292,7 +293,7 @@ describe("normal-landing merge gate retry", () => {
       let infraPrompt = "";
       harness.script(
         (req, ctx) => {
-          infraPrompt = req.prompt ?? "";
+          infraPrompt = promptWithMap(req);
           fs.writeFileSync(
             infraPath(goalDir),
             yaml.stringify({
