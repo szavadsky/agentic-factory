@@ -12,6 +12,7 @@
 
 import { hostOs, type Os } from "./os/index.js";
 import { captureSeamTreeGroups } from "./seam-capture.js";
+import { identityKey } from "./seam-proof.js";
 import {
   appendLaunchLedger,
   removeLaunchLedgerEntry,
@@ -125,9 +126,10 @@ function startAtLookup(): StartAtLookup {
 
 /**
  * Whether a captured group still carries the identity its tree snapshot
- * observed: a captured start instant must still name the same process in a
- * fresh table, and a captured token must still match. Absent proof never
- * authorizes a signal.
+ * observed: the identity names the member pid it was captured from, and a
+ * captured start instant for that pid must still name the same process in a
+ * fresh table, and a captured token for that pid must still match. Absent
+ * proof never authorizes a signal.
  */
 function maySignalCaptured(
   group: CapturedGroup,
@@ -136,19 +138,25 @@ function maySignalCaptured(
   const identity = group.identity;
   if (identity === undefined) return false;
   if ("startedAt" in identity) {
-    return startAt(group.pgid) === identity.startedAt;
+    return startAt(identity.pid) === identity.startedAt;
   }
-  return maySignalGroup(group.pgid, identity.token);
+  return maySignalGroup(identity.pid, identity.token);
 }
 
-/** Groups in the registered trees that have no claim of their own. */
+/**
+ * Groups in the registered trees that have no claim of their own. Every
+ * captured identity per pgid is kept (deduped by pgid and identity), so a
+ * surviving member anchor can still authorize a signal even if another
+ * captured identity for the same pgid has lapsed.
+ */
 function extraTargets(claims: readonly ChildGroupClaim[]): CapturedGroup[] {
-  const extra = new Map<number, CapturedGroup>();
+  const extra = new Map<string, CapturedGroup>();
   for (const claim of claims) {
     if (!maySignalClaim(claim)) continue;
     for (const group of captureSeamTreeGroups(claim.pid)) {
       if (activeChildGroups.has(group.pgid)) continue;
-      if (!extra.has(group.pgid)) extra.set(group.pgid, group);
+      const key = `${group.pgid}:${group.identity === undefined ? "none" : identityKey(group.identity)}`;
+      if (!extra.has(key)) extra.set(key, group);
     }
   }
   return Array.from(extra.values());
@@ -157,8 +165,11 @@ function extraTargets(claims: readonly ChildGroupClaim[]): CapturedGroup[] {
 /** SIGTERM every captured group whose captured identity still holds. */
 function signalOwned(groups: readonly CapturedGroup[]): void {
   const startAt = startAtLookup();
+  const signalled = new Set<number>();
   for (const group of groups) {
+    if (signalled.has(group.pgid)) continue;
     if (maySignalCaptured(group, startAt)) {
+      signalled.add(group.pgid);
       terminateChildGroup(group.pgid, "SIGTERM");
     }
   }
@@ -191,9 +202,12 @@ function killRegisteredSurvivors(claims: readonly ChildGroupClaim[]): void {
 /** SIGKILL the still-owned captured groups that survived the grace. */
 function killExtraSurvivors(groups: readonly CapturedGroup[]): void {
   const startAt = startAtLookup();
+  const signalled = new Set<number>();
   for (const group of groups) {
+    if (signalled.has(group.pgid)) continue;
     if (!maySignalCaptured(group, startAt)) continue;
     if (isChildGroupAlive(group.pgid)) {
+      signalled.add(group.pgid);
       terminateChildGroup(group.pgid, "SIGKILL");
     }
   }

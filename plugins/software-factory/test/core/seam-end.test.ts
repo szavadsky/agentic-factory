@@ -26,9 +26,12 @@ function spawnSleeper(cwd: string): number {
 function liveGroupProof(pid: number): CapturedGroup {
   const info = (hostOs().processes() ?? []).find((proc) => proc.pid === pid);
   if (info?.startedAt !== undefined)
-    return { pgid: pid, identity: { startedAt: info.startedAt } };
+    return { pgid: pid, identity: { pid, startedAt: info.startedAt } };
   const token = hostOs().processStartTime(pid);
-  return { pgid: pid, identity: token === undefined ? undefined : { token } };
+  return {
+    pgid: pid,
+    identity: token === undefined ? undefined : { pid, token },
+  };
 }
 // A just-spawned sleeper can lag its spawn call under load (Windows spawn
 // ~1.3s idle, ~10s loaded), so capturing identity or asserting liveness
@@ -265,9 +268,9 @@ describe("endSeam", () => {
         pid: 100,
         roots: [ROOT],
         captured: [
-          { pgid: 100, identity: { startedAt: 1100 } },
-          { pgid: 102, identity: { startedAt: 1130 } },
-          { pgid: 101, identity: { startedAt: 1200 } },
+          { pgid: 100, identity: { pid: 100, startedAt: 1100 } },
+          { pgid: 102, identity: { pid: 102, startedAt: 1130 } },
+          { pgid: 101, identity: { pid: 101, startedAt: 1200 } },
         ],
         abnormal: true,
         release: () => {
@@ -306,7 +309,7 @@ describe("endSeam", () => {
         seamId,
         pid: 100,
         roots: [ROOT, laterRoot],
-        captured: [{ pgid: 300, identity: { startedAt: 1300 } }],
+        captured: [{ pgid: 300, identity: { pid: 300, startedAt: 1300 } }],
         abnormal: true,
         release: () => {
           released = true;

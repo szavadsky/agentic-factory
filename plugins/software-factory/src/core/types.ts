@@ -83,10 +83,14 @@ export interface ChildGroupClaim {
   readonly token: string | undefined;
 }
 
-/** The start proof one tree capture observed for a group. */
+/**
+ * The start proof one tree capture observed for a group, bound to the member
+ * pid whose start value was captured. The start value alone is coarse (e.g.
+ * second-granularity `lstart`) and only proves that pid.
+ */
 export type CapturedGroupIdentity =
-  | { readonly startedAt: number }
-  | { readonly token: string };
+  | { readonly pid: number; readonly startedAt: number }
+  | { readonly pid: number; readonly token: string };
 
 /** A process group captured in a tree snapshot with the identity that snapshot proved. */
 export interface CapturedGroup {

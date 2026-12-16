@@ -19,6 +19,7 @@
   "test/kernel/saga-helpers.ts": "split-saga-helpers",
   "test/kernel/seam-reap.test.ts": "split-seam-reap-test",
   "test/kernel/schema-validation.test.ts": "split-schema-validation-test",
+  "test/kernel/shutdown-ownership.test.ts": "split-shutdown-ownership-test",
   "test/kernel/turn-outage-retry.test.ts": "split-turn-outage-retry-test",
   "test/kernel/turn-seam-reap.test.ts": "split-turn-seam-reap-test",
   "test/prompts.test.ts": "split-prompts-test",
