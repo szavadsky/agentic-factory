@@ -112,8 +112,11 @@ async function setupIngestedInfra(opts: {
     },
     { when: whenTurn({ step: "infra" }) },
   );
+  const infraAsks: string[] = [];
   harness.script(
     (req, ctx) => {
+      // The agent-visible ask is the instruction plus its context map; the map file exists only during the turn, so capture it here. infraAsks.push(promptWithMap(req));
+      infraAsks.push(promptWithMap(req));
       writeInfraYaml(goalDir, {
         verdict: "infra",
         handling: "stop",
@@ -139,13 +142,13 @@ async function setupIngestedInfra(opts: {
   ).toBe("boundary");
   if (opts.removeSessionDirAfter && opts.sessionDir)
     fs.rmSync(opts.sessionDir, { recursive: true, force: true });
-  return { repo, goalDir, harness, runtime };
+  return { repo, goalDir, harness, runtime, infraAsks };
 }
 
 function testResumableTimeout() {
   it("routes a gate timing out twice to one resumable ingestion infra turn with incident verdict", async () => {
     const sessDir = makeTmpDir("factory-infra-sess-");
-    const { repo, goalDir, harness, runtime } = await setupIngestedInfra({
+    const { repo, goalDir, harness, runtime, infraAsks } = await setupIngestedInfra({
       gates: [{ id: "hang", command: "sleep 10", timeoutSec: 0.2 }],
       sessionId: "ingest-infra-sess",
       sessionDir: sessDir,
@@ -164,8 +167,7 @@ function testResumableTimeout() {
       );
       expect(infraCalls).toHaveLength(2);
       expect(infraCalls[1]!.session?.id).toBe("ingest-infra-sess");
-      // The agent-visible ask is the instruction plus its context map (the raw prompt is only the map pointer).
-      const resumedAsk = promptWithMap(infraCalls[1]!);
+      const resumedAsk = infraAsks.at(-1)!;
       expect(resumedAsk).toContain("hang");
       expect(resumedAsk).toContain("timed out twice");
       expect(resumedAsk).toMatch(
@@ -194,6 +196,7 @@ function testResumableTimeout() {
 
 function testFreshWhenUnrecorded() {
   it("starts a fresh infra turn on the infra step prompt and resolved role when no ingestion session was recorded", async () => {
+    const freshAsks: string[] = [];
     await runDispatchScenario({
       repo: {
         gates: [{ id: "hang", command: "sleep 10", timeoutSec: 0.2 }],
@@ -234,6 +237,7 @@ function testFreshWhenUnrecorded() {
         scriptSimpleImplement(harness);
         harness.script(
           (req, ctx) => {
+            freshAsks.push(promptWithMap(req));
             writeInfraYaml(goalDir, { verdict: "infra", handling: "escalate" });
             ctx.writeOutcome(outcome({ summary: "fresh infra turn done" }));
             return fakeTurnResult(req);
@@ -249,7 +253,7 @@ function testFreshWhenUnrecorded() {
         expect(infraCalls).toHaveLength(1);
         expect(infraCalls[0]!.session).toBeUndefined();
         expect(infraCalls[0]!.model.id).toBe("fake-review");
-        const freshAsk = promptWithMap(infraCalls[0]!);
+        const freshAsk = freshAsks[0]!;
         expect(freshAsk).toContain("Custom infra for source:");
         expect(freshAsk).toContain("timed out twice");
         expect(readInfra(goalDir)?.incident).toEqual({
@@ -393,11 +397,12 @@ function testLostResumeRetry() {
 function testSingleTimeoutFlake() {
   it("runs zero infra turns when a timed-out gate passes on its single retry", async () => {
     const probeDir = makeTmpDir("factory-to-once-");
-    const cmd = `if [ ! -f "${path.join(probeDir, "once")}" ]; then touch "${path.join(probeDir, "once")}"; sleep 2; fi; exit 0`;
+    const cmd = `if [ ! -f "${path.join(probeDir, "once")}" ]; then touch "${path.join(probeDir, "once")}"; sleep 60; fi; exit 0`;
     try {
       await runDispatchScenario({
         repo: {
-          gates: [{ id: "hang-once", command: cmd, timeoutSec: 0.2 }],
+          // Timeout scaled to spawn latency (~1.3 s idle, ~10 s loaded): the passing retry must finish spawning inside the gate timeout, and the first run's sleep must outlast it.
+          gates: [{ id: "hang-once", command: cmd, timeoutSec: 45 }],
         },
         tasks: [task("a", { flow: "just-implement", scope: ["a.txt"] })],
         script: (harness) => {
