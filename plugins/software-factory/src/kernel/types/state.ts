@@ -221,11 +221,11 @@ export interface EpicState {
 export interface CicdIncidentDisposition {
   /** Concern identity the incident was raised under (kind + normalized text). */
   identity: string;
-  /** The owner the verdict leaves: the architect's design, a repair task, or the verdict record itself. */
-  kind: "architect" | "task" | "pipeline";
+  /** The owner the verdict leaves: a repair task, the verdict record itself, or the concerns funnel after a failed repair (`escalation`). `architect` appears only in records written before the funnel cutover. */
+  kind: "escalation" | "task" | "pipeline" | "architect";
   /** Seq of the dev-pipeline record that established the verdict. */
   seq: number;
-  /** Architect record seq that resolved the incident (`kind: "architect"`). */
+  /** Seq of the record that took the incident over: the cicd-escalation record (`kind: "escalation"`), or a legacy architect record. */
   resolvedSeq?: number;
   /** Repair task slug (`kind: "task"`). */
   slug?: string;
@@ -255,7 +255,7 @@ export interface CoalescedCicdConcern {
   disposition: CicdIncidentDisposition;
 }
 
-/** An open goal-branch CI/CD concern; blocking development dispatch until closed unless advisory (`blocking: false`). */
+/** An open goal-branch CI/CD concern: urgent, dispatched first; blocks development dispatch only while gating (`blocking` absent or true). */
 export interface OpenDevCicdConcern {
   /** Seq of the ended development record that raised this concern. */
   concernSeq: number;
@@ -268,12 +268,30 @@ export interface OpenDevCicdConcern {
   pipelineSeq?: number;
   pipelineOutcome?: DevPipelineOutcome;
   pipelineSummary?: string;
-  /** True when dev-pipeline reported `architect design needed` and waits for architect design. */
-  needsArchitect: boolean;
-  /** False when the pipeline could not run and the concern is advisory: development dispatch proceeds while the architect is consulted. Absent (legacy records) means blocking. */
+  /** Whether the incident blocks development dispatch (spikes and the CI/CD repair task still go). Only a gating red blocks: `failing` kind on a pipeline that ran. `flaky` and `too-slow` are urgent but never blocking; an unrunnable pipeline is advisory. Absent (legacy records) means blocking. */
   blocking?: boolean;
+  /** The emergency repair task the kernel opened when the pipeline reported `cannot close`; the incident stays open until it lands or closes unmerged. */
+  repairSlug?: string;
   /** The owned incident this raise repeats; the pipeline coalesces without running. */
   repeatOf?: CicdIncidentDisposition;
+}
+
+/** A CI/CD incident whose repair task closed without merging and which has no cicd-escalation record yet: the kernel files it into the concerns funnel as an urgent concern. */
+export interface CicdEscalationDue {
+  /** Seq of the record that raised the incident. */
+  concernSeq: number;
+  /** Raising task slug. */
+  slug: string;
+  kind: CicdConcernKind;
+  summary: string;
+  evidence?: string;
+  pipelineSummary?: string;
+  /** The repair task that closed unmerged. */
+  repairSlug: string;
+  /** Final status of that repair task. */
+  repairStatus: "finished" | "parked" | "cancelled";
+  /** True when the incident was gating (it blocked development dispatch). */
+  gating: boolean;
 }
 
 export interface State {
@@ -291,6 +309,8 @@ export interface State {
   cicdConcern?: OpenDevCicdConcern;
   /** Repeats coalesced to owned incidents: source and disposition stay visible in status. */
   cicdCoalesced?: CoalescedCicdConcern[];
+  /** CI/CD incidents due for an urgent concerns-funnel escalation (failed repair, no cicd-escalation record yet). */
+  cicdEscalationsDue?: CicdEscalationDue[];
   tasks: Record<string, TaskState>;
   /** Every epic the task files and subarchitect records name. */
   epics: Record<string, EpicState>;

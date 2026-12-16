@@ -275,6 +275,7 @@ export function next(
     if (
       state.cicdConcern &&
       state.cicdConcern.blocking !== false &&
+      task.type !== CICD_REPAIR_TYPE &&
       task.kind !== "spike"
     )
       return false;

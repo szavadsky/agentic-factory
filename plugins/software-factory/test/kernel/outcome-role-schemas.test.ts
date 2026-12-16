@@ -158,44 +158,45 @@ describe("per-role outcome schemas", () => {
     }
   });
 
-  it("allows resolveCicdConcern on architect and rejects it on review and general steps", async () => {
-    const root = makeTmp("resolve-cicd-role-");
-    try {
-      const body =
-        "status: done\nsummary: checked CI\nresolveCicdConcern: false\n";
-      const archFile = writeFile(
-        root,
-        "arch/outcome.yaml",
-        `${body}decision: continue\n`,
-      );
-      expect(
-        (await validateFile(archFile, { step: "architect", repo: root }))
-          .findings,
-      ).toEqual([]);
+  it("accepts gateAdjudications on review and adjudication steps and rejects them on implement and architect steps", () => {
+    const adjudications = [
+      "gateAdjudications:",
+      "  - gate: tests",
+      "    test: suite/a.test.ts",
+      "    disposition: flaky",
+      "    evidence: passed on retry",
+    ].join("\n");
 
-      const revFile = writeFile(
-        root,
-        "rev/outcome.yaml",
-        `${body}verdict: approve\nchangeSummary: ok\n`,
-      );
-      const revResult = await validateFile(revFile, {
-        step: "review",
-        repo: root,
-      });
-      expect(revResult.findings.join("\n")).toContain("resolveCicdConcern");
-      const generalFile = writeFile(
-        root,
-        "steward/outcome.yaml",
-        "status: done\nsummary: hosted\nresolveCicdConcern: false\n",
-      );
-      const generalResult = await validateFile(generalFile, {
-        step: "steward",
-        repo: root,
-      });
-      expect(generalResult.findings.join("\n")).toContain("resolveCicdConcern");
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
+    const review = parseOutcome(
+      `status: done\nsummary: ok\nverdict: approve\nchangeSummary: ok\n${adjudications}\n`,
+      OUTCOME_SCHEMAS.review,
+    );
+    expect(review.gateAdjudications).toEqual([
+      {
+        gate: "tests",
+        test: "suite/a.test.ts",
+        disposition: "flaky",
+        evidence: "passed on retry",
+      },
+    ]);
+    const adjudication = parseOutcome(
+      `status: done\nsummary: ok\nverdict: approve\nchangeSummary: ok\n${adjudications}\n`,
+      OUTCOME_SCHEMAS.adjudication,
+    );
+    expect(adjudication.gateAdjudications?.[0]?.disposition).toBe("flaky");
+    expect(() =>
+      parseOutcome(
+        `status: done\nsummary: ok\nchangeSummary: ok\n${adjudications}\n`,
+        OUTCOME_SCHEMAS.implement,
+      ),
+    ).toThrow(/gateAdjudications/);
+
+    expect(() =>
+      parseOutcome(
+        `status: done\nsummary: ok\ndecision: continue\n${adjudications}\n`,
+        OUTCOME_SCHEMAS.architect,
+      ),
+    ).toThrow(/gateAdjudications/);
   });
 
   it("validates one current-shape fixture per any kernel step and unflagged configured step", async () => {

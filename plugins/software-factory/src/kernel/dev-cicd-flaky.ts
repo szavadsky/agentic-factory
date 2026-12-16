@@ -2,8 +2,9 @@
  * The kernel's recovery for an open dev CI/CD concern when the repo configures
  * no `devPipeline`: re-run the tests the concern names in the raising worktree
  * to confirm them by kind (failing: still red; flaky: green on re-run;
- * too-slow: wall over the suite bound), skip confirmed files, and route
- * unresolved reds or full-suite slowdowns to the architect.
+ * too-slow: wall over the suite bound), skip confirmed files, and return
+ * `cannot close` for unresolved reds or full-suite slowdowns, which opens
+ * an emergency repair task.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -177,7 +178,7 @@ export function devCicdGateName(
 
 /**
  * Confirms the concern's named tests in `worktree` according to `concern.kind`
- * and returns the skip+repair outcome, a clean `ok`, or the architect route.
+ * and returns the skip+repair outcome, a clean `ok`, or the `cannot close` route.
  * Consults the gate identity ledger first so already-owned failures never
  * re-run or re-route.
  */
@@ -284,14 +285,14 @@ async function runFullSuite(
   if ("error" in result) return result;
   if (!result.ok) {
     return {
-      outcome: "architect design needed",
+      outcome: "cannot close",
       summary: `re-ran the full test suite in the raising worktree 1 time(s); still red: ${result.detail}`,
       routedIdentities: [identity],
     };
   }
   if (kind === "too-slow" && result.durationMs > boundMs) {
     return {
-      outcome: "architect design needed",
+      outcome: "cannot close",
       summary: `re-ran the full test suite in the raising worktree: wall ${Math.round(result.durationMs)}ms exceeded suite bound ${boundMs}ms`,
       routedIdentities: [identity],
     };
@@ -389,7 +390,7 @@ function summarizeTargets(
       .filter((text) => text.length > 0)
       .join("; ");
     return {
-      outcome: "architect design needed",
+      outcome: "cannot close",
       summary: `re-ran ${allLabel} in the raising worktree ${NAMED_RERUN_ATTEMPTS} time(s); still red: ${detail}`,
       routedIdentities: results.map(idOf),
     };
@@ -405,7 +406,7 @@ function summarizeTargets(
   const firstRed = results.find((r) => !r.ok);
   if (firstRed) {
     return {
-      outcome: "architect design needed",
+      outcome: "cannot close",
       summary: `re-ran ${allLabel} in the raising worktree: within suite bound (${boundMs}ms) but still red: ${firstRed.detail}`,
       routedIdentities: results.filter((r) => !r.ok).map(idOf),
     };

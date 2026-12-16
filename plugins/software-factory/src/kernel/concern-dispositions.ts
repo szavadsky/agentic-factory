@@ -145,7 +145,7 @@ function addRaiseFact(
   }
   const derived = state.derived;
   derived.occurrences += 1;
-  derived.raisers.push({ slug: rec.slug, seq: rec.seq });
+  derived.raisers.push({ slug: rec.slug, seq: rec.seq, step: rec.step });
   derived.lastSeq = rec.seq;
   state.facts.push({ seq: rec.seq, record: rec, evidenceKey: key });
   if (fields.evidence && !derived.evidences.includes(fields.evidence))

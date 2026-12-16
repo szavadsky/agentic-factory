@@ -1,13 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import {
+  CICD_ESCALATION_STEP,
+  CICD_REPAIR_TYPE,
+} from "../../src/kernel/cicd-repair-types.js";
 import { repoConfigSchema } from "../../src/kernel/config/repo-schema.js";
 import { derive } from "../../src/kernel/derive.js";
-import { openDevCicdConcern } from "../../src/kernel/dev-cicd.js";
 import { namedTestFiles } from "../../src/kernel/dev-cicd-flaky.js";
 import { DEV_PIPELINE_STEP } from "../../src/kernel/dev-cicd-types.js";
 import { next } from "../../src/kernel/next.js";
-import { parseOutcome, validateExpectation } from "../../src/kernel/outcome.js";
+import { parseOutcome } from "../../src/kernel/outcome.js";
 import { OUTCOME_SCHEMAS } from "../../src/kernel/outcome-schemas.js";
 import type {
   FlowDefinition,
@@ -15,6 +18,7 @@ import type {
   OpenDevCicdConcern,
   StepRecord,
 } from "../../src/kernel/types.js";
+import { devPipelineOutcomeSchema } from "../../src/kernel/types/outcome.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { cause, rec, script, task } from "./helpers.js";
 import { outcome } from "./test-env.js";
@@ -42,7 +46,7 @@ function makeLimits(flows: Record<string, FlowDefinition>): Limits {
   };
 }
 
-describe("dev CI/CD concern schemas and pure state", () => {
+describe("dev CI/CD concern schemas", () => {
   it("parses devPipeline as single string or list in repoConfigSchema", () => {
     const base = { baseBranch: "main" };
     expect(repoConfigSchema.parse(base).devPipeline).toBeUndefined();
@@ -58,7 +62,7 @@ describe("dev CI/CD concern schemas and pure state", () => {
     ).toEqual(["bin/check-ci.sh", "bin/fix-ci.sh"]);
   });
 
-  it("validates structured cicdConcern kinds and architect resolveCicdConcern contract", () => {
+  it("validates structured cicdConcern kinds and rejects resolveCicdConcern", () => {
     const tooSlow = parseOutcome(
       `status: done\nsummary: slowed\nconcerns: []\ncicdConcern:\n  kind: "too slow"\n  summary: CI takes 45 minutes\n`,
     );
@@ -77,11 +81,12 @@ describe("dev CI/CD concern schemas and pure state", () => {
       ),
     ).toThrow();
 
-    const withResolve = parseOutcome(
-      `status: done\nsummary: arch\nconcerns: []\ndecision: continue\nresolveCicdConcern: false\n`,
-      OUTCOME_SCHEMAS.architect,
-    );
-    expect(validateExpectation(withResolve, "architect")).toEqual([]);
+    expect(() =>
+      parseOutcome(
+        `status: done\nsummary: arch\nconcerns: []\ndecision: continue\nresolveCicdConcern: false\n`,
+        OUTCOME_SCHEMAS.architect,
+      ),
+    ).toThrow(/resolveCicdConcern/);
     expect(() =>
       parseOutcome(
         `status: done\nsummary: rev\nconcerns: []\nverdict: approve\nresolveCicdConcern: false\n`,
@@ -112,7 +117,9 @@ describe("dev CI/CD concern schemas and pure state", () => {
     const state = derive(tasks, records);
     expect(state.cicdConcern).toBeUndefined();
   });
+});
 
+describe("dev CI/CD concern pure state", () => {
   it("dispatches dev-pipeline ahead of base: continuations, blocks development tasks while allowing spikes, and closes permanently", () => {
     const flows = { "implement-review": makeFlow(), spike: makeFlow() };
     const tasks = [
@@ -152,7 +159,6 @@ describe("dev CI/CD concern schemas and pure state", () => {
       kind: "failing",
       summary: "goal-branch tests gate fails on Linux",
       evidence: "gh run view 42",
-      needsArchitect: false,
     });
 
     const actionsBeforePipeline = next(raised, makeLimits(flows), new Set());
@@ -204,22 +210,26 @@ describe("dev CI/CD concern schemas and pure state", () => {
     }
   });
 
-  it("keeps development blocked on architect design needed until architect resolves it", () => {
+  it("failing cannot close opens one repair, blocks development except the repair, and its merge addresses the incident", () => {
     const flows = { "implement-review": makeFlow(), spike: makeFlow() };
     const tasks = [
       task("dev-1"),
       task("dev-2"),
       task("spk", { kind: "spike", flow: "spike" }),
+      task("cicd-repair-1", {
+        type: CICD_REPAIR_TYPE,
+        source: "cicd-concern 1",
+      }),
     ];
-    const baseRecords: StepRecord[] = [
+    const records: StepRecord[] = [
       rec(1, {
         slug: "dev-1",
         step: "implement",
         outcome: outcome({
-          summary: "flaky CI",
+          summary: "done",
           cicdConcern: {
-            kind: "flaky",
-            summary: "random timeout in CI runner",
+            kind: "failing",
+            summary: "goal-branch suite is red",
           },
         }),
       }),
@@ -229,60 +239,388 @@ describe("dev CI/CD concern schemas and pure state", () => {
         ok: true,
         cicdPipeline: {
           concernSeq: 1,
-          kind: "flaky",
-          outcome: "architect design needed",
-          summary: "runner needs isolation split",
+          kind: "failing",
+          outcome: "cannot close",
+          summary: "still red; repair task cicd-repair-1",
           worktree: "/tmp/wt/dev-1",
         },
       }),
     ];
 
-    const waitingArch = derive(tasks, baseRecords, flows);
-    expect(waitingArch.cicdConcern?.needsArchitect).toBe(true);
+    const raised = derive(tasks, records, flows);
+    expect(raised.cicdConcern).toMatchObject({
+      concernSeq: 1,
+      kind: "failing",
+      pipelineOutcome: "cannot close",
+      repairSlug: "cicd-repair-1",
+    });
+    expect(raised.cicdConcern?.blocking).toBeUndefined();
     expect(
-      next(waitingArch, makeLimits(flows), new Set()).map((a) =>
+      next(raised, makeLimits(flows), new Set()).map((a) =>
         "slug" in a ? a.slug : a.kind,
       ),
-    ).toEqual(["spk"]);
+    ).toEqual(["cicd-repair-1", "spk"]);
 
-    // Architect holding the block (`resolveCicdConcern: false`) keeps development blocked.
-    const stillBlocked = openDevCicdConcern(tasks, [
-      ...baseRecords,
-      rec(3, {
-        slug: undefined,
-        step: "architect",
-        outcome: outcome({
-          decision: "continue",
-          resolveCicdConcern: false,
-          summary: "waiting for spike data",
-        }),
-      }),
-    ]);
-    expect(stillBlocked?.needsArchitect).toBe(true);
-
-    // Architect resolving design closes the concern permanently.
-    const resolvedState = derive(
+    const merged = derive(
       tasks,
       [
-        ...baseRecords,
-        rec(4, {
-          slug: undefined,
-          step: "architect",
+        ...records,
+        script(3, { slug: "cicd-repair-1", step: "merge", ok: true }),
+      ],
+      flows,
+    );
+    expect(merged.cicdConcern).toBeUndefined();
+    expect(merged.cicdEscalationsDue).toBeUndefined();
+    expect(
+      next(merged, makeLimits(flows), new Set()).map((a) =>
+        "slug" in a ? a.slug : a.kind,
+      ),
+    ).toContain("dev-2");
+  });
+
+  it("a parked cannot-close repair makes the incident due for escalation, and a cicd-escalation record owns it", () => {
+    const flows = { "implement-review": makeFlow(), spike: makeFlow() };
+    const tasks = [
+      task("dev-1"),
+      task("dev-2"),
+      task("spk", { kind: "spike", flow: "spike" }),
+      task("cicd-repair-1", {
+        type: CICD_REPAIR_TYPE,
+        source: "cicd-concern 1",
+      }),
+    ];
+    const records: StepRecord[] = [
+      rec(1, {
+        slug: "dev-1",
+        step: "implement",
+        outcome: outcome({
+          summary: "done",
+          cicdConcern: {
+            kind: "failing",
+            summary: "goal-branch suite is red",
+          },
+        }),
+      }),
+      script(2, {
+        slug: "dev-1",
+        step: DEV_PIPELINE_STEP,
+        ok: true,
+        cicdPipeline: {
+          concernSeq: 1,
+          kind: "failing",
+          outcome: "cannot close",
+          summary: "still red; repair task cicd-repair-1",
+          worktree: "/tmp/wt/dev-1",
+        },
+      }),
+      script(3, {
+        slug: "cicd-repair-1",
+        step: "park",
+        ok: true,
+        cause: cause("gates: still red"),
+      }),
+    ];
+
+    const parked = derive(tasks, records, flows);
+    expect(parked.cicdConcern).toMatchObject({
+      concernSeq: 1,
+      kind: "failing",
+      repairSlug: "cicd-repair-1",
+    });
+    expect(parked.cicdEscalationsDue).toEqual([
+      {
+        concernSeq: 1,
+        slug: "dev-1",
+        kind: "failing",
+        summary: "goal-branch suite is red",
+        pipelineSummary: "still red; repair task cicd-repair-1",
+        repairSlug: "cicd-repair-1",
+        repairStatus: "parked",
+        gating: true,
+      },
+    ]);
+
+    const escalatedRecords: StepRecord[] = [
+      ...records,
+      script(4, {
+        slug: "dev-1",
+        step: CICD_ESCALATION_STEP,
+        ok: true,
+        cicdEscalation: {
+          concernSeq: 1,
+          repairSlug: "cicd-repair-1",
+          gating: true,
+        },
+        outcome: outcome({
+          status: "done",
+          summary: "escalated for architectural surgery",
+          concerns: [
+            {
+              kind: "risk",
+              calibration: "architect",
+              text: "CI failure needs architectural investigation",
+            },
+          ],
+        }),
+      }),
+    ];
+    const escalated = derive(tasks, escalatedRecords, flows);
+    expect(escalated.cicdConcern).toBeUndefined();
+    expect(escalated.cicdEscalationsDue).toBeUndefined();
+    expect(
+      next(escalated, makeLimits(flows), new Set()).map((a) =>
+        "slug" in a ? a.slug : a.kind,
+      ),
+    ).toContain("dev-2");
+
+    const repeated = derive(
+      tasks,
+      [
+        ...escalatedRecords,
+        rec(5, {
+          slug: "dev-2",
+          step: "implement",
           outcome: outcome({
-            decision: "continue",
-            summary: "updated CI design and plan",
+            summary: "done",
+            cicdConcern: {
+              kind: "failing",
+              summary: "goal-branch suite is red",
+            },
           }),
         }),
       ],
       flows,
     );
-    expect(resolvedState.cicdConcern).toBeUndefined();
-    const unblockedSlugs = next(
-      resolvedState,
-      makeLimits(flows),
-      new Set(),
-    ).map((a) => ("slug" in a ? a.slug : a.kind));
-    expect(unblockedSlugs).toContain("dev-2");
+    expect(repeated.cicdConcern?.concernSeq).toBe(5);
+    expect(repeated.cicdConcern?.repeatOf).toMatchObject({
+      kind: "escalation",
+      seq: 2,
+      resolvedSeq: 4,
+    });
+  });
+});
+
+describe("dev CI/CD concern blocking and escalation", () => {
+  it("flaky and too-slow incidents never block, before or after a cannot-close pipeline", () => {
+    const flows = { "implement-review": makeFlow(), spike: makeFlow() };
+    for (const kind of ["flaky", "too-slow"] as const) {
+      const tasks = [
+        task("dev-1"),
+        task("dev-2"),
+        task("spk", { kind: "spike", flow: "spike" }),
+        task("cicd-repair-1", {
+          type: CICD_REPAIR_TYPE,
+          source: "cicd-concern 1",
+        }),
+      ];
+      const raise: StepRecord[] = [
+        rec(1, {
+          slug: "dev-1",
+          step: "implement",
+          outcome: outcome({
+            summary: "done",
+            cicdConcern: { kind, summary: `${kind} CI incident` },
+          }),
+        }),
+      ];
+      const raisedOnly = derive(tasks, raise, flows);
+      expect(raisedOnly.cicdConcern?.blocking).toBe(false);
+      expect(
+        next(raisedOnly, makeLimits(flows), new Set()).map((a) =>
+          "slug" in a ? a.slug : a.kind,
+        ),
+      ).toContain("dev-2");
+
+      const withPipeline = derive(
+        tasks,
+        [
+          ...raise,
+          script(2, {
+            slug: "dev-1",
+            step: DEV_PIPELINE_STEP,
+            ok: true,
+            cicdPipeline: {
+              concernSeq: 1,
+              kind,
+              outcome: "cannot close",
+              summary: "still failing; repair task cicd-repair-1",
+              worktree: "/tmp/wt/dev-1",
+            },
+          }),
+        ],
+        flows,
+      );
+      expect(withPipeline.cicdConcern?.blocking).toBe(false);
+      expect(withPipeline.cicdConcern?.repairSlug).toBe("cicd-repair-1");
+      const slugs = next(withPipeline, makeLimits(flows), new Set()).map((a) =>
+        "slug" in a ? a.slug : a.kind,
+      );
+      expect(slugs).toContain("cicd-repair-1");
+      expect(slugs).toContain("dev-2");
+    }
+  });
+
+  it("a legacy cannot-close incident with no repair stays pending until a cicd-escalation record, and an architect record does not own it", () => {
+    const flows = { "implement-review": makeFlow(), spike: makeFlow() };
+    const tasks = [
+      task("dev-1"),
+      task("dev-2"),
+      task("spk", { kind: "spike", flow: "spike" }),
+    ];
+    const records: StepRecord[] = [
+      rec(1, {
+        slug: "dev-1",
+        step: "implement",
+        outcome: outcome({
+          summary: "done",
+          cicdConcern: {
+            kind: "failing",
+            summary: "goal-branch suite is red",
+          },
+        }),
+      }),
+      script(2, {
+        slug: "dev-1",
+        step: DEV_PIPELINE_STEP,
+        ok: true,
+        cicdPipeline: {
+          concernSeq: 1,
+          kind: "failing",
+          outcome: "cannot close",
+          couldNotStart: true,
+          summary: "dev-pipeline could not run: no tests gate",
+          worktree: "/tmp/wt/dev-1",
+        },
+      }),
+      rec(3, {
+        slug: undefined,
+        step: "architect",
+        outcome: outcome({
+          decision: "continue",
+          summary: "architect reviewed the legacy incident",
+        }),
+      }),
+    ];
+
+    const pending = derive(tasks, records, flows);
+    expect(pending.cicdConcern).toBeDefined();
+    expect(pending.cicdConcern?.repairSlug).toBeUndefined();
+    expect(pending.cicdConcern?.blocking).toBe(false);
+    expect(pending.cicdEscalationsDue).toBeUndefined();
+
+    const owned = derive(
+      tasks,
+      [
+        ...records,
+        script(4, {
+          slug: "dev-1",
+          step: CICD_ESCALATION_STEP,
+          ok: true,
+          cicdEscalation: {
+            concernSeq: 1,
+            repairSlug: "plan:cicd-architect",
+            gating: false,
+          },
+          outcome: outcome({
+            status: "done",
+            summary: "surgery",
+            concerns: [],
+          }),
+        }),
+      ],
+      flows,
+    );
+    expect(owned.cicdConcern).toBeUndefined();
+  });
+
+  it("a parked temporary-workaround repair is due for escalation until a cicd-escalation record owns it", () => {
+    const flows = { "implement-review": makeFlow(), spike: makeFlow() };
+    const tasks = [
+      task("dev-1"),
+      task("dev-2"),
+      task("cicd-repair-1", {
+        type: CICD_REPAIR_TYPE,
+        source: "cicd-concern 1",
+      }),
+    ];
+    const records: StepRecord[] = [
+      rec(1, {
+        slug: "dev-1",
+        step: "implement",
+        outcome: outcome({
+          summary: "done",
+          cicdConcern: {
+            kind: "failing",
+            summary: "goal-branch suite is red",
+          },
+        }),
+      }),
+      script(2, {
+        slug: "dev-1",
+        step: DEV_PIPELINE_STEP,
+        ok: true,
+        cicdPipeline: {
+          concernSeq: 1,
+          kind: "failing",
+          outcome: "temporary workaround",
+          summary: "skipped the red file; repair task cicd-repair-1",
+          worktree: "/tmp/wt/dev-1",
+        },
+      }),
+      script(3, {
+        slug: "cicd-repair-1",
+        step: "park",
+        ok: true,
+        cause: cause("gates: still red"),
+      }),
+    ];
+
+    const parked = derive(tasks, records, flows);
+    expect(parked.cicdConcern).toBeUndefined();
+    expect(parked.cicdEscalationsDue).toEqual([
+      {
+        concernSeq: 1,
+        slug: "dev-1",
+        kind: "failing",
+        summary: "goal-branch suite is red",
+        pipelineSummary: "skipped the red file; repair task cicd-repair-1",
+        repairSlug: "cicd-repair-1",
+        repairStatus: "parked",
+        gating: true,
+      },
+    ]);
+
+    const owned = derive(
+      tasks,
+      [
+        ...records,
+        script(4, {
+          slug: "dev-1",
+          step: CICD_ESCALATION_STEP,
+          ok: true,
+          cicdEscalation: {
+            concernSeq: 1,
+            repairSlug: "cicd-repair-1",
+            gating: true,
+          },
+          outcome: outcome({
+            status: "done",
+            summary: "escalated for architectural surgery",
+            concerns: [],
+          }),
+        }),
+      ],
+      flows,
+    );
+    expect(owned.cicdEscalationsDue).toBeUndefined();
+  });
+
+  it("the legacy architect-design-needed spelling parses as cannot close", () => {
+    const parsed = devPipelineOutcomeSchema.safeParse(
+      "architect design needed",
+    );
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data).toBe("cannot close");
   });
 
   it("names only existing worktree-relative test files from a flaky concern", () => {
@@ -304,7 +642,6 @@ describe("dev CI/CD concern schemas and pure state", () => {
         summary:
           "test/kernel/real.test.ts and test/kernel/gone.test.ts flake under load",
         evidence: `gh run view 42 named ${outside}`,
-        needsArchitect: false,
       } satisfies OpenDevCicdConcern;
       expect(namedTestFiles(concern, root)).toEqual([
         "test/kernel/real.test.ts",

@@ -37,7 +37,6 @@ describe("flaky-quarantine: only kernel-observed flips count", () => {
         step: "implement",
         kind: "failing",
         summary: "test/a.test.ts is red",
-        needsArchitect: false,
       };
       for (const closure of ["fixed", "ok"] as const) {
         const body = customPipelineBody(
@@ -103,7 +102,6 @@ describe("flaky-quarantine: only kernel-observed flips count", () => {
           step: "implement",
           kind: "too-slow",
           summary: "test/a.test.ts is slow",
-          needsArchitect: false,
         },
         await runtime.store.listTasks(),
       );
@@ -159,7 +157,6 @@ describe("flaky-quarantine: only kernel-observed flips count", () => {
         step: "implement",
         kind,
         summary,
-        needsArchitect: false,
       });
       const failingConcern = mkConcern(1, "failing", "suite is red on CI");
       const flakyConcern = mkConcern(2, "flaky", "suite is flaky on CI");
@@ -211,7 +208,6 @@ describe("flaky-quarantine: only kernel-observed flips count", () => {
         step: "implement",
         kind: "failing",
         summary: "suite is red on CI",
-        needsArchitect: false,
       };
       const slowConcern: OpenDevCicdConcern = {
         concernSeq: 2,
@@ -219,7 +215,6 @@ describe("flaky-quarantine: only kernel-observed flips count", () => {
         step: "implement",
         kind: "too-slow",
         summary: "suite is slow on CI",
-        needsArchitect: false,
       };
       const failing = await runDevPipeline(runtime, 1, failingConcern, tasks);
       expect(failing.ok).toBe(true);

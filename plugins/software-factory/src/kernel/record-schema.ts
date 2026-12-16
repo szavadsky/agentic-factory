@@ -209,6 +209,12 @@ const cicdPipelineSchema = z.object({
   coalesced: cicdIncidentDispositionSchema.optional(),
 });
 
+const cicdEscalationSchema = z.object({
+  concernSeq: z.number().int(),
+  repairSlug: z.string().min(1),
+  gating: z.boolean(),
+});
+
 const recordOwnerSchema = z.object({
   launchId: z.string().min(1),
   pid: z.number().int(),
@@ -282,6 +288,7 @@ const rawStepRecordSchema = z
     testRuns: z.number().int().optional(),
     wallMs: z.number().int().optional(),
     cicdPipeline: cicdPipelineSchema.optional(),
+    cicdEscalation: cicdEscalationSchema.optional(),
     outcome: recordedOutcomeSchema.optional(),
     slowFastMode: slowFastModeSchema.optional(),
     skipped: z.literal(true).optional(),

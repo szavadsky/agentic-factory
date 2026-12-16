@@ -1,5 +1,5 @@
 import type { CheckResult } from "../core/checks/types.js";
-import { skipAndOpenRepair } from "./cicd-repair.js";
+import { openCicdRepair, skipAndOpenRepair } from "./cicd-repair.js";
 import { namedTestFiles, worktreeTestFiles } from "./dev-cicd-flaky.js";
 import type {
   ConcernRecovery,
@@ -8,7 +8,6 @@ import type {
 } from "./dev-cicd-types.js";
 import { ledgerEntryKey } from "./gate-identity-ledger-identities.js";
 import {
-  cicdConcernOwnerId,
   commitGateLedgerRoutes,
   devCicdConcernFingerprint,
   devCicdFileFingerprint,
@@ -159,7 +158,7 @@ export function customPipelineBody(
         targetFileIdentity(gateName, concern.kind, file),
       );
     }
-  } else if (parsed.outcome === "architect design needed") {
+  } else if (parsed.outcome === "cannot close") {
     result.routedIdentities = [...newOrRegressed];
   } else {
     result.resolvedIdentities = [...candidateIdentities];
@@ -218,23 +217,25 @@ export async function settleDevPipelineLedger(
     }
     return `${body.summary}; repair task ${repair}`;
   }
-  if (
-    body.outcome === "architect design needed" &&
-    body.routedIdentities.length > 0
-  ) {
-    await commitGateLedgerRoutes(
-      runtime.store,
-      [
-        {
-          identities: body.routedIdentities,
-          owner: {
-            kind: "concern",
-            id: cicdConcernOwnerId(concern.concernSeq),
+  if (body.outcome === "cannot close") {
+    const repair = await openCicdRepair(runtime, {
+      concernSeq: concern.concernSeq,
+      kind: concern.kind,
+      cause: concern.summary,
+    });
+    if (body.routedIdentities.length > 0) {
+      await commitGateLedgerRoutes(
+        runtime.store,
+        [
+          {
+            identities: body.routedIdentities,
+            owner: { kind: "task", id: repair },
           },
-        },
-      ],
-      { seq, iteration },
-    );
+        ],
+        { seq, iteration },
+      );
+    }
+    return `${body.summary}; repair task ${repair}`;
   }
   return body.summary;
 }
@@ -324,7 +325,7 @@ export async function runDeclaredTestsGate(
     const wallMs = checkWallMs(checks[0]) ?? elapsedMs;
     if (concern.kind === "too-slow" && wallMs > boundMs) {
       return {
-        outcome: "architect design needed",
+        outcome: "cannot close",
         summary: `re-ran the declared tests gate "${gate.id}" in the raising worktree: wall ${Math.round(wallMs)}ms exceeded suite bound ${boundMs}ms`,
         routedIdentities: newPre,
       };
@@ -341,7 +342,7 @@ export async function runDeclaredTestsGate(
   const newReds = await consultCheckReds(runtime, red, opts.iteration);
   if (newReds.length === 0) return LEDGER_DEDUPED_RECOVERY;
   return {
-    outcome: "architect design needed",
+    outcome: "cannot close",
     summary: `re-ran the declared tests gate "${gate.id}" in the raising worktree: still red (${red
       .map((check) =>
         isAdvisoryCheck(check) ? `${check.name}, advisory` : check.name,

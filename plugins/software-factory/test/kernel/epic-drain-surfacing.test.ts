@@ -105,7 +105,7 @@ describe("epic drain surfacing", () => {
     while (repos.length > 0) cleanupFlowRepo(repos.pop()!);
   });
 
-  it("names the drained epics when a CICD boundary ends the dispatch by stop file", async () => {
+  it("names the drained epics when a boundary ends the dispatch by stop file after a cannot-close concern", async () => {
     const flowRepo = setupFlowRepo({ process: FLAG_ON, limits: {} });
     repos.push(flowRepo.repo);
     const { repo, goal } = flowRepo;
@@ -113,7 +113,7 @@ describe("epic drain surfacing", () => {
       repo,
       writePipelineScript(
         repo,
-        `printf 'outcome: architect design needed\\nsummary: needs a redesign\\n'`,
+        `printf 'outcome: cannot close\\nsummary: needs a redesign\\n'`,
       ),
     );
     const harness = new FakeHarness({ id: "fake" });

@@ -284,7 +284,7 @@ describe("CI/CD unblock turn: devPipeline temporary workaround and confirmation 
     expect(state.tasks["dev-1"]?.status).toBe("merged");
   }, 60_000);
 
-  it("unconfirmed failing or slow files open no repair, and multiple confirmed files open one repair", async () => {
+  it("a slow red that cannot close opens one emergency repair with no skips, and multiple confirmed files reuse it", async () => {
     const flowRepo = setupFlowRepo({
       gates: [{ id: "tests", command: "true", timeoutSec: 0.4 }],
     });
@@ -318,7 +318,6 @@ describe("CI/CD unblock turn: devPipeline temporary workaround and confirmation 
         step: "implement",
         kind: "failing",
         summary: `${green} failed`,
-        needsArchitect: false,
       },
       [],
     );
@@ -334,7 +333,6 @@ describe("CI/CD unblock turn: devPipeline temporary workaround and confirmation 
         step: "implement",
         kind: "too-slow",
         summary: `${green} was slow`,
-        needsArchitect: false,
       },
       [],
     );
@@ -350,11 +348,14 @@ describe("CI/CD unblock turn: devPipeline temporary workaround and confirmation 
         step: "implement",
         kind: "too-slow",
         summary: `${redA} was slow`,
-        needsArchitect: false,
       },
       [],
     );
-    expect(fastButRed.outcome).toBe("architect design needed");
+    expect(fastButRed.outcome).toBe("cannot close");
+    const emergencyRepairs = (await runtime.store.listTasks()).filter(
+      (t) => t.type === CICD_REPAIR_TYPE,
+    );
+    expect(emergencyRepairs).toHaveLength(1);
     expect(readSkips(runtime.store.goalDir)).toEqual([]);
 
     const twoRed = await runDevPipeline(
@@ -366,7 +367,6 @@ describe("CI/CD unblock turn: devPipeline temporary workaround and confirmation 
         step: "implement",
         kind: "failing",
         summary: `${redA} and ${redB} failed`,
-        needsArchitect: false,
       },
       [],
     );
@@ -393,7 +393,6 @@ describe("CI/CD unblock turn: devPipeline temporary workaround and confirmation 
         step: "implement",
         kind: "flaky",
         summary: `${redA} and ${green} flaked`,
-        needsArchitect: false,
       },
       [],
     );
@@ -442,7 +441,6 @@ describe("CI/CD unblock turn: devPipeline temporary workaround and confirmation 
         step: "implement",
         kind: "failing",
         summary: "failed",
-        needsArchitect: false,
       },
       [],
     );
@@ -458,7 +456,6 @@ describe("CI/CD unblock turn: devPipeline temporary workaround and confirmation 
         step: "implement",
         kind: "failing",
         summary: "still failing",
-        needsArchitect: false,
       },
       [],
     );

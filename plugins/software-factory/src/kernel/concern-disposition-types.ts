@@ -28,6 +28,8 @@ export interface ConcernDisposition {
 interface ConcernRaiser {
   slug?: string;
   seq: number;
+  /** The raising record's step; absent on hand-built raisers. */
+  step?: string;
 }
 
 /** A derived concern: every raise of one identity, folded. */

@@ -143,7 +143,7 @@ function registerStandaloneUpscopePart1(): void {
   }, 90_000);
 }
 function registerGateFlakeReRunPart2(): void {
-  it("sends a still-red gate to the existing fix route with no gate-flake record", async () => {
+  it("sends a still-red gate to the decider with no gate-flake record", async () => {
     const green = makeGateProbe("factory-flake-");
     const red = makeGateProbe("factory-flake-");
     const { repo, goal } = setupFlowRepo({
@@ -171,8 +171,13 @@ function registerGateFlakeReRunPart2(): void {
         step: "implement",
         round: 1,
       });
-      expect(after.phase).toBe("implement");
+      expect(after.phase).toBe("decide");
       expect(after.round).toBe(1);
+      expect(after.gateFix).toBeUndefined();
+      expect(after.pendingSignal).toEqual({
+        kind: "gates",
+        evidence: "task checks red on first run: unit",
+      });
 
       const records = await runtime.store.listRecords();
       const checks = records.filter(
@@ -209,6 +214,18 @@ function registerGateFlakeReRunPart3(): void {
         );
         return fakeTurnResult(req);
       });
+      harness.script(
+        (req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "unit is broken by the task",
+              verdict: "changes",
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "decide" }) },
+      );
       let fixPrompt = "";
       harness.script((req, ctx) => {
         fixPrompt = promptWithMap(req);
@@ -228,8 +245,8 @@ function registerGateFlakeReRunPart3(): void {
         step: "implement",
         round: 1,
       });
-      expect(after.phase).toBe("implement");
-      expect(after.gateFix).toBe(true);
+      expect(after.phase).toBe("decide");
+      expect(after.gateFix).toBeUndefined();
 
       const records = await runtime.store.listRecords();
       const redRun = records.find(
@@ -241,13 +258,22 @@ function registerGateFlakeReRunPart3(): void {
       // The report fits a `tail -25` without the line that names the failure.
       expect(lines.slice(-25).join("\n")).not.toContain("hidden red");
 
+      const decided = await driveAction(runtime, file, {
+        kind: "step",
+        slug: "task",
+        step: "decide",
+        round: 1,
+      });
+      expect(decided.phase).toBe("implement");
+      expect(decided.gateFix).toBe(true);
+
       await driveAction(runtime, file, {
         kind: "step",
         slug: "task",
         step: "implement",
         round: 1,
       });
-      expect(harness.calls).toHaveLength(2);
+      expect(harness.calls).toHaveLength(3);
       expect(fixPrompt).toContain("### unit: exit 1");
       expect(fixPrompt).toContain("(fail) suite > hidden red");
     } finally {

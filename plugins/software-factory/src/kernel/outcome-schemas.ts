@@ -17,12 +17,8 @@ import {
 
 export { normalizeSlug, outcomeSchema, outcomeSlugSchema };
 
-/** Tolerant fallback for `any`-expectation kernel steps and unflagged flow steps. The architect-only `resolveCicdConcern` flag stays architect-only on every other step. */
-export const generalOutcomeSchema = baseOutcomeSchema
-  .extend({
-    resolveCicdConcern: z.never().optional(),
-  })
-  .loose();
+/** Tolerant fallback for `any`-expectation kernel steps and unflagged flow steps. */
+export const generalOutcomeSchema = baseOutcomeSchema.loose();
 
 /** Strict implementer outcome: base + replies, CI/CD concern, change summary, and standalone upscope. */
 const implementOutcomeSchema = baseOutcomeSchema
@@ -34,23 +30,25 @@ const implementOutcomeSchema = baseOutcomeSchema
   })
   .strict();
 
-/** Strict reviewer outcome: base + verdict, findings, standalone upscope, and change summary. */
+/** Strict reviewer outcome: base + verdict, findings, standalone upscope, change summary, and gate adjudications. */
 const reviewOutcomeSchema = baseOutcomeSchema
   .extend({
     verdict: outcomeRoleFields.verdict,
     findings: outcomeRoleFields.findings,
     upscope: outcomeRoleFields.upscope,
     changeSummary: outcomeRoleFields.changeSummary,
+    gateAdjudications: outcomeRoleFields.gateAdjudications,
   })
   .strict();
 
-/** Strict adjudicator outcome: base + verdict, merged findings, standalone upscope, and change summary. */
+/** Strict adjudicator outcome: base + verdict, merged findings, standalone upscope, change summary, and gate adjudications. */
 const adjudicationOutcomeSchema = baseOutcomeSchema
   .extend({
     verdict: outcomeRoleFields.verdict,
     findings: outcomeRoleFields.findings,
     upscope: outcomeRoleFields.upscope,
     changeSummary: outcomeRoleFields.changeSummary,
+    gateAdjudications: outcomeRoleFields.gateAdjudications,
   })
   .strict();
 
@@ -69,7 +67,7 @@ export const qaOutcomeSchema = baseOutcomeSchema
   })
   .strict();
 
-/** Strict architect / subarchitect outcome: base + decision, decisions, epic consults, marks, review answers, tradeoffs, and CI/CD resolution. */
+/** Strict architect / subarchitect outcome: base + decision, decisions, epic consults, marks, review answers, and tradeoffs. */
 const architectOutcomeSchema = baseOutcomeSchema
   .extend({
     decision: outcomeRoleFields.decision,
@@ -78,7 +76,6 @@ const architectOutcomeSchema = baseOutcomeSchema
     planReviewMarks: outcomeRoleFields.planReviewMarks,
     statusReviewAnswers: outcomeRoleFields.statusReviewAnswers,
     tradeoffs: outcomeRoleFields.tradeoffs,
-    resolveCicdConcern: outcomeRoleFields.resolveCicdConcern,
   })
   .strict();
 

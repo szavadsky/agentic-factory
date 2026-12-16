@@ -268,7 +268,6 @@ describe("gate-identity-ledger siblings: separate holds, dev-cicd, and pre-exist
         step: "implement",
         kind: "flaky",
         summary: "test/a.test.ts timed out under load",
-        needsArchitect: false,
       };
       const firstRun = await runDevPipeline(runtime, 1, firstConcern, [
         dev1,
@@ -288,7 +287,6 @@ describe("gate-identity-ledger siblings: separate holds, dev-cicd, and pre-exist
         step: "implement",
         kind: "flaky",
         summary: "test/a.test.ts flaked intermittently again",
-        needsArchitect: false,
       };
       const secondRun = await runDevPipeline(runtime, 1, secondConcern, [
         dev1,
@@ -307,7 +305,6 @@ describe("gate-identity-ledger siblings: separate holds, dev-cicd, and pre-exist
         step: "implement",
         kind: "flaky",
         summary: "test/b.test.ts flakes too",
-        needsArchitect: false,
       };
       const newFileRun = await runDevPipeline(
         runtime,

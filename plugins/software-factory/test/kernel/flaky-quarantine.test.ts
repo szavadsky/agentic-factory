@@ -209,7 +209,6 @@ describe("flaky-quarantine: repeated flips route once as flaky debt", () => {
         step: "implement",
         kind: "failing",
         summary,
-        needsArchitect: false,
       });
 
       // dev-1: reported red, green on re-run — flip 1, no routing.

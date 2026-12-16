@@ -55,8 +55,6 @@ export interface BoundaryOptions {
   digest?: boolean;
   /** Test seam; production derives the reason from the consult's own inputs. */
   launchReason?: ArchitectReason;
-  /** Mid-dispatch consult triggered by `dev-pipeline` reporting `architect design needed`. */
-  cicdArchitect?: boolean;
   /** The previous iteration's epic drains, rendered per epic in the goal pack. */
   drainedEpics?: readonly DrainedEpic[];
 }

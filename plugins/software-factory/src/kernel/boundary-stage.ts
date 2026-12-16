@@ -72,7 +72,7 @@ export async function prepareBoundary(
   let state = derive(tasks, records, runtime.configs.process.flows);
   const iteration = opts.iteration ?? state.iteration + 1;
   // R10: kept green branches land before the pack renders unless CI/CD is broken.
-  if (!opts.cicdArchitect && !state.cicdConcern) {
+  if (!state.cicdConcern) {
     await runKeptLand(runtime, iteration);
     records = await runtime.store.listRecords();
     state = derive(tasks, records, runtime.configs.process.flows);

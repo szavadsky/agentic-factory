@@ -11,14 +11,9 @@ import {
   maybeStartBaselineRechecks,
   waitForInFlightBaseChecks,
 } from "./baseline-recheck.js";
-import { runBoundary } from "./boundary.js";
 import { answerSettledSpikeSteers } from "./boundary-spike.js";
-import { makeCause } from "./cause.js";
-import {
-  handOrphanedSkipsToArchitect,
-  orphanedCicdSkips,
-  settleCicdSkips,
-} from "./cicd-repair.js";
+import { writeDueCicdEscalations } from "./cicd-escalation.js";
+import { settleCicdSkips } from "./cicd-repair.js";
 import { derive } from "./derive.js";
 import { admitAction, updateDrain } from "./dispatch-admit.js";
 import { runConcernAndAdmitPass } from "./dispatch-concerns.js";
@@ -40,9 +35,8 @@ import type {
   SteerWatch,
 } from "./dispatch-types.js";
 import { createSteerWatch, STEER_DEBOUNCE_MS } from "./dispatch-watch.js";
-import { classifyInfraFault } from "./fault-class.js";
+import { settleGateAdjudications } from "./gate-adjudication.js";
 import { taskTypeBlocked } from "./infra-handling.js";
-import { hasStopFile, stopFileCause } from "./launch-bounds.js";
 import { scanInbox } from "./mailbox.js";
 import { next } from "./next.js";
 import { reconcileInFlightRecords } from "./recovery.js";
@@ -113,103 +107,6 @@ async function settleRunning(state: DispatchState): Promise<void> {
   await Promise.allSettled([...state.running.values()].map((r) => r.promise));
 }
 
-/** Pipeline seq needing an architect consult, if the concern waits for one. */
-function unhandledConcernPipelineSeq(
-  state: DispatchState,
-  concern: import("./types.js").State["cicdConcern"],
-): number | undefined {
-  if (concern?.needsArchitect !== true) return undefined;
-  if (concern.pipelineSeq === undefined) return undefined;
-  if (state.cicdArchitectHandledSeq === concern.pipelineSeq) return undefined;
-  return concern.pipelineSeq;
-}
-
-/** Whether a stop, drain or cancellation forbids a CI/CD architect consult. */
-function cicdArchitectBlocked(state: DispatchState): boolean {
-  return (
-    state.cancelled ||
-    state.drain !== undefined ||
-    hasStopFile(state.runtime) ||
-    state.opts.signals?.shouldStop() === true
-  );
-}
-
-/**
- * When `dev-pipeline` reports `architect design needed`, or a repair closed
- * without merging leaves orphaned skips, invokes the architect immediately
- * without waiting for a free development slot or cancelling in-flight turns.
- * A failed-repair consult hands its orphans to the architect plan work, so the
- * next pass sees no orphan and no second consult runs for the same repair.
- */
-async function maybeRunCicdArchitect(
-  state: DispatchState,
-  snapshot: import("./types.js").State,
-): Promise<DispatchResult | "continue" | undefined> {
-  const concernSeq = unhandledConcernPipelineSeq(state, snapshot.cicdConcern);
-  const orphans = orphanedCicdSkips(state.runtime.store.goalDir, snapshot);
-  if (concernSeq === undefined && orphans.length === 0) return undefined;
-  if (cicdArchitectBlocked(state)) return undefined;
-  if (concernSeq !== undefined) state.cicdArchitectHandledSeq = concernSeq;
-  const drained = drainsOf(state);
-  const boundary = await runBoundary(state.runtime, {
-    relaunch: false,
-    digest: false,
-    iteration: state.iteration,
-    cicdArchitect: true,
-    launchReason: "concerns",
-    ...(drained.length > 0 ? { drainedEpics: drained } : {}),
-  });
-  for (const id of boundary.seenSteers) state.seenSteers.add(id);
-  const currentTurns = async () =>
-    settledTurns(await state.runtime.store.listRecords(), state.iteration);
-  if (boundary.stoppedByFile) {
-    await settleRunning(state);
-    return {
-      reason: "stop-file",
-      cause: stopFileCause(state.runtime),
-      turns: await currentTurns(),
-      taskTurnsStarted: state.taskTurnsStarted,
-      allReadyHeld: false,
-      ...(drained.length > 0 ? { drainedEpics: drained } : {}),
-    };
-  }
-  if (boundary.stop) {
-    await settleRunning(state);
-    return {
-      reason: "infra",
-      cause: makeCause(
-        "boundary",
-        boundary.stop.details
-          ? `${boundary.stop.cause}: ${boundary.stop.details}`
-          : boundary.stop.cause,
-      ),
-      infraOutage: classifyInfraFault(boundary.stop.cause) === "outage",
-      turns: await currentTurns(),
-      taskTurnsStarted: state.taskTurnsStarted,
-      allReadyHeld: false,
-      ...(drained.length > 0 ? { drainedEpics: drained } : {}),
-    };
-  }
-  if (orphans.length > 0) {
-    await handOrphanedSkipsToArchitect(state.runtime.store, snapshot);
-  }
-  if (boundary.decision === "done" || boundary.decision === "blocked") {
-    await settleRunning(state);
-    return {
-      reason: "boundary",
-      cause: makeCause(
-        "boundary",
-        boundary.cause ?? `architect decided ${boundary.decision}`,
-      ),
-      turns: await currentTurns(),
-      taskTurnsStarted: state.taskTurnsStarted,
-      allReadyHeld: false,
-      ...(drained.length > 0 ? { drainedEpics: drained } : {}),
-    };
-  }
-  return "continue";
-}
-
 async function runAdmitPass(
   state: DispatchState,
   stage: PollStage,
@@ -219,9 +116,9 @@ async function runAdmitPass(
 ): Promise<DispatchResult | "continue" | undefined> {
   drainForPromote(state, stage.snapshot);
   await settleCicdSkips(state.runtime, stage.snapshot);
+  await settleGateAdjudications(state.runtime, stage.snapshot);
+  await writeDueCicdEscalations(state.runtime, stage.snapshot);
   const settledInline = await admitWave(state, stage, read);
-  const cicdArchitect = await maybeRunCicdArchitect(state, stage.snapshot);
-  if (cicdArchitect !== undefined) return cicdArchitect;
   if (state.running.size > 0) {
     // The watch's wake breaks the wait when a steer has sat long enough:
     // the next pass claims it and runs its PM turn before these end.

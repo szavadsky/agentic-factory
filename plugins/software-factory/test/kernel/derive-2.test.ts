@@ -206,16 +206,20 @@ function registerDerivePart50(): void {
 }
 
 function registerDerivePart51(): void {
-  it("sets gateFix on red task checks and names them when the repeated checks still fail", () => {
+  it("sends the first red task checks to the decider and names them when the repeated checks still fail", () => {
     const tasks = [task("a")];
     const prefix = [
       implement(1, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
       redCheck(2),
     ];
     const looped = derive(tasks, prefix);
-    expect(looped.tasks.a!.phase).toBe("implement");
+    expect(looped.tasks.a!.phase).toBe("decide");
     expect(looped.tasks.a!.round).toBe(1);
-    expect(looped.tasks.a!.gateFix).toBe(true);
+    expect(looped.tasks.a!.gateFix).toBeUndefined();
+    expect(looped.tasks.a!.pendingSignal).toEqual({
+      kind: "gates",
+      evidence: "task checks red on first run: unit",
+    });
 
     // The first zero-edit earns one more fix turn with no checks dispatched.
     const deferred = derive(tasks, [

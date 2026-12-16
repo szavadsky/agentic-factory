@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { appendInfra } from "../../src/kernel/context-pack/append.js";
 import { derive } from "../../src/kernel/derive.js";
+import { CICD_ESCALATION_STEP } from "../../src/kernel/cicd-repair-types.js";
 import { cicdIncidentIdentity } from "../../src/kernel/dev-cicd-incidents.js";
 import { DEV_PIPELINE_STEP } from "../../src/kernel/dev-cicd-types.js";
 import { DEFAULT_FLOWS } from "../../src/kernel/derive-task.js";
@@ -59,7 +60,7 @@ function pipeline(
     cicdPipeline: {
       concernSeq,
       kind: "failing",
-      outcome: "architect design needed",
+      outcome: "cannot close",
       summary: "dev-pipeline could not run: command timed out",
       worktree: "/tmp/wt/dev-1",
       couldNotStart: true,
@@ -68,18 +69,19 @@ function pipeline(
   });
 }
 
-function architect(
-  seq: number,
-  patch: Record<string, unknown> = {},
-): StepRecord {
-  return rec(seq, {
-    slug: undefined,
-    step: "architect",
-    round: 1,
+function escalation(seq: number, concernSeq = 1): StepRecord {
+  return script(seq, {
+    slug: "dev-1",
+    step: CICD_ESCALATION_STEP,
+    ok: true,
+    cicdEscalation: {
+      concernSeq,
+      repairSlug: "plan:cicd-architect",
+      gating: false,
+    },
     outcome: outcome({
-      decision: "continue",
-      summary: "updated the CI design",
-      ...patch,
+      status: "done",
+      summary: "filed into the concerns funnel",
     }),
   });
 }
@@ -97,10 +99,10 @@ function dispositionFor(
 ): CicdIncidentDisposition {
   return {
     identity: cicdIncidentIdentity({ kind: "failing", summary: SUMMARY }),
-    kind: "architect",
+    kind: "escalation",
     seq,
     resolvedSeq,
-    outcome: "architect design needed",
+    outcome: "cannot close",
     couldNotStart: true,
     source: "dev-1 implement r1",
     worktree: "/tmp/wt/dev-1",
@@ -118,11 +120,11 @@ const TASK_DISPOSITION: CicdIncidentDisposition = {
 };
 
 describe("dev CI/CD repeat routing", () => {
-  it("an exact repeat of an architect-owned incident carries its disposition", () => {
+  it("an exact repeat of an escalation-owned incident carries its disposition", () => {
     const records = [
       raise(1, "dev-1"),
       pipeline(2, 1),
-      architect(3),
+      escalation(3),
       raise(4, "dev-2"),
     ];
     const state = derive(TASKS, records);
@@ -136,7 +138,7 @@ describe("dev CI/CD repeat routing", () => {
     const records = [
       raise(1, "dev-1"),
       pipeline(2, 1),
-      architect(3),
+      escalation(3),
       raise(4, "dev-2"),
       raise(5, "dev-2"),
     ];
@@ -150,7 +152,7 @@ describe("dev CI/CD repeat routing", () => {
     const records = [
       raise(1, "dev-1"),
       pipeline(2, 1),
-      architect(3),
+      escalation(3),
       raise(4, "dev-2"),
       pipeline(5, 4, { coalesced: disposition }),
     ];
@@ -206,7 +208,7 @@ describe("dev CI/CD repeat routing", () => {
       raise(1, "dev-1"),
       raise(2, "dev-2", { summary: "a different CI failure" }),
       pipeline(3, 1),
-      architect(4),
+      escalation(4),
     ];
     const state = derive(TASKS, records);
     expect(state.cicdConcern?.concernSeq).toBe(2);
@@ -223,7 +225,7 @@ describe("dev CI/CD repeat routing", () => {
     const records = [
       raise(1, "dev-1"),
       pipeline(2, 1),
-      architect(3),
+      escalation(3),
       raise(4, "dev-2", { evidence: "another run with a different log" }),
     ];
     const state = derive(TASKS, records);
@@ -235,7 +237,7 @@ describe("dev CI/CD repeat routing", () => {
     const records = [
       raise(1, "dev-1"),
       pipeline(2, 1),
-      architect(3),
+      escalation(3),
       raise(4, "dev-2", { kind: "too-slow" }),
     ];
     const state = derive(TASKS, records);

@@ -24,7 +24,9 @@ function coalescedSummary(repeat: CicdIncidentDisposition): string {
   const advisory = repeat.couldNotStart ? " (advisory)" : "";
   const resolved =
     repeat.resolvedSeq !== undefined
-      ? `; resolved by architect record #${repeat.resolvedSeq}`
+      ? repeat.kind === "escalation"
+        ? `; escalated by cicd-escalation record #${repeat.resolvedSeq}`
+        : `; resolved by record #${repeat.resolvedSeq}`
       : "";
   const repair = repeat.slug ? `; repair task ${repeat.slug}` : "";
   return `coalesced to record #${repeat.seq} (${repeat.outcome}${advisory}${resolved}${repair}): repeated raise of ${repeat.source}; no pipeline run`;

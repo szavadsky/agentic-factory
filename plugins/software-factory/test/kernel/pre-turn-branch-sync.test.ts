@@ -375,11 +375,25 @@ async function redAfterMergeGetsFixTurn(): Promise<void> {
     );
     expect(red?.checks?.some((check) => check.name === "red")).toBe(true);
     const waiting = (await deriveState(runtime)).tasks.delta!;
-    expect(waiting.gateFix).toBe(true);
-    expect(waiting.phase).toBe("implement");
+    expect(waiting.gateFix).toBeUndefined();
+    expect(waiting.phase).toBe("decide");
+    expect(waiting.pendingSignal?.kind).toBe("gates");
 
     // The red buys one extra dev turn; it removes the merged red and the
     // normal check and flow continue.
+    harness.script(
+      (req, ctx) => {
+        ctx.writeOutcome(
+          outcome({
+            summary: "the merged red is broken by the task branch",
+            verdict: "changes",
+          }),
+        );
+        return fakeTurnResult(req);
+      },
+      { when: whenTurn({ step: "decide" }) },
+    );
+    await runStep(runtime, delta, "decide");
     harness.script((req, ctx) => {
       fs.rmSync(path.join(req.cwd!, "merged-red.txt"));
       fs.writeFileSync(path.join(req.cwd!, "delta.txt"), "delta v3\n", "utf8");

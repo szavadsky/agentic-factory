@@ -27,6 +27,11 @@ import {
   raisePendingSignal,
 } from "./derive-task-state.js";
 import { attributedFailures, isInfraCheck } from "./gates.js";
+import {
+  gateAdjudicationCoverage,
+  latestGateAdjudications,
+  legacyGateFixFollows,
+} from "./gate-adjudication.js";
 import { isDecideStep } from "./pending-signal.js";
 import { checksFixLimit, isLastChecksFixCall } from "./review.js";
 import type { Cause, StepRecord } from "./types.js";
@@ -63,15 +68,21 @@ function handleCleanlinessRevision(
   state.phase = context.firstStep;
 }
 
+function isCleanlinessOnly(red: readonly CheckResult[]): boolean {
+  return (
+    red.some((check) => check.name === "cleanliness") &&
+    !red.some((check) => check.name !== "cleanliness")
+  );
+}
+
 function settleChecksVerdict(
   context: ReduceContext,
   state: ReduceState,
   red: readonly CheckResult[],
   pending: PendingChecks,
+  rec: StepRecord,
 ): void {
-  const cleanlinessOnly =
-    red.some((check) => check.name === "cleanliness") &&
-    !red.some((check) => check.name !== "cleanliness");
+  const cleanlinessOnly = isCleanlinessOnly(red);
   // Justification belongs to the finding: a red whose every line the author
   // already accepted is held wherever it reappears, including after QA.
   if (
@@ -86,7 +97,7 @@ function settleChecksVerdict(
     return;
   }
   state.cleanlinessRevision = false;
-  settleRedChecks(context, state, red, pending);
+  settleRedChecks(context, state, red, pending, rec);
 }
 
 /** A red checks run settles the pending gate verdict: park, fix, or advance. */
@@ -120,11 +131,92 @@ export function applyChecks(
     // parked as "gate could not start". Keep pendingChecks so phase stays checks.
     return;
   } else if (rec.ok === false) {
-    settleChecksVerdict(context, state, charged, pending);
+    settleChecksVerdict(context, state, charged, pending, rec);
   } else {
     advancePendingChecks(context, state, pending);
   }
   state.pendingChecks = null;
+}
+
+function raiseRedChecksSignal(
+  state: ReduceState,
+  red: readonly CheckResult[],
+  pending: NonNullable<ReduceState["pendingChecks"]>,
+  evidence: string,
+): void {
+  raisePendingSignal(
+    state,
+    { kind: "gates", evidence },
+    { kind: "checks", pending },
+  );
+  state.gateFix = false;
+  state.gateLastCall = false;
+  state.gateFailure = failingChecksText(red);
+  state.gateRed = failingNames(red);
+  state.mergeFix = false;
+  state.pendingChecks = null;
+}
+
+function settleDeferredEmptyFix(
+  context: ReduceContext,
+  state: ReduceState,
+  red: readonly CheckResult[],
+  pending: NonNullable<ReduceState["pendingChecks"]>,
+): boolean {
+  const deferred = pending.emptyFix;
+  if (!deferred) return false;
+  // An accepted red was held above; a red reaching here was not accepted, so
+  // an empty cleanliness fix that repeats it is a deterministic red. Gate
+  // fixes debounce before checks dispatch and never ride pendingChecks.
+  if (state.gateRed !== undefined && !sameFailingSet(red, state.gateRed))
+    return false;
+  // The fix changed nothing and the same checks still fail: a deterministic
+  // red the fix did not address. A red without a comparable baseline (merge
+  // gates with no recorded checks) raises the same signal; green and changed
+  // reds move on below.
+  raisePendingSignal(
+    state,
+    {
+      kind: "empty-diff",
+      evidence:
+        state.gateFailure !== undefined
+          ? `${deferred.step} r${deferred.round} committed no changes after red checks: ${state.gateFailure}`
+          : `${deferred.step} r${deferred.round} committed no changes`,
+    },
+    { kind: "past-step", index: context.flowIndex.get(deferred.step) ?? 0 },
+  );
+  clearEmptyFixStreak(state);
+  return true;
+}
+
+function settleUncoveredRedChecks(
+  context: ReduceContext,
+  state: ReduceState,
+  red: readonly CheckResult[],
+  pending: NonNullable<ReduceState["pendingChecks"]>,
+  rec: StepRecord,
+): boolean {
+  const adjudications = latestGateAdjudications(context, rec, ["checks"]);
+  const coverage = adjudications
+    ? gateAdjudicationCoverage(red, adjudications)
+    : undefined;
+  if (coverage?.covered && !coverage.broken) {
+    advancePendingChecks(context, state, pending);
+    return true;
+  }
+  if (coverage?.covered) return false;
+  const firstChargedRed =
+    state.gateFixCount === 0 &&
+    !state.gateFix &&
+    !legacyGateFixFollows(context, rec);
+  if (!firstChargedRed) return false;
+  raiseRedChecksSignal(
+    state,
+    red,
+    pending,
+    `task checks red on first run: ${parkedGateNames(context.task, red)}`,
+  );
+  return true;
 }
 
 /** The deferred empty-fix comparison, the gate fix ceiling, or a new fix round. */
@@ -133,54 +225,28 @@ function settleRedChecks(
   state: ReduceState,
   red: readonly CheckResult[],
   pending: NonNullable<ReduceState["pendingChecks"]>,
+  rec: StepRecord,
 ): void {
-  const deferred = pending.emptyFix;
-  // An accepted red was held above; a red reaching here was not accepted, so
-  // an empty cleanliness fix that repeats it is a deterministic red. Gate
-  // fixes debounce before checks dispatch and never ride pendingChecks.
-  if (
-    deferred &&
-    (state.gateRed === undefined || sameFailingSet(red, state.gateRed))
-  ) {
-    // The fix changed nothing and the same checks still fail: a deterministic
-    // red the fix did not address. A red without a comparable baseline (merge
-    // gates with no recorded checks) raises the same signal; green and changed
-    // reds move on below.
-    raisePendingSignal(
-      state,
-      {
-        kind: "empty-diff",
-        evidence:
-          state.gateFailure !== undefined
-            ? `${deferred.step} r${deferred.round} committed no changes after red checks: ${state.gateFailure}`
-            : `${deferred.step} r${deferred.round} committed no changes`,
-      },
-      { kind: "past-step", index: context.flowIndex.get(deferred.step) ?? 0 },
-    );
-    clearEmptyFixStreak(state);
-    return;
-  }
+  if (settleDeferredEmptyFix(context, state, red, pending)) return;
   clearEmptyFixStreak(state);
+  if (
+    !isCleanlinessOnly(red) &&
+    settleUncoveredRedChecks(context, state, red, pending, rec)
+  )
+    return;
+  // A fully covered broken-by-task set falls through to the fix loop below.
   state.gateFixCount += 1;
   if (state.gateFixCount > checksFixLimit(context.flow)) {
     // The fix rounds are spent and the task checks are still red: the branch
     // sits on a red base. The decider accepts the red, grants one more fix or
     // parks; the kernel no longer parks on its own count.
     const spent = state.gateFixCount - 1;
-    raisePendingSignal(
+    raiseRedChecksSignal(
       state,
-      {
-        kind: "gates",
-        evidence: `task checks red after ${spent} fix turn${spent === 1 ? "" : "s"}: ${parkedGateNames(context.task, red)}`,
-      },
-      { kind: "checks", pending },
+      red,
+      pending,
+      `task checks red after ${spent} fix turn${spent === 1 ? "" : "s"}: ${parkedGateNames(context.task, red)}`,
     );
-    state.gateFix = false;
-    state.gateLastCall = false;
-    state.gateFailure = failingChecksText(red);
-    state.gateRed = failingNames(red);
-    state.mergeFix = false;
-    state.pendingChecks = null;
     return;
   }
   state.gateFix = true;
@@ -235,6 +301,25 @@ function applyMergeGates(
   rec: StepRecord,
   cause: Cause,
 ): void {
+  if (state.gatesFailures === 0) {
+    const adjudications = latestGateAdjudications(context, rec, [
+      "checks",
+      "merge",
+    ]);
+    const coverage = adjudications
+      ? gateAdjudicationCoverage(attributedFailures(rec.checks), adjudications)
+      : undefined;
+    if (coverage?.covered && !coverage.broken) {
+      state.gatesFailures += 1;
+      state.gateFix = false;
+      state.gateLastCall = false;
+      state.mergeFix = false;
+      state.changesPending = false;
+      state.pendingChecks = null;
+      state.phase = "merge";
+      return;
+    }
+  }
   state.gateFixCount += 1;
   state.gatesFailures += 1;
   clearEmptyFixStreak(state);
