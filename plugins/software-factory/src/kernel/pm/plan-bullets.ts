@@ -21,6 +21,7 @@ import type {
   TaskTypeDefinition,
 } from "../types.js";
 import {
+  advanceDepsOnlyBaselines,
   bulletEditFindings,
   bulletEdits,
   currentBullets,
@@ -62,6 +63,10 @@ function planTaskRows(tasks: readonly TaskFile[], state: State): OpenTask[] {
     revision: task.revision,
     milestone: task.milestone,
     epic: task.epic,
+    base: task.base,
+    deps: task.deps,
+    started: state.tasks[task.slug]?.started,
+    supersededBy: state.tasks[task.slug]?.supersededBy,
   }));
 }
 
@@ -84,6 +89,10 @@ export function openTaskTexts(
       revision: task?.revision ?? 0,
       milestone: task?.milestone,
       epic: task?.epic,
+      base: task?.base,
+      deps: task?.deps,
+      started: state.tasks[slug]?.started,
+      supersededBy: state.tasks[slug]?.supersededBy,
     };
   });
 }
@@ -329,6 +338,7 @@ export async function storePlanBulletBaseline(
   tasks: readonly OpenTask[],
   session?: SessionRef,
   scope: PmScope = { kind: "goal" },
+  depsOnly: ReadonlySet<string> = new Set(),
 ): Promise<void> {
   const previous = await latestBulletBaseline(runtime);
   const previousSessions = await latestPlanSessions(runtime.store);
@@ -336,9 +346,18 @@ export async function storePlanBulletBaseline(
     runtime.store.plans.filesOnDisk().map((plan) => plan.rel),
   );
   const knownPlans = new Set([...onDisk, ...plans.map((plan) => plan.rel)]);
-  const keep = editKeepMap(bulletEdits(plans, tasks, previous));
-  const milestoneKeep = editKeepMap(
-    milestoneEdits(plans, tasks, previous, knownPlans),
+  const bulletEditList = bulletEdits(plans, tasks, previous);
+  const milestoneEditList = milestoneEdits(plans, tasks, previous, knownPlans);
+  const keep = editKeepMap(bulletEditList);
+  const milestoneKeep = editKeepMap(milestoneEditList);
+  advanceDepsOnlyBaselines(
+    keep,
+    milestoneKeep,
+    bulletEditList,
+    milestoneEditList,
+    plans,
+    tasks,
+    depsOnly,
   );
   const closed = new Map<string, TaskStatus>();
   for (const task of tasks) {

@@ -25,7 +25,8 @@ import {
   previousPlanBaseline,
   storePlanBulletBaseline,
 } from "./plan-bullets.js";
-import { closedTaskSlugs } from "./plan-bullet-edits.js";
+import { onlyDepsChanged } from "./routes/plan-check-deps.js";
+import { planDiffIgnoredSlugs } from "./plan-bullet-edits.js";
 import { planDiffPrompt, pmLadderNote, pmTurnVars } from "./prompts.js";
 import {
   cancelPlanNamed,
@@ -128,7 +129,7 @@ export async function setupPmTurn(
   const planDiff = planDiffPrompt(
     scopePlans,
     previousScope ?? null,
-    closedTaskSlugs(opts.state),
+    planDiffIgnoredSlugs(opts.state),
   );
   const taskSnapshot = snapshot.tasks;
   const baseline = await graphFindings(
@@ -352,19 +353,31 @@ async function acceptPmTurn(
   rungs: PmRung[],
 ): Promise<PmRun> {
   await cancelPlanNamed(runtime, opts.state, setup.scopePlans, opts.iteration);
+  const texts = await runtime.store.tasks.texts();
+  // A turn that only rewrote a slug's deps applied a dependency-only update:
+  // it advances that slug's baseline once, without a revision bump.
+  const depsOnly = new Set<string>();
+  for (const slug of setup.taskSnapshot.keys()) {
+    const before = setup.taskSnapshot.get(slug);
+    const after = texts.get(slug);
+    if (
+      before !== undefined &&
+      after !== undefined &&
+      onlyDepsChanged(before, after, slug, runtime.configs.process.taskTypes)
+    ) {
+      depsOnly.add(slug);
+    }
+  }
   await storePlanBulletBaseline(
     runtime,
     opts.iteration,
     setup.scopePlans
       .filter((before) => before.exists)
       .map((before) => ({ rel: before.plan.rel, text: before.text })),
-    openTaskTexts(
-      await runtime.store.tasks.texts(),
-      opts.state,
-      runtime.configs.process.taskTypes,
-    ),
+    openTaskTexts(texts, opts.state, runtime.configs.process.taskTypes),
     live,
     setup.scope,
+    depsOnly,
   );
   const remaining = unfixedBaseline(setup.baseline, findings);
   if (remaining.length > 0) {

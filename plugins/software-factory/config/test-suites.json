@@ -698,6 +698,8 @@
         "test/kernel/front.test.ts",
         "test/kernel/milestone-derive.test.ts",
         "test/kernel/plan-bullet-edit.test.ts",
+        "test/kernel/plan-bullet-ordinary.test.ts",
+        "test/kernel/plan-bullet-predecessor.test.ts",
         "test/kernel/plan-check-checker-2.test.ts",
         "test/kernel/plan-check-checker-3.test.ts",
         "test/kernel/plan-check-checker-4.test.ts",

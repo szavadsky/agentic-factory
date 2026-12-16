@@ -54,6 +54,33 @@ function filedFindings(task: TaskFile, gained: readonly string[]): string[] {
   return findings;
 }
 
+/** Why a fold target is refused, or undefined when it may take the fold. */
+function foldTargetFinding(
+  input: WriteInput,
+  task: TaskFile,
+): string | undefined {
+  if (input.running?.has(task.slug)) {
+    return pmRuleFinding(
+      "fold-pending",
+      `task "${task.slug}" is running; a concern folds only into a pending or ready task that has not started`,
+    );
+  }
+  if (input.state.tasks[task.slug]?.started === true) {
+    return pmRuleFinding(
+      "fold-pending",
+      `task "${task.slug}" has started; a concern folds only into a pending or ready task that has not started`,
+    );
+  }
+  const status = input.state.tasks[task.slug]?.status;
+  if (status !== "pending" && status !== "ready") {
+    return pmRuleFinding(
+      "fold-pending",
+      `task "${task.slug}" is ${status ?? "unknown"}; a concern folds only into a pending or ready task that has not started`,
+    );
+  }
+  return undefined;
+}
+
 /**
  * Checks the task files a concerns turn wrote against the funnel's rules: a
  * follow-up carries `source: concern: <iteration>`, names its milestone and
@@ -79,22 +106,8 @@ export function concernWrites(input: WriteInput): ConcernWrites {
       }
     } else if (gained.length > 0) {
       writes.folded.add(task.slug);
-      const status = input.state.tasks[task.slug]?.status;
-      if (input.running?.has(task.slug)) {
-        writes.findings.push(
-          pmRuleFinding(
-            "fold-pending",
-            `task "${task.slug}" is running; a concern folds only into a pending or ready task that has not started`,
-          ),
-        );
-      } else if (status !== "pending" && status !== "ready") {
-        writes.findings.push(
-          pmRuleFinding(
-            "fold-pending",
-            `task "${task.slug}" is ${status ?? "unknown"}; a concern folds only into a pending or ready task that has not started`,
-          ),
-        );
-      }
+      const finding = foldTargetFinding(input, task);
+      if (finding) writes.findings.push(finding);
     }
     for (const key of gained.filter((gain) => !input.keys.has(gain))) {
       writes.findings.push(
