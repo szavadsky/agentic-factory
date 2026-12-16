@@ -12,6 +12,7 @@ import {
   followUpResume,
   isFixTurn,
   isRelaunchStep,
+  relaunchRemedy,
   isTrivialImplementTurn,
   stepTarget,
   trivialResumeSession,
@@ -106,6 +107,9 @@ async function openStep(deps: StepDeps): Promise<StepRun | TaskActionResult> {
     resolveStep: step.id === "resolve",
     amendedFirstTurn,
     relaunch,
+    relaunchRemedy: relaunch
+      ? relaunchRemedy(records, task.slug, step.id, task.revision)
+      : undefined,
     /** The kept branch may trail the head: a continuation or an amended slug. */
     keptBranch: task.base !== undefined || amendedFirstTurn,
     pendingResolve: null,

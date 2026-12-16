@@ -107,6 +107,7 @@
         "test/harness/omp-classify.test.ts",
         "test/harness/omp-fallback.test.ts",
         "test/harness/omp-glitch-text.test.ts",
+        "test/harness/omp-log-evidence.test.ts",
         "test/harness/omp-lsp.test.ts",
         "test/harness/omp-overlay.test.ts",
         "test/harness/omp-probe.test.ts",

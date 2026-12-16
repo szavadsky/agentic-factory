@@ -166,6 +166,7 @@ function setResumeNote(run: StepRun, vars: Record<string, string>): void {
   } else if (run.relaunch) {
     vars.resume_note = resumeNote(run.runtime.prompts, "relaunch", {
       branch: run.ensured.branch,
+      remedy: run.relaunchRemedy,
     });
   }
 }

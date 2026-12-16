@@ -4,7 +4,7 @@
  * repeated failure escalates to.
  */
 
-import type { SessionRef } from "../harness/types.js";
+import type { SessionRef, StopRemedy } from "../harness/types.js";
 import { DECIDE_STEP, decideStep, isDecideStep } from "./pending-signal.js";
 import { isCrashStop } from "./cause.js";
 import {
@@ -182,15 +182,36 @@ export function isRelaunchStep(
   stepId: string,
   revision: number,
 ): boolean {
+  return crashedLatest(records, slug, stepId, revision) !== undefined;
+}
+
+/** What the crash a relaunch resumes says the retry must change, if it names one. */
+export function relaunchRemedy(
+  records: readonly StepRecord[],
+  slug: string,
+  stepId: string,
+  revision: number,
+): StopRemedy | undefined {
+  const stop = crashedLatest(records, slug, stepId, revision)?.stop;
+  return stop?.kind === "infra" ? stop.remedy : undefined;
+}
+
+/** The step's latest agent record at this revision, when it ended in a crash-class stop. */
+function crashedLatest(
+  records: readonly StepRecord[],
+  slug: string,
+  stepId: string,
+  revision: number,
+): StepRecord | undefined {
   const latest = records
     .filter((record) => record.slug === slug && record.step === stepId)
     .sort(bySeq)
     .at(-1);
-  return (
-    latest?.actor === "agent" &&
+  return latest?.actor === "agent" &&
     (latest.revision ?? 0) === revision &&
     isCrashStop(latest.stop)
-  );
+    ? latest
+    : undefined;
 }
 
 /**

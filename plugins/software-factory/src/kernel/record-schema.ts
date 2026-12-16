@@ -96,6 +96,7 @@ const stopSchema = z.discriminatedUnion("kind", [
         }),
       })
       .optional(),
+    remedy: z.enum(["redirect-output"]).optional(),
   }),
 ]);
 type _ExactStop = AssertTrue<

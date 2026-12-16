@@ -78,6 +78,8 @@ export type Stop =
    * carries the malformed line.
    * `network` is a transport loss (reset socket, failed fetch) or an error the
    * provider itself marked retryable; `quota` and `rate` are retried alike.
+   * A `crash` the harness log shows is a known, avoidable failure carries
+   * its `remedy`; the relaunch prompt tells the task what to change.
    * `unavailable` means the turn never reached a harness: its alias had no live
    * tier, and `details` names the exhausted pools and their stored resets.
    * `killed` is an acpx child that died from an outside SIGINT (exit 130, no
@@ -99,7 +101,16 @@ export type Stop =
         | "killed";
       details?: string;
       evidence?: KillEvidence;
+      remedy?: StopRemedy;
     };
+
+/**
+ * What the next attempt of a crashed turn must do differently, when the crash
+ * names a task-side cause the retry can avoid. `redirect-output`: the harness
+ * ran out of room for command output, so long commands write to a file that is
+ * polled instead of streaming into the turn.
+ */
+export type StopRemedy = "redirect-output";
 
 /**
  * Who ended a killed child, as far as the factory can tell: neither a timeout

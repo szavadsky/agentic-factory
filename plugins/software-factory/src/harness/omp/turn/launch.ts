@@ -39,7 +39,12 @@ export function launchFailure(error: unknown): Stop {
               timeoutMs: error.timeoutMs,
             }
           : error instanceof OmpRpcExit
-            ? { code: error.code, signal: error.signal, stderr: error.stderr }
+            ? {
+                code: error.code,
+                signal: error.signal,
+                stderr: error.stderr,
+                log: error.readLog?.(),
+              }
             : { stderr: String(error) },
   });
 }
