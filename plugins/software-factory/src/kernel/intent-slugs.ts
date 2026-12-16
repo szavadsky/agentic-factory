@@ -10,6 +10,7 @@ import type { ArtifactStore } from "./types.js";
 import type {
   IntentSlug,
   IntentSourceFile,
+  LinkedIntentSlugs,
   ResolvedGoalIntent,
 } from "./intent-slugs-types.js";
 
@@ -20,6 +21,9 @@ const ANNOTATION = /\[\[([^\[\]\n]*)\]\]/g;
 const HEADING = /^(#{1,6})\s/;
 const LIST_MARKER = /^\s*(?:[-*+]|\d+[.)])\s+/;
 const LEADING_ANNOTATION = /^\[\[([^\[\]\n]*)\]\]/;
+
+/** Inline markdown link target inside parentheses. */
+const LINK = /\]\(([^)\n]*)\)/g;
 
 /**
  * Phrases that make a path in the goal note the intent's source rather than a
@@ -69,6 +73,176 @@ export function checkoutSourceFile(
     throw err;
   }
   return { rel, abs };
+}
+
+/** Clean one link target: optional `<...>`, leading `./`, and `#anchor` stripped. */
+function normalizeLinkTarget(raw: string): string {
+  let target = raw.trim();
+  if (target.startsWith("<")) {
+    const end = target.indexOf(">");
+    target = (end === -1 ? target.slice(1) : target.slice(1, end)).trim();
+  } else {
+    target = target.split(/\s+/)[0] ?? "";
+  }
+  const hash = target.indexOf("#");
+  if (hash !== -1) target = target.slice(0, hash);
+  try {
+    target = decodeURIComponent(target);
+  } catch {
+    // Keep the raw target when it is not valid percent-encoding.
+  }
+  return target.replace(/^(?:\.\/)+/, "");
+}
+
+/** `text` with inline code spans removed (spans replaced by spaces). */
+function stripInlineCode(text: string): string {
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    if (text.charAt(i) !== "`") {
+      out += text.charAt(i);
+      i++;
+      continue;
+    }
+    let openEnd = i;
+    while (openEnd < text.length && text.charAt(openEnd) === "`") openEnd++;
+    const runLen = openEnd - i;
+    let closeStart = -1;
+    let closeEnd = -1;
+    let j = openEnd;
+    while (j < text.length) {
+      if (text.charAt(j) !== "`") {
+        j++;
+        continue;
+      }
+      let runEnd = j;
+      while (runEnd < text.length && text.charAt(runEnd) === "`") runEnd++;
+      if (runEnd - j === runLen) {
+        closeStart = j;
+        closeEnd = runEnd;
+        break;
+      }
+      j = runEnd;
+    }
+    if (closeStart === -1) {
+      out += text.slice(i, openEnd);
+      i = openEnd;
+      continue;
+    }
+    out += text.slice(i, closeEnd).replace(/[^\n]/g, " ");
+    i = closeEnd;
+  }
+  return out;
+}
+
+/**
+ * `md` with fenced code blocks and inline code spans removed.
+ * Inline spans crossing lines are not recognized: each line is stripped
+ * separately, because index entries are single-line.
+ */
+function stripCode(md: string): string {
+  const kept: string[] = [];
+  let fenceChar: string | undefined;
+  let fenceLen = 0;
+  for (const line of md.split("\n")) {
+    const fence = /^\s*(`{3,}|~{3,})/.exec(line);
+    if (fenceChar !== undefined) {
+      const trimmed = line.trim();
+      if (
+        trimmed.length >= fenceLen &&
+        trimmed.split("").every((ch) => ch === fenceChar)
+      ) {
+        fenceChar = undefined;
+        fenceLen = 0;
+      }
+      continue;
+    }
+    if (fence !== null && fence[1] !== undefined) {
+      fenceChar = fence[1][0];
+      fenceLen = fence[1].length;
+      continue;
+    }
+    kept.push(line);
+  }
+  return kept.map(stripInlineCode).join("\n");
+}
+
+/**
+ * The targets of inline markdown links `](...)` in `md`, in order and deduped.
+ * Only relative `.md` targets are kept: schemes, protocol-relative or
+ * root-relative paths, and pure anchors are ignored.
+ */
+export function intentLinkTargets(md: string): string[] {
+  const targets: string[] = [];
+  const seen = new Set<string>();
+  for (const match of stripCode(md).matchAll(LINK)) {
+    const target = normalizeLinkTarget(match[1] ?? "");
+    if (target === "" || !target.endsWith(".md")) continue;
+    if (target.startsWith("/")) continue;
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(target)) continue;
+    if (seen.has(target)) continue;
+    seen.add(target);
+    targets.push(target);
+  }
+  return targets;
+}
+
+/**
+ * Collects `md`'s slugs and those of the relative `.md` files it links to,
+ * one level deep. Each target resolves from the source file's directory and
+ * must be a regular file inside `checkout`; the source itself, duplicates,
+ * and unresolved targets are skipped.
+ * Linked files are read only to parse their slugs. In a split layout, the
+ * `intent/` area files are kept as intent files even before they carry
+ * slugs, while slugless doc links outside `intent/` — `README.md`,
+ * `docs/*.md` — stay out (see `LinkedIntentSlugs.files`).
+ */
+export function linkedIntentSlugs(
+  sourceAbs: string,
+  checkout: string,
+  md: string,
+): LinkedIntentSlugs {
+  const root = path.resolve(checkout);
+  const source = path.resolve(sourceAbs);
+  const dir = path.dirname(source);
+  const seenFiles = new Set<string>([source]);
+  const slugs = parseIntentSlugs(md);
+  const seenSlugs = new Set(slugs.map((item) => item.slug));
+  const files: IntentSourceFile[] = [];
+  for (const target of intentLinkTargets(md)) {
+    const abs = path.resolve(dir, target);
+    if (seenFiles.has(abs)) continue;
+    const rel = repoRel(root, abs);
+    if (rel === undefined) {
+      continue;
+    }
+    try {
+      if (!fs.statSync(abs).isFile()) {
+        continue;
+      }
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        continue;
+      }
+      throw err;
+    }
+    seenFiles.add(abs);
+    const linked = parseIntentSlugs(fs.readFileSync(abs, "utf8"));
+    // A linked file is kept as an intent file when it bears slugs or sits
+    // under `intent/`. Slug-bearing links contribute annotations wherever
+    // they live, and in a split layout the `intent/` area files are part
+    // of the intent tree even before they carry slugs; slugless doc links
+    // outside `intent/` — `README.md`, `docs/*.md` — stay out as mere
+    // references, not editable intent files.
+    if (linked.length === 0 && !target.startsWith("intent/")) continue;
+    files.push({ rel, abs });
+    for (const item of linked) {
+      if (seenSlugs.has(item.slug)) continue;
+      seenSlugs.add(item.slug);
+      slugs.push(item);
+    }
+  }
+  return { slugs, files };
 }
 
 function missingSourceReason(
@@ -273,7 +447,8 @@ function namesSlug(line: string): boolean {
  * Resolves the goal's intent and its parsed slug annotations. An inline
  * annotated `intent.md` keeps its own content; an unannotated pointer note
  * resolves its named repo source inside `checkout` and fails explicitly when
- * that reference does not resolve.
+ * that reference does not resolve. A pointer source keeps its own text; its
+ * slugs include those of the relative `.md` files it links to.
  */
 export async function resolveGoalIntent(
   store: ArtifactStore,
@@ -297,11 +472,21 @@ export async function resolveGoalIntent(
     };
   }
   const text = fs.readFileSync(pointer.source.abs, "utf8");
+  const checkout = opts?.checkout;
+  if (checkout === undefined) {
+    return {
+      kind: "pointer",
+      path: pointer.source.rel,
+      text,
+      slugs: parseIntentSlugs(text),
+    };
+  }
+  const linked = linkedIntentSlugs(pointer.source.abs, checkout, text);
   return {
     kind: "pointer",
     path: pointer.source.rel,
     text,
-    slugs: parseIntentSlugs(text),
+    slugs: linked.slugs,
   };
 }
 
