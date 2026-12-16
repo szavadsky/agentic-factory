@@ -9,6 +9,7 @@ import {
   silentWaitMs,
 } from "../../src/harness/silence-probe.js";
 import type { HarnessProbe } from "../../src/harness/silence-probe-types.js";
+import { SPAWN_ALLOWANCE_MS } from "../helpers/host-latency.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 
@@ -98,6 +99,11 @@ rl.on("line", (line) => {
 });
 `;
 
+/** Abort tiers plus the spawn allowance (helpers/host-latency.ts): the abort timer runs from turn start, so it must outlast the fake's spawn. */
+const ABORT_MS = 1_800 + SPAWN_ALLOWANCE_MS;
+const ABORT_SHORT_MS = 1_500 + SPAWN_ALLOWANCE_MS;
+const TOOL_DONE_MS = String(2_700 + SPAWN_ALLOWANCE_MS);
+
 function probeHarness(): {
   harness: OmpHarness;
   dir: string;
@@ -109,7 +115,7 @@ function probeHarness(): {
     retention: "short",
     binary,
     sessionDir: path.join(dir, "sessions"),
-    readyTimeoutMs: 5_000,
+    readyTimeoutMs: 60_000,
   });
   return {
     harness,
@@ -152,8 +158,10 @@ describe("OmpHarness silence probe", () => {
   // Tiers are sized 3x (450/450/1800, tool done 2700) so the probe chain
   // (baseline RPC, steer ack, fake reply timers) fits inside the abort budget
   // even when CPU saturation inflates each round-trip several-fold; the
-  // ordering invariants (probe settles before abort, tool completes after
-  // abort) are unchanged.
+  // abort tiers and tool-done delay additionally carry SPAWN_ALLOWANCE_MS
+  // because the abort timer runs from turn start and must outlast the
+  // fake's spawn under gate load. The ordering invariants (probe settles
+  // before abort, tool completes after abort) are unchanged.
   it("a declared Silent wait survives past the abort tier", async () => {
     const { harness, dir, cleanup } = probeHarness();
     const log = path.join(dir, "steers.log");
@@ -163,7 +171,7 @@ describe("OmpHarness silence probe", () => {
         {
           FAKE_TOOL_START: "1",
           FAKE_STEER_REPLY: "Silent 60",
-          FAKE_TOOL_DONE_MS: "2700",
+          FAKE_TOOL_DONE_MS: TOOL_DONE_MS,
           FAKE_STEER_LOG: log,
         },
         async () => {
@@ -172,7 +180,7 @@ describe("OmpHarness silence probe", () => {
             model: { id: "local-host/lamp-mini-free" },
             cwd: os.tmpdir(),
             prompt: "wait",
-            timeouts: { responseMs: 450, noProgressMs: 450, abortMs: 1800 },
+            timeouts: { responseMs: 450, noProgressMs: 450, abortMs: ABORT_MS },
           });
           elapsed = Date.now() - started;
           expect(result.stop).toEqual({ kind: "done" });
@@ -187,7 +195,7 @@ describe("OmpHarness silence probe", () => {
     } finally {
       cleanup();
     }
-  }, 20_000);
+  }, 180_000);
 
   it("a streamed Silent wait survives past the abort tier", async () => {
     const { harness, dir, cleanup } = probeHarness();
@@ -198,7 +206,7 @@ describe("OmpHarness silence probe", () => {
         {
           FAKE_TOOL_START: "1",
           FAKE_STEER_STREAM: "1",
-          FAKE_TOOL_DONE_MS: "2700",
+          FAKE_TOOL_DONE_MS: TOOL_DONE_MS,
           FAKE_STEER_LOG: log,
         },
         async () => {
@@ -207,7 +215,7 @@ describe("OmpHarness silence probe", () => {
             model: { id: "local-host/lamp-mini-free" },
             cwd: os.tmpdir(),
             prompt: "wait",
-            timeouts: { responseMs: 450, noProgressMs: 450, abortMs: 1800 },
+            timeouts: { responseMs: 450, noProgressMs: 450, abortMs: ABORT_MS },
           });
           elapsed = Date.now() - started;
           expect(result.stop).toEqual({ kind: "done" });
@@ -222,7 +230,7 @@ describe("OmpHarness silence probe", () => {
     } finally {
       cleanup();
     }
-  }, 20_000);
+  }, 180_000);
 
   it("a missing probe reply with no tool open aborts at no-progress plus response", async () => {
     const { harness, dir, cleanup } = probeHarness();
@@ -246,12 +254,12 @@ describe("OmpHarness silence probe", () => {
         });
       });
       expect(elapsed).toBeGreaterThanOrEqual(899);
-      expect(elapsed).toBeLessThan(15_000);
+      expect(elapsed).toBeLessThan(15_000 + SPAWN_ALLOWANCE_MS);
       expect(steerMessages(dir)).toHaveLength(1);
     } finally {
       cleanup();
     }
-  }, 20_000);
+  }, 180_000);
 
   it("a probe during an open tool call does not abort before the tool returns plus response", async () => {
     const { harness, dir, cleanup } = probeHarness();
@@ -278,12 +286,12 @@ describe("OmpHarness silence probe", () => {
         },
       );
       expect(elapsed).toBeGreaterThanOrEqual(3100);
-      expect(elapsed).toBeLessThan(15_000);
+      expect(elapsed).toBeLessThan(15_000 + SPAWN_ALLOWANCE_MS);
       expect(steerMessages(dir)).toHaveLength(1);
     } finally {
       cleanup();
     }
-  }, 20_000);
+  }, 180_000);
 
   it("a never-returning tool call ends at the abort tier", async () => {
     const { harness, dir, cleanup } = probeHarness();
@@ -298,24 +306,23 @@ describe("OmpHarness silence probe", () => {
             model: { id: "local-host/lamp-mini-free" },
             cwd: os.tmpdir(),
             prompt: "wait",
-            timeouts: { responseMs: 450, noProgressMs: 450, abortMs: 1800 },
+            timeouts: { responseMs: 450, noProgressMs: 450, abortMs: ABORT_MS },
           });
           elapsed = Date.now() - started;
           expect(result.stop).toEqual({
             kind: "infra",
             cause: "timeout",
-            details:
-              "abort timeout 1800ms exceeded (probe: probe delivered, awaiting reply)",
+            details: `abort timeout ${ABORT_MS}ms exceeded (probe: probe delivered, awaiting reply)`,
           });
         },
       );
       expect(elapsed).toBeGreaterThanOrEqual(1800);
-      expect(elapsed).toBeLessThan(15_000);
+      expect(elapsed).toBeLessThan(15_000 + SPAWN_ALLOWANCE_MS);
       expect(steerMessages(dir)).toHaveLength(1);
     } finally {
       cleanup();
     }
-  }, 20_000);
+  }, 180_000);
 
   it("an unparsed reply waits on without a second probe", async () => {
     const { harness, dir, cleanup } = probeHarness();
@@ -332,13 +339,12 @@ describe("OmpHarness silence probe", () => {
             model: { id: "local-host/lamp-mini-free" },
             cwd: os.tmpdir(),
             prompt: "wait",
-            timeouts: { responseMs: 450, noProgressMs: 450, abortMs: 1800 },
+            timeouts: { responseMs: 450, noProgressMs: 450, abortMs: ABORT_MS },
           });
           expect(result.stop).toEqual({
             kind: "infra",
             cause: "timeout",
-            details:
-              "abort timeout 1800ms exceeded (probe: probe reply unparsed)",
+            details: `abort timeout ${ABORT_MS}ms exceeded (probe: probe reply unparsed)`,
           });
         },
       );
@@ -346,7 +352,7 @@ describe("OmpHarness silence probe", () => {
     } finally {
       cleanup();
     }
-  }, 20_000);
+  }, 180_000);
 
   it("reply-wait traffic without text waits on instead of aborting", async () => {
     const { harness, dir, cleanup } = probeHarness();
@@ -363,13 +369,12 @@ describe("OmpHarness silence probe", () => {
             model: { id: "local-host/lamp-mini-free" },
             cwd: os.tmpdir(),
             prompt: "wait",
-            timeouts: { responseMs: 450, noProgressMs: 450, abortMs: 1800 },
+            timeouts: { responseMs: 450, noProgressMs: 450, abortMs: ABORT_MS },
           });
           expect(result.stop).toEqual({
             kind: "infra",
             cause: "timeout",
-            details:
-              "abort timeout 1800ms exceeded (probe: probe reply unparsed)",
+            details: `abort timeout ${ABORT_MS}ms exceeded (probe: probe reply unparsed)`,
           });
         },
       );
@@ -377,7 +382,7 @@ describe("OmpHarness silence probe", () => {
     } finally {
       cleanup();
     }
-  }, 20_000);
+  }, 180_000);
 
   it("honors the kernel-supplied probe text and parse", async () => {
     const { harness, dir, cleanup } = probeHarness();
@@ -389,7 +394,7 @@ describe("OmpHarness silence probe", () => {
         {
           FAKE_TOOL_START: "1",
           FAKE_STEER_REPLY: "Waiting 5",
-          FAKE_TOOL_DONE_MS: "2700",
+          FAKE_TOOL_DONE_MS: TOOL_DONE_MS,
           FAKE_STEER_LOG: log,
         },
         async () => {
@@ -398,7 +403,7 @@ describe("OmpHarness silence probe", () => {
             model: { id: "local-host/lamp-mini-free" },
             cwd: os.tmpdir(),
             prompt: "wait",
-            timeouts: { responseMs: 450, noProgressMs: 450, abortMs: 1800 },
+            timeouts: { responseMs: 450, noProgressMs: 450, abortMs: ABORT_MS },
             silenceProbe: {
               text: probeText,
               parseMinutes: (text) => {
@@ -417,7 +422,7 @@ describe("OmpHarness silence probe", () => {
     } finally {
       cleanup();
     }
-  }, 20_000);
+  }, 180_000);
 
   it("an unacked steer waits under abort as unprobeable", async () => {
     const { harness, dir, cleanup } = probeHarness();
@@ -434,13 +439,16 @@ describe("OmpHarness silence probe", () => {
             model: { id: "local-host/lamp-mini-free" },
             cwd: os.tmpdir(),
             prompt: "wait",
-            timeouts: { responseMs: 450, noProgressMs: 450, abortMs: 1500 },
+            timeouts: {
+              responseMs: 450,
+              noProgressMs: 450,
+              abortMs: ABORT_SHORT_MS,
+            },
           });
           expect(result.stop).toEqual({
             kind: "infra",
             cause: "timeout",
-            details:
-              "abort timeout 1500ms exceeded (probe: unprobeable: steer not acknowledged)",
+            details: `abort timeout ${ABORT_SHORT_MS}ms exceeded (probe: unprobeable: steer not acknowledged)`,
           });
         },
       );
@@ -448,7 +456,7 @@ describe("OmpHarness silence probe", () => {
     } finally {
       cleanup();
     }
-  }, 20_000);
+  }, 180_000);
 
   it("an old binary waits under abort without steering", async () => {
     const { harness, dir, cleanup } = probeHarness();
@@ -465,13 +473,16 @@ describe("OmpHarness silence probe", () => {
             model: { id: "local-host/lamp-mini-free" },
             cwd: os.tmpdir(),
             prompt: "wait",
-            timeouts: { responseMs: 450, noProgressMs: 450, abortMs: 1500 },
+            timeouts: {
+              responseMs: 450,
+              noProgressMs: 450,
+              abortMs: ABORT_SHORT_MS,
+            },
           });
           expect(result.stop).toEqual({
             kind: "infra",
             cause: "timeout",
-            details:
-              "abort timeout 1500ms exceeded (probe: unprobeable: steer unsupported)",
+            details: `abort timeout ${ABORT_SHORT_MS}ms exceeded (probe: unprobeable: steer unsupported)`,
           });
         },
       );
@@ -479,7 +490,7 @@ describe("OmpHarness silence probe", () => {
     } finally {
       cleanup();
     }
-  }, 20_000);
+  }, 180_000);
 });
 
 describe("silence probe policy", () => {

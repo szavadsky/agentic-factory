@@ -23,6 +23,7 @@ import {
 import { lastCallReviewFlows, lastCallSpikeFlows } from "./last-call-flows.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 function reviewCalls(harness: FakeHarness) {
   return harness.calls.filter((req) => fakeTurnIdentity(req).step === "review");
@@ -194,7 +195,7 @@ describe("review last call", () => {
         expect(dispatch.reason).toBe("boundary");
         const reviews = reviewCalls(harness);
         expect(reviews).toHaveLength(4);
-        expect(reviews[3]!.prompt).toContain(
+        expect(promptWithMap(reviews[3]!)).toContain(
           '- verdict "changes" is not available on the last review call: approve with concerns, or reject',
         );
 

@@ -29,6 +29,7 @@ import {
   writePlan,
 } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 /** Watch cadence and settle window for the two mid-PM steer tests. */
 const WATCH_TICK_MS = 20;
@@ -92,8 +93,8 @@ function injectedPmTurn(
   return async (req, ctx) => {
     pm.enter();
     try {
-      expect(req.prompt).toContain("s1");
-      expect(req.prompt).not.toContain("Add a beta note.");
+      expect(promptWithMap(req)).toContain("s1");
+      expect(promptWithMap(req)).not.toContain("Add a beta note.");
       await postSteer(runtime.store, "s2", "Add a beta note.");
       const message = await within(
         injectedOnce,
@@ -134,7 +135,7 @@ function queuedPmTurn(
   return async (req, ctx) => {
     pm.enter();
     try {
-      opts.check(req.prompt);
+      opts.check(promptWithMap(req));
       await opts.before?.();
       amendAlpha(runtime, opts.answer);
       ctx.writeOutcome(

@@ -13,6 +13,7 @@ import {
 } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 function blockingArchitect(harness: FakeHarness): void {
   harness.script((req, ctx) => {
@@ -55,7 +56,9 @@ describe("blocked goal resumes on an operator steer", () => {
       postInbox(goal.goalDir, "s1", "The input arrived; close the goal.");
       scriptSteerRoutes(harness, ["s1"]);
       harness.script((req, ctx) => {
-        expect(req.prompt).toContain("The input arrived; close the goal.");
+        expect(promptWithMap(req)).toContain(
+          "The input arrived; close the goal.",
+        );
         ctx.writeOutcome(
           outcome({
             summary: "input accepted",
@@ -97,7 +100,7 @@ describe("blocked goal resumes on an operator steer", () => {
       ).toBe(true);
 
       harness.script((req, ctx) => {
-        expect(req.prompt).toContain("Which database should we pick?");
+        expect(promptWithMap(req)).toContain("Which database should we pick?");
         ctx.writeOutcome(
           outcome({
             summary: "database chosen",

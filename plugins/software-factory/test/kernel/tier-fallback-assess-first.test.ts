@@ -14,6 +14,7 @@ import {
   setupFlowRepo,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const implementerVars = {
   cleanliness_revision: "false",
@@ -101,11 +102,13 @@ function registerFallbackPromptAfterEdits(): void {
 
       await runAgentTurn(t.runtime, spec(t.runtime, t.repo));
 
-      const primaryPrompt = t.a.calls[0]!.prompt;
+      const primaryPrompt = promptWithMap(t.a.calls[0]!);
       // The fallback prompt is the primary prompt behind one resume note; the
       // note's wording is the prompts' to change.
-      expect(t.b.calls[0]!.prompt).not.toBe(primaryPrompt);
-      expect(t.b.calls[0]!.prompt.endsWith(`\n\n${primaryPrompt}`)).toBe(true);
+      expect(promptWithMap(t.b.calls[0]!)).not.toBe(primaryPrompt);
+      expect(
+        promptWithMap(t.b.calls[0]!).endsWith(`\n\n${primaryPrompt}`),
+      ).toBe(true);
     } finally {
       cleanupFlowRepo(t.repo);
     }
@@ -125,7 +128,7 @@ function registerFallbackPromptWithoutWork(): void {
 
       await runAgentTurn(t.runtime, spec(t.runtime, t.repo));
 
-      expect(t.b.calls[0]!.prompt).toBe(t.a.calls[0]!.prompt);
+      expect(promptWithMap(t.b.calls[0]!)).toBe(promptWithMap(t.a.calls[0]!));
     } finally {
       cleanupFlowRepo(t.repo);
     }
@@ -148,9 +151,11 @@ function registerFallbackPromptPastBase(): void {
 
       await runAgentTurn(t.runtime, spec(t.runtime, t.repo, { base }));
 
-      const primaryPrompt = t.a.calls[0]!.prompt;
-      expect(t.b.calls[0]!.prompt).not.toBe(primaryPrompt);
-      expect(t.b.calls[0]!.prompt.endsWith(`\n\n${primaryPrompt}`)).toBe(true);
+      const primaryPrompt = promptWithMap(t.a.calls[0]!);
+      expect(promptWithMap(t.b.calls[0]!)).not.toBe(primaryPrompt);
+      expect(
+        promptWithMap(t.b.calls[0]!).endsWith(`\n\n${primaryPrompt}`),
+      ).toBe(true);
     } finally {
       cleanupFlowRepo(t.repo);
     }
@@ -179,8 +184,8 @@ function registerFallbackPromptRelaunchAlreadyNoted(): void {
         spec(t.runtime, t.repo, { vars: { resume_note } }),
       );
 
-      const primaryPrompt = t.a.calls[0]!.prompt;
-      expect(t.b.calls[0]!.prompt).toBe(primaryPrompt);
+      const primaryPrompt = promptWithMap(t.a.calls[0]!);
+      expect(promptWithMap(t.b.calls[0]!)).toBe(primaryPrompt);
     } finally {
       cleanupFlowRepo(t.repo);
     }
@@ -205,9 +210,11 @@ function registerFallbackPromptRepairAfterEdits(): void {
 
       await runAgentTurn(t.runtime, spec(t.runtime, t.repo, { base }));
 
-      const repairPrompt = t.a.calls[1]!.prompt;
-      expect(t.b.calls[0]!.prompt).not.toBe(repairPrompt);
-      expect(t.b.calls[0]!.prompt.endsWith(`\n\n${repairPrompt}`)).toBe(true);
+      const repairPrompt = promptWithMap(t.a.calls[1]!);
+      expect(promptWithMap(t.b.calls[0]!)).not.toBe(repairPrompt);
+      expect(promptWithMap(t.b.calls[0]!).endsWith(`\n\n${repairPrompt}`)).toBe(
+        true,
+      );
     } finally {
       cleanupFlowRepo(t.repo);
     }

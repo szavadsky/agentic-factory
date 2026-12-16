@@ -84,8 +84,29 @@ function registerForcedTests(): void {
     }, 120_000);
   }
 
-  it("consults for an explicit CI/CD architect launch", async () => {
-    const fx = await boundaryFixture({ tasks: TWO_TASKS });
+  it("does not consult for an open CI/CD concern; the plan checker still runs", async () => {
+    const fx = await boundaryFixture({
+      tasks: TWO_TASKS,
+      prepare: async (runtime) => {
+        const turn = await runtime.store.startRecord({
+          iteration: 1,
+          step: "implement",
+          round: 1,
+          actor: "agent",
+          slug: "alpha",
+        });
+        await turn.finish({
+          ok: true,
+          outcome: {
+            status: "done",
+            summary: "alpha done",
+            concerns: [],
+            forward: [],
+            cicdConcern: { kind: "failing", summary: "goal gates red" },
+          },
+        });
+      },
+    });
     try {
       let consulted = false;
       scriptConsult(fx.harness, fx.runtime.store.goalDir, {
@@ -95,15 +116,20 @@ function registerForcedTests(): void {
       });
       const boundary = await runBoundary(fx.runtime, {
         relaunch: false,
-        cicdArchitect: true,
       });
+      expect(consulted).toBe(false);
+      expect(
+        fx.harness.calls.filter(
+          (call) => fakeTurnIdentity(call).step === "architect",
+        ),
+      ).toHaveLength(0);
+      expect(boundary.decision).toBe("continue");
       expect(boundary.stop).toBeUndefined();
-      expect(consulted).toBe(true);
       expect(
         fx.harness.calls.filter(
           (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
-        ),
-      ).toHaveLength(0);
+        ).length,
+      ).toBeGreaterThan(0);
     } finally {
       cleanupFlowRepo(fx.repo);
     }

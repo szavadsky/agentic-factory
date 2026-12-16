@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { fakeVisibleAsk } from "../../src/harness/fake/index.js";
 
 /** The task-turn variables the turn-map fixtures share. */
 export const implementerVars = {
@@ -30,6 +31,8 @@ export function mapPathOf(prompt: string): string {
 
 /** The instruction plus its turn-map contents: what the agent can read. */
 export function promptWithMap(req: { prompt: string }): string {
+  const captured = fakeVisibleAsk(req);
+  if (captured !== undefined) return captured;
   const pointer = /Context map prepared for you: `([^`]+)`/.exec(req.prompt);
   if (!pointer) return req.prompt;
   try {

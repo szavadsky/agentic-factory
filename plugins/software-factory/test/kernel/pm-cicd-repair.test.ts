@@ -9,6 +9,7 @@ import { taskTypesVar } from "../../src/kernel/prompt-schema.js";
 import { SHIPPED_TASK_TYPE_GROUPS, SHIPPED_TASK_TYPES } from "./helpers.js";
 import { pmSetup } from "./pm-reconciliation-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const REPAIR = [
   "---",
@@ -63,7 +64,7 @@ describe("PM turns leave the kernel-authored cicd-repair task untouched", () => 
           return fakeTurnResult(req);
         });
         fake.script((req, ctx) => {
-          expect(req.prompt).toContain(finding);
+          expect(promptWithMap(req)).toContain(finding);
           expect(fs.readFileSync(file, "utf8")).toBe(before);
           ctx.writeOutcome(outcome({ summary: "left the repair alone" }));
           return fakeTurnResult(req);

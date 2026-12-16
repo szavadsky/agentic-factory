@@ -189,6 +189,9 @@ async function stampedRun(
 }
 
 describe("the pre-existing mark reaches the checks", () => {
+  // This test spawns/fs under Windows gate load: measured 5013ms against
+  // bun's 5s default in a solo run. The other tests here are synchronous
+  // pure logic and need no timeout.
   it("stamps the base fingerprint inherited and the new one the task's", async () => {
     const done = await stampedRun(base(BASE_CHECKS), [
       reportCheck("js", [["test-adds", "adds after the rename"]]),
@@ -201,7 +204,7 @@ describe("the pre-existing mark reaches the checks", () => {
       ["js", "inherited"],
       ["lint", "new"],
     ]);
-  });
+  }, 60_000);
 });
 
 describe("the pre-existing mark reaches the reviewer's input", () => {

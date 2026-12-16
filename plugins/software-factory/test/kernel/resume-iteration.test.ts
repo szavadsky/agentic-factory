@@ -17,6 +17,7 @@ import {
 } from "./resume-helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 describe("resume iteration — an unclaimed steer", () => {
   it("gives an unclaimed steer its PM steer turn after resume", async () => {
@@ -119,7 +120,7 @@ async function givesUnclaimedSteerPMSteerTurnPart2(
       );
       return fakeTurnResult(req);
     },
-    { when: (req) => req.prompt.includes("s1") },
+    { when: (req) => promptWithMap(req).includes("s1") },
   );
   second.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");

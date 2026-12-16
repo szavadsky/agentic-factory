@@ -115,7 +115,7 @@ async function exhaustedFailedTaskRouteReachesPart2(
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    expect(req.prompt).toContain("s1 (mailbox/inbox/s1.md)");
+    expect(promptWithMap(req)).toContain("s1 (mailbox/inbox/s1.md)");
     editPlan(runtime);
     ctx.writeOutcome(
       outcome({
@@ -176,7 +176,7 @@ function steerPMRoutingPart3() {
           }),
         );
         harness.script((req, ctx) => {
-          expect(req.prompt).not.toContain("- alpha | merged");
+          expect(promptWithMap(req)).not.toContain("- alpha | merged");
           fs.appendFileSync(
             path.join(runtime.store.tasksDir, "alpha.md"),
             "\nPM broke frozen.\n",

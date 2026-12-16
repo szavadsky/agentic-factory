@@ -23,6 +23,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -230,7 +231,7 @@ async function handsCheckerLastGateRecordNoGatePart1(
   const probe = { prompt: "" };
   harness.script(
     (req, ctx) => {
-      probe.prompt = req.prompt;
+      probe.prompt = promptWithMap(req);
       ctx.writeOutcome(
         outcome({
           summary: "nothing to add",

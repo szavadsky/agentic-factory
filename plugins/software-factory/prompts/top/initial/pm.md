@@ -68,6 +68,8 @@ Each entry carries raw cause and detail, record paths, kept branch, spent turns,
 - `forward`—needs the checker or architect (cross-layer, direction, interface, intent): `<concern-id>.yaml` with `slugs: []`, `goal: false`.
 - `block`—makes remaining work wasteful: `<concern-id>.yaml` in the steer hold shape, `goal: false`.
 
+`cicd-escalation` concerns (urgent, after a failed repair)—judge first: `follow-up` a repair/quarantine task (high priority); `block` only the tasks the red stops; `forward` only when checker/architect direction or a cross-layer fix is needed; never forward a flaky/slow test alone.
+
 Validity ask: `{{fold_validity_ask}}`
 
 An owned concern leaves the architect pack while its task is open; cancel the task and it returns to you. Close done debt in `debtClosed`; own open debt by citing its id in `concerns:`; leave a debt for the architect with `<id>.yaml`, `slugs: []`, `goal: false`.

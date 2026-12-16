@@ -19,6 +19,13 @@ import type {
 } from "../../src/kernel/types.js";
 import { TEST_ARCHITECTURE, TEST_BOUNDARY } from "./helpers.js";
 
+// Per-test budget scaled to this host's spawn latency (~1.3 s idle, ~10 s
+// loaded under antivirus): the single agent-turn scenario took ~9.6 s alone
+// on the loaded host, over bun's 5 s default and within striking distance of
+// the gate's 20 s bound under parallel slots. 120 s stays bounded for a true
+// hang.
+const TEST_TIMEOUT_MS = 120_000;
+
 const PRICES: PriceTable = {
   "paid/one": { input: 4, cachedInput: 0.2, output: 20, reasoning: 20 },
   "vendor/tiny-preview:free": {
@@ -152,11 +159,15 @@ async function writesPricedCostListPriceIntoEveryPart3(
 }
 
 function registerRecordCostTruthPart5(): void {
-  it("writes priced cost and list price into every agent record", async () => {
-    const scope1 = await writesPricedCostListPriceIntoEveryPart1();
-    const scope2 = await writesPricedCostListPriceIntoEveryPart2(scope1);
-    await writesPricedCostListPriceIntoEveryPart3(scope2);
-  });
+  it(
+    "writes priced cost and list price into every agent record",
+    async () => {
+      const scope1 = await writesPricedCostListPriceIntoEveryPart1();
+      const scope2 = await writesPricedCostListPriceIntoEveryPart2(scope1);
+      await writesPricedCostListPriceIntoEveryPart3(scope2);
+    },
+    TEST_TIMEOUT_MS,
+  );
 }
 
 describe("record cost truth", () => {

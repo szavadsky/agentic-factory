@@ -40,7 +40,7 @@ import { taskWorktreePath } from "./worktree/names.js";
  * Derives the pending dev-raised CI/CD incident, if any: the earliest raise
  * without a standing disposition. Exact repeats of a pending incident merge;
  * repeats of an owned incident stay pending with `repeatOf` for the pipeline
- * admission to coalesce without another suite or consult.
+ * admission to coalesce without another suite.
  */
 export function openDevCicdConcern(
   tasks: readonly TaskFile[],
@@ -110,7 +110,7 @@ function parseYamlCandidate(
 
 /**
  * Extracts a closed `DevPipelineOutcome` (`ok | fixed | temporary workaround |
- * architect design needed`) from `outcomePath` or command output. Fails loudly
+ * cannot close`) from `outcomePath` or command output. Fails loudly
  * when no valid closed outcome was emitted.
  */
 function parseDevPipelineOutput(
@@ -280,8 +280,10 @@ async function runCustomDevPipeline(
  * raising worktree, confirms named tests by kind, and skips+repairs confirmed
  * files. A `devPipeline` outcome of `temporary workaround` naming existing
  * test files enters the same skip+repair path. A pipeline that cannot start or
- * outlives its wall records an advisory architect-design-needed verdict
- * (blocking: false) instead of failing, so the launch never deadlocks on it.
+ * outlives its wall records an advisory `cannot close` verdict
+ * (blocking: false, no repair opened) instead of failing, so the launch
+ * never deadlocks on it. A run that reports `cannot close` opens an
+ * emergency repair task via the ledger settle.
  */
 export async function runDevPipeline(
   runtime: KernelRuntime,
@@ -299,20 +301,20 @@ export async function runDevPipeline(
     detail: string,
   ): Promise<DevPipelineRunResult> => {
     // Nothing ran, so no identities were confirmed: the ledger stays
-    // untouched and the architect consult carries the unrunnable detail.
+    // untouched and the incident stays pending and advisory with the unrunnable detail.
     const record = await turn.finish({
       ok: true,
       wallMs: Math.max(0, Date.now() - startedAt),
       cicdPipeline: {
         concernSeq: concern.concernSeq,
         kind: concern.kind,
-        outcome: "architect design needed",
+        outcome: "cannot close",
         summary: `dev-pipeline could not run: ${detail}`,
         worktree,
         couldNotStart: true,
       },
     });
-    return { record, ok: true, outcome: "architect design needed" };
+    return { record, ok: true, outcome: "cannot close" };
   };
   const finishFailed = (
     result: DevPipelineError,

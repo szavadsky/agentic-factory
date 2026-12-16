@@ -269,7 +269,9 @@ function registerPMTurnReconciliationPart1(): void {
         });
         return fakeTurnResult(req);
       });
+      let secondAsk = "";
       fake.script((req, ctx) => {
+        secondAsk = promptWithMap(req);
         fs.writeFileSync(
           path.join(runtime.store.tasksDir, "c.md"),
           simpleTask("c", "c.txt", { deps: ["c"] }),
@@ -292,7 +294,7 @@ function registerPMTurnReconciliationPart1(): void {
       expect(result.status).toBe("exhausted");
       expect(result.rungs).toHaveLength(2);
       expect(fake.calls).toHaveLength(2);
-      expect(fake.calls[1]!.prompt).toContain(
+      expect(secondAsk).toContain(
         'depends on missing task or milestone "missing"',
       );
       const records = await runtime.store.listRecords();
@@ -359,8 +361,10 @@ function registerPMTurnReconciliationPart19(): void {
         await runtime.store.listRecords(),
       );
       expect(state.tasks.alpha!.status).toBe("parked");
+      let lastAsk = "";
       for (let i = 0; i < 2; i++) {
         fake.script((req, ctx) => {
+          lastAsk = promptWithMap(req);
           fs.writeFileSync(
             path.join(runtime.store.tasksDir, "beta.md"),
             simpleTask("beta", "beta.txt", { deps: ["alpha"] }),
@@ -381,7 +385,7 @@ function registerPMTurnReconciliationPart19(): void {
       expect(result.rungs).toHaveLength(2);
       const finding =
         'task "beta" depends on "alpha", which is parked with no landed continuation; a parked dependency is satisfied only by one that landed';
-      expect(fake.calls[1]!.prompt).toContain(finding);
+      expect(lastAsk).toContain(finding);
       const records = await runtime.store.listRecords();
       expect(
         causeText(records.find((r) => r.step === "pm-validate")!.cause),

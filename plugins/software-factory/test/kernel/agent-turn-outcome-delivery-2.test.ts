@@ -108,7 +108,9 @@ async function resolvesDebtClosedIdAgainstRecordsPart2(
     });
     return fakeTurnResult(req);
   });
+  let repairAsk = "";
   fake.script((req, ctx) => {
+    repairAsk = promptWithMap(req);
     ctx.writeOutcome({ status: "done", summary: "repaired" });
     return fakeTurnResult(req);
   });
@@ -120,7 +122,7 @@ async function resolvesDebtClosedIdAgainstRecordsPart2(
     expectation: "any",
   });
   expect(fake.calls).toHaveLength(3);
-  expect(fake.calls[2]!.prompt).toContain(
+  expect(repairAsk).toContain(
     "- unknown debt id: nope#1: no ingested debt concern has that id",
   );
   expect(repaired.outcome?.summary).toBe("repaired");
@@ -232,8 +234,10 @@ function registerDeliveryGuardPart2(): void {
   it("refuses a changes verdict on the last review call and names it in the repair", async () => {
     const { root, fake, runtime } = await setupAgentRuntime("factory-guard-");
     try {
+      let repairAsk = "";
       for (let attempt = 0; attempt < 2; attempt += 1) {
         fake.script((req, ctx) => {
+          if (attempt === 1) repairAsk = promptWithMap(req);
           ctx.writeOutcome({
             status: "done",
             summary: "more work remains",
@@ -259,7 +263,7 @@ function registerDeliveryGuardPart2(): void {
       });
 
       expect(fake.calls).toHaveLength(2);
-      expect(fake.calls[1]!.prompt).toContain(
+      expect(repairAsk).toContain(
         '- verdict "changes" is not available on the last review call: approve with concerns, or reject',
       );
       expect(result.record.repairFindings).toContain(
@@ -309,7 +313,9 @@ function registerDeliveryGuardPart4(): void {
         });
         return fakeTurnResult(req);
       });
+      let repairAsk = "";
       fake.script((req, ctx) => {
+        repairAsk = promptWithMap(req);
         ctx.writeOutcome({ status: "done", summary: "repaired" });
         return fakeTurnResult(req);
       });
@@ -322,7 +328,7 @@ function registerDeliveryGuardPart4(): void {
       });
       expect(ownId).not.toBe("");
       expect(fake.calls).toHaveLength(2);
-      expect(fake.calls[1]!.prompt).toContain(
+      expect(repairAsk).toContain(
         `- unknown debt id: ${ownId}: no ingested debt concern has that id`,
       );
       expect(repaired.outcome?.summary).toBe("repaired");

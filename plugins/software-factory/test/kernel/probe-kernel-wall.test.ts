@@ -10,6 +10,7 @@ import type {
 } from "../../src/harness/types.js";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import { turnWithTimeout } from "../../src/kernel/agent/turn-timeout.js";
+import { SPAWN_ALLOWANCE_MS } from "../helpers/host-latency.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createAcpxStub } from "../harness/acpx-stub.js";
@@ -79,7 +80,7 @@ function ompHarnessFor(script: string): {
     retention: "short",
     binary,
     sessionDir: path.join(dir, "sessions"),
-    readyTimeoutMs: 5_000,
+    readyTimeoutMs: 60_000,
   });
   return {
     harness,
@@ -105,7 +106,33 @@ async function withFakeEnv(
   }
 }
 
+// Windows cannot unlink a running image, and the orphaned stub may still be
+// spawning under gate load when the turn times out, so poll the removal
+// until a deadline instead of failing on EBUSY.
+async function cleanupStub(
+  stub: ReturnType<typeof createAcpxStub>,
+): Promise<void> {
+  const deadline = Date.now() + 60_000;
+  let lastError: unknown;
+  for (;;) {
+    try {
+      stub.cleanup();
+      return;
+    } catch (error) {
+      lastError = error;
+      if (Date.now() >= deadline) throw lastError;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
+}
+
+const WALL_ABORT_MS = 600 + SPAWN_ALLOWANCE_MS;
+
 describe("probe kernel wall", () => {
+  // The abort tier is the original 600ms plus SPAWN_ALLOWANCE_MS
+  // (helpers/host-latency.ts) because the wall timers run from turn start
+  // and must outlast the fake's spawn under gate load; the 150ms
+  // response/no-progress windows start after spawn/prompt and stay.
   it("an omp Silent wait survives past abortMs and completes", async () => {
     const { harness, cleanup } = ompHarnessFor(PROBE_OMP);
     try {
@@ -114,7 +141,7 @@ describe("probe kernel wall", () => {
         {
           FAKE_TOOL_START: "1",
           FAKE_STEER_REPLY: "Silent 60",
-          FAKE_TOOL_DONE_MS: "900",
+          FAKE_TOOL_DONE_MS: String(900 + SPAWN_ALLOWANCE_MS),
         },
         async () => {
           const started = Date.now();
@@ -124,7 +151,11 @@ describe("probe kernel wall", () => {
               model: { id: "local-host/lamp-mini-free" },
               cwd: os.tmpdir(),
               prompt: "wait",
-              timeouts: { responseMs: 150, noProgressMs: 150, abortMs: 600 },
+              timeouts: {
+                responseMs: 150,
+                noProgressMs: 150,
+                abortMs: WALL_ABORT_MS,
+              },
             },
             { graceMs: 50 },
           );
@@ -136,7 +167,7 @@ describe("probe kernel wall", () => {
     } finally {
       cleanup();
     }
-  }, 20_000);
+  }, 180_000);
 
   it("an omp Silent wait past the cap ends at the cap naming probe and cap", async () => {
     const { harness, cleanup } = ompHarnessFor(PROBE_OMP);
@@ -152,7 +183,11 @@ describe("probe kernel wall", () => {
               model: { id: "local-host/lamp-mini-free" },
               cwd: os.tmpdir(),
               prompt: "wait",
-              timeouts: { responseMs: 150, noProgressMs: 150, abortMs: 600 },
+              timeouts: {
+                responseMs: 150,
+                noProgressMs: 150,
+                abortMs: WALL_ABORT_MS,
+              },
             },
             { graceMs: 50 },
           );
@@ -160,19 +195,21 @@ describe("probe kernel wall", () => {
           expect(result.stop.kind).toBe("infra");
           const details =
             result.stop.kind === "infra" ? (result.stop.details ?? "") : "";
-          expect(details).toContain("abort timeout 600ms exceeded");
+          expect(details).toContain(
+            `abort timeout ${WALL_ABORT_MS}ms exceeded`,
+          );
           expect(details).toContain("probe: reply Silent 60min");
-          expect(details).toContain("wall capped at 1200ms");
+          expect(details).toContain(`wall capped at ${2 * WALL_ABORT_MS}ms`);
         },
       );
-      // The wall fires at the cap (turn start + 2 x abortMs = 1200ms), not at
+      // The wall fires at the cap (turn start + 2 x abortMs), not at
       // the abort bound: a multiplier below 2x resolves early and goes red.
-      expect(elapsed).toBeGreaterThanOrEqual(1200);
-      expect(elapsed).toBeLessThan(8_000);
+      expect(elapsed).toBeGreaterThanOrEqual(2 * WALL_ABORT_MS);
+      expect(elapsed).toBeLessThan(8_000 + 2 * SPAWN_ALLOWANCE_MS);
     } finally {
       cleanup();
     }
-  }, 20_000);
+  }, 180_000);
 
   it("several extensions re-arm the wall and never shorten it", async () => {
     const root = makeTmp("wall-rearm-");
@@ -225,7 +262,7 @@ describe("probe kernel wall", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 20_000);
+  }, 180_000);
 
   it("an acpx silent turn ends at the no-progress tier naming unprobeable", async () => {
     const stub = createAcpxStub();
@@ -244,7 +281,13 @@ describe("probe kernel wall", () => {
           model: { id: "fake-host/lamp-mini-free" },
           cwd,
           prompt: "wait [[mode:hang]]",
-          timeouts: { responseMs: 0, noProgressMs: 150, abortMs: 5_000 },
+          // Abort tier runs from turn start and must outlast a loaded
+          // spawn; the asserted stop still names the 150ms no-progress tier.
+          timeouts: {
+            responseMs: 0,
+            noProgressMs: 150,
+            abortMs: 5_000 + SPAWN_ALLOWANCE_MS,
+          },
         },
         { graceMs: 50 },
       );
@@ -257,9 +300,9 @@ describe("probe kernel wall", () => {
       expect(details).toContain("no-progress timeout 150ms exceeded");
       expect(details).toContain("unprobeable");
     } finally {
-      stub.cleanup();
+      await cleanupStub(stub);
     }
-  }, 20_000);
+  }, 180_000);
 
   it("a probe reply after yield is ignored", async () => {
     const { harness, cleanup } = ompHarnessFor(YIELD_OMP);
@@ -271,7 +314,11 @@ describe("probe kernel wall", () => {
           model: { id: "local-host/lamp-mini-free" },
           cwd: os.tmpdir(),
           prompt: "yield",
-          timeouts: { responseMs: 0, noProgressMs: 150, abortMs: 10_000 },
+          timeouts: {
+            responseMs: 0,
+            noProgressMs: 150,
+            abortMs: 10_000 + SPAWN_ALLOWANCE_MS,
+          },
         },
         { graceMs: 50 },
       );
@@ -286,11 +333,13 @@ describe("probe kernel wall", () => {
         details:
           "no-progress timeout 150ms exceeded (probe: probe delivered, awaiting reply)",
       });
-      expect(elapsed).toBeLessThan(2_000);
+      // Elapsed is spawn-inclusive (a loaded fake spawn alone is ~10s;
+      // observed 8339ms solo), the stop details above remain the pin.
+      expect(elapsed).toBeLessThan(2_000 + SPAWN_ALLOWANCE_MS);
     } finally {
       cleanup();
     }
-  }, 20_000);
+  }, 180_000);
 
   it("a late extension after the turn ended is ignored", async () => {
     const root = makeTmp("wall-late-");
@@ -390,5 +439,5 @@ describe("probe kernel wall", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 20_000);
+  }, 180_000);
 });

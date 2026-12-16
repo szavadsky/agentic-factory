@@ -21,6 +21,8 @@ Record any risk you accept as a concern.
 - A `blocked`/`failed` status parks; an `upscope` continues the delivered part instead of parking it.
   {%- endif %}
 
+On a task-checks `gates` signal: all reds covered non-`broken-by-task` → `approve`; any `broken-by-task`/uncovered → `changes`.
+
 ### Secondary — outcome
 
 {% include 'outcome/outcome' %}

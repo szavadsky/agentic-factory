@@ -41,8 +41,9 @@ const PROMPT_OUTCOME_FIELDS: Record<string, string[]> = {
   "plan-checker": ["planCheck"],
   codereview: ["planReview"],
   "review-architect": ["planReview"],
-  reviewer: ["findings"],
-  adjudicator: ["findings"],
+  reviewer: ["findings", "gateAdjudications"],
+  adjudicator: ["findings", "gateAdjudications"],
+  decider: ["gateAdjudications"],
 };
 
 /** Sample prose per schema leaf; the path includes `[]` for an array's items. */
@@ -86,6 +87,10 @@ const SAMPLE_TEXT: Readonly<Record<string, string>> = {
   "tradeoffs[]": "extra prompt tokens for a fuller example",
   "qa.findings[]": "the done-when needs a failing case in test/prompts.test.ts",
   "findings[]": "the done-when needs a failing case in test/prompts.test.ts",
+  "gateAdjudications[].gate": "tests",
+  "gateAdjudications[].test": "test/kernel/widget.test.ts",
+  "gateAdjudications[].evidence":
+    "the same case fails on the base gates and passes on rerun with no load; untouched by this diff",
 };
 
 /** Enum leaves whose first value is not the illustrative one. */

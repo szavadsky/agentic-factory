@@ -128,8 +128,6 @@ export async function boundaryGate(
   opts: { checkerRouted: boolean },
 ): Promise<GateDecision> {
   const { runtime, state, opts: boundaryOpts } = context;
-  if (boundaryOpts.cicdArchitect)
-    return consult("explicit CI/CD architect launch");
   if (boundaryOpts.relaunch) return consult("relaunch");
   if ((boundaryOpts.drainedEpics?.length ?? 0) > 0)
     return consult("drained epic escalation");
@@ -140,7 +138,6 @@ export async function boundaryGate(
   if (!(await runtime.store.plans.exists())) return consult("no plan exists");
   if (context.forArchitect.length > 0 || context.forEpicArchitect.size > 0)
     return consult("a pending steer awaits the architect");
-  if (state.cicdConcern !== undefined) return consult("open CI/CD concern");
 
   const holds = await readGateHolds(context);
   if (holds === undefined)

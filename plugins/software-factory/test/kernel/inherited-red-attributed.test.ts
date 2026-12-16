@@ -34,6 +34,7 @@ import {
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 function check(
   name: string,
@@ -213,8 +214,12 @@ describe("a stamped record still charges a new failure", () => {
       [implement(1), checksRecord(2, reds)],
       ONE_FIX_FLOW,
     );
-    expect(first.phase).toBe("implement");
-    expect(first.gateFix).toBe(true);
+    expect(first.phase).toBe("decide");
+    expect(first.gateFix).toBeUndefined();
+    expect(first.pendingSignal).toEqual({
+      kind: "gates",
+      evidence: "task checks red on first run: unit",
+    });
     expect(first.cleanlinessRevision).toBeUndefined();
 
     const parked = reduceTask(
@@ -308,7 +313,7 @@ describe("the fix ask reads the close-time attribution", () => {
 function scriptImplementTurns(harness: FakeHarness, prompts: string[]): void {
   harness.script(
     (req, ctx) => {
-      prompts.push(req.prompt ?? "");
+      prompts.push(promptWithMap(req));
       fs.writeFileSync(
         path.join(req.cwd!, "big.ts"),
         Buffer.alloc(1024 * 1024 + 16, "x"),
@@ -325,7 +330,7 @@ function scriptImplementTurns(harness: FakeHarness, prompts: string[]): void {
   );
   harness.script(
     (req, ctx) => {
-      prompts.push(req.prompt ?? "");
+      prompts.push(promptWithMap(req));
       ctx.writeOutcome(
         outcome({
           summary: "kept big.ts: it is the benchmark fixture",

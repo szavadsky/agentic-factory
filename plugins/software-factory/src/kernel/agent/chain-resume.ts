@@ -3,6 +3,7 @@
 import { branchStatus } from "../../core/git/status.js";
 import type { SessionRef } from "../../harness/types.js";
 import { resumeBlocker, resumeNote, sessionBlocker } from "../flow-context.js";
+import { visibleAskText } from "../../core/visible-ask.js";
 import type { KernelRuntime } from "../types.js";
 import type { AgentTurnSpec, GitTreeState, Tier } from "./types.js";
 
@@ -54,7 +55,9 @@ export function fallbackAsk(
 ): string {
   if (!edited) return ask;
   const note = resumeNote(prompts, "fallback").trim();
-  return note !== "" && !ask.includes(note) ? `${note}\n\n${ask}` : ask;
+  return note !== "" && !visibleAskText(ask).includes(note)
+    ? `${note}\n\n${ask}`
+    : ask;
 }
 
 /**

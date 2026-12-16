@@ -102,7 +102,7 @@ function registerDeliveryGuardPart5(): void {
       });
 
       expect(fake.calls).toHaveLength(2);
-      const repair = fake.calls[1]!.prompt;
+      const repair = promptWithMap(fake.calls[1]!);
       expect(repair).not.toContain("verdict:");
       expect(repair).not.toContain("decision:");
       expect(result.outcome?.summary).toBe("recovered");
@@ -255,7 +255,7 @@ function registerDeliveryGuardPart9(): void {
       const result = await turn();
 
       expect(fake.calls).toHaveLength(4);
-      const repair = fake.calls[1]!.prompt;
+      const repair = promptWithMap(fake.calls[1]!);
       expect(repair).toContain(`${planPath} does not exist`);
       expect(result.outcome?.status).toBe("failed");
       expect(result.outcome?.summary).toContain(`${planPath} does not exist`);

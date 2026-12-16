@@ -1,6 +1,7 @@
 /** Outcome, concern, steer and review schemas and their inferred types (KERNEL0 §4). */
 
 import { z } from "zod";
+import { gateAdjudicationSchema } from "./gate-adjudication.js";
 
 export const concernSchema = z.object({
   kind: z.enum(["debt", "risk", "uncertainty", "choice", "upscope"]),
@@ -251,15 +252,24 @@ const cicdConcernSchema = z
   })
   .strict();
 
-/** Closed outcome values reported by the kernel-dispatched dev pipeline. */
+/**
+ * Closed outcome values reported by the kernel-dispatched dev pipeline.
+ * `cannot close` never invokes the architect: the kernel opens an emergency
+ * repair task, and what that task cannot fix goes up the concerns funnel.
+ */
 export const DEV_PIPELINE_OUTCOMES = [
   "ok",
   "fixed",
   "temporary workaround",
-  "architect design needed",
+  "cannot close",
 ] as const;
-export const devPipelineOutcomeSchema = z.enum(DEV_PIPELINE_OUTCOMES);
-export type DevPipelineOutcome = z.infer<typeof devPipelineOutcomeSchema>;
+/** The pre-funnel spelling of `cannot close`, still present in records written before the cutover. */
+const LEGACY_CANNOT_CLOSE = "architect design needed";
+export const devPipelineOutcomeSchema = z.preprocess(
+  (val) => (val === LEGACY_CANNOT_CLOSE ? "cannot close" : val),
+  z.enum(DEV_PIPELINE_OUTCOMES),
+);
+export type DevPipelineOutcome = (typeof DEV_PIPELINE_OUTCOMES)[number];
 
 /**
  * One architect adjudication of an adversarial review finding: the review step
@@ -453,11 +463,11 @@ export const outcomeRoleFields = {
     .describe(
       "dev turns only: structured goal-branch CI/CD concern (failing, too-slow or flaky)",
     ),
-  resolveCicdConcern: z
-    .boolean()
+  gateAdjudications: z
+    .array(gateAdjudicationSchema)
     .optional()
     .describe(
-      "architect step only: set false to keep development dispatch blocked while design work runs",
+      "review, adjudication and decider steps only: your confirmed judgement of each red gate on this task's tree; flaky, pre-existing or unrelated lets the task merge and opens one urgent repair task",
     ),
   changeSummary: z
     .string()

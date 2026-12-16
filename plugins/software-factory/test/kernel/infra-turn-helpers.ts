@@ -8,6 +8,7 @@ import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { infraPath } from "../../src/kernel/infra.js";
 import { whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 /** A fake-harness session ref as a recorded infra turn would leave one. */
 export function fakeSession(
@@ -66,7 +67,7 @@ export function scriptInfraVerdict(
   harness.script(
     (req, ctx) => {
       capture.calls += 1;
-      capture.prompt = req.prompt;
+      capture.prompt = promptWithMap(req);
       fs.writeFileSync(
         infraPath(goalDir),
         yaml.stringify({ gates: [], incident }),

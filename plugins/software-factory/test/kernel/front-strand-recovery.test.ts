@@ -21,6 +21,7 @@ import {
   writePack,
 } from "./front-task-type-fixtures.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 describe("front stranded type recovery", () => {
   registerStrandedRecovery();
@@ -74,7 +75,7 @@ function registerStrandedRecovery(): void {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         expect(req.session).toBeUndefined();
-        expect(req.prompt).toContain("`feature` or `quick` for task");
+        expect(promptWithMap(req)).toContain("`feature` or `quick` for task");
         writeTask(goal.goalDir, typedTask("feat", "feat.txt", "feature"));
         ctx.writeOutcome(outcome({ summary: "typed the task" }));
         return fakeTurnResult(req);
@@ -108,7 +109,7 @@ function registerStrandedBlockedResume(): void {
       const harness = new FakeHarness({ id: "fake", caps: { resume: false } });
       harness.script((req, ctx) => {
         expect(req.session).toBeUndefined();
-        expect(req.prompt).toContain("`feature` or `quick` for task");
+        expect(promptWithMap(req)).toContain("`feature` or `quick` for task");
         writeTask(goal.goalDir, typedTask("feat", "feat.txt", "feature"));
         ctx.writeOutcome(outcome({ summary: "typed the task" }));
         return fakeTurnResult(req);
@@ -134,7 +135,7 @@ function registerStrandedNoTask(): void {
       writeClass(goal, "class: task\nslug: feat\n");
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
-        expect(req.prompt).toContain("`feature` or `quick` for task");
+        expect(promptWithMap(req)).toContain("`feature` or `quick` for task");
         ctx.writeOutcome(outcome({ summary: "typed nothing" }));
         return fakeTurnResult(req);
       });
@@ -170,7 +171,7 @@ function registerStrandedTypeRepair(): void {
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        expect(req.prompt).toContain('type "ghost" is not configured');
+        expect(promptWithMap(req)).toContain('type "ghost" is not configured');
         writeTask(goal.goalDir, typedTask("feat", "feat.txt", "feature"));
         ctx.writeOutcome(outcome({ summary: "typed the task" }));
         return fakeTurnResult(req);
@@ -200,7 +201,7 @@ function registerStrandedSingleType(): void {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         expect(req.session).toBeUndefined();
-        expect(req.prompt).toContain("`feature` for task");
+        expect(promptWithMap(req)).toContain("`feature` for task");
         writeTask(goal.goalDir, typedTask("feat", "feat.txt", "feature"));
         ctx.writeOutcome(outcome({ summary: "typed the task" }));
         return fakeTurnResult(req);
@@ -231,7 +232,7 @@ function registerStrandedSingleType(): void {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         expect(req.session?.id).toBe(before[0]!.session?.id);
-        expect(req.prompt).toContain("`feature` for task");
+        expect(promptWithMap(req)).toContain("`feature` for task");
         writeTask(goal.goalDir, typedTask("feat", "feat.txt", "feature"));
         ctx.writeOutcome(outcome({ summary: "typed the task" }));
         return fakeTurnResult(req);

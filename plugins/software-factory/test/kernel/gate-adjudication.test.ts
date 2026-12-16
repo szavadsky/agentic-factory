@@ -1,0 +1,304 @@
+import { describe, expect, it } from "bun:test";
+import { derive } from "../../src/kernel/derive.js";
+import { settleGateAdjudications } from "../../src/kernel/gate-adjudication.js";
+import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
+import type {
+  FlowDefinition,
+  GateAdjudication,
+  KernelRuntime,
+  StepRecord,
+  TaskFile,
+} from "../../src/kernel/types.js";
+import { CICD_REPAIR_TYPE } from "../../src/kernel/cicd-repair-types.js";
+import { implement, redCheck } from "./derive-builders.js";
+import { rec, script, task } from "./helpers.js";
+
+const TEST_FILE = "suite/a.test.ts";
+
+const FLOWS: Record<string, FlowDefinition> = {
+  "implement-review": {
+    steps: [
+      { id: "implement", prompt: "implementer", alias: "implementer" },
+      {
+        id: "review",
+        prompt: "reviewer",
+        alias: "reviewer",
+        review: true,
+        deliverable: "verdict",
+      },
+    ],
+  },
+};
+
+/** A red checks record whose gates each fail `TEST_FILE` with one finding. */
+function redFindingsCheck(seq: number, gates = ["unit"]): StepRecord {
+  return script(seq, {
+    step: "checks",
+    ok: false,
+    checks: gates.map((name) => ({
+      name,
+      ok: false,
+      summary: `1 failing: ${TEST_FILE} > times out`,
+      output: `${TEST_FILE} > times out`,
+      fingerprint: `fp-${name}`,
+      details: {
+        findings: [
+          {
+            check: name,
+            tool: "ctrf",
+            file: TEST_FILE,
+            rule: "times out",
+            severity: "error",
+            message: "times out",
+            fingerprint: `fp-${name}`,
+          },
+        ],
+      },
+    })),
+  });
+}
+
+function decideWith(
+  seq: number,
+  verdict: "approve" | "changes" | "reject",
+  gateAdjudications: GateAdjudication[],
+): StepRecord {
+  return rec(seq, {
+    step: DECIDE_STEP,
+    outcome: {
+      status: "done",
+      summary: `decided ${verdict}`,
+      concerns: [],
+      forward: [],
+      verdict,
+      gateAdjudications,
+    },
+  });
+}
+
+const flakyUnit: GateAdjudication = {
+  gate: "unit",
+  test: TEST_FILE,
+  disposition: "flaky",
+  evidence: "passed on retry under no load",
+};
+
+describe("gate adjudication derivation", () => {
+  it("sends the first charged red to the decider instead of a blind fix round", () => {
+    const state = derive([task("a")], [implement(1), redCheck(2)]);
+    expect(state.tasks.a!.phase).toBe("decide");
+    expect(state.tasks.a!.gateFix).toBeUndefined();
+    expect(state.tasks.a!.pendingSignal).toEqual({
+      kind: "gates",
+      evidence: "task checks red on first run: unit",
+    });
+  });
+
+  it("replays a legacy first-red fix sequence exactly as before the decider-first rule", () => {
+    // Records written under the old rule: the first red went straight to a
+    // gate fix round, so an implement fix turn follows it with no decide
+    // record in between. The derivation must not strand such a task.
+    const state = derive(
+      [task("a")],
+      [
+        implement(1, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
+        redCheck(2),
+        implement(3, 1, { tree: "tree-2", commit: "c2", base: "c0" }),
+        redCheck(4),
+      ],
+    );
+    expect(state.tasks.a!.phase).toBe("implement");
+    expect(state.tasks.a!.gateFix).toBe(true);
+    expect(state.tasks.a!.pendingSignal).toBeUndefined();
+    expect(state.tasks.a!.park).toBeUndefined();
+  });
+
+  it("advances past reds a decider confirms as flaky", () => {
+    const state = derive(
+      [task("a")],
+      [
+        implement(1),
+        redFindingsCheck(2),
+        decideWith(3, "approve", [flakyUnit]),
+      ],
+    );
+    expect(state.tasks.a!.phase).toBe("qa");
+    expect(state.tasks.a!.pendingSignal).toBeUndefined();
+    expect(state.tasks.a!.gateFix).toBeUndefined();
+    expect(state.tasks.a!.park).toBeUndefined();
+  });
+
+  it("sends reds a decider calls broken-by-task to a fix round", () => {
+    const state = derive(
+      [task("a")],
+      [
+        implement(1),
+        redFindingsCheck(2),
+        decideWith(3, "changes", [
+          { ...flakyUnit, disposition: "broken-by-task" },
+        ]),
+      ],
+    );
+    expect(state.tasks.a!.phase).toBe("implement");
+    expect(state.tasks.a!.gateFix).toBe(true);
+    expect(state.tasks.a!.pendingSignal).toBeUndefined();
+  });
+
+  it("lets a later red pass on the decider adjudications already in the window", () => {
+    const state = derive(
+      [task("a")],
+      [
+        implement(1, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
+        redFindingsCheck(2),
+        decideWith(3, "changes", [flakyUnit]),
+        implement(4, 1, { tree: "tree-2", commit: "c2", base: "c0" }),
+        redFindingsCheck(5),
+      ],
+    );
+    expect(state.tasks.a!.phase).toBe("qa");
+    expect(state.tasks.a!.gateFix).toBeUndefined();
+    expect(state.tasks.a!.pendingSignal).toBeUndefined();
+    expect(state.tasks.a!.park).toBeUndefined();
+  });
+});
+
+/** An in-memory runtime over fixed records; written tasks are captured. */
+function fakeRuntime(records: StepRecord[], initial: TaskFile[] = [task("a")]) {
+  const written: TaskFile[] = [];
+  const all = [...initial];
+  const runtime = {
+    store: {
+      goalDir: "/gate-adjudication-goal",
+      listTasks: async () => [...all],
+      listRecords: async () => [...records],
+      tasks: {
+        write: async (file: TaskFile) => {
+          all.push(file);
+          written.push(file);
+        },
+      },
+    },
+    configs: { repo: { gates: [] }, process: { flows: FLOWS } },
+  } as unknown as KernelRuntime;
+  return { runtime, written, all };
+}
+
+describe("settleGateAdjudications", () => {
+  it("opens one urgent repair task for a decider-confirmed flaky gate, once", async () => {
+    const records = [
+      implement(1),
+      redFindingsCheck(2),
+      decideWith(3, "approve", [flakyUnit]),
+    ];
+    const { runtime, written } = fakeRuntime(records);
+    const snapshot = derive([task("a")], records, FLOWS);
+
+    await settleGateAdjudications(runtime, snapshot);
+    expect(written).toHaveLength(1);
+    expect(written[0]!.type).toBe(CICD_REPAIR_TYPE);
+    expect(written[0]!.source).toBe("gate-adjudication 3");
+    expect(written[0]!.title).toBe(
+      "Repair or quarantine the CI/CD problem (flaky)",
+    );
+    expect(written[0]!.body).toContain(TEST_FILE);
+    expect(written[0]!.body).toContain("passed on retry under no load");
+
+    await settleGateAdjudications(runtime, snapshot);
+    expect(written).toHaveLength(1);
+  });
+
+  it("opens nothing for a broken-by-task adjudication", async () => {
+    const records = [
+      implement(1),
+      redFindingsCheck(2),
+      decideWith(3, "changes", [
+        { ...flakyUnit, disposition: "broken-by-task" },
+      ]),
+    ];
+    const { runtime, written } = fakeRuntime(records);
+    await settleGateAdjudications(runtime, derive([task("a")], records, FLOWS));
+    expect(written).toHaveLength(0);
+  });
+
+  it("opens nothing when the adjudications cover only part of the red set", async () => {
+    const records = [
+      implement(1),
+      redFindingsCheck(2, ["unit", "lint"]),
+      decideWith(3, "approve", [flakyUnit]),
+    ];
+    const { runtime, written } = fakeRuntime(records);
+    await settleGateAdjudications(runtime, derive([task("a")], records, FLOWS));
+    expect(written).toHaveLength(0);
+  });
+
+  it("opens a failing repair for a reviewer-confirmed pre-existing gate", async () => {
+    const records = [
+      implement(1),
+      script(2, {
+        step: "checks",
+        ok: false,
+        checks: [
+          {
+            name: "lint",
+            ok: false,
+            summary: "exit 1",
+            output: "stale lint",
+            fingerprint: "fp-lint",
+            attribution: "inherited",
+          },
+          {
+            name: "unit",
+            ok: false,
+            summary: "pass",
+            output: "",
+            fingerprint: "fp-unit",
+          },
+        ],
+      }),
+      rec(3, {
+        step: "review",
+        outcome: {
+          status: "done",
+          summary: "reviewed",
+          concerns: [],
+          forward: [],
+          verdict: "approve",
+          gateAdjudications: [
+            {
+              gate: "lint",
+              disposition: "pre-existing",
+              evidence: "same lint failure on the base tree",
+            },
+          ],
+        },
+      }),
+    ];
+    const { runtime, written } = fakeRuntime(records);
+    await settleGateAdjudications(runtime, derive([task("a")], records, FLOWS));
+    expect(written).toHaveLength(1);
+    expect(written[0]!.source).toBe("gate-adjudication 3");
+    expect(written[0]!.title).toBe(
+      "Repair or quarantine the CI/CD problem (failing)",
+    );
+  });
+
+  it("reuses the one already-open repair task instead of writing another", async () => {
+    const records = [
+      implement(1),
+      redFindingsCheck(2),
+      decideWith(3, "approve", [flakyUnit]),
+    ];
+    const open = {
+      ...task("cicd-repair-1"),
+      type: CICD_REPAIR_TYPE,
+      source: "cicd-concern 7",
+    };
+    const { runtime, written, all } = fakeRuntime(records, [task("a"), open]);
+    await settleGateAdjudications(
+      runtime,
+      derive([task("a"), open], records, FLOWS),
+    );
+    expect(written).toHaveLength(0);
+    expect(all).toHaveLength(2);
+  });
+});

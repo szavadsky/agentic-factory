@@ -9,6 +9,7 @@ import type { derive } from "../../src/kernel/derive.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { type setupFlowRepo } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 export interface SyncProbe {
   laterVisible: boolean;
@@ -49,7 +50,7 @@ export function scriptSyncedHeadTurns(
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    probe.reviewerSawHead = req.prompt.includes(`${integrationSha}..`);
+    probe.reviewerSawHead = promptWithMap(req).includes(`${integrationSha}..`);
     ctx.writeOutcome(
       outcome({
         summary: "beta approved",

@@ -10,6 +10,7 @@ import { runtimeWith, task } from "./helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 function testScriptExitsNonZero() {
   it("script exits non-zero: fail with the tail", async () => {
@@ -205,9 +206,21 @@ function bindFixTurns(harness: FakeHarness, seen: { fix: boolean }) {
     );
     return fakeTurnResult(req);
   });
+  harness.script(
+    (req: TurnRequest, ctx) => {
+      ctx.writeOutcome(
+        outcome({
+          summary: "check-script may be the task's; fix round",
+          verdict: "changes",
+        }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "decide" }) },
+  );
   harness.script((req: TurnRequest, ctx) => {
-    expect(req.prompt).toContain("### check-script: exit 1");
-    expect(req.prompt).toContain("error: fixed.txt is missing");
+    expect(promptWithMap(req)).toContain("### check-script: exit 1");
+    expect(promptWithMap(req)).toContain("error: fixed.txt is missing");
     seen.fix = true;
     fs.writeFileSync(path.join(req.cwd!, "fixed.txt"), "fixed\n", "utf8");
     ctx.writeOutcome(

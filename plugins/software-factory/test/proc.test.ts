@@ -6,6 +6,10 @@ import { hostOs } from "../src/core/os/index.js";
 import { waitDead, waitForCondition } from "./helpers/process.js";
 import { makeTmp } from "./helpers/tmp.js";
 
+// Every test here spawns a child; on Windows a bare spawn costs ~1.3s idle
+// and ~10s under gate load (antivirus), so spawning tests carry explicit
+// 60s+ budgets instead of bun's 5s default, whose timeout would fire while
+// the body kept running into the next test.
 /**
  * A Bun child running `script`: the one interpreter every host runs the suite
  * on, where a POSIX `bash` or `sleep` is a host assumption.
@@ -40,7 +44,7 @@ function processRunnerOutputCapping59Part1() {
     expect(res.code).toBe(0);
     expect(res.stdout.trim()).toBe("hello world");
     expect(res.timedOut).toBe(false);
-  });
+  }, 60_000);
 
   it("executes a shell command string with the caller's environment, not a login profile", async () => {
     // Gates pay this path per run; a login shell would source the
@@ -64,7 +68,7 @@ function processRunnerOutputCapping59Part1() {
     } finally {
       fs.rmSync(home, { recursive: true, force: true });
     }
-  });
+  }, 60_000);
 }
 
 function processRunnerOutputCapping59Part2() {
@@ -77,7 +81,7 @@ function processRunnerOutputCapping59Part2() {
 
     expect(res.code).toBe(0);
     expect(res.stdout).toBe("input payload\nsecond line");
-  });
+  }, 60_000);
 
   it("kills process group on timeout and sets timedOut flag", async () => {
     const res = await runProcess({
@@ -87,7 +91,7 @@ function processRunnerOutputCapping59Part2() {
     });
 
     expect(res.timedOut).toBe(true);
-  });
+  }, 60_000); // spawn+kill latency under load exceeds bun's 5s default
 
   it("caps large output via maxOutputBytes retaining head and tail with truncation marker", async () => {
     const res = await runProcess({
@@ -102,7 +106,7 @@ function processRunnerOutputCapping59Part2() {
     expect(res.stdout).toContain("HEAD_START");
     expect(res.stdout).toContain("TAIL_END");
     expect(res.stdout).toContain("... [truncated");
-  });
+  }, 60_000);
 }
 
 function processRunnerOutputCapping59Part3() {
@@ -113,13 +117,16 @@ function processRunnerOutputCapping59Part3() {
     const res = await runProcess({
       cmd: "setsid bash -c 'sleep 30' < /dev/null & sleep 0.05; echo child-done",
       cwd: process.cwd(),
-      timeoutSec: 5,
+      // Spawn latency: shell + setsid bash + sleep chain; clock starts at
+      // spawn, bare shell spawn alone measured 2.84s here, ~10s under gate
+      // load, so 5s expired before the child ran.
+      timeoutSec: 30,
     });
 
     expect(res.code).toBe(0);
     expect(res.stdout).toContain("child-done");
     expect(res.timedOut).toBe(false);
-  });
+  }, 120_000);
 
   it("bounds memory on unbounded output while keeping the tail", async () => {
     // 5 MiB of stdout exceeds the 1 MiB per-stream ring: the runner must
@@ -129,14 +136,14 @@ function processRunnerOutputCapping59Part3() {
         'process.stdout.write("x".repeat(5000000) + "\\nTAIL_SENTINEL\\n")',
       ),
       cwd: process.cwd(),
-      timeoutSec: 15,
+      timeoutSec: 30,
     });
 
     expect(res.code).toBe(0);
     expect(res.stdout).toContain("TAIL_SENTINEL");
     expect(res.stdout).toContain("... [truncated");
     expect(Buffer.byteLength(res.stdout, "utf8")).toBeLessThan(5000000);
-  });
+  }, 120_000);
 }
 
 function processRunnerOutputCapping59Part4() {
@@ -163,7 +170,7 @@ function processRunnerOutputCapping59Part4() {
         else process.env[key] = previous[key];
       }
     }
-  });
+  }, 60_000);
 
   it("lets an explicit caller TMP and TEMP beat the TMPDIR derivation", async () => {
     const previousTmpdir = process.env.TMPDIR;
@@ -192,7 +199,7 @@ function processRunnerOutputCapping59Part4() {
       if (previousTmpdir === undefined) delete process.env.TMPDIR;
       else process.env.TMPDIR = previousTmpdir;
     }
-  });
+  }, 60_000);
 
   it("derives TMP and TEMP from a caller-supplied TMPDIR for the child's os.tmpdir()", async () => {
     const previousTmpdir = process.env.TMPDIR;
@@ -220,7 +227,7 @@ function processRunnerOutputCapping59Part4() {
       if (previousTmpdir === undefined) delete process.env.TMPDIR;
       else process.env.TMPDIR = previousTmpdir;
     }
-  });
+  }, 120_000); // two child spawns
 
   it("kills the child and reports aborted when the signal fires", async () => {
     const controller = new AbortController();
@@ -231,7 +238,7 @@ function processRunnerOutputCapping59Part4() {
       signal: controller.signal,
       onSpawn: (pid) => pids.push(pid),
     });
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await waitForCondition(() => pids.length > 0, "child spawn");
     controller.abort();
     const res = await pending;
     expect(res.aborted).toBe(true);
@@ -240,8 +247,8 @@ function processRunnerOutputCapping59Part4() {
     expect(res.signal).toBe(
       process.platform === "win32" ? undefined : "SIGTERM",
     );
-    expect(await waitDead(pids)).toEqual([]);
-  }, 20_000);
+    expect(await waitDead(pids, 30_000)).toEqual([]);
+  }, 60_000);
 }
 
 function processRunnerOutputCapping59Part5() {
@@ -263,25 +270,25 @@ function processRunnerOutputCapping59Part6() {
     const res = await runProcess({
       cmd: ["cat"],
       cwd: process.cwd(),
-      timeoutSec: 5,
+      timeoutSec: 30,
     });
 
     expect(res.timedOut).toBe(false);
     expect(res.code).toBe(0);
     expect(res.stdout).toBe("");
-  });
+  }, 60_000);
 
   it("contains the EPIPE of an early-exit child that never reads stdin", async () => {
     const res = await runProcess({
       cmd: ["true"],
       cwd: process.cwd(),
       stdin: "x".repeat(1024 * 1024),
-      timeoutSec: 5,
+      timeoutSec: 30,
     });
 
     expect(res.code).toBe(0);
     expect(res.signal).toBeUndefined();
-  });
+  }, 60_000);
 }
 
 function processRunnerOutputCapping59Part7() {
@@ -310,8 +317,16 @@ function processRunnerOutputCapping59Part7() {
       const leader = pid;
       if (leader === undefined) throw new Error("child pid missing");
       // The recorded TERM is not delivered; kill the leader and let the
-      // runner observe its exit before the 500ms escalation fires.
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      // runner observe its exit before the 500ms escalation fires. Wait for
+      // the recorded TERM so the kill lands promptly after it instead of
+      // racing the runner's 500ms escalation from a fixed 30ms sleep.
+      await waitForCondition(
+        () =>
+          signals.some(
+            (call) => call.pgid === leader && call.signal === "SIGTERM",
+          ),
+        "leader SIGTERM",
+      );
       process.kill(leader, "SIGKILL");
       const result = await pending;
       expect(result.aborted).toBe(true);
@@ -332,7 +347,7 @@ function processRunnerOutputCapping59Part7() {
         }
       }
     }
-  }, 20_000);
+  }, 60_000);
 }
 
 function processRunnerOutputCapping59Part8() {
@@ -356,7 +371,7 @@ function processRunnerOutputCapping59Part8() {
     expect(stderrParts.join("")).toBe("err");
     expect(res.stdout).toBe("onetwo");
     expect(res.stderr).toBe("err");
-  });
+  }, 60_000);
 
   it("deletes a base-inherited env name given an undefined value", async () => {
     const previous = process.env.FACTORY_TEST_SLOT_HELD;
@@ -379,7 +394,7 @@ function processRunnerOutputCapping59Part8() {
       if (previous === undefined) delete process.env.FACTORY_TEST_SLOT_HELD;
       else process.env.FACTORY_TEST_SLOT_HELD = previous;
     }
-  });
+  }, 60_000);
 
   it("decodes a multi-byte character split across chunks", async () => {
     const stdoutParts: string[] = [];
@@ -397,5 +412,5 @@ function processRunnerOutputCapping59Part8() {
     expect(stdoutParts.join("")).toBe("€");
     expect(stdoutParts.join("")).not.toContain("\uFFFD");
     expect(res.stdout).toBe("€");
-  });
+  }, 60_000);
 }

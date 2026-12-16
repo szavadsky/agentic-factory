@@ -27,6 +27,8 @@ export {
   steerRouteSchema,
   steerRouteEntrySchema,
 } from "./types/outcome.js";
+export { gateAdjudicationSchema } from "./types/gate-adjudication.js";
+export type { GateAdjudication } from "./types/gate-adjudication.js";
 export type {
   ArchitectDecision,
   Concern,
@@ -67,6 +69,7 @@ export type {
   Cause,
   CauseKind,
   CicdIncidentDisposition,
+  CicdEscalationDue,
   CoalescedCicdConcern,
   StoredCauseKind,
   EpicState,

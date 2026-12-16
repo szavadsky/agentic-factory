@@ -34,6 +34,7 @@ import {
   whenTurn,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const CODE_FINDINGS: PlanReviewOutcome = {
   technical: [
@@ -84,7 +85,7 @@ async function runShippedFlow(
     (req, ctx) => {
       seen.returned = true;
       seen.returnSession = req.session;
-      seen.returnPrompt = req.prompt;
+      seen.returnPrompt = promptWithMap(req);
       ctx.writeOutcome(
         outcome({
           summary: "answered every finding",
@@ -213,7 +214,7 @@ async function runAuditFlow(audit: Outcome) {
   );
   harness.script(
     (req, ctx) => {
-      returnPrompt = req.prompt;
+      returnPrompt = promptWithMap(req);
       ctx.writeOutcome(
         outcome({
           summary: "answered",

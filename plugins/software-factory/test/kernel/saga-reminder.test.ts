@@ -17,6 +17,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 /** A repo whose only process override is the saga task count. */
 function repoWithThreshold(threshold: number): string {
@@ -58,7 +59,7 @@ async function architectPrompt(
     let prompt = "";
     harness.script(
       (req, ctx) => {
-        prompt = req.prompt ?? "";
+        prompt = promptWithMap(req);
         ctx.writeOutcome(
           outcome({ summary: "nothing to plan yet", decision: "done" }),
         );

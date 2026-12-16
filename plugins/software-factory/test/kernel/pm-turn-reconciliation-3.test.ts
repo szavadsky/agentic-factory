@@ -17,6 +17,7 @@ import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { cause } from "./helpers.js";
 import { pmLadderSetup, pmSetup } from "./pm-reconciliation-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 async function blocksIterationEveryRungAsAliasPart1(
   goal: ReturnType<typeof makeGoal>,
@@ -268,7 +269,7 @@ function registerPMTurnReconciliationPart14(): void {
       );
       fake.script((req, ctx) => {
         expect(req.model.id).toBe("fake-pm");
-        expect(req.prompt).toContain("no outcome (refusal)");
+        expect(promptWithMap(req)).toContain("no outcome (refusal)");
         fs.writeFileSync(
           path.join(runtime.store.tasksDir, "alpha.md"),
           simpleTask("alpha", "alpha.txt"),
@@ -327,7 +328,7 @@ function registerPMTurnReconciliationPart15(): void {
 
       fake.script((req, ctx) => {
         const line = (slug: string) =>
-          req.prompt
+          promptWithMap(req)
             .split("\n")
             .find((candidate) => candidate.includes(`- ${slug} |`)) ?? "";
         expect(line("spent")).toBe("");

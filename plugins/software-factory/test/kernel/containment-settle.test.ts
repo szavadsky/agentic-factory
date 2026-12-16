@@ -47,6 +47,9 @@ async function settle(start: RepoCheckoutState, now: RepoCheckoutState) {
   return result.signals;
 }
 
+// checkout() alone spawns 5 git processes and each worktreeState reads more;
+// at Windows spawn latency ~1.3s idle / ~10s under gate load a test needs
+// minutes, not bun's 30s here (solo run: both tests timed out at 30000ms).
 describe("integration checkout settle read", () => {
   it("does not breach on drift that is gone at the re-read", async () => {
     const dir = await checkout();
@@ -56,7 +59,7 @@ describe("integration checkout settle read", () => {
     fs.rmSync(path.join(dir, "transient.txt"));
 
     expect(await settle(start, drifted)).toEqual([]);
-  }, 30_000);
+  }, 180_000);
 
   it("still breaches a write that persists outside the worktree", async () => {
     const dir = await checkout();
@@ -70,5 +73,5 @@ describe("integration checkout settle read", () => {
       `files changed outside the worktree in ${dir}`,
     );
     expect(breaches[0]).toContain("rogue.txt");
-  }, 30_000);
+  }, 180_000);
 });

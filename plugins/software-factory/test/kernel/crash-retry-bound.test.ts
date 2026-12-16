@@ -1,18 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import {
-  FakeHarness,
-  fakeTurnIdentity,
-  fakeTurnResult,
-} from "../../src/harness/fake/index.js";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { runBoundary } from "../../src/kernel/boundary.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
+import { isLaunchInfraOutage } from "../../src/kernel/fault-class.js";
 import { DEFAULT_INFRA_RETRY_MS } from "../../src/kernel/launch-bounds.js";
 import { noBound } from "../helpers/consult-bound.js";
-import {
-  handleStandardTaskStep,
-  seedConcernRaise,
-  setDevPipeline,
-  writePipelineScript,
-} from "./dev-cicd-dispatch-helpers.js";
+import { boundaryFixture } from "./boundary-gate-helpers.js";
 import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -178,87 +171,53 @@ describe("outage wait-and-retry", () => {
 });
 
 describe("outage classification at consult stops", () => {
-  it("marks a consult boundary auth stop retryable for the launch", async () => {
-    const { repo, goal } = setupFlowRepo({ limits: {} });
+  async function consultBoundary(stop: {
+    cause: "auth" | "crash";
+    details: string;
+  }): Promise<Awaited<ReturnType<typeof runBoundary>>> {
+    const fx = await boundaryFixture({ tasks: [task("alpha")] });
     try {
-      const cmd = writePipelineScript(
-        repo,
-        `printf 'outcome: architect design needed\\nsummary: CI requires matrix split\\n'`,
+      fx.harness.script(
+        (req) =>
+          fakeTurnResult(req, {
+            stop: { kind: "infra", ...stop },
+          }),
+        { when: whenTurn({ step: "architect" }), fallback: true },
       );
-      setDevPipeline(repo, [cmd]);
-      const harness = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await seedConcernRaise(repo, runtime, "dev-1", {
-        kind: "failing",
-        summary: "CI workflow broken",
-      });
-      await writeTask(runtime, task("dev-1"));
-      harness.script(
-        (req, ctx) => {
-          const { slug, step } = fakeTurnIdentity(req);
-          if (step === "architect") {
-            return fakeTurnResult(req, {
-              stop: {
-                kind: "infra",
-                cause: "auth",
-                details: "token outage",
-              },
-            });
-          }
-          return handleStandardTaskStep(req, ctx, slug!, step!);
-        },
-        { fallback: true },
-      );
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-      expect(result.reason).toBe("infra");
-      expect(result.infraOutage).toBe(true);
-      expect(causeText(result.cause)).toContain("auth");
+      return await runBoundary(fx.runtime, { relaunch: false });
     } finally {
-      cleanupFlowRepo(repo);
+      cleanupFlowRepo(fx.repo);
     }
+  }
+
+  it("marks a consult boundary auth stop retryable for the launch", async () => {
+    const boundary = await consultBoundary({
+      cause: "auth",
+      details: "token outage",
+    });
+    expect(boundary.decision).toBe("blocked");
+    expect(boundary.stop).toEqual({
+      cause: "auth",
+      details: "token outage",
+    });
+    expect(
+      isLaunchInfraOutage({ front: { action: "boundary" }, boundary }),
+    ).toBe(true);
   }, 60_000);
 
   it("marks a consult boundary crash stop final for the launch", async () => {
-    const { repo, goal } = setupFlowRepo({ limits: {} });
-    try {
-      const cmd = writePipelineScript(
-        repo,
-        `printf 'outcome: architect design needed\\nsummary: CI requires matrix split\\n'`,
-      );
-      setDevPipeline(repo, [cmd]);
-      const harness = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await seedConcernRaise(repo, runtime, "dev-1", {
-        kind: "failing",
-        summary: "CI workflow broken",
-      });
-      await writeTask(runtime, task("dev-1"));
-      harness.script(
-        (req, ctx) => {
-          const { slug, step } = fakeTurnIdentity(req);
-          if (step === "architect") {
-            return fakeTurnResult(req, {
-              stop: {
-                kind: "infra",
-                cause: "crash",
-                details: "boom",
-              },
-            });
-          }
-          return handleStandardTaskStep(req, ctx, slug!, step!);
-        },
-        { fallback: true },
-      );
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-      expect(result.reason).toBe("infra");
-      expect(result.infraOutage).toBe(false);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    const boundary = await consultBoundary({
+      cause: "crash",
+      details: "boom",
+    });
+    expect(boundary.decision).toBe("blocked");
+    expect(boundary.stop).toEqual({
+      cause: "crash",
+      details: "boom",
+    });
+    expect(
+      isLaunchInfraOutage({ front: { action: "boundary" }, boundary }),
+    ).toBe(false);
   }, 60_000);
 
   it("marks dispatch infra with an outage fault retryable for the launch", async () => {

@@ -12,6 +12,7 @@ import { preflight } from "../../src/kernel/preflight.js";
 import { task } from "./helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 describe("pending base checks", () => {
   it("waiter returns only after every repo's pending base check settles", async () => {
@@ -68,7 +69,7 @@ describe("pending base checks", () => {
       tasks: [task("task", { scope: ["feature.txt"] })],
       script: (harness) => {
         harness.script((req, ctx) => {
-          prompts.push(req.prompt ?? "");
+          prompts.push(promptWithMap(req));
           fs.writeFileSync(
             path.join(req.cwd!, "feature.txt"),
             "feature\n",
@@ -83,7 +84,7 @@ describe("pending base checks", () => {
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
-          prompts.push(req.prompt ?? "");
+          prompts.push(promptWithMap(req));
           ctx.writeOutcome(
             outcome({
               summary: "approved",

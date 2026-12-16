@@ -13,6 +13,7 @@ import { task } from "./helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 describe("review adjudication", () => {
   it("adjudicates on the review's own change requests, not the shared round", () => {
@@ -76,7 +77,7 @@ describe("review adjudication", () => {
         );
         harness.script(
           (req, ctx) => {
-            expect(req.prompt).toContain(
+            expect(promptWithMap(req)).toContain(
               "verdict changes needs at least one finding",
             );
             ctx.writeOutcome(
@@ -93,7 +94,7 @@ describe("review adjudication", () => {
         );
         harness.script(
           (req, ctx) => {
-            expect(req.prompt).toContain("1. task.txt:1 must say v2");
+            expect(promptWithMap(req)).toContain("1. task.txt:1 must say v2");
             fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
             ctx.writeOutcome(
               outcome({
@@ -166,8 +167,8 @@ describe("review adjudication", () => {
         harness.script(
           (req, ctx) => {
             // The adjudicator is the only reader of the full review.
-            expect(req.prompt).toContain("1. task.txt:1 must say v2");
-            expect(req.prompt).toContain(
+            expect(promptWithMap(req)).toContain("1. task.txt:1 must say v2");
+            expect(promptWithMap(req)).toContain(
               "2. task.txt:1 is slop without a rule",
             );
             // Finding 2 is taste without a rule: discard it, keep finding 1.
@@ -185,8 +186,8 @@ describe("review adjudication", () => {
         );
         harness.script(
           (req, ctx) => {
-            expect(req.prompt).toContain("1. task.txt:1 must say v2");
-            expect(req.prompt).not.toContain("is slop without a rule");
+            expect(promptWithMap(req)).toContain("1. task.txt:1 must say v2");
+            expect(promptWithMap(req)).not.toContain("is slop without a rule");
             fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
             ctx.writeOutcome(
               outcome({
@@ -203,8 +204,8 @@ describe("review adjudication", () => {
           (req, ctx) => {
             // The next review re-judges the adjudicator's findings, not the
             // reviewer's discarded one.
-            expect(req.prompt).toContain("1. task.txt:1 must say v2");
-            expect(req.prompt).not.toContain("is slop without a rule");
+            expect(promptWithMap(req)).toContain("1. task.txt:1 must say v2");
+            expect(promptWithMap(req)).not.toContain("is slop without a rule");
             ctx.writeOutcome(
               outcome({
                 summary: "approved",

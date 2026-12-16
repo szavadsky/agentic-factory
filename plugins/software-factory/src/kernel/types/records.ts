@@ -38,6 +38,16 @@ interface CicdPipelineRecord {
   coalesced?: CicdIncidentDisposition;
 }
 
+/** Written by the kernel when a CI/CD incident's repair closed unmerged: files the incident into the concerns funnel as an urgent concern (the record's `outcome.concerns`). */
+interface CicdEscalationRecord {
+  /** Seq of the record that raised the incident. */
+  concernSeq: number;
+  /** The repair task that closed unmerged. */
+  repairSlug: string;
+  /** True when the incident was gating. */
+  gating: boolean;
+}
+
 /** Process/launch identity stamped on `started.yaml` when a record opens. */
 export interface RecordOwner {
   launchId: string;
@@ -171,6 +181,8 @@ export interface StepRecord {
   wallMs?: number;
   /** dev-pipeline records only: structured result reported back by the pipeline. */
   cicdPipeline?: CicdPipelineRecord;
+  /** Present on the kernel's cicd-escalation record. */
+  cicdEscalation?: CicdEscalationRecord;
   outcome?: RecordedOutcome;
   ok?: boolean;
   cause?: Cause;
@@ -305,6 +317,8 @@ export interface RecordEnd {
   testRuns?: number;
   wallMs?: number;
   cicdPipeline?: CicdPipelineRecord;
+  /** Present on the kernel's cicd-escalation record. */
+  cicdEscalation?: CicdEscalationRecord;
   outcome?: Outcome;
   ok?: boolean;
   cause?: Cause;

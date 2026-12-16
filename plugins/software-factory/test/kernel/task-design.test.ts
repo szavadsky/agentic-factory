@@ -16,6 +16,7 @@ import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import { simpleTask } from "./e2e-helpers.js";
 import { pmSetup, pmWriteTaskText } from "./pm-reconciliation-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const PLAN = [
   "# Plan",
@@ -236,7 +237,7 @@ describe("PM derive carries selected design text", () => {
       return fakeTurnResult(req);
     });
     fake.script((req, ctx) => {
-      expect(req.prompt).toContain(
+      expect(promptWithMap(req)).toContain(
         'task "alpha" design selector "Missing" names no heading in plan.md',
       );
       pmWriteTaskText(runtime, designTask("Design", "Why: alpha.\n"));

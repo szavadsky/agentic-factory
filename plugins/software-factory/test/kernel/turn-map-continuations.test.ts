@@ -3,17 +3,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { SessionRef } from "../../src/harness/types.js";
+import { TURN_MAP_MAX_PROMPT_BYTES } from "../../src/kernel/agent/turn-map.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import {
   collectSteered,
   steeredHosting,
 } from "../../src/kernel/boundary-steer.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
-import { latchPool } from "../../src/kernel/quota-pools.js";
 import { goalPlan } from "../../src/kernel/plan-file.js";
+import { latchPool } from "../../src/kernel/quota-pools.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor, setupAgentRuntime } from "./agent-runtime-fixtures.js";
 import { makeGoal, stateOf } from "./e2e-helpers.js";
-import { makeTmp } from "../helpers/tmp.js";
 import { cleanupFlowRepo, makeRuntime } from "./s2-helpers.js";
 import {
   ALPHA_PLAN,
@@ -136,7 +137,7 @@ describe("turn continuation maps", () => {
       expect(result.record.promptBytes).toBe(promptBytes);
       expect(result.record.packBytes).toBe(mapBytes);
       const prompt = fake.calls[0]!.prompt;
-      expect(prompt).toContain("continuing this session");
+      expect(mapText).toContain("continuing this session");
       expect(prompt).toContain(`\`${implementerVars.task_path}\``);
       expect(prompt).not.toContain("RESUMEPACK");
       expect(prompt).not.toContain("RESUMEGATE");
@@ -384,9 +385,10 @@ describe("pointer accounting on chains", () => {
       expect(result.record.packBytes).toBeGreaterThan(mapText.length);
       expect(mapText).toContain(taskPath);
       expect(mapText).toContain(frontPath);
-      expect(result.record.packBytes).toBeLessThan(
-        Buffer.byteLength(linkedTask, "utf8") +
-          Buffer.byteLength(linkedFront, "utf8"),
+      expect(mapText).not.toContain("linked task content");
+      expect(mapText).not.toContain("linked front content");
+      expect(Buffer.byteLength(sent, "utf8")).toBeLessThanOrEqual(
+        TURN_MAP_MAX_PROMPT_BYTES,
       );
       expect(result.record.iterationPackBytes).toBeNull();
     } finally {

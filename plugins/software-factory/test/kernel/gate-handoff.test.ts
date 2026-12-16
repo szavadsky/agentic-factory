@@ -3,8 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { task } from "./helpers.js";
+import { whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 describe("gate-handoff-log", () => {
   it("passes the checks result, tree and log to the reviewer", async () => {
@@ -24,6 +26,19 @@ describe("gate-handoff-log", () => {
           );
           return fakeTurnResult(req);
         });
+        // The first red gate goes to the decider before any fix round.
+        harness.script(
+          (req, ctx) => {
+            ctx.writeOutcome(
+              outcome({
+                summary: "the unit gate is broken by the task",
+                verdict: "changes",
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "decide" }) },
+        );
         // The gate-fix turn makes the gate green and gives the branch a real diff.
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "fixed.txt"), "fixed\n", "utf8");
@@ -37,7 +52,7 @@ describe("gate-handoff-log", () => {
         });
         // Review turn.
         harness.script((req, ctx) => {
-          prompts.push(req.prompt ?? "");
+          prompts.push(promptWithMap(req));
           ctx.writeOutcome(
             outcome({
               summary: "approved",

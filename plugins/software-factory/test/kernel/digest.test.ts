@@ -21,45 +21,15 @@ import type {
   RunConfig,
 } from "../../src/kernel/types.js";
 import { usage } from "../helpers/usage.js";
-import { runtimeFor } from "./digest-fixtures.js";
+import { digestCostRows, runtimeFor } from "./digest-fixtures.js";
 import { TEST_ARCHITECTURE, TEST_BOUNDARY } from "./helpers.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
-interface DigestCostRow {
-  role: string;
-  alias: string;
-  costUsd: number | undefined;
-  unpricedTurns: number;
-}
-
-/** Reads the script-written cost table, not the scout's appended prose. */
-function digestCostRows(text: string): DigestCostRow[] {
-  const section = text
-    .split("## Cost and turns by role")[1]!
-    .split("\n## ")[0]!;
-  return section
-    .split("\n")
-    .filter(
-      (line) =>
-        line.startsWith("| ") &&
-        !line.startsWith("| role ") &&
-        !line.startsWith("| (none)"),
-    )
-    .map((line) => {
-      const cells = line
-        .slice(1, -1)
-        .split(" | ")
-        .map((cell) => cell.trim());
-      const cost = cells[6]!;
-      const dollars = /^\$([\d.]+)/.exec(cost)?.[1];
-      const unpriced = /^.*?(\d+) unpriced turn/.exec(cost)?.[1];
-      return {
-        role: cells[0]!,
-        alias: cells[1]!,
-        costUsd: dollars === undefined ? undefined : Number(dollars),
-        unpricedTurns: unpriced === undefined ? 0 : Number(unpriced),
-      };
-    });
-}
+// Per-test budget scaled to this host's spawn latency (~1.3 s idle, ~10 s
+// loaded under antivirus): the agent-turn scenarios below took 6.9-7.9 s alone
+// on the loaded host, over bun's 5 s default and near the gate's 20 s bound
+// under parallel slots. 120 s stays bounded for a true hang.
+const TEST_TIMEOUT_MS = 120_000;
 
 describe("launch digest", () => {
   launchDigestPart1();
@@ -121,7 +91,7 @@ async function writesScriptFactsThenScoutAddsPart2(
   const records = await runtime.store.listRecords();
 
   fake.script((req, ctx) => {
-    expect(req.prompt).toContain(path.join(root, "sessions"));
+    expect(promptWithMap(req)).toContain(path.join(root, "sessions"));
     fs.appendFileSync(
       path.join(runtime.store.goalDir, "iterations/2/digest.md"),
       "\n## Loops\n- a implement repeated 2 rounds\n",
@@ -405,71 +375,90 @@ async function pricesCostTableLikeMetricsKeepsPart3(
 }
 
 function launchDigestPart1() {
-  it("writes the script facts, then a scout adds loops from transcripts", async () => {
-    const root = makeTmp("factory-digest-");
-    const fake = new FakeHarness({ id: "fake" });
-    const runtime = runtimeFor(fake, root);
-    try {
-      await writesScriptFactsThenScoutAddsPart1(runtime);
-      const scope2 = await writesScriptFactsThenScoutAddsPart2(
-        runtime,
-        fake,
-        root,
-      );
-      await writesScriptFactsThenScoutAddsPart3(runtime, scope2);
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
+  it(
+    "writes the script facts, then a scout adds loops from transcripts",
+    async () => {
+      const root = makeTmp("factory-digest-");
+      const fake = new FakeHarness({ id: "fake" });
+      const runtime = runtimeFor(fake, root);
+      try {
+        await writesScriptFactsThenScoutAddsPart1(runtime);
+        const scope2 = await writesScriptFactsThenScoutAddsPart2(
+          runtime,
+          fake,
+          root,
+        );
+        await writesScriptFactsThenScoutAddsPart3(runtime, scope2);
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
 
-  it("prices the cost table like metrics and keeps unknown distinct from $0", async () => {
-    const root = makeTmp("factory-digest-");
-    const fake = new FakeHarness({ id: "fake" });
-    const runtime = runtimeFor(fake, root);
-    const prices: PriceTable = {
-      "paid/one": { input: 4, cachedInput: 0.2, output: 20, reasoning: 20 },
-    };
-    writePriceCache(path.join(root, "price-cache.json"), prices);
-    try {
-      await pricesCostTableLikeMetricsKeepsPart1(runtime);
-      const scope2 = await pricesCostTableLikeMetricsKeepsPart2(runtime, fake);
-      await pricesCostTableLikeMetricsKeepsPart3(prices, scope2);
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
+  it(
+    "prices the cost table like metrics and keeps unknown distinct from $0",
+    async () => {
+      const root = makeTmp("factory-digest-");
+      const fake = new FakeHarness({ id: "fake" });
+      const runtime = runtimeFor(fake, root);
+      const prices: PriceTable = {
+        "paid/one": { input: 4, cachedInput: 0.2, output: 20, reasoning: 20 },
+      };
+      writePriceCache(path.join(root, "price-cache.json"), prices);
+      try {
+        await pricesCostTableLikeMetricsKeepsPart1(runtime);
+        const scope2 = await pricesCostTableLikeMetricsKeepsPart2(
+          runtime,
+          fake,
+        );
+        await pricesCostTableLikeMetricsKeepsPart3(prices, scope2);
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
 }
 
 function launchDigestPart2() {
-  it("agrees with metrics on all-zero and multi-attempt turns", async () => {
-    const root = makeTmp("factory-digest-");
-    const fake = new FakeHarness({ id: "fake" });
-    const runtime = runtimeFor(fake, root);
-    const prices: PriceTable = {
-      "paid/one": { input: 4, cachedInput: 0.2, output: 20, reasoning: 20 },
-    };
-    writePriceCache(path.join(root, "price-cache.json"), prices);
-    try {
-      await agreesMetricsAllZeroMultiAttemptPart1(runtime);
-      const scope2 = await agreesMetricsAllZeroMultiAttemptPart2(
-        runtime,
-        fake,
-        prices,
-      );
-      await agreesMetricsAllZeroMultiAttemptPart3(scope2);
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
+  it(
+    "agrees with metrics on all-zero and multi-attempt turns",
+    async () => {
+      const root = makeTmp("factory-digest-");
+      const fake = new FakeHarness({ id: "fake" });
+      const runtime = runtimeFor(fake, root);
+      const prices: PriceTable = {
+        "paid/one": { input: 4, cachedInput: 0.2, output: 20, reasoning: 20 },
+      };
+      writePriceCache(path.join(root, "price-cache.json"), prices);
+      try {
+        await agreesMetricsAllZeroMultiAttemptPart1(runtime);
+        const scope2 = await agreesMetricsAllZeroMultiAttemptPart2(
+          runtime,
+          fake,
+          prices,
+        );
+        await agreesMetricsAllZeroMultiAttemptPart3(scope2);
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
 
-  it("does nothing when there is no previous launch", async () => {
-    const root = makeTmp("factory-digest-");
-    const runtime = runtimeFor(new FakeHarness({ id: "fake" }), root);
-    try {
-      await runtime.store.ensureLayout();
-      expect(await writeLaunchDigest(runtime, 1, [])).toBeNull();
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
+  it(
+    "does nothing when there is no previous launch",
+    async () => {
+      const root = makeTmp("factory-digest-");
+      const runtime = runtimeFor(new FakeHarness({ id: "fake" }), root);
+      try {
+        await runtime.store.ensureLayout();
+        expect(await writeLaunchDigest(runtime, 1, [])).toBeNull();
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
 }

@@ -1,13 +1,18 @@
-import { exitDetails, stopDetails, withDetails } from "../details.js";
+import {
+  exitDetails,
+  MAX_DETAILS_CHARS,
+  stopDetails,
+  withDetails,
+} from "../details.js";
 import { probeTimeoutDetails } from "../silence-probe.js";
-import { type Stop } from "../types.js";
+import { isTransportFailure } from "../transport.js";
+import type { Stop } from "../types.js";
+import { reportsUsage } from "../usage.js";
 import type {
   OmpPromptError,
   OmpTurnFailure,
   OmpTurnOutcomeInput,
 } from "./types.js";
-import { isTransportFailure } from "../transport.js";
-import { reportsUsage } from "../usage.js";
 
 export type {
   OmpPromptError,
@@ -28,6 +33,8 @@ const QUOTA =
   /free[- ]?limit|free usage limit|quota|usage limit|insufficient|billing|exceeded your/i;
 const RATE =
   /rate[\s_-]?limit|too many requests|overloaded|service unavailable|bad gateway/i;
+// omp's lease bridge expires pre-ready while the session file stays intact.
+export const SESSION_LEASE_TIMED_OUT = /Session lease \w+ timed out/;
 /**
  * Maps a provider error to the kernel's infra/task-side stop vocabulary.
  * HTTP 429 and free-tier limits are quota (LOG D8), even when the message also
@@ -95,6 +102,20 @@ export function classifyOmpStopReason(
 
 /** omp exiting before the RPC ready frame: bad model/credential, a lost socket, or a launch crash. */
 export function classifyOmpLaunchFailure(stderr: string): Stop {
+  const lease = stderr.match(SESSION_LEASE_TIMED_OUT)?.[0];
+  if (lease) {
+    const details = stopDetails(stderr);
+    if (details?.includes(lease)) {
+      return { kind: "infra", cause: "crash", details };
+    }
+    const budget = MAX_DETAILS_CHARS - lease.length - 1;
+    const tail = budget > 0 ? stopDetails(stderr, budget) : "";
+    return {
+      kind: "infra",
+      cause: "crash",
+      details: tail ? `${lease} ${tail}` : lease,
+    };
+  }
   if (AUTH.test(stderr) || /no api key|not authenticated|login/i.test(stderr)) {
     return { kind: "infra", cause: "auth", details: stopDetails(stderr) };
   }

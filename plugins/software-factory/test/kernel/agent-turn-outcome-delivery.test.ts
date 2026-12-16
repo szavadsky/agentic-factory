@@ -9,6 +9,7 @@ import type { FlowDefinition } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor } from "./agent-runtime-fixtures.js";
 import { task } from "./helpers.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const vars = {
   turn: "boundary",
@@ -97,7 +98,9 @@ async function retriesOnceDeNovoFullPromptChargesPart2(
       },
     },
   );
+  const asks: string[] = [];
   fake.script((req) => {
+    asks.push(promptWithMap(req));
     expect(req.session?.id).toBe("prior-session");
     return fakeTurnResult(req, {
       stop: { kind: "infra", cause: "overflow" },
@@ -105,6 +108,7 @@ async function retriesOnceDeNovoFullPromptChargesPart2(
     });
   });
   fake.script((req, ctx) => {
+    asks.push(promptWithMap(req));
     ctx.writeOutcome({ status: "done", summary: "implemented" });
     return fakeTurnResult(req, { usage: { in: 2 } });
   });
@@ -121,18 +125,16 @@ async function retriesOnceDeNovoFullPromptChargesPart2(
   expect(fake.calls).toHaveLength(2);
   expect(fake.calls[1]!.session).toBeUndefined();
 
-  return { ...scope, result };
+  return { ...scope, result, asks };
 }
 
 async function retriesOnceDeNovoFullPromptChargesPart3(
   flows: { "implement-review": FlowDefinition },
   scope: Awaited<ReturnType<typeof retriesOnceDeNovoFullPromptChargesPart2>>,
 ) {
-  const { fake, result, runtime, root } = scope;
-  expect(fake.calls[0]!.prompt).toContain("continuing this session");
-  expect(fake.calls[1]!.prompt).toContain(
-    "You implement one task in one worktree.",
-  );
+  const { asks, fake, result, runtime, root } = scope;
+  expect(asks[0]).toContain("continuing this session");
+  expect(asks[1]).toContain("You implement one task in one worktree.");
   expect(fake.calls[1]!.prompt).not.toBe(fake.calls[0]!.prompt);
   expect(result.record.stop).toEqual({ kind: "done" });
   expect(result.outcome?.status).toBe("done");

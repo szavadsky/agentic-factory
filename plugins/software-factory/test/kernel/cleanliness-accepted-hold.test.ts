@@ -217,7 +217,7 @@ describe("a changed cleanliness red after QA reopens a fix", () => {
 });
 
 describe("an accepted cleanliness red does not excuse another charged red", () => {
-  it("a new gate failure beside the accepted line goes to a fix", () => {
+  it("a new gate failure beside the accepted line is charged and goes to the decider", () => {
     const records = [
       ...beforePostQaChecks("tree-1"),
       checks(6, [
@@ -226,8 +226,11 @@ describe("an accepted cleanliness red does not excuse another charged red", () =
       ]),
     ];
     const state = stateOf(records);
-    expect(state.phase).toBe("implement");
-    expect(state.gateFix).toBe(true);
+    expect(state.phase).toBe("decide");
+    expect(state.pendingSignal?.kind).toBe("gates");
+    expect(JSON.stringify(state.pendingSignal?.evidence)).toContain(
+      "typecheck",
+    );
   });
 
   it("an inherited red beside the accepted line keeps the hold", () => {

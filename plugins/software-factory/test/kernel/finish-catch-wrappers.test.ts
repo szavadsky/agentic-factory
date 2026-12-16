@@ -165,7 +165,6 @@ describe("record-closing catch wrappers end infra with the error", () => {
           step: "implement",
           kind: "failing",
           summary: "suite red",
-          needsArchitect: false,
         },
         await runtime.store.listTasks(),
       );

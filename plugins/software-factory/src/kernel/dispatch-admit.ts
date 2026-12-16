@@ -5,6 +5,7 @@
  */
 
 import { errorMessage } from "../core/text.js";
+import { CICD_REPAIR_TYPE } from "./cicd-repair-types.js";
 import { makeCause } from "./cause.js";
 import { runDevPipeline } from "./dev-cicd.js";
 import { DEV_PIPELINE_RUNNING_KEY } from "./dev-cicd-types.js";
@@ -348,7 +349,9 @@ export async function admitAction(
   if (!task) throw new Error(`action names unknown task "${action.slug}"`);
   if (
     snapshot.cicdConcern &&
-    snapshot.cicdConcern.blocking !== false &&
+    (snapshot.cicdConcern.blocking !== false ||
+      snapshot.cicdConcern.pipelineSeq === undefined) &&
+    task.type !== CICD_REPAIR_TYPE &&
     task.kind !== "spike"
   )
     return false;

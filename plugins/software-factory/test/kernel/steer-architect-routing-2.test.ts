@@ -26,6 +26,7 @@ import {
 } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 async function architectVoidingEveryPendingTaskPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -78,7 +79,7 @@ async function architectVoidingEveryPendingTaskPart2(
 ) {
   const { harness, runtime } = scope;
   harness.script((req, ctx) => {
-    expect(req.prompt).toContain("s1 (mailbox/inbox/s1.md)");
+    expect(promptWithMap(req)).toContain("s1 (mailbox/inbox/s1.md)");
     editPlan(runtime);
     ctx.writeOutcome(
       outcome({
@@ -136,7 +137,7 @@ async function architectAfterNextPlanPMDerivePart1(
   expect((await stateOf(runtime)).tasks.beta!.status).toBe("ready");
 
   harness.script((req, ctx) => {
-    expect(req.prompt).toContain("s1 (mailbox/inbox/s1.md)");
+    expect(promptWithMap(req)).toContain("s1 (mailbox/inbox/s1.md)");
     fs.writeFileSync(
       path.join(runtime.store.goalDir, "plan.md"),
       "# Milestone 1 — files\n\n## beta\nReworked beta.txt for new intent.\n\ncancelled: alpha — the steer voids it\n",
@@ -239,7 +240,9 @@ function registerSteerArchitectRoutingPart5(): void {
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
-          expect(req.prompt).toContain("goal: true stays reserved for stall");
+          expect(promptWithMap(req)).toContain(
+            "goal: true stays reserved for stall",
+          );
           writeHold(runtime, "s1", ["beta"], false);
           ctx.writeOutcome(
             outcome({

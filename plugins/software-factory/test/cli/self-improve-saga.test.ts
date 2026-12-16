@@ -27,6 +27,7 @@ import { outcome } from "../kernel/test-env.js";
 import { scriptKernelRoleFallbacks } from "../kernel/fake-defaults.js";
 import { captured } from "./capture-helpers.js";
 import { writeTbdDeliveryStatus } from "./self-improve-launch.js";
+import { promptWithMap } from "../kernel/turn-map-helpers.js";
 
 interface FixtureFiles {
   dir: string;
@@ -193,7 +194,7 @@ function epicPlan(epic: string): string {
  */
 function topArchitect(goalDir: string): FakeTurnHandler {
   return (req, ctx) => {
-    expect(req.prompt).toContain("## Architect register");
+    expect(promptWithMap(req)).toContain("## Architect register");
     const intent = fs.readFileSync(path.join(goalDir, "intent.md"), "utf8");
     expect(intent).toContain("bookmarks manager");
     const layers = layersOf(intent);

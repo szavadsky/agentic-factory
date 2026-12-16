@@ -381,7 +381,7 @@ function appendCoalesced(
     const owner = d.slug
       ? `; repair task \`${d.slug}\``
       : d.resolvedSeq !== undefined
-        ? `; architect record #${d.resolvedSeq}`
+        ? `; ${d.kind === "escalation" ? "cicd-escalation" : "architect"} record #${d.resolvedSeq}`
         : "";
     const advisory = d.couldNotStart ? ", advisory" : "";
     lines.push(
@@ -417,9 +417,6 @@ export function appendInfra(lines: string[], input: ContextPackInput): void {
         "- advisory: development dispatch continues while this concern stays open",
       );
     }
-    lines.push(
-      "- resolution: address the CI/CD architecture/design issue; ending the architect turn with decision `continue` or `done` resolves it unless `resolveCicdConcern: false` is set",
-    );
   }
   appendCoalesced(lines, input.cicdCoalesced);
   const orphans = input.cicdOrphanedSkips;

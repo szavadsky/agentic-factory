@@ -60,7 +60,7 @@ describe("PM prompt mode sections", () => {
       let prompt = "";
       harness.script(
         (req, ctx) => {
-          if (prompt === "") prompt = req.prompt;
+          if (prompt === "") prompt = promptWithMap(req);
           ctx.writeOutcome(outcome({ summary: "derived nothing" }));
           return fakeTurnResult(req);
         },
@@ -99,7 +99,7 @@ describe("PM prompt mode sections", () => {
       let prompt = "";
       harness.script(
         (req, ctx) => {
-          if (prompt === "") prompt = req.prompt;
+          if (prompt === "") prompt = promptWithMap(req);
           ctx.writeOutcome(outcome({ summary: "steer reaches the architect" }));
           return fakeTurnResult(req);
         },
@@ -143,7 +143,7 @@ describe("PM prompt mode sections", () => {
       let prompt = "";
       harness.script(
         (req, ctx) => {
-          if (prompt === "") prompt = req.prompt;
+          if (prompt === "") prompt = promptWithMap(req);
           ctx.writeOutcome(
             outcome({
               summary: "left alpha for the architect",
@@ -174,7 +174,7 @@ describe("PM prompt mode sections", () => {
       let prompt = "";
       harness.script(
         (req, ctx) => {
-          if (prompt === "") prompt = req.prompt;
+          if (prompt === "") prompt = promptWithMap(req);
           writeHold(runtime, CONCERN_ID, ["gamma"]);
           ctx.writeOutcome(outcome({ summary: "marked the concern" }));
           return fakeTurnResult(req);
@@ -200,7 +200,7 @@ describe("PM prompt mode sections", () => {
       const leave = stallLeave(runtime, { id: CONCERN_ID, slugs: ["gamma"] });
       harness.script(
         (req, ctx) => {
-          if (prompt === "") prompt = req.prompt;
+          if (prompt === "") prompt = promptWithMap(req);
           return leave(req, ctx);
         },
         { when: whenTurn({ step: "pm" }) },
@@ -230,7 +230,7 @@ describe("PM prompt mode sections", () => {
       let prompt = "";
       harness.script(
         (req, ctx) => {
-          if (prompt === "") prompt = req.prompt;
+          if (prompt === "") prompt = promptWithMap(req);
           ctx.writeOutcome(
             outcome({
               summary: "left beta for the architect",
