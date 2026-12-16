@@ -10,7 +10,7 @@
  * lookup by number.
  */
 
-import { hostOs } from "./os/index.js";
+import { hostOs, type Os } from "./os/index.js";
 import { captureSeamTreeGroups } from "./seam-capture.js";
 import {
   appendLaunchLedger,
@@ -22,8 +22,8 @@ import type { CapturedGroup, ChildGroupClaim } from "./types.js";
 const activeChildGroups = new Map<number, ChildGroupClaim>();
 
 /** The identity token a later signal to `pid` must still match. */
-function captureGroupIdentity(pid: number): string | undefined {
-  return pid > 0 ? hostOs().processStartTime(pid) : undefined;
+function captureGroupIdentity(pid: number, os: Os): string | undefined {
+  return pid > 0 ? os.processStartTime(pid) : undefined;
 }
 
 /**
@@ -34,13 +34,17 @@ function captureGroupIdentity(pid: number): string | undefined {
 export function maySignalGroup(
   pid: number,
   token: string | undefined,
+  os: Os = hostOs(),
 ): boolean {
-  return token !== undefined && hostOs().processStartTime(pid) === token;
+  return token !== undefined && os.processStartTime(pid) === token;
 }
 
 /** Whether `claim`'s group is still the one its owner registered. */
-export function maySignalClaim(claim: ChildGroupClaim | undefined): boolean {
-  return claim !== undefined && maySignalGroup(claim.pid, claim.token);
+export function maySignalClaim(
+  claim: ChildGroupClaim | undefined,
+  os: Os = hostOs(),
+): boolean {
+  return claim !== undefined && maySignalGroup(claim.pid, claim.token, os);
 }
 
 /**
@@ -49,9 +53,12 @@ export function maySignalClaim(claim: ChildGroupClaim | undefined): boolean {
  * `unregisterChildGroup` with the returned claim from the child's `exit`
  * event, not its `close` event.
  */
-export function registerChildGroup(pid: number): ChildGroupClaim | undefined {
+export function registerChildGroup(
+  pid: number,
+  os: Os = hostOs(),
+): ChildGroupClaim | undefined {
   if (pid <= 0) return undefined;
-  const claim: ChildGroupClaim = { pid, token: captureGroupIdentity(pid) };
+  const claim: ChildGroupClaim = { pid, token: captureGroupIdentity(pid, os) };
   activeChildGroups.set(pid, claim);
   appendLaunchLedger(pid, claim.token);
   return claim;

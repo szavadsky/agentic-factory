@@ -57,6 +57,7 @@
         "test/core/os-darwin-sandbox.test.ts",
         "test/core/os-darwin-probe.test.ts",
         "test/core/os-windows.test.ts",
+        "test/core/os-windows-kill.test.ts",
         "test/core/os.test.ts",
         "test/core/seam-end.test.ts",
         "test/core/seam-signal-proof.test.ts",
@@ -372,6 +373,7 @@
         "test/mutex.test.ts",
         "test/no-run-archive.test.ts",
         "test/package-boundary.test.ts",
+        "test/core/proc-windows-abort.test.ts",
         "test/proc.test.ts",
         "test/prompts-config-and-defaults.test.ts",
         "test/prompts-outcome.test.ts",
@@ -678,7 +680,8 @@
         "test/kernel/test-runtimes-pack.test.ts",
         "test/kernel/test-runtimes-tiers.test.ts",
         "test/kernel/turn-seam-reap.test.ts",
-        "test/kernel/turn-seam-timeout.test.ts"
+        "test/kernel/turn-seam-timeout.test.ts",
+        "test/kernel/turn-seam-timeout-windows.test.ts"
       ]
     },
     {

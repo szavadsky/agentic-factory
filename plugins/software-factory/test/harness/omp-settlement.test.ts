@@ -10,7 +10,7 @@ import {
   OmpRpcExit,
   OmpRpcTimeout,
 } from "../../src/harness/omp/rpc.js";
-import { killPids, waitForPid } from "../helpers/process.js";
+import { killPids, waitDead, waitForPid } from "../helpers/process.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp, removeTree } from "../helpers/tmp.js";
 
@@ -59,6 +59,12 @@ rl.on("line", (line) => {
     write({ type: "prompt_result", id: frame.id, status: "completed", sessionSettled: true });
   }
 });
+`;
+
+/** A fake omp RPC that writes ready, then hangs forever ignoring stdin. */
+const HUNG_OMP = `
+process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\n");
+setInterval(() => {}, 1000);
 `;
 
 describe("omp seam settlement", () => {
@@ -130,6 +136,52 @@ describe("omp seam settlement", () => {
       processes.mockRestore();
       warned.mockRestore();
       await reapGateProcesses(dir);
+      removeTree(dir);
+    }
+  }, 20_000);
+
+  it("does not signal an rpc child whose live identity no longer matches", async () => {
+    const dir = makeTmp("omp-identity-mismatch-");
+    const binary = writeStubExecutable(dir, "fake-omp.js", HUNG_OMP);
+    const os = hostOs();
+    let current: string | undefined = "leader";
+    const realProcessStartTime = os.processStartTime.bind(os);
+    const processStartTime = spyOn(os, "processStartTime").mockImplementation(
+      (pid: number) => (pid > 0 ? current : realProcessStartTime(pid)),
+    );
+    const killGroupCallers: string[] = [];
+    const killGroup = spyOn(os, "killGroup").mockImplementation(() => {
+      killGroupCallers.push(
+        new Error().stack
+          ?.split("\n")
+          .slice(2)
+          .find((line) => !line.includes("at unknown")) ?? "",
+      );
+    });
+    let rpc: OmpRpc | undefined;
+    try {
+      rpc = new OmpRpc({ binary, args: [], cwd: dir });
+      expect(rpc.pid).toBeGreaterThan(0);
+      expect(hostOs().isProcessAlive(rpc.pid)).toBe(true);
+      await rpc.awaitFrame((frame) => frame.type === "ready", 5_000, "ready");
+      // The claim no longer matches; seam settlement may still signal from
+      // its own fresh snapshot (spy no-op), so assertions target kill-site
+      // calls by caller frame and stub liveness — a child.kill fallback
+      // would kill the stub.
+      current = "reuser";
+      await rpc.close(200);
+      expect(
+        killGroupCallers.filter((caller) => caller.includes("rpc.ts")),
+      ).toEqual([]);
+      expect(hostOs().isProcessAlive(rpc.pid)).toBe(true);
+    } finally {
+      processStartTime.mockRestore();
+      killGroup.mockRestore();
+      if (rpc !== undefined) {
+        hostOs().killGroup(rpc.pid, "SIGKILL");
+        killPids([rpc.pid]);
+        await waitDead([rpc.pid], 10_000);
+      }
       removeTree(dir);
     }
   }, 20_000);

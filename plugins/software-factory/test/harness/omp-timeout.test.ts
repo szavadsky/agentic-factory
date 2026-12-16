@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { hostOs } from "../../src/core/os/index.js";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import { SPAWN_ALLOWANCE_MS } from "../helpers/host-latency.js";
 import { waitForPid } from "../helpers/process.js";
@@ -372,6 +373,7 @@ function ompHarnessFakeProcessPart7() {
 const ABORT_ORDER_OMP = `import fs from "node:fs";
 import readline from "node:readline";
 const log = (event) => fs.appendFileSync(process.env.FAKE_OMP_LOG, event + "\\n");
+if (process.env.FAKE_OMP_PID_FILE) fs.writeFileSync(process.env.FAKE_OMP_PID_FILE, String(process.pid));
 process.on("SIGTERM", () => { log("sigterm"); process.exit(0); });
 process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\n");
 let aborted = false;
@@ -398,7 +400,9 @@ function ompHarnessFakeProcessPart8() {
     const tmp = makeTmp("omp-abort-order-");
     const binary = writeStubExecutable(tmp, "fake-omp.js", ABORT_ORDER_OMP);
     const logFile = path.join(tmp, "events.log");
+    const pidFile = path.join(tmp, "omp.pid");
     process.env.FAKE_OMP_LOG = logFile;
+    process.env.FAKE_OMP_PID_FILE = pidFile;
     process.env.FAKE_OMP_MODE = mode;
     try {
       const harness = new OmpHarness({
@@ -415,27 +419,37 @@ function ompHarnessFakeProcessPart8() {
         timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 150 },
       });
       const events = fs.readFileSync(logFile, "utf8").trim().split("\n");
-      return { result, events, elapsed: Date.now() - started };
+      const pid = Number.parseInt(fs.readFileSync(pidFile, "utf8").trim(), 10);
+      return {
+        result,
+        events,
+        aliveAtReturn: hostOs().isProcessAlive(pid),
+        elapsed: Date.now() - started,
+      };
     } finally {
       delete process.env.FAKE_OMP_LOG;
+      delete process.env.FAKE_OMP_PID_FILE;
       delete process.env.FAKE_OMP_MODE;
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   };
 
-  it.skipIf(process.platform === "win32")(
-    "an abort whose post-abort queries never answer closes stdin before SIGTERM",
-    async () => {
-      const { events, elapsed } = await run("hung");
-      expect(events.indexOf("stdin-closed")).toBeGreaterThanOrEqual(0);
+  it("an abort whose post-abort queries never answer closes stdin before SIGTERM", async () => {
+    const { events, aliveAtReturn, elapsed } = await run("hung");
+    expect(events.indexOf("stdin-closed")).toBeGreaterThanOrEqual(0);
+    expect(aliveAtReturn).toBe(false);
+    if (process.platform === "win32") {
+      // taskkill /F ends the stub without a catchable SIGTERM; stdin close is
+      // the only event the process logs before the forceful tree kill.
+      expect(events).toEqual(["stdin-closed"]);
+    } else {
       expect(events.indexOf("stdin-closed")).toBeLessThan(
         events.indexOf("sigterm"),
       );
-      // abort 150ms + yield 2s + term 1s + kill 0.5s, with slack.
-      expect(elapsed).toBeLessThan(150 + 2_000 + 1_000 + 500 + 2_000);
-    },
-    20_000,
-  );
+    }
+    // abort 150ms + yield 2s + term 1s + kill 0.5s, with slack.
+    expect(elapsed).toBeLessThan(150 + 2_000 + 1_000 + 500 + 2_000);
+  }, 20_000);
 
   it("a responsive harness still returns session usage after abort", async () => {
     const { result } = await run("responsive");

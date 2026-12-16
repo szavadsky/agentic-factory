@@ -95,6 +95,7 @@ const running = runProcess({
     grandchildSurvived,
   ],
   cwd: dir,
+  timeoutSec: 60,
 });
 await waitForFile(grandchildPid);
 await terminateAllChildGroups(200);

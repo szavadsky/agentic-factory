@@ -199,7 +199,7 @@ describe("Windows OS driver", () => {
     os.killGroup(1332, "SIGKILL");
     os.killGroup(0, "SIGKILL");
     expect(execCalls).toEqual([
-      ["taskkill", "/PID", "1332", "/T"],
+      ["taskkill", "/PID", "1332", "/T", "/F"],
       ["taskkill", "/PID", "1332", "/T", "/F"],
     ]);
   });

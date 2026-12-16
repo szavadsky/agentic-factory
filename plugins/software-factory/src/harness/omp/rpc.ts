@@ -292,12 +292,7 @@ export class OmpRpc {
   private kill(signal: NodeJS.Signals): void {
     if (this.exitResult || this.leaderExited) return;
     if (this.pid > 0) {
-      if (!maySignalClaim(this.leaderStart)) {
-        try {
-          this.child.kill(signal);
-        } catch {}
-        return;
-      }
+      if (!maySignalClaim(this.leaderStart)) return;
       this.seamCaptured = captureSeamTree(this.pid);
       hostOs().killGroup(this.pid, signal);
       return;

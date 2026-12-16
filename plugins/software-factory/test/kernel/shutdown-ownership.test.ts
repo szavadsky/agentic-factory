@@ -88,6 +88,7 @@ describe("child group ownership at shutdown", () => {
       running = runProcess({
         cmd: [process.execPath, "-e", PIPE_HOLDING_LEADER, survivorPidFile],
         cwd: dir,
+        timeoutSec: 60,
         onSpawn: (pid) => {
           leaderPid = pid;
         },
@@ -234,6 +235,7 @@ describe("child group ownership at shutdown", () => {
       running = runProcess({
         cmd: [process.execPath, "-e", PIPE_HOLDING_LEADER, survivorPidFile],
         cwd: dir,
+        timeoutSec: 60,
         onSpawn: (pid) => {
           leaderPid = pid;
         },
@@ -404,4 +406,46 @@ describe("child group ownership at shutdown", () => {
       unregisterChildGroup(claim);
     }
   });
+
+  noSignalTimeoutReapCase();
 });
+
+/** Shutdown reaps a runProcess child registered without signal or timeout. */
+function noSignalTimeoutReapCase(): void {
+  it("shutdown reaps a runProcess child registered without signal or timeout", async () => {
+    const dir = makeTmp("shutdown-no-signal-timeout-");
+    let childPid: number | undefined;
+    let running: Promise<unknown> | undefined;
+    try {
+      running = runProcess({
+        cmd: [process.execPath, "-e", "setInterval(() => {}, 1000)"],
+        cwd: dir,
+        onSpawn: (pid) => {
+          childPid = pid;
+        },
+      });
+      await Bun.sleep(100);
+      if (childPid === undefined) throw new Error("child pid missing");
+      const pid = childPid;
+      await terminateAllChildGroups(50);
+      await running;
+      let alive = true;
+      try {
+        process.kill(pid, 0);
+      } catch {
+        alive = false;
+      }
+      expect(alive).toBe(false);
+    } finally {
+      if (childPid !== undefined) {
+        try {
+          process.kill(childPid, "SIGKILL");
+        } catch {
+          // Already gone.
+        }
+        await waitDead([childPid]);
+      }
+      await removeDir(dir);
+    }
+  }, 20_000);
+}

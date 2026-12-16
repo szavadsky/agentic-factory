@@ -19,20 +19,24 @@ fs.writeFileSync(process.argv[2], String(process.pid));
 setInterval(() => {}, 1000);
 `;
 
+function runtimeFor(dir: string): AcpxRuntime {
+  return {
+    id: "acpx-settle",
+    command: { binary: process.execPath, prefix: [] },
+    acpx: { agent: "test", env: {} },
+    retention: "short",
+    sessionDir: dir,
+    activePids: new Map(),
+  };
+}
+
 describe("harness settlement", () => {
   it("settles an abort whose leader survived its kill bound", async () => {
     const dir = makeTmp("acpx-abort-settle-");
     const script = path.join(dir, "stubborn.js");
     const pidFile = path.join(dir, "leader.pid");
     fs.writeFileSync(script, STUBBORN);
-    const runtime: AcpxRuntime = {
-      id: "acpx-settle",
-      command: { binary: process.execPath, prefix: [] },
-      acpx: { agent: "test", env: {} },
-      retention: "short",
-      sessionDir: dir,
-      activePids: new Map(),
-    };
+    const runtime = runtimeFor(dir);
     const seam = new AcpxSeam(dir);
     const os = hostOs();
     // The kill bound is the only thing that can end this run; a failed kill is
@@ -67,6 +71,64 @@ describe("harness settlement", () => {
       if (pid > 0) {
         killPids([pid]);
         hostOs().killGroup(pid, "SIGKILL");
+      }
+      await seam.end();
+      removeTree(dir);
+    }
+  }, 20_000);
+
+  it("does not signal a prompt child whose live identity no longer matches", async () => {
+    const dir = makeTmp("acpx-identity-");
+    const script = path.join(dir, "wait.js");
+    const pidFile = path.join(dir, "leader.pid");
+    fs.writeFileSync(
+      script,
+      `const fs = require("node:fs");
+fs.writeFileSync(process.argv[2], String(process.pid));
+setInterval(() => {}, 1000);
+`,
+    );
+    const runtime = runtimeFor(dir);
+    const seam = new AcpxSeam(dir);
+    const os = hostOs();
+    const realStart = os.processStartTime.bind(os);
+    let current = "leader";
+    const startTime = spyOn(os, "processStartTime").mockImplementation(
+      (target) => (target > 0 ? current : realStart(target)),
+    );
+    const kill = spyOn(os, "killGroup").mockImplementation(() => {});
+    const controller = new AbortController();
+    let pid = 0;
+    try {
+      const pending = runPromptProcess(
+        runtime,
+        runtime.acpx,
+        [script, pidFile],
+        dir,
+        { responseMs: 0, noProgressMs: 0, abortMs: 60_000 },
+        new AcpxTranscriptParser(),
+        undefined,
+        controller.signal,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        seam,
+      );
+      pid = await waitForPid(pidFile);
+      current = "reuser";
+      controller.abort();
+      const result = await pending;
+      expect(result.aborted).toBe(true);
+      expect(kill.mock.calls.filter(([pgid]) => pgid === pid)).toEqual([]);
+      // No live-handle fallback: a mismatched numeric pid is left alone.
+      expect(os.isProcessAlive(pid)).toBe(true);
+    } finally {
+      startTime.mockRestore();
+      kill.mockRestore();
+      if (pid > 0) {
+        killPids([pid]);
+        os.killGroup(pid, "SIGKILL");
       }
       await seam.end();
       removeTree(dir);

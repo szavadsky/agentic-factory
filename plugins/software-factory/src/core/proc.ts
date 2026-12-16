@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 import { createActiveTimer, detectSuspend, getClock } from "./clock.js";
 import { childEnv } from "./env.js";
-import { hostOs, type SandboxCommand } from "./os/index.js";
+import { hostOs, type Os, type SandboxCommand } from "./os/index.js";
 import {
   maySignalClaim,
   registerChildGroup,
@@ -101,7 +101,7 @@ class HeadTailBuffer {
 }
 
 /** SIGKILL the child's process group; without a group, kill the child alone. */
-function killGroupNow(child: ReturnType<typeof spawn>): void {
+function killGroupNow(child: ReturnType<typeof spawn>, os: Os): void {
   const pid = child.pid;
   if (!pid || pid <= 0) {
     try {
@@ -109,21 +109,22 @@ function killGroupNow(child: ReturnType<typeof spawn>): void {
     } catch {}
     return;
   }
-  hostOs().killGroup(pid, "SIGKILL");
+  os.killGroup(pid, "SIGKILL");
 }
 
 /** The spawn spec for a string shell command or an argument array. */
 function commandSpec(
   cmd: string | string[],
   sandbox?: SandboxCommand,
+  os: Os = hostOs(),
 ): { executable: string; args: string[] } | { error: string } {
   if (typeof cmd === "string") {
-    const shell = hostOs().shell(cmd);
-    return hostOs().sandboxedSpec(shell.executable, shell.args, sandbox);
+    const shell = os.shell(cmd);
+    return os.sandboxedSpec(shell.executable, shell.args, sandbox);
   }
   const [executable, ...args] = cmd;
   if (executable === undefined) return { error: "Empty command array" };
-  return hostOs().sandboxedSpec(executable, args, sandbox);
+  return os.sandboxedSpec(executable, args, sandbox);
 }
 
 /**
@@ -184,9 +185,10 @@ function spawnChild(
 /** Registers the child's process group when it has one; the group stays registered only until the leader's exit is observed. */
 function registerGrouped(
   child: ReturnType<typeof spawn>,
+  os: Os,
 ): ChildGroupClaim | undefined {
   if (!child.pid || child.pid <= 0) return undefined;
-  return registerChildGroup(child.pid);
+  return registerChildGroup(child.pid, os);
 }
 
 /** Clears the child's process-group claim when it had one. */
@@ -251,6 +253,7 @@ class ProcessRun {
     private readonly options: RunProcessOptions,
     private readonly spec: { executable: string; args: string[] },
     private readonly resolve: (result: ProcessResult) => void,
+    private readonly os: Os,
   ) {
     this.startWall = this.clock.now();
     this.startMono = this.clock.monotonic();
@@ -279,9 +282,12 @@ class ProcessRun {
       return;
     }
     this.child = spawned.child;
-    this.leaderStart = registerGrouped(this.child);
     const pid = this.child.pid;
-    if (pid && pid > 0) this.options.onSpawn?.(pid);
+    if (pid && pid > 0) {
+      this.options.onSpawn?.(pid);
+    }
+    // Shutdown and takeover retain the original claim and reap a verified live child even without signal or timeout, so registration is not gated on cancellability; the eager token read is what later kills validate against.
+    this.leaderStart = registerGrouped(this.child, this.os);
     this.wireStreams();
     writeStdin(this.child.stdin, this.options.stdin);
     this.wireAbort();
@@ -413,29 +419,19 @@ class ProcessRun {
     if (this.leaderExited) return;
     const pid = this.child.pid;
     if (!pid || pid <= 0) {
-      killGroupNow(this.child);
+      killGroupNow(this.child, this.os);
       return;
     }
+    if (!maySignalClaim(this.leaderStart, this.os)) return;
     this.options.onBeforeKill?.(pid);
-    if (maySignalClaim(this.leaderStart)) {
-      hostOs().killGroup(pid, "SIGTERM");
-    } else {
-      this.killLeader("SIGTERM");
-    }
+    this.os.killGroup(pid, "SIGTERM");
     setTimeout(() => {
       if (this.leaderExited) return;
-      if (maySignalClaim(this.leaderStart)) {
-        killGroupNow(this.child);
-      } else {
-        this.killLeader("SIGKILL");
-      }
+      if (!maySignalClaim(this.leaderStart, this.os)) return;
+      const latePid = this.child.pid;
+      if (!latePid || latePid <= 0) return;
+      killGroupNow(this.child, this.os);
     }, 500);
-  }
-
-  private killLeader(signal: "SIGTERM" | "SIGKILL"): void {
-    try {
-      this.child.kill(signal);
-    } catch {}
   }
 }
 
@@ -449,7 +445,10 @@ class ProcessRun {
  * streams are destroyed after a short grace period so a surviving grandchild
  * (e.g. setsid/daemonised) holding the pipes cannot hang the caller.
  */
-export function runProcess(options: RunProcessOptions): Promise<ProcessResult> {
+export function runProcess(
+  options: RunProcessOptions,
+  os: Os = hostOs(),
+): Promise<ProcessResult> {
   if (options.signal?.aborted) {
     return Promise.resolve({
       code: null,
@@ -460,7 +459,7 @@ export function runProcess(options: RunProcessOptions): Promise<ProcessResult> {
       durationMs: 0,
     });
   }
-  const spec = commandSpec(options.cmd, options.sandbox);
+  const spec = commandSpec(options.cmd, options.sandbox, os);
   if ("error" in spec) {
     return Promise.resolve({
       code: 1,
@@ -472,6 +471,6 @@ export function runProcess(options: RunProcessOptions): Promise<ProcessResult> {
     });
   }
   return new Promise<ProcessResult>((resolve) => {
-    new ProcessRun(options, spec, resolve).start();
+    new ProcessRun(options, spec, resolve, os).start();
   });
 }

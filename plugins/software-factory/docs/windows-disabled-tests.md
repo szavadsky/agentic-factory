@@ -63,10 +63,6 @@ registry below remains for single cases.
 
 - task frontmatter LSP protocol > answers initialize and publishes diagnostics on open and change
 
-## test/harness/omp-timeout.test.ts (1)
-
-- OmpHarness fake process > an abort whose post-abort queries never answer closes stdin before SIGTERM
-
 ## test/helpers/stub-exe.test.ts (2)
 
 - writeStubExecutable > runs two different scripts from one cached runner, compiling nothing for the second

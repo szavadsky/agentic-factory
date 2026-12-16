@@ -356,13 +356,8 @@ export class PromptProcessRun {
 
   private killGroup(signal: NodeJS.Signals): void {
     if (this.closed || this.leaderExited) return;
-    if (this.pid > 0 && !maySignalClaim(this.leaderStart)) {
-      try {
-        this.child?.kill(signal);
-      } catch {}
-      return;
-    }
     if (this.pid > 0) {
+      if (!maySignalClaim(this.leaderStart)) return;
       this.seam.capture(captureSeamTree(this.pid));
       hostOs().killGroup(this.pid, signal);
       return;

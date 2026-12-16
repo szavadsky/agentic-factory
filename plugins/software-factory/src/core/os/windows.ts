@@ -220,7 +220,7 @@ function startToken(
   return cimStartToken(row.createTicks, offsetMinutesAt(epochMs));
 }
 
-/** Liveness and tree kill. The leader stands for the group; `taskkill /T` takes the tree. */
+/** Liveness and tree kill. The leader stands for the group; `taskkill /T` takes the tree, forceful for every signal. */
 function windowsSignalApi(
   primitives: OsPrimitives,
 ): Pick<Os, "isProcessAlive" | "isGroupAlive" | "killGroup"> {
@@ -228,15 +228,10 @@ function windowsSignalApi(
   return {
     isProcessAlive,
     isGroupAlive: (pgid) => (pgid <= 0 ? false : isProcessAlive(pgid)),
-    killGroup: (pgid, signal) => {
+    killGroup: (pgid, _signal) => {
       if (pgid <= 0) return;
       try {
-        primitives.exec("taskkill", [
-          "/PID",
-          String(pgid),
-          "/T",
-          ...(signal === "SIGKILL" ? ["/F"] : []),
-        ]);
+        primitives.exec("taskkill", ["/PID", String(pgid), "/T", "/F"]);
       } catch {
         // Best-effort like the POSIX group kill: a dead group is the outcome.
       }
