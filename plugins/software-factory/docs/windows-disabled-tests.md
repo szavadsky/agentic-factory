@@ -563,3 +563,8 @@ latency/timeouts made the tests too slow or unreliable to run there.
 - Re-enabled after the merged darwin contract fix (39 pass):
   `test/core/os-darwin-probe.test.ts` and
   `test/scripts/run-tests-slot-probes.test.ts`
+
+## Added after run 49680894335 (frozen-head stabilization)
+
+- test/kernel/gate-findings.test.ts — a gate with no report > adjudicates a shell-only gate fixture by exit code and log, plus optional regexes (Windows follow-up: gate output paths print in MSYS /tmp form while recorded roots are C:\... paths, so root normalisation misses and inherited reds read as new)
+- test/kernel/promote-task.test.ts — promote barrier > drains the wave at a ready promote task and stops for the operator (Windows follow-up: kernel exception during beta's wave action adjudicates to infra instead of the promote stop)

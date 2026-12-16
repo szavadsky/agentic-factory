@@ -113,6 +113,7 @@ function registerKERNEL0Scenario5RedGatesOnTheMergedResultPart1(): void {
                 // records that silence, so the inherited failure has no signature.
                 output: "",
                 fingerprint: "red",
+                details: { findingSource: "log", evidenceLines: [] },
               },
             ],
           },
