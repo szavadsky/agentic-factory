@@ -22,132 +22,142 @@ aliases:
         subscription: claude
   pm:
     harness: omp
-    model: opencode-zen/muse-ember-1.1-free
+    model: opencode-go/deepseek-v4.1-flash
     effort: max
-    subscription: opencode-go-free
+    subscription: opencode-go
     escalateTo: escalation
     fallbacks:
       - harness: omp
-        model: opencode-go/deepseek-v4.1-flash
+        model: opencode-go/muse-ember-1.1
         effort: max
         subscription: opencode-go
   digest:
     harness: omp
-    model: opencode-zen/muse-ember-1.1-free
+    model: opencode-go/deepseek-v4.1-flash
     effort: max
-    subscription: opencode-go-free
+    subscription: opencode-go
     fallbacks:
       - harness: omp
-        model: opencode-go/deepseek-v4.1-flash
+        model: opencode-go/muse-ember-1.1
         effort: max
         subscription: opencode-go
   intent:
     harness: omp
-    model: opencode-zen/muse-ember-1.1-free
+    model: opencode-go/deepseek-v4.1-flash
     effort: max
-    subscription: opencode-go-free
+    subscription: opencode-go
     fallbacks:
       - harness: omp
-        model: opencode-go/deepseek-v4.1-flash
+        model: opencode-go/muse-ember-1.1
         effort: max
         subscription: opencode-go
   implementer:
     harness: omp
-    model: opencode-zen/muse-ember-1.1-free
+    model: opencode-go/deepseek-v4.1-flash
     effort: max
-    subscription: opencode-go-free
+    subscription: opencode-go
     timeouts:
       abortMs: 14400000 # 4h: cap suite-heavy turns below the 6h default
     fallbacks:
       - harness: omp
-        model: opencode-go/deepseek-v4.1-flash
+        model: opencode-go/muse-ember-1.1
         effort: max
         subscription: opencode-go
   implementer-b:
     harness: omp
-    model: opencode-zen/muse-ember-1.1-free
+    model: opencode-go/deepseek-v4.1-flash
     effort: max
-    subscription: opencode-go-free
+    subscription: opencode-go
     fallbacks:
       - harness: omp
-        model: opencode-go/deepseek-v4.1-flash
+        model: opencode-go/muse-ember-1.1
         effort: max
         subscription: opencode-go
   researcher:
     harness: omp
-    model: opencode-zen/muse-ember-1.1-free
+    model: opencode-go/deepseek-v4.1-flash
     effort: max
-    subscription: opencode-go-free
+    subscription: opencode-go
     fallbacks:
       - harness: omp
-        model: opencode-go/deepseek-v4.1-flash
+        model: opencode-go/muse-ember-1.1
         effort: max
         subscription: opencode-go
   reviewer:
     harness: omp
-    model: opencode-zen/muse-ember-1.1-free
+    model: opencode-go/deepseek-v4.1-flash
     effort: max
-    subscription: opencode-go-free
+    subscription: opencode-go
     timeouts:
-      abortMs: 14400000 # 4 h: same rule as implementer
+      abortMs: 14400000 # 4h: same rule as implementer
     fallbacks:
       - harness: omp
-        model: opencode-go/deepseek-v4.1-flash
+        model: opencode-go/muse-ember-1.1
         effort: max
         subscription: opencode-go
   qa:
     harness: omp
-    model: opencode-zen/muse-ember-1.1-free
+    model: opencode-go/deepseek-v4.1-flash
     effort: max
-    subscription: opencode-go-free
+    subscription: opencode-go
     timeouts:
-      abortMs: 14400000 # 4 h: same rule as implementer
+      abortMs: 14400000 # 4h: same rule as implementer
     fallbacks:
       - harness: omp
-        model: opencode-go/deepseek-v4.1-flash
+        model: opencode-go/muse-ember-1.1
         effort: max
         subscription: opencode-go
   plan-reviewer:
     harness: omp
-    model: opencode-zen/muse-ember-1.1-free
+    model: opencode-go/deepseek-v4.1-flash
     effort: max
-    subscription: opencode-go-free
+    subscription: opencode-go
     timeouts:
-      abortMs: 14400000 # 4 h: same rule as implementer
+      abortMs: 14400000 # 4h: same rule as implementer
     fallbacks:
       - harness: omp
-        model: opencode-go/deepseek-v4.1-flash
+        model: opencode-go/muse-ember-1.1
         effort: max
         subscription: opencode-go
   plan-checker:
     harness: omp
-    model: opencode-zen/muse-ember-1.1-free
+    model: opencode-go/deepseek-v4.1-flash
     effort: max
-    subscription: opencode-go-free
+    subscription: opencode-go
     timeouts:
-      abortMs: 14400000 # 4 h: same rule as implementer
+      abortMs: 14400000 # 4h: same rule as implementer
+    fallbacks:
+      - harness: omp
+        model: opencode-go/muse-ember-1.1
+        effort: max
+        subscription: opencode-go
+  escalation:
+    harness: omp
+    model: opencode-go/deepseek-v4.1-flash
+    effort: max
+    subscription: opencode-go
+    timeouts:
+      abortMs: 14400000 # 4h: fix turns run suites too
+    fallbacks:
+      - harness: omp
+        model: opencode-go/muse-ember-1.1
+        effort: max
+        subscription: opencode-go
+  steward:
+    harness: omp
+    model: opencode-go/muse-ember-1.1
+    effort: max
+    subscription: opencode-go
     fallbacks:
       - harness: omp
         model: opencode-go/deepseek-v4.1-flash
         effort: max
         subscription: opencode-go
-  escalation:
+  decider:
     harness: omp
-    model: opencode-zen/muse-ember-1.1-free
+    model: opencode-go/muse-ember-1.1
     effort: max
-    subscription: opencode-go-free
-    timeouts:
-      abortMs: 14400000 # 4 h: fix turns run suites too
-    fallbacks:
-      - harness: omp
-        model: opencode-go/deepseek-v4.1-flash
-        effort: max
-        subscription: opencode-go # the Go account, not a Claude pool leg
-  steward:
-    harness: omp
-    model: opencode-zen/muse-ember-1.1-free
-    effort: max
-    subscription: opencode-go-free
+    subscription: opencode-go
     fallbacks:
       - harness: omp
         model: opencode-go/deepseek-v4.1-flash
@@ -155,12 +165,12 @@ aliases:
         subscription: opencode-go
   pack-preparer:
     harness: omp
-    model: opencode-zen/muse-ember-1.1-free
+    model: opencode-go/deepseek-v4.1-flash
     effort: max
-    subscription: opencode-go-free
+    subscription: opencode-go
     fallbacks:
       - harness: omp
-        model: opencode-go/deepseek-v4.1-flash
+        model: opencode-go/muse-ember-1.1
         effort: max
         subscription: opencode-go
 
