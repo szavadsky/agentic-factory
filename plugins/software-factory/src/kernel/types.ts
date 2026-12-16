@@ -9,7 +9,6 @@ export {
   concernSchema,
   DEV_PIPELINE_OUTCOMES,
   devPipelineOutcomeSchema,
-  gateAdjudicationSchema,
   normalizeSlug,
   outcomeRoleFields,
   outcomeSchema,
@@ -28,11 +27,12 @@ export {
   steerRouteSchema,
   steerRouteEntrySchema,
 } from "./types/outcome.js";
+export { gateAdjudicationSchema } from "./types/gate-adjudication.js";
+export type { GateAdjudication } from "./types/gate-adjudication.js";
 export type {
   ArchitectDecision,
   Concern,
   DevPipelineOutcome,
-  GateAdjudication,
   ConcernId,
   Outcome,
   PlanCheck,
