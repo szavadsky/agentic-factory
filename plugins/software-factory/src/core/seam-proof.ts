@@ -172,6 +172,20 @@ export function flattenTargets(
   return groups;
 }
 
+/**
+ * Merges captured proofs by group and identity, keeping the first proof seen
+ * for each identity.
+ */
+export function mergeCapturedProofs(
+  existing: Iterable<CapturedGroup>,
+  added: Iterable<CapturedGroup>,
+): CapturedGroup[] {
+  const targets = new Map<number, CapturedGroup[]>();
+  addProofs(targets, existing);
+  addProofs(targets, added);
+  return flattenTargets(targets);
+}
+
 function memberToken(
   pid: number,
   tokens: Map<number, string | undefined>,

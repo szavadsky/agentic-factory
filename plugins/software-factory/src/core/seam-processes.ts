@@ -9,75 +9,58 @@
 
 import { hostOs } from "./os/index.js";
 import type { OsProcess } from "./os/types.js";
-import { currentLaunchId, parseSeamMarker } from "./seam-marker.js";
+import { currentLaunchId } from "./seam-marker.js";
 import {
   addCapturedProofTargets,
   addFreshTargets,
   flattenTargets,
   indexCapturedProofs,
+  mergeCapturedProofs,
   proofState,
   terminateCapturedGroups,
   unprovenExclusions,
 } from "./seam-proof.js";
-import { treeGroupsFor } from "./seam-groups.js";
-import type { CapturedGroup, EndedSeam, SeamEntry, SeamRoot } from "./types.js";
+import { markedGroups, ownPgid, treeGroupsFor } from "./seam-groups.js";
+import type { CapturedGroup, EndedSeam, SeamRoot } from "./types.js";
 import {
   occupantStartedAfter,
   reusedRootPids,
   seamTreeMembers,
 } from "./seam-tree.js";
 import {
-  dirKey,
   forgetUnresolved,
   LaunchTakeoverUnresolvedError,
   liveSeamIds,
   liveTrackedPgids,
-  recordUnresolved,
   rememberUnresolved,
   SeamCleanupUnresolvedError,
-  takeTrackedUnder,
   trackSeamGroup,
   trackedEntryFor,
-  unresolvedForDir,
 } from "./seam-registry.js";
+import { REAP_SETTLE_MS, reapGateProcesses } from "./seam-removal.js";
 export { captureSeamTree } from "./seam-capture.js";
 export {
+  REAP_SETTLE_MS,
   SeamCleanupUnresolvedError,
+  reapGateProcesses,
   seamTreeMembers,
   trackSeamGroup,
   treeGroupsFor,
 };
 
-/** Longest the settled stray sweep keeps re-snapshotting after a seam ends. */
-export const REAP_SETTLE_MS = 2_000;
-
 /** Poll step between fresh snapshots while a reaped leader is still alive. */
 const REAP_SETTLE_POLL_MS = 25;
 
-/** The factory's own process group in `processes`. */
-function ownPgid(processes: readonly OsProcess[]): number | undefined {
-  return processes.find((proc) => proc.pid === process.pid)?.pgid;
+/** One pass of the seam-settling loop: unresolved flag and captured proof. */
+interface ReapStep {
+  readonly unresolved: boolean;
+  readonly captured: readonly CapturedGroup[];
 }
 
-/**
- * Groups with a member marked for `launchId` whose seam id `pick` accepts.
- * The factory's own group is never targeted.
- */
-function markedGroups(
-  processes: readonly OsProcess[],
-  launchId: string,
-  pick: (seamId: string) => boolean,
-): Set<number> {
-  const own = ownPgid(processes);
-  const targets = new Set<number>();
-  for (const proc of processes) {
-    if (proc.pid === process.pid || proc.seam === undefined) continue;
-    if (proc.pgid <= 1 || proc.pgid === own) continue;
-    const marker = parseSeamMarker(proc.seam);
-    if (marker?.launchId !== launchId || !pick(marker.seamId)) continue;
-    targets.add(proc.pgid);
-  }
-  return targets;
+/** Final verdict of a settling loop, with its carried captured proof. */
+interface Settlement {
+  readonly settled: boolean;
+  readonly captured: readonly CapturedGroup[];
 }
 
 /** Reaps snapshot-proved marked groups, reporting missing proof. */
@@ -85,7 +68,7 @@ async function terminateMarked(
   processes: readonly OsProcess[],
   pgids: Iterable<number>,
   captured?: readonly CapturedGroup[],
-): Promise<{ readonly unresolved: boolean }> {
+): Promise<ReapStep> {
   const index = indexCapturedProofs(processes, captured);
   const excluded = unprovenExclusions(processes, index);
   const targets = new Map<number, CapturedGroup[]>();
@@ -93,7 +76,12 @@ async function terminateMarked(
     ownPgid: ownPgid(processes),
     excluded,
   });
-  return terminateCapturedGroups(flattenTargets(targets));
+  const groups = flattenTargets(targets);
+  const result = await terminateCapturedGroups(groups);
+  return {
+    unresolved: result.unresolved,
+    captured: mergeCapturedProofs(captured ?? [], groups),
+  };
 }
 
 /**
@@ -160,7 +148,7 @@ async function reapSeamTree(
   processes: readonly OsProcess[],
   roots: readonly SeamRoot[],
   captured: readonly CapturedGroup[] = [],
-): Promise<boolean> {
+): Promise<ReapStep> {
   const index = indexCapturedProofs(processes, captured);
   const excluded = unprovenExclusions(processes, index);
   const reusedRoot = reusedRootPids(processes, roots);
@@ -186,7 +174,12 @@ async function reapSeamTree(
     reused,
     reusedRoot,
   });
-  return (await terminateCapturedGroups(flattenTargets(targets))).unresolved;
+  const groups = flattenTargets(targets);
+  const result = await terminateCapturedGroups(groups);
+  return {
+    unresolved: result.unresolved,
+    captured: mergeCapturedProofs(captured, groups),
+  };
 }
 
 function ancestryGroups(
@@ -216,7 +209,7 @@ function ancestryGroups(
 async function reapAncestryRoots(
   processes: readonly OsProcess[],
   seam: EndedSeam,
-): Promise<boolean> {
+): Promise<ReapStep> {
   const index = indexCapturedProofs(processes, seam.captured);
   const excluded = unprovenExclusions(processes, index);
   const targets = new Map<number, CapturedGroup[]>();
@@ -227,7 +220,12 @@ async function reapAncestryRoots(
     index,
     { ownPgid: ownPgid(processes), excluded },
   );
-  return (await terminateCapturedGroups(flattenTargets(targets))).unresolved;
+  const groups = flattenTargets(targets);
+  const result = await terminateCapturedGroups(groups);
+  return {
+    unresolved: result.unresolved,
+    captured: mergeCapturedProofs(seam.captured ?? [], groups),
+  };
 }
 
 /**
@@ -308,19 +306,30 @@ function leaderPresent(
  * Reaps strays after a seam ends, settling the process table: each iteration
  * takes a fresh snapshot, kills the stray groups plus the ending seam's leader
  * tree plus ancestry roots and captured groups, and repeats until a snapshot
- * finds nothing left to kill. Returns once the leader is absent from a clean
- * snapshot or the settle deadline passes, polling while the leader is alive.
+ * finds nothing left to kill. Returns only once a fresh snapshot finds no
+ * targets and no leader present, polling while the leader is alive but no
+ * group is targeted. After signalling, always loops to a fresh snapshot; the
+ * deadline never clears a settlement on its own.
  *
- * Returns false when a snapshot is unavailable or a live group's ownership
- * cannot be proved (never reads as clean), true once a verified snapshot
- * settles or the deadline passes on verified snapshots.
+ * Returns `settled: false` together with the captured proofs carried so far
+ * when a snapshot is unavailable or a live group's ownership cannot be
+ * proved (never reads as clean), when a fresh snapshot at or past the settle
+ * deadline still has targets or a present leader (deadline survivors or
+ * unproven groups), and `settled: true` only once a verified fresh snapshot
+ * settles clean. The returned captured proofs preserve the identities
+ * observed for every targeted group so callers can carry them across an
+ * unresolved cleanup.
  */
-async function reapSeamStraysSettled(seam: EndedSeam): Promise<boolean> {
+async function reapSeamStraysSettled(
+  seam: EndedSeam,
+  initialCaptured: readonly CapturedGroup[],
+): Promise<Settlement> {
   const deadline = Date.now() + REAP_SETTLE_MS;
+  let captured = mergeCapturedProofs([], initialCaptured);
   for (;;) {
     const processes = hostOs().processes();
-    if (processes === undefined) return false;
-    const index = indexCapturedProofs(processes, seam.captured);
+    if (processes === undefined) return { settled: false, captured };
+    const index = indexCapturedProofs(processes, captured);
     const excluded = unprovenExclusions(processes, index);
     const reusedRoot = reusedRootPids(processes, seam.roots);
     const reused = new Set<number>(reusedRoot);
@@ -334,15 +343,19 @@ async function reapSeamStraysSettled(seam: EndedSeam): Promise<boolean> {
       reusedRoot,
     );
     if (targets.size > 0) {
-      const result = await terminateCapturedGroups(flattenTargets(targets));
-      if (result.unresolved) return false;
-      if (Date.now() >= deadline) return true;
+      const targetProofs = flattenTargets(targets);
+      captured = mergeCapturedProofs(captured, targetProofs);
+      if (Date.now() >= deadline) return { settled: false, captured };
+      const result = await terminateCapturedGroups(targetProofs);
+      if (result.unresolved) return { settled: false, captured };
       continue;
     }
-    if (!leaderPresent(processes, seam, index) || Date.now() >= deadline) {
-      return true;
+    if (leaderPresent(processes, seam, index)) {
+      if (Date.now() >= deadline) return { settled: false, captured };
+      await new Promise((resolve) => setTimeout(resolve, REAP_SETTLE_POLL_MS));
+      continue;
     }
-    await new Promise((resolve) => setTimeout(resolve, REAP_SETTLE_POLL_MS));
+    return { settled: true, captured };
   }
 }
 
@@ -364,36 +377,45 @@ async function reapSeamStraysSettled(seam: EndedSeam): Promise<boolean> {
  * `reapGateProcesses`, and only a verified snapshot settles clean. An earlier
  * tree-reap error propagates after a clean settlement.
  */
-async function reapPrimarySeams(seam: EndedSeam): Promise<boolean> {
+async function reapPrimarySeams(seam: EndedSeam): Promise<ReapStep> {
   const treeReap = seam.abnormal && seam.pid !== undefined && seam.pid > 1;
   const hasRoots = seam.roots.some((root) => root.pid > 1);
-  if (!treeReap && !hasRoots) return false;
+  if (!treeReap && !hasRoots)
+    return { unresolved: false, captured: seam.captured ?? [] };
   const processes = hostOs().processes();
-  if (processes === undefined) return false;
+  if (processes === undefined)
+    return { unresolved: false, captured: seam.captured ?? [] };
   let unresolved = false;
+  let captured: readonly CapturedGroup[] = seam.captured ?? [];
   if (treeReap && seam.pid !== undefined) {
-    unresolved =
-      (await reapSeamTree(seam.pid, processes, seam.roots, seam.captured)) ||
-      unresolved;
+    const tree = await reapSeamTree(seam.pid, processes, seam.roots, captured);
+    unresolved = tree.unresolved || unresolved;
+    captured = tree.captured;
     const marked = await terminateMarked(
       processes,
       markedGroups(processes, currentLaunchId(), (id) => id === seam.seamId),
-      seam.captured,
+      captured,
     );
     unresolved = marked.unresolved || unresolved;
+    captured = mergeCapturedProofs(captured, marked.captured);
   }
   if (hasRoots) {
-    unresolved = (await reapAncestryRoots(processes, seam)) || unresolved;
+    const roots = await reapAncestryRoots(processes, seam);
+    unresolved = roots.unresolved || unresolved;
+    captured = mergeCapturedProofs(captured, roots.captured);
   }
-  return unresolved;
+  return { unresolved, captured };
 }
 
 export async function endSeam(seam: EndedSeam): Promise<void> {
   let primaryError: unknown;
   let primaryFailed = false;
-  let unresolved = false;
+  let primary: ReapStep = {
+    unresolved: false,
+    captured: seam.captured ?? [],
+  };
   try {
-    unresolved = await reapPrimarySeams(seam);
+    primary = await reapPrimarySeams(seam);
   } catch (error) {
     primaryFailed = true;
     primaryError = error;
@@ -402,91 +424,14 @@ export async function endSeam(seam: EndedSeam): Promise<void> {
   seam.release?.();
   const settled = await reapSeamStraysSettled(
     seam.abnormal ? seam : { ...seam, pid: undefined },
+    primary.captured,
   );
-  if (!settled || unresolved) {
+  if (!settled.settled || primary.unresolved) {
     if (tracked !== undefined) {
-      rememberUnresolved(seam.seamId, tracked.dir, seam.pid);
+      rememberUnresolved(seam.seamId, tracked.dir, seam.pid, settled.captured);
     }
     throw new SeamCleanupUnresolvedError(seam.seamId, tracked?.dir);
   }
   forgetUnresolved(seam.seamId);
   if (primaryFailed) throw primaryError;
-}
-
-/**
- * Groups to kill at removal from one verified snapshot, present members only,
- * each carrying the identity that snapshot observed. A recorded pgid is never
- * walked after a failed snapshot — it may name a replacement group; only
- * marker-proven groups from this verified snapshot are reaped for an
- * unresolved seam.
- */
-function removalTargets(
-  processes: readonly OsProcess[],
-  removed: readonly SeamEntry[],
-  unresolved: ReturnType<typeof unresolvedForDir>,
-): CapturedGroup[] {
-  const index = indexCapturedProofs(processes, undefined);
-  const excluded = unprovenExclusions(processes, index);
-  const owner = ownPgid(processes);
-  const targets = new Map<number, CapturedGroup[]>();
-  const live = liveSeamIds();
-  addFreshTargets(
-    targets,
-    processes,
-    markedGroups(processes, currentLaunchId(), (seamId) => !live.has(seamId)),
-    index,
-    { ownPgid: owner, excluded },
-  );
-  const tracked = new Set<number>();
-  for (const entry of removed) {
-    for (const group of treeGroupsFor(entry.pgid, processes)) {
-      tracked.add(group);
-    }
-  }
-  addFreshTargets(targets, processes, tracked, index, {
-    ownPgid: owner,
-    excluded,
-    protectedGroups: liveTrackedPgids(),
-  });
-  for (const [seamId] of unresolved) {
-    addFreshTargets(
-      targets,
-      processes,
-      markedGroups(processes, currentLaunchId(), (id) => id === seamId),
-      index,
-      { ownPgid: owner, excluded },
-    );
-  }
-  return flattenTargets(targets);
-}
-
-/**
- * Kills process groups of seams registered under `dir` (and descendant trees)
- * plus other marked strays, carrying each group's snapshot identity through
- * TERM and KILL. Untracked+unrecorded returns without a snapshot. A recorded
- * failure surfaces even when untracked: a verified snapshot reaps and clears,
- * an unavailable snapshot or missing proof throws `SeamCleanupUnresolvedError`.
- * Removal calls this before deleting the directory; the factory's own group is
- * never a target.
- */
-export async function reapGateProcesses(dir: string): Promise<void> {
-  const key = dirKey(dir);
-  const unresolved = unresolvedForDir(key);
-  const removed = takeTrackedUnder(key);
-  if (removed.length === 0 && unresolved.length === 0) return;
-
-  const processes = hostOs().processes();
-  const seamId = unresolved[0]?.[0] ?? removed[0]?.seamId ?? "unknown";
-  if (processes === undefined) {
-    recordUnresolved(removed, key);
-    throw new SeamCleanupUnresolvedError(seamId, key);
-  }
-  const result = await terminateCapturedGroups(
-    removalTargets(processes, removed, unresolved),
-  );
-  if (result.unresolved) {
-    recordUnresolved(removed, key);
-    throw new SeamCleanupUnresolvedError(seamId, key);
-  }
-  for (const [id] of unresolved) forgetUnresolved(id);
 }

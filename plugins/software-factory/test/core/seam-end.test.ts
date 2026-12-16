@@ -434,30 +434,30 @@ describe("endSeam", () => {
     const dir = makeTmp("seam-end-stale-pgid-");
     const seamId = newSeamId();
     const releaseLeader = trackSeamGroup(dir, 500, seamId);
-    const processTable = spyOn(hostOs(), "processes").mockImplementation(
-      () => undefined,
-    );
-    const { kills, restore } = spyKills();
+    let current: OsProcess[] | undefined;
+    const spy = spyOn(hostOs(), "processes").mockImplementation(() => current);
+    const { kills, restore } = spyKills((pgid) => {
+      current = current?.filter((item) => item.pgid !== pgid);
+    });
     try {
       await expect(
         endSeam({
           seamId,
           pid: 500,
-          captured: [],
           abnormal: true,
           roots: [],
           release: releaseLeader,
         }),
       ).rejects.toThrow(SeamCleanupUnresolvedError);
-      processTable.mockImplementation(() => [
+      current = [
         proc(500, 1, 9000, 500),
         { ...proc(501, 500, 9100, 501), seam: seamMarker(seamId) },
-      ]);
+      ];
       await reapGateProcesses(dir);
       expect(kills).toEqual([[501, "SIGTERM"]]);
     } finally {
       restore();
-      processTable.mockRestore();
+      spy.mockRestore();
       releaseLeader();
     }
   }, 15_000);

@@ -1,14 +1,43 @@
 /**
- * Process-group tree membership over one snapshot: which groups belong to the
- * tree rooted at a seam leader, excluding init, the factory's own group, other
- * live tracked seam groups and snapshot-proven non-targets.
+ * Process-group tree membership, marker selection and the factory's own group
+ * over one snapshot: which groups belong to the tree rooted at a seam leader
+ * and which groups carry a member marked for a launch, excluding init, the
+ * factory's own group, other live tracked seam groups and snapshot-proven
+ * non-targets.
  */
 
 import type { OsProcess } from "./os/types.js";
+import { parseSeamMarker } from "./seam-marker.js";
 import { liveTrackedPgids } from "./seam-registry.js";
 
 /** No snapshot-proven non-target pids; the default for tables without start times. */
 const NO_REUSED_PIDS: ReadonlySet<number> = new Set();
+
+/** The factory's own process-group id in the snapshot, if present. */
+export function ownPgid(processes: readonly OsProcess[]): number | undefined {
+  return processes.find((proc) => proc.pid === process.pid)?.pgid;
+}
+
+/**
+ * Groups with a member marked for `launchId` whose seam id `pick` accepts.
+ * The factory's own group and init are never targeted.
+ */
+export function markedGroups(
+  processes: readonly OsProcess[],
+  launchId: string,
+  pick: (seamId: string) => boolean,
+): Set<number> {
+  const own = ownPgid(processes);
+  const targets = new Set<number>();
+  for (const proc of processes) {
+    if (proc.pid === process.pid || proc.seam === undefined) continue;
+    if (proc.pgid <= 1 || proc.pgid === own) continue;
+    const marker = parseSeamMarker(proc.seam);
+    if (marker?.launchId !== launchId || !pick(marker.seamId)) continue;
+    targets.add(proc.pgid);
+  }
+  return targets;
+}
 
 /** Indexes processes by pid and by parent pid. */
 function indexProcesses(processes: readonly OsProcess[]): {
@@ -78,8 +107,8 @@ export function treeGroupsFor(
   reused: ReadonlySet<number> = NO_REUSED_PIDS,
 ): Set<number> {
   if (pgid <= 1) return new Set();
-  const { byPid, childrenByPpid } = indexProcesses(processes);
-  const ownPgid = byPid.get(process.pid)?.pgid;
+  const { childrenByPpid } = indexProcesses(processes);
+  const factoryPgid = ownPgid(processes);
   const otherTracked = liveTrackedPgids();
   otherTracked.delete(pgid);
 
@@ -91,14 +120,14 @@ export function treeGroupsFor(
   });
 
   const groups = new Set<number>();
-  if (isTargetGroup(pgid, ownPgid, otherTracked, reused)) {
+  if (isTargetGroup(pgid, factoryPgid, otherTracked, reused)) {
     groups.add(pgid);
   }
 
   for (let i = 0; i < queue.length; i++) {
     const current = queue[i];
     if (current === undefined) continue;
-    if (isTargetGroup(current.pgid, ownPgid, otherTracked, reused)) {
+    if (isTargetGroup(current.pgid, factoryPgid, otherTracked, reused)) {
       groups.add(current.pgid);
     }
     for (const child of childrenByPpid.get(current.pid) ?? []) {

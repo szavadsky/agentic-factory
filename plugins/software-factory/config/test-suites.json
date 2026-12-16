@@ -63,6 +63,7 @@
         "test/core/os.test.ts",
         "test/core/seam-end.test.ts",
         "test/core/seam-signal-proof.test.ts",
+        "test/core/seam-settle-proof.test.ts",
         "test/core/shell-scratch.test.ts",
         "test/core/test-slots.test.ts",
         "test/core/window-observer.test.ts",
