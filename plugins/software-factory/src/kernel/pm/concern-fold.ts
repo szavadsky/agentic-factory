@@ -13,7 +13,7 @@ import {
   forwardConcernId,
   legacyForwardConcernId,
 } from "../concern-identities.js";
-import type { StepRecord } from "../types.js";
+import type { StepRecord, TaskFile } from "../types.js";
 import { pmRuleFinding } from "./rules.js";
 
 /**
@@ -94,5 +94,90 @@ export function foldBriefFindings(
       ),
     );
   }
+  return findings;
+}
+
+/**
+ * The fields a fold edit changed beyond the ones a fold is allowed to touch:
+ * every field except `concerns`, `body`, and `revision`.
+ */
+function foldChangedFields(before: TaskFile, after: TaskFile): string[] {
+  const excluded = new Set(["body", "concerns", "revision"]);
+  const beforeRecord = before as unknown as Record<string, unknown>;
+  const afterRecord = after as unknown as Record<string, unknown>;
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+  const changed: string[] = [];
+  for (const key of keys) {
+    if (excluded.has(key)) continue;
+    if (
+      JSON.stringify(beforeRecord[key]) !== JSON.stringify(afterRecord[key])
+    ) {
+      changed.push(key);
+    }
+  }
+  return changed;
+}
+
+/**
+ * Findings for an edit that purports to fold concerns into a task: a fold may
+ * only add concern keys to `concerns`, extend `body`, and leave `revision`
+ * unchanged or bump it by one. Changing any other field, dropping a previous
+ * concern key, moving `revision` anywhere else, or losing the previous body
+ * text (compared whitespace-collapsed) makes the edit more than a fold.
+ */
+export function foldEditFindings(
+  slug: string,
+  before: TaskFile,
+  after: TaskFile,
+): string[] {
+  const findings: string[] = [];
+
+  const changed = foldChangedFields(before, after);
+  if (changed.length > 0) {
+    findings.push(
+      pmRuleFinding(
+        "fold-only",
+        `task "${slug}" was edited beyond its fold; changed: ${changed.join(", ")}. A fold adds only concern keys and their text with the validity ask, never re-derives the brief or changes another field.`,
+      ),
+    );
+  }
+
+  const afterConcernKeys = new Set(after.concerns ?? []);
+  for (const key of before.concerns ?? []) {
+    if (!afterConcernKeys.has(key)) {
+      findings.push(
+        pmRuleFinding(
+          "fold-only",
+          `task "${slug}" was edited beyond its fold; it drops previous concern ${key}. A fold only adds concern keys.`,
+        ),
+      );
+    }
+  }
+
+  const beforeRevision = before.revision ?? 0;
+  const afterRevision = after.revision ?? beforeRevision;
+  if (
+    afterRevision !== beforeRevision &&
+    afterRevision !== beforeRevision + 1
+  ) {
+    findings.push(
+      pmRuleFinding(
+        "fold-only",
+        `task "${slug}" was edited beyond its fold; revision changes from ${beforeRevision} to ${afterRevision}, while a fold keeps revision unchanged or bumps it by one.`,
+      ),
+    );
+  }
+
+  const oldBody = collapseWhitespace(before.body ?? "");
+  const newBody = collapseWhitespace(after.body ?? "");
+  if (oldBody && !newBody.includes(oldBody)) {
+    findings.push(
+      pmRuleFinding(
+        "fold-only",
+        `task "${slug}" was edited beyond its fold (body); its brief no longer contains the previous body text. A fold only extends the brief with the concern text and validity ask, never re-derives it.`,
+      ),
+    );
+  }
+
   return findings;
 }

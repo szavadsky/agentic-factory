@@ -1,20 +1,20 @@
 import { concernProvenance } from "../../mailbox.js";
 import { parseTaskFile } from "../../tasks.js";
 import type { State, TaskFile, TaskTypeDefinition } from "../../types.js";
-import { foldBriefFindings } from "../concern-fold.js";
+import { foldBriefFindings, foldEditFindings } from "../concern-fold.js";
 import { pmRuleFinding } from "../rules.js";
 import type { ConcernWrites } from "./concern-funnel-types.js";
 
-function declaredConcerns(
+function parsedTask(
   text: string | undefined,
   slug: string,
   taskTypes: Record<string, TaskTypeDefinition> | undefined,
-): string[] {
-  if (text === undefined) return [];
+): TaskFile | undefined {
+  if (text === undefined) return undefined;
   try {
-    return parseTaskFile(text, slug, taskTypes).concerns ?? [];
+    return parseTaskFile(text, slug, taskTypes);
   } catch {
-    return [];
+    return undefined;
   }
 }
 
@@ -85,9 +85,10 @@ function foldTargetFinding(
  * Checks the task files a concerns turn wrote against the funnel's rules: a
  * follow-up carries `source: concern: <iteration>`, names its milestone and
  * cites the concern it files; a fold lands only in a task that has not
- * started (running counts as started); every key a task gains names an open
- * concern or a debt id; a task gaining a concern key carries its text with
- * the validity ask in its brief.
+ * started (running counts as started) and only adds its concern keys and
+ * brief text, never re-deriving the task; every key a task gains names an
+ * open concern or a debt id; a task gaining a concern key carries its text
+ * with the validity ask in its brief.
  */
 export function concernWrites(input: WriteInput): ConcernWrites {
   const writes: ConcernWrites = {
@@ -97,7 +98,8 @@ export function concernWrites(input: WriteInput): ConcernWrites {
   };
   for (const task of input.tasks) {
     const original = input.before.get(task.slug);
-    const had = declaredConcerns(original, task.slug, input.taskTypes);
+    const beforeTask = parsedTask(original, task.slug, input.taskTypes);
+    const had = beforeTask?.concerns ?? [];
     const gained = (task.concerns ?? []).filter((key) => !had.includes(key));
     if (original === undefined) {
       if (concernProvenance(task.source) === String(input.iteration)) {
@@ -108,6 +110,9 @@ export function concernWrites(input: WriteInput): ConcernWrites {
       writes.folded.add(task.slug);
       const finding = foldTargetFinding(input, task);
       if (finding) writes.findings.push(finding);
+      if (beforeTask) {
+        writes.findings.push(...foldEditFindings(task.slug, beforeTask, task));
+      }
     }
     for (const key of gained.filter((gain) => !input.keys.has(gain))) {
       writes.findings.push(
