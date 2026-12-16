@@ -1,0 +1,4 @@
+{
+  "premiumProviders": ["anthropic"],
+  "premiumModelMarkers": ["opus", "sonnet", "haiku"]
+}

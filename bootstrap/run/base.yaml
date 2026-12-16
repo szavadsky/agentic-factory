@@ -176,15 +176,18 @@ harnesses:
 scouts:
   model: opencode-go/deepseek-v4.1-flash
 # Prices come from the harness or OpenRouter's model list (cached locally);
-# nothing is hardcoded here. OpenRouter spells the Claude point releases with
-# a dot (5.5); the short alias and the omp id use a dash (5-5), so both map
-# explicitly to the dotted row. The opencode-go free ember id has no
-# 1.1-suffixed OpenRouter row, so it maps to the paid-equivalent
-# meta/muse-ember row (free-tier turns stay $0 actual).
+# nothing is hardcoded here. OpenRouter spells point releases with a dot (5.5)
+# while the short alias and the omp ids use a dash (5-5), so they map explicitly
+# to the dotted row. The free ember id maps to the paid-equivalent
+# meta/muse-ember-1.1 row while free-tier turns stay $0 in both columns.
+# opencode-go/deepseek-v4.1-flash is mapped to DeepSeek's canonical
+# deepseek/deepseek-v4.1-flash-1214 row rather than OpenRouter's bare alias.
 priceIds:
   opus: anthropic/claude-opus-5.5
   anthropic/claude-opus-5-5: anthropic/claude-opus-5.5
-  opencode-go/muse-ember-1.1-free: meta/muse-ember
+  anthropic/claude-sonnet-5-5: anthropic/claude-sonnet-5.5
+  opencode-go/muse-ember-1.1-free: meta/muse-ember-1.1
+  opencode-go/deepseek-v4.1-flash: deepseek/deepseek-v4.1-flash-1214
 
 semaphores:
   - { name: all-turns, max: 5 }

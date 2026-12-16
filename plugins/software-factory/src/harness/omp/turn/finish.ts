@@ -199,9 +199,11 @@ async function endedSession(state: OmpTurnFinish) {
 
 /**
  * An `@` alias resolves inside omp's own chain and can switch models within this
- * one call. The transcript carries per-message provider/model, so the turn is
- * split per served model and priced from those counters; any other model keeps
- * the session-stats aggregate unchanged.
+ * one call, and any turn with auxiliary `model_usage` calls (magic-edit or
+ * compaction) may have served a different model. The transcript carries
+ * per-message provider/model, so both cases are split per served model and
+ * priced from those counters; otherwise the session-stats aggregate stays
+ * unchanged.
  */
 function endedUsage(
   state: OmpTurnFinish,
@@ -209,9 +211,11 @@ function endedUsage(
   postStats: OmpStats | undefined,
   sessionFile: string | undefined,
 ): EndedUsage {
-  const served = state.model.id.startsWith("@")
-    ? servedUsage(sessionFile, state.startedAtMs)
-    : undefined;
+  const served = servedUsage(
+    sessionFile,
+    state.startedAtMs,
+    state.model.id.startsWith("@") ? undefined : { requireAuxiliary: true },
+  );
   const usage = served
     ? servedTotal(served)
     : turnUsage({

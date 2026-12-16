@@ -64,6 +64,9 @@ function parsePriceEntry(
   const input = perMtok(pricing.prompt);
   const output = perMtok(pricing.completion);
   if (input === undefined || output === undefined) return undefined;
+  const cacheWrite5m =
+    perMtok(pricing.input_cache_write) ?? perMtok(pricing.input_cache_write_5m);
+  const cacheWrite1h = perMtok(pricing.input_cache_write_1h);
   return {
     id,
     price: {
@@ -71,6 +74,8 @@ function parsePriceEntry(
       cachedInput: perMtok(pricing.input_cache_read) ?? input,
       output,
       reasoning: perMtok(pricing.internal_reasoning) ?? output,
+      ...(cacheWrite5m !== undefined ? { cacheWrite5m } : {}),
+      ...(cacheWrite1h !== undefined ? { cacheWrite1h } : {}),
     },
   };
 }
@@ -80,6 +85,7 @@ function parsePriceEntry(
  * prompt and completion rate are skipped: unpriced, never $0. Cache reads
  * without their own rate fall back to the prompt rate (no discount assumed);
  * reasoning without its own rate falls back to the completion rate.
+ * Cache-write rates are parsed when present and omitted otherwise.
  */
 export function parseOpenRouterModels(payload: unknown): PriceTable {
   const data = (payload as { data?: unknown } | null)?.data;
@@ -107,7 +113,15 @@ function isModelPrice(value: unknown): value is ModelPrice {
     price.output >= 0 &&
     typeof price.reasoning === "number" &&
     Number.isFinite(price.reasoning) &&
-    price.reasoning >= 0
+    price.reasoning >= 0 &&
+    (price.cacheWrite5m === undefined ||
+      (typeof price.cacheWrite5m === "number" &&
+        Number.isFinite(price.cacheWrite5m) &&
+        price.cacheWrite5m >= 0)) &&
+    (price.cacheWrite1h === undefined ||
+      (typeof price.cacheWrite1h === "number" &&
+        Number.isFinite(price.cacheWrite1h) &&
+        price.cacheWrite1h >= 0))
   );
 }
 

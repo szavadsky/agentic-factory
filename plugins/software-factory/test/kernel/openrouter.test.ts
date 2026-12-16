@@ -67,6 +67,39 @@ describe("OpenRouter model-list parsing", () => {
     expect(Object.keys(table)).toHaveLength(2);
   });
 
+  it("parses cache-write rates when the API exposes them", () => {
+    const table = parseOpenRouterModels(
+      payload([
+        {
+          id: "vendor/write-model",
+          pricing: {
+            prompt: "0.000004",
+            completion: "0.00002",
+            input_cache_read: "0.0000002",
+            input_cache_write: "0.000005",
+            input_cache_write_1h: "0.000008",
+          },
+        },
+        {
+          id: "paid/no-write-rates",
+          pricing: { prompt: "0.000004", completion: "0.00002" },
+        },
+      ]),
+    );
+    const writeModel = table["vendor/write-model"]!;
+    expect(writeModel.input).toBeCloseTo(4, 10);
+    expect(writeModel.cachedInput).toBeCloseTo(0.2, 10);
+    expect(writeModel.output).toBeCloseTo(20, 10);
+    expect(writeModel.cacheWrite5m).toBeCloseTo(5, 10);
+    expect(writeModel.cacheWrite1h).toBeCloseTo(8, 10);
+    expect(table["paid/no-write-rates"]).toEqual({
+      input: 4,
+      cachedInput: 4,
+      output: 20,
+      reasoning: 20,
+    });
+  });
+
   it("rejects shapeless payloads without throwing", () => {
     expect(parseOpenRouterModels(null)).toEqual({});
     expect(parseOpenRouterModels({})).toEqual({});
