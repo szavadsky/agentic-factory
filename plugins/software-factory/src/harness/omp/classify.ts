@@ -175,9 +175,7 @@ function classifyFailure(failure: OmpTurnFailure): Stop {
     stop.cause === "crash"
       ? FATAL_SIGNATURES.find((signature) => signature.pattern.test(evidence))
       : undefined;
-  const head = [known?.label, stop.details ?? exit]
-    .filter(Boolean)
-    .join("; ");
+  const head = [known?.label, stop.details ?? exit].filter(Boolean).join("; ");
   const prefix = `omp log ${log.path}: `;
   const budget = MAX_DETAILS_CHARS - head.length - prefix.length - 2;
   const errors = budget > 0 ? stopDetails(log.errors.join(" | "), budget) : "";
