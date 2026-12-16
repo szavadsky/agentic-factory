@@ -83,7 +83,31 @@ export function mergeSemaphoreDeclarations(
     }
   }
   declarations.push(...implicitSubscriptionSemaphores(configs));
+  const scriptName = scriptSemaphoreName(configs);
+  if (
+    configs.run?.limits?.scriptSemaphore === undefined &&
+    !declarations.some((declaration) => declaration.name === scriptName)
+  ) {
+    declarations.push({
+      name: scriptName,
+      max: DEFAULT_SCRIPT_SEMAPHORE_MAX,
+    });
+  }
   return { declarations, conflicts };
+}
+
+/** The implicit script semaphore's name and max when no config names or declares another. */
+export const DEFAULT_SCRIPT_SEMAPHORE = "script";
+export const DEFAULT_SCRIPT_SEMAPHORE_MAX = 8;
+
+/** The semaphore name every script-only turn holds. */
+export function scriptSemaphoreName(configs: ConfigBundle): string {
+  return configs.run?.limits?.scriptSemaphore ?? DEFAULT_SCRIPT_SEMAPHORE;
+}
+
+/** The names a script-only turn acquires: its own script semaphore only. */
+export function scriptSemaphoreNames(configs: ConfigBundle): string[] {
+  return [scriptSemaphoreName(configs)];
 }
 
 const registries = new WeakMap<ConfigBundle, Semaphores>();
@@ -125,10 +149,10 @@ export function admittedTurnSemaphoreNames(
 }
 
 /**
- * The names any other turn on `tier` holds (a boundary or script turn), one
- * per distinct name: the step's, the harness's and the subscription's. Every
- * named subscription has an implicit max-1 semaphore unless declared, so the
- * subscription always bounds the turn.
+ * The names any other agent turn on `tier` holds (a boundary or a bare
+ * harness call), one per distinct name: the step's, the harness's and the
+ * subscription's. Every named subscription has an implicit max-1 semaphore
+ * unless declared, so the subscription always bounds the turn.
  */
 export function turnSemaphoreNames(
   configs: ConfigBundle,

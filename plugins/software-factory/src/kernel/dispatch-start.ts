@@ -10,7 +10,8 @@ import { isOutageCause } from "../harness/fallback.js";
 import { makeCause } from "./cause.js";
 import { reloadConfigsIfChanged } from "./config-reload.js";
 import { classifyInfraFault } from "./fault-class.js";
-import type { DispatchState, InfraFault, TurnHold } from "./dispatch-types.js";
+import type { DispatchState, InfraFault } from "./dispatch-types.js";
+import type { ActionSlotHolds } from "./flow-types.js";
 import type { TaskActionResult } from "./flow.js";
 import { executeTaskAction } from "./flow.js";
 import { adjudicateKernelException } from "./infra-verdict.js";
@@ -255,7 +256,7 @@ async function executeAndRecord(
   action: Action & { slug: string },
   taskState: TaskState,
   task: TaskFile,
-  releaseEarly?: Release,
+  holds?: ActionSlotHolds,
 ): Promise<void> {
   try {
     const result = await executeTaskAction(
@@ -265,7 +266,7 @@ async function executeAndRecord(
       state.iteration,
       taskState,
       state.opts.signals,
-      releaseEarly,
+      holds,
     );
     settleEnded(state, action.slug, agentStop(result));
   } catch (err) {
@@ -281,18 +282,23 @@ export function startAction(
   taskState: TaskState,
   task: TaskFile,
   agent: boolean,
-  hold?: TurnHold,
+  script?: Release,
 ): void {
+  const holds: ActionSlotHolds = {
+    ...(script !== undefined ? { script } : {}),
+    ...(state.slotWake !== undefined
+      ? { notify: () => state.slotWake?.notify() }
+      : {}),
+  };
   const promise = executeAndRecord(
     state,
     action,
     taskState,
     task,
-    hold?.early,
+    holds,
   ).finally(() => {
     state.running.delete(action.slug);
-    hold?.early();
-    hold?.late?.();
+    script?.();
   });
   state.running.set(action.slug, {
     promise,
@@ -308,6 +314,12 @@ export async function runTerminalAction(
   action: Action & { slug: string },
   taskState: TaskState,
   task: TaskFile,
+  script: Release,
 ): Promise<void> {
-  await executeAndRecord(state, action, taskState, task);
+  await executeAndRecord(state, action, taskState, task, {
+    script,
+    ...(state.slotWake !== undefined
+      ? { notify: () => state.slotWake?.notify() }
+      : {}),
+  });
 }

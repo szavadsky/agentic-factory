@@ -42,6 +42,7 @@ import { next } from "./next.js";
 import { reconcileInFlightRecords } from "./recovery.js";
 import { LiveSteerSessions } from "./sessions.js";
 import { defaultSleep } from "./sleep.js";
+import { createSlotWake } from "./slot-wake.js";
 import type { Action, KernelRuntime, TaskFile } from "./types.js";
 
 export { INFRA_REDISPATCH_DELAYS_MS } from "./dispatch-start.js";
@@ -76,6 +77,7 @@ async function prepareDispatch(
     taskTurnsStarted: 0,
     planCheckFindings: [],
     running: new Map(),
+    slotWake: createSlotWake(),
     started: new Set(
       initialRecords
         .filter(
@@ -125,6 +127,7 @@ async function runAdmitPass(
     await Promise.race([
       ...state.running.values().map((r) => r.promise),
       watch.wake(),
+      ...(state.slotWake !== undefined ? [state.slotWake.wait()] : []),
       // The concern debounce wake breaks the wait the same way, so a due
       // concern turn never waits for a running task to settle first.
       ...(wakeMs !== undefined
