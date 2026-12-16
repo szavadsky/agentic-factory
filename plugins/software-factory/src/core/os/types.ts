@@ -83,9 +83,17 @@ export interface WindowsProcessRow {
 export type WindowsProcessReader = () => WindowsProcessRow[];
 
 /** An executable and argv for one shell command string. */
-interface ShellSpec {
+export interface ShellSpec {
   executable: string;
   args: string[];
+  /** Env additions the spawn needs beyond the consumer's own env (on Windows the PATH entries Git's launcher prepends); absent when the executable needs nothing extra. */
+  env?: Record<string, string>;
+}
+
+/** Git for Windows' real shell and the PATH additions its tools need. */
+export interface ResolvedWindowsShell {
+  executable: string;
+  pathAdditions: string[];
 }
 
 /**

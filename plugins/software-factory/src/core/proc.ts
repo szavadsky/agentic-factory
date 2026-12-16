@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 import { createActiveTimer, detectSuspend, getClock } from "./clock.js";
-import { childEnv } from "./env.js";
+import { applySpecEnv, childEnv } from "./env.js";
 import { hostOs, type Os, type SandboxCommand } from "./os/index.js";
 import {
   maySignalClaim,
@@ -117,10 +117,15 @@ function commandSpec(
   cmd: string | string[],
   sandbox?: SandboxCommand,
   os: Os = hostOs(),
-): { executable: string; args: string[] } | { error: string } {
+):
+  | { executable: string; args: string[]; env?: Record<string, string> }
+  | { error: string } {
   if (typeof cmd === "string") {
     const shell = os.shell(cmd);
-    return os.sandboxedSpec(shell.executable, shell.args, sandbox);
+    return {
+      ...os.sandboxedSpec(shell.executable, shell.args, sandbox),
+      ...(shell.env ? { env: shell.env } : {}),
+    };
   }
   const [executable, ...args] = cmd;
   if (executable === undefined) return { error: "Empty command array" };
@@ -251,7 +256,11 @@ class ProcessRun {
 
   constructor(
     private readonly options: RunProcessOptions,
-    private readonly spec: { executable: string; args: string[] },
+    private readonly spec: {
+      executable: string;
+      args: string[];
+      env?: Record<string, string>;
+    },
     private readonly resolve: (result: ProcessResult) => void,
     private readonly os: Os,
   ) {
@@ -268,7 +277,7 @@ class ProcessRun {
       this.spec.executable,
       this.spec.args,
       this.options.cwd,
-      processEnv(this.options),
+      applySpecEnv(processEnv(this.options), this.spec.env, this.options.env),
     );
     if ("stderr" in spawned) {
       this.resolve({

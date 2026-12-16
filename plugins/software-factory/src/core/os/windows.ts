@@ -1,7 +1,9 @@
 /**
  * The Windows driver: the process table is one
  * `NtQuerySystemInformation(SystemProcessInformation)` call through `bun:ffi`;
- * group kill is `taskkill /T`, and the shell is Git for Windows `sh` on PATH.
+ * group kill is `taskkill /T`, and the shell is Git for Windows' real
+ * `usr/bin/sh.exe`, resolved from PATH, because the `bin/sh.exe` launcher's
+ * pid is not the shell running the command.
  *
  * Windows exposes neither a process's cwd nor its environment to other
  * processes, so `processes()` carries no `cwd`/`seam`: marker-based reaping
@@ -12,12 +14,14 @@
 
 import { dlopen, FFIType } from "bun:ffi";
 import fs from "node:fs";
+import path from "node:path";
 import { logger } from "../logger.js";
 import { normalizedDirs, pathApi, priorityApi, signalApi } from "./shared.js";
 import type {
   Os,
   OsPrimitives,
   OsProcess,
+  ResolvedWindowsShell,
   WindowsProcessReader,
   WindowsProcessRow,
 } from "./types.js";
@@ -270,6 +274,47 @@ function windowsSandboxApi(): Pick<
   };
 }
 
+/**
+ * The real `usr/bin/sh.exe` behind a `sh.exe` found on PATH: the `bin/sh.exe`
+ * launcher's pid is not the shell that runs the command, so gate commands
+ * must spawn the real shell (directly, when PATH already holds `usr/bin`).
+ * `pathAdditions` puts the install's arch bin (if present) and `usr/bin`
+ * first, so tools the shell launches resolve to Git's own.
+ */
+export function resolveWindowsShell(
+  pathValue: string | undefined,
+  exists: (candidate: string) => boolean,
+): ResolvedWindowsShell | undefined {
+  if (pathValue === undefined) return undefined;
+  const win = path.win32;
+  for (const rawEntry of pathValue.split(";")) {
+    const entry = rawEntry.trim().replace(/^"|"$/g, "").trim();
+    if (entry === "") continue;
+    if (!exists(win.join(entry, "sh.exe"))) continue;
+    const segments = entry.split(/[\\/]+/).filter((part) => part !== "");
+    const last = (segments.at(-1) ?? "").toLowerCase();
+    const secondLast = (segments.at(-2) ?? "").toLowerCase();
+    let root: string | undefined;
+    if (last === "bin" && secondLast === "usr") {
+      root = win.dirname(win.dirname(entry));
+    } else if (last === "bin") {
+      root = win.dirname(entry);
+    }
+    if (root === undefined) continue;
+    const executable = win.join(root, "usr", "bin", "sh.exe");
+    if (!exists(executable)) continue;
+    const usrBin = win.join(root, "usr", "bin");
+    const archBin = [
+      win.join(root, "ucrt64", "bin"),
+      win.join(root, "mingw64", "bin"),
+    ].find((candidate) => exists(candidate));
+    return {
+      executable,
+      pathAdditions: archBin === undefined ? [usrBin] : [archBin, usrBin],
+    };
+  }
+  return undefined;
+}
 /** The Windows driver over injected primitives and process-table reader. */
 export function windowsOs(
   primitives: OsPrimitives,
@@ -278,6 +323,15 @@ export function windowsOs(
 ): Os {
   let boot: string | undefined;
   let bootRead = false;
+  let shellBaseCache: ResolvedWindowsShell | undefined;
+  let shellBaseRead = false;
+  const shellBase = (): ResolvedWindowsShell | undefined => {
+    if (!shellBaseRead) {
+      shellBaseRead = true;
+      shellBaseCache = resolveWindowsShell(process.env.PATH, fs.existsSync);
+    }
+    return shellBaseCache;
+  };
   let tableFailureLogged = false;
   let startFailureLogged = false;
   const reportTableFailure = (err: unknown): void => {
@@ -351,7 +405,22 @@ export function windowsOs(
     ...windowsShellScratchApi(primitives),
     ...pathApi(),
     ...windowsSandboxApi(),
-    // Gate commands are POSIX sh; Git for Windows ships sh.exe on PATH.
-    shell: (command) => ({ executable: "sh", args: ["-c", command] }),
+    // Gate commands are POSIX sh, run by Git for Windows' real usr/bin/sh.exe
+    // (the bin/sh.exe launcher's pid is not the shell running the command).
+    shell: (command) => {
+      const resolved = shellBase();
+      if (resolved === undefined) {
+        return { executable: "sh", args: ["-c", command] };
+      }
+      return {
+        executable: resolved.executable,
+        args: ["-c", command],
+        env: {
+          PATH: [...resolved.pathAdditions, process.env.PATH]
+            .filter(Boolean)
+            .join(";"),
+        },
+      };
+    },
   };
 }
