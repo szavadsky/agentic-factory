@@ -22,6 +22,7 @@ import type {
   PartialTimeouts,
 } from "./types.js";
 import type { RepoBranchSync } from "./worktree/types.js";
+import type { Release } from "../core/semaphores-types.js";
 
 export const classSchema = z
   .object({
@@ -97,6 +98,12 @@ export interface TurnTarget {
   timeouts?: PartialTimeouts;
   /** Harness configuration passed through `TurnRequest.opaque`. */
   opaque?: unknown;
+}
+
+/** The script slot dispatch admission took for an action's initial phase, and the wake callback a mid-action release uses. */
+export interface ActionSlotHolds {
+  script?: Release;
+  notify?: () => void;
 }
 
 export interface TaskMeta {
@@ -180,8 +187,6 @@ export interface StepRun {
   target?: TurnTarget;
   /** The leg admission chose; absent is the alias's primary. */
   tier?: AdmittedTier;
-  /** Dispatch already holds this turn's semaphore counts. */
-  semaphoresHeld?: boolean;
   session?: SessionRef;
   /** The chosen session belongs to another prompt, so the turn sends its initial variant. */
   sessionForeign?: boolean;

@@ -37,12 +37,18 @@ import {
   settleAfterTurn,
   trackedTarget,
 } from "./flow-turn.js";
+import type { TurnTarget } from "./flow-types.js";
 import { turnTimeouts } from "./flow-timeouts.js";
 import { openTaskWorktree } from "./flow-worktree.js";
 import { abortMerge, prepareResolve } from "./merge-conflict.js";
 import { isDecideStep } from "./pending-signal.js";
 import { isAcceptanceStep, isVerdictStep } from "./review.js";
 import type { DrainController } from "./signals.js";
+import {
+  acquireAgentSlot,
+  acquireScriptSlot,
+  releaseSlot,
+} from "./turn-slots.js";
 import type {
   AdmittedTier,
   FlowDefinition,
@@ -64,24 +70,14 @@ interface StepDeps {
   tier?: AdmittedTier;
   /** The launch's drain controller, so an operator abort can leave the turn in flight. */
   signals?: DrainController;
-  /** Dispatch already holds this turn's semaphore counts. */
-  semaphoresHeld?: boolean;
-  /** Releases dispatch's semaphore reservation once the agent turn completes. */
-  release?: Release;
+  /** Script slot dispatch admission already took for the pre-turn script phase. */
+  scriptRelease?: Release;
+  /** Wakes dispatch when a mid-action slot release lets another task start. */
+  notifySlot?: () => void;
 }
 
 async function openStep(deps: StepDeps): Promise<StepRun | TaskActionResult> {
-  const {
-    runtime,
-    task,
-    state,
-    iteration,
-    step,
-    flow,
-    tier,
-    signals,
-    semaphoresHeld,
-  } = deps;
+  const { runtime, task, state, iteration, step, flow, tier, signals } = deps;
   const recordsBeforeOpen = await runtime.store.listRecords();
   const opened = await openTaskWorktree(runtime, task, state, iteration);
   if ("result" in opened) return opened.result;
@@ -116,7 +112,6 @@ async function openStep(deps: StepDeps): Promise<StepRun | TaskActionResult> {
     trivial: false,
     lastCall: false,
     tier,
-    semaphoresHeld,
   };
 }
 
@@ -299,51 +294,122 @@ async function chooseSession(
   return undefined;
 }
 
+class StepSlots {
+  private script?: Release;
+  private agent?: Release;
+
+  constructor(
+    private readonly runtime: KernelRuntime,
+    private readonly stepSemaphores: FlowStep["semaphores"],
+    private readonly notify?: () => void,
+    initialScript?: Release,
+  ) {
+    this.script = initialScript;
+  }
+
+  async holdScript(): Promise<void> {
+    if (this.script !== undefined) return;
+    this.script = await acquireScriptSlot(this.runtime);
+  }
+
+  async enterAgent(
+    target: TurnTarget,
+    admitted: (target: TurnTarget) => void,
+  ): Promise<void> {
+    const lease = await acquireAgentSlot(
+      this.runtime,
+      target,
+      this.stepSemaphores,
+    );
+    if (lease === undefined) return;
+    this.agent = lease.release;
+    admitted(lease.target);
+    this.releaseScript();
+  }
+
+  async enterScript(): Promise<void> {
+    this.releaseAgent();
+    await this.holdScript();
+  }
+
+  releaseAgent(): void {
+    this.agent = releaseSlot(this.agent, this.notify);
+  }
+
+  releaseScript(): void {
+    this.script = releaseSlot(this.script, this.notify);
+  }
+
+  dispose(): void {
+    this.releaseAgent();
+    this.releaseScript();
+  }
+}
+
 /** One agent step: prepare, turn, settle, then the record's step contract. */
 export async function runStep(deps: StepDeps): Promise<TaskActionResult> {
-  await maybeReloadConfigs(deps.runtime, {
-    iteration: deps.iteration,
-    slug: deps.task.slug,
-    round: deps.state.round,
-  });
-  const opened = await openStep(deps);
-  if (!("ensured" in opened)) return opened;
-  const run = opened;
-  const conflict = await prepareBase(run);
-  if (conflict) return conflict;
-  const resolve = await prepareResolveStage(run);
-  if (resolve) return resolve;
-  const session = await chooseSession(run);
-  if (session) return session;
-  await buildVars(run);
-  run.contained = await containmentSnapshot(run.runtime, run.ensured.path);
-  run.timeouts = turnTimeouts(run);
-  const target = trackedTarget(run);
-  let result: Awaited<ReturnType<typeof runTurn>>;
-  try {
-    result = await runTurn(run, target);
-  } finally {
-    // Release the step, harness and subscription counts as soon as the agent
-    // turn settles; the overall admission count stays with the action.
-    deps.release?.();
-  }
-  // An operator-aborted turn has settled and committed above; no gates or park
-  // run on it — the relaunch dispatches the step again from the committed tree.
-  if (run.signals?.aborted === true) return { cancelled: true };
-  const settled = await settleAfterTurn(run, result);
-  if (settled) return settled;
-  return handleStepResult(
-    run.runtime,
-    run.task,
-    run.step,
-    run.state,
-    run.flow,
-    run.iteration,
-    run.ensured.path,
-    run.preexisting,
-    run.records,
-    result.record,
-    result.record.stop,
-    result.outcome,
+  const slots = new StepSlots(
+    deps.runtime,
+    deps.step.semaphores,
+    deps.notifySlot,
+    deps.scriptRelease,
   );
+  try {
+    await slots.holdScript();
+    await maybeReloadConfigs(deps.runtime, {
+      iteration: deps.iteration,
+      slug: deps.task.slug,
+      round: deps.state.round,
+    });
+    const opened = await openStep(deps);
+    if (!("ensured" in opened)) return opened;
+    const run = opened;
+    const conflict = await prepareBase(run);
+    if (conflict) return conflict;
+    const resolve = await prepareResolveStage(run);
+    if (resolve) return resolve;
+    const session = await chooseSession(run);
+    if (session) return session;
+    await buildVars(run);
+    run.contained = await containmentSnapshot(run.runtime, run.ensured.path);
+    run.timeouts = turnTimeouts(run);
+    const turnTarget = run.target;
+    if (turnTarget !== undefined)
+      await slots.enterAgent(turnTarget, (admitted) => {
+        run.target = admitted;
+      });
+    const target = trackedTarget(run);
+    let result: Awaited<ReturnType<typeof runTurn>>;
+    let failed = false;
+    try {
+      result = await runTurn(run, target, () => slots.enterScript());
+    } catch (error) {
+      failed = true;
+      throw error;
+    } finally {
+      slots.releaseAgent();
+      if (!failed) await slots.holdScript();
+    }
+    // An operator-aborted turn has settled and committed above; no gates or park
+    // run on it — the relaunch dispatches the step again from the committed tree.
+    if (run.signals?.aborted === true) return { cancelled: true };
+    const settled = await settleAfterTurn(run, result);
+    if (settled) return settled;
+    return handleStepResult(
+      run.runtime,
+      run.task,
+      run.step,
+      run.state,
+      run.flow,
+      run.iteration,
+      run.ensured.path,
+      run.preexisting,
+      run.records,
+      result.record,
+      result.record.stop,
+      result.outcome,
+    );
+  } finally {
+    slots.dispose();
+  }
 }

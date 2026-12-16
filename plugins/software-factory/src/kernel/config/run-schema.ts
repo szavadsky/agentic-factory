@@ -327,10 +327,16 @@ export const DEFAULT_EPIC_CONSULTS = 1;
 export const limitsSchema = z
   .object({
     /**
-     * Semaphore every dispatch-admitted task turn holds; boundary and script
-     * turns hold only their step, harness and subscription names.
+     * Semaphore every dispatch-admitted agent turn holds; script-only turns
+     * hold the script semaphore instead and never the agentic counts.
      */
     overallSemaphore: z.string().min(1).optional(),
+    /**
+     * Semaphore every script-only turn holds; absent uses the implicit
+     * `script` semaphore (max DEFAULT_SCRIPT_SEMAPHORE_MAX) unless a layer
+     * declares that name.
+     */
+    scriptSemaphore: z.string().min(1).optional(),
     iterations: z.number().int().positive().default(1),
     /** Plan-checker rounds one consult owns; exhausted rounds consult the architect. */
     planCheckRounds: z.number().int().positive().default(2),

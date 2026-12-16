@@ -311,6 +311,8 @@ export interface RunConfig {
   limits: {
     /** Semaphore every dispatch-admitted task turn holds; absent adds none. */
     overallSemaphore?: string;
+    /** Semaphore every script-only turn holds; absent uses implicit `script`. */
+    scriptSemaphore?: string;
     iterations: number;
     /** Plan-checker re-runs per iteration; exhausted rounds consult the architect. */
     planCheckRounds: number;

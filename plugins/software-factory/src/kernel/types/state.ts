@@ -335,8 +335,6 @@ export type Action =
       round: number;
       /** The leg admission chose; absent is the alias's primary. */
       tier?: AdmittedTier;
-      /** Dispatch holds this turn's semaphore counts; the turn must not take them again. */
-      semaphoresHeld?: boolean;
     }
   | { kind: "dev-pipeline"; slug: string; concernSeq: number }
   | { kind: "checks"; slug: string }

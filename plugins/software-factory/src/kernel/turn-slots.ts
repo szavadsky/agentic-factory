@@ -1,0 +1,81 @@
+/**
+ * Runtime semaphore slots for task turns: script-only work holds the script
+ * semaphore, while the agentic step, harness, subscription and overall counts
+ * are held only while an agent turn actually runs.
+ */
+import type { Release } from "../core/semaphores-types.js";
+import { admittedTarget, tierIdentity } from "./flow-context-targets.js";
+import type { TurnTarget } from "./flow-types.js";
+import type { KernelRuntime } from "./types.js";
+import {
+  admittedTurnSemaphoreNames,
+  semaphoresFor,
+  scriptSemaphoreNames,
+} from "./semaphores.js";
+
+/** One agent turn's held semaphores and the target narrowed to that tier. */
+interface AgentSlotLease {
+  target: TurnTarget;
+  release: Release;
+}
+
+/** Takes one script slot without waiting, or undefined when the script limit is full. */
+export function tryAcquireScriptSlot(
+  runtime: KernelRuntime,
+): Release | undefined {
+  return semaphoresFor(runtime.configs).tryAcquire(
+    scriptSemaphoreNames(runtime.configs),
+  );
+}
+
+/** Takes one script slot, queuing behind the script limit when it is full. */
+export function acquireScriptSlot(runtime: KernelRuntime): Promise<Release> {
+  return semaphoresFor(runtime.configs).acquire(
+    scriptSemaphoreNames(runtime.configs),
+  );
+}
+
+/**
+ * Takes the admission counts (step, harness, subscription and overall) for
+ * the first tier that fits, or queues on the first tier's set when every tier
+ * is at its cap. The target narrows to the chosen tier's tail of the chain so
+ * its fallback behavior and identity stay fixed.
+ */
+export async function acquireAgentSlot(
+  runtime: KernelRuntime,
+  target: TurnTarget,
+  stepSemaphores: readonly string[] | undefined,
+): Promise<AgentSlotLease | undefined> {
+  if (target.tiers.length === 0) return undefined;
+  const semaphores = semaphoresFor(runtime.configs);
+  for (const tier of target.tiers) {
+    const hold = semaphores.tryAcquire(
+      admittedTurnSemaphoreNames(runtime.configs, stepSemaphores, tier),
+    );
+    if (hold !== undefined) {
+      return {
+        target: admittedTarget(runtime, target, tierIdentity(tier)),
+        release: hold,
+      };
+    }
+  }
+  const first = target.tiers[0]!;
+  const hold = await semaphores.acquire(
+    admittedTurnSemaphoreNames(runtime.configs, stepSemaphores, first),
+  );
+  return {
+    target: admittedTarget(runtime, target, tierIdentity(first)),
+    release: hold,
+  };
+}
+
+/** Releases a slot hold, waking dispatch only when one was actually held. */
+export function releaseSlot(
+  release: Release | undefined,
+  notify?: () => void,
+): undefined {
+  if (release === undefined) return undefined;
+  release();
+  notify?.();
+  return undefined;
+}

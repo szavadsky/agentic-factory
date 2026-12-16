@@ -149,6 +149,7 @@ export async function finalizeTurn(
 
   let record: StepRecord;
   try {
+    if (state.spec.beforeSettle) await state.spec.beforeSettle();
     const settled = state.spec.settle
       ? await state.spec.settle(
           state.started.meta,
