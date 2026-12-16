@@ -192,9 +192,10 @@ function testChecksRedVerdict() {
   );
 }
 
-function testMergeChecksVerdicts() {
+// One staged merge scenario per test: each stage alone runs ~100 git-worktree spawns, so both stages in one test overran 1800 s under gate load.
+function testMergeRedVerdict() {
   it(
-    "routes persistent infra and red verdicts correctly inside mergeChecks",
+    "routes verdict: red inside mergeChecks to normal gate adjudication",
     async () => {
       const probeDir = makeTmp("factory-merge-i-");
       const redRun = await stageMergeVerdict(
@@ -226,6 +227,15 @@ function testMergeChecksVerdicts() {
         cleanupFlowRepo(redRun.repo);
         fs.rmSync(probeDir, { recursive: true, force: true });
       }
+    },
+    TEST_TIMEOUT_MS,
+  );
+}
+
+function testMergeInfraVerdict() {
+  it(
+    "routes persistent infra verdict inside mergeChecks to an infra stop",
+    async () => {
       const infraRun = await stageMergeVerdict("infra");
       try {
         expect(infraRun.result.reason).toBe("infra");
@@ -247,5 +257,6 @@ function testMergeChecksVerdicts() {
 
 describe("infra verdict checks & merge adjudication routing", () => {
   testChecksRedVerdict();
-  testMergeChecksVerdicts();
+  testMergeRedVerdict();
+  testMergeInfraVerdict();
 });
