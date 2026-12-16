@@ -4,12 +4,12 @@ import path from "node:path";
 import { makeFinding } from "../../src/core/checks/findings.js";
 import type { CheckResult } from "../../src/core/checks/types.js";
 import { recordedConcernId } from "../../src/core/concerns.js";
-import { concernIdentitiesForRecord } from "../../src/kernel/concern-dispositions.js";
 import {
   preexistingRed,
   recordedBaseGates,
 } from "../../src/kernel/baseline.js";
 import { CICD_REPAIR_TYPE } from "../../src/kernel/cicd-repair-types.js";
+import { concernIdentitiesForRecord } from "../../src/kernel/concern-dispositions.js";
 import { runDevPipeline } from "../../src/kernel/dev-cicd.js";
 import {
   cicdConcernOwnerId,
@@ -30,7 +30,7 @@ import type {
   TaskFile,
 } from "../../src/kernel/types.js";
 import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
 import { rec, script, task } from "./helpers.js";
 import { outcome } from "./test-env.js";
 
@@ -190,7 +190,8 @@ function registerSiblingsPart1(): void {
         });
         const testerRecord = (await runtime.store.listRecords()).find(
           (r) => r.step === "tester",
-        )!;
+        );
+        if (!testerRecord) throw new Error("tester record missing");
         const firstConcern = testerRecord.outcome?.concerns?.[0];
         const holdIdentity = firstConcern
           ? (concernIdentitiesForRecord(testerRecord, firstConcern)[0] ?? "")
@@ -238,7 +239,7 @@ function registerSiblingsPart1(): void {
         });
         expect(fs.existsSync(holdPath)).toBe(false);
       } finally {
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTree(root);
       }
     },
     TEST_TIMEOUT_MS,
@@ -365,7 +366,7 @@ function registerSiblingsPart2(): void {
         expect(regressedRun.outcome).toBe("temporary workaround");
         expect(fs.readFileSync(log, "utf8").trim().split("\n")).toHaveLength(4);
       } finally {
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTree(root);
       }
     },
     TEST_TIMEOUT_MS,
@@ -486,7 +487,7 @@ function registerSiblingsPart3(): void {
           id: "cicd-repair-1",
         });
       } finally {
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTree(root);
       }
     },
     TEST_TIMEOUT_MS,
