@@ -1,6 +1,7 @@
 {
   "src/cli/dispatch/spec.ts": "split-dispatch-spec",
   "src/harness/acpx/turn/process-run.ts": "split-acpx-process-run",
+  "src/harness/omp/rpc.ts": "split-omp-rpc",
   "src/kernel/agent/chain.ts": "split-chain",
   "src/kernel/intent.ts": "split-intent",
   "src/kernel/intent-slugs.ts": "split-intent-slugs",
