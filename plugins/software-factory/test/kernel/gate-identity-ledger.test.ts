@@ -20,6 +20,12 @@ import type { Concern } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { outcome } from "./test-env.js";
 
+// Per-test budget scaled to this host's spawn latency (~1.3 s idle, ~10 s
+// loaded under antivirus): the 20-launch replay and sibling scenarios took
+// 6.6-8.9 s alone on the loaded host, over bun's 5 s default and near the
+// gate's 20 s bound under parallel slots. 120 s stays bounded for a true hang.
+const TEST_TIMEOUT_MS = 120_000;
+
 function makeSlowJunitCheck(
   gate: string,
   cases: Array<{ id: string; rule: string; message?: string }>,
@@ -195,7 +201,7 @@ describe("gate-identity-ledger: persistence, replay dedupe, regression, and new 
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, TEST_TIMEOUT_MS);
 
   it("reconciles resolved planCheck concerns so re-failing routes once", async () => {
     const root = makeTmp("factory-gate-ledger-plancheck-");
@@ -259,7 +265,7 @@ describe("gate-identity-ledger: persistence, replay dedupe, regression, and new 
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, TEST_TIMEOUT_MS);
 });
 
 describe("gate-identity-ledger: timestamp normalization and boundary debounce", () => {
@@ -429,7 +435,7 @@ describe("gate-identity-ledger: timestamp normalization and boundary debounce", 
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, TEST_TIMEOUT_MS);
 
   it("suppresses re-routing within the same boundary even after explicit identity resolution", async () => {
     const root = makeTmp("factory-gate-ledger-boundary-");
@@ -479,5 +485,5 @@ describe("gate-identity-ledger: timestamp normalization and boundary debounce", 
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, TEST_TIMEOUT_MS);
 });

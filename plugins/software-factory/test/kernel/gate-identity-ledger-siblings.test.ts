@@ -34,6 +34,13 @@ import { makeTmp } from "../helpers/tmp.js";
 import { rec, script, task } from "./helpers.js";
 import { outcome } from "./test-env.js";
 
+// Per-test budget scaled to this host's spawn latency (~1.3 s idle, ~10 s
+// loaded under AV): the dev-cicd scenario spawns `bun scripts/run-tests.ts`
+// four times and the separate-hold scenario took 5.3 s alone on the loaded
+// host, over bun's 5 s default and at the gate's 20 s bound under parallel
+// slots. 120 s stays bounded for a true hang.
+const TEST_TIMEOUT_MS = 120_000;
+
 const TEST_TASK_TYPES = {
   [CICD_REPAIR_TYPE]: {
     flow: "implement-review",
@@ -225,7 +232,7 @@ describe("gate-identity-ledger siblings: separate holds, dev-cicd, and pre-exist
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, TEST_TIMEOUT_MS);
 
   it("dev-cicd deduplicates repeated identical flaky/slow/failing reports by identity while allowing new files and regressions", async () => {
     const root = makeTmp("factory-ledger-devcicd-");
@@ -344,7 +351,7 @@ describe("gate-identity-ledger siblings: separate holds, dev-cicd, and pre-exist
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, TEST_TIMEOUT_MS);
 
   it("preexistingWithLedger shields unrelated tasks from ledger-owned fast-gate reds while still checking the owning repair task", async () => {
     const root = makeTmp("factory-ledger-preexisting-");
@@ -456,5 +463,5 @@ describe("gate-identity-ledger siblings: separate holds, dev-cicd, and pre-exist
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, TEST_TIMEOUT_MS);
 });

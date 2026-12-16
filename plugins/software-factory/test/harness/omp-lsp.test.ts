@@ -72,7 +72,7 @@ function fixture(lspConfig?: string): {
       binary,
       sessionDir: path.join(dir, "sessions"),
       // The fake records argv through the parent env, which children inherit.
-      readyTimeoutMs: 5_000,
+      readyTimeoutMs: 60_000,
       lspConfig,
     }),
     dir,
@@ -276,7 +276,7 @@ async function runOmpTurnWithLsp(
     model: { id: "provider/model" },
     cwd: f.cwd,
     prompt: "quick",
-    timeouts: { responseMs: 0, noProgressMs: 5_000, abortMs: 20_000 },
+    timeouts: { responseMs: 0, noProgressMs: 30_000, abortMs: 120_000 },
   });
   expect(result.stop.kind).toBe("done");
   expect(argv(f.argvFile)).not.toContain("--no-lsp");
@@ -327,7 +327,7 @@ function ompArtifactLSPSession() {
         fs.rmSync(root, { recursive: true, force: true });
       }
     },
-    60_000,
+    300_000,
   );
 }
 
@@ -344,7 +344,7 @@ function ompArtifactLSPPart1() {
         model: { id: "provider/model" },
         cwd: f.cwd,
         prompt: "quick",
-        timeouts: { responseMs: 0, noProgressMs: 5_000, abortMs: 20_000 },
+        timeouts: { responseMs: 0, noProgressMs: 30_000, abortMs: 120_000 },
       });
       expect(result.stop.kind).toBe("done");
       const args = argv(f.argvFile);
@@ -355,7 +355,7 @@ function ompArtifactLSPPart1() {
       f.cleanup();
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 30_000);
+  }, 180_000);
 }
 
 function ompArtifactLSPPart2() {
@@ -381,7 +381,7 @@ function ompArtifactLSPPart2() {
         model: { id: "provider/model" },
         cwd: f.cwd,
         prompt: "quick",
-        timeouts: { responseMs: 0, noProgressMs: 5_000, abortMs: 20_000 },
+        timeouts: { responseMs: 0, noProgressMs: 30_000, abortMs: 120_000 },
       });
       expect(result.stop.kind).toBe("done");
       expect(argv(f.argvFile)).not.toContain("--no-lsp");
@@ -389,7 +389,7 @@ function ompArtifactLSPPart2() {
     } finally {
       f.cleanup();
     }
-  }, 30_000);
+  }, 180_000);
 
   it("keeps --no-lsp and installs nothing when the run config disables LSP", async () => {
     const f = fixture();
@@ -398,7 +398,7 @@ function ompArtifactLSPPart2() {
         model: { id: "provider/model" },
         cwd: f.cwd,
         prompt: "quick",
-        timeouts: { responseMs: 0, noProgressMs: 5_000, abortMs: 20_000 },
+        timeouts: { responseMs: 0, noProgressMs: 30_000, abortMs: 120_000 },
       });
       expect(result.stop.kind).toBe("done");
       expect(argv(f.argvFile)).toContain("--no-lsp");
@@ -406,5 +406,5 @@ function ompArtifactLSPPart2() {
     } finally {
       f.cleanup();
     }
-  }, 30_000);
+  }, 180_000);
 }

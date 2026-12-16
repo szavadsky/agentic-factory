@@ -269,6 +269,9 @@ describe("containment approve settle multi-repo", () => {
 });
 
 describe("settleApprovedBranch failure cause", () => {
+  // ~9 synchronous git spawns (createTmpRepo template + checkout/commit sequence)
+  // at Windows spawn latency ~1.3s idle / ~10s under gate load exceed bun's 5s
+  // default (solo run timed out at 5000ms inside createTmpRepo).
   it("reports the branch and local-change cause when the checkout is dirty", async () => {
     const repo = createTmpRepo();
     try {
@@ -295,5 +298,5 @@ describe("settleApprovedBranch failure cause", () => {
     } finally {
       repo.cleanup();
     }
-  });
+  }, 120_000);
 });

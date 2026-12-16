@@ -30,6 +30,25 @@ function liveGroupProof(pid: number): CapturedGroup {
   const token = hostOs().processStartTime(pid);
   return { pgid: pid, identity: token === undefined ? undefined : { token } };
 }
+// A just-spawned sleeper can lag its spawn call under load (Windows spawn
+// ~1.3s idle, ~10s loaded), so capturing identity or asserting liveness
+// before this poll races the spawn instead of testing endSeam.
+async function waitForVisible(pids: number[]): Promise<void> {
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    const table = hostOs().processes() ?? [];
+    const visible = new Set(table.map((proc) => proc.pid));
+    const missing = pids.filter(
+      (pid) => !visible.has(pid) || !hostOs().isProcessAlive(pid),
+    );
+    if (missing.length === 0) return;
+    if (Date.now() >= deadline)
+      throw new Error(
+        `timed out waiting for pids to become visible: ${pids.join(", ")}`,
+      );
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
 function proc(
   pid: number,
   ppid: number,
@@ -136,6 +155,9 @@ describe("seamTreeMembers", () => {
 });
 
 describe("endSeam", () => {
+  // Spawn+taskkill latency under load can exceed the old 15s timeout (solo
+  // run: body took 27541ms, bun timeout fired mid-body and
+  // dangling-process cleanup killed the live sleeper before its assertion).
   it("kills the leader and captured tree on abnormal end, releases tracking, and spares other live seams", async () => {
     const dir = makeTmp("seam-end-abnormal-");
     const leaderSeam = newSeamId();
@@ -149,6 +171,7 @@ describe("endSeam", () => {
     const processTable = spyOn(hostOs(), "processes");
 
     try {
+      await waitForVisible([leaderPid, capturedPid, livePid]);
       await endSeam({
         seamId: leaderSeam,
         pid: leaderPid,
@@ -169,7 +192,7 @@ describe("endSeam", () => {
 
       expect(processTable.mock.calls.length).toBeGreaterThanOrEqual(2);
       expect(released).toBe(true);
-      expect(await waitDead([leaderPid, capturedPid])).toEqual([]);
+      expect(await waitDead([leaderPid, capturedPid], 30_000)).toEqual([]);
       expect(hostOs().isProcessAlive(livePid)).toBe(true);
     } finally {
       processTable.mockRestore();
@@ -177,7 +200,7 @@ describe("endSeam", () => {
       releaseLive();
       killPids([leaderPid, capturedPid, livePid]);
     }
-  }, 15_000);
+  }, 60_000);
 
   it("reaps the ancestry tree on normal end and spares the reused root pid tree", async () => {
     const seamId = newSeamId();
@@ -365,6 +388,7 @@ describe("endSeam", () => {
     const seamId = newSeamId();
     const leaderPid = spawnSleeper(dir);
     const releaseLeader = trackSeamGroup(dir, leaderPid, seamId);
+    await waitForVisible([leaderPid]);
     let released = false;
     const processTable = spyOn(hostOs(), "processes").mockImplementation(
       () => undefined,
@@ -401,7 +425,7 @@ describe("endSeam", () => {
       releaseLeader();
       killPids([leaderPid]);
     }
-  }, 15_000);
+  }, 60_000);
 
   it("removal after a failed snapshot spares a replacement on the recorded pgid and reaps the marked member", async () => {
     const dir = makeTmp("seam-end-stale-pgid-");
@@ -440,6 +464,7 @@ describe("endSeam", () => {
     const seamId = newSeamId();
     const leaderPid = spawnSleeper(dir);
     const releaseLeader = trackSeamGroup(dir, leaderPid, seamId);
+    await waitForVisible([leaderPid]);
     let released = false;
     const processTable = spyOn(hostOs(), "processes").mockImplementation(
       () => [],
@@ -468,5 +493,5 @@ describe("endSeam", () => {
       releaseLeader();
       killPids([leaderPid]);
     }
-  }, 15_000);
+  }, 60_000);
 });

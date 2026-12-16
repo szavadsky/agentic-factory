@@ -1,5 +1,7 @@
 /** Evidence identity helpers shared by every gate comparison. */
 
+import { tmpdir } from "node:os";
+
 import { escapeRegExp } from "../core/text.js";
 import { fileUriToPath, isWindowsPath } from "../core/checks/paths.js";
 import type { CheckResult } from "../core/checks/types.js";
@@ -45,6 +47,35 @@ export function normaliseRoots(line: string, roots: readonly string[]): string {
       variants.add(prefix.replaceAll("/", "\\"));
     if (prefix.startsWith("//") && !prefix.includes("\\"))
       variants.add(prefix.replaceAll("/", "\\"));
+    // A Windows gate shell prints MSYS paths while recorded roots are Windows
+    // paths, so without these variants the same failure mints a new identity
+    // per root (gate-findings adjudication false-new).
+    if (/^[A-Za-z]:[\\/]/.test(prefix) || /^[A-Za-z]:$/.test(prefix)) {
+      const slashPrefix = prefix.replaceAll("\\", "/");
+      const drive = slashPrefix.charAt(0).toLowerCase();
+      // (a) Drive-mount form: `C:/wt` is printed by Git-Bash as `/c/wt`.
+      variants.add(`/${drive}${slashPrefix.slice(2)}`);
+      // (b) A cwd under the temp dir is printed by Git sh `pwd` as `/tmp/...`,
+      // with the remainder below the temp dir preserved.
+      const tempCandidates = [
+        process.env.TMPDIR || process.env.TEMP || process.env.TMP,
+        process.env.TEMP,
+        process.env.TMP,
+        tmpdir(),
+      ];
+      for (const tempRaw of tempCandidates) {
+        if (!tempRaw) continue;
+        const tempSlash = tempRaw.replaceAll("\\", "/").replace(/\/+$/, "");
+        if (!tempSlash) continue;
+        const head = slashPrefix.slice(0, tempSlash.length);
+        if (head.toLowerCase() === tempSlash.toLowerCase()) {
+          const rest = slashPrefix.slice(tempSlash.length);
+          if (rest === "" || rest.startsWith("/")) {
+            variants.add(`/tmp${rest}`);
+          }
+        }
+      }
+    }
     for (const variant of variants) {
       const flags = isWindowsPath(variant) ? "gi" : "g";
       const pattern = new RegExp(

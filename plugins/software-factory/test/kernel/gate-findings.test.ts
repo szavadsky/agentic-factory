@@ -68,6 +68,12 @@ const SARIF_LOG = JSON.stringify({
 });
 
 describe("a CTRF gate", () => {
+  // Every test here runs real shell gates via runGates; a bare Windows spawn
+  // costs ~1.3s idle and ~10s under gate load, and one trivial gate measured
+  // 20275ms of gate wall in a solo debug run, so tests carry explicit budgets
+  // scaled by their runGates count instead of bun's 5s default (whose timeout
+  // left bodies running into the next test, whose seam settle then killed the
+  // next test's gate shell: exit 126 across the file).
   it("names a failing CTRF case even though the command exits 0", async () => {
     const root = makeTmp("gate-ctrf-");
     try {
@@ -98,7 +104,7 @@ describe("a CTRF gate", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, 180_000);
 });
 
 describe("a SARIF gate", () => {
@@ -129,7 +135,7 @@ describe("a SARIF gate", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, 180_000);
 
   it("is red for the same SARIF log when the command exits 0", async () => {
     const root = makeTmp("gate-sarif-zero-");
@@ -158,7 +164,7 @@ describe("a SARIF gate", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, 180_000);
 });
 
 describe("declared gate report anomalies", () => {
@@ -179,7 +185,7 @@ describe("declared gate report anomalies", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, 180_000);
 
   it("records a malformed SARIF report as a note on an exit-0 pass", async () => {
     const root = makeTmp("gate-sarif-malformed-");
@@ -197,7 +203,7 @@ describe("declared gate report anomalies", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, 180_000);
 });
 
 describe("gate env values", () => {
@@ -222,7 +228,7 @@ describe("gate env values", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, 180_000);
 });
 
 describe("a gate with no report", () => {
@@ -255,7 +261,7 @@ describe("a gate with no report", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, 180_000);
 
   it("adjudicates a shell-only gate fixture by exit code and log, plus optional regexes", async () => {
     const baseRoot = makeTmp("gate-shell-base-");
@@ -328,7 +334,7 @@ describe("a gate with no report", () => {
       fs.rmSync(baseRoot, { recursive: true, force: true });
       fs.rmSync(taskRoot, { recursive: true, force: true });
     }
-  });
+  }, 600_000);
 });
 
 function ctrfWithFailures(count: number): string {
@@ -405,7 +411,7 @@ describe("a report past the finding cap", () => {
       fs.rmSync(baseRoot, { recursive: true, force: true });
       fs.rmSync(taskRoot, { recursive: true, force: true });
     }
-  });
+  }, 300_000);
 });
 
 describe("a report whose console capture is cut", () => {
@@ -438,5 +444,5 @@ describe("a report whose console capture is cut", () => {
       fs.rmSync(baseRoot, { recursive: true, force: true });
       fs.rmSync(taskRoot, { recursive: true, force: true });
     }
-  });
+  }, 300_000);
 });

@@ -16,6 +16,13 @@ import type { Concern } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { outcome } from "./test-env.js";
 
+// Per-test budget scaled to this host's spawn latency (~1.3 s idle, ~10 s
+// loaded under antivirus): this scenario's repeated store evaluates took
+// 5.3-7.2 s alone on the loaded host and 11 s in gate runs, over bun's 5 s
+// default and past halfway to the gate's 20 s bound under parallel slots.
+// 120 s stays bounded for a true hang.
+const TEST_TIMEOUT_MS = 120_000;
+
 describe("gate-identity-ledger: holds read failures", () => {
   it("a failing holds read surfaces instead of resolving or re-routing", async () => {
     const root = makeTmp("factory-gate-ledger-holds-fail-");
@@ -108,5 +115,5 @@ describe("gate-identity-ledger: holds read failures", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, TEST_TIMEOUT_MS);
 });
