@@ -100,10 +100,24 @@ export interface TurnTarget {
   opaque?: unknown;
 }
 
+export interface AgentGate {
+  token: number;
+  nextTicket: number;
+  pending: number[];
+}
+
+export interface AgentLease {
+  release?: Release;
+}
+
 /** The script slot dispatch admission took for an action's initial phase, and the wake callback a mid-action release uses. */
 export interface ActionSlotHolds {
   script?: Release;
   notify?: () => void;
+  agentGate?: AgentGate;
+  agentToken?: number;
+  agentTicket?: number;
+  agentLease?: AgentLease;
 }
 
 export interface TaskMeta {
@@ -147,6 +161,8 @@ export interface TaskActionResult {
   /** The classified fault, unflattened so dispatch can judge its cause. */
   infra?: { cause: InfraCause; details?: string };
   cancelled?: boolean;
+  /** The step found its agent slot busy and was not started. */
+  deferred?: boolean;
 }
 
 export interface TaskGateRun extends TaskActionResult {

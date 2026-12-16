@@ -88,6 +88,7 @@ async function prepareDispatch(
     infra: new Map(),
     infraConsultedSlugs: new Set(),
     cancelled: false,
+    agentGate: { token: 0, nextTicket: 0, pending: [] },
     epicDrains: new Map(),
     epicConsultsInFlight: new Set(),
     boundarySteers: new Set(),
@@ -120,6 +121,16 @@ async function runAdmitPass(
   await settleCicdSkips(state.runtime, stage.snapshot);
   await settleGateAdjudications(state.runtime, stage.snapshot);
   await writeDueCicdEscalations(state.runtime, stage.snapshot);
+  // A running task that finished during the awaits above is absent from the
+  // read's snapshot (or vice versa): re-read rather than admit from a stale
+  // snapshot that disagrees with the live running set.
+  const runningNow = new Set(state.running.keys());
+  if (
+    runningNow.size !== read.runningAtRead.size ||
+    [...runningNow].some((slug) => !read.runningAtRead.has(slug))
+  ) {
+    return "continue";
+  }
   const settledInline = await admitWave(state, stage, read);
   if (state.running.size > 0) {
     // The watch's wake breaks the wait when a steer has sat long enough:

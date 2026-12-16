@@ -24,14 +24,18 @@ import type {
   SteerPoll,
 } from "./dispatch-types.js";
 import { applyUrgentDrain } from "./dispatch-urgent.js";
-import { stepTarget } from "./flow-context.js";
+import { findStep, flowOf, stepTarget } from "./flow-context.js";
 import {
   hasStopFile,
   launchBoundCause,
   stopFileCause,
 } from "./launch-bounds.js";
 import { loadPriceTable } from "./openrouter.js";
-import { releaseSlot, tryAcquireScriptSlot } from "./turn-slots.js";
+import {
+  agentSlotAvailable,
+  releaseSlot,
+  tryAcquireScriptSlot,
+} from "./turn-slots.js";
 import type {
   Action,
   State,
@@ -168,6 +172,8 @@ function admitStep(
   if (!drainAllows(state, task)) return;
   if (!holdAllows(state, action.slug, hold)) return;
   if (!turnAllows(state, turnsUsed)) return;
+  if (state.agentGate !== undefined && state.agentGate.pending.length > 0)
+    return;
   const target = stepTarget(
     state.runtime,
     task,
@@ -179,6 +185,8 @@ function admitStep(
     noteInfra(state, action.slug, "unavailable", target.unavailable);
     return;
   }
+  const step = findStep(flowOf(state.runtime, task), action.step);
+  if (!agentSlotAvailable(state.runtime, target, step.semaphores)) return;
   const script = tryAcquireScriptSlot(state.runtime);
   if (script === undefined) return;
   startAction(state, action, taskState, task, true, script);

@@ -37,7 +37,7 @@ import {
   settleAfterTurn,
   trackedTarget,
 } from "./flow-turn.js";
-import type { TurnTarget } from "./flow-types.js";
+import type { AgentGate, AgentLease, TurnTarget } from "./flow-types.js";
 import { turnTimeouts } from "./flow-timeouts.js";
 import { openTaskWorktree } from "./flow-worktree.js";
 import { abortMerge, prepareResolve } from "./merge-conflict.js";
@@ -45,9 +45,11 @@ import { isDecideStep } from "./pending-signal.js";
 import { isAcceptanceStep, isVerdictStep } from "./review.js";
 import type { DrainController } from "./signals.js";
 import {
-  acquireAgentSlot,
   acquireScriptSlot,
+  agentTicketReady,
+  releaseAgentTicket,
   releaseSlot,
+  tryAcquireAgentSlot,
 } from "./turn-slots.js";
 import type {
   AdmittedTier,
@@ -74,6 +76,13 @@ interface StepDeps {
   scriptRelease?: Release;
   /** Wakes dispatch when a mid-action slot release lets another task start. */
   notifySlot?: () => void;
+  /** Admission gate for the agent slot; closed or stale-token gates defer. */
+  agentGate?: AgentGate;
+  /** Token identifying this launch's admission against `agentGate`. */
+  agentToken?: number;
+  /** Ticket identifying this launch's queued admission against `agentGate`. */
+  agentTicket?: number;
+  agentLease?: AgentLease;
 }
 
 async function openStep(deps: StepDeps): Promise<StepRun | TaskActionResult> {
@@ -297,14 +306,26 @@ async function chooseSession(
 class StepSlots {
   private script?: Release;
   private agent?: Release;
+  private readonly agentGate?: AgentGate;
+  private readonly agentToken?: number;
+  private agentTicket?: number;
+  private readonly agentLease?: AgentLease;
 
   constructor(
     private readonly runtime: KernelRuntime,
     private readonly stepSemaphores: FlowStep["semaphores"],
     private readonly notify?: () => void,
     initialScript?: Release,
+    agentGate?: AgentGate,
+    agentToken?: number,
+    agentTicket?: number,
+    agentLease?: AgentLease,
   ) {
     this.script = initialScript;
+    this.agentGate = agentGate;
+    this.agentToken = agentToken;
+    this.agentTicket = agentTicket;
+    this.agentLease = agentLease;
   }
 
   async holdScript(): Promise<void> {
@@ -312,28 +333,46 @@ class StepSlots {
     this.script = await acquireScriptSlot(this.runtime);
   }
 
-  async enterAgent(
+  tryEnterAgent(
     target: TurnTarget,
     admitted: (target: TurnTarget) => void,
-  ): Promise<void> {
-    const lease = await acquireAgentSlot(
+  ): boolean {
+    if (target.tiers.length === 0) return true;
+    if (
+      this.agentGate !== undefined &&
+      (this.agentGate.token !== this.agentToken ||
+        !agentTicketReady(this.agentGate, this.agentTicket))
+    ) {
+      return false;
+    }
+    const lease = tryAcquireAgentSlot(
       this.runtime,
       target,
       this.stepSemaphores,
     );
-    if (lease === undefined) return;
-    this.agent = lease.release;
+    if (lease === undefined) {
+      return false;
+    }
+    if (this.agentTicket !== undefined) {
+      releaseAgentTicket(this.agentGate, this.agentTicket);
+    }
+    this.agentTicket = undefined;
+    if (this.agentLease !== undefined) {
+      this.agentLease.release = lease.release;
+    } else {
+      this.agent = lease.release;
+    }
     admitted(lease.target);
     this.releaseScript();
+    return true;
   }
 
   async enterScript(): Promise<void> {
-    this.releaseAgent();
     await this.holdScript();
   }
 
   releaseAgent(): void {
-    this.agent = releaseSlot(this.agent, this.notify);
+    this.agent = releaseSlot(this.agent, undefined);
   }
 
   releaseScript(): void {
@@ -342,7 +381,11 @@ class StepSlots {
 
   dispose(): void {
     this.releaseAgent();
-    this.releaseScript();
+    if (this.agentTicket !== undefined) {
+      releaseAgentTicket(this.agentGate, this.agentTicket);
+      this.agentTicket = undefined;
+    }
+    this.script = releaseSlot(this.script, undefined);
   }
 }
 
@@ -353,6 +396,10 @@ export async function runStep(deps: StepDeps): Promise<TaskActionResult> {
     deps.step.semaphores,
     deps.notifySlot,
     deps.scriptRelease,
+    deps.agentGate,
+    deps.agentToken,
+    deps.agentTicket,
+    deps.agentLease,
   );
   try {
     await slots.holdScript();
@@ -374,10 +421,14 @@ export async function runStep(deps: StepDeps): Promise<TaskActionResult> {
     run.contained = await containmentSnapshot(run.runtime, run.ensured.path);
     run.timeouts = turnTimeouts(run);
     const turnTarget = run.target;
-    if (turnTarget !== undefined)
-      await slots.enterAgent(turnTarget, (admitted) => {
+    if (
+      turnTarget !== undefined &&
+      !slots.tryEnterAgent(turnTarget, (admitted) => {
         run.target = admitted;
-      });
+      })
+    ) {
+      return { deferred: true };
+    }
     const target = trackedTarget(run);
     let result: Awaited<ReturnType<typeof runTurn>>;
     let failed = false;
@@ -387,7 +438,6 @@ export async function runStep(deps: StepDeps): Promise<TaskActionResult> {
       failed = true;
       throw error;
     } finally {
-      slots.releaseAgent();
       if (!failed) await slots.holdScript();
     }
     // An operator-aborted turn has settled and committed above; no gates or park
