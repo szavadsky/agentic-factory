@@ -1,9 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { type ConcernInput, concernFingerprint } from "../src/core/concerns.js";
 import { fingerprintText } from "../src/core/fingerprint.js";
+import { hostOs } from "../src/core/os/index.js";
 import {
   readText,
   readYaml,
@@ -11,6 +12,27 @@ import {
   writeYamlAtomic,
 } from "../src/core/records/io.js";
 import { makeTmp } from "./helpers/tmp.js";
+
+function forceWindowsPlatform(): () => void {
+  const host = hostOs();
+  const original = host.platform;
+  Object.defineProperty(host, "platform", {
+    value: "windows",
+    configurable: true,
+  });
+  return () => {
+    Object.defineProperty(host, "platform", {
+      value: original,
+      configurable: true,
+    });
+  };
+}
+
+function errnoError(code: string): NodeJS.ErrnoException {
+  return Object.assign(new Error(`${code}: simulated rename failure`), {
+    code,
+  });
+}
 
 describe("fingerprint", () => {
   it("normalizes text and fingerprints it consistently", () => {
@@ -77,5 +99,123 @@ describe("record IO", () => {
     ).rejects.toMatchObject({
       code: "ENOENT",
     });
+  });
+
+  it("retries transient Windows rename errors and cleans up temp files", async () => {
+    const restorePlatform = forceWindowsPlatform();
+    const origRename = fs.promises.rename.bind(fs.promises);
+    try {
+      for (const code of ["EPERM", "EBUSY", "EACCES"]) {
+        const file = path.join(dir, `retry-${code}.txt`);
+        let failures = 2;
+        let calls = 0;
+        const spy = spyOn(fs.promises, "rename").mockImplementation(((
+          from: Parameters<typeof fs.promises.rename>[0],
+          to: Parameters<typeof fs.promises.rename>[1],
+        ) => {
+          calls += 1;
+          if (failures > 0) {
+            failures -= 1;
+            return Promise.reject(errnoError(code));
+          }
+          return origRename(from, to);
+        }) as typeof fs.promises.rename);
+        try {
+          await writeTextAtomic(file, `value-${code}`);
+        } finally {
+          spy.mockRestore();
+        }
+        expect(calls).toBe(3);
+        expect(await readText(file)).toBe(`value-${code}`);
+        expect(
+          fs
+            .readdirSync(dir)
+            .filter((name) => name.startsWith(`retry-${code}.txt.tmp.`)),
+        ).toEqual([]);
+      }
+    } finally {
+      restorePlatform();
+    }
+  });
+
+  it("fails immediately on a non-retryable rename error on Windows", async () => {
+    const restorePlatform = forceWindowsPlatform();
+    const file = path.join(dir, "enoent.txt");
+    let calls = 0;
+    const spy = spyOn(fs.promises, "rename").mockImplementation(((
+      _from: Parameters<typeof fs.promises.rename>[0],
+      _to: Parameters<typeof fs.promises.rename>[1],
+    ) => {
+      calls += 1;
+      return Promise.reject(errnoError("ENOENT"));
+    }) as typeof fs.promises.rename);
+    try {
+      await expect(writeTextAtomic(file, "value")).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+    } finally {
+      spy.mockRestore();
+      restorePlatform();
+    }
+    expect(calls).toBe(1);
+    expect(
+      fs.readdirSync(dir).filter((name) => name.startsWith("enoent.txt.tmp.")),
+    ).toEqual([]);
+  });
+
+  it("gives up after the bounded Windows retry attempts", async () => {
+    const restorePlatform = forceWindowsPlatform();
+    const file = path.join(dir, "persistent.txt");
+    let calls = 0;
+    const spy = spyOn(fs.promises, "rename").mockImplementation(((
+      _from: Parameters<typeof fs.promises.rename>[0],
+      _to: Parameters<typeof fs.promises.rename>[1],
+    ) => {
+      calls += 1;
+      return Promise.reject(errnoError("EPERM"));
+    }) as typeof fs.promises.rename);
+    try {
+      await expect(writeTextAtomic(file, "value")).rejects.toMatchObject({
+        code: "EPERM",
+      });
+    } finally {
+      spy.mockRestore();
+      restorePlatform();
+    }
+    expect(calls).toBe(8);
+    expect(
+      fs
+        .readdirSync(dir)
+        .filter((name) => name.startsWith("persistent.txt.tmp.")),
+    ).toEqual([]);
+  });
+
+  it("serializes concurrent writers to the same path", async () => {
+    const file = path.join(dir, "concurrent.txt");
+    const origRename = fs.promises.rename.bind(fs.promises);
+    let active = 0;
+    let maxActive = 0;
+    const spy = spyOn(fs.promises, "rename").mockImplementation(((
+      from: Parameters<typeof fs.promises.rename>[0],
+      to: Parameters<typeof fs.promises.rename>[1],
+    ) => {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      return new Promise<void>((resolve) => setTimeout(resolve, 20))
+        .then(() => origRename(from, to))
+        .finally(() => {
+          active -= 1;
+        });
+    }) as typeof fs.promises.rename);
+    try {
+      await Promise.all([
+        writeTextAtomic(file, "first"),
+        writeTextAtomic(file, "second"),
+      ]);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(maxActive).toBe(1);
+    expect(await readText(file)).toBe("second");
   });
 });
