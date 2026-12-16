@@ -20,6 +20,61 @@ function normaliseFileUrls(line: string): string {
   return line.replace(FILE_URL, (match) => fileUriToPath(match) ?? match);
 }
 
+/** Every spelling of a root the gate shell may print: native, slash and MSYS forms. */
+function rootVariants(prefix: string): Set<string> {
+  const variants = new Set([prefix]);
+  if (prefix.includes("\\")) variants.add(prefix.replaceAll("\\", "/"));
+  if (/^[A-Za-z]:/.test(prefix) && prefix.includes("/"))
+    variants.add(prefix.replaceAll("/", "\\"));
+  if (prefix.startsWith("//") && !prefix.includes("\\"))
+    variants.add(prefix.replaceAll("/", "\\"));
+  // A Windows gate shell prints MSYS paths while recorded roots are Windows
+  // paths, so without these variants the same failure mints a new identity
+  // per root (gate-findings adjudication false-new).
+  if (/^[A-Za-z]:[\\/]/.test(prefix) || /^[A-Za-z]:$/.test(prefix)) {
+    const slashPrefix = prefix.replaceAll("\\", "/");
+    // Drive-mount form: `C:/wt` is printed by Git-Bash as `/c/wt`.
+    variants.add(
+      `/${slashPrefix.charAt(0).toLowerCase()}${slashPrefix.slice(2)}`,
+    );
+    // A cwd under the temp dir is printed by Git sh `pwd` as `/tmp/...`,
+    // with the remainder below the temp dir preserved.
+    for (const tempSlash of tempRootSlash()) {
+      const rest = msysTempRest(slashPrefix, tempSlash);
+      if (rest !== undefined) variants.add(`/tmp${rest}`);
+    }
+  }
+  return variants;
+}
+
+/** The temp dirs whose MSYS spelling Git sh prints as `/tmp`. */
+function tempRootSlash(): string[] {
+  const raw = [
+    process.env.TMPDIR || process.env.TEMP || process.env.TMP,
+    process.env.TEMP,
+    process.env.TMP,
+    tmpdir(),
+  ];
+  const out: string[] = [];
+  for (const tempRaw of raw) {
+    if (!tempRaw) continue;
+    const tempSlash = tempRaw.replaceAll("\\", "/").replace(/\/+$/, "");
+    if (tempSlash) out.push(tempSlash);
+  }
+  return out;
+}
+
+/** The remainder below a temp dir, when the root sits under one. */
+function msysTempRest(
+  slashPrefix: string,
+  tempSlash: string,
+): string | undefined {
+  const head = slashPrefix.slice(0, tempSlash.length);
+  if (head.toLowerCase() !== tempSlash.toLowerCase()) return undefined;
+  const rest = slashPrefix.slice(tempSlash.length);
+  return rest === "" || rest.startsWith("/") ? rest : undefined;
+}
+
 /**
  * The task worktree, the baseline scratch worktree, the gate export temp dir
  * and every declared gate scratch all print absolute paths with a different
@@ -41,42 +96,7 @@ export function normaliseRoots(line: string, roots: readonly string[]): string {
   for (const root of [...roots].sort((a, b) => b.length - a.length)) {
     const prefix = root.replace(/[\\/]+$/, "");
     if (!prefix) continue;
-    const variants = new Set([prefix]);
-    if (prefix.includes("\\")) variants.add(prefix.replaceAll("\\", "/"));
-    if (/^[A-Za-z]:/.test(prefix) && prefix.includes("/"))
-      variants.add(prefix.replaceAll("/", "\\"));
-    if (prefix.startsWith("//") && !prefix.includes("\\"))
-      variants.add(prefix.replaceAll("/", "\\"));
-    // A Windows gate shell prints MSYS paths while recorded roots are Windows
-    // paths, so without these variants the same failure mints a new identity
-    // per root (gate-findings adjudication false-new).
-    if (/^[A-Za-z]:[\\/]/.test(prefix) || /^[A-Za-z]:$/.test(prefix)) {
-      const slashPrefix = prefix.replaceAll("\\", "/");
-      const drive = slashPrefix.charAt(0).toLowerCase();
-      // (a) Drive-mount form: `C:/wt` is printed by Git-Bash as `/c/wt`.
-      variants.add(`/${drive}${slashPrefix.slice(2)}`);
-      // (b) A cwd under the temp dir is printed by Git sh `pwd` as `/tmp/...`,
-      // with the remainder below the temp dir preserved.
-      const tempCandidates = [
-        process.env.TMPDIR || process.env.TEMP || process.env.TMP,
-        process.env.TEMP,
-        process.env.TMP,
-        tmpdir(),
-      ];
-      for (const tempRaw of tempCandidates) {
-        if (!tempRaw) continue;
-        const tempSlash = tempRaw.replaceAll("\\", "/").replace(/\/+$/, "");
-        if (!tempSlash) continue;
-        const head = slashPrefix.slice(0, tempSlash.length);
-        if (head.toLowerCase() === tempSlash.toLowerCase()) {
-          const rest = slashPrefix.slice(tempSlash.length);
-          if (rest === "" || rest.startsWith("/")) {
-            variants.add(`/tmp${rest}`);
-          }
-        }
-      }
-    }
-    for (const variant of variants) {
+    for (const variant of rootVariants(prefix)) {
       const flags = isWindowsPath(variant) ? "gi" : "g";
       const pattern = new RegExp(
         `(?<![\\w./\\\\-])${escapeRegExp(variant)}(?=[\\\\/]|$)`,
