@@ -78,26 +78,33 @@ const FLAKE_RECORD = JSON.stringify([
   { file: "src/a.test.ts", test: "retried", wall: 1.5, load: 2 },
 ]);
 
-function writeGateFixtures(root: string): void {
-  const fixtures = path.join(root, "fixtures");
-  fs.mkdirSync(fixtures, { recursive: true });
-  fs.writeFileSync(path.join(fixtures, "junit.xml"), JUNIT_PASS, "utf8");
-  fs.writeFileSync(path.join(fixtures, "sarif.json"), SARIF_WARNING, "utf8");
-  fs.writeFileSync(path.join(fixtures, "ctrf.json"), CTRF_FAIL, "utf8");
-  fs.writeFileSync(path.join(fixtures, "flake.json"), FLAKE_RECORD, "utf8");
+/** Quotes one literal for `sh -c` so fixture content cannot form a shell word. */
+function shellQuote(text: string): string {
+  return "'" + text.replaceAll("'", "'\\''") + "'";
+}
+
+/** Declared report directories must exist before the shell writes the report fixtures. */
+function prepareGateReports(root: string): void {
+  fs.mkdirSync(path.join(root, "reports"), { recursive: true });
 }
 
 const PASS_GATE = {
   id: "warn",
   command:
-    'mkdir -p reports && cp fixtures/sarif.json reports/sarif.json && cp fixtures/junit.xml "$FACTORY_JUNIT_PATH" && cp fixtures/flake.json "$FACTORY_FLAKE_PATH" && printf "gate output marker\\n"',
+    `printf '%s' ${shellQuote(SARIF_WARNING)} > reports/sarif.json && ` +
+    `printf '%s' ${shellQuote(JUNIT_PASS)} > "$FACTORY_JUNIT_PATH" && ` +
+    `printf '%s' ${shellQuote(FLAKE_RECORD)} > "$FACTORY_FLAKE_PATH" && ` +
+    `printf 'gate output marker\\n'`,
   format: { sarif: "reports/sarif.json", junit: "reports/junit.xml" },
 };
 
 const FAIL_GATE = {
   id: "unit",
   command:
-    'mkdir -p reports && cp fixtures/ctrf.json reports/ctrf.json && cp fixtures/junit.xml "$FACTORY_JUNIT_PATH" && cp fixtures/flake.json "$FACTORY_FLAKE_PATH" && printf "red output marker\\n" && exit 1',
+    `printf '%s' ${shellQuote(CTRF_FAIL)} > reports/ctrf.json && ` +
+    `printf '%s' ${shellQuote(JUNIT_PASS)} > "$FACTORY_JUNIT_PATH" && ` +
+    `printf '%s' ${shellQuote(FLAKE_RECORD)} > "$FACTORY_FLAKE_PATH" && ` +
+    `printf 'red output marker\\n' && exit 1`,
   format: { ctrf: "reports/ctrf.json", junit: "reports/junit.xml" },
 };
 
@@ -145,7 +152,7 @@ function checksRecord(check: CheckResult, step = "checks"): StepRecord {
 describe("a gate command whose seam settlement read fails", () => {
   it("keeps a passing command's verdict, evidence and distinct cleanup infra cause", async () => {
     const root = makeTmp("gate-cleanup-pass-");
-    writeGateFixtures(root);
+    prepareGateReports(root);
     try {
       const clean = await runDeclaredGate(
         root,
@@ -196,7 +203,7 @@ describe("a gate command whose seam settlement read fails", () => {
 
   it("keeps a failing command's verdict, evidence and distinct cleanup infra cause", async () => {
     const root = makeTmp("gate-cleanup-fail-");
-    writeGateFixtures(root);
+    prepareGateReports(root);
     try {
       const clean = await runDeclaredGate(
         root,
@@ -312,7 +319,7 @@ describe("a gate command whose seam settlement read fails", () => {
 
   it("neither verdict clears the gate or seeds task, merge or tester reuse while cleanup is unresolved", async () => {
     const root = makeTmp("gate-cleanup-reuse-");
-    writeGateFixtures(root);
+    prepareGateReports(root);
     try {
       const [pass, fail] = await runWithFailedSettlement(async () => [
         await runDeclaredGate(

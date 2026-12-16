@@ -23,9 +23,16 @@ export type LedgerShape = "routed" | "no-entry" | "none";
 export async function fixture(
   opts: { maxSeparateIterations?: number; ledger?: LedgerShape } = {},
 ) {
-  const { repo, goal } = setupFlowRepo({});
+  // This fixture reads and writes records, tasks and mailbox files only:
+  // a Git checkout and config commit would add nothing but host-latency spawns.
+  const { repo, goal } = setupFlowRepo({ git: false });
   const harness = new FakeHarness({ id: "fake" });
-  const runtime = await makeRuntime(repo, goal, { fake: harness });
+  const runtime = await makeRuntime(
+    repo,
+    goal,
+    { fake: harness },
+    { prepareIntegrationCheckout: false },
+  );
   runtime.configs.run.slowFastGate = {
     mode: "separate",
     ...(opts.maxSeparateIterations === undefined

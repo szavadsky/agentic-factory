@@ -16,6 +16,7 @@ export { deferred } from "./helpers.js";
 export function setDevPipeline(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
   commands: string | string[],
+  opts: { commit?: boolean } = {},
 ): void {
   const repoYamlPath = path.join(repo.dir, ".factory", "repo.yaml");
   const current = yaml.parse(fs.readFileSync(repoYamlPath, "utf8")) as Record<
@@ -24,12 +25,13 @@ export function setDevPipeline(
   >;
   current.devPipeline = commands;
   repo.writeFile(".factory/repo.yaml", yaml.stringify(current));
-  repo.commit("configure devPipeline");
+  if (opts.commit !== false) repo.commit("configure devPipeline");
 }
 
 export function writePipelineScript(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
   scriptBody: string,
+  opts: { commit?: boolean } = {},
 ): string {
   const scriptPath = path.join(repo.dir, ".factory", "run-dev-pipeline.sh");
   fs.writeFileSync(
@@ -37,7 +39,7 @@ export function writePipelineScript(
     `#!/usr/bin/env bash\nset -euo pipefail\n${scriptBody}\n`,
     { mode: 0o755 },
   );
-  repo.commit("add dev pipeline script");
+  if (opts.commit !== false) repo.commit("add dev pipeline script");
   return `bash ${JSON.stringify(scriptPath)}`;
 }
 

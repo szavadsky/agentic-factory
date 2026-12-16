@@ -263,6 +263,8 @@ export function createTmpRepo(options?: {
   initialCommitMessage?: string;
   /** Create the repo at this fresh directory instead of a new temp dir. */
   dir?: string;
+  /** Copy the shared Git template; false makes a plain directory with no Git state. */
+  template?: boolean;
 }): TmpRepo {
   let dir: string;
   if (options?.dir) {
@@ -274,10 +276,12 @@ export function createTmpRepo(options?: {
   const worktrees: string[] = [];
   const runGit = makeGitRunner(dir);
 
-  copyTemplateWithRetry(
-    templateFor(options?.initialCommitMessage ?? "Initial commit"),
-    dir,
-  );
+  if (options?.template !== false) {
+    copyTemplateWithRetry(
+      templateFor(options?.initialCommitMessage ?? "Initial commit"),
+      dir,
+    );
+  }
 
   const repo: TmpRepo = {
     dir,
@@ -285,7 +289,7 @@ export function createTmpRepo(options?: {
     git: runGit,
     cleanup(): void {
       unregisterCleanup();
-      removeWorktrees(worktrees, runGit);
+      if (options?.template !== false) removeWorktrees(worktrees, runGit);
       // Sibling worktree roots and dirs created alongside dir (e.g. dir-wt).
       removeSiblingDirs(dir);
       removeFactoryWorktrees(dir);
