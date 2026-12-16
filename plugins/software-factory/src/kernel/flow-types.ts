@@ -162,8 +162,6 @@ export interface StepRun {
   step: FlowStep;
   flow: FlowDefinition;
   records: StepRecord[];
-  /** The pre-reload snapshot the post-turn settle derives from. */
-  settleRecords: StepRecord[];
   ensured: Job;
   fix: boolean;
   resolveStep: boolean;

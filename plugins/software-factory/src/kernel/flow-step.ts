@@ -1,5 +1,6 @@
 import type { Release } from "../core/semaphores-types.js";
 import { preexistingRed, recordedBaseGates } from "./baseline.js";
+import { BASELINE_INFRA_STEP } from "./baseline-state.js";
 import { waitForInFlightBaseChecks } from "./baseline-recheck.js";
 import { preexistingWithLedger } from "./gate-identity-ledger.js";
 import { makeCause } from "./cause.js";
@@ -100,7 +101,6 @@ async function openStep(deps: StepDeps): Promise<StepRun | TaskActionResult> {
     step,
     flow,
     records,
-    settleRecords: records,
     ensured: opened.ensured,
     fix,
     resolveStep: step.id === "resolve",
@@ -188,19 +188,29 @@ async function prepareBase(
 async function prepareResolveStage(
   run: StepRun,
 ): Promise<TaskActionResult | undefined> {
-  // Never attribute against a stale/missing background base. The settle
-  // keeps deriving from the pre-reload snapshot: records that land while the
-  // base check runs must not change the state this step settles against.
-  run.settleRecords = run.records;
+  // Never attribute against a stale/missing background base.
   await waitForInFlightBaseChecks(run.runtime.store.goalDir);
-  run.records = await run.runtime.store.listRecords();
-  const base = recordedBaseGates(run.records);
+  const records = await run.runtime.store.listRecords();
+  const base = recordedBaseGates(records);
   run.preexisting = await preexistingWithLedger(
     run.runtime.store,
-    run.records,
-    withCutPreexisting(run.records, run.task.slug, preexistingRed(base)),
+    records,
+    withCutPreexisting(records, run.task.slug, preexistingRed(base)),
     { base, task: run.task, flows: run.runtime.configs.process.flows },
   );
+  if (run.resolveStep) {
+    run.records = records;
+  } else {
+    const seen = new Set(run.records.map((r) => r.seq));
+    run.records = [
+      ...run.records,
+      ...records.filter(
+        (r) =>
+          (r.step === "baseline" || r.step === BASELINE_INFRA_STEP) &&
+          !seen.has(r.seq),
+      ),
+    ];
+  }
   if (!run.resolveStep) return undefined;
   const meta = taskMeta(run.task, run.state, run.iteration);
   const prepared = await prepareResolve(
@@ -331,7 +341,7 @@ export async function runStep(deps: StepDeps): Promise<TaskActionResult> {
     run.iteration,
     run.ensured.path,
     run.preexisting,
-    run.settleRecords,
+    run.records,
     result.record,
     result.record.stop,
     result.outcome,
