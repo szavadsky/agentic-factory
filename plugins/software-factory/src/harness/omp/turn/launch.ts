@@ -13,12 +13,12 @@ import type {
   TurnRequest,
 } from "../../types.js";
 import { zeroUsage } from "../../usage.js";
-import { classifyOmpTurn } from "../classify.js";
-import { OmpRpcExit, OmpRpcProtocol, OmpRpcTimeout } from "../rpc.js";
+import { classifyOmpTurn, SESSION_LEASE_TIMED_OUT } from "../classify.js";
 import type { OmpRpc } from "../rpc.js";
+import { OmpRpcExit, OmpRpcProtocol, OmpRpcTimeout } from "../rpc.js";
 import type { OmpDirs, OmpRuntime } from "../runtime.js";
-import { DEFAULT_TOOLS } from "../types.js";
 import type { OmpTurnOpaque } from "../types.js";
+import { DEFAULT_TOOLS } from "../types.js";
 import type { TurnLaunch } from "./types.js";
 
 function isWithinCwd(parent: string, child: string): boolean {
@@ -88,17 +88,29 @@ export function turnArgs(
   return extraArgs;
 }
 
+/** Text of a launch error, preferring the RPC's stderr when it carries one. */
+function ompExitText(error: unknown): string {
+  return error instanceof OmpRpcExit
+    ? `${error.stderr} ${error.message}`
+    : String(error);
+}
+
 /** Whether a failed launch was a resume whose record is gone. */
 function isLostResume(error: unknown): boolean {
-  return /session .*not found/i.test(
-    error instanceof OmpRpcExit ? error.stderr : String(error),
-  );
+  return /session .*not found/i.test(ompExitText(error));
+}
+
+/** Whether a failed launch timed out acquiring the session lease. */
+function isLeaseTimeout(error: unknown): boolean {
+  return SESSION_LEASE_TIMED_OUT.test(ompExitText(error));
 }
 
 /**
- * Launches the turn's RPC, retrying once de novo when the resumed record is
- * gone. The failed resume is kept as an attempt record: the restart is never
- * silent.
+ * Launches the turn's RPC, retrying once on the two one-shot failures: de novo
+ * when the resumed record is gone, and with the same launch repeated (resuming
+ * the same session; a fresh launch repeats itself) when acquiring the session
+ * lease times out. The failed attempt is kept as an attempt record either way,
+ * so the retry is never silent.
  */
 export async function launchTurnRpc(
   runtime: OmpRuntime,
@@ -122,6 +134,10 @@ export async function launchTurnRpc(
     ? path.dirname(path.resolve(req.cwd, req.outcomePath))
     : "";
   const extraDirs = [...(req.addDirs ?? []), ...(opaque.addDirs ?? [])];
+  const firstLaunchDirs = [
+    ...extraDirs,
+    ...(resumeDir !== dirs.sessions ? [resumeDir] : []),
+  ];
   try {
     const rpc = await runtime.launch(
       model,
@@ -130,38 +146,38 @@ export async function launchTurnRpc(
       resumeDir,
       resumeId,
       extraArgs,
-      runtime.sandboxFor(
-        req.cwd,
-        outcomeDir,
-        [...extraDirs, ...(resumeDir !== dirs.sessions ? [resumeDir] : [])],
-        req.records,
-      ),
+      runtime.sandboxFor(req.cwd, outcomeDir, firstLaunchDirs, req.records),
     );
     return { rpc, attempts, resumeDir };
   } catch (error) {
-    if (!resumeId || !isLostResume(error)) {
+    const lostResume = Boolean(resumeId) && isLostResume(error);
+    const leaseTimeout = isLeaseTimeout(error);
+    if (!lostResume && !leaseTimeout) {
       return { error, attempts, resumeDir };
     }
-    const lostAttempt: TurnAttempt = {
+    const failedAttempt: TurnAttempt = {
       model,
       stop: launchFailure(error),
       usage: zeroUsage(),
     };
-    attempts.push(lostAttempt);
-    req.onAttempt?.(lostAttempt);
+    attempts.push(failedAttempt);
+    req.onAttempt?.(failedAttempt);
+    const retryResumeDir = lostResume ? dirs.sessions : resumeDir;
+    const retryResumeId = lostResume ? undefined : resumeId;
+    const retryDirs = lostResume ? extraDirs : firstLaunchDirs;
     try {
       const rpc = await runtime.launch(
         model,
         req.cwd,
         overlayPath,
-        dirs.sessions,
-        undefined,
+        retryResumeDir,
+        retryResumeId,
         extraArgs,
-        runtime.sandboxFor(req.cwd, outcomeDir, extraDirs, req.records),
+        runtime.sandboxFor(req.cwd, outcomeDir, retryDirs, req.records),
       );
-      return { rpc, attempts, resumeDir: dirs.sessions };
+      return { rpc, attempts, resumeDir: retryResumeDir };
     } catch (retryError) {
-      return { error: retryError, attempts, resumeDir: dirs.sessions };
+      return { error: retryError, attempts, resumeDir: retryResumeDir };
     }
   }
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
-import type { SessionRef } from "../../src/harness/types.js";
+import type { SessionRef, Stop } from "../../src/harness/types.js";
 import { zeroUsage } from "../../src/harness/usage.js";
 import { compactSession } from "../../src/kernel/flow-context.js";
 import { sessionCacheHot } from "../../src/kernel/sessions.js";
@@ -21,6 +21,7 @@ import readline from "node:readline";
 const argv = process.argv.slice(2);
 const logPath = ${JSON.stringify(logPath)};
 const promptsPath = ${JSON.stringify(promptsPath)};
+const leaseMarkPath = logPath + ".lease-seen";
 const promptDelayMs = ${JSON.stringify(promptDelayMs)};
 fs.appendFileSync(logPath, JSON.stringify(argv) + "\\n");
 const flag = (name) => {
@@ -49,6 +50,20 @@ if (!resumeId && model === "provider/resume-dead") {
 // Any other resume failure must surface as infra, not trigger a de-novo retry.
 if (resumeId && model === "provider/resume-denied") {
   fail("permission denied opening session " + resumeId, 1);
+}
+// A lease-claim timeout is transient: the relaunch resumes the same session.
+const leaseTimeout = () =>
+  "Error: Session lease claim timed out " +
+  "at SessionLease.claim (/usr/local/lib/omp/cli.js:26909:12) ".repeat(60);
+if (model === "provider/lease-dead") {
+  fail(leaseTimeout(), 1);
+}
+if (model === "provider/lease-retry" && !fs.existsSync(leaseMarkPath)) {
+  fs.writeFileSync(leaseMarkPath, "seen\\n");
+  fail(leaseTimeout(), 1);
+}
+if (!resumeId && model === "provider/crash-dead") {
+  fail("de novo launch exploded", 1);
 }
 
 const sessionId = resumeId ?? (model === "provider/resume-retry" ? "fresh-session" : "live-1");
@@ -126,6 +141,11 @@ function flag(args: string[], name: string): string | undefined {
   return index >= 0 ? args[index + 1] : undefined;
 }
 
+function stopDetailText(stop: Stop | undefined): string {
+  if (!stop || (stop.kind !== "infra" && stop.kind !== "refusal")) return "";
+  return stop.details ?? "";
+}
+
 function compactRuntime(harness: OmpHarness): KernelRuntime {
   return {
     harnesses: new Map([[harness.id, harness]]),
@@ -156,6 +176,9 @@ describe("omp resume", () => {
   registerOmpResumePart4();
   registerOmpResumePart5();
   registerOmpResumePart6();
+  registerOmpResumePart7();
+  registerOmpResumePart8();
+  registerOmpResumePart9();
 });
 
 async function retriesOnceDeNovoWhenResumedPart1(
@@ -479,6 +502,166 @@ function registerOmpResumePart6(): void {
       expect(launches()).toHaveLength(2);
     } finally {
       clock.restore();
+      fake.cleanup();
+    }
+  }, 20_000);
+}
+
+function registerOmpResumePart7(): void {
+  it("relaunches once resuming the same session when the lease claim times out", async () => {
+    const fake = createFakeOmp();
+    const root = path.dirname(fake.binary);
+    const sessionDir = path.join(root, "sessions");
+    const storedDir = path.join(root, "stored-home");
+    fs.mkdirSync(storedDir, { recursive: true });
+    try {
+      const harness = new OmpHarness({
+        retention: "short",
+        binary: fake.binary,
+        sessionDir,
+        readyTimeoutMs: 5_000,
+      });
+      const session: SessionRef = {
+        harness: "omp",
+        id: "sess-lease",
+        cwd: root,
+        model: { id: "provider/lease-retry" },
+        lastRequestStartedAt: new Date().toISOString(),
+        retentionTier: "short",
+        compacted: false,
+        dir: storedDir,
+      };
+
+      const result = await harness.turn({
+        model: { id: "provider/lease-retry" },
+        session,
+        cwd: root,
+        prompt: "go",
+        timeouts: silent,
+      });
+
+      expect(result.stop).toEqual({ kind: "done" });
+      expect(result.session?.id).toBe("sess-lease");
+      expect(result.session?.dir).toBe(storedDir);
+
+      expect(result.attempts).toHaveLength(2);
+      const firstStop = result.attempts?.[0]?.stop;
+      expect(firstStop).toMatchObject({ kind: "infra", cause: "crash" });
+      const firstDetails = stopDetailText(firstStop);
+      expect(firstDetails.startsWith("Session lease claim timed out")).toBe(
+        true,
+      );
+      expect(firstDetails).toContain("cli.js:26909");
+      expect(firstDetails.length).toBeLessThanOrEqual(501);
+      expect(result.attempts?.[0]?.usage).toEqual(zeroUsage());
+      expect(result.attempts?.[1]?.stop).toEqual({ kind: "done" });
+
+      const calls = fake.invocations();
+      expect(calls).toHaveLength(2);
+      expect(flag(calls[0] ?? [], "--resume")).toBe("sess-lease");
+      expect(flag(calls[0] ?? [], "--session-dir")).toBe(storedDir);
+      expect(flag(calls[1] ?? [], "--resume")).toBe("sess-lease");
+      expect(flag(calls[1] ?? [], "--session-dir")).toBe(storedDir);
+      expect(fake.prompts()).toEqual(["go"]);
+    } finally {
+      fake.cleanup();
+    }
+  }, 20_000);
+}
+
+function registerOmpResumePart8(): void {
+  it("surfaces a second consecutive lease timeout as an infra crash with the message in details", async () => {
+    const fake = createFakeOmp();
+    const root = path.dirname(fake.binary);
+    const sessionDir = path.join(root, "sessions");
+    const storedDir = path.join(root, "stored-home");
+    fs.mkdirSync(storedDir, { recursive: true });
+    try {
+      const harness = new OmpHarness({
+        retention: "short",
+        binary: fake.binary,
+        sessionDir,
+        readyTimeoutMs: 5_000,
+        retry: { retries: 5 },
+      });
+      const session: SessionRef = {
+        harness: "omp",
+        id: "sess-lease-dead",
+        cwd: root,
+        model: { id: "provider/lease-dead" },
+        lastRequestStartedAt: new Date().toISOString(),
+        retentionTier: "short",
+        compacted: false,
+        dir: storedDir,
+      };
+
+      const result = await harness.turn({
+        model: { id: "provider/lease-dead" },
+        session,
+        cwd: root,
+        prompt: "go",
+        timeouts: silent,
+      });
+
+      expect(result.stop).toMatchObject({ kind: "infra", cause: "crash" });
+      const stopDetails = stopDetailText(result.stop);
+      expect(stopDetails.startsWith("Session lease claim timed out")).toBe(
+        true,
+      );
+      expect(stopDetails).toContain("cli.js:26909");
+      expect(stopDetails.length).toBeLessThanOrEqual(501);
+
+      expect(result.attempts).toHaveLength(2);
+      for (const attempt of result.attempts ?? []) {
+        expect(attempt.stop).toMatchObject({ kind: "infra", cause: "crash" });
+        const details = stopDetailText(attempt.stop);
+        expect(details.startsWith("Session lease claim timed out")).toBe(true);
+        expect(details).toContain("cli.js:26909");
+        expect(details.length).toBeLessThanOrEqual(501);
+      }
+
+      const calls = fake.invocations();
+      expect(calls).toHaveLength(2);
+      expect(flag(calls[0] ?? [], "--resume")).toBe("sess-lease-dead");
+      expect(flag(calls[0] ?? [], "--session-dir")).toBe(storedDir);
+      expect(flag(calls[1] ?? [], "--resume")).toBe("sess-lease-dead");
+      expect(flag(calls[1] ?? [], "--session-dir")).toBe(storedDir);
+      expect(fs.existsSync(path.join(root, "prompts.ndjson"))).toBe(false);
+    } finally {
+      fake.cleanup();
+    }
+  }, 20_000);
+}
+
+function registerOmpResumePart9(): void {
+  it("does not retry a fresh launch whose pre-ready crash is not a lease timeout", async () => {
+    const fake = createFakeOmp();
+    const root = path.dirname(fake.binary);
+    const sessionDir = path.join(root, "sessions");
+    try {
+      const harness = new OmpHarness({
+        retention: "short",
+        binary: fake.binary,
+        sessionDir,
+        readyTimeoutMs: 5_000,
+      });
+
+      const result = await harness.turn({
+        model: { id: "provider/crash-dead" },
+        cwd: root,
+        prompt: "go",
+        timeouts: silent,
+      });
+
+      expect(result.stop).toEqual({
+        kind: "infra",
+        cause: "crash",
+        details: "de novo launch exploded",
+      });
+      expect(result.attempts).toHaveLength(1);
+      expect(fake.invocations()).toHaveLength(1);
+      expect(fs.existsSync(path.join(root, "prompts.ndjson"))).toBe(false);
+    } finally {
       fake.cleanup();
     }
   }, 20_000);
