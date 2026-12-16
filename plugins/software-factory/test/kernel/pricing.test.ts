@@ -200,6 +200,42 @@ function harnessIdMatchingPart2(
     ).toBeCloseTo(0.0507, 10);
     expect(matchPrice(TABLE_ROWS, "vendor/hopper-flash-high")).toBeUndefined();
   });
+
+  it("matches dash-spelled point releases to dotted table rows", () => {
+    const dotted: PriceTable = {
+      "vendor/widget-5.5": {
+        input: 2,
+        cachedInput: 0.1,
+        output: 10,
+        reasoning: 10,
+      },
+    };
+    expect(matchPrice(dotted, "vendor/widget-5-5")?.input).toBe(2);
+    expect(matchPrice(dotted, "other-host/vendor/widget-5-5")?.input).toBe(2);
+  });
+
+  it("resolves a provider-prefixed id through an explicit priceId mapping", () => {
+    const table: PriceTable = {
+      "vendor/flash": {
+        input: 0.05,
+        cachedInput: 0.018,
+        output: 0.48,
+        reasoning: 0.48,
+      },
+      "vendor/flash-1214": {
+        input: 0.15,
+        cachedInput: 0.003,
+        output: 0.6,
+        reasoning: 0.6,
+      },
+    };
+    expect(matchPrice(table, "host-x/flash")?.input).toBeCloseTo(0.05, 10);
+    expect(
+      matchPrice(table, "host-x/flash", {
+        "host-x/flash": "vendor/flash-1214",
+      })?.input,
+    ).toBeCloseTo(0.15, 10);
+  });
 }
 
 /** A run-config mapping names the row; it never normalizes onto another. */
@@ -207,21 +243,21 @@ function priceIdMappingPart(scope: ReturnType<typeof harnessIdMatchingPart1>) {
   const { TABLE_ROWS } = scope;
   it("lets an explicit priceId win and leaves a stale mapping unpriced", () => {
     expect(
-      matchPrice(TABLE_ROWS, "local/lamp-free", {
-        "local/lamp-free": "vendor/lamp-1",
+      matchPrice(TABLE_ROWS, "local/lamp", {
+        "local/lamp": "vendor/lamp-1",
       })?.input,
     ).toBeCloseTo(0.3, 10);
     // A mapping that names nothing is unpriced, never a silent mismatch: the
     // mapped value is the operator's row, not a harness id to normalize onto
     // `vendor/mini-flash` by its model suffix.
     expect(
-      matchPrice(TABLE_ROWS, "local/lamp-free", {
-        "local/lamp-free": "retired/mini-flash",
+      matchPrice(TABLE_ROWS, "local/lamp", {
+        "local/lamp": "retired/mini-flash",
       }),
     ).toBeUndefined();
     expect(
-      matchPrice(TABLE_ROWS, "local/lamp-free", {
-        "local/lamp-free": "retired/lamp-0",
+      matchPrice(TABLE_ROWS, "local/lamp", {
+        "local/lamp": "retired/lamp-0",
       }),
     ).toBeUndefined();
   });
@@ -241,10 +277,10 @@ function freeTierPart(scope: ReturnType<typeof harnessIdMatchingPart1>) {
     ).toBe(0);
     expect(
       priceUsage(usage({ in: 1 }), "other-host/nothing-free", TABLE_ROWS),
-    ).toBeUndefined();
+    ).toBe(0);
     expect(
       priceTableOnly(usage({ in: 1 }), "other-host/nothing-free", TABLE_ROWS),
-    ).toBeUndefined();
+    ).toBe(0);
   });
 
   it("reaches a free row through the other free-tier spelling", () => {
@@ -253,21 +289,23 @@ function freeTierPart(scope: ReturnType<typeof harnessIdMatchingPart1>) {
     expect(
       matchPrice(TABLE_ROWS, "other-host/vendor/tiny-preview-free")?.input,
     ).toBe(0);
+    expect(
+      priceTableOnly(usage({ in: 1 }), "vendor/tiny-preview-free", TABLE_ROWS),
+    ).toBe(0);
   });
 
-  it("prices a free-tier harness id at its paid row's list", () => {
-    // The table carries only the paid row; the free tier's list price is that
-    // row, and the free turn itself stays a known $0.
-    expect(
-      matchPrice(TABLE_ROWS, "vendor/hopper-flash-free")?.input,
-    ).toBeCloseTo(0.075, 10);
+  it("prices a free-tier harness id at $0 in both columns, ignoring paid rows and mappings", () => {
+    // The table carries only a paid row; a free-tier id has no paid list
+    // counterfactual, and neither suffix matching nor an explicit mapping can
+    // resurrect one.
+    expect(matchPrice(TABLE_ROWS, "vendor/hopper-flash-free")?.input).toBe(0);
     expect(
       priceTableOnly(
         usage({ in: 1_000_000 }),
         "vendor/hopper-flash-free",
         TABLE_ROWS,
       ),
-    ).toBeCloseTo(0.075, 10);
+    ).toBe(0);
     expect(
       priceUsage(
         usage({ in: 1_000_000 }),
@@ -275,10 +313,12 @@ function freeTierPart(scope: ReturnType<typeof harnessIdMatchingPart1>) {
         TABLE_ROWS,
       ),
     ).toBe(0);
-    // The same fallback survives a harness prefix and a `:free` spelling.
     expect(
-      matchPrice(TABLE_ROWS, "other/hopper-flash:free")?.input,
-    ).toBeCloseTo(0.075, 10);
+      priceTableOnly(usage({ in: 1_000_000 }), "local/lamp-free", TABLE_ROWS, {
+        priceIds: { "local/lamp-free": "vendor/lamp-1" },
+      }),
+    ).toBe(0);
+    expect(matchPrice(TABLE_ROWS, "other/hopper-flash:free")?.input).toBe(0);
   });
 }
 
@@ -286,6 +326,67 @@ describe("price usage at aggregation time", () => {
   priceUsageAtAggregationTimePart1();
 
   priceUsageAtAggregationTimePart2();
+
+  it("prices cache writes at row write rates or the input fallback", () => {
+    const writes = usage({ cacheWrite5m: 1_000_000, cacheWrite1h: 1_000_000 });
+    const explicit: PriceTable = {
+      "vendor/write-model": {
+        input: 4,
+        cachedInput: 0.2,
+        output: 20,
+        reasoning: 20,
+        cacheWrite5m: 5,
+        cacheWrite1h: 8,
+      },
+    };
+    expect(priceTableOnly(writes, "vendor/write-model", explicit)).toBeCloseTo(
+      13,
+      10,
+    );
+    const writeRow = {
+      input: 4,
+      cachedInput: 0.2,
+      output: 20,
+      reasoning: 20,
+    };
+    const noWriteRates: PriceTable = {
+      "vendor/write-model": writeRow,
+    };
+    expect(
+      priceTableOnly(writes, "vendor/write-model", noWriteRates),
+    ).toBeCloseTo(8, 10);
+    expect(priceTableOnly(writes, "paid/one", TABLE)).toBeCloseTo(8, 10);
+    const only5m: PriceTable = {
+      "vendor/write-model": { ...writeRow, cacheWrite5m: 5 },
+    };
+    expect(priceTableOnly(writes, "vendor/write-model", only5m)).toBeCloseTo(
+      10,
+      10,
+    );
+  });
+
+  it("restores the write rate on a write-heavy turn", () => {
+    const table: PriceTable = {
+      "vendor/write-model": {
+        input: 4,
+        cachedInput: 0.2,
+        output: 20,
+        reasoning: 20,
+        cacheWrite5m: 5,
+      },
+    };
+    const writeHeavy = usage({
+      in: 20,
+      cacheRead: 3_383_927,
+      cacheWrite5m: 430_380,
+      out: 4_603,
+      reasoningOut: 13_489,
+    });
+    expect(priceTableOnly(writeHeavy, "vendor/write-model", table)).toBeCloseTo(
+      3.1906054,
+      9,
+    );
+  });
 });
 
 describe("harness id matching against the price table", () => {

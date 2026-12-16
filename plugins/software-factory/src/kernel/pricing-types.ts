@@ -7,19 +7,23 @@ import type {
   Usage,
 } from "../harness/types.js";
 
-/** USD per million tokens for one model. All four rates are required. */
+/** USD per million tokens for one model. The four base rates are required; cache-write rates are optional. */
 export interface ModelPrice {
   input: number;
   cachedInput: number;
   output: number;
   /** Reasoning tokens; `out` already excludes them where the harness splits the counters. */
   reasoning: number;
+  /** USD per Mtok for 5-minute cache writes; absent falls back at pricing time. */
+  cacheWrite5m?: number;
+  /** USD per Mtok for 1-hour cache writes; absent falls back at pricing time. */
+  cacheWrite1h?: number;
 }
 
 /**
  * Price-source model id -> price. A harness id absent from the table is
- * unpriced, not free: only a zero rate or a free-tier id with a known list
- * price makes a turn a known $0.
+ * unpriced, not free: only a zero rate or a free-tier id (which pays $0 in
+ * both columns) makes a turn a known $0.
  */
 export type PriceTable = Record<string, ModelPrice>;
 

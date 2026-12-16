@@ -111,24 +111,53 @@ function childTranscripts(sessionFile: string): string[] {
   return jsonlFiles(sessionFile.replace(/\.jsonl$/, ""));
 }
 
-/** Assistant messages one transcript recorded at or after `sinceMs`. */
-function assistantMessages(file: string, sinceMs: number): any[] {
+interface UsageEntry {
+  provider?: unknown;
+  model?: unknown;
+  usage?: OmpMessageUsage;
+  auxiliary?: boolean;
+}
+
+/**
+ * Usage-bearing transcript entries at or after `sinceMs`: assistant messages
+ * and the `model_usage` entries omp records for auxiliary calls (magic-edit,
+ * compaction), each carrying its own provider/model and usage counters.
+ */
+function usageEntries(file: string, sinceMs: number): UsageEntry[] {
   let text: string;
   try {
     text = fs.readFileSync(file, "utf8");
   } catch {
     return [];
   }
-  const out: any[] = [];
+  const out: UsageEntry[] = [];
   for (const parsed of parseJsonLines(text)) {
     const entry: any = parsed;
-    if (entry?.type !== "message") continue;
-    const message = entry.message;
-    if (message?.role !== "assistant") continue;
+    if (entry?.type === "message") {
+      const message = entry.message;
+      if (message?.role !== "assistant") continue;
+      const timestamp =
+        typeof message.timestamp === "number" ? message.timestamp : 0;
+      if (timestamp < sinceMs) continue;
+      out.push({
+        provider: message.provider,
+        model: message.model,
+        usage: message.usage,
+      });
+      continue;
+    }
+    if (entry?.type !== "model_usage") continue;
     const timestamp =
-      typeof message.timestamp === "number" ? message.timestamp : 0;
-    if (timestamp < sinceMs) continue;
-    out.push(message);
+      typeof entry.timestamp === "number"
+        ? entry.timestamp
+        : Date.parse(String(entry.timestamp ?? ""));
+    if (!(timestamp >= sinceMs)) continue;
+    out.push({
+      provider: entry.provider,
+      model: entry.model,
+      usage: entry.usage,
+      auxiliary: true,
+    });
   }
   return out;
 }
@@ -145,8 +174,8 @@ export function subagentUsage(
   if (!sessionFile) return zeroUsage();
   let total = zeroUsage();
   for (const file of childTranscripts(sessionFile)) {
-    for (const message of assistantMessages(file, sinceMs)) {
-      total = addUsage(total, usageFromMessage(message.usage));
+    for (const entry of usageEntries(file, sinceMs)) {
+      total = addUsage(total, usageFromMessage(entry.usage));
     }
   }
   return total;
@@ -158,10 +187,13 @@ export function subagentUsage(
  * already names its provider keeps the transcript's spelling. `undefined`
  * when the transcript names no model.
  */
-function servedModelId(message: any): string | undefined {
-  const model = message?.model;
+function servedModelId(entry: {
+  model?: unknown;
+  provider?: unknown;
+}): string | undefined {
+  const model = entry?.model;
   if (typeof model !== "string" || model.length === 0) return undefined;
-  const provider = message?.provider;
+  const provider = entry?.provider;
   if (typeof provider !== "string" || provider.length === 0) return model;
   const prefix = `${provider}/`;
   return model.toLowerCase().startsWith(prefix.toLowerCase())
@@ -171,27 +203,33 @@ function servedModelId(message: any): string | undefined {
 
 /**
  * Split one turn's assistant usage by the model that served it, from the
- * parent transcript plus the child sessions the turn spawned. `undefined`
+ * parent transcript plus the child sessions the turn spawned. Includes
+ * assistant messages plus `model_usage` auxiliary entries. `undefined`
  * when there is no transcript or when a usage-bearing message names no model:
  * a partial split would silently drop those tokens, so the caller keeps the
- * aggregate usage instead.
+ * aggregate usage instead. Also `undefined` when `requireAuxiliary` is set
+ * and no reported auxiliary entry exists.
  */
 export function servedUsage(
   sessionFile: string | undefined,
   sinceMs: number,
+  opts: { requireAuxiliary?: boolean } = {},
 ): ServedUsage[] | undefined {
   if (!sessionFile) return undefined;
   const byModel = new Map<string, Usage>();
+  let auxiliary = false;
   const files = [sessionFile, ...childTranscripts(sessionFile)];
   for (const file of files) {
-    for (const message of assistantMessages(file, sinceMs)) {
-      const usage = usageFromMessage(message.usage);
+    for (const entry of usageEntries(file, sinceMs)) {
+      const usage = usageFromMessage(entry.usage);
       if (!reportsUsage(usage)) continue;
-      const id = servedModelId(message);
+      if (entry.auxiliary) auxiliary = true;
+      const id = servedModelId(entry);
       if (!id) return undefined;
       byModel.set(id, addUsage(byModel.get(id) ?? zeroUsage(), usage));
     }
   }
+  if (opts.requireAuxiliary && !auxiliary) return undefined;
   if (byModel.size === 0) return undefined;
   return [...byModel].map(([id, usage]) => ({ model: { id }, usage }));
 }

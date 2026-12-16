@@ -284,6 +284,7 @@
         "test/kernel/pm.test.ts",
         "test/kernel/preflight-artifact-lsp.test.ts",
         "test/kernel/presets.test.ts",
+        "test/kernel/pricing-aux-usage.test.ts",
         "test/kernel/pricing-replay.test.ts",
         "test/kernel/pricing.test.ts",
         "test/kernel/progress.test.ts",
