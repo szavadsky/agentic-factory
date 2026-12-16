@@ -9,6 +9,8 @@
 
 import { hostOs } from "./os/index.js";
 import type { OsProcess } from "./os/types.js";
+import { markedGroups, ownPgid, treeGroupsFor } from "./seam-groups.js";
+import { terminateSeamJob } from "./seam-job.js";
 import { currentLaunchId } from "./seam-marker.js";
 import {
   addCapturedProofTargets,
@@ -20,13 +22,6 @@ import {
   terminateCapturedGroups,
   unprovenExclusions,
 } from "./seam-proof.js";
-import { markedGroups, ownPgid, treeGroupsFor } from "./seam-groups.js";
-import type { CapturedGroup, EndedSeam, SeamRoot } from "./types.js";
-import {
-  occupantStartedAfter,
-  reusedRootPids,
-  seamTreeMembers,
-} from "./seam-tree.js";
 import {
   forgetUnresolved,
   LaunchTakeoverUnresolvedError,
@@ -34,15 +29,22 @@ import {
   liveTrackedPgids,
   rememberUnresolved,
   SeamCleanupUnresolvedError,
-  trackSeamGroup,
   trackedEntryFor,
+  trackSeamGroup,
 } from "./seam-registry.js";
 import { REAP_SETTLE_MS, reapGateProcesses } from "./seam-removal.js";
+import {
+  occupantStartedAfter,
+  reusedRootPids,
+  seamTreeMembers,
+} from "./seam-tree.js";
+import type { CapturedGroup, EndedSeam, SeamRoot } from "./types.js";
+
 export { captureSeamTree } from "./seam-capture.js";
 export {
   REAP_SETTLE_MS,
-  SeamCleanupUnresolvedError,
   reapGateProcesses,
+  SeamCleanupUnresolvedError,
   seamTreeMembers,
   trackSeamGroup,
   treeGroupsFor,
@@ -366,7 +368,9 @@ async function reapSeamStraysSettled(
  * the seam's live tracking (so lingering members are not self-exempted) and
  * sweeps any remaining strays on a settling loop of fresh snapshots, so a
  * stray spawned by a dying member's TERM trap (born after the first
- * snapshot) is caught by a later one. One verified snapshot feeds the first
+ * snapshot) is caught by a later one. After the snapshot settle, the seam's
+ * job ends; it kills members no snapshot linked, e.g. descendants of an
+ * exited intermediate. One verified snapshot feeds the first
  * tree, marked and ancestry selection; captured groups carry the identity
  * observed before their leader was signalled, and missing proof stays
  * unresolved.
@@ -426,11 +430,12 @@ export async function endSeam(seam: EndedSeam): Promise<void> {
     seam.abnormal ? seam : { ...seam, pid: undefined },
     primary.captured,
   );
-  if (!settled.settled || primary.unresolved) {
+  const jobFailure = await terminateSeamJob(seam.seamId);
+  if (!settled.settled || jobFailure !== undefined || primary.unresolved) {
     if (tracked !== undefined) {
       rememberUnresolved(seam.seamId, tracked.dir, seam.pid, settled.captured);
     }
-    throw new SeamCleanupUnresolvedError(seam.seamId, tracked?.dir);
+    throw new SeamCleanupUnresolvedError(seam.seamId, tracked?.dir, jobFailure);
   }
   forgetUnresolved(seam.seamId);
   if (primaryFailed) throw primaryError;

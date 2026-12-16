@@ -27,6 +27,9 @@ import type {
   WindowsProcessReader,
   WindowsProcessRow,
 } from "./types.js";
+import { windowsJobApi } from "./windows-job.js";
+import type { WindowsJobSymbols } from "./windows-job-types.js";
+import { windowsSpawnApi } from "./windows-create-process.js";
 import { windowsShellScratchApi } from "./windows-scratch.js";
 
 /** `taskkill` is a Windows process spawn too: loaded spawns measured ~10s, past the 5s exec default. */
@@ -331,6 +334,7 @@ export function windowsOs(
   primitives: OsPrimitives,
   readTable: WindowsProcessReader = readProcessTable,
   offsetMinutesAt: (epochMs: number) => number = windowsOffsetMinutes,
+  jobSymbols?: WindowsJobSymbols,
 ): Os {
   let boot: string | undefined;
   let bootRead = false;
@@ -416,6 +420,8 @@ export function windowsOs(
     ...windowsShellScratchApi(primitives),
     ...pathApi(),
     ...windowsSandboxApi(),
+    ...windowsJobApi(jobSymbols),
+    ...windowsSpawnApi(),
     // The wrapper allocates the hidden console the harness tree inherits and
     // reports the harness pid, spawn/exit times or start error once.
     consoleSpec: (executable, args) => {

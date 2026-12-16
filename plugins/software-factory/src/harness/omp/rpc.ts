@@ -1,9 +1,14 @@
-import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { childEnv } from "../../core/env.js";
 import { logger } from "../../core/logger.js";
 import { ConsoleReportChannel } from "../../core/os/console-report.js";
 import { hostOs } from "../../core/os/index.js";
+import type { SpawnedProcess } from "../../core/os/types.js";
 import { spawnErrorMessage } from "../../core/proc.js";
+import {
+  seamJobOwned,
+  seamLaunchError,
+  spawnSeamProcess,
+} from "../../core/seam-job.js";
 import { newSeamId } from "../../core/seam-marker.js";
 import {
   captureSeamTree,
@@ -60,7 +65,7 @@ interface Waiter {
  */
 export class OmpRpc {
   readonly pid: number;
-  private readonly child: ChildProcessWithoutNullStreams;
+  private readonly child: SpawnedProcess;
   private readonly retained: any[] = [];
   private readonly waiters = new Set<Waiter>();
   private buffer = "";
@@ -75,7 +80,7 @@ export class OmpRpc {
   private leaderStart: ChildGroupClaim | undefined;
   readonly exited: Promise<{ code: number | null; signal: string | null }>;
   private readonly opts: OmpRpcOptions;
-  private readonly seamId = newSeamId();
+  private readonly seamId: string;
   private seamRelease: (() => void) | undefined;
   private seamCaptured: CapturedGroup[] = [];
   private seamSpawnedAt = 0;
@@ -85,24 +90,21 @@ export class OmpRpc {
   private readonly consoleReport: ConsoleReportChannel;
   private reportNoted = false;
 
-  constructor(opts: OmpRpcOptions) {
+  constructor(opts: OmpRpcOptions, seamId = newSeamId()) {
+    this.seamId = seamId;
     this.opts = opts;
     this.maxStderrBytes = opts.maxStderrBytes ?? 64 * 1024;
-    const sandboxed = hostOs().sandboxedSpec(
-      opts.binary,
-      opts.args,
-      opts.sandbox,
-    );
-    const command = hostOs().consoleSpec(sandboxed.executable, sandboxed.args);
+    const spec = hostOs().sandboxedSpec(opts.binary, opts.args, opts.sandbox);
+    const command = hostOs().consoleSpec(spec.executable, spec.args);
     this.consoleReport = new ConsoleReportChannel(command.reportPath);
     this.seamSpawnedAt = Date.now();
     try {
-      this.child = spawn(command.executable, command.args, {
+      this.child = spawnSeamProcess(this.seamId, {
+        executable: command.executable,
+        args: command.args,
         cwd: opts.cwd,
-        detached: true,
-        windowsHide: true,
-        stdio: ["pipe", "pipe", "pipe"],
         env: childEnv({ seam: this.seamId }),
+        detached: true,
       });
     } catch (error) {
       this.consoleReport.discard();
@@ -217,7 +219,7 @@ export class OmpRpc {
   private async settleSeam(abnormal: boolean): Promise<void> {
     const release = this.seamRelease;
     this.seamRelease = undefined;
-    if (this.pid <= 0) return;
+    if (this.pid <= 0 && !seamJobOwned(this.seamId)) return;
     const roots: SeamRoot[] = [];
     if (this.seamSpawnedAt > 0) {
       roots.push({
@@ -259,7 +261,13 @@ export class OmpRpc {
     opts: OmpRpcOptions,
     readyTimeoutMs = DEFAULT_READY_TIMEOUT_MS,
   ): Promise<OmpRpc> {
-    const rpc = new OmpRpc(opts);
+    const seamId = newSeamId();
+    let rpc: OmpRpc;
+    try {
+      rpc = new OmpRpc(opts, seamId);
+    } catch (error) {
+      throw await seamLaunchError(seamId, error);
+    }
     try {
       await rpc.awaitFrame(
         (frame) => frame.type === "ready",
@@ -275,12 +283,6 @@ export class OmpRpc {
 
   stderr(): string {
     return this.stderrText;
-  }
-
-  private exitInfo():
-    | { code: number | null; signal: string | null }
-    | undefined {
-    return this.exitResult;
   }
 
   /** Replaces the per-frame callback after launch (idle timers, partial-usage capture). */
@@ -304,7 +306,7 @@ export class OmpRpc {
     try {
       this.child.stdin.write(`${JSON.stringify(frame)}\n`);
     } catch (error) {
-      const exited = this.exitInfo() ?? this.leaderExit;
+      const exited = this.exitResult ?? this.leaderExit;
       throw new OmpRpcExit(
         `omp RPC stdin write failed: ${(error as Error).message}`,
         exited?.code ?? null,

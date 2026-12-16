@@ -3,6 +3,9 @@ import { StringDecoder } from "node:string_decoder";
 import { createActiveTimer, detectSuspend, getClock } from "./clock.js";
 import { applySpecEnv, childEnv } from "./env.js";
 import { hostOs, type Os, type SandboxCommand } from "./os/index.js";
+import { nodeSpawnedProcess } from "./os/spawned-process.js";
+import type { SpawnedProcess } from "./os/types.js";
+import { spawnSeamProcess } from "./seam-job.js";
 import {
   maySignalClaim,
   registerChildGroup,
@@ -101,7 +104,7 @@ class HeadTailBuffer {
 }
 
 /** SIGKILL the child's process group; without a group, kill the child alone. */
-function killGroupNow(child: ReturnType<typeof spawn>, os: Os): void {
+function killGroupNow(child: SpawnedProcess, os: Os): void {
   const pid = child.pid;
   if (!pid || pid <= 0) {
     try {
@@ -170,35 +173,20 @@ function spawnChild(
   args: string[],
   cwd: string,
   env: Record<string, string>,
-): { child: ReturnType<typeof spawn> } | { stderr: string } {
+): { child: SpawnedProcess } | { stderr: string } {
   try {
-    return {
-      child: spawn(executable, args, {
-        cwd,
-        env,
-        detached: true, // creates new process group for clean group kills
-        windowsHide: true, // never surface a console window on Windows
-        stdio: ["pipe", "pipe", "pipe"],
-      }),
-    };
+    const raw = spawn(executable, args, {
+      cwd,
+      env,
+      detached: true, // creates new process group for clean group kills
+      windowsHide: true, // never surface a console window on Windows
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    return { child: nodeSpawnedProcess(raw, executable) };
   } catch (err) {
     const message = (err as { message?: unknown } | null | undefined)?.message;
     return { stderr: typeof message === "string" ? message : String(err) };
   }
-}
-
-/** Registers the child's process group when it has one; the group stays registered only until the leader's exit is observed. */
-function registerGrouped(
-  child: ReturnType<typeof spawn>,
-  os: Os,
-): ChildGroupClaim | undefined {
-  if (!child.pid || child.pid <= 0) return undefined;
-  return registerChildGroup(child.pid, os);
-}
-
-/** Clears the child's process-group claim when it had one. */
-function unregisterGrouped(claim: ChildGroupClaim | undefined): void {
-  unregisterChildGroup(claim);
 }
 
 /**
@@ -242,7 +230,7 @@ class ProcessRun {
   private readonly stderrRing: HeadTailBuffer;
   private readonly stdoutDecoder = new StringDecoder("utf8");
   private readonly stderrDecoder = new StringDecoder("utf8");
-  private child!: ReturnType<typeof spawn>;
+  private child!: SpawnedProcess;
   private timedOut = false;
   private aborted = false;
   private leaderExited = false;
@@ -271,32 +259,58 @@ class ProcessRun {
     this.stderrRing = new HeadTailBuffer(capacity);
   }
 
+  /** Resolves a launch that never started, so no process exists to account for. */
+  private failStart(stderr: string): void {
+    this.resolve(this.result({ code: 1, stdout: "", stderr }));
+  }
+
   /** Spawns the child and wires every event before it can finish. */
   public start(): void {
+    const { executable, args } = this.spec;
+    if (this.options.seam && this.options.contain) {
+      let child: SpawnedProcess;
+      try {
+        child = spawnSeamProcess(this.options.seam, {
+          executable,
+          args,
+          cwd: this.options.cwd,
+          env: applySpecEnv(
+            processEnv(this.options),
+            this.spec.env,
+            this.options.env,
+          ),
+          detached: true,
+        });
+      } catch (error) {
+        const err = error instanceof Error ? error : new Error(String(error));
+        this.failStart(spawnErrorMessage(err));
+        return;
+      }
+      this.begin(child);
+      return;
+    }
     const spawned = spawnChild(
-      this.spec.executable,
-      this.spec.args,
+      executable,
+      args,
       this.options.cwd,
       applySpecEnv(processEnv(this.options), this.spec.env, this.options.env),
     );
     if ("stderr" in spawned) {
-      this.resolve({
-        code: 1,
-        stdout: "",
-        stderr: spawned.stderr,
-        timedOut: false,
-        aborted: false,
-        durationMs: Date.now() - this.startWall,
-      });
+      this.failStart(spawned.stderr);
       return;
     }
-    this.child = spawned.child;
+    this.begin(spawned.child);
+  }
+
+  /** Wires a spawned child and registers its process group. */
+  private begin(child: SpawnedProcess): void {
+    this.child = child;
     const pid = this.child.pid;
     if (pid && pid > 0) {
       this.options.onSpawn?.(pid);
     }
     // Shutdown and takeover retain the original claim and reap a verified live child even without signal or timeout, so registration is not gated on cancellability; the eager token read is what later kills validate against.
-    this.leaderStart = registerGrouped(this.child, this.os);
+    this.leaderStart = registerChildGroup(this.child.pid ?? 0, this.os);
     this.wireStreams();
     writeStdin(this.child.stdin, this.options.stdin);
     this.wireAbort();
@@ -347,7 +361,7 @@ class ProcessRun {
       this.exitCode = code;
       this.exitSignal = signal ?? undefined;
       this.leaderExited = true;
-      unregisterGrouped(this.leaderStart);
+      unregisterChildGroup(this.leaderStart);
       this.scheduleGraceFinish();
     });
     this.child.on("close", () => {
@@ -404,7 +418,7 @@ class ProcessRun {
     if (this.onAbort) {
       this.options.signal?.removeEventListener("abort", this.onAbort);
     }
-    unregisterGrouped(this.leaderStart);
+    unregisterChildGroup(this.leaderStart);
     if (this.activeTimer) this.activeTimer.cancel();
     if (this.graceTimer) clearTimeout(this.graceTimer);
   }

@@ -1,10 +1,11 @@
 /** One prompt process run: its child, streams and the three tier bounds. */
 
-import { spawn } from "node:child_process";
 import { childEnv } from "../../../core/env.js";
 import { ConsoleReportChannel } from "../../../core/os/console-report.js";
 import { hostOs, type SandboxCommand } from "../../../core/os/index.js";
+import type { SpawnedProcess } from "../../../core/os/types.js";
 import { writeStdin } from "../../../core/proc.js";
+import { spawnSeamProcess } from "../../../core/seam-job.js";
 import { captureSeamTree } from "../../../core/seam-processes.js";
 import {
   isChildGroupAlive,
@@ -75,7 +76,7 @@ export class PromptProcessRun {
   /** The result is decided; exit and close cannot settle it twice. */
   private settled = false;
   private exitSettleTimer: ReturnType<typeof setTimeout> | undefined;
-  private child: ReturnType<typeof spawn> | undefined;
+  private child: SpawnedProcess | undefined;
   private pid = 0;
   private readonly seam: AcpxSeam;
   /** This run created the seam and ends it; a turn-owned seam ends with the turn. */
@@ -183,19 +184,22 @@ export class PromptProcessRun {
       );
       this.consoleReport = new ConsoleReportChannel(command.reportPath);
       this.seamSpawnedAt = Date.now();
-      this.child = spawn(command.executable, command.args, {
+      this.child = spawnSeamProcess(this.seam.seamId, {
+        executable: command.executable,
+        args: command.args,
         cwd: this.cwd,
-        detached: true,
-        windowsHide: true,
-        stdio: ["pipe", "pipe", "pipe"],
         env: childEnv({
           set: this.config.env,
           seam: this.seam.seamId,
         }),
+        detached: true,
       });
     } catch (error) {
       this.consoleReport?.discard();
-      this.resolve({
+      this.settled = true;
+      this.closed = true;
+      this.clearSignal();
+      this.resolveSettled({
         code: null,
         signal: null,
         stderr: (error as Error).message,
@@ -204,7 +208,6 @@ export class PromptProcessRun {
         transcript: this.transcript?.path,
         transcriptError: this.transcript?.close(),
       });
-      this.exitResolve?.();
       return false;
     }
     this.pid = this.child.pid ?? 0;
@@ -441,14 +444,19 @@ export class PromptProcessRun {
       this.aborted ||
       result.signal !== null;
     if (abnormal) this.seam.markAbnormal();
-    if (this.ownsSeam) {
-      void settleAcpxSeam(this.seam).then((failure) => {
-        if (failure !== undefined) result.settlementError = failure;
-        this.finish(result);
-      });
+    this.resolveSettled(result);
+  }
+
+  /** Finishes a decided run, settling an owned seam first and attaching any cleanup failure. */
+  private resolveSettled(result: PromptProcessResult): void {
+    if (!this.ownsSeam) {
+      this.finish(result);
       return;
     }
-    this.finish(result);
+    void settleAcpxSeam(this.seam).then((failure) => {
+      if (failure !== undefined) result.settlementError = failure;
+      this.finish(result);
+    });
   }
 
   /** Resolves the run after its seam is settled; the turn owned the reap otherwise. */

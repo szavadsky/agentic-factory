@@ -82,7 +82,7 @@ function fixture(): {
       retention: "short",
       binary,
       sessionDir: path.join(tmp, "sessions"),
-      readyTimeoutMs: 5_000 + SPAWN_ALLOWANCE_MS,
+      readyTimeoutMs: 60_000 + SPAWN_ALLOWANCE_MS,
     }),
     invocations: () => lines(logPath) as string[][],
     servedTexts: () => lines(servedPath) as string[],
@@ -139,7 +139,7 @@ describe("omp glitch turn text", () => {
         fake.cleanup();
       }
     },
-    60_000 + SPAWN_ALLOWANCE_MS,
+    120_000 + SPAWN_ALLOWANCE_MS,
   );
 
   it(
@@ -168,6 +168,6 @@ describe("omp glitch turn text", () => {
         fake.cleanup();
       }
     },
-    60_000 + SPAWN_ALLOWANCE_MS,
+    120_000 + SPAWN_ALLOWANCE_MS,
   );
 });

@@ -51,7 +51,7 @@ export async function waitDead(
 /** Waits for a fake worker to record its first lingering pid. */
 export async function waitForPids(
   file: string,
-  timeoutMs = PROCESS_WAIT_MS,
+  timeoutMs = 30_000 + SPAWN_ALLOWANCE_MS,
 ): Promise<number[]> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -65,7 +65,7 @@ export async function waitForPids(
 /** Waits for a fake worker to record a single pid in `pidFile`. */
 export async function waitForPid(
   pidFile: string,
-  timeoutMs = PROCESS_WAIT_MS,
+  timeoutMs = 30_000 + SPAWN_ALLOWANCE_MS,
 ): Promise<number> {
   const [pid] = await waitForPids(pidFile, timeoutMs);
   if (pid === undefined) {

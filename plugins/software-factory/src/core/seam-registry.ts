@@ -20,11 +20,15 @@ export class SeamCleanupUnresolvedError extends Error {
   constructor(
     readonly seamId: string,
     readonly dir: string | undefined,
+    readonly reason?: Error,
   ) {
     super(
       `seam cleanup unresolved for seam ${seamId}` +
         (dir === undefined ? "" : ` under ${dir}`) +
-        `: process table unavailable or ownership unproven; no unproven group was signalled`,
+        `: process table unavailable or ownership unproven; no unproven group was signalled` +
+        (reason === undefined
+          ? ""
+          : `; seam job cleanup failed: ${reason.message}`),
     );
     this.name = "SeamCleanupUnresolvedError";
   }

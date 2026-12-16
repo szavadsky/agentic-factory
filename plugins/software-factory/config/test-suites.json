@@ -62,6 +62,7 @@
         "test/core/os-windows-kill.test.ts",
         "test/core/os.test.ts",
         "test/core/seam-end.test.ts",
+        "test/core/seam-job.test.ts",
         "test/core/seam-signal-proof.test.ts",
         "test/core/seam-settle-proof.test.ts",
         "test/core/shell-scratch.test.ts",
