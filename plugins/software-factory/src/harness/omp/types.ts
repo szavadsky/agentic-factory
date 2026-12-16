@@ -91,6 +91,14 @@ export interface OmpPromptResult {
   sessionSettled?: boolean;
 }
 
+/** What omp's own process log says about one process that died abnormally. */
+export interface OmpLogEvidence {
+  /** The process log the lines came from. */
+  path: string;
+  /** The last `level=error|fatal` lines, oldest first. */
+  errors: string[];
+}
+
 /** How omp's process ended, when it died before a `prompt_result`. */
 export interface OmpTurnFailure {
   /** Child process exit code, when omp died before a prompt_result. */
@@ -98,6 +106,8 @@ export interface OmpTurnFailure {
   /** Child process exit signal, when omp died before a prompt_result. */
   signal?: string | null;
   stderr?: string;
+  /** Error lines from omp's own process log, when it died without a prompt_result. */
+  log?: OmpLogEvidence;
   /** An RPC wait (ready, prompt frame, settle) hit its bound; not a turn tier. */
   timedOut?: boolean;
   /** The RPC wait that timed out, e.g. "ready". */

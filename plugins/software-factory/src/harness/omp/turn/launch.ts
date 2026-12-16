@@ -39,7 +39,12 @@ export function launchFailure(error: unknown): Stop {
               timeoutMs: error.timeoutMs,
             }
           : error instanceof OmpRpcExit
-            ? { code: error.code, signal: error.signal, stderr: error.stderr }
+            ? {
+                code: error.code,
+                signal: error.signal,
+                stderr: error.stderr,
+                log: error.readLog?.(),
+              }
             : { stderr: String(error) },
   });
 }
@@ -95,9 +100,11 @@ function ompExitText(error: unknown): string {
     : String(error);
 }
 
-/** Whether a failed launch was a resume whose record is gone. */
+/** Whether a failed launch was a resume whose session is gone or cannot be loaded. */
 function isLostResume(error: unknown): boolean {
-  return /session .*not found/i.test(ompExitText(error));
+  return /session .*(?:not found|failed to (?:load|parse)|corrupt)/i.test(
+    ompExitText(error),
+  );
 }
 
 /** Whether a failed launch timed out acquiring the session lease. */

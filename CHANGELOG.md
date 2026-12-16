@@ -4,6 +4,7 @@ User-facing changes, newest first. The repository was `agentic-swarm` (plugin `s
 
 ## 2026-12
 
+- omp crash records carry the omp log error; an output-spool crash relaunches with a redirect-output note ([#37](https://github.com/szavadsky/agentic-factory/issues/37)).
 - INTENT.md split into a central index plus intent/ area files.
 - Windows support, macOS CI ([#23](https://github.com/szavadsky/agentic-factory/pull/23)–[#35](https://github.com/szavadsky/agentic-factory/pull/35)).
 - Leaner prompts, per-step timeout tiers ([#12](https://github.com/szavadsky/agentic-factory/pull/12), [#26](https://github.com/szavadsky/agentic-factory/pull/26), [e9d08d8](https://github.com/szavadsky/agentic-factory/commit/e9d08d8b1)).

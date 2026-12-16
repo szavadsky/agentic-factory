@@ -168,3 +168,20 @@ describe("pm-ladder modes", () => {
     ).toBe("mode=plan-check");
   });
 });
+
+describe("resume note remedy", () => {
+  it("tells a relaunch after an output-limit crash to redirect command output", () => {
+    const configs = loadConfigs(root, {
+      processDefaultPath: FIXTURE_PROCESS_DEFAULT,
+    });
+    const prompts = loadPrompts(configs.process, root);
+    const plain = resumeNote(prompts, "relaunch", { branch: "feat/x" });
+    const remedied = resumeNote(prompts, "relaunch", {
+      branch: "feat/x",
+      remedy: "redirect-output",
+    });
+    expect(plain).not.toContain("redirected to a file");
+    expect(remedied).toContain("output redirected to a file");
+    expect(remedied).toContain("never `wait` on a job whose output streams");
+  });
+});

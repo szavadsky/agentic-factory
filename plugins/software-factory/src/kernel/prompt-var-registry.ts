@@ -763,6 +763,13 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "dry-run pending_signal",
   },
   {
+    name: "remedy",
+    level: "turn",
+    meaning:
+      "What a crashed turn's relaunch must change, from the crash's log evidence (`redirect-output`); empty when the crash named none.",
+    sample: "redirect-output",
+  },
+  {
     name: "reason",
     level: "turn",
     meaning:

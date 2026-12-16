@@ -162,10 +162,12 @@ function setResumeNote(run: StepRun, vars: Record<string, string>): void {
       worktree: run.ensured.path,
       worktrees: vars.worktrees,
       sessionCwd: run.session.cwd,
+      remedy: run.relaunchRemedy,
     });
   } else if (run.relaunch) {
     vars.resume_note = resumeNote(run.runtime.prompts, "relaunch", {
       branch: run.ensured.branch,
+      remedy: run.relaunchRemedy,
     });
   }
 }
