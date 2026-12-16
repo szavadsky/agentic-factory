@@ -169,6 +169,83 @@ describe("dev CI/CD coalescing admission", () => {
     expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual(["ran"]);
   }, 60_000);
 
+  it("coalesces a repeat after a cleanup-unresolved pass but runs it after a settled pass", async () => {
+    const { repo, goal } = flowRepo();
+    const log = path.join(repo.dir, ".factory", "pipeline-runs.log");
+    const cmd = writePipelineScript(
+      repo,
+      `printf 'ran\\n' >> ${JSON.stringify(log)}\nprintf 'outcome: ok\\nsummary: fast gates green in raising worktree\\n' > "$FACTORY_CICD_OUTCOME_PATH"`,
+    );
+    setDevPipeline(repo, [cmd]);
+    const runtime = await makeRuntime(repo, goal, {
+      fake: new FakeHarness({ id: "fake" }),
+    });
+    await writeTask(runtime, task("dev-1"));
+    await writeTask(runtime, task("dev-2"));
+    for (let i = 0; i < 3; i += 1) {
+      await runtime.store.appendRecord(
+        { iteration: 1, step: "merge", round: 1, actor: "script" },
+        { ok: true },
+      );
+    }
+    await runtime.store.appendRecord(
+      { iteration: 1, step: "tester", round: 1, actor: "script" },
+      {
+        ok: false,
+        checks: [
+          {
+            name: "tests",
+            ok: true,
+            summary: "green",
+            output: "",
+            fingerprint: "tests:green",
+            details: {
+              kind: "infra",
+              cleanup: {
+                cause: "seam cleanup unresolved: process table read failed",
+              },
+            },
+          },
+        ],
+      },
+    );
+
+    const coalesced = await runDevPipeline(runtime, 1, concern(disposition), [
+      task("dev-1"),
+      task("dev-2"),
+    ]);
+
+    expect(coalesced.ok).toBe(true);
+    expect(coalesced.record.cicdPipeline?.coalesced).toEqual(disposition);
+    expect(fs.existsSync(log)).toBe(false);
+
+    await runtime.store.appendRecord(
+      { iteration: 1, step: "tester", round: 1, actor: "script" },
+      {
+        ok: true,
+        checks: [
+          {
+            name: "tests",
+            ok: true,
+            summary: "green",
+            output: "",
+            fingerprint: "tests:green",
+          },
+        ],
+      },
+    );
+
+    const settled = await runDevPipeline(runtime, 1, concern(disposition), [
+      task("dev-1"),
+      task("dev-2"),
+    ]);
+
+    expect(settled.ok).toBe(true);
+    expect(settled.outcome).toBe("ok");
+    expect(settled.record.cicdPipeline?.coalesced).toBeUndefined();
+    expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual(["ran"]);
+  }, 240_000);
+
   it("runs the custom pipeline after a green between the verdict and escalation record", async () => {
     const { repo, goal } = flowRepo();
     const log = path.join(repo.dir, ".factory", "pipeline-runs.log");

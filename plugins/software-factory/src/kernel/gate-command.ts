@@ -10,13 +10,14 @@ import { newSeamId } from "../core/seam-marker.js";
 import {
   captureSeamTree,
   endSeam,
+  SeamCleanupUnresolvedError,
   trackSeamGroup,
 } from "../core/seam-processes.js";
 import { errorMessage } from "../core/text.js";
 import { withGateLoad } from "./gate-load.js";
-import type { CapturedGroup } from "../core/types.js";
+import type { CapturedGroup, SeamRoot } from "../core/types.js";
 import { GATE_CAPTURE_CAP } from "./gates-normalise.js";
-import type { GateCommandRun } from "./gates-types.js";
+import type { GateCleanupFailure, GateCommandRun } from "./gates-types.js";
 import type { GateConfig } from "./types.js";
 
 export const GATE_TIMEOUT_SEC = 900;
@@ -109,6 +110,81 @@ export function gateScratchDirs(
   return [...dirs].sort();
 }
 
+type Attempt<T> = { ok: true; value: T } | { ok: false; error: unknown };
+
+async function attempt<T>(run: () => Promise<T>): Promise<Attempt<T>> {
+  try {
+    return { ok: true, value: await run() };
+  } catch (error) {
+    return { ok: false, error };
+  }
+}
+
+/**
+ * Runs the gate command in its own seam, then settles that seam. A command
+ * failure still reaches the seam settlement; an unresolved cleanup keeps the
+ * command's own result beside its distinct infra cause.
+ */
+async function runGateInSeam(
+  cwd: string,
+  gate: GateConfig,
+  command: string,
+  env: Record<string, string> | undefined,
+  signal: AbortSignal | undefined,
+): Promise<{ result: ProcessResult; cleanup?: GateCleanupFailure }> {
+  const seamId = newSeamId();
+  let pgid: number | undefined;
+  let release: (() => void) | undefined;
+  let capturedTree: CapturedGroup[] = [];
+  const rootSpawnedAt = Date.now();
+  const ran = await attempt(() =>
+    runProcess({
+      cmd: command,
+      cwd,
+      env,
+      signal,
+      seam: seamId,
+      timeoutSec: gateTimeoutSec(gate),
+      maxOutputBytes: GATE_CAPTURE_CAP,
+      onSpawn: (pid) => {
+        pgid = pid;
+        release = trackSeamGroup(cwd, pid, seamId);
+      },
+      onBeforeKill: (pid) => {
+        capturedTree = captureSeamTree(pid);
+      },
+    }),
+  );
+  const endedAt = Date.now();
+  const seamRoots: SeamRoot[] = [];
+  if (pgid !== undefined && pgid > 1) {
+    seamRoots.push({ pid: pgid, spawnedAt: rootSpawnedAt, endedAt });
+  }
+  const settled = await attempt(() =>
+    endSeam({
+      seamId,
+      pid: pgid,
+      captured: capturedTree,
+      abnormal:
+        !ran.ok ||
+        ran.value.timedOut ||
+        ran.value.aborted ||
+        ran.value.signal !== undefined,
+      release,
+      roots: seamRoots,
+    }),
+  );
+  if (!ran.ok) throw ran.error;
+  if (settled.ok) return { result: ran.value };
+  if (!(settled.error instanceof SeamCleanupUnresolvedError)) {
+    throw settled.error;
+  }
+  return {
+    result: ran.value,
+    cleanup: { kind: "infra", cause: errorMessage(settled.error) },
+  };
+}
+
 /**
  * Runs one declared gate command with its env dirs created; its host load and
  * gate concurrency are sampled around the run. The returned roots name the
@@ -116,6 +192,10 @@ export function gateScratchDirs(
  * scratch the host reports as unusable is a start failure: no command runs and
  * no env dir is created, so the callers record infra instead of a verdict on
  * the tree.
+ *
+ * A seam settlement that cannot verify cleanup keeps the command's own result
+ * beside the unresolved cleanup cause instead of throwing it away; any other
+ * end-seam failure still propagates.
  */
 export async function runGateCommand(
   cwd: string,
@@ -126,18 +206,20 @@ export async function runGateCommand(
   os: Pick<Os, "shellScratchProblems"> = hostOs(),
 ): Promise<GateCommandRun> {
   let roots: string[] = [cwd];
-  const { result, load } = await withGateLoad(async () => {
+  const { result: outcome, load } = await withGateLoad(async () => {
     const plan = planGateEnv(cwd, gate.env);
     roots = [...new Set([cwd, ...plan.roots])];
     const scratch = os.shellScratchProblems();
     if (scratch.length > 0) {
       return {
-        code: 126,
-        stdout: "",
-        stderr: scratch.join("\n"),
-        timedOut: false,
-        aborted: false,
-        durationMs: 0,
+        result: {
+          code: 126,
+          stdout: "",
+          stderr: scratch.join("\n"),
+          timedOut: false,
+          aborted: false,
+          durationMs: 0,
+        },
       };
     }
     try {
@@ -147,59 +229,24 @@ export async function runGateCommand(
       // verdict on the tree: report it as a command that could not start so
       // callers record infra instead of rejecting the whole run.
       return {
-        code: 126,
-        stdout: "",
-        stderr: errorMessage(error),
-        timedOut: false,
-        aborted: false,
-        durationMs: 0,
+        result: {
+          code: 126,
+          stdout: "",
+          stderr: errorMessage(error),
+          timedOut: false,
+          aborted: false,
+          durationMs: 0,
+        },
       };
     }
     let env = plan.vars;
     if (extraEnv) env = { ...env, ...extraEnv };
-    const seamId = newSeamId();
-    let pgid: number | undefined;
-    let release: (() => void) | undefined;
-    let capturedTree: CapturedGroup[] = [];
-    let run: ProcessResult | undefined;
-    const rootSpawnedAt = Date.now();
-    try {
-      run = await runProcess({
-        cmd: command,
-        cwd,
-        env,
-        signal,
-        seam: seamId,
-        timeoutSec: gateTimeoutSec(gate),
-        maxOutputBytes: GATE_CAPTURE_CAP,
-        onSpawn: (pid) => {
-          pgid = pid;
-          release = trackSeamGroup(cwd, pid, seamId);
-        },
-        onBeforeKill: (pid) => {
-          capturedTree = captureSeamTree(pid);
-        },
-      });
-      return run;
-    } finally {
-      const endedAt = Date.now();
-      const roots = [];
-      if (pgid !== undefined && pgid > 1) {
-        roots.push({ pid: pgid, spawnedAt: rootSpawnedAt, endedAt });
-      }
-      await endSeam({
-        seamId,
-        pid: pgid,
-        captured: capturedTree,
-        abnormal:
-          run === undefined ||
-          run.timedOut ||
-          run.aborted ||
-          run.signal !== undefined,
-        release,
-        roots,
-      });
-    }
+    return runGateInSeam(cwd, gate, command, env, signal);
   });
-  return { result, load, roots };
+  return {
+    result: outcome.result,
+    load,
+    roots,
+    ...(outcome.cleanup ? { cleanup: outcome.cleanup } : {}),
+  };
 }

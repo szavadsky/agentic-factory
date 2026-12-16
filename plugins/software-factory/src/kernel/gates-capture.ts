@@ -1,12 +1,19 @@
-/** The capture evidence a gate record keeps and the display note that explains it. */
+/** The capture evidence and record details a gate run keeps. */
 
 import type { Finding, FindingOverflow } from "../core/checks/findings.js";
+import type { ProcessResult } from "../core/proc.js";
+import { gateTimeoutSec } from "./gate-command.js";
+import { gateEvidenceLines, gateStartCause } from "./gates-normalise.js";
 import type {
   CappedGateOutput,
   FindingSource,
   GateCapture,
+  GateCleanupFailure,
+  GateLoad,
 } from "./gates-types.js";
-import { gateEvidenceLines } from "./gates-normalise.js";
+import type { TestRunConditions } from "./run-conditions-types.js";
+import { GATE_WALL_MS_DETAIL } from "./test-runtimes-types.js";
+import type { GateConfig } from "./types.js";
 
 /**
  * The capture evidence one gate record keeps. A report file names failures
@@ -61,9 +68,63 @@ export function applyCapture(
     details.findingOverflow = capture.findingOverflow;
 }
 
+/**
+ * Applies unresolved seam cleanup as a distinct infra cause beside whatever
+ * command verdict (and start/timeout cause) the gate record already carries.
+ */
+export function applyGateCleanup(
+  details: Record<string, unknown>,
+  cleanup: GateCleanupFailure | undefined,
+): void {
+  if (!cleanup) return;
+  details.kind = "infra";
+  details.cause ??= cleanup.cause;
+  details.cleanup = cleanup;
+}
+
 /** Marks a red whose displayed output is not the whole run; silence stays bare. */
 export function captureSuffix(capture: GateCapture): string {
   if (capture.droppedBytes > 0)
     return `; output truncated at capture (${capture.droppedBytes} bytes dropped)`;
   return capture.displayTruncated ? "; output truncated for display" : "";
+}
+
+/**
+ * What the record keeps of one gate run: roots, host load, its own wall,
+ * findings, the capture's evidence and its failure kind.
+ */
+export function gateDetails(
+  gate: GateConfig,
+  roots: readonly string[],
+  findings: readonly Finding[],
+  capture: GateCapture,
+  note: string | undefined,
+  flakeError: string | undefined,
+  load: GateLoad,
+  res?: ProcessResult,
+  testRuntimes?: Record<string, number>,
+  testRunConditions?: TestRunConditions,
+  cleanup?: GateCleanupFailure,
+): Record<string, unknown> {
+  const details: Record<string, unknown> = {
+    roots: [...roots],
+    ...load,
+  };
+  if (res?.timedOut) {
+    details.kind = "infra";
+    details.cause = `timed out after ${gateTimeoutSec(gate)}s`;
+  } else if (res && (res.code === 126 || res.code === 127)) {
+    details.kind = "infra";
+    details.cause = gateStartCause(res.stderr, res.code);
+  }
+  applyGateCleanup(details, cleanup);
+  if (res) details[GATE_WALL_MS_DETAIL] = Math.max(0, res.durationMs);
+  if (findings.length > 0) details.findings = findings;
+  applyCapture(details, capture);
+  if (testRuntimes) details.testRuntimes = testRuntimes;
+  if (testRunConditions) details.testRunConditions = testRunConditions;
+  if (note) details.note = note;
+  const legacyError = flakeError ?? note;
+  if (legacyError) details.error = legacyError;
+  return details;
 }

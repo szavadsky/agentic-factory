@@ -21,6 +21,7 @@ import {
 import { judgedTesterChecks } from "./gate-tree.js";
 import {
   isAdvisoryCheck,
+  isCleanupUnresolved,
   isInfraCheck,
   reapGateProcesses,
   runGates,
@@ -130,6 +131,7 @@ function redGateConcerns(
         !check.skipped &&
         !isAdvisoryCheck(check) &&
         !isInfraCheck(check) &&
+        !isCleanupUnresolved(check) &&
         routedByGate.has(check.name),
     )
     .map(
@@ -300,7 +302,9 @@ async function runTester(
     return;
   }
   const finished = await record.finish({
-    ok: failure === undefined && checks.every((check) => check.ok),
+    ok:
+      failure === undefined &&
+      checks.every((check) => check.ok && !isCleanupUnresolved(check)),
     checks,
     ...(tree === undefined ? {} : { tree }),
     ...(reusedFrom === undefined ? {} : { reusedFrom }),

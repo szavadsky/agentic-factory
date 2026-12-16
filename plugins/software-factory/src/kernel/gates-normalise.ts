@@ -1,7 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { errorMessage } from "../core/text.js";
-import { isAdvisoryCheck, normaliseRoots } from "./gate-evidence.js";
+import {
+  isAdvisoryCheck,
+  isCleanupUnresolved,
+  normaliseRoots,
+} from "./gate-evidence.js";
 import type { CheckResult } from "../core/checks/types.js";
 import type { ParsedCase, ParsedJunit } from "../core/checks/junit.js";
 import {
@@ -118,6 +122,7 @@ export function gateEvidenceLines(text: string): string[] {
 
 export {
   isAdvisoryCheck,
+  isCleanupUnresolved,
   isIncompleteGateEvidence,
   isInfraCheck,
   isStaleGateCheck,
@@ -128,11 +133,13 @@ export function failingChecks(checks: readonly CheckResult[]): CheckResult[] {
   return checks.filter((c) => !c.ok);
 }
 
-/** The reds that block: every failure except an advisory one. */
+/** The reds that block: cleanup-unresolved checks always, plus every other failure except an advisory one. */
 export function blockingFailures(
   checks: readonly CheckResult[],
 ): CheckResult[] {
-  return failingChecks(checks).filter((c) => !isAdvisoryCheck(c));
+  return checks.filter(
+    (c) => isCleanupUnresolved(c) || (!c.ok && !isAdvisoryCheck(c)),
+  );
 }
 
 /**

@@ -26,6 +26,7 @@ import {
 } from "./concern-dispositions.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { derive } from "./derive.js";
+import { isCleanupUnresolved } from "./gate-evidence.js";
 import { readHoldSafe } from "./gate-identity-ledger-store.js";
 import { filterSeparateHoldConcerns } from "./gate-identity-ledger.js";
 import { expireHold, type Hold } from "./mailbox.js";
@@ -305,7 +306,11 @@ async function expireGreenEndedCloses(
         record.step === TESTER_STEP &&
         recordedAtMs(record) > stamp.ms &&
         (record.checks ?? []).some(
-          (check) => check.name === gate && check.ok && !check.skipped,
+          (check) =>
+            check.name === gate &&
+            check.ok &&
+            !check.skipped &&
+            !isCleanupUnresolved(check),
         ),
     );
     if (!green) continue;

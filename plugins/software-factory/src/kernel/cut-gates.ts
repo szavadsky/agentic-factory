@@ -20,6 +20,7 @@ import { CUT_GATES_STEP, judgedTree } from "./gate-tree.js";
 import { recordGoalGateRun } from "./gate-identity-ledger.js";
 import {
   isAdvisoryCheck,
+  isCleanupUnresolved,
   isIncompleteGateEvidence,
   isInfraCheck,
   isStaleGateCheck,
@@ -78,6 +79,7 @@ export function cutPreexisting(
     if (
       check.ok ||
       isInfraCheck(check) ||
+      isCleanupUnresolved(check) ||
       isAdvisoryCheck(check) ||
       isStaleGateCheck(check) ||
       isIncompleteGateEvidence(check)
@@ -286,6 +288,7 @@ export async function ensureCutBaseline(
     !(existing.checks ?? []).some(
       (check) =>
         isInfraCheck(check) ||
+        isCleanupUnresolved(check) ||
         isStaleGateCheck(check) ||
         isIncompleteGateEvidence(check),
     )

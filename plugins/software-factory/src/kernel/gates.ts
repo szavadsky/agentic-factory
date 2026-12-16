@@ -18,15 +18,15 @@ import {
 } from "./gate-command.js";
 import { SKIP_EXCEPT_ENV, SKIP_TESTS_ENV, skipListPath } from "./cicd-skip.js";
 import { gateCpusEnv } from "./gates-cpus.js";
-import { applyCapture, captureSuffix, gateCapture } from "./gates-capture.js";
+import { captureSuffix, gateCapture, gateDetails } from "./gates-capture.js";
 import {
   blockingFailures,
   capGateOutput,
   failingChecks,
   gateFlakePath,
   gateReportPaths,
-  gateStartCause,
   isAdvisoryCheck,
+  isCleanupUnresolved,
   isIncompleteGateEvidence,
   isInfraCheck,
   normaliseGateReports,
@@ -43,11 +43,9 @@ import type {
   DeclaredGateRun,
   FindingSource,
   GateCapture,
-  GateLoad,
 } from "./gates-types.js";
 import { resolveGates } from "./infra.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
-import { GATE_WALL_MS_DETAIL } from "./test-runtimes-types.js";
 import { semaphoresFor } from "./semaphores.js";
 import type { GateConfig, KernelRuntime } from "./types.js";
 
@@ -56,6 +54,7 @@ export {
   capGateOutput,
   GATE_OUTPUT_CAP,
   isAdvisoryCheck,
+  isCleanupUnresolved,
   isIncompleteGateEvidence,
   isInfraCheck,
   isStaleGateCheck,
@@ -126,44 +125,6 @@ function gateSummary(
   if (reportDecides && findingErrorCount(findings, overflow) > 0)
     return `${reportSummary(findings, overflow)}${suffix}${captureSuffix(capture)}`;
   return `exit ${res.code}${suffix}${captureSuffix(capture)}`;
-}
-
-/**
- * What the record keeps of one gate run: roots, host load, its own wall,
- * findings, the capture's evidence and its failure kind.
- */
-function gateDetails(
-  gate: GateConfig,
-  roots: readonly string[],
-  findings: readonly Finding[],
-  capture: GateCapture,
-  note: string | undefined,
-  flakeError: string | undefined,
-  load: GateLoad,
-  res?: ProcessResult,
-  testRuntimes?: Record<string, number>,
-  testRunConditions?: TestRunConditions,
-): Record<string, unknown> {
-  const details: Record<string, unknown> = {
-    roots: [...roots],
-    ...load,
-  };
-  if (res?.timedOut) {
-    details.kind = "infra";
-    details.cause = `timed out after ${gateTimeoutSec(gate)}s`;
-  } else if (res && (res.code === 126 || res.code === 127)) {
-    details.kind = "infra";
-    details.cause = gateStartCause(res.stderr, res.code);
-  }
-  if (res) details[GATE_WALL_MS_DETAIL] = Math.max(0, res.durationMs);
-  if (findings.length > 0) details.findings = findings;
-  applyCapture(details, capture);
-  if (testRuntimes) details.testRuntimes = testRuntimes;
-  if (testRunConditions) details.testRunConditions = testRunConditions;
-  if (note) details.note = note;
-  const legacyError = flakeError ?? note;
-  if (legacyError) details.error = legacyError;
-  return details;
 }
 
 /**
@@ -240,6 +201,7 @@ async function runGateUnheld(
     result: res,
     load,
     roots,
+    cleanup,
   } = await runGateCommand(cwd, gate, gate.command, commandEnv, signal, os);
   const reports = readGateReports(cwd, gate);
   const capped = capGateOutput(`${res.stdout}\n${res.stderr}`, roots);
@@ -321,6 +283,7 @@ async function runGateUnheld(
         res,
         testRuntimes,
         testRunConditions,
+        cleanup,
       ),
     },
   };
@@ -449,9 +412,11 @@ export function newGateFailures(
   preexisting: ReadonlySet<string>,
 ): CheckResult[] {
   return blockingFailures(checks).filter((check) => {
-    // An incomplete identity cannot be matched: fresh adjudication, never a
-    // matching tail read as inherited.
-    if (isIncompleteGateEvidence(check)) return true;
+    // Unresolved cleanup or an incomplete identity cannot be matched:
+    // fresh adjudication, never a matching tail read as inherited.
+    if (isCleanupUnresolved(check) || isIncompleteGateEvidence(check)) {
+      return true;
+    }
     const identities = gateFailureIdentities(check);
     // A silent red gate offers only its name, exactly as before signature
     // matching: there is no evidence that this run's failure is a new one.

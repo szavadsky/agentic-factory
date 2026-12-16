@@ -56,12 +56,20 @@ export interface GateLoad {
   runningGates: GateLoadSpan;
 }
 
+/** The seam cleanup failure recorded beside the command verdict. */
+export interface GateCleanupFailure {
+  kind: "infra";
+  cause: string;
+}
+
 /** One gate command's result, host pressure, and evidence roots. */
 export interface GateCommandRun {
   result: ProcessResult;
   load: GateLoad;
   /** The checkout or probe cwd plus every resolved gate scratch directory. */
   roots: string[];
+  /** The unresolved seam cleanup kept alongside the command result. */
+  cleanup?: GateCleanupFailure;
 }
 
 /** A check that could not run; the baseline never records one as red. */

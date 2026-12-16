@@ -12,6 +12,7 @@ import { devCicdGateName } from "./dev-cicd-flaky.js";
 import { customPipelineCandidates } from "./dev-cicd-ledger.js";
 import type { DevPipelineRunResult } from "./dev-cicd-types.js";
 import { readGateLedger } from "./gate-identity-ledger-store.js";
+import { isCleanupUnresolved } from "./gate-evidence.js";
 import { TESTER_STEP } from "./tester-types.js";
 import type {
   CicdIncidentDisposition,
@@ -71,7 +72,11 @@ async function repeatIncidentMoved(
       rec.seq > verdictSeq &&
       rec.step === TESTER_STEP &&
       (rec.checks ?? []).some(
-        (check) => check.name === gateName && check.ok && !check.skipped,
+        (check) =>
+          check.name === gateName &&
+          check.ok &&
+          !check.skipped &&
+          !isCleanupUnresolved(check),
       ),
   );
   if (green) return true;

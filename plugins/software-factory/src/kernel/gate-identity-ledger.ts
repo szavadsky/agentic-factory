@@ -18,6 +18,7 @@ import type {
 } from "./gate-identity-ledger-types.js";
 import {
   isAdvisoryCheck,
+  isCleanupUnresolved,
   isIncompleteGateEvidence,
   isInfraCheck,
 } from "./gates-normalise.js";
@@ -202,7 +203,12 @@ export async function evaluateTesterChecks(
     let mutated = reconciled !== raw;
 
     for (const check of checks) {
-      if (check.skipped || isInfraCheck(check) || isAdvisoryCheck(check)) {
+      if (
+        check.skipped ||
+        isInfraCheck(check) ||
+        isCleanupUnresolved(check) ||
+        isAdvisoryCheck(check)
+      ) {
         continue;
       }
       const res = processTesterCheck(map, check, {
@@ -325,7 +331,12 @@ export async function recordGoalGateRun(
         : undefined;
 
     for (const check of checks) {
-      if (check.skipped || isInfraCheck(check) || isAdvisoryCheck(check)) {
+      if (
+        check.skipped ||
+        isInfraCheck(check) ||
+        isCleanupUnresolved(check) ||
+        isAdvisoryCheck(check)
+      ) {
         continue;
       }
       if (processGoalCheck(map, check, { ...opts, now, ownerKinds })) {

@@ -19,6 +19,7 @@ import {
 } from "./gate-identity-ledger.js";
 import {
   isAdvisoryCheck,
+  isCleanupUnresolved,
   isIncompleteGateEvidence,
   isInfraCheck,
   runGates,
@@ -314,7 +315,9 @@ export async function runDeclaredTestsGate(
     only: new Set([gate.id]),
   });
   const elapsedMs = performance.now() - startedAt;
-  const infra = checks.find((check) => !check.ok && isInfraCheck(check));
+  const infra = checks.find(
+    (check) => isInfraCheck(check) || isCleanupUnresolved(check),
+  );
   if (infra)
     return {
       error: `tests gate "${gate.id}" could not run: ${infra.summary}`,

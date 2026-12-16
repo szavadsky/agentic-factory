@@ -5,6 +5,7 @@
  */
 import type { CheckResult } from "../core/checks/types.js";
 import { gateLoadNote } from "./gate-load.js";
+import { gateCleanupCause } from "./gate-evidence.js";
 import { isTimeoutGate } from "./infra-gates.js";
 import {
   gateCommandsText,
@@ -61,13 +62,19 @@ export function formatIncidentEvidence(
   const parts = [`source: ${header}`];
   for (const check of infraChecks) {
     const command = commands.get(check.name);
+    const cleanup = gateCleanupCause(check);
     const kind = isTimeoutGate(check)
       ? "timed out twice"
-      : "could not start / infra failure";
+      : cleanup !== undefined
+        ? "seam cleanup unresolved"
+        : "could not start / infra failure";
     const note = gateLoadNote(check.details);
     const lines = [
       `- gate \`${check.name}\`${command ? ` (\`${command}\`)` : ""}: ${check.summary} (${kind}${note ? `; ${note}` : ""})`,
     ];
+    if (cleanup !== undefined) {
+      lines.push(`  cleanup: ${cleanup}`);
+    }
     if (check.output.trim()) {
       lines.push(`  output:\n${check.output.trim()}`);
     }

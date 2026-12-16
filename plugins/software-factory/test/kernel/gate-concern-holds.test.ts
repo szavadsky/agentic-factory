@@ -45,6 +45,29 @@ async function appendGreen(runtime: Fixture["runtime"], seq = 4) {
   });
 }
 
+async function appendUnresolvedGreen(runtime: Fixture["runtime"], seq = 4) {
+  await runtime.store.appendRecord(scriptMeta(seq, "tester"), {
+    ok: false,
+    checks: [
+      {
+        name: "e2e",
+        ok: true,
+        summary: "pass",
+        output: "",
+        fingerprint: "ok",
+        details: {
+          kind: "infra",
+          cause: "seam cleanup unresolved: process table read failed",
+          cleanup: {
+            kind: "infra",
+            cause: "seam cleanup unresolved: process table read failed",
+          },
+        },
+      },
+    ],
+  });
+}
+
 async function appendRed(
   runtime: Fixture["runtime"],
   redCheck: CheckResult,
@@ -371,7 +394,37 @@ describe("gate concern exits", () => {
       cleanupFlowRepo(repo);
     }
   }, 60_000);
+});
 
+describe("gate concern exits: cleanup-unresolved pass", () => {
+  it("does not let a cleanup-unresolved pass end a PM close, but a settled pass does", async () => {
+    const f = await fixture();
+    const { repo, runtime, gateIdentity, holdPath, redCheck, concern } = f;
+    try {
+      await runtime.store.writeTask(feature("feat-a"));
+      await syncHolds(runtime, 1);
+      await closeGateConcern(runtime, gateIdentity);
+      await appendUnresolvedGreen(runtime, 4);
+      setCloseTime(f, (await greenEndedAt(runtime)) - 1000);
+      await syncHolds(runtime, 2);
+      expect(fs.existsSync(closedHoldPath(f))).toBe(true);
+      expect(fs.existsSync(holdPath)).toBe(false);
+
+      await appendGreen(runtime, 6);
+      await syncHolds(runtime, 3);
+      expect(fs.existsSync(closedHoldPath(f))).toBe(false);
+      expect(fs.existsSync(holdPath)).toBe(false);
+
+      await appendRed(runtime, redCheck, concern, 7);
+      await syncHolds(runtime, 4);
+      expect(holdSlugs(holdPath)).toEqual(["feat-a"]);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 120_000);
+});
+
+describe("gate concern exits", () => {
   it("keeps a PM close after a post-green red dismissed", async () => {
     const f = await fixture();
     const { repo, runtime, gateIdentity, holdPath, redCheck, concern } = f;

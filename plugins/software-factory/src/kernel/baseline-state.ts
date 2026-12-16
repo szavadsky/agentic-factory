@@ -6,6 +6,7 @@ import {
   gateFailureIdentities,
   gateSignatureKey,
   isAdvisoryCheck,
+  isCleanupUnresolved,
   isIncompleteGateEvidence,
   isInfraCheck,
   isStaleGateCheck,
@@ -149,6 +150,7 @@ function bypassSource(
   if (
     check.ok ||
     isInfraCheck(check) ||
+    isCleanupUnresolved(check) ||
     isAdvisoryCheck(check) ||
     isIncompleteGateEvidence(check)
   )
@@ -206,6 +208,7 @@ export function preexistingRed(base: BaseGateState | undefined): Set<string> {
     if (
       check.ok ||
       isInfraCheck(check) ||
+      isCleanupUnresolved(check) ||
       isAdvisoryCheck(check) ||
       isStaleGateCheck(check) ||
       isIncompleteGateEvidence(check)
