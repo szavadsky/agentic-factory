@@ -1,6 +1,6 @@
 # Changelog
 
-User-facing changes, newest first. Formerly `agentic-swarm`. Dates are when the change landed; there are no tagged releases.
+User-facing changes, newest first. The repository was `agentic-swarm` (plugin `software-builder`) until it became `agentic-factory` (plugin `software-factory`). Dates are when the change landed; there are no tagged releases.
 
 ## 2026-12
 
@@ -16,10 +16,18 @@ User-facing changes, newest first. Formerly `agentic-swarm`. Dates are when the 
 - A launch now refuses a pin whose gate record is missing or red; `--pin-gate-override <reason>` bypasses it ([2e5f0a1](https://github.com/szavadsky/agentic-factory/commit/2e5f0a1ac)).
 - Canary command, binary-artifact flow.
 - `INTENT.md` replaces `manifesto.md` ([324591029](https://github.com/szavadsky/agentic-factory/commit/324591029)).
-- **Breaking:** the `software-builder` plugin is removed; use `software-factory` ([3457b0c](https://github.com/szavadsky/agentic-factory/commit/3457b0cc3)).
+- **Breaking:** deprecated `software-builder` plugin removed; use `software-factory` ([3457b0c](https://github.com/szavadsky/agentic-factory/commit/3457b0cc3)).
 - **Breaking:** the v2 engine is replaced by a new kernel with acpx, omp and opencode harness adapters. v2 flows, schemas and prompts are gone, so v2 configs and run state do not carry over ([e5b41c4](https://github.com/szavadsky/agentic-factory/commit/e5b41c461)).
-- `software-factory` v2: TypeScript engine, CLI, omp adapter ([81cf7cb](https://github.com/szavadsky/agentic-factory/commit/81cf7cb12)).
+- `software-factory` v2 starts replacing `software-builder`: TypeScript engine, CLI, omp adapter ([81cf7cb](https://github.com/szavadsky/agentic-factory/commit/81cf7cb12)).
+
+## 2026-09
+
+- `software-builder` multi-agent dev process documented ([ed95190](https://github.com/szavadsky/agentic-factory/commit/ed9519008)).
 
 ## 2026-07
 
-- `software-builder`, an omp plugin: plan, implement, check and commit agents, `goal-flow` command, task-spec validation ([5910580](https://github.com/szavadsky/agentic-factory/commit/591058045)).
+- Analysis-driven tuning, goal-execution fixes ([13ef346](https://github.com/szavadsky/agentic-factory/commit/13ef34603), [09b023f](https://github.com/szavadsky/agentic-factory/commit/09b023f60)).
+- Task specs become a validated YAML contract ([1a1cbde](https://github.com/szavadsky/agentic-factory/commit/1a1cbdef9)).
+- Stricter verification: no workarounds, checker gates commits ([3f0dca3](https://github.com/szavadsky/agentic-factory/commit/3f0dca387)).
+- Mentor and infra agents ([86cdf01](https://github.com/szavadsky/agentic-factory/commit/86cdf0190)).
+- `software-builder`, an omp plugin (`--plugin-dir`): plan, implement, check and commit agents, `goal-flow` command ([5910580](https://github.com/szavadsky/agentic-factory/commit/591058045)).
