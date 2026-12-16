@@ -17,6 +17,7 @@ import {
   whenTurn,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 async function stallFixture(slugs: string[], cancelled: string[] = []) {
   const { repo, goal } = setupFlowRepo({
@@ -379,9 +380,9 @@ function registerStallPMValidationPart9(): void {
         causeText(records.find((r) => r.step === "pm-validate")!.cause),
       ).toContain(finding);
       // The refused rung's finding is what the retry turn repairs.
-      expect(harness.calls.some((call) => call.prompt.includes(finding))).toBe(
-        true,
-      );
+      expect(
+        harness.calls.some((call) => promptWithMap(call).includes(finding)),
+      ).toBe(true);
       expect(
         records.filter((r) => r.step === "stall-routes").every((r) => !r.ok),
       ).toBe(true);

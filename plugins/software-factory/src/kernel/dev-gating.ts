@@ -45,7 +45,12 @@ export function devLaneAllows(
   gates: ReadonlySet<string> = NO_DEV_GATES,
 ): boolean {
   if (task.kind === "spike" || task.type === CICD_REPAIR_TYPE) return true;
-  if (state.cicdConcern && state.cicdConcern.blocking !== false) return false;
+  if (
+    state.cicdConcern &&
+    (state.cicdConcern.blocking !== false ||
+      state.cicdConcern.pipelineSeq === undefined)
+  )
+    return false;
   return allowedWhileGated(task, gates);
 }
 

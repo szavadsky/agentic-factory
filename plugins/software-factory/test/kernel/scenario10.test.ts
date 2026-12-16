@@ -6,6 +6,7 @@ import { causeText, task } from "./helpers.js";
 import { scriptDecider, scriptStallLeave } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const FINDINGS =
   "1. src/x.ts:41 needs a null check\n2. test/y.ts:9 asserts nothing";
@@ -84,7 +85,7 @@ function kERNEL0Scenario10ReviewReplyRoundPart1() {
         expect(implement[1]!.commit).toBe(implement[0]!.commit);
         expect(implement[1]!.outcome?.replies).toEqual(replies);
 
-        const reviewPrompt = harness.calls[5]!.prompt;
+        const reviewPrompt = promptWithMap(harness.calls[5]!);
         expect(reviewPrompt).toContain(FINDINGS);
         for (const { finding, reply } of replies) {
           expect(reviewPrompt).toContain(`finding ${finding}`);

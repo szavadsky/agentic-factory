@@ -32,6 +32,7 @@ import {
   typedTask,
 } from "./task-catalogue-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 /** A plan whose headings match the batch the PM files below. */
 const BATCH_PLAN = [
@@ -183,7 +184,7 @@ function scriptComputerUse(goal: E2EGoal, packPath: string): FakeHarness {
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    expect(req.prompt).toContain("`computer-use`");
+    expect(promptWithMap(req)).toContain("`computer-use`");
     writeTask(goal.goalDir, typedTask("page", "computer-use"));
     ctx.writeOutcome(outcome({ summary: "chose the computer-use type" }));
     return fakeTurnResult(req);
@@ -196,7 +197,7 @@ function scriptComputerUse(goal: E2EGoal, packPath: string): FakeHarness {
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    expect(req.prompt).toContain("## Browser acceptance");
+    expect(promptWithMap(req)).toContain("## Browser acceptance");
     ctx.writeOutcome(
       outcome({
         summary: "browser path works",
@@ -374,7 +375,7 @@ function scriptNoqa(goal: E2EGoal, packPath: string): FakeHarness {
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    expect(req.prompt).toContain("`noqa`");
+    expect(promptWithMap(req)).toContain("`noqa`");
     writeTask(
       goal.goalDir,
       typedTask("docs", "noqa", "Update docs.\n\nDone when: docs are updated."),

@@ -28,10 +28,11 @@ import {
 import { causeText } from "./helpers.js";
 import { goalCheckout, scriptStallLeave } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 function taskFront(goal: E2EGoal, slug: string): FakeTurnHandler {
   return (req, ctx) => {
-    expect(req.prompt).not.toContain("for task");
+    expect(promptWithMap(req)).not.toContain("for task");
     writePack(goal);
     writeClass(goal, `class: task\nslug: ${slug}\n`);
     ctx.writeOutcome(outcome({ summary: "classified task" }));
@@ -42,7 +43,7 @@ function taskFront(goal: E2EGoal, slug: string): FakeTurnHandler {
 function typedFront(goal: E2EGoal, slug: string): FakeTurnHandler {
   return (req, ctx) => {
     expect(req.session).toBeDefined();
-    expect(req.prompt).toContain("for task");
+    expect(promptWithMap(req)).toContain("for task");
     writeTask(
       goal.goalDir,
       simpleTask(slug, `${slug}.txt`, { body: `Create ${slug}.txt.` }),
@@ -215,7 +216,7 @@ function registerFrontLadderPart6(): void {
       harness.script((req, ctx) => {
         // The bigger goal's unannotated intent gets one triage turn before
         // the architect; the pack itself is the front's.
-        expect(req.prompt).toContain("## Annotate");
+        expect(promptWithMap(req)).toContain("## Annotate");
         fs.writeFileSync(
           path.join(goal.goalDir, "intent.md"),
           "# Goal\n\n[[Demo]] Build the demo.\n",

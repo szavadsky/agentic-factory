@@ -9,6 +9,7 @@ import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { makeTestEnv, outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
   return makeTestEnv(root, {
@@ -60,7 +61,7 @@ describe("PM plan diff and session continuity", () => {
       );
       let firstPrompt = "";
       fake.script((req, ctx) => {
-        firstPrompt = req.prompt;
+        firstPrompt = promptWithMap(req);
         ctx.writeOutcome(outcome({ summary: "first derive" }));
         return fakeTurnResult(req);
       });
@@ -81,7 +82,7 @@ describe("PM plan diff and session continuity", () => {
       );
       let secondPrompt = "";
       fake.script((req, ctx) => {
-        secondPrompt = req.prompt;
+        secondPrompt = promptWithMap(req);
         expect(req.session?.id).toBe(first?.session?.id);
         expect(req.session?.compacted).toBe(true);
         ctx.writeOutcome(outcome({ summary: "second derive" }));
@@ -163,7 +164,7 @@ describe("PM plan diff without resume", () => {
       );
       let secondPrompt = "";
       fake.script((req, ctx) => {
-        secondPrompt = req.prompt;
+        secondPrompt = promptWithMap(req);
         expect(req.session).toBeUndefined();
         ctx.writeOutcome(outcome({ summary: "second derive" }));
         return fakeTurnResult(req);
@@ -195,7 +196,7 @@ describe("PM plan diff on a same-iteration re-derive", () => {
       );
       let secondPrompt = "";
       fake.script((req, ctx) => {
-        secondPrompt = req.prompt;
+        secondPrompt = promptWithMap(req);
         ctx.writeOutcome(outcome({ summary: "second derive" }));
         return fakeTurnResult(req);
       });

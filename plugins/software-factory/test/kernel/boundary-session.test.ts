@@ -25,6 +25,7 @@ import {
   whenTurn,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const PLAN = `# Milestone 1
 
@@ -261,7 +262,7 @@ function deliveryGuardPart2() {
 
       await expectLaunch(3, goal.repo, harness);
       expect(harness.calls).toHaveLength(3);
-      expect(harness.calls[2]!.prompt).toContain(
+      expect(promptWithMap(harness.calls[2]!)).toContain(
         "is unchanged since the turn started",
       );
       const summary = fs.readFileSync(

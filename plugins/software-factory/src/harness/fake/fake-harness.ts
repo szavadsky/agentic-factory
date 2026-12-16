@@ -21,6 +21,7 @@ import type {
   FakeTurnIdentity,
 } from "./types.js";
 import { reapSeamStrays } from "../../core/seam-processes.js";
+import { visibleAskText } from "../../core/visible-ask.js";
 
 export type {
   FakeHarnessOptions,
@@ -29,6 +30,18 @@ export type {
   FakeTurnHandler,
   FakeTurnIdentity,
 } from "./types.js";
+
+/**
+ * The agent-visible ask (instruction plus the turn map it points at) captured
+ * while the turn runs: the map file is retired once its turn ends, so tests
+ * asserting on a recorded call read the snapshot instead.
+ */
+const visibleAsks = new WeakMap<object, string>();
+
+/** The captured visible ask for a recorded request, when it was snapshotted. */
+export function fakeVisibleAsk(req: object): string | undefined {
+  return visibleAsks.get(req);
+}
 
 const DEFAULT_FAKE_CAPS: Caps = {
   resume: true,
@@ -260,6 +273,7 @@ export class FakeHarness implements Harness {
   }
 
   async turn(req: TurnRequest): Promise<TurnResult> {
+    visibleAsks.set(req, visibleAskText(req.prompt));
     this.calls.push(req);
     if (req.onLive && this.live) req.onLive(await this.live(req));
     const n = this.calls.length;

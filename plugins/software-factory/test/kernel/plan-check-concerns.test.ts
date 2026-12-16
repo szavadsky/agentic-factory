@@ -31,6 +31,7 @@ import {
 } from "./s2-helpers.js";
 import { writeHold } from "./steer-holds-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -382,7 +383,7 @@ function resolveConcernTurn(
   onPrompt: (prompt: string) => void,
 ): FakeTurnHandler {
   return (req, ctx) => {
-    onPrompt(req.prompt);
+    onPrompt(promptWithMap(req));
     ctx.writeOutcome(
       outcome({
         summary: "beta can continue",
@@ -408,7 +409,7 @@ function resolveConcernTurn(
 
 function archCheckTurn(onPrompt: (prompt: string) => void): FakeTurnHandler {
   return (req, ctx) => {
-    onPrompt(req.prompt);
+    onPrompt(promptWithMap(req));
     ctx.writeOutcome(
       outcome({
         summary: "architect ruling",

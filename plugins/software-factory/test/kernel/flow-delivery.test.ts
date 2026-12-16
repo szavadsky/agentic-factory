@@ -16,6 +16,7 @@ import {
 import { scriptStallLeave } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const quote = (value: string): string => `'${value}'`;
 
@@ -41,7 +42,7 @@ describe("delivery guard", () => {
           "no outcome after repair",
         );
         expect(harness.calls).toHaveLength(3);
-        expect(harness.calls[1]!.prompt).toContain(
+        expect(promptWithMap(harness.calls[1]!)).toContain(
           "no outcome written to the outcome path",
         );
         expect(

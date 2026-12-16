@@ -200,7 +200,7 @@ async function leavesTaskAloneWhenSteerIdEqualsPart1(
   writeHold(runtime, "alpha", []);
 
   const ignoreSteer: FakeTurnHandler = (req, ctx) => {
-    expect(req.prompt).toContain(
+    expect(promptWithMap(req)).toContain(
       "- alpha (mailbox/inbox/alpha.md): A steer sharing the task slug.",
     );
     editPlan(runtime);
@@ -300,10 +300,10 @@ function registerMidRunSteerHoldsPart5(): void {
         ]),
       );
       harness.script((req, ctx) => {
-        expect(req.prompt).toContain(
+        expect(promptWithMap(req)).toContain(
           "- s1 (mailbox/inbox/s1.md): Keep the API stable.",
         );
-        expect(req.prompt).toContain(
+        expect(promptWithMap(req)).toContain(
           "- s2 (mailbox/inbox/s2.md): Keep the API stable.",
         );
         editPlan(runtime);

@@ -20,10 +20,12 @@ import {
   scriptDecider,
   scriptStallLeave,
   setupFlowRepo,
+  whenTurn,
   writeTask,
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 /** A harness whose capability probe throws; its turns run as the fake's. */
 class ProbeFailsHarness extends FakeHarness {
@@ -270,7 +272,7 @@ describe("checks step bound and last call", () => {
     const turn =
       (file: string, content: string, summary: string): FakeTurnHandler =>
       (req, ctx) => {
-        prompts.push(req.prompt ?? "");
+        prompts.push(promptWithMap(req));
         fs.writeFileSync(path.join(req.cwd!, file), content, "utf8");
         ctx.writeOutcome(outcome({ summary, changeSummary: `add ${file}` }));
         return fakeTurnResult(req);
@@ -299,8 +301,21 @@ describe("checks step bound and last call", () => {
             "",
           ].join("\n"),
         );
-        // Initial turn creates broken.txt, then fix 1 and fix 2 (last call).
+        // Initial turn creates broken.txt; the first red goes to the decider,
+        // whose changes grants the fix budget for fix 1 and fix 2 (last call).
         harness.script(turn("broken.txt", "bad\n", "wrote broken"));
+        harness.script(
+          (req, ctx) => {
+            ctx.writeOutcome(
+              outcome({
+                summary: "the unit gate is broken by the task",
+                verdict: "changes",
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "decide" }) },
+        );
         harness.script(turn("fix-1.txt", "f1\n", "fix 1"));
         harness.script(turn("fix-2.txt", "f2\n", "fix 2"));
         scriptDecider(harness, {

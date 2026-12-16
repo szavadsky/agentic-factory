@@ -20,6 +20,7 @@ import {
   whenTurn,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 describe("closed plan history", () => {
   closedBulletFindingsTest();
@@ -219,7 +220,7 @@ function scriptMergedBulletFlow(
   );
   harness.script(
     (req, ctx) => {
-      onReturnPrompt(req.prompt);
+      onReturnPrompt(promptWithMap(req));
       ctx.writeOutcome(
         outcome({
           summary: "collapsed the merged bullet",

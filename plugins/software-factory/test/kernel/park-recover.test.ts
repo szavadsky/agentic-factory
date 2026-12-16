@@ -10,6 +10,7 @@ import { formatCause } from "../../src/kernel/cause.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { defaultParkRoute } from "../../src/kernel/park-route.js";
+import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
 import { runStallPm } from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { parseTaskFile } from "../../src/kernel/tasks.js";
@@ -180,6 +181,18 @@ function scriptBetaRetries(harness: FakeHarness, turns: { n: number }): void {
     harness.script(betaTurn, {
       when: whenTurn({ slug: "beta", step: "implement" }),
     });
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(
+        outcome({
+          summary: "first red grants the fix turn",
+          verdict: "changes",
+        }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: DECIDE_STEP }) },
+  );
   scriptDecider(harness, {
     summary: "the red gate survives its fix; the PM decides the park",
     verdict: "reject",

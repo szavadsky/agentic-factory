@@ -34,6 +34,7 @@ import {
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 function check(
   name: string,
@@ -312,7 +313,7 @@ describe("the fix ask reads the close-time attribution", () => {
 function scriptImplementTurns(harness: FakeHarness, prompts: string[]): void {
   harness.script(
     (req, ctx) => {
-      prompts.push(req.prompt ?? "");
+      prompts.push(promptWithMap(req));
       fs.writeFileSync(
         path.join(req.cwd!, "big.ts"),
         Buffer.alloc(1024 * 1024 + 16, "x"),
@@ -329,7 +330,7 @@ function scriptImplementTurns(harness: FakeHarness, prompts: string[]): void {
   );
   harness.script(
     (req, ctx) => {
-      prompts.push(req.prompt ?? "");
+      prompts.push(promptWithMap(req));
       ctx.writeOutcome(
         outcome({
           summary: "kept big.ts: it is the benchmark fixture",

@@ -14,6 +14,7 @@ import { rec, task } from "./helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 function qaOutcome(
   verdict: "accept" | "changes",
@@ -92,7 +93,7 @@ function scriptQaChangesFlow(harness: FakeHarness): void {
     { when: whenTurn({ step: "qa" }) },
   );
   harness.script((req: TurnRequest, ctx) => {
-    expect(req.prompt).toContain("1. task.txt:1 needs v2");
+    expect(promptWithMap(req)).toContain("1. task.txt:1 needs v2");
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
     ctx.writeOutcome(
       outcome({
@@ -105,8 +106,8 @@ function scriptQaChangesFlow(harness: FakeHarness): void {
   });
   harness.script(
     (req: TurnRequest, ctx) => {
-      expect(req.prompt).toContain("1. task.txt:1 needs v2");
-      expect(req.prompt).toContain("finding 1: raised to v2");
+      expect(promptWithMap(req)).toContain("1. task.txt:1 needs v2");
+      expect(promptWithMap(req)).toContain("finding 1: raised to v2");
       ctx.writeOutcome(
         outcome({ summary: "accepted", qa: { verdict: "accept" } }),
       );
@@ -353,7 +354,7 @@ describe("default development flow", () => {
         for (const slug of ["limited", "nolimits", "plain"]) {
           harness.script(
             (req, ctx) => {
-              promptsByTurn.set(`${slug}:implement`, req.prompt);
+              promptsByTurn.set(`${slug}:implement`, promptWithMap(req));
               fs.writeFileSync(
                 path.join(req.cwd!, `${slug}.txt`),
                 `${slug}\n`,
@@ -368,7 +369,7 @@ describe("default development flow", () => {
           );
           harness.script(
             (req, ctx) => {
-              promptsByTurn.set(`${slug}:qa`, req.prompt);
+              promptsByTurn.set(`${slug}:qa`, promptWithMap(req));
               ctx.writeOutcome(
                 outcome({ summary: "accepted", qa: { verdict: "accept" } }),
               );
@@ -378,7 +379,7 @@ describe("default development flow", () => {
           );
           harness.script(
             (req, ctx) => {
-              promptsByTurn.set(`${slug}:review`, req.prompt);
+              promptsByTurn.set(`${slug}:review`, promptWithMap(req));
               ctx.writeOutcome(
                 outcome({
                   summary: "approved",

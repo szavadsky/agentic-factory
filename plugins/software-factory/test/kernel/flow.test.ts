@@ -22,6 +22,7 @@ import {
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const strongAliases = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -389,6 +390,18 @@ describe("fix-turn no-progress debounce", () => {
           );
           return fakeTurnResult(req);
         });
+        harness.script(
+          (req, ctx) => {
+            ctx.writeOutcome(
+              outcome({
+                summary: "lint may be the task's; fix round",
+                verdict: "changes",
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "decide" }) },
+        );
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({ summary: "no change 1", changeSummary: "no change" }),
@@ -425,7 +438,7 @@ describe("fix-turn no-progress debounce", () => {
           records.some((r) => r.slug === "task" && r.step === "decide"),
         ).toBe(true);
         const deciderPrompt = harness.calls
-          .map((call) => call.prompt ?? "")
+          .map((call) => promptWithMap(call) ?? "")
           .find((prompt) => prompt.includes("empty-diff"));
         expect(deciderPrompt).toBeDefined();
         expect(state.tasks.task!.status).toBe("parked");
@@ -445,6 +458,18 @@ describe("fix-turn no-progress debounce", () => {
           );
           return fakeTurnResult(req);
         });
+        harness.script(
+          (req, ctx) => {
+            ctx.writeOutcome(
+              outcome({
+                summary: "lint may be the task's; fix round",
+                verdict: "changes",
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "decide" }) },
+        );
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "fixed.txt"), "fixed\n", "utf8");
           ctx.writeOutcome(

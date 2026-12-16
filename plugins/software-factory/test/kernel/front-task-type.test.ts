@@ -113,14 +113,14 @@ function registerFollowUpUnknownTypeRepair(): void {
       harness.script(classifyOnlyFront(goal));
       harness.script((req, ctx) => {
         expect(req.session).toBeDefined();
-        expect(req.prompt).toContain("`feature` or `quick` for task");
+        expect(promptWithMap(req)).toContain("`feature` or `quick` for task");
         writeTask(goal.goalDir, typedTask("feat", "feat.txt", "ghost"));
         ctx.writeOutcome(outcome({ summary: "typed the task" }));
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
         expect(req.session).toBeDefined();
-        expect(req.prompt).toContain('type "ghost" is not configured');
+        expect(promptWithMap(req)).toContain('type "ghost" is not configured');
         writeTask(goal.goalDir, typedTask("feat", "feat.txt", "feature"));
         ctx.writeOutcome(outcome({ summary: "typed the task" }));
         return fakeTurnResult(req);
@@ -166,7 +166,7 @@ function registerCustomTypeDispatch(): void {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         expect(promptWithMap(req)).toContain("feature (flow: feature");
-        expect(req.prompt).not.toContain("`feature` for task");
+        expect(promptWithMap(req)).not.toContain("`feature` for task");
         return customTypeFront(goal, "feature")(req, ctx);
       });
       harness.script(implementerTurn("feat.txt"));
@@ -205,7 +205,7 @@ function registerWrongKindRepair(): void {
       const harness = new FakeHarness({ id: "fake" });
       harness.script(customTypeFront(goal, "spike"));
       harness.script((req, ctx) => {
-        expect(req.prompt).toContain(
+        expect(promptWithMap(req)).toContain(
           'class "task" needs a configured development type\'s flow',
         );
         writeTask(goal.goalDir, typedTask("feat", "feat.txt", "feature"));
@@ -233,7 +233,7 @@ function registerUnknownTypeRepair(): void {
       harness.script((req, ctx) => {
         // The repair resumes the front's session and names the bad type.
         expect(req.session).toBeDefined();
-        expect(req.prompt).toContain('type "ghost" is not configured');
+        expect(promptWithMap(req)).toContain('type "ghost" is not configured');
         writeTask(goal.goalDir, typedTask("feat", "feat.txt", "feature"));
         ctx.writeOutcome(outcome({ summary: "typed the task" }));
         return fakeTurnResult(req);
@@ -264,7 +264,7 @@ function registerUnknownTypeNotRepaired(): void {
       const harness = new FakeHarness({ id: "fake" });
       harness.script(customTypeFront(goal, "ghost"));
       harness.script((req, ctx) => {
-        expect(req.prompt).toContain('type "ghost" is not configured');
+        expect(promptWithMap(req)).toContain('type "ghost" is not configured');
         ctx.writeOutcome(outcome({ summary: "classified task" }));
         return fakeTurnResult(req);
       });

@@ -15,6 +15,7 @@ import {
 } from "./s2-helpers.js";
 import { epicTask } from "./saga-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const INTENT = "# Goal\n\n- [[KernelCore]] The kernel works.\n";
 
@@ -120,7 +121,7 @@ async function runScenario(opts: {
       (req, ctx) => {
         const index = Math.min(archCalls, opts.plansByAttempt.length - 1);
         archCalls += 1;
-        archPrompts.push(req.prompt);
+        archPrompts.push(promptWithMap(req));
         const plan = opts.plansByAttempt[index] ?? opts.plansByAttempt[1];
         fs.writeFileSync(runtime.store.plans.path, plan, "utf8");
         fs.writeFileSync(

@@ -35,6 +35,7 @@ import {
   writePlan,
 } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const REPO_BEFORE =
   "# Repo intent\n\nThe factory carries every intent bullet.\nDrop the export requirement.\n";
@@ -71,7 +72,7 @@ function scriptArchitect(
   opts: { summary: string; answer: string },
 ): void {
   harness.script((req, ctx) => {
-    expect(req.prompt).toContain("- s1 (mailbox/inbox/s1.md)");
+    expect(promptWithMap(req)).toContain("- s1 (mailbox/inbox/s1.md)");
     editPlan(runtime);
     ctx.writeOutcome(
       outcome({
@@ -166,7 +167,7 @@ async function carriesSteerIntoRepoIntent(): Promise<void> {
     const source = repoIntentPath(runtime);
     harness.script(
       (req, ctx) => {
-        expect(req.prompt).toContain(source);
+        expect(promptWithMap(req)).toContain(source);
         fs.writeFileSync(source, REPO_EXPORT, "utf8");
         ctx.writeOutcome(
           outcome({ summary: "the repo intent now covers export" }),

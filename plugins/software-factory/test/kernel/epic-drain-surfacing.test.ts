@@ -42,6 +42,7 @@ import {
 } from "./s2-helpers.js";
 import { ALPHA_PLAN, BETA_PLAN, epicTask, GOAL_PLAN } from "./saga-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const FLAG_ON = { hierarchy: { depth: 2, allowParallelArchitectFlows: true } };
 const FLAG_ON_YAML =
@@ -92,8 +93,8 @@ function epicCheckTurn(
   return (req: Parameters<FakeTurnHandler>[0]): boolean => {
     return (
       whenTurn({ step: PLAN_CHECK_STEP })(req) &&
-      req.prompt.includes(`epics/${epic}.md`) &&
-      !req.prompt.includes(`epics/${other}.md`)
+      promptWithMap(req).includes(`epics/${epic}.md`) &&
+      !promptWithMap(req).includes(`epics/${other}.md`)
     );
   };
 }
@@ -129,19 +130,16 @@ describe("epic drain surfacing", () => {
     dropUrgentSteers(runtime.store.goalDir, ["alpha", "beta"]);
     harness.script(
       (req, ctx) => {
-        fs.appendFileSync(
-          path.join(runtime.store.goalDir, "plan.md"),
-          "\n## next\n",
-          "utf8",
-        );
-        fs.writeFileSync(path.join(runtime.store.goalDir, "STOP"), "", "utf8");
-        ctx.writeOutcome(outcome({ summary: "stop", decision: "continue" }));
-        return fakeTurnResult(req);
+        const { slug, step } = fakeTurnIdentity(req);
+        if (slug === "cicd-repair-1" && step === "implement") {
+          fs.writeFileSync(
+            path.join(runtime.store.goalDir, "STOP"),
+            "",
+            "utf8",
+          );
+        }
+        return handleStandardTaskStep(req, ctx, slug!, step!);
       },
-      { when: whenTurn({ step: "architect" }) },
-    );
-    harness.script(
-      (req, ctx) => handleStandardTaskStep(req, ctx, "x", "implement"),
       { fallback: true },
     );
 

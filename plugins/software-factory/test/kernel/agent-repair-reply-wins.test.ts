@@ -8,6 +8,7 @@ import { resolveTurn } from "../../src/kernel/flow-context.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { makeTestEnv } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const implementerVars = {
   task_path: "/g/tasks/a.md",
@@ -240,7 +241,7 @@ describe("agent repair: i1 outcome-channel fixtures", () => {
         });
 
         expect(fake.calls.length, record).toBe(2);
-        expect(fake.calls[1]?.prompt ?? "", record).toContain(
+        expect(promptWithMap(fake.calls[1]!), record).toContain(
           "not valid YAML: Nested mappings are not allowed in compact mappings",
         );
         expect(result.outcome?.status, record).toBe("done");

@@ -95,7 +95,7 @@ async function repairsArchitectContinueOverPart2(
   const result = await turn();
 
   expect(fake.calls).toHaveLength(4);
-  const repair = scope.captured.repair ?? fake.calls[1]!.prompt;
+  const repair = scope.captured.repair ?? promptWithMap(fake.calls[1]!);
   expect(repair).toContain(`${planPath} is unchanged since the turn started`);
   expect(result.outcome?.status).toBe("failed");
   expect(result.outcome?.summary).toContain(

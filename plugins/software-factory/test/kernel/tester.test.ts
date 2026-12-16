@@ -13,6 +13,7 @@ import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { cleanup, makeGoal, recordsOf } from "./e2e-helpers.js";
 import { outcome as goalOutcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 import {
   gatesYaml,
   harnessHolding,
@@ -168,8 +169,12 @@ describe("tester beside the iteration loop", () => {
         await launchWith(goal, harness);
         const [call] = testerCalls(harness);
         expect(testerCalls(harness)).toHaveLength(1);
-        expect(call?.prompt).toContain("no slow gate ran");
-        expect(call?.prompt).toContain("run the e2e suite");
+        expect(call ? promptWithMap(call) : undefined).toContain(
+          "no slow gate ran",
+        );
+        expect(call ? promptWithMap(call) : undefined).toContain(
+          "run the e2e suite",
+        );
         expect(call?.cwd).not.toBe(goal.repo.dir);
         const wrapper = (await recordsOf(goal)).find(
           (r) => r.step === "tester" && r.actor === "script",
@@ -202,7 +207,7 @@ describe("tester beside the iteration loop", () => {
       );
       await launchWith(goal, harness);
       const [call] = testerCalls(harness);
-      expect(call?.prompt).toContain("- e2e: red");
+      expect(call ? promptWithMap(call) : undefined).toContain("- e2e: red");
       const wrapper = (await recordsOf(goal)).find(
         (r) => r.step === "tester" && r.actor === "script",
       );

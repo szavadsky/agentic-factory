@@ -34,6 +34,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -71,7 +72,7 @@ interface Captured {
 /** Records a turn's prompt and which named paths existed at that moment. */
 function capturePrompt(req: TurnRequest, captured: Captured): void {
   captured.req = req;
-  captured.prompt = req.prompt ?? "";
+  captured.prompt = promptWithMap(req);
   const outcomePath = req.outcomePath
     ? path.resolve(req.cwd ?? ".", req.outcomePath)
     : undefined;

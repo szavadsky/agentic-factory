@@ -26,6 +26,7 @@ import {
 } from "./steer-holds-helpers.js";
 import { outcome } from "./test-env.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 async function holdsUnstartedTasksWithoutParkingPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -52,10 +53,10 @@ async function holdsUnstartedTasksWithoutParkingPart1(
     }),
   );
   harness.script((req, ctx) => {
-    expect(req.prompt).toContain(
+    expect(promptWithMap(req)).toContain(
       "- s1 (mailbox/inbox/s1.md):\n  Keep alpha unmerged",
     );
-    expect(req.prompt).toContain("Second line with details.");
+    expect(promptWithMap(req)).toContain("Second line with details.");
     writeHold(runtime, "s1", ["alpha", "beta", "delta"]);
     ctx.writeOutcome(outcome({ summary: "structured s1" }));
     return fakeTurnResult(req);
@@ -86,7 +87,7 @@ function scriptBoundarySteerAnswer(
   runtime: Awaited<ReturnType<typeof makeRuntime>>,
 ): void {
   harness.script((req, ctx) => {
-    expect(req.prompt).toContain("Second line with details.");
+    expect(promptWithMap(req)).toContain("Second line with details.");
     ctx.writeOutcome(
       outcome({
         summary: "s1 goes to the architect",
@@ -96,7 +97,7 @@ function scriptBoundarySteerAnswer(
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    expect(req.prompt).toContain(
+    expect(promptWithMap(req)).toContain(
       "- s1 (mailbox/inbox/s1.md): Keep alpha unmerged until I answer.",
     );
     editPlan(runtime);
@@ -110,7 +111,7 @@ function scriptBoundarySteerAnswer(
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    expect(req.prompt).not.toContain("Second line with details.");
+    expect(promptWithMap(req)).not.toContain("Second line with details.");
     ctx.writeOutcome(outcome({ summary: "tasks unchanged" }));
     return fakeTurnResult(req);
   });
@@ -138,7 +139,7 @@ async function holdsUnstartedTasksWithoutParkingPart2(
   expect(records.some((r) => r.slug === "delta")).toBe(false);
   const steerTurns = (): number =>
     harness.calls.filter((call) =>
-      call.prompt.includes("Second line with details."),
+      promptWithMap(call).includes("Second line with details."),
     ).length;
   expect(steerTurns()).toBe(1);
   expect(

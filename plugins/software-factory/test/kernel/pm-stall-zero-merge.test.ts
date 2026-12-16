@@ -132,7 +132,9 @@ async function amendsParkedTaskUnderSlugResumesPart3(
         fs.readFileSync(path.join(req.cwd!, "alpha.txt"), "utf8"),
       ).toContain("alpha");
       // The review history rides the prompt: the last review's findings.
-      expect(req.prompt).toContain("alpha.txt still misses the alpha line");
+      expect(promptWithMap(req)).toContain(
+        "alpha.txt still misses the alpha line",
+      );
       fs.appendFileSync(path.join(req.cwd!, "alpha.txt"), "test\n", "utf8");
       ctx.writeOutcome(
         outcome({

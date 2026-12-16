@@ -11,6 +11,7 @@ import {
   makeGoal,
 } from "./e2e-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 describe("KERNEL0 scenario 6 — steer reaches the architect and is answered", () => {
   steerAnsweredTest();
@@ -77,10 +78,12 @@ function expectSteerVisibleToArchitect(
   harness: FakeHarness,
 ): void {
   expect(harness.calls).toHaveLength(1);
-  expect(harness.calls[0]?.prompt).toContain("s1 (mailbox/inbox/s1.md)");
-  expect(harness.calls[0]?.prompt).toContain(
-    "Keep the public API names stable",
-  );
+  expect(
+    harness.calls[0] ? promptWithMap(harness.calls[0]) : undefined,
+  ).toContain("s1 (mailbox/inbox/s1.md)");
+  expect(
+    harness.calls[0] ? promptWithMap(harness.calls[0]) : undefined,
+  ).toContain("Keep the public API names stable");
   const pack = fs.readFileSync(
     path.join(goal.goalDir, "iterations/1/context-pack.md"),
     "utf8",
@@ -126,7 +129,7 @@ function steerUnansweredTest(): void {
       // No plan before launch: no PM steer turn; the first architect turn
       // carries the steer.
       harness.script((req, ctx) => {
-        expect(req.prompt).toContain("s2");
+        expect(promptWithMap(req)).toContain("s2");
         ctx.writeOutcome(
           outcome({ summary: "ignored the steer", decision: "done" }),
         );

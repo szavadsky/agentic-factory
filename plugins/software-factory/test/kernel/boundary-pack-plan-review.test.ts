@@ -20,6 +20,7 @@ import {
   whenTurn,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const PLAN_REVIEW_ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -45,9 +46,9 @@ async function runsFreshPlanReviewAfterArchitectPart1(
 
   const probe = { reviewPrompt: "" };
   harness.script((req, ctx) => {
-    expect(req.prompt).toContain("planReviewMarks");
-    expect(req.prompt).toContain("helpful");
-    expect(req.prompt).toContain("unhelpful");
+    expect(promptWithMap(req)).toContain("planReviewMarks");
+    expect(promptWithMap(req)).toContain("helpful");
+    expect(promptWithMap(req)).toContain("unhelpful");
     fs.appendFileSync(planPath, "\n## alpha\n", "utf8");
     ctx.writeOutcome(
       outcome({ summary: "planned alpha", decision: "continue" }),
@@ -56,7 +57,7 @@ async function runsFreshPlanReviewAfterArchitectPart1(
   });
   harness.script(
     (req, ctx) => {
-      probe.reviewPrompt = req.prompt;
+      probe.reviewPrompt = promptWithMap(req);
       ctx.writeOutcome(
         outcome({
           summary:

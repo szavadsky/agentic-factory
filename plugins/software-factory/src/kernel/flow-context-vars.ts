@@ -90,6 +90,61 @@ function recordFailures(
   return newGateFailures(rec.checks ?? [], preexisting);
 }
 
+/** Join two finding parts, keeping a lone part as-is when the other is empty. */
+function combineFindings(
+  first: string,
+  second: string,
+  separator = "\n\n",
+): string {
+  if (!first) return second;
+  if (!second) return first;
+  return `${first}${separator}${second}`;
+}
+
+/**
+ * A decide turn's findings. A decider-granted gate fix keeps the failing
+ * gate output the checks handoff gave, alongside the decider's ask.
+ */
+function decideFindings(
+  decide: StepRecord,
+  gateFix: boolean,
+  checks: StepRecord | undefined,
+  mergeChecks: StepRecord | undefined,
+  preexisting: ReadonlySet<string>,
+): string {
+  const findings = decide.outcome
+    ? formatAcceptanceFindings(decide.outcome)
+    : "";
+  if (!gateFix) return findings;
+  const gateChecks = [checks, mergeChecks]
+    .filter((r): r is StepRecord => Boolean(r))
+    .sort(bySeq)
+    .at(-1);
+  if (!gateChecks?.checks) return findings;
+  const failing = formatFailingChecks(recordFailures(gateChecks, preexisting));
+  return combineFindings(findings, failing);
+}
+
+/** The charged failing checks, with the baseline verdict note when there is one. */
+function checksFindings(
+  latest: StepRecord,
+  preexisting: ReadonlySet<string>,
+  base: BaseGateState | undefined,
+  baseSet: Set<string>,
+  cutSet: Set<string>,
+): string {
+  const charged = recordFailures(latest, preexisting);
+  const findings = formatFailingChecks(charged);
+  const note = baselineVerdictNote(
+    base,
+    latest.checks,
+    charged,
+    baseSet,
+    cutSet,
+  );
+  return combineFindings(findings, note ?? "", "\n");
+}
+
 /** The latest acceptance or red checks, and the last-call ask when this is the gate fix's last round. */
 function readHandoff(
   records: StepRecord[],
@@ -119,19 +174,15 @@ function readHandoff(
   if (latest === acceptance && acceptance?.outcome)
     findings = formatAcceptanceFindings(acceptance.outcome);
   else if (latest === decide && decide?.outcome)
-    findings = formatAcceptanceFindings(decide.outcome);
-  else if (latest?.checks) {
-    const charged = recordFailures(latest, preexisting);
-    findings = formatFailingChecks(charged);
-    const note = baselineVerdictNote(
-      base,
-      latest.checks,
-      charged,
-      baseSet,
-      cutSet,
+    findings = decideFindings(
+      decide,
+      state?.gateFix === true,
+      checks,
+      mergeChecks,
+      preexisting,
     );
-    if (note) findings = findings ? `${findings}\n${note}` : note;
-  }
+  else if (latest?.checks)
+    findings = checksFindings(latest, preexisting, base, baseSet, cutSet);
 
   const isGateLastCall =
     state?.gateLastCall === true ||
@@ -140,7 +191,7 @@ function readHandoff(
       isLastChecksFixCall(flow, countRedGateRequests(records, task.slug)));
   if (isGateLastCall) {
     const ask = prompts.render("gate-last-call").trim();
-    findings = findings ? `${ask}\n\n${findings}` : ask;
+    findings = combineFindings(ask, findings);
   }
   return { review, acceptance, qaStep, checks, base, findings };
 }

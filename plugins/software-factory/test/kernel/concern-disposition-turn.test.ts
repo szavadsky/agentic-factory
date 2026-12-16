@@ -345,7 +345,7 @@ describe("mid-iteration concern disposition", () => {
         );
         harness.script(
           (req, ctx) => {
-            if (req.prompt.includes(CONCERN_TEXT)) {
+            if (promptWithMap(req).includes(CONCERN_TEXT)) {
               pmSawBetaRunning = seen.betaStarted && !seen.betaDone;
               pmElapsed = fakeNow - startedAt;
               writeHold(runtime, CONCERN_ID, []);
@@ -369,7 +369,7 @@ describe("mid-iteration concern disposition", () => {
             harness.calls.some(
               (call) =>
                 fakeTurnIdentity(call).step === "pm" &&
-                call.prompt.includes(CONCERN_TEXT),
+                promptWithMap(call).includes(CONCERN_TEXT),
             ),
           );
           expect(turned).toBe(true);
@@ -382,7 +382,7 @@ describe("mid-iteration concern disposition", () => {
           const concernPmTurns = harness.calls.filter(
             (call) =>
               fakeTurnIdentity(call).step === "pm" &&
-              call.prompt.includes(CONCERN_TEXT),
+              promptWithMap(call).includes(CONCERN_TEXT),
           );
           expect(concernPmTurns).toHaveLength(1);
           const records = await runtime.store.listRecords();
@@ -440,7 +440,7 @@ describe("mid-iteration concern disposition", () => {
         );
         harness.script(
           (req, ctx) => {
-            if (req.prompt.includes(CONCERN_TEXT)) {
+            if (promptWithMap(req).includes(CONCERN_TEXT)) {
               pmBeforeGamma = !seen.gammaStarted;
               pmElapsed = fakeNow - startedAt;
               writeHold(runtime, CONCERN_ID, []);
