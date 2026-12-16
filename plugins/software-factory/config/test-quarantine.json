@@ -1144,11 +1144,6 @@
       "file": "test/core/seam-end.test.ts",
       "reason": "three real process sleeps plus origin seams; spawn-latency sensitive on Windows (green solo ~12 s, too heavy for the Windows fast gate under load)",
       "owner": "fast-suite-recensus"
-    },
-    {
-      "file": "test/kernel/cicd-escalation.test.ts",
-      "reason": "real-git scenario (setupFlowRepo/makeRuntime): baseline gate run 2026-12-16 timed out at 60 s per test under Windows gate load, with git spawn ENOENT and commit failures",
-      "owner": "fast-suite-recensus"
     }
   ],
   "linux": [],
