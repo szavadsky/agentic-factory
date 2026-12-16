@@ -1,5 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { isRelaunchStep } from "../../src/kernel/flow-context.js";
+import {
+  isRelaunchStep,
+  relaunchRemedy,
+} from "../../src/kernel/flow-context.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 
 function record(patch: Partial<StepRecord>): StepRecord {
@@ -63,5 +66,28 @@ describe("isRelaunchStep", () => {
     expect(
       isRelaunchStep([crashRecord(), completed], "beta", "implement", 0),
     ).toBe(false);
+  });
+});
+
+describe("relaunchRemedy", () => {
+  const spooled = crashRecord({
+    stop: { kind: "infra", cause: "crash", remedy: "redirect-output" },
+  });
+
+  it("names the remedy of the crash the relaunch resumes", () => {
+    expect(relaunchRemedy([spooled], "beta", "implement", 0)).toBe(
+      "redirect-output",
+    );
+  });
+
+  it("names none for a bare crash, an amended revision or a completed step", () => {
+    expect(relaunchRemedy([crashRecord()], "beta", "implement", 0)).toBe(
+      undefined,
+    );
+    expect(relaunchRemedy([spooled], "beta", "implement", 1)).toBe(undefined);
+    const completed = record({ seq: 2, endedAt: "2026-01-01T00:01:00.000Z" });
+    expect(relaunchRemedy([spooled, completed], "beta", "implement", 0)).toBe(
+      undefined,
+    );
   });
 });

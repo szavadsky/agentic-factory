@@ -106,9 +106,9 @@ export type Stop =
 
 /**
  * What the next attempt of a crashed turn must do differently, when the crash
- * names a task-side cause the retry can avoid. `redirect-output`: the harness
- * ran out of room for command output, so long commands write to a file that is
- * polled instead of streaming into the turn.
+ * names a cause the retry can avoid. `redirect-output`: the harness ran out of
+ * room for turn output, which a streaming job feeds. The relaunch tells the
+ * task to write long commands' output to a file and poll it, not stream it.
  */
 export type StopRemedy = "redirect-output";
 

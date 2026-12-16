@@ -33,6 +33,8 @@ interface CloseUnendedOptions {
   skipSlugs?: ReadonlySet<string>;
   /** Dispatch only: records stamped by this launch stay open. */
   skipSelfOwned?: boolean;
+  /** Startup: this launch's records of these steps stay open; they are its own live background work. */
+  skipSelfOwnedSteps?: ReadonlySet<string>;
 }
 
 /**
@@ -70,6 +72,13 @@ function deliveredIngestionOutcome(
   }
 }
 
+/**
+ * Steps this launch runs in the background while startup recovery scans: the
+ * preflight base check writes its `baseline` record concurrently, and it is
+ * live, not an orphan of a dead launch.
+ */
+export const PREFLIGHT_STEPS: ReadonlySet<string> = new Set(["baseline"]);
+
 async function settleRecordDir(
   store: ArtifactStore,
   dir: Awaited<ReturnType<ArtifactStore["records"]["dirs"]>>[number],
@@ -90,6 +99,13 @@ async function settleRecordDir(
     return "skipped";
   }
   if (options.skipSelfOwned && record?.owner?.launchId === currentLaunchId()) {
+    return "skipped";
+  }
+  if (
+    record !== undefined &&
+    options.skipSelfOwnedSteps?.has(record.step) === true &&
+    record.owner?.launchId === currentLaunchId()
+  ) {
     return "skipped";
   }
   const orphan: RecordOrphanEvidence = {
@@ -227,6 +243,7 @@ async function settleRecords(runtime: KernelRuntime): Promise<SettledRecords> {
   return closeUnendedRecords(store, {
     closedBy: "recovery",
     sealEnded: true,
+    skipSelfOwnedSteps: PREFLIGHT_STEPS,
     adoptOutcome: (record) => deliveredIngestionOutcome(runtime, steps, record),
   });
 }

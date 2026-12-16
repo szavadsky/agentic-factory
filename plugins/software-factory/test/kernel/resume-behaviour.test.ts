@@ -282,7 +282,8 @@ async function relaunchInterruptedTurn(
       expect(fs.readFileSync(path.join(req.cwd!, "beta.txt"), "utf8")).toBe(
         "half\n",
       );
-      expect(req.session).toEqual(interrupted.session);
+      // A crash relaunch starts de novo; the kept tree and the resume note carry the work.
+      expect(req.session).toBeUndefined();
       expect(
         repo.git(["status", "--porcelain"], { cwd: req.cwd! }).stdout,
       ).toBe("");

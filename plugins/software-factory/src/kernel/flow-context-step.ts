@@ -173,8 +173,9 @@ export function isTrivialImplementTurn(
  * Whether the step's next turn resumes a turn that ended in a crash-class
  * stop: the task's latest record for this step, at the task's current
  * revision, was a crash stop (sealed by recovery after the process died, or
- * reported by the harness). The next turn resumes it with the resume prompt
- * and session, not the launch kind or any older session.
+ * reported by the harness). The next turn starts de novo with the resume
+ * note, not from the stored session (a trivial turn keeps the front's, and a
+ * decide turn its reviewer's): a crash may mean the session cannot be carried.
  */
 export function isRelaunchStep(
   records: readonly StepRecord[],
@@ -340,11 +341,12 @@ function stepPriorSession(
   records: readonly StepRecord[],
 ): SessionRef | undefined {
   const isDecide = isDecideStep(step);
+  // A crashed step relaunches de novo; see `isRelaunchStep`.
+  if (!isDecide && isRelaunchStep(records, task.slug, step.id, task.revision)) {
+    return undefined;
+  }
   const resumes =
-    isDecide ||
-    isAcceptanceStep(step) ||
-    isRelaunchStep(records, task.slug, step.id, task.revision) ||
-    isFixTurn(flow, state, step.id);
+    isDecide || isAcceptanceStep(step) || isFixTurn(flow, state, step.id);
   if (!resumes) return undefined;
   const followUp = step.followUp ?? { mode: "same-session" };
   if (followUp.mode === "de-novo") return undefined;

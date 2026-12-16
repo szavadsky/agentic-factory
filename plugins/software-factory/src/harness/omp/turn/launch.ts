@@ -100,9 +100,17 @@ function ompExitText(error: unknown): string {
     : String(error);
 }
 
-/** Whether a failed launch was a resume whose record is gone. */
+/**
+ * Whether a failed resume launch is a session that could not be loaded: its
+ * record is gone, or omp died with no named transient cause (auth, network,
+ * timeout). A lease timeout is retried on the same session instead.
+ */
 function isLostResume(error: unknown): boolean {
-  return /session .*not found/i.test(ompExitText(error));
+  if (/session .*not found/i.test(ompExitText(error))) return true;
+  const stop = launchFailure(error);
+  return (
+    stop.kind === "infra" && stop.cause === "crash" && !isLeaseTimeout(error)
+  );
 }
 
 /** Whether a failed launch timed out acquiring the session lease. */
