@@ -568,3 +568,7 @@ latency/timeouts made the tests too slow or unreliable to run there.
 
 - test/kernel/gate-findings.test.ts — a gate with no report > adjudicates a shell-only gate fixture by exit code and log, plus optional regexes (Windows follow-up: gate output paths print in MSYS /tmp form while recorded roots are C:\... paths, so root normalisation misses and inherited reds read as new)
 - test/kernel/promote-task.test.ts — promote barrier > drains the wave at a ready promote task and stops for the operator (Windows follow-up: kernel exception during beta's wave action adjudicates to infra instead of the promote stop)
+
+## Linux-bwrap-disabled tests
+
+- test/kernel/integration-e2e.test.ts — cross-slice E2E — init, steer and three launches through S2/S3/S4 > merges, parks, continues with base, answers the steer and ends done (under bwrap the iteration-2 turn count reads 12 not 13; disabled only when bwrap is present on Linux, still runs on nobwrap/macOS/Windows legs)
