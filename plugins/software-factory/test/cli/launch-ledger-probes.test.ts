@@ -45,7 +45,7 @@ describe("launch ledger probe ownership", () => {
     removeTree(root);
   });
 
-  it("keeps a live goal run lock and its ledger through a failing macOS status probe", () => {
+  it("keeps a live goal run lock and its ledger through an uncertain macOS probe", () => {
     const task = "goal-probe-live";
     const lockPath = getRunLockPath(root, task, { runtimeDir });
     const ledgerPath = launchLedgerPathForLock(lockPath);
@@ -66,19 +66,28 @@ describe("launch ledger probe ownership", () => {
       startTime: hostOs().processStartTime(sleepPid),
     })}\n`;
     fs.writeFileSync(ledgerPath, ledgerRaw, "utf8");
-    const probe = darwinProbeOs({
-      signal: () => {
-        throw errno("EPERM");
-      },
-    });
-    const alive = spyOn(hostOs(), "isProcessAlive").mockImplementation((pid) =>
-      probe.isProcessAlive(pid),
-    );
-    try {
-      expect(isRunLockFree(root, task, { runtimeDir }).free).toBe(false);
-      expect(acquireRunLock(root, task, { runtimeDir })).toBeNull();
-    } finally {
-      alive.mockRestore();
+    const eperm = () => {
+      throw errno("EPERM");
+    };
+    const probeError = () => {
+      throw new Error("probe failed");
+    };
+    for (const probe of [
+      darwinProbeOs({ signal: eperm }),
+      darwinProbeOs({ signal: probeError }),
+      darwinProbeOs({ status: () => "", signal: () => {} }),
+      darwinProbeOs({ status: () => "", signal: eperm }),
+      darwinProbeOs({ status: () => "", signal: probeError }),
+    ]) {
+      const alive = spyOn(hostOs(), "isProcessAlive").mockImplementation(
+        (pid) => probe.isProcessAlive(pid),
+      );
+      try {
+        expect(isRunLockFree(root, task, { runtimeDir }).free).toBe(false);
+        expect(acquireRunLock(root, task, { runtimeDir })).toBeNull();
+      } finally {
+        alive.mockRestore();
+      }
     }
     expect(fs.readFileSync(lockPath, "utf8")).toBe(lockRaw);
     expect(fs.readFileSync(ledgerPath, "utf8")).toBe(ledgerRaw);

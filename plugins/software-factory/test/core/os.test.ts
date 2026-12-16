@@ -269,7 +269,7 @@ describe("macOS OS driver", () => {
     expect(os.processes()).toEqual([]);
   });
 
-  it("treats a zombie or an empty ps stat as dead and a failing ps stat as the signal verdict", () => {
+  it("treats only ESRCH and a verified zombie as dead; empty or failed ps stat defers to the signal rule", () => {
     const os = darwinOs(
       primitives({
         exec: (_exe, args) => {
@@ -279,13 +279,16 @@ describe("macOS OS driver", () => {
           if (pid === "44") return "";
           throw errno("ENOENT");
         },
-        signal: () => {},
+        signal: (pid) => {
+          if (pid === 46) throw errno("ESRCH");
+        },
       }),
     );
     expect(os.isProcessAlive(42)).toBe(true);
     expect(os.isProcessAlive(43)).toBe(false);
-    expect(os.isProcessAlive(44)).toBe(false);
+    expect(os.isProcessAlive(44)).toBe(true);
     expect(os.isProcessAlive(45)).toBe(true);
+    expect(os.isProcessAlive(46)).toBe(false);
     expect(os.isProcessAlive(0)).toBe(false);
   });
 
