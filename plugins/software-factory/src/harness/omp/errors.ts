@@ -1,9 +1,13 @@
+import type { OmpLogEvidence } from "./types.js";
+
 export class OmpRpcExit extends Error {
   constructor(
     message: string,
     readonly code: number | null,
     readonly signal: string | null,
     readonly stderr: string,
+    /** Reads omp's own process log, where fatal errors land that never reach stderr. */
+    readonly readLog?: () => OmpLogEvidence | undefined,
   ) {
     super(message);
     this.name = "OmpRpcExit";

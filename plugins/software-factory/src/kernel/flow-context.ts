@@ -33,6 +33,8 @@ export {
   flowOf,
   isFixTurn,
   isRelaunchStep,
+  relaunchesDeNovo,
+  relaunchRemedy,
   isTrivialImplementTurn,
   stepLaunchTotal,
   stepTarget,

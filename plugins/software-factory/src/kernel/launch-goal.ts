@@ -4,6 +4,7 @@
  * `launch-setup.ts`; the phases in `launch-phases.ts`.
  */
 
+import { currentLaunchId } from "../core/seam-marker.js";
 import { hostOs } from "../core/os/index.js";
 import { logger } from "../core/logger.js";
 import { errorMessage } from "../core/text.js";
@@ -22,6 +23,7 @@ import { prepareIteration, runIteration } from "./launch-phases.js";
 import { steersWaiting } from "./launch-resume.js";
 import type { GoalRun, IterationRun } from "./launch-run.js";
 import { prepareLaunch, recoverOrInfra } from "./launch-setup.js";
+import { PREFLIGHT_STEPS } from "./recovery.js";
 import type { PreparedLaunch } from "./launch-setup.js";
 import { drainHeldNotes } from "./mailbox.js";
 import { landStoreCommits } from "./store-backend.js";
@@ -222,7 +224,11 @@ async function runPreparedLaunch(
     // Under the goal lock every unended record is dead, and recovery closes
     // them all.
     const interrupted = (await store.listRecords()).filter(
-      (r) => !r.endedAt,
+      (r) =>
+        !r.endedAt &&
+        !(
+          PREFLIGHT_STEPS.has(r.step) && r.owner?.launchId === currentLaunchId()
+        ),
     ).length;
     const recovered = await recoverOrInfra(runtime, opts, interrupted);
     if (recovered) {

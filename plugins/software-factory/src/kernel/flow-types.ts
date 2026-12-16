@@ -7,6 +7,7 @@ import type {
   ModelRef,
   SessionRef,
   TurnRequest,
+  StopRemedy,
 } from "../harness/types.js";
 import type { ConflictSnapshot } from "./merge-conflict.js";
 import type { DrainController } from "./signals.js";
@@ -54,6 +55,8 @@ export interface ResumeNoteOptions {
   /** Every repo's task worktree lines; empty on a one-repo project. */
   worktrees?: string;
   sessionCwd?: string;
+  /** What the crash this relaunch resumes says the retry must change. */
+  remedy?: StopRemedy;
 }
 
 /** One resolved fallback tier: the harness, model, effort and quota pool one call draws on. */
@@ -211,6 +214,8 @@ export interface StepRun {
   trivial: boolean;
   /** This step's turn continues one recovery sealed as a bare crash. */
   relaunch: boolean;
+  /** What the crash this relaunch resumes says the retry must change. */
+  relaunchRemedy?: StopRemedy;
   turnCwd?: string;
   vars?: Record<string, string>;
   baseHash?: string;

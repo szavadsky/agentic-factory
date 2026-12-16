@@ -4,9 +4,10 @@
  * repeated failure escalates to.
  */
 
-import type { SessionRef } from "../harness/types.js";
+import type { SessionRef, StopRemedy } from "../harness/types.js";
 import { DECIDE_STEP, decideStep, isDecideStep } from "./pending-signal.js";
 import { isCrashStop } from "./cause.js";
+import { isRecoverySealedCrash } from "./derive-task-gates.js";
 import {
   frontTarget,
   frontTaskClass,
@@ -173,8 +174,9 @@ export function isTrivialImplementTurn(
  * Whether the step's next turn resumes a turn that ended in a crash-class
  * stop: the task's latest record for this step, at the task's current
  * revision, was a crash stop (sealed by recovery after the process died, or
- * reported by the harness). The next turn resumes it with the resume prompt
- * and session, not the launch kind or any older session.
+ * reported by the harness). The next turn starts de novo with the resume
+ * note, not from the stored session (a trivial turn keeps the front's, and a
+ * decide turn its reviewer's): a crash may mean the session cannot be carried.
  */
 export function isRelaunchStep(
   records: readonly StepRecord[],
@@ -182,15 +184,52 @@ export function isRelaunchStep(
   stepId: string,
   revision: number,
 ): boolean {
+  return crashedLatest(records, slug, stepId, revision) !== undefined;
+}
+
+/**
+ * Whether the relaunch starts de novo: the harness reported the crash, so the
+ * stored session may be what it could not carry (an overgrown tree). A crash
+ * recovery sealed after the launch itself died left the session intact, so
+ * that relaunch resumes it.
+ */
+export function relaunchesDeNovo(
+  records: readonly StepRecord[],
+  slug: string,
+  stepId: string,
+  revision: number,
+): boolean {
+  const crashed = crashedLatest(records, slug, stepId, revision);
+  return crashed !== undefined && !isRecoverySealedCrash(crashed);
+}
+
+/** What the crash a relaunch resumes says the retry must change, if it names one. */
+export function relaunchRemedy(
+  records: readonly StepRecord[],
+  slug: string,
+  stepId: string,
+  revision: number,
+): StopRemedy | undefined {
+  const stop = crashedLatest(records, slug, stepId, revision)?.stop;
+  return stop?.kind === "infra" ? stop.remedy : undefined;
+}
+
+/** The step's latest agent record at this revision, when it ended in a crash-class stop. */
+function crashedLatest(
+  records: readonly StepRecord[],
+  slug: string,
+  stepId: string,
+  revision: number,
+): StepRecord | undefined {
   const latest = records
     .filter((record) => record.slug === slug && record.step === stepId)
     .sort(bySeq)
     .at(-1);
-  return (
-    latest?.actor === "agent" &&
+  return latest?.actor === "agent" &&
     (latest.revision ?? 0) === revision &&
     isCrashStop(latest.stop)
-  );
+    ? latest
+    : undefined;
 }
 
 /**
@@ -319,6 +358,13 @@ function stepPriorSession(
   records: readonly StepRecord[],
 ): SessionRef | undefined {
   const isDecide = isDecideStep(step);
+  // A step the harness crashed relaunches de novo; see `relaunchesDeNovo`.
+  if (
+    !isDecide &&
+    relaunchesDeNovo(records, task.slug, step.id, task.revision)
+  ) {
+    return undefined;
+  }
   const resumes =
     isDecide ||
     isAcceptanceStep(step) ||

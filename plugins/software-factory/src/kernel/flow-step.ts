@@ -12,6 +12,8 @@ import {
   followUpResume,
   isFixTurn,
   isRelaunchStep,
+  relaunchesDeNovo,
+  relaunchRemedy,
   isTrivialImplementTurn,
   stepTarget,
   trivialResumeSession,
@@ -111,6 +113,9 @@ async function openStep(deps: StepDeps): Promise<StepRun | TaskActionResult> {
     resolveStep: step.id === "resolve",
     amendedFirstTurn,
     relaunch,
+    relaunchRemedy: relaunch
+      ? relaunchRemedy(records, task.slug, step.id, task.revision)
+      : undefined,
     /** The kept branch may trail the head: a continuation or an amended slug. */
     keptBranch: task.base !== undefined || amendedFirstTurn,
     pendingResolve: null,
@@ -271,9 +276,14 @@ async function chooseSession(
       ensured.path,
     );
   } else if (
-    isAcceptanceStep(step) ||
-    (run.relaunch && !run.trivial) ||
-    (run.fix && !run.trivial)
+    // A relaunch after a harness-reported crash starts de novo: the stored
+    // session may be what the harness could not carry (an overgrown tree), and
+    // the worktree plus the resume note hold the work. A trivial turn keeps the
+    // front's; a recovery-sealed crash keeps its intact session.
+    !relaunchesDeNovo(run.records, task.slug, step.id, task.revision) &&
+    (isAcceptanceStep(step) ||
+      (run.relaunch && !run.trivial) ||
+      (run.fix && !run.trivial))
   ) {
     ({ session: run.session, dropped: run.droppedSession } =
       await followUpResume(
