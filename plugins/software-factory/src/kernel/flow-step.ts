@@ -294,7 +294,7 @@ async function chooseSession(
   return undefined;
 }
 
-class StepSlots {
+export class StepSlots {
   private script?: Release;
   private agent?: Release;
 
@@ -316,6 +316,11 @@ class StepSlots {
     target: TurnTarget,
     admitted: (target: TurnTarget) => void,
   ): Promise<void> {
+    // Release the script slot before waiting for an agent slot: a waiter that
+    // kept its script slot while queued here could hold the script limit full
+    // and deadlock a finished turn that needs a script slot to settle (the
+    // semaphore queue grants in arrival order).
+    this.releaseScript();
     const lease = await acquireAgentSlot(
       this.runtime,
       target,
@@ -324,7 +329,6 @@ class StepSlots {
     if (lease === undefined) return;
     this.agent = lease.release;
     admitted(lease.target);
-    this.releaseScript();
   }
 
   async enterScript(): Promise<void> {

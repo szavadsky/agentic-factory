@@ -7,7 +7,12 @@ import { stepTarget } from "../../src/kernel/flow-context.js";
 import { LiveSteerSessions } from "../../src/kernel/sessions.js";
 import { semaphoresFor } from "../../src/kernel/semaphores.js";
 import { createSlotWake } from "../../src/kernel/slot-wake.js";
-import { acquireAgentSlot, releaseSlot } from "../../src/kernel/turn-slots.js";
+import { StepSlots } from "../../src/kernel/flow-step.js";
+import {
+  acquireAgentSlot,
+  releaseSlot,
+  tryAcquireScriptSlot,
+} from "../../src/kernel/turn-slots.js";
 import type {
   Action,
   KernelRuntime,
@@ -291,6 +296,56 @@ describe("script turn slots", () => {
       expect(semaphores.held("agent")).toBe(1);
       expect(semaphores.held("overall")).toBe(1);
       releaseSlot(secondLease?.release);
+      expect(semaphores.held("agent")).toBe(0);
+      expect(semaphores.held("overall")).toBe(0);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+
+  it("releases the script slot while waiting for an agent slot", async () => {
+    const { repo, runtime } = await flowRuntime({
+      semaphores: [
+        { name: "overall", max: 1 },
+        { name: "agent", max: 1 },
+        { name: "script", max: 1 },
+      ],
+      harnessSemaphores: { fake: "agent" },
+    });
+    try {
+      const { tasks, snapshot } = await seededTasks(runtime);
+      const semaphores = semaphoresFor(runtime.configs);
+      const alpha = tasks.find((candidate) => candidate.slug === "alpha");
+      const alphaState = snapshot.tasks.alpha;
+      if (alpha === undefined || alphaState === undefined)
+        throw new Error("missing alpha");
+      const target = stepTarget(runtime, alpha, alphaState, "implement", []);
+      const busy = await acquireAgentSlot(runtime, target, []);
+      const script = tryAcquireScriptSlot(runtime);
+      expect(script).toBeDefined();
+      const slots = new StepSlots(runtime, undefined, undefined, script);
+      try {
+        let entered = false;
+        const waiting = slots.enterAgent(target, () => {
+          entered = true;
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(entered).toBe(false);
+        expect(semaphores.held("script")).toBe(0);
+        expect(semaphores.held("agent")).toBe(1);
+        releaseSlot(busy?.release);
+        await waiting;
+        expect(entered).toBe(true);
+        expect(semaphores.held("agent")).toBe(1);
+        expect(semaphores.held("overall")).toBe(1);
+        await slots.enterScript();
+        expect(semaphores.held("agent")).toBe(0);
+        expect(semaphores.held("overall")).toBe(0);
+        expect(semaphores.held("script")).toBe(1);
+      } finally {
+        slots.dispose();
+      }
+      expect(semaphores.held("script")).toBe(0);
       expect(semaphores.held("agent")).toBe(0);
       expect(semaphores.held("overall")).toBe(0);
     } finally {
