@@ -16,6 +16,7 @@ import type { KernelRuntime, State } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 import { fakeSession, scriptBiggerFront } from "./infra-turn-helpers.js";
 import {
   cleanupFlowRepo,
@@ -26,6 +27,9 @@ import {
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
+
+// Per-test budget scaled to this host's spawn latency (~1.3 s idle, ~10 s loaded under antivirus): these scenarios build a fresh flow repo/runtime and drive full dispatches with repeated git-worktree spawns; the same fixture's single scenarios in infra-host-fault/baseline-pending/infra-handling took 430.35 s / 495.49 s / 887.25 s alone on the loaded host and timed out at the old 60 s bound under gate load. 1800 s stays bounded for a true hang in the slow suite.
+const TEST_TIMEOUT_MS = 1800_000;
 
 const INFRA_INGESTION = {
   ingestion: [
@@ -108,8 +112,11 @@ async function setupIngestedInfra(opts: {
     },
     { when: whenTurn({ step: "infra" }) },
   );
+  const infraAsks: string[] = [];
   harness.script(
     (req, ctx) => {
+      // The agent-visible ask is the instruction plus its context map; the map file exists only during the turn, so capture it here.
+      infraAsks.push(promptWithMap(req));
       writeInfraYaml(goalDir, {
         verdict: "infra",
         handling: "stop",
@@ -135,177 +142,198 @@ async function setupIngestedInfra(opts: {
   ).toBe("boundary");
   if (opts.removeSessionDirAfter && opts.sessionDir)
     fs.rmSync(opts.sessionDir, { recursive: true, force: true });
-  return { repo, goalDir, harness, runtime };
+  return { repo, goalDir, harness, runtime, infraAsks };
 }
 
 function testResumableTimeout() {
-  it("routes a gate timing out twice to one resumable ingestion infra turn with incident verdict", async () => {
-    const sessDir = makeTmpDir("factory-infra-sess-");
-    const { repo, goalDir, harness, runtime } = await setupIngestedInfra({
-      gates: [{ id: "hang", command: "sleep 10", timeoutSec: 0.2 }],
-      sessionId: "ingest-infra-sess",
-      sessionDir: sessDir,
-    });
-    try {
-      scriptSimpleImplement(harness);
-      await writeTask(
-        runtime,
-        task("a", { flow: "just-implement", scope: ["a.txt"] }),
-      );
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("infra");
-      const infraCalls = harness.calls.filter(
-        (c) => fakeTurnIdentity(c).step === "infra",
-      );
-      expect(infraCalls).toHaveLength(2);
-      expect(infraCalls[1]!.session?.id).toBe("ingest-infra-sess");
-      expect(infraCalls[1]!.prompt).toContain("hang");
-      expect(infraCalls[1]!.prompt).toContain("timed out twice");
-      expect(infraCalls[1]!.prompt).toMatch(
-        /host load [\d.]+->[\d.]+; gates running \d+->\d+/,
-      );
-      expect(infraCalls[1]!.prompt).toContain("status: green");
-      expect(readInfra(goalDir)?.incident).toEqual({
-        verdict: "infra",
-        handling: "stop",
-        fix: {
-          layer: "repo",
-          path: ".factory/repo.yaml",
-          summary: "gate timed out twice",
-        },
-      });
-      expect((await validateFile(infraPath(goalDir))).findings).toEqual([]);
-      expect(
-        (await runtime.store.listRecords()).filter((r) => r.step === "park"),
-      ).toHaveLength(0);
-    } finally {
-      cleanupFlowRepo(repo);
-      fs.rmSync(sessDir, { recursive: true, force: true });
-    }
-  }, 60_000);
-}
-
-function testFreshWhenUnrecorded() {
-  it("starts a fresh infra turn on the infra step prompt and resolved role when no ingestion session was recorded", async () => {
-    await runDispatchScenario({
-      repo: {
-        gates: [{ id: "hang", command: "sleep 10", timeoutSec: 0.2 }],
-        process: {
-          ingestion: [
-            { id: "branch" },
-            { id: "front" },
-            {
-              id: "infra",
-              prompt: "infra-custom",
-              role: "reviewer",
-              alias: "architect",
-            },
-          ],
-        },
-      },
-      tasks: [task("a", { flow: "just-implement", scope: ["a.txt"] })],
-      script: (harness, { repo, goalDir }) => {
-        fs.mkdirSync(
-          path.join(repo.dir, ".factory", "prompts", "top", "initial"),
-          {
-            recursive: true,
-          },
-        );
-        fs.writeFileSync(
-          path.join(
-            repo.dir,
-            ".factory",
-            "prompts",
-            "top",
-            "initial",
-            "infra-custom.md",
-          ),
-          "Custom infra for {{incident_evidence}}\nCurrent:\n{{current_infra}}\nPath: {{infra_path}}\n",
-          "utf8",
-        );
-        repo.commit("custom infra prompt");
+  it(
+    "routes a gate timing out twice to one resumable ingestion infra turn with incident verdict",
+    async () => {
+      const sessDir = makeTmpDir("factory-infra-sess-");
+      const { repo, goalDir, harness, runtime, infraAsks } =
+        await setupIngestedInfra({
+          gates: [{ id: "hang", command: "sleep 10", timeoutSec: 0.2 }],
+          sessionId: "ingest-infra-sess",
+          sessionDir: sessDir,
+        });
+      try {
         scriptSimpleImplement(harness);
-        harness.script(
-          (req, ctx) => {
-            writeInfraYaml(goalDir, { verdict: "infra", handling: "escalate" });
-            ctx.writeOutcome(outcome({ summary: "fresh infra turn done" }));
-            return fakeTurnResult(req);
-          },
-          { when: whenTurn({ step: "infra" }) },
+        await writeTask(
+          runtime,
+          task("a", { flow: "just-implement", scope: ["a.txt"] }),
         );
-      },
-      assert: ({ dispatch, goalDir, harness }) => {
-        expect(dispatch.reason).toBe("infra");
+        expect(
+          (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+        ).toBe("infra");
         const infraCalls = harness.calls.filter(
           (c) => fakeTurnIdentity(c).step === "infra",
         );
-        expect(infraCalls).toHaveLength(1);
-        expect(infraCalls[0]!.session).toBeUndefined();
-        expect(infraCalls[0]!.model.id).toBe("fake-review");
-        expect(infraCalls[0]!.prompt).toContain("Custom infra for source:");
-        expect(infraCalls[0]!.prompt).toContain("timed out twice");
+        expect(infraCalls).toHaveLength(2);
+        expect(infraCalls[1]!.session?.id).toBe("ingest-infra-sess");
+        const resumedAsk = infraAsks.at(-1)!;
+        expect(resumedAsk).toContain("hang");
+        expect(resumedAsk).toContain("timed out twice");
+        expect(resumedAsk).toMatch(
+          /host load [\d.]+->[\d.]+; gates running \d+->\d+/,
+        );
+        expect(resumedAsk).toContain("status: green");
         expect(readInfra(goalDir)?.incident).toEqual({
           verdict: "infra",
-          handling: "escalate",
+          handling: "stop",
+          fix: {
+            layer: "repo",
+            path: ".factory/repo.yaml",
+            summary: "gate timed out twice",
+          },
         });
-      },
-    });
-  }, 60_000);
+        expect((await validateFile(infraPath(goalDir))).findings).toEqual([]);
+        expect(
+          (await runtime.store.listRecords()).filter((r) => r.step === "park"),
+        ).toHaveLength(0);
+      } finally {
+        cleanupFlowRepo(repo);
+        fs.rmSync(sessDir, { recursive: true, force: true });
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+}
+
+function testFreshWhenUnrecorded() {
+  it(
+    "starts a fresh infra turn on the infra step prompt and resolved role when no ingestion session was recorded",
+    async () => {
+      const freshAsks: string[] = [];
+      await runDispatchScenario({
+        repo: {
+          gates: [{ id: "hang", command: "sleep 10", timeoutSec: 0.2 }],
+          process: {
+            ingestion: [
+              { id: "branch" },
+              { id: "front" },
+              {
+                id: "infra",
+                prompt: "infra-custom",
+                role: "reviewer",
+                alias: "architect",
+              },
+            ],
+          },
+        },
+        tasks: [task("a", { flow: "just-implement", scope: ["a.txt"] })],
+        script: (harness, { repo, goalDir }) => {
+          fs.mkdirSync(
+            path.join(repo.dir, ".factory", "prompts", "top", "initial"),
+            {
+              recursive: true,
+            },
+          );
+          fs.writeFileSync(
+            path.join(
+              repo.dir,
+              ".factory",
+              "prompts",
+              "top",
+              "initial",
+              "infra-custom.md",
+            ),
+            "Custom infra for {{incident_evidence}}\nCurrent:\n{{current_infra}}\nPath: {{infra_path}}\n",
+            "utf8",
+          );
+          repo.commit("custom infra prompt");
+          scriptSimpleImplement(harness);
+          harness.script(
+            (req, ctx) => {
+              freshAsks.push(promptWithMap(req));
+              writeInfraYaml(goalDir, {
+                verdict: "infra",
+                handling: "escalate",
+              });
+              ctx.writeOutcome(outcome({ summary: "fresh infra turn done" }));
+              return fakeTurnResult(req);
+            },
+            { when: whenTurn({ step: "infra" }) },
+          );
+        },
+        assert: ({ dispatch, goalDir, harness }) => {
+          expect(dispatch.reason).toBe("infra");
+          const infraCalls = harness.calls.filter(
+            (c) => fakeTurnIdentity(c).step === "infra",
+          );
+          expect(infraCalls).toHaveLength(1);
+          expect(infraCalls[0]!.session).toBeUndefined();
+          expect(infraCalls[0]!.model.id).toBe("fake-review");
+          const freshAsk = freshAsks[0]!;
+          expect(freshAsk).toContain("Custom infra for source:");
+          expect(freshAsk).toContain("timed out twice");
+          expect(readInfra(goalDir)?.incident).toEqual({
+            verdict: "infra",
+            handling: "escalate",
+          });
+        },
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
 }
 
 function testFreshOnUnportableOrMissingSession() {
-  it("starts fresh when the harness cannot resume or the recorded session dir is gone", async () => {
-    const sessDir = makeTmpDir("factory-infra-sess-");
-    const noResume = await setupIngestedInfra({
-      gates: [{ id: "hang", command: "sleep 10", timeoutSec: 0.2 }],
-      sessionId: "ingest-no-resume",
-      sessionDir: sessDir,
-      caps: { resume: false },
-    });
-    try {
-      scriptSimpleImplement(noResume.harness);
-      await writeTask(
-        noResume.runtime,
-        task("a", { flow: "just-implement", scope: ["a.txt"] }),
-      );
-      expect(
-        (await runDispatch(noResume.runtime, { ...noBound, iteration: 1 }))
-          .reason,
-      ).toBe("infra");
-      const calls = noResume.harness.calls.filter(
-        (c) => fakeTurnIdentity(c).step === "infra",
-      );
-      expect(calls).toHaveLength(2);
-      expect(calls[1]!.session).toBeUndefined();
-    } finally {
-      cleanupFlowRepo(noResume.repo);
-      fs.rmSync(sessDir, { recursive: true, force: true });
-    }
-    const gone = await setupIngestedInfra({
-      gates: [{ id: "hang", command: "sleep 10", timeoutSec: 0.2 }],
-      sessionId: "ingest-gone-sess",
-      sessionDir: makeTmpDir("factory-infra-gone-"),
-      removeSessionDirAfter: true,
-    });
-    try {
-      scriptSimpleImplement(gone.harness);
-      await writeTask(
-        gone.runtime,
-        task("a", { flow: "just-implement", scope: ["a.txt"] }),
-      );
-      expect(
-        (await runDispatch(gone.runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("infra");
-      const calls = gone.harness.calls.filter(
-        (c) => fakeTurnIdentity(c).step === "infra",
-      );
-      expect(calls).toHaveLength(2);
-      expect(calls[1]!.session).toBeUndefined();
-    } finally {
-      cleanupFlowRepo(gone.repo);
-    }
-  }, 60_000);
+  it(
+    "starts fresh when the harness cannot resume or the recorded session dir is gone",
+    async () => {
+      const sessDir = makeTmpDir("factory-infra-sess-");
+      const noResume = await setupIngestedInfra({
+        gates: [{ id: "hang", command: "sleep 10", timeoutSec: 0.2 }],
+        sessionId: "ingest-no-resume",
+        sessionDir: sessDir,
+        caps: { resume: false },
+      });
+      try {
+        scriptSimpleImplement(noResume.harness);
+        await writeTask(
+          noResume.runtime,
+          task("a", { flow: "just-implement", scope: ["a.txt"] }),
+        );
+        expect(
+          (await runDispatch(noResume.runtime, { ...noBound, iteration: 1 }))
+            .reason,
+        ).toBe("infra");
+        const calls = noResume.harness.calls.filter(
+          (c) => fakeTurnIdentity(c).step === "infra",
+        );
+        expect(calls).toHaveLength(2);
+        expect(calls[1]!.session).toBeUndefined();
+      } finally {
+        cleanupFlowRepo(noResume.repo);
+        fs.rmSync(sessDir, { recursive: true, force: true });
+      }
+      const gone = await setupIngestedInfra({
+        gates: [{ id: "hang", command: "sleep 10", timeoutSec: 0.2 }],
+        sessionId: "ingest-gone-sess",
+        sessionDir: makeTmpDir("factory-infra-gone-"),
+        removeSessionDirAfter: true,
+      });
+      try {
+        scriptSimpleImplement(gone.harness);
+        await writeTask(
+          gone.runtime,
+          task("a", { flow: "just-implement", scope: ["a.txt"] }),
+        );
+        expect(
+          (await runDispatch(gone.runtime, { ...noBound, iteration: 1 }))
+            .reason,
+        ).toBe("infra");
+        const calls = gone.harness.calls.filter(
+          (c) => fakeTurnIdentity(c).step === "infra",
+        );
+        expect(calls).toHaveLength(2);
+        expect(calls[1]!.session).toBeUndefined();
+      } finally {
+        cleanupFlowRepo(gone.repo);
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
 }
 
 function scriptLostResumeInfra(
@@ -342,72 +370,81 @@ function scriptLostResumeInfra(
 }
 
 function testLostResumeRetry() {
-  it("retries fresh if resuming the recorded infra session stops as lost-resume", async () => {
-    const sessDir = makeTmpDir("factory-infra-stale-");
-    const { repo, goalDir, goal } = setupFlowRepo({
-      process: INFRA_INGESTION,
-      classYaml: null,
-      gates: [{ id: "broken", command: "exit 126" }],
-    });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      scriptBiggerFront(harness, goalDir);
-      const attempts = scriptLostResumeInfra(harness, goalDir, sessDir);
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await runFront(runtime, {
-        iteration: 1,
-        state: await emptyState(runtime),
+  it(
+    "retries fresh if resuming the recorded infra session stops as lost-resume",
+    async () => {
+      const sessDir = makeTmpDir("factory-infra-stale-");
+      const { repo, goalDir, goal } = setupFlowRepo({
+        process: INFRA_INGESTION,
+        classYaml: null,
+        gates: [{ id: "broken", command: "exit 126" }],
       });
-      scriptSimpleImplement(harness);
-      await writeTask(
-        runtime,
-        task("a", { flow: "just-implement", scope: ["a.txt"] }),
-      );
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("infra");
-      expect(attempts()).toBe(2);
-      const calls = harness.calls.filter(
-        (c) => fakeTurnIdentity(c).step === "infra",
-      );
-      expect(calls[1]!.session?.id).toBe("ingest-stale-sess");
-      expect(calls[2]!.session).toBeUndefined();
-      expect(readInfra(goalDir)?.incident).toEqual({
-        verdict: "infra",
-        handling: "retry",
-      });
-    } finally {
-      cleanupFlowRepo(repo);
-      fs.rmSync(sessDir, { recursive: true, force: true });
-    }
-  }, 60_000);
+      try {
+        const harness = new FakeHarness({ id: "fake" });
+        scriptBiggerFront(harness, goalDir);
+        const attempts = scriptLostResumeInfra(harness, goalDir, sessDir);
+        const runtime = await makeRuntime(repo, goal, { fake: harness });
+        await runFront(runtime, {
+          iteration: 1,
+          state: await emptyState(runtime),
+        });
+        scriptSimpleImplement(harness);
+        await writeTask(
+          runtime,
+          task("a", { flow: "just-implement", scope: ["a.txt"] }),
+        );
+        expect(
+          (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+        ).toBe("infra");
+        expect(attempts()).toBe(2);
+        const calls = harness.calls.filter(
+          (c) => fakeTurnIdentity(c).step === "infra",
+        );
+        expect(calls[1]!.session?.id).toBe("ingest-stale-sess");
+        expect(calls[2]!.session).toBeUndefined();
+        expect(readInfra(goalDir)?.incident).toEqual({
+          verdict: "infra",
+          handling: "retry",
+        });
+      } finally {
+        cleanupFlowRepo(repo);
+        fs.rmSync(sessDir, { recursive: true, force: true });
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
 }
 
 function testSingleTimeoutFlake() {
-  it("runs zero infra turns when a timed-out gate passes on its single retry", async () => {
-    const probeDir = makeTmpDir("factory-to-once-");
-    const cmd = `if [ ! -f "${path.join(probeDir, "once")}" ]; then touch "${path.join(probeDir, "once")}"; sleep 2; fi; exit 0`;
-    try {
-      await runDispatchScenario({
-        repo: {
-          gates: [{ id: "hang-once", command: cmd, timeoutSec: 0.2 }],
-        },
-        tasks: [task("a", { flow: "just-implement", scope: ["a.txt"] })],
-        script: (harness) => {
-          scriptSimpleImplement(harness);
-        },
-        assert: ({ harness, records, state }) => {
-          expect(
-            harness.calls.filter((c) => fakeTurnIdentity(c).step === "infra"),
-          ).toHaveLength(0);
-          expect(records.some((r) => r.step === "gate-flake")).toBe(true);
-          expect(state.tasks.a!.status).toBe("merged");
-        },
-      });
-    } finally {
-      fs.rmSync(probeDir, { recursive: true, force: true });
-    }
-  }, 60_000);
+  it(
+    "runs zero infra turns when a timed-out gate passes on its single retry",
+    async () => {
+      const probeDir = makeTmpDir("factory-to-once-");
+      const cmd = `if [ ! -f "${path.join(probeDir, "once")}" ]; then touch "${path.join(probeDir, "once")}"; sleep 60; fi; exit 0`;
+      try {
+        await runDispatchScenario({
+          repo: {
+            // Timeout scaled to spawn latency (~1.3 s idle, ~10 s loaded): the passing retry must finish spawning inside the gate timeout, and the first run's sleep must outlast it.
+            gates: [{ id: "hang-once", command: cmd, timeoutSec: 45 }],
+          },
+          tasks: [task("a", { flow: "just-implement", scope: ["a.txt"] })],
+          script: (harness) => {
+            scriptSimpleImplement(harness);
+          },
+          assert: ({ harness, records, state }) => {
+            expect(
+              harness.calls.filter((c) => fakeTurnIdentity(c).step === "infra"),
+            ).toHaveLength(0);
+            expect(records.some((r) => r.step === "gate-flake")).toBe(true);
+            expect(state.tasks.a!.status).toBe("merged");
+          },
+        });
+      } finally {
+        fs.rmSync(probeDir, { recursive: true, force: true });
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
 }
 
 describe("infra verdict session & timeout routing", () => {
