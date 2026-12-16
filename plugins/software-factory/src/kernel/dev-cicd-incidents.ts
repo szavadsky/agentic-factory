@@ -1,23 +1,28 @@
 /**
  * Dev-raised CI/CD incidents: one pending queue over the raise, pipeline and
- * architect records. Identity is the shared concern identity (kind + normalized
+ * cicd-escalation records. Identity is the shared concern identity (kind + normalized
  * summary) plus the evidence key, so an exact repeat of an owned incident is
  * one incident while new evidence and distinct reports stay separate. A
  * repeat of an owned incident is a pending raise carrying that disposition;
- * the pipeline admission coalesces it without running.
+ * the pipeline admission coalesces it without running. A `cannot close`
+ * verdict stays pending on its emergency repair task until it lands or a
+ * cicd-escalation record owns the incident.
  */
 
 import { normalizeConcernText, recordedConcernId } from "../core/concerns.js";
 import { taskLandedMaps } from "./concern-identities.js";
 import { DEV_PIPELINE_STEP } from "./dev-cicd-types.js";
+import { CICD_ESCALATION_STEP, CICD_REPAIR_TYPE } from "./cicd-repair-types.js";
 import type { CicdConcernKind } from "./types/outcome.js";
 import type {
+  CicdEscalationDue,
   CicdIncidentDisposition,
   CoalescedCicdConcern,
   DevPipelineOutcome,
   OpenDevCicdConcern,
   StepRecord,
   TaskFile,
+  TaskStatus,
 } from "./types.js";
 
 const IGNORED_STEPS = new Set([
@@ -35,6 +40,7 @@ const IGNORED_STEPS = new Set([
   "merge-checks",
   "debt",
   DEV_PIPELINE_STEP,
+  CICD_ESCALATION_STEP,
 ]);
 
 type RaisedConcern = Pick<OpenDevCicdConcern, "kind" | "summary" | "evidence">;
@@ -92,8 +98,9 @@ interface Incident {
   pipelineSummary?: string;
   pipelineWorktree?: string;
   couldNotStart?: true;
-  needsArchitect: boolean;
   blocking?: boolean;
+  /** Slug of the emergency repair task created for this incident, if any. */
+  repairSlug?: string;
   /** The owned incident this pending raise repeats. */
   repeatOf?: CicdIncidentDisposition;
   /** What owns the incident once it leaves the pending queue. */
@@ -114,6 +121,61 @@ function repairTask(
   return tasks.find((task) => task.source === `cicd-concern ${concernSeq}`);
 }
 
+function isGating(inc: Incident): boolean {
+  return inc.kind === "failing" && inc.couldNotStart !== true;
+}
+
+function applyBlocking(inc: Incident): void {
+  inc.blocking = isGating(inc) ? undefined : false;
+}
+
+function summaryRepairSlug(
+  summary: string,
+  tasks: readonly TaskFile[],
+): string | undefined {
+  const match = /; repair task (\S+)$/.exec(summary);
+  if (!match) return undefined;
+  const slug = match[1]!;
+  return tasks.some((task) => task.slug === slug) ? slug : undefined;
+}
+
+function repairSlugForPipeline(
+  inc: Incident,
+  summary: string,
+  pipelineSeq: number,
+  tasks: readonly TaskFile[],
+  landedAt: ReadonlyMap<string, number>,
+  firstSeqBySlug: ReadonlyMap<string, number>,
+  terminalSeqBySlug: ReadonlyMap<string, number>,
+): string | undefined {
+  const repairTasks = tasks.filter((task) => task.type === CICD_REPAIR_TYPE);
+  let openSlug: string | undefined;
+  let openFirstSeq = -Infinity;
+  for (const task of repairTasks) {
+    const firstSeq = firstSeqBySlug.get(task.slug);
+    if (firstSeq === undefined || firstSeq >= pipelineSeq) continue;
+    const terminalSeq = terminalSeqBySlug.get(task.slug);
+    if (terminalSeq !== undefined && terminalSeq <= pipelineSeq) continue;
+    if (firstSeq > openFirstSeq) {
+      openFirstSeq = firstSeq;
+      openSlug = task.slug;
+    }
+  }
+  const candidates = [
+    summaryRepairSlug(summary, tasks),
+    repairTask(tasks, inc.concernSeq)?.slug,
+    openSlug,
+    repairTasks.length === 1 ? repairTasks[0]!.slug : undefined,
+  ];
+  for (const slug of candidates) {
+    if (slug === undefined) continue;
+    const landed = landedAt.get(slug);
+    if (landed !== undefined && landed < pipelineSeq) continue;
+    return slug;
+  }
+  return undefined;
+}
+
 function dispositionLandedBefore(
   disposition: CicdIncidentDisposition | undefined,
   seq: number,
@@ -124,39 +186,106 @@ function dispositionLandedBefore(
   return landed !== undefined && landed < seq;
 }
 
+function pendingIncidentForPipeline(
+  incidents: readonly Incident[],
+  concernSeq: number,
+): Incident | undefined {
+  return incidents.find(
+    (candidate) =>
+      candidate.state === "pending" && candidate.raises.includes(concernSeq),
+  );
+}
+
+function applyCoalescedPipeline(
+  inc: Incident,
+  coalesced: CoalescedCicdConcern[],
+  rec: StepRecord,
+  disposition: CicdIncidentDisposition,
+  landedAt: ReadonlyMap<string, number>,
+): void {
+  // A repeat raised while its repair was pending is moot once the landing
+  // record precedes this coalescing record; it must not become owned again.
+  inc.state = dispositionLandedBefore(disposition, rec.seq, landedAt)
+    ? "addressed"
+    : "owned";
+  inc.disposition = disposition;
+  coalesced.push({
+    seq: rec.seq,
+    concernSeq: inc.concernSeq,
+    slug: inc.slug,
+    step: inc.step,
+    source: inc.source,
+    kind: inc.kind,
+    summary: inc.summary,
+    ...(inc.evidence ? { evidence: inc.evidence } : {}),
+    disposition,
+  });
+}
+
+function applyCannotClosePipeline(
+  inc: Incident,
+  rec: StepRecord,
+  pipeline: NonNullable<StepRecord["cicdPipeline"]>,
+  tasks: readonly TaskFile[],
+  landedAt: ReadonlyMap<string, number>,
+  firstSeqBySlug: ReadonlyMap<string, number>,
+  terminalSeqBySlug: ReadonlyMap<string, number>,
+): void {
+  if (pipeline.couldNotStart !== true)
+    inc.repairSlug =
+      repairSlugForPipeline(
+        inc,
+        pipeline.summary,
+        rec.seq,
+        tasks,
+        landedAt,
+        firstSeqBySlug,
+        terminalSeqBySlug,
+      ) ?? inc.repairSlug;
+  applyBlocking(inc);
+}
+
+function applyTemporaryWorkaroundPipeline(
+  inc: Incident,
+  rec: StepRecord,
+  pipeline: NonNullable<StepRecord["cicdPipeline"]>,
+  tasks: readonly TaskFile[],
+  landedAt: ReadonlyMap<string, number>,
+): void {
+  const repairSlug =
+    summaryRepairSlug(pipeline.summary, tasks) ??
+    repairTask(tasks, inc.concernSeq)?.slug;
+  const landedSeq =
+    repairSlug !== undefined ? landedAt.get(repairSlug) : undefined;
+  if (landedSeq !== undefined && landedSeq < rec.seq) {
+    inc.state = "addressed";
+    return;
+  }
+  inc.state = "owned";
+  inc.disposition = ownedDisposition(inc, {
+    kind: repairSlug ? "task" : "pipeline",
+    seq: rec.seq,
+    outcome: pipeline.outcome,
+    worktree: pipeline.worktree,
+    ...(repairSlug ? { slug: repairSlug } : {}),
+  });
+}
+
 function applyPipeline(
   incidents: Incident[],
   coalesced: CoalescedCicdConcern[],
   rec: StepRecord,
   tasks: readonly TaskFile[],
   landedAt: ReadonlyMap<string, number>,
+  firstSeqBySlug: ReadonlyMap<string, number>,
+  terminalSeqBySlug: ReadonlyMap<string, number>,
 ): void {
   const pipeline = rec.cicdPipeline;
   if (!pipeline) return;
-  const inc = incidents.find(
-    (candidate) =>
-      candidate.state === "pending" &&
-      candidate.raises.includes(pipeline.concernSeq),
-  );
+  const inc = pendingIncidentForPipeline(incidents, pipeline.concernSeq);
   if (!inc) return;
   if (pipeline.coalesced) {
-    // A repeat raised while its repair was pending is moot once the landing
-    // record precedes this coalescing record; it must not become owned again.
-    inc.state = dispositionLandedBefore(pipeline.coalesced, rec.seq, landedAt)
-      ? "addressed"
-      : "owned";
-    inc.disposition = pipeline.coalesced;
-    coalesced.push({
-      seq: rec.seq,
-      concernSeq: inc.concernSeq,
-      slug: inc.slug,
-      step: inc.step,
-      source: inc.source,
-      kind: inc.kind,
-      summary: inc.summary,
-      ...(inc.evidence ? { evidence: inc.evidence } : {}),
-      disposition: pipeline.coalesced,
-    });
+    applyCoalescedPipeline(inc, coalesced, rec, pipeline.coalesced, landedAt);
     return;
   }
   inc.pipelineSeq = rec.seq;
@@ -165,27 +294,20 @@ function applyPipeline(
   inc.pipelineWorktree = pipeline.worktree;
   if (pipeline.couldNotStart === true) inc.couldNotStart = true;
   switch (pipeline.outcome) {
-    case "architect design needed":
-      inc.needsArchitect = true;
-      if (pipeline.couldNotStart === true) inc.blocking = false;
+    case "cannot close":
+      applyCannotClosePipeline(
+        inc,
+        rec,
+        pipeline,
+        tasks,
+        landedAt,
+        firstSeqBySlug,
+        terminalSeqBySlug,
+      );
       return;
-    case "temporary workaround": {
-      const repair = repairTask(tasks, inc.concernSeq);
-      const landedSeq = repair ? landedAt.get(repair.slug) : undefined;
-      if (landedSeq !== undefined && landedSeq < rec.seq) {
-        inc.state = "addressed";
-        return;
-      }
-      inc.state = "owned";
-      inc.disposition = ownedDisposition(inc, {
-        kind: repair ? "task" : "pipeline",
-        seq: rec.seq,
-        outcome: pipeline.outcome,
-        worktree: pipeline.worktree,
-        ...(repair ? { slug: repair.slug } : {}),
-      });
+    case "temporary workaround":
+      applyTemporaryWorkaroundPipeline(inc, rec, pipeline, tasks, landedAt);
       return;
-    }
     default:
       inc.state = "addressed";
   }
@@ -205,33 +327,32 @@ function applyRepairLanding(incidents: Incident[], rec: StepRecord): void {
   )
     return;
   for (const inc of incidents) {
-    if (inc.state === "owned" && inc.disposition?.slug === rec.slug)
+    if (
+      (inc.state === "owned" && inc.disposition?.slug === rec.slug) ||
+      (inc.state === "pending" && inc.repairSlug === rec.slug)
+    )
       inc.state = "addressed";
   }
 }
 
-function applyArchitect(incidents: Incident[], rec: StepRecord): void {
-  if (rec.actor !== "agent" || rec.step !== "architect") return;
-  const outcome = rec.outcome;
-  if (!outcome || outcome.status !== "done") return;
-  if (outcome.decision !== "continue" && outcome.decision !== "done") return;
-  if (outcome.resolveCicdConcern === false || outcome.cicdConcern) return;
+function applyEscalation(incidents: Incident[], rec: StepRecord): void {
+  const esc = rec.cicdEscalation;
+  if (!esc) return;
   const inc = incidents.find(
     (candidate) =>
-      candidate.state === "pending" &&
-      candidate.needsArchitect &&
-      candidate.pipelineSeq !== undefined &&
-      rec.seq > candidate.pipelineSeq,
+      (candidate.state === "pending" || candidate.state === "owned") &&
+      (candidate.concernSeq === esc.concernSeq ||
+        candidate.raises.includes(esc.concernSeq)),
   );
-  if (!inc || inc.pipelineSeq === undefined || !inc.pipelineOutcome) return;
+  if (!inc || inc.disposition?.kind === "escalation") return;
   inc.state = "owned";
   inc.disposition = ownedDisposition(inc, {
-    kind: "architect",
-    seq: inc.pipelineSeq,
+    kind: "escalation",
+    seq: inc.pipelineSeq ?? rec.seq,
     resolvedSeq: rec.seq,
-    outcome: inc.pipelineOutcome,
+    outcome: inc.pipelineOutcome ?? "cannot close",
     ...(inc.couldNotStart ? { couldNotStart: true } : {}),
-    worktree: inc.pipelineWorktree!,
+    worktree: inc.pipelineWorktree ?? "",
   });
 }
 
@@ -296,7 +417,7 @@ function applyRaise(
     ...(raised.evidence ? { evidence: raised.evidence } : {}),
     source: sourceLabel(rec),
     state: "pending",
-    needsArchitect: false,
+    ...(raised.kind !== "failing" ? { blocking: false } : {}),
     ...(owned?.disposition ? { repeatOf: owned.disposition } : {}),
   });
 }
@@ -320,43 +441,162 @@ function toConcern(inc: Incident): OpenDevCicdConcern {
             : {}),
         }
       : {}),
-    needsArchitect: inc.needsArchitect,
+    ...(inc.repairSlug ? { repairSlug: inc.repairSlug } : {}),
     ...(inc.blocking === false ? { blocking: false } : {}),
     ...(inc.repeatOf ? { repeatOf: inc.repeatOf } : {}),
   };
+}
+
+interface TaskSequenceMaps {
+  firstSeqBySlug: ReadonlyMap<string, number>;
+  terminalSeqBySlug: ReadonlyMap<string, number>;
+  inferredStatus: ReadonlyMap<string, TaskStatus>;
+}
+
+function terminalStatusForRecord(rec: StepRecord): TaskStatus | undefined {
+  if (rec.ok === true && rec.step === "merge") return "merged" as TaskStatus;
+  if (rec.ok === true && rec.step === "finish") return "finished" as TaskStatus;
+  if (rec.ok === true && rec.step === "park") return "parked" as TaskStatus;
+  if (rec.step === "cancel") return "cancelled" as TaskStatus;
+  if ((rec.outcome as { status?: string } | undefined)?.status === "parked")
+    return "parked" as TaskStatus;
+  return undefined;
+}
+
+function collectTaskSequenceMaps(
+  records: readonly StepRecord[],
+): TaskSequenceMaps {
+  const firstSeqBySlug = new Map<string, number>();
+  const terminalSeqBySlug = new Map<string, number>();
+  const inferredStatus = new Map<string, TaskStatus>();
+  for (const rec of records) {
+    if (rec.endedAt === undefined) continue;
+    if (rec.slug === undefined) continue;
+    const slug = rec.slug;
+    const firstSeq = firstSeqBySlug.get(slug);
+    if (firstSeq === undefined || rec.seq < firstSeq)
+      firstSeqBySlug.set(slug, rec.seq);
+    const terminalStatus = terminalStatusForRecord(rec);
+    if (terminalStatus !== undefined) {
+      if (!terminalSeqBySlug.has(slug)) terminalSeqBySlug.set(slug, rec.seq);
+      inferredStatus.set(slug, terminalStatus);
+    }
+  }
+  return { firstSeqBySlug, terminalSeqBySlug, inferredStatus };
+}
+
+function applyDerivationRecord(
+  incidents: Incident[],
+  coalesced: CoalescedCicdConcern[],
+  rec: StepRecord,
+  tasks: readonly TaskFile[],
+  tasksBySlug: ReadonlyMap<string, TaskFile>,
+  landedAt: ReadonlyMap<string, number>,
+  sequences: TaskSequenceMaps,
+): void {
+  if (rec.endedAt === undefined) return;
+  const raised = raisedConcern(rec, tasksBySlug);
+  if (raised) {
+    applyRaise(incidents, raised, rec, landedAt);
+    return;
+  }
+  if (rec.step === DEV_PIPELINE_STEP)
+    applyPipeline(
+      incidents,
+      coalesced,
+      rec,
+      tasks,
+      landedAt,
+      sequences.firstSeqBySlug,
+      sequences.terminalSeqBySlug,
+    );
+  else {
+    applyRepairLanding(incidents, rec);
+    applyEscalation(incidents, rec);
+  }
+}
+
+function escalationRepairSlug(inc: Incident): string | undefined {
+  if (inc.state === "pending" && inc.pipelineOutcome === "cannot close")
+    return inc.repairSlug;
+  if (inc.state === "owned" && inc.disposition?.kind === "task")
+    return inc.disposition.slug;
+  return undefined;
+}
+
+function escalationDueForIncident(
+  inc: Incident,
+  taskStatuses: ReadonlyMap<string, TaskStatus> | undefined,
+  inferredStatus: ReadonlyMap<string, TaskStatus>,
+): CicdEscalationDue | undefined {
+  if (inc.state === "addressed") return undefined;
+  if (inc.disposition?.kind === "escalation") return undefined;
+  const repairSlug = escalationRepairSlug(inc);
+  if (repairSlug === undefined) return undefined;
+  const status =
+    taskStatuses?.get(repairSlug) ?? inferredStatus.get(repairSlug);
+  if (status !== "finished" && status !== "parked" && status !== "cancelled")
+    return undefined;
+  return {
+    concernSeq: inc.concernSeq,
+    slug: inc.slug,
+    kind: inc.kind,
+    summary: inc.summary,
+    ...(inc.evidence ? { evidence: inc.evidence } : {}),
+    ...(inc.pipelineSummary ? { pipelineSummary: inc.pipelineSummary } : {}),
+    repairSlug,
+    repairStatus: status,
+    gating: isGating(inc),
+  };
+}
+
+function escalationsDueFor(
+  incidents: readonly Incident[],
+  taskStatuses: ReadonlyMap<string, TaskStatus> | undefined,
+  inferredStatus: ReadonlyMap<string, TaskStatus>,
+): CicdEscalationDue[] {
+  const escalationsDue: CicdEscalationDue[] = [];
+  for (const inc of incidents) {
+    const due = escalationDueForIncident(inc, taskStatuses, inferredStatus);
+    if (due) escalationsDue.push(due);
+  }
+  return escalationsDue;
 }
 
 /** The one derivation every CI/CD view reads. `records` arrive sorted by seq. */
 export function deriveCicdIncidents(
   tasks: readonly TaskFile[],
   records: readonly StepRecord[],
+  taskStatuses?: ReadonlyMap<string, TaskStatus>,
 ): {
   concern?: OpenDevCicdConcern;
   coalesced: CoalescedCicdConcern[];
+  escalationsDue: CicdEscalationDue[];
 } {
   const tasksBySlug = new Map(tasks.map((task) => [task.slug, task]));
   const incidents: Incident[] = [];
   const coalesced: CoalescedCicdConcern[] = [];
   const { landedAt } = taskLandedMaps(records);
-
-  for (const rec of records) {
-    if (rec.endedAt === undefined) continue;
-    const raised = raisedConcern(rec, tasksBySlug);
-    if (raised) {
-      applyRaise(incidents, raised, rec, landedAt);
-      continue;
-    }
-    if (rec.step === DEV_PIPELINE_STEP)
-      applyPipeline(incidents, coalesced, rec, tasks, landedAt);
-    else {
-      applyRepairLanding(incidents, rec);
-      applyArchitect(incidents, rec);
-    }
-  }
-
+  const sequences = collectTaskSequenceMaps(records);
+  for (const rec of records)
+    applyDerivationRecord(
+      incidents,
+      coalesced,
+      rec,
+      tasks,
+      tasksBySlug,
+      landedAt,
+      sequences,
+    );
+  const escalationsDue = escalationsDueFor(
+    incidents,
+    taskStatuses,
+    sequences.inferredStatus,
+  );
   const active = incidents.find((inc) => inc.state === "pending");
   return {
     ...(active ? { concern: toConcern(active) } : {}),
     coalesced,
+    escalationsDue,
   };
 }

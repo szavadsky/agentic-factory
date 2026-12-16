@@ -28,6 +28,8 @@ A task's status already accounts for its `deps`. A continuation is a task whose 
 
 The turn block lists one batch of undisposed concerns sent to this check, by id; judge each, name only listed ids. A count names held-back items a later check lists. An omitted one reaches the architect unresolved; folded, closed, addressed and dismissed concerns are disposed and not listed (records keep them). Debt in the same batch retires only through `debtClosed` or a `debt closed:` line; close debt your check shows gone, with id and reason.
 
+A forwarded `cicd-escalation` concern (still open after repair closed unmerged): `task` a follow-up repair/quarantine within architect direction; `architect` only for direction change/harness redesign. A flaky/slow test alone never warrants architect.
+
 ## Scrutiny
 
 {% include 'rules/self-report-distrust' -%}

@@ -263,78 +263,84 @@ describe("a gate with no report", () => {
     }
   }, 180_000);
 
-  it("adjudicates a shell-only gate fixture by exit code and log, plus optional regexes", async () => {
-    const baseRoot = makeTmp("gate-shell-base-");
-    const taskRoot = makeTmp("gate-shell-task-");
-    try {
-      const baseGate = {
-        id: "shell-check",
-        command: 'echo "check failed: missing manifest in $(pwd)/dist"; exit 2',
-      };
-      const [baseRed] = await runGates(
-        runtimeWith(baseRoot, [baseGate]),
-        baseRoot,
-      );
-      const preexisting = gateFailureIdentities(baseRed!);
+  it.skipIf(process.platform === "win32")(
+    "adjudicates a shell-only gate fixture by exit code and log, plus optional regexes",
+    async () => {
+      const baseRoot = makeTmp("gate-shell-base-");
+      const taskRoot = makeTmp("gate-shell-task-");
+      try {
+        const baseGate = {
+          id: "shell-check",
+          command:
+            'echo "check failed: missing manifest in $(pwd)/dist"; exit 2',
+        };
+        const [baseRed] = await runGates(
+          runtimeWith(baseRoot, [baseGate]),
+          baseRoot,
+        );
+        const preexisting = gateFailureIdentities(baseRed!);
 
-      const sameTaskGate = {
-        id: "shell-check",
-        command: 'echo "check failed: missing manifest in $(pwd)/dist"; exit 2',
-      };
-      const [sameRun] = await runGates(
-        runtimeWith(taskRoot, [sameTaskGate]),
-        taskRoot,
-      );
-      expect(sameRun!.ok).toBe(false);
-      expect(sameRun!.summary).toBe("exit 2");
-      expect(newGateFailures([sameRun!], preexisting)).toEqual([]);
+        const sameTaskGate = {
+          id: "shell-check",
+          command:
+            'echo "check failed: missing manifest in $(pwd)/dist"; exit 2',
+        };
+        const [sameRun] = await runGates(
+          runtimeWith(taskRoot, [sameTaskGate]),
+          taskRoot,
+        );
+        expect(sameRun!.ok).toBe(false);
+        expect(sameRun!.summary).toBe("exit 2");
+        expect(newGateFailures([sameRun!], preexisting)).toEqual([]);
 
-      const extraTaskGate = {
-        id: "shell-check",
-        command:
-          'echo "check failed: missing manifest in $(pwd)/dist"; echo "check failed: bad checksum"; exit 2',
-      };
-      const [extraRun] = await runGates(
-        runtimeWith(taskRoot, [extraTaskGate]),
-        taskRoot,
-      );
-      expect(
-        newGateFailures([extraRun!], preexisting).map((c) => c.name),
-      ).toEqual(["shell-check"]);
+        const extraTaskGate = {
+          id: "shell-check",
+          command:
+            'echo "check failed: missing manifest in $(pwd)/dist"; echo "check failed: bad checksum"; exit 2',
+        };
+        const [extraRun] = await runGates(
+          runtimeWith(taskRoot, [extraTaskGate]),
+          taskRoot,
+        );
+        expect(
+          newGateFailures([extraRun!], preexisting).map((c) => c.name),
+        ).toEqual(["shell-check"]);
 
-      const regexGate = {
-        id: "shell-regex",
-        command:
-          'echo "FAIL rule-alpha (12ms)"; echo "info: ignored detail"; exit 1',
-        format: {
-          regex: [{ pattern: "^FAIL (?<rule>\\S+)", tool: "shell" }],
-        },
-      };
-      const [regexBase] = await runGates(
-        runtimeWith(baseRoot, [regexGate]),
-        baseRoot,
-      );
-      const [regexRepeat] = await runGates(
-        runtimeWith(taskRoot, [
-          {
-            ...regexGate,
-            command:
-              'echo "FAIL rule-alpha (99ms)"; echo "info: different detail"; exit 1',
+        const regexGate = {
+          id: "shell-regex",
+          command:
+            'echo "FAIL rule-alpha (12ms)"; echo "info: ignored detail"; exit 1',
+          format: {
+            regex: [{ pattern: "^FAIL (?<rule>\\S+)", tool: "shell" }],
           },
-        ]),
-        taskRoot,
-      );
-      expect([...gateSignatures(regexBase!)]).toEqual([
-        "shell-regex > rule-alpha",
-      ]);
-      expect(
-        newGateFailures([regexRepeat!], gateFailureIdentities(regexBase!)),
-      ).toEqual([]);
-    } finally {
-      fs.rmSync(baseRoot, { recursive: true, force: true });
-      fs.rmSync(taskRoot, { recursive: true, force: true });
-    }
-  }, 600_000);
+        };
+        const [regexBase] = await runGates(
+          runtimeWith(baseRoot, [regexGate]),
+          baseRoot,
+        );
+        const [regexRepeat] = await runGates(
+          runtimeWith(taskRoot, [
+            {
+              ...regexGate,
+              command:
+                'echo "FAIL rule-alpha (99ms)"; echo "info: different detail"; exit 1',
+            },
+          ]),
+          taskRoot,
+        );
+        expect([...gateSignatures(regexBase!)]).toEqual([
+          "shell-regex > rule-alpha",
+        ]);
+        expect(
+          newGateFailures([regexRepeat!], gateFailureIdentities(regexBase!)),
+        ).toEqual([]);
+      } finally {
+        fs.rmSync(baseRoot, { recursive: true, force: true });
+        fs.rmSync(taskRoot, { recursive: true, force: true });
+      }
+    },
+    600_000,
+  );
 });
 
 function ctrfWithFailures(count: number): string {

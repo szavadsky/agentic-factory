@@ -43,7 +43,7 @@ export async function runBoundary(
       stop,
     });
   if (hasStopFile(runtime)) return stopResult();
-  const checker = opts.cicdArchitect ? undefined : await runChecker(context);
+  const checker = await runChecker(context);
   if (checker?.result) return checker.result;
   if (hasStopFile(runtime)) return stopResult();
   await refreshAfterChecker(context);

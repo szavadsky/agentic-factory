@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
+import { recordedConcernId } from "../../src/core/concerns.js";
 import {
   FakeHarness,
   fakeTurnIdentity,
@@ -15,16 +15,20 @@ import {
 } from "../../src/kernel/cicd-repair.js";
 import {
   CICD_ARCHITECT_OWNER,
+  CICD_ESCALATION_STEP,
   CICD_REPAIR_TYPE,
 } from "../../src/kernel/cicd-repair-types.js";
 import { readSkips, skippedTestFiles } from "../../src/kernel/cicd-skip.js";
+import { deriveConcerns } from "../../src/kernel/concern-dispositions.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
+import { isFastPathConcern } from "../../src/kernel/pm/holds.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { isValidTaskSlug } from "../../src/kernel/tasks.js";
 import type { OpenDevCicdConcern } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { handleStandardTaskStep } from "./dev-cicd-dispatch-helpers.js";
+import { writeHold } from "./steer-holds-helpers.js";
 import { cause, parked, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -34,8 +38,11 @@ import {
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
-const TEST_FILE = "test/kernel/widget.test.ts";
-const CAUSE = `${TEST_FILE} times out on a loaded runner`;
+import {
+  CICD_TEST_CAUSE as CAUSE,
+  CICD_TEST_FILE as TEST_FILE,
+  parkedRepairIncident,
+} from "./cicd-escalation-helpers.js";
 
 function concern(seq: number): OpenDevCicdConcern {
   return {
@@ -44,18 +51,17 @@ function concern(seq: number): OpenDevCicdConcern {
     step: "implement",
     kind: "flaky",
     summary: "flaky",
-    needsArchitect: false,
   };
 }
 
-describe("CI/CD failed repair routes orphaned skips to the architect", () => {
+describe("CI/CD failed repair files a concerns-funnel escalation", () => {
   const reposToClean: ReturnType<typeof setupFlowRepo>["repo"][] = [];
 
   afterEach(() => {
     while (reposToClean.length > 0) cleanupFlowRepo(reposToClean.pop()!);
   });
 
-  it("a parked repair runs one architect consult listing its skips, hands them to plan work, and runs no second consult", async () => {
+  it("a parked repair files one cicd-escalation record, hands its skips to plan ownership, runs the fast-path PM concern turn, and never consults the architect", async () => {
     const flowRepo = setupFlowRepo({
       semaphores: [{ name: "overall", max: 2 }],
       limits: { overallSemaphore: "overall" },
@@ -65,46 +71,54 @@ describe("CI/CD failed repair routes orphaned skips to the architect", () => {
     const harness = new FakeHarness({ id: "fake" });
     const runtime = await makeRuntime(repo, goal, { fake: harness });
 
-    const first = await skipAndOpenRepair(
-      runtime,
-      concern(1),
-      [TEST_FILE],
-      CAUSE,
-    );
-    await parked(runtime, first, "gates: still red");
+    const { repairSlug: first, concernSeq } =
+      await parkedRepairIncident(runtime);
+    const escalationText = `flaky CI/CD concern still open after repair ${first} closed parked: flaky goal gates`;
+    const escalationId = recordedConcernId({
+      kind: "risk",
+      text: escalationText,
+    });
 
     const before = derive(
       await runtime.store.listTasks(),
       await runtime.store.listRecords(),
       runtime.configs.process.flows,
     );
+    expect(before.cicdEscalationsDue).toMatchObject([
+      {
+        concernSeq,
+        slug: "dev-1",
+        kind: "flaky",
+        repairSlug: first,
+        repairStatus: "parked",
+        gating: false,
+      },
+    ]);
     expect(orphanedCicdSkips(runtime.store.goalDir, before)).toHaveLength(1);
     expect(cicdSkipsForArchitect(runtime.store.goalDir, before)).toHaveLength(
       1,
     );
 
     let architectRuns = 0;
-    let packWithOrphans = "";
+    let pmRuns = 0;
     harness.script(
       async (req, ctx) => {
-        const { step } = fakeTurnIdentity(req);
+        const { slug, step } = fakeTurnIdentity(req);
         if (step === "architect") {
           architectRuns += 1;
-          packWithOrphans =
-            (await runtime.store.iterations.read(1, "context-pack.md")) ?? "";
-          fs.writeFileSync(
-            path.join(runtime.store.goalDir, "plan.md"),
-            "# Plan\n\n- Fix the skipped test.\n",
-            "utf8",
-          );
           ctx.writeOutcome(
             outcome({ decision: "continue", summary: "planned repair" }),
           );
           return fakeTurnResult(req);
         }
-        const { slug, step: taskStep } = fakeTurnIdentity(req);
-        if (slug) return handleStandardTaskStep(req, ctx, slug, taskStep!);
-        ctx.writeOutcome(outcome({ summary: `${taskStep} done` }));
+        if (step === "pm") {
+          pmRuns += 1;
+          writeHold(runtime, escalationId, []);
+          ctx.writeOutcome(outcome({ summary: "concern forwarded" }));
+          return fakeTurnResult(req);
+        }
+        if (slug) return handleStandardTaskStep(req, ctx, slug, step!);
+        ctx.writeOutcome(outcome({ summary: `${step} done` }));
         return fakeTurnResult(req);
       },
       { fallback: true },
@@ -112,11 +126,34 @@ describe("CI/CD failed repair routes orphaned skips to the architect", () => {
 
     await runDispatch(runtime, { ...noBound, iteration: 1 });
 
-    expect(architectRuns).toBe(1);
-    expect(packWithOrphans).toContain("Orphaned CI/CD skips");
-    expect(packWithOrphans).toContain(TEST_FILE);
-    expect(packWithOrphans).toContain(CAUSE);
-    expect(packWithOrphans).toContain(first);
+    const records = await runtime.store.listRecords();
+    const escalations = records.filter(
+      (rec) => rec.step === CICD_ESCALATION_STEP,
+    );
+    expect(escalations).toHaveLength(1);
+    expect(escalations[0]?.actor).toBe("script");
+    expect(escalations[0]?.cicdEscalation).toEqual({
+      concernSeq,
+      repairSlug: first,
+      gating: false,
+    });
+    expect(escalations[0]?.outcome?.concerns).toHaveLength(1);
+    expect(escalations[0]?.outcome?.concerns[0]).toMatchObject({
+      kind: "risk",
+      calibration: "architect",
+      text: escalationText,
+    });
+    expect(architectRuns).toBe(0);
+    expect(records.filter((rec) => rec.step === "architect")).toEqual([]);
+    expect(pmRuns).toBeGreaterThan(0);
+    const derived = deriveConcerns(records).concerns.get(escalationId);
+    expect(derived).toBeDefined();
+    if (derived) {
+      expect(derived.raisers.some((r) => r.step === CICD_ESCALATION_STEP)).toBe(
+        true,
+      );
+      expect(isFastPathConcern(derived, new Set())).toBe(true);
+    }
 
     const handed = readSkips(runtime.store.goalDir);
     expect(handed).toHaveLength(1);
@@ -138,16 +175,13 @@ describe("CI/CD failed repair routes orphaned skips to the architect", () => {
       runtime.configs.process.flows,
     );
     expect(orphanedCicdSkips(runtime.store.goalDir, afterFirst)).toEqual([]);
-    const architectRecords = (await runtime.store.listRecords()).filter(
-      (rec) => rec.step === "architect",
-    );
-    expect(architectRecords).toHaveLength(1);
+    expect(afterFirst.cicdEscalationsDue ?? []).toEqual([]);
 
     await runDispatch(runtime, { ...noBound, iteration: 2 });
-    expect(architectRuns).toBe(1);
+    expect(architectRuns).toBe(0);
     expect(
       (await runtime.store.listRecords()).filter(
-        (rec) => rec.step === "architect",
+        (rec) => rec.step === CICD_ESCALATION_STEP,
       ),
     ).toHaveLength(1);
     expect(readSkips(runtime.store.goalDir)).toHaveLength(1);

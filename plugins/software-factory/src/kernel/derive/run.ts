@@ -64,8 +64,17 @@ export function derive(
   closeEpics(epics, taskStates);
 
   const goal = settleGoal(sorted, epics);
-  const { concern: cicdConcern, coalesced: cicdCoalesced } =
-    deriveCicdIncidents(tasks, sorted);
+  const {
+    concern: cicdConcern,
+    coalesced: cicdCoalesced,
+    escalationsDue: cicdEscalationsDue,
+  } = deriveCicdIncidents(
+    tasks,
+    sorted,
+    new Map(
+      Object.entries(taskStates).map(([slug, task]) => [slug, task.status]),
+    ),
+  );
   // A decided iteration resumes only for the ready work its decision left. One
   // that died inside ingestion never reached its decision: the pass still owes
   // that iteration both the rest of the sequence and the boundary, so a
@@ -83,6 +92,7 @@ export function derive(
     interrupted,
     ...(cicdConcern ? { cicdConcern } : {}),
     ...(cicdCoalesced.length > 0 ? { cicdCoalesced } : {}),
+    ...(cicdEscalationsDue.length > 0 ? { cicdEscalationsDue } : {}),
     tasks: taskStates,
     epics,
   };

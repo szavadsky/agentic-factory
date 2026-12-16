@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnIdentity } from "../../src/harness/fake/index.js";
 import {
+  openCicdRepair,
   orphanedCicdSkips,
   settleCicdSkips,
   skipAndOpenRepair,
@@ -106,7 +107,6 @@ describe("CI/CD unblock turn: skip list and one repair task", () => {
       step: "implement",
       kind: "flaky",
       summary: "flaky",
-      needsArchitect: false,
     });
 
     const first = await skipAndOpenRepair(
@@ -149,7 +149,7 @@ describe("CI/CD unblock turn: skip list and one repair task", () => {
     ]);
   });
 
-  it("a repair that parks keeps its skip entries as orphans for the architect handoff", async () => {
+  it("a repair that parks keeps its skip entries as orphans for the escalation handoff", async () => {
     const flowRepo = setupFlowRepo({
       semaphores: [{ name: "overall", max: 2 }],
       limits: { overallSemaphore: "overall" },
@@ -164,7 +164,6 @@ describe("CI/CD unblock turn: skip list and one repair task", () => {
       step: "implement",
       kind: "flaky",
       summary: "flaky",
-      needsArchitect: false,
     });
 
     const first = await skipAndOpenRepair(
@@ -201,5 +200,35 @@ describe("CI/CD unblock turn: skip list and one repair task", () => {
       (t) => t.type === CICD_REPAIR_TYPE,
     );
     expect(repairs).toHaveLength(2);
+  });
+
+  it("openCicdRepair opens exactly one emergency repair and writes no skip entries", async () => {
+    const { runtime } = await flakyScenario();
+    const cause = "emergency cause detail";
+    const first = await openCicdRepair(runtime, {
+      concernSeq: 99,
+      kind: "failing",
+      cause,
+    });
+    const second = await openCicdRepair(runtime, {
+      concernSeq: 100,
+      kind: "failing",
+      cause,
+    });
+
+    expect(second).toBe(first);
+    const repairs = (await runtime.store.listTasks()).filter(
+      (t) => t.type === CICD_REPAIR_TYPE,
+    );
+    expect(repairs).toHaveLength(1);
+    expect(repairs[0]!.slug).toBe(first);
+    expect(repairs[0]!.title).toBe(
+      "Repair or quarantine the CI/CD problem (failing)",
+    );
+    expect(repairs[0]!.source).toBe("cicd-concern 99");
+    expect(repairs[0]!.body).toContain(cause);
+    expect(repairs[0]!.body).toContain("quarantine");
+    expect(repairs[0]!.body).toContain("no tests skipped");
+    expect(readSkips(runtime.store.goalDir)).toEqual([]);
   });
 });

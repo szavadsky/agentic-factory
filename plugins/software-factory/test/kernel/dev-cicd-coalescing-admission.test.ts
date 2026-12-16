@@ -33,10 +33,10 @@ describe("dev CI/CD coalescing admission", () => {
 
   const disposition: CicdIncidentDisposition = {
     identity: cicdIncidentIdentity({ kind: "failing", summary: SUMMARY }),
-    kind: "architect",
+    kind: "escalation",
     seq: 2,
     resolvedSeq: 3,
-    outcome: "architect design needed",
+    outcome: "cannot close",
     couldNotStart: true,
     source: "dev-1 implement r1",
     worktree: "/tmp/wt/dev-1",
@@ -51,7 +51,6 @@ describe("dev CI/CD coalescing admission", () => {
     kind: "failing",
     summary: SUMMARY,
     evidence: EVIDENCE,
-    needsArchitect: false,
     ...(repeatOf ? { repeatOf } : {}),
   });
 
@@ -69,7 +68,7 @@ describe("dev CI/CD coalescing admission", () => {
     const log = path.join(repo.dir, ".factory", "pipeline-runs.log");
     const cmd = writePipelineScript(
       repo,
-      `printf 'ran\\n' >> ${JSON.stringify(log)}\nprintf 'outcome: architect design needed\\nsummary: CI requires matrix split\\n'`,
+      `printf 'ran\\n' >> ${JSON.stringify(log)}\nprintf 'outcome: cannot close\\nsummary: CI requires matrix split\\n'`,
     );
     setDevPipeline(repo, [cmd]);
     const runtime = await makeRuntime(repo, goal, {
@@ -84,13 +83,13 @@ describe("dev CI/CD coalescing admission", () => {
     ]);
 
     expect(result.ok).toBe(true);
-    expect(result.outcome).toBe("architect design needed");
+    expect(result.outcome).toBe("cannot close");
     expect(result.record.cicdPipeline?.coalesced).toEqual(disposition);
     expect(result.record.cicdPipeline?.summary).toContain(
       "coalesced to record #2",
     );
     expect(result.record.cicdPipeline?.summary).toContain(
-      "resolved by architect record #3",
+      "escalated by cicd-escalation record #3",
     );
     expect(fs.existsSync(log)).toBe(false);
   }, 60_000);
@@ -170,12 +169,12 @@ describe("dev CI/CD coalescing admission", () => {
     expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual(["ran"]);
   }, 60_000);
 
-  it("runs the custom pipeline after a green between the verdict and architect resolution", async () => {
+  it("runs the custom pipeline after a green between the verdict and escalation record", async () => {
     const { repo, goal } = flowRepo();
     const log = path.join(repo.dir, ".factory", "pipeline-runs.log");
     const cmd = writePipelineScript(
       repo,
-      `printf 'ran\\n' >> ${JSON.stringify(log)}\nprintf 'outcome: architect design needed\\nsummary: green happened before the architect resolution\\n'`,
+      `printf 'ran\\n' >> ${JSON.stringify(log)}\nprintf 'outcome: cannot close\\nsummary: green happened before the escalation record\\n'`,
     );
     setDevPipeline(repo, [cmd]);
     const runtime = await makeRuntime(repo, goal, {
@@ -205,7 +204,7 @@ describe("dev CI/CD coalescing admission", () => {
       },
     );
     await runtime.store.appendRecord(
-      { iteration: 1, step: "architect", round: 1, actor: "script" },
+      { iteration: 1, step: "cicd-escalation", round: 1, actor: "script" },
       { ok: true },
     );
 
@@ -217,7 +216,7 @@ describe("dev CI/CD coalescing admission", () => {
     );
 
     expect(result.ok).toBe(true);
-    expect(result.outcome).toBe("architect design needed");
+    expect(result.outcome).toBe("cannot close");
     expect(result.record.cicdPipeline?.coalesced).toBeUndefined();
     expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual(["ran"]);
   }, 60_000);
@@ -227,7 +226,7 @@ describe("dev CI/CD coalescing admission", () => {
     const log = path.join(repo.dir, ".factory", "pipeline-runs.log");
     const cmd = writePipelineScript(
       repo,
-      `printf 'ran\\n' >> ${JSON.stringify(log)}\nprintf 'outcome: architect design needed\\nsummary: CI requires matrix split\\n' > "$FACTORY_CICD_OUTCOME_PATH"`,
+      `printf 'ran\\n' >> ${JSON.stringify(log)}\nprintf 'outcome: cannot close\\nsummary: CI requires matrix split\\n' > "$FACTORY_CICD_OUTCOME_PATH"`,
     );
     setDevPipeline(repo, [cmd]);
     const runtime = await makeRuntime(repo, goal, {
@@ -240,7 +239,7 @@ describe("dev CI/CD coalescing admission", () => {
     ]);
 
     expect(result.ok).toBe(true);
-    expect(result.outcome).toBe("architect design needed");
+    expect(result.outcome).toBe("cannot close");
     expect(result.record.cicdPipeline?.coalesced).toBeUndefined();
     expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual(["ran"]);
   }, 60_000);

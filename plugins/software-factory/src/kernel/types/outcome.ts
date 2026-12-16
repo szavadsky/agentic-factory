@@ -251,15 +251,61 @@ const cicdConcernSchema = z
   })
   .strict();
 
-/** Closed outcome values reported by the kernel-dispatched dev pipeline. */
+/**
+ * Closed outcome values reported by the kernel-dispatched dev pipeline.
+ * `cannot close` never invokes the architect: the kernel opens an emergency
+ * repair task, and what that task cannot fix goes up the concerns funnel.
+ */
 export const DEV_PIPELINE_OUTCOMES = [
   "ok",
   "fixed",
   "temporary workaround",
-  "architect design needed",
+  "cannot close",
 ] as const;
-export const devPipelineOutcomeSchema = z.enum(DEV_PIPELINE_OUTCOMES);
-export type DevPipelineOutcome = z.infer<typeof devPipelineOutcomeSchema>;
+/** The pre-funnel spelling of `cannot close`, still present in records written before the cutover. */
+const LEGACY_CANNOT_CLOSE = "architect design needed";
+export const devPipelineOutcomeSchema = z.preprocess(
+  (val) => (val === LEGACY_CANNOT_CLOSE ? "cannot close" : val),
+  z.enum(DEV_PIPELINE_OUTCOMES),
+);
+export type DevPipelineOutcome = (typeof DEV_PIPELINE_OUTCOMES)[number];
+
+/** How a reviewer, adjudicator or decider judged one red gate on the task's tree (FlakyGateFailure). */
+const GATE_ADJUDICATION_DISPOSITIONS = [
+  "flaky",
+  "pre-existing",
+  "unrelated",
+  "broken-by-task",
+] as const;
+
+/** One confirmed judgement of a red gate; anything but `broken-by-task` lets the task merge past it. */
+export const gateAdjudicationSchema = z
+  .object({
+    gate: z
+      .string()
+      .min(1)
+      .describe("gate id as the gate result names it, e.g. tests or lint"),
+    test: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "the failing test file or check this covers; absent covers the whole gate",
+      ),
+    disposition: z
+      .enum(GATE_ADJUDICATION_DISPOSITIONS)
+      .describe(
+        "flaky (passes on retry or fails only under load) | pre-existing (same failure on the base) | unrelated (fails outside anything the diff touches) | broken-by-task",
+      ),
+    evidence: z
+      .string()
+      .min(1)
+      .describe(
+        "why: the base result, the passing retry, or why the diff cannot reach the failure",
+      ),
+  })
+  .strict();
+export type GateAdjudication = z.infer<typeof gateAdjudicationSchema>;
 
 /**
  * One architect adjudication of an adversarial review finding: the review step
@@ -453,11 +499,11 @@ export const outcomeRoleFields = {
     .describe(
       "dev turns only: structured goal-branch CI/CD concern (failing, too-slow or flaky)",
     ),
-  resolveCicdConcern: z
-    .boolean()
+  gateAdjudications: z
+    .array(gateAdjudicationSchema)
     .optional()
     .describe(
-      "architect step only: set false to keep development dispatch blocked while design work runs",
+      "review, adjudication and decider steps only: your confirmed judgement of each red gate on this task's tree; flaky, pre-existing or unrelated lets the task merge and opens one urgent repair task",
     ),
   changeSummary: z
     .string()

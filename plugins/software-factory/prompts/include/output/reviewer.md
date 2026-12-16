@@ -4,6 +4,12 @@
 
 {% include "author/{{ author }}/review-decision" %}
 
+### Gate adjudications
+
+When a shown gate result is red, fill `gateAdjudications`:
+
+{% include 'rules/gate-adjudications' %}
+
 ### Secondary — outcome
 
 {% include 'outcome/outcome' -%}

@@ -224,7 +224,7 @@ const architectSchema = z
 const cicdDispositionSchema = z
   .object({
     identity: z.string().min(1),
-    kind: z.enum(["architect", "task", "pipeline"]),
+    kind: z.enum(["architect", "escalation", "task", "pipeline"]),
     seq: z.number().int().nonnegative(),
     resolvedSeq: z.number().int().nonnegative().optional(),
     slug: z.string().min(1).optional(),

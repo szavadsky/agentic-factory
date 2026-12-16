@@ -183,7 +183,7 @@ describe("outage classification at consult stops", () => {
     try {
       const cmd = writePipelineScript(
         repo,
-        `printf 'outcome: architect design needed\\nsummary: CI requires matrix split\\n'`,
+        `printf 'outcome: cannot close\\nsummary: CI requires matrix split\\n'`,
       );
       setDevPipeline(repo, [cmd]);
       const harness = new FakeHarness({ id: "fake" });
@@ -225,7 +225,7 @@ describe("outage classification at consult stops", () => {
     try {
       const cmd = writePipelineScript(
         repo,
-        `printf 'outcome: architect design needed\\nsummary: CI requires matrix split\\n'`,
+        `printf 'outcome: cannot close\\nsummary: CI requires matrix split\\n'`,
       );
       setDevPipeline(repo, [cmd]);
       const harness = new FakeHarness({ id: "fake" });

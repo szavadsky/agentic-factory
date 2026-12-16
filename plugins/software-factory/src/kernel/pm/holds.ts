@@ -7,6 +7,7 @@ import {
 import type { ForwardedConcern } from "../context-pack/types.js";
 import { expireHold, selfHeldSlugs } from "../mailbox.js";
 import { partitionDebts, type OpenDebt } from "../derive.js";
+import { CICD_ESCALATION_STEP } from "../cicd-repair-types.js";
 import type {
   KernelRuntime,
   State,
@@ -241,15 +242,18 @@ export function debtsToJudge(
 export const CONCERN_TURN_BATCH = 25;
 
 /**
- * Whether a concern takes the fast path: an upscope always does, and any other
- * non-FYI concern does when one of its raisers is blocking. This is also the
- * batch ordering's blocking tier.
+ * Whether a concern takes the fast path: an upscope always does, a
+ * cicd-escalation (any raiser whose step is CICD_ESCALATION_STEP) always
+ * does, and any other non-FYI concern does when one of its raisers is
+ * blocking. This is also the batch ordering's blocking tier.
  */
 export function isFastPathConcern(
   concern: Pick<DerivedConcern, "kind" | "calibration" | "raisers">,
   blocking: ReadonlySet<string>,
 ): boolean {
   if (concern.kind === "upscope") return true;
+  if (concern.raisers.some((raiser) => raiser.step === CICD_ESCALATION_STEP))
+    return true;
   if (concern.calibration === "fyi") return false;
   return concern.raisers.some(
     (raiser) => raiser.slug !== undefined && blocking.has(raiser.slug),

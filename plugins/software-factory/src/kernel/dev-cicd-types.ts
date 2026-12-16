@@ -21,7 +21,7 @@ export interface DevPipelineRunResult {
 /**
  * A dev-pipeline failure. `couldNotStart` marks the deterministic unrunnable class
  * (no tests gate, slow-tier-only gate, gate infra, missing pipeline command, timeout): the
- * run records an advisory `architect design needed` verdict instead of failing, so
+ * run records an advisory `cannot close` verdict instead of failing, so
  * the launch never deadlocks on it.
  */
 export interface DevPipelineError {
@@ -29,7 +29,7 @@ export interface DevPipelineError {
   couldNotStart?: true;
 }
 
-/** Outcome a kernel concern re-run records: closing, or the architect route. */
+/** Outcome a kernel concern re-run records: closing, or the `cannot close` emergency-repair route. */
 export interface ConcernRecovery {
   outcome: DevPipelineOutcome;
   summary: string;

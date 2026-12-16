@@ -151,13 +151,17 @@ async function expectRelaunchContinues(wave: PromoteWave): Promise<void> {
 }
 
 describe("promote barrier", () => {
-  it("drains the wave at a ready promote task and stops for the operator", async () => {
-    const wave = await readyPromoteWave();
-    try {
-      await expectPromoteStop(wave);
-      await expectRelaunchContinues(wave);
-    } finally {
-      cleanupFlowRepo(wave.repo);
-    }
-  }, 60_000);
+  it.skipIf(process.platform === "win32")(
+    "drains the wave at a ready promote task and stops for the operator",
+    async () => {
+      const wave = await readyPromoteWave();
+      try {
+        await expectPromoteStop(wave);
+        await expectRelaunchContinues(wave);
+      } finally {
+        cleanupFlowRepo(wave.repo);
+      }
+    },
+    60_000,
+  );
 });

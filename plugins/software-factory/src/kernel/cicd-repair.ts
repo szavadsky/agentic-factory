@@ -2,7 +2,9 @@
  * The kernel-authored CI/CD repair task. After an unblock turn skips tests the
  * kernel writes one `cicd-repair` task from a shipped template, never through a
  * PM turn: the one-open bound and the cause must not depend on one. A later
- * concern while it is open adds its skips to the same task.
+ * concern while it is open adds its skips to the same task. The skip-and-repair
+ * path (`skipAndOpenRepair`) is joined by `openCicdRepair` for a `cannot close`
+ * verdict: that opens an emergency repair/quarantine task with no tests skipped.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -28,6 +30,7 @@ import type {
   TaskFile,
   TaskStatus,
 } from "./types.js";
+import type { CicdConcernKind } from "./types/outcome.js";
 
 const CLOSED: ReadonlySet<TaskStatus | undefined> = new Set<TaskStatus>([
   "merged",
@@ -64,7 +67,12 @@ function renderBody(
 ): string {
   return fs
     .readFileSync(TEMPLATE, "utf8")
-    .replace("{{tests}}", tests.map((test) => `- \`${test}\``).join("\n"))
+    .replace(
+      "{{tests}}",
+      tests.length > 0
+        ? tests.map((test) => `- \`${test}\``).join("\n")
+        : "- (no tests were skipped for this repair)",
+    )
     .replace("{{cause}}", cause)
     .replace("{{skip_path}}", skipListPath(runtime.store.goalDir));
 }
@@ -119,6 +127,48 @@ export async function skipAndOpenRepair(
   return slug;
 }
 
+/**
+ * Opens the one `cicd-repair` task for a `cannot close` verdict, without
+ * skipping any tests. Returns the already-open repair's slug when one exists.
+ */
+export async function openCicdRepair(
+  runtime: KernelRuntime,
+  request: {
+    concernSeq: number;
+    kind: CicdConcernKind;
+    cause: string;
+    tests?: readonly string[];
+    source?: string;
+  },
+): Promise<string> {
+  const tasks = await runtime.store.listTasks();
+  const state = derive(
+    tasks,
+    await runtime.store.listRecords(),
+    runtime.configs.process.flows,
+  );
+  const open = openRepair(tasks, state);
+  if (open) return open.slug;
+  const usedSlugs = new Set(tasks.map((task) => task.slug));
+  let suffix =
+    tasks.filter((task) => task.type === CICD_REPAIR_TYPE).length + 1;
+  while (usedSlugs.has(`cicd-repair-${suffix}`)) suffix += 1;
+  const slug = `cicd-repair-${suffix}`;
+  await runtime.store.tasks.write({
+    slug,
+    title: `Repair or quarantine the CI/CD problem (${request.kind})`,
+    type: CICD_REPAIR_TYPE,
+    kind: "development",
+    flow: "implement-review",
+    deps: [],
+    relatedIntentSlugs: [],
+    revision: 0,
+    source: request.source ?? `cicd-concern ${request.concernSeq}`,
+    body: renderBody(runtime, request.tests ?? [], request.cause),
+  });
+  return slug;
+}
+
 /** Empties the skip entries of every repair task that has merged. */
 export async function settleCicdSkips(
   runtime: KernelRuntime,
@@ -134,7 +184,7 @@ export async function settleCicdSkips(
 
 /**
  * Skip entries whose owning repair closed without merging. They stay in force;
- * a failed-repair architect consult takes them over.
+ * the cicd-escalation writer hands them to CICD_ARCHITECT_OWNER.
  */
 export function orphanedCicdSkips(
   goalDir: string,
@@ -146,8 +196,8 @@ export function orphanedCicdSkips(
 }
 
 /**
- * Skip entries the architect pack lists: orphaned repairs plus the plan-owned
- * entries a previous failed-repair consult took over.
+ * Skip entries the cicd-escalation writer lists for CICD_ARCHITECT_OWNER:
+ * orphaned repairs plus the plan-owned entries it handed over.
  */
 export function cicdSkipsForArchitect(
   goalDir: string,

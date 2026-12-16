@@ -280,6 +280,7 @@ function check(
     summary: ok ? "pass" : "fail",
     output: "",
     fingerprint: name,
+    details: { findingSource: "log", evidenceLines: [] },
     ...extra,
   };
 }

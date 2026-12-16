@@ -213,8 +213,12 @@ describe("a stamped record still charges a new failure", () => {
       [implement(1), checksRecord(2, reds)],
       ONE_FIX_FLOW,
     );
-    expect(first.phase).toBe("implement");
-    expect(first.gateFix).toBe(true);
+    expect(first.phase).toBe("decide");
+    expect(first.gateFix).toBeUndefined();
+    expect(first.pendingSignal).toEqual({
+      kind: "gates",
+      evidence: "task checks red on first run: unit",
+    });
     expect(first.cleanlinessRevision).toBeUndefined();
 
     const parked = reduceTask(
