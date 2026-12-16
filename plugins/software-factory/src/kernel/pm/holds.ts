@@ -16,6 +16,7 @@ import type {
   TaskFile,
 } from "../types.js";
 import type { ConcernBatch, ConcernHoldProblem } from "./types.js";
+import { resolveConcernRef } from "../concern-identities.js";
 
 type ParsedHold =
   | { status: "missing" }
@@ -133,18 +134,8 @@ export function concernsToJudge(
 ): ForwardedConcern[] {
   const { aliases } = deriveConcerns(records);
   const resolved = new Set(judged);
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const name of resolved) {
-      for (const alias of aliases.get(name) ?? []) {
-        if (!resolved.has(alias)) {
-          resolved.add(alias);
-          changed = true;
-        }
-      }
-    }
-  }
+  for (const name of judged)
+    for (const id of resolveConcernRef(aliases, name)) resolved.add(id);
   return openConcerns(records, tasks).filter(
     (concern) => !resolved.has(concern.id),
   );

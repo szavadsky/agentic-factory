@@ -34,6 +34,7 @@ import {
   forwardConcernId,
   markFollowUpDuplicates,
   markSecondUpscopeChain,
+  resolveConcernRef,
   taskLandedMaps,
 } from "./concern-identities.js";
 import { dispositionLeavesOpen, markAddressed } from "./concern-state.js";
@@ -408,7 +409,7 @@ export function deriveConcerns(
 ): ConcernDerivation {
   const sorted = [...records].sort((a, b) => a.seq - b.seq);
   const aliases = buildConcernAliases(sorted);
-  const resolve: ResolveRef = (ref) => aliases.get(ref) ?? [ref];
+  const resolve: ResolveRef = (ref) => resolveConcernRef(aliases, ref);
   const dismissals = dismissalSeqs(sorted);
   const dismissedNew = new Set<string>();
   for (const id of dismissals.keys())

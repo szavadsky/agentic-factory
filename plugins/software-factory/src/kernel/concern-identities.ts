@@ -137,6 +137,30 @@ export function buildConcernAliases(
   return aliases;
 }
 
+/**
+ * Every identity a reference resolves to, following alias edges transitively:
+ * a reference to a forwarded concern reaches each forward incarnation down
+ * the chain, and a legacy reference reaches the identities it names. An
+ * unknown reference resolves to itself alone. Cycles in the alias table
+ * cannot loop.
+ */
+export function resolveConcernRef(
+  aliases: ReadonlyMap<string, readonly string[]>,
+  ref: string,
+): string[] {
+  const resolved: string[] = [];
+  const seen = new Set<string>();
+  const pending = [...(aliases.get(ref) ?? [ref])];
+  while (pending.length > 0) {
+    const current = pending.shift()!;
+    if (seen.has(current)) continue;
+    seen.add(current);
+    resolved.push(current);
+    pending.push(...(aliases.get(current) ?? []));
+  }
+  return resolved;
+}
+
 export function continuationClosures(
   tasks: readonly TaskFile[],
 ): Map<string, Set<string>> {
