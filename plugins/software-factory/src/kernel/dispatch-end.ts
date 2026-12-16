@@ -8,13 +8,16 @@ import fs from "node:fs";
 import { errorMessage } from "../core/text.js";
 import { isOutageCause } from "../harness/fallback.js";
 import { formatCause, infraCause, makeCause } from "./cause.js";
+import { unresolvedConcernIds } from "./concern-unresolved.js";
 import { contextPackRelPath } from "./context-pack.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { derive } from "./derive.js";
+import { gatingCicdConcerns } from "./dev-gating.js";
 import { runEpicCheckStage } from "./dispatch-epic-check.js";
 import { spawnEpicConsults } from "./dispatch-epic-consult.js";
 import {
   activeHolds,
+  devGateCause,
   heldBoundaryCause,
   stallStageNeeds,
 } from "./dispatch-holds.js";
@@ -312,6 +315,7 @@ function holdBoundaryResult(
   turns: number,
 ): DispatchResult {
   const heldCause = heldBoundaryCause(hold, snapshot);
+  const gateCause = devGateCause(hold);
   const planCheckFinding = planCheckCause(state);
   const cicdFinding = snapshot.cicdConcern
     ? makeCause(
@@ -319,7 +323,7 @@ function holdBoundaryResult(
         `open CI/CD concern (${snapshot.cicdConcern.kind}): ${snapshot.cicdConcern.summary}`,
       )
     : undefined;
-  const causes = [heldCause, planCheckFinding, cicdFinding].filter(
+  const causes = [heldCause, gateCause, planCheckFinding, cicdFinding].filter(
     (cause): cause is Cause => cause !== undefined,
   );
   const cause =
@@ -331,7 +335,7 @@ function holdBoundaryResult(
   return waveResult(state, "boundary", turns, {
     ...(cause ? { cause } : {}),
     planCheck: state.planCheckVerdict,
-    allReadyHeld: heldCause !== undefined,
+    allReadyHeld: heldCause !== undefined || gateCause !== undefined,
   });
 }
 
@@ -348,7 +352,13 @@ async function refreshedBoundaryView(
     ),
   );
   return {
-    hold: activeHolds(state.holds, pending, openConcernIds(records, tasks)),
+    hold: activeHolds(
+      state.holds,
+      pending,
+      openConcernIds(records, tasks),
+      unresolvedConcernIds(records, tasks, state.holds),
+      gatingCicdConcerns(records),
+    ),
     snapshot,
   };
 }

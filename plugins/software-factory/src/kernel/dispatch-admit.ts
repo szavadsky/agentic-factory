@@ -5,8 +5,8 @@
  */
 
 import { errorMessage } from "../core/text.js";
-import { CICD_REPAIR_TYPE } from "./cicd-repair-types.js";
 import { makeCause } from "./cause.js";
+import { devLaneAllows } from "./dev-gating.js";
 import { runDevPipeline } from "./dev-cicd.js";
 import { DEV_PIPELINE_RUNNING_KEY } from "./dev-cicd-types.js";
 import {
@@ -347,13 +347,9 @@ export async function admitAction(
   }
   const task = tasks.find((candidate) => candidate.slug === action.slug);
   if (!task) throw new Error(`action names unknown task "${action.slug}"`);
-  if (
-    snapshot.cicdConcern &&
-    snapshot.cicdConcern.blocking !== false &&
-    task.type !== CICD_REPAIR_TYPE &&
-    task.kind !== "spike"
-  )
-    return false;
+  // A CI/CD concern or a gating concern hold preempts every development
+  // action, continuations included, admitting only resolution work and spikes.
+  if (!devLaneAllows(task, snapshot, hold.gates)) return false;
   const taskState = snapshot.tasks[action.slug]!;
   if (action.kind === "step") {
     admitStep(state, action, task, taskState, hold, turnsUsed, records);

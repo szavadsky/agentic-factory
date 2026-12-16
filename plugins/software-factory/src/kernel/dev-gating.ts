@@ -1,0 +1,68 @@
+/**
+ * Development-lane gating: a whole-build or plan-invalidating blocker
+ * preempts development, continuations included, while resolution work and
+ * spikes may still dispatch. CI/CD concerns and PM concern holds share this
+ * admission rule.
+ */
+import { CICD_REPAIR_TYPE } from "./cicd-repair-types.js";
+import { concernIdentitiesForRecord } from "./concern-identities.js";
+import type { State, StepRecord, TaskFile } from "./types.js";
+
+const NO_DEV_GATES: ReadonlySet<string> = new Set();
+
+/** Whether the task resolves a gating concern by owning or fixing it. */
+function resolvesGatingConcern(
+  task: Pick<TaskFile, "concerns" | "fixes">,
+  gates: ReadonlySet<string>,
+): boolean {
+  if (gates.size === 0) return false;
+  return [...(task.concerns ?? []), ...(task.fixes ?? [])].some((id) =>
+    gates.has(id),
+  );
+}
+
+/**
+ * Whether a task may dispatch while the given concerns gate development:
+ * spikes, the kernel's CI/CD repair task, and resolution work go; every other
+ * development task waits, including a started task's continuation.
+ */
+export function allowedWhileGated(
+  task: Pick<TaskFile, "kind" | "type" | "concerns" | "fixes">,
+  gates: ReadonlySet<string>,
+): boolean {
+  if (gates.size === 0) return true;
+  if (task.kind === "spike" || task.type === CICD_REPAIR_TYPE) return true;
+  return resolvesGatingConcern(task, gates);
+}
+
+/**
+ * Admission predicate combining the CI/CD priority path and concern gates.
+ * A blocking CI/CD concern still admits only the repair task and spikes.
+ */
+export function devLaneAllows(
+  task: Pick<TaskFile, "kind" | "type" | "concerns" | "fixes">,
+  state: Pick<State, "cicdConcern">,
+  gates: ReadonlySet<string> = NO_DEV_GATES,
+): boolean {
+  if (task.kind === "spike" || task.type === CICD_REPAIR_TYPE) return true;
+  if (state.cicdConcern && state.cicdConcern.blocking !== false) return false;
+  return allowedWhileGated(task, gates);
+}
+
+/**
+ * Concern identities of gating CI/CD escalations: an incident whose repair
+ * closed unmerged keeps development blocked until the concern it filed into
+ * the funnel is resolved.
+ */
+export function gatingCicdConcerns(
+  records: readonly StepRecord[],
+): Set<string> {
+  const ids = new Set<string>();
+  for (const rec of records) {
+    if (rec.cicdEscalation?.gating !== true) continue;
+    for (const concern of rec.outcome?.concerns ?? []) {
+      for (const id of concernIdentitiesForRecord(rec, concern)) ids.add(id);
+    }
+  }
+  return ids;
+}

@@ -5,19 +5,17 @@
  * returns the iteration's result or leaves the context ready for the next.
  */
 import { missingPlanFinding, snapshotPlan } from "./architect-session.js";
-import { logger } from "../core/logger.js";
 import { reconcileForeignPlans } from "./boundary-consult.js";
 import { rungTrace, snapshotDiff, taskSnapshot } from "./boundary-context.js";
 import { boundaryResult } from "./boundary-state.js";
 import type { BoundaryResult, ConsultContext } from "./boundary-types.js";
 import { makeCause } from "./cause.js";
-import { openConcernIds } from "./context-pack/misc.js";
+import { releaseResolvedConcernHoldsAtBoundary } from "./concern-hold-release.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
 import {
   answerFromStoredRoute,
   expireHold,
-  readHolds,
   type Steer,
   steerResponses,
   writeOutbox,
@@ -35,7 +33,6 @@ import {
   runScopedPmFlow,
 } from "./pm.js";
 import { scriptMeta } from "./record.js";
-import { separateHoldConcern } from "./separate-hold.js";
 import type { Outcome, StepRecord } from "./types.js";
 
 /** The architect's post-turn checks: ownership, steer answers, task files, decision, plan. */
@@ -387,7 +384,7 @@ export async function runPmStage(
   context: ConsultContext,
 ): Promise<BoundaryResult> {
   const { runtime } = context;
-  await releaseConcernMarks(context);
+  await releaseResolvedConcernHoldsAtBoundary(context.runtime);
   const pm = await runBoundaryTurn(
     runtime,
     { iteration: context.iteration, step: "pm" },
@@ -403,35 +400,6 @@ export async function runPmStage(
       ),
   );
   return pmResult(context, pm);
-}
-
-/**
- * A blocking concern's mark decides the wave it was written in, not every
- * later one: the architect's consult read the mark in its pack and ruled on
- * the concern, so the next iteration's dispatch is not withheld by a mark
- * nobody revisits. A forwarded concern's empty mark stays — it is the
- * "judged" record that keeps the concern off later concern briefs. Resolution tracking
- * narrows the blocking release later; until then the consult is the release.
- * A hold directory that cannot be read is dispatch's infra finding, not the
- * boundary's.
- */
-async function releaseConcernMarks(context: ConsultContext): Promise<void> {
-  const open = openConcernIds(context.records, context.tasks);
-  if (open.size === 0) return;
-  let holds: Awaited<ReturnType<typeof readHolds>>["holds"];
-  try {
-    ({ holds } = await readHolds(context.runtime.store));
-  } catch (err) {
-    logger.warn(
-      `[factory] holds unreadable for concern-mark release: ${(err as Error).message}`,
-    );
-    return;
-  }
-  for (const hold of holds) {
-    const ref = separateHoldConcern(hold.steer) ?? hold.steer;
-    if (!open.has(ref) || hold.slugs.length === 0) continue;
-    await expireHold(context.runtime.store, hold.steer);
-  }
 }
 
 function pmResult(

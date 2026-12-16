@@ -66,9 +66,9 @@ Each entry carries raw cause and detail, record paths, kept branch, spent turns,
 - `upscope` remainder concern: its evidence names the seam, branch and head; follow it up for the remainder, with `base:` naming the raised slug when nothing merged and the branch was kept parked. A second upscope in one chain is already sent to the plan checker or architect: forward it, never follow it up. `block` makes dependents wait; `follow-up` or `forward` leaves them running on the merged part.
 - `close`—stale: `<concern-id>.yaml` with `slugs: []`, `goal: false`, `closed: <reason>`.
 - `forward`—needs the checker or architect (cross-layer, direction, interface, intent): `<concern-id>.yaml` with `slugs: []`, `goal: false`.
-- `block`—makes remaining work wasteful: `<concern-id>.yaml` in the steer hold shape, `goal: false`.
+- `block`—makes remaining work wasteful: `<concern-id>.yaml` in the steer hold shape. Use `goal: false` with `slugs` naming the tasks it withholds for a local issue; use `goal: true` with `slugs: []` when the concern gates development (work cannot sustainably proceed or the plan is invalidated): resolution work and spikes still dispatch.
 
-`cicd-escalation` concerns (urgent, after a failed repair)—judge first: `follow-up` a repair/quarantine task (high priority); `block` only the tasks the red stops; `forward` only when checker/architect direction or a cross-layer fix is needed; never forward a flaky/slow test alone.
+`cicd-escalation` concerns (urgent, after a failed repair)—judge first: `follow-up` a repair/quarantine task (high priority); `block` only the tasks the red stops, or gate development with `goal: true` while a gating red stops the whole build; `forward` only when checker/architect direction or a cross-layer fix is needed; never forward a flaky/slow test alone.
 
 Validity ask: `{{fold_validity_ask}}`
 
@@ -118,7 +118,7 @@ goal: false
 ```
 
 - `slugs`—the task slugs the steer blocks.
-- `goal`—`true` only for the `stall` route; `false` otherwise.
+- `goal`—`true` for the `stall` route (a goal drain) or a concern that gates development; `false` otherwise.
   {%- if pm_mode == "steer" %}
 - A steer that blocks nothing still gets a hold file, with `slugs: []` and `goal: false`; so does an `intent` or `architect` steer that voids nothing.
 - New task files are never in the plan.

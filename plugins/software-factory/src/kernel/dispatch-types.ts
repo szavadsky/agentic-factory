@@ -122,6 +122,8 @@ export interface ActiveHolds {
   slugs: Map<string, string>;
   /** The steer holding the whole goal, when one does. */
   goal?: string;
+  /** Concern ids whose goal hold gates the development lane; never a steer drain. */
+  gates: ReadonlySet<string>;
 }
 
 export interface DispatchState {

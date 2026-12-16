@@ -143,10 +143,11 @@ export function concernsToJudge(
 
 /**
  * A concern a concern turn listed carries a disposition: a hold file named by
- * the concern's id (`goal: false`, naming only tasks on disk, with `closed`
- * to close it) or a task that cites its id. A concern with neither is reported
- * as unjudged so the caller can keep the turn's validated judgements and defer
- * it, instead of rejecting the rung over it.
+ * the concern's id (`goal: false` naming only tasks on disk, `goal: true` when
+ * it gates the development lane, with `closed` to close it) or a task that
+ * cites its id. A concern with neither is reported as unjudged so the caller
+ * can keep the turn's validated judgements and defer it, instead of rejecting
+ * the rung over it.
  */
 export async function concernHoldProblem(
   runtime: KernelRuntime,
@@ -177,9 +178,9 @@ export async function concernHoldProblem(
       unjudged: false,
     };
   }
-  if (hold.goal !== false) {
+  if (hold.goal !== false && hold.goal !== true) {
     return {
-      message: `concern ${concern.id} hold has no goal: false; goal: true stays reserved for stall`,
+      message: `concern ${concern.id} hold has no goal boolean; goal: false names withheld tasks, goal: true gates the development lane until the concern is resolved`,
       unjudged: false,
     };
   }
@@ -193,6 +194,12 @@ export async function concernHoldProblem(
     if (hold.slugs.length > 0) {
       return {
         message: `concern ${concern.id} hold is closed and also blocks tasks; a closed concern blocks nothing, so use slugs: []`,
+        unjudged: false,
+      };
+    }
+    if (hold.goal !== false) {
+      return {
+        message: `concern ${concern.id} hold is closed and cannot gate development; a closed concern blocks nothing, so use goal: false`,
         unjudged: false,
       };
     }

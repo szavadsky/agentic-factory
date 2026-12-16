@@ -21,30 +21,73 @@ import type {
 /**
  * A hold applies only while its owner still decides something: a steer's hold
  * while the steer is pending (the architect answers it at the boundary and
- * moves it to processed), a concern's hold while the concern is still open.
- * This also keeps a hold file from surviving into later iterations.
+ * moves it to processed), a concern's hold while the concern is open or, for
+ * a gating goal hold, while it has no recorded resolution. This also keeps a
+ * hold file from surviving into later iterations.
+ *
+ * A pending steer's `goal` hold drains the whole iteration. A concern's
+ * `goal` hold gates only the development lane: it never becomes a steer
+ * drain and is tracked in `gates`. `gateConcerns` carries the unresolved
+ * concern ids (including owned ones) and `cicdGates` the unresolved gating
+ * CI/CD escalations.
  *
  * The value is the owner as the boundary cause names it, so a concern hold
  * reads as a concern and not as a steer id.
  */
+function holdStanding(
+  hold: Hold,
+  pending: ReadonlySet<string>,
+  openConcerns: ReadonlySet<string>,
+  gateConcerns: ReadonlySet<string>,
+): { steer: boolean; concern: string; gate: boolean } | undefined {
+  const steer = pending.has(hold.steer);
+  const concern = separateHoldConcern(hold.steer) ?? hold.steer;
+  const gate =
+    !steer &&
+    hold.goal === true &&
+    hold.closed === undefined &&
+    gateConcerns.has(concern);
+  if (!steer && !openConcerns.has(concern) && !gate) return undefined;
+  return { steer, concern, gate };
+}
+
 export function activeHolds(
   holds: Hold[],
   pending: ReadonlySet<string>,
   openConcerns: ReadonlySet<string>,
+  gateConcerns: ReadonlySet<string> = openConcerns,
+  cicdGates: ReadonlySet<string> = new Set(),
 ): ActiveHolds {
   const slugs = new Map<string, string>();
+  const gates = new Set<string>();
   let goal: string | undefined;
   for (const hold of holds) {
-    const steer = pending.has(hold.steer);
-    const concern = separateHoldConcern(hold.steer) ?? hold.steer;
-    if (!steer && !openConcerns.has(concern)) continue;
+    const standing = holdStanding(hold, pending, openConcerns, gateConcerns);
+    if (standing === undefined) continue;
+    const { steer, concern, gate } = standing;
     const owner = steer ? hold.steer : `concern ${concern}`;
     if (steer && hold.goal && goal === undefined) goal = hold.steer;
+    if (gate) gates.add(concern);
     for (const slug of hold.slugs) {
       if (!slugs.has(slug)) slugs.set(slug, owner);
     }
   }
-  return { slugs, goal };
+  for (const id of cicdGates) {
+    if (gateConcerns.has(id)) gates.add(id);
+  }
+  return { slugs, goal, gates };
+}
+
+/** Names the concerns whose goal holds gate the development lane. */
+export function devGateCause(hold: ActiveHolds): Cause | undefined {
+  if (hold.gates.size === 0) return undefined;
+  return makeCause(
+    "steer",
+    [...hold.gates]
+      .sort()
+      .map((id) => `concern ${id} gates development`)
+      .join("; "),
+  );
 }
 
 /**
