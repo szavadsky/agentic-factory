@@ -22,6 +22,14 @@ import {
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
+// Per-test budget scaled to this host's spawn latency (~1.3 s idle, ~10 s
+// loaded under antivirus): each scenario below builds a fresh flow repo and
+// runtime (setupFlowRepo commits + makeRuntime's prepareIntegrationCheckout
+// git-worktree spawns) before any adjudication; a single scenario took
+// 430.35 s alone on the loaded host and timed out at the old 60 s bound.
+// 600 s stays bounded for a true hang.
+const TEST_TIMEOUT_MS = 600_000;
+
 function writeInfraYaml(
   goalDir: string,
   incident: Record<string, unknown>,
@@ -119,7 +127,7 @@ describe("host-fault fingerprint adjudication", () => {
         gateStartCheck("a completely different scratch failure"),
       ]),
     ).not.toBe(hostFaultFingerprint([gateStartCheck(CAUSE_A)]));
-  }, 60_000);
+  }, TEST_TIMEOUT_MS);
 
   it("runs exactly one infra turn for concurrent tasks sharing a 126 cause and caches the stop verdict", async () => {
     const { repo, runtime, infraTurns } = await setupAdjudication(
@@ -154,7 +162,7 @@ describe("host-fault fingerprint adjudication", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, TEST_TIMEOUT_MS);
 
   it("forwards an escalated host-fault concern only once per fingerprint", async () => {
     const { repo, runtime, infraTurns } = await setupAdjudication({
@@ -175,7 +183,7 @@ describe("host-fault fingerprint adjudication", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, TEST_TIMEOUT_MS);
 
   it("shares one turn between a contained merge adjudication holding the lock and a concurrent lock-mode task", async () => {
     const { repo, runtime, infraTurns } = await setupAdjudication(
@@ -211,7 +219,7 @@ describe("host-fault fingerprint adjudication", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, TEST_TIMEOUT_MS);
 
   it("ends the host epoch on a clean gate run so the next failure gets a fresh turn", async () => {
     const { repo, runtime, infraTurns } = await setupAdjudication({
@@ -238,7 +246,7 @@ describe("host-fault fingerprint adjudication", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, TEST_TIMEOUT_MS);
 
   it("keeps timeout infra per-task with no host caching", async () => {
     const { repo, runtime, infraTurns } = await setupAdjudication({
@@ -260,7 +268,7 @@ describe("host-fault fingerprint adjudication", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, TEST_TIMEOUT_MS);
 
   it("records distinct rounds for serial infra turns queued on the integration lock", async () => {
     const { repo, runtime, infraTurns } = await setupAdjudication({
@@ -283,7 +291,7 @@ describe("host-fault fingerprint adjudication", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, TEST_TIMEOUT_MS);
 
   it("applies a cached red verdict without a second turn", async () => {
     const { repo, runtime, infraTurns } = await setupAdjudication({
@@ -306,7 +314,7 @@ describe("host-fault fingerprint adjudication", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, TEST_TIMEOUT_MS);
 
   it("replays a cached retry per task so its own gate rerun still happens", async () => {
     const counter = path.join(makeTmp("factory-host-retry-"), "runs");
@@ -340,5 +348,5 @@ describe("host-fault fingerprint adjudication", () => {
       cleanupFlowRepo(repo);
       fs.rmSync(path.dirname(counter), { recursive: true, force: true });
     }
-  }, 60_000);
+  }, TEST_TIMEOUT_MS);
 });

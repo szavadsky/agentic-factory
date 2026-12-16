@@ -16,6 +16,7 @@ import type { KernelRuntime, State } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 import { fakeSession, scriptBiggerFront } from "./infra-turn-helpers.js";
 import {
   cleanupFlowRepo,
@@ -26,6 +27,9 @@ import {
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
+
+// Per-test budget scaled to this host's spawn latency (~1.3 s idle, ~10 s loaded under antivirus): these scenarios build a fresh flow repo/runtime and drive full dispatches with repeated git-worktree spawns; the same fixture's single scenarios in infra-host-fault/baseline-pending/infra-handling took 430.35 s / 495.49 s / 887.25 s alone on the loaded host and timed out at the old 60 s bound under gate load. 1800 s stays bounded for a true hang in the slow suite.
+const TEST_TIMEOUT_MS = 1800_000;
 
 const INFRA_INGESTION = {
   ingestion: [
@@ -160,12 +164,14 @@ function testResumableTimeout() {
       );
       expect(infraCalls).toHaveLength(2);
       expect(infraCalls[1]!.session?.id).toBe("ingest-infra-sess");
-      expect(infraCalls[1]!.prompt).toContain("hang");
-      expect(infraCalls[1]!.prompt).toContain("timed out twice");
-      expect(infraCalls[1]!.prompt).toMatch(
+      // The agent-visible ask is the instruction plus its context map (the raw prompt is only the map pointer).
+      const resumedAsk = promptWithMap(infraCalls[1]!);
+      expect(resumedAsk).toContain("hang");
+      expect(resumedAsk).toContain("timed out twice");
+      expect(resumedAsk).toMatch(
         /host load [\d.]+->[\d.]+; gates running \d+->\d+/,
       );
-      expect(infraCalls[1]!.prompt).toContain("status: green");
+      expect(resumedAsk).toContain("status: green");
       expect(readInfra(goalDir)?.incident).toEqual({
         verdict: "infra",
         handling: "stop",
@@ -183,7 +189,7 @@ function testResumableTimeout() {
       cleanupFlowRepo(repo);
       fs.rmSync(sessDir, { recursive: true, force: true });
     }
-  }, 60_000);
+  }, TEST_TIMEOUT_MS);
 }
 
 function testFreshWhenUnrecorded() {
@@ -243,15 +249,16 @@ function testFreshWhenUnrecorded() {
         expect(infraCalls).toHaveLength(1);
         expect(infraCalls[0]!.session).toBeUndefined();
         expect(infraCalls[0]!.model.id).toBe("fake-review");
-        expect(infraCalls[0]!.prompt).toContain("Custom infra for source:");
-        expect(infraCalls[0]!.prompt).toContain("timed out twice");
+        const freshAsk = promptWithMap(infraCalls[0]!);
+        expect(freshAsk).toContain("Custom infra for source:");
+        expect(freshAsk).toContain("timed out twice");
         expect(readInfra(goalDir)?.incident).toEqual({
           verdict: "infra",
           handling: "escalate",
         });
       },
     });
-  }, 60_000);
+  }, TEST_TIMEOUT_MS);
 }
 
 function testFreshOnUnportableOrMissingSession() {
@@ -305,7 +312,7 @@ function testFreshOnUnportableOrMissingSession() {
     } finally {
       cleanupFlowRepo(gone.repo);
     }
-  }, 60_000);
+  }, TEST_TIMEOUT_MS);
 }
 
 function scriptLostResumeInfra(
@@ -380,7 +387,7 @@ function testLostResumeRetry() {
       cleanupFlowRepo(repo);
       fs.rmSync(sessDir, { recursive: true, force: true });
     }
-  }, 60_000);
+  }, TEST_TIMEOUT_MS);
 }
 
 function testSingleTimeoutFlake() {
@@ -407,7 +414,7 @@ function testSingleTimeoutFlake() {
     } finally {
       fs.rmSync(probeDir, { recursive: true, force: true });
     }
-  }, 60_000);
+  }, TEST_TIMEOUT_MS);
 }
 
 describe("infra verdict session & timeout routing", () => {

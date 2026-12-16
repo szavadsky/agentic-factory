@@ -10,8 +10,12 @@ import {
 } from "../../src/kernel/baseline-recheck.js";
 import { preflight } from "../../src/kernel/preflight.js";
 import { task } from "./helpers.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
+
+// Per-test budget scaled to this host's spawn latency (~1.3 s idle, ~10 s loaded under antivirus): the dispatch scenario below builds a fresh flow repo/runtime, primes a baseline gate run, and drives a full implement+review dispatch with repeated git-worktree and gate spawns; alone on the loaded host it took 495.49 s, timed out at the old 60 s bound, and overran 900 s in a gate wave. 1800 s stays bounded for a true hang in the slow suite.
+const TEST_TIMEOUT_MS = 1800_000;
 
 describe("pending base checks", () => {
   it("waiter returns only after every repo's pending base check settles", async () => {
@@ -68,7 +72,8 @@ describe("pending base checks", () => {
       tasks: [task("task", { scope: ["feature.txt"] })],
       script: (harness) => {
         harness.script((req, ctx) => {
-          prompts.push(req.prompt ?? "");
+          // The agent-visible ask is the instruction plus its context map (req.prompt alone is only the map pointer).
+          prompts.push(promptWithMap(req));
           fs.writeFileSync(
             path.join(req.cwd!, "feature.txt"),
             "feature\n",
@@ -83,7 +88,7 @@ describe("pending base checks", () => {
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
-          prompts.push(req.prompt ?? "");
+          prompts.push(promptWithMap(req));
           ctx.writeOutcome(
             outcome({
               summary: "approved",
@@ -109,5 +114,5 @@ describe("pending base checks", () => {
         }
       },
     });
-  }, 60_000);
+  }, TEST_TIMEOUT_MS);
 });
