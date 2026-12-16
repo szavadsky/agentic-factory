@@ -13,6 +13,8 @@ import type { CapturedGroup, SeamRoot } from "../../../core/types.js";
 export class AcpxSeam {
   readonly seamId = newSeamId();
   private readonly roots: SeamRoot[] = [];
+  /** Wrapper-reported harness windows; their groups live inside the wrapper's tracked group. */
+  private readonly harnessRoots: SeamRoot[] = [];
   private readonly releases: Array<() => void> = [];
   private readonly captured: CapturedGroup[] = [];
   private abnormal = false;
@@ -29,6 +31,19 @@ export class AcpxSeam {
   /** Closes the window of a tracked spawn; a pid is tracked at most once. */
   exit(pid: number, endedAt: number = Date.now()): void {
     const root = this.roots.find(
+      (candidate) => candidate.pid === pid && candidate.endedAt === 0,
+    );
+    if (root !== undefined) root.endedAt = endedAt;
+  }
+
+  /** Records a wrapper-reported harness window; the wrapper's group covers its liveness. */
+  harness(pid: number, spawnedAt: number): void {
+    this.harnessRoots.push({ pid, spawnedAt, endedAt: 0 });
+  }
+
+  /** Closes a wrapper-reported harness window at its reported exit. */
+  harnessExit(pid: number, endedAt: number): void {
+    const root = this.harnessRoots.find(
       (candidate) => candidate.pid === pid && candidate.endedAt === 0,
     );
     if (root !== undefined) root.endedAt = endedAt;
@@ -53,13 +68,13 @@ export class AcpxSeam {
     if (this.ended) return;
     this.ended = true;
     if (this.roots.length === 0) return;
-    const roots = this.roots.map((root) => ({
+    const roots = [...this.roots, ...this.harnessRoots].map((root) => ({
       ...root,
       endedAt: root.endedAt > 0 ? root.endedAt : Date.now(),
     }));
     await endSeam({
       seamId: this.seamId,
-      pid: roots[roots.length - 1]?.pid,
+      pid: this.roots[this.roots.length - 1]?.pid,
       captured: this.captured,
       abnormal: this.abnormal,
       release: () => {

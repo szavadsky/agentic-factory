@@ -2,6 +2,7 @@
 
 import { spawn } from "node:child_process";
 import { childEnv } from "../../../core/env.js";
+import { ConsoleReportChannel } from "../../../core/os/console-report.js";
 import { hostOs, type SandboxCommand } from "../../../core/os/index.js";
 import { writeStdin } from "../../../core/proc.js";
 import { captureSeamTree } from "../../../core/seam-processes.js";
@@ -81,6 +82,18 @@ export class PromptProcessRun {
   private readonly ownsSeam: boolean;
   private seamSpawnedAt = 0;
   private seamEndedAt = 0;
+  /** The hidden-console wrapper's report channel; absent on POSIX spawns. */
+  private consoleReport: ConsoleReportChannel | undefined;
+  private reportRead = false;
+  private reportNoted = false;
+  private startError: string | undefined;
+  private harnessRoot:
+    | { pid: number; spawnedAt: number; endedAt: number }
+    | undefined;
+  private harnessExit:
+    | { code: number | null; signal: NodeJS.Signals | null }
+    | undefined;
+  private reportProblem: string | undefined;
   private lastEventAt: string | undefined;
   private readonly decoder = new TextDecoder();
   private buffer = "";
@@ -159,11 +172,16 @@ export class PromptProcessRun {
 
   private spawnChild(): boolean {
     try {
-      const command = hostOs().sandboxedSpec(
+      const sandboxed = hostOs().sandboxedSpec(
         this.runtime.command.binary,
         [...this.runtime.command.prefix, ...this.args],
         this.sandbox,
       );
+      const command = hostOs().consoleSpec(
+        sandboxed.executable,
+        sandboxed.args,
+      );
+      this.consoleReport = new ConsoleReportChannel(command.reportPath);
       this.seamSpawnedAt = Date.now();
       this.child = spawn(command.executable, command.args, {
         cwd: this.cwd,
@@ -176,6 +194,7 @@ export class PromptProcessRun {
         }),
       });
     } catch (error) {
+      this.consoleReport?.discard();
       this.resolve({
         code: null,
         signal: null,
@@ -196,7 +215,7 @@ export class PromptProcessRun {
       if (this.sessionName) {
         if (claim !== undefined)
           this.runtime.activePids?.set(this.sessionName, claim);
-        this.tracer.start(this.pid);
+        this.tracer.start(this.consoleReport?.wrapped ? 0 : this.pid);
       }
     }
     return true;
@@ -259,7 +278,10 @@ export class PromptProcessRun {
 
   private wireExit(): void {
     this.child?.on("error", (error) => {
-      this.stderr = `${this.stderr}\n${error.message}`.slice(-MAX_STDERR_BYTES);
+      this.consoleReport?.discard();
+      this.startError = error.message;
+      // A direct spawn failure's diagnostic belongs in result stderr as at base; the once-only note keeps the wrapped path (which notes the same text in exitFacts) from writing it twice.
+      this.noteReport(error.message);
       this.settle(null, true, true);
     });
     this.child?.on("exit", (code, signal) => this.onExit(code, signal));
@@ -277,10 +299,90 @@ export class PromptProcessRun {
     this.seam.exit(this.pid, this.seamEndedAt);
     unregisterChildGroup(this.leaderStart);
     this.clearTimers();
+    this.readReport();
+    if (this.startError !== undefined) {
+      this.settle(null, true, true);
+      return;
+    }
     this.exitSettleTimer = setTimeout(() => {
       this.settle({ code, signal }, false);
     }, EXIT_CLOSE_SETTLE_MS);
     this.exitSettleTimer.unref?.();
+  }
+
+  /** Reads the wrapper's one-shot report at the wrapper's exit. */
+  private readReport(): void {
+    if (this.reportRead) return;
+    this.reportRead = true;
+    const outcome = this.consoleReport?.take();
+    if (outcome === undefined) return;
+    if (outcome.startError !== undefined) {
+      this.startError = outcome.startError;
+      return;
+    }
+    if (outcome.harness !== undefined) {
+      this.harnessRoot = {
+        pid: outcome.harness.pid,
+        spawnedAt: outcome.harness.spawnedAt,
+        endedAt: outcome.harness.endedAt ?? 0,
+      };
+      this.seam.harness(outcome.harness.pid, outcome.harness.spawnedAt);
+      if (outcome.harness.endedAt !== undefined) {
+        this.seam.harnessExit(outcome.harness.pid, outcome.harness.endedAt);
+      }
+    }
+    if (outcome.exit !== undefined) {
+      this.harnessExit = {
+        code: outcome.exit.code,
+        signal: outcome.exit.signal as NodeJS.Signals | null,
+      };
+    } else {
+      this.reportProblem = outcome.lost;
+    }
+  }
+
+  /** Adds one report text to stderr once, keeping the most recent bytes. */
+  private noteReport(text: string): void {
+    if (this.reportNoted) return;
+    this.reportNoted = true;
+    this.stderr = `${this.stderr}\n${text}`.slice(-MAX_STDERR_BYTES);
+  }
+
+  /** The harness's exit facts; a wrapped spawn never reports the wrapper's own status. */
+  private exitFacts(
+    outcome: { code: number | null; signal: NodeJS.Signals | null } | null,
+    failed: boolean,
+  ): {
+    code: number | null;
+    signal: NodeJS.Signals | null;
+    failed: boolean;
+  } {
+    if (this.consoleReport === undefined || !this.consoleReport.wrapped) {
+      return {
+        code: outcome?.code ?? null,
+        signal: outcome?.signal ?? null,
+        failed,
+      };
+    }
+    if (this.startError !== undefined) {
+      this.noteReport(this.startError);
+      return { code: null, signal: null, failed: true };
+    }
+    if (this.harnessExit !== undefined) {
+      return {
+        code: this.harnessExit.code,
+        signal: this.harnessExit.signal,
+        failed,
+      };
+    }
+    if (!this.timedOut && !this.aborted) {
+      this.noteReport(
+        this.reportProblem ??
+          "hidden-console wrapper did not report the harness exit",
+      );
+      return { code: null, signal: null, failed: true };
+    }
+    return { code: null, signal: null, failed };
   }
 
   /** Ends the run once the leader's stdio is closed, or a survivor past the grace, and ends an owned seam before the promise resolves. A withheld close is abnormal even on exit code 0: someone in the seam still holds the pipes. */
@@ -292,6 +394,7 @@ export class PromptProcessRun {
     if (this.settled) return;
     if (this.seamEndedAt <= 0) this.seamEndedAt = Date.now();
     this.seam.exit(this.pid, this.seamEndedAt);
+    this.readReport();
     this.settled = true;
     this.closed = true;
     if (this.buffer.trim()) {
@@ -302,10 +405,11 @@ export class PromptProcessRun {
     }
     this.clearTimers();
     this.clearSignal();
-    const code = outcome?.code ?? null;
-    const signal = outcome?.signal ?? null;
+    const facts = this.exitFacts(outcome, failed);
+    const code = facts.code;
+    const signal = facts.signal;
     const attributionTrace = this.tracer.end(
-      this.pid,
+      this.consoleReport?.wrapped ? (this.harnessRoot?.pid ?? 0) : this.pid,
       this.parser,
       this.timedOut,
       this.aborted,
@@ -331,7 +435,7 @@ export class PromptProcessRun {
       this.child?.stderr?.destroy();
     }
     const abnormal =
-      failed ||
+      facts.failed ||
       !streamsClosed ||
       this.timedOut ||
       this.aborted ||

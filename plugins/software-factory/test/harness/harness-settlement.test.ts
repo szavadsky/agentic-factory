@@ -77,6 +77,39 @@ describe("harness settlement", () => {
     }
   }, 20_000);
 
+  it("carries a missing binary's spawn failure in result stderr", async () => {
+    const dir = makeTmp("acpx-missing-binary-");
+    const runtime: AcpxRuntime = {
+      id: "acpx-missing-binary",
+      command: { binary: path.join(dir, "missing-harness-binary"), prefix: [] },
+      acpx: { agent: "test", env: {} },
+      retention: "short",
+      sessionDir: dir,
+      activePids: new Map(),
+    };
+    try {
+      const result = await runPromptProcess(
+        runtime,
+        runtime.acpx,
+        [],
+        dir,
+        { responseMs: 0, noProgressMs: 0, abortMs: 5000 },
+        new AcpxTranscriptParser(),
+        undefined,
+        undefined,
+        undefined,
+      );
+      expect(result.code).toBeNull();
+      expect(result.stderr).toContain("ENOENT");
+      const matchingLines = result.stderr
+        .split(/\r?\n/)
+        .filter((line) => line.includes("missing-harness-binary"));
+      expect(matchingLines).toHaveLength(1);
+    } finally {
+      removeTree(dir);
+    }
+  }, 60_000);
+
   it("does not signal a prompt child whose live identity no longer matches", async () => {
     const dir = makeTmp("acpx-identity-");
     const script = path.join(dir, "wait.js");

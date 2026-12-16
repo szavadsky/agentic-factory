@@ -121,6 +121,13 @@ export interface TurnSandbox {
   records: RecordsAccess;
 }
 
+/** One spawn command; `reportPath` names the hidden-console wrapper's one-shot report when the host wraps the spawn. */
+export interface ConsoleSpec {
+  executable: string;
+  args: string[];
+  reportPath?: string;
+}
+
 /** The host platform a driver implements. */
 export type HostPlatform = "linux" | "darwin" | "windows";
 
@@ -197,4 +204,9 @@ export interface Os {
     args: readonly string[],
     sandbox?: SandboxCommand,
   ): { executable: string; args: string[] };
+  /**
+   * Wraps a harness spawn in the hidden-console wrapper on Windows; POSIX
+   * returns executable and args unchanged with no report path.
+   */
+  consoleSpec(executable: string, args: readonly string[]): ConsoleSpec;
 }

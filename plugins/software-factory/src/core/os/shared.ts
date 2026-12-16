@@ -87,6 +87,13 @@ export function pathApi(): Pick<
   };
 }
 
+/** POSIX spawns stay direct: no hidden-console wrapper and no report side channel. */
+export function consoleApi(): Pick<Os, "consoleSpec"> {
+  return {
+    consoleSpec: (executable, args) => ({ executable, args: [...args] }),
+  };
+}
+
 /** Resolves host/home-relative paths and drops empty or duplicate entries. */
 export function normalizedDirs(dirs: readonly string[]): string[] {
   const unique = new Set<string>();

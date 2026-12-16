@@ -14,7 +14,9 @@
 
 import { dlopen, FFIType } from "bun:ffi";
 import fs from "node:fs";
+import nodeOs from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { logger } from "../logger.js";
 import { normalizedDirs, pathApi, priorityApi, signalApi } from "./shared.js";
 import type {
@@ -28,6 +30,10 @@ import type {
 import { windowsShellScratchApi } from "./windows-scratch.js";
 
 const POWERSHELL = "powershell.exe";
+/** The hidden-console wrapper script, run by the factory's own Bun. */
+const CONSOLE_WRAPPER = fileURLToPath(
+  new URL("./console-wrapper.ts", import.meta.url),
+);
 /** The native table carries no boot token; this one query runs off the hot path. */
 const BOOT_QUERY =
   "(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToString('o')";
@@ -405,6 +411,19 @@ export function windowsOs(
     ...windowsShellScratchApi(primitives),
     ...pathApi(),
     ...windowsSandboxApi(),
+    // The wrapper allocates the hidden console the harness tree inherits and
+    // reports the harness pid, spawn/exit times or start error once.
+    consoleSpec: (executable, args) => {
+      const dir = fs.mkdtempSync(
+        path.join(nodeOs.tmpdir(), "factory-console-"),
+      );
+      const reportPath = path.join(dir, "report.json");
+      return {
+        executable: process.execPath,
+        args: [CONSOLE_WRAPPER, reportPath, executable, ...args],
+        reportPath,
+      };
+    },
     // Gate commands are POSIX sh, run by Git for Windows' real usr/bin/sh.exe
     // (the bin/sh.exe launcher's pid is not the shell running the command).
     shell: (command) => {

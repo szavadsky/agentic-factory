@@ -10,6 +10,7 @@ import path from "node:path";
 import { expandHome } from "../env.js";
 import { SEAM_ENV } from "../seam-marker.js";
 import {
+  consoleApi,
   errorCode,
   normalizedDirs,
   packageBinaryApi,
@@ -403,6 +404,7 @@ export function darwinOs(primitives: OsPrimitives): Os {
     shellScratchProblems: () => [],
     ...packageBinaryApi(primitives, [""]),
     ...pathApi(),
+    ...consoleApi(),
     ...darwinSandboxApi(),
     // macOS has shipped bash at this path since 10.0; the default zsh is not
     // a drop-in for gate commands written for bash.
