@@ -1,4 +1,4 @@
-import { parseIntentSlugs, resolveGoalIntent } from "./intent-slugs.js";
+import { resolveGoalIntent } from "./intent-slugs.js";
 import {
   milestoneAfterFindings,
   milestoneLimitFindings,
@@ -306,7 +306,7 @@ export async function architectDeliveryFindings(
       ...saga,
     ];
   }
-  const slugs = parseIntentSlugs(resolved.text);
+  const slugs = resolved.slugs;
   const deliverables = slugs.filter((item) => !item.ctxOnly).map((i) => i.slug);
   if (md === null) {
     return deliverables.length === 0

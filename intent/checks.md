@@ -1,0 +1,11 @@
+# Checks
+
+- [[ArchTest]] Tests: meaningful testing of observable behavior and of non-trivial internal behavior.
+
+- [[CiAntiDuplicateAndDeadPromptCheck]] Part of repo CI/CD runs a simple anti-duplicate check (find a reusable TypeScript lib/utility) to prevent duplicates. Deterministic checks prove no fragment or prompt is dead. Prefer existing tools.
+
+- [[TreeKeyedGateCache]] A tree is judged once: a gate result is keyed by the tree it ran on, and the result and log go to the agents that follow.
+    - Gates use no API/model calls and are reasonably fast: the factory's full suite may take up to ~5 min run alone; slow gates run only case by case. Gates that cannot share the machine are limited with ConfigSemaphores rather than left to time out under load.
+    - Skip the merge-check when the merged tree equals the checked tree; make the factory's suite safe in parallel worktrees (ports, caches, build dirs per worktree).
+
+- [[TestSlowFast]] In many projects, it is not realistic to execute all gates/tests for each merge. To support that, factory have a config paramemeter: slowFastGate = off|steer|separate , and allow to specify launch point for fast gate and launch point and/or prompt for slow gates. Slow gates ~ "nightly comprehensive test on main". If != off, QA agent has easy to separately overlay prompt portion to perform risk prioritized feasible testing from slow gate. Tester agent is executed by KERNEL at the beginning of each launch (but may take longer - then skipped). if concerns found, either current iteration steered with concerns, or current build paused by kernel, it execute up to configured (default NSeparateIt) goal to address concerns. No tester on feature branch while separate its running.
