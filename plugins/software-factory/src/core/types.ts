@@ -51,6 +51,8 @@ export interface RunProcessOptions {
   onSpawn?: (pid: number) => void;
   /** Seam id the child belongs to; marks its environment for reaping. */
   seam?: string;
+  /** Enrolls the child in its seam's job on job hosts (harness seams). Gate seams leave it unset because their MSYS2 `setsid` descendants cannot be created under a no-breakaway job and stay with snapshot ancestry reap. */
+  contain?: boolean;
   /** Runs synchronously before timeout/abort signals the child's group. */
   onBeforeKill?: (pid: number) => void;
   /** Called for each decoded chunk as it arrives; bounded capture is unchanged. */

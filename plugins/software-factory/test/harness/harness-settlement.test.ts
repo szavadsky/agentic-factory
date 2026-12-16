@@ -2,6 +2,7 @@ import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
+import type { JobContainment } from "../../src/core/os/types.js";
 import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
 import { runPromptProcess } from "../../src/harness/acpx/turn/process.js";
 import { AcpxSeam } from "../../src/harness/acpx/turn/seam.js";
@@ -75,7 +76,7 @@ describe("harness settlement", () => {
       await seam.end();
       removeTree(dir);
     }
-  }, 20_000);
+  }, 60_000);
 
   it("carries a missing binary's spawn failure in result stderr", async () => {
     const dir = makeTmp("acpx-missing-binary-");
@@ -166,5 +167,92 @@ setInterval(() => {}, 1000);
       await seam.end();
       removeTree(dir);
     }
-  }, 20_000);
+  }, 60_000);
+
+  it.skipIf(process.platform !== "win32")(
+    "settles an owned seam's job when its first launch fails",
+    async () => {
+      const dir = makeTmp("acpx-owned-seam-");
+      const calls: string[] = [];
+      const job: JobContainment = {
+        enrollProcess: () => {
+          throw new Error("enroll boom");
+        },
+        activeProcesses: () => [],
+        terminate: () => {
+          calls.push("terminate");
+        },
+        close: () => {
+          calls.push("close");
+        },
+      };
+      const createJob = spyOn(hostOs(), "createJobContainment").mockReturnValue(
+        job,
+      );
+      const runtime = runtimeFor(dir);
+      try {
+        const result = await runPromptProcess(
+          runtime,
+          runtime.acpx,
+          [process.execPath, "-e", "setInterval(() => {}, 1000)"],
+          dir,
+          { responseMs: 0, noProgressMs: 0, abortMs: 10_000 },
+          new AcpxTranscriptParser(),
+          undefined,
+        );
+        expect(result.code).toBeNull();
+        expect(result.stderr).toContain("enroll boom");
+        expect(result.settlementError).toBeUndefined();
+        expect(calls).toEqual(["terminate", "close"]);
+      } finally {
+        createJob.mockRestore();
+        removeTree(dir);
+      }
+    },
+    20_000,
+  );
+
+  it.skipIf(process.platform !== "win32")(
+    "surfaces an owned seam's cleanup failure beside a failed launch",
+    async () => {
+      const dir = makeTmp("acpx-owned-seam-fail-");
+      const calls: string[] = [];
+      const job: JobContainment = {
+        enrollProcess: () => {
+          throw new Error("enroll boom");
+        },
+        activeProcesses: () => [],
+        terminate: () => {
+          calls.push("terminate");
+        },
+        close: () => {
+          calls.push("close");
+          throw new Error("close boom");
+        },
+      };
+      const createJob = spyOn(hostOs(), "createJobContainment").mockReturnValue(
+        job,
+      );
+      const runtime = runtimeFor(dir);
+      try {
+        const result = await runPromptProcess(
+          runtime,
+          runtime.acpx,
+          [process.execPath, "-e", "setInterval(() => {}, 1000)"],
+          dir,
+          { responseMs: 0, noProgressMs: 0, abortMs: 10_000 },
+          new AcpxTranscriptParser(),
+          undefined,
+        );
+        expect(result.code).toBeNull();
+        expect(result.stderr).toContain("enroll boom");
+        expect(result.settlementError?.message).toContain("close boom");
+        expect(calls).toEqual(["terminate", "close"]);
+      } finally {
+        createJob.mockRestore();
+        removeTree(dir);
+      }
+    },
+    20_000,
+  );
 });

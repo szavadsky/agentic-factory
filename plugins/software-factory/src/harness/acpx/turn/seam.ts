@@ -1,5 +1,6 @@
 /** One seam shared by every spawn of an acpx turn attempt or probe. */
 
+import { seamJobOwned } from "../../../core/seam-job.js";
 import { newSeamId } from "../../../core/seam-marker.js";
 import { endSeam, trackSeamGroup } from "../../../core/seam-processes.js";
 import type { CapturedGroup, SeamRoot } from "../../../core/types.js";
@@ -62,12 +63,19 @@ export class AcpxSeam {
   /**
    * Ends the seam once. A phase that spawned nothing (a pre-aborted prompt or
    * a failed spawn) left no tracking and nothing to walk, so it does not read
-   * as a cleanup.
+   * as a cleanup, but a phase that spawned nothing but created a seam job
+   * still ends it.
    */
   async end(): Promise<void> {
     if (this.ended) return;
     this.ended = true;
-    if (this.roots.length === 0) return;
+    if (
+      this.roots.length === 0 &&
+      this.harnessRoots.length === 0 &&
+      !seamJobOwned(this.seamId)
+    ) {
+      return;
+    }
     const roots = [...this.roots, ...this.harnessRoots].map((root) => ({
       ...root,
       endedAt: root.endedAt > 0 ? root.endedAt : Date.now(),

@@ -7,9 +7,11 @@ import { expandHome } from "../env.js";
 import { SEAM_ENV } from "../seam-marker.js";
 import {
   consoleApi,
+  noJobApi,
   normalizedDirs,
   packageBinaryApi,
   pathApi,
+  posixSpawnApi,
   posixTempRoot,
   priorityApi,
   signalApi,
@@ -188,6 +190,8 @@ export function linuxOs(primitives: OsPrimitives): Os {
     },
     ...signalApi(primitives),
     ...priorityApi(primitives),
+    ...noJobApi(),
+    ...posixSpawnApi(),
     nativeTempRoot: posixTempRoot,
     shellScratchProblems: () => [],
     ...pathApi(),

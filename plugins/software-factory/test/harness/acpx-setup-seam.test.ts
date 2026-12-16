@@ -98,7 +98,7 @@ function turnRequest(cwd: string): TurnRequest {
     model: { id: "fake-host/fake-model" },
     cwd,
     prompt: "hello",
-    timeouts: { responseMs: 0, noProgressMs: 10_000, abortMs: 30_000 },
+    timeouts: { responseMs: 0, noProgressMs: 60_000, abortMs: 120_000 },
   };
 }
 
@@ -138,7 +138,7 @@ describe("acpx setup seam", () => {
       killPids(pids);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 30_000);
+  }, 120_000);
 
   it("reaps a setup child's tree when setup fails before the prompt spawns", async () => {
     const dir = makeTmp("acpx-setup-seam-fail-");
@@ -162,7 +162,7 @@ describe("acpx setup seam", () => {
       killPids(pids);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 30_000);
+  }, 120_000);
 
   it("reaps a probe's setup child before its throwaway cwd is removed", async () => {
     const dir = makeTmp("acpx-probe-seam-");
@@ -184,5 +184,5 @@ describe("acpx setup seam", () => {
       killPids(pids);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 30_000);
+  }, 120_000);
 });

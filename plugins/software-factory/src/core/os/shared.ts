@@ -3,10 +3,12 @@
  * forward-slash repo paths, so only the process table differs.
  */
 
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { expandHome } from "../env.js";
 import { logger } from "../logger.js";
+import { nodeSpawnedProcess } from "./spawned-process.js";
 import type { Os, OsPrimitives } from "./types.js";
 
 /** The errno code a thrown host primitive carries, when any. */
@@ -117,6 +119,13 @@ export function pathExists(
   return primitives.exists?.(candidate) ?? fs.existsSync(candidate);
 }
 
+/** No job containment on POSIX; the operation is unavailable. */
+export function noJobApi(): Pick<Os, "createJobContainment"> {
+  return {
+    createJobContainment: () => undefined,
+  };
+}
+
 export function packageBinaryApi(
   primitives: OsPrimitives,
   suffixes: readonly string[],
@@ -128,6 +137,27 @@ export function packageBinaryApi(
         if (pathExists(primitives, candidate)) return candidate;
       }
       return undefined;
+    },
+  };
+}
+
+/**
+ * Ordinary piped spawn, with no job: POSIX process groups own members, so
+ * no extra containment is needed. Uses node `spawn` with the request's
+ * cwd/env/detached, `windowsHide` true and piped stdio, wrapped via
+ * `nodeSpawnedProcess`.
+ */
+export function posixSpawnApi(): Pick<Os, "spawnProcess"> {
+  return {
+    spawnProcess: (request) => {
+      const child = spawn(request.executable, [...request.args], {
+        cwd: request.cwd,
+        env: request.env,
+        detached: request.detached,
+        windowsHide: true,
+        stdio: "pipe",
+      });
+      return nodeSpawnedProcess(child, request.executable);
     },
   };
 }

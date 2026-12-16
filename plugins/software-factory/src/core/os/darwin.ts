@@ -12,9 +12,11 @@ import { SEAM_ENV } from "../seam-marker.js";
 import {
   consoleApi,
   errorCode,
+  noJobApi,
   normalizedDirs,
   packageBinaryApi,
   pathApi,
+  posixSpawnApi,
   posixTempRoot,
   priorityApi,
   signalApi,
@@ -400,6 +402,8 @@ export function darwinOs(primitives: OsPrimitives): Os {
       return signal.isProcessAlive(pid);
     },
     ...priorityApi(primitives),
+    ...noJobApi(),
+    ...posixSpawnApi(),
     nativeTempRoot: posixTempRoot,
     shellScratchProblems: () => [],
     ...packageBinaryApi(primitives, [""]),
