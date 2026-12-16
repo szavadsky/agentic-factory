@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { dispatch } from "../../src/cli/dispatch.js";
@@ -6,8 +13,11 @@ import { ConfigError, loadConfigs } from "../../src/kernel/config.js";
 import { validProjectTypes } from "../../src/kernel/project-types.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
 import { FIXTURE_PROCESS_DEFAULT } from "../helpers/fixture-process.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
 import { runValidate, validRunConfig, writeFile } from "../helpers/validate.js";
+
+const TEST_TIMEOUT_MS = 120_000;
+if (process.platform === "win32") setDefaultTimeout(TEST_TIMEOUT_MS);
 
 let root: string;
 
@@ -16,7 +26,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  fs.rmSync(root, { recursive: true, force: true });
+  removeTree(root);
 });
 
 async function runDryRunPrompts(repo: string): Promise<{
@@ -135,17 +145,21 @@ describe("projectType guard", () => {
     expect(loadConfigs(root).process.projectType).toBe("");
   });
 
-  it("renders domain-neutral architect prompts without software terms when projectType is empty", async () => {
-    writeFile(root, ".factory/process.yaml", 'projectType: ""\n');
-    const result = await runDryRunPrompts(root);
+  it(
+    "renders domain-neutral architect prompts without software terms when projectType is empty",
+    async () => {
+      writeFile(root, ".factory/process.yaml", 'projectType: ""\n');
+      const result = await runDryRunPrompts(root);
 
-    expect(result.code, result.err).toBe(0);
-    for (const role of ["architect", "subarchitect", "review-architect"]) {
-      const rendered = renderSection(result.out, role);
-      expect(rendered).not.toContain("## Software responsibilities");
-      expect(rendered).not.toContain("clean-code");
-    }
-  });
+      expect(result.code, result.err).toBe(0);
+      for (const role of ["architect", "subarchitect", "review-architect"]) {
+        const rendered = renderSection(result.out, role);
+        expect(rendered).not.toContain("## Software responsibilities");
+        expect(rendered).not.toContain("clean-code");
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
 
   it("includes project-type/<project_type> dynamically by project_type name", () => {
     writeFile(

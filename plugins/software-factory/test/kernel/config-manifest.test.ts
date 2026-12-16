@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
-import { removeAtFileEnd } from "../setup/tmp-cleanup.js";
 import {
   ConfigError,
   gitBackEndByName,
@@ -29,7 +28,6 @@ const TWO_PROJECTS = `<?xml version="1.0" encoding="UTF-8"?>
 /** A workspace with the manifest repo `app` (whose config selects the backend) and `lib`. */
 function workspace(xml: string): { root: string; repoDir: string } {
   const root = makeTmp("factory-manifest-");
-  removeAtFileEnd(() => fs.rmSync(root, { recursive: true, force: true }));
   const repoDir = path.join(root, "app");
   fs.mkdirSync(path.join(repoDir, ".factory"), { recursive: true });
   fs.mkdirSync(path.join(root, "lib"), { recursive: true });
@@ -44,7 +42,6 @@ function workspace(xml: string): { root: string; repoDir: string } {
 /** A one-repo checkout with the given repo-layer body. */
 function oneRepo(body: string): string {
   const repoDir = makeTmp("factory-one-repo-");
-  removeAtFileEnd(() => fs.rmSync(repoDir, { recursive: true, force: true }));
   fs.mkdirSync(path.join(repoDir, ".factory"), { recursive: true });
   fs.writeFileSync(path.join(repoDir, ".factory/repo.yaml"), body);
   return repoDir;
@@ -350,7 +347,6 @@ describe("goal repo set", () => {
 
   it("treats a config without a gitBackEnd as the one-repo project", () => {
     const repoDir = makeTmp("factory-one-repo-");
-    removeAtFileEnd(() => fs.rmSync(repoDir, { recursive: true, force: true }));
     const configs = loadConfigs(repoDir);
     const paths = resolveGoalPaths(configs, repoDir, "demo");
     expect(resolveGoalRepos(configs, repoDir, "demo")).toEqual({

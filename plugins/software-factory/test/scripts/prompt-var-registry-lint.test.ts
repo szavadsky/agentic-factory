@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -7,6 +7,9 @@ import {
   usedPromptVariables,
 } from "../../scripts/prompt-var-registry-lint.js";
 import { makeTmp } from "../helpers/tmp.js";
+
+const TEST_TIMEOUT_MS = 120_000;
+if (process.platform === "win32") setDefaultTimeout(TEST_TIMEOUT_MS);
 
 function rootWithPrompts(files: Record<string, string>): string {
   const root = makeTmp("factory-registry-lint-");
@@ -90,10 +93,14 @@ describe("promptVarRegistryProblems", () => {
     ).toEqual([]);
   });
 
-  it("is silent on this package's own tree", () => {
-    const root = path.resolve(import.meta.dir, "../..");
-    expect(promptVarRegistryProblems(root)).toEqual([]);
-  });
+  it(
+    "is silent on this package's own tree",
+    () => {
+      const root = path.resolve(import.meta.dir, "../..");
+      expect(promptVarRegistryProblems(root)).toEqual([]);
+    },
+    TEST_TIMEOUT_MS,
+  );
 });
 
 describe("registryProblems", () => {

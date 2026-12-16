@@ -76,6 +76,7 @@ import {
   doubledPackTexts as renderDoubledPackTexts,
   scalePackInputs,
 } from "./scale-packs.js";
+import { removeTree } from "./tmp.js";
 
 /** Historic goal-record concern lengths the fixture texts are sampled from. */
 export const HISTORIC_CONCERN_LENGTHS = {
@@ -186,7 +187,7 @@ export async function buildScaleFixture(
   const goalDir = path.join(dir, "goal");
   const store = createFolderStore(goalDir, undefined, {});
   await store.ensureLayout();
-  const cleanup = () => fs.rmSync(dir, { recursive: true, force: true });
+  const cleanup = () => removeTree(dir);
 
   try {
     const data = generateScaleData(

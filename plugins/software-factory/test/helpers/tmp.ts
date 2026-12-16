@@ -49,7 +49,7 @@ export function writeTmpFile(base: string, rel: string, content: string): void {
 /** A temp dir that is removed when the test file ends. */
 export function makeTmp(prefix: string): string {
   const dir = fs.mkdtempSync(path.join(tmpBase(), prefix));
-  removeAtFileEnd(() => fs.rmSync(dir, { recursive: true, force: true }));
+  removeAtFileEnd(() => removeTree(dir));
   return dir;
 }
 

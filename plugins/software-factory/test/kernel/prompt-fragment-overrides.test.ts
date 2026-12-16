@@ -1,8 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FIXTURE_PROCESS_DEFAULT } from "../helpers/fixture-process.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { loadConfigs } from "../../src/kernel/config.js";
 import type { TurnTarget } from "../../src/kernel/flow-context.js";
@@ -19,6 +26,9 @@ import {
 import { dryRunPrompts } from "../../src/kernel/prompt-dry-run.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
 import { sagaReminderVar } from "../../src/kernel/saga-reminder.js";
+
+const TEST_TIMEOUT_MS = 120_000;
+if (process.platform === "win32") setDefaultTimeout(TEST_TIMEOUT_MS);
 
 const OVERRIDDEN_FRAGMENTS = [
   "bootstrap-assignment",
@@ -39,7 +49,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  fs.rmSync(root, { recursive: true, force: true });
+  removeTree(root);
 });
 
 function writeOverride(name: string, body: string): void {
@@ -49,59 +59,66 @@ function writeOverride(name: string, body: string): void {
 }
 
 describe("prompt fragment overrides", () => {
-  it("honours repo overrides for every kernel and CLI prompt fragment", () => {
-    for (const name of OVERRIDDEN_FRAGMENTS) {
-      writeOverride(name, `custom-${name}-marker\n`);
-    }
+  it(
+    "honours repo overrides for every kernel and CLI prompt fragment",
+    () => {
+      for (const name of OVERRIDDEN_FRAGMENTS) {
+        writeOverride(name, `custom-${name}-marker\n`);
+      }
 
-    const configs = loadConfigs(root, {
-      processDefaultPath: FIXTURE_PROCESS_DEFAULT,
-    });
-    const renders = new Map(
-      dryRunPrompts(configs, root).map((render) => [render.name, render.text]),
-    );
-    for (const name of OVERRIDDEN_FRAGMENTS) {
-      expect(renders.get(name)).toContain(`custom-${name}-marker`);
-    }
+      const configs = loadConfigs(root, {
+        processDefaultPath: FIXTURE_PROCESS_DEFAULT,
+      });
+      const renders = new Map(
+        dryRunPrompts(configs, root).map((render) => [
+          render.name,
+          render.text,
+        ]),
+      );
+      for (const name of OVERRIDDEN_FRAGMENTS) {
+        expect(renders.get(name)).toContain(`custom-${name}-marker`);
+      }
 
-    const prompts = loadPrompts(configs.process, root);
-    const target: TurnTarget = {
-      prompt: "pm",
-      alias: "pm-strong",
-      harness: new FakeHarness({ id: "fake" }),
-      model: { id: "m1" },
-      tiers: [],
-      tierOffset: 0,
-    };
-    expect(
-      pmLadderNote(
-        prompts,
-        { alias: "pm-strong", mandate: "escalated-first" },
-        target,
-        [],
-      ),
-    ).toBe("custom-pm-ladder-marker");
-    const steer: Steer = {
-      id: "s1",
-      file: "001-s1.md",
-      relPath: "mailbox/inbox/001-s1.md",
-      text: "recheck api",
-      hash: "abc123",
-      urgent: false,
-    };
-    expect(steerInjectionNote(prompts, steer)).toBe(
-      "custom-pm-steer-inject-marker",
-    );
-    expect(mergeConflictAsk(prompts, "abcdef123456", ["a.ts"])).toBe(
-      "custom-merge-conflict-marker",
-    );
-    expect(sagaReminderVar(prompts, 25, 20)).toBe(
-      "custom-saga-reminder-marker\n\n",
-    );
-    expect(resumeNote(prompts, "relaunch", { branch: "feat/x" })).toBe(
-      "\ncustom-resume-marker",
-    );
-  });
+      const prompts = loadPrompts(configs.process, root);
+      const target: TurnTarget = {
+        prompt: "pm",
+        alias: "pm-strong",
+        harness: new FakeHarness({ id: "fake" }),
+        model: { id: "m1" },
+        tiers: [],
+        tierOffset: 0,
+      };
+      expect(
+        pmLadderNote(
+          prompts,
+          { alias: "pm-strong", mandate: "escalated-first" },
+          target,
+          [],
+        ),
+      ).toBe("custom-pm-ladder-marker");
+      const steer: Steer = {
+        id: "s1",
+        file: "001-s1.md",
+        relPath: "mailbox/inbox/001-s1.md",
+        text: "recheck api",
+        hash: "abc123",
+        urgent: false,
+      };
+      expect(steerInjectionNote(prompts, steer)).toBe(
+        "custom-pm-steer-inject-marker",
+      );
+      expect(mergeConflictAsk(prompts, "abcdef123456", ["a.ts"])).toBe(
+        "custom-merge-conflict-marker",
+      );
+      expect(sagaReminderVar(prompts, 25, 20)).toBe(
+        "custom-saga-reminder-marker\n\n",
+      );
+      expect(resumeNote(prompts, "relaunch", { branch: "feat/x" })).toBe(
+        "\ncustom-resume-marker",
+      );
+    },
+    TEST_TIMEOUT_MS,
+  );
 });
 
 function sampleTarget(): TurnTarget {

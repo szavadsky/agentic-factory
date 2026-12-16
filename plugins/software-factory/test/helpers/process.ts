@@ -5,6 +5,9 @@ import fs from "node:fs";
 import { childEnv } from "../../src/core/env.js";
 import { newSeamId } from "../../src/core/seam-marker.js";
 import { trackSeamGroup } from "../../src/core/seam-processes.js";
+import { SPAWN_ALLOWANCE_MS } from "./host-latency.js";
+
+const PROCESS_WAIT_MS = 5_000 + SPAWN_ALLOWANCE_MS;
 
 function isAlive(pid: number): boolean {
   try {
@@ -34,7 +37,7 @@ export function readPids(file: string): number[] {
  */
 export async function waitDead(
   pids: number[],
-  timeoutMs = 5000,
+  timeoutMs = PROCESS_WAIT_MS,
 ): Promise<number[]> {
   const deadline = Date.now() + timeoutMs;
   let alive = pids.filter((pid) => isAlive(pid));
@@ -48,7 +51,7 @@ export async function waitDead(
 /** Waits for a fake worker to record its first lingering pid. */
 export async function waitForPids(
   file: string,
-  timeoutMs = 5_000,
+  timeoutMs = PROCESS_WAIT_MS,
 ): Promise<number[]> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -62,7 +65,7 @@ export async function waitForPids(
 /** Waits for a fake worker to record a single pid in `pidFile`. */
 export async function waitForPid(
   pidFile: string,
-  timeoutMs = 5_000,
+  timeoutMs = PROCESS_WAIT_MS,
 ): Promise<number> {
   const [pid] = await waitForPids(pidFile, timeoutMs);
   if (pid === undefined) {
@@ -129,12 +132,12 @@ export function spawnLiveSeam(dir: string): {
   return { pid, release: trackSeamGroup(dir, pid, seamId) };
 }
 
-/** Polls `check` until it holds; throws naming `label` after five seconds. */
+/** Polls `check` until it holds; throws naming `label` after the load-scaled wait. */
 export async function waitForCondition(
   check: () => boolean,
   label: string,
 ): Promise<void> {
-  const deadline = Date.now() + 5_000;
+  const deadline = Date.now() + PROCESS_WAIT_MS;
   while (Date.now() < deadline) {
     if (check()) return;
     await Bun.sleep(10);

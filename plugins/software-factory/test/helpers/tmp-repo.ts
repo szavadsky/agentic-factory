@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { removeAtFileEnd } from "../setup/tmp-cleanup.js";
-import { makeTmp, tmpBase } from "./tmp.js";
+import { makeTmp, removeTree, tmpBase } from "./tmp.js";
 
 export interface TmpRepo {
   dir: string;
@@ -79,10 +79,7 @@ function removeSiblingDirs(dir: string): void {
  */
 function removeFactoryWorktrees(dir: string): void {
   const parent = path.resolve(dir, "..", ".factory-worktrees");
-  fs.rmSync(path.join(parent, path.basename(dir)), {
-    recursive: true,
-    force: true,
-  });
+  removeTree(path.join(parent, path.basename(dir)));
   try {
     fs.rmdirSync(parent);
   } catch (error) {

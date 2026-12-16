@@ -1,8 +1,17 @@
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import fs from "node:fs";
-import { makeTmp } from "../helpers/tmp.js";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
 import { loadConfigs } from "../../src/kernel/config.js";
 import { dryRunPrompts } from "../../src/kernel/prompt-dry-run.js";
+
+const TEST_TIMEOUT_MS = 120_000;
+if (process.platform === "win32") setDefaultTimeout(TEST_TIMEOUT_MS);
 
 /** Every follow-up ask the dry-run must show, its template and a line it cannot omit. */
 const FOLLOW_UP_ASKS = [
@@ -44,10 +53,10 @@ beforeAll(() => {
       render.text,
     ]),
   );
-});
+}, TEST_TIMEOUT_MS);
 
 afterAll(() => {
-  fs.rmSync(root, { recursive: true, force: true });
+  removeTree(root);
 });
 
 describe("follow-up asks in the dry-run", () => {

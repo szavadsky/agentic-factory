@@ -4,6 +4,7 @@ import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
 import { waitForPids } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
+import { SPAWN_ALLOWANCE_MS } from "../helpers/host-latency.js";
 
 describe("Windows forceful tree kill (live)", () => {
   it.skipIf(process.platform !== "win32")(
@@ -38,6 +39,6 @@ describe("Windows forceful tree kill (live)", () => {
         if (child.pid) hostOs().killGroup(child.pid, "SIGKILL");
       }
     },
-    20_000,
+    60_000 + SPAWN_ALLOWANCE_MS,
   );
 });

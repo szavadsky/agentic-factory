@@ -29,6 +29,9 @@ import type {
 } from "./types.js";
 import { windowsShellScratchApi } from "./windows-scratch.js";
 
+/** `taskkill` is a Windows process spawn too: loaded spawns measured ~10s, past the 5s exec default. */
+const TASKKILL_TIMEOUT_MS = 30_000;
+
 const POWERSHELL = "powershell.exe";
 /** The hidden-console wrapper script, run by the factory's own Bun. */
 const CONSOLE_WRAPPER = fileURLToPath(
@@ -241,7 +244,9 @@ function windowsSignalApi(
     killGroup: (pgid, _signal) => {
       if (pgid <= 0) return;
       try {
-        primitives.exec("taskkill", ["/PID", String(pgid), "/T", "/F"]);
+        primitives.exec("taskkill", ["/PID", String(pgid), "/T", "/F"], {
+          timeoutMs: TASKKILL_TIMEOUT_MS,
+        });
       } catch {
         // Best-effort like the POSIX group kill: a dead group is the outcome.
       }

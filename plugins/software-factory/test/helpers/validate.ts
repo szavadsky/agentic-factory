@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { dispatch } from "../../src/cli/dispatch.js";
 import { BOUNDARY_STEPS } from "../../src/kernel/types.js";
-import { tmpBase } from "./tmp.js";
+import { removeTree, tmpBase } from "./tmp.js";
 
 export function taskFile(slug: string, deps: string[]): string {
   return `---\nslug: ${slug}\ntitle: ${slug}\nkind: task\nflow: implement-review\ndeps: [${deps.join(", ")}]\nscope:\n  - "src/**"\n---\n\nDone when: ${slug} works\n`;
@@ -110,7 +110,7 @@ export function withTmp(
     try {
       await fn(root);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTree(root);
     }
   };
 }

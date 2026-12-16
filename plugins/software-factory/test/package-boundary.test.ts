@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -10,10 +10,12 @@ import {
   type ParsedSource,
 } from "../scripts/ast.js";
 import { hostOs } from "../src/core/os/index.js";
-import { makeTmp } from "./helpers/tmp.js";
+import { makeTmp, removeTree } from "./helpers/tmp.js";
 
 const PACKAGE_ROOT = path.join(import.meta.dir, "..");
 const TEST_ROOT = import.meta.dir;
+const TEST_TIMEOUT_MS = 120_000;
+if (process.platform === "win32") setDefaultTimeout(TEST_TIMEOUT_MS);
 
 interface Resolution {
   file: string;
@@ -295,16 +297,20 @@ function scanFixture(files: Record<string, string>): Resolution[] {
   try {
     return findEscapes(root, path.join(root, "test"));
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTree(root);
   }
 }
 
 describe("package boundary", () => {
-  it("keeps every test source resolving inside the package", () => {
-    // The package-only export carries nothing beside the package, so a test
-    // that resolves a sibling is red at promote, not here.
-    expect(findEscapes(PACKAGE_ROOT, TEST_ROOT)).toEqual([]);
-  }, 30_000);
+  it(
+    "keeps every test source resolving inside the package",
+    () => {
+      // The package-only export carries nothing beside the package, so a test
+      // that resolves a sibling is red at promote, not here.
+      expect(findEscapes(PACKAGE_ROOT, TEST_ROOT)).toEqual([]);
+    },
+    TEST_TIMEOUT_MS,
+  );
 
   it("flags a path expression that leaves the package root", () => {
     const found = scanFixture({
