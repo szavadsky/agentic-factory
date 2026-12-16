@@ -8,6 +8,7 @@ import { packageRoot } from "../../src/kernel/config.js";
 import { architectDeliveryFindings } from "../../src/kernel/delivery-status.js";
 import {
   intentProse,
+  linkedIntentSlugs,
   parseIntentSlugs,
   resolveGoalIntent,
   unannotatedSections,
@@ -135,7 +136,15 @@ describe("unannotatedSections", () => {
     const intent = treeFile("INTENT.md");
     const sagaIntent = treeFile("plugins/self-improve/fixtures/saga/intent.md");
     if (intent === undefined || sagaIntent === undefined) return;
-    expect(unannotatedSections(fs.readFileSync(intent, "utf8"))).toEqual([]);
+    const central = fs.readFileSync(intent, "utf8");
+    expect(unannotatedSections(central)).toEqual([]);
+    const linked = linkedIntentSlugs(intent, path.dirname(intent), central);
+    expect(linked.files.length).toBeGreaterThan(0);
+    for (const file of linked.files) {
+      expect(unannotatedSections(fs.readFileSync(file.abs, "utf8"))).toEqual(
+        [],
+      );
+    }
     expect(unannotatedSections(fs.readFileSync(sagaIntent, "utf8"))).toEqual(
       [],
     );
@@ -404,6 +413,109 @@ describe("pointer intent slugs", () => {
       expect(findings).toEqual([
         'delivery-status.md:2: unknown intent slug "KernelCore"',
       ]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("follows relative linked intent files in link order", async () => {
+    const { root, checkout, store } = await pointerSetup(POINTER_INTENT);
+    try {
+      const central = [
+        "# Intent",
+        "",
+        "- [Core](intent/core.md)",
+        "- [More](./intent/more.md)",
+      ].join("\n");
+      const core = [
+        "# Core",
+        "",
+        "- [[KernelCore]] The kernel is deterministic.",
+      ].join("\n");
+      const more = [
+        "# More",
+        "",
+        "- [[ctxOnly:ModelEconomics]] Costs vary.",
+      ].join("\n");
+      fs.writeFileSync(path.join(checkout, "INTENT.md"), central, "utf8");
+      fs.mkdirSync(path.join(checkout, "intent"), { recursive: true });
+      fs.writeFileSync(path.join(checkout, "intent", "core.md"), core, "utf8");
+      fs.writeFileSync(path.join(checkout, "intent", "more.md"), more, "utf8");
+      const resolved = await resolveGoalIntent(store, { checkout });
+      expect(resolved).toEqual({
+        kind: "pointer",
+        path: "INTENT.md",
+        text: central,
+        slugs: [
+          { slug: "KernelCore", ctxOnly: false, heading: "Core" },
+          { slug: "ModelEconomics", ctxOnly: true, heading: "More" },
+        ],
+      });
+      await expect(
+        pointerFindings(
+          store,
+          checkout,
+          "- KernelCore — satisfied: src/kernel",
+        ),
+      ).resolves.toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("skips a missing linked intent file and collects slugs from present ones", async () => {
+    const central = [
+      "# Intent",
+      "",
+      "- [Core](intent/core.md)",
+      "- [Missing](intent/missing.md)",
+    ].join("\n");
+    const core = [
+      "# Core",
+      "",
+      "- [[KernelCore]] The kernel is deterministic.",
+    ].join("\n");
+    const { root, checkout, store } = await pointerSetup(POINTER_INTENT, {
+      rel: "INTENT.md",
+      body: central,
+    });
+    try {
+      fs.mkdirSync(path.join(checkout, "intent"), { recursive: true });
+      fs.writeFileSync(path.join(checkout, "intent", "core.md"), core, "utf8");
+      const resolved = await resolveGoalIntent(store, { checkout });
+      expect(resolved).toEqual({
+        kind: "pointer",
+        path: "INTENT.md",
+        text: central,
+        slugs: [{ slug: "KernelCore", ctxOnly: false, heading: "Core" }],
+      });
+      await expect(
+        pointerFindings(
+          store,
+          checkout,
+          "- KernelCore — satisfied: src/kernel",
+        ),
+      ).resolves.toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("skips a linked intent file that escapes the checkout", async () => {
+    const central = ["# Intent", "", "- [Outside](../outside.md)"].join("\n");
+    const { root, checkout, store } = await pointerSetup(POINTER_INTENT, {
+      rel: "INTENT.md",
+      body: central,
+    });
+    try {
+      fs.writeFileSync(path.join(root, "outside.md"), INTENT, "utf8");
+      const resolved = await resolveGoalIntent(store, { checkout });
+      expect(resolved).toEqual({
+        kind: "pointer",
+        path: "INTENT.md",
+        text: central,
+        slugs: [],
+      });
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
