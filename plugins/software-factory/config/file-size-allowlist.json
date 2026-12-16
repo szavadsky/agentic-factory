@@ -24,6 +24,5 @@
   "test/prompts.test.ts": "split-prompts-test",
   "src/kernel/derive-task-gates.ts": "split-derive-task-gates",
   "src/kernel/dev-cicd-incidents.ts": "split-dev-cicd-incidents",
-  "test/harness/omp-resume.test.ts": "split-omp-resume-test",
   "test/kernel/dev-cicd-concern.test.ts": "split-dev-cicd-concern-test"
 }

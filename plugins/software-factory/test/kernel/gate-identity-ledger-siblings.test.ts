@@ -127,6 +127,12 @@ function makeMinimalRuntime(
 }
 
 describe("gate-identity-ledger siblings: separate holds, dev-cicd, and pre-existing fast gates", () => {
+  registerSiblingsPart1();
+  registerSiblingsPart2();
+  registerSiblingsPart3();
+});
+
+function registerSiblingsPart1(): void {
   it(
     "separate-hold stops holding once the ledger resolves the slow-gate identity",
     async () => {
@@ -237,7 +243,9 @@ describe("gate-identity-ledger siblings: separate holds, dev-cicd, and pre-exist
     },
     TEST_TIMEOUT_MS,
   );
+}
 
+function registerSiblingsPart2(): void {
   it(
     "dev-cicd deduplicates repeated identical flaky/slow/failing reports by identity while allowing new files and regressions",
     async () => {
@@ -362,7 +370,9 @@ describe("gate-identity-ledger siblings: separate holds, dev-cicd, and pre-exist
     },
     TEST_TIMEOUT_MS,
   );
+}
 
+function registerSiblingsPart3(): void {
   it(
     "preexistingWithLedger shields unrelated tasks from ledger-owned fast-gate reds while still checking the owning repair task",
     async () => {
@@ -481,4 +491,4 @@ describe("gate-identity-ledger siblings: separate holds, dev-cicd, and pre-exist
     },
     TEST_TIMEOUT_MS,
   );
-});
+}

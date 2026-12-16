@@ -21,7 +21,7 @@ import type {
   RunConfig,
 } from "../../src/kernel/types.js";
 import { usage } from "../helpers/usage.js";
-import { runtimeFor } from "./digest-fixtures.js";
+import { digestCostRows, runtimeFor } from "./digest-fixtures.js";
 import { TEST_ARCHITECTURE, TEST_BOUNDARY } from "./helpers.js";
 import { promptWithMap } from "./turn-map-helpers.js";
 
@@ -30,43 +30,6 @@ import { promptWithMap } from "./turn-map-helpers.js";
 // on the loaded host, over bun's 5 s default and near the gate's 20 s bound
 // under parallel slots. 120 s stays bounded for a true hang.
 const TEST_TIMEOUT_MS = 120_000;
-
-interface DigestCostRow {
-  role: string;
-  alias: string;
-  costUsd: number | undefined;
-  unpricedTurns: number;
-}
-
-/** Reads the script-written cost table, not the scout's appended prose. */
-function digestCostRows(text: string): DigestCostRow[] {
-  const section = text
-    .split("## Cost and turns by role")[1]!
-    .split("\n## ")[0]!;
-  return section
-    .split("\n")
-    .filter(
-      (line) =>
-        line.startsWith("| ") &&
-        !line.startsWith("| role ") &&
-        !line.startsWith("| (none)"),
-    )
-    .map((line) => {
-      const cells = line
-        .slice(1, -1)
-        .split(" | ")
-        .map((cell) => cell.trim());
-      const cost = cells[6]!;
-      const dollars = /^\$([\d.]+)/.exec(cost)?.[1];
-      const unpriced = /^.*?(\d+) unpriced turn/.exec(cost)?.[1];
-      return {
-        role: cells[0]!,
-        alias: cells[1]!,
-        costUsd: dollars === undefined ? undefined : Number(dollars),
-        unpricedTurns: unpriced === undefined ? 0 : Number(unpriced),
-      };
-    });
-}
 
 describe("launch digest", () => {
   launchDigestPart1();

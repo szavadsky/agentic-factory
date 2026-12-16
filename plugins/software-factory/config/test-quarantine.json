@@ -341,6 +341,11 @@
       "owner": "fast-suite-recensus"
     },
     {
+      "file": "test/harness/omp-resume-lease.test.ts",
+      "reason": "slow on Windows: split from the omp-resume file already quarantined for 2026-12-15 gate-load slowness",
+      "owner": "fast-suite-recensus"
+    },
+    {
       "file": "test/harness/omp-resume.test.ts",
       "reason": "slow on Windows: 36 s of test time under gate load in the 2026-12-15 measurement",
       "owner": "fast-suite-recensus"
