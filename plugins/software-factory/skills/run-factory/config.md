@@ -514,7 +514,7 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
 - `limits`: `iterations` (default 1; top-architect passes only), `epicConsults`
   (default 1; parallel epic consults per epic per top iteration, separately
   bounded so a consult never spends a top pass; 0 disables parallel consults),
-  `overallSemaphore`, `planCheckRounds` (default 2),
+  `overallSemaphore`, `scriptSemaphore`, `planCheckRounds` (default 2),
   `parkAmends`, `turns`, `wallMinutes`, `usd`,
   `iterationUsd`, `subscriptionUse`, `turnMinutes`, `iterationMinutes`,
   `infraRetrySeconds`, `steerDebounceSeconds` (also times the PM's mid-iteration concern-disposition turns), `minTmpFreeBytes`. One PM concern-disposition turn lists one batch of unmarked concerns and debts (blocking first, then oldest) with the count left for later turns; a listed item left unjudged stays open for the next turn, and the turn's validated marks and stall routes stand. `onInfra`
@@ -560,11 +560,7 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   holds that subscription's semaphore, implicit max 1 unless a semaphore with that name is declared. A turn whose
   step, subscription and harness name one semaphore still takes one count;
   dispatch admits a turn whose fallback-chain tier has every semaphore free and
-  falls back to the next tier when one is taken. `limits.overallSemaphore` names
-  the semaphore every dispatch-admitted task turn holds; boundary and script
-  turns hold only their step, harness and subscription names. A reference to
-  an undeclared name, or two layers declaring one name with different maxes, is
-  a pre-flight finding. A gate holding a semaphore exports `FACTORY_GATE_CPUS`
+  falls back to the next tier when one is taken. `limits.overallSemaphore` names the semaphore every dispatch-admitted agent turn holds around its harness calls; `limits.scriptSemaphore` names the semaphore script-only turns hold, defaulting to an implicit `script` semaphore (max 8) when unset and undeclared, so existing configs keep working. Script-only turns—gates/checks, merges, commits, sync/base-advance/cut-gates and settlement—hold only the script semaphore and never the agentic step, harness, subscription or overall counts. A reference to an undeclared explicit name, or two layers declaring one name with different maxes, is a pre-flight finding. A gate holding a semaphore exports `FACTORY_GATE_CPUS`
   (host cores divided by the largest `max` it holds, floored at one), the tests
   runner caps it at 12 for its sweep and retry, and a gate holding none exports
   nothing.
@@ -710,7 +706,7 @@ file and key:
 - every task type that names a flow or a kernel outcome schema the process
   layer does not define, and every follow-up declared on the trivial flow,
   which never follows up;
-- every semaphore reference (`limits.overallSemaphore`, `harnesses.<id>.semaphore`,
+- every semaphore reference (`limits.overallSemaphore`, `limits.scriptSemaphore`, `harnesses.<id>.semaphore`,
   `gates.<id>.semaphores`, `flows.<flow>.steps.<id>.semaphores`) that no layer
   declares, or two layers declaring one semaphore name with different maxes;
 - every fallback tier that changes the primary without naming its subscription
