@@ -185,13 +185,13 @@ function registerDerivePart4(): void {
     expect(state.tasks.work!.status).toBe("ready");
   });
 
-  it("sends a green implement turn to QA and a red one back to implementation", () => {
+  it("sends a green implement turn to QA and a red one to the gate decider", () => {
     const green = derive([task("a")], [implement(1), doneCheck(2)]);
     expect(green.tasks.a!.phase).toBe("qa");
     expect(green.tasks.a!.round).toBe(1);
 
     const red = derive([task("a")], [implement(1), redCheck(2)]);
-    expect(red.tasks.a!.phase).toBe("implement");
+    expect(red.tasks.a!.phase).toBe("decide");
     expect(red.tasks.a!.round).toBe(1);
   });
 }
