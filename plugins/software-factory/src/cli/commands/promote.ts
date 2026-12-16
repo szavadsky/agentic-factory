@@ -41,6 +41,7 @@ const PROMOTE_TREE_PATHS: readonly string[] = [
   "CONTRIBUTING.md",
   "LICENSE",
   "INTENT.md",
+  "intent",
   "docs",
 ];
 

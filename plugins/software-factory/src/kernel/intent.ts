@@ -10,6 +10,7 @@ import { boundaryTarget } from "./flow-context.js";
 import { unifiedDiff } from "./intent-diff.js";
 import {
   checkoutSourceFile,
+  linkedIntentSlugs,
   intentProse,
   parseIntentSlugs,
   repoRel,
@@ -103,6 +104,14 @@ function readFile(abs: string): string | null {
   }
 }
 
+/** Whether the central intent file or any linked file changed during the turn. */
+function intentChanged(turn: IntentTurn): boolean {
+  return (
+    readFile(turn.file) !== turn.before ||
+    turn.linkedFiles.some((f) => readFile(f.abs) !== f.before)
+  );
+}
+
 /** Checkout entries besides the edited file and the goal note. */
 async function foreignChanges(
   runtime: KernelRuntime,
@@ -111,6 +120,7 @@ async function foreignChanges(
   const entries = await porcelainStatus(runtime.paths.goalCheckout);
   const kept = new Set<string>(turn.dirtyBefore);
   if (turn.repoRel !== undefined) kept.add(turn.repoRel);
+  for (const linked of turn.linkedFiles) kept.add(linked.rel);
   const noteRel = repoRel(runtime.paths.goalCheckout, turn.notePath);
   if (noteRel !== undefined) kept.add(noteRel);
   return entries.map((entry) => entry.path).filter((rel) => !kept.has(rel));
@@ -168,12 +178,83 @@ interface IntentTurn {
   before: string;
   /** The edited file's checkout-relative path; absent when it is the note. */
   repoRel?: string;
+  /** Intent files linked from the central file, with their pre-turn text. */
+  linkedFiles: readonly { abs: string; rel: string; before: string }[];
   /** Checkout paths already dirty before the turn; never blamed on it. */
   dirtyBefore: readonly string[];
   /** What the commit message names: the steer id, or the front's triage. */
   label: string;
   /** An annotation turn: triage found the intent has unannotated sections. */
   annotate?: boolean;
+}
+
+/** The repo-relative paths a turn may edit: the edited file and any linked intent files. */
+function editableRels(turn: IntentTurn): string {
+  return [turn.rel, ...turn.linkedFiles.map((f) => f.rel)].join(", ");
+}
+
+/** Restores the edited, note and linked files and any foreign edit, and records the revert. */
+async function restoreIntentTurn(
+  runtime: KernelRuntime,
+  turn: IntentTurn,
+  outcome: { status: string } | undefined,
+  after: string | null,
+  noteChanged: boolean,
+  foreign: string[],
+): Promise<RecordEnd> {
+  const restored: string[] = [];
+  if (after !== turn.before) {
+    fs.writeFileSync(turn.file, turn.before, "utf8");
+    restored.push(turn.rel);
+  }
+  if (noteChanged) {
+    fs.writeFileSync(turn.notePath, turn.noteBefore, "utf8");
+    restored.push(INTENT_FILE);
+  }
+  for (const f of turn.linkedFiles) {
+    if (readFile(f.abs) !== f.before) {
+      fs.writeFileSync(f.abs, f.before, "utf8");
+      restored.push(f.rel);
+    }
+  }
+  await revertForeignChanges(runtime, foreign);
+  restored.push(...foreign);
+  const rels = [...new Set(restored)].sort();
+  if (rels.length === 0) return {};
+  const reason =
+    foreign.length > 0
+      ? `the intent turn may edit only ${editableRels(turn)}`
+      : noteChanged
+        ? "the goal note is a pointer; leave it untouched"
+        : `only a delivered outcome keeps its edit (status ${outcome?.status ?? "none"})`;
+  await recordIntentRevert(runtime.store, {
+    iteration: turn.iteration,
+    slug: turn.slug,
+    restored: rels,
+    reason,
+  });
+  return {};
+}
+
+/** Computes the diffs and changed paths of a carried intent edit. */
+function carriedIntentChanges(
+  turn: IntentTurn,
+  after: string | null,
+): { diff: string; changedPaths: string[] } {
+  const diffs: string[] = [];
+  const changedPaths: string[] = [];
+  if (after !== null && after !== turn.before) {
+    diffs.push(unifiedDiff(turn.before, after, turn.rel));
+    if (turn.repoRel !== undefined) changedPaths.push(turn.repoRel);
+  }
+  for (const f of turn.linkedFiles) {
+    const cur = readFile(f.abs);
+    if (cur !== f.before) {
+      diffs.push(unifiedDiff(f.before, cur ?? "", f.rel));
+      changedPaths.push(f.rel);
+    }
+  }
+  return { diff: diffs.join("\n"), changedPaths };
 }
 
 /**
@@ -194,44 +275,26 @@ async function settleIntent(
   const carried =
     outcome?.status === "done" &&
     after !== null &&
-    after !== turn.before &&
+    intentChanged(turn) &&
     !noteChanged &&
     foreign.length === 0;
   if (!carried) {
-    const restored: string[] = [];
-    if (after !== turn.before) {
-      fs.writeFileSync(turn.file, turn.before, "utf8");
-      restored.push(turn.rel);
-    }
-    if (noteChanged) {
-      fs.writeFileSync(turn.notePath, turn.noteBefore, "utf8");
-      restored.push(INTENT_FILE);
-    }
-    await revertForeignChanges(runtime, foreign);
-    restored.push(...foreign);
-    const rels = [...new Set(restored)].sort();
-    if (rels.length === 0) return {};
-    const reason =
-      foreign.length > 0
-        ? `the intent turn may edit only ${turn.rel}`
-        : noteChanged
-          ? "the goal note is a pointer; leave it untouched"
-          : `only a delivered outcome keeps its edit (status ${outcome?.status ?? "none"})`;
-    await recordIntentRevert(runtime.store, {
-      iteration: turn.iteration,
-      slug: turn.slug,
-      restored: rels,
-      reason,
-    });
-    return {};
+    return restoreIntentTurn(
+      runtime,
+      turn,
+      outcome,
+      after,
+      noteChanged,
+      foreign,
+    );
   }
-  const diff = unifiedDiff(turn.before, after, turn.rel);
+  const { diff, changedPaths } = carriedIntentChanges(turn, after);
   if (turn.repoRel === undefined) return { diff };
   const commit = await commitAll(
     runtime.repo,
     runtime.paths.goalCheckout,
     `factory: ${turn.label} intent change`,
-    { paths: [turn.repoRel] },
+    { paths: changedPaths },
   );
   return commit === null ? { diff } : { diff, commit };
 }
@@ -242,7 +305,20 @@ async function settleIntent(
  * interpretation": the intent's words, headings and requirements survive.
  */
 function annotationFindings(turn: IntentTurn, after: string): string[] {
-  if (parseIntentSlugs(after).length === 0) {
+  const linkedCurrents: { rel: string; before: string; cur: string }[] = [];
+  for (const f of turn.linkedFiles) {
+    const cur = readFile(f.abs);
+    if (cur === null) {
+      return [
+        `the intent file ${f.rel} is missing; restore it and add the slug annotations`,
+      ];
+    }
+    linkedCurrents.push({ rel: f.rel, before: f.before, cur });
+  }
+  const totalSlugs =
+    parseIntentSlugs(after).length +
+    linkedCurrents.reduce((sum, f) => sum + parseIntentSlugs(f.cur).length, 0);
+  if (totalSlugs === 0) {
     return [
       `the intent ${turn.rel} still has no [[Slug]] annotation; mark each separately analyzable slice`,
     ];
@@ -267,6 +343,36 @@ function annotationFindings(turn: IntentTurn, after: string): string[] {
       `the intent ${turn.rel} still has sections without a [[Slug]] annotation: ${missing.map((heading) => `"${heading}"`).join(", ")}; annotate each in place`,
     ];
   }
+  const missingLinkedRels: string[] = [];
+  const missingHeadings: string[] = [];
+  for (const f of linkedCurrents) {
+    if (intentProse(f.cur) !== intentProse(f.before)) {
+      return [
+        `the intent ${f.rel} changed beyond its slug annotations; add annotations in place and keep every word`,
+      ];
+    }
+    const linkedKept = new Set(
+      parseIntentSlugs(f.cur).map((item) => item.slug),
+    );
+    const linkedDropped = parseIntentSlugs(f.before)
+      .map((item) => item.slug)
+      .filter((slug) => !linkedKept.has(slug));
+    if (linkedDropped.length > 0) {
+      return [
+        `the intent ${f.rel} lost the existing annotation(s) ${linkedDropped.map((slug) => `[[${slug}]]`).join(", ")}; keep every existing annotation`,
+      ];
+    }
+    const linkedMissing = unannotatedSections(f.cur);
+    if (linkedMissing.length > 0) {
+      missingLinkedRels.push(f.rel);
+      missingHeadings.push(...linkedMissing);
+    }
+  }
+  if (missingHeadings.length > 0) {
+    return [
+      `the intent ${missingLinkedRels.join(", ")} still has sections without a [[Slug]] annotation: ${missingHeadings.map((heading) => `"${heading}"`).join(", ")}; annotate each in place`,
+    ];
+  }
   return [];
 }
 
@@ -284,7 +390,7 @@ async function intentFindings(
         ? `the intent file ${turn.rel} is missing; restore it and add the slug annotations`
         : `the intent file ${turn.rel} is missing; restore it and carry the steer`,
     ];
-  if (after === turn.before)
+  if (!intentChanged(turn))
     return [
       turn.annotate
         ? `the intent ${turn.rel} is unchanged; add a [[Slug]] annotation to each separately analyzable slice`
@@ -312,7 +418,7 @@ async function intentFindings(
     ? []
     : [
         intentRuleFinding(
-          `the intent turn changed ${foreign.join(", ")}; edit only ${turn.rel}`,
+          `the intent turn changed ${foreign.join(", ")}; edit only ${editableRels(turn)}`,
         ),
       ];
 }
@@ -352,11 +458,25 @@ async function runIntentTurn(
   const source = await intentSource(runtime, noteBefore);
   const file = source?.abs ?? notePath;
   const before = fs.readFileSync(file, "utf8");
+  const linked =
+    source !== undefined
+      ? linkedIntentSlugs(
+          file,
+          path.resolve(runtime.paths.goalCheckout),
+          before,
+        )
+      : undefined;
+  const linkedFiles = (linked?.files ?? []).map((f) => ({
+    abs: f.abs,
+    rel: f.rel,
+    before: fs.readFileSync(f.abs, "utf8"),
+  }));
   // A fully annotated intent needs no triage turn.
+  const own = parseIntentSlugs(before).length;
   if (
     annotate &&
-    parseIntentSlugs(before).length > 0 &&
-    unannotatedSections(before).length === 0
+    ((own > 0 && unannotatedSections(before).length === 0) ||
+      (linked?.slugs.length ?? 0) > own)
   )
     return undefined;
   const dirtyBefore = (await porcelainStatus(runtime.paths.goalCheckout)).map(
@@ -371,6 +491,7 @@ async function runIntentTurn(
     rel: source?.rel ?? INTENT_FILE,
     before,
     ...(source ? { repoRel: source.rel } : {}),
+    linkedFiles,
     dirtyBefore,
     label: request.slug ?? "front triage",
     ...(annotate ? { annotate } : {}),
@@ -386,7 +507,11 @@ async function runIntentTurn(
         round: 1,
         // The source path is declared before the turn so a task settling beside
         // it reads the edit and its commit as the intent turn's, not its own.
-        ...(source ? { checkoutWrites: [source.rel] } : {}),
+        ...(source && linked
+          ? {
+              checkoutWrites: [source.rel, ...linked.files.map((f) => f.rel)],
+            }
+          : {}),
       },
       vars: {
         iteration: String(iteration),
