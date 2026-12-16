@@ -114,113 +114,135 @@ async function stageMergeVerdict(verdict: "red" | "infra", fixed?: string) {
 }
 
 function testChecksRedVerdict() {
-  it("routes verdict: red in task checks to normal gate adjudication and never stamps infra", async () => {
-    const probeDir = makeTmp("factory-red-c-");
-    const fixed = path.join(probeDir, "fixed");
-    const { repo, goalDir, goal } = setupFlowRepo({
-      gates: [{ id: "script", command: `test -f "${fixed}" || exit 127` }],
-    });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      let implCalls = 0;
-      harness.script(
-        (req, ctx) => {
-          implCalls += 1;
-          fs.writeFileSync(path.join(req.cwd!, "a.txt"), `v${implCalls}\n`);
-          if (implCalls >= 2) fs.writeFileSync(fixed, "ok\n", "utf8");
-          ctx.writeOutcome(
-            outcome({
-              summary: `impl ${implCalls}`,
-              changeSummary: "add a.txt",
-            }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "implement" }), fallback: true },
-      );
-      harness.script(
-        (req, ctx) => {
-          writeInfraIncident(goalDir, {
-            verdict: "red",
-            fix: { layer: "run", path: "a.txt", summary: "task broke script" },
-          });
-          ctx.writeOutcome(outcome({ summary: "red verdict" }));
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "infra" }), fallback: true },
-      );
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(
-        runtime,
-        task("a", { flow: "just-implement", scope: ["a.txt"] }),
-      );
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(implCalls).toBe(2);
-      const records = await runtime.store.listRecords();
-      expect(
-        derive(
-          await runtime.store.listTasks(),
-          records,
-          runtime.configs.process.flows,
-        ).tasks.a!.status,
-      ).toBe("merged");
-      const redCheck = records.find(
-        (r) => r.slug === "a" && r.step === "checks" && r.ok === false,
-      );
-      expect(redCheck?.checks?.[0]?.details).toMatchObject({ verdict: "red" });
-      expect(
-        (redCheck?.checks?.[0]?.details as Record<string, unknown> | undefined)
-          ?.kind,
-      ).toBeUndefined();
-    } finally {
-      cleanupFlowRepo(repo);
-      fs.rmSync(probeDir, { recursive: true, force: true });
-    }
-  }, TEST_TIMEOUT_MS);
+  it(
+    "routes verdict: red in task checks to normal gate adjudication and never stamps infra",
+    async () => {
+      const probeDir = makeTmp("factory-red-c-");
+      const fixed = path.join(probeDir, "fixed");
+      const { repo, goalDir, goal } = setupFlowRepo({
+        gates: [{ id: "script", command: `test -f "${fixed}" || exit 127` }],
+      });
+      try {
+        const harness = new FakeHarness({ id: "fake" });
+        let implCalls = 0;
+        harness.script(
+          (req, ctx) => {
+            implCalls += 1;
+            fs.writeFileSync(path.join(req.cwd!, "a.txt"), `v${implCalls}\n`);
+            if (implCalls >= 2) fs.writeFileSync(fixed, "ok\n", "utf8");
+            ctx.writeOutcome(
+              outcome({
+                summary: `impl ${implCalls}`,
+                changeSummary: "add a.txt",
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "implement" }), fallback: true },
+        );
+        harness.script(
+          (req, ctx) => {
+            writeInfraIncident(goalDir, {
+              verdict: "red",
+              fix: {
+                layer: "run",
+                path: "a.txt",
+                summary: "task broke script",
+              },
+            });
+            ctx.writeOutcome(outcome({ summary: "red verdict" }));
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "infra" }), fallback: true },
+        );
+        const runtime = await makeRuntime(repo, goal, { fake: harness });
+        await writeTask(
+          runtime,
+          task("a", { flow: "just-implement", scope: ["a.txt"] }),
+        );
+        await runDispatch(runtime, { ...noBound, iteration: 1 });
+        expect(implCalls).toBe(2);
+        const records = await runtime.store.listRecords();
+        expect(
+          derive(
+            await runtime.store.listTasks(),
+            records,
+            runtime.configs.process.flows,
+          ).tasks.a!.status,
+        ).toBe("merged");
+        const redCheck = records.find(
+          (r) => r.slug === "a" && r.step === "checks" && r.ok === false,
+        );
+        expect(redCheck?.checks?.[0]?.details).toMatchObject({
+          verdict: "red",
+        });
+        expect(
+          (
+            redCheck?.checks?.[0]?.details as
+              | Record<string, unknown>
+              | undefined
+          )?.kind,
+        ).toBeUndefined();
+      } finally {
+        cleanupFlowRepo(repo);
+        fs.rmSync(probeDir, { recursive: true, force: true });
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
 }
 
 function testMergeChecksVerdicts() {
-  it("routes persistent infra and red verdicts correctly inside mergeChecks", async () => {
-    const probeDir = makeTmp("factory-merge-i-");
-    const redRun = await stageMergeVerdict("red", path.join(probeDir, "fixed"));
-    try {
-      expect(redRun.implCalls()).toBe(2);
-      const records = await redRun.runtime.store.listRecords();
-      expect(
-        derive(
-          await redRun.runtime.store.listTasks(),
-          records,
-          redRun.runtime.configs.process.flows,
-        ).tasks.a!.status,
-      ).toBe("merged");
-      const failedMerge = records.find(
-        (r) => r.slug === "a" && r.step === "merge" && r.ok === false,
+  it(
+    "routes persistent infra and red verdicts correctly inside mergeChecks",
+    async () => {
+      const probeDir = makeTmp("factory-merge-i-");
+      const redRun = await stageMergeVerdict(
+        "red",
+        path.join(probeDir, "fixed"),
       );
-      expect(failedMerge?.cause?.kind).not.toBe("infra");
-      expect(
-        (
-          failedMerge?.checks?.[0]?.details as
-            | Record<string, unknown>
-            | undefined
-        )?.kind,
-      ).toBeUndefined();
-    } finally {
-      cleanupFlowRepo(redRun.repo);
-      fs.rmSync(probeDir, { recursive: true, force: true });
-    }
-    const infraRun = await stageMergeVerdict("infra");
-    try {
-      expect(infraRun.result.reason).toBe("infra");
-      const records = await infraRun.runtime.store.listRecords();
-      const mergeCheck = records.find(
-        (r) => r.slug === "a" && r.step === "merge-checks" && r.ok === false,
-      );
-      expect(mergeCheck?.checks?.[0]?.details).toMatchObject({ kind: "infra" });
-      expect(records.filter((r) => r.step === "park")).toHaveLength(0);
-    } finally {
-      cleanupFlowRepo(infraRun.repo);
-    }
-  }, TEST_TIMEOUT_MS);
+      try {
+        expect(redRun.implCalls()).toBe(2);
+        const records = await redRun.runtime.store.listRecords();
+        expect(
+          derive(
+            await redRun.runtime.store.listTasks(),
+            records,
+            redRun.runtime.configs.process.flows,
+          ).tasks.a!.status,
+        ).toBe("merged");
+        const failedMerge = records.find(
+          (r) => r.slug === "a" && r.step === "merge" && r.ok === false,
+        );
+        expect(failedMerge?.cause?.kind).not.toBe("infra");
+        expect(
+          (
+            failedMerge?.checks?.[0]?.details as
+              | Record<string, unknown>
+              | undefined
+          )?.kind,
+        ).toBeUndefined();
+      } finally {
+        cleanupFlowRepo(redRun.repo);
+        fs.rmSync(probeDir, { recursive: true, force: true });
+      }
+      const infraRun = await stageMergeVerdict("infra");
+      try {
+        expect(infraRun.result.reason).toBe("infra");
+        const records = await infraRun.runtime.store.listRecords();
+        const mergeCheck = records.find(
+          (r) => r.slug === "a" && r.step === "merge-checks" && r.ok === false,
+        );
+        expect(mergeCheck?.checks?.[0]?.details).toMatchObject({
+          kind: "infra",
+        });
+        expect(records.filter((r) => r.step === "park")).toHaveLength(0);
+      } finally {
+        cleanupFlowRepo(infraRun.repo);
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
 }
 
 describe("infra verdict checks & merge adjudication routing", () => {

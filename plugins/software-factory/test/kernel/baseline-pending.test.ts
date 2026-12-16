@@ -63,56 +63,60 @@ describe("pending base checks", () => {
     expect(settled).toBe(true);
   });
 
-  it("hands a slow base's red to the implementer turn through the resolve stage", async () => {
-    const prompts: string[] = [];
-    await runDispatchScenario({
-      repo: {
-        gates: [{ id: "package", command: "sleep 2; test -f fixed.txt" }],
-      },
-      tasks: [task("task", { scope: ["feature.txt"] })],
-      script: (harness) => {
-        harness.script((req, ctx) => {
-          // The agent-visible ask is the instruction plus its context map (req.prompt alone is only the map pointer).
-          prompts.push(promptWithMap(req));
-          fs.writeFileSync(
-            path.join(req.cwd!, "feature.txt"),
-            "feature\n",
-            "utf8",
-          );
-          ctx.writeOutcome(
-            outcome({
-              summary: "added feature.txt",
-              changeSummary: "add feature.txt",
-            }),
-          );
-          return fakeTurnResult(req);
-        });
-        harness.script((req, ctx) => {
-          prompts.push(promptWithMap(req));
-          ctx.writeOutcome(
-            outcome({
-              summary: "approved",
-              verdict: "approve",
-              changeSummary: "add feature.txt",
-            }),
-          );
-          return fakeTurnResult(req);
-        });
-      },
-      prime: async (runtime) => {
-        await preflight({
-          configs: runtime.configs,
-          paths: runtime.paths,
-          store: runtime.store,
-          harnesses: runtime.harnesses,
-        });
-      },
-      assert: async () => {
-        expect(prompts).toHaveLength(2);
-        for (const prompt of prompts) {
-          expect(prompt).toContain("was red before any task (pre-existing):");
-        }
-      },
-    });
-  }, TEST_TIMEOUT_MS);
+  it(
+    "hands a slow base's red to the implementer turn through the resolve stage",
+    async () => {
+      const prompts: string[] = [];
+      await runDispatchScenario({
+        repo: {
+          gates: [{ id: "package", command: "sleep 2; test -f fixed.txt" }],
+        },
+        tasks: [task("task", { scope: ["feature.txt"] })],
+        script: (harness) => {
+          harness.script((req, ctx) => {
+            // The agent-visible ask is the instruction plus its context map (req.prompt alone is only the map pointer).
+            prompts.push(promptWithMap(req));
+            fs.writeFileSync(
+              path.join(req.cwd!, "feature.txt"),
+              "feature\n",
+              "utf8",
+            );
+            ctx.writeOutcome(
+              outcome({
+                summary: "added feature.txt",
+                changeSummary: "add feature.txt",
+              }),
+            );
+            return fakeTurnResult(req);
+          });
+          harness.script((req, ctx) => {
+            prompts.push(promptWithMap(req));
+            ctx.writeOutcome(
+              outcome({
+                summary: "approved",
+                verdict: "approve",
+                changeSummary: "add feature.txt",
+              }),
+            );
+            return fakeTurnResult(req);
+          });
+        },
+        prime: async (runtime) => {
+          await preflight({
+            configs: runtime.configs,
+            paths: runtime.paths,
+            store: runtime.store,
+            harnesses: runtime.harnesses,
+          });
+        },
+        assert: async () => {
+          expect(prompts).toHaveLength(2);
+          for (const prompt of prompts) {
+            expect(prompt).toContain("was red before any task (pre-existing):");
+          }
+        },
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
 });

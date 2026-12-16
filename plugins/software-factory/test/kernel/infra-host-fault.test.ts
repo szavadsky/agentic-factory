@@ -110,243 +110,281 @@ describe("host-fault fingerprint adjudication", () => {
     );
   }
 
-  it("fingerprints a 126 host fault by gates and normalised cause, never by slug or timeout", () => {
-    expect(hostFaultFingerprint([gateStartCheck(CAUSE_A)])).toBe(
-      "broken|git shell /tmp resolves to <path> which is missing",
-    );
-    expect(hostFaultFingerprint([gateStartCheck(CAUSE_B)])).toBe(
-      hostFaultFingerprint([gateStartCheck(CAUSE_A)]),
-    );
-    expect(hostFaultFingerprint([timedOutCheck()])).toBeUndefined();
-    expect(
-      hostFaultFingerprint([gateStartCheck(CAUSE_A), timedOutCheck()]),
-    ).toBeUndefined();
-    expect(isGateStartFailure(timedOutCheck())).toBe(false);
-    expect(
-      hostFaultFingerprint([
-        gateStartCheck("a completely different scratch failure"),
-      ]),
-    ).not.toBe(hostFaultFingerprint([gateStartCheck(CAUSE_A)]));
-  }, TEST_TIMEOUT_MS);
-
-  it("runs exactly one infra turn for concurrent tasks sharing a 126 cause and caches the stop verdict", async () => {
-    const { repo, runtime, infraTurns } = await setupAdjudication(
-      { verdict: "infra", handling: "stop" },
-      25,
-    );
-    try {
-      const results = await Promise.all(
-        (
-          [
-            ["a", CAUSE_A],
-            ["b", CAUSE_B],
-            ["c", CAUSE_A],
-          ] as [string, string][]
-        ).map(([slug, cause]) =>
-          adjudicate(runtime, slug, [gateStartCheck(cause)]),
-        ),
+  it(
+    "fingerprints a 126 host fault by gates and normalised cause, never by slug or timeout",
+    () => {
+      expect(hostFaultFingerprint([gateStartCheck(CAUSE_A)])).toBe(
+        "broken|git shell /tmp resolves to <path> which is missing",
       );
-      expect(infraTurns()).toBe(1);
-      for (const result of results) {
-        expect(result.infra).toBeDefined();
-        expect(result.incident?.verdict).toBe("infra");
+      expect(hostFaultFingerprint([gateStartCheck(CAUSE_B)])).toBe(
+        hostFaultFingerprint([gateStartCheck(CAUSE_A)]),
+      );
+      expect(hostFaultFingerprint([timedOutCheck()])).toBeUndefined();
+      expect(
+        hostFaultFingerprint([gateStartCheck(CAUSE_A), timedOutCheck()]),
+      ).toBeUndefined();
+      expect(isGateStartFailure(timedOutCheck())).toBe(false);
+      expect(
+        hostFaultFingerprint([
+          gateStartCheck("a completely different scratch failure"),
+        ]),
+      ).not.toBe(hostFaultFingerprint([gateStartCheck(CAUSE_A)]));
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "runs exactly one infra turn for concurrent tasks sharing a 126 cause and caches the stop verdict",
+    async () => {
+      const { repo, runtime, infraTurns } = await setupAdjudication(
+        { verdict: "infra", handling: "stop" },
+        25,
+      );
+      try {
+        const results = await Promise.all(
+          (
+            [
+              ["a", CAUSE_A],
+              ["b", CAUSE_B],
+              ["c", CAUSE_A],
+            ] as [string, string][]
+          ).map(([slug, cause]) =>
+            adjudicate(runtime, slug, [gateStartCheck(cause)]),
+          ),
+        );
+        expect(infraTurns()).toBe(1);
+        for (const result of results) {
+          expect(result.infra).toBeDefined();
+          expect(result.incident?.verdict).toBe("infra");
+        }
+        const d = await adjudicate(runtime, "d", [gateStartCheck(CAUSE_B)]);
+        expect(d.infra).toBeDefined();
+        expect(infraTurns()).toBe(1);
+        const state = await loadInfraHandling(runtime.paths.recordsDir);
+        expect(state.incidents).toHaveLength(1);
+        expect(state.incidents[0]?.slug).toBeUndefined();
+        expect(state.incidents[0]?.handling).toBe("stop");
+        expect(state.incidents[0]?.gates).toEqual(["broken"]);
+      } finally {
+        cleanupFlowRepo(repo);
       }
-      const d = await adjudicate(runtime, "d", [gateStartCheck(CAUSE_B)]);
-      expect(d.infra).toBeDefined();
-      expect(infraTurns()).toBe(1);
-      const state = await loadInfraHandling(runtime.paths.recordsDir);
-      expect(state.incidents).toHaveLength(1);
-      expect(state.incidents[0]?.slug).toBeUndefined();
-      expect(state.incidents[0]?.handling).toBe("stop");
-      expect(state.incidents[0]?.gates).toEqual(["broken"]);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, TEST_TIMEOUT_MS);
+    },
+    TEST_TIMEOUT_MS,
+  );
 
-  it("forwards an escalated host-fault concern only once per fingerprint", async () => {
-    const { repo, runtime, infraTurns } = await setupAdjudication({
-      verdict: "infra",
-      handling: "escalate",
-    });
-    try {
-      const a = await adjudicate(runtime, "a", [gateStartCheck(CAUSE_A)]);
-      const b = await adjudicate(runtime, "b", [gateStartCheck(CAUSE_B)]);
-      expect(infraTurns()).toBe(1);
-      expect(a.infra).toBeDefined();
-      expect(b.infra).toBeDefined();
-      expect(
-        (await runtime.store.listRecords()).filter(
-          (r) => r.step === "infra" && r.actor === "script",
-        ),
-      ).toHaveLength(1);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, TEST_TIMEOUT_MS);
+  it(
+    "forwards an escalated host-fault concern only once per fingerprint",
+    async () => {
+      const { repo, runtime, infraTurns } = await setupAdjudication({
+        verdict: "infra",
+        handling: "escalate",
+      });
+      try {
+        const a = await adjudicate(runtime, "a", [gateStartCheck(CAUSE_A)]);
+        const b = await adjudicate(runtime, "b", [gateStartCheck(CAUSE_B)]);
+        expect(infraTurns()).toBe(1);
+        expect(a.infra).toBeDefined();
+        expect(b.infra).toBeDefined();
+        expect(
+          (await runtime.store.listRecords()).filter(
+            (r) => r.step === "infra" && r.actor === "script",
+          ),
+        ).toHaveLength(1);
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
 
-  it("shares one turn between a contained merge adjudication holding the lock and a concurrent lock-mode task", async () => {
-    const { repo, runtime, infraTurns } = await setupAdjudication(
-      { verdict: "infra", handling: "escalate" },
-      25,
-    );
-    try {
-      const mergePromise = integrationExclusive(runtime, () =>
-        adjudicateInfraChecks(
-          runtime,
-          1,
-          "merge-checks",
-          runtime.paths.goalCheckout,
-          [gateStartCheck(CAUSE_A)],
-          new Set(),
-          { slug: "b", round: 1, lock: false },
-        ),
+  it(
+    "shares one turn between a contained merge adjudication holding the lock and a concurrent lock-mode task",
+    async () => {
+      const { repo, runtime, infraTurns } = await setupAdjudication(
+        { verdict: "infra", handling: "escalate" },
+        25,
       );
-      const taskPromise = adjudicate(runtime, "a", [gateStartCheck(CAUSE_B)]);
-      const [merge, taskResult] = await Promise.all([
-        mergePromise,
-        taskPromise,
-      ]);
-      expect(infraTurns()).toBe(1);
-      expect(merge.infra).toBeDefined();
-      expect(taskResult.infra).toBeDefined();
-      expect(taskResult.incident?.verdict).toBe("infra");
-      expect(
-        (await runtime.store.listRecords()).filter(
-          (r) => r.step === "infra" && r.actor === "script",
-        ),
-      ).toHaveLength(1);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, TEST_TIMEOUT_MS);
+      try {
+        const mergePromise = integrationExclusive(runtime, () =>
+          adjudicateInfraChecks(
+            runtime,
+            1,
+            "merge-checks",
+            runtime.paths.goalCheckout,
+            [gateStartCheck(CAUSE_A)],
+            new Set(),
+            { slug: "b", round: 1, lock: false },
+          ),
+        );
+        const taskPromise = adjudicate(runtime, "a", [gateStartCheck(CAUSE_B)]);
+        const [merge, taskResult] = await Promise.all([
+          mergePromise,
+          taskPromise,
+        ]);
+        expect(infraTurns()).toBe(1);
+        expect(merge.infra).toBeDefined();
+        expect(taskResult.infra).toBeDefined();
+        expect(taskResult.incident?.verdict).toBe("infra");
+        expect(
+          (await runtime.store.listRecords()).filter(
+            (r) => r.step === "infra" && r.actor === "script",
+          ),
+        ).toHaveLength(1);
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
 
-  it("ends the host epoch on a clean gate run so the next failure gets a fresh turn", async () => {
-    const { repo, runtime, infraTurns } = await setupAdjudication({
-      verdict: "infra",
-      handling: "stop",
-    });
-    try {
-      const a = await adjudicate(runtime, "a", [gateStartCheck(CAUSE_A)]);
-      expect(a.infra).toBeDefined();
-      expect(infraTurns()).toBe(1);
-      const clean = await adjudicate(runtime, "x", [
-        {
-          name: "broken",
-          ok: true,
-          summary: "pass",
-          output: "",
-          fingerprint: "fp-ok",
+  it(
+    "ends the host epoch on a clean gate run so the next failure gets a fresh turn",
+    async () => {
+      const { repo, runtime, infraTurns } = await setupAdjudication({
+        verdict: "infra",
+        handling: "stop",
+      });
+      try {
+        const a = await adjudicate(runtime, "a", [gateStartCheck(CAUSE_A)]);
+        expect(a.infra).toBeDefined();
+        expect(infraTurns()).toBe(1);
+        const clean = await adjudicate(runtime, "x", [
+          {
+            name: "broken",
+            ok: true,
+            summary: "pass",
+            output: "",
+            fingerprint: "fp-ok",
+          },
+        ]);
+        expect(clean.infra).toBeUndefined();
+        const b = await adjudicate(runtime, "b", [gateStartCheck(CAUSE_A)]);
+        expect(b.infra).toBeDefined();
+        expect(infraTurns()).toBe(2);
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "keeps timeout infra per-task with no host caching",
+    async () => {
+      const { repo, runtime, infraTurns } = await setupAdjudication({
+        verdict: "infra",
+        handling: "stop",
+      });
+      try {
+        const a = await adjudicate(runtime, "a", [timedOutCheck()]);
+        const b = await adjudicate(runtime, "b", [timedOutCheck()]);
+        expect(infraTurns()).toBe(2);
+        expect(a.infra).toBeDefined();
+        expect(b.infra).toBeDefined();
+        const state = await loadInfraHandling(runtime.paths.recordsDir);
+        expect(state.incidents).toHaveLength(2);
+        expect(state.incidents.map((incident) => incident.slug)).toEqual([
+          "a",
+          "b",
+        ]);
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "records distinct rounds for serial infra turns queued on the integration lock",
+    async () => {
+      const { repo, runtime, infraTurns } = await setupAdjudication({
+        verdict: "red",
+      });
+      try {
+        await Promise.all([
+          adjudicate(runtime, "a", [timedOutCheck()]),
+          adjudicate(runtime, "b", [timedOutCheck()]),
+          adjudicate(runtime, "c", [timedOutCheck()]),
+        ]);
+        expect(infraTurns()).toBe(3);
+        const infraRecords = (await runtime.store.listRecords()).filter(
+          (r) => r.step === "infra",
+        );
+        const agentRecords = infraRecords.filter((r) => r.actor === "agent");
+        const rounds = agentRecords.map((r) => r.round).sort((x, y) => x - y);
+        expect(agentRecords).toHaveLength(3);
+        expect(rounds).toEqual([1, 2, 3]);
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "applies a cached red verdict without a second turn",
+    async () => {
+      const { repo, runtime, infraTurns } = await setupAdjudication({
+        verdict: "red",
+      });
+      try {
+        const a = await adjudicate(runtime, "a", [gateStartCheck(CAUSE_A)]);
+        expect(a.infra).toBeUndefined();
+        expect(a.checks[0]?.details).toMatchObject({ verdict: "red" });
+        expect(
+          (a.checks[0]?.details as Record<string, unknown> | undefined)?.kind,
+        ).not.toBe("infra");
+        const b = await adjudicate(runtime, "b", [gateStartCheck(CAUSE_B)]);
+        expect(b.infra).toBeUndefined();
+        expect(b.checks[0]?.details).toMatchObject({ verdict: "red" });
+        expect(
+          (b.checks[0]?.details as Record<string, unknown> | undefined)?.kind,
+        ).not.toBe("infra");
+        expect(infraTurns()).toBe(1);
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "replays a cached retry per task so its own gate rerun still happens",
+    async () => {
+      const counter = path.join(makeTmp("factory-host-retry-"), "runs");
+      const { repo, goalDir, goal } = setupFlowRepo({
+        gates: [
+          { id: "broken", command: `printf x >> '${counter}'; exit 126` },
+        ],
+      });
+      let turns = 0;
+      const harness = new FakeHarness({ id: "fake" });
+      harness.script(
+        (req, ctx) => {
+          turns += 1;
+          writeInfraYaml(goalDir, { verdict: "infra", handling: "retry" });
+          ctx.writeOutcome(outcome({ summary: "infra verdict delivered" }));
+          return fakeTurnResult(req);
         },
-      ]);
-      expect(clean.infra).toBeUndefined();
-      const b = await adjudicate(runtime, "b", [gateStartCheck(CAUSE_A)]);
-      expect(b.infra).toBeDefined();
-      expect(infraTurns()).toBe(2);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, TEST_TIMEOUT_MS);
-
-  it("keeps timeout infra per-task with no host caching", async () => {
-    const { repo, runtime, infraTurns } = await setupAdjudication({
-      verdict: "infra",
-      handling: "stop",
-    });
-    try {
-      const a = await adjudicate(runtime, "a", [timedOutCheck()]);
-      const b = await adjudicate(runtime, "b", [timedOutCheck()]);
-      expect(infraTurns()).toBe(2);
-      expect(a.infra).toBeDefined();
-      expect(b.infra).toBeDefined();
-      const state = await loadInfraHandling(runtime.paths.recordsDir);
-      expect(state.incidents).toHaveLength(2);
-      expect(state.incidents.map((incident) => incident.slug)).toEqual([
-        "a",
-        "b",
-      ]);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, TEST_TIMEOUT_MS);
-
-  it("records distinct rounds for serial infra turns queued on the integration lock", async () => {
-    const { repo, runtime, infraTurns } = await setupAdjudication({
-      verdict: "red",
-    });
-    try {
-      await Promise.all([
-        adjudicate(runtime, "a", [timedOutCheck()]),
-        adjudicate(runtime, "b", [timedOutCheck()]),
-        adjudicate(runtime, "c", [timedOutCheck()]),
-      ]);
-      expect(infraTurns()).toBe(3);
-      const infraRecords = (await runtime.store.listRecords()).filter(
-        (r) => r.step === "infra",
+        { when: whenTurn({ step: "infra" }), fallback: true },
       );
-      const agentRecords = infraRecords.filter((r) => r.actor === "agent");
-      const rounds = agentRecords.map((r) => r.round).sort((x, y) => x - y);
-      expect(agentRecords).toHaveLength(3);
-      expect(rounds).toEqual([1, 2, 3]);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, TEST_TIMEOUT_MS);
-
-  it("applies a cached red verdict without a second turn", async () => {
-    const { repo, runtime, infraTurns } = await setupAdjudication({
-      verdict: "red",
-    });
-    try {
-      const a = await adjudicate(runtime, "a", [gateStartCheck(CAUSE_A)]);
-      expect(a.infra).toBeUndefined();
-      expect(a.checks[0]?.details).toMatchObject({ verdict: "red" });
-      expect(
-        (a.checks[0]?.details as Record<string, unknown> | undefined)?.kind,
-      ).not.toBe("infra");
-      const b = await adjudicate(runtime, "b", [gateStartCheck(CAUSE_B)]);
-      expect(b.infra).toBeUndefined();
-      expect(b.checks[0]?.details).toMatchObject({ verdict: "red" });
-      expect(
-        (b.checks[0]?.details as Record<string, unknown> | undefined)?.kind,
-      ).not.toBe("infra");
-      expect(infraTurns()).toBe(1);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, TEST_TIMEOUT_MS);
-
-  it("replays a cached retry per task so its own gate rerun still happens", async () => {
-    const counter = path.join(makeTmp("factory-host-retry-"), "runs");
-    const { repo, goalDir, goal } = setupFlowRepo({
-      gates: [{ id: "broken", command: `printf x >> '${counter}'; exit 126` }],
-    });
-    let turns = 0;
-    const harness = new FakeHarness({ id: "fake" });
-    harness.script(
-      (req, ctx) => {
-        turns += 1;
-        writeInfraYaml(goalDir, { verdict: "infra", handling: "retry" });
-        ctx.writeOutcome(outcome({ summary: "infra verdict delivered" }));
-        return fakeTurnResult(req);
-      },
-      { when: whenTurn({ step: "infra" }), fallback: true },
-    );
-    const runtime = await makeRuntime(repo, goal, { fake: harness });
-    const runs = () =>
-      fs.existsSync(counter) ? fs.readFileSync(counter, "utf8").length : 0;
-    try {
-      const a = await adjudicate(runtime, "a", [gateStartCheck(CAUSE_A)]);
-      expect(a.infra).toBeDefined();
-      expect(turns).toBe(1);
-      expect(runs()).toBe(1);
-      const b = await adjudicate(runtime, "b", [gateStartCheck(CAUSE_B)]);
-      expect(b.infra).toBeDefined();
-      expect(turns).toBe(1);
-      expect(runs()).toBe(2);
-    } finally {
-      cleanupFlowRepo(repo);
-      fs.rmSync(path.dirname(counter), { recursive: true, force: true });
-    }
-  }, TEST_TIMEOUT_MS);
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      const runs = () =>
+        fs.existsSync(counter) ? fs.readFileSync(counter, "utf8").length : 0;
+      try {
+        const a = await adjudicate(runtime, "a", [gateStartCheck(CAUSE_A)]);
+        expect(a.infra).toBeDefined();
+        expect(turns).toBe(1);
+        expect(runs()).toBe(1);
+        const b = await adjudicate(runtime, "b", [gateStartCheck(CAUSE_B)]);
+        expect(b.infra).toBeDefined();
+        expect(turns).toBe(1);
+        expect(runs()).toBe(2);
+      } finally {
+        cleanupFlowRepo(repo);
+        fs.rmSync(path.dirname(counter), { recursive: true, force: true });
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
 });
