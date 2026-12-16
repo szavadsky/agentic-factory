@@ -22,7 +22,7 @@ aliases:
         subscription: claude
   pm:
     harness: omp
-    model: opencode-go/muse-ember-1.1-free
+    model: opencode-zen/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
     escalateTo: escalation
@@ -33,7 +33,7 @@ aliases:
         subscription: opencode-go
   digest:
     harness: omp
-    model: opencode-go/muse-ember-1.1-free
+    model: opencode-zen/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
     fallbacks:
@@ -43,7 +43,7 @@ aliases:
         subscription: opencode-go
   intent:
     harness: omp
-    model: opencode-go/muse-ember-1.1-free
+    model: opencode-zen/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
     fallbacks:
@@ -53,7 +53,7 @@ aliases:
         subscription: opencode-go
   implementer:
     harness: omp
-    model: opencode-go/muse-ember-1.1-free
+    model: opencode-zen/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
     timeouts:
@@ -65,7 +65,7 @@ aliases:
         subscription: opencode-go
   implementer-b:
     harness: omp
-    model: opencode-go/muse-ember-1.1-free
+    model: opencode-zen/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
     fallbacks:
@@ -75,7 +75,7 @@ aliases:
         subscription: opencode-go
   researcher:
     harness: omp
-    model: opencode-go/muse-ember-1.1-free
+    model: opencode-zen/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
     fallbacks:
@@ -85,7 +85,7 @@ aliases:
         subscription: opencode-go
   reviewer:
     harness: omp
-    model: opencode-go/muse-ember-1.1-free
+    model: opencode-zen/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
     timeouts:
@@ -97,7 +97,7 @@ aliases:
         subscription: opencode-go
   qa:
     harness: omp
-    model: opencode-go/muse-ember-1.1-free
+    model: opencode-zen/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
     timeouts:
@@ -109,7 +109,7 @@ aliases:
         subscription: opencode-go
   plan-reviewer:
     harness: omp
-    model: opencode-go/muse-ember-1.1-free
+    model: opencode-zen/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
     timeouts:
@@ -121,7 +121,7 @@ aliases:
         subscription: opencode-go
   plan-checker:
     harness: omp
-    model: opencode-go/muse-ember-1.1-free
+    model: opencode-zen/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
     timeouts:
@@ -133,7 +133,7 @@ aliases:
         subscription: opencode-go
   escalation:
     harness: omp
-    model: opencode-go/muse-ember-1.1-free
+    model: opencode-zen/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
     timeouts:
@@ -145,7 +145,7 @@ aliases:
         subscription: opencode-go # the Go account, not a Claude pool leg
   steward:
     harness: omp
-    model: opencode-go/muse-ember-1.1-free
+    model: opencode-zen/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
     fallbacks:
@@ -155,7 +155,7 @@ aliases:
         subscription: opencode-go
   pack-preparer:
     harness: omp
-    model: opencode-go/muse-ember-1.1-free
+    model: opencode-zen/muse-ember-1.1-free
     effort: max
     subscription: opencode-go-free
     fallbacks:
@@ -204,7 +204,7 @@ priceIds:
   opus: anthropic/claude-opus-5.5
   anthropic/claude-opus-5-5: anthropic/claude-opus-5.5
   openai-codex/gpt-6.3-astra: openai/gpt-6.3-astra
-  opencode-go/muse-ember-1.1-free: meta/muse-ember
+  opencode-zen/muse-ember-1.1-free: meta/muse-ember-1.1
 
 semaphores:
   - { name: opencode-go, max: 5 }
