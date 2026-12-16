@@ -6,7 +6,13 @@ import type { OmpLogEvidence } from "./types.js";
 /** How much of the log's end is read; a fatal error is the last thing omp logs. */
 const TAIL_BYTES = 32 * 1024;
 const MAX_ERROR_LINES = 3;
-const ERROR_LINE = /\blevel=(?:error|fatal)\b/;
+const LOGFMT_ERROR = /\blevel=(?:error|fatal)\b/;
+const JSON_ERROR = /"level"\s*:\s*"(?:error|fatal)"/;
+
+/** omp writes JSON lines; logfmt `level=` lines are the older and debug form. */
+function isErrorLine(line: string): boolean {
+  return LOGFMT_ERROR.test(line) || JSON_ERROR.test(line);
+}
 
 /**
  * Directories omp may write `omp.<date>.<pid>.log` to: the XDG state root when
@@ -81,7 +87,7 @@ export function readOmpLogEvidence(
     if (!file) return undefined;
     const errors = readTail(file)
       .split(/\r?\n/)
-      .filter((line) => ERROR_LINE.test(line))
+      .filter(isErrorLine)
       .slice(-MAX_ERROR_LINES);
     return errors.length > 0 ? { path: file, errors } : undefined;
   } catch {

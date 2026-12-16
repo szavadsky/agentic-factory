@@ -1,5 +1,6 @@
 import path from "node:path";
 import { logger } from "../core/logger.js";
+import { BASELINE_INFRA_STEP } from "./baseline-state.js";
 import { currentLaunchId } from "../core/seam-marker.js";
 import { commitStep } from "./flow-commit.js";
 import { deliveredIngestionComplete, ingestionStepIds } from "./ingestion.js";
@@ -77,7 +78,10 @@ function deliveredIngestionOutcome(
  * preflight base check writes its `baseline` record concurrently, and it is
  * live, not an orphan of a dead launch.
  */
-export const PREFLIGHT_STEPS: ReadonlySet<string> = new Set(["baseline"]);
+export const PREFLIGHT_STEPS: ReadonlySet<string> = new Set([
+  "baseline",
+  BASELINE_INFRA_STEP,
+]);
 
 async function settleRecordDir(
   store: ArtifactStore,

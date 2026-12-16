@@ -42,6 +42,27 @@ describe("readOmpLogEvidence", () => {
     });
   });
 
+  it("reads the JSON lines omp writes today", () => {
+    const json = JSON.stringify({
+      timestamp: "2026-12-16T10:00:00.000Z",
+      level: "error",
+      pid: 4242,
+      message: "RPC output delivery failed",
+      error:
+        "Error: RPC output spool limit of 134217728 undelivered bytes exceeded",
+    });
+    const file = writeLog(4242, [
+      JSON.stringify({ level: "debug", message: "start" }),
+      json,
+    ]);
+    const evidence = readOmpLogEvidence(4242, 0, { HOME: home });
+    expect(evidence).toEqual({ path: file, errors: [json] });
+    const stop = classifyOmpTurn({
+      failure: { code: 1, signal: null, stderr: "", log: evidence },
+    });
+    expect(stop).toMatchObject({ cause: "crash", remedy: "redirect-output" });
+  });
+
   it("ignores another pid's log, a log older than the spawn, and an error-free log", () => {
     writeLog(1111, [SPOOL_ERROR]);
     writeLog(4242, ["level=debug message=fine"]);

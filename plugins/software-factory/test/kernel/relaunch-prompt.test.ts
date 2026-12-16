@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   isRelaunchStep,
+  relaunchesDeNovo,
   relaunchRemedy,
 } from "../../src/kernel/flow-context.js";
 import type { StepRecord } from "../../src/kernel/types.js";
@@ -89,5 +90,32 @@ describe("relaunchRemedy", () => {
     expect(relaunchRemedy([spooled, completed], "beta", "implement", 0)).toBe(
       undefined,
     );
+  });
+});
+
+describe("relaunchesDeNovo", () => {
+  it("starts de novo after a harness-reported crash", () => {
+    expect(relaunchesDeNovo([crashRecord()], "beta", "implement", 0)).toBe(
+      true,
+    );
+  });
+
+  it("resumes the intact session after a crash startup recovery sealed", () => {
+    const sealed = crashRecord({
+      orphan: {
+        reason: "record left unended by a dead launch",
+        closedBy: "recovery",
+        checkedAt: "2026-01-01T00:00:00.000Z",
+      },
+    });
+    expect(relaunchesDeNovo([sealed], "beta", "implement", 0)).toBe(false);
+    expect(isRelaunchStep([sealed], "beta", "implement", 0)).toBe(true);
+  });
+
+  it("is not a relaunch once a later turn completed the step", () => {
+    const completed = record({ seq: 2, endedAt: "2026-01-01T00:01:00.000Z" });
+    expect(
+      relaunchesDeNovo([crashRecord(), completed], "beta", "implement", 0),
+    ).toBe(false);
   });
 });

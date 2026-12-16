@@ -7,6 +7,7 @@
 import type { SessionRef, StopRemedy } from "../harness/types.js";
 import { DECIDE_STEP, decideStep, isDecideStep } from "./pending-signal.js";
 import { isCrashStop } from "./cause.js";
+import { isRecoverySealedCrash } from "./derive-task-gates.js";
 import {
   frontTarget,
   frontTaskClass,
@@ -186,6 +187,22 @@ export function isRelaunchStep(
   return crashedLatest(records, slug, stepId, revision) !== undefined;
 }
 
+/**
+ * Whether the relaunch starts de novo: the harness reported the crash, so the
+ * stored session may be what it could not carry (an overgrown tree). A crash
+ * recovery sealed after the launch itself died left the session intact, so
+ * that relaunch resumes it.
+ */
+export function relaunchesDeNovo(
+  records: readonly StepRecord[],
+  slug: string,
+  stepId: string,
+  revision: number,
+): boolean {
+  const crashed = crashedLatest(records, slug, stepId, revision);
+  return crashed !== undefined && !isRecoverySealedCrash(crashed);
+}
+
 /** What the crash a relaunch resumes says the retry must change, if it names one. */
 export function relaunchRemedy(
   records: readonly StepRecord[],
@@ -341,12 +358,18 @@ function stepPriorSession(
   records: readonly StepRecord[],
 ): SessionRef | undefined {
   const isDecide = isDecideStep(step);
-  // A crashed step relaunches de novo; see `isRelaunchStep`.
-  if (!isDecide && isRelaunchStep(records, task.slug, step.id, task.revision)) {
+  // A step the harness crashed relaunches de novo; see `relaunchesDeNovo`.
+  if (
+    !isDecide &&
+    relaunchesDeNovo(records, task.slug, step.id, task.revision)
+  ) {
     return undefined;
   }
   const resumes =
-    isDecide || isAcceptanceStep(step) || isFixTurn(flow, state, step.id);
+    isDecide ||
+    isAcceptanceStep(step) ||
+    isRelaunchStep(records, task.slug, step.id, task.revision) ||
+    isFixTurn(flow, state, step.id);
   if (!resumes) return undefined;
   const followUp = step.followUp ?? { mode: "same-session" };
   if (followUp.mode === "de-novo") return undefined;

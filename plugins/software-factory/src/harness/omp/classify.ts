@@ -179,7 +179,9 @@ function classifyFailure(failure: OmpTurnFailure): Stop {
   const prefix = `omp log ${log.path}: `;
   const budget = MAX_DETAILS_CHARS - head.length - prefix.length - 2;
   const errors = budget > 0 ? stopDetails(log.errors.join(" | "), budget) : "";
-  const details = budget > 0 ? `${head}; ${prefix}${errors ?? ""}` : head;
+  const details = stopDetails(
+    budget > 0 ? `${head}; ${prefix}${errors ?? ""}` : head,
+  );
   return {
     ...stop,
     details,
