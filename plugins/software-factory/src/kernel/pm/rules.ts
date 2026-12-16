@@ -12,6 +12,8 @@ const STEER_MODES: readonly PmTurnMode[] = ["steer"];
 
 const CONCERN_MODES: readonly PmTurnMode[] = ["concerns", "stall-concerns"];
 
+const CONCERN_ONLY_MODES: readonly PmTurnMode[] = ["concerns"];
+
 const FOLD_MODES: readonly PmTurnMode[] = [
   "concerns",
   "stall-concerns",
@@ -81,8 +83,13 @@ export const PM_RULES = [
     text: "A folded or cited concern's brief carries the concern text with the validity ask.",
   },
   {
-    id: "concern-scope",
+    id: "fold-only",
     modes: CONCERN_MODES,
+    text: "A fold adds only the concern or debt key and its text with the validity ask: it never re-derives the brief or changes the task's other fields.",
+  },
+  {
+    id: "concern-scope",
+    modes: CONCERN_ONLY_MODES,
     text: 'This turn decides only the listed concerns and debts: fold a listed concern into a pending or ready task that has not started, file its follow-up (`source: "concern: <iteration>"` citing the concern), or close, forward or block it with a hold. It derives no plan bullet, re-derives no brief and edits no other task; derivation is the boundary derive turn\'s work, so a concern asking for it is forwarded, not derived here.',
   },
   {
