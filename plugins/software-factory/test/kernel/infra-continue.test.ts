@@ -25,6 +25,15 @@ import {
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
+// Per-test budget scaled to this host's spawn latency (~1.3 s idle, ~10 s loaded under
+// antivirus): these dispatch scenarios build a fresh flow repo/runtime and
+// drive infra-fault retries with repeated git-worktree spawns; the same
+// fixture classes in infra-host-fault/baseline-pending/infra-handling took
+// 430.35 s / 495.49 s / 887.25 s alone on the loaded host and timed out at the
+// old 60 s bound under gate load. 1800 s stays bounded for a true hang in the
+// slow suite.
+const TEST_TIMEOUT_MS = 1800_000;
+
 const ALIASES: FlowRepoOptions["aliases"] = {
   architect: { harness: "fake", model: "fake-architect" },
   pm: { harness: "fake", model: "fake-pm" },
@@ -247,77 +256,91 @@ async function runsStewardStallPMPlanCheckBeforePart2(
 }
 
 function registerTransientInfraNeverEndsALaunchWithDispatchableWorkLeftPart1(): void {
-  it("backs off, skips the exhausted pool and lands the task on the next attempt", async () => {
-    const { repo, goal } = setupFlowRepo({
-      aliases: ALIASES,
-    });
-    try {
-      const scope1 = await backsOffSkipsExhaustedPoolLandsPart1(repo, goal);
-      await backsOffSkipsExhaustedPoolLandsPart2(scope1);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+  it(
+    "backs off, skips the exhausted pool and lands the task on the next attempt",
+    async () => {
+      const { repo, goal } = setupFlowRepo({
+        aliases: ALIASES,
+      });
+      try {
+        const scope1 = await backsOffSkipsExhaustedPoolLandsPart1(repo, goal);
+        await backsOffSkipsExhaustedPoolLandsPart2(scope1);
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
 }
 
 function registerTransientInfraNeverEndsALaunchWithDispatchableWorkLeftPart2(): void {
-  it("stops infra only after every bounded re-dispatch is spent", async () => {
-    const { repo, goal } = setupFlowRepo({
-      aliases: {
-        ...ALIASES,
-        implementer: { harness: "fake", model: "fake-a" },
-      },
-    });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script((req) => fakeTurnResult(req, { stop: RESET }), {
-        when: whenTurn({ slug: "alpha", step: "implement" }),
-        fallback: true,
-      });
-
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-
-      const sleeps: number[] = [];
-      const result = await runDispatch(runtime, {
-        ...noBound,
-        iteration: 1,
-        sleep: async (ms) => {
-          sleeps.push(ms);
+  it(
+    "stops infra only after every bounded re-dispatch is spent",
+    async () => {
+      const { repo, goal } = setupFlowRepo({
+        aliases: {
+          ...ALIASES,
+          implementer: { harness: "fake", model: "fake-a" },
         },
       });
+      try {
+        const harness = new FakeHarness({ id: "fake" });
+        harness.script((req) => fakeTurnResult(req, { stop: RESET }), {
+          when: whenTurn({ slug: "alpha", step: "implement" }),
+          fallback: true,
+        });
 
-      expect(result.reason).toBe("infra");
-      expect(result.cause).toEqual({
-        kind: "boundary",
-        detail: "alpha: network: fetch failed: ECONNRESET",
-      });
-      expect(sleeps).toEqual([...INFRA_REDISPATCH_DELAYS_MS]);
-      // One attempt plus one per delay: bounded, so a persistent fault cannot
-      // spin the iteration.
-      expect(harness.calls).toHaveLength(INFRA_REDISPATCH_DELAYS_MS.length + 1);
-      const state = derive(
-        await runtime.store.listTasks(),
-        await runtime.store.listRecords(),
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks.alpha!.status).toBe("ready");
-      expect(state.tasks.alpha!.turns).toBe(0);
-      expect(state.tasks.alpha!.park).toBeUndefined();
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+        const runtime = await makeRuntime(repo, goal, { fake: harness });
+        await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
+
+        const sleeps: number[] = [];
+        const result = await runDispatch(runtime, {
+          ...noBound,
+          iteration: 1,
+          sleep: async (ms) => {
+            sleeps.push(ms);
+          },
+        });
+
+        expect(result.reason).toBe("infra");
+        expect(result.cause).toEqual({
+          kind: "boundary",
+          detail: "alpha: network: fetch failed: ECONNRESET",
+        });
+        expect(sleeps).toEqual([...INFRA_REDISPATCH_DELAYS_MS]);
+        // One attempt plus one per delay: bounded, so a persistent fault cannot
+        // spin the iteration.
+        expect(harness.calls).toHaveLength(
+          INFRA_REDISPATCH_DELAYS_MS.length + 1,
+        );
+        const state = derive(
+          await runtime.store.listTasks(),
+          await runtime.store.listRecords(),
+          runtime.configs.process.flows,
+        );
+        expect(state.tasks.alpha!.status).toBe("ready");
+        expect(state.tasks.alpha!.turns).toBe(0);
+        expect(state.tasks.alpha!.park).toBeUndefined();
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
 }
 
 function registerTransientInfraNeverEndsALaunchWithDispatchableWorkLeftPart3(): void {
-  it("runs the steward, the stall PM and the plan check before an infra stop", async () => {
-    const { repo, goal } = setupFlowRepo({});
-    try {
-      const scope1 = await runsStewardStallPMPlanCheckBeforePart1(repo, goal);
-      await runsStewardStallPMPlanCheckBeforePart2(scope1);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+  it(
+    "runs the steward, the stall PM and the plan check before an infra stop",
+    async () => {
+      const { repo, goal } = setupFlowRepo({});
+      try {
+        const scope1 = await runsStewardStallPMPlanCheckBeforePart1(repo, goal);
+        await runsStewardStallPMPlanCheckBeforePart2(scope1);
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
 }
