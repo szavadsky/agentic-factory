@@ -1,0 +1,17 @@
+# Stack and delivery
+
+### Stack
+
+- [[TypeScriptStackAndLint]] TypeScript (bun): linted, autoformatted. The factory applies CleanCodeGuidelines to itself: autoformat, lint, schema checks of all schema-enforced files and configs.
+    - For the factory's own code, lint enforces code complexity, file size, function length and separation of interface from implementation, with thresholds in the lint config — e.g. functions up to ~120 lines in source and ~300 in tests, with complexity limits split the same way where the linter allows. For target repos, separate files stay a preference.
+    - `.sh`: minimize; ZERO real logic in sh.
+
+### Delivery
+
+- [[FactoryPluginDelivery]] The factory is a plugin with a skill "run factory": where to put the intent, how to configure, what to launch, what to see, where the user sees the HTML; kernel and config are skill resources. Harness agnostic: Claude Code plugin manifest format and SKILL.md skills.
+- [[PromptGuide]] The skill's config guide explains how to change prompts in config and overlay them (see PromptOverlay).
+- [[RootReadme]] A root `README.md`, absolute minimum: what it is, how to install, pointers to the skill and docs. The factory's own reference docs live in the skill's resource files, not in a long plugin README. Principles and their rationale live only in INTENT: no second principles document that can drift from it.
+- [[SelfImprovementPlugin]] The repo contains an extra self-improvement plugin: the bootstrap-specific, reusable part (flows) plus a skill for the self-improvement runner; machine-specific config (harnesses, subscriptions, folders, sandbox) only as an example.
+- [[RepoFactoryConfig]] The repo has its own factory config — commented, as an example (repo-specific layer).
+- [[ContributingDoc]] A minimum `CONTRIBUTING.md` — short, not bloated.
+- [[PitchDocument]] A pitch document (written as a task by the escalation model), including an SVG diagram showing the key actors.

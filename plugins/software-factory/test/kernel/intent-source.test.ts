@@ -44,6 +44,8 @@ const REPO_EXPORT =
 /** The delta goal's shape: a note that names the repo file as its source. */
 const POINTER =
   "# Goal\n\nBuild the factory fully as specified in `INTENT.md` (repo root).\n";
+/** The repo intent as a central index that links the files carrying it. */
+const LINKED_INTENT = "# Repo intent\n\n- [Core](intent/core.md)\n";
 
 function intentPath(runtime: KernelRuntime): string {
   return path.join(runtime.store.goalDir, "intent.md");
@@ -197,6 +199,73 @@ async function carriesSteerIntoRepoIntent(): Promise<void> {
     expect(pack).toContain("- s1 (mailbox/inbox/s1.md) — intent turn ");
     expect(pack).toContain("- s1 [intent]");
     expect(outboxOf(runtime, "s1")).toContain("repo intent carried");
+  } finally {
+    cleanupFlowRepo(repo);
+  }
+}
+
+async function carriesSteerIntoLinkedRepoIntent(): Promise<void> {
+  const { repo, goal } = setupFlowRepo({});
+  try {
+    repo.writeFile("INTENT.md", LINKED_INTENT);
+    repo.writeFile("intent/core.md", REPO_BEFORE);
+    repo.commit("add the repo intent", ["INTENT.md", "intent/core.md"]);
+    const harness = new FakeHarness({ id: "fake" });
+    const runtime = await makeRuntime(repo, goal, { fake: harness });
+    const central = repoIntentPath(runtime);
+    const linked = path.join(runtime.paths.goalCheckout, "intent", "core.md");
+    harness.script(
+      (req, ctx) => {
+        expect(promptWithMap(req)).toContain(central);
+        fs.writeFileSync(linked, REPO_EXPORT, "utf8");
+        ctx.writeOutcome(
+          outcome({ summary: "the linked repo intent now covers export" }),
+        );
+        return fakeTurnResult(req);
+      },
+      { when: whenTurn({ slug: "s1", step: "intent" }) },
+    );
+
+    const dispatched = await dispatchPointerSteer(harness, runtime);
+    expect(dispatched.reason).toBe("boundary");
+    // The pointer note and the central index are untouched; only the repo
+    // file the index links is edited and committed on the goal branch, so a
+    // later reset cannot lose it.
+    expect(readIntent(runtime)).toBe(POINTER);
+    expect(fs.readFileSync(central, "utf8")).toBe(LINKED_INTENT);
+    expect(fs.readFileSync(linked, "utf8")).toBe(REPO_EXPORT);
+    expectCleanCheckout(runtime, repo);
+    const record = await intentRecord(runtime);
+    expect(record?.diff).toContain("--- intent/core.md");
+    expect(record?.diff).toContain("+Export is in scope.");
+    expect(record?.commit).toBeDefined();
+    expect(record?.checkoutWrites).toEqual(["INTENT.md", "intent/core.md"]);
+    const ancestor = repo.git(
+      ["merge-base", "--is-ancestor", record!.commit!, "HEAD"],
+      { cwd: runtime.paths.goalCheckout, allowFail: true },
+    );
+    expect(ancestor.code).toBe(0);
+    expect(
+      (await runtime.store.listRecords()).some(
+        (entry) => entry.step === "containment",
+      ),
+    ).toBe(false);
+
+    scriptArchitect(harness, runtime, {
+      summary: "the plan follows the linked repo intent",
+      answer: "linked repo intent carried",
+    });
+    const boundary = await runBoundary(runtime, { relaunch: false });
+    expect(boundary.decision).toBe("continue");
+    expect(readIntent(runtime)).toBe(POINTER);
+    expect(fs.readFileSync(central, "utf8")).toBe(LINKED_INTENT);
+    expect(fs.readFileSync(linked, "utf8")).toBe(REPO_EXPORT);
+    const pack = packAt(runtime, boundary.packPath);
+    expect(pack).toContain("--- intent/core.md");
+    expect(pack).toContain("+Export is in scope.");
+    expect(pack).toContain("- s1 (mailbox/inbox/s1.md) — intent turn ");
+    expect(pack).toContain("- s1 [intent]");
+    expect(outboxOf(runtime, "s1")).toContain("linked repo intent carried");
   } finally {
     cleanupFlowRepo(repo);
   }
@@ -435,6 +504,11 @@ describe("intent source steer", () => {
   it.skipIf(process.platform === "win32")(
     "edits the repo file a pointer note names, commits it on the goal branch and leaves the note untouched",
     carriesSteerIntoRepoIntent,
+    60_000,
+  );
+  it.skipIf(process.platform === "win32")(
+    "edits only the repo file a central intent index links, commits it on the goal branch and leaves the index untouched",
+    carriesSteerIntoLinkedRepoIntent,
     60_000,
   );
   it.skipIf(process.platform === "win32")(

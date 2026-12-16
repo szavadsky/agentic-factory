@@ -39,6 +39,10 @@ const POINTER_NOTE = [
   "Footnote: `GAPS.md` lists known gaps.",
 ].join("\n");
 
+const LINKED_INTENT = ["# Repo Intent", "", "- [Core](intent/core.md)"].join(
+  "\n",
+);
+
 function architectOutcomeYaml(): string {
   return [
     "status: done",
@@ -56,6 +60,58 @@ describe("factory validate on a pointer intent", () => {
       repo.writeFile(".factory/repo.yaml", "baseBranch: main\n");
       repo.writeFile("INTENT.md", REPO_INTENT);
       repo.commit("add repo intent", [".factory/repo.yaml", "INTENT.md"]);
+
+      const goalDir = path.join(repo.dir, ".factory", "artifacts", "demo");
+      fs.mkdirSync(goalDir, { recursive: true });
+      fs.writeFileSync(path.join(goalDir, "intent.md"), POINTER_NOTE, "utf8");
+      fs.writeFileSync(
+        path.join(goalDir, "delivery-status.md"),
+        STATUS,
+        "utf8",
+      );
+
+      const validFile = writeRecordOutcome(
+        repo.dir,
+        ".factory",
+        "architect",
+        architectOutcomeYaml(),
+      );
+      expect(
+        (await validateFile(validFile, { step: "architect" })).findings,
+      ).toEqual([]);
+
+      const unknownFile = writeRecordOutcome(
+        repo.dir,
+        ".factory",
+        "architect",
+        architectOutcomeYaml(),
+      );
+      fs.writeFileSync(
+        path.join(goalDir, "delivery-status.md"),
+        "- Nope — satisfied: src/kernel\n- KernelCore — satisfied: src/kernel\n",
+        "utf8",
+      );
+      const unknownFindings = (
+        await validateFile(unknownFile, { step: "architect" })
+      ).findings;
+      expect(unknownFindings).toHaveLength(1);
+      expect(unknownFindings[0]).toContain('unknown intent slug "Nope"');
+    } finally {
+      repo.cleanup();
+    }
+  });
+
+  it("validates referenced file slugs via a linked intent file and rejects unknown ones", async () => {
+    const repo = createTmpRepo();
+    try {
+      repo.writeFile(".factory/repo.yaml", "baseBranch: main\n");
+      repo.writeFile("INTENT.md", LINKED_INTENT);
+      repo.writeFile("intent/core.md", REPO_INTENT);
+      repo.commit("add linked repo intent", [
+        ".factory/repo.yaml",
+        "INTENT.md",
+        "intent/core.md",
+      ]);
 
       const goalDir = path.join(repo.dir, ".factory", "artifacts", "demo");
       fs.mkdirSync(goalDir, { recursive: true });
@@ -173,6 +229,93 @@ describe("architect boundary and dashboard on a pointer intent", () => {
     try {
       repo.writeFile("INTENT.md", REPO_INTENT);
       repo.commit("add repo intent", ["INTENT.md"]);
+
+      const harness = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      fs.writeFileSync(path.join(goalDir, "intent.md"), POINTER_NOTE, "utf8");
+      fs.writeFileSync(
+        path.join(goalDir, "delivery-status.md"),
+        STATUS,
+        "utf8",
+      );
+      writePlan(runtime);
+
+      harness.script((req, ctx) => {
+        ctx.writeOutcome(
+          outcome({
+            summary: "tried unknown slug",
+            decision: "done",
+          }),
+        );
+        fs.writeFileSync(
+          path.join(goalDir, "delivery-status.md"),
+          "- UnknownSlug — satisfied: src/kernel\n",
+          "utf8",
+        );
+        return fakeTurnResult(req);
+      });
+      harness.script((req, ctx) => {
+        expect(promptWithMap(req)).toContain(
+          'unknown intent slug "UnknownSlug"',
+        );
+        ctx.writeOutcome(
+          outcome({
+            summary: "verified against INTENT.md",
+            decision: "done",
+          }),
+        );
+        fs.writeFileSync(
+          path.join(goalDir, "delivery-status.md"),
+          STATUS,
+          "utf8",
+        );
+        return fakeTurnResult(req);
+      });
+
+      const boundary = await runBoundary(runtime, { relaunch: false });
+      expect(boundary.decision).toBe("done");
+      expect(
+        harness.calls.filter(
+          (call) => fakeTurnIdentity(call).step === "architect",
+        ),
+      ).toHaveLength(2);
+
+      const records = await runtime.store.listRecords();
+      const tasks = await runtime.store.listTasks();
+      await writeIterationSummary(runtime.store, {
+        iteration: 1,
+        state: derive(tasks, records),
+        records,
+        decision: "done",
+      });
+      await writeStatus({
+        store: runtime.store,
+        flows: runtime.configs.process.flows,
+        priceSource: {
+          fetchModels: async () => {
+            throw new Error("prices disabled in test");
+          },
+        },
+      });
+
+      const html = fs.readFileSync(
+        path.join(goalDir, DASHBOARD_REL_PATH),
+        "utf8",
+      );
+      expect(html).toContain('<code class="slug">KernelCore</code>');
+      expect(html).toContain("badge intent-satisfied");
+      expect(html).toContain("src/kernel");
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+
+  it("repairs an unknown slug, accepts a referenced slug via a linked intent and renders it on the dashboard", async () => {
+    const { repo, goal, goalDir } = setupFlowRepo();
+    try {
+      repo.writeFile("INTENT.md", LINKED_INTENT);
+      repo.writeFile("intent/core.md", REPO_INTENT);
+      repo.commit("add linked repo intent", ["INTENT.md", "intent/core.md"]);
 
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });

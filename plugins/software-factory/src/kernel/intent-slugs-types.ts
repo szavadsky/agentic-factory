@@ -17,6 +17,19 @@ export interface IntentSourceFile {
   abs: string;
 }
 
+/** Slugs from the intent source and its linked `.md` files, plus resolved files. */
+export interface LinkedIntentSlugs {
+  /** Source slugs followed by per-file slugs, deduped first-wins. */
+  slugs: IntentSlug[];
+  /**
+   * Linked files in link order, excluding the source and missing
+   * targets. In a split layout, slugless `intent/` area files are
+   * included; slugless doc links outside `intent/` (e.g. `README.md`,
+   * `docs/*.md`) stay out.
+   */
+  files: IntentSourceFile[];
+}
+
 /** The resolved intent content and slug annotations for one goal. */
 export type ResolvedGoalIntent =
   | { kind: "absent" }
