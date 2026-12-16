@@ -115,7 +115,7 @@ async function setupIngestedInfra(opts: {
   const infraAsks: string[] = [];
   harness.script(
     (req, ctx) => {
-      // The agent-visible ask is the instruction plus its context map; the map file exists only during the turn, so capture it here. infraAsks.push(promptWithMap(req));
+      // The agent-visible ask is the instruction plus its context map; the map file exists only during the turn, so capture it here.
       infraAsks.push(promptWithMap(req));
       writeInfraYaml(goalDir, {
         verdict: "infra",

@@ -205,7 +205,9 @@ function settleUncoveredRedChecks(
     return true;
   }
   if (coverage?.covered) return false;
-  // An infra-adjudicated red (its cleared stamp survives on the checks record) already has its handling — the fallback fix turn — and never reaches the decider.
+  // An infra-adjudicated red (its cleared stamp survives on the checks
+  // record) already has its handling — the fallback fix turn — and never
+  // reaches the decider.
   const infraAdjudicated = red.every((check) => {
     const details = check.details;
     return (
