@@ -231,7 +231,7 @@ async function runPreparedLaunch(
       // name that stop too, and settle on the goal branch like any other.
       await writeStatus(statusSource(runtime), statusStop(recovered));
       await landStoreCommits(setup.paths, { store });
-      prepared.finish();
+      await prepared.finish();
       return recovered;
     }
     const existingRecords = await store.listRecords();
@@ -271,11 +271,11 @@ async function runPreparedLaunch(
     // Every end sweeps: an interrupted or bounded launch must not leave the
     // terminal trees the next launch would only clear after its pre-flight.
     await sweepWorktrees(runtime);
-    prepared.finish();
+    await prepared.finish();
     return result;
   } catch (err) {
     try {
-      prepared.finish();
+      await prepared.finish();
     } catch (cleanupError) {
       logger.warn(
         `[factory] launch cleanup failed: ${errorMessage(cleanupError)}`,

@@ -84,10 +84,29 @@ export function killPids(pids: number[]): void {
 
 /**
  * The environment a test child needs to count as a seam's member: the seam
- * marker over the allowlisted base. A seam never tracked reads as ended.
+ * marker over the inherited environment. A seam never tracked reads as ended.
  */
 export function seamEnv(seamId: string): Record<string, string> {
   return childEnv({ seam: seamId });
+}
+
+/**
+ * A detached, unref'd `sleep 30`; returns its pid, which is also its group id.
+ */
+export function spawnSleepGroup(
+  options: string | { cwd?: string; env?: Record<string, string> } = {},
+): number {
+  const cwd = typeof options === "string" ? options : options.cwd;
+  const env = typeof options === "string" ? undefined : options.env;
+  const child = spawn("sleep", ["30"], {
+    cwd,
+    detached: true,
+    stdio: "ignore",
+    env,
+  });
+  child.unref();
+  if (child.pid === undefined) throw new Error("sleep did not spawn");
+  return child.pid;
 }
 
 /** A tracked live `sleep` seam under `dir`; `release` ends its registration. */

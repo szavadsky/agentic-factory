@@ -40,7 +40,11 @@ import { amendsUsed } from "./validation.js";
  * Open work this turn must decide around; closed tasks are history in the
  * pack, and reconcile refuses a reused frozen/spent slug.
  */
-export function existingTasks(state: State, tasks: TaskFile[]): string {
+export function existingTasks(
+  state: State,
+  tasks: TaskFile[],
+  running?: ReadonlySet<string>,
+): string {
   const open = tasks.filter((task) => {
     const status = state.tasks[task.slug]?.status ?? "new";
     return !isFrozenStatus(status) && status !== "cancelled";
@@ -48,7 +52,9 @@ export function existingTasks(state: State, tasks: TaskFile[]): string {
   if (open.length === 0) return "none";
   return [...open]
     .sort((a, b) => a.slug.localeCompare(b.slug))
-    .map((task) => existingTaskLine(state, task))
+    .map((task) =>
+      existingTaskLine(state, task, running?.has(task.slug) ?? false),
+    )
     .join("\n");
 }
 
@@ -64,6 +70,8 @@ interface PmPromptInput {
   stalls: string;
   planChecks: string;
   concerns: string;
+  /** Slugs running right now; a fold into one is refused, so the brief names them. */
+  running?: ReadonlySet<string>;
 }
 
 /** The variables a PM-role turn renders, whichever step of the PM flow runs it. */
@@ -111,7 +119,7 @@ export function pmTurnVars(
     pm_edit_rules: pmRulesPrompt(input.mode),
   };
   defineLazyPromptVar(vars, "existing_tasks", () =>
-    existingTasks(opts.state, input.tasks),
+    existingTasks(opts.state, input.tasks, input.running),
   );
   defineLazyPromptVar(vars, "epics_attributable", () =>
     scopeEpic(opts.scope ?? { kind: "goal" }) === undefined &&
@@ -134,10 +142,15 @@ export function planDiffPrompt(
   return formatPlanDiff(current, previous, closed);
 }
 
-function existingTaskLine(state: State, task: TaskFile): string {
+function existingTaskLine(
+  state: State,
+  task: TaskFile,
+  runningNow: boolean,
+): string {
   const status = state.tasks[task.slug]?.status ?? "new";
+  const statusLabel = runningNow ? `${status} (running)` : status;
   const deps = task.deps.join(",") || "none";
-  return `- ${task.slug} | ${status} | ${materialHash(task).slice(0, 10)} | deps: ${deps}${provenanceNote(task.source)}`;
+  return `- ${task.slug} | ${statusLabel} | ${materialHash(task).slice(0, 10)} | deps: ${deps}${provenanceNote(task.source)}`;
 }
 
 function provenanceNote(source: string): string {

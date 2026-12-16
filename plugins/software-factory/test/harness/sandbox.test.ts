@@ -262,7 +262,6 @@ describe("per-turn harness and probe wrapping", () => {
           await omp.auth({ id: "fake/m1" });
           const catalog = createRealModelCatalog(
             { omp: binary },
-            [],
             sandbox,
             recordsRoot,
           );

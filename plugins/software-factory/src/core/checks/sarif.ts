@@ -8,6 +8,7 @@ import {
   type Finding,
   type FindingSeverity,
 } from "./findings.js";
+import { fileUriToPath, normalizeFindingFile } from "./paths.js";
 
 const validateSarif = new AjvDraft04({
   allErrors: true,
@@ -45,9 +46,13 @@ function sarifSeverity(level: string | undefined): FindingSeverity {
   }
 }
 
-/** A URI from a SARIF location, with a file scheme removed for the worktree. */
+/** A URI from a SARIF location, with a file URL resolved to its local path. */
 function cleanUri(uri: string | undefined): string | undefined {
   if (!uri) return undefined;
+  if (/^file:/i.test(uri)) {
+    const local = fileUriToPath(uri);
+    if (local !== undefined) return local;
+  }
   const withoutScheme = uri.startsWith("file://")
     ? uri.slice("file://".length)
     : uri;
@@ -58,12 +63,18 @@ function cleanUri(uri: string | undefined): string | undefined {
   }
 }
 
-function sarifLocation(result: Result): {
+function sarifLocation(
+  result: Result,
+  cwd?: string,
+): {
   file?: string;
   line?: number;
 } {
   const physical = result.locations?.[0]?.physicalLocation;
-  const file = cleanUri(physical?.artifactLocation?.uri);
+  const file = normalizeFindingFile(
+    cleanUri(physical?.artifactLocation?.uri),
+    cwd,
+  );
   const line = physical?.region?.startLine;
   return {
     ...(file ? { file } : {}),
@@ -75,12 +86,17 @@ function isResult(result: Result): boolean {
   return result.kind !== "pass" && result.kind !== "notApplicable";
 }
 
-function sarifFinding(check: string, tool: string, result: Result): Finding {
+function sarifFinding(
+  check: string,
+  tool: string,
+  result: Result,
+  cwd?: string,
+): Finding {
   const rule = result.ruleId ?? result.rule?.id;
   return makeFinding({
     check,
     tool,
-    ...sarifLocation(result),
+    ...sarifLocation(result, cwd),
     ...(rule ? { rule } : {}),
     severity: sarifSeverity(result.level),
     message:
@@ -89,12 +105,17 @@ function sarifFinding(check: string, tool: string, result: Result): Finding {
 }
 
 /** The failures one validated SARIF log names, one finding per result. */
-export function sarifFindings(check: string, log: Log): Finding[] {
+export function sarifFindings(
+  check: string,
+  log: Log,
+  cwd?: string,
+): Finding[] {
   const findings: Finding[] = [];
   for (const run of log.runs) {
     const tool = run.tool.driver.name || "sarif";
     for (const result of run.results ?? []) {
-      if (isResult(result)) findings.push(sarifFinding(check, tool, result));
+      if (isResult(result))
+        findings.push(sarifFinding(check, tool, result, cwd));
     }
   }
   return findings;

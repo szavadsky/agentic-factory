@@ -154,42 +154,6 @@ function threeConfigLayersPart25() {
   });
 }
 
-function threeConfigLayersPart26() {
-  it("parses the harness env allowlist and defaults it empty", () => {
-    const root = tmpRepo();
-    expect(loadConfigs(root).run.envAllowlist).toEqual([]);
-    fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
-    fs.writeFileSync(
-      path.join(root, ".factory/run.yaml"),
-      ["envAllowlist:", "  - FAKE_API_KEY", ""].join("\n"),
-    );
-    expect(loadConfigs(root).run.envAllowlist).toEqual(["FAKE_API_KEY"]);
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-
-  it("reports an invalid sessions.retention as a finding", () => {
-    const root = tmpRepo();
-    fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
-    fs.writeFileSync(
-      path.join(root, ".factory/run.yaml"),
-      "sessions: { retention: forever }\n",
-    );
-    let error: unknown;
-    try {
-      loadConfigs(root);
-    } catch (err) {
-      error = err;
-    }
-    expect(error).toBeInstanceOf(ConfigError);
-    expect(
-      (error as ConfigError).findings.some(
-        (finding) => finding.key === "sessions.retention",
-      ),
-    ).toBe(true);
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-}
-
 function threeConfigLayersPart27() {
   it("accepts a native harness entry that carries only opaque options", () => {
     const root = tmpRepo();
@@ -369,8 +333,6 @@ describe("three config layers", () => {
   threeConfigLayersPart24();
 
   threeConfigLayersPart25();
-
-  threeConfigLayersPart26();
 
   threeConfigLayersPart27();
 

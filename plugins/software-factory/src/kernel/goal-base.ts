@@ -3,7 +3,7 @@
 import path from "node:path";
 import { git } from "../core/git/exec.js";
 import { readText, writeTextAtomic } from "../core/records/io.js";
-import { resolveBaseCommit } from "./baseline.js";
+import { resolveBaseCommit } from "./baseline-recheck.js";
 
 interface CurrentCheckout {
   /** Named branch currently checked out, or undefined on a detached HEAD. */

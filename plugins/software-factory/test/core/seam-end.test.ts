@@ -10,10 +10,9 @@ import {
   seamTreeMembers,
   trackSeamGroup,
 } from "../../src/core/seam-processes.js";
-import type { SeamRoot } from "../../src/core/types.js";
+import type { CapturedGroup, SeamRoot } from "../../src/core/types.js";
 import { killPids, waitDead } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
-
 function spawnSleeper(cwd: string): number {
   const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
     cwd,
@@ -24,7 +23,13 @@ function spawnSleeper(cwd: string): number {
   if (child.pid === undefined) throw new Error("sleeper did not spawn");
   return child.pid;
 }
-
+function liveGroupProof(pid: number): CapturedGroup {
+  const info = (hostOs().processes() ?? []).find((proc) => proc.pid === pid);
+  if (info?.startedAt !== undefined)
+    return { pgid: pid, identity: { startedAt: info.startedAt } };
+  const token = hostOs().processStartTime(pid);
+  return { pgid: pid, identity: token === undefined ? undefined : { token } };
+}
 function proc(
   pid: number,
   ppid: number,
@@ -35,11 +40,9 @@ function proc(
     ? { pid, ppid, pgid }
     : { pid, ppid, pgid, startedAt };
 }
-
 const ROOT: SeamRoot = { pid: 100, spawnedAt: 1000, endedAt: 2000 };
-
 /** Records `killGroup` calls and reports a group dead once killed. */
-function spyKills(): {
+function spyKills(onKill?: (pgid: number) => void): {
   kills: Array<[number, NodeJS.Signals]>;
   restore: () => void;
 } {
@@ -49,6 +52,7 @@ function spyKills(): {
     (pgid, signal) => {
       kills.push([pgid, signal]);
       dead.add(pgid);
+      onKill?.(pgid);
     },
   );
   const aliveSpy = spyOn(hostOs(), "isGroupAlive").mockImplementation(
@@ -66,7 +70,6 @@ function spyKills(): {
 describe("seamTreeMembers", () => {
   it("reaps an exited leader's live child and grandchild inside the window", () => {
     const processes = [proc(101, 100, 1200), proc(102, 101, 1500)];
-
     expect(seamTreeMembers(processes, [ROOT], new Set())).toEqual([101, 102]);
   });
 
@@ -149,7 +152,7 @@ describe("endSeam", () => {
       await endSeam({
         seamId: leaderSeam,
         pid: leaderPid,
-        captured: [capturedPid],
+        captured: [liveGroupProof(capturedPid)],
         abnormal: true,
         roots: [
           {
@@ -184,10 +187,13 @@ describe("endSeam", () => {
       proc(100, 1, 2500),
       proc(103, 100, 2600),
     ];
-    const processTable = spyOn(hostOs(), "processes")
-      .mockReturnValueOnce(table)
-      .mockReturnValue([]);
-    const { kills, restore } = spyKills();
+    let current = table;
+    const processTable = spyOn(hostOs(), "processes").mockImplementation(
+      () => current,
+    );
+    const { kills, restore } = spyKills((pgid) => {
+      current = current.filter((item) => item.pgid !== pgid);
+    });
     let released = false;
 
     try {
@@ -221,11 +227,13 @@ describe("endSeam", () => {
       proc(102, 100, 2600),
       proc(101, 100, 1200),
     ];
-    const processTable = spyOn(hostOs(), "processes")
-      .mockReturnValueOnce(table)
-      .mockReturnValueOnce(table)
-      .mockReturnValue([]);
-    const { kills, restore } = spyKills();
+    let current = table;
+    const processTable = spyOn(hostOs(), "processes").mockImplementation(
+      () => current,
+    );
+    const { kills, restore } = spyKills((pgid) => {
+      current = current.filter((item) => item.pgid !== pgid);
+    });
     let released = false;
 
     try {
@@ -233,7 +241,11 @@ describe("endSeam", () => {
         seamId,
         pid: 100,
         roots: [ROOT],
-        captured: [100, 102],
+        captured: [
+          { pgid: 100, identity: { startedAt: 1100 } },
+          { pgid: 102, identity: { startedAt: 1130 } },
+          { pgid: 101, identity: { startedAt: 1200 } },
+        ],
         abnormal: true,
         release: () => {
           released = true;
@@ -257,11 +269,13 @@ describe("endSeam", () => {
       proc(301, 300, 2600),
       proc(101, 100, 1200),
     ];
-    const processTable = spyOn(hostOs(), "processes")
-      .mockReturnValueOnce(table)
-      .mockReturnValueOnce(table)
-      .mockReturnValue([]);
-    const { kills, restore } = spyKills();
+    let current = table;
+    const processTable = spyOn(hostOs(), "processes").mockImplementation(
+      () => current,
+    );
+    const { kills, restore } = spyKills((pgid) => {
+      current = current.filter((item) => item.pgid !== pgid);
+    });
     let released = false;
 
     try {
@@ -269,7 +283,7 @@ describe("endSeam", () => {
         seamId,
         pid: 100,
         roots: [ROOT, laterRoot],
-        captured: [300],
+        captured: [{ pgid: 300, identity: { startedAt: 1300 } }],
         abnormal: true,
         release: () => {
           released = true;
@@ -286,12 +300,16 @@ describe("endSeam", () => {
 
   it("kills the exited leader's group on abnormal end of a POSIX-shaped table", async () => {
     const seamId = newSeamId();
-    const table = [proc(201, 1, undefined, 100)];
-    // settling sweep re-reads the table; a real kill leaves it empty
-    const processTable = spyOn(hostOs(), "processes")
-      .mockReturnValueOnce(table)
-      .mockReturnValue([]);
-    const { kills, restore } = spyKills();
+    let current = [proc(201, 1, undefined, 100)];
+    const startTime = spyOn(hostOs(), "processStartTime").mockImplementation(
+      (pid) => (pid === 201 ? "member-start" : undefined),
+    );
+    const processTable = spyOn(hostOs(), "processes").mockImplementation(
+      () => current,
+    );
+    const { kills, restore } = spyKills((pgid) => {
+      current = current.filter((item) => item.pgid !== pgid);
+    });
     let released = false;
 
     try {
@@ -310,6 +328,7 @@ describe("endSeam", () => {
       expect(kills).toEqual([[100, "SIGTERM"]]);
     } finally {
       restore();
+      startTime.mockRestore();
       processTable.mockRestore();
     }
   }, 15_000);
@@ -341,34 +360,6 @@ describe("endSeam", () => {
     }
   }, 15_000);
 
-  it("skips tree reap and still releases when pid is missing or invalid", async () => {
-    const seamId = newSeamId();
-    let releases = 0;
-
-    await endSeam({
-      seamId,
-      pid: undefined,
-      roots: [],
-      captured: [],
-      abnormal: true,
-      release: () => {
-        releases += 1;
-      },
-    });
-    await endSeam({
-      seamId,
-      pid: 1,
-      roots: [],
-      captured: [],
-      abnormal: true,
-      release: () => {
-        releases += 1;
-      },
-    });
-
-    expect(releases).toBe(2);
-  }, 15_000);
-
   it("on a failed settlement read, releases tracking, throws unresolved, kills nothing, and stays unresolved for the untracked dir", async () => {
     const dir = makeTmp("seam-end-failed-read-");
     const seamId = newSeamId();
@@ -384,7 +375,7 @@ describe("endSeam", () => {
         endSeam({
           seamId,
           pid: leaderPid,
-          captured: [leaderPid],
+          captured: [liveGroupProof(leaderPid)],
           abnormal: true,
           roots: [],
           release: () => {

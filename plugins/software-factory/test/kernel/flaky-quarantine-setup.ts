@@ -71,6 +71,7 @@ export function junitCheck(
     output: "",
     fingerprint: `fp-${id}`,
     details: {
+      findingSource: "report",
       findings: [
         makeFinding(
           {

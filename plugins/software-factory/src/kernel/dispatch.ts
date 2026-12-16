@@ -4,6 +4,13 @@
  * `dispatch-{state,holds,start,poll,admit,end}.ts`.
  */
 
+import { logger } from "../core/logger.js";
+import { checkBase } from "./baseline.js";
+import {
+  hasInfraBaseline,
+  maybeStartBaselineRechecks,
+  waitForInFlightBaseChecks,
+} from "./baseline-recheck.js";
 import { runBoundary } from "./boundary.js";
 import { answerSettledSpikeSteers } from "./boundary-spike.js";
 import { makeCause } from "./cause.js";
@@ -379,6 +386,29 @@ export async function runDispatch(
     debounceMs,
     deliver: (steer) => state.liveSteers.inject(steer),
   });
+  let pendingRecheck: Promise<void> | undefined;
+  const kickRecheck = (records: LoopRead["recordsBefore"]): void => {
+    if (pendingRecheck !== undefined) return;
+    if (!hasInfraBaseline(records, runtime.repoPaths)) return;
+    pendingRecheck = maybeStartBaselineRechecks({
+      configs: runtime.configs,
+      store: runtime.store,
+      repoPaths: runtime.repoPaths,
+      records,
+      now: state.now,
+      runCheck: checkBase,
+    }).then(
+      () => {
+        pendingRecheck = undefined;
+      },
+      (error) => {
+        logger.warn(
+          `[factory] baseline recheck scan failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        pendingRecheck = undefined;
+      },
+    );
+  };
   try {
     for (;;) {
       const read = await readLoop(state);
@@ -396,6 +426,7 @@ export async function runDispatch(
           ...(drained.length > 0 ? { drainedEpics: drained } : {}),
         };
       }
+      kickRecheck(read.recordsBefore);
       const stage = await pollStage(state, read, watch);
       if ("reason" in stage) return stage;
       // The debounced/fast-path concern turn is the wave-end stall route in
@@ -424,6 +455,11 @@ export async function runDispatch(
       return ended;
     }
   } finally {
-    watch.stop();
+    try {
+      await pendingRecheck;
+      await waitForInFlightBaseChecks(runtime.store.goalDir);
+    } finally {
+      watch.stop();
+    }
   }
 }

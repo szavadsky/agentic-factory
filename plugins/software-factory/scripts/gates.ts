@@ -22,11 +22,14 @@
  * the repo's base branch, where the operator runs, and finally to the
  * invoking directory.
  */
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { errorMessage } from "../src/core/text.js";
+import type { Readable } from "node:stream";
+import { isWindowsPath } from "../src/core/checks/paths.js";
+import { errorMessage, escapeRegExp } from "../src/core/text.js";
+import { ANSI } from "../src/kernel/gates-normalise.js";
 
 /**
  * Temp dirs of this factory (gate exports, test repos, acpx stubs) older than
@@ -198,25 +201,135 @@ function exportPackage(pkg: string, destination: string): void {
   fs.utimesSync(destination, now, now);
 }
 
-/** Runs one command in `cwd` with inherited stdio; returns its exit status. */
-function runScript(
+const TRAILING_ANSI = new RegExp(`(?:${ANSI.source})+$`);
+/** One slash, or one or two backslashes for JSON-escaped Windows paths. */
+const NESTED_SEPARATOR = "(?:\\\\\\\\|\\\\|/)";
+
+/**
+ * Rewrites paths under the fresh export directory to package-relative paths,
+ * so relocated exports print the same diagnostics. Native, forward-slash,
+ * backslash, JSON-escaped and realpath variants are matched at exact path
+ * boundaries; ANSI sequences before a path do not hide its boundary.
+ */
+export function exportPathRewriter(
+  exportDir: string,
+): (text: string) => string {
+  const roots = new Set<string>();
+  const add = (dir: string): void => {
+    const variants = [
+      dir,
+      dir.replaceAll("\\", "/"),
+      dir.replaceAll("/", "\\"),
+    ];
+    for (const variant of variants) {
+      roots.add(variant);
+      if (variant.includes("\\")) roots.add(variant.replaceAll("\\", "\\\\"));
+    }
+  };
+  add(path.resolve(exportDir));
+  add(fs.realpathSync(exportDir));
+  const rules = [...roots]
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length)
+    .map((variant) => {
+      const flags = isWindowsPath(variant) ? "gi" : "g";
+      const escaped = escapeRegExp(variant);
+      return {
+        nested: new RegExp(`${escaped}${NESTED_SEPARATOR}`, flags),
+        exact: new RegExp(`${escaped}(?![\\w./\\\\-])`, flags),
+      };
+    });
+  const boundaryAt = (text: string, index: number): boolean => {
+    if (index === 0) return true;
+    const before = text.slice(0, index).replace(TRAILING_ANSI, "");
+    if (before === "") return true;
+    const last = before.slice(-1);
+    return last !== "" && !/[\w./\\-]/.test(last);
+  };
+  const replaceAt = (
+    text: string,
+    pattern: RegExp,
+    replacement: string,
+  ): string =>
+    text.replace(pattern, (match: string, offset: number, whole: string) =>
+      boundaryAt(whole, offset) ? replacement : match,
+    );
+  return (text: string): string => {
+    let out = text;
+    for (const rule of rules) out = replaceAt(out, rule.nested, "");
+    for (const rule of rules) out = replaceAt(out, rule.exact, ".");
+    return out;
+  };
+}
+
+/** Formats a producer diagnostic after rewriting any fresh export paths in it. */
+export function producerDiagnostic(
+  rewrite: (text: string) => string,
+  message: string,
+): string {
+  return rewrite(`gates: ${message}`);
+}
+
+function writeOutput(sink: NodeJS.WriteStream, text: string): Promise<void> {
+  if (text === "" || sink.write(text)) return Promise.resolve();
+  return new Promise((resolve) => sink.once("drain", resolve));
+}
+
+async function pumpLines(
+  source: Readable | null,
+  sink: NodeJS.WriteStream,
+  rewrite: (line: string) => string,
+): Promise<void> {
+  if (!source) return;
+  source.setEncoding("utf8");
+  let pending = "";
+  for await (const chunk of source) {
+    pending += chunk;
+    let newline = pending.indexOf("\n");
+    while (newline !== -1) {
+      const line = pending.slice(0, newline + 1);
+      pending = pending.slice(newline + 1);
+      await writeOutput(sink, rewrite(line));
+      newline = pending.indexOf("\n");
+    }
+  }
+  if (pending !== "") await writeOutput(sink, rewrite(pending));
+}
+
+/** Runs one command in `cwd`, streaming package-relative output; returns its exit status. */
+async function runScript(
   command: string,
   args: readonly string[],
   cwd: string,
-): number {
-  const result = spawnSync(command, [...args], {
+  rewrite: (line: string) => string,
+): Promise<number> {
+  const child = spawn(command, [...args], {
     windowsHide: true,
-    cwd,
-    stdio: "inherit",
+    cwd: path.resolve(cwd),
+    stdio: ["inherit", "pipe", "pipe"],
   });
-  if (result.error) {
-    console.error(`gates: ${command}: ${result.error.message}`);
+  let spawnError: Error | undefined;
+  child.on("error", (error) => {
+    spawnError = error;
+  });
+  const closed = new Promise<number | null>((resolve) => {
+    child.on("close", (code) => resolve(code));
+  });
+  const [code] = await Promise.all([
+    closed,
+    pumpLines(child.stdout, process.stdout, rewrite),
+    pumpLines(child.stderr, process.stderr, rewrite),
+  ]);
+  if (spawnError) {
+    console.error(
+      producerDiagnostic(rewrite, `${command}: ${spawnError.message}`),
+    );
     return 127;
   }
-  return result.status ?? 1;
+  return code ?? 1;
 }
 
-function main(): number {
+async function main(): Promise<number> {
   const [packageArg, gateArg] = process.argv.slice(2);
   const pkg = path.resolve(packageArg || path.resolve(import.meta.dir, ".."));
   const scripts = gateScripts(gateArg || "all");
@@ -225,26 +338,33 @@ function main(): number {
 
   const tmpRoot = (process.env.TMPDIR || os.tmpdir()).replace(/\/+$/, "");
   const tmp = fs.mkdtempSync(`${tmpRoot}/factory-gates.`);
+  const rewrite = exportPathRewriter(tmp);
   try {
     evictStaleTmp(tmpRoot, STALE_TMP_MINUTES, path.basename(tmp));
     try {
       exportPackage(pkg, tmp);
     } catch (error) {
-      console.error(`gates: could not export ${pkg}: ${errorMessage(error)}`);
+      console.error(
+        producerDiagnostic(
+          rewrite,
+          `could not export ${pkg}: ${errorMessage(error)}`,
+        ),
+      );
       return 1;
     }
     if (!fs.existsSync(path.join(tmp, "package.json"))) {
-      console.error("gates: no package.json in export");
+      console.error(producerDiagnostic(rewrite, "no package.json in export"));
       return 1;
     }
-    const installed = runScript(
+    const installed = await runScript(
       "bun",
       ["install", "--frozen-lockfile", "--silent"],
       tmp,
+      rewrite,
     );
     if (installed !== 0) return installed;
     for (const script of scripts) {
-      const code = runScript("bun", ["run", script], tmp);
+      const code = await runScript("bun", ["run", script], tmp, rewrite);
       if (code !== 0) return code;
     }
     return 0;
@@ -252,9 +372,14 @@ function main(): number {
     try {
       fs.rmSync(tmp, { recursive: true, force: true });
     } catch (error) {
-      console.error(`gates: could not remove ${tmp}: ${errorMessage(error)}`);
+      console.error(
+        producerDiagnostic(
+          rewrite,
+          `could not remove ${tmp}: ${errorMessage(error)}`,
+        ),
+      );
     }
   }
 }
 
-if (import.meta.main) process.exit(main());
+if (import.meta.main) process.exit(await main());

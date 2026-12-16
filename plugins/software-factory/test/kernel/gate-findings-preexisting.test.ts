@@ -56,7 +56,7 @@ function reportCheck(
     summary: `${findings.length} failing: ${findings.map((finding) => finding.rule).join(", ")}`,
     output: "",
     fingerprint: `fp-${name}`,
-    details: { findings },
+    details: { findings, findingSource: "report" },
   };
 }
 
@@ -77,7 +77,7 @@ function sarifCheck(name: string, line: number): CheckResult {
     summary: `1 failing: src/a.ts > no-unused-vars`,
     output: "",
     fingerprint: `fp-${name}`,
-    details: { findings: [finding] },
+    details: { findings: [finding], findingSource: "report" },
   };
 }
 
@@ -144,6 +144,7 @@ function registerFingerprintEdges(): void {
       ...reportCheck("package", []),
       output,
       details: {
+        findingSource: "log",
         findings: [
           makeFinding({
             check: "package",

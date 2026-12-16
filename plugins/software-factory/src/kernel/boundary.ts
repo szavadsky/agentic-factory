@@ -9,6 +9,7 @@ export type { BoundaryOptions, BoundaryResult } from "./boundary-types.js";
 
 import { architectureFlowFor, runArchitectureFlow } from "./architect-flow.js";
 import { runChecker } from "./boundary-checker.js";
+import { boundaryGate } from "./boundary-gate.js";
 import {
   partitionSteers,
   prepareBoundary,
@@ -25,8 +26,9 @@ import type { KernelRuntime } from "./types.js";
 
 /**
  * Called at every iteration start, never mid-iteration. A boundary with open
- * work runs the plan checker first and returns `continue` when its follow-ups
- * resume dispatch, so a consult is not unconditional.
+ * work runs the plan checker first; its result or the gate below lets the
+ * iteration resume dispatch without an architect consult, so a consult is not
+ * unconditional.
  */
 export async function runBoundary(
   runtime: KernelRuntime,
@@ -35,14 +37,14 @@ export async function runBoundary(
   const context = await prepareBoundary(runtime, opts);
   const stopResult = () =>
     boundaryResult(context, "continue", { stoppedByFile: true });
-  const infraResult = () =>
+  const infraResult = (stop: NonNullable<typeof context.infraStop>) =>
     boundaryResult(context, "blocked", {
-      cause: `orchestration step stopped on infrastructure: ${infraCause(context.infraStop!)}`,
-      stop: context.infraStop,
+      cause: `orchestration step stopped on infrastructure: ${infraCause(stop)}`,
+      stop,
     });
   if (hasStopFile(runtime)) return stopResult();
-  const checked = opts.cicdArchitect ? undefined : await runChecker(context);
-  if (checked) return checked;
+  const checker = opts.cicdArchitect ? undefined : await runChecker(context);
+  if (checker?.result) return checker.result;
   if (hasStopFile(runtime)) return stopResult();
   await refreshAfterChecker(context);
   await writeDigest(context);
@@ -50,34 +52,18 @@ export async function runBoundary(
   await routeUnroutedSteers(context);
   if (hasStopFile(runtime)) return stopResult();
   await partitionSteers(context);
-  if (context.infraStop) return infraResult();
-  // Emergency gate (operator directive, 2026-12-13): skip the expensive
-  // consult while ready work exists with more pending behind it (plan not
-  // exhausted); consult runs when the plan wave drains to ready-only or
-  // nothing dispatchable. Explicit CI/CD architect launches, drained
-  // (architect-blocked) epics, architect-bound steers and an open CI/CD
-  // concern still consult.
-  const readyAndPending =
-    Object.values(context.state.tasks).some((t) => t.status === "ready") &&
-    Object.values(context.state.tasks).some((t) => t.status === "pending");
-  if (
-    !opts.cicdArchitect &&
-    !(opts.drainedEpics?.length ?? 0) &&
-    context.forArchitect.length === 0 &&
-    context.forEpicArchitect.size === 0 &&
-    context.state.cicdConcern === undefined &&
-    readyAndPending
-  )
-    return boundaryResult(context, "continue", {
-      cause:
-        "ready work exists and no steer awaits the architect; consult skipped, dispatch resumes",
-    });
+  if (context.infraStop) return infraResult(context.infraStop);
+  const gate = await boundaryGate(context, {
+    checkerRouted: checker?.consult ?? false,
+  });
+  if (!gate.consult)
+    return boundaryResult(context, "continue", { cause: gate.cause });
   const flow = architectureFlowFor(context);
   // The flow's preparer step renders the pack after its turn.
   await writePack(context, {
     prepare: !flow.steps.some((step) => step.preparesPack),
   });
-  if (context.infraStop) return infraResult();
+  if (context.infraStop) return infraResult(context.infraStop);
   if (hasStopFile(runtime)) return stopResult();
   return runArchitectureFlow(context);
 }

@@ -13,6 +13,7 @@ import type {
 } from "./concern-disposition-types.js";
 import { baseContinuations } from "./derive/shared.js";
 import { ledgerCheckIdentities } from "./gate-identity-ledger-identities.js";
+import { isIncompleteGateEvidence } from "./gates-normalise.js";
 import { UNIDENTIFIED_GATE_FAILURE } from "./gates-signatures.js";
 import { concernProvenance } from "./mailbox/routes.js";
 import type { RecordedConcern, StepRecord, TaskFile } from "./types.js";
@@ -50,6 +51,10 @@ export function concernIdentitiesForRecord(
       concern.text === slowGateRedText(c.name),
   );
   if (!check) return [recordedConcernId(concern)];
+  // The partial identities of an incomplete check cannot name the concern:
+  // key it at the gate until a complete run names the failure.
+  if (isIncompleteGateEvidence(check))
+    return [gateConcernIdentity(check.name, UNIDENTIFIED_GATE_FAILURE)];
   const ids = ledgerCheckIdentities(check).map((identity) =>
     gateConcernIdentity(check.name, identity.fingerprint),
   );
@@ -83,11 +88,18 @@ export function legacyForwardConcernId(text: string): string {
   });
 }
 
-/** Every legacy or current reference to a concern, mapped to its new identities. */
+/**
+ * Every legacy or current reference to a concern, mapped to its new identities.
+ * Includes forward-by-id references: a forward line whose text exactly names
+ * a known concern reference resolves to that forward's own identity, so it is
+ * judged and disposed with the concern it names.
+ */
 export function buildConcernAliases(
   records: readonly StepRecord[],
 ): Map<string, string[]> {
   const aliases = new Map<string, string[]>();
+  const known = new Set<string>();
+  const forwardTexts = new Set<string>();
   const add = (ref: string, ids: readonly string[]) => {
     const existing = aliases.get(ref);
     if (!existing) aliases.set(ref, [...ids]);
@@ -96,15 +108,31 @@ export function buildConcernAliases(
   for (const rec of records) {
     for (const concern of rec.outcome?.concerns ?? []) {
       const ids = concernIdentitiesForRecord(rec, concern);
-      add(legacyRecordedConcernId(concern), ids);
-      add(recordedConcernId(concern), ids);
-      if (concern.id) add(concern.id, ids);
-      for (const id of ids) add(id, [id]);
+      const legacyId = legacyRecordedConcernId(concern);
+      const recordedId = recordedConcernId(concern);
+      add(legacyId, ids);
+      known.add(legacyId);
+      add(recordedId, ids);
+      known.add(recordedId);
+      if (concern.id) {
+        add(concern.id, ids);
+        known.add(concern.id);
+      }
+      for (const id of ids) {
+        add(id, [id]);
+        known.add(id);
+      }
+    }
+    for (const text of rec.outcome?.forward ?? []) {
+      forwardTexts.add(text);
+      add(forwardConcernId(text), [forwardConcernId(text)]);
+      known.add(forwardConcernId(text));
     }
     for (const text of rec.outcome?.forward ?? [])
-      add(forwardConcernId(text), [forwardConcernId(text)]);
-    for (const text of rec.outcome?.forward ?? [])
       add(legacyForwardConcernId(text), [forwardConcernId(text)]);
+  }
+  for (const text of forwardTexts) {
+    if (known.has(text)) add(text, [forwardConcernId(text)]);
   }
   return aliases;
 }

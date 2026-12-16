@@ -1,7 +1,11 @@
 /** The preflight entry point. */
 
 import { logger } from "../../core/logger.js";
-import { checkBase, resolveBaseCommit } from "../baseline.js";
+import { checkBase } from "../baseline.js";
+import {
+  beginPendingBaseCheck,
+  resolveBaseCommit,
+} from "../baseline-recheck.js";
 import type { BaselineResult } from "../baseline-types.js";
 import { repositoryId } from "../config/paths.js";
 import { configFilePaths, repoTarget, resolveRoots } from "../config.js";
@@ -77,26 +81,59 @@ async function checkRepoBase(
     : undefined;
 }
 
-/** Every repo's base run, the manifest repo's first; empty when none could run. */
-async function repoBaseResults(
+/**
+ * Every repo's base run in the background, sequentially per repo and the
+ * manifest repo's first in record order; started immediately, not awaited
+ * here. Failures are logged so they are never unhandled rejections when the
+ * launch never awaits the returned promises.
+ */
+function repoBaseResults(
   configs: ConfigBundle,
   store: ArtifactStore,
   branchChecks: readonly BranchCheck[],
   multi: boolean,
-): Promise<Pick<PreflightResult, "base" | "bases">> {
-  const bases: NonNullable<PreflightResult["bases"]> = [];
-  for (const entry of branchChecks) {
-    if (!entry.baseCommit) continue;
-    const checked = await checkRepoBase(
-      configs,
-      store,
-      entry.paths,
+): {
+  base: Promise<BaselineResult | undefined>;
+  bases?: Promise<BaselineResult[]>;
+} {
+  const entries = branchChecks.filter((entry) => entry.baseCommit);
+  const pendings = entries.map((entry) =>
+    beginPendingBaseCheck(
+      store.goalDir,
       multi ? repositoryId(entry.paths.repoRoot) : undefined,
+      entry.paths.repoRoot,
+    ),
+  );
+  const bases = (async (): Promise<BaselineResult[]> => {
+    const results: BaselineResult[] = [];
+    try {
+      for (const [index, entry] of entries.entries()) {
+        try {
+          const checked = await checkRepoBase(
+            configs,
+            store,
+            entry.paths,
+            multi ? repositoryId(entry.paths.repoRoot) : undefined,
+          );
+          if (checked) results.push(checked);
+        } finally {
+          pendings[index]?.();
+        }
+      }
+    } finally {
+      for (const settle of pendings) settle();
+    }
+    return results;
+  })();
+  const base = bases.then((list) => list[0]);
+  const onFailure = (error: unknown): void => {
+    logger.warn(
+      `[factory] base check could not run: ${error instanceof Error ? error.message : String(error)}`,
     );
-    if (checked) bases.push(checked);
-  }
-  if (bases.length === 0) return {};
-  return { base: bases[0], ...(multi ? { bases } : {}) };
+  };
+  void bases.catch(onFailure);
+  void base.catch(() => undefined);
+  return { base, ...(multi ? { bases } : {}) };
 }
 
 function selectedLaunchShape(input: PreflightInput): LaunchShape {
@@ -115,7 +152,9 @@ function selectedLaunchShape(input: PreflightInput): LaunchShape {
 /**
  * Validates configs, aliases, models, effort levels, fallbacks, binaries, the
  * roots and the base branch — collecting every violation into one report. A red
- * base is recorded and warned once; it never aborts.
+ * base is recorded and warned once; it never aborts. Base gates run in the
+ * background, recorded/logged on settle; attribution waits for the in-flight
+ * check to settle before recording a base result.
  */
 export async function preflight(
   input: PreflightInput,
@@ -179,10 +218,7 @@ export async function preflight(
 
   const result: PreflightResult = { warnings, launchShape };
   if (input.baseGates !== false) {
-    Object.assign(
-      result,
-      await repoBaseResults(configs, store, branchChecks, multi),
-    );
+    Object.assign(result, repoBaseResults(configs, store, branchChecks, multi));
   }
   return result;
 }

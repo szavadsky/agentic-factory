@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { StringDecoder } from "node:string_decoder";
 import { createActiveTimer, detectSuspend, getClock } from "./clock.js";
 import { childEnv } from "./env.js";
 import { hostOs, type SandboxCommand } from "./os/index.js";
@@ -126,8 +127,7 @@ function commandSpec(
 }
 
 /**
- * The child environment: the effective TMPDIR's derived TMP/TEMP plus the run
- * config's allowlist.
+ * The child environment: the effective TMPDIR's derived TMP/TEMP over the factory's inherited environment.
  */
 function processEnv(options: RunProcessOptions): Record<string, string> {
   // A caller's TMPDIR (a gate's `env`) replaces the factory's and gets the same
@@ -137,11 +137,18 @@ function processEnv(options: RunProcessOptions): Record<string, string> {
   const tmpEnv: Record<string, string> = tmpDir
     ? { TMPDIR: tmpDir, TMP: tmpDir, TEMP: tmpDir }
     : {};
-  return childEnv({
-    allow: options.envAllowlist,
-    set: { ...tmpEnv, ...options.env },
+  const setEnv: Record<string, string> = {};
+  const deletedNames: string[] = [];
+  for (const [name, value] of Object.entries(options.env ?? {})) {
+    if (value === undefined) deletedNames.push(name);
+    else setEnv[name] = value;
+  }
+  const env = childEnv({
+    set: { ...tmpEnv, ...setEnv },
     seam: options.seam,
   });
+  for (const name of deletedNames) delete env[name];
+  return env;
 }
 
 /** The ring must hold at least maxOutputBytes so end-capping stays meaningful. */
@@ -226,6 +233,8 @@ class ProcessRun {
   private readonly startMono: number;
   private readonly stdoutRing: HeadTailBuffer;
   private readonly stderrRing: HeadTailBuffer;
+  private readonly stdoutDecoder = new StringDecoder("utf8");
+  private readonly stderrDecoder = new StringDecoder("utf8");
   private child!: ReturnType<typeof spawn>;
   private timedOut = false;
   private aborted = false;
@@ -281,11 +290,14 @@ class ProcessRun {
   }
 
   private wireStreams(): void {
+    const onOutput = this.options.onOutput;
     this.child.stdout?.on("data", (chunk: Buffer) => {
       this.stdoutRing.push(chunk);
+      if (onOutput) onOutput("stdout", this.stdoutDecoder.write(chunk));
     });
     this.child.stderr?.on("data", (chunk: Buffer) => {
       this.stderrRing.push(chunk);
+      if (onOutput) onOutput("stderr", this.stderrDecoder.write(chunk));
     });
   }
 
@@ -369,6 +381,11 @@ class ProcessRun {
   }
 
   private cleanup(): void {
+    // Emit any partial multi-byte tail held by the stream decoders.
+    const stdoutTail = this.stdoutDecoder.end();
+    if (stdoutTail) this.options.onOutput?.("stdout", stdoutTail);
+    const stderrTail = this.stderrDecoder.end();
+    if (stderrTail) this.options.onOutput?.("stderr", stderrTail);
     if (this.onAbort) {
       this.options.signal?.removeEventListener("abort", this.onAbort);
     }

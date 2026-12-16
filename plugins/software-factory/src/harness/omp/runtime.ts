@@ -25,7 +25,6 @@ export class OmpRuntime {
   readonly sessionDir: string;
   readonly subagentModel?: string;
   readonly options?: Record<string, unknown>;
-  readonly envAllowlist: readonly string[];
   readonly sandbox?: SandboxCommand;
   readonly recordsRoot?: string;
   readonly readyTimeoutMs: number;
@@ -40,7 +39,6 @@ export class OmpRuntime {
     this.sessionDir = path.resolve(opts.sessionDir);
     this.subagentModel = selectorOf(opts.subagentModel);
     this.options = opts.options;
-    this.envAllowlist = opts.envAllowlist ?? [];
     this.sandbox = opts.sandbox;
     this.recordsRoot = opts.recordsRoot;
     this.readyTimeoutMs = opts.readyTimeoutMs ?? DEFAULT_READY_TIMEOUT_MS;
@@ -74,7 +72,6 @@ export class OmpRuntime {
         const result = await runProcess({
           cmd: [this.binary, "models", "--json"],
           cwd: process.cwd(),
-          envAllowlist: this.envAllowlist,
           sandbox: this.sandboxFor(process.cwd()),
           timeoutSec: 60,
           maxOutputBytes: 4 * 1024 * 1024,
@@ -106,7 +103,6 @@ export class OmpRuntime {
         const result = await runProcess({
           cmd: [this.binary, "--version"],
           cwd: process.cwd(),
-          envAllowlist: this.envAllowlist,
           sandbox: this.sandboxFor(process.cwd()),
           timeoutSec: 10,
           maxOutputBytes: 64 * 1024,
@@ -205,7 +201,6 @@ export class OmpRuntime {
         binary: this.binary,
         args,
         cwd,
-        envAllowlist: this.envAllowlist,
         sandbox,
       },
       this.readyTimeoutMs,

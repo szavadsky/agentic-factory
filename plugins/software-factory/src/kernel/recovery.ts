@@ -125,8 +125,10 @@ async function settleRecordDir(
  * that outcome, so the step stays completed and the relaunch resumes its
  * iteration instead of rerunning it. Every other record is closed as a bare
  * `infra: crash` with no cause, details, usage, prompt bytes or outcome;
- * derive counts it like a reported crash, so the flow's normal crash-repeat
- * accounting bounds a step that dies on every attempt. Never invent an
+ * derive does not count it as a reported crash: the seal carries
+ * `orphan.closedBy: "recovery"`, so it earns no crash-repeat strike and
+ * counts as no turn, and the interrupted step simply re-queues; only
+ * crashes a live launch reports raise the infra signal. Never invent an
  * outcome, usage or commit here: commitInterruptedTrees commits the interrupted
  * turn's tree right after sealing. Still free in derive:
  * quota/rate/network/auth/overflow/glitch stops and drain (tasks never

@@ -14,7 +14,7 @@ import {
   registerChildGroup,
   unregisterChildGroup,
 } from "../../core/shutdown.js";
-import type { ChildGroupClaim } from "../../core/types.js";
+import type { CapturedGroup, ChildGroupClaim } from "../../core/types.js";
 import { stopDetails } from "../details.js";
 import {
   closeHarnessChild,
@@ -72,7 +72,7 @@ export class OmpRpc {
   private readonly opts: OmpRpcOptions;
   private readonly seamId = newSeamId();
   private seamRelease: (() => void) | undefined;
-  private seamCaptured: number[] = [];
+  private seamCaptured: CapturedGroup[] = [];
   private seamSpawnedAt = 0;
   private seamEndedAt = 0;
   private seamSettlement?: Promise<void>;
@@ -92,7 +92,7 @@ export class OmpRpc {
       detached: true,
       windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
-      env: childEnv({ allow: opts.envAllowlist, seam: this.seamId }),
+      env: childEnv({ seam: this.seamId }),
     });
     this.pid = this.child.pid ?? 0;
     this.leaderStart = this.pid > 0 ? registerChildGroup(this.pid) : undefined;

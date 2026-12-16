@@ -8,6 +8,7 @@ import { canonicalPath } from "../../core/fs.js";
 import type { Repo } from "../../core/git/repo.js";
 import { parseWorktreeList } from "../../core/git/status.js";
 import { reapGateProcesses } from "../gates.js";
+import { GATE_LEDGER_FILE } from "../gate-identity-ledger-types.js";
 import {
   readGoalBaseBranch,
   recordGoalBaseBranch,
@@ -296,6 +297,21 @@ async function followBase(
         )
       ) {
         return;
+      }
+      if (
+        attempt.paths.length > 0 &&
+        attempt.paths.every((p) => path.basename(p) === GATE_LEDGER_FILE)
+      ) {
+        const retry = await git(
+          goalCheckout,
+          ["merge", "--no-edit", "-X", "ours", base],
+          {
+            allowFail: true,
+            env: repo.identityEnv(),
+          },
+        );
+        if (retry.code === 0) return;
+        await abortInFlightMerge(goalCheckout).catch(() => undefined);
       }
       throw new BaseFollowConflictError(
         baseBranch,

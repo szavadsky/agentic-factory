@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import path from "node:path";
 import { fastGates } from "./slow-fast.js";
 import { ensureWorktreeSetup } from "../core/checks/setup.js";
@@ -18,11 +17,18 @@ export {
   recordedGoalStart,
 } from "./baseline-state.js";
 import { BASELINE_INFRA_STEP } from "./baseline-state.js";
+import { gateStartCause } from "./gates-normalise.js";
+import {
+  baseCheckKey,
+  resolveBaseCommit,
+  trackedBaseCheck,
+} from "./baseline-recheck.js";
 import {
   capGateOutput,
   type GateInfra,
   gateTimeoutSec,
   isAdvisoryCheck,
+  isIncompleteGateEvidence,
   isInfraCheck,
   isStaleGateCheck,
   reapGateProcesses,
@@ -109,7 +115,7 @@ function gateCheck(
   if (res.code === 126 || res.code === 127) {
     return infra(
       gate.id,
-      `could not run: exit ${res.code}`,
+      `could not run: ${gateStartCause(res.stderr, res.code)}`,
       check.output,
       check.details,
     );
@@ -221,11 +227,14 @@ function reusableBaseline(
 ): StepRecord | undefined {
   // A merge preview is a function of base too, so a record keyed by the
   // integration commit alone may predate the base it was gated with. A record
-  // from before run roots were stored is stale: reusing it would collapse its
-  // basename-only paths into current runs, so it is re-gated instead.
+  // from before run roots were stored is stale, and a record whose failure
+  // identity is incomplete cannot be inherited: both are re-gated instead.
   if (mergeFrom) return undefined;
   const found = baselineRecord(records, target, repo);
-  return found && (found.checks ?? []).some(isStaleGateCheck)
+  return found &&
+    (found.checks ?? []).some(
+      (check) => isStaleGateCheck(check) || isIncompleteGateEvidence(check),
+    )
     ? undefined
     : found;
 }
@@ -267,7 +276,7 @@ async function recordInfraBase(
   );
   logger.warn(
     [
-      `[factory] ${described} could not be checked; not recorded as red, retried next launch.`,
+      `[factory] ${described} could not be checked; not recorded as red, re-checked in-run.`,
       ...infraChecks.map((c) => `  ${c.name}: ${c.summary}`),
     ].join("\n"),
   );
@@ -325,11 +334,41 @@ async function recordBaseResult(
  * when the integration only lags, a merge when it has diverged. The divergent
  * case is gated with that merge staged, so base's own red is not blamed on the
  * first task. A red base is recorded and warned about, never fatal; an existing
- * record for the same state means the result was already reported and is
- * reused, and a tree another run already judged reuses that verdict. A run that
- * could not execute is infra: it is warned about and never cached as base-red.
+ * record for the same state means the result was already reported and reused.
+ * A run that could not execute is infra, never cached as base-red.
  */
 export async function checkBase(
+  configs: ConfigBundle,
+  store: ArtifactStore,
+  repoRoot: string,
+  baseBranch: string,
+  commit: string,
+  repo?: string,
+  goalCheckout?: string,
+): Promise<BaselineResult> {
+  return trackedBaseCheck(
+    baseCheckKey(
+      store.goalDir,
+      repoRoot,
+      baseBranch,
+      commit,
+      repo,
+      goalCheckout,
+    ),
+    () =>
+      runCheckBase(
+        configs,
+        store,
+        repoRoot,
+        baseBranch,
+        commit,
+        repo,
+        goalCheckout,
+      ),
+  );
+}
+
+async function runCheckBase(
   configs: ConfigBundle,
   store: ArtifactStore,
   repoRoot: string,
@@ -433,19 +472,4 @@ export async function checkBase(
     fresh: true,
     ...(repo === undefined ? {} : { repo }),
   };
-}
-
-export async function resolveBaseCommit(
-  repoRoot: string,
-  baseBranch: string,
-): Promise<string | undefined> {
-  if (!fs.existsSync(repoRoot)) return undefined;
-  const res = await git(
-    repoRoot,
-    ["rev-parse", "--verify", "--quiet", `refs/heads/${baseBranch}`],
-    {
-      allowFail: true,
-    },
-  );
-  return res.code === 0 ? res.stdout.trim() : undefined;
 }

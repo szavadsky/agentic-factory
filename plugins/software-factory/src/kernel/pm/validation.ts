@@ -140,7 +140,7 @@ function declaredRevision(
   }
 }
 interface DecisionInput {
-  turn: "stall" | "plan-check";
+  turn: "stall" | "concerns" | "plan-check";
   slugs: string[];
   decisionOf: ReadonlyMap<string, StallDecision>;
   state: State;
@@ -277,6 +277,9 @@ function taskEditProblem(
   if (input.fixed.has(slug)) return undefined;
   const decision = input.decisionOf.get(slug);
   if (decision === undefined) {
+    if (input.turn === "concerns") {
+      return `task "${slug}" was edited; a concerns turn edits a task only to fold a listed concern into it`;
+    }
     return `task "${slug}" was edited; a ${input.turn} turn never edits a slug it does not amend`;
   }
   if (decision !== "amend") {

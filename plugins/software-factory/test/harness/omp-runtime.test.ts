@@ -363,18 +363,21 @@ describe("OmpRpc exit ordering", () => {
             ppid: process.pid,
             pgid: leaderPid,
             seam: strayMarker,
+            startedAt: 1,
           });
         }
         const descendant = rows.find((row) => row.pid === descendantPid);
         if (descendant) {
           descendant.pgid = leaderPid;
           descendant.seam = strayMarker;
+          descendant.startedAt ??= 1;
         } else {
           rows.push({
             pid: descendantPid,
             ppid: leaderPid,
             pgid: leaderPid,
             seam: strayMarker,
+            startedAt: 1,
           });
         }
       }

@@ -46,6 +46,7 @@ function check(
     summary: ok ? "pass" : "exit 1",
     output: ok ? "" : `${name} failed`,
     fingerprint: `fp-${name}`,
+    ...(ok ? {} : { details: { findingSource: "log" as const } }),
     ...patch,
   };
 }
@@ -393,8 +394,8 @@ describe("inherited red attribution on a dispatch run", () => {
           harnesses: runtime.harnesses,
         });
       },
-      assert: ({ records }) => {
-        expect(pre!.base?.ok).toBe(false);
+      assert: async ({ records }) => {
+        expect((await pre!.base)?.ok).toBe(false);
         expectLandedRun(prompts, records);
       },
     });

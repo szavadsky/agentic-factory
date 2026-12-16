@@ -35,7 +35,6 @@ import type { GoalRun, IterationRun } from "./launch-run.js";
 import { collectSteerRoutes, scanInbox, sweepHolds } from "./mailbox.js";
 import { runSteerPm } from "./pm.js";
 import { hasUnreadableArtifact, planCheckSummonsArchitect } from "./resume.js";
-import { taskStatuses, validateTaskGraph } from "./tasks.js";
 import type { State } from "./types.js";
 
 export async function prepareIteration(
@@ -84,22 +83,21 @@ export async function prepareIteration(
 /**
  * A clean resume is script-only: dispatch reads the records and starts work
  * with no digest and no PM turn first. A problematic resume — an unreadable
- * task or hold file or a graph finding the script cannot derive away — leaves work
- * unreachable unless an agent repairs it, so that state gets the digest and
- * exactly one PM repair turn before dispatch. A relaunch that recovered an
- * interrupted turn continues that turn instead. A resume into an unfinished
- * front phase has no iteration work to repair: the ingestion sequence finishes
- * first and the boundary runs its own digest.
+ * quarantined task or hold artifact — leaves work unreachable unless an agent
+ * repairs it, so that state gets the digest and exactly one PM repair turn
+ * before dispatch. Readable graph findings (e.g. a stale base edge) never
+ * preempt dispatch: dispatch derives ready work regardless, and unsettled
+ * work reaches the boundary through the normal settled-resume accounting.
+ * A relaunch that recovered an interrupted turn continues that turn instead.
+ * A resume into an unfinished front phase has no iteration work to repair:
+ * the ingestion sequence finishes first and the boundary runs its own digest.
  */
 async function runResumeRepair(it: IterationRun): Promise<void> {
   if (interruptedRelaunch(it.run)) return;
   const { runtime, store } = it.run;
   const records = await store.listRecords();
   const tasks = await store.listTasks();
-  const state = derive(tasks, records, runtime.configs.process.flows);
-  const problematic =
-    hasUnreadableArtifact(records, it.iteration) ||
-    validateTaskGraph(tasks, { status: taskStatuses(state) }).length > 0;
+  const problematic = hasUnreadableArtifact(records, it.iteration);
   if (!problematic) return;
   it.digestSteer = await runBoundaryTurn(
     runtime,

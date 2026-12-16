@@ -27,6 +27,7 @@ describe("Process runner & output capping (§5, §9)", () => {
   processRunnerOutputCapping59Part5();
   processRunnerOutputCapping59Part6();
   processRunnerOutputCapping59Part7();
+  processRunnerOutputCapping59Part8();
 });
 
 function processRunnerOutputCapping59Part1() {
@@ -332,4 +333,69 @@ function processRunnerOutputCapping59Part7() {
       }
     }
   }, 20_000);
+}
+
+function processRunnerOutputCapping59Part8() {
+  it("streams decoded chunks via onOutput in order while capture stays intact", async () => {
+    const stdoutParts: string[] = [];
+    const stderrParts: string[] = [];
+    const res = await runProcess({
+      cmd: bunChild(
+        'process.stdout.write("one"); setTimeout(() => { process.stderr.write("err"); process.stdout.write("two"); }, 150)',
+      ),
+      cwd: process.cwd(),
+      onOutput: (stream, chunk) => {
+        (stream === "stderr" ? stderrParts : stdoutParts).push(chunk);
+      },
+    });
+
+    expect(res.code).toBe(0);
+    expect(stdoutParts.length).toBeGreaterThan(0);
+    expect(stdoutParts[0]).toBe("one");
+    expect(stdoutParts.join("")).toBe("onetwo");
+    expect(stderrParts.join("")).toBe("err");
+    expect(res.stdout).toBe("onetwo");
+    expect(res.stderr).toBe("err");
+  });
+
+  it("deletes a base-inherited env name given an undefined value", async () => {
+    const previous = process.env.FACTORY_TEST_SLOT_HELD;
+    process.env.FACTORY_TEST_SLOT_HELD = "1";
+    try {
+      const res = await runProcess({
+        cmd: bunChild(
+          'process.stdout.write((process.env.FACTORY_TEST_SLOT_HELD ?? "unset") + "|" + (process.env.FACTORY_TEST_SLOT_RUNNER ?? "unset"))',
+        ),
+        cwd: process.cwd(),
+        env: {
+          FACTORY_TEST_SLOT_HELD: undefined,
+          FACTORY_TEST_SLOT_RUNNER: "1",
+        },
+      });
+
+      expect(res.code).toBe(0);
+      expect(res.stdout.trim()).toBe("unset|1");
+    } finally {
+      if (previous === undefined) delete process.env.FACTORY_TEST_SLOT_HELD;
+      else process.env.FACTORY_TEST_SLOT_HELD = previous;
+    }
+  });
+
+  it("decodes a multi-byte character split across chunks", async () => {
+    const stdoutParts: string[] = [];
+    const res = await runProcess({
+      cmd: bunChild(
+        "process.stdout.write(Buffer.from([0xe2])); setTimeout(() => { process.stdout.write(Buffer.from([0x82, 0xac])); }, 150)",
+      ),
+      cwd: process.cwd(),
+      onOutput: (stream, chunk) => {
+        if (stream === "stdout") stdoutParts.push(chunk);
+      },
+    });
+
+    expect(res.code).toBe(0);
+    expect(stdoutParts.join("")).toBe("€");
+    expect(stdoutParts.join("")).not.toContain("\uFFFD");
+    expect(res.stdout).toBe("€");
+  });
 }

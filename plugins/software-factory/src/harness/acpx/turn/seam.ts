@@ -2,7 +2,7 @@
 
 import { newSeamId } from "../../../core/seam-marker.js";
 import { endSeam, trackSeamGroup } from "../../../core/seam-processes.js";
-import type { SeamRoot } from "../../../core/types.js";
+import type { CapturedGroup, SeamRoot } from "../../../core/types.js";
 
 /**
  * The seam one acpx turn attempt (or one probe) joins: its setup commands, the
@@ -14,7 +14,7 @@ export class AcpxSeam {
   readonly seamId = newSeamId();
   private readonly roots: SeamRoot[] = [];
   private readonly releases: Array<() => void> = [];
-  private readonly captured: number[] = [];
+  private readonly captured: CapturedGroup[] = [];
   private abnormal = false;
   private ended = false;
 
@@ -40,7 +40,7 @@ export class AcpxSeam {
   }
 
   /** Records process groups snapshotted before a leader was signalled. */
-  capture(groups: readonly number[]): void {
+  capture(groups: readonly CapturedGroup[]): void {
     this.captured.push(...groups);
   }
 

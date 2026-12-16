@@ -71,7 +71,6 @@ export async function runSetup(
   const result = await runProcess({
     cmd: acpxCommandLine(runtime, args),
     cwd,
-    envAllowlist: runtime.envAllowlist,
     env: config.env,
     sandbox,
     timeoutSec: SETUP_TIMEOUT_SEC,

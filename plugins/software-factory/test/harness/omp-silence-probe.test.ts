@@ -109,18 +109,6 @@ function probeHarness(): {
     retention: "short",
     binary,
     sessionDir: path.join(dir, "sessions"),
-    envAllowlist: [
-      "FAKE_VERSION",
-      "FAKE_TOOL_START",
-      "FAKE_STEER_NACK",
-      "FAKE_STEER_REPLY",
-      "FAKE_STEER_REPLY_DELAY_MS",
-      "FAKE_TOOL_DONE_MS",
-      "FAKE_TOOL_END_MS",
-      "FAKE_STEER_LOG",
-      "FAKE_STEER_CHATTER",
-      "FAKE_STEER_STREAM",
-    ],
     readyTimeoutMs: 5_000,
   });
   return {

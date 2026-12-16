@@ -4,6 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseJunit } from "../../src/core/checks/junit.js";
+import { hostOs } from "../../src/core/os/index.js";
+import { acquireTestSlot } from "../../src/core/test-slots.js";
 import { writeBunShim } from "../helpers/bun-shim.js";
 import { makeTmp } from "../helpers/tmp.js";
 
@@ -114,6 +116,14 @@ beforeAll(() => {
     'import{expect,it}from"bun:test";it("p",()=>{',
     "expect(process.env.FACTORY_SKIP_TESTS_PATH).toBeUndefined();expect(process.env.FACTORY_SKIP_TESTS_EXCEPT).toBeUndefined();});",
   ]);
+  writeFixture("hanging.test.ts", [
+    'import { it } from "bun:test";',
+    "",
+    'it("hangs", async () => {',
+    "  await new Promise((resolve) => setTimeout(resolve, 60_000));",
+    "});",
+    "",
+  ]);
 });
 
 afterAll(() => {
@@ -127,6 +137,47 @@ describe("tests gate runner", () => {
     expect(green.output).toContain("1 pass");
     expectCapturedWall(green, true);
   });
+
+  it("stops at the suite deadline and prints the red line", () => {
+    const hanging = run(root, ["hanging.test.ts"], {
+      FACTORY_SUITE_TIMEOUT_SEC: "1",
+    });
+    expect(hanging.code).not.toBe(0);
+    expect(hanging.stderr).toContain("tests gate: suite deadline 1s exceeded");
+  }, 60_000);
+
+  it("exits 126 naming the holder when the slot wait times out", async () => {
+    const slotDir = makeTmp("run-tests-slot-");
+    const release = await acquireTestSlot({
+      dir: slotDir,
+      slots: 1,
+      hostOs: hostOs(),
+    });
+    expect(release).toBeDefined();
+    try {
+      const env = runnerEnv({
+        FACTORY_TEST_SLOTS: "1",
+        FACTORY_SLOT_WAIT_SEC: "1",
+        FACTORY_TEST_SLOT_DIR: slotDir,
+      });
+      delete env.FACTORY_TEST_SLOT_HELD;
+      const result = spawnSync(process.execPath, [RUNNER, "green.test.ts"], {
+        cwd: root,
+        encoding: "utf8",
+        env,
+      });
+      expect(result.status).toBe(126);
+      const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+      expect(
+        (output.split(/\r?\n/)[0] ?? "").startsWith(
+          "tests gate: test slot wait exceeded:",
+        ),
+      ).toBe(true);
+      expect(output).toContain(String(process.pid));
+    } finally {
+      release?.();
+    }
+  }, 60_000);
 
   it("fails the gate and names the file when one worker is red", () => {
     const red = run(root, ["green.test.ts", "red.test.ts"]);

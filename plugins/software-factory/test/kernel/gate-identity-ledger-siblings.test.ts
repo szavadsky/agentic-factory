@@ -145,6 +145,7 @@ describe("gate-identity-ledger siblings: separate holds, dev-cicd, and pre-exist
         output: "",
         fingerprint: "fp-a",
         details: {
+          findingSource: "report",
           findings: [
             makeFinding(
               {
@@ -388,6 +389,7 @@ describe("gate-identity-ledger siblings: separate holds, dev-cicd, and pre-exist
         summary: "1 failing",
         output: `${ts} FAIL src/shared.test.ts`,
         fingerprint: `fp-${ts}`,
+        details: { findingSource: "log" },
       });
 
       const baseSet = preexistingRed(recordedBaseGates(records));
@@ -440,6 +442,7 @@ describe("gate-identity-ledger siblings: separate holds, dev-cicd, and pre-exist
         summary: "1 failing",
         output: "FAIL src/feat-a.test.ts",
         fingerprint: "fp-feat-a",
+        details: { findingSource: "log" },
       };
       expect(
         newGateFailures([unrelatedRed], featPreexisting).map((c) => c.name),

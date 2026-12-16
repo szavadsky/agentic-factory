@@ -1,5 +1,7 @@
 import type { Release } from "../core/semaphores-types.js";
 import { preexistingRed, recordedBaseGates } from "./baseline.js";
+import { BASELINE_INFRA_STEP } from "./baseline-state.js";
+import { waitForInFlightBaseChecks } from "./baseline-recheck.js";
 import { preexistingWithLedger } from "./gate-identity-ledger.js";
 import { makeCause } from "./cause.js";
 import { maybeReloadConfigs } from "./config-reload.js";
@@ -186,13 +188,29 @@ async function prepareBase(
 async function prepareResolveStage(
   run: StepRun,
 ): Promise<TaskActionResult | undefined> {
-  const base = recordedBaseGates(run.records);
+  // Never attribute against a stale/missing background base.
+  await waitForInFlightBaseChecks(run.runtime.store.goalDir);
+  const records = await run.runtime.store.listRecords();
+  const base = recordedBaseGates(records);
   run.preexisting = await preexistingWithLedger(
     run.runtime.store,
-    run.records,
-    withCutPreexisting(run.records, run.task.slug, preexistingRed(base)),
+    records,
+    withCutPreexisting(records, run.task.slug, preexistingRed(base)),
     { base, task: run.task, flows: run.runtime.configs.process.flows },
   );
+  if (run.resolveStep) {
+    run.records = records;
+  } else {
+    const seen = new Set(run.records.map((r) => r.seq));
+    run.records = [
+      ...run.records,
+      ...records.filter(
+        (r) =>
+          (r.step === "baseline" || r.step === BASELINE_INFRA_STEP) &&
+          !seen.has(r.seq),
+      ),
+    ];
+  }
   if (!run.resolveStep) return undefined;
   const meta = taskMeta(run.task, run.state, run.iteration);
   const prepared = await prepareResolve(

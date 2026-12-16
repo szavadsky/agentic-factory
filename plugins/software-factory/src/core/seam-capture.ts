@@ -4,31 +4,26 @@
  */
 
 import { hostOs } from "./os/index.js";
-import { treeGroupsFor } from "./seam-processes.js";
+import { captureGroupProofs } from "./seam-proof.js";
+import { treeGroupsFor } from "./seam-groups.js";
 import type { CapturedGroup } from "./types.js";
 
 /**
  * The groups in `pgid`'s tree with the start identity observed while the tree
- * was captured. A start instant comes from the capture snapshot itself; a host
- * whose snapshot carries none is asked for the group leader's token then, so no
- * caller re-reads a captured group's identity by number after the capture.
+ * was captured. Every group member contributes the identity its snapshot
+ * proved, so a verified survivor still anchors POSIX cleanup.
  */
-export function captureSeamTreeGroups(pgid: number): CapturedGroup[] {
+function captureTreeGroups(pgid: number): CapturedGroup[] {
   const processes = hostOs().processes();
   if (processes === undefined) return [];
-  const starts = new Map<number, number>();
-  for (const proc of processes) {
-    if (proc.startedAt !== undefined) starts.set(proc.pid, proc.startedAt);
-  }
-  return Array.from(treeGroupsFor(pgid, processes), (group) => {
-    const startedAt = starts.get(group);
-    if (startedAt !== undefined) {
-      return { pgid: group, identity: { startedAt } };
-    }
-    const token = hostOs().processStartTime(group);
-    return {
-      pgid: group,
-      identity: token === undefined ? undefined : { token },
-    };
-  });
+  return captureGroupProofs(processes, treeGroupsFor(pgid, processes));
+}
+
+export function captureSeamTreeGroups(pgid: number): CapturedGroup[] {
+  return captureTreeGroups(pgid);
+}
+
+/** Tree capture seam reaps carry into `endSeam`. */
+export function captureSeamTree(pgid: number): CapturedGroup[] {
+  return captureTreeGroups(pgid);
 }

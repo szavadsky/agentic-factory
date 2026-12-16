@@ -1,7 +1,11 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { parseTimeoutInterval } from "../../src/cli/commands/bootstrap-dispatch.js";
+import {
+  parseTimeoutInterval,
+  tryTakeSlot,
+} from "../../src/cli/commands/bootstrap-dispatch.js";
+import { hostOs } from "../../src/core/os/index.js";
 import {
   AGENTD_HANGS,
   AGENTD_SLOT_PROBE,
@@ -11,6 +15,9 @@ import {
   runIt,
   setup,
 } from "../helpers/bootstrap-dispatch.js";
+import { errno } from "../core/os-test-helpers.js";
+import { darwinProbeOs } from "../helpers/darwin-probe.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const NEVER_A_PID = 999_999_999;
 
@@ -110,6 +117,51 @@ describe("dispatch slot lock", () => {
       cleanupRun(s);
     }
   }, 60_000);
+
+  it("keeps a slot through a failing macOS status probe and takes over a zombie or absent holder", () => {
+    const dir = makeTmp("factory-dispatch-slot-");
+    const lock = path.join(dir, "fake-harness-free.lock");
+    const holder = 424_242;
+    const writeHeld = () => fs.writeFileSync(lock, `${holder}\n`);
+    try {
+      writeHeld();
+      const live = darwinProbeOs({
+        signal: () => {
+          throw errno("EPERM");
+        },
+      });
+      let alive = spyOn(hostOs(), "isProcessAlive").mockImplementation((pid) =>
+        live.isProcessAlive(pid),
+      );
+      try {
+        expect(tryTakeSlot(lock)).toBe(false);
+        expect(fs.readFileSync(lock, "utf8")).toBe(`${holder}\n`);
+      } finally {
+        alive.mockRestore();
+      }
+
+      for (const probe of [
+        darwinProbeOs({ status: () => "Z+\n", signal: () => {} }),
+        darwinProbeOs({ status: () => "" }),
+      ]) {
+        writeHeld();
+        alive = spyOn(hostOs(), "isProcessAlive").mockImplementation((pid) =>
+          probe.isProcessAlive(pid),
+        );
+        try {
+          expect(tryTakeSlot(lock)).toBe(false);
+          expect(fs.existsSync(lock)).toBe(false);
+          expect(tryTakeSlot(lock)).toBe(true);
+        } finally {
+          alive.mockRestore();
+        }
+        expect(fs.readFileSync(lock, "utf8")).toBe(`${process.pid}\n`);
+        fs.rmSync(lock, { force: true });
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("dispatch timeout", () => {

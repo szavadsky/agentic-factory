@@ -156,6 +156,7 @@ export async function runStallPm(
     const { tasks } = await readTasks(runtime);
     const result = await runPmTurn(runtime, opts, target, {
       round,
+      running: opts.running,
       mode,
       planList: setup.planList,
       tasks,

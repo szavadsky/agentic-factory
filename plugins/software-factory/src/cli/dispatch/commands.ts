@@ -113,7 +113,6 @@ async function runCommand(parsed: ParsedArgs, deps: CliDeps): Promise<number> {
       (needCatalog
         ? createRealModelCatalog(
             binaries,
-            runSettings?.envAllowlist,
             runSettings?.sandbox,
             loadedConfigs && target
               ? resolveRoots(loadedConfigs, target).recordsRoot

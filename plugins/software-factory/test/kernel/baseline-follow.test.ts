@@ -16,6 +16,7 @@ import {
   newGateFailures,
   runGates,
 } from "../../src/kernel/gates.js";
+import { gateEvidenceLines } from "../../src/kernel/gates-normalise.js";
 import { preflight } from "../../src/kernel/preflight.js";
 import { prepareIntegrationCheckout } from "../../src/kernel/worktree.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
@@ -93,11 +94,11 @@ function registerBaseFollowRed(): void {
           store: runtime.store,
           harnesses: runtime.harnesses,
         });
-        expect(pre.base?.commit).toBe(integrationHead);
-        expect(pre.base?.ok).toBe(false);
-        expect(pre.base?.checks.map((c) => c.output).join("\n")).toContain(
-          "reason X",
-        );
+        expect((await pre.base)?.commit).toBe(integrationHead);
+        expect((await pre.base)?.ok).toBe(false);
+        expect(
+          (await pre.base)?.checks.map((c) => c.output).join("\n"),
+        ).toContain("reason X");
       });
       expect(warnings.join("\n")).toContain("merged");
 
@@ -146,7 +147,7 @@ function registerMergePreviewRecheck(): void {
           store: runtime.store,
           harnesses: runtime.harnesses,
         });
-        expect(red.base?.ok).toBe(false);
+        expect((await red.base)?.ok).toBe(false);
 
         // Base fixes its own red: a baseline keyed by the integration commit
         // alone would keep suppressing reason X for a task that never saw it.
@@ -159,8 +160,8 @@ function registerMergePreviewRecheck(): void {
           store: runtime.store,
           harnesses: runtime.harnesses,
         });
-        expect(green.base?.fresh).toBe(true);
-        expect(green.base?.ok).toBe(true);
+        expect((await green.base)?.fresh).toBe(true);
+        expect((await green.base)?.ok).toBe(true);
       });
     } finally {
       cleanupFlowRepo(repo);
@@ -195,8 +196,8 @@ function registerConflictInfra(): void {
           store: runtime.store,
           harnesses: runtime.harnesses,
         });
-        expect(pre.base?.infra).toBe(true);
-        expect(pre.base?.ok).toBe(false);
+        expect((await pre.base)?.infra).toBe(true);
+        expect((await pre.base)?.ok).toBe(false);
       });
       expect(warnings.join("\n")).toContain("would not merge");
       expect(
@@ -247,18 +248,28 @@ function registerInheritedRedCap(): void {
     const baseCheck: CheckResult = {
       name: "tests",
       ok: false,
-      summary: "exit 1",
+      summary: "exit 1; output truncated for display",
       output: cappedBaseline.output,
       fingerprint: "base",
-      details: { roots: [baselineRoot] },
+      details: {
+        roots: [baselineRoot],
+        outputTruncated: true,
+        evidenceLines: gateEvidenceLines(cappedBaseline.evidence),
+        findingSource: "log",
+      },
     };
     const taskCheck: CheckResult = {
       name: "tests",
       ok: false,
-      summary: "exit 1",
+      summary: "exit 1; output truncated for display",
       output: cappedTask.output,
       fingerprint: "task",
-      details: { roots: [taskRoot] },
+      details: {
+        roots: [taskRoot],
+        outputTruncated: true,
+        evidenceLines: gateEvidenceLines(cappedTask.evidence),
+        findingSource: "log",
+      },
     };
     const baseSignatures = [...gateSignatures(baseCheck)];
     expect(baseSignatures.length).toBeGreaterThan(0);
@@ -282,8 +293,8 @@ function registerInheritedRedNoDetails(): void {
       fingerprint: "stale",
     };
     expect(isStaleGateCheck(stale)).toBe(true);
-    // A collapsed basename identity would suppress any task failure sharing
-    // the basename; a stale check contributes nothing instead.
+    // A stale check's path is not normalized against a known root; it
+    // contributes nothing instead of matching an unrelated task failure.
     expect(
       preexistingRed({ commit: "c", ok: false, checks: [stale] }).size,
     ).toBe(0);
@@ -296,7 +307,7 @@ function registerInheritedRedNoDetails(): void {
       details: { roots: ["/task/root"] },
     };
     expect([...gateSignatures(task)]).toEqual([
-      "line: cannot read <root>/notes.txt",
+      "line: cannot read /tmp/factory-gates.abc123/notes.txt",
     ]);
     expect(
       newGateFailures(

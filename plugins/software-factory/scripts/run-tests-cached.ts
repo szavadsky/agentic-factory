@@ -13,12 +13,12 @@
  *
  * Cache dir: TURBO_CACHE_DIR, default ~/.cache/factory/turbo.
  */
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { hostOs } from "../src/core/os/index.js";
+import { runProcess } from "../src/core/proc.js";
 import { errorMessage } from "../src/core/text.js";
 import { skippedTestFiles } from "../src/kernel/cicd-skip.js";
-import { parseGateRunConditions } from "../src/kernel/run-conditions.js";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
 import {
   cacheState,
@@ -26,8 +26,7 @@ import {
   resolveSuite,
   suiteInputs,
 } from "./run-tests-cached-core.js";
-import { deliverSuiteReport, selectedSuiteFiles } from "./suite-report.js";
-import { listTestFiles, loadSuites, suiteProblems } from "./test-suites.js";
+import { loadQuarantine, quarantinedFiles } from "./test-quarantine.js";
 import { cacheDir, purgeStaleEntries } from "./turbo-cache.js";
 
 const packageDir = path.resolve(import.meta.dir, "..");
@@ -44,22 +43,50 @@ if (argv.length !== 2 || argv[0] !== "--suite" || argv[1]?.startsWith("--")) {
 }
 const suiteName = argv[1] as string;
 
+const turbo = hostOs().packageBinary(
+  path.join(packageDir, "node_modules", ".bin"),
+  "turbo",
+);
+if (turbo === undefined) fail("turbo is not installed; run bun install");
+
+const { listTestFiles, loadSuites, suiteProblems } = await import(
+  "./test-suites.js"
+);
+const { deliverSuiteReport, selectedSuiteFiles } = await import(
+  "./suite-report.js"
+);
+const { parseGateRunConditions } = await import(
+  "../src/kernel/run-conditions.js"
+);
+
 const suites = loadSuites(packageDir);
 const problems = suiteProblems(suites, listTestFiles(packageDir));
 if (problems.length > 0) fail(problems.join("\n"));
 const resolved = resolveSuite(suites, suiteName);
 if ("error" in resolved) fail(resolved.error);
 const suite = resolved.suite;
-const turbo = path.join(packageDir, "node_modules", ".bin", "turbo");
-if (!fs.existsSync(turbo)) fail("turbo is not installed; run bun install");
 
-// The skip list's content, not its path, keys the cache: a changed skip set
-// must miss, and the suite's expected file set excludes what it disables.
+// The skip and quarantine lists' contents, not their paths, key the cache: a
+// changed omission set must miss, and the suite's expected file set excludes
+// what those lists disable.
 const skipped = skippedTestFiles(process.env);
-const skipKey = JSON.stringify([...skipped].sort());
-const selectedFiles = selectedSuiteFiles(suite.files, skipped, packageDir);
+const quarantined = quarantinedFiles(
+  loadQuarantine(packageDir),
+  hostOs().platform,
+);
+const skipKey = JSON.stringify({
+  skipped: [...skipped].sort(),
+  quarantined: [...quarantined].sort(),
+});
+const selectedFiles = selectedSuiteFiles(
+  suite.files,
+  [...skipped, ...quarantined],
+  packageDir,
+);
 const allSkipped =
-  skipped.length > 0 && suite.files.length > 0 && selectedFiles.length === 0;
+  (skipped.length > 0 || quarantined.length > 0) &&
+  suite.files.length > 0 &&
+  selectedFiles.length === 0;
 
 const workDir = path.join(packageDir, WORK_DIR);
 fs.mkdirSync(workDir, { recursive: true });
@@ -108,9 +135,11 @@ if (declaredFlakes) fs.rmSync(path.resolve(declaredFlakes), { force: true });
 if (declaredJunitPath) fs.rmSync(declaredJunitPath, { force: true });
 if (declaredConditionsPath) fs.rmSync(declaredConditionsPath, { force: true });
 
-const run = spawnSync(
-  turbo,
-  [
+// No outer timeout here — the inner runner's slot-wait and suite deadlines
+// bound the work, with the gate's own timeout as the outer bound.
+const run = await runProcess({
+  cmd: [
+    turbo,
     "run",
     "suite",
     "--root-turbo-json",
@@ -121,30 +150,26 @@ const run = spawnSync(
     "--ui=stream",
     "--log-prefix=none",
   ],
-  {
-    windowsHide: true,
-    cwd: packageDir,
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-    env: {
-      ...process.env,
-      FACTORY_SUITE: suiteName,
-      FACTORY_SKIP_KEY: skipKey,
-      FACTORY_JUNIT_PATH: junit,
-      FACTORY_RUN_CONDITIONS_PATH: conditions,
-      TURBO_TELEMETRY_DISABLED: "1",
-      DO_NOT_TRACK: "1",
-    },
+  cwd: packageDir,
+  env: {
+    FACTORY_SUITE: suiteName,
+    FACTORY_SKIP_KEY: skipKey,
+    FACTORY_JUNIT_PATH: junit,
+    FACTORY_RUN_CONDITIONS_PATH: conditions,
+    TURBO_TELEMETRY_DISABLED: "1",
+    DO_NOT_TRACK: "1",
   },
-);
-if (run.stdout) process.stdout.write(run.stdout);
-if (run.stderr) process.stderr.write(run.stderr);
-if (run.error) fail(`cannot run turbo: ${run.error.message}`);
+  maxOutputBytes: 64 * 1024 * 1024,
+  onOutput: (stream, chunk) => {
+    (stream === "stderr" ? process.stderr : process.stdout).write(chunk);
+  },
+});
 
-const cacheOutcome = cacheState(`${run.stdout ?? ""}${run.stderr ?? ""}`);
+const output = `${run.stdout}${run.stderr}`;
+const cacheOutcome = cacheState(output);
 
 if (declaredConditionsPath) {
-  let workers = reportedWorkers(`${run.stdout ?? ""}${run.stderr ?? ""}`);
+  let workers = reportedWorkers(output);
   if (fs.existsSync(conditions)) {
     try {
       const recorded = parseGateRunConditions(
@@ -182,4 +207,4 @@ if (verdict.status === "skipped") {
     `tests gate: suite ${suiteName}: all selected files are disabled by the CI/CD skip list; no report written`,
   );
 }
-process.exit(run.status ?? 1);
+process.exit(run.code ?? 1);

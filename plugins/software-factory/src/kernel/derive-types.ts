@@ -146,3 +146,8 @@ export interface ReduceState {
 
 /** An empty fix that defers to the checks that follow it. */
 export type DeferredFix = { step: string; round: number };
+export type EmptyDiff =
+  | { kind: "none" }
+  | { kind: "deferred" }
+  | { kind: "reminder" }
+  | { kind: "signal"; evidence: string };

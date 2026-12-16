@@ -8,6 +8,7 @@ import { recordedBaseGates } from "./baseline.js";
 import { openRecords } from "./boundary-context.js";
 import type { ConsultContext } from "./boundary-types.js";
 import { cicdSkipsForArchitect } from "./cicd-repair.js";
+import { lastShownSeqs } from "./concern-architect-turn.js";
 import {
   type ContextPackInput,
   funnelSections,
@@ -107,20 +108,26 @@ function turnBudgetFunnel(
   };
 }
 
-/** One architect concern when the re-plan turn read over the 24.2M baseline. */
+const TURN_BUDGET_ID = "archive-turn-budget";
+/** One architect concern when the re-plan turn read over the 24.2M baseline. The reading is brought once: a pack built after the measured turn ran already showed it. */
 function turnBudgetConcerns(context: ConsultContext): ForwardedConcern[] {
   const budget = context.archiveReport?.turnBudget;
   if (
     budget?.status !== "reject" ||
     budget.cachedInputTokens === null ||
-    budget.iteration === null
+    budget.iteration === null ||
+    budget.seq === null
   ) {
     return [];
   }
+  const shownSeq = lastShownSeqs(context.records, { kind: "goal" }).get(
+    TURN_BUDGET_ID,
+  );
+  if (shownSeq !== undefined && shownSeq > budget.seq) return [];
   const packBytes = context.archiveReport?.packBytes ?? null;
   return [
     {
-      id: "archive-turn-budget",
+      id: TURN_BUDGET_ID,
       source: "goal archive",
       calibration: "architect",
       kind: "risk",

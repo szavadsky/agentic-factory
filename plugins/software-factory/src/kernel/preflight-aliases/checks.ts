@@ -15,10 +15,11 @@ async function scanAlias(
 ): Promise<FallbackScan> {
   const key = `aliases.${name}`;
   if (!ctx.harnesses.has(alias.harness)) return { legs: [], refs: [] };
-  const legs = [await scanPrimary(ctx, key, alias)];
-  const fallbacks = await checkFallbacks(ctx, key, alias);
-  legs.push(...fallbacks.legs);
-  return { legs, refs: fallbacks.refs };
+  const [primary, fallbacks] = await Promise.all([
+    scanPrimary(ctx, key, alias),
+    checkFallbacks(ctx, key, alias),
+  ]);
+  return { legs: [primary, ...fallbacks.legs], refs: fallbacks.refs };
 }
 
 /**
@@ -31,8 +32,13 @@ export async function resolveAliases(
   aliases: Record<string, AliasConfig>,
 ): Promise<PreflightWarning[]> {
   const warnings: PreflightWarning[] = [];
-  for (const [name, alias] of Object.entries(aliases)) {
-    const scan = await scanAlias(ctx, name, alias);
+  const entries = await Promise.all(
+    Object.entries(aliases).map(async ([name, alias]) => ({
+      name,
+      scan: await scanAlias(ctx, name, alias),
+    })),
+  );
+  for (const { name, scan } of entries) {
     for (const leg of scan.legs) {
       if (leg.auth?.status !== "failed") continue;
       if (leg.auth.fault === "config") {

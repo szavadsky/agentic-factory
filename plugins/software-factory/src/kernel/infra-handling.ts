@@ -3,38 +3,33 @@
  * goal-scoped state under the kernel records root carries what a relaunch must
  * remember: an incident that already spent its handling escalates instead of
  * looping, `ignore` keeps its gates advisory for the rest of the goal, and
- * `stop-task-types` keeps its types out of dispatch.
+ * `stop-task-types` keeps its types out of dispatch. Host-fault (gate-start) incidents are slugless and their decided handling is replayed per task from the launch epoch cache (see infra-fingerprint) instead of recording or forwarding again.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import type { CheckResult } from "../core/checks/types.js";
-import { recordedConcernId } from "../core/concerns.js";
 import { isENOENT } from "../core/fs.js";
 import { KeyedMutex } from "../core/mutex.js";
 import { writeYamlAtomic } from "../core/records/io.js";
-import { makeCause } from "./cause.js";
-import { loadConfigs, repoTarget, toLimits } from "./config.js";
-import { reloadConfigsIfChanged } from "./config-reload.js";
 import { parseRecord } from "./findings.js";
-import { latchFailedTier, resolveTurn } from "./flow-context.js";
-import { resolveRoleAlias } from "./role-alias.js";
-import type { TurnTarget } from "./flow-types.js";
-import { isInfraCheck, newGateFailures, runGates } from "./gates.js";
+import { infraStopCause } from "./infra-gates.js";
 import {
-  clearInfraStamps,
-  infraStopCause,
-  infraStopDetails,
-  markInfraGates,
-} from "./infra-gates.js";
+  getHostVerdict,
+  hostFaultFingerprint,
+  rememberHostVerdict,
+} from "./infra-fingerprint.js";
+import type { HostFaultVerdict } from "./infra-fingerprint-types.js";
 import {
-  infraIncidentHandlingSchema,
-  type InfraAdjudicationResult,
-  type InfraHandling,
-  type InfraIncident,
-} from "./infra-types.js";
-import { loadPrompts } from "./prompts.js";
-import { scriptMeta } from "./record.js";
+  execute,
+  executeCachedHostHandling,
+  fixTarget,
+} from "./infra-handling-execute.js";
+import type {
+  ApplyOptions,
+  Decision,
+  HandlingResult,
+} from "./infra-handling-types.js";
+import { infraIncidentHandlingSchema } from "./infra-types.js";
 import type {
   InfraHandlingState,
   InfraIncidentApplication,
@@ -75,6 +70,9 @@ const stateSchema = z
 
 /** Writers per file: two adjudications never overwrite each other's incidents. */
 const writes = new KeyedMutex();
+
+/** Serializes one host fingerprint's first application across concurrent adjudications. */
+const hostApplies = new KeyedMutex();
 
 export function infraHandlingPath(recordsDir: string): string {
   return path.join(recordsDir, STATE_FILE);
@@ -149,63 +147,21 @@ export function taskTypeBlocked(
     : blocked.has(task.kind);
 }
 
-interface ApplyOptions {
-  runtime: KernelRuntime;
-  iteration: number;
-  source: InfraIncidentSource;
-  slug?: string;
-  worktree: string;
-  checks: CheckResult[];
-  red: readonly CheckResult[];
-  incident: InfraIncident;
-  preexisting: ReadonlySet<string>;
-}
-
-interface HandlingResult {
-  checks: CheckResult[];
-  infra?: InfraAdjudicationResult["infra"];
-}
-
-interface Decision {
-  handling: InfraHandling;
-  reason?: string;
-  /** The fix step's target when `fallback` can move it. */
-  target?: TurnTarget;
-}
-
 /** The same incident keeps this id across launches and verdicts. */
 function incidentId(
   source: InfraIncidentSource,
   slug: string | undefined,
   gates: readonly string[],
   cause: string,
+  fingerprint?: string,
 ): string {
+  if (fingerprint) return `host|${fingerprint}`;
   return [
     source,
     slug ?? "-",
     [...new Set(gates)].sort().join(","),
     cause,
   ].join("|");
-}
-
-/** `fallback` moves the task's fix step; its first configured agent step owns it. */
-async function fixTarget(
-  runtime: KernelRuntime,
-  slug: string,
-): Promise<TurnTarget | undefined> {
-  const task = await runtime.store.readTask(slug);
-  if (!task) return undefined;
-  reloadConfigsIfChanged(runtime);
-  const step = runtime.configs.process.flows[task.flow]?.steps.find(
-    (candidate) =>
-      candidate.prompt !== undefined &&
-      resolveRoleAlias(candidate, runtime.configs.run.aliases) !== undefined,
-  );
-  const alias = step
-    ? resolveRoleAlias(step, runtime.configs.run.aliases)
-    : undefined;
-  if (!step?.prompt || !alias) return undefined;
-  return resolveTurn(runtime, step.prompt, alias, task.tier);
 }
 
 /**
@@ -260,188 +216,6 @@ function remember(
   state.incidents.push(entry);
 }
 
-function stopResult(
-  red: readonly CheckResult[],
-  handling: string,
-  extra?: string,
-  reason?: string,
-): NonNullable<HandlingResult["infra"]> {
-  const details = [infraStopDetails(red, handling), extra, reason]
-    .filter((part): part is string => part !== undefined && part.length > 0)
-    .join("; ");
-  return { cause: infraStopCause(red), details };
-}
-
-/** Marks only the named red gates advisory; the rest of the run is unchanged. */
-function advisoryFor(
-  checks: readonly CheckResult[],
-  gates: ReadonlySet<string>,
-): CheckResult[] {
-  return checks.map((check) =>
-    !check.ok && gates.has(check.name) && check.advisory !== true
-      ? { ...check, advisory: true }
-      : check,
-  );
-}
-
-/**
- * Re-reads every config layer from the goal checkout, where the infra turn
- * wrote its fix, while the launch's paths, store, limits and run-file choice
- * stay fixed; a limit fix takes effect on the next launch.
- */
-function reloadConfigs(runtime: KernelRuntime): void {
-  const target =
-    runtime.target?.kind === "workspace"
-      ? runtime.target
-      : repoTarget(runtime.paths.goalCheckout);
-  const launch = runtime.configs;
-  const limits = runtime.limits;
-  const configs = loadConfigs(target, {
-    ...(launch.files?.run ? { runConfigPath: launch.files.run } : {}),
-    iterations: limits.iterations,
-    planCheckRounds: limits.planCheckRounds,
-    onInfra: launch.run.onInfra,
-    ...(limits.launchWallMs !== undefined
-      ? { wallMinutes: limits.launchWallMs / 60_000 }
-      : {}),
-    ...(limits.usd !== undefined ? { usd: limits.usd } : {}),
-    ...(limits.subscriptionUse !== undefined
-      ? { subscriptionUse: limits.subscriptionUse }
-      : {}),
-  });
-  runtime.configs = configs;
-  runtime.limits = toLimits(configs);
-  runtime.prompts = loadPrompts(configs.process, target, {
-    goalDir: runtime.paths.goalDir,
-    aliases: configs.run.aliases,
-    run: configs.run,
-    runConfigPath: configs.files?.run,
-    repo: configs.repo,
-  });
-}
-
-/** `retry`: reload the fixed config, then run the failing gates once more. */
-async function retryAfterFix(opts: ApplyOptions): Promise<HandlingResult> {
-  const names = new Set(opts.red.map((check) => check.name));
-  try {
-    reloadConfigs(opts.runtime);
-  } catch (err) {
-    return {
-      checks: opts.checks,
-      infra: {
-        cause: infraStopCause(opts.red),
-        details: `infra verdict (retry): config still invalid: ${(err as Error).message}`,
-      },
-    };
-  }
-  const fresh = await runGates(opts.runtime, opts.worktree, { only: names });
-  markInfraGates(fresh);
-  const byName = new Map(fresh.map((check) => [check.name, check]));
-  const checks = opts.checks.flatMap((check) => {
-    if (!names.has(check.name)) return [check];
-    const next = byName.get(check.name);
-    return next ? [next] : [];
-  });
-  const red = newGateFailures(checks, opts.preexisting);
-  if (red.length === 0 || !red.every(isInfraCheck)) return { checks };
-  return {
-    checks,
-    infra: {
-      cause: infraStopCause(red),
-      details: infraStopDetails(red, "retry"),
-    },
-  };
-}
-
-/** `fallback`: latch the fix step's primary leg and let normal adjudication run on its next. */
-function moveToFallback(
-  opts: ApplyOptions,
-  target: TurnTarget | undefined,
-): HandlingResult {
-  const primary = target?.tiers[0];
-  if (!primary) return { checks: opts.checks };
-  latchFailedTier(opts.runtime, primary);
-  return {
-    checks: clearInfraStamps(
-      opts.checks,
-      new Set(opts.red.map((check) => check.name)),
-    ),
-  };
-}
-
-/** `escalate`: one architect-calibrated concern the pack forwards. */
-async function forwardConcern(
-  opts: ApplyOptions,
-  decision: Decision,
-): Promise<void> {
-  const gates = [...new Set(opts.red.map((check) => check.name))]
-    .sort()
-    .join(", ");
-  const where = opts.slug ? `task "${opts.slug}"` : "the goal head";
-  const why = decision.reason ? `; ${decision.reason}` : "";
-  const text = `infra incident on ${where} (${opts.source}): gate ${gates} reported ${infraStopCause(opts.red)}${why}; the architect owns the next move`;
-  const concern = {
-    kind: "risk" as const,
-    calibration: "architect" as const,
-    text,
-    evidence: opts.worktree,
-  };
-  await opts.runtime.store.appendRecord(scriptMeta(opts.iteration, "infra"), {
-    ok: false,
-    cause: makeCause("infra", `escalated to the architect: ${text}`),
-    outcome: {
-      status: "done",
-      summary: `infra incident escalated: ${text}`,
-      concerns: [concern],
-      forward: [],
-    },
-  });
-  // The architect owns this one: an empty hold says it blocks no task, so the
-  // wave-end PM never spends a turn judging an infra escalation.
-  await opts.runtime.store.mailbox.write(
-    "holds",
-    `${recordedConcernId(concern)}.yaml`,
-    "slugs: []\ngoal: false\n",
-  );
-}
-
-async function execute(
-  opts: ApplyOptions,
-  decision: Decision,
-  gates: readonly string[],
-  taskTypes: readonly string[],
-): Promise<HandlingResult> {
-  switch (decision.handling) {
-    case "retry":
-      return retryAfterFix(opts);
-    case "ignore":
-      return { checks: advisoryFor(opts.checks, new Set(gates)) };
-    case "fallback":
-      return moveToFallback(opts, decision.target);
-    case "stop-task-types":
-      return {
-        checks: opts.checks,
-        infra: stopResult(
-          opts.red,
-          "stop-task-types",
-          `blocked task types: ${taskTypes.join(", ")}`,
-          decision.reason,
-        ),
-      };
-    case "escalate":
-      await forwardConcern(opts, decision);
-      return {
-        checks: opts.checks,
-        infra: stopResult(opts.red, "escalate", undefined, decision.reason),
-      };
-    case "stop":
-      return {
-        checks: opts.checks,
-        infra: stopResult(opts.red, "stop"),
-      };
-  }
-}
-
 /**
  * The one point an `infra` verdict becomes kernel action. The incident is
  * recorded before its handling runs, so a crash mid-handling escalates on the
@@ -450,21 +224,50 @@ async function execute(
 export async function applyInfraHandling(
   opts: ApplyOptions,
 ): Promise<HandlingResult> {
+  const fingerprint = hostFaultFingerprint(opts.red);
+  if (!fingerprint) return applyInfraHandlingOnce(opts);
+  const file = infraHandlingPath(opts.runtime.paths.recordsDir);
+  return hostApplies.runExclusive(`${file}|${fingerprint}`, () =>
+    applyInfraHandlingOnce(opts, fingerprint),
+  );
+}
+
+async function applyInfraHandlingOnce(
+  opts: ApplyOptions,
+  fingerprint?: string,
+): Promise<HandlingResult> {
   const state = stateOf(opts.runtime);
   const gates = [...new Set(opts.red.map((check) => check.name))].sort();
   const cause = infraStopCause(opts.red);
-  const id = incidentId(opts.source, opts.slug, gates, cause);
+  const id = incidentId(opts.source, opts.slug, gates, cause, fingerprint);
+  if (fingerprint) {
+    const cached = getHostVerdict(opts.runtime, fingerprint);
+    if (cached?.handling) {
+      return executeCachedHostHandling(opts, cached, gates);
+    }
+  }
   const decision = await decide(opts, state, id);
   const taskTypes = [...new Set(opts.incident.taskTypes ?? [])];
   remember(state, {
     id,
     handling: decision.handling,
     source: opts.source,
-    ...(opts.slug !== undefined ? { slug: opts.slug } : {}),
+    ...(opts.slug !== undefined && !fingerprint ? { slug: opts.slug } : {}),
     gates,
     cause,
     at: new Date().toISOString(),
   });
+  if (fingerprint) {
+    const existing = getHostVerdict(opts.runtime, fingerprint);
+    const verdict: HostFaultVerdict = existing ?? {
+      fingerprint,
+      incident: opts.incident,
+    };
+    verdict.handling = decision.handling;
+    if (decision.reason !== undefined) verdict.reason = decision.reason;
+    if (decision.handling === "escalate") verdict.concernForwarded = true;
+    rememberHostVerdict(opts.runtime, verdict);
+  }
   if (decision.handling === "ignore") {
     for (const gate of gates) state.advisoryGates.add(gate);
   }

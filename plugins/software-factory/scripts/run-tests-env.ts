@@ -1,0 +1,39 @@
+/**
+ * Environment decisions shared by the tests gate runners: positive-second
+ * timeout knobs, and the names the `bun test` child must not inherit from
+ * its gate (the report variables name that gate's report, and the skip
+ * list applied to its file selection must not leak into a nested runner);
+ * those names are deleted explicitly via `testEnvSet`'s `undefined` values.
+ */
+import {
+  TEST_SLOT_HELD_ENV,
+  TEST_SLOT_RUNNER_ENV,
+} from "../src/core/test-slots.js";
+import { SKIP_EXCEPT_ENV, SKIP_TESTS_ENV } from "../src/kernel/cicd-skip.js";
+
+/**
+ * Read a positive timeout in seconds from an env var: the parsed value when
+ * finite and > 0, otherwise the fallback (unset, blank, or invalid).
+ */
+export function positiveSecEnv(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+/**
+ * The test process's environment overrides. The `undefined` values delete
+ * even names the inherited environment carries; the preload re-derives
+ * `TEST_SLOT_HELD_ENV` from `TEST_SLOT_RUNNER_ENV` for the child.
+ */
+export function testEnvSet(): Record<string, string | undefined> {
+  return {
+    [TEST_SLOT_RUNNER_ENV]: "1",
+    FACTORY_JUNIT_PATH: undefined,
+    FACTORY_FLAKE_PATH: undefined,
+    [SKIP_TESTS_ENV]: undefined,
+    [SKIP_EXCEPT_ENV]: undefined,
+    [TEST_SLOT_HELD_ENV]: undefined,
+  };
+}

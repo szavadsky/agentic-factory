@@ -18,7 +18,13 @@ import {
   recordGateFlips,
   resolveGateLedgerIdentities,
 } from "./gate-identity-ledger.js";
-import { isAdvisoryCheck, isInfraCheck, runGates } from "./gates.js";
+import {
+  isAdvisoryCheck,
+  isIncompleteGateEvidence,
+  isInfraCheck,
+  runGates,
+  UNIDENTIFIED_GATE_FAILURE,
+} from "./gates.js";
 import { resolveGates } from "./infra.js";
 import { fastGates } from "./slow-fast.js";
 import { GATE_WALL_MS_DETAIL } from "./test-runtimes-types.js";
@@ -87,15 +93,28 @@ export async function consultIdentities(
   return newOrRegressed;
 }
 
-async function consultCheckReds(
+export async function consultCheckReds(
   runtime: KernelRuntime,
   redChecks: readonly CheckResult[],
   iteration?: number,
 ): Promise<GateFailureIdentity[]> {
-  const redIdentities = redChecks.flatMap((check) =>
+  const complete = redChecks.filter(
+    (check) => !isIncompleteGateEvidence(check),
+  );
+  const incomplete = redChecks.filter(isIncompleteGateEvidence);
+  const redIdentities = complete.flatMap((check) =>
     ledgerCheckIdentities(check),
   );
-  return consultIdentities(runtime, redIdentities, iteration);
+  const fresh = await consultIdentities(runtime, redIdentities, iteration);
+  // Incomplete evidence cannot be proven known: route it fresh under the gate
+  // instead of matching a partial identity the ledger may not carry.
+  const unproven: GateFailureIdentity[] = incomplete.map((check) => ({
+    gate: check.name,
+    fingerprint: UNIDENTIFIED_GATE_FAILURE,
+    unstructured: true,
+    label: UNIDENTIFIED_GATE_FAILURE,
+  }));
+  return [...fresh, ...unproven];
 }
 
 export function customPipelineCandidates(

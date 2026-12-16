@@ -179,8 +179,9 @@ export function acpxTranscriptPath(
 /**
  * One session's stdout stream, appended line by line as each turn's child
  * emits it. Token-shaped secrets are scrubbed with the same rules as
- * `Stop.details`, so an error frame cannot leave a key on disk; the child's
- * env is filtered by `childEnv`, so provider keys never reach the stream.
+ * `Stop.details`, so an error frame cannot leave a key on disk; children
+ * inherit the factory environment, so this scrubbing is the barrier that
+ * keeps a key out of the transcript.
  */
 export class AcpxTranscriptFile {
   readonly path: string;

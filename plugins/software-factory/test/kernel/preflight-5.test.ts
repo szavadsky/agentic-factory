@@ -190,10 +190,10 @@ function registerPreFlightPart41(): void {
     console.warn = (msg: string) => warnings.push(msg);
     try {
       const first = await preflight(f.input);
-      expect(first.base?.fresh).toBe(true);
-      expect(first.base?.ok).toBe(false);
+      expect((await first.base)?.fresh).toBe(true);
+      expect((await first.base)?.ok).toBe(false);
       const second = await preflight(f.input);
-      expect(second.base?.fresh).toBe(false);
+      expect((await second.base)?.fresh).toBe(false);
       const baselines = (await f.input.store.listRecords()).filter(
         (r) => r.step === "baseline",
       );
@@ -228,8 +228,8 @@ function registerPreFlightPart42(): void {
       expect(integrationSha).not.toBe(mainSha);
 
       const result = await preflight(f.input);
-      expect(result.base?.commit).toBe(integrationSha);
-      expect(result.base?.ok).toBe(false);
+      expect((await result.base)?.commit).toBe(integrationSha);
+      expect((await result.base)?.ok).toBe(false);
       const baselines = (await f.input.store.listRecords()).filter(
         (r) => r.step === "baseline",
       );
@@ -262,8 +262,8 @@ function registerPreFlightPart43(): void {
       const greenSha = f.repo.commit("base fixed");
 
       const result = await preflight(f.input);
-      expect(result.base?.commit).toBe(greenSha);
-      expect(result.base?.ok).toBe(true);
+      expect((await result.base)?.commit).toBe(greenSha);
+      expect((await result.base)?.ok).toBe(true);
       const baselines = (await f.input.store.listRecords()).filter(
         (r) => r.step === "baseline",
       );
@@ -314,14 +314,14 @@ function registerPreFlightPart44(): void {
       f.repo.commit("head moves past the old baseline");
 
       const first = await preflight(f.input);
-      expect(first.base?.infra).toBe(true);
+      expect((await first.base)?.infra).toBe(true);
       const recorded = recordedBaseGates(await f.input.store.listRecords());
       expect(recorded?.commit).toBe(older);
       expect(recorded?.checks[0]?.output).toBe("old red");
 
       // Nothing was cached as red: the next launch runs the gate again.
       const second = await preflight(f.input);
-      expect(second.base?.infra).toBe(true);
+      expect((await second.base)?.infra).toBe(true);
       const records = await f.input.store.listRecords();
       expect(records.filter((r) => r.step === "baseline")).toHaveLength(1);
       expect(records.filter((r) => r.step === "baseline-infra")).toHaveLength(

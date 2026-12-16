@@ -12,6 +12,7 @@ import { SEAM_ENV } from "../seam-marker.js";
 import {
   errorCode,
   normalizedDirs,
+  packageBinaryApi,
   pathApi,
   posixTempRoot,
   priorityApi,
@@ -353,7 +354,9 @@ function darwinSandboxApi(): Pick<
 
 /** The macOS driver over injected primitives. */
 export function darwinOs(primitives: OsPrimitives): Os {
+  const signal = signalApi(primitives);
   return {
+    platform: "darwin",
     processes: () => darwinProcessTable(primitives),
     processStartTime: (pid) => {
       try {
@@ -375,10 +378,13 @@ export function darwinOs(primitives: OsPrimitives): Os {
         return undefined;
       }
     },
-    ...signalApi(primitives),
-    // A zombie still answers kill(pid, 0) until reaped but reports no lstart,
-    // so token proofs would otherwise see a live unproven pid forever.
+    ...signal,
+    // Signal probe first (EPERM still proves existence); a zombie still
+    // answers it but reports a Z stat, and an empty stat reads dead. A
+    // failing ps probe cannot prove death, so it falls back to the signal
+    // probe — lock ownership survives unreadable process status.
     isProcessAlive: (pid) => {
+      if (!Number.isInteger(pid) || pid <= 0) return false;
       try {
         primitives.signal(pid, 0);
       } catch (error) {
@@ -389,12 +395,13 @@ export function darwinOs(primitives: OsPrimitives): Os {
         const stat = primitives.exec(PS, [...PS_STAT_ARGS, String(pid)]).trim();
         return stat !== "" && !stat.startsWith("Z");
       } catch {
-        return false;
+        return signal.isProcessAlive(pid);
       }
     },
     ...priorityApi(primitives),
     nativeTempRoot: posixTempRoot,
     shellScratchProblems: () => [],
+    ...packageBinaryApi(primitives, [""]),
     ...pathApi(),
     ...darwinSandboxApi(),
     // macOS has shipped bash at this path since 10.0; the default zsh is not

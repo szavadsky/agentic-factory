@@ -164,3 +164,24 @@ export function testerScratchPath(
 ): string {
   return mirroredRepoPath(runtime, root, paths);
 }
+
+/**
+ * The directory holding disposable cut-recheck scratch worktrees. They are
+ * detached at a recorded cut tree so its gates can be re-run after the task
+ * branch moved past it.
+ */
+export function cutScratchRoot(runtime: Pick<KernelRuntime, "paths">): string {
+  return path.join(goalWorktreeRoot(runtime), `${goalName(runtime)}-cut`);
+}
+
+/**
+ * One repo's cut-recheck worktree under an explicit scratch root, mirroring
+ * the workspace layout like a task tree; the root itself for a one-repo project.
+ */
+export function cutScratchPath(
+  runtime: WorkspaceRuntime,
+  paths: GoalPaths = runtime.paths,
+  root: string = cutScratchRoot(runtime),
+): string {
+  return mirroredRepoPath(runtime, root, paths);
+}

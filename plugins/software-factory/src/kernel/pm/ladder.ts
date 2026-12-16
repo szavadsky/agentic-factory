@@ -415,6 +415,8 @@ interface PmTurnInput {
   /** A derive rung's plan diff; every route that has no plan baseline passes none. */
   planDiff?: string;
   tasks: TaskFile[];
+  /** Slugs running right now, named in the brief so a fold-pending judgement is possible. */
+  running?: ReadonlySet<string>;
   repair: string;
   steers: string;
   stalls: string;

@@ -27,8 +27,6 @@ export interface HarnessFactoryContext {
   harnesses?: Record<string, HarnessConfig>;
   /** Provider cache window from `sessions.retention`; every adapter stamps it. */
   retention: CacheTtl;
-  /** Run-config `envAllowlist`: names a harness child inherits on top of the base set. */
-  envAllowlist?: readonly string[];
   /** Artifact LSP enabled by the run config: the canonical config each omp turn installs. */
   lsp?: { config: string };
   /** Base sandbox profile; adapters derive per-turn binds via `turnSandbox`. */

@@ -50,6 +50,7 @@ export async function fixture(
     output: "",
     fingerprint: "fp-a",
     details: {
+      findingSource: "report",
       findings: [
         makeFinding(
           {

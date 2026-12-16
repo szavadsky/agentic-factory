@@ -127,8 +127,6 @@ export interface OmpRpcOptions {
   binary: string;
   args: string[];
   cwd: string;
-  /** Names the run config allows this child to inherit. */
-  envAllowlist?: readonly string[];
   /** Per-spawn sandbox wrapper; absent runs unwrapped. */
   sandbox?: SandboxCommand;
   /** Called for every retained frame; used for idle timers and usage fallback. */
@@ -162,8 +160,6 @@ export interface OmpHarnessOptions {
   retry?: Partial<RetryPolicy>;
   /** Harness-entry `options`: omp overlay keys, passed through untouched. */
   options?: Record<string, unknown>;
-  /** Run-config names this harness's children may inherit on top of the base set. */
-  envAllowlist?: readonly string[];
   /** Base sandbox profile; wrapped per turn via `turnSandbox`. */
   sandbox?: SandboxCommand;
   /** Kernel records root masked from every child unless the turn grants it. */

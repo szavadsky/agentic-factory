@@ -8,8 +8,6 @@ import type { SandboxCommand } from "./os/types.js";
 
 /** Options one child environment is built from. */
 export interface ChildEnvOptions {
-  /** Extra names the run config allows (`envAllowlist`). */
-  allow?: readonly string[];
   /** Values the caller sets explicitly; they always reach the child. */
   set?: Record<string, string>;
   /** Parent environment; callers default to `process.env`, tests pass a fixture. */
@@ -41,9 +39,8 @@ export interface ProcessResult {
 export interface RunProcessOptions {
   cmd: string | string[];
   cwd: string;
-  /** Names the run config allows this child to inherit; `env` values land regardless. */
-  envAllowlist?: readonly string[];
-  env?: Record<string, string>;
+  /** Values the caller sets explicitly; an `undefined` value deletes the name even when the inherited environment carries it. */
+  env?: Record<string, string | undefined>;
   timeoutSec?: number;
   maxOutputBytes?: number;
   /** Written then closed; without it stdin closes at once. */
@@ -56,6 +53,8 @@ export interface RunProcessOptions {
   seam?: string;
   /** Runs synchronously before timeout/abort signals the child's group. */
   onBeforeKill?: (pid: number) => void;
+  /** Called for each decoded chunk as it arrives; bounded capture is unchanged. */
+  onOutput?: (stream: "stdout" | "stderr", chunk: string) => void;
   /** Per-spawn sandbox wrapper; absent means unwrapped. */
   sandbox?: SandboxCommand;
 }
@@ -103,8 +102,8 @@ export interface EndedSeam {
   pid: number | undefined;
   /** Leader plus every other spawn joined to the seam. */
   roots: readonly SeamRoot[];
-  /** Process groups snapshotted before the leader was signalled. */
-  captured?: readonly number[];
+  /** Process groups snapshotted before the leader was signalled, with the identity that snapshot observed. */
+  captured?: readonly CapturedGroup[];
   /** Whether the seam ended abnormally (timeout, abort, signal, or spawn error). */
   abnormal: boolean;
   /** Idempotent release callback from `trackSeamGroup`. */

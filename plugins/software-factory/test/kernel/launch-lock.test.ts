@@ -293,7 +293,7 @@ describe("launch lock first", () => {
         recursive: true,
         force: true,
       });
-      expect(() => prepared?.finish()).toThrow(/ENOENT/);
+      await expect(prepared?.finish()).rejects.toThrow(/ENOENT/);
       expectLaunchClean(before);
       expect(lock.free()).toBe(true);
       const scratch = fs.existsSync(lock.scratchGoalDir)
@@ -301,7 +301,45 @@ describe("launch lock first", () => {
         : [];
       expect(scratch).toEqual([]);
     } finally {
-      prepared?.finish();
+      await prepared?.finish().catch(() => undefined);
+      cleanup(goal);
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  it("awaits the in-flight base check on finish before releasing the lock", async () => {
+    const root = makeTmp("factory-launch-lock-");
+    const goal = makeGoal({
+      repoYaml: [
+        "baseBranch: main",
+        "artifactRoot: .factory/artifacts",
+        "setup: []",
+        "gates:",
+        "  - { id: slow, command: 'sleep 5' }",
+        "requireGates: false",
+        "",
+      ].join("\n"),
+    });
+    const pin = redPin(root);
+    const lock = goalLockOf(goal);
+    let prepared: Awaited<ReturnType<typeof prepareLaunch>> | undefined;
+    const hasBaseline = async (): Promise<boolean> =>
+      prepared === undefined
+        ? false
+        : (await prepared.store.listRecords()).some(
+            (record) => record.step === "baseline",
+          );
+    try {
+      prepared = await prepareLaunch(launchToSetup(goal, pin));
+      expect(lock.free()).toBe(false);
+      expect(await hasBaseline()).toBe(false);
+      const started = Date.now();
+      await prepared.finish();
+      expect(Date.now() - started).toBeGreaterThanOrEqual(2_000);
+      expect(lock.free()).toBe(true);
+      expect(await hasBaseline()).toBe(true);
+    } finally {
+      await prepared?.finish().catch(() => undefined);
       cleanup(goal);
       fs.rmSync(root, { recursive: true, force: true });
     }

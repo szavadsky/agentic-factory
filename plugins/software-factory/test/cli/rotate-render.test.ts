@@ -75,25 +75,58 @@ describe("rotate render", () => {
     withTmp(async (root) => {
       const policy = policyOf([
         {
-          id: "env",
-          slug: "FakeEnv",
+          id: "fallbacks",
+          slug: "FakeFallbacks",
           layer: "run",
-          location: "envAllowlist",
+          location: "aliases.implementer.fallbacks",
           hold: "rotate",
           values: [
-            { name: "narrow", fragment: { envAllowlist: ["A"] } },
-            { name: "wide", fragment: { envAllowlist: ["A", "B", "C"] } },
+            {
+              name: "narrow",
+              fragment: {
+                aliases: {
+                  implementer: { fallbacks: [{ model: "fake-model" }] },
+                },
+              },
+            },
+            {
+              name: "wide",
+              fragment: {
+                aliases: {
+                  implementer: {
+                    fallbacks: [
+                      { model: "fake-model" },
+                      { model: "other-model" },
+                      { model: "fake-model" },
+                    ],
+                  },
+                },
+              },
+            },
           ],
         },
       ]);
-      const f = fixture(root, policy, { envAllowlist: ["A", "B", "C"] });
+      const f = fixture(
+        root,
+        policy,
+        {},
+        {
+          fallbacks: [
+            { model: "fake-model" },
+            { model: "other-model" },
+            { model: "fake-model" },
+          ],
+        },
+      );
       const res = await renderIn(f);
       expect(res.code).toBe(0);
       expect(writtenChild(f)).toEqual({
         extends: "base.yaml",
-        envAllowlist: ["A"],
+        aliases: { implementer: { fallbacks: [{ model: "fake-model" }] } },
       });
-      expect(loadRunConfig(f.out).envAllowlist).toEqual(["A"]);
+      expect(loadRunConfig(f.out).aliases.implementer?.fallbacks).toEqual([
+        { model: "fake-model" },
+      ]);
     }),
   );
 
@@ -258,18 +291,42 @@ describe("rotate render", () => {
       const policy = policyOf([
         IMPL_MODEL,
         {
-          id: "env",
-          slug: "FakeEnv",
+          id: "fallbacks",
+          slug: "FakeFallbacks",
           layer: "run",
-          location: "envAllowlist",
+          location: "aliases.implementer.fallbacks",
           hold: "rotate",
           values: [
-            { name: "narrow", fragment: { envAllowlist: ["A"] } },
-            { name: "wide", fragment: { envAllowlist: ["A", "B"] } },
+            {
+              name: "narrow",
+              fragment: {
+                aliases: {
+                  implementer: { fallbacks: [{ model: "fake-model" }] },
+                },
+              },
+            },
+            {
+              name: "wide",
+              fragment: {
+                aliases: {
+                  implementer: {
+                    fallbacks: [
+                      { model: "fake-model" },
+                      { model: "other-model" },
+                    ],
+                  },
+                },
+              },
+            },
           ],
         },
       ]);
-      const f = fixture(root, policy, { envAllowlist: ["A"] });
+      const f = fixture(
+        root,
+        policy,
+        {},
+        { fallbacks: [{ model: "fake-model" }] },
+      );
       expect((await renderIn(f)).code).toBe(0);
       const previous = path.join(root, "run/previous.yaml");
       fs.renameSync(f.out, previous);
@@ -277,11 +334,16 @@ describe("rotate render", () => {
 
       const res = await renderIn(f, previous);
       expect(res.code).toBe(0);
-      expect(res.out).toContain("env: narrow -> wide");
+      expect(res.out).toContain("fallbacks: narrow -> wide");
       expect(writtenChild(f)).toEqual({
         extends: "base.yaml",
-        aliases: { implementer: { model: "other-model", effort: "max" } },
-        envAllowlist: ["A", "B"],
+        aliases: {
+          implementer: {
+            model: "other-model",
+            effort: "max",
+            fallbacks: [{ model: "fake-model" }, { model: "other-model" }],
+          },
+        },
       });
     }),
   );

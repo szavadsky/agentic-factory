@@ -33,6 +33,7 @@ function redCheck(name: string, output: string): CheckResult {
     summary: "exit 1",
     output,
     fingerprint: `${name}:${output}`,
+    details: { findingSource: "log" },
   };
 }
 
@@ -67,7 +68,7 @@ function reportCheck(
     summary: `${findings.length} failing`,
     output: "",
     fingerprint: `fp-${name}`,
-    details: { findings },
+    details: { findings, findingSource: "report" },
   };
 }
 

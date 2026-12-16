@@ -44,10 +44,19 @@ export interface PreflightInput {
 }
 
 export interface PreflightResult {
-  /** The manifest repo's base run; the first entry of `bases`. */
-  base?: BaselineResult;
-  /** One base run per repo, manifest repo first; absent for a one-repo project. */
-  bases?: BaselineResult[];
+  /**
+   * The manifest repo's base run; the first entry of `bases`. The base run
+   * starts in the background and never blocks preflight; await this promise
+   * for the settled result (recorded/logged exactly as before on settle).
+   */
+  base?: Promise<BaselineResult | undefined>;
+  /**
+   * One base run per repo, manifest repo first; absent for a one-repo project.
+   * The base runs start in the background and never block preflight; await
+   * this promise for the settled result (recorded/logged exactly as before
+   * on settle).
+   */
+  bases?: Promise<BaselineResult[]>;
   /** Probe failures that do not refuse the launch; the chain stays as configured. */
   warnings: PreflightWarning[];
   /** The launch shape preflight resolved and reported. */

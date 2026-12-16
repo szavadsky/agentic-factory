@@ -124,15 +124,6 @@ export function seamTreeMembers(
   return Array.from(members).sort((a, b) => a - b);
 }
 
-/** The latest observed exit among the seam's roots. */
-export function lastRootExit(roots: readonly SeamRoot[]): number | undefined {
-  let last: number | undefined;
-  for (const root of roots) {
-    if (last === undefined || root.endedAt > last) last = root.endedAt;
-  }
-  return last;
-}
-
 /** Whether this snapshot's occupant of `pid` started after `after`. */
 export function occupantStartedAfter(
   processes: readonly OsProcess[],

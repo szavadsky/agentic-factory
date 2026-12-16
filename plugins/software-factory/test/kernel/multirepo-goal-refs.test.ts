@@ -78,7 +78,7 @@ describe("multi-repo goal refs", () => {
           ["fake", new FakeHarness({ id: "fake", probe: { effort: ["low"] } })],
         ]),
       });
-      expect(checked.bases).toHaveLength(3);
+      expect(await checked.bases).toHaveLength(3);
       expect(hasRef(second, branch)).toBe(true);
       expect(headOf(second, branch)).toBe(headOf(second, "main"));
       const baselines = (await runtime.store.listRecords()).filter(

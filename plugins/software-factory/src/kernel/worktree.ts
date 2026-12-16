@@ -23,6 +23,8 @@ export {
   resolveContainmentIgnore,
 } from "./worktree/containment-ignore.js";
 export {
+  cutScratchPath,
+  cutScratchRoot,
   mergeScratchRoot,
   repoTaskWorktreePath,
   taskBranchName,
@@ -30,7 +32,7 @@ export {
   testerScratchPath,
   testerScratchRoot,
 } from "./worktree/names.js";
-export { sweepWorktrees } from "./worktree/sweep.js";
+export { removeWorktree, sweepWorktrees } from "./worktree/sweep.js";
 export { reclaimTaskTree } from "./worktree/reclaim.js";
 export {
   isGoalBranchLanded,

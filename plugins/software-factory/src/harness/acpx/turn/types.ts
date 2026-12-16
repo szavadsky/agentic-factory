@@ -27,8 +27,6 @@ export interface AcpxRuntime {
   retention: CacheTtl;
   /** Caller-given session store; turn transcripts live here, never in a worktree. */
   sessionDir: string;
-  /** Run-config names this runtime's children may inherit on top of the base set. */
-  envAllowlist?: readonly string[];
   /** Base sandbox profile; wrapped per turn via `turnSandbox`. */
   sandbox?: SandboxCommand;
   /** Kernel records root; every child masks it unless the turn grants the step read access. */

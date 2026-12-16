@@ -1,3 +1,4 @@
+import type { CheckResult } from "../core/checks/types.js";
 import { concernIdentitiesForRecord } from "./concern-dispositions.js";
 import { preexistingRed, recordedBaseGates } from "./baseline-state.js";
 import type { BaseGateState } from "./baseline-types.js";
@@ -29,6 +30,7 @@ import { TESTER_STEP } from "./tester-types.js";
 import type {
   ArtifactStore,
   FlowDefinition,
+  RecordedConcern,
   StepRecord,
   TaskFile,
 } from "./types.js";
@@ -75,6 +77,21 @@ export async function filterSeparateHoldConcerns(
   });
 }
 
+function addConcernEntryKeys(
+  keyed: Map<string, Set<string>>,
+  rec: StepRecord,
+  concern: RecordedConcern,
+  check: CheckResult,
+): void {
+  for (const id of concernIdentitiesForRecord(rec, concern)) {
+    const keys = keyed.get(id) ?? new Set<string>();
+    for (const item of ledgerCheckIdentities(check)) {
+      keys.add(ledgerEntryKey(item.gate, item.fingerprint));
+    }
+    keyed.set(id, keys);
+  }
+}
+
 function testerConcernEntryKeys(
   records: readonly StepRecord[],
 ): Map<string, Set<string>> {
@@ -85,14 +102,9 @@ function testerConcernEntryKeys(
       const matchingCheck = rec.checks.find(
         (c) => !c.ok && concern.evidence === c.name,
       );
-      if (!matchingCheck) continue;
-      for (const id of concernIdentitiesForRecord(rec, concern)) {
-        const keys = concernEntryKeys.get(id) ?? new Set<string>();
-        for (const item of ledgerCheckIdentities(matchingCheck)) {
-          keys.add(ledgerEntryKey(item.gate, item.fingerprint));
-        }
-        concernEntryKeys.set(id, keys);
-      }
+      // An incomplete identity cannot prove the concern resolved.
+      if (!matchingCheck || isIncompleteGateEvidence(matchingCheck)) continue;
+      addConcernEntryKeys(concernEntryKeys, rec, concern, matchingCheck);
     }
   }
   return concernEntryKeys;

@@ -3,6 +3,7 @@
  * forward-slash repo paths, so only the process table differs.
  */
 
+import fs from "node:fs";
 import path from "node:path";
 import { expandHome } from "../env.js";
 import { logger } from "../logger.js";
@@ -22,12 +23,12 @@ export function signalApi(
 ): Pick<Os, "isProcessAlive" | "isGroupAlive" | "killGroup"> {
   return {
     isProcessAlive: (pid) => {
-      if (pid <= 0) return false;
+      if (!Number.isInteger(pid) || pid <= 0) return false;
       try {
         primitives.signal(pid, 0);
         return true;
       } catch (err) {
-        return errorCode(err) === "EPERM";
+        return errorCode(err) !== "ESRCH";
       }
     },
     isGroupAlive: (pgid) => {
@@ -100,4 +101,26 @@ export function normalizedDirs(dirs: readonly string[]): string[] {
 /** The POSIX temp root: `/tmp` is the host's, not a shell mount. */
 export function posixTempRoot(): string {
   return "/tmp";
+}
+
+export function pathExists(
+  primitives: OsPrimitives,
+  candidate: string,
+): boolean {
+  return primitives.exists?.(candidate) ?? fs.existsSync(candidate);
+}
+
+export function packageBinaryApi(
+  primitives: OsPrimitives,
+  suffixes: readonly string[],
+): Pick<Os, "packageBinary"> {
+  return {
+    packageBinary: (binDir, name) => {
+      for (const suffix of suffixes) {
+        const candidate = path.join(binDir, `${name}${suffix}`);
+        if (pathExists(primitives, candidate)) return candidate;
+      }
+      return undefined;
+    },
+  };
 }

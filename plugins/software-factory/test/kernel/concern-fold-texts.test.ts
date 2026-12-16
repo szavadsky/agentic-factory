@@ -68,7 +68,7 @@ function gateCheck(fingerprint: string): CheckResult {
     summary: "1 failed",
     output: "",
     fingerprint: "fp-sum",
-    details: { findings },
+    details: { findingSource: "regex", findings },
   };
 }
 
@@ -160,6 +160,7 @@ describe("fold brief texts", () => {
     const multi: CheckResult = {
       ...gateCheck("fp-a"),
       details: {
+        findingSource: "regex",
         findings: [
           ...findingsOf(gateCheck("fp-a")),
           ...findingsOf(gateCheck("fp-b")),

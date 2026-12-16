@@ -16,6 +16,25 @@ export interface OsProcess {
   seam?: string;
 }
 
+/** Options for executing a utility. */
+interface ExecOptions {
+  /** Maximum time to allow, in milliseconds. */
+  timeoutMs?: number;
+}
+
+/** A handle to a long-lived shell anchor process. */
+export interface ShellAnchorHandle {
+  /** True while the anchor process remains alive. */
+  isAlive(): boolean;
+}
+
+/** What to spawn as a shell anchor. */
+export interface ShellAnchorRequest {
+  executable: string;
+  args: readonly string[];
+  env: NodeJS.ProcessEnv;
+}
+
 /**
  * The host primitives a driver may use. Tests inject fakes; production wires
  * Node's fs, `kill(2)` and process spawning.
@@ -31,8 +50,25 @@ export interface OsPrimitives {
   listDir(path: string): string[];
   /** `setpriority(2)` on this process; children inherit the value. */
   setPriority(niceness: number): void;
-  /** A utility's stdout; throws only when it cannot be executed. */
-  exec(executable: string, args: readonly string[]): string;
+  /**
+   * A utility's stdout; throws only when it cannot be executed. When
+   * `options.timeoutMs` is omitted, the driver imposes a 5 s default timeout.
+   */
+  exec(
+    executable: string,
+    args: readonly string[],
+    options?: ExecOptions,
+  ): string;
+  /** True when `path` exists. */
+  exists?(path: string): boolean;
+  /** The current time in epoch milliseconds. */
+  now?(): number;
+  /**
+   * Spawn a long-lived shell anchor for `request`. The anchor binds the MSYS
+   * `/tmp` mount to the native temp directory, and its stdin pipe is held by
+   * the parent for the anchor's lifetime.
+   */
+  spawnShellAnchor?(request: ShellAnchorRequest): ShellAnchorHandle;
 }
 
 /** One row the Windows table yields, with the raw creation FILETIME ntdll reports. */
@@ -77,11 +113,16 @@ export interface TurnSandbox {
   records: RecordsAccess;
 }
 
+/** The host platform a driver implements. */
+export type HostPlatform = "linux" | "darwin" | "windows";
+
 /** The OS-specific calls every module shares. */
 export interface Os {
+  /** The host identity this driver implements; the only platform read outside this module. */
+  readonly platform: HostPlatform;
   /** Live processes; undefined when the table cannot be read, empty only when a successful read verifiably found none. */
   processes(): OsProcess[] | undefined;
-  /** True when the pid exists; `EPERM` counts as alive. */
+  /** True when the pid exists; only `ESRCH` or a non-positive pid proves absence, and denied/other probe failures count as alive. */
   isProcessAlive(pid: number): boolean;
   /**
    * An opaque token for when the process started; equal tokens on one pid
@@ -105,6 +146,12 @@ export interface Os {
   lowerPriority(niceness: number): void;
   /** Executable and argv for running `command` through the host shell. */
   shell(command: string): ShellSpec;
+  /**
+   * The packaged binary `name` in `binDir`, or undefined when none exists:
+   * POSIX `<binDir>/<name>`; Windows the first existing of `<name>.exe`,
+   * `<name>.cmd`, `<name>.bat`, `<name>`. Never a `.bunx` path.
+   */
+  packageBinary(binDir: string, name: string): string | undefined;
   /** A native path in repo form: forward slashes. */
   repoPath(native: string): string;
   /** The components of a repo-relative path. */

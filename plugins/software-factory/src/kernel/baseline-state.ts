@@ -75,6 +75,27 @@ export function recordedBaseGates(
 }
 
 /**
+ * The latest pre-flight base record for a repo, if any. The latest record
+ * decides trusted vs infra: a `baseline` latest is trusted, a
+ * `baseline-infra` latest supersedes earlier trusted records for that repo.
+ */
+export function latestBaseRecord(
+  records: readonly StepRecord[],
+  repo?: string,
+): StepRecord | undefined {
+  return [...records]
+    .filter(
+      (r) =>
+        (r.step === "baseline" || r.step === BASELINE_INFRA_STEP) &&
+        r.actor === "script" &&
+        r.endedAt &&
+        r.base &&
+        (r.repo ?? "") === (repo ?? ""),
+    )
+    .sort((a, b) => b.seq - a.seq)[0];
+}
+
+/**
  * The base the earliest pre-flight run recorded, the commit the goal started from.
  * Later launches record their own heads, so only the earliest run is the goal start.
  */

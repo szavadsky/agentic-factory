@@ -116,6 +116,7 @@ function testIdentityFromCompleteLog() {
       fingerprint: "shell",
       details: {
         roots: ["/task"],
+        findingSource: "log",
         outputTruncated: true,
         evidenceLines: lines,
       },
@@ -162,6 +163,7 @@ function testIdentityFromCompleteLog() {
       fingerprint: "shell",
       details: {
         roots: [root],
+        findingSource: "log",
         outputTruncated: true,
         evidenceLines: gateEvidenceLines(capped.evidence),
       },

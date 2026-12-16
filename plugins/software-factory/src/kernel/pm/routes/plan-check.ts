@@ -10,10 +10,10 @@ import type {
   Outcome,
   PlanCheckFollowUp,
   PlanCheckRouteEntry,
-  StallDecision,
   State,
   TaskFile,
 } from "../../types.js";
+import { concernTexts } from "../concern-fold.js";
 import {
   failureReasons,
   NO_TURN_INPUTS,
@@ -21,8 +21,8 @@ import {
   runPmTurn,
   setupPmTurn,
 } from "../ladder.js";
+import { openTaskTexts, refreshBulletRevisions } from "../plan-bullets.js";
 import { planCheckLadderNote, planCheckPmBrief } from "../prompts.js";
-import { storeTurnSnapshot } from "../turn-snapshot.js";
 import {
   introducedFindings,
   readTasks,
@@ -31,9 +31,9 @@ import {
 } from "../reconcile.js";
 import { recordPmRejection } from "../reject.js";
 import { scopeWriteFindings } from "../rules.js";
-import { openTaskTexts, refreshBulletRevisions } from "../plan-bullets.js";
 import { scopeEpic } from "../scope.js";
 import { PLAN_CHECK_ROUTES_STEP } from "../steps.js";
+import { storeTurnSnapshot } from "../turn-snapshot.js";
 import type {
   PlanCheckPmResult,
   PlanSnapshot,
@@ -47,16 +47,15 @@ import {
   heldSlugs,
   planCheckDecisionOf,
 } from "../validation.js";
-import { concernTexts } from "../concern-fold.js";
-import {
-  newFollowUpSlugs,
-  newFollowUpWriteFindings,
-} from "./plan-check-new.js";
 import {
   addCredit,
   depFixFindings,
   depRewriteFindings,
 } from "./plan-check-deps.js";
+import {
+  newFollowUpSlugs,
+  newFollowUpWriteFindings,
+} from "./plan-check-new.js";
 
 async function validatePlanCheckTurn(
   runtime: KernelRuntime,
@@ -436,12 +435,16 @@ async function acceptPlanCheckRoutes(
     ),
     continued.filter((slug) => kindOf.get(slug) === "amend"),
   );
+  const remaining = unfixedBaseline(baseline, findings);
   // The boundary reads routes from this record only, never from the agent
-  // rung outcomes: a failed rung's routes die with its rollback.
+  // rung outcomes: a failed rung's routes die with its rollback. When the
+  // ladder exits architect, the record also carries the ladder's unfixed
+  // baseline findings.
   await runtime.store.appendRecord(
     scriptMeta(opts.iteration, PLAN_CHECK_ROUTES_STEP, { round }),
     {
       ok: true,
+      ...(remaining.length > 0 ? { planCheckFindings: remaining } : {}),
       outcome: {
         status: "done",
         summary: `plan-check routes: ${accepted.map((entry) => `${entry.slug}=${entry.action}`).join(", ")}`,
@@ -454,7 +457,6 @@ async function acceptPlanCheckRoutes(
   const left = accepted
     .filter((entry) => entry.action === "leave")
     .map((entry) => entry.slug);
-  const remaining = unfixedBaseline(baseline, findings);
   return remaining.length > 0
     ? {
         status: "architect",

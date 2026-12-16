@@ -1,0 +1,289 @@
+import { describe, expect, it } from "bun:test";
+import {
+  fakeTurnIdentity,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
+import {
+  type BoundaryOptions,
+  runBoundary,
+} from "../../src/kernel/boundary.js";
+import { makeCause } from "../../src/kernel/cause.js";
+import { postSteer } from "../../src/kernel/mailbox.js";
+import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import type { TaskFile } from "../../src/kernel/types.js";
+import {
+  architectCalled,
+  boundaryFixture,
+  expectConsult,
+  type Fixture,
+  scriptConsult,
+} from "./boundary-gate-helpers.js";
+import { task } from "./helpers.js";
+import { cleanupFlowRepo, whenTurn } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
+
+const TWO_TASKS: TaskFile[] = [
+  task("alpha"),
+  task("beta", { deps: ["alpha"] }),
+];
+
+function registerForcedTests(): void {
+  const forced: {
+    name: string;
+    opts: (fx: Fixture) => Promise<Partial<BoundaryOptions>>;
+    answerSteer?: string;
+  }[] = [
+    {
+      name: "relaunch",
+      opts: async () => ({ relaunch: true, digest: false }),
+    },
+    {
+      name: "drained epic escalation",
+      opts: async () => ({
+        drainedEpics: [
+          { epic: "alpha", cause: makeCause("blocked", "alpha drained") },
+        ],
+      }),
+    },
+    {
+      name: "urgent steer",
+      opts: async (fx) => {
+        await postSteer(
+          fx.runtime.store,
+          "s1",
+          "---\nurgent: true\n---\nNow.\n",
+        );
+        return {};
+      },
+      answerSteer: "s1",
+    },
+  ];
+
+  for (const entry of forced) {
+    it(`consults when a forced reason applies: ${entry.name}`, async () => {
+      const fx = await boundaryFixture({ tasks: TWO_TASKS });
+      try {
+        const opts = await entry.opts(fx);
+        let consulted = false;
+        scriptConsult(fx.harness, fx.runtime.store.goalDir, {
+          onConsult: () => {
+            consulted = true;
+          },
+          ...(entry.answerSteer ? { answerSteer: entry.answerSteer } : {}),
+        });
+        const boundary = await runBoundary(fx.runtime, {
+          relaunch: false,
+          ...opts,
+        });
+        expect(boundary.stop).toBeUndefined();
+        expect(consulted).toBe(true);
+      } finally {
+        cleanupFlowRepo(fx.repo);
+      }
+    }, 120_000);
+  }
+
+  it("consults for an explicit CI/CD architect launch", async () => {
+    const fx = await boundaryFixture({ tasks: TWO_TASKS });
+    try {
+      let consulted = false;
+      scriptConsult(fx.harness, fx.runtime.store.goalDir, {
+        onConsult: () => {
+          consulted = true;
+        },
+      });
+      const boundary = await runBoundary(fx.runtime, {
+        relaunch: false,
+        cicdArchitect: true,
+      });
+      expect(boundary.stop).toBeUndefined();
+      expect(consulted).toBe(true);
+      expect(
+        fx.harness.calls.filter(
+          (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
+        ),
+      ).toHaveLength(0);
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 120_000);
+}
+
+function registerCheckerTests(): void {
+  it("consults when the plan checker routes to the architect even with ready and pending work", async () => {
+    const fx = await boundaryFixture({
+      tasks: TWO_TASKS,
+      check: (harness) => {
+        harness.script(
+          (req, ctx) => {
+            ctx.writeOutcome(
+              outcome({
+                summary: "direction problem",
+                planCheck: {
+                  verdict: "architect",
+                  evidence: [],
+                  followUps: [],
+                  concerns: [],
+                },
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+        );
+      },
+    });
+    try {
+      await expectConsult(fx);
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 120_000);
+
+  it("consults when the checker's PM leaves a follow-up for the architect", async () => {
+    const fx = await boundaryFixture({
+      tasks: TWO_TASKS,
+      check: (harness) => {
+        harness.script(
+          (req, ctx) => {
+            ctx.writeOutcome(
+              outcome({
+                summary: "alpha's brief is stale",
+                planCheck: {
+                  verdict: "progress",
+                  evidence: [],
+                  followUps: [
+                    {
+                      kind: "amend",
+                      slug: "alpha",
+                      reason: "the brief needs the architect",
+                    },
+                  ],
+                  concerns: [],
+                },
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+        );
+      },
+    });
+    try {
+      fx.harness.script(
+        (req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "left alpha for the architect",
+              planCheckRoutes: [
+                {
+                  slug: "alpha",
+                  action: "leave",
+                  reason: "the brief needs the architect",
+                },
+              ],
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: (req) => planCheckPm(req) },
+      );
+      await expectConsult(fx);
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 120_000);
+
+  it("keeps the base PM-ladder architect result before the gate", async () => {
+    const fx = await boundaryFixture({
+      tasks: [task("alpha"), task("beta", { deps: ["ghost"] })],
+      check: (harness) => {
+        harness.script(
+          (req, ctx) => {
+            ctx.writeOutcome(
+              outcome({
+                summary: "beta depends on a missing task",
+                planCheck: {
+                  verdict: "progress",
+                  evidence: [
+                    {
+                      item: "beta",
+                      status: "missing",
+                      evidence: "beta depends on ghost, which no task declares",
+                    },
+                  ],
+                  followUps: [
+                    {
+                      kind: "cancel",
+                      slug: "beta",
+                      reason: "the dead dep is not derivable",
+                    },
+                  ],
+                  concerns: [],
+                },
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+        );
+      },
+    });
+    try {
+      fx.harness.script(
+        (req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "left beta for the architect",
+              planCheckRoutes: [
+                {
+                  slug: "beta",
+                  action: "leave",
+                  reason: "the dead dep is not the plan's to derive",
+                },
+              ],
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: (req) => planCheckPm(req) },
+      );
+      const boundary = await runBoundary(fx.runtime, { relaunch: false });
+      expect(boundary.decision).toBe("continue");
+      expect(boundary.cause).toContain("PM ladder routed to the architect");
+      expect(architectCalled(fx.harness)).toBe(false);
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 120_000);
+
+  it("keeps a checker infrastructure stop before the gate", async () => {
+    const fx = await boundaryFixture({ tasks: TWO_TASKS });
+    try {
+      fx.runtime.exhaustedPools.set("fake+fake-check", {
+        resetAt: Date.now() + 60 * 60_000,
+      });
+      const boundary = await runBoundary(fx.runtime, { relaunch: false });
+      expect(boundary.decision).toBe("blocked");
+      expect(boundary.stop?.cause).toBe("unavailable");
+      expect(architectCalled(fx.harness)).toBe(false);
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 120_000);
+}
+
+function planCheckPm(req: Parameters<typeof fakeTurnResult>[0]): boolean {
+  if (!whenTurn({ step: "pm" })(req)) return false;
+  const prompt = promptWithMap(req);
+  return (
+    prompt.includes("checker follow-ups:") &&
+    !prompt.includes("checker follow-ups: `none`")
+  );
+}
+
+describe("boundary consult gate forced and checker paths", () => {
+  registerForcedTests();
+  registerCheckerTests();
+});

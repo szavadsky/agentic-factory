@@ -45,7 +45,6 @@ export function createRealHarnesses(
       binary: context.harnesses?.[OMP_ID]?.binary,
       lspConfig: context.lsp?.config,
       options: context.harnesses?.[OMP_ID]?.options,
-      envAllowlist: context.envAllowlist,
       sandbox: context.sandbox,
     }),
   };
@@ -62,7 +61,6 @@ export function createRealHarnesses(
         ? { compactCommand: entry.compaction.command }
         : {}),
       options: entry.options,
-      envAllowlist: context.envAllowlist,
       sandbox: context.sandbox,
     });
   }
@@ -73,14 +71,12 @@ const MODEL_TIMEOUT_SEC = 60;
 
 async function ompModels(
   binary: string,
-  envAllowlist?: readonly string[],
   sandbox?: SandboxCommand,
   recordsRoot?: string,
 ): Promise<Set<string>> {
   const res = await runProcess({
     cmd: [binary, "models", "--json"],
     cwd: process.cwd(),
-    envAllowlist,
     sandbox: sandbox
       ? hostOs().turnSandbox(sandbox, {
           cwd: process.cwd(),
@@ -114,7 +110,6 @@ async function ompModels(
 /** Real model lists, cached per process; used only by pre-flight. */
 export function createRealModelCatalog(
   binaries: Record<string, string | undefined> = resolveHarnessBinaries(),
-  envAllowlist?: readonly string[],
   sandbox?: SandboxCommand,
   recordsRoot?: string,
 ): ModelCatalog {
@@ -127,7 +122,7 @@ export function createRealModelCatalog(
       return Promise.reject(
         new Error(`harness "${harness}" binary is not available`),
       );
-    pending = ompModels(binary, envAllowlist, sandbox, recordsRoot);
+    pending = ompModels(binary, sandbox, recordsRoot);
     cache.set(harness, pending);
     pending.catch(() => cache.delete(harness));
     return pending;

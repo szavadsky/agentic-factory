@@ -16,7 +16,12 @@ import {
   type GateLedgerOwner,
   type ReconcileLedgerContext,
 } from "./gate-identity-ledger-types.js";
-import { isAdvisoryCheck, isInfraCheck } from "./gates-normalise.js";
+import {
+  isAdvisoryCheck,
+  isIncompleteGateEvidence,
+  isInfraCheck,
+  isStaleGateCheck,
+} from "./gates-normalise.js";
 import { CUT_GATES_STEP } from "./gate-tree.js";
 import { SEPARATE_HOLD_PREFIX } from "./mailbox/steer.js";
 import type { StepRecord, TaskFile, TaskStatus } from "./types.js";
@@ -46,6 +51,7 @@ interface ReconcileIndex {
   capByConcernId: Map<string, CapInfo>;
   baseState: ReturnType<typeof recordedBaseGates>;
   cutRedKeys: Set<string>;
+  cutIncompleteGates: Set<string>;
   tasksBySlug: Map<string, TaskFile>;
   resolveRef: (ref: string) => string[];
 }
@@ -141,7 +147,14 @@ function indexTasks(
   };
 }
 
-function cutRedKeys(records: readonly StepRecord[]): Set<string> {
+interface CutRedEvidence {
+  keys: Set<string>;
+  incompleteGates: Set<string>;
+}
+
+function latestCutByTree(
+  records: readonly StepRecord[],
+): Map<string, StepRecord> {
   const latestByTree = new Map<string, StepRecord>();
   for (const r of records) {
     if (
@@ -154,13 +167,24 @@ function cutRedKeys(records: readonly StepRecord[]): Set<string> {
     const cur = latestByTree.get(r.tree);
     if (!cur || cur.seq < r.seq) latestByTree.set(r.tree, r);
   }
+  return latestByTree;
+}
+
+function cutRedEvidence(records: readonly StepRecord[]): CutRedEvidence {
+  const latestByTree = latestCutByTree(records);
   const keys = new Set<string>();
+  const incompleteGates = new Set<string>();
   for (const r of latestByTree.values())
-    for (const c of r.checks ?? [])
-      if (!c.ok)
-        for (const id of ledgerCheckIdentities(c))
-          keys.add(ledgerEntryKey(id.gate, id.fingerprint));
-  return keys;
+    for (const c of r.checks ?? []) {
+      if (c.ok) continue;
+      if (isIncompleteGateEvidence(c) || isStaleGateCheck(c)) {
+        incompleteGates.add(c.name);
+        continue;
+      }
+      for (const id of ledgerCheckIdentities(c))
+        keys.add(ledgerEntryKey(id.gate, id.fingerprint));
+    }
+  return { keys, incompleteGates };
 }
 
 function buildReconcileIndex(ctx: ReconcileLedgerContext): ReconcileIndex {
@@ -187,6 +211,7 @@ function buildReconcileIndex(ctx: ReconcileLedgerContext): ReconcileIndex {
     if (debt.id) ownedDebtMap.set(debt.id, slug);
   }
   const taskIdx = indexTasks(tasks, state, landedSeqMap(records), resolveRef);
+  const cutRed = cutRedEvidence(records);
   return {
     state,
     openConcernSet,
@@ -195,7 +220,8 @@ function buildReconcileIndex(ctx: ReconcileLedgerContext): ReconcileIndex {
     skipOwners: new Set(skips.map((entry) => entry.repairSlug)),
     capByConcernId: capConcernMap(records),
     baseState: recordedBaseGates(records),
-    cutRedKeys: cutRedKeys(records),
+    cutRedKeys: cutRed.keys,
+    cutIncompleteGates: cutRed.incompleteGates,
     resolveRef,
     ...taskIdx,
   };
@@ -316,16 +342,39 @@ function resolveBaselineOwner(
   const cutStillRed = index.cutRedKeys.has(
     ledgerEntryKey(entry.gate, entry.fingerprint),
   );
+  // An incomplete cut check cannot prove the entry fixed either: its hidden
+  // identity may still be red.
+  const cutUnproven = index.cutIncompleteGates.has(entry.gate);
+  const keepOpen = (): { open: boolean; owner?: GateLedgerOwner } => ({
+    open: true,
+    owner,
+  });
+  const maybeOpen = (): { open: boolean; owner?: GateLedgerOwner } =>
+    cutStillRed || cutUnproven ? keepOpen() : { open: false };
   const base = index.baseState;
-  if (!base) return cutStillRed ? { open: true, owner } : { open: false };
-  const check = base.checks.find((c) => c.name === entry.gate);
-  if (!check || check.ok || isInfraCheck(check) || isAdvisoryCheck(check)) {
-    return cutStillRed ? { open: true, owner } : { open: false };
-  }
-  const stillRed = ledgerCheckIdentities(check).some(
-    (id) => id.fingerprint === entry.fingerprint,
+  if (!base) return maybeOpen();
+  const reds = base.checks.filter(
+    (check) =>
+      check.name === entry.gate &&
+      !check.ok &&
+      !isInfraCheck(check) &&
+      !isAdvisoryCheck(check),
   );
-  return stillRed || cutStillRed ? { open: true, owner } : { open: false };
+  if (reds.length === 0) return maybeOpen();
+  // A partial base identity cannot prove this fingerprint fixed: keep the
+  // entry open until a complete run adjudicates it.
+  if (
+    reds.some(
+      (check) => isIncompleteGateEvidence(check) || isStaleGateCheck(check),
+    )
+  )
+    return keepOpen();
+  const stillRed = reds.some((check) =>
+    ledgerCheckIdentities(check).some(
+      (id) => id.fingerprint === entry.fingerprint,
+    ),
+  );
+  return stillRed ? keepOpen() : maybeOpen();
 }
 
 function resolveEntryOwner(

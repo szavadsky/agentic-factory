@@ -179,10 +179,16 @@ async function stallDecisionFindings(
   const created = [...texts.keys()]
     .filter((slug) => !taskSnapshot.has(slug))
     .filter((slug) => !writes.filed.has(slug));
-  const findings = stallProvenanceFindings(created, bySlug, opts.iteration);
+  const turn = opts.slugs.length > 0 ? "stall" : "concerns";
+  const findings = stallProvenanceFindings(
+    created,
+    bySlug,
+    opts.iteration,
+    turn,
+  );
   findings.push(
     ...decisionFindings({
-      turn: "stall",
+      turn,
       slugs: opts.slugs,
       decisionOf: actionOf,
       state: opts.state,
@@ -207,6 +213,7 @@ function stallProvenanceFindings(
   created: readonly string[],
   bySlug: ReadonlyMap<string, TaskFile>,
   iteration: number,
+  turn: "stall" | "concerns",
 ): string[] {
   const findings: string[] = [];
   for (const slug of created) {
@@ -214,7 +221,9 @@ function stallProvenanceFindings(
     if (!task) continue;
     if (stallProvenance(task.source) !== String(iteration)) {
       findings.push(
-        `new task "${slug}" has no provenance stall: ${iteration}; a stall turn creates tasks only with source stall: ${iteration}`,
+        turn === "concerns"
+          ? `new task "${slug}" has no provenance concern: ${iteration}; a concerns turn creates tasks only as a listed concern's follow-up with source concern: ${iteration}`
+          : `new task "${slug}" has no provenance stall: ${iteration}; a stall turn creates tasks only with source stall: ${iteration}`,
       );
     }
   }

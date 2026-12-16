@@ -7,6 +7,7 @@ import { expandHome } from "../env.js";
 import { SEAM_ENV } from "../seam-marker.js";
 import {
   normalizedDirs,
+  packageBinaryApi,
   pathApi,
   posixTempRoot,
   priorityApi,
@@ -165,6 +166,7 @@ function sandboxApi(): Pick<
 /** The Linux driver over injected primitives. */
 export function linuxOs(primitives: OsPrimitives): Os {
   return {
+    platform: "linux",
     processes: () => linuxProcessTable(primitives),
     processStartTime: (pid) => {
       try {
@@ -188,6 +190,7 @@ export function linuxOs(primitives: OsPrimitives): Os {
     nativeTempRoot: posixTempRoot,
     shellScratchProblems: () => [],
     ...pathApi(),
+    ...packageBinaryApi(primitives, [""]),
     ...sandboxApi(),
     shell: (command) => ({ executable: "bash", args: ["-c", command] }),
   };

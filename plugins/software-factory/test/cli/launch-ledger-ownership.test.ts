@@ -1,25 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { getRunLockPath } from "../../src/cli/lock.js";
 import { hostOs } from "../../src/core/os/index.js";
 import {
-  LaunchLedgerUnresolvedError,
   launchLedgerPathForLock,
   reapLaunchLedger,
   setLaunchLedgerPath,
 } from "../../src/core/launch-ledger.js";
-import { killPids, waitDead } from "../helpers/process.js";
+import { killPids, spawnSleepGroup } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
-
-/** A detached `sleep` group whose pid is also its group id. */
-function spawnSleepGroup(): number {
-  const child = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
-  child.unref();
-  if (child.pid === undefined) throw new Error("sleep did not spawn");
-  return child.pid;
-}
 
 describe("launch ledger signal ownership", () => {
   let root = "";
@@ -51,7 +41,7 @@ describe("launch ledger signal ownership", () => {
   /** Plants one ledger line under a lock path for `task`. */
   function writeLedger(
     task: string,
-    entry: { pgid: number; startTime?: string },
+    entry: { pgid: number; startedAt?: number; startTime?: string },
   ): { lockPath: string; ledgerPath: string } {
     const lockPath = getRunLockPath(root, task, { runtimeDir });
     const ledgerPath = launchLedgerPathForLock(lockPath);
@@ -70,12 +60,8 @@ describe("launch ledger signal ownership", () => {
     });
 
     const killGroup = spyOn(hostOs(), "killGroup").mockImplementation(() => {});
-    let reads = 0;
-    const startTime = spyOn(hostOs(), "processStartTime").mockImplementation(
-      () => {
-        reads += 1;
-        return reads === 1 ? started : "replacement";
-      },
+    const startTime = spyOn(hostOs(), "processStartTime").mockReturnValue(
+      "replacement",
     );
     let calls: unknown[][] = [];
     try {
@@ -104,7 +90,7 @@ describe("launch ledger signal ownership", () => {
     const startTime = spyOn(hostOs(), "processStartTime").mockImplementation(
       () => {
         reads += 1;
-        return reads <= 2 ? started : "replacement";
+        return reads === 1 ? started : "replacement";
       },
     );
     let calls: unknown[][] = [];
@@ -145,7 +131,7 @@ describe("launch ledger signal ownership", () => {
     expect(fs.existsSync(ledgerPath)).toBe(false);
   });
 
-  it("keeps the ledger when a live group's ownership cannot be read", async () => {
+  it("spares a live group whose legacy token is unreadable and clears the ledger", async () => {
     const sleepPid = spawnSleepGroup();
     groups.push(sleepPid);
     const started = await waitForStartToken(sleepPid);
@@ -160,9 +146,7 @@ describe("launch ledger signal ownership", () => {
     );
     let calls: unknown[][] = [];
     try {
-      expect(() => reapLaunchLedger(lockPath)).toThrow(
-        LaunchLedgerUnresolvedError,
-      );
+      reapLaunchLedger(lockPath);
     } finally {
       calls = [...killGroup.mock.calls];
       startTime.mockRestore();
@@ -170,14 +154,10 @@ describe("launch ledger signal ownership", () => {
     }
     expect(calls).toEqual([]);
     expect(hostOs().isProcessAlive(sleepPid)).toBe(true);
-    expect(fs.existsSync(ledgerPath)).toBe(true);
-
-    reapLaunchLedger(lockPath);
     expect(fs.existsSync(ledgerPath)).toBe(false);
-    expect(await waitDead([sleepPid])).toEqual([]);
   });
 
-  it("keeps the ledger when ownership becomes unreadable before SIGKILL", async () => {
+  it("spares a group whose ownership becomes unreadable before SIGKILL", async () => {
     const sleepPid = spawnSleepGroup();
     groups.push(sleepPid);
     const started = await waitForStartToken(sleepPid);
@@ -191,14 +171,12 @@ describe("launch ledger signal ownership", () => {
     const startTime = spyOn(hostOs(), "processStartTime").mockImplementation(
       () => {
         reads += 1;
-        return reads <= 2 ? started : undefined;
+        return reads === 1 ? started : undefined;
       },
     );
     let calls: unknown[][] = [];
     try {
-      expect(() => reapLaunchLedger(lockPath)).toThrow(
-        LaunchLedgerUnresolvedError,
-      );
+      reapLaunchLedger(lockPath);
     } finally {
       calls = [...killGroup.mock.calls];
       startTime.mockRestore();
@@ -206,11 +184,7 @@ describe("launch ledger signal ownership", () => {
     }
     expect(calls).toEqual([[sleepPid, "SIGTERM"]]);
     expect(hostOs().isProcessAlive(sleepPid)).toBe(true);
-    expect(fs.existsSync(ledgerPath)).toBe(true);
-
-    reapLaunchLedger(lockPath);
     expect(fs.existsSync(ledgerPath)).toBe(false);
-    expect(await waitDead([sleepPid])).toEqual([]);
   });
 
   it("retires a persisted entry with no token without signalling", async () => {

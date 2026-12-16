@@ -115,18 +115,21 @@ describe("Linux OS driver", () => {
           calls.push({ pid, signal });
           if (signal !== 0) return;
           if (Math.abs(pid) === 123) throw errno("EPERM");
+          if (Math.abs(pid) === 124) throw new Error("probe failed");
           throw errno("ESRCH");
         },
       }),
     );
     expect(os.isProcessAlive(0)).toBe(false);
     expect(os.isProcessAlive(123)).toBe(true);
+    expect(os.isProcessAlive(124)).toBe(true);
     expect(os.isProcessAlive(456)).toBe(false);
     expect(os.isGroupAlive(-1)).toBe(false);
     expect(os.isGroupAlive(123)).toBe(true);
     expect(os.isGroupAlive(456)).toBe(false);
     expect(calls).toEqual([
       { pid: 123, signal: 0 },
+      { pid: 124, signal: 0 },
       { pid: 456, signal: 0 },
       { pid: -123, signal: 0 },
       { pid: -456, signal: 0 },
@@ -266,7 +269,7 @@ describe("macOS OS driver", () => {
     expect(os.processes()).toEqual([]);
   });
 
-  it("treats a zombie, an empty or a failing ps stat as dead", () => {
+  it("treats a zombie or an empty ps stat as dead and a failing ps stat as the signal verdict", () => {
     const os = darwinOs(
       primitives({
         exec: (_exe, args) => {
@@ -282,7 +285,7 @@ describe("macOS OS driver", () => {
     expect(os.isProcessAlive(42)).toBe(true);
     expect(os.isProcessAlive(43)).toBe(false);
     expect(os.isProcessAlive(44)).toBe(false);
-    expect(os.isProcessAlive(45)).toBe(false);
+    expect(os.isProcessAlive(45)).toBe(true);
     expect(os.isProcessAlive(0)).toBe(false);
   });
 
@@ -470,5 +473,26 @@ describe("macOS start time", () => {
     );
     expect(ok.bootId()).toBe("UUID-1234");
     expect(darwinOs(primitives()).bootId()).toBeUndefined();
+  });
+});
+
+describe("POSIX shell scratch and packageBinary", () => {
+  it("resolves the bare binary and spawns nothing for shell scratch", () => {
+    let spawns = 0;
+    const tool = path.join("bin", "tool");
+    const forbidden = (): never => {
+      spawns += 1;
+      throw new Error("must not spawn");
+    };
+    const prims = primitives({
+      exists: (candidate) => candidate === tool,
+      exec: forbidden,
+      spawnShellAnchor: forbidden,
+    });
+    for (const os of [linuxOs(prims), darwinOs(prims)]) {
+      expect(os.packageBinary("bin", "tool")).toBe(tool);
+      expect(os.shellScratchProblems()).toEqual([]);
+    }
+    expect(spawns).toBe(0);
   });
 });

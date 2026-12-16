@@ -24,7 +24,7 @@ export class SeamCleanupUnresolvedError extends Error {
     super(
       `seam cleanup unresolved for seam ${seamId}` +
         (dir === undefined ? "" : ` under ${dir}`) +
-        `: process table unavailable; no group was killed from that read`,
+        `: process table unavailable or ownership unproven; no unproven group was signalled`,
     );
     this.name = "SeamCleanupUnresolvedError";
   }
@@ -38,7 +38,7 @@ export class SeamCleanupUnresolvedError extends Error {
 export class LaunchTakeoverUnresolvedError extends Error {
   constructor(launchId: string) {
     super(
-      `launch takeover cleanup unresolved for launch ${launchId}: process table unavailable; no stray group was signalled`,
+      `launch takeover cleanup unresolved for launch ${launchId}: process table unavailable or ownership unproven; no unproven stray group was signalled`,
     );
     this.name = "LaunchTakeoverUnresolvedError";
   }
