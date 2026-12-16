@@ -28,6 +28,9 @@ import {
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
+// Per-test budget scaled to this host's spawn latency (~1.3 s idle, ~10 s loaded under antivirus): these scenarios build a fresh flow repo/runtime and drive merges with repeated git-worktree spawns; the same fixture's single scenarios in infra-host-fault/baseline-pending/infra-handling took 430.35 s / 495.49 s / 887.25 s alone on the loaded host and timed out at the old 60 s bound under gate load. 1800 s stays bounded for a true hang in the slow suite.
+const TEST_TIMEOUT_MS = 1800_000;
+
 function writeInfraIncident(
   goalDir: string,
   incident: Record<string, unknown>,
@@ -173,7 +176,7 @@ function testChecksRedVerdict() {
       cleanupFlowRepo(repo);
       fs.rmSync(probeDir, { recursive: true, force: true });
     }
-  }, 60_000);
+  }, TEST_TIMEOUT_MS);
 }
 
 function testMergeChecksVerdicts() {
@@ -217,7 +220,7 @@ function testMergeChecksVerdicts() {
     } finally {
       cleanupFlowRepo(infraRun.repo);
     }
-  }, 60_000);
+  }, TEST_TIMEOUT_MS);
 }
 
 describe("infra verdict checks & merge adjudication routing", () => {
