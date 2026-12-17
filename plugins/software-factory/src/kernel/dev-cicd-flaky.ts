@@ -438,23 +438,27 @@ async function runFocusedTests(
       env: { FACTORY_JUNIT_PATH: path.join(tmp, "junit.xml") },
       timeoutSec: effectiveTimeoutSec,
     });
-    if (result.aborted) return { error: `${kind} concern re-run was aborted` };
+    const cleanupSuffix = result.cleanupUnresolved
+      ? `; ${result.cleanupUnresolved}`
+      : "";
+    if (result.aborted)
+      return { error: `${kind} concern re-run was aborted${cleanupSuffix}` };
     if (result.timedOut) {
       if (kind === "too-slow" && result.durationMs > deadline.boundMs) {
         return {
           ok: false,
           durationMs: result.durationMs,
-          detail: `exceeded suite bound (${deadline.boundMs}ms)`,
+          detail: `exceeded suite bound (${deadline.boundMs}ms)${cleanupSuffix}`,
         };
       }
       if (Date.now() >= deadline.expiresAtMs) {
         return {
-          error: `${kind} concern re-run timed out after ${effectivePrintSec}s; ${expiredError(kind, deadline, `the re-run of ${label} timed out`).error}`,
+          error: `${kind} concern re-run timed out after ${effectivePrintSec}s${cleanupSuffix}; ${expiredError(kind, deadline, `the re-run of ${label} timed out`).error}`,
           couldNotStart: true,
         };
       }
       return {
-        error: `${kind} concern re-run timed out after ${effectivePrintSec}s`,
+        error: `${kind} concern re-run timed out after ${effectivePrintSec}s${cleanupSuffix}`,
         couldNotStart: true,
       };
     }

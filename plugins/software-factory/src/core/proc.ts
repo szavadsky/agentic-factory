@@ -233,6 +233,9 @@ class ProcessRun {
   private child!: SpawnedProcess;
   private timedOut = false;
   private aborted = false;
+  private killUnverified = false;
+  private signalSent = false;
+  private terminationCause: "abort" | "timeout" | undefined;
   private leaderExited = false;
   private leaderStart: ChildGroupClaim | undefined;
   private settled = false;
@@ -334,6 +337,7 @@ class ProcessRun {
     this.onAbort = () => {
       if (this.settled || this.aborted) return;
       this.aborted = true;
+      this.terminationCause ??= "abort";
       this.killGroup();
       this.scheduleGraceFinish();
     };
@@ -349,6 +353,7 @@ class ProcessRun {
       timeoutSec * 1000,
       () => {
         this.timedOut = true;
+        this.terminationCause ??= "timeout";
         this.killGroup();
         this.scheduleGraceFinish();
       },
@@ -372,6 +377,28 @@ class ProcessRun {
     });
   }
 
+  /**
+   * The distinct unresolved infra evidence for an abort/timeout whose
+   * termination was not verified, or undefined when the leader's exit was
+   * observed (or no abort/timeout fired). The claim is retained by
+   * 'cleanup' while this is set, so shutdown or takeover recovery can
+   * still act on the original identity.
+   */
+  private unverifiedTermination(): string | undefined {
+    if (this.terminationCause === undefined || this.leaderExited)
+      return undefined;
+    const pid = this.child.pid;
+    if (this.killUnverified && !this.signalSent) {
+      return `termination after ${this.terminationCause} unverified for pid ${pid}: start identity could not be proven, so no group was signalled`;
+    }
+    if (this.killUnverified) {
+      // A verified signal went out before a later kill attempt found the
+      // identity unprovable: the group was signalled, termination is not.
+      return `termination after ${this.terminationCause} unverified for pid ${pid}: start identity could not be proven, but a group signal was already sent`;
+    }
+    return `termination after ${this.terminationCause} unverified for pid ${pid}: child had not exited when the run returned`;
+  }
+
   /** The result body shared by every terminal path. */
   private result(overrides: Partial<ProcessResult>): ProcessResult {
     const { suspendDetected, gapMs } = detectSuspend(
@@ -381,6 +408,7 @@ class ProcessRun {
     );
     const outputDroppedBytes =
       this.stdoutRing.droppedBytes + this.stderrRing.droppedBytes;
+    const cleanupUnresolved = this.unverifiedTermination();
     return {
       code: this.exitCode,
       signal: this.exitSignal,
@@ -389,6 +417,7 @@ class ProcessRun {
       ...(outputDroppedBytes > 0 ? { outputDroppedBytes } : {}),
       timedOut: this.timedOut,
       aborted: this.aborted,
+      ...(cleanupUnresolved ? { cleanupUnresolved } : {}),
       durationMs: this.clock.now() - this.startWall,
       suspendDetected,
       suspendGapMs: gapMs,
@@ -418,7 +447,11 @@ class ProcessRun {
     if (this.onAbort) {
       this.options.signal?.removeEventListener("abort", this.onAbort);
     }
-    unregisterChildGroup(this.leaderStart);
+    // Retain the claim while the leader's exit is unobserved: its pid,
+    // start token and launch-ledger entry are the recovery evidence a
+    // later shutdown or takeover acts on. An observed exit retires it in
+    // 'wireExit', and a replacement under a reused pid keeps its own claim.
+    if (this.leaderExited) unregisterChildGroup(this.leaderStart);
     if (this.activeTimer) this.activeTimer.cancel();
     if (this.graceTimer) clearTimeout(this.graceTimer);
   }
@@ -443,11 +476,18 @@ class ProcessRun {
     const pid = this.child.pid;
     if (!pid || pid <= 0) {
       killGroupNow(this.child, this.os);
+      this.signalSent = true;
       return;
     }
-    if (!maySignalClaim(this.leaderStart, this.os)) return;
+    if (!maySignalClaim(this.leaderStart, this.os)) {
+      // Missing or mismatched identity authorizes no numeric signal: spare
+      // any replacement and surface the unverified termination instead.
+      this.killUnverified = true;
+      return;
+    }
     this.options.onBeforeKill?.(pid);
     this.os.killGroup(pid, "SIGTERM");
+    this.signalSent = true;
     setTimeout(() => {
       if (this.leaderExited) return;
       if (!maySignalClaim(this.leaderStart, this.os)) return;
@@ -467,6 +507,10 @@ class ProcessRun {
  * The promise resolves on `close`, or shortly after `exit`/timeout: stdio
  * streams are destroyed after a short grace period so a surviving grandchild
  * (e.g. setsid/daemonised) holding the pipes cannot hang the caller.
+ * An abort/timeout whose termination cannot be verified (unproven start
+ * identity, or a leader that had not exited by return) resolves within
+ * that same bound with 'cleanupUnresolved' evidence beside the original
+ * timedOut/aborted cause.
  */
 export function runProcess(
   options: RunProcessOptions,

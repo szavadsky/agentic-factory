@@ -262,6 +262,8 @@ function processRunnerOutputCapping59Part5() {
     });
     expect(res.aborted).toBe(true);
     expect(res.code).toBeNull();
+    // Nothing spawned, so there is no termination to leave unverified.
+    expect(res.cleanupUnresolved).toBeUndefined();
   });
 }
 

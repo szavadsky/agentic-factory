@@ -91,9 +91,9 @@ async function ompModels(
     timeoutSec: MODEL_TIMEOUT_SEC,
     maxOutputBytes: 4 * 1024 * 1024,
   });
-  if (res.code !== 0)
+  if (res.code !== 0 || res.cleanupUnresolved)
     throw new Error(
-      `omp models --json failed (exit ${res.code}): ${res.stderr.slice(0, 500)}`,
+      `omp models --json failed (exit ${res.code}): ${res.stderr.slice(0, 500)}${res.cleanupUnresolved ? `; ${res.cleanupUnresolved}` : ""}`,
     );
   const parsed = JSON.parse(res.stdout) as {
     models?: { provider?: string; id?: string; selector?: string }[];
