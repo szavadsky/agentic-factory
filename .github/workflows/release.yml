@@ -5,7 +5,7 @@ name: Release
 # A Release PR merged by auto-merge is merged by the github-actions token,
 # whose merge emits no post-merge events (no push, no pull_request closed
 # run), so the schedule reconciler below is the reliable path — it publishes
-# when main's plugin version has no tag yet, while the pull_request_target
+# when main's plugin version has no tag yet; its release check then allows unreleased entries (they belong to the next release — the merged Release PR was already validated strict pre-merge), while the pull_request_target
 # path stays as the fast path for human merges.
 
 on:
@@ -81,7 +81,15 @@ jobs:
 
       - name: Run release check
         if: steps.gate.outputs.publish == 'true'
-        run: bun plugins/software-factory/scripts/release-check.ts
+        env:
+          ALLOW_UNRELEASED: ${{ github.event_name == 'schedule' }}
+        run: |
+          set -euo pipefail
+          if [ "$ALLOW_UNRELEASED" = "true" ]; then
+            bun plugins/software-factory/scripts/release-check.ts --allow-unreleased
+          else
+            bun plugins/software-factory/scripts/release-check.ts
+          fi
 
       - name: Pack release
         if: steps.gate.outputs.publish == 'true'

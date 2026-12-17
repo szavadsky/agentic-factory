@@ -100,6 +100,20 @@ describe("releaseCheckProblems", () => {
     ]);
   });
 
+  it("allows leftover unreleased entries when allowUnreleased is set (schedule reconciler)", () => {
+    const root = makeTree({
+      "CHANGELOG.unreleased/a.md": "- A.\n",
+    });
+
+    expect(
+      releaseCheckProblems(root, {
+        tags: [],
+        skipPack: true,
+        allowUnreleased: true,
+      }),
+    ).toEqual([]);
+  });
+
   it("reports every problem line at once", () => {
     const root = makeTree({
       "CHANGELOG.md": "# Changelog\n",
