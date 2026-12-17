@@ -17,6 +17,12 @@ Requires Bun and git:
 bun install --cwd plugins/software-factory --frozen-lockfile --silent
 ```
 
+Releases ship the plugin as a self-contained tarball (Bun only): download
+`software-factory-<version>.tar.gz` from
+[GitHub releases](https://github.com/szavadsky/agentic-factory/releases),
+extract it and run `bun <plugin-dir>/bin/factory.js`; see
+[CONTRIBUTING.md](CONTRIBUTING.md#release).
+
 - [docs/pitch.md](docs/pitch.md) — the problem, the actors, harness configuration, goal sizes, fast and slow gates, failure handling and related work.
 - [INTENT.md](INTENT.md) — the binding intent and the principles behind the design.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — setup, gates and conventions.

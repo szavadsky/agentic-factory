@@ -5,7 +5,7 @@ description: Operate the software factory on a target repository — place the i
 
 # Run the factory
 
-CLI: `bun bin/factory.ts` in `plugins/software-factory`; goal commands need
+CLI: `bun bin/factory.ts` from the plugin directory; goal commands need
 `--repo <target>` and `--goal <kebab-name>`. State derives from the goal's task
 files and append-only records in the configured artifact store (default: plain
 folder); no daemon or state file to repair.
@@ -39,7 +39,7 @@ Repo/process/run layers merge and validate with one report naming file and key:
 
 ## 3. Launch
 
-Run from `plugins/software-factory`, `REPO` set to the target checkout; the
+Run from the plugin directory, `REPO` set to the target checkout; the
 fence is the operator walkthrough, test-green on the fake harness.
 
 Before the first `run`, declare gates in `.factory/repo.yaml` or set
@@ -65,6 +65,35 @@ bun bin/factory.ts status --repo "$REPO" --goal demo --json
 - `canary <harness/model> [--bigger]` probes one combination through `run`'s
   harness factory before configuring it: exit `0` pass, `1` fail.
 - Long launches: redirect output to a file.
+
+## Release install
+
+- Released plugin: download `software-factory-<version>.tar.gz` from GitHub
+  release `v<version>` (`gh release download v<version> -R szavadsky/agentic-factory`),
+  extract it, and run `bun <plugin-dir>/bin/factory.js` (Bun only); in a source
+  checkout run `bun bin/factory.ts` from the plugin directory. The
+  commands are identical for both entries.
+- Run it: `init --repo <repo> --goal <name> --intent <file>`,
+  `run --repo <repo> --goal <name> --run-config <file>`,
+  `status --repo <repo> --goal <name>`; the Launch walkthrough and
+  [kernel.md](kernel.md) cover exits.
+- Unpack editable defaults: `unpack [--repo <path>] [--force]
+  [--prompts-only|--config-only]` writes the shipped process config to
+  `<repo>/.factory/process.yaml` and the shipped prompts tree to
+  `<repo>/.factory/prompts/` (mirrored paths), skipping existing files unless
+  `--force`. Unpacked files shadow shipped ones, so re-diff after upgrading;
+  delete a file to fall back to the shipped default.
+- Expand prompts: `prompts --dry-run [--repo <path>] [--out <dir>]` renders
+  every prompt the loaded config names to stdout, or one `<name>.md` per
+  render under `--out`; overlays mirror the tree under `.factory/prompts/`
+  (`top/initial/`, `top/messages/`, `include/`). See
+  [config.md](config.md#prompt-overrides-and-the-dry-run).
+- Validate configs and overlays: `validate <.factory/repo.yaml|run.yaml|process.yaml>`
+  checks one file with the gate's validators and the repo, process and run
+  layers together; `validate --run-config <file>` validates a run file by
+  path, also selecting the run layer when a repo or process file is the
+  positional file. `prompts --dry-run` loads the three config layers and
+  surfaces overlay load errors before rendering.
 
 ## 4. Status
 

@@ -7,7 +7,7 @@ surface is the schema set (`factory schemas`), not a config key.
 
 ## Commands
 
-Run from `plugins/software-factory`; `--repo` is the target checkout.
+Run from the plugin directory; `--repo` is the target checkout.
 
 ```bash
 bun bin/factory.ts init      --repo <path> --goal <name> [--intent <file>]

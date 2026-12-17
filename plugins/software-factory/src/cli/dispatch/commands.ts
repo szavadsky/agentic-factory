@@ -37,6 +37,7 @@ import {
 } from "../commands.js";
 import { canaryCommand } from "../canary.js";
 import { rotateCommand } from "../commands/rotate.js";
+import { unpackCommand } from "../commands/unpack.js";
 import {
   createRealHarnesses,
   createRealModelCatalog,
@@ -401,6 +402,7 @@ const COMMANDS: Record<string, CommandHandler> = {
   validate: validateCommand,
   schemas: schemasCommand,
   prompts: promptsCommand,
+  unpack: unpackCommand,
   rotate: rotateCommand,
 };
 

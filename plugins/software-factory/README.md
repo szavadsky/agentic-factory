@@ -20,6 +20,10 @@ bun bin/factory.ts run    --repo "$REPO" --goal demo --run-config "$REPO/.factor
 bun bin/factory.ts status --repo "$REPO" --goal demo
 ```
 
+Released plugin: `gh release download v<version> -R szavadsky/agentic-factory`,
+extract the tarball and run `bun <plugin-dir>/bin/factory.js` (Bun only);
+`factory unpack` writes editable default config and prompts to `.factory/`.
+
 ## Reference
 
 - [kernel.md](skills/run-factory/kernel.md) — commands, goal layout, iteration lifecycle, records, steering and exit codes.

@@ -16,8 +16,8 @@ import { dlopen, FFIType } from "bun:ffi";
 import fs from "node:fs";
 import nodeOs from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { logger } from "../logger.js";
+import { scriptPath } from "../package-root.js";
 import { normalizedDirs, pathApi, priorityApi, signalApi } from "./shared.js";
 import type {
   Os,
@@ -37,8 +37,9 @@ const TASKKILL_TIMEOUT_MS = 30_000;
 
 const POWERSHELL = "powershell.exe";
 /** The hidden-console wrapper script, run by the factory's own Bun. */
-const CONSOLE_WRAPPER = fileURLToPath(
-  new URL("./console-wrapper.ts", import.meta.url),
+const CONSOLE_WRAPPER = scriptPath(
+  "src/core/os/console-wrapper.ts",
+  "bin/console-wrapper.js",
 );
 /** The native table carries no boot token; this one query runs off the hot path. */
 const BOOT_QUERY =

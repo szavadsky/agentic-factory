@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readYaml, writeTextAtomic } from "../core/records/io.js";
-import { packageRoot } from "./config.js";
+import { scriptPath } from "../core/package-root.js";
 import { goalSchemasDir } from "./outcome-schemas.js";
 import { writeKernelSchemas } from "./schemas.js";
 import type { ArtifactLspFiles } from "./artifact-lsp-types.js";
@@ -29,7 +29,7 @@ export function artifactLspConfigPath(goalDir: string): string {
 
 /** The frontmatter server omp starts for task files; Markdown is not a YAML document. */
 function frontmatterServerScript(): string {
-  return path.join(packageRoot, "src", "harness", "lsp", "frontmatter.ts");
+  return scriptPath("src/harness/lsp/frontmatter.ts", "bin/frontmatter.js");
 }
 
 /**

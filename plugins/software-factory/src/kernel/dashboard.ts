@@ -1,6 +1,7 @@
 import path from "node:path";
 import { Liquid } from "liquidjs";
 import { readText } from "../core/records/io.js";
+import { packageRoot } from "../core/package-root.js";
 import { DASHBOARD_TEMPLATE } from "./dashboard-template.js";
 import { formatSteerRoute } from "./mailbox/routes.js";
 import type {
@@ -32,14 +33,12 @@ export const DASHBOARD_ASSETS: readonly DashboardAsset[] = [
   { rel: "vendor/chart.umd.min.js", source: "vendor/chart.umd.min.js" },
 ];
 
-const PLUGIN_ROOT = path.resolve(import.meta.dir, "../..");
-
 /** Copies each vendored asset; byte-identical files are left untouched. */
 export async function writeDashboardAssets(
   store: ArtifactStore,
 ): Promise<void> {
   for (const asset of DASHBOARD_ASSETS) {
-    const text = await readText(path.join(PLUGIN_ROOT, asset.source));
+    const text = await readText(path.join(packageRoot, asset.source));
     if ((await store.readFile(asset.rel)) === text) continue;
     await store.writeFile(asset.rel, text);
   }
