@@ -88,7 +88,7 @@ async function prepareDispatch(
     infra: new Map(),
     infraConsultedSlugs: new Set(),
     cancelled: false,
-    agentGate: { token: 0, nextTicket: 0, pending: [] },
+    agentGate: { nextTicket: 0, pending: [], open: true },
     epicDrains: new Map(),
     epicConsultsInFlight: new Set(),
     boundarySteers: new Set(),

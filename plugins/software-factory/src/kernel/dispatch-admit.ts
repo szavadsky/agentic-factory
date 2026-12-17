@@ -172,6 +172,7 @@ function admitStep(
   if (!drainAllows(state, task)) return;
   if (!holdAllows(state, action.slug, hold)) return;
   if (!turnAllows(state, turnsUsed)) return;
+  if (state.agentGate !== undefined && !state.agentGate.open) return;
   if (state.agentGate !== undefined && state.agentGate.pending.length > 0)
     return;
   const target = stepTarget(

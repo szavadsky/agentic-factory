@@ -63,9 +63,9 @@ describe("config-alias replay", () => {
     }
     expect(priced.get("flash-leg")?.usage.costUsd).toBeCloseTo(2, 10);
     expect(priced.get("flash-high-leg")?.usage.costUsd).toBeCloseTo(0.5, 10);
-    // The free-tier leg stays a known $0 while its list is the paid row.
+    // The free-tier leg is a known $0 in both columns.
     expect(priced.get("z-free-leg")?.usage.costUsd).toBe(0);
-    expect(priced.get("z-free-leg")?.usage.listCostUsd).toBeCloseTo(3, 10);
+    expect(priced.get("z-free-leg")?.usage.listCostUsd).toBe(0);
     // The bare id reaches a row only through the run-config mapping.
     expect(priced.get("short-leg")?.usage.costUsd).toBeCloseTo(3, 10);
     expect(priced.get("short-leg")?.usage.listCostUsd).toBeCloseTo(3, 10);

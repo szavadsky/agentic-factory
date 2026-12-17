@@ -305,7 +305,6 @@ export function startAction(
     ...(state.agentGate !== undefined
       ? {
           agentGate: state.agentGate,
-          agentToken: state.agentGate.token,
           agentLease,
         }
       : {}),
@@ -315,7 +314,6 @@ export function startAction(
   const countedTurn = action.kind === "step";
   const promise = executeAndRecord(state, action, taskState, task, holds)
     .then((deferred) => {
-      if (deferred && newStarted) state.started.delete(action.slug);
       if (deferred && countedTurn) state.taskTurnsStarted -= 1;
     })
     .finally(() => {
@@ -329,6 +327,10 @@ export function startAction(
         const release = agentLease.release;
         delete agentLease.release;
         release();
+        state.slotWake?.notify();
+      }
+      if (agentLease.acquired && state.agentGate) {
+        state.agentGate.open = true;
         state.slotWake?.notify();
       }
     });

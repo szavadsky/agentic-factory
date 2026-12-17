@@ -115,9 +115,6 @@ export async function executeTaskAction(
       ...(holds?.script !== undefined ? { scriptRelease: holds.script } : {}),
       ...(holds?.notify !== undefined ? { notifySlot: holds.notify } : {}),
       ...(holds?.agentGate !== undefined ? { agentGate: holds.agentGate } : {}),
-      ...(holds?.agentToken !== undefined
-        ? { agentToken: holds.agentToken }
-        : {}),
       ...(holds?.agentTicket !== undefined
         ? { agentTicket: holds.agentTicket }
         : {}),

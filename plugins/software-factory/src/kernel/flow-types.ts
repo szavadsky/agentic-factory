@@ -104,13 +104,14 @@ export interface TurnTarget {
 }
 
 export interface AgentGate {
-  token: number;
+  open: boolean;
   nextTicket: number;
   pending: number[];
 }
 
 export interface AgentLease {
   release?: Release;
+  acquired?: boolean;
 }
 
 /** The script slot dispatch admission took for an action's initial phase, and the wake callback a mid-action release uses. */
@@ -118,7 +119,6 @@ export interface ActionSlotHolds {
   script?: Release;
   notify?: () => void;
   agentGate?: AgentGate;
-  agentToken?: number;
   agentTicket?: number;
   agentLease?: AgentLease;
 }

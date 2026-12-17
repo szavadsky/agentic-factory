@@ -142,17 +142,8 @@ export function releaseAgentTicket(
   if (index !== -1) gate.pending.splice(index, 1);
 }
 
-/** Whether a ticket is at the head of an agent gate. */
-export function agentTicketReady(
-  gate: AgentGate | undefined,
-  ticket: number | undefined,
-): boolean {
-  return gate === undefined || gate.pending[0] === ticket;
-}
-
 /** Invalidates an agent gate by bumping its token and dropping pending tickets. */
 export function invalidateAgentGate(gate: AgentGate | undefined): void {
   if (gate === undefined) return;
-  gate.token += 1;
-  gate.pending.length = 0;
+  gate.open = false;
 }
