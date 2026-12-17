@@ -101,35 +101,38 @@ describe("seam reap at removal", () => {
     },
   );
 
-  it("reapGateProcesses still kills a tracked seam under the dir and spares other live tracked seams", async () => {
-    const dir = makeTmp("seam-reap-tracked-");
-    const otherDir = makeTmp("seam-reap-other-");
-    const descendantFile = path.join(dir, "descendant.pid");
-    const seamId = newSeamId();
-    const inner = `${DETACH} sh -c ${quote(`echo $$ > ${quote(descendantFile)}; sleep 10`)} & wait`;
-    const seam = spawn("sh", ["-c", inner], {
-      cwd: dir,
-      detached: true,
-      stdio: "ignore",
-      env: seamEnv(seamId),
-    });
-    const leader = seam.pid!;
-    const release = trackSeamGroup(dir, leader, seamId);
-    const other = spawnLiveSeam(otherDir);
-    let descendant: number | undefined;
-    try {
-      descendant = await waitForPid(descendantFile);
-      await reapGateProcesses(dir);
-      expect(await waitDead([leader, descendant])).toEqual([]);
-      expect(hostOs().isProcessAlive(other.pid)).toBe(true);
-    } finally {
-      release();
-      other.release();
-      killGroupBestEffort(leader);
-      killGroupBestEffort(descendant);
-      killGroupBestEffort(other.pid);
-      fs.rmSync(otherDir, { recursive: true, force: true });
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
+  it.skipIf(process.platform === "win32")(
+    "reapGateProcesses still kills a tracked seam under the dir and spares other live tracked seams",
+    async () => {
+      const dir = makeTmp("seam-reap-tracked-");
+      const otherDir = makeTmp("seam-reap-other-");
+      const descendantFile = path.join(dir, "descendant.pid");
+      const seamId = newSeamId();
+      const inner = `${DETACH} sh -c ${quote(`echo $$ > ${quote(descendantFile)}; sleep 10`)} & wait`;
+      const seam = spawn("sh", ["-c", inner], {
+        cwd: dir,
+        detached: true,
+        stdio: "ignore",
+        env: seamEnv(seamId),
+      });
+      const leader = seam.pid!;
+      const release = trackSeamGroup(dir, leader, seamId);
+      const other = spawnLiveSeam(otherDir);
+      let descendant: number | undefined;
+      try {
+        descendant = await waitForPid(descendantFile);
+        await reapGateProcesses(dir);
+        expect(await waitDead([leader, descendant])).toEqual([]);
+        expect(hostOs().isProcessAlive(other.pid)).toBe(true);
+      } finally {
+        release();
+        other.release();
+        killGroupBestEffort(leader);
+        killGroupBestEffort(descendant);
+        killGroupBestEffort(other.pid);
+        fs.rmSync(otherDir, { recursive: true, force: true });
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 });

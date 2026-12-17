@@ -199,9 +199,10 @@ registry below remains for single cases.
 
 - gate runs across worktrees > gives each worktree its own declared env dirs
 
-## test/kernel/gate-processes.test.ts (4)
+## test/kernel/gate-processes.test.ts (5)
 
 - gate process tree lifecycle > kills a cancelled gate's whole process group
+- gate process tree lifecycle > kills a timed-out gate's whole process group
 - gate process tree lifecycle > leaves a dead launch's gate tree to the takeover sweep when the worktree is removed
 - gate process tree lifecycle > removes a task worktree without leaving its running gate behind
 - gate process tree lifecycle > spares a concurrent gate's tracked group in the same worktree
@@ -394,14 +395,22 @@ registry below remains for single cases.
 - seam reap rule — env marker identity > reapSeam kills one seam's marked groups outside its cwd and spares another live seam's
 - seam reap rule — env marker identity > spares an unmarked runProcess helper whose cwd is the same dir across a gate's reap
 
-## test/kernel/seam-reap-gate.test.ts (2)
+## test/kernel/seam-reap-gate.test.ts (3)
 
+- seam reap at removal > reapGateProcesses still kills a tracked seam under the dir and spares other live tracked seams
 - seam reap at removal > reapGateProcesses takes no stray sweep when no seam is tracked under the dir
 - seam reap at removal > reaps a green gate's TERM-trap-spawned setsid child at seam end
 
-## test/kernel/seam-reap.test.ts (3)
+## test/kernel/seam-reap.test.ts (10)
 
+- seam reap rule > kills an aborted gate's whole tree including re-grouped descendants
+- seam reap rule > kills a timed-out gate's whole tree including re-grouped descendants
+- seam reap rule > reaps a backgrounded setsid child after a green gate exits
+- seam reap rule > reaps a green gate's setsid child that ignores SIGTERM
+- seam reap rule > releases before reaping on normal exit so lingering members and setsid descendants are not self-exempted
+- seam reap rule — non-trapping leaders and concurrency > kills an aborted non-trapping gate's re-grouped descendant outside the worktree
 - seam reap rule — non-trapping leaders and concurrency > kills a cancelled non-trapping gate's re-grouped descendant outside the worktree
+- seam reap rule — non-trapping leaders and concurrency > kills a timed-out non-trapping gate's re-grouped descendant outside the worktree
 - seam reap rule — non-trapping leaders and concurrency > never targets the factory's own process group in reapSeamStrays
 - seam reap rule — non-trapping leaders and concurrency > spares a concurrent live tracked group and its setsid descendants across green and timed-out gates
 
@@ -469,12 +478,14 @@ registry below remains for single cases.
 - dispatch-side checker outage > an exhausted epic checker ends the wave as a resumable infra stop
 - epic checker outage > waits, reruns the epic check, and uses its verdict
 
-## test/kernel/turn-seam-reap.test.ts (4)
+## test/kernel/turn-seam-reap.test.ts (6)
 
 - turn seam reap > reaps a fake infra turn's stray
 - turn seam reap > reaps a fake turn's detached sleep before settle, sparing a live seam
 - turn seam reap > reaps a non-reaping harness's stray through the kernel backstop
 - turn seam reap > kills an aborted acpx prompt's tree
+- turn seam reap > reaps an acpx prompt's detached sleep, sparing a live seam
+- turn seam reap > kills a timed-out acpx prompt's tree including outside descendants
 
 ## test/kernel/validate-cmd.test.ts (8)
 
