@@ -316,20 +316,30 @@ function readScoutedCodeMap(
  */
 export async function contextCodeMap(
   runtime: KernelRuntime,
+  list?: () => Promise<string[] | undefined>,
 ): Promise<string[]> {
   const scouted = readScoutedCodeMap(
     runtime,
     await runtime.store.listRecords(),
   );
   if (scouted.length > 0) return scouted;
+  const files = await (list ?? (() => checkoutFiles(runtime)))();
+  if (files === undefined) return [];
+  return shallowCodeMap(files);
+}
+
+/** The checkout's tracked files, or undefined when it cannot be listed. */
+async function checkoutFiles(
+  runtime: KernelRuntime,
+): Promise<string[] | undefined> {
   try {
     const listed = await git(runtime.paths.goalCheckout, ["ls-files"], {
       allowFail: true,
     });
-    if (listed.code !== 0) return [];
-    return shallowCodeMap(listed.stdout.split("\n").filter(Boolean));
+    if (listed.code !== 0) return undefined;
+    return listed.stdout.split("\n").filter(Boolean);
   } catch {
-    return [];
+    return undefined;
   }
 }
 
@@ -340,57 +350,53 @@ export async function contextCodeMap(
 async function contextScope(
   runtime: KernelRuntime,
   codeMap: readonly string[],
+  list: () => Promise<string[] | undefined>,
 ): Promise<CodeScope | undefined> {
   const roots = codeMapRoots(codeMap);
   if (roots.length === 0) return undefined;
-  try {
-    const listed = await git(runtime.paths.goalCheckout, ["ls-files"], {
-      allowFail: true,
-    });
-    if (listed.code !== 0) return undefined;
-    const scope: CodeScope = {
-      roots,
-      sourceFiles: 0,
-      sourceLines: 0,
-      testFiles: 0,
-      testLines: 0,
-    };
-    for (const file of listed.stdout.split("\n").filter(Boolean)) {
-      if (!roots.includes(file.split("/")[0]!)) continue;
-      let text: string;
-      try {
-        text = fs.readFileSync(
-          path.join(runtime.paths.goalCheckout, file),
-          "utf8",
-        );
-      } catch {
-        continue;
-      }
-      if (text.includes("\0")) continue;
-      const lines =
-        text === ""
-          ? 0
-          : text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
-      if (isTestPath(file)) {
-        scope.testFiles += 1;
-        scope.testLines += lines;
-      } else {
-        scope.sourceFiles += 1;
-        scope.sourceLines += lines;
-      }
+  const files = await list();
+  if (files === undefined) return undefined;
+  const scope: CodeScope = {
+    roots,
+    sourceFiles: 0,
+    sourceLines: 0,
+    testFiles: 0,
+    testLines: 0,
+  };
+  for (const file of files) {
+    if (!roots.includes(file.split("/")[0]!)) continue;
+    let text: string;
+    try {
+      text = fs.readFileSync(
+        path.join(runtime.paths.goalCheckout, file),
+        "utf8",
+      );
+    } catch {
+      continue;
     }
-    return scope;
-  } catch {
-    return undefined;
+    if (text.includes("\0")) continue;
+    const lines =
+      text === "" ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
+    if (isTestPath(file)) {
+      scope.testFiles += 1;
+      scope.testLines += lines;
+    } else {
+      scope.sourceFiles += 1;
+      scope.sourceLines += lines;
+    }
   }
+  return scope;
 }
 
 /** The code map and its scope: the two pack fields the checkout's size informs. */
 export async function contextCodeMapFields(
   runtime: KernelRuntime,
 ): Promise<{ codeMap: string[]; scope?: CodeScope }> {
-  const codeMap = await contextCodeMap(runtime);
-  const scope = await contextScope(runtime, codeMap);
+  // One listing serves both fields; spawn latency stacks under load.
+  let listed: Promise<string[] | undefined> | undefined;
+  const list = () => (listed ??= checkoutFiles(runtime));
+  const codeMap = await contextCodeMap(runtime, list);
+  const scope = await contextScope(runtime, codeMap, list);
   return scope ? { codeMap, scope } : { codeMap };
 }
 

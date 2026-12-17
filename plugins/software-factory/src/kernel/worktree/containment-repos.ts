@@ -111,36 +111,92 @@ async function repoIntegrationHead(
 /** Every repo's main checkout; the manifest repo first. */
 export async function repoRootStates(
   runtime: KernelRuntime,
+  stateOf: (dir: string) => Promise<WorktreeState> = worktreeState,
 ): Promise<RepoWorktreeState[]> {
-  const states: RepoWorktreeState[] = [];
-  for (const paths of runtime.repoPaths) {
-    states.push({
+  return Promise.all(
+    runtime.repoPaths.map(async (paths) => ({
       repoRoot: paths.repoRoot,
       path: paths.repoRoot,
-      ...(await worktreeState(paths.repoRoot)),
-    });
-  }
-  return states;
+      ...(await stateOf(paths.repoRoot)),
+    })),
+  );
 }
 
 /** Every existing repo integration checkout and its ref; the manifest repo first. */
 export async function repoCheckoutStates(
   runtime: KernelRuntime,
+  stateOf: (dir: string) => Promise<WorktreeState> = worktreeState,
 ): Promise<RepoCheckoutState[]> {
-  const states: RepoCheckoutState[] = [];
-  for (const paths of runtime.repoPaths) {
-    if (!fs.existsSync(paths.goalCheckout)) continue;
-    // One section, so a landing's ref move and checkout reset never tear the pair.
-    states.push(
-      await repoFor(runtime, paths).writeLock.runExclusive(async () => ({
-        repoRoot: paths.repoRoot,
-        path: paths.goalCheckout,
-        state: await worktreeState(paths.goalCheckout),
-        integration: await repoIntegrationHead(runtime, paths),
-      })),
+  const present = runtime.repoPaths.filter((paths) =>
+    fs.existsSync(paths.goalCheckout),
+  );
+  return Promise.all(
+    present.map((paths) =>
+      // One section, so a landing's ref move and checkout reset never tear the pair.
+      repoFor(runtime, paths).writeLock.runExclusive(async () => {
+        const [state, integration] = await Promise.all([
+          stateOf(paths.goalCheckout),
+          repoIntegrationHead(runtime, paths),
+        ]);
+        return {
+          repoRoot: paths.repoRoot,
+          path: paths.goalCheckout,
+          state,
+          integration,
+        };
+      }),
+    ),
+  );
+}
+
+/** The branch-identity breaches, one per repo worktree that left its branch. */
+export async function taskBranchBreaches(
+  taskWorktree: string,
+  expectedBranch: string | ((start: RepoWorktreeState) => string),
+  snapshot: ContainmentSnapshot,
+  checkouts?: readonly RepoCheckoutState[],
+): Promise<string[]> {
+  const starts: RepoWorktreeState[] = snapshot.worktrees?.length
+    ? [...snapshot.worktrees]
+    : [
+        {
+          repoRoot: "",
+          path: taskWorktree,
+          branch: snapshot.branch,
+          head: "",
+          entries: [],
+        },
+      ];
+  const multiple = starts.length > 1;
+  const breaches: string[] = [];
+  for (const start of starts) {
+    // A fresh checkout state already carries the status branch (detached
+    // reads "HEAD", as rev-parse reports); only an unborn or unread checkout
+    // (head "HEAD" or "") needs its own probe.
+    const checkout = checkouts?.find(
+      (entry) => path.resolve(entry.path) === path.resolve(start.path),
+    );
+    const now =
+      checkout !== undefined &&
+      checkout.state.head !== "" &&
+      checkout.state.head !== "HEAD" &&
+      checkout.state.branch !== ""
+        ? checkout.state.branch
+        : (
+            await git(start.path, ["rev-parse", "--abbrev-ref", "HEAD"], {
+              allowFail: true,
+            })
+          ).stdout.trim();
+    const expected =
+      typeof expectedBranch === "function"
+        ? expectedBranch(start)
+        : expectedBranch;
+    if (now === expected) continue;
+    breaches.push(
+      `HEAD is on "${now || "detached"}", not the task branch "${expected}"${multiple ? ` in ${start.path}` : ""}`,
     );
   }
-  return states;
+  return breaches;
 }
 
 /** True when every commit from the snapshot head to now is the store's own write. */
