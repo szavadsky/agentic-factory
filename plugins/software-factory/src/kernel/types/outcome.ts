@@ -173,8 +173,8 @@ export type PlanCheckFollowUp = z.infer<typeof planCheckFollowUpSchema>;
  * What the checker decided about one brief-listed concern: it answered the
  * concern in its own check (`resolve`), a follow-up it emits does the work
  * (`task`, naming that follow-up's slug), or the PM's fold or close is wrong
- * (`reopen`). A forwarded concern the checker leaves out is unresolved and
- * reaches the architect; a PM-handled one stays handled.
+ * (`reopen`). A concern the checker leaves out stays open for a later check or
+ * the PM; a PM-handled one stays handled.
  */
 const planCheckConcernSchema = z.object({
   /** The concern's id from the checker's brief. */

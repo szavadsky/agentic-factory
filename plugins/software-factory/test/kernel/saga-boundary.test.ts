@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { recordedConcernId } from "../../src/core/concerns.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
@@ -26,6 +27,7 @@ import {
   expectBoundarySummaries,
   expectChainPacks,
   expectChainState,
+  forwardHolds,
   iterationOf,
   passOf,
   pmScope,
@@ -462,6 +464,11 @@ function registerSagaBoundaryAtDepth2Part1(): void {
         scriptBoundaryReportsI3(ctx);
         scriptBoundaryArchitectI3(ctx);
 
+        // The PM forwarded both task risks upward before the boundary packs.
+        forwardHolds(goal, [
+          recordedConcernId({ kind: "risk", text: ALPHA_RISK }),
+          recordedConcernId({ kind: "risk", text: BETA_RISK }),
+        ]);
         await expectLaunch(0, goal.repo, ctx.harness, 3);
 
         const store = storeOf(goal);

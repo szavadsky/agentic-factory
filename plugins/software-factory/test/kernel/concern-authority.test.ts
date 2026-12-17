@@ -1,0 +1,358 @@
+/**
+ * The open queue and architect delivery are separate views: an undisposed
+ * concern is listed for the reviewer, PM or plan checker that must judge it
+ * next, and only an explicit upward referral (a PM forward/block hold, or
+ * the kernel's second-upscope send-on) reaches the architect pack.
+ */
+
+import { describe, expect, it } from "bun:test";
+import { recordedConcernId } from "../../src/core/concerns.js";
+import { funnelSections } from "../../src/kernel/context-pack/funnel.js";
+import { partitionConcerns } from "../../src/kernel/context-pack/misc.js";
+import type { ConcernScope } from "../../src/kernel/context-pack/types.js";
+import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { checkerConcernBatch } from "../../src/kernel/plan-check-concerns.js";
+import { concernsToJudge } from "../../src/kernel/pm/holds.js";
+import type { Hold } from "../../src/kernel/mailbox/types.js";
+import type { StepRecord, TaskFile } from "../../src/kernel/types.js";
+import { raisedRecord } from "./concern-fixtures.js";
+import { rec, task } from "./helpers.js";
+
+const RISK = {
+  kind: "risk",
+  calibration: "architect",
+  text: "cross-layer risk",
+} as const;
+const RISK_ID = recordedConcernId(RISK);
+const OWNER_RISK = {
+  kind: "risk",
+  calibration: "owner",
+  text: "owner-decided risk",
+} as const;
+const OWNER_ID = recordedConcernId(OWNER_RISK);
+const DEBT_TEXT = "tidy the local helper";
+
+function funnel(
+  records: readonly StepRecord[],
+  tasks: readonly TaskFile[],
+  scope: ConcernScope = {},
+  debtRecords: readonly StepRecord[] = [],
+) {
+  return funnelSections({
+    concernRecords: records,
+    debtRecords,
+    tasks,
+    scope,
+    planText: "",
+  });
+}
+
+function forwardedIds(
+  records: readonly StepRecord[],
+  tasks: readonly TaskFile[],
+  scope: ConcernScope = {},
+): string[] {
+  return funnel(records, tasks, scope).forwarded.map((c) => c.id);
+}
+
+const forwardHold = (id: string): Hold[] => [
+  { steer: id, slugs: [], goal: false },
+];
+
+describe("unjudged concerns stay in the open queue, out of the architect pack", () => {
+  it("excludes a bare implementer raise the reviewer did not dismiss", () => {
+    const tasks = [task("alpha")];
+    const records = [
+      raisedRecord(1, "alpha", RISK),
+      rec(2, {
+        slug: "alpha",
+        step: "review",
+        outcome: {
+          status: "done",
+          summary: "approved",
+          concerns: [],
+          forward: [],
+          verdict: "approve",
+        },
+      }),
+    ];
+    // Still queued for the PM/checker judgment; never delivered raw.
+    expect(partitionConcerns(records, { tasks }).open.map((c) => c.id)).toEqual(
+      [RISK_ID],
+    );
+    expect(concernsToJudge(records, new Set(), tasks).map((c) => c.id)).toEqual(
+      [RISK_ID],
+    );
+    expect(forwardedIds(records, tasks)).toEqual([]);
+  });
+
+  it("keeps a concern pending when the PM judgment failed", () => {
+    const tasks = [task("alpha")];
+    const records = [
+      raisedRecord(1, "alpha", RISK),
+      rec(2, { slug: undefined, step: "pm", outcome: undefined }),
+    ];
+    expect(forwardedIds(records, tasks)).toEqual([]);
+    expect(concernsToJudge(records, new Set(), tasks).map((c) => c.id)).toEqual(
+      [RISK_ID],
+    );
+  });
+
+  it("keeps a concern pending for the PM when the reviewer judgment failed", () => {
+    const tasks = [task("alpha")];
+    const records = [
+      raisedRecord(1, "alpha", RISK),
+      rec(2, { slug: "alpha", step: "review", outcome: undefined }),
+    ];
+    expect(forwardedIds(records, tasks)).toEqual([]);
+    expect(concernsToJudge(records, new Set(), tasks).map((c) => c.id)).toEqual(
+      [RISK_ID],
+    );
+  });
+
+  it("keeps a concern listed for the next check when the checker judgment failed", () => {
+    const tasks = [task("alpha")];
+    const records = [
+      raisedRecord(1, "alpha", RISK),
+      rec(2, { slug: undefined, step: PLAN_CHECK_STEP, outcome: undefined }),
+    ];
+    expect(forwardedIds(records, tasks)).toEqual([]);
+    expect([...checkerConcernBatch(records, tasks, []).ids]).toEqual([RISK_ID]);
+  });
+
+  it("excludes concerns the checker or PM assigned downward to a task", () => {
+    const tasks = [task("alpha")];
+    const records = [
+      raisedRecord(1, "alpha", RISK),
+      rec(2, {
+        slug: undefined,
+        step: PLAN_CHECK_STEP,
+        outcome: {
+          status: "done",
+          summary: "x",
+          concerns: [],
+          forward: [],
+          planCheck: {
+            verdict: "progress",
+            evidence: [],
+            followUps: [],
+            concerns: [
+              { id: RISK_ID, action: "task", slug: "fix-it", reason: "do it" },
+            ],
+          },
+        },
+      }),
+    ];
+    expect(forwardedIds(records, tasks)).toEqual([]);
+    expect(partitionConcerns(records, { tasks }).open.map((c) => c.id)).toEqual(
+      [RISK_ID],
+    );
+  });
+
+  it("leaves open debt visible in the pack while the unjudged concern waits", () => {
+    const tasks = [task("alpha")];
+    const records = [raisedRecord(1, "alpha", RISK)];
+    const debts = [
+      raisedRecord(1, "alpha", {
+        kind: "debt",
+        calibration: "architect",
+        text: DEBT_TEXT,
+      }),
+    ];
+    const pack = funnel(records, tasks, {}, debts);
+    expect(pack.forwarded).toEqual([]);
+    expect(pack.debts.map((d) => d.text)).toEqual([DEBT_TEXT]);
+  });
+});
+
+describe("explicit referrals reach the architect pack", () => {
+  it("delivers a PM forward, and a PM block, once per evidence epoch", () => {
+    const tasks = [task("alpha")];
+    const raise = raisedRecord(1, "alpha", RISK);
+    expect(
+      forwardedIds([raise], tasks, { holds: forwardHold(RISK_ID) }),
+    ).toEqual([RISK_ID]);
+    expect(
+      forwardedIds([raise], tasks, {
+        holds: [{ steer: RISK_ID, slugs: ["beta"], goal: false }] as Hold[],
+      }),
+    ).toEqual([RISK_ID]);
+    // Shown by an architect turn: not brought again until a later raise.
+    const shown = [
+      raise,
+      rec(2, {
+        slug: undefined,
+        step: "architect",
+        architect: "main",
+        shownConcerns: [RISK_ID],
+        outcome: { status: "done", summary: "seen", concerns: [], forward: [] },
+      }),
+    ];
+    // The turn disposed the architect-calibrated concern it showed.
+    expect(forwardedIds(shown, tasks, { holds: forwardHold(RISK_ID) })).toEqual(
+      [],
+    );
+  });
+
+  it("brings an owner-calibrated referral once until a fresh raise", () => {
+    const tasks = [task("alpha")];
+    const raise = raisedRecord(1, "alpha", OWNER_RISK);
+    const shown = [
+      raise,
+      rec(2, {
+        slug: undefined,
+        step: "architect",
+        architect: "main",
+        shownConcerns: [OWNER_ID],
+        outcome: { status: "done", summary: "seen", concerns: [], forward: [] },
+      }),
+    ];
+    const holds = forwardHold(OWNER_ID);
+    expect(forwardedIds([raise], tasks, { holds })).toEqual([OWNER_ID]);
+    // Owner concerns stay open across the turn, but arrive only once.
+    expect(forwardedIds(shown, tasks, { holds })).toEqual([]);
+    expect(
+      forwardedIds([...shown, raisedRecord(3, "alpha", OWNER_RISK)], tasks, {
+        holds,
+      }),
+    ).toEqual([OWNER_ID]);
+  });
+
+  it("delivers a second upscope in one chain, sent on past the PM", () => {
+    const raiseA = raisedRecord(1, "a", {
+      kind: "upscope",
+      calibration: "architect",
+      text: "upscope remainder for a: second seam",
+    });
+    const raiseB = raisedRecord(2, "b", {
+      kind: "upscope",
+      calibration: "architect",
+      text: "upscope remainder for b: third seam",
+    });
+    const idB = recordedConcernId({
+      kind: "upscope",
+      text: "upscope remainder for b: third seam",
+    });
+    const tasks = [task("a"), task("b", { base: "a" })];
+    expect(forwardedIds([raiseA, raiseB], tasks)).toEqual([idB]);
+  });
+
+  it("delivers a subarchitect's report concern to the goal pack without a PM hold", () => {
+    const tasks = [task("alpha", { epic: "e1" })];
+    const report = rec(1, {
+      slug: undefined,
+      step: "subarchitect",
+      architect: "e1",
+      outcome: {
+        status: "done",
+        summary: "alpha reports upward",
+        concerns: [OWNER_RISK],
+        forward: [],
+        decision: "continue",
+      },
+    });
+    // The report pass is the referral: upward travel needs no PM hold,
+    // and the concern never comes back down as its own epic's input.
+    expect(
+      forwardedIds([report], tasks, { audience: { kind: "goal" } }),
+    ).toEqual([OWNER_ID]);
+    expect(
+      forwardedIds([report], tasks, {
+        audience: { kind: "epic", epic: "e1" },
+      }),
+    ).toEqual([]);
+    // Brought once per evidence epoch at the goal audience.
+    const shown = [
+      report,
+      rec(2, {
+        slug: undefined,
+        step: "architect",
+        architect: "main",
+        shownConcerns: [OWNER_ID],
+        outcome: { status: "done", summary: "seen", concerns: [], forward: [] },
+      }),
+    ];
+    expect(forwardedIds(shown, tasks, { audience: { kind: "goal" } })).toEqual(
+      [],
+    );
+    // A later report pass re-raises it upward: a new evidence epoch.
+    const reportedAgain = rec(3, {
+      slug: undefined,
+      step: "subarchitect",
+      architect: "e1",
+      outcome: {
+        status: "done",
+        summary: "alpha reports upward again",
+        concerns: [OWNER_RISK],
+        forward: [],
+        decision: "continue",
+      },
+    });
+    expect(
+      forwardedIds([...shown, reportedAgain], tasks, {
+        audience: { kind: "goal" },
+      }),
+    ).toEqual([OWNER_ID]);
+  });
+
+  it("keeps a subarchitect concern the checker assigned downward out of the goal pack", () => {
+    const tasks = [task("alpha", { epic: "e1" })];
+    const report = rec(1, {
+      slug: undefined,
+      step: "subarchitect",
+      architect: "e1",
+      outcome: {
+        status: "done",
+        summary: "alpha reports upward",
+        concerns: [RISK],
+        forward: [],
+        decision: "continue",
+      },
+    });
+    const judged = rec(2, {
+      slug: undefined,
+      step: PLAN_CHECK_STEP,
+      outcome: {
+        status: "done",
+        summary: "x",
+        concerns: [],
+        forward: [],
+        planCheck: {
+          verdict: "progress",
+          evidence: [],
+          followUps: [],
+          concerns: [
+            { id: RISK_ID, action: "task", slug: "fix-it", reason: "do it" },
+          ],
+        },
+      },
+    });
+    expect(
+      forwardedIds([report, judged], tasks, { audience: { kind: "goal" } }),
+    ).toEqual([]);
+  });
+
+  it("keeps an epic referral inside its epic audience", () => {
+    const tasks = [task("alpha", { epic: "e1" }), task("beta", { epic: "e2" })];
+    const records = [raisedRecord(1, "alpha", RISK)];
+    const holds = forwardHold(RISK_ID);
+    expect(
+      forwardedIds(records, tasks, {
+        holds,
+        audience: { kind: "epic", epic: "e1" },
+      }),
+    ).toEqual([RISK_ID]);
+    expect(
+      forwardedIds(records, tasks, {
+        holds,
+        audience: { kind: "epic", epic: "e2" },
+      }),
+    ).toEqual([]);
+    expect(
+      forwardedIds(records, tasks, {
+        holds,
+        audience: { kind: "goal" },
+      }),
+    ).toEqual([]);
+  });
+});

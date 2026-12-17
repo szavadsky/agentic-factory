@@ -22,6 +22,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { writeHold } from "./steer-helpers.js";
 import { PLAN } from "./steer-holds-helpers.js";
 import { outcome } from "./test-env.js";
 import { funnelSections } from "../../src/kernel/context-pack/funnel.js";
@@ -269,6 +270,7 @@ describe("architect turn reads the written pack's carried set", () => {
         actor: "agent",
       });
       await appendRaise(runtime, "beta", CROSS);
+      writeHold(runtime, recordedConcernId(CROSS), []);
 
       await runPack(runtime, harness, 2);
       const first = await runtime.store.listRecords();
@@ -287,6 +289,7 @@ describe("architect turn reads the written pack's carried set", () => {
       });
       const staleId = recordedConcernId(STALE);
       expect(openIds(await runtime.store.listRecords())).toContain(staleId);
+      writeHold(runtime, staleId, []);
 
       await runPack(runtime, harness, 3);
       const data = JSON.parse(
@@ -320,6 +323,7 @@ describe("architect turn reads the written pack's carried set", () => {
       await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
       await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
       await appendRaise(runtime, "beta", CROSS);
+      writeHold(runtime, recordedConcernId(CROSS), []);
       scriptPackPreparer(harness, ["forwarded"]);
       await runPack(runtime, harness, 2);
 
@@ -351,6 +355,7 @@ describe("architect turn reads the written pack's carried set", () => {
       fs.mkdirSync(path.join(goalDir, "epics"), { recursive: true });
       fs.writeFileSync(path.join(goalDir, "epics/e1.md"), PLAN, "utf8");
       await appendRaise(runtime, "e1.raiser", CROSS);
+      writeHold(runtime, recordedConcernId(CROSS), []);
       const tasks = [task("e1.raiser", { epic: "e1", scope: ["r.txt"] })];
       for (const entry of tasks) await writeTask(runtime, entry);
       const records = await runtime.store.listRecords();
@@ -395,7 +400,7 @@ describe("forwarded concerns are brought once per evidence epoch", () => {
       concernRecords,
       debtRecords: [],
       tasks,
-      scope: { audience },
+      scope: { audience, holds: [{ steer: CONCERN_ID }] },
       planText: "",
     }).forwarded.map((concern) => concern.id);
 
