@@ -1,1 +1,0 @@
-- Releases: the plugin ships as a packed, self-contained tarball (`factory unpack` writes default config and prompts to edit); GitHub release on a merged `Release` PR.
