@@ -87,17 +87,7 @@ jobs:
             echo "::error::tag $tag already exists" >&2
             exit 1
           fi
-          VERSION="$version" bun -e '
-            import { readFileSync, writeFileSync } from "node:fs";
-            import { changelogSection } from "./plugins/software-factory/scripts/release-prepare.ts";
-            const version = process.env.VERSION ?? "";
-            const section = changelogSection(readFileSync("CHANGELOG.md", "utf8"), version);
-            if (section === undefined || section.trim() === "") {
-              console.error(`CHANGELOG.md has no "## ${version}" section`);
-              process.exit(1);
-            }
-            writeFileSync("release-notes.md", `${section}\n`);
-          '
+          bun plugins/software-factory/scripts/release-notes.ts "$version" release-notes.md
           {
             echo "version=$version"
             echo "tag=$tag"
