@@ -24,6 +24,7 @@ import { envOr } from "../../core/env.js";
 import { parseJsonLine } from "../../core/json.js";
 import { logger } from "../../core/logger.js";
 import { hostOs } from "../../core/os/index.js";
+import { packageRoot } from "../../core/package-root.js";
 import { runSync } from "./promote.js";
 import type { DispatchOptions, LogSummary } from "./types.js";
 
@@ -137,7 +138,7 @@ export function parseTimeoutInterval(text: string): number | undefined {
 }
 
 async function assignmentMessage(name: string, wt: string): Promise<string> {
-  const builtinDir = path.resolve(import.meta.dir, "../../../prompts");
+  const builtinDir = path.join(packageRoot, "prompts");
   const overrideDir = path.join(wt, ".factory/prompts");
   try {
     const { loadPromptLibrary } = await import("../../kernel/prompts.js");

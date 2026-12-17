@@ -58,6 +58,12 @@ export interface ParsedArgs {
   offline?: boolean;
   /** `factory canary --bigger`: add the bigger architect leg. */
   bigger?: boolean;
+  /** `factory unpack --force`: overwrite existing destination files. */
+  force?: boolean;
+  /** `factory unpack --prompts-only`: copy only the shipped prompts tree. */
+  promptsOnly?: boolean;
+  /** `factory unpack --config-only`: copy only the shipped process config. */
+  configOnly?: boolean;
   help: boolean;
   version: boolean;
 }

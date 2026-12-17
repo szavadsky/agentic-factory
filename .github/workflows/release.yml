@@ -1,0 +1,132 @@
+name: Release
+
+# Publishes a release after a Release-labeled PR merges to main. Runs from the
+# base branch (pull_request_target on close), verifies the PR author is an
+# admin or maintainer, then checks out the trusted merge commit — never the PR
+# head. The release check and packed CLI smoke gate `gh release create`.
+
+on:
+  pull_request_target:
+    types: [closed]
+    branches:
+      - main
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: >-
+      github.event.pull_request.merged == true &&
+      contains(github.event.pull_request.labels.*.name, 'Release')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Verify release author permission
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          set -euo pipefail
+          IFS=$'\t' read -r perm role <<< \
+            "$(gh api "repos/$REPO/collaborators/$AUTHOR/permission" \
+              --jq '[.permission, (.role_name // "")] | @tsv' 2>/dev/null \
+              || printf 'none\tnone')"
+          allowed=""
+          for value in "$perm" "$role"; do
+            case "$value" in
+              admin | maintain) allowed=1 ;;
+            esac
+          done
+          if [ -z "$allowed" ]; then
+            echo "::error::Release PR author $AUTHOR has permission '$perm' ('$role'); admin or maintain is required." >&2
+            exit 1
+          fi
+          echo "Release PR author $AUTHOR is accountable ($perm/$role)."
+
+      - name: Checkout merge commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: bun install --cwd plugins/software-factory --frozen-lockfile --silent
+
+      - name: Run release check
+        run: bun plugins/software-factory/scripts/release-check.ts
+
+      - name: Pack release
+        id: pack
+        working-directory: plugins/software-factory
+        run: |
+          set -euo pipefail
+          tarball=$(bun scripts/pack-release.ts --out dist | tail -n 1)
+          case "$tarball" in
+            /*) ;;
+            *) tarball="$PWD/$tarball" ;;
+          esac
+          test -f "$tarball"
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare release metadata
+        id: meta
+        run: |
+          set -euo pipefail
+          version=$(bun -e 'import { readFileSync } from "node:fs"; const manifest = JSON.parse(readFileSync("plugins/software-factory/.claude-plugin/plugin.json", "utf8")); console.log(manifest.version)')
+          tag="v$version"
+          if git tag --list "$tag" | grep -q .; then
+            echo "::error::tag $tag already exists" >&2
+            exit 1
+          fi
+          VERSION="$version" bun -e '
+            import { readFileSync, writeFileSync } from "node:fs";
+            import { changelogSection } from "./plugins/software-factory/scripts/release-prepare.ts";
+            const version = process.env.VERSION ?? "";
+            const section = changelogSection(readFileSync("CHANGELOG.md", "utf8"), version);
+            if (section === undefined || section.trim() === "") {
+              console.error(`CHANGELOG.md has no "## ${version}" section`);
+              process.exit(1);
+            }
+            writeFileSync("release-notes.md", `${section}\n`);
+          '
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Smoke packed CLI
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: |
+          set -euo pipefail
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          mkdir "$dir/unpacked"
+          tar -xzf "$TARBALL" -C "$dir/unpacked"
+          cd "$dir/unpacked"/software-factory-*
+          bun bin/factory.js --help
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+          TARGET: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" "$TARBALL" \
+            --repo "$REPO" \
+            --target "$TARGET" \
+            --title "Software Factory $VERSION" \
+            --notes-file release-notes.md

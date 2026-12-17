@@ -10,6 +10,7 @@
     "scripts/bootstrap-dispatch.ts",
     "scripts/shakedown-make-repo.ts",
     "scripts/shakedown-run.ts",
-    "scripts/since.ts"
+    "scripts/since.ts",
+    "src/core/os/console-wrapper.ts"
   ]
 }

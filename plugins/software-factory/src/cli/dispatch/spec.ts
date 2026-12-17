@@ -359,6 +359,33 @@ const bigger: BooleanOptionSpec = {
   },
 };
 
+const force: BooleanOptionSpec = {
+  type: "boolean",
+  flag: "--force",
+  description: "Overwrite existing destination files (for `unpack`)",
+  apply: (result) => {
+    result.force = true;
+  },
+};
+
+const promptsOnly: BooleanOptionSpec = {
+  type: "boolean",
+  flag: "--prompts-only",
+  description: "Copy only the shipped prompts tree (for `unpack`)",
+  apply: (result) => {
+    result.promptsOnly = true;
+  },
+};
+
+const configOnly: BooleanOptionSpec = {
+  type: "boolean",
+  flag: "--config-only",
+  description: "Copy only the shipped process config (for `unpack`)",
+  apply: (result) => {
+    result.configOnly = true;
+  },
+};
+
 const help: BooleanOptionSpec = {
   type: "boolean",
   flag: "--help",
@@ -412,6 +439,9 @@ export const OPTIONS: readonly OptionSpec[] = [
   dryRun,
   offline,
   bigger,
+  force,
+  promptsOnly,
+  configOnly,
   help,
   version,
 ];
@@ -607,6 +637,22 @@ Exit: 0 written, 1 error.`,
     description: `Renders every prompt the loaded config names, one \`<name>.md\` file per
 render under --out; without --out the renders go to stdout. Exit: 0 written,
 1 error.`,
+  },
+  {
+    name: "unpack",
+    summary: "Copy the shipped process config and prompts into a repo",
+    options: [
+      { option: repo },
+      { option: force },
+      { option: promptsOnly },
+      { option: configOnly },
+    ],
+    description: `Copies the shipped config/process.yaml to <repo>/.factory/process.yaml and the
+shipped prompts/ tree to <repo>/.factory/prompts/, preserving mirrored paths.
+Existing destination files are never overwritten without --force; skipped
+files are listed and the exit stays 0. --prompts-only or --config-only limits
+the copy to one side, and they cannot be combined. --repo defaults to the
+current directory. Exit: 0 copied or skipped, 1 error.`,
   },
   {
     name: "rotate",
