@@ -27,6 +27,7 @@ import {
   goalCheckout,
   makeRuntime,
   scriptDecider,
+  scriptStallJudgedNothing,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
@@ -304,6 +305,7 @@ async function handsRedKeptBranchToStewardPart1(
   scriptStewardNoRepair(harness);
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   scriptStallLeave(harness, ["kept-red"], undefined, runtime);
+  scriptStallJudgedNothing(harness);
   const file = task("kept-red", { scope: ["feature.txt"] });
   await writeTask(runtime, file);
   writePlan(runtime, ["kept-red"]);
@@ -348,7 +350,7 @@ async function handsRedKeptBranchToStewardPart2(
   expect(
     records.filter((r) => r.slug === "kept-red" && r.actor === "agent"),
   ).toHaveLength(5);
-  expect(workCalls(harness)).toHaveLength(6);
+  expect(workCalls(harness)).toHaveLength(7);
   // Nothing merged: the red is never waived.
   expect(
     repo.git(["show", "factory/demo:feature.txt"], { allowFail: true }).code,

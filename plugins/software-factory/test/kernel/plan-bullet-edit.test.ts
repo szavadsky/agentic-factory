@@ -271,16 +271,12 @@ describe("a pending task's edit without a revision bump", () => {
       { alpha: withMilestone("alpha"), gamma: withMilestone("gamma") },
     );
     try {
-      await secondBoundaryBlocked(
-        fixture,
-        (plan) =>
-          plan.replace(
-            "direction: Build alpha first.",
-            "direction: Build beta first.",
-          ),
-        undefined,
-        () => bumpRevision(fixture.runtime, "gamma"),
-        2,
+      bumpRevision(fixture.runtime, "gamma");
+      await secondBoundaryBlocked(fixture, (plan) =>
+        plan.replace(
+          "direction: Build alpha first.",
+          "direction: Build beta first.",
+        ),
       );
       expect(returns(fixture)).toHaveLength(1);
       let thirdPrompt = "";

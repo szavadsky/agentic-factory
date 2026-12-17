@@ -91,6 +91,24 @@ describe("boundary drained epic plan checks", () => {
         },
         { when: whenTurn({ step: "pm" }), fallback: true },
       );
+      harness.script(
+        (req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "checked",
+              planCheck: {
+                verdict: "progress",
+                evidence: [
+                  { item: "plan", status: "done", evidence: "goal holds" },
+                ],
+                followUps: [],
+              },
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "plancheck" }) },
+      );
 
       const boundary = await runBoundary(runtime, {
         relaunch: false,

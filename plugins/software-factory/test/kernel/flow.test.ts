@@ -15,6 +15,7 @@ import {
   goalCheckout,
   makeRuntime,
   scriptDecider,
+  scriptStallJudgedNothing,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
@@ -215,6 +216,7 @@ describe("just-implement", () => {
     await runDispatchScenario({
       tasks: [task("task", { flow: "just-implement", scope: ["task.txt"] })],
       script: (harness) => {
+        scriptStallJudgedNothing(harness);
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "done\n", "utf8");
           ctx.writeOutcome(
@@ -237,7 +239,7 @@ describe("just-implement", () => {
         expect(dispatch.reason).toBe("boundary");
         expect(state.tasks.task!.status).toBe("merged");
         expect(state.tasks.task!.phase).toBe("done");
-        expect(harness.calls.length).toBe(1);
+        expect(harness.calls.length).toBe(2);
         expect(
           records.filter((r) => r.slug === "task" && r.step === "review"),
         ).toEqual([]);

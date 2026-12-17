@@ -83,6 +83,55 @@ export async function deriveRungFindings(
 }
 
 /**
+ * Missing-file proof against a baseline, per plan: a plan with no baseline
+ * entries is a first derive; an absent slug needs field lines to require a
+ * file.
+ */
+function missingBulletFindings(
+  texts: ReadonlyMap<string, string>,
+  plans: readonly PlanText[],
+  baseline: BulletBaseline,
+  ignored: ReadonlySet<string>,
+  cancelled: ReadonlySet<string>,
+): string[] {
+  const findings: string[] = [];
+  const baselineTextsByRel = new Map<string, Map<string, string>>();
+  for (const rel of Object.keys(baseline.plans).sort()) {
+    const baselineForRel = new Map<string, string>();
+    for (const [slug, text] of Object.entries(baseline.plans[rel] ?? {})) {
+      baselineForRel.set(slug, text);
+    }
+    baselineTextsByRel.set(rel, baselineForRel);
+  }
+  for (const [slug, bullet] of [...currentBullets(plans).entries()].sort(
+    ([a], [b]) => a.localeCompare(b),
+  )) {
+    if (ignored.has(slug) || cancelled.has(slug)) continue;
+    const baselineTexts = baselineTextsByRel.get(bullet.rel);
+    if (baselineTexts === undefined || baselineTexts.size === 0) {
+      continue;
+    }
+    if (baselineTexts.get(slug) === bullet.text) {
+      continue;
+    }
+    if (!baselineTexts.has(slug)) {
+      const continuationLines = bullet.text.split(/\r?\n/u).slice(1);
+      if (
+        !continuationLines.some((line) => /^\s+-\s+[a-z][\w-]*:/iu.test(line))
+      ) {
+        continue;
+      }
+    }
+    if (!texts.has(slug)) {
+      findings.push(
+        `task "${slug}" has no file persisted for its bullet in ${bullet.rel}; write the task file the bullet requires`,
+      );
+    }
+  }
+  return findings;
+}
+
+/**
  * Findings for a derive turn's writes, judged against the persisted task
  * files, not the outcome summary: a design-excerpt refresh does not bump
  * revision, so a changed bullet stays stale; deps-only applications the
@@ -104,16 +153,16 @@ async function deriveWriteFindings(
     opts.plans.flatMap((plan) => [...planCancellations(plan.text).keys()]),
   );
   const findings: string[] = [];
-  for (const [slug, bullet] of [...currentBullets(opts.plans).entries()].sort(
-    ([a], [b]) => a.localeCompare(b),
-  )) {
-    if (ignored.has(slug) || cancelled.has(slug)) continue;
-    if (!texts.has(slug)) {
-      findings.push(
-        `task "${slug}" has no file persisted for its bullet in ${bullet.rel}; write the task file the bullet requires`,
-      );
-    }
-  }
+  if (opts.baseline !== null)
+    findings.push(
+      ...missingBulletFindings(
+        texts,
+        opts.plans,
+        opts.baseline,
+        ignored,
+        cancelled,
+      ),
+    );
   const tasks = openTaskTexts(
     texts,
     opts.state,
