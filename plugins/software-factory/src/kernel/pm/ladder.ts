@@ -12,6 +12,7 @@ import { KERNEL_TURN_STEPS } from "../outcome.js";
 import { kernelStepOutcomeSchema } from "../outcome-schemas.js";
 import { formatPlanList } from "../plan-file.js";
 import { resumableRef } from "../sessions.js";
+import { parseTaskFile } from "../tasks.js";
 import type {
   AliasConfig,
   KernelRuntime,
@@ -27,7 +28,12 @@ import {
   storePlanBulletBaseline,
 } from "./plan-bullets.js";
 import { planDiffIgnoredSlugs } from "./plan-bullet-edits.js";
-import { planDiffPrompt, pmLadderNote, pmTurnVars } from "./prompts.js";
+import {
+  planDiffPrompt,
+  pmLadderNote,
+  pmTaskBaseline,
+  pmTurnVars,
+} from "./prompts.js";
 import {
   cancelPlanNamed,
   findingKey,
@@ -38,6 +44,7 @@ import {
   snapshotTurn,
   unfixedBaseline,
 } from "./reconcile.js";
+import type { PmTaskBaseline } from "./plan-sessions-types.js";
 import { recordPmRejection } from "./reject.js";
 import { pmScopeKey, scopeEpic, scopePlanFile } from "./scope.js";
 import type {
@@ -140,6 +147,9 @@ export async function setupPmTurn(
   const priorSession =
     previous?.sessions?.[pmScopeKey(scope)] ??
     (scope.kind === "goal" ? previous?.session : undefined);
+  const taskBaseline = priorSession
+    ? previous?.taskBaselines?.[pmScopeKey(scope)]
+    : undefined;
   return {
     snapshot,
     plansBefore: snapshot.plans,
@@ -149,6 +159,7 @@ export async function setupPmTurn(
     planDiff,
     iteration: opts.iteration,
     ...(priorSession ? { priorSession } : {}),
+    ...(taskBaseline ? { taskBaseline } : {}),
     taskSnapshot,
     baseline,
     baselineKeys: new Set(baseline.map(findingKey)),
@@ -250,6 +261,9 @@ async function rungTurnInput(
         ? ""
         : pmLadderNote(runtime.prompts, opts.rung, target, opts.failure),
     ...(session ? { session } : {}),
+    ...(session && setup.taskBaseline
+      ? { taskBaseline: setup.taskBaseline }
+      : {}),
     compact: true,
     ...NO_TURN_INPUTS,
   };
@@ -331,6 +345,15 @@ async function acceptPmTurn(
 ): Promise<PmRun> {
   await cancelPlanNamed(runtime, opts.state, setup.scopePlans, opts.iteration);
   const texts = await runtime.store.tasks.texts();
+  const parsed: TaskFile[] = [];
+  for (const [slug, text] of texts) {
+    try {
+      parsed.push(parseTaskFile(text, slug, runtime.configs.process.taskTypes));
+    } catch {
+      // Skip unparseable task files; they contribute no baseline.
+    }
+  }
+  const taskBaseline = pmTaskBaseline(opts.state, parsed);
   // A turn that only rewrote a slug's deps applied a dependency-only update:
   // it advances that slug's baseline once, without a revision bump.
   const depsOnly = depsOnlySlugs(runtime, setup.taskSnapshot, texts);
@@ -344,6 +367,7 @@ async function acceptPmTurn(
     live,
     setup.scope,
     depsOnly,
+    taskBaseline,
   );
   const remaining = unfixedBaseline(setup.baseline, findings);
   if (remaining.length > 0) {
@@ -403,6 +427,8 @@ interface PmTurnInput {
   concerns: string;
   /** The session this turn continues; a first derive turn resumes the last accepted one. */
   session?: SessionRef;
+  /** The task baseline matching the resumed session, when one is continued. */
+  taskBaseline?: PmTaskBaseline;
   /** A derive rung compacts its ended session for the next derive to resume. */
   compact?: boolean;
   /** A steer turn only: the live session handle, for injecting a late steer. */

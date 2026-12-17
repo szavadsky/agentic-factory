@@ -752,6 +752,7 @@
         "test/kernel/plan-review.test.ts",
         "test/kernel/pm-flow-config.test.ts",
         "test/kernel/pm-ladder-baseline.test.ts",
+        "test/kernel/pm-delta-hydration.test.ts",
         "test/kernel/pm-mode-sections.test.ts",
         "test/kernel/pm-concern-scope.test.ts",
         "test/kernel/pm-over-plan-scopes.test.ts",

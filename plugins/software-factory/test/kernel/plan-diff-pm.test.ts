@@ -7,9 +7,19 @@ import { derive } from "../../src/kernel/derive.js";
 import { runPm } from "../../src/kernel/pm.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
+import { simpleTask } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
+import { pmWriteTaskText } from "./pm-reconciliation-helpers.js";
 import { makeTestEnv, outcome } from "./test-env.js";
 import { promptWithMap } from "./turn-map-helpers.js";
+
+/** A persisted task file; `revision` marks the rewrite a changed bullet requires. */
+function taskFile(slug: string, revision = 0): string {
+  const text = simpleTask(slug, `${slug}.txt`);
+  return revision > 0
+    ? text.replace("source: plan\n", `source: plan\nrevision: ${revision}\n`)
+    : text;
+}
 
 function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
   return makeTestEnv(root, {
@@ -59,6 +69,8 @@ describe("PM plan diff and session continuity", () => {
         "# Plan\n\n- alpha — Create alpha.\n- gamma — Create gamma.\n",
         "utf8",
       );
+      pmWriteTaskText(runtime, taskFile("alpha"));
+      pmWriteTaskText(runtime, taskFile("gamma"));
       let firstPrompt = "";
       fake.script((req, ctx) => {
         firstPrompt = promptWithMap(req);
@@ -80,6 +92,8 @@ describe("PM plan diff and session continuity", () => {
         "# Plan\n\n- alpha — Create alpha revised.\n- beta — Create beta.\ncancelled: gamma — obsolete\n",
         "utf8",
       );
+      pmWriteTaskText(runtime, taskFile("alpha", 1));
+      pmWriteTaskText(runtime, taskFile("beta"));
       let secondPrompt = "";
       fake.script((req, ctx) => {
         secondPrompt = promptWithMap(req);
@@ -113,6 +127,7 @@ describe("PM session across models", () => {
           "# Plan\n\n- alpha — Create alpha.\n",
           "utf8",
         );
+        pmWriteTaskText(runtime, taskFile("alpha"));
         fake.script((req, ctx) => {
           ctx.writeOutcome(outcome({ summary: "first derive" }));
           return fakeTurnResult(req);
@@ -151,6 +166,7 @@ describe("PM plan diff without resume", () => {
     const { root, runtime, fake, planPath } = await setup({ resume: false });
     try {
       fs.writeFileSync(planPath, "# Plan\n\n- alpha — Create alpha.\n", "utf8");
+      pmWriteTaskText(runtime, taskFile("alpha"));
       fake.script((req, ctx) => {
         ctx.writeOutcome(outcome({ summary: "first derive" }));
         return fakeTurnResult(req);
@@ -162,6 +178,7 @@ describe("PM plan diff without resume", () => {
         "# Plan\n\n- alpha — Create alpha.\n- beta — Create beta.\n",
         "utf8",
       );
+      pmWriteTaskText(runtime, taskFile("beta"));
       let secondPrompt = "";
       fake.script((req, ctx) => {
         secondPrompt = promptWithMap(req);
@@ -183,6 +200,7 @@ describe("PM plan diff on a same-iteration re-derive", () => {
     const { root, runtime, fake, planPath } = await setup();
     try {
       fs.writeFileSync(planPath, "# Plan\n\n- alpha — Create alpha.\n", "utf8");
+      pmWriteTaskText(runtime, taskFile("alpha"));
       fake.script((req, ctx) => {
         ctx.writeOutcome(outcome({ summary: "first derive" }));
         return fakeTurnResult(req);
@@ -194,6 +212,8 @@ describe("PM plan diff on a same-iteration re-derive", () => {
         "# Plan\n\n- alpha — Create alpha revised.\n- beta — Create beta.\n",
         "utf8",
       );
+      pmWriteTaskText(runtime, taskFile("alpha", 1));
+      pmWriteTaskText(runtime, taskFile("beta"));
       let secondPrompt = "";
       fake.script((req, ctx) => {
         secondPrompt = promptWithMap(req);

@@ -4,6 +4,7 @@ import type { OpenDebt } from "../derive.js";
 import type { Steer } from "../mailbox.js";
 import type { PlanFile } from "../plan-file.js";
 import type { Outcome } from "../types.js";
+import type { PmTaskBaseline } from "./plan-sessions-types.js";
 import type { StoredBaseline } from "./plan-sessions-types.js";
 import type { PM_RULES } from "./rules.js";
 
@@ -111,6 +112,8 @@ export interface PmTurnSetup {
   iteration: number;
   /** That scope's compacted session, resumed when the target can. */
   priorSession?: SessionRef;
+  /** This scope's snapshot paired with `priorSession` in the same stored file. */
+  taskBaseline?: PmTaskBaseline;
   taskSnapshot: Map<string, string>;
   baseline: string[];
   baselineKeys: Set<string>;

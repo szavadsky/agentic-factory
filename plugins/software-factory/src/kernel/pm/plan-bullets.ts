@@ -48,6 +48,7 @@ import {
 import type {
   BulletBaseline,
   PlanSessions,
+  PmTaskBaseline,
   StoredBaseline,
 } from "./plan-sessions-types.js";
 import { pmScopeKey } from "./scope.js";
@@ -189,6 +190,7 @@ export async function previousPlanBaseline(
   baseline: StoredBaseline;
   session?: SessionRef;
   sessions?: Record<string, SessionRef>;
+  taskBaselines?: Record<string, PmTaskBaseline>;
 } | null> {
   for (const iteration of iterationNumbers(
     await runtime.store.listDir("iterations"),
@@ -209,6 +211,9 @@ export async function previousPlanBaseline(
       baseline,
       ...(sessions?.session ? { session: sessions.session } : {}),
       ...(sessions?.sessions ? { sessions: sessions.sessions } : {}),
+      ...(sessions?.taskBaselines
+        ? { taskBaselines: sessions.taskBaselines }
+        : {}),
     };
   }
   return null;
@@ -341,6 +346,7 @@ export async function storePlanBulletBaseline(
   session?: SessionRef,
   scope: PmScope = { kind: "goal" },
   depsOnly: ReadonlySet<string> = new Set(),
+  taskBaseline?: PmTaskBaseline,
 ): Promise<void> {
   const previous = await latestBulletBaseline(runtime);
   const previousSessions = await latestPlanSessions(runtime.store);
@@ -378,6 +384,7 @@ export async function storePlanBulletBaseline(
     session,
     scope,
     closed,
+    taskBaseline,
   );
   await runtime.store.iterations.write(
     iteration,
@@ -430,6 +437,7 @@ function mergeBaseline(
   session: SessionRef | undefined,
   scope: PmScope,
   closed: ReadonlyMap<string, TaskStatus>,
+  taskBaseline: PmTaskBaseline | undefined,
 ): { baseline: BulletBaseline; sessions: PlanSessions } {
   const kept = <T>(entries: Record<string, T>): Record<string, T> => {
     const out: Record<string, T> = {};
@@ -485,11 +493,25 @@ function mergeBaseline(
       ? { sessions: previousSessions.sessions }
       : {}),
   };
+  const scopeKey = pmScopeKey(scope);
+  const taskBaselines: Record<string, PmTaskBaseline> = {
+    ...(previousSessions?.taskBaselines ?? {}),
+  };
   if (session) {
     sessions.sessions = {
       ...(sessions.sessions ?? {}),
-      [pmScopeKey(scope)]: session,
+      [scopeKey]: session,
     };
+    if (taskBaseline) {
+      taskBaselines[scopeKey] = taskBaseline;
+    } else {
+      delete taskBaselines[scopeKey];
+    }
+  } else {
+    delete taskBaselines[scopeKey];
+  }
+  if (Object.keys(taskBaselines).length > 0) {
+    sessions.taskBaselines = taskBaselines;
   }
   const goalSession = sessions.sessions?.[""];
   if (goalSession) sessions.session = goalSession;

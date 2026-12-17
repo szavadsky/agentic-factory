@@ -466,6 +466,13 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "- epic `dry-run` — agent `subarchitect`, name `subarchitect-1`",
   },
   {
+    name: "task_changes",
+    level: "iteration",
+    meaning:
+      "Open-task changes since the last accepted derive turn as annotated `- slug | status | hash | deps: a,b` lines (added, status/deps/material changes, removed from open), `none` when unchanged; the full open list when no baseline is paired with the resumed session.",
+    sample: "none",
+  },
+  {
     name: "task_count",
     level: "iteration",
     meaning: "Number of open and ready tasks in the goal at this iteration.",

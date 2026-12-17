@@ -9,6 +9,8 @@ import { readText, writeTextAtomic } from "../../core/records/io.js";
 import type { ArtifactStore } from "../types.js";
 import type {
   BulletBaseline,
+  PmTaskBaseline,
+  PmTaskBaselineRow,
   PlanSessions,
   StoredBaseline,
 } from "./plan-sessions-types.js";
@@ -46,6 +48,42 @@ function planSessionsFile(store: ArtifactStore, iteration: number): string {
   return path.join(store.recordsDir, PLAN_SESSIONS_DIR, `${iteration}.json`);
 }
 
+/** One stored baseline row, or null unless it has a status, string deps and a content hash. */
+function validBaselineRow(row: unknown): PmTaskBaselineRow | null {
+  if (typeof row !== "object" || row === null || Array.isArray(row)) {
+    return null;
+  }
+  const { status, deps, contentHash } = row as Partial<PmTaskBaselineRow>;
+  if (typeof status !== "string") return null;
+  if (!Array.isArray(deps) || deps.some((dep) => typeof dep !== "string")) {
+    return null;
+  }
+  if (typeof contentHash !== "string" || contentHash === "") return null;
+  return row as PmTaskBaselineRow;
+}
+
+/** Task baselines with only well-formed rows; undefined unless raw is a plain object. */
+export function validTaskBaselines(
+  raw: unknown,
+): Record<string, PmTaskBaseline> | undefined {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return undefined;
+  }
+  const result: Record<string, PmTaskBaseline> = {};
+  for (const [scope, rows] of Object.entries(raw)) {
+    if (typeof rows !== "object" || rows === null || Array.isArray(rows)) {
+      continue;
+    }
+    const kept: Record<string, PmTaskBaselineRow> = {};
+    for (const [id, row] of Object.entries(rows)) {
+      const valid = validBaselineRow(row);
+      if (valid) kept[id] = valid;
+    }
+    result[scope] = kept;
+  }
+  return result;
+}
+
 /** One iteration's PM session handles; null when none were stored. */
 export async function readPlanSessions(
   store: ArtifactStore,
@@ -63,7 +101,13 @@ export async function readPlanSessions(
   if (typeof raw !== "object" || raw === null) {
     throw new Error(`${file}: expected an object with sessions`);
   }
-  return raw as PlanSessions;
+  const stored = raw as PlanSessions;
+  const taskBaselines = validTaskBaselines(stored.taskBaselines);
+  return {
+    ...(stored.session ? { session: stored.session } : {}),
+    ...(stored.sessions ? { sessions: stored.sessions } : {}),
+    ...(taskBaselines !== undefined ? { taskBaselines } : {}),
+  };
 }
 
 export async function writePlanSessions(
@@ -113,6 +157,9 @@ function mergedLegacySessions(
   const sessions: PlanSessions = {
     ...(stored.session ? { session: stored.session } : {}),
     ...(stored.sessions ? { sessions: { ...stored.sessions } } : {}),
+    ...(stored.taskBaselines !== undefined
+      ? { taskBaselines: stored.taskBaselines }
+      : {}),
   };
   if (sessions.session === undefined && baseline.session !== undefined) {
     sessions.session = baseline.session;
