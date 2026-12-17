@@ -209,14 +209,17 @@ function makeRepoOps(
 function initRepo(dir: string, message: string): void {
   const runGit = makeGitRunner(dir);
   runGit(["init", "-b", "main"]);
-  runGit(["config", "user.name", "Factory Test"]);
-  runGit(["config", "user.email", "test@factory.local"]);
   // Background git tasks create and delete lock files under .git while
   // createTmpRepo copies the template, racing its readdir against lstat
   // (ENOENT on maintenance.lock failed the macOS gate). Copies inherit
-  // .git/config, so disabling here covers every repo.
-  runGit(["config", "maintenance.auto", "false"]);
-  runGit(["config", "gc.auto", "0"]);
+  // .git/config, so disabling here covers every repo. One file append
+  // replaces four spawns so template setup stays bounded on loaded
+  // Windows hosts where each spawn costs seconds.
+  fs.appendFileSync(
+    path.join(dir, ".git", "config"),
+    "[user]\n\tname = Factory Test\n\temail = test@factory.local\n[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n",
+    "utf8",
+  );
   fs.writeFileSync(path.join(dir, "README.md"), "# Test Repository\n", "utf8");
   runGit(["add", "README.md"]);
   runGit(["commit", "-m", message]);

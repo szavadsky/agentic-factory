@@ -94,10 +94,6 @@ registry below remains for single cases.
 - launch follows base advances into the integration branch > recovers a crash-sealed merge before following the base
 - launch follows base advances into the integration branch > reports git's stderr when the target repo refuses a non-fast-forward merge
 
-## test/kernel/base-red-signatures-inherited-red.test.ts (1)
-
-- inherited red is matched per signature, not per gate > records the baseline root its gate ran from so a task worktree matches
-
 ## test/kernel/base-red-signatures.test.ts (2)
 
 - inherited red is matched per signature, not per gate > attaches the run root to a gate check so below-root paths stay distinct
