@@ -210,6 +210,7 @@
         "test/kernel/dev-cicd-concern.test.ts",
         "test/kernel/dev-cicd-coalescing-admission.test.ts",
         "test/kernel/dev-cicd-repeat-routing.test.ts",
+        "test/kernel/digest-record-scope.test.ts",
         "test/kernel/digest.test.ts",
         "test/kernel/dispatch-watch.test.ts",
         "test/kernel/drain-allows.test.ts",
