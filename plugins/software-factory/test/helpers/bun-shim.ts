@@ -10,6 +10,8 @@ import { writeStubExecutable } from "./stub-exe.js";
  * (`TERM/INT`-ignoring on POSIX, detached on Windows), `SHIM_OVERLAP` receives
  * any earlier `SHIM_LINGER` pid still alive when the next call starts, and
  * `SHIM_HOLD` keeps the shim running so a signal test can catch it mid-run.
+ * On POSIX, `SHIM_SETSID` makes the `SHIM_LINGER` process start in a new
+ * session (via `setsid`) instead of the default signal-ignoring loop.
  *
  * On Windows the shim is the portable stub helper's runner, named `bun.exe`:
  * an extensionless `#!/bin/sh` file is not spawnable there. On POSIX it stays
@@ -49,8 +51,24 @@ else
 fi
 printf '<?xml version="1.0" encoding="UTF-8"?>\\n<testsuites>\\n  <testsuite name="fake.test.ts" file="fake.test.ts" tests="1" failures="%s">\\n    <testcase name="fails" file="fake.test.ts">%s</testcase>\\n  </testsuite>\\n</testsuites>\\n' "$failures" "$failure" > "$outfile"
 if [ -n "$SHIM_LINGER" ]; then
-  sh -c 'trap "" INT TERM; while :; do sleep 1; done' </dev/null >/dev/null 2>&1 &
-  printf '%s\\n' "$!" >> "$SHIM_LINGER"
+  if [ -n "$SHIM_SETSID" ]; then
+    before=0
+    if [ -f "$SHIM_LINGER" ]; then
+      before=$(wc -l < "$SHIM_LINGER")
+    fi
+    perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' sh -c 'printf "%s\\n" "$$" >> "$SHIM_LINGER"; exec sleep 300' </dev/null >/dev/null 2>&1 &
+    tries=0
+    while [ "$tries" -lt 500 ]; do
+      if [ -f "$SHIM_LINGER" ] && [ "$(wc -l < "$SHIM_LINGER")" -gt "$before" ]; then
+        break
+      fi
+      tries=$((tries + 1))
+      sleep 0.01
+    done
+  else
+    sh -c 'trap "" INT TERM; while :; do sleep 1; done' </dev/null >/dev/null 2>&1 &
+    printf '%s\\n' "$!" >> "$SHIM_LINGER"
+  fi
 fi
 if [ -n "$SHIM_HOLD" ]; then
   sleep 5

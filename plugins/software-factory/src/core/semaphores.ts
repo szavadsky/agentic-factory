@@ -23,8 +23,9 @@ export class Semaphores {
   private readonly max = new Map<string, number>();
   private readonly inUse = new Map<string, number>();
   /**
-   * FIFO waiters: the head that cannot be granted blocks later ones rather
-   * than letting a narrow request overtake a wide one.
+   * Waiters in arrival order. A waiter blocked on one full semaphore must not
+   * hold up waiters whose own set fits: script and agent pools share this
+   * queue, and strict head-of-line blocking deadlocks across those pools.
    */
   private readonly waiting: Waiter[] = [];
 
@@ -119,15 +120,19 @@ export class Semaphores {
     };
   }
 
-  /** Grants the waiting head wherever it fits, then the next, in arrival order. */
+  /** Grants every waiter whose full set fits, oldest first. */
   private pump(): void {
-    for (;;) {
-      const waiter = this.waiting[0];
-      if (waiter === undefined) return;
+    let at = 0;
+    while (at < this.waiting.length) {
+      const waiter = this.waiting[at]!;
       const release = this.take(waiter.names);
-      if (release === undefined) return;
-      this.waiting.shift();
+      if (release === undefined) {
+        at += 1;
+        continue;
+      }
+      this.waiting.splice(at, 1);
       waiter.resolve(release);
+      at = 0;
     }
   }
 }

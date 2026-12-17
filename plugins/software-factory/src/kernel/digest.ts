@@ -84,6 +84,16 @@ function addRoleRow(
   if (!priced.costKnown) row.unpricedTurns += 1;
 }
 
+/** The digest's one cut: ended records from iterations before `iteration`. */
+function previousRecords(
+  records: StepRecord[],
+  iteration: number,
+): StepRecord[] {
+  return records.filter(
+    (r) => r.endedAt !== undefined && r.iteration < iteration,
+  );
+}
+
 /** The transcript pointers, capped at the first twenty. */
 function appendTranscripts(lines: string[], records: StepRecord[]): void {
   const transcripts = [
@@ -115,10 +125,9 @@ interface DigestTotals {
   unpricedTurns: number;
 }
 
-/** Groups past agent turns by role/alias and counts them. */
+/** Groups the prior cut's agent turns by role/alias and counts them. */
 function digestRoleRows(
   records: StepRecord[],
-  iteration: number,
   roleByStep: Record<string, string>,
   prices: PriceTable,
   priceIds?: Record<string, string>,
@@ -127,7 +136,6 @@ function digestRoleRows(
   const rows = new Map<string, RoleRow>();
   let turns = 0;
   for (const rec of records) {
-    if (!rec.endedAt || rec.iteration >= iteration) continue;
     if (rec.actor === "agent") {
       turns += 1;
       addRoleRow(rows, rec, prices, priceIds, roleByStep, effortLevels);
@@ -212,7 +220,8 @@ function renderDigestTotals(
 
 /**
  * The script half of the digest: cost and turns by role, straight from the
- * records. No model is asked to add numbers it can only approximate.
+ * ended prior-iteration cut. No model is asked to add numbers it can only
+ * approximate.
  */
 function renderDigestFacts(
   records: StepRecord[],
@@ -224,7 +233,6 @@ function renderDigestFacts(
 ): string {
   const { rows, turns } = digestRoleRows(
     records,
-    iteration,
     roleByStep,
     prices,
     priceIds,
@@ -234,7 +242,8 @@ function renderDigestFacts(
     `# Digest — previous launch (before iteration ${iteration})`,
     "",
     `launch: previous-launch-before-${iteration}`,
-    `records: ${records.filter((r) => (r.iteration ?? 0) < iteration).length}`,
+    `records: ${records.length}`,
+    `scope: ended records before iteration ${iteration}`,
     "",
     ...renderRoleTable(rows),
     ...renderDigestTotals(turns, rows, digestTotals(rows)),
@@ -249,16 +258,17 @@ function renderDigestFacts(
 
 /**
  * First boundary of a launch with a previous launch on disk: write the derived
- * cost/turn table, then let one cheap scout add loops, failures and
- * interventions from the records and transcripts by path. A failed scout
- * leaves the derived digest in place; the next architect still gets facts.
+ * cost/turn table from the ended prior-iteration cut, then let one cheap scout
+ * add loops, failures and interventions from the records and transcripts by
+ * path. A failed scout leaves the derived digest in place; the next architect
+ * still gets facts.
  */
 export async function writeLaunchDigest(
   runtime: KernelRuntime,
   iteration: number,
   records: StepRecord[],
 ): Promise<string | null> {
-  const previous = records.filter((r) => r.iteration < iteration);
+  const previous = previousRecords(records, iteration);
   if (previous.length === 0) return null;
 
   // The scout is observability: a runtime without the digest alias (a test
@@ -276,7 +286,7 @@ export async function writeLaunchDigest(
     iteration,
     "digest.md",
     renderDigestFacts(
-      records,
+      previous,
       iteration,
       {
         ...DEFAULT_ROLE_BY_STEP,

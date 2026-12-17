@@ -6,7 +6,12 @@
  */
 import fs from "node:fs";
 import { runProcess } from "../src/core/proc.js";
-import { newSeamId } from "../src/core/seam-marker.js";
+import {
+  nestedSeamId,
+  parseSeamMarker,
+  SEAM_ENV,
+  setLaunchId,
+} from "../src/core/seam-marker.js";
 import {
   captureSeamTree,
   endSeam,
@@ -85,9 +90,22 @@ export function reportSuiteDeadline(
 }
 
 /**
- * Runs one bun test sweep (or the retry) under its own seam. The production
- * timeout/abort group kill bounds the run and ending the seam reaps
- * surviving workers before return.
+ * Computes the seam id for the next sweep: adopts the enclosing launch when
+ * a seam marker is inherited, and nests the sweep beneath the enclosing gate
+ * seam so launch takeover still owns it.
+ */
+function nextSweepSeamId(): string {
+  const raw = process.env[SEAM_ENV];
+  const parsed = raw !== undefined ? parseSeamMarker(raw) : undefined;
+  if (parsed === undefined) return nestedSeamId(undefined);
+  setLaunchId(parsed.launchId);
+  return nestedSeamId(parsed.seamId);
+}
+
+/**
+ * Runs one bun test sweep (or the retry) under its own nested seam beneath
+ * any enclosing gate seam. The production timeout/abort group kill bounds
+ * the run and ending the seam reaps surviving workers before return.
  */
 export async function runBunTest(
   context: BunRunContext,
@@ -99,7 +117,7 @@ export async function runBunTest(
   if (remainingSec <= 0) {
     return { code: null, signal: null, timedOut: true };
   }
-  const seamId = newSeamId();
+  const seamId = nextSweepSeamId();
   const spawnedAt = Date.now();
   let pid: number | undefined;
   let release: ReturnType<typeof trackSeamGroup> | undefined;
@@ -122,8 +140,7 @@ export async function runBunTest(
       ],
       cwd: process.cwd(),
       env: testEnvSet(),
-      // The inherited gate marker reaches workers by full environment inheritance, so they stay takeover-reapable by marker at the next launch; a fresh seam is minted only when none is inherited.
-      seam: process.env.FACTORY_SEAM ? undefined : seamId,
+      seam: seamId,
       signal: context.signal,
       timeoutSec: Number.isFinite(remainingSec) ? remainingSec : undefined,
       onOutput: (stream, chunk) => {

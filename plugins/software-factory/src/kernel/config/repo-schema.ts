@@ -58,6 +58,8 @@ const gateSchema = z
     semaphores: z.array(z.string().min(1)).optional(),
     /** Per-gate wall in seconds; non-positive falls back to the 900 s default. */
     timeoutSec: z.number().optional(),
+    /** Per-gate wall on Windows in seconds; overrides timeoutSec there. */
+    windowsTimeoutSec: z.number().positive().finite().optional(),
     /** A red from this gate is recorded and shown, never blocking. */
     advisory: z.boolean().optional(),
     /** Absent is fast; a slow gate is skipped by task checks, merge checks and baseline. */

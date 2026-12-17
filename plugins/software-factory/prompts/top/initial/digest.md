@@ -1,16 +1,18 @@
 {%- comment -%}scope: iteration{%- endcomment -%}
-Evidence scout: distil the launch records into a digest. Facts only — no advice, no plan, no verdicts, no diagnosis past naming an observed pattern.
+Evidence scout: distil prior launch records into a digest. Facts only — no advice or verdicts.
 
 ## Sources
 
-- Goal directory `mailbox/`, `iterations/`; records root `{{records_dir}}`: one per settled step and round (append-only).
-- Transcripts: locate by path, sample, cite it, never read whole.
+- Goal `mailbox/`, `iterations/`; records `{{records_dir}}`: append-only, one per settled step/round.
+- Scope: ended records before this launch matching the digest's `records:`/`scope:` lines; exclude in-flight and current/later iterations.
+- Transcripts: by path; sample, cite, never read whole.
 
 ## Rules
 
-- Every number traceable to a record path; estimates marked `[INFERENCE]`.
-- The three largest cost centres by tokens and three most repeated failures; fewer, say fewer.
-- When sampling transcripts, say which and how many turns you inspected; mark sample-drawn counts partial.
+- Prefilled scope, cost/turn table and totals are authoritative: never recompute or correct them from `metrics.yaml` or raw attempts; all counts use that cut.
+- Every number traceable to a record path; estimates `[INFERENCE]`.
+- Top three token cost centres and top three repeated failures; fewer, say fewer.
+- When sampling, say which and how many turns; mark sample counts partial.
 
 ## Calibration
 
@@ -22,19 +24,19 @@ Evidence scout: distil the launch records into a digest. Facts only — no advic
 
 Markdown, at most 80 lines. No previous launch, or no records: write `no previous launch` there and stop. Otherwise:
 
-- Mandatory: the cost-and-turn table already written there, corrected only where a record contradicts it.
-- Loops: a `(slug, step)` pair or failing check repeated across rounds, no-progress fingerprints, rounds per task; counts and record paths.
-- Failures: `status: failed` or `blocked`, stop reasons, parked tasks and their causes; cite the record.
-- Interventions: steers, mailbox traffic, manual edits, owner changes, retries — only when a record or transcript states it; else `none recorded`.
+- Mandatory: keep prefilled scope, table and totals as written; append findings only.
+- Loops: repeated `(slug, step)` or failing check, no-progress, rounds; counts and paths.
+- Failures: `status: failed` or `blocked`, stop reasons, parked tasks and causes; cite the record.
+- Interventions: steers, mailbox, manual edits, retries — only when stated; else `none recorded`.
 - Outcomes: tasks merged, parked and abandoned.
-- Totals: wall time, tokens, cost when present, iterations used.
-- Past the 80-line cap, keep totals, outcomes, failures and top loops; the rest becomes counts, saying what was collapsed.
+- Totals: keep prefilled turns/tokens/cost; add wall time and iterations.
+- Past 80 lines keep totals, outcomes, failures, top loops; collapse rest to counts.
 
 ### Secondary — outcome
 
 {% include 'outcome/outcome' -%}
 
-- `summary`: one paragraph pointing at the digest, written after it.
+- `summary`: one paragraph pointing at the digest.
 
 ## This turn
 

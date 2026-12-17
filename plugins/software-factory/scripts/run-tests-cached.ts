@@ -32,9 +32,13 @@ import { cacheDir, purgeStaleEntries } from "./turbo-cache.js";
 const packageDir = path.resolve(import.meta.dir, "..");
 const WORK_DIR = ".cache/suite";
 
+// Exit 126, the shell's cannot-execute code: the launcher failed to start
+// or configure the run, so no tests ran. Callers distinguish 126 from a
+// test red (exit 1), treating it as a launcher/infrastructure failure
+// rather than a failing suite.
 function fail(message: string): never {
   console.error(`tests cache: ${message}`);
-  process.exit(1);
+  process.exit(126);
 }
 
 const argv = process.argv.slice(2);
@@ -167,6 +171,9 @@ const run = await runProcess({
 
 const output = `${run.stdout}${run.stderr}`;
 const cacheOutcome = cacheState(output);
+// The inner runner's 126/127 is host infra (it could not run or settle);
+// pass it through instead of reporting a missing report as a red test run.
+if (run.code === 126 || run.code === 127) process.exit(run.code);
 
 if (declaredConditionsPath) {
   let workers = reportedWorkers(output);

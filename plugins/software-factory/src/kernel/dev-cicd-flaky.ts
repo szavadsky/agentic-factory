@@ -9,6 +9,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { makeLaunchScratchDir } from "../core/launch-scratch.js";
+import { hostOs } from "../core/os/index.js";
+import type { HostPlatform } from "../core/os/types.js";
 import { type ProcessResult, runProcess } from "../core/proc.js";
 import {
   concernFallbackIdentity,
@@ -26,6 +28,7 @@ import {
   type GateFailureIdentity,
   resolveDevCicdGateName,
 } from "./gate-identity-ledger.js";
+import { gateTimeoutSec } from "./gate-command.js";
 import { resolveGates } from "./infra.js";
 import { SUITE_BUDGET_MS } from "./test-runtimes-types.js";
 import type { GateConfig, KernelRuntime, OpenDevCicdConcern } from "./types.js";
@@ -159,12 +162,12 @@ function findRunnerDir(
 }
 
 /** Wall budget in milliseconds: the declared tests gate's bound capped at SUITE_BUDGET_MS. */
-function suiteBoundMs(gate: GateConfig | undefined): number {
-  const wall = gate?.timeoutSec;
-  if (typeof wall === "number" && Number.isFinite(wall) && wall > 0) {
-    return Math.min(SUITE_BUDGET_MS, wall * 1000);
-  }
-  return SUITE_BUDGET_MS;
+function suiteBoundMs(
+  gate: GateConfig | undefined,
+  platform: HostPlatform,
+): number {
+  if (!gate) return SUITE_BUDGET_MS;
+  return Math.min(SUITE_BUDGET_MS, gateTimeoutSec(gate, platform) * 1000);
 }
 
 export function devCicdGateName(
@@ -187,12 +190,13 @@ export async function recoverCicdConcern(
   concern: OpenDevCicdConcern,
   worktree: string,
   timeoutSec: number,
-  opts: { iteration?: number } = {},
+  opts: { iteration?: number; platform?: HostPlatform } = {},
 ): Promise<ConcernRecovery | DevPipelineError> {
   const gate = fastTestsGate(runtime);
   if (!gate && declaredTestsGate(runtime)) return noFastTestsGate(concern.kind);
   const gateName = devCicdGateName(runtime, concern);
-  const boundMs = suiteBoundMs(gate);
+  const platform = opts.platform ?? hostOs().platform;
+  const boundMs = suiteBoundMs(gate, platform);
   const runnerDir = findRunnerDir(worktree, gate);
   if (runnerDir === undefined) {
     return runDeclaredTestsGate(

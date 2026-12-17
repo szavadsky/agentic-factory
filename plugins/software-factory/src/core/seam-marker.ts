@@ -4,12 +4,19 @@
  * inherit wherever they `cd` or `setsid` to, so membership follows who started
  * a process, never where it sits. Helpers the factory runs for itself carry no
  * marker.
+ *
+ * A seam nested inside another appends its own id to the parent's id
+ * (`<parent>/<child>`), so the enclosing seam keeps ownership of the whole
+ * subtree while the launch marker still names the outer launch for takeover.
  */
 
 import { randomUUID } from "node:crypto";
 
 /** The environment name that carries the marker. */
 export const SEAM_ENV = "FACTORY_SEAM";
+
+/** Separator between a seam id and a nested seam beneath it. */
+const SEAM_SEPARATOR = "/";
 
 let launchId: string = randomUUID();
 
@@ -31,6 +38,33 @@ export function generateLaunchId(): string {
 /** A fresh seam id, unique within and across launches. */
 export function newSeamId(): string {
   return randomUUID();
+}
+
+/** A fresh seam id nested inside `parent`, or top-level when absent. */
+export function nestedSeamId(parent: string | undefined): string {
+  const id = newSeamId();
+  return parent === undefined ? id : `${parent}${SEAM_SEPARATOR}${id}`;
+}
+
+/** The parent seam id of a nested seam id, or undefined at top level. */
+export function seamParent(seamId: string): string | undefined {
+  const at = seamId.lastIndexOf(SEAM_SEPARATOR);
+  return at > 0 && at < seamId.length - 1 ? seamId.slice(0, at) : undefined;
+}
+
+/** Whether `seamId` is `scope` itself or nested beneath it. */
+export function seamInScope(seamId: string, scope: string): boolean {
+  return seamId === scope || seamId.startsWith(`${scope}${SEAM_SEPARATOR}`);
+}
+
+/** Whether `seamId` or one of its enclosing seams is in `live`. */
+export function seamIsLive(seamId: string, live: ReadonlySet<string>): boolean {
+  let current: string | undefined = seamId;
+  while (current !== undefined) {
+    if (live.has(current)) return true;
+    current = seamParent(current);
+  }
+  return false;
 }
 
 /** The marker value for one seam of this launch. */

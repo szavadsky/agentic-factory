@@ -46,6 +46,47 @@ describe("launch ledger snapshot reap", () => {
     return { lockPath, ledgerPath };
   }
 
+  it("binds registration to the claim token when the pid is reused before the ledger append", () => {
+    const task = "ledger-registration-pid-reuse";
+    const lockPath = getRunLockPath(root, task, { runtimeDir });
+    const ledgerPath = launchLedgerPathForLock(lockPath);
+    fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
+    setLaunchLedgerPath(ledgerPath);
+
+    const table = [
+      { pid: 4101, pgid: 4101, ppid: 1, startedAt: 222 },
+      { pid: process.pid, pgid: process.pid, ppid: 1, startedAt: 9999 },
+    ];
+    const processes = spyOn(hostOs(), "processes").mockImplementation(
+      () => table,
+    );
+    let tokenReads = 0;
+    const startTime = spyOn(hostOs(), "processStartTime").mockImplementation(
+      () => {
+        tokenReads += 1;
+        return tokenReads === 1 ? "original-token" : "replacement-token";
+      },
+    );
+    const killGroup = spyOn(hostOs(), "killGroup").mockImplementation(() => {});
+    let claim: ReturnType<typeof registerChildGroup>;
+    let calls: unknown[][] = [];
+    try {
+      claim = registerChildGroup(4101);
+      const entry = JSON.parse(fs.readFileSync(ledgerPath, "utf8").trim());
+      expect(entry).toEqual({ pgid: 4101, startTime: "original-token" });
+
+      reapLaunchLedger(lockPath);
+      calls = [...killGroup.mock.calls];
+    } finally {
+      unregisterChildGroup(claim);
+      startTime.mockRestore();
+      killGroup.mockRestore();
+      processes.mockRestore();
+    }
+    expect(calls).toEqual([]);
+    expect(fs.existsSync(ledgerPath)).toBe(false);
+  });
+
   it("reaps 1000 entries for 3 live pgids with one snapshot per signal phase", () => {
     const pgids = [4101, 4102, 4103];
     const startedAts = [1000, 2000, 3000];

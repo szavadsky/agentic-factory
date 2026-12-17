@@ -4,6 +4,7 @@ import { milestoneMembers } from "./derive/shared.js";
 import { DEV_PIPELINE_RUNNING_KEY } from "./dev-cicd-types.js";
 import { DECIDE_STEP } from "./pending-signal.js";
 import { agentSteps } from "./review.js";
+import { baseFinding, taskStatuses } from "./tasks.js";
 import type {
   Action,
   Cause,
@@ -284,8 +285,26 @@ export function next(
   ready.sort((a, b) =>
     priority(a, b, state.tasks, unblocks, limits.flows, started),
   );
+  const statuses = taskStatuses(state);
+  const known = new Set(Object.keys(state.tasks));
+  // Dispatch reuses the task-graph eligibility (including on resume): refuse
+  // step/checks/merge for a continuation whose base is missing, cancelled,
+  // landed or otherwise not parked. The boundary PM ladder repairs the graph
+  // finding, and independent ready work is unaffected.
   actions.push(
-    ...ready.map((slug) => readyTaskAction(state.tasks[slug]!, slug, limits)),
+    ...ready
+      .map((slug) => ({
+        slug,
+        action: readyTaskAction(state.tasks[slug]!, slug, limits),
+      }))
+      .filter(
+        ({ slug, action }) =>
+          action.kind === "park" ||
+          action.kind === "finish" ||
+          baseFinding(slug, state.tasks[slug]!.base, known, statuses) ===
+            undefined,
+      )
+      .map(({ action }) => action),
   );
   if (actions.length > 0) return actions;
   if (running.size > 0) return [];

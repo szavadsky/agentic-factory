@@ -20,7 +20,13 @@ setup:
   - bun install --cwd plugins/software-factory --frozen-lockfile --silent
 # Adjudication for dev-raised goal-branch CI/CD concerns (FeatureCICDConcern):
 # re-runs the fast gates in the raising worktree: typecheck, lint and the
-# slot-admitted fast suite runner (no turbo, so it runs before bin-lookup). A
+# tests gate's launcher (`scripts/run-tests-cached.ts --suite fast`). A
+# fresh cache dir makes every adjudication a forced miss (never reusing another
+# run's cache entry); the miss runs the same slot-admitted fast suite runner as
+# the gate. The cache dir is removed after the run on every exit path. A launcher
+# start failure (exit 126/127)
+# is propagated as this command's exit — after that cleanup and with no
+# outcome written — so the kernel records could-not-start instead of a red. A
 # `failing` concern that runs green is stale or transient: ok. Anything else is
 # `cannot close`: the kernel opens one emergency repair task (repair or
 # quarantine) — blocking development only for a gating `failing` red; `flaky` and
@@ -31,7 +37,7 @@ setup:
 # helper lands.
 devPipeline:
   - >-
-    sh -c 'cd plugins/software-factory && { bun run typecheck && bun run lint && bun scripts/run-tests.ts --suite fast; } > "$FACTORY_CICD_OUTCOME_PATH".log 2>&1; rc=$?; if [ $rc -eq 0 ] && [ "$FACTORY_CICD_CONCERN_KIND" = failing ]; then printf "outcome: ok\nsummary: fast gates green in raising worktree; failing concern stale or transient\n"; elif [ $rc -eq 0 ]; then printf "outcome: cannot close\nsummary: fast gates green on this run; a %s concern is not refuted by one green run\n" "$FACTORY_CICD_CONCERN_KIND"; else printf "outcome: cannot close\nsummary: fast gates red in raising worktree (exit %s); log %s.log\n" "$rc" "$FACTORY_CICD_OUTCOME_PATH"; fi > "$FACTORY_CICD_OUTCOME_PATH"'
+    sh -c 'cd plugins/software-factory || exit 126; cache="$(mktemp -d)" || exit 126; (bun run typecheck && bun run lint && TURBO_CACHE_DIR="$cache" bun scripts/run-tests-cached.ts --suite fast) > "$FACTORY_CICD_OUTCOME_PATH".log 2>&1; rc=$?; rm -rf "$cache"; if [ "$rc" -eq 126 ] || [ "$rc" -eq 127 ]; then printf "fast gates could not start (exit %s); log %s.log\n" "$rc" "$FACTORY_CICD_OUTCOME_PATH" >&2; exit "$rc"; fi; if [ $rc -eq 0 ] && [ "$FACTORY_CICD_CONCERN_KIND" = failing ]; then printf "outcome: ok\nsummary: fast gates green in raising worktree; failing concern stale or transient\n"; elif [ $rc -eq 0 ]; then printf "outcome: cannot close\nsummary: fast gates green on this run; a %s concern is not refuted by one green run\n" "$FACTORY_CICD_CONCERN_KIND"; else printf "outcome: cannot close\nsummary: fast gates red in raising worktree (exit %s); log %s.log\n" "$rc" "$FACTORY_CICD_OUTCOME_PATH"; fi > "$FACTORY_CICD_OUTCOME_PATH"'
 # the checks every task branch and the base run in this order; a base red is warned once, not fatal
 # run the fast gates on each task's cut tree (keyed by tree) so reds already there are recorded as pre-existing and bypass that task's verdict (CiCdFailureAdjudication option)
 gateBaseline: true

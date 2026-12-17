@@ -2,6 +2,7 @@
 
 import type { Finding, FindingOverflow } from "../core/checks/findings.js";
 import type { CheckResult } from "../core/checks/types.js";
+import type { Os } from "../core/os/index.js";
 import type { ProcessResult } from "../core/proc.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
 
@@ -13,6 +14,10 @@ export interface GateCheckMeta {
   /** Absolute directories the gate ran from; their prefixes are not identity. */
   roots: string[];
 }
+
+/** The host surface a gate needs: shell scratch checks, and platform when known. */
+export type GateOs = Pick<Os, "shellScratchProblems"> &
+  Partial<Pick<Os, "platform">>;
 
 export interface CappedGateOutput {
   output: string;

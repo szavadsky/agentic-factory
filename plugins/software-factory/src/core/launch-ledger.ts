@@ -1,23 +1,16 @@
 /**
  * Per-launch ledger of spawned child groups, beside the launch lock. A
- * launch killed with SIGKILL cannot run its own cleanup, so the next launch
- * that takes over the stale lock reaps the groups this ledger names —
- * identified by pgid plus the leader's numeric start instant (`startedAt`,
- * epoch ms) from the host process snapshot, so a reused pid naming a
- * different process is never touched. A reap decides `startedAt` entries
- * from ONE snapshot per signal phase (SIGTERM, then SIGKILL); token-only
- * legacy entries resolve with one `processStartTime` call per distinct
- * pgid per phase. Legacy entries that carry only the old opaque start
- * token resolve by that token when it is readable; when it is not, the
- * group is spared as replaced-unknown instead of blocking the launch.
- * Only an unavailable snapshot (`processes()` undefined) leaves a reap
- * unresolved and blocks the claim.
- *
- * The ledger stays O(live children) amortised: appends dedupe by pgid,
- * append-time compaction and a reap rewrite the file without dead entries
- * once it grows past a small threshold (unregister compaction is likewise
- * amortised — it rewrites only past that threshold), and a reap rewrites
- * it keeping only still-owned entries.
+ * takeover reaps the groups it names by pgid plus the leader's identity
+ * recorded at registration. Registration records the claim's opaque start
+ * token alone: a later PID lookup never strengthens it, because the pid can
+ * be reused between capture and registration. Persisted `startedAt` and
+ * dual-identity entries are still reaped from ONE snapshot per signal phase
+ * (SIGTERM, then SIGKILL), verifying every recorded identity; conflicting
+ * or missing proof never authorizes a signal. Token entries use one
+ * `processStartTime` per distinct pgid per phase and are spared as
+ * replaced-unknown when unreadable. Only an unavailable snapshot leaves a
+ * reap unresolved and blocks the claim. Appends and reap keep the file
+ * O(live children) amortised, compacting past a small threshold.
  */
 
 import fs from "node:fs";
@@ -64,25 +57,6 @@ export function launchLedgerPathForLock(lockPath: string): string {
 /** Points `registerChildGroup` appends at `path` (or nowhere when undefined). */
 export function setLaunchLedgerPath(ledgerFile: string | undefined): void {
   ledgerPath = ledgerFile;
-}
-
-/**
- * Whether snapshots carry `startedAt`, once learned; once known false, appends stop paying a snapshot per spawn.
- */
-let startedAtCapability: boolean | undefined;
-
-/**
- * Learns `startedAtCapability` from one snapshot: sets it when the
- * snapshot is defined and non-empty; otherwise teaches nothing.
- */
-function learnStartedAtCapability(
-  snapshot: Map<number, OsProcess> | undefined,
-): void {
-  if (startedAtCapability !== undefined) return;
-  if (snapshot === undefined || snapshot.size === 0) return;
-  startedAtCapability = Array.from(snapshot.values()).some(
-    (proc) => proc.startedAt !== undefined,
-  );
 }
 
 /** One snapshot indexed by pid; undefined when the host cannot read its table. */
@@ -151,13 +125,10 @@ function dedupeByPgid(
 }
 
 /**
- * Appends one spawned child group to the current launch's ledger. The
- * caller's start token is recorded alongside the leader's numeric
- * `startedAt` from one host snapshot, unless the caller already supplies
- * it. Appends dedupe by pgid (a re-registered group replaces its earlier
- * entry instead of stacking duplicates), and past a small threshold the
- * rewrite doubles as a compaction that drops entries whose pgid is absent
- * from the snapshot.
+ * Appends one spawned child group with only the identity fields supplied.
+ * Registration passes the claim's captured token alone; a later pid lookup
+ * must never strengthen it, and both fields must come from one observation
+ * when supplied. Appends dedupe by pgid and compact past a small threshold.
  */
 export function appendLaunchLedger(
   pgid: number,
@@ -168,14 +139,7 @@ export function appendLaunchLedger(
   try {
     fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
     const existing = readLedgerTolerant(ledgerPath);
-    let snapshot: Map<number, OsProcess> | undefined;
-    let start = startedAt;
-    if (start === undefined && startedAtCapability !== false) {
-      snapshot = snapshotByPid(hostOs().processes());
-      learnStartedAtCapability(snapshot);
-      start = snapshot?.get(pgid)?.startedAt;
-    }
-    const entry = ledgerEntry(pgid, startTime, start);
+    const entry = ledgerEntry(pgid, startTime, startedAt);
     if (existing === undefined) {
       // Unreadable or corrupt: keep the append-only behaviour; the next
       // reap reports the corrupt evidence instead of silently dropping it.
@@ -184,7 +148,7 @@ export function appendLaunchLedger(
     }
     const withoutSame = existing.filter((e) => e.pgid !== pgid);
     if (existing.length > LEDGER_COMPACT_THRESHOLD) {
-      snapshot ??= snapshotByPid(hostOs().processes());
+      const snapshot = snapshotByPid(hostOs().processes());
       const live = dedupeByPgid(withoutSame).filter(
         (e) => snapshot === undefined || snapshot.has(e.pgid),
       );
@@ -351,11 +315,10 @@ function sleepSync(ms: number): void {
 
 /**
  * Where one ledgered group stands against one snapshot: `owned` only while
- * its leader still carries the recorded identity; a pid absent from the
- * snapshot is `gone`; a present pid whose identity differs is `replaced`
- * (a reuser, spared); a present pid whose identity cannot be read is
- * `unknown` (spared and logged, never blocking). Legacy token entries
- * resolve by the token compare only when the token is readable.
+ * every recorded identity matches the leader; `gone` when absent from the
+ * snapshot; `replaced` when an identity differs (a reuser or conflict);
+ * `unknown` when proof cannot be read. A legacy `startedAt` falls back to
+ * the token only when the table does not report start instants.
  */
 type GroupOwnership = "owned" | "gone" | "replaced" | "unknown";
 
@@ -365,18 +328,22 @@ function groupOwnership(
   row: OsProcess | undefined,
 ): GroupOwnership {
   if (row === undefined) return "gone";
+  let proved = false;
   if (entry.startedAt !== undefined) {
-    if (row.startedAt !== undefined) {
-      return row.startedAt === entry.startedAt ? "owned" : "replaced";
+    if (row.startedAt === undefined) {
+      if (entry.startTime === undefined) return "unknown";
+    } else {
+      if (row.startedAt !== entry.startedAt) return "replaced";
+      proved = true;
     }
-    if (entry.startTime === undefined) return "unknown";
   }
   if (entry.startTime !== undefined) {
     const startTime = os.processStartTime(entry.pgid);
     if (startTime === undefined) return "unknown";
-    return startTime === entry.startTime ? "owned" : "replaced";
+    if (startTime !== entry.startTime) return "replaced";
+    proved = true;
   }
-  return "unknown";
+  return proved ? "owned" : "unknown";
 }
 
 /** Logs a spared group whose recorded identity could not be read from the snapshot. */
@@ -384,6 +351,39 @@ function spareUnknown(entry: LaunchLedgerEntry): void {
   logger.warn(
     `launch ledger: sparing pgid ${entry.pgid} whose recorded start identity is unreadable (replaced-unknown)`,
   );
+}
+
+/** One pgid's collapsed ledger identity; `conflicted` when stored entries disagree. */
+interface LedgerClaim extends LaunchLedgerEntry {
+  conflicted: boolean;
+}
+
+/** Collapses entries by pgid; disagreeing stored identities are conflicted. */
+function collapseLedgerClaims(
+  entries: readonly LaunchLedgerEntry[],
+): LedgerClaim[] {
+  const byPgid = new Map<number, LedgerClaim>();
+  for (const entry of entries) {
+    const prior = byPgid.get(entry.pgid);
+    if (prior === undefined) {
+      byPgid.set(entry.pgid, { ...entry, conflicted: false });
+      continue;
+    }
+    const conflict =
+      (prior.startedAt !== undefined &&
+        entry.startedAt !== undefined &&
+        prior.startedAt !== entry.startedAt) ||
+      (prior.startTime !== undefined &&
+        entry.startTime !== undefined &&
+        prior.startTime !== entry.startTime);
+    if (conflict) {
+      prior.conflicted = true;
+      continue;
+    }
+    prior.startedAt ??= entry.startedAt;
+    prior.startTime ??= entry.startTime;
+  }
+  return Array.from(byPgid.values());
 }
 
 /**
@@ -401,17 +401,52 @@ function phaseSnapshot(os: Os, ledgerFile: string): Map<number, OsProcess> {
   return snapshot;
 }
 
+/** The claims one snapshot proves owned; conflicted, unknown and own groups are spared. */
+function termOwnedClaims(
+  os: Os,
+  claims: readonly LedgerClaim[],
+  snapshot: Map<number, OsProcess>,
+): LaunchLedgerEntry[] {
+  const ownPgid = snapshot.get(process.pid)?.pgid;
+  const owned: LaunchLedgerEntry[] = [];
+  for (const claim of claims) {
+    if (claim.pgid === ownPgid) continue;
+    if (claim.conflicted) {
+      logger.warn(
+        `launch ledger: sparing pgid ${claim.pgid} whose stored start identities conflict`,
+      );
+      continue;
+    }
+    const ownership = groupOwnership(os, claim, snapshot.get(claim.pgid));
+    if (ownership === "owned") {
+      owned.push(ledgerEntry(claim.pgid, claim.startTime, claim.startedAt));
+    } else if (ownership === "unknown") spareUnknown(claim);
+  }
+  return owned;
+}
+
+/** SIGKILLs the still-owned entries a fresh snapshot re-proves. */
+function killOwnedEntries(
+  os: Os,
+  owned: readonly LaunchLedgerEntry[],
+  snapshot: Map<number, OsProcess>,
+): void {
+  const ownPgid = snapshot.get(process.pid)?.pgid;
+  for (const entry of owned) {
+    if (entry.pgid === ownPgid) continue;
+    const ownership = groupOwnership(os, entry, snapshot.get(entry.pgid));
+    if (ownership === "owned") os.killGroup(entry.pgid, "SIGKILL");
+    else if (ownership === "unknown") spareUnknown(entry);
+  }
+}
+
 /**
- * Reaps the ledger beside `lockPath`: each group still carrying its recorded
- * leader identity in the SIGTERM phase's snapshot is SIGTERM'd, and SIGKILL'd
- * after the grace only while a fresh snapshot still proves it. A group
- * replaced by a pid reuser, or whose legacy identity cannot be read, is
- * spared and logged; the factory's own group is never a target. A resolved
- * reap clears the ledger; a reap stopped by an unavailable snapshot rewrites
- * it keeping only the still-owned entries. With no identity entries (a
- * missing, empty or pre-identity ledger) nothing is signalled and no
- * snapshot is required. An unreadable or corrupt ledger throws and leaves
- * it intact for the next claim.
+ * Reaps the ledger beside `lockPath`: groups proven owned in the SIGTERM
+ * snapshot are SIGTERM'd, and after the grace SIGKILL'd only while a fresh
+ * snapshot still proves them. Replaced, conflicted or unreadable identities
+ * are spared and logged; the factory's own group is never a target. A
+ * resolved reap clears the ledger; an unavailable snapshot keeps the owned
+ * entries and throws. An unreadable or corrupt ledger throws intact.
  */
 export function reapLaunchLedger(lockPath: string): void {
   const ledgerFile = launchLedgerPathForLock(lockPath);
@@ -424,18 +459,11 @@ export function reapLaunchLedger(lockPath: string): void {
     return;
   }
   const os = hostOs();
-  const deduped = dedupeByPgid(entries);
+  const claims = collapseLedgerClaims(entries);
 
   // SIGTERM phase: one snapshot decides every entry.
   const termSnapshot = phaseSnapshot(os, ledgerFile);
-  const ownPgid = termSnapshot.get(process.pid)?.pgid;
-  const owned: LaunchLedgerEntry[] = [];
-  for (const entry of deduped) {
-    if (entry.pgid === ownPgid) continue;
-    const ownership = groupOwnership(os, entry, termSnapshot.get(entry.pgid));
-    if (ownership === "owned") owned.push(entry);
-    else if (ownership === "unknown") spareUnknown(entry);
-  }
+  const owned = termOwnedClaims(os, claims, termSnapshot);
   for (const entry of owned) os.killGroup(entry.pgid, "SIGTERM");
   if (owned.length === 0) {
     clearLaunchLedger(ledgerFile);
@@ -460,12 +488,6 @@ export function reapLaunchLedger(lockPath: string): void {
     writeLaunchLedger(ledgerFile, owned);
     throw error;
   }
-  const killOwnPgid = killSnapshot.get(process.pid)?.pgid;
-  for (const entry of owned) {
-    if (entry.pgid === killOwnPgid) continue;
-    const ownership = groupOwnership(os, entry, killSnapshot.get(entry.pgid));
-    if (ownership === "owned") os.killGroup(entry.pgid, "SIGKILL");
-    else if (ownership === "unknown") spareUnknown(entry);
-  }
+  killOwnedEntries(os, owned, killSnapshot);
   clearLaunchLedger(ledgerFile);
 }

@@ -86,8 +86,10 @@ export async function prepareIteration(
  * quarantined task or hold artifact — leaves work unreachable unless an agent
  * repairs it, so that state gets the digest and exactly one PM repair turn
  * before dispatch. Readable graph findings (e.g. a stale base edge) never
- * preempt dispatch: dispatch derives ready work regardless, and unsettled
- * work reaches the boundary through the normal settled-resume accounting.
+ * preempt dispatch globally: independent ready work dispatches first, and
+ * `next` refuses only the continuation whose base edge is stale until the
+ * boundary PM repairs it. Unsettled work reaches the boundary through the
+ * normal settled-resume accounting.
  * A relaunch that recovered an interrupted turn continues that turn instead.
  * A resume into an unfinished front phase has no iteration work to repair:
  * the ingestion sequence finishes first and the boundary runs its own digest.

@@ -7,7 +7,7 @@
 
 import { hostOs } from "./os/index.js";
 import type { OsProcess } from "./os/types.js";
-import { currentLaunchId } from "./seam-marker.js";
+import { currentLaunchId, seamInScope, seamIsLive } from "./seam-marker.js";
 import {
   addCapturedProofTargets,
   addFreshTargets,
@@ -57,7 +57,11 @@ function removalTargets(
   addFreshTargets(
     targets,
     processes,
-    markedGroups(processes, currentLaunchId(), (seamId) => !live.has(seamId)),
+    markedGroups(
+      processes,
+      currentLaunchId(),
+      (seamId) => !seamIsLive(seamId, live),
+    ),
     index,
     { ownPgid: owner, excluded },
   );
@@ -65,7 +69,9 @@ function removalTargets(
     addFreshTargets(
       targets,
       processes,
-      markedGroups(processes, currentLaunchId(), (id) => id === seamId),
+      markedGroups(processes, currentLaunchId(), (id) =>
+        seamInScope(id, seamId),
+      ),
       index,
       { ownPgid: owner, excluded },
     );

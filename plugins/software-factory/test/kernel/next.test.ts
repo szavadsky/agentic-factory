@@ -5,7 +5,13 @@ import { next } from "../../src/kernel/next.js";
 import type { Limits, StepRecord } from "../../src/kernel/types.js";
 import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
 import { rec, script, task, cause } from "./helpers.js";
-import { implement, mergedTask, qaRecord, review } from "./derive-builders.js";
+import {
+  implement,
+  mergedTask,
+  parkTask,
+  qaRecord,
+  review,
+} from "./derive-builders.js";
 
 const limits: Limits = {
   flows: {
@@ -199,7 +205,9 @@ function registerNextPart4(): void {
       check(2),
       review(3, "changes", 1),
       implement(4, 2),
+      parkTask("a", 5),
     ]);
+    expect(state.tasks.a!.status).toBe("parked");
     expect(state.tasks.a!.turns).toBeGreaterThan(0);
     expect(state.tasks.b!.turns).toBe(0);
     expect(
@@ -346,18 +354,6 @@ function registerNextPart6(): void {
       step: DECIDE_STEP,
       round: 1,
     });
-  });
-
-  it("does not treat a `base:` task as merge-side before its base task is parked", () => {
-    const state = deriveFlow(
-      [task("alpha"), task("beta", { base: "alpha" })],
-      [],
-    );
-    expect(state.tasks.alpha!.status).toBe("ready");
-    expect(next(state, limits, new Set())).toEqual([
-      { kind: "step", slug: "alpha", step: "implement", round: 1 },
-      { kind: "step", slug: "beta", step: "implement", round: 1 },
-    ]);
   });
 }
 

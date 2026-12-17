@@ -16,6 +16,7 @@ import { allowedWhileGated, gatingCicdConcerns } from "./dev-gating.js";
 import { activeHolds } from "./dispatch-holds.js";
 import { taskTypeBlocked } from "./infra-handling.js";
 import { type Hold, readHolds, scanInbox } from "./mailbox.js";
+import { baseFinding, taskStatuses } from "./tasks.js";
 import type { TaskFile, TaskState } from "./types.js";
 
 /** The gate's decision and the cause that names why it consulted or skipped. */
@@ -166,12 +167,23 @@ export async function boundaryGate(
   const dependencies = dependencyResolver(context);
   const open = Object.entries(state.tasks).filter(([, task]) => openTask(task));
   const ready = open.filter(([, task]) => task.status === "ready");
-  const readyDispatchable = ready.filter(
-    ([slug, task]) =>
+  // A ready task whose file's base raises a finding is not dispatchable
+  // (dispatch would refuse it), so the gate consults instead of skipping into
+  // a dispatch that cannot start it and the PM stage repairs the finding.
+  const knownSlugs = new Set<string>(taskFiles.keys());
+  const statuses = taskStatuses(state);
+  const readyDispatchable = ready.filter(([slug, task]) => {
+    const file = taskFiles.get(slug);
+    return (
       !held(slug, task) &&
       !devBlocked(slug) &&
-      !(taskFiles.has(slug) && dependencies.blockedByType(slug)),
-  );
+      !(file !== undefined && dependencies.blockedByType(slug)) &&
+      !(
+        file !== undefined &&
+        baseFinding(slug, file.base, knownSlugs, statuses) !== undefined
+      )
+    );
+  });
   if (readyDispatchable.length === 0)
     return consult("no dispatchable ready plan work remains");
 

@@ -98,6 +98,44 @@ function registerExhaustedAndBlockedTests(): void {
     }
   }, 120_000);
 
+  it("consults when the only ready work is a continuation whose base is not parked", async () => {
+    const fx = await boundaryFixture({
+      tasks: [
+        task("beta", { base: "gone" }),
+        task("delta", { deps: ["beta"] }),
+      ],
+    });
+    try {
+      await expectConsult(fx);
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 300_000);
+
+  it("skips the consult when independent ready work and productive pending work remain behind a refused continuation", async () => {
+    const fx = await boundaryFixture({
+      tasks: [
+        task("beta", { base: "gone" }),
+        task("gamma"),
+        task("delta", { deps: ["gamma"] }),
+      ],
+    });
+    try {
+      let consulted = false;
+      scriptConsult(fx.harness, fx.runtime.store.goalDir, {
+        onConsult: () => {
+          consulted = true;
+        },
+      });
+      const boundary = await runBoundary(fx.runtime, { relaunch: false });
+      expect(boundary.decision).toBe("continue");
+      expect(boundary.cause).toContain("consult skipped");
+      expect(consulted).toBe(false);
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 300_000);
+
   it("consults when the pending work behind ready work is blocked on the architect", async () => {
     const fx = await boundaryFixture({
       tasks: [task("alpha"), task("beta", { deps: ["ghost"] })],
