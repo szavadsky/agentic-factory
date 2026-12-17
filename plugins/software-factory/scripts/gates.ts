@@ -270,6 +270,23 @@ export function producerDiagnostic(
   return rewrite(`gates: ${message}`);
 }
 
+/**
+ * Rewrites export-tmp paths inside the report file a package script wrote
+ * (`FACTORY_SARIF_PATH` by default), so the report carries package-relative
+ * paths like the streamed gate output. No-op when no report path is
+ * configured or the file is absent.
+ */
+export function rewriteGateReport(
+  rewrite: (text: string) => string,
+  reportFile: string | undefined = process.env.FACTORY_SARIF_PATH,
+): void {
+  if (!reportFile) return;
+  if (!fs.existsSync(reportFile)) return;
+  const report = fs.readFileSync(reportFile, "utf8");
+  const rewritten = rewrite(report);
+  if (rewritten !== report) fs.writeFileSync(reportFile, rewritten);
+}
+
 function writeOutput(sink: NodeJS.WriteStream, text: string): Promise<void> {
   if (text === "" || sink.write(text)) return Promise.resolve();
   return new Promise((resolve) => sink.once("drain", resolve));
@@ -365,6 +382,7 @@ async function main(): Promise<number> {
     if (installed !== 0) return installed;
     for (const script of scripts) {
       const code = await runScript("bun", ["run", script], tmp, rewrite);
+      rewriteGateReport(rewrite);
       if (code !== 0) return code;
     }
     return 0;

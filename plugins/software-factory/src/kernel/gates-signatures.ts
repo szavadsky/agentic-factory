@@ -5,6 +5,7 @@ import {
   caseLabel,
   findingDetails,
   gateDiagnosticLines,
+  isInfraCheck,
   junitDetails,
 } from "./gates-normalise.js";
 
@@ -72,6 +73,9 @@ function junitGateSignatures(
  * Legacy records that stored `details.junit` are still read; new records carry
  * `details.findings`, and a gate with no structured failure falls back to the
  * output lines, so a shell-only gate that exits red is still identifiable.
+ * Infra checks are the exception: with no structured finding above, they
+ * return an empty set, as their lines are shell/start text, not tree
+ * identities.
  */
 export function gateSignatures(check: CheckResult): Set<string> {
   const findings = findingDetails(check);
@@ -84,6 +88,7 @@ export function gateSignatures(check: CheckResult): Set<string> {
     const fromJunit = junitGateSignatures(check, junit);
     if (fromJunit) return fromJunit;
   }
+  if (isInfraCheck(check)) return new Set<string>();
   const signatures = new Set<string>();
   for (const line of gateDiagnosticLines(check))
     signatures.add(`line: ${line}`);

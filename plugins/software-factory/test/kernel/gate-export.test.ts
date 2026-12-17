@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { CheckResult } from "../../src/core/checks/types.js";
+import { parseSarifLog, sarifFindings } from "../../src/core/checks/sarif.js";
 import { preexistingRed } from "../../src/kernel/baseline.js";
 import { capGateOutput, newGateFailures } from "../../src/kernel/gates.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -352,6 +353,55 @@ function registerPackageOnlyExportGatePart6(): void {
       fs.rmSync(root, { recursive: true, force: true });
     }
   }, 60_000);
+
+  it("rewrites absolute export paths in the SARIF report written to FACTORY_SARIF_PATH", () => {
+    const root = makeTmp("gate-export-sarif-");
+    const pkg = path.join(root, "pkg");
+    const tmpDir = path.join(root, "tmp");
+    const reportFile = path.join(root, "reports", "format.sarif.json");
+    try {
+      fs.mkdirSync(pkg, { recursive: true });
+      fs.mkdirSync(tmpDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(pkg, "package.json"),
+        `${JSON.stringify({
+          name: "gate-export-sarif",
+          private: true,
+          scripts: { format: "bun emit.mjs" },
+        })}\n`,
+      );
+      fs.writeFileSync(
+        path.join(pkg, "emit.mjs"),
+        [
+          'import fs from "node:fs";',
+          'import path from "node:path";',
+          'const uri = path.join(process.cwd(), "src", "bad.ts").replaceAll("\\\\", "/");',
+          "const reportFile = process.env.FACTORY_SARIF_PATH;",
+          'const report = { version: "2.1.0", runs: [{ tool: { driver: { name: "biome", rules: [{ id: "format" }] } }, results: [{ ruleId: "format", level: "error", message: { text: "Formatter would have printed the following content for src/bad.ts" }, locations: [{ physicalLocation: { artifactLocation: { uri }, region: { startLine: 1 } } }] }] }] };',
+          "fs.mkdirSync(path.dirname(reportFile), { recursive: true });",
+          "fs.writeFileSync(reportFile, JSON.stringify(report));",
+          "process.exit(1);",
+          "",
+        ].join("\n"),
+      );
+      const result = run(root, process.execPath, [GATES_TS, pkg, "format"], {
+        ...process.env,
+        TMPDIR: tmpDir,
+        FACTORY_SARIF_PATH: reportFile,
+      });
+      expect(result.code).toBe(1);
+      expect(fs.existsSync(reportFile)).toBe(true);
+      const reportText = fs.readFileSync(reportFile, "utf8");
+      expect(reportText).not.toContain("factory-gates.");
+      const findings = sarifFindings("format", parseSarifLog(reportText), pkg);
+      expect(findings).toMatchObject([
+        { tool: "biome", file: "src/bad.ts", rule: "format" },
+      ]);
+      expect(findings.map((finding) => finding.file)).toEqual(["src/bad.ts"]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }, 180_000);
 
   it("rewrites fresh export paths in producer diagnostics", () => {
     const root = makeTmp("gate-producer-diag-");

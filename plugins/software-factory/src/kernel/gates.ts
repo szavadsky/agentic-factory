@@ -173,11 +173,12 @@ function readFlakes(flakePath: string | undefined): {
 
 /**
  * Runs one gate as declared and records what it produced. A declared report is
- * written to its worktree-relative path — `junit` is also exported as
- * `FACTORY_JUNIT_PATH` for runners that honour it — and read once into the one
- * findings model; a declared report anomaly is a note beside the exit code,
- * never the decider; an unreadable flake record still fails loudly. `extraEnv`
- * carries the gate's exported CPU share.
+ * written to its worktree-relative path — `junit` and `sarif` are also
+ * exported as `FACTORY_JUNIT_PATH` and `FACTORY_SARIF_PATH` for runners that
+ * honour them — and read once into the one findings model; a declared report
+ * anomaly is a note beside the exit code, never the decider; an unreadable
+ * flake record still fails loudly. `extraEnv` carries the gate's exported CPU
+ * share.
  */
 async function runGateUnheld(
   cwd: string,
@@ -196,6 +197,7 @@ async function runGateUnheld(
   const commandEnv: Record<string, string> = {
     ...(extraEnv ?? {}),
     ...(paths.junit ? { FACTORY_JUNIT_PATH: paths.junit } : {}),
+    ...(paths.sarif ? { FACTORY_SARIF_PATH: paths.sarif } : {}),
     ...(flakePath ? { FACTORY_FLAKE_PATH: flakePath } : {}),
     ...(paths.conditions
       ? { FACTORY_RUN_CONDITIONS_PATH: paths.conditions }

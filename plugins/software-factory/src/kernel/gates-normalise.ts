@@ -44,6 +44,14 @@ export function gateStartCause(stderr: string, code: number): string {
   return stderr.trim().split(/\r?\n/, 1)[0] || `exit ${code}`;
 }
 
+/**
+ * 126/127 means the command never started: that start failure is infra in
+ * gateDetails, and shell lines are not file findings.
+ */
+function isStartFailure(exitCode: number | null): boolean {
+  return exitCode === 126 || exitCode === 127;
+}
+
 export const ANSI = new RegExp("\\u001b\\[[0-9;]*m", "g");
 /** What a gate producer knows about its own run but the signature reader cannot. */
 export function gateCheckMeta(check: CheckResult): GateCheckMeta {
@@ -188,6 +196,50 @@ function nonEmptyRuntimes(
   return Object.keys(runtimes).length > 0 ? runtimes : undefined;
 }
 
+async function selectReportFindings(
+  gate: GateConfig,
+  artifacts: GateArtifacts,
+  cwd?: string,
+): Promise<{
+  findings?: Finding[];
+  testRuntimes?: Record<string, number>;
+  reportFileCount?: number;
+}> {
+  let testRuntimes: Record<string, number> | undefined;
+  let reportFileCount: number | undefined;
+  if (artifacts.ctrf) {
+    const report = parseCtrfReport(artifacts.ctrf);
+    const runtimes = nonEmptyRuntimes(ctrfTestRuntimes(report, cwd));
+    if (runtimes) {
+      testRuntimes = runtimes;
+      reportFileCount = ctrfTestFileCount(report, cwd);
+    }
+    const findings = ctrfFindings(gate.id, report, cwd);
+    if (findings.length > 0) return { findings, testRuntimes, reportFileCount };
+  }
+  if (artifacts.junit) {
+    const report = await junitToCtrf(gate.id, artifacts.junit, cwd);
+    if (!testRuntimes) {
+      const runtimes = nonEmptyRuntimes(ctrfTestRuntimes(report, cwd));
+      if (runtimes) {
+        testRuntimes = runtimes;
+        reportFileCount = ctrfTestFileCount(report, cwd);
+      }
+    }
+    const findings = ctrfFindings(gate.id, report, cwd);
+    if (findings.length > 0) return { findings, testRuntimes, reportFileCount };
+  }
+  if (artifacts.sarif) {
+    const findings = sarifFindings(
+      gate.id,
+      parseSarifLog(artifacts.sarif),
+      cwd,
+    );
+    if (findings.length > 0) return { findings, testRuntimes, reportFileCount };
+  }
+  return { testRuntimes, reportFileCount };
+}
+
 /**
  * Normalises a gate's reports into the shared finding model and extracts
  * passing per-test runtimes when CTRF (or JUnit converted to CTRF) is present.
@@ -200,8 +252,9 @@ export async function normaliseGateReports(
   const reported = artifacts.conditions
     ? parseGateRunConditions(artifacts.conditions)
     : undefined;
-  let testRuntimes: Record<string, number> | undefined;
-  let reportFileCount: number | undefined;
+  if (isStartFailure(artifacts.exitCode))
+    return { findings: [], findingSource: "log" };
+  const selected = await selectReportFindings(gate, artifacts, cwd);
   const withRuntimes = (
     findings: Finding[],
     findingSource: FindingSource,
@@ -211,49 +264,20 @@ export async function normaliseGateReports(
       findings: capped.findings,
       findingSource,
       ...(capped.overflow ? { findingOverflow: capped.overflow } : {}),
-      ...(testRuntimes
+      ...(selected.testRuntimes
         ? {
-            testRuntimes,
+            testRuntimes: selected.testRuntimes,
             testRunConditions: {
               cache: reported?.cache ?? "unknown",
               workers: reported?.workers ?? null,
               suite: reported?.suite ?? null,
-              fileCount: reportFileCount ?? 0,
+              fileCount: selected.reportFileCount ?? 0,
             } satisfies TestRunConditions,
           }
         : {}),
     };
   };
-  if (artifacts.ctrf) {
-    const report = parseCtrfReport(artifacts.ctrf);
-    const runtimes = nonEmptyRuntimes(ctrfTestRuntimes(report, cwd));
-    if (runtimes) {
-      testRuntimes = runtimes;
-      reportFileCount = ctrfTestFileCount(report, cwd);
-    }
-    const findings = ctrfFindings(gate.id, report, cwd);
-    if (findings.length > 0) return withRuntimes(findings, "report");
-  }
-  if (artifacts.junit) {
-    const report = await junitToCtrf(gate.id, artifacts.junit, cwd);
-    if (!testRuntimes) {
-      const runtimes = nonEmptyRuntimes(ctrfTestRuntimes(report, cwd));
-      if (runtimes) {
-        testRuntimes = runtimes;
-        reportFileCount = ctrfTestFileCount(report, cwd);
-      }
-    }
-    const findings = ctrfFindings(gate.id, report, cwd);
-    if (findings.length > 0) return withRuntimes(findings, "report");
-  }
-  if (artifacts.sarif) {
-    const findings = sarifFindings(
-      gate.id,
-      parseSarifLog(artifacts.sarif),
-      cwd,
-    );
-    if (findings.length > 0) return withRuntimes(findings, "report");
-  }
+  if (selected.findings) return withRuntimes(selected.findings, "report");
   const fromRegex = regexFindings(
     gate.id,
     artifacts.log,
@@ -276,9 +300,10 @@ export async function normaliseGateReports(
  * is converted to CTRF, and a SARIF log is validated against the OASIS 2.1.0
  * schema. With no report, the repo-declared log regexes are the escape hatch;
  * when they match nothing the red log itself names the findings by exit code.
- * A declared report that cannot be read throws; the caller records the fault as
- * a note and decides the verdict by exit code, so a report-shape surprise never
- * overrides the command's own result.
+ * A start failure (126/127) names no findings; it is infra recorded in
+ * gateDetails. A declared report that cannot be read throws; the caller
+ * records the fault as a note and decides the verdict by exit code, so a
+ * report-shape surprise never overrides the command's own result.
  */
 export async function normaliseFindings(
   gate: GateConfig,

@@ -2,7 +2,7 @@
   "$schema": "https://knip.dev/schema.json",
   "ignoreExportsUsedInFile": true,
   "ignore": ["vendor/**"],
-  "ignoreDependencies": ["turbo"],
+  "ignoreDependencies": ["turbo", "@biomejs/biome"],
   "ignoreBinaries": ["tool-w", "tool-x", "tool-y", "tool-z"],
   "entry": [
     "scripts/run-tests-cached.ts",
