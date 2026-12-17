@@ -64,8 +64,8 @@ const YIELD_OMP =
   else if (msg.type === "abort") abortResult();
   else if (msg.type === "steer") {
     out({ id: msg.id, type: "response", command: "steer", success: true, data: {} });
-    setTimeout(() => out({ type: "agent_end" }), 20);
-    setTimeout(() => say("Silent 60"), 60);
+    out({ type: "agent_end" });
+    say("Silent 60");
   } else ack(msg);
 });
 `;
@@ -131,8 +131,12 @@ const WALL_ABORT_MS = 600 + SPAWN_ALLOWANCE_MS;
 describe("probe kernel wall", () => {
   // The abort tier is the original 600ms plus SPAWN_ALLOWANCE_MS
   // (helpers/host-latency.ts) because the wall timers run from turn start
-  // and must outlast the fake's spawn under gate load; the 150ms
-  // response/no-progress windows start after spawn/prompt and stay.
+  // and must outlast the fake's spawn under gate load. The response tier
+  // stays disabled (responseMs 0) in the adapter cases: time-to-first-frame
+  // is fake startup latency, not probe protocol, and a loaded fake emitting
+  // its first frame past the tier must not read as a deadline defect. The
+  // 150ms reply window is unchanged, carried by noProgressMs as the policy
+  // fallback for a disabled response tier; it starts after spawn/prompt.
   it("an omp Silent wait survives past abortMs and completes", async () => {
     const { harness, cleanup } = ompHarnessFor(PROBE_OMP);
     try {
@@ -152,7 +156,7 @@ describe("probe kernel wall", () => {
               cwd: os.tmpdir(),
               prompt: "wait",
               timeouts: {
-                responseMs: 150,
+                responseMs: 0,
                 noProgressMs: 150,
                 abortMs: WALL_ABORT_MS,
               },
@@ -184,7 +188,7 @@ describe("probe kernel wall", () => {
               cwd: os.tmpdir(),
               prompt: "wait",
               timeouts: {
-                responseMs: 150,
+                responseMs: 0,
                 noProgressMs: 150,
                 abortMs: WALL_ABORT_MS,
               },
@@ -327,6 +331,9 @@ describe("probe kernel wall", () => {
       // text is not consumed as the probe reply: the stop names the
       // probe-delivery note, never "reply Silent 60min". Without the drop the
       // Silent wait would hold the turn until the 2s yield grace expired.
+      // The fake emits agent_end and the Silent text in stream order right
+      // after the ack, so this pin rides frame sequence, not timer spacing
+      // against the host reply bound under load.
       expect(result.stop).toEqual({
         kind: "infra",
         cause: "timeout",
