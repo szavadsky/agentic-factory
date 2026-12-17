@@ -78,6 +78,17 @@ export function activeHolds(
   return { slugs, goal, gates };
 }
 
+/** The goal drain a gating CI/CD concern leaves at wave end. */
+export function gatingCicdDrainCause(hold: ActiveHolds): Cause {
+  const gateCause = devGateCause(hold);
+  return makeCause(
+    "boundary",
+    gateCause !== undefined
+      ? `gating CI/CD concern drains to the boundary: ${gateCause.detail}`
+      : "gating CI/CD concern drains to the boundary",
+  );
+}
+
 /** Names the concerns whose goal holds gate the development lane. */
 export function devGateCause(hold: ActiveHolds): Cause | undefined {
   if (hold.gates.size === 0) return undefined;

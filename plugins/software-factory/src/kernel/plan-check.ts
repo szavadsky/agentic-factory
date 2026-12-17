@@ -116,7 +116,7 @@ export function openWork(state: State): string[] {
  * by its own subarchitect consult as well as by a top architect turn.
  */
 export function planChecksSinceConsult(
-  records: StepRecord[],
+  records: readonly StepRecord[],
   architect?: string,
 ): StepRecord[] {
   const lastArchitect = records

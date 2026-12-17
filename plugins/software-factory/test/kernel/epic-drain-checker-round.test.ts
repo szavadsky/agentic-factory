@@ -1,7 +1,7 @@
 /**
  * Epic drain from a status-only epic checker round: the epic sent to its
- * architect drains alone, and an epic whose own planCheckRounds are spent
- * drains without a checker turn.
+ * architect drains alone; a spent checker budget alone drains nothing, while
+ * a referral since the epic's last consult drains it without a checker turn.
  */
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
@@ -62,6 +62,7 @@ function alphaChecker(ctx: SagaCtx): FakeTurnHandler {
 async function seedCheck(
   runtime: KernelRuntime,
   epic: string | undefined,
+  verdict: "progress" | "architect" = "progress",
 ): Promise<void> {
   await runtime.store.appendRecord(
     {
@@ -75,7 +76,7 @@ async function seedCheck(
       stop: { kind: "done" },
       outcome: outcome({
         summary: "checked",
-        planCheck: { verdict: "progress", evidence: [], followUps: [] },
+        planCheck: { verdict, evidence: [], followUps: [] },
       }),
     },
   );
@@ -153,7 +154,7 @@ describe("epic drain from an epic checker round", () => {
     60_000,
   );
 
-  it("drains each epic whose own planCheckRounds are spent without a checker turn", async () => {
+  it("does not drain an epic whose checker budget is spent alone, and spends no turn", async () => {
     const ctx = await sagaGoal(FLAG_ON, { planCheckRounds: 1 });
     try {
       await writeTask(ctx.runtime, task("alpha.build", { epic: "alpha" }));
@@ -165,12 +166,8 @@ describe("epic drain from an epic checker round", () => {
       const state = dispatchState(ctx.runtime);
       await runEpicCheckStage(state);
 
-      expect([...state.epicDrains.keys()].sort()).toEqual(["alpha", "beta"]);
-      for (const epic of ["alpha", "beta"]) {
-        expect(state.epicDrains.get(epic)!.detail).toContain(
-          "planCheckRounds spent",
-        );
-      }
+      // Item 40: a spent budget alone neither forces a consult nor drains.
+      expect(state.epicDrains.size).toBe(0);
       expect(state.drain).toBeUndefined();
       expect(ctx.harness.calls).toHaveLength(0);
       expect(
@@ -179,6 +176,29 @@ describe("epic drain from an epic checker round", () => {
             record.step === PLAN_CHECK_STEP && record.actor === "agent",
         ),
       ).toHaveLength(3);
+    } finally {
+      cleanupFlowRepo(ctx.repo);
+    }
+  }, 60_000);
+
+  it("drains only the epic whose spent-budget rounds routed it to the architect", async () => {
+    const ctx = await sagaGoal(FLAG_ON, { planCheckRounds: 1 });
+    try {
+      await writeTask(ctx.runtime, task("alpha.build", { epic: "alpha" }));
+      await writeTask(ctx.runtime, task("beta.build", { epic: "beta" }));
+      await seedCheck(ctx.runtime, "alpha", "architect");
+      await seedCheck(ctx.runtime, "beta");
+
+      const state = dispatchState(ctx.runtime);
+      await runEpicCheckStage(state);
+
+      // The referral is not suppressed by the spent budget.
+      expect([...state.epicDrains.keys()]).toEqual(["alpha"]);
+      expect(state.epicDrains.get("alpha")!.detail).toContain(
+        "routed to the architect",
+      );
+      expect(state.drain).toBeUndefined();
+      expect(ctx.harness.calls).toHaveLength(0);
     } finally {
       cleanupFlowRepo(ctx.repo);
     }

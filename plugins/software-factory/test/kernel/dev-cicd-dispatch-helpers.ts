@@ -5,6 +5,9 @@ import {
   type FakeTurnHandler,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
+import { derive } from "../../src/kernel/derive.js";
+import { waveEnd } from "../../src/kernel/dispatch-end.js";
+import type { DispatchState } from "../../src/kernel/dispatch-types.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { task } from "./helpers.js";
@@ -143,4 +146,18 @@ export function writeFocusedRunner(
     ].join("\n"),
   );
   repo.commit("add focused tests runner");
+}
+
+/** One wave end with nothing running: the loop's "no candidate started" call. */
+export async function endWave(runtime: KernelRuntime, state: DispatchState) {
+  return waveEnd(
+    state,
+    derive(
+      await runtime.store.listTasks(),
+      await runtime.store.listRecords(),
+      runtime.configs.process.flows,
+    ),
+    0,
+    new Set(),
+  );
 }

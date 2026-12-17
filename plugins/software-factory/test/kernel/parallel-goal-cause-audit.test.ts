@@ -14,7 +14,7 @@ import { candidatesSpanEpics } from "../../src/kernel/steward/candidates.js";
 import type { StewardCandidate } from "../../src/kernel/steward/types.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
-import { seedConcernRaise } from "./dev-cicd-dispatch-helpers.js";
+import { endWave, seedConcernRaise } from "./dev-cicd-dispatch-helpers.js";
 import { waveDispatchState as dispatchState, parked, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -43,20 +43,6 @@ const FLAG_ON = {
 };
 
 const RED_HEAD_GATE = { id: "check", command: "test -f check.txt" };
-
-/** One wave end with nothing running: the loop's "no candidate started" call. */
-async function endWave(runtime: KernelRuntime, state: DispatchState) {
-  return waveEnd(
-    state,
-    derive(
-      await runtime.store.listTasks(),
-      await runtime.store.listRecords(),
-      runtime.configs.process.flows,
-    ),
-    0,
-    new Set(),
-  );
-}
 
 /** Commits `file` with `content` in a task's worktree, so the branch carries it. */
 function commitOnBranch(

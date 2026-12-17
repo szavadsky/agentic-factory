@@ -55,6 +55,21 @@ export function devLaneAllows(
 }
 
 /**
+ * Whether a confirmed blocking CI/CD concern or a gating escalation (an
+ * orphaned skip) currently holds dispatch: either drains to the one budgeted
+ * boundary. An advisory concern (`blocking: false`) never holds it.
+ */
+export function hasGatingCicd(
+  concern: Pick<State, "cicdConcern">["cicdConcern"],
+  gates: ReadonlySet<string>,
+  records: readonly StepRecord[],
+): boolean {
+  if (concern !== undefined && concern.blocking !== false) return true;
+  const escalationGates = gatingCicdConcerns(records);
+  return [...gates].some((id) => escalationGates.has(id));
+}
+
+/**
  * Concern identities of gating CI/CD escalations: an incident whose repair
  * closed unmerged keeps development blocked until the concern it filed into
  * the funnel is resolved.

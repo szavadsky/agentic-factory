@@ -199,6 +199,7 @@
         "test/kernel/cicd-unblock-repair.test.ts",
         "test/kernel/cicd-repair-failure-escalation.test.ts",
         "test/kernel/cicd-escalation.test.ts",
+        "test/kernel/cicd-boundary-drain.test.ts",
         "test/kernel/gate-adjudication.test.ts",
         "test/kernel/cicd-unblock-all-kinds.test.ts",
         "test/kernel/cicd-repair-gates.test.ts",
