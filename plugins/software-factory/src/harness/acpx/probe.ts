@@ -47,7 +47,6 @@ async function runProbeCommand(
     timeoutSec,
     maxOutputBytes: MAX_OUTPUT_BYTES,
     seam: seam.seamId,
-    contain: true,
     onSpawn: (spawned) => {
       pid = spawned;
       seam.spawn(spawned, spawnedAt);

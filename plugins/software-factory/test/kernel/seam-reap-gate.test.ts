@@ -1,9 +1,15 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
+import { childEnv } from "../../src/core/env.js";
+import type {
+  JobContainment,
+  SpawnedProcess,
+} from "../../src/core/os/types.js";
 import { newSeamId } from "../../src/core/seam-marker.js";
+import { spawnSeamProcess, terminateSeamJob } from "../../src/core/seam-job.js";
 import {
   reapGateProcesses,
   trackSeamGroup,
@@ -12,12 +18,11 @@ import { runDeclaredGate } from "../../src/kernel/gates.js";
 import type { GateConfig } from "../../src/kernel/types.js";
 import {
   seamEnv,
-  spawnLiveSeam,
   waitDead,
   waitForCondition,
   waitForPid,
 } from "../helpers/process.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
 
 const DETACH = "perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV'";
 
@@ -27,6 +32,26 @@ function quote(value: string): string {
 
 function killGroupBestEffort(pgid: number | undefined): void {
   if (pgid !== undefined && pgid > 1) hostOs().killGroup(pgid, "SIGKILL");
+}
+
+/** Spawns a shell command under the host's real shell in its own seam. */
+function spawnShellSeam(
+  cwd: string,
+  seamId: string,
+  command: string,
+): SpawnedProcess {
+  const spec = hostOs().shell(command);
+  const child = spawnSeamProcess(seamId, {
+    executable: spec.executable,
+    args: spec.args,
+    cwd,
+    env: childEnv({ set: spec.env ?? {}, seam: seamId }),
+    detached: true,
+  });
+  if (child.pid === undefined || child.pid <= 0) {
+    throw new Error("shell seam did not spawn");
+  }
+  return child;
 }
 
 describe("seam reap at removal", () => {
@@ -101,38 +126,83 @@ describe("seam reap at removal", () => {
     },
   );
 
-  it.skipIf(process.platform === "win32")(
-    "reapGateProcesses still kills a tracked seam under the dir and spares other live tracked seams",
-    async () => {
-      const dir = makeTmp("seam-reap-tracked-");
-      const otherDir = makeTmp("seam-reap-other-");
-      const descendantFile = path.join(dir, "descendant.pid");
-      const seamId = newSeamId();
-      const inner = `${DETACH} sh -c ${quote(`echo $$ > ${quote(descendantFile)}; sleep 10`)} & wait`;
-      const seam = spawn("sh", ["-c", inner], {
+  it("reapGateProcesses still kills a tracked seam under the dir and spares other live tracked seams", async () => {
+    const dir = makeTmp("seam-reap-tracked-");
+    const otherDir = makeTmp("seam-reap-other-");
+    const descendantFile = path.join(dir, "descendant.pid");
+    const seamId = newSeamId();
+    const otherSeamId = newSeamId();
+    const script = `require("node:fs").writeFileSync("descendant.pid", String(process.pid)); setTimeout(() => {}, 10000)`;
+    const inner = [
+      `${DETACH} ${quote(process.execPath)} -e ${quote(script)} </dev/null >/dev/null 2>&1 &`,
+      `i=0; while [ ! -s descendant.pid ] && [ $i -lt 200 ]; do i=$((i+1)); sleep 0.05; done`,
+      `[ -s descendant.pid ] || exit 99`,
+      `sleep 30`,
+    ].join("\n");
+    const seam = spawnShellSeam(dir, seamId, inner);
+    const leader = seam.pid!;
+    const release = trackSeamGroup(dir, leader, seamId);
+    const otherSeam = spawnShellSeam(otherDir, otherSeamId, "sleep 30");
+    const other = otherSeam.pid!;
+    const releaseOther = trackSeamGroup(otherDir, other, otherSeamId);
+    let descendant: number | undefined;
+    try {
+      descendant = await waitForPid(descendantFile);
+      await reapGateProcesses(dir);
+      expect(await waitDead([leader, descendant])).toEqual([]);
+      expect(hostOs().isProcessAlive(other)).toBe(true);
+    } finally {
+      release();
+      releaseOther();
+      await terminateSeamJob(seamId);
+      await terminateSeamJob(otherSeamId);
+      killGroupBestEffort(leader);
+      killGroupBestEffort(descendant);
+      killGroupBestEffort(other);
+      removeTree(otherDir);
+      removeTree(dir);
+    }
+  }, 120_000);
+
+  it("reapGateProcesses reports a seam job that does not drain as unresolved", async () => {
+    const dir = makeTmp("seam-reap-job-drain-");
+    const seamId = newSeamId();
+    let closed = false;
+    const job: JobContainment = {
+      enrollProcess: () => {},
+      activeProcesses: () => [4242],
+      terminate: () => {},
+      close: () => {
+        closed = true;
+      },
+    };
+    const created = spyOn(hostOs(), "createJobContainment").mockReturnValue(
+      job,
+    );
+    try {
+      const child = spawnSeamProcess(seamId, {
+        executable: process.execPath,
+        args: ["-e", "process.exit(0)"],
         cwd: dir,
+        env: process.env,
         detached: true,
-        stdio: "ignore",
-        env: seamEnv(seamId),
       });
-      const leader = seam.pid!;
+      const leader = child.pid ?? 0;
+      expect(leader).toBeGreaterThan(0);
       const release = trackSeamGroup(dir, leader, seamId);
-      const other = spawnLiveSeam(otherDir);
-      let descendant: number | undefined;
-      try {
-        descendant = await waitForPid(descendantFile);
-        await reapGateProcesses(dir);
-        expect(await waitDead([leader, descendant])).toEqual([]);
-        expect(hostOs().isProcessAlive(other.pid)).toBe(true);
-      } finally {
-        release();
-        other.release();
-        killGroupBestEffort(leader);
-        killGroupBestEffort(descendant);
-        killGroupBestEffort(other.pid);
-        fs.rmSync(otherDir, { recursive: true, force: true });
-        fs.rmSync(dir, { recursive: true, force: true });
-      }
-    },
-  );
+      await new Promise<void>((resolve) =>
+        child.once("close", () => resolve()),
+      );
+      await expect(reapGateProcesses(dir)).rejects.toThrow(
+        /did not drain within 2000 ms/,
+      );
+      expect(closed).toBe(true);
+      expect(hostOs().isProcessAlive(leader)).toBe(false);
+      release();
+    } finally {
+      created.mockRestore();
+      await reapGateProcesses(dir);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });

@@ -77,7 +77,6 @@ export async function runSetup(
     maxOutputBytes: 4 * 1024 * 1024,
     signal,
     seam: seam.seamId,
-    contain: true,
     onSpawn: (spawned) => {
       pid = spawned;
       seam.spawn(spawned, spawnedAt);

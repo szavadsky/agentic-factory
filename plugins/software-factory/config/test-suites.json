@@ -555,6 +555,7 @@
         "test/kernel/gate-handoff.test.ts",
         "test/kernel/gate-parallel.test.ts",
         "test/kernel/gate-processes.test.ts",
+        "test/kernel/gate-seam-job.test.ts",
         "test/kernel/gate-tree-cache-setup.test.ts",
         "test/kernel/gate-tree-cache.test.ts",
         "test/kernel/gate-windows-wall.test.ts",
