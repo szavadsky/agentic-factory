@@ -1,11 +1,15 @@
 name: Release
 
-# Publishes a release after a Release-labeled PR merges to main. Runs from the
-# base branch (pull_request_target on close), verifies the PR author is an
-# admin or maintainer, then checks out the trusted merge commit — never the PR
-# head. The release check and packed CLI smoke gate `gh release create`.
+# Publishes a release after a Release-labeled PR merges to main: checks out the trusted merge commit (never the PR head), verifies the PR author is an admin or maintainer on the PR path, and gates `gh release create` on the release check and a packed-CLI smoke.
+#
+# A Release PR merged by auto-merge is merged by the github-actions token,
+# whose merge emits no post-merge events (no push, no pull_request closed
+# run), so the schedule reconciler below is the reliable path — it publishes
+# when main's plugin version has no tag yet, while the pull_request_target
+# path stays as the fast path for human merges.
 
 on:
+  schedule: [{ cron: "*/5 * * * *" }]
   pull_request_target:
     types: [closed]
     branches:
@@ -19,40 +23,14 @@ concurrency:
 
 jobs:
   release:
-    if: >-
-      github.event.pull_request.merged == true &&
-      contains(github.event.pull_request.labels.*.name, 'Release')
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Verify release author permission
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          AUTHOR: ${{ github.event.pull_request.user.login }}
-        run: |
-          set -euo pipefail
-          IFS=$'\t' read -r perm role <<< \
-            "$(gh api "repos/$REPO/collaborators/$AUTHOR/permission" \
-              --jq '[.permission, (.role_name // "")] | @tsv' 2>/dev/null \
-              || printf 'none\tnone')"
-          allowed=""
-          for value in "$perm" "$role"; do
-            case "$value" in
-              admin | maintain) allowed=1 ;;
-            esac
-          done
-          if [ -z "$allowed" ]; then
-            echo "::error::Release PR author $AUTHOR has permission '$perm' ('$role'); admin or maintain is required." >&2
-            exit 1
-          fi
-          echo "Release PR author $AUTHOR is accountable ($perm/$role)."
-
-      - name: Checkout merge commit
+      - name: Checkout release tree
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
           fetch-depth: 0
 
       - name: Setup Bun
@@ -61,10 +39,52 @@ jobs:
       - name: Install dependencies
         run: bun install --cwd plugins/software-factory --frozen-lockfile --silent
 
+      - name: Decide publish
+        id: gate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          MERGED: ${{ github.event.pull_request.merged }}
+          IS_RELEASE_PR: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.merged == true && contains(github.event.pull_request.labels.*.name, 'Release') }}
+        run: |
+          set -euo pipefail
+          version=$(bun -e 'import { readFileSync } from "node:fs"; const manifest = JSON.parse(readFileSync("plugins/software-factory/.claude-plugin/plugin.json", "utf8")); console.log(manifest.version)')
+          tag="v$version"
+          publish=false
+          if git tag --list "$tag" | grep -q .; then
+            echo "Tag $tag already exists; nothing to publish."
+          elif [ "$EVENT_NAME" = "schedule" ]; then
+            publish=true
+          elif [ "$IS_RELEASE_PR" = "true" ]; then
+            IFS=$'\t' read -r perm role <<< \
+              "$(gh api "repos/$REPO/collaborators/$AUTHOR/permission" \
+                --jq '[.permission, (.role_name // "")] | @tsv' 2>/dev/null \
+                || printf 'none\tnone')"
+            allowed=""
+            for value in "$perm" "$role"; do
+              case "$value" in
+                admin | maintain) allowed=1 ;;
+              esac
+            done
+            if [ -z "$allowed" ]; then
+              echo "::error::Release PR author $AUTHOR has permission '$perm' ('$role'); admin or maintain is required." >&2
+              exit 1
+            fi
+            echo "Release PR author $AUTHOR is accountable ($perm/$role)."
+            publish=true
+          else
+            echo "Not a Release PR merge and not the schedule reconciler; nothing to publish."
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
       - name: Run release check
+        if: steps.gate.outputs.publish == 'true'
         run: bun plugins/software-factory/scripts/release-check.ts
 
       - name: Pack release
+        if: steps.gate.outputs.publish == 'true'
         id: pack
         working-directory: plugins/software-factory
         run: |
@@ -78,6 +98,7 @@ jobs:
           echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
 
       - name: Prepare release metadata
+        if: steps.gate.outputs.publish == 'true'
         id: meta
         run: |
           set -euo pipefail
@@ -94,6 +115,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Smoke packed CLI
+        if: steps.gate.outputs.publish == 'true'
         env:
           TARBALL: ${{ steps.pack.outputs.tarball }}
         run: |
@@ -106,13 +128,14 @@ jobs:
           bun bin/factory.js --help
 
       - name: Publish release
+        if: steps.gate.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           TAG: ${{ steps.meta.outputs.tag }}
           VERSION: ${{ steps.meta.outputs.version }}
           TARBALL: ${{ steps.pack.outputs.tarball }}
-          TARGET: ${{ github.event.pull_request.merge_commit_sha }}
+          TARGET: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
         run: |
           set -euo pipefail
           gh release create "$TAG" "$TARBALL" \

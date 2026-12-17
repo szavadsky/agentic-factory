@@ -25,7 +25,9 @@ release scripts are not shipped inside a released plugin). Release PRs only;
 7. Babysit: CI job `Release check` uploads the packed tarball as an artifact —
    download and inspect it; checks green and an admin-authored (or admin-approved)
    PR auto-merges; `release.yml` then tags `v<version>` and publishes the GitHub
-   release with the tarball.
+   release with the tarball. It also runs on a 5-minute schedule (a bot
+   auto-merge emits no post-merge event) and publishes whenever main's
+   version is untagged, so allow a few minutes.
 8. Verify: `gh release view v<version>`; the tarball unpacks and
    `bun <dir>/bin/factory.js --help` runs.
 
