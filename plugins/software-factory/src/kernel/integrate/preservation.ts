@@ -9,19 +9,19 @@ import { failMerge } from "./merge.js";
 import type { SquashOutcome } from "./types.js";
 
 /** Path to mode and blob OID for every entry of one tree (`git ls-tree -r -z`). */
-async function treeBlobs(
+async function treeEntries(
   repoRoot: string,
   tree: string,
 ): Promise<Map<string, string>> {
   const res = await git(repoRoot, ["ls-tree", "-r", "-z", tree]);
-  const blobs = new Map<string, string>();
+  const entries = new Map<string, string>();
   for (const entry of res.stdout.split("\0")) {
     if (!entry) continue;
     const tab = entry.indexOf("\t");
     const meta = entry.slice(0, tab).split(" ");
-    blobs.set(entry.slice(tab + 1), `${meta[0]} ${meta.at(-1)!}`);
+    entries.set(entry.slice(tab + 1), `${meta[0]} ${meta.at(-1)!}`);
   }
-  return blobs;
+  return entries;
 }
 
 /** Rename map old to new for a tree diff (`git diff --name-status -M -z`). */
@@ -52,7 +52,6 @@ async function renames(
 
 interface TreeSet {
   base: Map<string, string>;
-  head: Map<string, string>;
   branch: Map<string, string>;
   result: Map<string, string>;
   headRenames: Map<string, string>;
@@ -62,41 +61,35 @@ interface TreeSet {
 /**
  * Whether the merge kept the implement branch's change to one base path,
  * judged at the path the merge carries the file under: either side's
- * rename moves it, a rename-only branch change keeps whatever blob the
- * merge carries at the new path, and a blend differing from the head and
- * base versions alike keeps both sides' changes.
+ * rename moves it, and a rename-only branch change keeps whatever entry
+ * the merge carries at the new path. Entries carry mode and blob OID, so
+ * a mode-only branch change compares unequal to the base entry. Any other
+ * result entry — the head or base version, a missing path, or a third
+ * version differing from the branch entry — counts as dropped: blob
+ * versions cannot show a third version kept the branch's changes, so
+ * presuming it a blend would lose them silently.
  */
 function basePathDropped(trees: TreeSet, path: string): boolean {
-  const baseOid = trees.base.get(path);
+  const baseEntry = trees.base.get(path);
   const branchPath = trees.branchRenames.get(path) ?? path;
-  const branchOid = trees.branch.get(branchPath);
-  if (branchOid === baseOid && branchPath === path) return false;
+  const branchEntry = trees.branch.get(branchPath);
+  if (branchEntry === baseEntry && branchPath === path) return false;
   const headPath = trees.headRenames.get(path) ?? path;
   const resultPath = headPath !== path ? headPath : branchPath;
-  const resultOid = trees.result.get(resultPath);
-  if (resultOid === branchOid) return false;
-  if (branchOid === baseOid && branchPath !== path)
-    return resultOid === undefined;
-  const headOid = trees.head.get(headPath);
-  const bothTouched = headOid !== baseOid || headPath !== path;
-  return !(
-    resultOid !== undefined &&
-    bothTouched &&
-    resultOid !== headOid &&
-    resultOid !== baseOid
-  );
+  const resultEntry = trees.result.get(resultPath);
+  if (resultEntry === branchEntry) return false;
+  if (branchEntry === baseEntry && branchPath !== path)
+    return resultEntry === undefined;
+  return true;
 }
 
-/** Whether the merge kept a path the implement branch added outside a rename. */
+/**
+ * Whether the merge kept a path the implement branch added outside a
+ * rename: only the branch entry (mode included) keeps it, so a head
+ * version or a third version at the path counts as dropped.
+ */
 function addedPathDropped(trees: TreeSet, path: string): boolean {
-  const resultOid = trees.result.get(path);
-  if (resultOid === trees.branch.get(path)) return false;
-  const headOid = trees.head.get(path);
-  return !(
-    resultOid !== undefined &&
-    headOid !== undefined &&
-    resultOid !== headOid
-  );
+  return trees.result.get(path) !== trees.branch.get(path);
 }
 
 /**
@@ -137,7 +130,7 @@ async function droppedAgainstExpected(
 ): Promise<string[] | null> {
   const expectedTree = await mergedTree(repoRoot, base, head, branch);
   if (expectedTree === null) return null;
-  const expected = await treeBlobs(repoRoot, expectedTree);
+  const expected = await treeEntries(repoRoot, expectedTree);
   const dropped: string[] = [];
   for (const path of trees.base.keys()) {
     const branchPath = trees.branchRenames.get(path) ?? path;
@@ -165,9 +158,9 @@ async function droppedAgainstExpected(
  * sides cleanly the result is judged against git's own merge tree path by
  * path — a rename-only branch change, an edit the head version already
  * carries, and a clean blend all match it, while a wholesale head or base
- * tree does not. Otherwise base paths judge by blob version (a head or
- * base version taken wholesale, or a missing path, loses; a blend keeps
- * both sides) and branch-added paths by their branch version. Unrelated
+ * tree does not. Otherwise entries judge by mode and blob OID: any result
+ * entry differing from the branch entry loses, including a third version,
+ * and branch-added paths lose the same way. Unrelated
  * histories share no base and report nothing; the squash itself refuses
  * them.
  */
@@ -182,11 +175,10 @@ export async function droppedImplementDiff(
   });
   const base = baseRes.stdout.trim();
   if (!base) return [];
-  const blobMaps = await Promise.all(
-    [base, head, branch, result].map((tree) => treeBlobs(repoRoot, tree)),
+  const entryMaps = await Promise.all(
+    [base, branch, result].map((tree) => treeEntries(repoRoot, tree)),
   );
-  const [baseBlobs, headBlobs, branchBlobs, resultBlobs] = blobMaps as [
-    Map<string, string>,
+  const [baseEntries, branchEntries, resultEntries] = entryMaps as [
     Map<string, string>,
     Map<string, string>,
     Map<string, string>,
@@ -196,10 +188,9 @@ export async function droppedImplementDiff(
     renames(repoRoot, base, branch),
   ]);
   const trees: TreeSet = {
-    base: baseBlobs,
-    head: headBlobs,
-    branch: branchBlobs,
-    result: resultBlobs,
+    base: baseEntries,
+    branch: branchEntries,
+    result: resultEntries,
     headRenames,
     branchRenames,
   };

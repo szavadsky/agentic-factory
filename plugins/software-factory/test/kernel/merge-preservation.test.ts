@@ -373,3 +373,163 @@ describe("droppedImplementDiff on an implement edit the goal head subsumes", () 
     expect(repo!.readFile("shared.txt")).toContain("goal line 12");
   }, 300_000);
 });
+
+/** Base, a goal head, and an implement branch that only makes script.sh executable. */
+function modeOnlyHistory(): { head: string; branch: string } {
+  repo = createTmpRepo();
+  repo.writeFile("script.sh", "echo base\n");
+  const base = repo.commit("base");
+  repo.git(["checkout", "-b", "goal"]);
+  repo.writeFile("goal.txt", "goal\n");
+  const head = repo.commit("goal");
+  repo.git(["checkout", "-b", "implement", base]);
+  repo.git(["update-index", "--chmod=+x", "script.sh"]);
+  repo.git(["commit", "-m", "implement"]);
+  const branch = repo.git(["rev-parse", "HEAD"]).stdout.trim();
+  return { head, branch };
+}
+
+describe("droppedImplementDiff on a mode-only implement change", () => {
+  it("flags the path at the old mode and flags nothing in a clean merge", async () => {
+    const { head, branch } = modeOnlyHistory();
+    expect(await droppedImplementDiff(repo!.dir, head, branch, head)).toEqual([
+      "script.sh",
+    ]);
+    repo!.git(["checkout", "goal"]);
+    const merged = repo!.git(["merge", "--no-edit", branch]);
+    expect(merged.code).toBe(0);
+    const result = repo!.git(["rev-parse", "HEAD"]).stdout.trim();
+    expect(await droppedImplementDiff(repo!.dir, head, branch, result)).toEqual(
+      [],
+    );
+    expect(repo!.git(["ls-tree", "HEAD", "script.sh"]).stdout).toContain(
+      "100755",
+    );
+  }, 300_000);
+});
+
+/** Base, a goal head and an implement branch; sameLine conflicts on line 1. */
+function thirdVersionHistory(sameLine: boolean): {
+  head: string;
+  branch: string;
+} {
+  repo = createTmpRepo();
+  const lines = Array.from({ length: 12 }, (_, i) => `line ${i + 1}`);
+  repo.writeFile("shared.txt", `${lines.join("\n")}\n`);
+  const base = repo.commit("base");
+  repo.git(["checkout", "-b", "goal"]);
+  const goalLines = [...lines];
+  goalLines[0] = "goal line 1";
+  repo.writeFile("shared.txt", `${goalLines.join("\n")}\n`);
+  const head = repo.commit("goal");
+  repo.git(["checkout", "-b", "implement", base]);
+  const branchLines = [...lines];
+  branchLines[sameLine ? 0 : 11] = sameLine
+    ? "implement line 1"
+    : "implement line 12";
+  repo.writeFile("shared.txt", `${branchLines.join("\n")}\n`);
+  const branch = repo.commit("implement");
+  return { head, branch };
+}
+
+describe("droppedImplementDiff on a third-version result", () => {
+  it("flags a manual third version that drops the implement line instead of the clean blend", async () => {
+    const { head, branch } = thirdVersionHistory(false);
+    repo!.git(["checkout", "goal"]);
+    const lines = Array.from({ length: 12 }, (_, i) => `line ${i + 1}`);
+    lines[0] = "goal line 1";
+    lines[5] = "resolved line 6";
+    repo!.writeFile("shared.txt", `${lines.join("\n")}\n`);
+    const result = repo!.commit("result");
+    expect(await droppedImplementDiff(repo!.dir, head, branch, result)).toEqual(
+      ["shared.txt"],
+    );
+  }, 300_000);
+
+  it("flags a manual third-version resolution that drops the implement line", async () => {
+    const { head, branch } = thirdVersionHistory(true);
+    repo!.git(["checkout", "goal"]);
+    const lines = Array.from({ length: 12 }, (_, i) => `line ${i + 1}`);
+    lines[0] = "goal line 1";
+    lines[1] = "resolved line 2";
+    repo!.writeFile("shared.txt", `${lines.join("\n")}\n`);
+    const result = repo!.commit("result");
+    expect(await droppedImplementDiff(repo!.dir, head, branch, result)).toEqual(
+      ["shared.txt"],
+    );
+  }, 300_000);
+});
+
+/**
+ * Goal edits script.sh contents and conflict.txt; implement only makes
+ * script.sh executable and edits conflict.txt the same line as the goal,
+ * so git cannot merge the sides cleanly.
+ */
+function modeOnlyFallbackHistory(): { head: string; branch: string } {
+  repo = createTmpRepo();
+  const lines = Array.from({ length: 12 }, (_, i) => `line ${i + 1}`);
+  repo.writeFile("script.sh", `${lines.join("\n")}\n`);
+  repo.writeFile("conflict.txt", "base conflict\n");
+  const base = repo.commit("base");
+  repo.git(["checkout", "-b", "goal"]);
+  const goalLines = [...lines];
+  goalLines[0] = "goal line 1";
+  repo.writeFile("script.sh", `${goalLines.join("\n")}\n`);
+  repo.writeFile("conflict.txt", "goal conflict\n");
+  const head = repo.commit("goal");
+  repo.git(["checkout", "-b", "implement", base]);
+  repo.writeFile("conflict.txt", "implement conflict\n");
+  repo.git(["add", "-A"]);
+  repo.git(["update-index", "--chmod=+x", "script.sh"]);
+  repo.git(["commit", "-m", "implement"]);
+  const branch = repo.git(["rev-parse", "HEAD"]).stdout.trim();
+  return { head, branch };
+}
+
+describe("droppedImplementDiff on a mode-only change in a third-version result", () => {
+  it("flags the mode-only path a third-version result drops at the old mode", async () => {
+    const { head, branch } = modeOnlyFallbackHistory();
+    repo!.git(["checkout", "goal"]);
+    const lines = Array.from({ length: 12 }, (_, i) => `line ${i + 1}`);
+    lines[0] = "goal line 1";
+    lines[1] = "resolved line 2";
+    repo!.writeFile("script.sh", `${lines.join("\n")}\n`);
+    repo!.writeFile("conflict.txt", "resolved conflict\n");
+    const result = repo!.commit("result");
+    expect(await droppedImplementDiff(repo!.dir, head, branch, result)).toEqual(
+      ["conflict.txt", "script.sh"],
+    );
+  }, 300_000);
+});
+
+/**
+ * Goal and implement each add added.txt with their own content and edit
+ * conflict.txt on the same line, so git cannot merge the sides cleanly.
+ */
+function addedThirdVersionHistory(): { head: string; branch: string } {
+  repo = createTmpRepo();
+  repo.writeFile("conflict.txt", "base conflict\n");
+  const base = repo.commit("base");
+  repo.git(["checkout", "-b", "goal"]);
+  repo.writeFile("conflict.txt", "goal conflict\n");
+  repo.writeFile("added.txt", "goal added\n");
+  const head = repo.commit("goal");
+  repo.git(["checkout", "-b", "implement", base]);
+  repo.writeFile("conflict.txt", "implement conflict\n");
+  repo.writeFile("added.txt", "implement added\n");
+  const branch = repo.commit("implement");
+  return { head, branch };
+}
+
+describe("droppedImplementDiff on a third-version path the implement branch added", () => {
+  it("flags the added path landed as a third version in the fallback", async () => {
+    const { head, branch } = addedThirdVersionHistory();
+    repo!.git(["checkout", "goal"]);
+    repo!.writeFile("conflict.txt", "implement conflict\n");
+    repo!.writeFile("added.txt", "resolved added\n");
+    const result = repo!.commit("result");
+    expect(await droppedImplementDiff(repo!.dir, head, branch, result)).toEqual(
+      ["added.txt"],
+    );
+  }, 300_000);
+});
