@@ -114,3 +114,42 @@ export function withTmp(
     }
   };
 }
+
+/** A task file with an explicit revision and done-when, for PM decision fixtures. */
+export function taskText(
+  slug: string,
+  revision: number,
+  doneWhen: string,
+  extra = "",
+): string {
+  return (
+    [
+      "---",
+      `slug: ${slug}`,
+      `title: ${slug}`,
+      "kind: task",
+      "flow: implement-review",
+      `revision: ${revision}`,
+      "deps: []",
+      "scope:",
+      '  - "src/**"',
+      ...(extra ? [extra] : []),
+      "---",
+      "",
+      `Done when: ${doneWhen}`,
+    ].join("\n") + "\n"
+  );
+}
+
+/** The turn-start snapshot a PM outcome is judged against, by record seq. */
+export function writeSnapshot(
+  root: string,
+  seq: number,
+  texts: Record<string, string>,
+): void {
+  writeFile(
+    root,
+    `.records/demo/pm-snapshots/${seq}.json`,
+    JSON.stringify(texts, null, 2) + "\n",
+  );
+}

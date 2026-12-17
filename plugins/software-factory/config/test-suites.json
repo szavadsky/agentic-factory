@@ -44,6 +44,7 @@
         "test/cli/validate-factory.test.ts",
         "test/cli/validate-plan-check-holds.test.ts",
         "test/cli/validate-plan-check-new.test.ts",
+        "test/cli/validate-pm-fold.test.ts",
         "test/cli/validate-records-layout.test.ts",
         "test/cli/validate-rotation-policy.test.ts",
         "test/cli/validate-run-config.test.ts",
