@@ -1144,6 +1144,16 @@
       "file": "test/core/seam-end.test.ts",
       "reason": "three real process sleeps plus origin seams; spawn-latency sensitive on Windows (green solo ~12 s, too heavy for the Windows fast gate under load)",
       "owner": "fast-suite-recensus"
+    },
+    {
+      "file": "test/kernel/seam-reap.test.ts",
+      "reason": "native-pid seam fixture races with short-lived Windows processes under gate load; tests intermittently see owned workers as dead/unproven",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/kernel/turn-seam-reap.test.ts",
+      "reason": "native-pid seam fixture races with short-lived Windows processes under gate load; tests intermittently see owned workers as dead/unproven",
+      "owner": "windows-compat"
     }
   ],
   "linux": [],

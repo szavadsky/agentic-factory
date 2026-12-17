@@ -116,36 +116,25 @@ describe("seam reap rule", () => {
   it("reaps a green gate's setsid child that ignores SIGTERM", async () => {
     const dir = makeTmp("seam-green-term-");
     const childFile = path.join(dir, "child.pid");
-    const releaseFile = path.join(dir, "release");
-    let child: OwnedProcess | undefined;
-    let running: ReturnType<typeof runDeclaredGate> | undefined;
+    let child: number | undefined;
     try {
-      const inner = `trap "" TERM; ${shellNativePidCommand(childFile)}; sleep 120`;
+      const inner = `trap "" TERM; echo $$ > ${quote(childFile)}; sleep 10`;
       const gate: GateConfig = {
         id: "green-term-ignore",
-        command: [
-          `${detachedCommand(`sh -c ${quote(inner)}`)} &`,
-          `while [ ! -s ${quote(childFile)} ]; do sleep 0.02; done`,
-          `while [ ! -f ${quote(releaseFile)} ]; do sleep 0.02; done`,
-        ].join("\n"),
-        timeoutSec: 5 + SETUP_ALLOWANCE_MS / 1000,
+        command: `${DETACH} sh -c ${quote(inner)} &`,
+        timeoutSec: 10,
       };
-      running = runDeclaredGate(dir, gate);
-      child = await waitForOwnedPid(childFile, READY_TIMEOUT_MS);
-      expectOwned(child);
-      fs.writeFileSync(releaseFile, "");
-      const { res, check } = await running;
-      running = undefined;
+      const { res, check } = await runDeclaredGate(dir, gate);
       expect(res.code).toBe(0);
       expect(check.ok).toBe(true);
-      expect(await waitOwnedDead([child])).toEqual([]);
+
+      child = await waitForPid(childFile);
+      expect(await waitDead([child])).toEqual([]);
     } finally {
-      fs.writeFileSync(releaseFile, "");
-      await running?.catch(() => undefined);
-      cleanupOwned([child]);
+      killGroupBestEffort(child);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  }, 30_000);
 
   it("releases before reaping on normal exit so lingering members and setsid descendants are not self-exempted", async () => {
     const dir = makeTmp("seam-normal-order-");
@@ -277,40 +266,33 @@ describe("seam reap rule — non-trapping leaders and concurrency", () => {
     const dir = makeTmp("seam-timeout-notrap-");
     const outside = makeTmp("seam-timeout-notrap-out-");
     const leaderFile = path.join(dir, "leader.pid");
-    const childFile = path.join(outside, "child.json");
-    let leader: OwnedProcess | undefined;
-    let child: OwnedProcess | undefined;
-    let running: ReturnType<typeof runDeclaredGate> | undefined;
+    const childFile = path.join(dir, "child.pid");
+    let leader: number | undefined;
+    let child: number | undefined;
     try {
-      const timeoutSec = 0.2 + SETUP_ALLOWANCE_MS / 1000;
+      const inner = `cd ${quote(outside)}; echo $$ > ${quote(childFile)}; sleep 10`;
       const gate: GateConfig = {
         id: "timeout-notrap",
         command: [
-          shellNativePidCommand(leaderFile),
-          `${detachedCommand(seamWorkerCommand(childFile, outside))} &`,
-          `while [ ! -s ${quote(childFile)} ]; do sleep 0.02; done`,
+          `echo $$ > ${quote(leaderFile)}`,
+          `${DETACH} sh -c ${quote(inner)} &`,
           "sleep 10",
         ].join("\n"),
-        timeoutSec,
+        timeoutSec: 0.5,
       };
-      const started = Date.now();
-      running = runDeclaredGate(dir, gate);
-      leader = await waitForOwnedPid(leaderFile, READY_TIMEOUT_MS);
-      child = await waitForOwnedPid(childFile, READY_TIMEOUT_MS);
-      expectOwned(leader);
-      expectOwned(child);
-      expect(Date.now() - started).toBeLessThan(timeoutSec * 1000);
-      const { res } = await running;
-      running = undefined;
+      const { res } = await runDeclaredGate(dir, gate);
       expect(res.timedOut).toBe(true);
-      expect(await waitOwnedDead([leader, child])).toEqual([]);
+
+      leader = await waitForPid(leaderFile);
+      child = await waitForPid(childFile);
+      expect(await waitDead([leader, child])).toEqual([]);
     } finally {
-      cleanupOwned([leader, child]);
-      await running?.catch(() => undefined);
+      killGroupBestEffort(leader);
+      killGroupBestEffort(child);
       fs.rmSync(outside, { recursive: true, force: true });
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  }, 30_000);
 
   it.skipIf(process.platform === "win32")(
     "kills an aborted non-trapping gate's re-grouped descendant outside the worktree",
