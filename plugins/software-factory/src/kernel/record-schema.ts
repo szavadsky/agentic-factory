@@ -285,6 +285,7 @@ const rawStepRecordSchema = z
     checks: z.array(checkResultSchema).optional(),
     reusedFrom: z.number().int().optional(),
     testRuntimesFrom: z.number().int().optional(),
+    droppedDiff: z.array(z.string()).optional(),
     edits: workEditsSchema.optional(),
     testRuns: z.number().int().optional(),
     wallMs: z.number().int().optional(),

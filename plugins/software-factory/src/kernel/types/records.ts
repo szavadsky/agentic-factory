@@ -173,6 +173,11 @@ export interface StepRecord {
    * landing reports. The map itself is not copied.
    */
   testRuntimesFrom?: number;
+  /**
+   * Merge records only: implement-branch paths the squash merge result
+   * dropped; non-empty means the landing refused the tree.
+   */
+  droppedDiff?: string[];
   /** Files and lines the turn's commit changed, measured at commit time. */
   edits?: WorkEdits;
   /** Gates run by this record; checks records only. */
@@ -313,6 +318,11 @@ export interface RecordEnd {
   checks?: CheckResult[];
   /** Merge records only; see `StepRecord.testRuntimesFrom`. */
   testRuntimesFrom?: number;
+  /**
+   * Merge records only: implement-branch paths the squash merge result
+   * dropped; non-empty means the landing refused the tree.
+   */
+  droppedDiff?: string[];
   edits?: WorkEdits;
   testRuns?: number;
   wallMs?: number;

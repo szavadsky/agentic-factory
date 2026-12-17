@@ -238,7 +238,9 @@ function confirmedAdjudications(
       attributedFailures(red.checks),
       adjudications,
     );
-    return coverage.covered && !coverage.broken
+    return coverage.covered &&
+      !coverage.broken &&
+      !redAbsentFromLandedTree(records, rec.slug, rec.seq, coverage.confirmed)
       ? coverage.confirmed
       : undefined;
   }
@@ -252,7 +254,61 @@ function confirmedAdjudications(
       adjudication.disposition !== "broken-by-task" &&
       reds.some((check) => adjudicationMatchesCheck(adjudication, check)),
   );
-  return confirmed.length > 0 ? confirmed : undefined;
+  return confirmed.length > 0 &&
+    !redAbsentFromLandedTree(records, rec.slug, rec.seq, confirmed)
+    ? confirmed
+    : undefined;
+}
+
+/**
+ * Whether the adjudicated red is absent from the tree that landed: the
+ * latest successful merge for the slug after the adjudicating record
+ * judged every confirmed gate and carries no non-infra failure matching
+ * any confirmed adjudication, or, with no such landing, a merge record
+ * for the slug after the adjudicating record flagged a non-empty
+ * `droppedDiff` (the red change never landed). A landing whose checks
+ * never ran a confirmed gate proves nothing about that gate.
+ */
+function redAbsentFromLandedTree(
+  records: readonly StepRecord[],
+  slug: string | undefined,
+  adjudicatorSeq: number,
+  confirmed: readonly GateAdjudication[],
+): boolean {
+  if (slug === undefined) return false;
+  let latest: StepRecord | undefined;
+  for (const rec of records) {
+    if (
+      rec.slug !== slug ||
+      rec.step !== "merge" ||
+      rec.seq <= adjudicatorSeq ||
+      rec.ok !== true ||
+      rec.checks === undefined
+    )
+      continue;
+    if (!latest || rec.seq > latest.seq) latest = rec;
+  }
+  if (latest) {
+    const judged = confirmed.every((adjudication) =>
+      latest.checks!.some((check) => check.name === adjudication.gate),
+    );
+    if (!judged) return false;
+    return !latest.checks!.some(
+      (check) =>
+        !check.ok &&
+        !isInfraCheck(check) &&
+        confirmed.some((adjudication) =>
+          adjudicationMatchesCheck(adjudication, check),
+        ),
+    );
+  }
+  return records.some(
+    (rec) =>
+      rec.slug === slug &&
+      rec.step === "merge" &&
+      rec.seq > adjudicatorSeq &&
+      (rec.droppedDiff?.length ?? 0) > 0,
+  );
 }
 
 /**

@@ -573,6 +573,7 @@
         "test/kernel/merge-conflict.test.ts",
         "test/kernel/merge-first-dispatch.test.ts",
         "test/kernel/merge-gate-retry.test.ts",
+        "test/kernel/merge-preservation.test.ts",
         "test/kernel/multirepo-backend-real-e2e.test.ts",
         "test/kernel/multirepo-goal-refs.test.ts",
         "test/kernel/multirepo-landing-crash.test.ts",

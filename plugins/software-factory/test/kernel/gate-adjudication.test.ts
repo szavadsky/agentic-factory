@@ -301,4 +301,110 @@ describe("settleGateAdjudications", () => {
     expect(written).toHaveLength(0);
     expect(all).toHaveLength(2);
   });
+
+  it("opens nothing when the landed merge tree no longer has the adjudicated red", async () => {
+    const records = [
+      implement(1),
+      redFindingsCheck(2),
+      decideWith(3, "approve", [flakyUnit]),
+      script(4, {
+        step: "merge",
+        ok: true,
+        checks: [
+          {
+            name: "unit",
+            ok: true,
+            summary: "pass",
+            output: "",
+            fingerprint: "fp-unit",
+          },
+        ],
+      }),
+    ];
+    const { runtime, written } = fakeRuntime(records);
+    await settleGateAdjudications(runtime, derive([task("a")], records, FLOWS));
+    expect(written).toHaveLength(0);
+  });
+
+  it("still opens a repair when the landed merge tree still has the adjudicated red", async () => {
+    const records = [
+      implement(1),
+      redFindingsCheck(2),
+      decideWith(3, "approve", [flakyUnit]),
+      script(4, {
+        step: "merge",
+        ok: true,
+        checks: [
+          {
+            name: "unit",
+            ok: false,
+            summary: `1 failing: ${TEST_FILE} > times out`,
+            output: `${TEST_FILE} > times out`,
+            fingerprint: "fp-unit",
+          },
+        ],
+      }),
+    ];
+    const { runtime, written } = fakeRuntime(records);
+    await settleGateAdjudications(runtime, derive([task("a")], records, FLOWS));
+    expect(written).toHaveLength(1);
+  });
+
+  it("opens nothing when the landing flagged a dropped implement diff", async () => {
+    const records = [
+      implement(1),
+      redFindingsCheck(2),
+      decideWith(3, "approve", [flakyUnit]),
+      script(4, {
+        step: "merge",
+        ok: false,
+        droppedDiff: ["suite/a.test.ts"],
+      }),
+    ];
+    const { runtime, written } = fakeRuntime(records);
+    await settleGateAdjudications(runtime, derive([task("a")], records, FLOWS));
+    expect(written).toHaveLength(0);
+  });
+});
+
+describe("settleGateAdjudications on landed-tree evidence", () => {
+  it("still opens a repair when the landed merge checks never judged the adjudicated gate", async () => {
+    const records = [
+      implement(1),
+      redFindingsCheck(2),
+      decideWith(3, "approve", [flakyUnit]),
+      script(4, {
+        step: "merge",
+        ok: true,
+        checks: [
+          {
+            name: "lint",
+            ok: true,
+            summary: "pass",
+            output: "",
+            fingerprint: "fp-lint",
+          },
+        ],
+      }),
+    ];
+    const { runtime, written } = fakeRuntime(records);
+    await settleGateAdjudications(runtime, derive([task("a")], records, FLOWS));
+    expect(written).toHaveLength(1);
+  });
+
+  it("still opens a repair when the dropped-diff merge record precedes the adjudicator", async () => {
+    const records = [
+      implement(1),
+      script(2, {
+        step: "merge",
+        ok: false,
+        droppedDiff: ["suite/a.test.ts"],
+      }),
+      redFindingsCheck(3),
+      decideWith(4, "approve", [flakyUnit]),
+    ];
+    const { runtime, written } = fakeRuntime(records);
+    await settleGateAdjudications(runtime, derive([task("a")], records, FLOWS));
+    expect(written).toHaveLength(1);
+  });
 });

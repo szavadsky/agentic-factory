@@ -52,3 +52,6 @@ export type MergeChecksOutcome =
     }
   | { kind: "failed" }
   | { kind: "infra"; infra?: MergeResult["infra"]; cancelled?: boolean };
+
+/** What `squashRepo` returns: a squash commit, a conflict cause, or null when the squash changed nothing. */
+export type SquashOutcome = { commit: string } | { cause: Cause } | null;
