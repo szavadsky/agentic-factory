@@ -383,36 +383,46 @@ function taskFieldFindings(
   return findings;
 }
 
+/**
+ * The one base-eligibility definition the task graph and dispatch share: a
+ * live continuation is dispatchable only from a parked base.
+ */
+export function baseFinding(
+  slug: string,
+  base: string | undefined,
+  known: { has(slug: string): boolean },
+  status: ReadonlyMap<string, TaskStatus> | undefined,
+): string | undefined {
+  if (base === undefined) return undefined;
+  // A terminal continuation is history: its base was cancelled or landed
+  // afterwards and no PM turn can change that edge.
+  if (status && !isLive(status.get(slug))) return undefined;
+  const baseStatus = status?.get(base);
+  if (baseStatus === "parked") return undefined;
+  if (
+    baseStatus === "merged" ||
+    baseStatus === "finished" ||
+    baseStatus === "cancelled"
+  ) {
+    return `task "${slug}" continues "${base}", which is ${baseStatus}`;
+  }
+  if (!known.has(base)) {
+    return `task "${slug}" continues missing task "${base}"`;
+  }
+  if (status !== undefined) {
+    return `task "${slug}" continues "${base}", which is not parked`;
+  }
+  return undefined;
+}
+
 /** Findings for one task's base edge, given the other tasks' statuses. */
 function baseFindings(
   task: TaskFile,
   bySlug: ReadonlyMap<string, TaskFile>,
   status: ReadonlyMap<string, TaskStatus> | undefined,
 ): string[] {
-  if (task.base === undefined) return [];
-  // A terminal continuation is history: its base was cancelled or landed
-  // afterwards and no PM turn can change that edge.
-  if (status && !isLive(status.get(task.slug))) return [];
-  const baseStatus = status?.get(task.base);
-  if (baseStatus === "parked") return [];
-  if (
-    baseStatus === "merged" ||
-    baseStatus === "finished" ||
-    baseStatus === "cancelled"
-  ) {
-    return [
-      `task "${task.slug}" continues "${task.base}", which is ${baseStatus}`,
-    ];
-  }
-  if (!bySlug.has(task.base)) {
-    return [`task "${task.slug}" continues missing task "${task.base}"`];
-  }
-  if (status !== undefined) {
-    return [
-      `task "${task.slug}" continues "${task.base}", which is not parked`,
-    ];
-  }
-  return [];
+  const finding = baseFinding(task.slug, task.base, bySlug, status);
+  return finding === undefined ? [] : [finding];
 }
 
 export function validateTaskGraph(

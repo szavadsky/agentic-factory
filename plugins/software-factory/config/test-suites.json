@@ -271,6 +271,7 @@
         "test/kernel/multirepo-tree-seam.test.ts",
         "test/kernel/multirepo-worktrees.test.ts",
         "test/kernel/next.test.ts",
+        "test/kernel/next-base-guard.test.ts",
         "test/kernel/openrouter.test.ts",
         "test/kernel/outcome-role-schemas-flow.test.ts",
         "test/kernel/outcome-role-schemas.test.ts",
