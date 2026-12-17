@@ -42,79 +42,80 @@ function writeInfraYaml(
   );
 }
 
+const CAUSE_A =
+  "Git shell /tmp resolves to C:\\wt\\a\\.cache\\gate, which is missing";
+const CAUSE_B =
+  "Git shell /tmp resolves to C:\\wt\\b\\.cache\\gate, which is missing";
+const CAUSE_BETA = "beta scratch cache is missing";
+const CAUSE_BETA_CHANGED = "beta scratch cache is corrupt";
+
+function gateStartCheck(cause: string, name = "broken"): CheckResult {
+  return {
+    name,
+    ok: false,
+    summary: "exit 126",
+    output: cause,
+    fingerprint: "fp-start",
+    details: { kind: "infra", cause },
+  };
+}
+
+function timedOutCheck(): CheckResult {
+  return {
+    name: "tests",
+    ok: false,
+    summary: "timed out after 1s",
+    output: "",
+    fingerprint: "fp-timeout",
+    details: { kind: "infra" },
+  };
+}
+
+async function setupAdjudication(
+  incident: Record<string, unknown>,
+  delayMs = 0,
+) {
+  const { repo, goalDir, goal } = setupFlowRepo({
+    gates: [{ id: "broken", command: "exit 126" }],
+  });
+  let turns = 0;
+  const harness = new FakeHarness({ id: "fake" });
+  harness.script(
+    async (req, ctx) => {
+      turns += 1;
+      if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs));
+      writeInfraYaml(goalDir, incident);
+      ctx.writeOutcome(outcome({ summary: "infra verdict delivered" }));
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "infra" }), fallback: true },
+  );
+  const runtime = await makeRuntime(repo, goal, { fake: harness });
+  return { repo, goalDir, runtime, infraTurns: () => turns };
+}
+
+function adjudicate(
+  runtime: KernelRuntime,
+  slug: string,
+  checks: CheckResult[],
+) {
+  return adjudicateInfraChecks(
+    runtime,
+    1,
+    "checks",
+    runtime.paths.goalCheckout,
+    checks,
+    new Set(),
+    { slug, round: 1, lock: true },
+  );
+}
+
 describe("host-fault fingerprint adjudication", () => {
-  const CAUSE_A =
-    "Git shell /tmp resolves to C:\\wt\\a\\.cache\\gate, which is missing";
-  const CAUSE_B =
-    "Git shell /tmp resolves to C:\\wt\\b\\.cache\\gate, which is missing";
-
-  function gateStartCheck(cause: string): CheckResult {
-    return {
-      name: "broken",
-      ok: false,
-      summary: "exit 126",
-      output: cause,
-      fingerprint: "fp-start",
-      details: { kind: "infra", cause },
-    };
-  }
-
-  function timedOutCheck(): CheckResult {
-    return {
-      name: "tests",
-      ok: false,
-      summary: "timed out after 1s",
-      output: "",
-      fingerprint: "fp-timeout",
-      details: { kind: "infra" },
-    };
-  }
-
-  async function setupAdjudication(
-    incident: Record<string, unknown>,
-    delayMs = 0,
-  ) {
-    const { repo, goalDir, goal } = setupFlowRepo({
-      gates: [{ id: "broken", command: "exit 126" }],
-    });
-    let turns = 0;
-    const harness = new FakeHarness({ id: "fake" });
-    harness.script(
-      async (req, ctx) => {
-        turns += 1;
-        if (delayMs)
-          await new Promise((resolve) => setTimeout(resolve, delayMs));
-        writeInfraYaml(goalDir, incident);
-        ctx.writeOutcome(outcome({ summary: "infra verdict delivered" }));
-        return fakeTurnResult(req);
-      },
-      { when: whenTurn({ step: "infra" }), fallback: true },
-    );
-    const runtime = await makeRuntime(repo, goal, { fake: harness });
-    return { repo, goalDir, runtime, infraTurns: () => turns };
-  }
-
-  function adjudicate(
-    runtime: KernelRuntime,
-    slug: string,
-    checks: CheckResult[],
-  ) {
-    return adjudicateInfraChecks(
-      runtime,
-      1,
-      "checks",
-      runtime.paths.goalCheckout,
-      checks,
-      new Set(),
-      { slug, round: 1, lock: true },
-    );
-  }
-
   it(
     "fingerprints a 126 host fault by gates and normalised cause, never by slug or timeout",
     () => {
       expect(hostFaultFingerprint([gateStartCheck(CAUSE_A)])).toBe(
-        "broken|git shell /tmp resolves to <path> which is missing",
+        '[["broken","git shell /tmp resolves to <path> which is missing"]]',
       );
       expect(hostFaultFingerprint([gateStartCheck(CAUSE_B)])).toBe(
         hostFaultFingerprint([gateStartCheck(CAUSE_A)]),
@@ -129,6 +130,35 @@ describe("host-fault fingerprint adjudication", () => {
           gateStartCheck("a completely different scratch failure"),
         ]),
       ).not.toBe(hostFaultFingerprint([gateStartCheck(CAUSE_A)]));
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "fingerprints the complete unordered gate-cause set: reordering coalesces but a changed second cause does not",
+    () => {
+      const alpha = gateStartCheck(CAUSE_A, "alpha");
+      const beta = gateStartCheck(CAUSE_BETA, "beta");
+      const baseline = hostFaultFingerprint([alpha, beta]);
+      expect(baseline).toBeDefined();
+      expect(
+        hostFaultFingerprint([beta, gateStartCheck(CAUSE_B, "alpha")]),
+      ).toBe(baseline);
+      expect(
+        hostFaultFingerprint([
+          alpha,
+          gateStartCheck(CAUSE_BETA_CHANGED, "beta"),
+        ]),
+      ).not.toBe(baseline);
+      expect(
+        hostFaultFingerprint([
+          gateStartCheck(CAUSE_BETA, "alpha"),
+          gateStartCheck(CAUSE_A, "beta"),
+        ]),
+      ).not.toBe(baseline);
+      expect(
+        hostFaultFingerprint([alpha, beta, gateStartCheck(CAUSE_A, "alpha")]),
+      ).toBe(baseline);
     },
     TEST_TIMEOUT_MS,
   );
@@ -165,6 +195,45 @@ describe("host-fault fingerprint adjudication", () => {
         expect(state.incidents[0]?.slug).toBeUndefined();
         expect(state.incidents[0]?.handling).toBe("stop");
         expect(state.incidents[0]?.gates).toEqual(["broken"]);
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "gives a changed second cause a fresh infra turn instead of the cached stop, while a reorder reuses it",
+    async () => {
+      const { repo, runtime, infraTurns } = await setupAdjudication({
+        verdict: "infra",
+        handling: "stop",
+      });
+      try {
+        const first = await adjudicate(runtime, "a", [
+          gateStartCheck(CAUSE_A, "alpha"),
+          gateStartCheck(CAUSE_BETA, "beta"),
+        ]);
+        expect(first.infra).toBeDefined();
+        expect(infraTurns()).toBe(1);
+        const reordered = await adjudicate(runtime, "b", [
+          gateStartCheck(CAUSE_BETA, "beta"),
+          gateStartCheck(CAUSE_B, "alpha"),
+        ]);
+        expect(reordered.infra).toBeDefined();
+        expect(infraTurns()).toBe(1);
+        const changed = await adjudicate(runtime, "c", [
+          gateStartCheck(CAUSE_A, "alpha"),
+          gateStartCheck(CAUSE_BETA_CHANGED, "beta"),
+        ]);
+        expect(changed.infra).toBeDefined();
+        expect(infraTurns()).toBe(2);
+        const state = await loadInfraHandling(runtime.paths.recordsDir);
+        expect(state.incidents).toHaveLength(2);
+        expect(state.incidents.map((incident) => incident.slug)).toEqual([
+          undefined,
+          undefined,
+        ]);
       } finally {
         cleanupFlowRepo(repo);
       }
