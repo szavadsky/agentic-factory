@@ -227,18 +227,39 @@ function fileTasks(
  * wave-end steward repairs it after zeta lands.
  */
 function scriptResumedTasks(ctx: SagaE2ECtx): void {
+  // Hold alpha's review until beta's review has run, so both branch reviews
+  // complete before either merge can advance the base. Otherwise alpha could
+  // merge first and beta's later merge would become a pre-review sync
+  // conflict instead of the post-review merge conflict scripted below.
+  let releaseBetaReview: () => void = () => {};
+  const betaReviewRanPromise = new Promise<void>((resolve) => {
+    releaseBetaReview = resolve;
+  });
   ctx.second.script(writes(SHARED, "alpha\n"), {
     when: taskTurn("alpha.build", "implement"),
   });
-  ctx.second.script(approver("alpha approved"), {
-    when: taskTurn("alpha.build", "review"),
-  });
+  ctx.second.script(
+    async (req, turnedCtx) => {
+      await betaReviewRanPromise;
+      return approver("alpha approved")(req, turnedCtx);
+    },
+    {
+      when: taskTurn("alpha.build", "review"),
+    },
+  );
   ctx.second.script(writes(SHARED, "beta\n"), {
     when: taskTurn("beta.build", "implement"),
   });
-  ctx.second.script(approver("beta approved"), {
-    when: taskTurn("beta.build", "review"),
-  });
+  ctx.second.script(
+    async (req, turnedCtx) => {
+      const result = await approver("beta approved")(req, turnedCtx);
+      releaseBetaReview();
+      return result;
+    },
+    {
+      when: taskTurn("beta.build", "review"),
+    },
+  );
   ctx.second.script(
     (req, turnedCtx) => {
       expect(promptWithMap(req)).toContain(SHARED);
