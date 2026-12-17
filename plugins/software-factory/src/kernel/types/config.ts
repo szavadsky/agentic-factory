@@ -70,11 +70,10 @@ export interface GateConfig {
     regex?: GateRegex[];
     noise?: string[];
   };
-  /**
-   * Wall for this gate's command, in seconds. Absent or not a positive finite
-   * number falls back to `GATE_TIMEOUT_SEC`; it never disables the timeout.
-   */
+  /** Wall in seconds; absent/invalid falls back to `GATE_TIMEOUT_SEC` (never disables). */
   timeoutSec?: number;
+  /** Windows-only override for `timeoutSec`; absent/invalid falls back to `timeoutSec`. */
+  windowsTimeoutSec?: number;
   /** A red from this gate is recorded and shown, never blocking. Absent or false gates the tree. */
   advisory?: boolean;
   /** Absent is `fast`; a `slow` gate never runs on task checks, merge checks or baseline. */

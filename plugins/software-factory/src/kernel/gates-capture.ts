@@ -2,6 +2,7 @@
 
 import type { Finding, FindingOverflow } from "../core/checks/findings.js";
 import type { ProcessResult } from "../core/proc.js";
+import type { HostPlatform } from "../core/os/types.js";
 import { gateTimeoutSec } from "./gate-command.js";
 import { gateEvidenceLines, gateStartCause } from "./gates-normalise.js";
 import type {
@@ -95,6 +96,7 @@ export function captureSuffix(capture: GateCapture): string {
  */
 export function gateDetails(
   gate: GateConfig,
+  platform: HostPlatform,
   roots: readonly string[],
   findings: readonly Finding[],
   capture: GateCapture,
@@ -112,7 +114,7 @@ export function gateDetails(
   };
   if (res?.timedOut) {
     details.kind = "infra";
-    details.cause = `timed out after ${gateTimeoutSec(gate)}s`;
+    details.cause = `timed out after ${gateTimeoutSec(gate, platform)}s`;
   } else if (res && (res.code === 126 || res.code === 127)) {
     details.kind = "infra";
     details.cause = gateStartCause(res.stderr, res.code);

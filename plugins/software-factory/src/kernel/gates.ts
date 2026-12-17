@@ -3,7 +3,8 @@ import { findingErrorCount } from "../core/checks/findings.js";
 import type { Finding, FindingOverflow } from "../core/checks/findings.js";
 import type { CheckAttribution, CheckResult } from "../core/checks/types.js";
 import { fingerprintText } from "../core/fingerprint.js";
-import type { Os } from "../core/os/index.js";
+import { hostOs } from "../core/os/index.js";
+import type { HostPlatform } from "../core/os/types.js";
 import type { ProcessResult } from "../core/proc.js";
 import { errorMessage } from "../core/text.js";
 import { AcquireAborted, type Semaphores } from "../core/semaphores.js";
@@ -43,6 +44,7 @@ import type {
   DeclaredGateRun,
   FindingSource,
   GateCapture,
+  GateOs,
 } from "./gates-types.js";
 import { resolveGates } from "./infra.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
@@ -108,6 +110,7 @@ function gatePassed(
 /** The one line a fix turn reads: why the gate is red, or `pass`. */
 function gateSummary(
   gate: GateConfig,
+  platform: HostPlatform,
   res: ProcessResult,
   findings: readonly Finding[],
   overflow: FindingOverflow | undefined,
@@ -119,7 +122,7 @@ function gateSummary(
 ): string {
   const suffix = note ? `; note: ${note}` : "";
   if (ok) return `pass${suffix}`;
-  if (res.timedOut) return `timed out after ${gateTimeoutSec(gate)}s`;
+  if (res.timedOut) return `timed out after ${gateTimeoutSec(gate, platform)}s`;
   if (res.code === 126 || res.code === 127) return `exit ${res.code}`;
   if (flakeError) return `${flakeError}${captureSuffix(capture)}`;
   if (reportDecides && findingErrorCount(findings, overflow) > 0)
@@ -138,7 +141,7 @@ export async function runDeclaredGate(
   semaphores?: Semaphores,
   signal?: AbortSignal,
   skipEnv?: Record<string, string>,
-  os?: Pick<Os, "shellScratchProblems">,
+  os?: GateOs,
 ): Promise<DeclaredGateRun> {
   const names = gate.semaphores ?? [];
   const release = await semaphores?.acquire(names, signal);
@@ -181,8 +184,9 @@ async function runGateUnheld(
   gate: GateConfig,
   extraEnv?: Record<string, string>,
   signal?: AbortSignal,
-  os?: Pick<Os, "shellScratchProblems">,
+  os?: GateOs,
 ): Promise<DeclaredGateRun> {
+  const platform = os?.platform ?? hostOs().platform;
   const paths = gateReportPaths(gate, cwd);
   for (const file of Object.values(paths)) {
     if (file) fs.rmSync(file, { force: true });
@@ -249,6 +253,7 @@ async function runGateUnheld(
       ok,
       summary: gateSummary(
         gate,
+        platform,
         res,
         findings,
         findingOverflow,
@@ -274,6 +279,7 @@ async function runGateUnheld(
       ...(flaky.length > 0 ? { flaky } : {}),
       details: gateDetails(
         gate,
+        platform,
         roots,
         findings,
         capture,

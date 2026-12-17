@@ -4,7 +4,8 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { hostOs, type Os } from "../core/os/index.js";
+import { hostOs } from "../core/os/index.js";
+import type { HostPlatform } from "../core/os/types.js";
 import { type ProcessResult, runProcess } from "../core/proc.js";
 import { newSeamId } from "../core/seam-marker.js";
 import {
@@ -17,22 +18,33 @@ import { errorMessage } from "../core/text.js";
 import { withGateLoad } from "./gate-load.js";
 import type { CapturedGroup, SeamRoot } from "../core/types.js";
 import { GATE_CAPTURE_CAP } from "./gates-normalise.js";
-import type { GateCleanupFailure, GateCommandRun } from "./gates-types.js";
+import type {
+  GateCleanupFailure,
+  GateCommandRun,
+  GateOs,
+} from "./gates-types.js";
 import type { GateConfig } from "./types.js";
 
 export const GATE_TIMEOUT_SEC = 900;
 
 /**
- * The wall one gate runs under: its declared `timeoutSec` when that is a
- * positive finite number, else the shared default. `runProcess` treats zero or
- * a negative wall as no timeout at all, so an invalid declaration must land on
- * the ceiling rather than disable it.
+ * The wall one gate runs under: on Windows, its declared windows override when
+ * that is a positive finite number; otherwise its declared `timeoutSec` when
+ * that is a positive finite number; else the shared default. `runProcess`
+ * treats zero or a negative wall as no timeout at all, so an invalid
+ * declaration must land on the ceiling rather than disable it.
  */
-export function gateTimeoutSec(gate: Pick<GateConfig, "timeoutSec">): number {
-  const wall = gate.timeoutSec;
-  return typeof wall === "number" && Number.isFinite(wall) && wall > 0
-    ? wall
-    : GATE_TIMEOUT_SEC;
+export function gateTimeoutSec(
+  gate: Pick<GateConfig, "timeoutSec" | "windowsTimeoutSec">,
+  platform: HostPlatform = hostOs().platform,
+): number {
+  const validWall = (wall: unknown): number | undefined =>
+    typeof wall === "number" && Number.isFinite(wall) && wall > 0
+      ? wall
+      : undefined;
+  const override =
+    platform === "windows" ? validWall(gate.windowsTimeoutSec) : undefined;
+  return override ?? validWall(gate.timeoutSec) ?? GATE_TIMEOUT_SEC;
 }
 
 interface GateEnvPlan {
@@ -131,6 +143,7 @@ async function runGateInSeam(
   command: string,
   env: Record<string, string> | undefined,
   signal: AbortSignal | undefined,
+  platform: HostPlatform,
 ): Promise<{ result: ProcessResult; cleanup?: GateCleanupFailure }> {
   const seamId = newSeamId();
   let pgid: number | undefined;
@@ -144,7 +157,7 @@ async function runGateInSeam(
       env,
       signal,
       seam: seamId,
-      timeoutSec: gateTimeoutSec(gate),
+      timeoutSec: gateTimeoutSec(gate, platform),
       maxOutputBytes: GATE_CAPTURE_CAP,
       onSpawn: (pid) => {
         pgid = pid;
@@ -203,7 +216,7 @@ export async function runGateCommand(
   command: string,
   extraEnv?: Record<string, string>,
   signal?: AbortSignal,
-  os: Pick<Os, "shellScratchProblems"> = hostOs(),
+  os: GateOs = hostOs(),
 ): Promise<GateCommandRun> {
   let roots: string[] = [cwd];
   const { result: outcome, load } = await withGateLoad(async () => {
@@ -241,7 +254,14 @@ export async function runGateCommand(
     }
     let env = plan.vars;
     if (extraEnv) env = { ...env, ...extraEnv };
-    return runGateInSeam(cwd, gate, command, env, signal);
+    return runGateInSeam(
+      cwd,
+      gate,
+      command,
+      env,
+      signal,
+      os.platform ?? hostOs().platform,
+    );
   });
   return {
     result: outcome.result,

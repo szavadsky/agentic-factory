@@ -48,6 +48,7 @@ export interface FlowRepoOptions {
       regex?: { pattern: string; tool?: string; rule?: string }[];
     };
     timeoutSec?: number;
+    windowsTimeoutSec?: number;
     tier?: "fast" | "slow";
     describe?: string;
   }[];
@@ -194,6 +195,9 @@ export function setupFlowRepo(opts: FlowRepoOptions = {}): FlowRepo {
         ...(g.env ? { env: g.env } : {}),
         ...(g.format ? { format: g.format } : {}),
         ...(g.timeoutSec !== undefined ? { timeoutSec: g.timeoutSec } : {}),
+        ...(g.windowsTimeoutSec !== undefined
+          ? { windowsTimeoutSec: g.windowsTimeoutSec }
+          : {}),
         ...(g.tier ? { tier: g.tier } : {}),
         ...(g.describe ? { describe: g.describe } : {}),
       })),

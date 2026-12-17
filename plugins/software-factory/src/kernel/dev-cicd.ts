@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { hostOs } from "../core/os/index.js";
+import type { HostPlatform } from "../core/os/types.js";
 import { runProcess } from "../core/proc.js";
 import { errorMessage } from "../core/text.js";
 import {
@@ -290,6 +292,7 @@ export async function runDevPipeline(
   iteration: number,
   concern: OpenDevCicdConcern,
   tasks: readonly TaskFile[],
+  platform: HostPlatform = hostOs().platform,
 ): Promise<DevPipelineRunResult> {
   const startedAt = Date.now();
   const turn = await runtime.store.startRecord(
@@ -348,7 +351,9 @@ export async function runDevPipeline(
     : Math.ceil(DEFAULT_TIMEOUTS.abortMs / 1000);
   const commands: readonly string[] = runtime.configs.repo.devPipeline ?? [];
   const testsGate = declaredTestsGate(runtime);
-  const pipelineBoundSec = testsGate ? gateTimeoutSec(testsGate) : turnAbortSec;
+  const pipelineBoundSec = testsGate
+    ? gateTimeoutSec(testsGate, platform)
+    : turnAbortSec;
 
   let body: DevPipelineBodyResult;
   try {
@@ -358,7 +363,7 @@ export async function runDevPipeline(
         concern,
         worktree,
         pipelineBoundSec,
-        { iteration },
+        { iteration, platform },
       );
       if ("error" in recovered) return finishFailed(recovered);
       body = {

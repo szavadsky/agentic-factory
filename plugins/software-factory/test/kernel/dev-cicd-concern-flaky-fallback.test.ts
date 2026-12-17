@@ -15,6 +15,8 @@ import {
   handleStandardTaskStep,
   seedCommittedTask,
   seedConcernRaise,
+  setDevPipeline,
+  writePipelineScript,
 } from "./dev-cicd-dispatch-helpers.js";
 import { task } from "./helpers.js";
 import {
@@ -355,6 +357,125 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
     );
     expect(res.record.cicdPipeline?.summary).toContain(
       'tests gate "tests" could not run',
+    );
+  }, 60_000);
+});
+
+describe("dev CI/CD concern pipeline wall", () => {
+  const repos: ReturnType<typeof setupFlowRepo>["repo"][] = [];
+
+  afterEach(() => {
+    for (const repo of repos.splice(0)) cleanupFlowRepo(repo);
+  });
+
+  it("bounds a custom devPipeline by the tests gate's effective wall on each platform", async () => {
+    const flowRepo = setupFlowRepo({
+      git: false,
+      gates: [
+        {
+          id: "tests",
+          command: GATE_COMMAND,
+          timeoutSec: 30,
+          windowsTimeoutSec: 0.2,
+        },
+      ],
+    });
+    repos.push(flowRepo.repo);
+    const { repo, goal } = flowRepo;
+    const cmd = writePipelineScript(
+      repo,
+      "sleep 1\nprintf 'outcome: ok\\nsummary: fixed\\n'\n",
+      { commit: false },
+    );
+    setDevPipeline(repo, [cmd], { commit: false });
+    const runtime = await makeRuntime(
+      repo,
+      goal,
+      {},
+      { prepareIntegrationCheckout: false },
+    );
+    await writeTask(runtime, task("dev-1"));
+    fs.mkdirSync(taskWorktreePath(runtime, "dev-1"), { recursive: true });
+
+    const windows = await runDevPipeline(
+      runtime,
+      1,
+      concern("dev-1", "pipeline flakes"),
+      [],
+      "windows",
+    );
+    expect(windows.ok).toBe(true);
+    expect(windows.record.cicdPipeline?.couldNotStart).toBe(true);
+    expect(windows.record.cicdPipeline?.summary).toContain(
+      "devPipeline command timed out after 0.2s",
+    );
+    await Bun.sleep(2_000);
+
+    const linux = await runDevPipeline(
+      runtime,
+      2,
+      { ...concern("dev-1", "pipeline flakes"), concernSeq: 2 },
+      [],
+      "linux",
+    );
+    expect(linux.outcome).toBe("ok");
+    expect(linux.record.cicdPipeline?.summary).toContain("fixed");
+  }, 60_000);
+
+  it("confirms named files under the effective wall and keeps the tighter bound timeout", async () => {
+    const flowRepo = setupFlowRepo({
+      git: false,
+      gates: [
+        {
+          id: "tests",
+          command: GATE_COMMAND,
+          timeoutSec: 30,
+          windowsTimeoutSec: 0.2,
+        },
+      ],
+    });
+    repos.push(flowRepo.repo);
+    const { repo, goal } = flowRepo;
+    const runtime = await makeRuntime(
+      repo,
+      goal,
+      {},
+      { prepareIntegrationCheckout: false },
+    );
+    await writeTask(runtime, task("dev-1"));
+    const runnerDir = path.join(taskWorktreePath(runtime, "dev-1"), "pkg");
+    fs.mkdirSync(path.join(runnerDir, "scripts"), { recursive: true });
+    fs.mkdirSync(path.join(runnerDir, "test"), { recursive: true });
+    fs.writeFileSync(
+      path.join(runnerDir, "scripts", "run-tests.ts"),
+      "await Bun.sleep(1_000);\nprocess.exit(0);\n",
+    );
+    fs.writeFileSync(path.join(runnerDir, "test", "a.test.ts"), "// named\n");
+
+    const windows = await runDevPipeline(
+      runtime,
+      1,
+      concern("dev-1", "pkg/test/a.test.ts flakes"),
+      [],
+      "windows",
+    );
+    expect(windows.ok).toBe(true);
+    expect(windows.record.cicdPipeline?.couldNotStart).toBe(true);
+    expect(windows.record.cicdPipeline?.summary).toContain(
+      "timed out after 0.7s",
+    );
+    await Bun.sleep(2_000);
+
+    const linux = await runDevPipeline(
+      runtime,
+      2,
+      { ...concern("dev-1", "pkg/test/a.test.ts flakes"), concernSeq: 2 },
+      [],
+      "linux",
+    );
+    expect(linux.outcome).toBe("temporary workaround");
+    expect(linux.record.cicdPipeline?.summary).toContain(
+      "green on attempt 1 of 2",
     );
   }, 60_000);
 });

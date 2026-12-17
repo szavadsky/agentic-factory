@@ -26,7 +26,8 @@ baseBranch: main
   as worktree-relative paths (`format` and `codingRules` take no `..`, `~`, or
   absolute path; a gate `env` value may be any string — a relative one is
   created per worktree and exported absolute, an absolute one passes to the
-  command as written).
+  command as written). Each gate's wall is `timeoutSec` seconds (default
+  900); optional positive `windowsTimeoutSec` overrides it only on Windows.
 
 ## repo-xml workspace
 
@@ -98,9 +99,10 @@ Compatibility note: launching from the manifest repo itself (rather than a works
 `.factory/artifacts`; multi-repo override as above), `artifacts` (`backend` `folder`/`same-repo`/`git-repo`,
 optional `root`, `remote` only for `git-repo`), `identity` (`name`, `email`),
 `setup` (commands), `devPipeline`, `gates` (each: `id`, `command`,
-optional `semaphores`, `timeoutSec`, `advisory`, `tier` `fast`/`slow`,
-`describe`, `env`, `format` with `junit`/`ctrf`/`sarif`/`regex{pattern, tool?,
-rule?, severity?}`/`noise`), `semaphores`, `requireGates` (default `true`),
+optional `semaphores`, `timeoutSec`, `windowsTimeoutSec`, `advisory`,
+`tier` `fast`/`slow`, `describe`, `env`, `format` with
+`junit`/`ctrf`/`sarif`/`regex{pattern, tool?, rule?, severity?}`/`noise`),
+`semaphores`, `requireGates` (default `true`),
 `codingRules`, `parkRoutes` (per cause: `action`, `reason`, `exception`),
 `cleanliness` (`maxFileSizeBytes`, `allowedExtensions`, `allowedFiles`),
 `containment` (`ignore`, `ignoreDefaults`),
