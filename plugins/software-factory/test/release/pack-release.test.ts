@@ -70,9 +70,13 @@ beforeAll(() => {
   outRoot = makeTmp("pack-release-out-");
   packed = packRelease({ outDir: outRoot });
   const extractRoot = makeTmp("pack-release-extract-");
-  const untar = spawnSync("tar", ["-xzf", packed.tarball, "-C", extractRoot], {
-    encoding: "utf8",
-  });
+  // A relative archive name: an absolute `C:\...` reads as a remote host to
+  // GNU tar on Windows.
+  const untar = spawnSync(
+    "tar",
+    ["-xzf", path.basename(packed.tarball), "-C", extractRoot],
+    { cwd: path.dirname(packed.tarball), encoding: "utf8" },
+  );
   if (untar.status !== 0) {
     throw new Error(`tar extract failed: ${untar.stderr || untar.stdout}`);
   }
