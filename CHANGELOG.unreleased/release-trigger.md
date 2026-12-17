@@ -1,0 +1,1 @@
+- Release publishing reconciles on a 5-minute schedule (`release.yml`): a bot auto-merge emits no post-merge event, so the merged `Release` PR's tag is published by the schedule when the version is untagged.
