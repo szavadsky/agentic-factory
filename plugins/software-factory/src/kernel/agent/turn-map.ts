@@ -34,7 +34,11 @@
  * concurrent turns each in its own record directory cannot overwrite one
  * another. Publishing fails loudly: a turn whose map cannot be written
  * never falls back to sending the prepared text inline or clipped. The map
- * is retired with the turn's transient inputs once repairs are done.
+ * is retired with the turn's transient inputs once repairs are done. The
+ * map's Sections index lists each section with its exact 1-based inclusive
+ * line ranges and UTF-8 byte sizes, so an agent can make selective reads
+ * by range and spend the full bytes once — no extra artifact or lifecycle
+ * beyond the map itself.
  */
 
 import { createHash } from "node:crypto";
@@ -69,6 +73,21 @@ const ASSIGNMENT_LABELS: Readonly<Record<string, string>> = {
 
 function utf8Length(text: string): number {
   return Buffer.byteLength(text, "utf8");
+}
+
+/**
+ * The number of newline-delimited lines in `text`, including the trailing
+ * empty line that a value ending in "\n" occupies in the map, counted
+ * without splitting it.
+ */
+function valueLineCount(text: string): number {
+  let count = 1;
+  let index = text.indexOf("\n");
+  while (index !== -1) {
+    count++;
+    index = text.indexOf("\n", index + 1);
+  }
+  return count;
 }
 
 /**
@@ -108,12 +127,15 @@ function renderMap(
   facts: TurnMapFacts,
   values: Readonly<Record<string, unknown>>,
 ): string {
-  const lines = [
+  let lines = [
     "# Turn context map",
     "",
     "Context map prepared for you; starting point in building context. " +
-      "Read it incrementally by section (§name) — only the sections you need, " +
-      "never the whole pack at once. The instruction carries the delivery " +
+      "Start with the Sections index, which gives the exact 1-based " +
+      "inclusive map line ranges and UTF-8 byte sizes for each section; " +
+      "read only the needed ranges, not the whole map. Trust the Sections " +
+      "index over payload Markdown headings when locating a section. " +
+      "The instruction carries the delivery " +
       "contract; a follow-up that names no assignment finds it in the entry " +
       "points below. Prepared evidence is below by reference.",
     "",
@@ -139,13 +161,21 @@ function renderMap(
   );
   if (instructionSection) {
     lines.push(
-      `- full rendered ask: §${instructionSection.name} — read it in full before acting`,
+      `- full rendered ask: §${instructionSection.name} — read its indexed line range before acting`,
     );
   }
   lines.push("", "## Sections", "");
+  let cursor = lines.length + sections.length + 1;
+  const indexLines: string[] = [];
   for (const section of sections) {
-    lines.push(`- §${section.name} (${utf8Length(section.value)} bytes)`);
+    const start = cursor + 3;
+    const end = start + valueLineCount(section.value) - 1;
+    cursor = end + 1;
+    indexLines.push(
+      `- §${section.name} — lines ${start}-${end} (1-based inclusive), ${utf8Length(section.value)} bytes`,
+    );
   }
+  lines = [...lines, ...indexLines];
   for (const section of sections) {
     lines.push("", `## ${section.name}`, "", section.value);
   }
@@ -222,9 +252,10 @@ function renderEnvelope(
   const core = [
     `Context map prepared for you: \`${mapPath}\` — starting point in ` +
       `building context.`,
-    `The complete rendered ask is in the map as §${instructionName}; read ` +
-      `it in full before acting. Prepared inputs are in the map by section ` +
-      `(§name); read it incrementally instead of expecting them inline.`,
+    `Start with the map's Sections index for exact 1-based inclusive line ` +
+      `ranges and byte sizes; the complete rendered ask is ` +
+      `§${instructionName} — read its indexed line range before acting, ` +
+      `and fetch only the ranges you need (§name) instead of the whole map.`,
     `- outcome: \`${facts.outcomePath}\``,
     ...(facts.validateCmd
       ? [
@@ -265,6 +296,23 @@ function renderEnvelope(
 }
 
 /**
+ * The section name for the whole rendered ask: `instruction`, unless a
+ * prepared input already carries that name, in which case
+ * `full_instruction`, suffixed with `_2`, `_3`, ... until unused.
+ */
+function instructionSectionName(sections: readonly TurnMapSection[]): string {
+  const names = new Set(sections.map((section) => section.name));
+  if (!names.has("instruction")) return "instruction";
+  let candidate = "full_instruction";
+  let suffix = 2;
+  while (names.has(candidate)) {
+    candidate = `full_instruction_${suffix}`;
+    suffix++;
+  }
+  return candidate;
+}
+
+/**
  * The instruction for one ask: `prompt` with each prepared input replaced
  * by its map reference, preceded by the map pointer. A prompt carrying no
  * prepared input over the threshold is returned unchanged and publishes
@@ -299,8 +347,9 @@ export function applyTurnMap(
     }
     const pointer =
       `Context map prepared for you: \`${mapPath}\` — starting point in ` +
-      `building context. Prepared inputs are in the map by section (§name); ` +
-      `read it incrementally instead of expecting them inline below.\n\n`;
+      `building context. Start with the map's Sections index and read only ` +
+      `the line ranges you need (§name) instead of the whole map; prepared ` +
+      `inputs are there instead of inline below.\n\n`;
     const candidate = `${pointer}${instruction}`;
     if (utf8Length(candidate) <= TURN_MAP_MAX_PROMPT_BYTES) {
       const publishedPath = publishTurnMap(facts.outcomePath, content);
@@ -314,11 +363,7 @@ export function applyTurnMap(
   } else if (utf8Length(prompt) <= TURN_MAP_MAX_PROMPT_BYTES) {
     return { prompt };
   }
-  const instructionName = sections.some(
-    (section) => section.name === "instruction",
-  )
-    ? "full_instruction"
-    : "instruction";
+  const instructionName = instructionSectionName(sections);
   let instructionValue = prompt;
   for (const section of longestFirst) {
     instructionValue = instructionValue

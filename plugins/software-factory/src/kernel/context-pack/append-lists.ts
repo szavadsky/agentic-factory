@@ -49,7 +49,11 @@ export function appendIntentChanges(
       `- ${change.steer} (${change.relPath}) — intent turn ${change.record}`,
     );
     if (change.diff !== undefined) {
-      lines.push("", "```diff", ...change.diff.split("\n"), "```");
+      lines.push("", "```diff");
+      for (const diffLine of change.diff.split("\n")) {
+        lines.push(diffLine);
+      }
+      lines.push("```");
     } else {
       lines.push(
         `  - not carried: ${change.failure ?? "no outcome recorded"}; the steer still needs the architect`,

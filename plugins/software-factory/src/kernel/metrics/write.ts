@@ -83,14 +83,23 @@ export async function writeMetrics(
   };
 
   for (const iteration of iterations) {
-    await store.iterations.write(
+    const iterationText = yaml.stringify(iteration);
+    const existingIterationText = await store.iterations.read(
       iteration.n,
       "metrics.yaml",
-      yaml.stringify(iteration),
     );
+    if (existingIterationText !== iterationText) {
+      await store.iterations.write(iteration.n, "metrics.yaml", iterationText);
+    }
   }
   const text = yaml.stringify(metrics);
-  await store.writeFile("metrics.yaml", text);
+  if (text !== existingText) {
+    await store.writeFile("metrics.yaml", text);
+  }
   // The outbox notifies the owner; the metrics themselves have one copy above.
-  await store.mailbox.write("outbox", "metrics.yaml", "metrics.yaml\n");
+  const outboxText = "metrics.yaml\n";
+  const existingOutboxText = await store.mailbox.read("outbox", "metrics.yaml");
+  if (existingOutboxText !== outboxText) {
+    await store.mailbox.write("outbox", "metrics.yaml", outboxText);
+  }
 }

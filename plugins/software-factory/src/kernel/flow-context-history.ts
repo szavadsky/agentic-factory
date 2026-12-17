@@ -4,7 +4,12 @@
  * gate request count. Pure reads over the record list.
  */
 import { recordedConcernId } from "../core/concerns.js";
-import { deriveConcerns, isConcernDismissed } from "./concern-dispositions.js";
+import type { ConcernDisposition } from "./concern-disposition-types.js";
+import {
+  concernIdentitiesForRecord,
+  deriveConcerns,
+  isConcernDismissed,
+} from "./concern-dispositions.js";
 import { DECIDE_STEP } from "./pending-signal.js";
 import {
   bySeq,
@@ -17,7 +22,12 @@ import {
   isVerdictStep,
   validateRunBefore,
 } from "./review.js";
-import type { FlowDefinition, StepRecord, TaskState } from "./types.js";
+import type {
+  FlowDefinition,
+  StepRecord,
+  TaskFile,
+  TaskState,
+} from "./types.js";
 
 /** The step's ended agent sessions for this task, oldest first. */
 export function resumePriors(
@@ -108,13 +118,38 @@ export function fixDispositions(
 }
 
 /**
+ * Whether a realized disposition still leaves this concern to this task:
+ * addressed/dismissed concerns and ones handed off to another task or the
+ * architect do not; a concern this task owns or fixes stays available. With
+ * no disposition, the concern is still open.
+ */
+function dispositionKeepsAuthorConcern(
+  disposition: ConcernDisposition | undefined,
+  slug: string,
+): boolean {
+  if (disposition === undefined) return true;
+  if (
+    disposition.kind === "addressed" ||
+    disposition.kind === "dismissed" ||
+    disposition.kind === "plan-checker" ||
+    disposition.kind === "architect"
+  )
+    return false;
+  return disposition.slug === slug;
+}
+
+/**
  * Non-dismissed concerns raised by the task's author (implementer) and QA
- * turns, deduplicated by concern fingerprint so each reaches the reviewer.
+ * turns that still belong to this task, deduplicated by concern fingerprint so
+ * each reaches the reviewer. Realized dispositions drop addressed, dismissed
+ * and handed-off concerns; task facts retain a concern this task owns and drop
+ * one owned elsewhere.
  */
 export function authorConcerns(
   records: readonly StepRecord[],
   slug: string,
   flow: FlowDefinition,
+  taskFacts?: TaskFile | readonly TaskFile[],
 ): string {
   const authorStepIds = new Set(
     flow.steps
@@ -132,11 +167,28 @@ export function authorConcerns(
         authorStepIds.has(r.step),
     )
     .sort(bySeq);
-  const dispositions = deriveConcerns(records).dispositions;
+  const given: readonly TaskFile[] =
+    taskFacts === undefined
+      ? []
+      : Array.isArray(taskFacts)
+        ? (taskFacts as readonly TaskFile[])
+        : [taskFacts as TaskFile];
+  const tasks = [...given].sort(
+    (a, b) => Number(b.slug === slug) - Number(a.slug === slug),
+  );
+  const dispositions = deriveConcerns(records, { tasks }).dispositions;
   const byId = new Map<string, string>();
   for (const rec of authorRecords) {
     for (const concern of rec.outcome?.concerns ?? []) {
       if (isConcernDismissed(dispositions, rec, concern)) continue;
+      const identities = concernIdentitiesForRecord(rec, concern);
+      if (
+        identities.length > 0 &&
+        !identities.some((id) =>
+          dispositionKeepsAuthorConcern(dispositions.get(id), slug),
+        )
+      )
+        continue;
       byId.set(
         recordedConcernId(concern),
         `- [${concern.kind}/${concern.calibration}] ${concern.text}${

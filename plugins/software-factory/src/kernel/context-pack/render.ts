@@ -41,6 +41,15 @@ import {
   appendTaskFiles,
 } from "./append-lists.js";
 import { appendTestRuntimes } from "./append-test-runtimes.js";
+import {
+  assembleBoundedPack,
+  autoFullInfra,
+  boundForwarded,
+  boundedSections,
+  cappedSummary,
+  forwardedBlock,
+} from "./bounds.js";
+import { heldByConcern } from "./misc.js";
 import { appendEscalation } from "./escalation.js";
 import { appendOutsideChanges } from "./outside-changes.js";
 import { appendPlanCheck } from "./plan-check.js";
@@ -89,17 +98,7 @@ export function epicContextDataRelPath(
   return `iterations/${iteration}/epics/${epic}/context-data.json`;
 }
 
-/**
- * The longest one-line summary a collapsed section prints. A cap shortens the
- * text only; the pointer line that follows it always renders.
- */
-export const PACK_SECTION_SUMMARY_MAX = 280;
-
-function cappedSummary(summary: string): string {
-  const text = summary.trim().replace(/\s+/g, " ");
-  if (text.length <= PACK_SECTION_SUMMARY_MAX) return text;
-  return `${text.slice(0, PACK_SECTION_SUMMARY_MAX - 1)}…`;
-}
+export { PACK_SECTION_SUMMARY_MAX } from "./bounds.js";
 
 /** One section's whole body, exactly as a full-section render prints it. */
 function fullSection(
@@ -195,68 +194,70 @@ function fullSection(
   return lines;
 }
 
-/**
- * Appends one section whole when the preparer listed it, else its heading, a
- * deterministic one-line summary and the pointer to the full status data. A
- * section the input would not render stays absent rather than becoming an
- * empty link.
- */
-function appendPackSection(
-  lines: string[],
+function compactPackSection(
   section: PackSection,
+  dataPath: string,
   input: ContextPackInput,
   view: ReportView,
   deps: ReadonlyMap<string, readonly string[]>,
   prompts: PromptLibrary,
-): void {
-  const full = fullSection(section, input, view, deps, prompts);
-  if (full.length === 0) return;
-  if (
-    input.fullSections?.includes(section) ||
-    (section === "infra" &&
-      (input.cicdConcern ||
-        (input.cicdOrphanedSkips && input.cicdOrphanedSkips.length > 0) ||
-        (input.cicdCoalesced && input.cicdCoalesced.length > 0)))
-  ) {
-    lines.push(...full);
-    return;
-  }
-  if (!input.dataPath) {
-    throw new Error(
-      `collapsed pack section \`${section}\` needs the status data path`,
-    );
-  }
-  lines.push(
+): string[] {
+  return [
     "",
     sectionHeading(section, prompts),
     `- ${cappedSummary(sectionSummary(section, input, view, deps))}`,
-    `- full: ${input.dataPath} (#${section})`,
-  );
+    `- full: ${dataPath} (#${section})`,
+  ];
 }
 
 /**
  * Deterministic index, never pasted content (KERNEL0 §5): status, hashes,
- * rounds, infra commands and paths the architect can drill into. The render
- * reads no clock; volatile admission facts (a pending hold, a pool's reset
- * time) arrive through the input, so the same input renders the same pack.
- * One renderer for every pack: a section the preparer listed renders whole,
- * every other section renders its heading, one summary line and a pointer.
- * Instruction-bearing headings render from prompt fragments through the
- * library; the built-in library is the fallback.
+ * rounds, infra commands and paths the architect can drill into.
  */
 export function renderContextPack(
   input: ContextPackInput,
   prompts: PromptLibrary = builtinPrompts(),
+  onCarried?: (ids: string[]) => void,
 ): string {
   const view = packView(input);
   const deps = taskDeps(input.tasks);
   const epicScope = input.epic ? `, epic \`${input.epic}\`` : "";
-  const lines: string[] = [
-    `# Context pack — goal ${input.goal}${epicScope}, iteration ${input.iteration}`,
-  ];
-  for (const section of PACK_SECTIONS)
-    appendPackSection(lines, section, input, view, deps, prompts);
-  return `${lines.join("\n")}\n`;
+  const header = `# Context pack — goal ${input.goal}${epicScope}, iteration ${input.iteration}`;
+  const requested = new Set<string>(input.fullSections ?? []);
+  const forwarded = boundForwarded(
+    input.forwarded,
+    heldByConcern(input.forwarded, input.holds ?? []),
+    {
+      heading: sectionHeading("forwarded", prompts),
+      summary: cappedSummary(sectionSummary("forwarded", input, view, deps)),
+      dataPath: input.dataPath,
+      wantsFull: requested.has("forwarded"),
+    },
+  );
+  const forwardedSection = forwardedBlock(input.forwarded.length, forwarded);
+  const prebuilt = new Map<
+    string,
+    Parameters<typeof assembleBoundedPack>[1][number]
+  >();
+  if (forwardedSection) prebuilt.set("forwarded", forwardedSection);
+  const blocks = boundedSections({
+    sections: PACK_SECTIONS,
+    requested,
+    dataPath: input.dataPath,
+    prebuilt,
+    requiredKeys: ["escalation", "infra"],
+    autoFull: (section) => autoFullInfra(section, input),
+    full: (section) => fullSection(section, input, view, deps, prompts),
+    compact: (section, dataPath) =>
+      compactPackSection(section, dataPath, input, view, deps, prompts),
+  });
+  const { text, fullSelected } = assembleBoundedPack(header, blocks);
+  const carried =
+    fullSelected.has("forwarded") || !forwarded.preview
+      ? forwarded.allIds
+      : forwarded.previewIds;
+  onCarried?.(carried);
+  return text;
 }
 
 /** The one view the pack's markdown and its data both read. */

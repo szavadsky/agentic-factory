@@ -365,8 +365,10 @@ describe("archive budget at the boundary", () => {
       const pack = await runtime.store.iterations.read(2, "context-pack.md");
       expect(pack).toContain("1 forwarded concern");
       expect(pack).toContain("(#forwarded)");
-      expect(pack).not.toContain("turn budget over envelope");
-      expect(pack).not.toContain(`${BASELINE + 100}`);
+      expect(pack).toContain("archive-turn-budget");
+      expect(pack).toContain("turn budget over envelope");
+      expect(pack).toContain(`${BASELINE + 100}`);
+      expect(pack).toContain("exact entry:");
       const contextData =
         (await runtime.store.iterations.read(2, "context-data.json")) ?? "";
       expect(contextData).toContain("turn budget over envelope");

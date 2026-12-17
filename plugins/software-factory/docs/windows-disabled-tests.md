@@ -63,6 +63,10 @@ registry below remains for single cases.
 
 - task frontmatter LSP protocol > answers initialize and publishes diagnostics on open and change
 
+## test/harness/omp-timeout.test.ts (1)
+
+- OmpHarness fake process > an abort whose post-abort queries never answer closes stdin before SIGTERM
+
 ## test/helpers/stub-exe.test.ts (2)
 
 - writeStubExecutable > runs two different scripts from one cached runner, compiling nothing for the second
@@ -401,16 +405,9 @@ registry below remains for single cases.
 - seam reap at removal > reapGateProcesses takes no stray sweep when no seam is tracked under the dir
 - seam reap at removal > reaps a green gate's TERM-trap-spawned setsid child at seam end
 
-## test/kernel/seam-reap.test.ts (10)
+## test/kernel/seam-reap.test.ts (3)
 
-- seam reap rule > kills an aborted gate's whole tree including re-grouped descendants
-- seam reap rule > kills a timed-out gate's whole tree including re-grouped descendants
-- seam reap rule > reaps a backgrounded setsid child after a green gate exits
-- seam reap rule > reaps a green gate's setsid child that ignores SIGTERM
-- seam reap rule > releases before reaping on normal exit so lingering members and setsid descendants are not self-exempted
-- seam reap rule — non-trapping leaders and concurrency > kills an aborted non-trapping gate's re-grouped descendant outside the worktree
 - seam reap rule — non-trapping leaders and concurrency > kills a cancelled non-trapping gate's re-grouped descendant outside the worktree
-- seam reap rule — non-trapping leaders and concurrency > kills a timed-out non-trapping gate's re-grouped descendant outside the worktree
 - seam reap rule — non-trapping leaders and concurrency > never targets the factory's own process group in reapSeamStrays
 - seam reap rule — non-trapping leaders and concurrency > spares a concurrent live tracked group and its setsid descendants across green and timed-out gates
 
@@ -478,14 +475,11 @@ registry below remains for single cases.
 - dispatch-side checker outage > an exhausted epic checker ends the wave as a resumable infra stop
 - epic checker outage > waits, reruns the epic check, and uses its verdict
 
-## test/kernel/turn-seam-reap.test.ts (6)
+## test/kernel/turn-seam-reap.test.ts (3)
 
 - turn seam reap > reaps a fake infra turn's stray
 - turn seam reap > reaps a fake turn's detached sleep before settle, sparing a live seam
 - turn seam reap > reaps a non-reaping harness's stray through the kernel backstop
-- turn seam reap > kills an aborted acpx prompt's tree
-- turn seam reap > reaps an acpx prompt's detached sleep, sparing a live seam
-- turn seam reap > kills a timed-out acpx prompt's tree including outside descendants
 
 ## test/kernel/validate-cmd.test.ts (8)
 

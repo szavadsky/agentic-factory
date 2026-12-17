@@ -8,13 +8,10 @@ import type { WasteSpikeProposal } from "../metrics/types.js";
 import type { PromptLibrary } from "../prompts.js";
 import type { ReportTask, ReportView, State } from "../types.js";
 import { formatScope } from "./code-map.js";
+import { forwardedLine } from "./bounds.js";
 import { formatPlanFinding, numberedPlanFindings } from "./plan-findings.js";
 import { heldByConcern } from "./misc.js";
-import type {
-  ContextPackInput,
-  ForwardedConcern,
-  PackSection,
-} from "./types.js";
+import type { ContextPackInput, PackSection } from "./types.js";
 
 /** The headings a full section and its collapsed link share, so only the body differs. */
 export const SECTION_HEADINGS = {
@@ -91,21 +88,6 @@ export function appendPaths(lines: string[], input: ContextPackInput): void {
   );
 }
 
-function formatForwarded(
-  concern: ForwardedConcern,
-  held: readonly string[],
-): string {
-  const repeats =
-    concern.occurrences && concern.occurrences > 1
-      ? ` x${concern.occurrences}`
-      : "";
-  const holds =
-    held.length > 0 ? ` · holds ${[...held].sort().join(", ")}` : "";
-  return `- [${concern.calibration}/${concern.kind}]${repeats} ${concern.text}${
-    concern.evidence ? ` (${concern.evidence})` : ""
-  }${holds} — ${concern.source}`;
-}
-
 /** One register line: the id the architect closes, then what the debt is and where it came from. */
 export function debtRegisterLine(debt: OpenDebt): string {
   const id = debt.id ? `${debt.id} ` : "";
@@ -121,7 +103,8 @@ export function appendSection(
   entries: string[],
 ): void {
   if (entries.length === 0) return;
-  lines.push("", title, ...entries);
+  lines.push("", title);
+  for (const entry of entries) lines.push(entry);
 }
 
 /** The top pack's link and one-line rollup for one epic, as a line suffix. */
@@ -249,17 +232,15 @@ export function appendPlanReview(
       .map((alias) => `\`${alias}\``)
       .join(", ")}`,
     "- findings are numbered technical first, then plan notes",
-    ...numberedPlanFindings(review).map(formatPlanFinding),
   );
+  for (const finding of numberedPlanFindings(review))
+    lines.push(formatPlanFinding(finding));
 }
 
 export function appendWaste(lines: string[], input: ContextPackInput): void {
   if (!input.previousWaste) return;
-  lines.push(
-    "",
-    SECTION_HEADINGS.previousWaste,
-    ...input.previousWaste.split("\n"),
-  );
+  lines.push("", SECTION_HEADINGS.previousWaste);
+  for (const line of input.previousWaste.split("\n")) lines.push(line);
 }
 
 export function appendAssessment(
@@ -271,7 +252,7 @@ export function appendAssessment(
   lines.push("", SECTION_HEADINGS.assessment);
   if (input.assessmentPath) lines.push(`- assessment: ${input.assessmentPath}`);
   const body = assessment.replace(/^#\s+[^\n]*\n+/, "");
-  lines.push(...body.split("\n"));
+  for (const line of body.split("\n")) lines.push(line);
 }
 
 /** The cause's wasted turns, named by the iteration that carried each. */
@@ -325,7 +306,7 @@ export function appendForwarded(
   const heldBy = heldByConcern(input.forwarded, input.holds ?? []);
   lines.push("", SECTION_HEADINGS.forwarded);
   for (const concern of input.forwarded) {
-    lines.push(formatForwarded(concern, heldBy.get(concern.id) ?? []));
+    lines.push(forwardedLine(concern, heldBy.get(concern.id) ?? []));
   }
 }
 
@@ -366,7 +347,7 @@ export function appendCodeMap(
     const open = view.groups.open.length;
     lines.push(formatScope(input.scope, open));
   }
-  lines.push(...input.codeMap.map((entry) => `- ${entry}`));
+  for (const entry of input.codeMap) lines.push(`- ${entry}`);
 }
 
 /** Repeats coalesced to owned incidents: source, disposition and no-run. */
@@ -391,12 +372,13 @@ function appendCoalesced(
 }
 
 export function appendInfra(lines: string[], input: ContextPackInput): void {
-  lines.push(
-    "",
-    ...renderInfraSection(input.setup, input.gates, input.repoConfigPath).split(
-      "\n",
-    ),
-  );
+  lines.push("");
+  for (const line of renderInfraSection(
+    input.setup,
+    input.gates,
+    input.repoConfigPath,
+  ).split("\n"))
+    lines.push(line);
   const c = input.cicdConcern;
   if (c) {
     lines.push(

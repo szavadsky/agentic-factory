@@ -1,11 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { visibleAskText } from "../../src/core/visible-ask.js";
 import {
   FakeHarness,
   fakeTurnIdentity,
   fakeTurnResult,
+  visibleAskText,
 } from "../../src/harness/fake/index.js";
 import type { Caps } from "../../src/harness/types.js";
 import { subarchitectDelivery } from "../../src/kernel/hierarchy.js";

@@ -9,6 +9,9 @@ export const GATE_LEDGER_FILE = "gate-identity-ledger.json";
 /** Owner id prefix for dev-raised CI/CD concerns routed to the architect. */
 export const CICD_CONCERN_OWNER_PREFIX = "cicd:";
 
+/** Red→green rerun flips at/after which an identity is quarantined as flaky. Moved from flaky.ts. */
+export const FLIP_QUARANTINE_THRESHOLD = 2;
+
 export function cicdConcernOwnerId(concernSeq: number): string {
   return `${CICD_CONCERN_OWNER_PREFIX}${concernSeq}`;
 }
@@ -50,6 +53,12 @@ const gateLedgerEntrySchema = z.object({
   resolvedSeq: z.number().int().nonnegative().optional(),
   /** True when resolved because the gate passed cleanly, rather than superseded by another red line. */
   resolvedByPass: z.boolean().optional(),
+  /** True when quarantined as flaky after reaching FLIP_QUARANTINE_THRESHOLD flips. */
+  flaky: z.boolean().optional(),
+  /** flipCount at the start of the current flip episode, used to count flips within the episode. */
+  flipEpisodeBase: z.number().int().nonnegative().optional(),
+  /** Monotonic number of the current flip episode for this identity. */
+  flipEpisode: z.number().int().nonnegative().optional(),
   label: z.string().optional(),
 });
 export type GateLedgerEntry = z.infer<typeof gateLedgerEntrySchema>;

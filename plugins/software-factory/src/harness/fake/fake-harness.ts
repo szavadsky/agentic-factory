@@ -21,7 +21,6 @@ import type {
   FakeTurnIdentity,
 } from "./types.js";
 import { reapSeamStrays } from "../../core/seam-processes.js";
-import { visibleAskText } from "../../core/visible-ask.js";
 
 export type {
   FakeHarnessOptions,
@@ -41,6 +40,22 @@ const visibleAsks = new WeakMap<object, string>();
 /** The captured visible ask for a recorded request, when it was snapshotted. */
 export function fakeVisibleAsk(req: object): string | undefined {
   return visibleAsks.get(req);
+}
+
+/**
+ * The ask an agent can read: the instruction plus the turn-map contents its
+ * pointer names, when the map exists. A caller judging the ask's content (an
+ * already-rendered fragment, a duplicate note, a recorded turn) reads this,
+ * never the bare pointer text.
+ */
+export function visibleAskText(prompt: string): string {
+  const pointer = /Context map prepared for you: `([^`]+)`/.exec(prompt);
+  if (!pointer) return prompt;
+  try {
+    return `${prompt}\n${fs.readFileSync(pointer[1]!, "utf8")}`;
+  } catch {
+    return prompt;
+  }
 }
 
 const DEFAULT_FAKE_CAPS: Caps = {

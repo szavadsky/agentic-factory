@@ -3,7 +3,6 @@
 import { branchStatus } from "../../core/git/status.js";
 import type { SessionRef } from "../../harness/types.js";
 import { resumeBlocker, resumeNote, sessionBlocker } from "../flow-context.js";
-import { visibleAskText } from "../../core/visible-ask.js";
 import type { KernelRuntime } from "../types.js";
 import type { AgentTurnSpec, GitTreeState, Tier } from "./types.js";
 
@@ -44,20 +43,22 @@ export async function worktreeEdited(
 }
 
 /**
- * A fallback that continues edited work assesses the tree first. The note is
- * its own block so it never fuses with the ask's opening line; an ask that
- * already carries it (a relaunch) keeps its single copy.
+ * The trimmed note a fallback that continues edited work carries before
+ * mapping: it assesses the tree first, and is its own block so it never
+ * fuses with the ask's opening line.
  */
-export function fallbackAsk(
-  prompts: KernelRuntime["prompts"],
-  ask: string,
-  edited: boolean,
-): string {
-  if (!edited) return ask;
-  const note = resumeNote(prompts, "fallback").trim();
-  return note !== "" && !visibleAskText(ask).includes(note)
-    ? `${note}\n\n${ask}`
-    : ask;
+export function fallbackNote(prompts: KernelRuntime["prompts"]): string {
+  return resumeNote(prompts, "fallback").trim();
+}
+
+/**
+ * Prepend `note` to a rendered ask; an ask that already carries it (a
+ * relaunch) keeps its single copy. Dedupes against the rendered text, so
+ * the caller prepends before any mapping of the ask.
+ */
+export function withFallbackNote(ask: string, note: string): string {
+  const text = note.trim();
+  return text !== "" && !ask.includes(text) ? `${text}\n\n${ask}` : ask;
 }
 
 /**

@@ -4,14 +4,22 @@ import path from "node:path";
 import { makeFinding } from "../../src/core/checks/findings.js";
 import type { CheckResult } from "../../src/core/checks/types.js";
 import { recordedConcernId } from "../../src/core/concerns.js";
+import { partitionDebts } from "../../src/kernel/derive/debt.js";
 import {
   commitGateLedgerRoutes,
   evaluateTesterChecks,
+  filterNewOrRegressedIdentities,
+  GATE_LEDGER_FILE,
   ledgerCheckIdentities,
+  preexistingWithLedger,
   readGateLedger,
+  recordGateFlips,
   resolveGateLedgerIdentities,
 } from "../../src/kernel/gate-identity-ledger.js";
-import { UNIDENTIFIED_GATE_FAILURE } from "../../src/kernel/gates.js";
+import {
+  newGateFailures,
+  UNIDENTIFIED_GATE_FAILURE,
+} from "../../src/kernel/gates.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -248,4 +256,182 @@ describe("gate-identity-ledger: timestamp normalization and boundary debounce", 
     },
     TEST_TIMEOUT_MS,
   );
+});
+
+describe("gate-identity-ledger: durable flaky debt owners", () => {
+  async function openStore(prefix: string) {
+    const root = makeTmp(prefix);
+    const goalDir = path.join(root, "goal");
+    const recordsDir = path.join(root, "records");
+    const store = createFolderStore(
+      goalDir,
+      undefined,
+      {},
+      undefined,
+      recordsDir,
+    );
+    await store.ensureLayout();
+    return { root, store };
+  }
+
+  it("keeps independent owners for distinct keys whose long labels share a 200-char prefix", async () => {
+    const { root, store } = await openStore("factory-gate-ledger-prefix-");
+    try {
+      const prefix = `suite > ${"shared-rule-name-".repeat(13)}`;
+      const redA = makeSlowJunitCheck("tests", [
+        { id: "case-a", rule: `${prefix} alpha` },
+      ]);
+      const redB = makeSlowJunitCheck("tests", [
+        { id: "case-b", rule: `${prefix} beta` },
+      ]);
+      const idA = ledgerCheckIdentities(redA)[0]!;
+      const idB = ledgerCheckIdentities(redB)[0]!;
+      expect(idA.fingerprint).not.toBe(idB.fingerprint);
+      expect(idA.label!.length).toBeGreaterThan(200);
+      expect(idA.label!.slice(0, 200)).toBe(idB.label!.slice(0, 200));
+      const meta = (slug: string) => ({
+        meta: { iteration: 1, slug, round: 1 },
+      });
+      for (const identity of [idA, idB]) {
+        await recordGateFlips(store, [identity], meta("task-a"));
+        const second = await recordGateFlips(store, [identity], meta("task-b"));
+        expect(second.quarantined).toHaveLength(1);
+      }
+      let ledger = await readGateLedger(store);
+      const entry = (fingerprint: string) =>
+        ledger.entries.find((e) => e.fingerprint === fingerprint);
+      const entryA = entry(idA.fingerprint);
+      const entryB = entry(idB.fingerprint);
+      expect(entryA).toMatchObject({ state: "open", owner: { kind: "debt" } });
+      expect(entryB).toMatchObject({ state: "open", owner: { kind: "debt" } });
+      expect(entryA!.owner!.id).not.toBe(entryB!.owner!.id);
+      await store.appendRecord(scriptMeta(2, "implement", { slug: "task-b" }), {
+        ok: true,
+        outcome: outcome({
+          summary: "fixed A",
+          debtClosed: [{ id: entryA!.owner!.id, reason: "fixed" }],
+        }),
+      });
+      const rerouted = await evaluateTesterChecks(store, [redB], {
+        iteration: 2,
+        seq: 20,
+      });
+      expect(rerouted.size).toBe(0);
+      ledger = await readGateLedger(store);
+      expect(entry(idA.fingerprint)?.state).toBe("resolved");
+      expect(entry(idB.fingerprint)).toMatchObject({
+        state: "open",
+        owner: { kind: "debt", id: entryB!.owner!.id },
+      });
+      const openAfter = partitionDebts(await store.listRecords()).open.map(
+        (d) => d.id,
+      );
+      expect(openAfter).not.toContain(entryA!.owner!.id);
+      expect(openAfter).toContain(entryB!.owner!.id);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("bounds noisy unstructured flips and grants the sentinel no owner or waiver", async () => {
+    const { root, store } = await openStore("factory-gate-ledger-noisy-");
+    try {
+      const weak = (output: string): CheckResult => ({
+        name: "shell",
+        ok: false,
+        summary: "exit 1",
+        output,
+        fingerprint: output,
+        details: { findingSource: "log" },
+      });
+      const meta = { meta: { iteration: 1, slug: "task-a", round: 1 } };
+      for (let i = 0; i < 8; i++) {
+        const identity = ledgerCheckIdentities(weak(`err ${i}`))[0]!;
+        const result = await recordGateFlips(store, [identity], meta);
+        expect(result.quarantined).toEqual([]);
+      }
+      let ledger = await readGateLedger(store);
+      expect(ledger.entries.length).toBeLessThanOrEqual(3);
+      expect(ledger.entries.every((e) => e.owner?.kind !== "debt")).toBe(true);
+      expect(ledger.entries.filter((e) => e.state === "open")).toEqual([]);
+      const debts = async () =>
+        (await store.listRecords()).filter((r) => r.step === "debt");
+      expect(await debts()).toEqual([]);
+      expect(partitionDebts(await store.listRecords()).open).toEqual([]);
+      const silent = weak("2026-12-06T06:49:07.123Z");
+      const sentinel = ledgerCheckIdentities(silent)[0]!;
+      expect(sentinel.fingerprint).toBe(UNIDENTIFIED_GATE_FAILURE);
+      for (let i = 0; i < 3; i++) {
+        const result = await recordGateFlips(store, [sentinel], meta);
+        expect(result.quarantined).toEqual([]);
+      }
+      ledger = await readGateLedger(store);
+      expect(ledger.entries.filter((e) => e.state === "open")).toEqual([]);
+      expect(await debts()).toEqual([]);
+      const preexisting = await preexistingWithLedger(
+        store,
+        await store.listRecords(),
+        new Set(),
+      );
+      expect(newGateFailures([weak("err 8")], preexisting)).toHaveLength(1);
+      expect(newGateFailures([silent], preexisting)).toHaveLength(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("reattaches the durable debt owner after a failed ledger publish", async () => {
+    const { root, store } = await openStore("factory-gate-ledger-publish-");
+    try {
+      const red = makeSlowJunitCheck("tests", [
+        { id: "case-a", rule: "case-a" },
+      ]);
+      const [identity] = ledgerCheckIdentities(red);
+      const meta = { meta: { iteration: 1, slug: "task-a", round: 1 } };
+      await recordGateFlips(store, [identity!], meta);
+      const writeFile = store.writeFile.bind(store);
+      let failLedgerWrite = true;
+      store.writeFile = async (rel, text) => {
+        if (failLedgerWrite && rel === GATE_LEDGER_FILE) {
+          failLedgerWrite = false;
+          throw new Error("simulated ledger publish failure");
+        }
+        await writeFile(rel, text);
+      };
+      await expect(
+        recordGateFlips(store, [identity!], {
+          meta: { iteration: 1, slug: "task-b", round: 1 },
+        }),
+      ).rejects.toThrow("simulated ledger publish failure");
+      const debts = async () =>
+        (await store.listRecords()).filter((r) => r.step === "debt");
+      const durable = await debts();
+      expect(durable).toHaveLength(1);
+      const debtId = durable[0]!.outcome!.concerns![0]!.id!;
+      expect(
+        (await readGateLedger(store)).entries.find(
+          (e) => e.fingerprint === identity!.fingerprint,
+        ),
+      ).toMatchObject({ state: "resolved" });
+      await recordGateFlips(store, [identity!], {
+        meta: { iteration: 1, slug: "task-b", round: 1 },
+      });
+      expect(await debts()).toHaveLength(1);
+      const ledger = await readGateLedger(store);
+      expect(
+        ledger.entries.find((e) => e.fingerprint === identity!.fingerprint),
+      ).toMatchObject({ state: "open", owner: { kind: "debt", id: debtId } });
+      expect(ledger.entries.filter((e) => e.state === "open")).toHaveLength(1);
+      expect(
+        partitionDebts(await store.listRecords()).open.map((d) => d.id),
+      ).toEqual([debtId]);
+      const known = await filterNewOrRegressedIdentities(store, [identity!], {
+        iteration: 2,
+      });
+      expect(known.newOrRegressed).toEqual([]);
+      expect(known.known).toHaveLength(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
