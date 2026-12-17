@@ -8,6 +8,7 @@ import {
   exitDetails,
   exitWithDetails,
   lastNonBannerLine,
+  parseExitDetails,
   scrubSecrets,
   stopDetails,
 } from "../../src/harness/details.js";
@@ -96,6 +97,22 @@ describe("stop details helper", () => {
     expect(exitDetails(7, null)).toBe("exit 7, signal none");
     expect(exitDetails(null, "SIGKILL")).toBe("exit none, signal SIGKILL");
     expect(exitDetails(null, null)).toBeUndefined();
+  });
+
+  it("parses the exit facts back out of exit details", () => {
+    expect(parseExitDetails(exitDetails(7, null))).toEqual({
+      code: 7,
+      signal: null,
+    });
+    expect(parseExitDetails(exitDetails(null, "SIGKILL"))).toEqual({
+      code: null,
+      signal: "SIGKILL",
+    });
+    expect(parseExitDetails("exit 1, signal none: provider text")).toEqual({
+      code: 1,
+      signal: null,
+    });
+    expect(parseExitDetails("provider text")).toBeUndefined();
   });
 
   it("keeps the exit facts with the last non-banner line inside the cap", () => {

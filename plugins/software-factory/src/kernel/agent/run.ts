@@ -1,7 +1,7 @@
 /** The agent turn entry point. */
 
 import { maybeReloadConfigs } from "../config-reload.js";
-import { logTurnEnd, logTurnStart } from "../run-log.js";
+import { logFailedAttempts, logTurnEnd, logTurnStart } from "../run-log.js";
 import { statusSource, writeStatus } from "../status.js";
 import type { KernelRuntime } from "../types.js";
 import { finalizeTurn } from "./price.js";
@@ -33,6 +33,7 @@ export async function runAgentTurn(
   try {
     const result = await runAgentTurnInner(runtime, spec);
     stop = describeTurnStop(result);
+    logFailedAttempts(spec.meta, result.record.attempts);
     return result;
   } finally {
     logTurnEnd(spec.meta, stop);
