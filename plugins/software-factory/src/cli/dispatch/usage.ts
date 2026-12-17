@@ -1,6 +1,7 @@
 /** Usage text generated from the command and option definitions. */
 
-import { COMMANDS, OPTIONS } from "./spec.js";
+import { OPTIONS } from "./options.js";
+import { COMMANDS } from "./spec.js";
 import type { CommandOption, CommandSpec, OptionSpec } from "./types.js";
 
 /** Description column; narrow tables keep the help's historical alignment. */

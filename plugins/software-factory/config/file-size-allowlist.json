@@ -1,5 +1,4 @@
 {
-  "src/cli/dispatch/spec.ts": "split-dispatch-spec",
   "src/core/proc.ts": "split-proc",
   "src/harness/omp/rpc.ts": "split-omp-rpc",
   "src/kernel/intent.ts": "split-intent",

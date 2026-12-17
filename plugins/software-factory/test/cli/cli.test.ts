@@ -3,7 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import yaml from "yaml";
-import { COMMANDS, OPTIONS } from "../../src/cli/dispatch/spec.js";
+import { OPTIONS } from "../../src/cli/dispatch/options.js";
+import { COMMANDS } from "../../src/cli/dispatch/spec.js";
 import {
   COMMAND_NAMES,
   dispatch,
