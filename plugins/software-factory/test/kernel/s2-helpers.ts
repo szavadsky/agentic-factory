@@ -107,6 +107,8 @@ export interface FlowRepoOptions {
   goal?: string;
   /** `.factory/repo.yaml` identity for commits the engine authors. */
   identity?: { name: string; email: string };
+  /** Seed Git and commit the config; false skips host-latency Git spawns for folder-only fixtures. */
+  git?: boolean;
 }
 
 export interface FlowRepo {
@@ -175,7 +177,7 @@ function recordsDirOf(repo: TmpRepo, goal: string): string {
 
 export function setupFlowRepo(opts: FlowRepoOptions = {}): FlowRepo {
   const goal = opts.goal ?? "demo";
-  const repo = createTmpRepo();
+  const repo = createTmpRepo({ template: opts.git !== false });
   const gates = opts.gates ?? [{ id: "readme", command: "test -f README.md" }];
   repo.writeFile(
     ".factory/repo.yaml",
@@ -261,7 +263,7 @@ export function setupFlowRepo(opts: FlowRepoOptions = {}): FlowRepo {
   if (opts.process) {
     repo.writeFile(".factory/process.yaml", yaml.stringify(opts.process));
   }
-  repo.commit("factory config");
+  if (opts.git !== false) repo.commit("factory config");
   const goalDir = path.join(repo.dir, ".factory/artifacts", goal);
   fs.mkdirSync(goalDir, { recursive: true });
   fs.writeFileSync(
@@ -275,10 +277,12 @@ export function setupFlowRepo(opts: FlowRepoOptions = {}): FlowRepo {
   return { repo, goalDir, recordsDir: recordsDirOf(repo, goal), goal };
 }
 
+/** Builds the runtime over a flow repo; tests touching no checkout pass `{ prepareIntegrationCheckout: false }` to skip its Git spawns. */
 export async function makeRuntime(
   repo: TmpRepo,
   goal: string,
   harnesses: Record<string, FakeHarness>,
+  opts: { prepareIntegrationCheckout?: boolean } = {},
 ): Promise<KernelRuntime> {
   for (const harness of Object.values(harnesses))
     scriptKernelRoleFallbacks(harness);
@@ -323,7 +327,9 @@ export async function makeRuntime(
       },
     },
   };
-  await prepareIntegrationCheckout(runtime);
+  if (opts.prepareIntegrationCheckout !== false) {
+    await prepareIntegrationCheckout(runtime);
+  }
   return runtime;
 }
 

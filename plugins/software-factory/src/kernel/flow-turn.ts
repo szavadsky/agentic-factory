@@ -306,6 +306,7 @@ function settleTurn(run: StepRun) {
 export async function runTurn(
   run: StepRun,
   target: ReturnType<typeof trackedTarget>,
+  beforeSettle?: () => void | Promise<void>,
 ) {
   const { runtime, task, state, step, iteration } = run;
   const contract = flowStepOutcomeContract(
@@ -333,7 +334,7 @@ export async function runTurn(
     },
     vars: run.vars!,
     semaphores: step.semaphores,
-    semaphoresHeld: run.semaphoresHeld,
+    semaphoresHeld: true,
     expectation: contract.expectation,
     outcomeSchema: contract.schema,
     ...(contract.requireChangeSummary ? { requireChangeSummary: true } : {}),
@@ -350,6 +351,7 @@ export async function runTurn(
       : {}),
     ...(extraOutcomeFields.length > 0 ? { extraOutcomeFields } : {}),
     settle: settleTurn(run),
+    ...(beforeSettle ? { beforeSettle } : {}),
   });
 }
 

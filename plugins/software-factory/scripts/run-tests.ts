@@ -194,11 +194,22 @@ const omissions = quarantineApplies ? [...skipped, ...quarantined] : skipped;
  * cwd keeps bun discovery there instead of forwarding this package's files.
  */
 function resolvedDir(dir: string): string {
+  let resolved: string;
   try {
-    return fs.realpathSync(dir);
+    const realpath = fs.realpathSync.native ?? fs.realpathSync;
+    resolved = realpath(dir);
   } catch {
-    return path.resolve(dir);
+    resolved = path.resolve(dir);
   }
+  if (platform === "windows") {
+    if (resolved.startsWith("\\\\?\\UNC\\")) {
+      resolved = `\\\\${resolved.slice(8)}`;
+    } else if (resolved.startsWith("\\\\?\\")) {
+      resolved = resolved.slice(4);
+    }
+    return resolved.toLowerCase();
+  }
+  return resolved;
 }
 const sweepingPackage =
   selected.length === 0 &&

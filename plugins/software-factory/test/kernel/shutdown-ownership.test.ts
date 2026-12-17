@@ -88,6 +88,7 @@ describe("child group ownership at shutdown", () => {
       running = runProcess({
         cmd: [process.execPath, "-e", PIPE_HOLDING_LEADER, survivorPidFile],
         cwd: dir,
+        timeoutSec: 60,
         onSpawn: (pid) => {
           leaderPid = pid;
         },
@@ -234,6 +235,7 @@ describe("child group ownership at shutdown", () => {
       running = runProcess({
         cmd: [process.execPath, "-e", PIPE_HOLDING_LEADER, survivorPidFile],
         cwd: dir,
+        timeoutSec: 60,
         onSpawn: (pid) => {
           leaderPid = pid;
         },
@@ -404,4 +406,100 @@ describe("child group ownership at shutdown", () => {
       unregisterChildGroup(claim);
     }
   });
+
+  noSignalTimeoutReapCase();
 });
+
+describe("descendant groups during shutdown", () => {
+  it("a surviving POSIX member authorizes SIGKILL after its group leader exits during grace", async () => {
+    const os = hostOs();
+    const originalKillGroup = os.killGroup;
+    const originalStartTime = os.processStartTime;
+    const originalProcesses = os.processes;
+    const originalIsGroupAlive = os.isGroupAlive;
+    const leaderPid = 999_920;
+    const groupPid = 999_921;
+    const memberPid = 999_922;
+    const signals: Array<{ pgid: number; signal: NodeJS.Signals }> = [];
+    const tokens = new Map<number, string>([
+      [leaderPid, "leader-token"],
+      [groupPid, "group-token"],
+      [memberPid, "member-token"],
+    ]);
+    let table = [
+      { pid: leaderPid, ppid: 1, pgid: leaderPid },
+      { pid: groupPid, ppid: leaderPid, pgid: groupPid },
+      { pid: memberPid, ppid: groupPid, pgid: groupPid },
+    ];
+    let claim: ChildGroupClaim | undefined;
+    try {
+      os.processStartTime = (target) => tokens.get(target);
+      os.processes = () => table;
+      os.isGroupAlive = (pgid) => table.some((proc) => proc.pgid === pgid);
+      os.killGroup = (pgid, signal) => {
+        signals.push({ pgid, signal });
+        if (signal === "SIGTERM" && (pgid === leaderPid || pgid === groupPid)) {
+          tokens.delete(pgid);
+          table = table.filter((proc) => proc.pid !== pgid);
+        } else if (pgid === groupPid && signal === "SIGKILL") {
+          tokens.delete(memberPid);
+          table = [];
+        }
+      };
+      claim = registerChildGroup(leaderPid);
+      await terminateAllChildGroups(10);
+      expect(signals).toEqual([
+        { pgid: leaderPid, signal: "SIGTERM" },
+        { pgid: groupPid, signal: "SIGTERM" },
+        { pgid: groupPid, signal: "SIGKILL" },
+      ]);
+      expect(table).toEqual([]);
+    } finally {
+      os.killGroup = originalKillGroup;
+      os.processStartTime = originalStartTime;
+      os.processes = originalProcesses;
+      os.isGroupAlive = originalIsGroupAlive;
+      unregisterChildGroup(claim);
+    }
+  });
+});
+
+/** Shutdown reaps a runProcess child registered without signal or timeout. */
+function noSignalTimeoutReapCase(): void {
+  it("shutdown reaps a runProcess child registered without signal or timeout", async () => {
+    const dir = makeTmp("shutdown-no-signal-timeout-");
+    let childPid: number | undefined;
+    let running: Promise<unknown> | undefined;
+    try {
+      running = runProcess({
+        cmd: [process.execPath, "-e", "setInterval(() => {}, 1000)"],
+        cwd: dir,
+        onSpawn: (pid) => {
+          childPid = pid;
+        },
+      });
+      await Bun.sleep(100);
+      if (childPid === undefined) throw new Error("child pid missing");
+      const pid = childPid;
+      await terminateAllChildGroups(50);
+      await running;
+      let alive = true;
+      try {
+        process.kill(pid, 0);
+      } catch {
+        alive = false;
+      }
+      expect(alive).toBe(false);
+    } finally {
+      if (childPid !== undefined) {
+        try {
+          process.kill(childPid, "SIGKILL");
+        } catch {
+          // Already gone.
+        }
+        await waitDead([childPid]);
+      }
+      await removeDir(dir);
+    }
+  }, 20_000);
+}

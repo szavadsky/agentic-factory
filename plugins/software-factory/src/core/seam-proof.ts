@@ -36,19 +36,20 @@ function groupMembers(
 }
 
 /** The stable key of one captured identity within its group. */
-function identityKey(identity: CapturedGroupIdentity): string {
+export function identityKey(identity: CapturedGroupIdentity): string {
   return "startedAt" in identity
-    ? `s:${identity.startedAt}`
-    : `t:${identity.token}`;
+    ? `s:${identity.pid}:${identity.startedAt}`
+    : `t:${identity.pid}:${identity.token}`;
 }
 
 function memberIdentity(
   member: OsProcess,
   readToken: (pid: number) => string | undefined,
 ): CapturedGroupIdentity | undefined {
-  if (member.startedAt !== undefined) return { startedAt: member.startedAt };
+  if (member.startedAt !== undefined)
+    return { pid: member.pid, startedAt: member.startedAt };
   const token = readToken(member.pid);
-  return token === undefined ? undefined : { token };
+  return token === undefined ? undefined : { pid: member.pid, token };
 }
 
 function collectGroupMembers(
@@ -171,6 +172,20 @@ export function flattenTargets(
   return groups;
 }
 
+/**
+ * Merges captured proofs by group and identity, keeping the first proof seen
+ * for each identity.
+ */
+export function mergeCapturedProofs(
+  existing: Iterable<CapturedGroup>,
+  added: Iterable<CapturedGroup>,
+): CapturedGroup[] {
+  const targets = new Map<number, CapturedGroup[]>();
+  addProofs(targets, existing);
+  addProofs(targets, added);
+  return flattenTargets(targets);
+}
+
 function memberToken(
   pid: number,
   tokens: Map<number, string | undefined>,
@@ -183,25 +198,40 @@ function identityProof(
   identity: CapturedGroupIdentity,
   members: readonly OsProcess[],
   tokens: Map<number, string | undefined>,
-): { readonly matched: boolean; readonly sawProof: boolean } {
+): {
+  readonly matched: boolean;
+  readonly sawProof: boolean;
+  readonly partial: boolean;
+} {
+  const anchor = members.find((member) => member.pid === identity.pid);
   if ("startedAt" in identity) {
-    let sawProof = false;
-    for (const member of members) {
-      if (member.startedAt === identity.startedAt) {
-        return { matched: true, sawProof: true };
+    if (anchor !== undefined) {
+      if (anchor.startedAt === undefined) {
+        return { matched: false, sawProof: false, partial: true };
       }
-      if (member.startedAt !== undefined) sawProof = true;
+      if (anchor.startedAt === identity.startedAt) {
+        return { matched: true, sawProof: true, partial: false };
+      }
+      return { matched: false, sawProof: true, partial: false };
     }
-    return { matched: false, sawProof };
+    const sawProof = members.some((member) => member.startedAt !== undefined);
+    return { matched: false, sawProof, partial: false };
+  }
+  if (anchor !== undefined) {
+    const token = memberToken(anchor.pid, tokens);
+    if (token === undefined) {
+      return { matched: false, sawProof: false, partial: true };
+    }
+    if (token === identity.token) {
+      return { matched: true, sawProof: true, partial: false };
+    }
+    return { matched: false, sawProof: true, partial: false };
   }
   let sawProof = false;
   for (const member of members) {
-    const token = memberToken(member.pid, tokens);
-    if (token === undefined) continue;
-    sawProof = true;
-    if (token === identity.token) return { matched: true, sawProof: true };
+    if (memberToken(member.pid, tokens) !== undefined) sawProof = true;
   }
-  return { matched: false, sawProof };
+  return { matched: false, sawProof, partial: false };
 }
 
 /**
@@ -209,7 +239,9 @@ function identityProof(
  * - `owned`: a live member matches one captured identity
  * - `absent`: no process belongs to the group
  * - `replaced`: live members exist but every readable identity differs
- * - `missing`: live members exist and no identity could be verified
+ * - `missing`: live members exist and no identity could be verified,
+ *   including when a captured anchor is still live but its identity
+ *   could not be read (partial), so replacement is not proved
  */
 function classifyGroup(
   proofs: readonly CapturedGroup[],
@@ -221,12 +253,15 @@ function classifyGroup(
   const members = groupMembers(processes, pgid);
   if (members.length === 0) return "absent";
   let sawProof = false;
+  let partial = false;
   for (const proof of proofs) {
     if (proof.identity === undefined) continue;
     const proofResult = identityProof(proof.identity, members, tokens);
     if (proofResult.matched) return "owned";
     if (proofResult.sawProof) sawProof = true;
+    if (proofResult.partial) partial = true;
   }
+  if (partial) return "missing";
   return sawProof ? "replaced" : "missing";
 }
 

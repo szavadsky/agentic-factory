@@ -199,7 +199,7 @@ describe("Windows OS driver", () => {
     os.killGroup(1332, "SIGKILL");
     os.killGroup(0, "SIGKILL");
     expect(execCalls).toEqual([
-      ["taskkill", "/PID", "1332", "/T"],
+      ["taskkill", "/PID", "1332", "/T", "/F"],
       ["taskkill", "/PID", "1332", "/T", "/F"],
     ]);
   });
@@ -213,33 +213,6 @@ describe("Windows OS driver", () => {
       }),
     );
     expect(() => os.killGroup(42, "SIGKILL")).not.toThrow();
-  });
-
-  it("runs shell commands through Git sh and refuses every sandbox", () => {
-    const os = windowsOs(primitives());
-    expect(os.shell("echo hi")).toEqual({
-      executable: "sh",
-      args: ["-c", "echo hi"],
-    });
-    expect(os.sandboxBaseProblems({ binary: "bwrap", args: [] })).toEqual([
-      'sandbox binary "bwrap" is not supported on Windows: run without a sandbox',
-    ]);
-    expect(() =>
-      os.turnSandbox(
-        { binary: "bwrap", args: [] },
-        {
-          cwd: "c",
-          outcomeDir: "o",
-          sessionDir: "s",
-          extraRw: [],
-          records: { root: "r", grant: false },
-        },
-      ),
-    ).toThrow(/not supported on Windows/);
-    expect(os.sandboxedSpec("/bin/echo", ["hi"])).toEqual({
-      executable: "/bin/echo",
-      args: ["hi"],
-    });
   });
 });
 

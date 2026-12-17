@@ -29,7 +29,7 @@ describe("omp seam ancestry reap", () => {
       );
       rpc = await OmpRpc.launch(
         { binary: process.execPath, args: [fake], cwd: dir },
-        5_000,
+        30_000,
       );
       sleeperPid = await waitForPid(pidFile);
       await rpc.close();
@@ -41,5 +41,5 @@ describe("omp seam ancestry reap", () => {
       if (rpc !== undefined) killPids([rpc.pid]);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 20_000);
+  }, 60_000);
 });

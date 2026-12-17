@@ -1,20 +1,20 @@
 import { concernProvenance } from "../../mailbox.js";
 import { parseTaskFile } from "../../tasks.js";
 import type { State, TaskFile, TaskTypeDefinition } from "../../types.js";
-import { foldBriefFindings } from "../concern-fold.js";
+import { foldBriefFindings, foldEditFindings } from "../concern-fold.js";
 import { pmRuleFinding } from "../rules.js";
 import type { ConcernWrites } from "./concern-funnel-types.js";
 
-function declaredConcerns(
+function parsedTask(
   text: string | undefined,
   slug: string,
   taskTypes: Record<string, TaskTypeDefinition> | undefined,
-): string[] {
-  if (text === undefined) return [];
+): TaskFile | undefined {
+  if (text === undefined) return undefined;
   try {
-    return parseTaskFile(text, slug, taskTypes).concerns ?? [];
+    return parseTaskFile(text, slug, taskTypes);
   } catch {
-    return [];
+    return undefined;
   }
 }
 
@@ -54,13 +54,41 @@ function filedFindings(task: TaskFile, gained: readonly string[]): string[] {
   return findings;
 }
 
+/** Why a fold target is refused, or undefined when it may take the fold. */
+function foldTargetFinding(
+  input: WriteInput,
+  task: TaskFile,
+): string | undefined {
+  if (input.running?.has(task.slug)) {
+    return pmRuleFinding(
+      "fold-pending",
+      `task "${task.slug}" is running; a concern folds only into a pending or ready task that has not started`,
+    );
+  }
+  if (input.state.tasks[task.slug]?.started === true) {
+    return pmRuleFinding(
+      "fold-pending",
+      `task "${task.slug}" has started; a concern folds only into a pending or ready task that has not started`,
+    );
+  }
+  const status = input.state.tasks[task.slug]?.status;
+  if (status !== "pending" && status !== "ready") {
+    return pmRuleFinding(
+      "fold-pending",
+      `task "${task.slug}" is ${status ?? "unknown"}; a concern folds only into a pending or ready task that has not started`,
+    );
+  }
+  return undefined;
+}
+
 /**
  * Checks the task files a concerns turn wrote against the funnel's rules: a
  * follow-up carries `source: concern: <iteration>`, names its milestone and
  * cites the concern it files; a fold lands only in a task that has not
- * started (running counts as started); every key a task gains names an open
- * concern or a debt id; a task gaining a concern key carries its text with
- * the validity ask in its brief.
+ * started (running counts as started) and only adds its concern keys and
+ * brief text, never re-deriving the task; every key a task gains names an
+ * open concern or a debt id; a task gaining a concern key carries its text
+ * with the validity ask in its brief.
  */
 export function concernWrites(input: WriteInput): ConcernWrites {
   const writes: ConcernWrites = {
@@ -70,7 +98,8 @@ export function concernWrites(input: WriteInput): ConcernWrites {
   };
   for (const task of input.tasks) {
     const original = input.before.get(task.slug);
-    const had = declaredConcerns(original, task.slug, input.taskTypes);
+    const beforeTask = parsedTask(original, task.slug, input.taskTypes);
+    const had = beforeTask?.concerns ?? [];
     const gained = (task.concerns ?? []).filter((key) => !had.includes(key));
     if (original === undefined) {
       if (concernProvenance(task.source) === String(input.iteration)) {
@@ -79,21 +108,10 @@ export function concernWrites(input: WriteInput): ConcernWrites {
       }
     } else if (gained.length > 0) {
       writes.folded.add(task.slug);
-      const status = input.state.tasks[task.slug]?.status;
-      if (input.running?.has(task.slug)) {
-        writes.findings.push(
-          pmRuleFinding(
-            "fold-pending",
-            `task "${task.slug}" is running; a concern folds only into a pending or ready task that has not started`,
-          ),
-        );
-      } else if (status !== "pending" && status !== "ready") {
-        writes.findings.push(
-          pmRuleFinding(
-            "fold-pending",
-            `task "${task.slug}" is ${status ?? "unknown"}; a concern folds only into a pending or ready task that has not started`,
-          ),
-        );
+      const finding = foldTargetFinding(input, task);
+      if (finding) writes.findings.push(finding);
+      if (beforeTask) {
+        writes.findings.push(...foldEditFindings(task.slug, beforeTask, task));
       }
     }
     for (const key of gained.filter((gain) => !input.keys.has(gain))) {

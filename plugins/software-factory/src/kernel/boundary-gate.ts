@@ -8,9 +8,11 @@
  * iteration resumes dispatch without invoking the architecture flow.
  */
 import type { ConsultContext } from "./boundary-types.js";
+import { unresolvedConcernIds } from "./concern-unresolved.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { baseContinuations, milestoneMembers } from "./derive/shared.js";
 import { openTask } from "./derive.js";
+import { allowedWhileGated, gatingCicdConcerns } from "./dev-gating.js";
 import { activeHolds } from "./dispatch-holds.js";
 import { taskTypeBlocked } from "./infra-handling.js";
 import { type Hold, readHolds, scanInbox } from "./mailbox.js";
@@ -146,17 +148,28 @@ export async function boundaryGate(
     (await scanInbox(runtime.store, { settleMs: 0 })).map((steer) => steer.id),
   );
   const openConcerns = openConcernIds(context.records, context.tasks, holds);
-  const active = activeHolds(holds, pendingSteerIds, openConcerns);
+  const active = activeHolds(
+    holds,
+    pendingSteerIds,
+    openConcerns,
+    unresolvedConcernIds(context.records, context.tasks, holds),
+    gatingCicdConcerns(context.records),
+  );
+  const taskFiles = new Map(context.tasks.map((task) => [task.slug, task]));
+  const devBlocked = (slug: string): boolean => {
+    const file = taskFiles.get(slug);
+    return file !== undefined && !allowedWhileGated(file, active.gates);
+  };
   const held: HeldTest = (slug, task) =>
     task.started !== true &&
     (active.goal !== undefined || active.slugs.has(slug));
-  const taskFiles = new Map(context.tasks.map((task) => [task.slug, task]));
   const dependencies = dependencyResolver(context);
   const open = Object.entries(state.tasks).filter(([, task]) => openTask(task));
   const ready = open.filter(([, task]) => task.status === "ready");
   const readyDispatchable = ready.filter(
     ([slug, task]) =>
       !held(slug, task) &&
+      !devBlocked(slug) &&
       !(taskFiles.has(slug) && dependencies.blockedByType(slug)),
   );
   if (readyDispatchable.length === 0)

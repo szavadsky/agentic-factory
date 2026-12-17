@@ -10,10 +10,13 @@ import path from "node:path";
 import { expandHome } from "../env.js";
 import { SEAM_ENV } from "../seam-marker.js";
 import {
+  consoleApi,
   errorCode,
+  noJobApi,
   normalizedDirs,
   packageBinaryApi,
   pathApi,
+  posixSpawnApi,
   posixTempRoot,
   priorityApi,
   signalApi,
@@ -379,30 +382,33 @@ export function darwinOs(primitives: OsPrimitives): Os {
       }
     },
     ...signal,
-    // Signal probe first (EPERM still proves existence); a zombie still
-    // answers it but reports a Z stat, and an empty stat reads dead. A
-    // failing ps probe cannot prove death, so it falls back to the signal
-    // probe — lock ownership survives unreadable process status.
+    // Signal probe first: only ESRCH proves absence; EPERM or a probe error
+    // leaves the pid occupied. A zombie still answers signal 0 but reports a
+    // Z stat. Empty or failed ps status proves nothing, so it falls back to
+    // the shared signal rule — claims survive an unobservable holder.
     isProcessAlive: (pid) => {
       if (!Number.isInteger(pid) || pid <= 0) return false;
       try {
         primitives.signal(pid, 0);
       } catch (error) {
-        // EPERM still means the pid exists, just not ours to signal.
-        if (errorCode(error) !== "EPERM") return false;
+        if (errorCode(error) === "ESRCH") return false;
       }
       try {
         const stat = primitives.exec(PS, [...PS_STAT_ARGS, String(pid)]).trim();
-        return stat !== "" && !stat.startsWith("Z");
+        if (stat !== "") return !stat.startsWith("Z");
       } catch {
-        return signal.isProcessAlive(pid);
+        // Unreadable process status proves nothing; the signal rule decides.
       }
+      return signal.isProcessAlive(pid);
     },
     ...priorityApi(primitives),
+    ...noJobApi(),
+    ...posixSpawnApi(),
     nativeTempRoot: posixTempRoot,
     shellScratchProblems: () => [],
     ...packageBinaryApi(primitives, [""]),
     ...pathApi(),
+    ...consoleApi(),
     ...darwinSandboxApi(),
     // macOS has shipped bash at this path since 10.0; the default zsh is not
     // a drop-in for gate commands written for bash.

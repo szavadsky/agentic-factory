@@ -10,7 +10,6 @@ import {
 } from "../../src/kernel/flow-context.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
-import { removeAtFileEnd } from "../setup/tmp-cleanup.js";
 
 /** A runtime whose goal store resolves `class.yaml` to `file`. */
 function classRuntime(file: string): KernelRuntime {
@@ -20,7 +19,6 @@ function classRuntime(file: string): KernelRuntime {
 /** A temp dir whose `rel` is a directory, so reading it fails with EISDIR. */
 function unreadableFile(rel: string): string {
   const root = makeTmp("factory-config-error-");
-  removeAtFileEnd(() => fs.rmSync(root, { recursive: true, force: true }));
   const file = path.join(root, rel);
   fs.mkdirSync(file, { recursive: true });
   return file;
@@ -46,7 +44,6 @@ describe("config read-failure routing", () => {
 
   it("an unreadable repo.yaml leaves resolveLaunchTarget with no back end", () => {
     const root = makeTmp("factory-config-error-");
-    removeAtFileEnd(() => fs.rmSync(root, { recursive: true, force: true }));
     fs.mkdirSync(path.join(root, ".git"));
     fs.mkdirSync(path.join(root, ".factory", "repo.yaml"), {
       recursive: true,

@@ -6,7 +6,7 @@ import type { ModelRef, TurnResult } from "../../harness/types.js";
 import { launchKindOf } from "../metrics.js";
 import { loadPriceTable } from "../openrouter.js";
 import { failedOutcome } from "../outcome.js";
-import { aliasEffortLevels, pricedServed, pricedUsage } from "../pricing.js";
+import { aliasEffortLevels, pricedRecord, pricedUsage } from "../pricing.js";
 import { finishWithInfraError } from "../record.js";
 import { statusSource, writeStatus } from "../status.js";
 import type { LaunchKind, RecordEnd, StepRecord } from "../types.js";
@@ -34,23 +34,32 @@ async function priceTurn(
       effortLevels,
     }).usage,
   }));
-  // A complete split prices each served model at its own row and replaces the
-  // aggregate, which would otherwise charge every token to one model.
-  const pricedSplit =
-    state.servedOpen && state.served.length > 0
-      ? pricedServed(state.served, prices, {
-          cachedPrefix,
-          priceIds,
-          effortLevels,
-        })
-      : undefined;
-  const pricedTop =
-    pricedSplit?.usage ??
-    pricedUsage(state.usage, actualModel?.id, prices, {
-      cachedPrefix,
-      priceIds,
-      effortLevels,
-    }).usage;
+  // Price the record exactly as status recomputes it: a complete served split
+  // prices each served model at its own row, otherwise the sum of priced
+  // attempts replaces the aggregate, which would charge every call to the
+  // final actual model. The served entries still become the stored split.
+  const recordPriced = pricedRecord(
+    {
+      usage: state.usage,
+      model: actualModel,
+      ...(state.attempts.length > 0 ? { attempts: state.attempts } : {}),
+      ...(state.servedOpen && state.served.length > 0
+        ? { served: state.served }
+        : {}),
+      ...(cachedPrefix ? { cachedPrefix: true } : {}),
+    },
+    prices,
+    priceIds,
+    effortLevels,
+  );
+  const pricedSplit = recordPriced.served
+    ? {
+        usage: recordPriced.usage,
+        costKnown: recordPriced.costKnown,
+        served: recordPriced.served,
+      }
+    : undefined;
+  const pricedTop = recordPriced.usage;
   // The settle ran while the cache was hot, so an unsplit compaction input is
   // the cached transcript, priced at the cached rate.
   const pricedCompact = settled.compactUsage
@@ -149,6 +158,7 @@ export async function finalizeTurn(
 
   let record: StepRecord;
   try {
+    if (state.spec.beforeSettle) await state.spec.beforeSettle();
     const settled = state.spec.settle
       ? await state.spec.settle(
           state.started.meta,

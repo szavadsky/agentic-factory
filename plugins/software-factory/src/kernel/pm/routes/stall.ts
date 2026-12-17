@@ -192,6 +192,7 @@ export async function runStallPm(
         opts,
         outcome.stallRoutes ?? [],
         round,
+        validation.folded,
       );
       if (deferred.length > 0) {
         await recordDeferredItems(
@@ -260,8 +261,23 @@ async function acceptStallRoutes(
   opts: { iteration: number; state: State; slugs: string[] },
   routes: readonly StallRouteEntry[],
   round: number,
+  folded: readonly string[],
 ): Promise<StallResult> {
-  if (opts.slugs.length === 0) return { continued: [], left: [] };
+  if (opts.slugs.length === 0) {
+    // An unrelated fold must not consume a pending plan edit by bumping the
+    // revision the baseline reads as a re-derivation.
+    await refreshBulletRevisions(
+      runtime,
+      opts.iteration,
+      openTaskTexts(
+        await runtime.store.tasks.texts(),
+        opts.state,
+        runtime.configs.process.taskTypes,
+      ),
+      [...folded],
+    );
+    return { continued: [], left: [] };
+  }
   const accepted = [...routes].sort((a, b) => a.slug.localeCompare(b.slug));
   // A cancelled park is spent by a kernel record, not a task write.
   await cancelRoutes(
@@ -282,7 +298,17 @@ async function acceptStallRoutes(
       opts.state,
       runtime.configs.process.taskTypes,
     ),
-    accepted.filter((entry) => entry.action === "amend").map((e) => e.slug),
+    [
+      ...accepted
+        .filter((entry) => entry.action === "amend")
+        .map((e) => e.slug),
+      ...folded.filter(
+        (slug) =>
+          !accepted.some(
+            (entry) => entry.action === "amend" && entry.slug === slug,
+          ),
+      ),
+    ],
   );
   // The boundary reads routes from this record only, never from the agent
   // rung outcomes: a failed rung's routes die with its rollback.

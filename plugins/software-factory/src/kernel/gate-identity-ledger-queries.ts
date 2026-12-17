@@ -28,6 +28,7 @@ import type {
 } from "./gate-identity-ledger-types.js";
 import {
   isAdvisoryCheck,
+  isCleanupUnresolved,
   isIncompleteGateEvidence,
   isInfraCheck,
 } from "./gates-normalise.js";
@@ -174,6 +175,7 @@ function mergeLedgerPreexisting(
     if (
       check.ok ||
       isInfraCheck(check) ||
+      isCleanupUnresolved(check) ||
       isAdvisoryCheck(check) ||
       isIncompleteGateEvidence(check)
     )

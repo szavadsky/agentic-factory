@@ -23,6 +23,7 @@ import type {
   PartialTimeouts,
 } from "./types.js";
 import type { RepoBranchSync } from "./worktree/types.js";
+import type { Release } from "../core/semaphores-types.js";
 
 export const classSchema = z
   .object({
@@ -102,6 +103,26 @@ export interface TurnTarget {
   opaque?: unknown;
 }
 
+export interface AgentGate {
+  open: boolean;
+  nextTicket: number;
+  pending: number[];
+}
+
+export interface AgentLease {
+  release?: Release;
+  acquired?: boolean;
+}
+
+/** The script slot dispatch admission took for an action's initial phase, and the wake callback a mid-action release uses. */
+export interface ActionSlotHolds {
+  script?: Release;
+  notify?: () => void;
+  agentGate?: AgentGate;
+  agentTicket?: number;
+  agentLease?: AgentLease;
+}
+
 export interface TaskMeta {
   iteration: number;
   slug: string;
@@ -143,6 +164,8 @@ export interface TaskActionResult {
   /** The classified fault, unflattened so dispatch can judge its cause. */
   infra?: { cause: InfraCause; details?: string };
   cancelled?: boolean;
+  /** The step found its agent slot busy and was not started. */
+  deferred?: boolean;
 }
 
 export interface TaskGateRun extends TaskActionResult {
@@ -183,8 +206,6 @@ export interface StepRun {
   target?: TurnTarget;
   /** The leg admission chose; absent is the alias's primary. */
   tier?: AdmittedTier;
-  /** Dispatch already holds this turn's semaphore counts. */
-  semaphoresHeld?: boolean;
   session?: SessionRef;
   /** The chosen session belongs to another prompt, so the turn sends its initial variant. */
   sessionForeign?: boolean;

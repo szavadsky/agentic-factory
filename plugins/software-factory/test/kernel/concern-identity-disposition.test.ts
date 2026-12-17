@@ -1,4 +1,11 @@
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import type { CheckResult, Finding } from "../../src/core/checks/types.js";
 import {
   legacyRecordedConcernId,
@@ -21,6 +28,7 @@ import {
 } from "../helpers/scale-fixture.js";
 import { rec, script, task } from "./helpers.js";
 import { outcome } from "./test-env.js";
+if (process.platform === "win32") setDefaultTimeout(120_000);
 
 const TEXT = "the retry window drops head names";
 

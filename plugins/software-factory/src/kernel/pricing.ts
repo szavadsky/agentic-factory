@@ -14,12 +14,20 @@ import type {
 } from "./pricing-types.js";
 export type { ModelPrice, PriceTable } from "./pricing-types.js";
 import type { RunConfig } from "./types.js";
+import cacheWritePolicy from "../../config/cache-write-policy.json";
 
 /** A free-tier id: the provider's own marker, `-free` or `:free`. */
 export function isFreeTierId(model: string): boolean {
   const lower = model.toLowerCase();
   return lower.endsWith("-free") || lower.endsWith(":free");
 }
+
+const ZERO_PRICE: ModelPrice = {
+  input: 0,
+  cachedInput: 0,
+  output: 0,
+  reasoning: 0,
+};
 
 /**
  * Effort levels the run aliases name: primaries, model fallbacks and the scout
@@ -61,18 +69,12 @@ function withoutLeadingSegment(id: string): string | undefined {
   return slash < 0 ? undefined : id.slice(slash + 1);
 }
 
-function swapFreeSuffix(id: string): string | undefined {
-  const lower = id.toLowerCase();
-  if (lower.endsWith("-free")) return `${id.slice(0, -"-free".length)}:free`;
-  if (lower.endsWith(":free")) return `${id.slice(0, -":free".length)}-free`;
-  return undefined;
-}
-
-/** The paid id a free-tier id names; the paid row carries the list price. */
-function paidId(id: string): string | undefined {
-  if (!isFreeTierId(id)) return undefined;
-  const suffix = id.toLowerCase().endsWith("-free") ? "-free" : ":free";
-  return id.slice(0, -suffix.length);
+/**
+ * The same id with a dash-separated point version dotted, matching the price source's spelling (e.g. widget-5-5 -> widget-5.5).
+ */
+function dottedPointVersion(id: string): string | undefined {
+  const dotted = id.replace(/-(\d+)-(\d+)$/, "-$1.$2");
+  return dotted === id ? undefined : dotted;
 }
 
 function withoutEffortSuffix(
@@ -90,7 +92,7 @@ function withoutEffortSuffix(
 /**
  * One harness id as every price-source id it could name: itself, the same
  * with its leading provider segment removed, each with its alias-named effort suffix
- * removed, and each free-tier spelling plus its paid equivalent. Earlier
+ * removed, and each with its dash-separated point version dotted. Earlier
  * candidates win.
  */
 function matchCandidates(
@@ -106,8 +108,7 @@ function matchCandidates(
     for (const root of [base, withoutEffortSuffix(base, effortLevels)]) {
       if (root === undefined) continue;
       push(root);
-      push(swapFreeSuffix(root));
-      push(paidId(root));
+      push(dottedPointVersion(root));
     }
   }
   return out;
@@ -159,13 +160,15 @@ function suffixPrice(
 }
 
 /**
- * The table entry for one harness model id. An explicit `priceIds` entry wins
- * over matching and is looked up exactly: the operator named the row, so a
- * stale mapping is unpriced rather than normalized onto another model. Without
- * a mapping: exact (case-insensitive), in candidate order, then the model
- * suffix, but only for a bare candidate. The candidates drop a harness provider
- * prefix, an alias-named effort suffix and a free-tier spelling, so an id the harness could
- * not price still reaches its list row. `undefined` means unpriced, never $0.
+ * The table entry for one harness model id. A free-tier id is a known $0
+ * returning `ZERO_PRICE` before mapping or table lookup. An explicit
+ * `priceIds` entry wins over matching and is looked up exactly: the operator
+ * named the row, so a stale mapping is unpriced rather than normalized onto
+ * another model. Without a mapping: exact (case-insensitive), in candidate
+ * order, then the model suffix, but only for a bare candidate. The candidates
+ * drop a harness provider prefix and an alias-named effort suffix, so an id
+ * the harness could not price still reaches its list row. `undefined` means
+ * unpriced, never $0.
  */
 export function matchPrice(
   table: PriceTable,
@@ -174,6 +177,7 @@ export function matchPrice(
   effortLevels?: readonly string[],
 ): ModelPrice | undefined {
   if (!model) return undefined;
+  if (isFreeTierId(model)) return ZERO_PRICE;
   const { exact, suffixes } = indexPrices(table);
   const mapped = mappedPriceId(model, priceIds);
   if (mapped !== undefined) return exact.get(mapped.toLowerCase());
@@ -187,18 +191,42 @@ export function matchPrice(
 
 const PER_MTOK = 1_000_000;
 
+const WRITE_PREMIUM_PROVIDERS = new Set(
+  cacheWritePolicy.premiumProviders.map((id) => id.toLowerCase()),
+);
+const WRITE_PREMIUM_MARKERS = new Set(
+  cacheWritePolicy.premiumModelMarkers.map((id) => id.toLowerCase()),
+);
+
+/** Whether a harness id or its explicit mapping matches the write-premium policy. */
+function hasWritePremium(
+  model: string,
+  priceIds?: Record<string, string>,
+): boolean {
+  const id = (mappedPriceId(model, priceIds) ?? model).toLowerCase();
+  const slash = id.indexOf("/");
+  if (slash < 0) {
+    return id.split("-").some((part) => WRITE_PREMIUM_MARKERS.has(part));
+  }
+  if (WRITE_PREMIUM_PROVIDERS.has(id.slice(0, slash))) return true;
+  const segment = id.slice(id.lastIndexOf("/") + 1);
+  return segment.split("-").some((part) => WRITE_PREMIUM_MARKERS.has(part));
+}
+
 /**
  * Table price for one usage in USD, ignoring any harness figure: the
- * harness id is matched against the table (`matchPrice`), so a free-tier id
- * prices at its paid row's list — this is the list-price column. When
+ * harness id is matched against the table (`matchPrice`), and a free-tier id
+ * prices at $0 here too — free has no paid list counterfactual. When
  * `cachedPrefix` is set and the harness did not split the cache (input only,
  * no cache counters), the input is priced at the cached rate: a resumed
  * turn's prefix is cached, and an unreported split on a resumed turn is that
  * prefix, not fresh input. Fresh turns and split caches always price input
  * at the full rate.
  *
- * Cache writes have no rate of their own in the table, so they are priced at
- * the input rate; harnesses report no distinct write rate here.
+ * Cache writes use the row's own write rates when present; otherwise a
+ * model matching the configured write-premium policy
+ * (`config/cache-write-policy.json`) carries a 1.25x input premium and every
+ * other model the input rate.
  */
 export function priceTableOnly(
   usage: Usage,
@@ -220,8 +248,14 @@ export function priceTableOnly(
     usage.cacheWrite1h === 0;
   const inputRate =
     opts.cachedPrefix && cacheUnsplit ? price.cachedInput : price.input;
+  const writeRate =
+    price.cacheWrite5m ??
+    (hasWritePremium(model, opts.priceIds) ? price.input * 1.25 : price.input);
+  const write1hRate = price.cacheWrite1h ?? writeRate;
   return (
-    ((usage.in + usage.cacheWrite5m + usage.cacheWrite1h) * inputRate +
+    (usage.in * inputRate +
+      usage.cacheWrite5m * writeRate +
+      usage.cacheWrite1h * write1hRate +
       usage.cacheRead * price.cachedInput +
       usage.out * price.output +
       usage.reasoningOut * price.reasoning) /
@@ -232,9 +266,9 @@ export function priceTableOnly(
 /**
  * Cost of one turn in USD: a non-zero harness figure wins, otherwise the
  * table price for the model. A harness `0` is unreported, because a harness
- * that cannot price its own turns reports 0; a free-tier id with a known
- * list price is a known $0 turn — the subscription paid nothing marginal,
- * and the list column carries the economics. `undefined` means unknown —
+ * that cannot price its own turns reports 0; a free-tier id is a known $0
+ * turn in both columns — the subscription paid nothing marginal.
+ * `undefined` means unknown —
  * the model matches nothing, the harness was silent, or no usage was
  * reported at all — and never means $0.
  */
@@ -252,7 +286,6 @@ export function priceUsage(
   if (harness !== undefined && harness !== 0) return harness;
   const list = priceTableOnly(usage, model, table, opts);
   if (list === undefined) return undefined;
-  if (isFreeTierId(model)) return 0;
   return list;
 }
 

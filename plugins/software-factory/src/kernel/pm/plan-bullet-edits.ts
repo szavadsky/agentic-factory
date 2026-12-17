@@ -21,9 +21,41 @@ import type {
 } from "./plan-bullets-types.js";
 import type { BulletBaseline } from "./plan-sessions-types.js";
 
-/** A task nobody started: its task file is the only artifact. */
-function unstarted(status: TaskStatus | undefined): boolean {
-  return status === undefined || status === "pending" || status === "ready";
+/** A task nobody started: its task file is the only artifact. Ready with prior turns is started work, never re-derived as fresh. */
+function unstarted(task: OpenTask): boolean {
+  return (
+    task.started !== true &&
+    (task.status === undefined ||
+      task.status === "pending" ||
+      task.status === "ready")
+  );
+}
+
+/** Every slug reachable as a `base` ancestor of a task in the list. */
+function predecessorSlugs(tasks: readonly OpenTask[]): Set<string> {
+  const bySlug = new Map(tasks.map((task) => [task.slug, task] as const));
+  const predecessors = new Set<string>();
+  for (const task of tasks) {
+    const seen = new Set<string>([task.slug]);
+    let base = task.base;
+    while (base !== undefined && !seen.has(base)) {
+      seen.add(base);
+      predecessors.add(base);
+      base = bySlug.get(base)?.base;
+    }
+  }
+  return predecessors;
+}
+
+/** Tasks ordinary revision demands never touch; only explicit stall decisions do. */
+function ordinaryExcluded(
+  task: OpenTask,
+  predecessors: ReadonlySet<string>,
+): boolean {
+  return (
+    task.supersededBy !== undefined ||
+    (task.status === "parked" && predecessors.has(task.slug))
+  );
 }
 
 /** Merged, finished and cancelled are terminal history. */
@@ -31,19 +63,168 @@ export function historyStatus(status: TaskStatus): boolean {
   return status === "merged" || status === "finished" || status === "cancelled";
 }
 
-/** Slugs whose task reached a terminal fact: merged, finished or cancelled. */
-export function closedTaskSlugs(state: State): Set<string> {
-  return new Set(
-    Object.entries(state.tasks)
-      .filter(
-        ([, task]) => task.status !== undefined && historyStatus(task.status),
-      )
-      .map(([slug]) => slug),
-  );
+/**
+ * Slugs a plan diff ignores: closed slugs, superseded slugs, and parked
+ * base-ancestors — so collapsing a predecessor's history never asks the
+ * derive PM to amend it.
+ */
+export function planDiffIgnoredSlugs(state: State): Set<string> {
+  const ignored = new Set<string>();
+  for (const [slug, task] of Object.entries(state.tasks)) {
+    if (task.status !== undefined && historyStatus(task.status)) {
+      ignored.add(slug);
+    }
+    if (task.supersededBy !== undefined) {
+      ignored.add(slug);
+    }
+  }
+  for (const [slug, task] of Object.entries(state.tasks)) {
+    const seen = new Set<string>([slug]);
+    let base = task.base;
+    while (base !== undefined && !seen.has(base)) {
+      seen.add(base);
+      if (state.tasks[base]?.status === "parked") {
+        ignored.add(base);
+      }
+      base = state.tasks[base]?.base;
+    }
+  }
+  return ignored;
 }
 
 function normalizeBullet(text: string): string {
   return text.trim().replace(/\s+/g, " ");
+}
+
+/** The text with every `<field>:` line removed. */
+function stripFieldLines(text: string, field: string): string {
+  const pattern = new RegExp(`^\\s*(?:-\\s*)?${field}:.*$`, "iu");
+  return text
+    .split(/\r?\n/)
+    .filter((line) => !pattern.test(line))
+    .join("\n");
+}
+
+/** Whether two bullets differ only in their `order:` sub-line. */
+export function bulletDeltaDepsOnly(before: string, now: string): boolean {
+  return (
+    normalizeBullet(stripFieldLines(before, "order")) ===
+    normalizeBullet(stripFieldLines(now, "order"))
+  );
+}
+
+/** Normalize one `order:` token to a slug, or undefined if not a single token. */
+function orderSlug(part: string): string | undefined {
+  const raw = part
+    .trim()
+    .replace(/^and\s+/iu, "")
+    .replace(/^["'`]+|["'`]+$/gu, "")
+    .trim();
+  if (raw === "" || /\s/u.test(raw)) return undefined;
+  const slug = normalizeSlug(raw);
+  return slug === "" || /\s/u.test(slug) ? undefined : slug;
+}
+
+/** Slugs named by a bullet's order line: at once/absent names none; an unrecognized form is undefined. */
+export function orderTargets(bullet: string): string[] | undefined {
+  for (const line of bullet.split(/\r?\n/)) {
+    const trimmed = line.trim().replace(/^-\s+/, "");
+    const match = /^order:\s*(.*?)\s*$/iu.exec(trimmed);
+    if (match === null) continue;
+    const value = (match[1] ?? "").replace(/\.+$/u, "").trim();
+    if (/^at\s+once$/iu.test(value)) return [];
+    const afterValue = /^after\s+(.+)$/iu.exec(value)?.[1];
+    if (afterValue === undefined) return undefined;
+    const targets: string[] = [];
+    for (const part of afterValue.split(/\s*,\s*|\s+and\s+/iu)) {
+      const slug = orderSlug(part);
+      if (slug === undefined) return undefined;
+      if (!targets.includes(slug)) targets.push(slug);
+    }
+    return targets;
+  }
+  return [];
+}
+
+/** Whether two milestone sections differ only in their `after:` field line. */
+export function milestoneDeltaDepsOnly(before: string, now: string): boolean {
+  return (
+    normalizeBullet(stripFieldLines(before, "after")) ===
+    normalizeBullet(stripFieldLines(now, "after"))
+  );
+}
+
+function bulletAdvanceApplies(
+  edit: BulletEdit,
+  current: string | undefined,
+  deps: readonly string[] | undefined,
+): boolean {
+  if (
+    edit.missing === true ||
+    current === undefined ||
+    !bulletDeltaDepsOnly(edit.before, current)
+  )
+    return false;
+  const targets = orderTargets(current);
+  if (targets === undefined || deps === undefined) return false;
+  const sortedTargets = [...targets].sort();
+  const sortedDeps = [...deps].sort();
+  return (
+    sortedTargets.length === sortedDeps.length &&
+    sortedTargets.every((target, i) => target === sortedDeps[i])
+  );
+}
+
+function milestoneAdvanceApplies(
+  edit: BulletEdit,
+  current: string | undefined,
+): boolean {
+  return current !== undefined && milestoneDeltaDepsOnly(edit.before, current);
+}
+
+/** Advance a deps-only rewrite only when the slug's own bullet/milestone delta is itself deps-only; mixed instruction edits keep their old text. */
+export function advanceDepsOnlyBaselines(
+  keep: Map<string, { rel: string; text: string }>,
+  milestoneKeep: Map<string, { rel: string; text: string }>,
+  bulletEditsList: ReturnType<typeof bulletEdits>,
+  milestoneEditList: ReturnType<typeof milestoneEdits>,
+  plans: readonly PlanText[],
+  tasks: readonly OpenTask[],
+  depsOnly: ReadonlySet<string>,
+): void {
+  const bulletEditBySlug = new Map(
+    bulletEditsList.map((edit) => [edit.slug, edit]),
+  );
+  const milestoneEditBySlug = new Map(
+    milestoneEditList.map((edit) => [edit.slug, edit]),
+  );
+  const bulletsNow = currentBullets(plans);
+  for (const slug of depsOnly) {
+    const task = tasks.find((candidate) => candidate.slug === slug);
+    const bulletEdit = bulletEditBySlug.get(slug);
+    if (
+      bulletEdit === undefined ||
+      bulletAdvanceApplies(bulletEdit, bulletsNow.get(slug)?.text, task?.deps)
+    )
+      keep.delete(slug);
+    const milestoneEdit = milestoneEditBySlug.get(slug);
+    let current: string | undefined;
+    if (milestoneEdit !== undefined) {
+      const milestonePlan = plans.find(
+        (plan) => plan.rel === milestoneEdit.plan,
+      );
+      current =
+        milestonePlan !== undefined && milestoneEdit.milestone !== undefined
+          ? planMilestoneTexts(milestonePlan.text).get(milestoneEdit.milestone)
+              ?.text
+          : undefined;
+    }
+    if (
+      milestoneEdit === undefined ||
+      milestoneAdvanceApplies(milestoneEdit, current)
+    )
+      milestoneKeep.delete(slug);
+  }
 }
 
 /** Slugs a plan cancels: the sanctioned leave for an open task. */
@@ -99,8 +280,10 @@ export function bulletEdits(
   if (!baseline) return [];
   const current = currentBullets(plans);
   const cancelled = plannedCancelledSlugs(plans);
+  const predecessors = predecessorSlugs(tasks);
   const edits: BulletEdit[] = [];
   for (const task of tasks) {
+    if (ordinaryExcluded(task, predecessors)) continue;
     if (task.status !== undefined && historyStatus(task.status)) continue;
     if (cancelled.has(task.slug)) continue;
     const before = baselineBullet(baseline, task.slug);
@@ -114,7 +297,7 @@ export function bulletEdits(
         before: before.text,
         missing: true,
         origin: "bullet",
-        unstarted: unstarted(task.status),
+        unstarted: unstarted(task),
       });
     } else if (normalizeBullet(now.text) !== normalizeBullet(before.text)) {
       if (!reDerived(baseline, task)) {
@@ -126,7 +309,7 @@ export function bulletEdits(
           missing: false,
           line: now.line,
           origin: "bullet",
-          unstarted: unstarted(task.status),
+          unstarted: unstarted(task),
         });
       }
     }
@@ -187,8 +370,11 @@ function milestoneEditForTask(
   bullets: ReadonlyMap<string, { rel: string }>,
   sectionsByPlan: ReadonlyMap<string, MilestoneSectionMap>,
   cancelled: ReadonlySet<string>,
+  predecessors: ReadonlySet<string>,
 ): BulletEdit | undefined {
-  if (task.milestone === undefined || !unstarted(task.status)) return undefined;
+  if (task.milestone === undefined) return undefined;
+  if (ordinaryExcluded(task, predecessors) || !unstarted(task))
+    return undefined;
   if (cancelled.has(task.slug) || reDerived(baseline, task)) return undefined;
   const planRel = taskPlanRel(task, knownPlans, bullets, plans, sectionsByPlan);
   if (planRel === undefined) return undefined;
@@ -229,6 +415,7 @@ export function milestoneEdits(
     plans.map((plan) => [plan.rel, planMilestoneTexts(plan.text)]),
   );
   const cancelled = plannedCancelledSlugs(plans);
+  const predecessors = predecessorSlugs(tasks);
   const edits: BulletEdit[] = [];
   for (const task of tasks) {
     const edit = milestoneEditForTask(
@@ -239,6 +426,7 @@ export function milestoneEdits(
       bullets,
       sectionsByPlan,
       cancelled,
+      predecessors,
     );
     if (edit) edits.push(edit);
   }

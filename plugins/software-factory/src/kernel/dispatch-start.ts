@@ -10,7 +10,8 @@ import { isOutageCause } from "../harness/fallback.js";
 import { makeCause } from "./cause.js";
 import { reloadConfigsIfChanged } from "./config-reload.js";
 import { classifyInfraFault } from "./fault-class.js";
-import type { DispatchState, InfraFault, TurnHold } from "./dispatch-types.js";
+import type { DispatchState, InfraFault } from "./dispatch-types.js";
+import type { ActionSlotHolds, AgentLease } from "./flow-types.js";
 import type { TaskActionResult } from "./flow.js";
 import { executeTaskAction } from "./flow.js";
 import { adjudicateKernelException } from "./infra-verdict.js";
@@ -18,6 +19,11 @@ import type { MergeResult } from "./integrate.js";
 import { hasStopFile } from "./launch-bounds.js";
 import { appendPark, scriptMeta } from "./record.js";
 import { taskArchitect } from "./tasks.js";
+import {
+  invalidateAgentGate,
+  releaseAgentTicket,
+  reserveAgentTicket,
+} from "./turn-slots.js";
 import type { Action, TaskFile, TaskState } from "./types.js";
 import { reseedWorktree, unrelatedHistoryOf } from "./worktree/checkout.js";
 
@@ -255,8 +261,8 @@ async function executeAndRecord(
   action: Action & { slug: string },
   taskState: TaskState,
   task: TaskFile,
-  releaseEarly?: Release,
-): Promise<void> {
+  holds?: ActionSlotHolds,
+): Promise<boolean> {
   try {
     const result = await executeTaskAction(
       state.runtime,
@@ -265,12 +271,15 @@ async function executeAndRecord(
       state.iteration,
       taskState,
       state.opts.signals,
-      releaseEarly,
+      holds,
     );
+    if ("deferred" in result && result.deferred) return true;
     settleEnded(state, action.slug, agentStop(result));
+    return false;
   } catch (err) {
     const cause = await recordCrash(state, action, taskState, err);
     await settleKernelException(state, action, taskState, task, err, cause);
+    return false;
   }
 }
 
@@ -281,25 +290,58 @@ export function startAction(
   taskState: TaskState,
   task: TaskFile,
   agent: boolean,
-  hold?: TurnHold,
+  script?: Release,
 ): void {
-  const promise = executeAndRecord(
-    state,
-    action,
-    taskState,
-    task,
-    hold?.early,
-  ).finally(() => {
-    state.running.delete(action.slug);
-    hold?.early();
-    hold?.late?.();
-  });
+  const ticket =
+    state.agentGate !== undefined && agent && action.kind === "step"
+      ? reserveAgentTicket(state.agentGate)
+      : undefined;
+  const agentLease: AgentLease = {};
+  const holds: ActionSlotHolds = {
+    ...(script !== undefined ? { script } : {}),
+    ...(state.slotWake !== undefined
+      ? { notify: () => state.slotWake?.notify() }
+      : {}),
+    ...(state.agentGate !== undefined
+      ? {
+          agentGate: state.agentGate,
+          agentLease,
+        }
+      : {}),
+    ...(ticket !== undefined ? { agentTicket: ticket } : {}),
+  };
+  const newStarted = agent && !state.started.has(action.slug);
+  const countedTurn = action.kind === "step";
+  const promise = executeAndRecord(state, action, taskState, task, holds)
+    .then((deferred) => {
+      if (deferred && countedTurn) state.taskTurnsStarted -= 1;
+    })
+    .finally(() => {
+      if (ticket !== undefined && state.agentGate !== undefined) {
+        releaseAgentTicket(state.agentGate, ticket);
+      }
+      state.running.delete(action.slug);
+      script?.();
+      if (agentLease.release !== undefined) {
+        if (state.agentGate !== undefined) invalidateAgentGate(state.agentGate);
+        const release = agentLease.release;
+        delete agentLease.release;
+        release();
+        state.slotWake?.notify();
+      }
+      if (agentLease.acquired && state.agentGate) {
+        state.agentGate.open = true;
+        state.slotWake?.notify();
+      }
+    });
   state.running.set(action.slug, {
     promise,
     agent,
+    newStarted,
+    countedTurn,
   });
-  if (agent) state.started.add(action.slug);
-  if (action.kind === "step") state.taskTurnsStarted += 1;
+  if (newStarted) state.started.add(action.slug);
+  if (countedTurn) state.taskTurnsStarted += 1;
 }
 
 /** Park and finish are terminal script steps: they never start work, so they run while draining. */
@@ -308,6 +350,12 @@ export async function runTerminalAction(
   action: Action & { slug: string },
   taskState: TaskState,
   task: TaskFile,
+  script: Release,
 ): Promise<void> {
-  await executeAndRecord(state, action, taskState, task);
+  await executeAndRecord(state, action, taskState, task, {
+    script,
+    ...(state.slotWake !== undefined
+      ? { notify: () => state.slotWake?.notify() }
+      : {}),
+  });
 }

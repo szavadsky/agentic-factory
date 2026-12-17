@@ -1,8 +1,9 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { statusGoal } from "../../src/cli/commands.js";
 import { dispatch } from "../../src/cli/dispatch.js";
+import { hostOs } from "../../src/core/os/index.js";
 import { DASHBOARD_REL_PATH } from "../../src/kernel/dashboard.js";
 import { STATUS_REL_PATH, writeStatus } from "../../src/kernel/status.js";
 import { createFolderStore } from "../../src/kernel/store.js";
@@ -195,6 +196,74 @@ describe("status --json derives fresh state", () => {
         "t1",
       ]);
     } finally {
+      repo.cleanup();
+    }
+  });
+
+  it("retries a transient Windows rename when publishing status.json", async () => {
+    const repo = createTmpRepo();
+    const host = hostOs();
+    const originalPlatform = host.platform;
+    Object.defineProperty(host, "platform", {
+      value: "windows",
+      configurable: true,
+    });
+    const origRename = fs.promises.rename.bind(fs.promises);
+    try {
+      repo.writeFile(
+        ".factory/repo.yaml",
+        "baseBranch: main\nartifactRoot: .factory/artifacts\n",
+      );
+      const goalDir = path.join(repo.dir, ".factory/artifacts/demo");
+      const store = createFolderStore(goalDir, undefined, {});
+      await store.ensureLayout();
+      await store.writeTask(task("t1", { title: "Only task" }));
+
+      const statusPath = path.join(goalDir, STATUS_REL_PATH);
+      let failures = 1;
+      let renameCalls = 0;
+      const spy = spyOn(fs.promises, "rename").mockImplementation(((
+        from: Parameters<typeof fs.promises.rename>[0],
+        to: Parameters<typeof fs.promises.rename>[1],
+      ) => {
+        if (String(to) === statusPath) {
+          renameCalls += 1;
+          if (failures > 0) {
+            failures -= 1;
+            return Promise.reject(
+              Object.assign(new Error("EPERM: simulated rename"), {
+                code: "EPERM",
+              }),
+            );
+          }
+        }
+        return origRename(from, to);
+      }) as typeof fs.promises.rename);
+      try {
+        await writeStatus({
+          store,
+          flows: {},
+          priceSource: testPriceSource(repo.dir),
+        });
+      } finally {
+        spy.mockRestore();
+      }
+
+      expect(renameCalls).toBe(2);
+      const published = JSON.parse(fs.readFileSync(statusPath, "utf8"));
+      expect(published.tasks.open.map((t: { slug: string }) => t.slug)).toEqual(
+        ["t1"],
+      );
+      expect(
+        fs
+          .readdirSync(goalDir)
+          .filter((name) => name.startsWith(`${STATUS_REL_PATH}.tmp.`)),
+      ).toEqual([]);
+    } finally {
+      Object.defineProperty(host, "platform", {
+        value: originalPlatform,
+        configurable: true,
+      });
       repo.cleanup();
     }
   });

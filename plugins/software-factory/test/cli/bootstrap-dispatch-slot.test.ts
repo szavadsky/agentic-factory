@@ -118,35 +118,49 @@ describe("dispatch slot lock", () => {
     }
   }, 60_000);
 
-  it("keeps a slot through a failing macOS status probe and takes over a zombie or absent holder", () => {
+  it("keeps a slot through an uncertain macOS probe and takes over a zombie or absent holder", () => {
     const dir = makeTmp("factory-dispatch-slot-");
     const lock = path.join(dir, "fake-harness-free.lock");
     const holder = 424_242;
     const writeHeld = () => fs.writeFileSync(lock, `${holder}\n`);
+    const eperm = () => {
+      throw errno("EPERM");
+    };
+    const probeError = () => {
+      throw new Error("probe failed");
+    };
     try {
-      writeHeld();
-      const live = darwinProbeOs({
-        signal: () => {
-          throw errno("EPERM");
-        },
-      });
-      let alive = spyOn(hostOs(), "isProcessAlive").mockImplementation((pid) =>
-        live.isProcessAlive(pid),
-      );
-      try {
-        expect(tryTakeSlot(lock)).toBe(false);
-        expect(fs.readFileSync(lock, "utf8")).toBe(`${holder}\n`);
-      } finally {
-        alive.mockRestore();
+      for (const probe of [
+        darwinProbeOs({ signal: eperm }),
+        darwinProbeOs({ signal: probeError }),
+        darwinProbeOs({ status: () => "", signal: () => {} }),
+        darwinProbeOs({ status: () => "", signal: eperm }),
+        darwinProbeOs({ status: () => "", signal: probeError }),
+      ]) {
+        writeHeld();
+        const alive = spyOn(hostOs(), "isProcessAlive").mockImplementation(
+          (pid) => probe.isProcessAlive(pid),
+        );
+        try {
+          expect(tryTakeSlot(lock)).toBe(false);
+          expect(fs.readFileSync(lock, "utf8")).toBe(`${holder}\n`);
+        } finally {
+          alive.mockRestore();
+        }
       }
 
       for (const probe of [
         darwinProbeOs({ status: () => "Z+\n", signal: () => {} }),
-        darwinProbeOs({ status: () => "" }),
+        darwinProbeOs({
+          status: () => "Ss\n",
+          signal: () => {
+            throw errno("ESRCH");
+          },
+        }),
       ]) {
         writeHeld();
-        alive = spyOn(hostOs(), "isProcessAlive").mockImplementation((pid) =>
-          probe.isProcessAlive(pid),
+        const alive = spyOn(hostOs(), "isProcessAlive").mockImplementation(
+          (pid) => probe.isProcessAlive(pid),
         );
         try {
           expect(tryTakeSlot(lock)).toBe(false);

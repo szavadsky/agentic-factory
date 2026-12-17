@@ -42,6 +42,7 @@ export class AcpxProcessTracer {
       cliPid,
       ...(this.recordId !== undefined ? { recordId: this.recordId } : {}),
     });
-    return { start, end: sampled.sample };
+    const startView = start.cliPid === cliPid ? start : { ...start, cliPid };
+    return { start: startView, end: sampled.sample };
   }
 }

@@ -34,9 +34,11 @@ import {
   forwardConcernId,
   markFollowUpDuplicates,
   markSecondUpscopeChain,
+  resolveConcernRef,
   taskLandedMaps,
 } from "./concern-identities.js";
 import { dispositionLeavesOpen, markAddressed } from "./concern-state.js";
+import { isCleanupUnresolved } from "./gate-evidence.js";
 import { TESTER_STEP } from "./tester-types.js";
 import type { RecordedConcern, StepRecord, TaskFile } from "./types.js";
 
@@ -165,7 +167,8 @@ function addRaiseFact(
 function applyTesterGreen(states: Map<string, State>, rec: StepRecord): void {
   if (rec.step !== TESTER_STEP) return;
   for (const check of rec.checks ?? []) {
-    if (!check.ok || check.skipped) continue;
+    // A passing cleanup-unresolved check must not clear the gate identity.
+    if (!check.ok || check.skipped || isCleanupUnresolved(check)) continue;
     for (const state of states.values()) {
       if (state.derived.gate === check.name && state.derived.lastSeq < rec.seq)
         markAddressed(state, rec.seq, { mechanical: true });
@@ -406,7 +409,7 @@ export function deriveConcerns(
 ): ConcernDerivation {
   const sorted = [...records].sort((a, b) => a.seq - b.seq);
   const aliases = buildConcernAliases(sorted);
-  const resolve: ResolveRef = (ref) => aliases.get(ref) ?? [ref];
+  const resolve: ResolveRef = (ref) => resolveConcernRef(aliases, ref);
   const dismissals = dismissalSeqs(sorted);
   const dismissedNew = new Set<string>();
   for (const id of dismissals.keys())

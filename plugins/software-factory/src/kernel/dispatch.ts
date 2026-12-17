@@ -42,6 +42,7 @@ import { next } from "./next.js";
 import { reconcileInFlightRecords } from "./recovery.js";
 import { LiveSteerSessions } from "./sessions.js";
 import { defaultSleep } from "./sleep.js";
+import { createSlotWake } from "./slot-wake.js";
 import type { Action, KernelRuntime, TaskFile } from "./types.js";
 
 export { INFRA_REDISPATCH_DELAYS_MS } from "./dispatch-start.js";
@@ -76,6 +77,7 @@ async function prepareDispatch(
     taskTurnsStarted: 0,
     planCheckFindings: [],
     running: new Map(),
+    slotWake: createSlotWake(),
     started: new Set(
       initialRecords
         .filter(
@@ -86,6 +88,7 @@ async function prepareDispatch(
     infra: new Map(),
     infraConsultedSlugs: new Set(),
     cancelled: false,
+    agentGate: { nextTicket: 0, pending: [], open: true },
     epicDrains: new Map(),
     epicConsultsInFlight: new Set(),
     boundarySteers: new Set(),
@@ -118,6 +121,16 @@ async function runAdmitPass(
   await settleCicdSkips(state.runtime, stage.snapshot);
   await settleGateAdjudications(state.runtime, stage.snapshot);
   await writeDueCicdEscalations(state.runtime, stage.snapshot);
+  // A running task that finished during the awaits above is absent from the
+  // read's snapshot (or vice versa): re-read rather than admit from a stale
+  // snapshot that disagrees with the live running set.
+  const runningNow = new Set(state.running.keys());
+  if (
+    runningNow.size !== read.runningAtRead.size ||
+    [...runningNow].some((slug) => !read.runningAtRead.has(slug))
+  ) {
+    return "continue";
+  }
   const settledInline = await admitWave(state, stage, read);
   if (state.running.size > 0) {
     // The watch's wake breaks the wait when a steer has sat long enough:
@@ -125,6 +138,7 @@ async function runAdmitPass(
     await Promise.race([
       ...state.running.values().map((r) => r.promise),
       watch.wake(),
+      ...(state.slotWake !== undefined ? [state.slotWake.wait()] : []),
       // The concern debounce wake breaks the wait the same way, so a due
       // concern turn never waits for a running task to settle first.
       ...(wakeMs !== undefined

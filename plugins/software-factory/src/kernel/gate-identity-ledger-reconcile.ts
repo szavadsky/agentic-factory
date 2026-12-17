@@ -19,6 +19,7 @@ import {
 } from "./gate-identity-ledger-types.js";
 import {
   isAdvisoryCheck,
+  isCleanupUnresolved,
   isIncompleteGateEvidence,
   isInfraCheck,
   isStaleGateCheck,
@@ -177,6 +178,10 @@ function cutRedEvidence(records: readonly StepRecord[]): CutRedEvidence {
   const incompleteGates = new Set<string>();
   for (const r of latestByTree.values())
     for (const c of r.checks ?? []) {
+      if (isCleanupUnresolved(c)) {
+        incompleteGates.add(c.name);
+        continue;
+      }
       if (c.ok) continue;
       if (isIncompleteGateEvidence(c) || isStaleGateCheck(c)) {
         incompleteGates.add(c.name);
@@ -359,16 +364,18 @@ function resolveBaselineOwner(
   const reds = base.checks.filter(
     (check) =>
       check.name === entry.gate &&
-      !check.ok &&
-      !isInfraCheck(check) &&
-      !isAdvisoryCheck(check),
+      (isCleanupUnresolved(check) ||
+        (!check.ok && !isInfraCheck(check) && !isAdvisoryCheck(check))),
   );
   if (reds.length === 0) return maybeOpen();
   // A partial base identity cannot prove this fingerprint fixed: keep the
   // entry open until a complete run adjudicates it.
   if (
     reds.some(
-      (check) => isIncompleteGateEvidence(check) || isStaleGateCheck(check),
+      (check) =>
+        isIncompleteGateEvidence(check) ||
+        isStaleGateCheck(check) ||
+        isCleanupUnresolved(check),
     )
   )
     return keepOpen();

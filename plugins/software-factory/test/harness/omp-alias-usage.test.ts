@@ -26,6 +26,10 @@ const message = (provider, id, usage) => JSON.stringify({
   type: "message",
   message: { role: "assistant", provider, model: id, usage, timestamp: Date.now() },
 });
+const modelUsage = (provider, id, usage) => JSON.stringify({
+  type: "model_usage", purpose: "magic-edit", provider, model: id,
+  timestamp: new Date().toISOString(), usage,
+});
 const write = (frame) => process.stdout.write(JSON.stringify(frame) + "\\n");
 write({ type: "ready", protocolVersion: 1 });
 const rl = readline.createInterface({ input: process.stdin });
@@ -50,6 +54,12 @@ rl.on("line", (line) => {
         reasoningTokens: 4, cost: { total: 0.02 },
       }));
     }
+    if (model === "aux-host/main") {
+      served.push(modelUsage("aux-host", "helper-free", {
+        input: 50, output: 10, cacheRead: 0, cacheWrite: 0,
+        reasoningTokens: 2, cost: { total: 0 },
+      }));
+    }
     fs.writeFileSync(sessionFile, served.join("\\n") + "\\n");
     write({ type: "prompt_result", id: frame.id, status: "completed", sessionSettled: true });
   } else if (frame.type === "get_session_stats") {
@@ -59,8 +69,9 @@ rl.on("line", (line) => {
   } else if (frame.type === "get_last_assistant_text") {
     respond({ text: "ok" });
   } else if (frame.type === "get_state") {
-    const provider = model.startsWith("@") ? "price" : "local-host";
-    const id = model.startsWith("@") ? "tiny-preview:free" : "lamp-mini-free";
+    const auxMain = model === "aux-host/main";
+    const provider = model.startsWith("@") ? "price" : auxMain ? "aux-host" : "local-host";
+    const id = model.startsWith("@") ? "tiny-preview:free" : auxMain ? "main" : "lamp-mini-free";
     respond({ sessionId: "s1", sessionFile, thinkingLevel: "low", model: { provider, id } });
   } else {
     respond({});
@@ -81,7 +92,7 @@ async function turn(
       binary,
       sessionDir,
       retention: "short",
-      readyTimeoutMs: 5_000,
+      readyTimeoutMs: 15_000,
     }),
   };
 }
@@ -90,6 +101,7 @@ describe("omp alias turn usage", () => {
   registerOmpAliasTurnUsagePart1();
   registerOmpAliasTurnUsagePart2();
   registerOmpAliasTurnUsagePart3();
+  registerOmpAliasTurnUsagePart4();
 });
 
 function registerOmpAliasTurnUsagePart1(): void {
@@ -219,6 +231,34 @@ function registerOmpAliasTurnUsagePart3(): void {
         id: "local-host/lamp-mini-free",
         effort: "low",
       });
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+}
+
+function registerOmpAliasTurnUsagePart4(): void {
+  it("splits a non-alias turn when model_usage carries an auxiliary model", async () => {
+    const { tmp, harness } = await turn("aux-host/main");
+    try {
+      const result = await harness.turn({
+        model: { id: "aux-host/main" },
+        cwd: tmp,
+        prompt: "go",
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 10_000 },
+      });
+      expect(result.stop).toEqual({ kind: "done" });
+      const aux = result.served?.find(
+        (entry) => entry.model.id === "aux-host/helper-free",
+      );
+      expect(aux?.usage.in).toBe(50);
+      expect(aux?.usage.out).toBe(8);
+      expect(aux?.usage.reasoningOut).toBe(2);
+      expect(aux?.usage.costUsd).toBe(0);
+      expect(result.usage.in).toBe(350);
+      expect(result.usage.out).toBe(32);
+      expect(result.usage.reasoningOut).toBe(8);
+      expect(result.usage.costUsd).toBeCloseTo(0.02, 10);
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }

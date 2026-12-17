@@ -4,7 +4,7 @@
  * `flow-context-*.ts` own the bodies; importers keep using this path.
  */
 
-export type { FrontClass, ResolvedTier, TurnTarget } from "./flow-types.js";
+export type { FrontClass, TurnTarget } from "./flow-types.js";
 export { classSchema } from "./flow-types.js";
 export {
   escalateFrontClassToBigger,

@@ -6,7 +6,7 @@
 
 import path from "node:path";
 import { canonicalPath } from "./fs.js";
-import type { SeamEntry } from "./types.js";
+import type { CapturedGroup, SeamEntry } from "./types.js";
 
 /** Live tracked seam groups; each entry is uniquely identified by reference. */
 const activeSeams = new Set<SeamEntry>();
@@ -20,11 +20,15 @@ export class SeamCleanupUnresolvedError extends Error {
   constructor(
     readonly seamId: string,
     readonly dir: string | undefined,
+    readonly reason?: Error,
   ) {
     super(
       `seam cleanup unresolved for seam ${seamId}` +
         (dir === undefined ? "" : ` under ${dir}`) +
-        `: process table unavailable or ownership unproven; no unproven group was signalled`,
+        `: process table unavailable or ownership unproven; no unproven group was signalled` +
+        (reason === undefined
+          ? ""
+          : `; seam job cleanup failed: ${reason.message}`),
     );
     this.name = "SeamCleanupUnresolvedError";
   }
@@ -48,6 +52,7 @@ export class LaunchTakeoverUnresolvedError extends Error {
 interface UnresolvedCleanup {
   dir: string;
   pgid: number | undefined;
+  captured: readonly CapturedGroup[];
 }
 
 /** Settlements that failed on an unavailable table, by seam id. */
@@ -64,8 +69,9 @@ export function rememberUnresolved(
   seamId: string,
   dir: string,
   pgid: number | undefined,
+  captured: readonly CapturedGroup[] = [],
 ): void {
-  unresolvedCleanups.set(seamId, { dir, pgid });
+  unresolvedCleanups.set(seamId, { dir, pgid, captured });
 }
 
 /** Clears a recorded failed settlement after verified cleanup. */
@@ -136,11 +142,18 @@ export function unresolvedForDir(key: string): [string, UnresolvedCleanup][] {
 export function recordUnresolved(
   removed: readonly SeamEntry[],
   key: string,
+  anchored: readonly CapturedGroup[] = [],
 ): void {
+  for (const [seamId, record] of unresolvedCleanups) {
+    if (record.dir !== key) continue;
+    unresolvedCleanups.set(seamId, { ...record, captured: anchored });
+  }
   for (const entry of removed) {
-    unresolvedCleanups.set(
-      entry.seamId,
-      unresolvedCleanups.get(entry.seamId) ?? { dir: key, pgid: entry.pgid },
-    );
+    const existing = unresolvedCleanups.get(entry.seamId);
+    unresolvedCleanups.set(entry.seamId, {
+      dir: key,
+      pgid: existing?.pgid ?? entry.pgid,
+      captured: anchored,
+    });
   }
 }

@@ -1,9 +1,11 @@
-import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import path from "node:path";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
+
+const TEST_TIMEOUT_MS = 120_000;
+if (process.platform === "win32") setDefaultTimeout(TEST_TIMEOUT_MS);
 
 /** A catalogue shaped like `omp models --json`, without a live model call. */
 const MODELS = {
@@ -39,7 +41,7 @@ async function withProbe(
     });
     await fn((id) => harness.probe({ id }));
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTree(root);
   }
 }
 

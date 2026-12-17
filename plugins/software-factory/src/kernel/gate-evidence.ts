@@ -132,6 +132,19 @@ export function isInfraCheck(check: CheckResult): boolean {
   return !check.ok && /exit 12[67]/.test(check.summary);
 }
 
+export function gateCleanupCause(check: CheckResult): string | undefined {
+  const details = check.details;
+  if (typeof details !== "object" || details === null) return undefined;
+  const cleanup = (details as { cleanup?: unknown }).cleanup;
+  if (typeof cleanup !== "object" || cleanup === null) return undefined;
+  const cause = (cleanup as { cause?: unknown }).cause;
+  return typeof cause === "string" ? cause : undefined;
+}
+
+export function isCleanupUnresolved(check: CheckResult): boolean {
+  return gateCleanupCause(check) !== undefined;
+}
+
 /**
  * A red check recorded before run roots were stored whose output prints an
  * absolute path: without roots its path stays absolute while current runs keep

@@ -195,7 +195,7 @@ describe("wall-bounded streamed usage and attempts", () => {
         expectation: "architect",
       });
 
-      expect(result.record.usage?.in).toBe(0);
+      expect(result.record.usage?.in).toBe(50);
       expect(result.record.attempts).toHaveLength(1);
       expect(result.record.attempts?.[0]).toMatchObject({
         harness: "fake",

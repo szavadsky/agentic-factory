@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { logger } from "../../src/core/logger.js";
 import { hostOs } from "../../src/core/os/index.js";
+import type { JobContainment } from "../../src/core/os/types.js";
 import { reapGateProcesses } from "../../src/core/seam-processes.js";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import {
@@ -10,7 +11,7 @@ import {
   OmpRpcExit,
   OmpRpcTimeout,
 } from "../../src/harness/omp/rpc.js";
-import { killPids, waitForPid } from "../helpers/process.js";
+import { killPids, waitDead, waitForPid } from "../helpers/process.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp, removeTree } from "../helpers/tmp.js";
 
@@ -61,6 +62,12 @@ rl.on("line", (line) => {
 });
 `;
 
+/** A fake omp RPC that writes ready, then hangs forever ignoring stdin. */
+const HUNG_OMP = `
+process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\n");
+setInterval(() => {}, 1000);
+`;
+
 describe("omp seam settlement", () => {
   it("rejects frame waiters on exit while a surviving holder withholds close", async () => {
     const dir = makeTmp("omp-held-stdio-");
@@ -94,7 +101,7 @@ describe("omp seam settlement", () => {
       if (rpc !== undefined) killPids([rpc.pid]);
       removeTree(dir);
     }
-  }, 20_000);
+  }, 60_000);
 
   it("reports an unavailable process table as infra beside the turn's result", async () => {
     const dir = makeTmp("omp-settlement-");
@@ -103,7 +110,7 @@ describe("omp seam settlement", () => {
       binary,
       sessionDir: path.join(dir, "sessions"),
       retention: "short",
-      readyTimeoutMs: 5_000,
+      readyTimeoutMs: 30_000,
     });
     const os = hostOs();
     const processes = spyOn(os, "processes").mockReturnValue(undefined);
@@ -132,5 +139,137 @@ describe("omp seam settlement", () => {
       await reapGateProcesses(dir);
       removeTree(dir);
     }
-  }, 20_000);
+  }, 60_000);
+
+  it.skipIf(process.platform !== "win32")(
+    "closes the seam job when enrollment fails at launch",
+    async () => {
+      const dir = makeTmp("omp-seam-job-enroll-");
+      const binary = writeStubExecutable(dir, "fake-omp.js", TURN_OMP);
+      const calls: string[] = [];
+      const job: JobContainment = {
+        enrollProcess: () => {
+          throw new Error("enroll boom");
+        },
+        activeProcesses: () => [],
+        terminate: () => {
+          calls.push("terminate");
+        },
+        close: () => {
+          calls.push("close");
+        },
+      };
+      const created = spyOn(hostOs(), "createJobContainment").mockReturnValue(
+        job,
+      );
+      try {
+        let launchError: unknown;
+        await OmpRpc.launch({ binary, args: [], cwd: dir }).catch(
+          (error: unknown) => {
+            launchError = error;
+          },
+        );
+        expect(launchError).toBeInstanceOf(Error);
+        expect((launchError as Error).message).toContain("enroll boom");
+        expect(calls).toEqual(["terminate", "close"]);
+      } finally {
+        created.mockRestore();
+        removeTree(dir);
+      }
+    },
+    20_000,
+  );
+
+  it.skipIf(process.platform !== "win32")(
+    "surfaces a seam job cleanup failure beside the launch error",
+    async () => {
+      const dir = makeTmp("omp-seam-job-cleanup-");
+      const binary = writeStubExecutable(dir, "fake-omp.js", TURN_OMP);
+      const calls: string[] = [];
+      const job: JobContainment = {
+        enrollProcess: () => {
+          throw new Error("enroll boom");
+        },
+        activeProcesses: () => [],
+        terminate: () => {
+          calls.push("terminate");
+          throw new Error("terminate boom");
+        },
+        close: () => {
+          calls.push("close");
+        },
+      };
+      const created = spyOn(hostOs(), "createJobContainment").mockReturnValue(
+        job,
+      );
+      try {
+        let launchError: unknown;
+        await OmpRpc.launch({ binary, args: [], cwd: dir }).catch(
+          (error: unknown) => {
+            launchError = error;
+          },
+        );
+        expect(launchError).toBeInstanceOf(Error);
+        expect((launchError as Error).message).toContain("enroll boom");
+        expect((launchError as Error).message).toContain("terminate boom");
+        expect(calls).toContain("close");
+      } finally {
+        created.mockRestore();
+        removeTree(dir);
+      }
+    },
+    20_000,
+  );
+
+  it("does not signal an rpc child whose live identity no longer matches", async () => {
+    const dir = makeTmp("omp-identity-mismatch-");
+    const binary = writeStubExecutable(dir, "fake-omp.js", HUNG_OMP);
+    const os = hostOs();
+    // No job containment: the stub surviving close must show the kill site
+    // did not fall back to signalling its pid.
+    const createJob = spyOn(hostOs(), "createJobContainment").mockReturnValue(
+      undefined,
+    );
+    let current: string | undefined = "leader";
+    const realProcessStartTime = os.processStartTime.bind(os);
+    const processStartTime = spyOn(os, "processStartTime").mockImplementation(
+      (pid: number) => (pid > 0 ? current : realProcessStartTime(pid)),
+    );
+    const killGroupCallers: string[] = [];
+    const killGroup = spyOn(os, "killGroup").mockImplementation(() => {
+      killGroupCallers.push(
+        new Error().stack
+          ?.split("\n")
+          .slice(2)
+          .find((line) => !line.includes("at unknown")) ?? "",
+      );
+    });
+    let rpc: OmpRpc | undefined;
+    try {
+      rpc = new OmpRpc({ binary, args: [], cwd: dir });
+      expect(rpc.pid).toBeGreaterThan(0);
+      expect(hostOs().isProcessAlive(rpc.pid)).toBe(true);
+      await rpc.awaitFrame((frame) => frame.type === "ready", 30_000, "ready");
+      // The claim no longer matches; seam settlement may still signal from
+      // its own fresh snapshot (spy no-op), so assertions target kill-site
+      // calls by caller frame and stub liveness — a child.kill fallback
+      // would kill the stub.
+      current = "reuser";
+      await rpc.close(200);
+      expect(
+        killGroupCallers.filter((caller) => caller.includes("rpc.ts")),
+      ).toEqual([]);
+      expect(hostOs().isProcessAlive(rpc.pid)).toBe(true);
+    } finally {
+      processStartTime.mockRestore();
+      killGroup.mockRestore();
+      createJob.mockRestore();
+      if (rpc !== undefined) {
+        hostOs().killGroup(rpc.pid, "SIGKILL");
+        killPids([rpc.pid]);
+        await waitDead([rpc.pid], 10_000);
+      }
+      removeTree(dir);
+    }
+  }, 60_000);
 });

@@ -4,6 +4,7 @@
  * `dispatch-types.ts`.
  */
 import { makeCause } from "./cause.js";
+import { releaseResolvedConcernHolds } from "./concern-hold-release.js";
 import type {
   DispatchResult,
   DispatchState,
@@ -129,6 +130,10 @@ export async function readInitialHolds(
   initialRecords: StepRecord[],
 ): Promise<DispatchResult | undefined> {
   try {
+    await releaseResolvedConcernHolds(state.runtime, {
+      records: initialRecords,
+      tasks,
+    });
     await syncSeparateHolds(state.runtime, {
       iteration: state.iteration,
       tasks,

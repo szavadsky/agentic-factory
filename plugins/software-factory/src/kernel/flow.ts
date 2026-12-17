@@ -7,15 +7,16 @@
 
 import fs from "node:fs";
 import { git } from "../core/git/exec.js";
-import type { Release } from "../core/semaphores-types.js";
 import { runChecks } from "./flow-checks.js";
 import { findStep, flowOf } from "./flow-context.js";
 import { taskMeta } from "./flow-meta.js";
 import type { TaskActionResult } from "./flow-state.js";
 import { runStep } from "./flow-step.js";
+import type { ActionSlotHolds } from "./flow-types.js";
 import { type MergeResult, mergeTask } from "./integrate.js";
 import { recordUpscopeRemainder } from "./integrate/upscope-concern.js";
 import type { DrainController } from "./signals.js";
+import { acquireScriptSlot, releaseSlot } from "./turn-slots.js";
 import { appendFinish, appendPark, type SpikeFinishTarget } from "./record.js";
 import type { Action, KernelRuntime, TaskFile, TaskState } from "./types.js";
 import {
@@ -76,6 +77,19 @@ async function spikeFinishTargets(
 export type { TaskActionResult } from "./flow-state.js";
 export { TIMEOUT_SETTLE_GRACE_MS } from "./flow-timeouts.js";
 
+export async function withScriptSlot<T>(
+  runtime: KernelRuntime,
+  holds: ActionSlotHolds | undefined,
+  run: () => Promise<T>,
+): Promise<T> {
+  const script = holds?.script ?? (await acquireScriptSlot(runtime));
+  try {
+    return await run();
+  } finally {
+    releaseSlot(script, holds?.notify);
+  }
+}
+
 /** Executes one dispatch action; every script step writes its own record. */
 export async function executeTaskAction(
   runtime: KernelRuntime,
@@ -84,7 +98,7 @@ export async function executeTaskAction(
   iteration: number,
   state: TaskState,
   signals?: DrainController,
-  release?: Release,
+  holds?: ActionSlotHolds,
 ): Promise<TaskActionResult | MergeResult> {
   if (action.kind === "step") {
     const flow = flowOf(runtime, task);
@@ -98,35 +112,44 @@ export async function executeTaskAction(
       flow,
       tier: action.tier,
       signals,
-      semaphoresHeld: action.semaphoresHeld,
-      release,
+      ...(holds?.script !== undefined ? { scriptRelease: holds.script } : {}),
+      ...(holds?.notify !== undefined ? { notifySlot: holds.notify } : {}),
+      ...(holds?.agentGate !== undefined ? { agentGate: holds.agentGate } : {}),
+      ...(holds?.agentTicket !== undefined
+        ? { agentTicket: holds.agentTicket }
+        : {}),
+      ...(holds?.agentLease !== undefined
+        ? { agentLease: holds.agentLease }
+        : {}),
     });
   }
-  if (action.kind === "checks") {
-    return runChecks(runtime, task, state, iteration);
-  }
-  if (action.kind === "merge") {
-    return mergeTask(runtime, task, iteration, state);
-  }
-  if (action.kind === "finish") {
-    await recordUpscopeRemainder(runtime, task, iteration, state.round);
-    await appendFinish(
-      runtime.store,
-      await spikeFinishTargets(runtime, task, state.commit),
-      taskMeta(task, state, iteration),
-      task,
-      state.commit,
-    );
-    await reclaimTaskTree(runtime, task.slug);
+  return withScriptSlot(runtime, holds, async () => {
+    if (action.kind === "checks") {
+      return runChecks(runtime, task, state, iteration);
+    }
+    if (action.kind === "merge") {
+      return mergeTask(runtime, task, iteration, state);
+    }
+    if (action.kind === "finish") {
+      await recordUpscopeRemainder(runtime, task, iteration, state.round);
+      await appendFinish(
+        runtime.store,
+        await spikeFinishTargets(runtime, task, state.commit),
+        taskMeta(task, state, iteration),
+        task,
+        state.commit,
+      );
+      await reclaimTaskTree(runtime, task.slug);
+      return {};
+    }
+    if (action.kind === "park") {
+      await appendPark(
+        runtime.store,
+        taskMeta(task, state, iteration),
+        action.cause,
+      );
+      return {};
+    }
     return {};
-  }
-  if (action.kind === "park") {
-    await appendPark(
-      runtime.store,
-      taskMeta(task, state, iteration),
-      action.cause,
-    );
-    return {};
-  }
-  return {};
+  });
 }

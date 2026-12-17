@@ -1,6 +1,6 @@
 /** The dispatch loop's public shapes: its result and options, the running and fault state. */
 
-import type { Release } from "../core/semaphores-types.js";
+import type { AgentGate } from "./flow-types.js";
 import type { Hold, Steer } from "./mailbox.js";
 import type { LiveSteerSessions } from "./sessions.js";
 import type { DrainController } from "./signals.js";
@@ -11,6 +11,12 @@ import type {
   StepRecord,
   TaskFile,
 } from "./types.js";
+
+/** A one-shot wake latch: dispatch waits for a task's slot release mid-flight. */
+export interface SlotWake {
+  wait(): Promise<void>;
+  notify(): void;
+}
 
 /** Sleeps out a wait; a test injects a recorder or a fake clock instead of waiting. Races pass an AbortSignal the loser observes: the default sleep clears its timer on abort so it never holds the process. */
 export type SleepFn = (
@@ -93,19 +99,11 @@ export interface DispatchOptions {
   now?: () => number;
 }
 
-/**
- * Dispatch's turn reservation: step, harness and subscription counts released
- * when the harness turn ends, and the overall admission count held until the
- * action ends.
- */
-export interface TurnHold {
-  early: Release;
-  late?: Release;
-}
-
 interface Running {
   promise: Promise<void>;
   agent: boolean;
+  newStarted?: boolean;
+  countedTurn?: boolean;
 }
 
 export interface InfraFault {
@@ -122,6 +120,8 @@ export interface ActiveHolds {
   slugs: Map<string, string>;
   /** The steer holding the whole goal, when one does. */
   goal?: string;
+  /** Concern ids whose goal hold gates the development lane; never a steer drain. */
+  gates: ReadonlySet<string>;
 }
 
 export interface DispatchState {
@@ -132,6 +132,10 @@ export interface DispatchState {
   planCheckVerdict?: "progress" | "architect";
   planCheckFindings: string[];
   running: Map<string, Running>;
+  /** Wakes the dispatcher when an action releases a held slot mid-flight. */
+  slotWake?: SlotWake;
+  /** Dispatch closes it when an agent turn releases and reopens after the steer poll. */
+  agentGate?: AgentGate;
   started: Set<string>;
   infra: Map<string, InfraFault>;
   /**

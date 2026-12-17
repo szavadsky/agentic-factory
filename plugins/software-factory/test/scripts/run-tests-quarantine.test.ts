@@ -140,10 +140,35 @@ describe("test quarantine validation", () => {
 });
 
 describe("tests gate runner quarantine", () => {
-  it("omits the host platform's quarantined file only and stays green", () => {
+  function runGate(pkg: string, args: string[]) {
+    const junit = path.join(makeTmp("quarantine-junit-"), "junit.xml");
+    const env = { ...process.env };
+    delete env.FACTORY_TEST_SLOT_HELD;
+    delete env.FACTORY_TEST_SLOT_RUNNER;
+    delete env.FACTORY_GATE_CPUS;
+    env.FACTORY_TEST_SLOT_DIR = path.join(
+      makeTmp("quarantine-slots-"),
+      "slots",
+    );
+    env.FACTORY_JUNIT_PATH = junit;
+    const result = spawnSync(
+      process.execPath,
+      ["scripts/run-tests.ts", ...args],
+      { cwd: pkg, encoding: "utf8", env },
+    );
+    return { junit, result };
+  }
+
+  it("omits host's quarantined file only, for `--suite fast` and no-args", () => {
     const host = hostOs().platform;
     const other: HostPlatform = host === "windows" ? "linux" : "windows";
     const quarantine = emptyQuarantine();
+    // Manifest entries use POSIX separators ("test/b.test.ts"), while on
+    // Windows the discovered test paths use `\` separators. Matching must
+    // normalize separators, or the host-quarantined file would leak into
+    // the Windows run (and the other platform's entry could be wrongly
+    // omitted). Keeping the POSIX form here exercises that regression on
+    // Windows hosts, through both entry points below.
     quarantine[host] = [
       {
         file: "test/b.test.ts",
@@ -159,27 +184,23 @@ describe("tests gate runner quarantine", () => {
       },
     ];
     const pkg = runnerPackage(quarantine);
-    const junit = path.join(makeTmp("quarantine-junit-"), "junit.xml");
-    const env = { ...process.env };
-    delete env.FACTORY_TEST_SLOT_HELD;
-    delete env.FACTORY_TEST_SLOT_RUNNER;
-    delete env.FACTORY_GATE_CPUS;
-    env.FACTORY_TEST_SLOT_DIR = path.join(
-      makeTmp("quarantine-slots-"),
-      "slots",
-    );
-    env.FACTORY_JUNIT_PATH = junit;
-    const result = spawnSync(
-      process.execPath,
-      ["scripts/run-tests.ts", "--suite", "fast"],
-      { cwd: pkg, encoding: "utf8", env },
-    );
-    expect(result.status).toBe(0);
-    const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
-    expect(output).toContain(`tests gate: quarantined on ${host}: 1 file(s)`);
-    const xml = fs.readFileSync(junit, "utf8");
-    expect(xml).toContain("a.test.ts");
-    expect(xml).toContain("c.test.ts");
-    expect(xml).not.toContain("b.test.ts");
-  }, 120_000);
+    for (const args of [
+      ["--suite", "fast"],
+      [], // unfocused package sweep (no args)
+    ] as string[][]) {
+      const { junit, result } = runGate(pkg, args);
+      const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+      if (result.status !== 0) {
+        throw new Error(
+          `runner with args ${JSON.stringify(args)} exited ${result.status}:\n${output}`,
+        );
+      }
+      expect(result.status).toBe(0);
+      expect(output).toContain(`tests gate: quarantined on ${host}: 1 file(s)`);
+      const xml = fs.readFileSync(junit, "utf8");
+      expect(xml).toContain("a.test.ts");
+      expect(xml).toContain("c.test.ts");
+      expect(xml).not.toContain("b.test.ts");
+    }
+  }, 240_000);
 });

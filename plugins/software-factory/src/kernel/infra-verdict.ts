@@ -19,6 +19,7 @@ import {
 } from "./gate-identity-ledger.js";
 import type { GateFailureIdentity } from "./gate-identity-ledger-types.js";
 import {
+  isCleanupUnresolved,
   isIncompleteGateEvidence,
   isInfraCheck,
   newGateFailures,
@@ -160,7 +161,9 @@ export function flakeFlipIdentities(
   checks: readonly CheckResult[],
 ): GateFailureIdentity[] {
   return checks.flatMap((check) =>
-    isIncompleteGateEvidence(check) ? [] : ledgerCheckIdentities(check),
+    isIncompleteGateEvidence(check) || isCleanupUnresolved(check)
+      ? []
+      : ledgerCheckIdentities(check),
   );
 }
 
@@ -190,12 +193,18 @@ export async function rerunGateSubset(
   const rerun = await runGates(runtime, cwd, { only: targets });
   markInfraGates(rerun);
   const fresh = new Map(rerun.map((check) => [check.name, check]));
-  const flipped = checks.filter(
-    (check) =>
+  const flipped = checks.filter((check) => {
+    const freshCheck = fresh.get(check.name);
+    return (
       targets.has(check.name) &&
+      !isCleanupUnresolved(check) &&
       !check.ok &&
-      fresh.get(check.name)?.ok === true,
-  );
+      freshCheck !== undefined &&
+      freshCheck.ok &&
+      !isCleanupUnresolved(freshCheck) &&
+      !isInfraCheck(freshCheck)
+    );
+  });
   if (flipped.length > 0 && opts.meta) {
     await appendGateFlake(runtime.store, opts.meta, {
       tree,

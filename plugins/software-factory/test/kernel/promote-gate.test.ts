@@ -107,15 +107,17 @@ function promote(
 ): { code: number | null; stdout: string; stderr: string } {
   // Bare `bash` on Windows is the WSL launcher, which strips backslashes
   // from the script path and exits 127; hostOs().shell("") resolves Git's
-  // `sh` there (bash elsewhere) and only its executable is used, the script
-  // rides as argv
+  // `sh` there (bash elsewhere): spawn its executable with its spec env,
+  // the script rides as argv, not `-c`
+  const shell = hostOs().shell("");
   const result = spawnSync(
-    hostOs().shell("").executable,
+    shell.executable,
     [path.join(repo.dir, "bootstrap", "promote.sh"), ...(rev ? [rev] : [])],
     {
       cwd: repo.dir,
       env: {
         ...process.env,
+        ...shell.env,
         FACTORY_PIN_ROOT: pins,
         FACTORY_PINS_KEPT: "2",
       },

@@ -5,6 +5,10 @@
  */
 
 import { afterEach, describe, expect, it } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import yaml from "yaml";
+import { Repo } from "../../src/core/git/repo.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { writeDueCicdEscalations } from "../../src/kernel/cicd-escalation.js";
 import {
@@ -13,13 +17,23 @@ import {
 } from "../../src/kernel/cicd-repair-types.js";
 import { readSkips } from "../../src/kernel/cicd-skip.js";
 import { deriveConcerns } from "../../src/kernel/concern-dispositions.js";
+import {
+  loadConfigs,
+  resolveGoalPaths,
+  toLimits,
+} from "../../src/kernel/config.js";
 import { openConcerns } from "../../src/kernel/context-pack/misc.js";
 import { derive } from "../../src/kernel/derive.js";
+import { loadInfraHandling } from "../../src/kernel/infra-handling.js";
 import {
   concernsToJudge,
   isFastPathConcern,
 } from "../../src/kernel/pm/holds.js";
-import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
+import { loadPrompts } from "../../src/kernel/prompts.js";
+import { createArtifactStore } from "../../src/kernel/store-backend.js";
+import type { KernelRuntime } from "../../src/kernel/types.js";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { DEFAULT_ALIASES } from "./s2-helpers.js";
 
 import {
   CICD_TEST_CAUSE as CAUSE,
@@ -27,22 +41,97 @@ import {
   parkedRepairIncident,
 } from "./cicd-escalation-helpers.js";
 
+const GOAL = "demo";
+
+/**
+ * A folder-backed runtime on plain config files. The escalation path reads
+ * only records, tasks and skips; preparing a git integration checkout would
+ * add nothing but host-latency spawns to this file.
+ */
+async function makeFlowRuntime(): Promise<{
+  root: string;
+  runtime: KernelRuntime;
+}> {
+  const parent = makeTmp("factory-cicd-escalation-");
+  const root = path.join(parent, "repo");
+  const goalDir = path.join(root, ".factory", "artifacts", GOAL);
+  fs.mkdirSync(goalDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(root, ".factory", "repo.yaml"),
+    yaml.stringify({
+      baseBranch: "main",
+      artifactRoot: ".factory/artifacts",
+      setup: [],
+      gates: [{ id: "readme", command: "test -f README.md" }],
+    }),
+  );
+  fs.writeFileSync(
+    path.join(root, ".factory", "run.yaml"),
+    yaml.stringify({
+      semaphores: [{ name: "overall", max: 2 }],
+      aliases: DEFAULT_ALIASES,
+      limits: {
+        iterations: 1,
+        overallSemaphore: "overall",
+        steerDebounceSeconds: 0.0001,
+      },
+    }),
+  );
+  fs.writeFileSync(
+    path.join(goalDir, "intent.md"),
+    "# Goal\n\nTest goal.\n",
+    "utf8",
+  );
+  const configs = loadConfigs(root);
+  const paths = resolveGoalPaths(configs, root, GOAL);
+  const store = createArtifactStore(paths, configs.process.taskTypes);
+  await store.ensureLayout();
+  const repo = new Repo({
+    mainRoot: root,
+    worktreeRoot: paths.worktreeRoot,
+    identity: configs.repo.identity,
+  });
+  const fake = new FakeHarness({ id: "fake" });
+  return {
+    root: parent,
+    runtime: {
+      paths,
+      configs,
+      repo,
+      repos: [repo],
+      repoPaths: [paths],
+      store,
+      harnesses: new Map([["fake", fake]]),
+      prompts: loadPrompts(configs.process, root, {
+        aliases: configs.run.aliases,
+        run: configs.run,
+        repo: configs.repo,
+        goalDir: paths.goalDir,
+        runConfigPath: configs.files?.run,
+      }),
+      limits: toLimits(configs),
+      exhaustedPools: new Map(),
+      infraHandling: await loadInfraHandling(paths.recordsDir),
+      priceSource: {
+        cachePath: path.join(root, ".factory", "price-cache.json"),
+        fetchModels: async () => {
+          throw new Error("price fetch disabled in tests");
+        },
+      },
+    },
+  };
+}
+
 describe("writeDueCicdEscalations", () => {
-  const reposToClean: ReturnType<typeof setupFlowRepo>["repo"][] = [];
+  const roots: string[] = [];
 
   afterEach(() => {
-    while (reposToClean.length > 0) cleanupFlowRepo(reposToClean.pop()!);
+    while (roots.length > 0) removeTree(roots.pop()!);
   });
 
   it("files one kernel record per due incident, hands orphaned skips to plan ownership, and is idempotent", async () => {
-    const flowRepo = setupFlowRepo({
-      semaphores: [{ name: "overall", max: 2 }],
-      limits: { overallSemaphore: "overall" },
-    });
-    reposToClean.push(flowRepo.repo);
-    const { repo, goal } = flowRepo;
-    const harness = new FakeHarness({ id: "fake" });
-    const runtime = await makeRuntime(repo, goal, { fake: harness });
+    const { root, runtime } = await makeFlowRuntime();
+    roots.push(root);
 
     const { repairSlug, concernSeq } = await parkedRepairIncident(runtime);
     const state = derive(
@@ -120,14 +209,8 @@ describe("writeDueCicdEscalations", () => {
   }, 60_000);
 
   it("writes nothing when no incident is due", async () => {
-    const flowRepo = setupFlowRepo({
-      semaphores: [{ name: "overall", max: 2 }],
-      limits: { overallSemaphore: "overall" },
-    });
-    reposToClean.push(flowRepo.repo);
-    const { repo, goal } = flowRepo;
-    const harness = new FakeHarness({ id: "fake" });
-    const runtime = await makeRuntime(repo, goal, { fake: harness });
+    const { root, runtime } = await makeFlowRuntime();
+    roots.push(root);
 
     const state = derive(
       await runtime.store.listTasks(),

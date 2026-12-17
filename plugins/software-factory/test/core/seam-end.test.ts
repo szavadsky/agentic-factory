@@ -26,9 +26,12 @@ function spawnSleeper(cwd: string): number {
 function liveGroupProof(pid: number): CapturedGroup {
   const info = (hostOs().processes() ?? []).find((proc) => proc.pid === pid);
   if (info?.startedAt !== undefined)
-    return { pgid: pid, identity: { startedAt: info.startedAt } };
+    return { pgid: pid, identity: { pid, startedAt: info.startedAt } };
   const token = hostOs().processStartTime(pid);
-  return { pgid: pid, identity: token === undefined ? undefined : { token } };
+  return {
+    pgid: pid,
+    identity: token === undefined ? undefined : { pid, token },
+  };
 }
 // A just-spawned sleeper can lag its spawn call under load (Windows spawn
 // ~1.3s idle, ~10s loaded), so capturing identity or asserting liveness
@@ -265,9 +268,9 @@ describe("endSeam", () => {
         pid: 100,
         roots: [ROOT],
         captured: [
-          { pgid: 100, identity: { startedAt: 1100 } },
-          { pgid: 102, identity: { startedAt: 1130 } },
-          { pgid: 101, identity: { startedAt: 1200 } },
+          { pgid: 100, identity: { pid: 100, startedAt: 1100 } },
+          { pgid: 102, identity: { pid: 102, startedAt: 1130 } },
+          { pgid: 101, identity: { pid: 101, startedAt: 1200 } },
         ],
         abnormal: true,
         release: () => {
@@ -306,7 +309,7 @@ describe("endSeam", () => {
         seamId,
         pid: 100,
         roots: [ROOT, laterRoot],
-        captured: [{ pgid: 300, identity: { startedAt: 1300 } }],
+        captured: [{ pgid: 300, identity: { pid: 300, startedAt: 1300 } }],
         abnormal: true,
         release: () => {
           released = true;
@@ -431,30 +434,30 @@ describe("endSeam", () => {
     const dir = makeTmp("seam-end-stale-pgid-");
     const seamId = newSeamId();
     const releaseLeader = trackSeamGroup(dir, 500, seamId);
-    const processTable = spyOn(hostOs(), "processes").mockImplementation(
-      () => undefined,
-    );
-    const { kills, restore } = spyKills();
+    let current: OsProcess[] | undefined;
+    const spy = spyOn(hostOs(), "processes").mockImplementation(() => current);
+    const { kills, restore } = spyKills((pgid) => {
+      current = current?.filter((item) => item.pgid !== pgid);
+    });
     try {
       await expect(
         endSeam({
           seamId,
           pid: 500,
-          captured: [],
           abnormal: true,
           roots: [],
           release: releaseLeader,
         }),
       ).rejects.toThrow(SeamCleanupUnresolvedError);
-      processTable.mockImplementation(() => [
+      current = [
         proc(500, 1, 9000, 500),
         { ...proc(501, 500, 9100, 501), seam: seamMarker(seamId) },
-      ]);
+      ];
       await reapGateProcesses(dir);
       expect(kills).toEqual([[501, "SIGTERM"]]);
     } finally {
       restore();
-      processTable.mockRestore();
+      spy.mockRestore();
       releaseLeader();
     }
   }, 15_000);

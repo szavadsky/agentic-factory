@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
@@ -42,13 +49,16 @@ import {
   steerRouteEntrySchema,
 } from "../src/kernel/types.js";
 import { FIXTURE_PROCESS_DEFAULT } from "./helpers/fixture-process.js";
-import { makeTmp } from "./helpers/tmp.js";
+import { makeTmp, removeTree } from "./helpers/tmp.js";
 import { TEST_BOUNDARY } from "./kernel/helpers.js";
 import {
   outcomeBlocks,
   writeExamplePrompts,
   writeRecordOutcome,
 } from "./kernel/outcome-fixtures.js";
+
+const TEST_TIMEOUT_MS = 120_000;
+if (process.platform === "win32") setDefaultTimeout(TEST_TIMEOUT_MS);
 
 let dir: string;
 
@@ -254,56 +264,61 @@ function promptsPlanCheckExampleNoConcerns() {
 }
 
 function promptsOutcomeExamplesPart2() {
-  it("renders both examples for every fixture flow step, and factory validate accepts them", async () => {
-    const root = makeTmp("prompts-examples-");
-    const configs = loadConfigs(root, {
-      processDefaultPath: FIXTURE_PROCESS_DEFAULT,
-    });
-    writeExamplePrompts(
-      root,
-      Object.values(configs.process.flows).flatMap((f) =>
-        f.steps.map((step) => step.prompt),
-      ),
-    );
-    const renders = new Map(
-      dryRunPrompts(configs, root).map((r) => [r.name, r.text]),
-    );
-    for (const flow of Object.values(configs.process.flows)) {
-      for (const step of flow.steps) {
-        if (step.prompt === undefined) continue;
-        const text = renders.get(step.prompt);
-        expect(text, `dry-run has no render for ${step.prompt}`).toBeDefined();
-        const { expectation, schema, extraFields } = processStepOutcomeContract(
-          step.id,
-          configs.process,
-        );
-        const expected = outcomeExampleVar(
-          step.prompt,
-          expectation,
-          schema,
-          extraFields,
-        );
-        // The dry-run renders the same generated example, not a hand copy.
-        expect(text).toContain(expected);
-        const blocks = outcomeBlocks(text!);
-        expect(blocks, `${step.id} examples`).toHaveLength(1);
-        for (const [index, block] of blocks.entries()) {
-          const file = writeRecordOutcome(
-            root,
-            `${step.id}-${index}`,
-            step.id,
-            block,
+  it(
+    "renders both examples for every fixture flow step, and factory validate accepts them",
+    async () => {
+      const root = makeTmp("prompts-examples-");
+      const configs = loadConfigs(root, {
+        processDefaultPath: FIXTURE_PROCESS_DEFAULT,
+      });
+      writeExamplePrompts(
+        root,
+        Object.values(configs.process.flows).flatMap((f) =>
+          f.steps.map((step) => step.prompt),
+        ),
+      );
+      const renders = new Map(
+        dryRunPrompts(configs, root).map((r) => [r.name, r.text]),
+      );
+      for (const flow of Object.values(configs.process.flows)) {
+        for (const step of flow.steps) {
+          if (step.prompt === undefined) continue;
+          const text = renders.get(step.prompt);
+          expect(
+            text,
+            `dry-run has no render for ${step.prompt}`,
+          ).toBeDefined();
+          const { expectation, schema, extraFields } =
+            processStepOutcomeContract(step.id, configs.process);
+          const expected = outcomeExampleVar(
+            step.prompt,
+            expectation,
+            schema,
+            extraFields,
           );
-          const result = await validateFile(file, {
-            step: step.id,
-            repo: root,
-            processDefaultPath: FIXTURE_PROCESS_DEFAULT,
-          });
-          expect(result.findings, `${step.id} example ${index}`).toEqual([]);
+          // The dry-run renders the same generated example, not a hand copy.
+          expect(text).toContain(expected);
+          const blocks = outcomeBlocks(text!);
+          expect(blocks, `${step.id} examples`).toHaveLength(1);
+          for (const [index, block] of blocks.entries()) {
+            const file = writeRecordOutcome(
+              root,
+              `${step.id}-${index}`,
+              step.id,
+              block,
+            );
+            const result = await validateFile(file, {
+              step: step.id,
+              repo: root,
+              processDefaultPath: FIXTURE_PROCESS_DEFAULT,
+            });
+            expect(result.findings, `${step.id} example ${index}`).toEqual([]);
+          }
         }
       }
-    }
-  });
+    },
+    TEST_TIMEOUT_MS,
+  );
 }
 
 function promptsSchemaSkeletonsPart3() {
@@ -461,7 +476,7 @@ function registerPromptsPromptLibraryPart2(): void {
       });
       expect(lib.render("steps/develop", { task: "x" })).toBe("override x");
     } finally {
-      fs.rmSync(overrideDir, { recursive: true, force: true });
+      removeTree(overrideDir);
     }
   });
 
@@ -548,7 +563,7 @@ describe("prompts: PromptLibrary", () => {
   });
 
   afterEach(() => {
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTree(dir);
   });
 
   registerPromptsPromptLibraryPart1();

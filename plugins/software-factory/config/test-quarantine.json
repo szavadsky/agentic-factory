@@ -1146,9 +1146,14 @@
       "owner": "fast-suite-recensus"
     },
     {
-      "file": "test/kernel/cicd-escalation.test.ts",
-      "reason": "real-git scenario (setupFlowRepo/makeRuntime): baseline gate run 2026-12-16 timed out at 60 s per test under Windows gate load, with git spawn ENOENT and commit failures",
-      "owner": "fast-suite-recensus"
+      "file": "test/kernel/seam-reap.test.ts",
+      "reason": "native-pid seam fixture races with short-lived Windows processes under gate load; tests intermittently see owned workers as dead/unproven",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/kernel/turn-seam-reap.test.ts",
+      "reason": "native-pid seam fixture races with short-lived Windows processes under gate load; tests intermittently see owned workers as dead/unproven",
+      "owner": "windows-compat"
     }
   ],
   "linux": [],

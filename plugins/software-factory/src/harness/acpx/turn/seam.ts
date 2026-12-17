@@ -1,5 +1,6 @@
 /** One seam shared by every spawn of an acpx turn attempt or probe. */
 
+import { seamJobOwned } from "../../../core/seam-job.js";
 import { newSeamId } from "../../../core/seam-marker.js";
 import { endSeam, trackSeamGroup } from "../../../core/seam-processes.js";
 import type { CapturedGroup, SeamRoot } from "../../../core/types.js";
@@ -13,6 +14,8 @@ import type { CapturedGroup, SeamRoot } from "../../../core/types.js";
 export class AcpxSeam {
   readonly seamId = newSeamId();
   private readonly roots: SeamRoot[] = [];
+  /** Wrapper-reported harness windows; their groups live inside the wrapper's tracked group. */
+  private readonly harnessRoots: SeamRoot[] = [];
   private readonly releases: Array<() => void> = [];
   private readonly captured: CapturedGroup[] = [];
   private abnormal = false;
@@ -34,6 +37,19 @@ export class AcpxSeam {
     if (root !== undefined) root.endedAt = endedAt;
   }
 
+  /** Records a wrapper-reported harness window; the wrapper's group covers its liveness. */
+  harness(pid: number, spawnedAt: number): void {
+    this.harnessRoots.push({ pid, spawnedAt, endedAt: 0 });
+  }
+
+  /** Closes a wrapper-reported harness window at its reported exit. */
+  harnessExit(pid: number, endedAt: number): void {
+    const root = this.harnessRoots.find(
+      (candidate) => candidate.pid === pid && candidate.endedAt === 0,
+    );
+    if (root !== undefined) root.endedAt = endedAt;
+  }
+
   /** Records that a spawn ended abnormally: timeout, abort or signal. */
   markAbnormal(): void {
     this.abnormal = true;
@@ -47,19 +63,26 @@ export class AcpxSeam {
   /**
    * Ends the seam once. A phase that spawned nothing (a pre-aborted prompt or
    * a failed spawn) left no tracking and nothing to walk, so it does not read
-   * as a cleanup.
+   * as a cleanup, but a phase that spawned nothing but created a seam job
+   * still ends it.
    */
   async end(): Promise<void> {
     if (this.ended) return;
     this.ended = true;
-    if (this.roots.length === 0) return;
-    const roots = this.roots.map((root) => ({
+    if (
+      this.roots.length === 0 &&
+      this.harnessRoots.length === 0 &&
+      !seamJobOwned(this.seamId)
+    ) {
+      return;
+    }
+    const roots = [...this.roots, ...this.harnessRoots].map((root) => ({
       ...root,
       endedAt: root.endedAt > 0 ? root.endedAt : Date.now(),
     }));
     await endSeam({
       seamId: this.seamId,
-      pid: roots[roots.length - 1]?.pid,
+      pid: this.roots[this.roots.length - 1]?.pid,
       captured: this.captured,
       abnormal: this.abnormal,
       release: () => {

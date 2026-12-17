@@ -23,6 +23,7 @@ import { runSpikeSteer } from "./boundary-spike.js";
 import { queueArchitectSteers } from "./boundary-steer-queue.js";
 import type { BoundaryOptions, ConsultContext } from "./boundary-types.js";
 import { makeCause } from "./cause.js";
+import { releaseResolvedConcernHoldsAtBoundary } from "./concern-hold-release.js";
 import { archiveReportRel, archiveTerminalTasks } from "./context-archive.js";
 import {
   type ContextPackInput,
@@ -86,6 +87,7 @@ export async function prepareBoundary(
     tasks = await runtime.store.listTasks();
     state = derive(tasks, records, runtime.configs.process.flows);
   }
+  await releaseResolvedConcernHoldsAtBoundary(runtime, { records, tasks });
   // A steer's hold must never gate the task its own route created.
   await expireSelfHolds(runtime, tasks, iteration);
   const plan = goalPlan(runtime.store.goalDir);

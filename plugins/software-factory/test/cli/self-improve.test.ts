@@ -74,6 +74,7 @@ function runInstallLines(
       cwd: pluginDir,
       env: {
         ...process.env,
+        ...shell.env,
         PLUGIN: shellPath(pluginDir),
         REPO: shellPath(repoDir),
       },

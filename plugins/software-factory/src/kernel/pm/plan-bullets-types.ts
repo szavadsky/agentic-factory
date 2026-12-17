@@ -15,6 +15,14 @@ export interface OpenTask {
   revision: number;
   milestone?: string;
   epic?: string;
+  /** An agent turn ran on this slug; a ready task can carry prior turns. */
+  started?: boolean;
+  /** A base continuation landed this parked slug's kept work. */
+  supersededBy?: string;
+  /** The parked slug this task continues. */
+  base?: string;
+  /** The task file's dependency slugs. */
+  deps?: readonly string[];
 }
 
 /** An open task's bullet no longer matches the text from which its file was derived. */
@@ -33,7 +41,7 @@ export interface BulletEdit {
   origin: "bullet" | "milestone";
   /** The milestone whose section text changed; absent on a bullet edit. */
   milestone?: string;
-  /** Whether the task has not started; a started task is amended, not re-derived. */
+  /** Whether the task has not started (status alone does not say: a ready task can carry prior turns); a started task is amended, not re-derived. */
   unstarted: boolean;
 }
 

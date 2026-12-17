@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -18,9 +18,12 @@ import {
 } from "../src/kernel/prompt-schema.js";
 import { loadPrompts } from "../src/kernel/prompts.js";
 import type { ProcessConfig } from "../src/kernel/types.js";
-import { makeTmp } from "./helpers/tmp.js";
+import { makeTmp, removeTree } from "./helpers/tmp.js";
 import { FIXTURE_PROCESS_DEFAULT } from "./helpers/fixture-process.js";
 import { TEST_BOUNDARY } from "./kernel/helpers.js";
+
+const TEST_TIMEOUT_MS = 120_000;
+if (process.platform === "win32") setDefaultTimeout(TEST_TIMEOUT_MS);
 
 describe("prompts: config names", () => {
   it("renders one block per group in group order, each type under its own group", () => {
@@ -241,30 +244,34 @@ function registerFrontClassTypes(): void {
 }
 
 describe("prompts: configured use-when", () => {
-  it("renders a repo's own use-when to the architect, PM and checker", () => {
-    const root = makeTmp("prompts-use-when-");
-    fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
-    fs.writeFileSync(
-      path.join(root, ".factory/process.yaml"),
-      "taskTypes:\n  development:\n    flow: implement-review\n    kind: development\n    schema: outcome\n    group: delivery\n    useWhen: touches the billing ledger\n",
-    );
-    try {
-      const renders = new Map(
-        dryRunPrompts(loadConfigs(root), root).map((render) => [
-          render.name,
-          render.text,
-        ]),
+  it(
+    "renders a repo's own use-when to the architect, PM and checker",
+    () => {
+      const root = makeTmp("prompts-use-when-");
+      fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, ".factory/process.yaml"),
+        "taskTypes:\n  development:\n    flow: implement-review\n    kind: development\n    schema: outcome\n    group: delivery\n    useWhen: touches the billing ledger\n",
       );
-      for (const name of ["architect", "pm", "plan-checker"]) {
-        expect(
-          renders.get(name),
-          `dry-run has no render for ${name}`,
-        ).toContain("touches the billing ledger");
+      try {
+        const renders = new Map(
+          dryRunPrompts(loadConfigs(root), root).map((render) => [
+            render.name,
+            render.text,
+          ]),
+        );
+        for (const name of ["architect", "pm", "plan-checker"]) {
+          expect(
+            renders.get(name),
+            `dry-run has no render for ${name}`,
+          ).toContain("touches the billing ledger");
+        }
+      } finally {
+        removeTree(root);
       }
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
+    },
+    TEST_TIMEOUT_MS,
+  );
 });
 
 describe("prompts: schema defaults", () => {
@@ -429,41 +436,45 @@ describe("prompts: repair examples", () => {
 });
 
 describe("prompts: task type groups", () => {
-  it("renders one block per group, in config order, in the architect, PM and plan-checker prompts", () => {
-    const root = makeTmp("prompts-groups-");
-    try {
-      const configs = loadConfigs(root, {
-        processDefaultPath: FIXTURE_PROCESS_DEFAULT,
-      });
-      const block = taskTypesVar(
-        configs.process.taskTypes,
-        configs.process.taskTypeGroups,
-      );
-      const groups = Object.keys(configs.process.taskTypeGroups ?? {});
-      expect(groups).toEqual(["delivery", "knowledge", "barrier"]);
-      const renders = new Map(
-        dryRunPrompts(configs, root).map((r) => [r.name, r.text]),
-      );
-      for (const name of ["architect", "pm", "plan-checker"]) {
-        const text = renders.get(name);
-        expect(text, `no dry-run render for ${name}`).toBeDefined();
-        expect(text).toContain(block);
-        const heads = groups.map((group) => block.indexOf(group));
-        expect(
-          heads.every((at) => at >= 0),
-          `${name} group lines`,
-        ).toBe(true);
-        expect(
-          [...heads].sort((a, b) => a - b),
-          `${name} order`,
-        ).toEqual(heads);
+  it(
+    "renders one block per group, in config order, in the architect, PM and plan-checker prompts",
+    () => {
+      const root = makeTmp("prompts-groups-");
+      try {
+        const configs = loadConfigs(root, {
+          processDefaultPath: FIXTURE_PROCESS_DEFAULT,
+        });
+        const block = taskTypesVar(
+          configs.process.taskTypes,
+          configs.process.taskTypeGroups,
+        );
+        const groups = Object.keys(configs.process.taskTypeGroups ?? {});
+        expect(groups).toEqual(["delivery", "knowledge", "barrier"]);
+        const renders = new Map(
+          dryRunPrompts(configs, root).map((r) => [r.name, r.text]),
+        );
+        for (const name of ["architect", "pm", "plan-checker"]) {
+          const text = renders.get(name);
+          expect(text, `no dry-run render for ${name}`).toBeDefined();
+          expect(text).toContain(block);
+          const heads = groups.map((group) => block.indexOf(group));
+          expect(
+            heads.every((at) => at >= 0),
+            `${name} group lines`,
+          ).toBe(true);
+          expect(
+            [...heads].sort((a, b) => a - b),
+            `${name} order`,
+          ).toEqual(heads);
+        }
+        const delivery = block.split("\n\n")[0]!;
+        expect(delivery).toContain("trivial");
+        expect(delivery).toContain("just-implement");
+        expect(delivery).not.toContain("spike");
+      } finally {
+        removeTree(root);
       }
-      const delivery = block.split("\n\n")[0]!;
-      expect(delivery).toContain("trivial");
-      expect(delivery).toContain("just-implement");
-      expect(delivery).not.toContain("spike");
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
+    },
+    TEST_TIMEOUT_MS,
+  );
 });

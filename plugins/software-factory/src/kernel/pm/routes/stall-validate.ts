@@ -26,7 +26,8 @@ import type { ConcernWrites } from "./concern-funnel-types.js";
 /**
  * `findings` are hard (fail the rung); `unjudged` are listed items the turn
  * did not judge, which defer to the next concern turn instead of rejecting
- * the rung.
+ * the rung. Folded slugs ride along so an accepted fold can refresh their
+ * baseline revisions.
  */
 export async function validateStallTurn(
   runtime: KernelRuntime,
@@ -45,6 +46,7 @@ export async function validateStallTurn(
 ): Promise<{
   findings: string[];
   unjudged: { id: string; message: string }[];
+  folded: readonly string[];
 }> {
   const { findings, texts, tasks, parseFindings } = await reconcileTurn(
     runtime,
@@ -96,7 +98,11 @@ export async function validateStallTurn(
     findings.push(
       `stall turn lists no stallRoutes; route each parked slug (${opts.slugs.join(", ")}) as amend|cancel|replace|split|leave`,
     );
-    return { findings: [...new Set(findings)], unjudged };
+    return {
+      findings: [...new Set(findings)],
+      unjudged,
+      folded: [...writes.folded],
+    };
   }
   const scan = scanStallRoutes(routes ?? [], opts.slugs, texts);
   findings.push(...scan.findings);
@@ -114,7 +120,11 @@ export async function validateStallTurn(
       )),
     );
   }
-  return { findings: [...new Set(findings)], unjudged };
+  return {
+    findings: [...new Set(findings)],
+    unjudged,
+    folded: [...writes.folded],
+  };
 }
 
 /** Each parked slug is routed once, with a reason, and survives the turn. */

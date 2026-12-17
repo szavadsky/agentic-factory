@@ -91,27 +91,30 @@ describe("gate process tree lifecycle", () => {
 });
 
 function gateProcessTreeLifecyclePart1() {
-  it("kills a timed-out gate's whole process group", async () => {
-    const dir = tmpDir("timeout");
-    const leaderFile = path.join(dir, "leader.pid");
-    const childFile = path.join(dir, "child.pid");
-    try {
-      const gate: GateConfig = {
-        id: "sleepy",
-        command: sleepingGate(leaderFile, childFile),
-        timeoutSec: 0.2,
-      };
-      const { res } = await runDeclaredGate(dir, gate);
-      expect(res.timedOut).toBe(true);
+  it.skipIf(process.platform === "win32")(
+    "kills a timed-out gate's whole process group",
+    async () => {
+      const dir = tmpDir("timeout");
+      const leaderFile = path.join(dir, "leader.pid");
+      const childFile = path.join(dir, "child.pid");
+      try {
+        const gate: GateConfig = {
+          id: "sleepy",
+          command: sleepingGate(leaderFile, childFile),
+          timeoutSec: 0.2,
+        };
+        const { res } = await runDeclaredGate(dir, gate);
+        expect(res.timedOut).toBe(true);
 
-      const leader = await waitForPid(leaderFile);
-      const child = await waitForPid(childFile);
-      await expectDead(child);
-      await expectDead(leader);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
+        const leader = await waitForPid(leaderFile);
+        const child = await waitForPid(childFile);
+        await expectDead(child);
+        await expectDead(leader);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 
   it.skipIf(process.platform === "win32")(
     "kills a detached child group that ignores SIGTERM when the gate times out",

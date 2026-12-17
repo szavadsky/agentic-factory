@@ -6,6 +6,7 @@
 import type { CheckResult } from "../core/checks/types.js";
 import { CLEANLINESS_CHECK } from "./cleanliness.js";
 import {
+  isCleanupUnresolved,
   isIncompleteGateEvidence,
   isInfraCheck,
   isStaleGateCheck,
@@ -65,6 +66,7 @@ function treeVerdict(
     checks.some(
       (check) =>
         isInfraCheck(check) ||
+        isCleanupUnresolved(check) ||
         isStaleGateCheck(check) ||
         isIncompleteGateEvidence(check),
     )
@@ -125,7 +127,12 @@ export function judgedTesterChecks(
         record.skipped !== true &&
         record.checks !== undefined &&
         record.checks.length === slowIds.size &&
-        record.checks.every((check) => slowIds.has(check.name)),
+        record.checks.every(
+          (check) =>
+            slowIds.has(check.name) &&
+            !isInfraCheck(check) &&
+            !isCleanupUnresolved(check),
+        ),
     ),
   );
 }

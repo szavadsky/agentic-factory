@@ -105,8 +105,8 @@ export interface TaskFile {
    */
   advisory?: boolean;
   /**
-   * Concern ids this task addresses. In slow/fast mode `separate` a task that
-   * names an open tester concern here is not held by that concern's hold.
+   * Concern ids this task addresses. A task naming an open gating or
+   * separate tester concern here is resolution work and its hold skips it.
    */
   fixes?: string[];
   /** Plan-checker re-runs per iteration; exhausted rounds consult the architect. */

@@ -6,7 +6,10 @@
  */
 import { answerSettledSpikeSteers } from "./boundary-spike.js";
 import { infraCause, makeCause } from "./cause.js";
+import { unresolvedConcernIds } from "./concern-unresolved.js";
+import { releaseResolvedConcernHolds } from "./concern-hold-release.js";
 import { openConcernIds } from "./context-pack/misc.js";
+import { gatingCicdConcerns } from "./dev-gating.js";
 import { activeHolds } from "./dispatch-holds.js";
 import { drainsOf, settledTurns } from "./dispatch-state.js";
 import type {
@@ -61,10 +64,12 @@ export async function reloadHolds(
 ): Promise<string | undefined> {
   try {
     const tasks = await state.runtime.store.listTasks();
+    const records = await state.runtime.store.listRecords();
+    await releaseResolvedConcernHolds(state.runtime, { records, tasks });
     await syncSeparateHolds(state.runtime, {
       iteration: state.iteration,
       tasks,
-      records: await state.runtime.store.listRecords(),
+      records,
     });
     state.holds = (
       await readHolds(state.runtime.store, {
@@ -203,12 +208,17 @@ export async function pollSteers(
   }
   // A tester concern, a task added mid-hold or a resolution changes which
   // tasks the separate holds cover; the pass reads them before it admits work.
+  const released = await releaseResolvedConcernHolds(state.runtime, {
+    tasks,
+    records: [...records],
+  });
   if (
-    await syncSeparateHolds(state.runtime, {
+    (await syncSeparateHolds(state.runtime, {
       iteration: state.iteration,
       tasks,
       records: [...records],
-    })
+    })) ||
+    released
   ) {
     const holdError = await reloadHolds(state, "separate holds");
     if (holdError) {
@@ -237,7 +247,15 @@ export async function pollSteers(
   }
   const pending = new Set(steers.map((steer) => steer.id));
   const openConcerns = openConcernIds(records, tasks);
-  const hold = activeHolds(state.holds, pending, openConcerns);
+  const gateConcerns = unresolvedConcernIds(records, tasks, state.holds);
+  const cicdGates = gatingCicdConcerns(records);
+  const hold = activeHolds(
+    state.holds,
+    pending,
+    openConcerns,
+    gateConcerns,
+    cicdGates,
+  );
   const urgent = urgentSteers(state.runtime, steers, state.boundarySteers);
   if (state.cancelled || hasStopFile(state.runtime)) {
     return { hold, steerTurn: false, ...urgentOf(urgent) };
@@ -276,7 +294,13 @@ export async function pollSteers(
   const after = await scanInbox(state.runtime.store, { settleMs: 0 });
   const afterPending = new Set(after.map((steer) => steer.id));
   return {
-    hold: activeHolds(state.holds, afterPending, openConcerns),
+    hold: activeHolds(
+      state.holds,
+      afterPending,
+      openConcerns,
+      gateConcerns,
+      cicdGates,
+    ),
     steerTurn: true,
     ...urgentOf(urgentSteers(state.runtime, after, state.boundarySteers)),
     ...(holdError ? { error: holdError } : {}),

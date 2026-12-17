@@ -1,12 +1,13 @@
 /**
- * Admission for one proposed action: the drain and hold filters, the turn and
- * semaphore limits, the target's quota pools, and the step/script/terminal
- * split. Admission never parks a task; holds only keep unstarted work out.
+ * Admission for one proposed action: the drain and hold filters, the turn
+ * budget and script slot, and the step/script/terminal split. Agent
+ * semaphores are taken at the call, not at admission. Admission never parks
+ * a task; holds only keep unstarted work out.
  */
 
 import { errorMessage } from "../core/text.js";
-import { CICD_REPAIR_TYPE } from "./cicd-repair-types.js";
 import { makeCause } from "./cause.js";
+import { devLaneAllows } from "./dev-gating.js";
 import { runDevPipeline } from "./dev-cicd.js";
 import { DEV_PIPELINE_RUNNING_KEY } from "./dev-cicd-types.js";
 import {
@@ -21,24 +22,20 @@ import type {
   ActiveHolds,
   DispatchState,
   SteerPoll,
-  TurnHold,
 } from "./dispatch-types.js";
 import { applyUrgentDrain } from "./dispatch-urgent.js";
-import {
-  findStep,
-  flowOf,
-  type ResolvedTier,
-  stepTarget,
-  type TurnTarget,
-  tierIdentity,
-} from "./flow-context.js";
+import { findStep, flowOf, stepTarget } from "./flow-context.js";
 import {
   hasStopFile,
   launchBoundCause,
   stopFileCause,
 } from "./launch-bounds.js";
 import { loadPriceTable } from "./openrouter.js";
-import { admittedTurnSemaphoreNames, semaphoresFor } from "./semaphores.js";
+import {
+  agentSlotAvailable,
+  releaseSlot,
+  tryAcquireScriptSlot,
+} from "./turn-slots.js";
 import type {
   Action,
   State,
@@ -161,65 +158,6 @@ function turnAllows(state: DispatchState, turnsUsed: number): boolean {
   );
 }
 
-/** One tier's reservation: its identity and the held turn semaphores. */
-interface ReservedTier {
-  tier: ResolvedTier;
-  hold: TurnHold;
-}
-
-/**
- * Takes the tier's early semaphores, then its configured overall semaphore.
- * Both sets must fit: a contended tier releases the early set and admission
- * tries the next tier instead of waiting on a fallback that could run now.
- */
-function reserveTurn(
-  state: DispatchState,
-  stepSemaphores: readonly string[] | undefined,
-  tier: ResolvedTier,
-): TurnHold | undefined {
-  const semaphores = semaphoresFor(state.runtime.configs);
-  const overall = state.runtime.configs.run?.limits?.overallSemaphore;
-  const names = admittedTurnSemaphoreNames(
-    state.runtime.configs,
-    stepSemaphores,
-    tier,
-  ).filter((name) => name !== overall);
-  const early = semaphores.tryAcquire(names);
-  if (early === undefined) return undefined;
-  if (overall === undefined) return { early };
-  const late = semaphores.tryAcquire([overall]);
-  if (late === undefined) {
-    early();
-    return undefined;
-  }
-  return { early, late };
-}
-
-/**
- * The target's tiers in configured order, first one whose semaphores are all
- * free. A contended tier falls back to the next tier in the chain instead of
- * waiting; every tier blocked still waits. The chosen tier's identity and its
- * held semaphore holds ride the action so the step starts on the same leg
- * admission judged, even if the chain is re-resolved.
- */
-function admitTarget(
-  state: DispatchState,
-  slug: string,
-  target: TurnTarget,
-  semaphores: readonly string[] | undefined,
-): ReservedTier | undefined {
-  if (target.unavailable !== undefined) {
-    noteInfra(state, slug, "unavailable", target.unavailable);
-    return undefined;
-  }
-  for (const tier of target.tiers) {
-    const hold = reserveTurn(state, semaphores, tier);
-    if (hold === undefined) continue;
-    return { tier, hold };
-  }
-  return undefined;
-}
-
 /** A started task turn is admitted when its turn budget and semaphores allow. */
 function admitStep(
   state: DispatchState,
@@ -234,7 +172,9 @@ function admitStep(
   if (!drainAllows(state, task)) return;
   if (!holdAllows(state, action.slug, hold)) return;
   if (!turnAllows(state, turnsUsed)) return;
-  // Admission reserves the semaphores of the first free tier and starts on it.
+  if (state.agentGate !== undefined && !state.agentGate.open) return;
+  if (state.agentGate !== undefined && state.agentGate.pending.length > 0)
+    return;
   const target = stepTarget(
     state.runtime,
     task,
@@ -242,21 +182,15 @@ function admitStep(
     action.step,
     records,
   );
+  if (target.unavailable !== undefined) {
+    noteInfra(state, action.slug, "unavailable", target.unavailable);
+    return;
+  }
   const step = findStep(flowOf(state.runtime, task), action.step);
-  const admitted = admitTarget(state, action.slug, target, step.semaphores);
-  if (admitted === undefined) return;
-  startAction(
-    state,
-    {
-      ...action,
-      tier: tierIdentity(admitted.tier),
-      semaphoresHeld: true,
-    },
-    taskState,
-    task,
-    true,
-    admitted.hold,
-  );
+  if (!agentSlotAvailable(state.runtime, target, step.semaphores)) return;
+  const script = tryAcquireScriptSlot(state.runtime);
+  if (script === undefined) return;
+  startAction(state, action, taskState, task, true, script);
 }
 
 /** Checks and merges run while draining once the task itself has started. */
@@ -274,7 +208,9 @@ function admitScript(
     taskState.turns === 0
   )
     return;
-  startAction(state, action, taskState, task, false);
+  const script = tryAcquireScriptSlot(state.runtime);
+  if (script === undefined) return;
+  startAction(state, action, taskState, task, false, script);
 }
 
 /** Dispatches the kernel's `dev-pipeline` in the raising turn's worktree. */
@@ -300,6 +236,8 @@ function admitDevPipeline(
   ) {
     return;
   }
+  const script = tryAcquireScriptSlot(state.runtime);
+  if (script === undefined) return;
   const promise = runDevPipeline(state.runtime, state.iteration, concern, tasks)
     .then((res) => {
       if (!res.ok) {
@@ -312,6 +250,7 @@ function admitDevPipeline(
     })
     .finally(() => {
       state.running.delete(DEV_PIPELINE_RUNNING_KEY);
+      releaseSlot(script, () => state.slotWake?.notify());
     });
   state.running.set(DEV_PIPELINE_RUNNING_KEY, { promise, agent: false });
 }
@@ -347,14 +286,9 @@ export async function admitAction(
   }
   const task = tasks.find((candidate) => candidate.slug === action.slug);
   if (!task) throw new Error(`action names unknown task "${action.slug}"`);
-  if (
-    snapshot.cicdConcern &&
-    (snapshot.cicdConcern.blocking !== false ||
-      snapshot.cicdConcern.pipelineSeq === undefined) &&
-    task.type !== CICD_REPAIR_TYPE &&
-    task.kind !== "spike"
-  )
-    return false;
+  // A CI/CD concern or a gating concern hold preempts every development
+  // action, continuations included, admitting only resolution work and spikes.
+  if (!devLaneAllows(task, snapshot, hold.gates)) return false;
   const taskState = snapshot.tasks[action.slug]!;
   if (action.kind === "step") {
     admitStep(state, action, task, taskState, hold, turnsUsed, records);
@@ -364,6 +298,8 @@ export async function admitAction(
     admitScript(state, action, task, taskState, hold);
     return false;
   }
-  await runTerminalAction(state, action, taskState, task);
+  const script = tryAcquireScriptSlot(state.runtime);
+  if (script === undefined) return false;
+  await runTerminalAction(state, action, taskState, task, script);
   return true;
 }

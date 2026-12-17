@@ -134,10 +134,9 @@ export function addCredit(
 }
 
 /**
- * Whether two task texts differ only in their dependency list. An
- * unparseable side is not a dep fix: the caller reports the edit as is.
+ * Whether two task texts differ only in their dependency list; shared with the derive baseline, which advances a deps-only application without a revision bump. An unparseable side is never deps-only.
  */
-function onlyDepsChanged(
+export function onlyDepsChanged(
   before: string,
   after: string,
   slug: string,

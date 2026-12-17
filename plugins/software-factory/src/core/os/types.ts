@@ -4,6 +4,8 @@
  * module checks the platform or names the host primitives.
  */
 
+import type { Readable, Writable } from "node:stream";
+
 /** One process as the host reports it; `cwd` is absent when unreadable. */
 export interface OsProcess {
   pid: number;
@@ -14,6 +16,34 @@ export interface OsProcess {
   cwd?: string;
   /** The `FACTORY_SEAM` value in its environment; absent when unmarked or unreadable. */
   seam?: string;
+}
+
+/** What to spawn as a child process, with piped stdio. */
+export interface SpawnProcessRequest {
+  executable: string;
+  args: readonly string[];
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  detached: boolean;
+}
+
+/** A spawned child process with piped stdio. */
+export interface SpawnedProcess {
+  pid: number | undefined;
+  stdin: Writable;
+  stdout: Readable;
+  stderr: Readable;
+  on(
+    event: "exit" | "close",
+    listener: (code: number | null, signal: NodeJS.Signals | null) => void,
+  ): void;
+  on(event: "error", listener: (error: Error) => void): void;
+  once(
+    event: "exit" | "close",
+    listener: (code: number | null, signal: NodeJS.Signals | null) => void,
+  ): void;
+  once(event: "error", listener: (error: Error) => void): void;
+  kill(signal?: NodeJS.Signals | number): boolean;
 }
 
 /** Options for executing a utility. */
@@ -83,9 +113,17 @@ export interface WindowsProcessRow {
 export type WindowsProcessReader = () => WindowsProcessRow[];
 
 /** An executable and argv for one shell command string. */
-interface ShellSpec {
+export interface ShellSpec {
   executable: string;
   args: string[];
+  /** Env additions the spawn needs beyond the consumer's own env (on Windows the PATH entries Git's launcher prepends); absent when the executable needs nothing extra. */
+  env?: Record<string, string>;
+}
+
+/** Git for Windows' real shell and the PATH additions its tools need. */
+export interface ResolvedWindowsShell {
+  executable: string;
+  pathAdditions: string[];
 }
 
 /**
@@ -96,6 +134,24 @@ interface ShellSpec {
 export interface SandboxCommand {
   binary: string;
   args: readonly string[];
+}
+
+/** A job that owns processes enrolled in it, so they can be ended together. */
+export interface JobContainment {
+  /**
+   * Enrolls a just-created, still-suspended process in the job by its native
+   * handle. Throws when enrollment fails.
+   */
+  enrollProcess(processHandle: unknown): void;
+  /**
+   * The pids currently active in the job, or `undefined` when membership
+   * cannot be read (never reads as empty).
+   */
+  activeProcesses(): number[] | undefined;
+  /** Terminates every process active in the job. */
+  terminate(): void;
+  /** Releases the job. */
+  close(): void;
 }
 
 /** Records directory access for one sandboxed harness spawn. */
@@ -111,6 +167,13 @@ export interface TurnSandbox {
   sessionDir: string;
   extraRw: readonly string[];
   records: RecordsAccess;
+}
+
+/** One spawn command; `reportPath` names the hidden-console wrapper's one-shot report when the host wraps the spawn. */
+export interface ConsoleSpec {
+  executable: string;
+  args: string[];
+  reportPath?: string;
 }
 
 /** The host platform a driver implements. */
@@ -139,6 +202,24 @@ export interface Os {
   isGroupAlive(pgid: number): boolean;
   /** Best-effort signal to the group, falling back to its leader. */
   killGroup(pgid: number, signal: NodeJS.Signals): void;
+  /**
+   * Containment for spawned processes: on Windows, creates one job per seam;
+   * `spawnProcess` creates the process suspended and enrolls it in the job
+   * before resuming it. `endSeam` terminates the job, so descendants of
+   * members that exited at once stay owned through cleanup. On POSIX returns
+   * undefined, since process groups already own their members.
+   */
+  createJobContainment(): JobContainment | undefined;
+  /**
+   * Creates the process with piped stdio, enrolling it in `job` before it is
+   * resumed when one is given. Throws, naming the failure, when the
+   * executable cannot start or enrolled-in-job creation fails; then no
+   * process is left running.
+   */
+  spawnProcess(
+    request: SpawnProcessRequest,
+    job?: JobContainment,
+  ): SpawnedProcess;
   /**
    * Lowers this process's scheduling priority to `niceness`; children inherit
    * it. Best-effort: a refusal is logged, never thrown.
@@ -189,4 +270,9 @@ export interface Os {
     args: readonly string[],
     sandbox?: SandboxCommand,
   ): { executable: string; args: string[] };
+  /**
+   * Wraps a harness spawn in the hidden-console wrapper on Windows; POSIX
+   * returns executable and args unchanged with no report path.
+   */
+  consoleSpec(executable: string, args: readonly string[]): ConsoleSpec;
 }

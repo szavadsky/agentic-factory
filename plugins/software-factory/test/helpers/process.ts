@@ -6,6 +6,10 @@ import { childEnv } from "../../src/core/env.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { newSeamId } from "../../src/core/seam-marker.js";
 import { trackSeamGroup } from "../../src/core/seam-processes.js";
+import { SPAWN_ALLOWANCE_MS } from "./host-latency.js";
+
+/** Base wait scaled by the host spawn allowance on loaded Windows hosts. */
+const PROCESS_WAIT_MS = 5_000 + SPAWN_ALLOWANCE_MS;
 
 /** Single-quotes `value` as one shell word. */
 function quoteShell(value: string): string {
@@ -201,7 +205,7 @@ export function readPids(file: string): number[] {
  */
 export async function waitDead(
   pids: number[],
-  timeoutMs = 5000,
+  timeoutMs = PROCESS_WAIT_MS,
 ): Promise<number[]> {
   const deadline = Date.now() + timeoutMs;
   let alive = pids.filter((pid) => isAlive(pid));
@@ -215,7 +219,7 @@ export async function waitDead(
 /** Waits for a fake worker to record its first lingering pid. */
 export async function waitForPids(
   file: string,
-  timeoutMs = 5_000,
+  timeoutMs = 30_000 + SPAWN_ALLOWANCE_MS,
 ): Promise<number[]> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -229,7 +233,7 @@ export async function waitForPids(
 /** Waits for a fake worker to record a single pid in `pidFile`. */
 export async function waitForPid(
   pidFile: string,
-  timeoutMs = 5_000,
+  timeoutMs = 30_000 + SPAWN_ALLOWANCE_MS,
 ): Promise<number> {
   const [pid] = await waitForPids(pidFile, timeoutMs);
   if (pid === undefined) {
@@ -303,7 +307,7 @@ export function spawnLiveSeam(dir: string): {
 export async function waitForCondition(
   check: () => boolean,
   label: string,
-  timeoutMs = 5_000,
+  timeoutMs = PROCESS_WAIT_MS,
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {

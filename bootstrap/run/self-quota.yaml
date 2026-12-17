@@ -165,7 +165,7 @@ scouts:
 priceIds:
   opus: anthropic/claude-opus-5.5
   anthropic/claude-opus-5-5: anthropic/claude-opus-5.5
-  opencode-go/muse-ember-1.1-free: meta/muse-ember
+  opencode-go/muse-ember-1.1-free: meta/muse-ember-1.1
 
 semaphores:
   - { name: opencode-go, max: 2 }

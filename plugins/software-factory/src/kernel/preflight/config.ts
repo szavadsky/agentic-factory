@@ -372,13 +372,11 @@ function semaphoreReferences(
   processFile: string,
 ): { name: string; file: string; key: string }[] {
   const references: { name: string; file: string; key: string }[] = [];
-  const overall = configs.run.limits.overallSemaphore;
-  if (overall !== undefined) {
-    references.push({
-      name: overall,
-      file: files.run,
-      key: "limits.overallSemaphore",
-    });
+  for (const [key, name] of [
+    ["limits.overallSemaphore", configs.run.limits.overallSemaphore],
+    ["limits.scriptSemaphore", configs.run.limits.scriptSemaphore],
+  ] as const) {
+    if (name !== undefined) references.push({ name, file: files.run, key });
   }
   for (const [id, entry] of Object.entries(configs.run.harnesses ?? {})) {
     if (entry.semaphore !== undefined) {

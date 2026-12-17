@@ -17,11 +17,11 @@ import { testEnvSet } from "./run-tests-env.js";
 import type { BunRunContext, BunRunResult } from "./run-tests-run-types.js";
 
 /**
- * The host runs several worktrees' gates at once, and spawn-heavy tests exceed
- * bun's 5s default under that load (observed 5010ms kills while the same files
- * pass alone).
+ * The host runs several worktrees' gates at once: under this multi-worktree
+ * load, spawn-heavy tests exceed bun's timeout (observed >20s cases while the
+ * same files pass alone).
  */
-const TEST_TIMEOUT_MS = 20_000;
+const TEST_TIMEOUT_MS = 60_000;
 
 interface FileTimings {
   version: number;

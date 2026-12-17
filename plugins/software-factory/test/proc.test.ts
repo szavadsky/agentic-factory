@@ -414,3 +414,48 @@ function processRunnerOutputCapping59Part8() {
     expect(res.stdout).toBe("€");
   }, 60_000);
 }
+
+describe.if(process.platform === "win32")("shell PATH composition", () => {
+  it("prepends the system PATH directories to the caller's PATH", async () => {
+    const res = await runProcess({
+      cmd: `printf %s "$PATH"`,
+      cwd: process.cwd(),
+      env: { PATH: "caller-marker-dir" },
+    });
+
+    expect(res.code).toBe(0);
+    expect(res.stdout).toContain("caller-marker-dir");
+    expect(res.stdout).toContain("usr/bin");
+    expect(res.stdout.indexOf("usr/bin")).toBeLessThan(
+      res.stdout.indexOf("caller-marker-dir"),
+    );
+  });
+
+  it("composes a mixed-case Path override after the system PATH directories", async () => {
+    const res = await runProcess({
+      cmd: `printf %s "$PATH"`,
+      cwd: process.cwd(),
+      env: { Path: "mixed-case-marker-dir" },
+    });
+
+    expect(res.code).toBe(0);
+    expect(res.stdout).toContain("mixed-case-marker-dir");
+    expect(res.stdout).toContain("usr/bin");
+    expect(res.stdout.indexOf("usr/bin")).toBeLessThan(
+      res.stdout.indexOf("mixed-case-marker-dir"),
+    );
+    expect(res.stdout.toLowerCase()).not.toContain("system32");
+  }, 60_000);
+
+  it("keeps only the spec additions when the caller's PATH is deleted with undefined", async () => {
+    const res = await runProcess({
+      cmd: `printf %s "$PATH"`,
+      cwd: process.cwd(),
+      env: { PATH: undefined },
+    });
+
+    expect(res.code).toBe(0);
+    expect(res.stdout).toContain("usr/bin");
+    expect(res.stdout.toLowerCase()).not.toContain("system32");
+  }, 60_000);
+});

@@ -28,6 +28,7 @@ import {
   CONCERN_TEXT,
   recordConcern,
   raisedRecord,
+  reopenedRecord,
 } from "./concern-fixtures.js";
 import { rec, task } from "./helpers.js";
 import {
@@ -240,6 +241,7 @@ describe("forwarded-by-id concern", () => {
     text: CONCERN_TEXT,
   });
   const forwardedId = forwardConcernId(originId);
+  const forwarded2Id = forwardConcernId(forwardedId);
   const raise = raisedRecord(1, "alpha", {
     kind: "risk",
     calibration: "architect",
@@ -257,6 +259,7 @@ describe("forwarded-by-id concern", () => {
       } as never,
     });
   const records = [raise, pmForward(2, originId)];
+  const chained = [...records, pmForward(3, forwardedId)];
 
   it("lists origin and its forward incarnation while unjudged", () => {
     const ids = concernsToJudge(records, new Set()).map(
@@ -267,7 +270,6 @@ describe("forwarded-by-id concern", () => {
 
   it("lists nothing once the origin id is judged, including a second forward link", () => {
     expect(concernsToJudge(records, new Set([originId]))).toEqual([]);
-    const chained = [...records, pmForward(3, forwardedId)];
     expect(concernsToJudge(chained, new Set([originId]))).toEqual([]);
   });
 
@@ -277,5 +279,69 @@ describe("forwarded-by-id concern", () => {
     }).open.map((concern) => concern.id);
     expect(open).toContain(originId);
     expect(open).toContain(forwardedId);
+  });
+
+  it("retires origin, F1 and F2 from the pack under a closed origin hold, dismissing F2 as stale", () => {
+    const holds = [{ steer: originId, closed: "stale" }];
+    const open = partitionConcerns(chained, { holds }).open.map(
+      (concern) => concern.id,
+    );
+    expect(open).toEqual([]);
+    const { dispositions } = deriveConcerns(chained, { holds });
+    expect(dispositions.get(forwarded2Id)).toMatchObject({
+      kind: "dismissed",
+      reason: "stale",
+    });
+  });
+
+  it("passes origin, F1 and F2 into the pack under a bare hold on the origin, with F2 routed to the architect", () => {
+    const holds = [{ steer: originId }];
+    const open = partitionConcerns(chained, { holds }).open.map(
+      (concern) => concern.id,
+    );
+    expect(open).toContain(originId);
+    expect(open).toContain(forwardedId);
+    expect(open).toContain(forwarded2Id);
+    const { dispositions } = deriveConcerns(chained, { holds });
+    expect(dispositions.get(forwarded2Id)?.kind).toBe("architect");
+  });
+
+  it("leaves an independent risk concern as the only pack entry under a closed origin hold", () => {
+    const independentText = "the kangaroo escapes the enclosure";
+    const independentId = recordedConcernId({
+      kind: "risk",
+      text: independentText,
+    });
+    const withIndependent = [
+      ...chained,
+      raisedRecord(4, "beta", {
+        kind: "risk",
+        calibration: "architect",
+        text: independentText,
+      }),
+    ];
+    const open = partitionConcerns(withIndependent, {
+      holds: [{ steer: originId, closed: "stale" }],
+    }).open.map((concern) => concern.id);
+    expect(open).toEqual([independentId]);
+  });
+
+  it("leaves only F2 in the pack when the checker explicitly reopens F2 under a closed origin hold", () => {
+    const reopened = [...chained, reopenedRecord(4, forwarded2Id)];
+    const open = partitionConcerns(reopened, {
+      holds: [{ steer: originId, closed: "stale" }],
+    }).open.map((concern) => concern.id);
+    expect(open).toEqual([forwarded2Id]);
+  });
+
+  it("reopens all three when the checker explicitly reopens the origin under a closed origin hold", () => {
+    const reopened = [...chained, reopenedRecord(4, originId)];
+    const open = partitionConcerns(reopened, {
+      holds: [{ steer: originId, closed: "stale" }],
+    }).open.map((concern) => concern.id);
+    expect(open).toContain(originId);
+    expect(open).toContain(forwardedId);
+    expect(open).toContain(forwarded2Id);
+    expect(open.sort()).toEqual([forwarded2Id, forwardedId, originId].sort());
   });
 });

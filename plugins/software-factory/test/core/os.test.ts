@@ -269,7 +269,7 @@ describe("macOS OS driver", () => {
     expect(os.processes()).toEqual([]);
   });
 
-  it("treats a zombie or an empty ps stat as dead and a failing ps stat as the signal verdict", () => {
+  it("treats only ESRCH and a verified zombie as dead; empty or failed ps stat defers to the signal rule", () => {
     const os = darwinOs(
       primitives({
         exec: (_exe, args) => {
@@ -279,13 +279,16 @@ describe("macOS OS driver", () => {
           if (pid === "44") return "";
           throw errno("ENOENT");
         },
-        signal: () => {},
+        signal: (pid) => {
+          if (pid === 46) throw errno("ESRCH");
+        },
       }),
     );
     expect(os.isProcessAlive(42)).toBe(true);
     expect(os.isProcessAlive(43)).toBe(false);
-    expect(os.isProcessAlive(44)).toBe(false);
+    expect(os.isProcessAlive(44)).toBe(true);
     expect(os.isProcessAlive(45)).toBe(true);
+    expect(os.isProcessAlive(46)).toBe(false);
     expect(os.isProcessAlive(0)).toBe(false);
   });
 
@@ -298,11 +301,7 @@ describe("macOS OS driver", () => {
     });
     const signalling = createOs(
       "darwin",
-      primitives({
-        signal: (pid, signal) => {
-          calls.push({ pid, signal });
-        },
-      }),
+      primitives({ signal: (pid, signal) => calls.push({ pid, signal }) }),
     );
     signalling.killGroup(7, "SIGTERM");
     expect(calls).toEqual([{ pid: -7, signal: "SIGTERM" }]);
@@ -363,10 +362,14 @@ describe("host driver selection", () => {
     const probe = primitives({ exec: () => "  1     0     1\n" });
     expect(createOs("linux", probe).shell("x").executable).toBe("bash");
     expect(createOs("darwin", probe).shell("x").executable).toBe("/bin/bash");
-    expect(createOs("win32", probe).shell("x")).toEqual({
-      executable: "sh",
-      args: ["-c", "x"],
-    });
+    const savedPath = process.env.PATH ?? "";
+    process.env.PATH = "";
+    const fallback = createOs("win32", probe).shell("x");
+    try {
+      expect(fallback).toEqual({ executable: "sh", args: ["-c", "x"] });
+    } finally {
+      process.env.PATH = savedPath;
+    }
     expect(() => createOs("sunos", probe)).toThrow(/Linux, macOS and Windows/);
   });
 });
@@ -478,10 +481,8 @@ describe("macOS start time", () => {
 
 describe("POSIX shell scratch and packageBinary", () => {
   it("resolves the bare binary and spawns nothing for shell scratch", () => {
-    let spawns = 0;
     const tool = path.join("bin", "tool");
     const forbidden = (): never => {
-      spawns += 1;
       throw new Error("must not spawn");
     };
     const prims = primitives({
@@ -493,6 +494,5 @@ describe("POSIX shell scratch and packageBinary", () => {
       expect(os.packageBinary("bin", "tool")).toBe(tool);
       expect(os.shellScratchProblems()).toEqual([]);
     }
-    expect(spawns).toBe(0);
   });
 });

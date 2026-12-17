@@ -1,7 +1,7 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, setDefaultTimeout, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
 import {
   formatPmAnswers,
   formatSteers,
@@ -16,6 +16,8 @@ import {
   writeOutbox,
 } from "../../src/kernel/mailbox.js";
 import { createFolderStore } from "../../src/kernel/store.js";
+
+if (process.platform === "win32") setDefaultTimeout(120_000);
 
 async function setup(): Promise<{
   root: string;
@@ -53,7 +55,7 @@ function registerMailboxPart1(): void {
         [],
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTree(root);
     }
   });
 }
@@ -104,7 +106,7 @@ function registerMailboxPart2(): void {
         },
       ]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTree(root);
     }
   });
 }
@@ -126,7 +128,7 @@ function registerMailboxPart3(): void {
       const after = await scanInbox(store, { settleMs: 20 });
       expect(after.map((s) => s.id)).toEqual(["growing"]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTree(root);
     }
   });
 }
@@ -159,7 +161,7 @@ function registerMailboxPart4(): void {
         fs.existsSync(path.join(store.goalDir, "mailbox/inbox/s1.md")),
       ).toBe(false);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTree(root);
     }
   });
 }
@@ -195,7 +197,7 @@ function registerMailboxPart5(): void {
         findings: [],
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTree(root);
     }
   });
 }
@@ -242,7 +244,7 @@ function registerMailboxPart6(): void {
         "- s3 (mailbox/inbox/s3.md) [epics: alpha, beta]:\n  line one\n  line two",
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTree(root);
     }
   });
 }
@@ -359,7 +361,7 @@ function registerMailboxPart9(): void {
       expect(isBoundarySteer(steers.get("s-code-1")!)).toBe(false);
       expect(isBoundarySteer(steers.get("s-code-2")!)).toBe(false);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTree(root);
     }
   });
 }
@@ -386,7 +388,7 @@ function registerMailboxPart10(): void {
         "tester-7.md",
       ]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTree(root);
     }
   });
 }

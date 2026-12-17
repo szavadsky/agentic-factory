@@ -69,7 +69,7 @@ function tableFixture(initial: OsProcess[]): TableFixture {
 }
 
 function groupProof(pgid: number, startedAt: number): CapturedGroup {
-  return { pgid, identity: { startedAt } };
+  return { pgid, identity: { pid: pgid, startedAt } };
 }
 
 describe("seam signal proof", () => {
@@ -206,13 +206,15 @@ describe("seam signal proof", () => {
     );
     try {
       expect(captureSeamTree(100)).toEqual([
-        { pgid: 100, identity: { token: "member-start" } },
+        { pgid: 100, identity: { pid: 201, token: "member-start" } },
       ]);
       await endSeam({
         seamId: newSeamId(),
         pid: 100,
         roots: [],
-        captured: [{ pgid: 100, identity: { token: "member-start" } }],
+        captured: [
+          { pgid: 100, identity: { pid: 201, token: "member-start" } },
+        ],
         abnormal: true,
       });
       expect(fixture.signals).toEqual([[100, "SIGTERM"]]);
@@ -245,8 +247,8 @@ describe("seam signal proof", () => {
         pid: 100,
         roots: [],
         captured: [
-          { pgid: 100, identity: { token: "leader-start" } },
-          { pgid: 100, identity: { token: "member-start" } },
+          { pgid: 100, identity: { pid: 100, token: "leader-start" } },
+          { pgid: 100, identity: { pid: 201, token: "member-start" } },
         ],
         abnormal: true,
       });
@@ -256,6 +258,122 @@ describe("seam signal proof", () => {
       ]);
     } finally {
       startTime.mockRestore();
+      fixture.restore();
+    }
+  }, 15_000);
+});
+
+describe("seam signal proof member anchor", () => {
+  it("binds POSIX capture to the member pid so another pid sharing the coarse start cannot authorize signalling", async () => {
+    const fixture = tableFixture([
+      proc(100, 1, undefined, 100),
+      proc(201, 100, undefined, 100),
+    ]);
+    const startTime = spyOn(hostOs(), "processStartTime").mockImplementation(
+      (pid) =>
+        pid === 100 || pid === 201 || pid === 202 ? "coarse-second" : undefined,
+    );
+    try {
+      const captured = captureSeamTree(100);
+      expect(captured).toEqual([
+        { pgid: 100, identity: { pid: 100, token: "coarse-second" } },
+        { pgid: 100, identity: { pid: 201, token: "coarse-second" } },
+      ]);
+      fixture.set([proc(202, 1, undefined, 100)]);
+      await endSeam({
+        seamId: newSeamId(),
+        pid: 100,
+        roots: [],
+        captured,
+        abnormal: true,
+      });
+      expect(fixture.signals).toEqual([]);
+      expect(fixture.table.map((item) => item.pid)).toEqual([202]);
+    } finally {
+      startTime.mockRestore();
+      fixture.restore();
+    }
+  }, 15_000);
+
+  it("a genuine surviving member sharing the coarse start still authorizes signalling", async () => {
+    const fixture = tableFixture([
+      proc(100, 1, undefined, 100),
+      proc(201, 100, undefined, 100),
+    ]);
+    const startTime = spyOn(hostOs(), "processStartTime").mockImplementation(
+      (pid) =>
+        pid === 100 || pid === 201 || pid === 202 ? "coarse-second" : undefined,
+    );
+    try {
+      const captured = captureSeamTree(100);
+      expect(captured).toEqual([
+        { pgid: 100, identity: { pid: 100, token: "coarse-second" } },
+        { pgid: 100, identity: { pid: 201, token: "coarse-second" } },
+      ]);
+      fixture.set([proc(201, 100, undefined, 100)]);
+      fixture.onKill = (_pgid, signal) => {
+        if (signal === "SIGTERM") fixture.set([]);
+      };
+      await endSeam({
+        seamId: newSeamId(),
+        pid: 100,
+        roots: [],
+        captured,
+        abnormal: true,
+      });
+      expect(fixture.signals).toEqual([[100, "SIGTERM"]]);
+      expect(fixture.table).toEqual([]);
+    } finally {
+      startTime.mockRestore();
+      fixture.restore();
+    }
+  }, 15_000);
+
+  it("partial evidence from an unreadable surviving anchor is unresolved, not replacement (token)", async () => {
+    const fixture = tableFixture([
+      proc(201, 100, undefined, 100),
+      proc(202, 201, undefined, 100),
+    ]);
+    const startTime = spyOn(hostOs(), "processStartTime").mockImplementation(
+      (pid) => (pid === 202 ? "stranger-start" : undefined),
+    );
+    try {
+      await expect(
+        endSeam({
+          seamId: newSeamId(),
+          pid: 100,
+          roots: [],
+          captured: [
+            { pgid: 100, identity: { pid: 100, token: "leader-start" } },
+            { pgid: 100, identity: { pid: 201, token: "member-start" } },
+          ],
+          abnormal: true,
+        }),
+      ).rejects.toThrow(SeamCleanupUnresolvedError);
+      expect(fixture.signals).toEqual([]);
+    } finally {
+      startTime.mockRestore();
+      fixture.restore();
+    }
+  }, 15_000);
+
+  it("partial evidence from an unreadable surviving anchor is unresolved, not replacement (startedAt)", async () => {
+    const fixture = tableFixture([
+      proc(201, 100, undefined, 100),
+      proc(202, 201, 1300, 100),
+    ]);
+    try {
+      await expect(
+        endSeam({
+          seamId: newSeamId(),
+          pid: 100,
+          roots: [],
+          captured: [{ pgid: 100, identity: { pid: 201, startedAt: 1200 } }],
+          abnormal: true,
+        }),
+      ).rejects.toThrow(SeamCleanupUnresolvedError);
+      expect(fixture.signals).toEqual([]);
+    } finally {
       fixture.restore();
     }
   }, 15_000);

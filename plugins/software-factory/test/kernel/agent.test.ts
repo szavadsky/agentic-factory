@@ -12,6 +12,7 @@ import { runAgentTurn } from "../../src/kernel/agent.js";
 import { derive } from "../../src/kernel/derive.js";
 import { boundaryTarget } from "../../src/kernel/flow-context.js";
 import { writePriceCache } from "../../src/kernel/openrouter.js";
+import { pricedRecord, type PriceTable } from "../../src/kernel/pricing.js";
 import { createAcpxStub } from "../harness/acpx-stub.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor } from "./agent-runtime-fixtures.js";
@@ -277,6 +278,67 @@ function registerAgentTurnOutcomeDeliveryPart5(): void {
   });
 }
 
+function registerAgentTurnOutcomeDeliveryPart6(): void {
+  it("stores top-level usage as the sum of priced attempts for a fallback turn", async () => {
+    const root = makeTmp("factory-agent-attempts-");
+    const fake = new FakeHarness({ id: "fake" });
+    const runtime = runtimeFor(fake, root);
+    await runtime.store.ensureLayout();
+    const table: PriceTable = {
+      "paid/a": { input: 4, cachedInput: 0.2, output: 20, reasoning: 20 },
+      "paid/b": { input: 10, cachedInput: 0.5, output: 50, reasoning: 50 },
+    };
+    writePriceCache(path.join(root, "price-cache.json"), table);
+    const planPath = path.join(runtime.store.goalDir, "plan.md");
+    fs.writeFileSync(planPath, "# Plan\n", "utf8");
+    fake.script((req) => {
+      fs.writeFileSync(
+        req.outcomePath!,
+        "status: done\nsummary: fallback\nconcerns: []\ndecision: done\n",
+      );
+      return fakeTurnResult(req, {
+        model: { id: "paid/b" },
+        usage: { ...emptyUsage(), in: 2_000_000, costUsd: 0 },
+        attempts: [
+          {
+            model: { id: "paid/a" },
+            stop: { kind: "infra", cause: "quota" },
+            usage: { ...emptyUsage(), in: 1_000_000, costUsd: 0 },
+          },
+          {
+            model: { id: "paid/b" },
+            stop: { kind: "done" },
+            usage: { ...emptyUsage(), in: 1_000_000, costUsd: 0 },
+          },
+        ],
+      });
+    });
+    try {
+      const result = await runAgentTurn(runtime, {
+        target: boundaryTarget(runtime, "architect"),
+        cwd: root,
+        meta: { iteration: 1, step: "architect", round: 1 },
+        vars: { ...vars, plan_path: planPath },
+        expectation: "architect",
+      });
+      // Each attempt is priced at its own model: $4 + $10, not the aggregate
+      // 2M tokens at the final model's $10 row ($20).
+      expect(result.record.usage?.costUsd).toBeCloseTo(14, 10);
+      expect(result.record.usage?.listCostUsd).toBeCloseTo(14, 10);
+      expect(result.record.attempts?.[0]?.usage.costUsd).toBeCloseTo(4, 10);
+      expect(result.record.attempts?.[1]?.usage.costUsd).toBeCloseTo(10, 10);
+      const recomputed = pricedRecord(result.record, table);
+      expect(recomputed.usage.costUsd).toBeCloseTo(14, 10);
+      expect(recomputed.usage.listCostUsd).toBeCloseTo(14, 10);
+      const persisted = (await runtime.store.listRecords()).at(-1);
+      expect(persisted?.usage?.costUsd).toBeCloseTo(14, 10);
+      expect(persisted?.usage?.listCostUsd).toBeCloseTo(14, 10);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
+
 describe("agent turn outcome delivery", () => {
   registerAgentTurnOutcomeDeliveryPart1();
 
@@ -287,4 +349,6 @@ describe("agent turn outcome delivery", () => {
   registerAgentTurnOutcomeDeliveryPart4();
 
   registerAgentTurnOutcomeDeliveryPart5();
+
+  registerAgentTurnOutcomeDeliveryPart6();
 });
