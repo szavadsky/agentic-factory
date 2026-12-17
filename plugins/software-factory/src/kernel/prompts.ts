@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { type FS, Liquid } from "liquidjs";
+import { cliEntryPath } from "../core/package-root.js";
 import { BASE_GATES_NOT_RECORDED } from "./baseline.js";
 import { asLaunchTarget, packageRoot } from "./config.js";
 import { expandHome } from "./config/paths.js";
@@ -916,15 +917,16 @@ export function shellQuote(word: string): string {
 
 /**
  * The `validate_cmd` prompt variable: the running runtime (pinned by
- * `process.execPath`) running the build's `bin/factory.ts validate`, both
- * absolute, so it runs from any task worktree and depends on neither PATH nor
- * the bin's exec bit. Resolved from the running build (packageRoot), never
+ * `process.execPath`) running the build's `bin/factory.ts` in a checkout
+ * and `bin/factory.js` in a release, both absolute, so it runs from any
+ * task worktree and depends on neither PATH nor the bin's exec bit.
+ * Resolved from the running build (packageRoot), never
  * from PATH or cwd. The optional `binPath` and `execPath` exist for tests;
  * production always uses the running build. A `runConfigPath` appends
  * `--run-config <path>` so the validation reads the launch's own run config.
  */
 export function validateCmd(
-  binPath: string = path.join(packageRoot, "bin", "factory.ts"),
+  binPath: string = cliEntryPath(),
   execPath: string = process.execPath,
   runConfigPath?: string,
 ): string {

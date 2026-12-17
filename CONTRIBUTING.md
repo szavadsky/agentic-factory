@@ -17,6 +17,11 @@ bun install --cwd plugins/software-factory --frozen-lockfile --silent
 ## Build / self-build
 
 There is no compile step — the factory runs from source with Bun.
+
+A release packs the plugin into a self-contained tarball with entry
+`bun <plugin-dir>/bin/factory.js`; `factory unpack` copies the shipped default
+config and prompts into `<repo>/.factory/` to edit.
+
 Self-build stays pinned: promote one commit to the pin the runs execute from
 (every declared gate — typecheck, the no-model suite, format, lint and
 schema-validation — on a clean export; the result is written to
@@ -104,4 +109,35 @@ Repository conventions win over generic guidance. In this repo:
 
 ## Changelog
 
-User-facing changes only, newest first in `CHANGELOG.md`. Fixes and internals: 3-5 words, only if salient; incompatible changes (config, CLI): one short sentence and a link.
+Unreleased entries go in `CHANGELOG.unreleased/<task-slug>.md`, one brief md
+per task; `CHANGELOG.md` is untouched in development and edited only in a
+release PR. Entries are user-facing changes only, newest first when folded
+into `CHANGELOG.md`. Fixes and internals: 3-5 words, only if salient;
+incompatible changes (config, CLI): one short sentence and a link.
+
+## Release
+
+A release ships the `software-factory` plugin as a packed, self-contained
+tarball: the plugin directory with the CLI scripts bundled into
+`bin/factory.js` (Bun only, no `node_modules` at runtime), plus default
+prompts, config, schemas, vendor assets, skills, plugin manifest and README.
+The packed plugin must work from any directory and ship no file (skills, docs,
+prompts, config) that links to or reads outside the plugin root.
+`plugins/software-factory/scripts/pack-release.ts` writes
+`dist/software-factory-<version>.tar.gz`.
+
+1. Maintainer writes the remaining `CHANGELOG.unreleased/<task-slug>.md`
+   entries, then runs
+   `bun plugins/software-factory/scripts/release-prepare.ts <version>`: folds
+   `CHANGELOG.unreleased/*.md` into a new `## <version> — <YYYY-MM-DD>` section
+   at the top of `CHANGELOG.md`, bumps `.claude-plugin/plugin.json` `version`
+   (source of truth; release tag `v<version>`), deletes the folded files and
+   keeps `.gitkeep`.
+2. Maintainer opens a PR with label `Release` from that tree. CI job
+   `Release check` runs `plugins/software-factory/scripts/release-check.ts`:
+   version newer than the latest `v*` tag (when tags exist), changelog section
+   present, `CHANGELOG.unreleased/` holding nothing but `.gitkeep`, pack
+   succeeds and packed plugin smoke-tests pass. It uploads the packed artifact.
+3. With every required check green the PR auto-merges (admin-authored or
+   admin-approved); `.github/workflows/release.yml` tags `v<version>` and
+   publishes the GitHub release `Software Factory <version>` with the tarball.

@@ -2,6 +2,8 @@
 
 User-facing changes, newest first. The repository was `agentic-swarm` (plugin `software-builder`) until it became `agentic-factory` (plugin `software-factory`). Dates are when the change landed; there are no tagged releases.
 
+<!-- Do not edit during development. Add CHANGELOG.unreleased/<task-slug>.md (one brief md per task: user-facing line, same style rules as below). This file is edited only in a release PR (release-prepare). -->
+
 ## 2026-12
 
 - Context caps; flaky-debt deduplication.
