@@ -15,7 +15,8 @@
  * Each bun test run goes through `runProcess` under its own seam, so the
  * production timeout/abort group kill bounds it and ending the seam reaps
  * surviving workers before a retry or slot release; no bun worker outlives
- * this runner.
+ * this runner. A nested sweep seam likewise settles its workers, and an
+ * unresolved settlement exits 126 as infra before any retry.
  *
  * `--suite <name>` runs the files config/test-suites.json assigns to that
  * suite (see scripts/test-suites.ts), as one parallel run; an unknown name or
@@ -42,6 +43,7 @@ import {
   mergeJunitReports,
 } from "../src/core/checks/junit.js";
 import { hostOs } from "../src/core/os/index.js";
+import { SeamCleanupUnresolvedError } from "../src/core/seam-processes.js";
 import {
   acquireTestSlot,
   TestSlotTimeoutError,
@@ -480,6 +482,10 @@ try {
   process.exit(failed || interrupted ? 1 : 0);
 } catch (error) {
   removeScratch();
+  if (error instanceof SeamCleanupUnresolvedError) {
+    console.error(`tests gate: sweep settlement unresolved: ${error.message}`);
+    process.exit(126);
+  }
   console.error(`tests gate: failed to run bun test: ${String(error)}`);
   process.exit(1);
 }

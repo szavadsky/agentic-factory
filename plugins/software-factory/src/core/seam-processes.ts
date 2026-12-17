@@ -11,7 +11,12 @@ import { hostOs } from "./os/index.js";
 import type { OsProcess } from "./os/types.js";
 import { markedGroups, ownPgid, treeGroupsFor } from "./seam-groups.js";
 import { terminateSeamJob } from "./seam-job.js";
-import { currentLaunchId } from "./seam-marker.js";
+import {
+  currentLaunchId,
+  seamInScope,
+  seamIsLive,
+  seamParent,
+} from "./seam-marker.js";
 import {
   addCapturedProofTargets,
   addFreshTargets,
@@ -100,7 +105,7 @@ export async function reapSeamStrays(
   const groups = markedGroups(
     processes,
     currentLaunchId(),
-    (seamId) => !live.has(seamId),
+    (seamId) => !seamIsLive(seamId, live),
   );
   await terminateMarked(processes, groups);
 }
@@ -114,10 +119,8 @@ export async function reapSeam(
   processes: readonly OsProcess[] | undefined = hostOs().processes(),
 ): Promise<void> {
   if (processes === undefined) return;
-  const groups = markedGroups(
-    processes,
-    currentLaunchId(),
-    (id) => id === seamId,
+  const groups = markedGroups(processes, currentLaunchId(), (id) =>
+    seamInScope(id, seamId),
   );
   const result = await terminateMarked(processes, groups);
   if (result.unresolved)
@@ -231,6 +234,21 @@ async function reapAncestryRoots(
 }
 
 /**
+ * Selector for stray markers in a settle snapshot: a nested seam's scope is
+ * only itself and its descendants; a top-level seam sweeps launch markers
+ * no live seam covers.
+ */
+function straySelector(
+  seam: EndedSeam,
+  live: ReturnType<typeof liveSeamIds>,
+): (seamId: string) => boolean {
+  if (seamParent(seam.seamId)) {
+    return (seamId) => seamInScope(seamId, seam.seamId);
+  }
+  return (seamId) => !seamIsLive(seamId, live);
+}
+
+/**
  * Groups to kill in a settle snapshot: strays, the leader's tree, ancestry
  * roots and captured groups, each carrying the proof that authorized it.
  * Unprovable captured groups stay in the selection so signaling surfaces
@@ -250,7 +268,7 @@ function settleTargets(
   const strays = markedGroups(
     processes,
     currentLaunchId(),
-    (seamId) => !live.has(seamId),
+    straySelector(seam, live),
   );
   addFreshTargets(targets, processes, strays, index, {
     ownPgid: owner,
@@ -397,7 +415,9 @@ async function reapPrimarySeams(seam: EndedSeam): Promise<ReapStep> {
     captured = tree.captured;
     const marked = await terminateMarked(
       processes,
-      markedGroups(processes, currentLaunchId(), (id) => id === seam.seamId),
+      markedGroups(processes, currentLaunchId(), (id) =>
+        seamInScope(id, seam.seamId),
+      ),
       captured,
     );
     unresolved = marked.unresolved || unresolved;

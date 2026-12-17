@@ -171,6 +171,9 @@ const run = await runProcess({
 
 const output = `${run.stdout}${run.stderr}`;
 const cacheOutcome = cacheState(output);
+// The inner runner's 126/127 is host infra (it could not run or settle);
+// pass it through instead of reporting a missing report as a red test run.
+if (run.code === 126 || run.code === 127) process.exit(run.code);
 
 if (declaredConditionsPath) {
   let workers = reportedWorkers(output);
