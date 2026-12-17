@@ -1,1 +1,0 @@
-- CLI: `factory unpack` copies the shipped process config and prompts into `<repo>/.factory/`, lists skipped existing files, and overwrites only with `--force`.
