@@ -400,6 +400,7 @@
         "test/scripts/omit-skipped.test.ts",
         "test/scripts/run-tests-cached-skip.test.ts",
         "test/scripts/gates-cleanup.test.ts",
+        "test/scripts/lint-gate-output.test.ts",
         "test/scripts/lint-ratchet.test.ts",
         "test/scripts/plugin-manifest.test.ts",
         "test/scripts/prompt-lint.test.ts",

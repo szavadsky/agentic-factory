@@ -125,6 +125,9 @@ export function runLintGate(root: string): LintGateResult {
       windowsHide: true,
       cwd: root,
       encoding: "utf8",
+      // The error pass runs uncapped (`--max-diagnostics=none`); the default
+      // 1 MiB buffer would throw ENOBUFS and lose the whole report instead.
+      maxBuffer: 64 * 1024 * 1024,
     });
     if (result.error) throw result.error;
     toolOutput.push(result.stdout ?? "", result.stderr ?? "");
