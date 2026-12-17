@@ -217,6 +217,14 @@ function initRepo(dir: string, message: string): void {
   // .git/config, so disabling here covers every repo.
   runGit(["config", "maintenance.auto", "false"]);
   runGit(["config", "gc.auto", "0"]);
+  // Helper git runs with GIT_CONFIG_NOSYSTEM=1 (autocrlf off) while
+  // product git ops inherit the host system config (autocrlf=true on
+  // Windows checkouts), so a worktree checkout writes CRLF files that
+  // the helper's status then reports as phantom modifications.
+  // Repo-local config is inherited by every template copy and wins over
+  // system and global, pinning byte-identical LF behavior on every host.
+  runGit(["config", "core.autocrlf", "false"]);
+  runGit(["config", "core.eol", "lf"]);
   fs.writeFileSync(path.join(dir, "README.md"), "# Test Repository\n", "utf8");
   runGit(["add", "README.md"]);
   runGit(["commit", "-m", message]);
