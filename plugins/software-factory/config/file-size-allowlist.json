@@ -2,7 +2,6 @@
   "src/cli/dispatch/spec.ts": "split-dispatch-spec",
   "src/core/proc.ts": "split-proc",
   "src/harness/omp/rpc.ts": "split-omp-rpc",
-  "src/kernel/agent/chain.ts": "split-chain",
   "src/kernel/intent.ts": "split-intent",
   "src/kernel/intent-slugs.ts": "split-intent-slugs",
   "src/kernel/launch-phases.ts": "split-launch-phases",
