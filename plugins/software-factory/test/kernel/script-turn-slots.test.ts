@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { Semaphores } from "../../src/core/semaphores.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { admitAction } from "../../src/kernel/dispatch-admit.js";
@@ -352,6 +353,41 @@ describe("script turn slots", () => {
       cleanupFlowRepo(repo);
     }
   }, 60_000);
+
+  it("grants a fitting waiter without waiting behind a blocked unrelated waiter", async () => {
+    const semaphores = new Semaphores([
+      { name: "script", max: 1 },
+      { name: "agent", max: 1 },
+    ]);
+    const script = semaphores.tryAcquire(["script"]);
+    const agent = semaphores.tryAcquire(["agent"]);
+    expect(script).toBeDefined();
+    expect(agent).toBeDefined();
+    let scriptDone = false;
+    let agentDone = false;
+    const waitingScript = semaphores.acquire(["script"]).then((release) => {
+      scriptDone = true;
+      return release;
+    });
+    const waitingAgent = semaphores.acquire(["agent"]).then((release) => {
+      agentDone = true;
+      return release;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(scriptDone).toBe(false);
+    expect(agentDone).toBe(false);
+    releaseSlot(agent);
+    const agentLease = await waitingAgent;
+    expect(agentDone).toBe(true);
+    expect(scriptDone).toBe(false);
+    releaseSlot(agentLease);
+    releaseSlot(script);
+    const scriptLease = await waitingScript;
+    expect(scriptDone).toBe(true);
+    releaseSlot(scriptLease);
+    expect(semaphores.held("script")).toBe(0);
+    expect(semaphores.held("agent")).toBe(0);
+  });
 
   it("gives configs without a script declaration the implicit default", async () => {
     const { repo, runtime } = await flowRuntime({
