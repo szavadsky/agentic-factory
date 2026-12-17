@@ -72,10 +72,6 @@ registry below remains for single cases.
 - writeStubExecutable > runs two different scripts from one cached runner, compiling nothing for the second
 - writeStubExecutable bun shims > runs a PATH-first bun stub once with arguments intact through paths with spaces
 
-## test/helpers/tmp-repo.test.ts (1)
-
-- createTmpRepo > routes the repo, its worktrees and git's TMPDIR through tmpBase
-
 ## test/helpers/tmp.test.ts (2)
 
 - makeTmp > falls back to the host temp root when TMPDIR sits inside a git repository
