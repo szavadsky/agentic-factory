@@ -352,6 +352,7 @@ export function resumeNote(
       worktree: opts.worktree ?? "",
       worktrees: opts.worktrees ?? "",
       session_cwd: opts.sessionCwd ?? "",
+      remedy: opts.remedy ?? "",
     })
     .render("resume");
   const lines = rendered

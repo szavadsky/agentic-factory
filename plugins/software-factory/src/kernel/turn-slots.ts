@@ -5,7 +5,7 @@
  */
 import type { Release } from "../core/semaphores-types.js";
 import { admittedTarget, tierIdentity } from "./flow-context-targets.js";
-import type { TurnTarget } from "./flow-types.js";
+import type { AgentGate, TurnTarget } from "./flow-types.js";
 import type { KernelRuntime } from "./types.js";
 import {
   admittedTurnSemaphoreNames,
@@ -36,17 +36,41 @@ export function acquireScriptSlot(runtime: KernelRuntime): Promise<Release> {
 }
 
 /**
- * Takes the admission counts (step, harness, subscription and overall) for
- * the first tier that fits, or queues on the first tier's set when every tier
- * is at its cap. The target narrows to the chosen tier's tail of the chain so
- * its fallback behavior and identity stay fixed.
+ * Whether an agent slot is available for some tier: true when the target has
+ * no tiers, or when some tier's admission counts are below their caps. Any
+ * hold taken while probing is immediately released.
  */
-export async function acquireAgentSlot(
+export function agentSlotAvailable(
   runtime: KernelRuntime,
   target: TurnTarget,
   stepSemaphores: readonly string[] | undefined,
-): Promise<AgentSlotLease | undefined> {
-  if (target.tiers.length === 0) return undefined;
+): boolean {
+  if (target.tiers.length === 0) return true;
+  const semaphores = semaphoresFor(runtime.configs);
+  for (const tier of target.tiers) {
+    const hold = semaphores.tryAcquire(
+      admittedTurnSemaphoreNames(runtime.configs, stepSemaphores, tier),
+    );
+    if (hold !== undefined) {
+      hold();
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Tries to take the admission counts (step, harness, subscription and
+ * overall) for the first tier that fits, returning the tier's lease without
+ * waiting, or undefined when every tier is at its cap. The target narrows to
+ * the chosen tier's tail of the chain so its fallback behavior and identity
+ * stay fixed.
+ */
+export function tryAcquireAgentSlot(
+  runtime: KernelRuntime,
+  target: TurnTarget,
+  stepSemaphores: readonly string[] | undefined,
+): AgentSlotLease | undefined {
   const semaphores = semaphoresFor(runtime.configs);
   for (const tier of target.tiers) {
     const hold = semaphores.tryAcquire(
@@ -59,6 +83,24 @@ export async function acquireAgentSlot(
       };
     }
   }
+  return undefined;
+}
+
+/**
+ * Takes the admission counts (step, harness, subscription and overall) for
+ * the first tier that fits, or queues on the first tier's set when every tier
+ * is at its cap. The target narrows to the chosen tier's tail of the chain so
+ * its fallback behavior and identity stay fixed.
+ */
+export async function acquireAgentSlot(
+  runtime: KernelRuntime,
+  target: TurnTarget,
+  stepSemaphores: readonly string[] | undefined,
+): Promise<AgentSlotLease | undefined> {
+  if (target.tiers.length === 0) return undefined;
+  const lease = tryAcquireAgentSlot(runtime, target, stepSemaphores);
+  if (lease !== undefined) return lease;
+  const semaphores = semaphoresFor(runtime.configs);
   const first = target.tiers[0]!;
   const hold = await semaphores.acquire(
     admittedTurnSemaphoreNames(runtime.configs, stepSemaphores, first),
@@ -78,4 +120,30 @@ export function releaseSlot(
   release();
   notify?.();
   return undefined;
+}
+
+/** Reserves the next ticket on an agent gate, queuing it behind earlier tickets. */
+export function reserveAgentTicket(
+  gate: AgentGate | undefined,
+): number | undefined {
+  if (gate === undefined) return undefined;
+  const ticket = gate.nextTicket++;
+  gate.pending.push(ticket);
+  return ticket;
+}
+
+/** Drops a reserved ticket from an agent gate when it is still pending. */
+export function releaseAgentTicket(
+  gate: AgentGate | undefined,
+  ticket: number | undefined,
+): void {
+  if (gate === undefined || ticket === undefined) return;
+  const index = gate.pending.indexOf(ticket);
+  if (index !== -1) gate.pending.splice(index, 1);
+}
+
+/** Invalidates an agent gate by bumping its token and dropping pending tickets. */
+export function invalidateAgentGate(gate: AgentGate | undefined): void {
+  if (gate === undefined) return;
+  gate.open = false;
 }

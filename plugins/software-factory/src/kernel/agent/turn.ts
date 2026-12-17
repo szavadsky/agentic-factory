@@ -30,11 +30,12 @@ import {
   OUTCOME_SETTLE_MS,
   overflowed,
 } from "./chain.js";
-import { mappedAskResult } from "./turn-map.js";
+import { turnAskMapper, withMappedSteerSession } from "./turn-asks.js";
 import { settleLiveProcess } from "./turn-settle.js";
 import type {
   AgentTurnSpec,
   AgentTurnState,
+  ChainAsk,
   ChainDispatch,
   ChainInstruction,
   TurnPreparation,
@@ -92,34 +93,22 @@ async function prepareTurn(
   };
   const resumedEligible =
     spec.session !== undefined && spec.foreignSession !== true;
-  let initialAsk: ChainInstruction | undefined;
-  let resumedAsk: ChainInstruction | undefined;
-  const renderAsk = (fragment: string): ChainInstruction => {
-    const mapped = mappedAskResult(
-      prompts.render(fragment, renderVars),
-      turnValues(),
-      {
-        outcomePath: started.outcomePath,
-        cwd: spec.cwd,
-        step: spec.meta.step,
-        promptName: spec.target.prompt,
-      },
-      (mapPath) => turnMaps.push(mapPath),
-    );
-    return {
-      prompt: mapped.prompt,
-      ...(mapped.mapBytes !== undefined ? { mapBytes: mapped.mapBytes } : {}),
-    };
-  };
-  const promptFor = (resumes: boolean): ChainInstruction => {
-    if (resumes && resumedEligible) {
-      resumedAsk ??= renderAsk(
-        firstAskFragment(runtime.prompts, spec.target.prompt, true),
-      );
-      return resumedAsk;
-    }
-    initialAsk ??= renderAsk(spec.target.prompt);
-    return initialAsk;
+  const mapAsk = turnAskMapper(
+    turnValues,
+    {
+      outcomePath: started.outcomePath,
+      cwd: spec.cwd,
+      step: spec.meta.step,
+      promptName: spec.target.prompt,
+    },
+    (mapPath) => turnMaps.push(mapPath),
+  );
+  const promptFor = (resumes: boolean, note?: string): ChainInstruction => {
+    const fragment =
+      resumes && resumedEligible
+        ? firstAskFragment(runtime.prompts, spec.target.prompt, true)
+        : spec.target.prompt;
+    return mapAsk(fragment, () => prompts.render(fragment, renderVars), note);
   };
   const pack = await measurePack(runtime, spec);
   const timeouts = resolveTurnTimeouts([aliasTimeouts, spec.timeouts]);
@@ -155,21 +144,28 @@ export async function startTurnState(
   started: TurnRecord,
 ): Promise<AgentTurnState> {
   const prep = await prepareTurn(runtime, spec, started);
+  // The wrapped spec is what the state keeps, so overflow retries and
+  // repairs steer through this turn's maps too.
+  const derivedSpec = withMappedSteerSession(
+    spec,
+    started.outcomePath,
+    prep.turnMaps,
+  );
   const first = await callChain(
     runtime,
-    spec,
+    derivedSpec,
     started.outcomePath,
     prep.timeouts,
     0,
     prep.promptFor,
-    spec.session,
-    spec.droppedSession,
+    derivedSpec.session,
+    derivedSpec.droppedSession,
   );
   const requestedRepairs =
     spec.repairTurns ?? runtime.configs.process.reminders ?? 1;
   return {
     runtime,
-    spec,
+    spec: derivedSpec,
     started,
     outcomePath: started.outcomePath,
     ...prep,
@@ -394,7 +390,7 @@ function renderRepairPrompt(
   state: AgentTurnState,
   template: string,
   ask: RepairAsk,
-): ChainInstruction {
+): ChainAsk {
   const vars: Record<string, unknown> = {
     role: state.spec.target.prompt,
     deliverable: state.deliverable,
@@ -433,9 +429,11 @@ function renderRepairPrompt(
     ...state.spec.vars,
     ...vars,
   };
-  const mapped = mappedAskResult(
-    prompt,
-    values,
+  // Memoized per fallback note: the raw render above is reused for every
+  // leg, and each note is applied before mapping so it rides inside the
+  // map. The resumed/fresh distinction does not change this render.
+  const mapAsk = turnAskMapper(
+    () => values,
     {
       outcomePath: state.outcomePath,
       cwd: state.spec.cwd,
@@ -444,10 +442,8 @@ function renderRepairPrompt(
     },
     (mapPath) => state.turnMaps.push(mapPath),
   );
-  return {
-    prompt: mapped.prompt,
-    ...(mapped.mapBytes !== undefined ? { mapBytes: mapped.mapBytes } : {}),
-  };
+  return (_resumes: boolean, note?: string): ChainInstruction =>
+    mapAsk("repair", () => prompt, note);
 }
 
 /** Bounded reminders: each repair ask re-reads the outcome it produced. */

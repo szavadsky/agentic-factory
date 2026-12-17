@@ -6,7 +6,7 @@ import {
 } from "../details.js";
 import { probeTimeoutDetails } from "../silence-probe.js";
 import { isTransportFailure } from "../transport.js";
-import type { Stop } from "../types.js";
+import type { Stop, StopRemedy } from "../types.js";
 import { reportsUsage } from "../usage.js";
 import type {
   OmpPromptError,
@@ -138,14 +138,55 @@ function classifyCompleted(input: OmpTurnOutcomeInput): Stop {
   return { kind: "done" };
 }
 
-/** A process failure: its launch cause plus the exit facts when it named none. */
+/**
+ * Fatal omp errors that name their own cause in stderr or omp's process log.
+ * A match turns an unexplained `crash` into a named one; `remedy` tells the
+ * relaunch what the task must do differently when the failure is avoidable.
+ */
+const FATAL_SIGNATURES: ReadonlyArray<{
+  pattern: RegExp;
+  label: string;
+  remedy?: StopRemedy;
+}> = [
+  {
+    // omp spools RPC output the reader has not taken and exits 1 at its cap;
+    // a streaming background job in a `wait` is the usual producer.
+    pattern: /RPC output spool limit/i,
+    label: "omp RPC output spool limit exceeded",
+    remedy: "redirect-output",
+  },
+];
+
+/**
+ * A process failure: its launch cause plus the exit facts when it named none,
+ * then omp's own log. A fatal error omp logs but never writes to stderr is
+ * named here, or kept as evidence, so the record explains the crash.
+ */
 function classifyFailure(failure: OmpTurnFailure): Stop {
   const stop = classifyOmpLaunchFailure(failure.stderr ?? "");
-  if (stop.kind === "infra" && !stop.details) {
-    const exit = exitDetails(failure.code ?? null, failure.signal ?? null);
-    if (exit) return { ...stop, details: exit };
+  if (stop.kind !== "infra") return stop;
+  const exit = exitDetails(failure.code ?? null, failure.signal ?? null);
+  const log = failure.log;
+  if (!log) {
+    return !stop.details && exit ? { ...stop, details: exit } : stop;
   }
-  return stop;
+  const evidence = [failure.stderr ?? "", ...log.errors].join("\n");
+  const known =
+    stop.cause === "crash"
+      ? FATAL_SIGNATURES.find((signature) => signature.pattern.test(evidence))
+      : undefined;
+  const head = [known?.label, stop.details ?? exit].filter(Boolean).join("; ");
+  const prefix = `omp log ${log.path}: `;
+  const budget = MAX_DETAILS_CHARS - head.length - prefix.length - 2;
+  const errors = budget > 0 ? stopDetails(log.errors.join(" | "), budget) : "";
+  const details = stopDetails(
+    budget > 0 ? `${head}; ${prefix}${errors ?? ""}` : head,
+  );
+  return {
+    ...stop,
+    details,
+    ...(known?.remedy ? { remedy: known.remedy } : {}),
+  };
 }
 
 /** Un-tiered details for an RPC wait timeout: the wait and bound, never a tier. */

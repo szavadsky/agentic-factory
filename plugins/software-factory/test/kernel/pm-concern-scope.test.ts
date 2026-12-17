@@ -14,6 +14,7 @@ import { runStallPm } from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import type { KernelRuntime, TaskFile } from "../../src/kernel/types.js";
+import { createTmpRepo } from "../helpers/tmp-repo.js";
 import { makeTmp } from "../helpers/tmp.js";
 import {
   CONCERN_ID,
@@ -116,7 +117,8 @@ async function scopeFixture() {
     { ok: true, cause: cause("blocked: alpha stuck") },
   );
   await recordConcern(runtime, "alpha");
-  runtime.paths.repoRoot = process.cwd();
+  const gitRepo = createTmpRepo();
+  runtime.paths.repoRoot = gitRepo.dir;
   runtime.paths.integrationBranch = "HEAD";
   const state = derive(
     await runtime.store.listTasks(),

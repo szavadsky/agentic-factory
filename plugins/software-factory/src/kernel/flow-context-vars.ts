@@ -357,7 +357,7 @@ export function promptVars(
     priorFindings(qaStep, acceptance, review),
   );
   defineLazyPromptVar(vars, "prior_concerns", () =>
-    qaStep ? "" : authorConcerns(records, task.slug, flow),
+    qaStep ? "" : authorConcerns(records, task.slug, flow, [task]),
   );
   defineLazyPromptVar(vars, "fix_dispositions", () =>
     fixDispositions(records, task.slug, flow, round, state),

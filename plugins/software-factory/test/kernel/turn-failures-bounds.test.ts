@@ -275,10 +275,10 @@ function turnFailuresOutcomeCrashWallClockPart5() {
         if (turn?.stop?.kind === "infra") {
           expect(turn.stop.cause).toBe("timeout");
         }
-        expect(turn?.usage?.in).toBe(250);
-        expect(turn?.usage?.out).toBe(60);
+        expect(turn?.usage?.in).toBe(350);
+        expect(turn?.usage?.out).toBe(85);
         expect(turn?.usage?.cacheRead).toBe(40);
-        expect(turn?.usage?.costUsd).toBe(0.03);
+        expect(turn?.usage?.costUsd).toBe(0.04);
         expect(turn?.attempts).toHaveLength(2);
         expect(turn?.attempts?.[0]).toMatchObject({
           harness: "fake",

@@ -12,6 +12,8 @@ import {
   followUpResume,
   isFixTurn,
   isRelaunchStep,
+  relaunchesDeNovo,
+  relaunchRemedy,
   isTrivialImplementTurn,
   stepTarget,
   trivialResumeSession,
@@ -37,7 +39,7 @@ import {
   settleAfterTurn,
   trackedTarget,
 } from "./flow-turn.js";
-import type { TurnTarget } from "./flow-types.js";
+import type { AgentGate, AgentLease, TurnTarget } from "./flow-types.js";
 import { turnTimeouts } from "./flow-timeouts.js";
 import { openTaskWorktree } from "./flow-worktree.js";
 import { abortMerge, prepareResolve } from "./merge-conflict.js";
@@ -47,6 +49,8 @@ import type { DrainController } from "./signals.js";
 import {
   acquireAgentSlot,
   acquireScriptSlot,
+  invalidateAgentGate,
+  releaseAgentTicket,
   releaseSlot,
 } from "./turn-slots.js";
 import type {
@@ -74,6 +78,11 @@ interface StepDeps {
   scriptRelease?: Release;
   /** Wakes dispatch when a mid-action slot release lets another task start. */
   notifySlot?: () => void;
+  /** Admission gate for the agent slot; closed or stale-token gates defer. */
+  agentGate?: AgentGate;
+  /** Ticket identifying this launch's queued admission against `agentGate`. */
+  agentTicket?: number;
+  agentLease?: AgentLease;
 }
 
 async function openStep(deps: StepDeps): Promise<StepRun | TaskActionResult> {
@@ -102,6 +111,9 @@ async function openStep(deps: StepDeps): Promise<StepRun | TaskActionResult> {
     resolveStep: step.id === "resolve",
     amendedFirstTurn,
     relaunch,
+    relaunchRemedy: relaunch
+      ? relaunchRemedy(records, task.slug, step.id, task.revision)
+      : undefined,
     /** The kept branch may trail the head: a continuation or an amended slug. */
     keptBranch: task.base !== undefined || amendedFirstTurn,
     pendingResolve: null,
@@ -262,9 +274,14 @@ async function chooseSession(
       ensured.path,
     );
   } else if (
-    isAcceptanceStep(step) ||
-    (run.relaunch && !run.trivial) ||
-    (run.fix && !run.trivial)
+    // A relaunch after a harness-reported crash starts de novo: the stored
+    // session may be what the harness could not carry (an overgrown tree), and
+    // the worktree plus the resume note hold the work. A trivial turn keeps the
+    // front's; a recovery-sealed crash keeps its intact session.
+    !relaunchesDeNovo(run.records, task.slug, step.id, task.revision) &&
+    (isAcceptanceStep(step) ||
+      (run.relaunch && !run.trivial) ||
+      (run.fix && !run.trivial))
   ) {
     ({ session: run.session, dropped: run.droppedSession } =
       await followUpResume(
@@ -297,14 +314,23 @@ async function chooseSession(
 export class StepSlots {
   private script?: Release;
   private agent?: Release;
+  private readonly agentGate?: AgentGate;
+  private agentTicket?: number;
+  private readonly agentLease?: AgentLease;
 
   constructor(
     private readonly runtime: KernelRuntime,
     private readonly stepSemaphores: FlowStep["semaphores"],
     private readonly notify?: () => void,
     initialScript?: Release,
+    agentGate?: AgentGate,
+    agentTicket?: number,
+    agentLease?: AgentLease,
   ) {
     this.script = initialScript;
+    this.agentGate = agentGate;
+    this.agentTicket = agentTicket;
+    this.agentLease = agentLease;
   }
 
   async holdScript(): Promise<void> {
@@ -315,20 +341,28 @@ export class StepSlots {
   async enterAgent(
     target: TurnTarget,
     admitted: (target: TurnTarget) => void,
-  ): Promise<void> {
-    // Release the script slot before waiting for an agent slot: a waiter that
-    // kept its script slot while queued here could hold the script limit full
-    // and deadlock a finished turn that needs a script slot to settle (the
-    // semaphore queue grants in arrival order).
+  ): Promise<boolean> {
+    if (target.tiers.length === 0) return true;
     this.releaseScript();
     const lease = await acquireAgentSlot(
       this.runtime,
       target,
       this.stepSemaphores,
     );
-    if (lease === undefined) return;
-    this.agent = lease.release;
+    if (lease === undefined) return false;
+    if (this.agentTicket !== undefined) {
+      releaseAgentTicket(this.agentGate, this.agentTicket);
+    }
+    this.agentTicket = undefined;
+    if (this.agentLease !== undefined) {
+      this.agentLease.release = lease.release;
+      this.agentLease.acquired = true;
+    } else {
+      this.agent = lease.release;
+    }
     admitted(lease.target);
+    this.notify?.();
+    return true;
   }
 
   async enterScript(): Promise<void> {
@@ -337,7 +371,18 @@ export class StepSlots {
   }
 
   releaseAgent(): void {
-    this.agent = releaseSlot(this.agent, this.notify);
+    if (this.agentLease?.release !== undefined) {
+      const release = this.agentLease.release;
+      this.agentLease.release = undefined;
+      invalidateAgentGate(this.agentGate);
+      release();
+      this.notify?.();
+      return;
+    }
+    if (this.agent !== undefined) {
+      invalidateAgentGate(this.agentGate);
+      this.agent = releaseSlot(this.agent, this.notify);
+    }
   }
 
   releaseScript(): void {
@@ -346,7 +391,11 @@ export class StepSlots {
 
   dispose(): void {
     this.releaseAgent();
-    this.releaseScript();
+    if (this.agentTicket !== undefined) {
+      releaseAgentTicket(this.agentGate, this.agentTicket);
+      this.agentTicket = undefined;
+    }
+    this.script = releaseSlot(this.script, undefined);
   }
 }
 
@@ -357,6 +406,9 @@ export async function runStep(deps: StepDeps): Promise<TaskActionResult> {
     deps.step.semaphores,
     deps.notifySlot,
     deps.scriptRelease,
+    deps.agentGate,
+    deps.agentTicket,
+    deps.agentLease,
   );
   try {
     await slots.holdScript();
@@ -378,10 +430,14 @@ export async function runStep(deps: StepDeps): Promise<TaskActionResult> {
     run.contained = await containmentSnapshot(run.runtime, run.ensured.path);
     run.timeouts = turnTimeouts(run);
     const turnTarget = run.target;
-    if (turnTarget !== undefined)
-      await slots.enterAgent(turnTarget, (admitted) => {
+    if (
+      turnTarget !== undefined &&
+      !(await slots.enterAgent(turnTarget, (admitted) => {
         run.target = admitted;
-      });
+      }))
+    ) {
+      return { deferred: true };
+    }
     const target = trackedTarget(run);
     let result: Awaited<ReturnType<typeof runTurn>>;
     let failed = false;
@@ -391,7 +447,6 @@ export async function runStep(deps: StepDeps): Promise<TaskActionResult> {
       failed = true;
       throw error;
     } finally {
-      slots.releaseAgent();
       if (!failed) await slots.holdScript();
     }
     // An operator-aborted turn has settled and committed above; no gates or park

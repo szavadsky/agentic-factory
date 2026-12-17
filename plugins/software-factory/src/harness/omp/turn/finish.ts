@@ -97,6 +97,7 @@ function turnFailure(
       code: promptFailed.code,
       signal: promptFailed.signal,
       stderr: promptFailed.stderr || rpc.stderr(),
+      log: promptFailed.readLog?.(),
     };
   }
   if (promptFailed instanceof OmpRpcTimeout)

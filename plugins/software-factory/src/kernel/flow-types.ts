@@ -7,6 +7,7 @@ import type {
   ModelRef,
   SessionRef,
   TurnRequest,
+  StopRemedy,
 } from "../harness/types.js";
 import type { ConflictSnapshot } from "./merge-conflict.js";
 import type { DrainController } from "./signals.js";
@@ -54,6 +55,8 @@ export interface ResumeNoteOptions {
   /** Every repo's task worktree lines; empty on a one-repo project. */
   worktrees?: string;
   sessionCwd?: string;
+  /** What the crash this relaunch resumes says the retry must change. */
+  remedy?: StopRemedy;
 }
 
 /** One resolved fallback tier: the harness, model, effort and quota pool one call draws on. */
@@ -100,10 +103,24 @@ export interface TurnTarget {
   opaque?: unknown;
 }
 
+export interface AgentGate {
+  open: boolean;
+  nextTicket: number;
+  pending: number[];
+}
+
+export interface AgentLease {
+  release?: Release;
+  acquired?: boolean;
+}
+
 /** The script slot dispatch admission took for an action's initial phase, and the wake callback a mid-action release uses. */
 export interface ActionSlotHolds {
   script?: Release;
   notify?: () => void;
+  agentGate?: AgentGate;
+  agentTicket?: number;
+  agentLease?: AgentLease;
 }
 
 export interface TaskMeta {
@@ -147,6 +164,8 @@ export interface TaskActionResult {
   /** The classified fault, unflattened so dispatch can judge its cause. */
   infra?: { cause: InfraCause; details?: string };
   cancelled?: boolean;
+  /** The step found its agent slot busy and was not started. */
+  deferred?: boolean;
 }
 
 export interface TaskGateRun extends TaskActionResult {
@@ -195,6 +214,8 @@ export interface StepRun {
   trivial: boolean;
   /** This step's turn continues one recovery sealed as a bare crash. */
   relaunch: boolean;
+  /** What the crash this relaunch resumes says the retry must change. */
+  relaunchRemedy?: StopRemedy;
   turnCwd?: string;
   vars?: Record<string, string>;
   baseHash?: string;

@@ -1,11 +1,12 @@
 import { recordedConcernId } from "../core/concerns.js";
 import { recordedBaseGates } from "./baseline-state.js";
 import { CICD_ARCHITECT_OWNER } from "./cicd-repair-types.js";
-import { deriveConcerns } from "./concern-dispositions.js";
+import { buildConcernAliases } from "./concern-identities.js";
 import { openConcerns } from "./context-pack/misc.js";
 import { derive } from "./derive.js";
 import { partitionDebts } from "./derive/debt.js";
 import {
+  isFlakyQuarantineEntry,
   ledgerCheckIdentities,
   ledgerEntryKey,
 } from "./gate-identity-ledger-identities.js";
@@ -195,7 +196,9 @@ function cutRedEvidence(records: readonly StepRecord[]): CutRedEvidence {
 function buildReconcileIndex(ctx: ReconcileLedgerContext): ReconcileIndex {
   const { records, tasks, holds, skips, flows } = ctx;
   const state = derive([...tasks], [...records], flows);
-  const aliases = deriveConcerns(records).aliases;
+  const aliases = buildConcernAliases(
+    [...records].sort((a, b) => a.seq - b.seq),
+  );
   const resolveRef = (ref: string): string[] => [
     ...new Set([ref, ...(aliases.get(ref) ?? [])]),
   ];
@@ -430,6 +433,7 @@ export function reconcileGateLedger(
   ledger: GateIdentityLedger,
   ctx: ReconcileLedgerContext,
 ): GateIdentityLedger {
+  if (!ledger.entries.some((entry) => entry.state === "open")) return ledger;
   const index = buildReconcileIndex(ctx);
   const now = ctx.now ?? new Date().toISOString();
   let changed = false;
@@ -439,7 +443,16 @@ export function reconcileGateLedger(
     const verdict = resolveEntryOwner(entry, index);
     if (!verdict.open) {
       changed = true;
-      return { ...entry, state: "resolved", resolvedAt: now };
+      const isFlaky =
+        isFlakyQuarantineEntry(entry) ||
+        entry.flipEpisode !== undefined ||
+        entry.owner?.kind === "debt";
+      return {
+        ...entry,
+        state: "resolved",
+        resolvedAt: now,
+        ...(isFlaky ? { flipEpisodeBase: entry.flipCount ?? 0 } : {}),
+      };
     }
     if (
       verdict.owner &&

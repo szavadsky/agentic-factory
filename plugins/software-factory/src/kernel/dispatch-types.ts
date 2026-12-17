@@ -1,5 +1,6 @@
 /** The dispatch loop's public shapes: its result and options, the running and fault state. */
 
+import type { AgentGate } from "./flow-types.js";
 import type { Hold, Steer } from "./mailbox.js";
 import type { LiveSteerSessions } from "./sessions.js";
 import type { DrainController } from "./signals.js";
@@ -101,6 +102,8 @@ export interface DispatchOptions {
 interface Running {
   promise: Promise<void>;
   agent: boolean;
+  newStarted?: boolean;
+  countedTurn?: boolean;
 }
 
 export interface InfraFault {
@@ -131,6 +134,8 @@ export interface DispatchState {
   running: Map<string, Running>;
   /** Wakes the dispatcher when an action releases a held slot mid-flight. */
   slotWake?: SlotWake;
+  /** Dispatch closes it when an agent turn releases and reopens after the steer poll. */
+  agentGate?: AgentGate;
   started: Set<string>;
   infra: Map<string, InfraFault>;
   /**

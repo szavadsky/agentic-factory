@@ -34,7 +34,12 @@ import {
   HARNESS_YIELD_GRACE_MS,
 } from "../exit.js";
 import { OmpRpcExit, OmpRpcProtocol, OmpRpcTimeout } from "./errors.js";
-import { DEFAULT_READY_TIMEOUT_MS, type OmpRpcOptions } from "./types.js";
+import { readOmpLogEvidence } from "./log-evidence.js";
+import {
+  DEFAULT_READY_TIMEOUT_MS,
+  type OmpLogEvidence,
+  type OmpRpcOptions,
+} from "./types.js";
 
 export type { OmpRpcOptions } from "./types.js";
 
@@ -202,7 +207,13 @@ export class OmpRpc {
       code,
       signal,
       this.stderr(),
+      () => this.log(),
     );
+  }
+
+  /** The error lines omp logged for this process; read when a stop is classified. */
+  log(): OmpLogEvidence | undefined {
+    return readOmpLogEvidence(this.pid, this.seamSpawnedAt);
   }
 
   /**

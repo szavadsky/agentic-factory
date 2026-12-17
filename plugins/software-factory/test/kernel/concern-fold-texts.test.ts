@@ -23,7 +23,14 @@ import {
   foldBriefFindings,
   FOLD_VALIDITY_ASK,
 } from "../../src/kernel/pm/concern-fold.js";
-import type { StepRecord } from "../../src/kernel/types.js";
+import { authorConcerns } from "../../src/kernel/flow-context-history.js";
+import { promptVars } from "../../src/kernel/flow-context-vars.js";
+import { builtinPrompts } from "../../src/kernel/prompts.js";
+import type {
+  FlowDefinition,
+  KernelRuntime,
+  StepRecord,
+} from "../../src/kernel/types.js";
 import { rec, task } from "./helpers.js";
 import { outcome } from "./test-env.js";
 
@@ -321,5 +328,157 @@ describe("legacy hold blocking", () => {
       activeHolds([hold(legacyId)], new Set(), openConcernIds(records)).slugs
         .size,
     ).toBe(0);
+  });
+});
+
+const AUTHOR_FLOW = {
+  steps: [
+    { id: "implement", prompt: "implementer", alias: "implementer" },
+    { id: "review", prompt: "reviewer", alias: "reviewer", review: true },
+  ],
+} as unknown as FlowDefinition;
+
+const CLOSED_TEXT = "slow gate e2e is red";
+const REOPEN_TEXT = "the cache writes before the lock is held";
+const OPEN_TEXT = "the retry window drops head names on timeout";
+const DISMISSED_TEXT = "the probe ignores its timeout";
+const OWNED_TEXT = "the drain path leaks a retry slot";
+const FOREIGN_TEXT = "another task owns the queue";
+const HANDED_TEXT = "the retry policy belongs to the boundary task";
+
+function risk(
+  text: string,
+  evidence: string,
+  patch: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    kind: "risk",
+    calibration: "architect",
+    text,
+    evidence,
+    ...patch,
+  };
+}
+
+describe("author concern handoff", () => {
+  const ids = {
+    closed: gateConcernIdentity("e2e", "fp-a"),
+    reopen: recordedConcernId({ kind: "risk", text: REOPEN_TEXT }),
+    owned: recordedConcernId({ kind: "risk", text: OWNED_TEXT }),
+    foreign: recordedConcernId({ kind: "risk", text: FOREIGN_TEXT }),
+    handed: recordedConcernId({ kind: "risk", text: HANDED_TEXT }),
+  };
+  const alpha = task("alpha", { concerns: [ids.owned] });
+  const beta = task("beta", { concerns: [ids.foreign] });
+
+  function mixedRecords(): StepRecord[] {
+    return [
+      rec(1, {
+        slug: "alpha",
+        step: "implement",
+        round: 1,
+        revision: 0,
+        checks: [gateCheck("fp-a")],
+        outcome: outcome({
+          summary: "alpha r1",
+          concerns: [
+            risk(CLOSED_TEXT, "e2e"),
+            risk(REOPEN_TEXT, "cache.ts:10"),
+            risk(OPEN_TEXT, "retry.ts:10"),
+            risk(DISMISSED_TEXT, "probe.ts:2"),
+            risk(OWNED_TEXT, "drain.ts:4"),
+            risk(FOREIGN_TEXT, "queue.ts:5"),
+            risk(HANDED_TEXT, "policy.ts:6"),
+          ],
+        }),
+      }),
+      rec(2, {
+        slug: undefined,
+        step: "plancheck",
+        outcome: outcome({
+          summary: "resolved and handed off",
+          planCheck: {
+            verdict: "architect",
+            evidence: [],
+            followUps: [],
+            concerns: [
+              { id: ids.closed, action: "resolve", reason: "fixed" },
+              { id: ids.reopen, action: "resolve", reason: "fixed" },
+              {
+                id: ids.handed,
+                action: "task",
+                slug: "beta",
+                reason: "boundary",
+              },
+            ],
+          },
+        }),
+      }),
+      rec(3, {
+        slug: "alpha",
+        step: "review",
+        round: 1,
+        outcome: outcome({
+          summary: "approve",
+          verdict: "approve",
+          concerns: [
+            risk(DISMISSED_TEXT, "probe.ts:2", { dismiss: "immaterial" }),
+          ],
+        }),
+      }),
+      rec(4, {
+        slug: "alpha",
+        step: "implement",
+        round: 2,
+        revision: 1,
+        outcome: outcome({
+          summary: "alpha r2",
+          concerns: [risk(REOPEN_TEXT, "cache.ts:99")],
+        }),
+      }),
+    ];
+  }
+
+  it("presents only live concerns, with new-evidence re-raises and exact text and owner", () => {
+    const records = mixedRecords();
+    const text = authorConcerns(records, "alpha", AUTHOR_FLOW, [alpha, beta]);
+    expect(text).toBe(
+      [
+        `- [risk/architect] ${REOPEN_TEXT} (cache.ts:99) — implement r2`,
+        `- [risk/architect] ${OPEN_TEXT} (retry.ts:10) — implement r1`,
+        `- [risk/architect] ${OWNED_TEXT} (drain.ts:4) — implement r1`,
+      ].join("\n"),
+    );
+    expect(text).not.toContain(CLOSED_TEXT);
+    expect(text).not.toContain(DISMISSED_TEXT);
+    expect(text).not.toContain(FOREIGN_TEXT);
+    expect(text).not.toContain(HANDED_TEXT);
+    expect(text).not.toContain("cache.ts:10");
+  });
+
+  it("keeps an owned concern through the presented prior_concerns var without a task scan", () => {
+    const record = rec(1, {
+      slug: "alpha",
+      step: "implement",
+      round: 1,
+      outcome: outcome({
+        summary: "alpha",
+        concerns: [risk(OWNED_TEXT, "drain.ts:4")],
+      }),
+    });
+    const runtime = {
+      prompts: builtinPrompts(),
+      store: {
+        goalDir: "/nowhere",
+        pathOf: () => "/nowhere/class.yaml",
+        tasks: { path: (slug: string) => `/tasks/${slug}.md` },
+        records: { checksLog: () => "/logs/checks" },
+      },
+      configs: { repo: { setup: [], gates: [] }, process: { taskTypes: {} } },
+    } as unknown as KernelRuntime;
+    const vars = promptVars(runtime, alpha, "/wt", [record], 2, AUTHOR_FLOW);
+    expect(vars.prior_concerns).toBe(
+      `- [risk/architect] ${OWNED_TEXT} (drain.ts:4) — implement r1`,
+    );
   });
 });

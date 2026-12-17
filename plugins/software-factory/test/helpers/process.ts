@@ -3,11 +3,179 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import { childEnv } from "../../src/core/env.js";
+import { hostOs } from "../../src/core/os/index.js";
 import { newSeamId } from "../../src/core/seam-marker.js";
 import { trackSeamGroup } from "../../src/core/seam-processes.js";
 import { SPAWN_ALLOWANCE_MS } from "./host-latency.js";
 
+/** Base wait scaled by the host spawn allowance on loaded Windows hosts. */
 const PROCESS_WAIT_MS = 5_000 + SPAWN_ALLOWANCE_MS;
+
+/** Single-quotes `value` as one shell word. */
+function quoteShell(value: string): string {
+  return `'${value.replaceAll("'", "'\\''")}'`;
+}
+
+/** One fixture process proven by its native pid and the host start token. */
+export interface OwnedProcess {
+  pid: number;
+  start: string;
+}
+
+export type OwnedProcessState = "owned" | "dead" | "replaced" | "unproven";
+
+/** Polls the host until `pid` has a start token or proves gone. */
+export async function waitForStartToken(
+  pid: number,
+  timeoutMs = 5_000,
+): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const start = hostOs().processStartTime(pid);
+    if (start !== undefined) return start;
+    if (!hostOs().isProcessAlive(pid)) {
+      throw new Error(
+        `seam fixture: pid ${pid} exited before its start token was read`,
+      );
+    }
+    if (Date.now() >= deadline) {
+      throw new Error(
+        `seam fixture: host reported no start token for pid ${pid}`,
+      );
+    }
+    await Bun.sleep(10);
+  }
+}
+
+/** Reads a native-pid file and captures its live start token. */
+export async function waitForOwnedPid(
+  pidFile: string,
+  timeoutMs = 5_000,
+): Promise<OwnedProcess> {
+  const deadline = Date.now() + timeoutMs;
+  const pid = await waitForPid(pidFile, timeoutMs);
+  const start = await waitForStartToken(
+    pid,
+    Math.max(1, deadline - Date.now()),
+  );
+  return { pid, start };
+}
+
+/** Classifies a recorded target from a fresh host read; a reused pid is not owned. */
+export function ownedState(target: OwnedProcess): OwnedProcessState {
+  const os = hostOs();
+  if (!os.isProcessAlive(target.pid)) return "dead";
+  const start = os.processStartTime(target.pid);
+  if (start === undefined) return "unproven";
+  return start === target.start ? "owned" : "replaced";
+}
+
+export interface OwnedResidual {
+  pid: number;
+  start: string;
+  state: "owned" | "unproven";
+}
+
+function residual(target: OwnedProcess): OwnedResidual | undefined {
+  const state = ownedState(target);
+  if (state !== "owned" && state !== "unproven") return undefined;
+  return { pid: target.pid, start: target.start, state };
+}
+
+/**
+ * Polls until each recorded identity is gone (dead or replaced), returning the
+ * exact targets that survive. A replaced pid is no longer the fixture.
+ */
+export async function waitOwnedDead(
+  targets: readonly OwnedProcess[],
+  timeoutMs = 10_000,
+): Promise<OwnedResidual[]> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const alive: OwnedResidual[] = [];
+    for (const target of targets) {
+      const found = residual(target);
+      if (found !== undefined) alive.push(found);
+    }
+    if (alive.length === 0 || Date.now() >= deadline) return alive;
+    await Bun.sleep(10);
+  }
+}
+
+/** Signals only targets a fresh read still proves are this fixture's processes. */
+export function cleanupOwned(
+  targets: readonly (OwnedProcess | undefined)[],
+): void {
+  for (const target of targets) {
+    if (target === undefined) continue;
+    if (ownedState(target) !== "owned") continue;
+    hostOs().killGroup(target.pid, "SIGKILL");
+  }
+}
+
+const DETACH = "perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV'";
+
+/**
+ * Runs `command` in a new session on POSIX so a group kill cannot reach it.
+ * Windows tree kills follow parent PIDs (`taskkill /T`), so an exec wrapper
+ * would insert a dead parent and break the fixture's descendant chain.
+ */
+export function detachedCommand(command: string): string {
+  return process.platform === "win32" ? command : `${DETACH} ${command}`;
+}
+
+/**
+ * Shell command that starts a shell fixture that records its own native pid
+ * (Git Bash winpid on Windows) and stays live for 120s.
+ */
+export function seamWorkerCommand(identityFile: string, cwd?: string): string {
+  const prefix = cwd !== undefined ? `cd ${quoteShell(cwd)}; ` : "";
+  const inner = `${prefix}${shellNativePidCommand(identityFile)}; sleep 120`;
+  return `sh -c ${quoteShell(inner)}`;
+}
+
+/** POSIX sh snippet writing this shell's native pid (Git Bash winpid on Windows). */
+export function shellNativePidCommand(file: string): string {
+  const target = quoteShell(file);
+  return `if [ -r /proc/$$/winpid ]; then cat /proc/$$/winpid > ${target}; else printf '%s\\n' "$$" > ${target}; fi`;
+}
+
+export interface OwnedLiveSeam {
+  target: OwnedProcess;
+  release: () => void;
+}
+
+/** A tracked live seam. */
+export async function spawnOwnedLiveSeam(dir: string): Promise<OwnedLiveSeam> {
+  const seamId = newSeamId();
+  const child = spawn("sleep", ["120"], {
+    cwd: dir,
+    detached: true,
+    stdio: "ignore",
+    windowsHide: true,
+    env: seamEnv(seamId),
+  });
+  const pid = child.pid;
+  if (pid === undefined) {
+    throw new Error("seam fixture: live seam worker did not spawn");
+  }
+  child.unref();
+  const release = trackSeamGroup(dir, pid, seamId);
+  let target: OwnedProcess | undefined;
+  try {
+    target = { pid, start: await waitForStartToken(pid, 10_000) };
+    if (ownedState(target) !== "owned") {
+      throw new Error(
+        `seam fixture: live seam worker pid ${target.pid} is not live`,
+      );
+    }
+    return { target, release };
+  } catch (error) {
+    release();
+    cleanupOwned([target]);
+    throw error;
+  }
+}
 
 function isAlive(pid: number): boolean {
   try {
@@ -132,12 +300,16 @@ export function spawnLiveSeam(dir: string): {
   return { pid, release: trackSeamGroup(dir, pid, seamId) };
 }
 
-/** Polls `check` until it holds; throws naming `label` after the load-scaled wait. */
+/**
+ * Polls `check` until it holds; throws naming `label` after `timeoutMs`
+ * (default five seconds).
+ */
 export async function waitForCondition(
   check: () => boolean,
   label: string,
+  timeoutMs = PROCESS_WAIT_MS,
 ): Promise<void> {
-  const deadline = Date.now() + PROCESS_WAIT_MS;
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (check()) return;
     await Bun.sleep(10);

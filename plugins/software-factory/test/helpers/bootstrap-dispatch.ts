@@ -82,6 +82,11 @@ function seedRepo(): TmpRepo {
     path.join(repo.dir, "plugins/software-factory/schemas"),
     { recursive: true },
   );
+  fs.cpSync(
+    path.join(PACKAGE_ROOT, "config"),
+    path.join(repo.dir, "plugins/software-factory/config"),
+    { recursive: true },
+  );
   repo.writeFile(
     "bootstrap/dispatch.sh",
     fs.readFileSync(DISPATCH_SH as string, "utf8"),

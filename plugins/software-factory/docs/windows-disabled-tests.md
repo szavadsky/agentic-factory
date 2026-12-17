@@ -63,6 +63,10 @@ registry below remains for single cases.
 
 - task frontmatter LSP protocol > answers initialize and publishes diagnostics on open and change
 
+## test/harness/omp-timeout.test.ts (1)
+
+- OmpHarness fake process > an abort whose post-abort queries never answer closes stdin before SIGTERM
+
 ## test/helpers/stub-exe.test.ts (2)
 
 - writeStubExecutable > runs two different scripts from one cached runner, compiling nothing for the second
@@ -199,9 +203,10 @@ registry below remains for single cases.
 
 - gate runs across worktrees > gives each worktree its own declared env dirs
 
-## test/kernel/gate-processes.test.ts (4)
+## test/kernel/gate-processes.test.ts (5)
 
 - gate process tree lifecycle > kills a cancelled gate's whole process group
+- gate process tree lifecycle > kills a timed-out gate's whole process group
 - gate process tree lifecycle > leaves a dead launch's gate tree to the takeover sweep when the worktree is removed
 - gate process tree lifecycle > removes a task worktree without leaving its running gate behind
 - gate process tree lifecycle > spares a concurrent gate's tracked group in the same worktree
@@ -394,8 +399,9 @@ registry below remains for single cases.
 - seam reap rule — env marker identity > reapSeam kills one seam's marked groups outside its cwd and spares another live seam's
 - seam reap rule — env marker identity > spares an unmarked runProcess helper whose cwd is the same dir across a gate's reap
 
-## test/kernel/seam-reap-gate.test.ts (2)
+## test/kernel/seam-reap-gate.test.ts (3)
 
+- seam reap at removal > reapGateProcesses still kills a tracked seam under the dir and spares other live tracked seams
 - seam reap at removal > reapGateProcesses takes no stray sweep when no seam is tracked under the dir
 - seam reap at removal > reaps a green gate's TERM-trap-spawned setsid child at seam end
 
