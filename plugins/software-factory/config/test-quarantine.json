@@ -1167,8 +1167,8 @@
     },
     {
       "file": "test/harness/omp-glitch-text.test.ts",
-      "reason": "fake-omp spawn plus RPC turn exceeds the abort budget under Windows gate load (recurrent after the cicd-repair-7 rework)",
-      "owner": "cicd-repair-11"
+      "reason": "fake-omp spawn plus RPC turn exceeds its budgets under Windows gate load (recurrent after the cicd-repair-7 rework and the windows-seam-job raise of the ready budget from 5s to 80s; still failing focused gate runs in adjudication 2439 with omp RPC timeout waiting for ready, re-adjudicated by cicd-repair-12)",
+      "owner": "cicd-repair-12"
     },
     {
       "file": "test/kernel/project-type-guard.test.ts",
