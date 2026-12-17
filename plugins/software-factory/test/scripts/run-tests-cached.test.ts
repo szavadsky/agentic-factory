@@ -7,145 +7,19 @@ import {
   reportedWorkers,
   suiteInputs,
 } from "../../scripts/run-tests-cached-core.js";
-import { loadSuites, type TestSuite } from "../../scripts/test-suites.js";
 import { purgeStaleEntries } from "../../scripts/turbo-cache.js";
-import { linkDir } from "../helpers/dir-link.js";
+import {
+  HIT,
+  MISS,
+  cached,
+  manifestSuites,
+  miniPackage,
+  wrapperArgs,
+  wrapperEnv,
+} from "../helpers/run-tests-cached-fixture.js";
 import { makeTmp } from "../helpers/tmp.js";
 
-const REAL = path.resolve(import.meta.dir, "../..");
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-/**
- * A tiny package that carries the real runner and wrapper: suite `fast` owns
- * test/a.test.ts, which imports src/dep.ts, which imports src/deep.ts;
- * suite `other` owns test/b.test.ts.
- * src/unrelated.ts is imported by neither suite; prompts/shared.md is a runtime-read shared input of every suite.
- */
-function miniPackage(options: { turbo?: boolean } = {}): string {
-  const pkg = makeTmp("run-tests-cached-");
-  for (const dir of ["scripts", "src"]) {
-    fs.cpSync(path.join(REAL, dir), path.join(pkg, dir), { recursive: true });
-  }
-  for (const file of ["package.json", "bun.lock"]) {
-    fs.copyFileSync(path.join(REAL, file), path.join(pkg, file));
-  }
-  if (options.turbo === false) {
-    fs.mkdirSync(path.join(pkg, "node_modules"), { recursive: true });
-    for (const entry of fs.readdirSync(path.join(REAL, "node_modules"))) {
-      if (entry === ".bin") continue;
-      const source = path.join(REAL, "node_modules", entry);
-      if (!fs.statSync(source).isDirectory()) continue;
-      linkDir(source, path.join(pkg, "node_modules", entry));
-    }
-    fs.mkdirSync(path.join(pkg, "node_modules", ".bin"), { recursive: true });
-  } else {
-    linkDir(path.join(REAL, "node_modules"), path.join(pkg, "node_modules"));
-  }
-  const files: Record<string, string> = {
-    "config/test-suites.json": JSON.stringify({
-      suites: [
-        {
-          name: "fast",
-          description: "fast behaviour",
-          files: ["test/a.test.ts"],
-        },
-        {
-          name: "other",
-          description: "other behaviour",
-          files: ["test/b.test.ts"],
-        },
-      ],
-    }),
-    "src/dep.ts": `import { deep } from "./deep.js";\nexport const value = deep;\n`,
-    "src/deep.ts": "export const deep = 1;\n",
-    "src/unrelated.ts": "export const unrelated = 1;\n",
-    "test/a.test.ts": `import { expect, it } from "bun:test";\nimport { value } from "../src/dep.js";\nit("a", () => expect(value).toBe(1));\n`,
-    "test/b.test.ts": `import { expect, it } from "bun:test";\nit("b", () => expect(1).toBe(1));\n`,
-    "prompts/shared.md": "# shared\n",
-  };
-  for (const [file, content] of Object.entries(files)) {
-    fs.mkdirSync(path.dirname(path.join(pkg, file)), { recursive: true });
-    fs.writeFileSync(path.join(pkg, file), content);
-  }
-  return pkg;
-}
-
-/** The mini package's manifest, without copying the package: only the suites. */
-function manifestSuites(): TestSuite[] {
-  const pkg = makeTmp("run-tests-cached-suites-");
-  fs.mkdirSync(path.join(pkg, "config"), { recursive: true });
-  fs.writeFileSync(
-    path.join(pkg, "config", "test-suites.json"),
-    JSON.stringify({
-      suites: [
-        {
-          name: "fast",
-          description: "fast behaviour",
-          files: ["test/a.test.ts"],
-        },
-        {
-          name: "other",
-          description: "other behaviour",
-          files: ["test/b.test.ts"],
-        },
-      ],
-    }),
-  );
-  return loadSuites(pkg);
-}
-
-function wrapperArgs(suite: string): string[] {
-  return ["scripts/run-tests-cached.ts", "--suite", suite];
-}
-
-function wrapperEnv(
-  cache: string,
-  junit: string,
-  conditions?: string,
-  slotDir?: string,
-): NodeJS.ProcessEnv {
-  const env = { ...process.env };
-  if (slotDir) {
-    delete env.FACTORY_TEST_SLOT_HELD;
-    env.FACTORY_TEST_SLOT_DIR = slotDir;
-  }
-  delete env.FACTORY_GATE_CPUS;
-  delete env.FACTORY_FLAKE_PATH;
-  delete env.FACTORY_RUN_CONDITIONS_PATH;
-  return {
-    ...env,
-    TURBO_CACHE_DIR: cache,
-    FACTORY_JUNIT_PATH: junit,
-    ...(conditions ? { FACTORY_RUN_CONDITIONS_PATH: conditions } : {}),
-  };
-}
-
-interface Run {
-  code: number;
-  output: string;
-}
-
-function cached(
-  pkg: string,
-  suite: string,
-  cache: string,
-  junit: string,
-  conditions?: string,
-  slotDir?: string,
-): Run {
-  const result = spawnSync(process.execPath, wrapperArgs(suite), {
-    cwd: pkg,
-    encoding: "utf8",
-    env: wrapperEnv(cache, junit, conditions, slotDir),
-  });
-  return {
-    code: result.status ?? -1,
-    output: `${result.stdout}${result.stderr}`,
-  };
-}
-
-const HIT = /cache hit/;
-const MISS = /cache miss/;
 
 describe("run-tests-cached", () => {
   it.skipIf(process.platform === "win32")(
@@ -309,7 +183,7 @@ describe("run-tests-cached", () => {
       const junit = path.join(makeTmp("junit-"), "junit.xml");
       for (let attempt = 0; attempt < 2; attempt++) {
         const red = cached(pkg, "fast", cache, junit);
-        expect(red.code).not.toBe(0);
+        expect(red.code).toBe(1);
         expect(red.output).toMatch(MISS);
         expect(fs.readFileSync(junit, "utf8")).toContain("<failure");
       }
@@ -447,7 +321,7 @@ describe("run-tests-cached", () => {
     const cache = makeTmp("turbo-cache-");
     const junit = path.join(makeTmp("junit-"), "junit.xml");
     const result = cached(pkg, "nope", cache, junit);
-    expect(result.code).toBe(1);
+    expect(result.code).toBe(126);
     expect(result.output).toContain("unknown suite nope; known: fast, other");
   });
 
@@ -456,9 +330,48 @@ describe("run-tests-cached", () => {
     const cache = makeTmp("turbo-cache-");
     const junit = path.join(makeTmp("junit-"), "junit.xml");
     const result = cached(pkg, "fast", cache, junit);
-    expect(result.code).toBe(1);
+    expect(result.code).toBe(126);
     expect(result.output).toContain("turbo is not installed; run bun install");
   });
+});
+
+describe("run-tests-cached forced miss", () => {
+  it("a fresh cache dir forces execution, so a warm cache cannot hide a failure", () => {
+    const cache = makeTmp("turbo-cache-");
+    const freshCache = makeTmp("turbo-cache-fresh-");
+    const pkg = miniPackage();
+    fs.writeFileSync(path.join(pkg, "outside.txt"), "green\n");
+    fs.writeFileSync(
+      path.join(pkg, "test", "a.test.ts"),
+      [
+        'import { expect, it } from "bun:test";',
+        'import { readFileSync } from "node:fs";',
+        'import path from "node:path";',
+        'it("a", () =>',
+        "  expect(",
+        '    readFileSync(path.join(import.meta.dir, "../outside.txt"), "utf8").trim(),',
+        '  ).toBe("green"));',
+        "",
+      ].join("\n"),
+    );
+    const junit = path.join(makeTmp("junit-"), "junit.xml");
+
+    const miss = cached(pkg, "fast", cache, junit);
+    expect(miss.code).toBe(0);
+    expect(miss.output).toMatch(MISS);
+    expect(
+      fs.readdirSync(cache).filter((name) => name.endsWith(".tar.zst")),
+    ).toHaveLength(1);
+
+    // `outside.txt` is not a hashed suite input, so the warm cache entry still matches this tree; only the fresh cache dir forces execution.
+    fs.writeFileSync(path.join(pkg, "outside.txt"), "red\n");
+
+    // A fresh cache dir has nothing to replay, so it executes and fails.
+    const fresh = cached(pkg, "fast", freshCache, junit);
+    expect(fresh.code).toBe(1);
+    expect(fresh.output).toMatch(MISS);
+    expect(fs.readFileSync(junit, "utf8")).toContain("<failure");
+  }, 300_000);
 });
 
 describe("purgeStaleEntries", () => {
