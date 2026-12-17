@@ -217,6 +217,7 @@
         "test/kernel/concern-architect-pack-overflow.test.ts",
         "test/kernel/concern-architect-pack-shown.test.ts",
         "test/kernel/review-pushback.test.ts",
+        "test/kernel/review-pushback-round-shift.test.ts",
         "test/kernel/dev-cicd-concern.test.ts",
         "test/kernel/dev-cicd-coalescing-admission.test.ts",
         "test/kernel/dev-cicd-repeat-routing.test.ts",

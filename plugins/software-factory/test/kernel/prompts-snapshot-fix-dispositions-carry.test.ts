@@ -118,10 +118,79 @@ function registerFixDispositionsCarryPart3(): void {
   }, 60_000);
 }
 
+function registerFixDispositionsCarryPart4(): void {
+  it("annotates the reply when the answering turn round shifts past review.round + 1", async () => {
+    const { repo, goal } = setupFlowRepo();
+    try {
+      const runtime = await makeRuntime(repo, goal, {
+        fake: new FakeHarness({ id: "fake" }),
+      });
+      const taskFile = task("alpha", { scope: ["alpha-area"] });
+      const flow = runtime.configs.process.flows["implement-review"]!;
+      const records = [
+        rec(1, {
+          slug: "alpha",
+          step: "implement",
+          round: 1,
+          outcome: outcome({ summary: "implemented" }),
+        }),
+        rec(2, {
+          slug: "alpha",
+          step: "review",
+          round: 1,
+          outcome: outcome({
+            summary: "needs work",
+            verdict: "changes",
+            findings: ["src/x.ts:41 needs a null check"],
+            concerns: [
+              {
+                kind: "risk",
+                calibration: "architect",
+                text: "null check may race retries",
+                evidence: "src/x.ts:41",
+              },
+            ],
+          }),
+        }),
+        rec(3, {
+          slug: "alpha",
+          step: "implement",
+          round: 3,
+          outcome: outcome({
+            summary: "replied without a change",
+            replies: [
+              {
+                finding: 2,
+                reply: "guarded by the retry bound at src/x.ts:52",
+              },
+            ],
+          }),
+        }),
+      ];
+      const vars = promptVars(
+        runtime,
+        taskFile,
+        "/worktrees/demo-tasks/alpha",
+        records,
+        3,
+        flow,
+        undefined,
+        "review",
+      );
+      expect(vars.fix_dispositions).toContain(
+        "- finding 2 (concern [risk/architect] null check may race retries (src/x.ts:41)): guarded by the retry bound at src/x.ts:52",
+      );
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+}
+
 describe("fix dispositions carry", () => {
   registerFixDispositionsCarryPart1();
 
   registerFixDispositionsCarryPart2();
 
   registerFixDispositionsCarryPart3();
+  registerFixDispositionsCarryPart4();
 });

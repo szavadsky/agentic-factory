@@ -102,7 +102,7 @@ function lastProductiveTurn(
 /**
  * The first routed productive agent turn answering `acceptance`, selected
  * as `replyAnswer` selects it for review agreements: same slug and
- * revision, after the acceptance, in round `acceptance.round + 1`, and
+ * revision, after the acceptance, in a later round than the acceptance, and
  * before the next verdict step record for the task. Productive means a
  * non-verdict step, as in `lastProductiveTurn`; a same-round gate-fix turn
  * after the reply turn must not supersede the turn the next review judges.
@@ -136,7 +136,7 @@ function answeringTurn(
         r.stop?.kind !== "truncated" &&
         r.outcome?.verdict === undefined &&
         qaReportOf(r.outcome) === undefined &&
-        r.round === acceptance.round + 1 &&
+        r.round > acceptance.round &&
         productiveIds.has(r.step) &&
         (r.revision ?? 0) === (acceptance.revision ?? 0) &&
         r.seq > acceptance.seq &&
