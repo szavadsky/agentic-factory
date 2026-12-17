@@ -340,10 +340,6 @@ registry below remains for single cases.
 
 - resume is normal dispatch — relaunch > reaps the dead launch, commits its tree and relaunches the same turn with work kept
 
-## test/kernel/saga-boundary.test.ts (1)
-
-- saga boundary at depth 2 > runs one subarchitect per epic, chains concerns upward, and leaves a done epic out of the middle iteration
-
 ## test/kernel/saga-checker-budget.test.ts (1)
 
 - saga checker budget at depth 2 > stops an escalating epic checker at planCheckRounds and still runs the top
