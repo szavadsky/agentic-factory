@@ -1,7 +1,10 @@
 import { findingFingerprint, type Finding } from "../core/checks/findings.js";
 import type { CheckResult } from "../core/checks/types.js";
 import { fingerprintText } from "../core/fingerprint.js";
-import type { GateFailureIdentity } from "./gate-identity-ledger-types.js";
+import {
+  type GateFailureIdentity,
+  type GateLedgerEntry,
+} from "./gate-identity-ledger-types.js";
 import {
   findingDetails,
   gateDiagnosticLines,
@@ -63,6 +66,31 @@ export function ledgerPreexistingKey(
 /** Composite map key for `(gate, fingerprint)` within the ledger. */
 export function ledgerEntryKey(gate: string, fingerprint: string): string {
   return `${gate}\u0000${fingerprint}`;
+}
+
+/** Fingerprints of unstructured ledger entries for `gate` not resolved by a pass. */
+export function openUnstructuredForGate(
+  entries: Iterable<GateLedgerEntry>,
+  gate: string,
+): Set<string> {
+  const out = new Set<string>();
+  for (const entry of entries) {
+    if (entry.gate !== gate || !entry.unstructured) continue;
+    if (entry.state === "open" || !entry.resolvedByPass) {
+      out.add(entry.fingerprint);
+    }
+  }
+  return out;
+}
+
+/** Whether a ledger entry is a flaky failure quarantined from re-opening. */
+export function isFlakyQuarantineEntry(entry: GateLedgerEntry): boolean {
+  if (entry.flaky === true) return true;
+  if (entry.state !== "open") return false;
+  if (entry.owner?.kind === "debt") return true;
+  return (
+    entry.owner?.kind === "task" && entry.lastRoutedIteration === undefined
+  );
 }
 
 function reportErrors(findings: readonly Finding[]): Finding[] {
@@ -203,16 +231,16 @@ export function ledgerCheckIdentities(
   );
 }
 
-function applyVolatileFallback(
+export function applyVolatileFallback(
   gate: string,
-  items: GateFailureIdentity[],
+  items: readonly GateFailureIdentity[],
   openUnstructuredFingerprints?: ReadonlySet<string>,
 ): GateFailureIdentity[] {
   if (
     !openUnstructuredFingerprints ||
     openUnstructuredFingerprints.size < VOLATILE_UNSTRUCTURED_THRESHOLD
   ) {
-    return items;
+    return [...items];
   }
   const mapped = items.map((item) => {
     if (

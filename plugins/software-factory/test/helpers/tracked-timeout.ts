@@ -17,7 +17,7 @@ import type {
   TurnRequest,
   TurnResult,
 } from "../../src/harness/types.js";
-import { seamEnv } from "./process.js";
+import { ownedState, seamEnv } from "./process.js";
 
 const HOST_OS_MODULE = pathToFileURL(
   path.resolve(import.meta.dir, "../../src/core/os/index.ts"),
@@ -120,11 +120,7 @@ function parseOwnedProcess(text: string, label: string): OwnedProcess {
 
 /** Classifies a recorded target from a fresh host read; a reused pid is not owned. */
 export function targetState(target: OwnedProcess): TargetState {
-  const os = hostOs();
-  if (!os.isProcessAlive(target.pid)) return "dead";
-  const start = os.processStartTime(target.pid);
-  if (start === undefined) return "unproven";
-  return start === target.start ? "owned" : "replaced";
+  return ownedState(target);
 }
 
 /**

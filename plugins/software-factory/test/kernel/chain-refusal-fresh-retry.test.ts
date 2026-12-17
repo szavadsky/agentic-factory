@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { describe, expect, it } from "bun:test";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type {
@@ -6,8 +7,11 @@ import type {
   TurnResult,
 } from "../../src/harness/types.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
+import { TURN_MAP_MAX_PROMPT_BYTES } from "../../src/kernel/agent/turn-map.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
+import { resumeNote } from "../../src/kernel/flow-context-sessions.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
+import { large, mapPathOf, promptWithMap } from "./turn-map-helpers.js";
 
 const vars = {
   task_path: "/g/tasks/a.md",
@@ -169,6 +173,70 @@ describe("refusing resumed chain leg", () => {
       expect(fake.calls).toHaveLength(1);
       expect(result.record.stop?.kind).toBe("refusal");
       expect(result.record.attempts).toHaveLength(1);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
+
+  it("maps the refused-resume fresh retry note inside its map", async () => {
+    const { repo, goal } = setupFlowRepo();
+    const fake = new FakeHarness({ id: "fake" });
+    const runtime = await makeRuntime(repo, goal, { fake });
+    const resumed = resumedSession(repo.dir);
+    try {
+      const note = resumeNote(runtime.prompts, "fallback").trim();
+      expect(note.length).toBeGreaterThan(0);
+      const frontPack = large("REFUSEPACK");
+      const findings = large("REFUSEFIND");
+      let firstPrompt = "";
+      let firstMap = "";
+      let freshPrompt = "";
+      let freshMap = "";
+      fake.script((req) => {
+        firstPrompt = req.prompt;
+        firstMap = fs.readFileSync(mapPathOf(req.prompt), "utf8");
+        return refuse(req);
+      });
+      fake.script((req, ctx) => {
+        freshPrompt = req.prompt;
+        freshMap = fs.readFileSync(mapPathOf(req.prompt), "utf8");
+        ctx.writeOutcome({ status: "done", summary: "fresh served" });
+        return fakeTurnResult(req);
+      });
+      const result = await runAgentTurn(runtime, {
+        target: resolveTurn(runtime, "implementer", "implementer"),
+        cwd: repo.dir,
+        meta: { iteration: 1, slug: "a", step: "implement", round: 2 },
+        vars: { ...vars, front_pack: frontPack, findings },
+        expectation: "any",
+        session: resumed,
+      });
+      expect(fake.calls).toHaveLength(2);
+      expect(fake.calls[0]!.session?.id).toBe("resumed-1");
+      expect(fake.calls[1]!.session).toBeUndefined();
+      expect(Buffer.byteLength(firstPrompt, "utf8")).toBeLessThanOrEqual(
+        TURN_MAP_MAX_PROMPT_BYTES,
+      );
+      expect(Buffer.byteLength(freshPrompt, "utf8")).toBeLessThanOrEqual(
+        TURN_MAP_MAX_PROMPT_BYTES,
+      );
+      expect(promptWithMap(fake.calls[0]!)).toContain(
+        "continuing this session",
+      );
+      const freshVisible = promptWithMap(fake.calls[1]!);
+      expect(freshVisible).not.toContain("continuing this session");
+      expect(freshVisible).toContain("You implement one task");
+      expect(freshVisible).toContain(frontPack);
+      expect(freshVisible).toContain(findings);
+      expect(freshVisible).toContain("- worktree: `/wt/a`");
+      expect(freshPrompt).not.toContain(note);
+      expect(freshMap.split(note)).toHaveLength(2);
+      expect(result.record.promptBytes).toBe(
+        Buffer.byteLength(firstPrompt, "utf8"),
+      );
+      expect(result.record.packBytes).toBe(Buffer.byteLength(firstMap, "utf8"));
+      expect(fs.existsSync(mapPathOf(firstPrompt))).toBe(false);
+      expect(fs.existsSync(mapPathOf(freshPrompt))).toBe(false);
     } finally {
       cleanupFlowRepo(repo);
     }

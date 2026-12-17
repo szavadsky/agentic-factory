@@ -32,11 +32,12 @@ import {
   latchedLegAction,
 } from "./chain-result.js";
 import {
-  fallbackAsk,
+  fallbackNote,
   legSession,
   openChain,
   priorAfterRefusal,
   resumableOn,
+  withFallbackNote,
   worktreeEdited,
 } from "./chain-resume.js";
 import { turnWithTimeout } from "./turn-timeout.js";
@@ -129,14 +130,20 @@ function noteFirstDispatch(
 }
 
 /** Resolves a chain ask: a plain string stands, a function decides on resume. */
-function askFor(ask: ChainAsk, resumes: boolean): ChainInstruction {
+function askFor(
+  ask: ChainAsk,
+  resumes: boolean,
+  note: string,
+): ChainInstruction {
   const selected =
     typeof ask === "string"
       ? ask
       : typeof ask === "function"
-        ? ask(resumes)
+        ? ask(resumes, note)
         : ask;
-  return typeof selected === "string" ? { prompt: selected } : selected;
+  return typeof selected === "string"
+    ? { prompt: withFallbackNote(selected, note) }
+    : selected;
 }
 
 /**
@@ -377,13 +384,91 @@ async function retryRefusedResume(
     spec,
     tier,
     call,
-    fallbackAsk(runtime.prompts, askFor(ask, false).prompt, true),
+    askFor(ask, false, fallbackNote(runtime.prompts)).prompt,
     undefined,
     outcomePath,
     timeouts,
   );
   absorbChainCall(state, retry, tier.harness.id);
   return retry;
+}
+
+type LegGate =
+  | { kind: "run"; call: PoolCall }
+  | { kind: "skip" }
+  | { kind: "stop" };
+
+/** Decides whether a leg runs, is skipped, or ends the chain. */
+function legGate(
+  runtime: KernelRuntime,
+  spec: AgentTurnSpec,
+  tier: Tier,
+  index: number,
+  current: SessionRef | undefined,
+  previousRefused: boolean,
+): LegGate {
+  const latched = latchedLegAction(
+    runtime,
+    spec.target.tiers,
+    index,
+    current,
+    previousRefused,
+  );
+  if (latched === "park") return { kind: "stop" };
+  if (latched === "skip") return { kind: "skip" };
+  // A latch refuses the call; one whose interval passed yields this leg the
+  // pool's single probe, and the claim keeps every other leg off it.
+  const call = takePoolCall(runtime.exhaustedPools, tierPoolKey(tier));
+  if (call.kind === "latched") {
+    return index + 1 >= spec.target.tiers.length
+      ? { kind: "stop" }
+      : { kind: "skip" };
+  }
+  return { kind: "run", call };
+}
+
+/** The fallback note, lazily cached per chain, or empty when nothing was edited. */
+function fallbackNoteFor(
+  runtime: KernelRuntime,
+  edited: boolean,
+  cache: { note?: string },
+): string {
+  if (!edited) return "";
+  if (cache.note !== undefined) return cache.note;
+  const note = fallbackNote(runtime.prompts);
+  cache.note = note;
+  return note;
+}
+
+/** The session the next leg may resume: a refusal's session never carries over. */
+function nextChainSession(result: TurnResult): SessionRef | undefined {
+  return result.stop.kind === "refusal" ? undefined : result.session;
+}
+
+/** Whether this leg's result ends the chain. */
+function stopsChain(
+  runtime: KernelRuntime,
+  spec: AgentTurnSpec,
+  result: TurnResult,
+  index: number,
+): boolean {
+  const continues =
+    result.stop.kind === "infra" || result.stop.kind === "refusal";
+  return (
+    !continues || index + 1 >= spec.target.tiers.length || hasStopFile(runtime)
+  );
+}
+
+/** Latches a tier that failed infra for a reason its own retries could not cure. */
+function latchFailedStop(runtime: KernelRuntime, tier: Tier, stop: Stop): void {
+  // A refusal is content-specific, not a failure of this leg: it stays live.
+  if (
+    stop.kind === "infra" &&
+    stop.cause !== "quota" &&
+    stop.cause !== "unavailable"
+  ) {
+    latchFailedTier(runtime, tier);
+  }
 }
 
 /**
@@ -394,7 +479,7 @@ async function retryRefusedResume(
  * the next leg, even when the refusal's fresh retry then ends infra without a
  * session. A tier whose pool is latched makes no call; every attempt is
  * stamped with the harness that ran it. A fallback that continues edited work
- * gets the resume fragment as its own block before the ask, unless the ask
+ * gets the resume fragment inside its mapped ask before dispatch, unless the ask
  * already carries it.
  */
 export async function callChain(
@@ -419,6 +504,7 @@ export async function callChain(
     droppedSession,
   );
   let noteEdited = openingEdited;
+  const fallbackCache: { note?: string } = {};
   const state: ChainState = {
     attempts: [],
     served: [],
@@ -431,25 +517,9 @@ export async function callChain(
   let previousRefused = false;
   for (;;) {
     const tier = spec.target.tiers[index]!;
-    // A concurrent turn may have latched this non-quota leg after target
-    // resolution; skip it when a fallback exists, unless resuming its session.
-    const latched = latchedLegAction(
-      runtime,
-      spec.target.tiers,
-      index,
-      current,
-      previousRefused,
-    );
-    if (latched === "park") break;
-    if (latched === "skip") {
-      index += 1;
-      continue;
-    }
-    // A latch refuses the call; one whose interval passed yields this leg the
-    // pool's single probe, and the claim keeps every other leg off it.
-    const call = takePoolCall(runtime.exhaustedPools, tierPoolKey(tier));
-    if (call.kind === "latched") {
-      if (index + 1 >= spec.target.tiers.length) break;
+    const gate = legGate(runtime, spec, tier, index, current, previousRefused);
+    if (gate.kind === "stop") break;
+    if (gate.kind === "skip") {
       index += 1;
       continue;
     }
@@ -461,15 +531,18 @@ export async function callChain(
       priorSession,
       previousRefused,
     );
-    const selected = askFor(ask, resumed !== undefined);
-    const legAsk = fallbackAsk(runtime.prompts, selected.prompt, noteEdited);
-    noteFirstDispatch(state, selected, legAsk);
+    const selected = askFor(
+      ask,
+      resumed !== undefined,
+      fallbackNoteFor(runtime, noteEdited, fallbackCache),
+    );
+    noteFirstDispatch(state, selected, selected.prompt);
     result = await runTierCall(
       runtime,
       spec,
       tier,
-      call,
-      legAsk,
+      gate.call,
+      selected.prompt,
       resumed,
       outcomePath,
       timeouts,
@@ -495,24 +568,9 @@ export async function callChain(
       priorSession,
     );
     // A content-triggered refusal can repeat when its session is resumed, so the next leg starts fresh; the fallback ask carries the resume fragment.
-    current = result.stop.kind === "refusal" ? undefined : result.session;
-    const continues =
-      result.stop.kind === "infra" || result.stop.kind === "refusal";
-    if (
-      !continues ||
-      index + 1 >= spec.target.tiers.length ||
-      hasStopFile(runtime)
-    ) {
-      break;
-    }
-    // A refusal is content-specific, not a failure of this leg: it stays live.
-    if (
-      result.stop.kind === "infra" &&
-      result.stop.cause !== "quota" &&
-      result.stop.cause !== "unavailable"
-    ) {
-      latchFailedTier(runtime, tier);
-    }
+    current = nextChainSession(result);
+    if (stopsChain(runtime, spec, result, index)) break;
+    latchFailedStop(runtime, tier, result.stop);
     index += 1;
     noteEdited = await worktreeEdited(spec.cwd, spec.meta.base, startState);
   }

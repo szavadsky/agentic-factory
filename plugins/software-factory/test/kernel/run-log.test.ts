@@ -367,7 +367,10 @@ describe("heartbeat", () => {
     const log = openRunLog(root, "launch-one");
     const stop = startRunLogHeartbeat(log, 10, AT);
     try {
-      await Bun.sleep(75);
+      await waitFor(
+        () => content(log.path).split("\n").filter(Boolean).length >= 2,
+        "two heartbeat lines",
+      );
       const lines = content(log.path).split("\n").filter(Boolean);
       expect(lines.length).toBeGreaterThanOrEqual(2);
       for (const line of lines) expect(line).toBe(`${STAMP} heartbeat`);

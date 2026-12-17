@@ -1,5 +1,12 @@
-import type { CheckResult } from "../core/checks/types.js";
-import { concernIdentitiesForRecord } from "./concern-dispositions.js";
+import {
+  legacyRecordedConcernId,
+  recordedConcernId,
+} from "../core/concerns.js";
+import {
+  gateConcernCheck,
+  gateConcernIdentity,
+  gateConcernSelectedIdentities,
+} from "./concern-identities.js";
 import { preexistingRed, recordedBaseGates } from "./baseline-state.js";
 import type { BaseGateState } from "./baseline-types.js";
 import { readSkips } from "./cicd-skip.js";
@@ -77,18 +84,47 @@ export async function filterSeparateHoldConcerns(
   });
 }
 
-function addConcernEntryKeys(
+function addKeyed(
   keyed: Map<string, Set<string>>,
+  id: string,
+  key: string,
+): void {
+  const keys = keyed.get(id) ?? new Set<string>();
+  keys.add(key);
+  keyed.set(id, keys);
+}
+
+function concernEntryPairs(
   rec: StepRecord,
   concern: RecordedConcern,
-  check: CheckResult,
+): { id: string; key: string }[] | undefined {
+  const check = gateConcernCheck(rec, concern);
+  // An incomplete identity cannot prove the concern resolved.
+  if (!check || isIncompleteGateEvidence(check)) return undefined;
+  const selected = gateConcernSelectedIdentities(rec, concern) ?? [];
+  return selected.map((item) => ({
+    id: gateConcernIdentity(item.gate, item.fingerprint),
+    key: ledgerEntryKey(item.gate, item.fingerprint),
+  }));
+}
+
+function addConcernEntryKeys(
+  keyed: Map<string, Set<string>>,
+  concern: RecordedConcern,
+  pairs: readonly { id: string; key: string }[],
 ): void {
-  for (const id of concernIdentitiesForRecord(rec, concern)) {
-    const keys = keyed.get(id) ?? new Set<string>();
-    for (const item of ledgerCheckIdentities(check)) {
-      keys.add(ledgerEntryKey(item.gate, item.fingerprint));
+  for (const pair of pairs) {
+    addKeyed(keyed, pair.id, pair.key);
+  }
+  const aliases = [
+    recordedConcernId(concern),
+    legacyRecordedConcernId(concern),
+    ...(concern.id ? [concern.id] : []),
+  ];
+  for (const alias of aliases) {
+    for (const pair of pairs) {
+      addKeyed(keyed, alias, pair.key);
     }
-    keyed.set(id, keys);
   }
 }
 
@@ -99,12 +135,9 @@ function testerConcernEntryKeys(
   for (const rec of records) {
     if (rec.step !== TESTER_STEP || !rec.checks) continue;
     for (const concern of rec.outcome?.concerns ?? []) {
-      const matchingCheck = rec.checks.find(
-        (c) => !c.ok && concern.evidence === c.name,
-      );
-      // An incomplete identity cannot prove the concern resolved.
-      if (!matchingCheck || isIncompleteGateEvidence(matchingCheck)) continue;
-      addConcernEntryKeys(concernEntryKeys, rec, concern, matchingCheck);
+      const pairs = concernEntryPairs(rec, concern);
+      if (!pairs) continue;
+      addConcernEntryKeys(concernEntryKeys, concern, pairs);
     }
   }
   return concernEntryKeys;

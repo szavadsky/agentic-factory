@@ -139,12 +139,12 @@ export async function loadReconciledLedger(
 ): Promise<{
   raw: GateIdentityLedger;
   reconciled: GateIdentityLedger;
-  records: readonly StepRecord[];
-  tasks: readonly TaskFile[];
-  holds: readonly Hold[];
 }> {
-  const [raw, records, tasks, holds] = await Promise.all([
-    readGateLedger(store),
+  const raw = await readGateLedger(store);
+  if (!raw.entries.some((entry) => entry.state === "open")) {
+    return { raw, reconciled: raw };
+  }
+  const [records, tasks, holds] = await Promise.all([
     opts.records ? Promise.resolve(opts.records) : store.listRecords(),
     opts.tasks ? Promise.resolve(opts.tasks) : store.listTasks(),
     opts.holds ? Promise.resolve(opts.holds) : readHoldSafe(store),
@@ -158,5 +158,5 @@ export async function loadReconciledLedger(
     ...(opts.flows ? { flows: opts.flows } : {}),
     ...(opts.now ? { now: opts.now } : {}),
   });
-  return { raw, reconciled, records, tasks, holds };
+  return { raw, reconciled };
 }

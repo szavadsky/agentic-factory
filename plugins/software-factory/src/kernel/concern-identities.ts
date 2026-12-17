@@ -1,6 +1,7 @@
 /** Concern identities per record: kind + text, gate + test for failing checks, forward lines. */
 
 import type { ConcernKind } from "../core/concern-types.js";
+import type { CheckResult } from "../core/checks/types.js";
 import {
   concernFingerprint,
   failingCheckConcernId,
@@ -34,29 +35,126 @@ export function gateConcernIdentity(gate: string, fingerprint: string): string {
   );
 }
 
+/** The `details` key freezing the tester's routed fingerprints on a finished check. */
+const TESTER_ROUTED_FINGERPRINTS = "testerRoutedFingerprints";
+
+interface SelectedGateIdentity {
+  gate: string;
+  fingerprint: string;
+}
+
 /**
- * The identities one recorded concern carries on its record: a failing-gate
- * concern expands to one identity per failing test identity on the matching
- * red check; anything else is its kind + text identity.
+ * The tester-routed fingerprint snapshot stamped on a check, when present.
+ * Returns the snapshot only when `check.details` is an object whose
+ * `testerRoutedFingerprints` entry is an array of strings.
  */
-export function concernIdentitiesForRecord(
+export function readTesterRoutedFingerprints(
+  check: CheckResult,
+): readonly string[] | undefined {
+  const details = check.details;
+  if (typeof details !== "object" || details === null) return undefined;
+  const snapshot = (details as Record<string, unknown>)[
+    TESTER_ROUTED_FINGERPRINTS
+  ];
+  if (
+    !Array.isArray(snapshot) ||
+    !snapshot.every((value): value is string => typeof value === "string")
+  )
+    return undefined;
+  return snapshot;
+}
+
+/**
+ * A copy of `check` whose copied details preserve any existing keys and
+ * carry `fingerprints`, deduplicated, as the tester-routed snapshot.
+ * Neither `check` nor its details object is mutated.
+ */
+export function withTesterRoutedFingerprints(
+  check: CheckResult,
+  fingerprints: readonly string[],
+): CheckResult {
+  const details =
+    typeof check.details === "object" && check.details !== null
+      ? (check.details as Record<string, unknown>)
+      : {};
+  return {
+    ...check,
+    details: {
+      ...details,
+      [TESTER_ROUTED_FINGERPRINTS]: [...new Set(fingerprints)],
+    },
+  };
+}
+
+/** The matching red, non-skipped check for a recorded gate concern. */
+export function gateConcernCheck(
   rec: StepRecord,
   concern: RecordedConcern,
-): string[] {
-  const check = (rec.checks ?? []).find(
+): CheckResult | undefined {
+  return (rec.checks ?? []).find(
     (c) =>
       !c.ok &&
       !c.skipped &&
       concern.evidence === c.name &&
       concern.text === slowGateRedText(c.name),
   );
+}
+
+/**
+ * The gate identities a check selects: the tester-routed snapshot when one
+ * is stamped, else the gate itself for incomplete evidence, else the
+ * check's ledger identities, deduplicated.
+ */
+function checkSelectedIdentities(check: CheckResult): SelectedGateIdentity[] {
+  const snapshot = readTesterRoutedFingerprints(check);
+  if (snapshot !== undefined) {
+    return [...new Set(snapshot)].map((fingerprint) => ({
+      gate: check.name,
+      fingerprint,
+    }));
+  }
+  if (isIncompleteGateEvidence(check)) {
+    return [{ gate: check.name, fingerprint: UNIDENTIFIED_GATE_FAILURE }];
+  }
+  return ledgerCheckIdentities(check).map((identity) => ({
+    gate: identity.gate,
+    fingerprint: identity.fingerprint,
+  }));
+}
+
+/**
+ * The gate identities selected by a recorded concern's matching red check,
+ * or undefined when the record carries no such check.
+ */
+export function gateConcernSelectedIdentities(
+  rec: StepRecord,
+  concern: RecordedConcern,
+): SelectedGateIdentity[] | undefined {
+  const check = gateConcernCheck(rec, concern);
+  return check ? checkSelectedIdentities(check) : undefined;
+}
+
+/**
+ * The identities one recorded concern carries on its record: a failing-gate
+ * concern expands to one identity per failing test identity on the matching
+ * red check — its frozen routed fingerprints when the check carries them,
+ * else the legacy derivation on rows without the marker; anything else is
+ * its kind + text identity.
+ */
+export function concernIdentitiesForRecord(
+  rec: StepRecord,
+  concern: RecordedConcern,
+): string[] {
+  const check = gateConcernCheck(rec, concern);
   if (!check) return [recordedConcernId(concern)];
   // The partial identities of an incomplete check cannot name the concern:
   // key it at the gate until a complete run names the failure.
   if (isIncompleteGateEvidence(check))
     return [gateConcernIdentity(check.name, UNIDENTIFIED_GATE_FAILURE)];
-  const ids = ledgerCheckIdentities(check).map((identity) =>
-    gateConcernIdentity(check.name, identity.fingerprint),
+  const selected = checkSelectedIdentities(check);
+  if (selected.length === 0) return [recordedConcernId(concern)];
+  const ids = selected.map((identity) =>
+    gateConcernIdentity(identity.gate, identity.fingerprint),
   );
   return [...new Set(ids)];
 }
@@ -66,13 +164,7 @@ export function failingGateOf(
   rec: StepRecord,
   concern: RecordedConcern,
 ): string | undefined {
-  return (rec.checks ?? []).find(
-    (c) =>
-      !c.ok &&
-      !c.skipped &&
-      concern.evidence === c.name &&
-      concern.text === slowGateRedText(c.name),
-  )?.name;
+  return gateConcernCheck(rec, concern)?.name;
 }
 
 /** A forward line's identity: its own kind, normalized text. */

@@ -137,6 +137,7 @@ function bulkPointerPathsFragment() {
     integrationBranch: "factory/demo",
     headHash: "abcdef1234567890",
     tasksDir: "/goal/tasks",
+    dataPath: "/goal/iterations/4/context-data.json",
     previousSummary: "/goal/iterations/3/summary.md",
     digestPath: "/goal/iterations/4/digest.md",
     runConfigPath: "/repo/bootstrap/run/self-quota.yaml",
@@ -189,8 +190,8 @@ function bulkPointerMailFragment() {
   };
 }
 
-function renderBulkPointerPack(many: ReturnType<typeof task>[]): string {
-  return renderContextPack({
+function bulkPointerInput(many: ReturnType<typeof task>[]) {
+  return {
     ...bulkPointerPathsFragment(),
     fullSections: PACK_SECTIONS,
     tasks: many,
@@ -199,15 +200,15 @@ function renderBulkPointerPack(many: ReturnType<typeof task>[]): string {
       Array.from({ length: 200 }, (_, i) => `src/mod${i % 12}/file${i}.ts`),
     ),
     ...bulkPointerMailFragment(),
-  });
+  };
 }
 
 function assertBulkPointerPack(
   pack: string,
   many: ReturnType<typeof task>[],
 ): void {
-  // Past the old 8000-byte cap: the retired tail cut would have eaten the table.
-  expect(Buffer.byteLength(pack, "utf8")).toBeGreaterThan(8000);
+  // The 120-row status table exceeds the 6 KiB section cap and collapses to its pointer; pending rows, task files and data keep every slug reachable.
+  expect(Buffer.byteLength(pack, "utf8")).toBeLessThan(32 * 1024);
   expect(pack).toContain("- plan (architect edits this): /goal/plan.md");
   expect(pack).toContain("- intent: /goal/intent.md");
   expect(pack).toContain("iterations/4/digest.md");
@@ -218,15 +219,24 @@ function assertBulkPointerPack(
   expect(pack).toContain("/wt/demo (branch factory/demo");
   expect(pack).toContain("run config: /repo/bootstrap/run/self-quota.yaml");
   expect(pack).toContain("steer-i20-wiring-gap");
-  for (const t of many) expect(pack).toContain(`| ${t.slug} |`);
-  expect(pack).toContain("| bulk-119 |");
+  expect(pack).toContain(
+    "- full: /goal/iterations/4/context-data.json (#tasks)",
+  );
+  expect(pack).not.toContain("| bulk-000 |");
+  for (const t of many) expect(pack).toContain(t.slug);
   expect(pack).toContain("src/mod0/ — 17 files");
 }
 
 function registerContextPackPart2(): void {
-  it("names every pointer and never cuts the status table with many tasks", () => {
+  it("names every pointer and collapses an oversized status table with reachable detail", () => {
     const many = bulkChainTasks();
-    assertBulkPointerPack(renderBulkPointerPack(many), many);
+    const input = bulkPointerInput(many);
+    const pack = renderContextPack(input);
+    assertBulkPointerPack(pack, many);
+    const data = JSON.parse(renderContextData(input));
+    expect(data.tasks.map((t: { slug: string }) => t.slug)).toEqual(
+      many.map((t) => t.slug),
+    );
   });
 }
 

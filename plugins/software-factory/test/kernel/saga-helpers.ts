@@ -581,7 +581,7 @@ export function expectChainPacks(
   );
   expect(betaPack).toContain("(#forwarded)");
   expect(betaPack).not.toContain(ALPHA_RISK);
-  expect(betaPack).not.toContain(BETA_RISK);
+  expect(betaPack).toContain(BETA_RISK);
   const betaData = fs.readFileSync(
     path.join(betaDir, "context-data.json"),
     "utf8",
