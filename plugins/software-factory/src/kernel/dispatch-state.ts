@@ -71,7 +71,10 @@ export function drainsOf(state: DispatchState): DrainedEpic[] {
 }
 
 /** Agent turns charged to the iteration's turn count; boundary roles and infra stops are free. */
-export function settledTurns(records: StepRecord[], iteration: number): number {
+export function settledTurns(
+  records: readonly StepRecord[],
+  iteration: number,
+): number {
   return records.filter(
     (r) =>
       r.iteration === iteration &&

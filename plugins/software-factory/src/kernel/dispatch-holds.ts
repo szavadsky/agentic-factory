@@ -183,7 +183,7 @@ export function failedStallSeq(
   return seq;
 }
 
-/** Whether wave-end has parked tasks to route or unmarked concerns/debt waiting. A judgement is spent only when work waits on it, here or at the debounced trigger; a recorded failed attempt owns its raise batch until a new raise. */
+/** Whether wave-end has parked tasks to route or unmarked concerns/debt waiting. Wave end is reached only when nothing runs and admission started nothing, so dispatch cannot fill capacity (exhaustion included) and unmarked concerns/debt reach the PM here, subject to the failed-batch guard below; the debounced trigger judges earlier mid-iteration under the same capacity rule. */
 export async function stallStageNeeds(
   runtime: KernelRuntime,
   snapshot: State,
@@ -193,14 +193,6 @@ export async function stallStageNeeds(
 ): Promise<{ slugs: string[]; run: boolean }> {
   const slugs = undecidedParked(records, snapshot, iteration);
   if (slugs.length > 0) return { slugs, run: true };
-  // Nothing waits on a judgement, so wave-end spends no PM turn (the debounced
-  // trigger has the same waiting-work gate; the boundary architect sees the rest).
-  if (
-    !Object.values(snapshot.tasks).some(
-      (task) => task.status === "pending" || task.status === "ready",
-    )
-  )
-    return { slugs, run: false };
   const { holds } = await readHolds(runtime.store);
   const judged = new Set(holds.map((hold) => hold.steer));
   const concerns = await unmarkedConcerns(runtime, records, tasks, judged);

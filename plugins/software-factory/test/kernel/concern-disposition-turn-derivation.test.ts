@@ -163,7 +163,7 @@ describe("epic routing of a forwarded concern", () => {
 });
 
 describe("wave-end concerns gate", () => {
-  it("spends a wave-end judgement only when work waits, once per raise batch after a failure", async () => {
+  it("spends a wave-end judgement at exhaustion, once per raise batch after a failure", async () => {
     const { repo, goal } = setupFlowRepo({});
     const harness = new FakeHarness({ id: "fake" });
     const runtime = await makeRuntime(repo, goal, { fake: harness });
@@ -192,8 +192,8 @@ describe("wave-end concerns gate", () => {
           1,
         );
       };
-      // beta merged: nothing pending or ready remains, so no judgement is spent.
-      expect((await needs()).run).toBe(false);
+      // beta merged: wave exhaustion — dispatch can fill no capacity, so the judgement is spent here.
+      expect((await needs()).run).toBe(true);
       await writeTask(runtime, task("gamma", { scope: ["gamma.txt"] }));
       expect((await needs()).run).toBe(true);
       // A failed attempt is recorded: it owns this batch until a new raise.

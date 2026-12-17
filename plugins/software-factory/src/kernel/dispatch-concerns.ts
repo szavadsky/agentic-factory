@@ -5,21 +5,29 @@
  * `limits.steerDebounceSeconds`; a blocking concern skips it. Single flight:
  * this trigger and the wave-end stall stage share `concernTurnInFlight`, and
  * the dispatch loop awaits each turn, so two PM concern turns never overlap.
- * The debounced turn runs only when work waits on the decision (a pending or
- * ready task that is not running) or the fast path fires; with nothing
- * waiting, wave-end or boundary owns the judgement and no PM turn is spent.
+ * While eligible work can fill available capacity, ordinary concerns only
+ * aggregate in the debounce window; the debounced turn runs when no
+ * candidate admission would start remains — held, gated, drained,
+ * over-budget, type-blocked or pending-on-running work does not fill
+ * capacity, wave exhaustion included. The fast path is unchanged: it fires
+ * at once regardless of capacity.
  * Each turn takes one batch of the undisposed items (blocking first, then
  * oldest, with the remainder counted in the brief); later turns take the rest.
  * The debounce only times when a turn runs.
  */
 import { deriveConcerns } from "./concern-dispositions.js";
+import { devLaneAllows } from "./dev-gating.js";
+import { drainAllows, holdAllows, turnAllows } from "./dispatch-admit.js";
 import { failedStallSeq } from "./dispatch-holds.js";
 import {
   awaitHeldWindow,
   pollErrorResult,
   reloadHolds,
 } from "./dispatch-poll.js";
+import { dispatchable } from "./dispatch-start.js";
+import { settledTurns } from "./dispatch-state.js";
 import type {
+  ActiveHolds,
   ConcernPoll,
   DispatchResult,
   DispatchState,
@@ -27,8 +35,11 @@ import type {
   SteerWatch,
 } from "./dispatch-types.js";
 import { STEER_DEBOUNCE_MS } from "./dispatch-watch.js";
+import { stepTarget } from "./flow-context.js";
+import { taskTypeBlocked } from "./infra-handling.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
+import { next } from "./next.js";
 import {
   blockingRaisers,
   concernsToJudge,
@@ -36,10 +47,149 @@ import {
   isFastPathConcern,
 } from "./pm/holds.js";
 import { runStallPm } from "./pm.js";
-import type { State, StepRecord, TaskFile } from "./types.js";
+import type {
+  Action,
+  State,
+  StepRecord,
+  TaskFile,
+  TaskState,
+} from "./types.js";
 
 function sameIds(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   return a.size === b.size && [...a].every((id) => b.has(id));
+}
+
+/**
+ * Whether a dev-pipeline candidate fills capacity. Admission dispatches it
+ * ahead of the running-set, dispatchable and development-lane checks, so
+ * only a type-blocked task or a pipeline run that already failed this
+ * iteration (refused on every later pass) keeps it from filling.
+ */
+function pipelineFillsCapacity(
+  state: DispatchState,
+  slug: string,
+  bySlug: ReadonlyMap<string, TaskFile>,
+): boolean {
+  if (state.cicdPipelineFailed !== undefined) return false;
+  const task = bySlug.get(slug);
+  return task === undefined || !taskTypeBlocked(state.runtime, task);
+}
+
+/**
+ * Whether one agent-step candidate passes admission's refusals: the drain
+ * and hold on unstarted work, the iteration turn budget, and an
+ * unavailable step target.
+ */
+function stepFillsCapacity(
+  state: DispatchState,
+  task: TaskFile,
+  taskState: TaskState,
+  step: string,
+  records: readonly StepRecord[],
+  turnsUsed: number,
+  hold?: ActiveHolds,
+): boolean {
+  if (!drainAllows(state, task)) return false;
+  if (hold !== undefined && !holdAllows(state, task.slug, hold)) return false;
+  if (!turnAllows(state, turnsUsed)) return false;
+  return (
+    stepTarget(state.runtime, task, taskState, step, records).unavailable ===
+    undefined
+  );
+}
+
+/** Whether one checks/merge candidate passes admission's drain and hold. */
+function scriptFillsCapacity(
+  state: DispatchState,
+  task: TaskFile,
+  taskState: TaskState,
+  hold?: ActiveHolds,
+): boolean {
+  if (taskState.turns === 0 && !drainAllows(state, task)) return false;
+  return !(
+    hold !== undefined &&
+    hold.slugs.has(task.slug) &&
+    !state.started.has(task.slug) &&
+    taskState.turns === 0
+  );
+}
+
+/**
+ * Whether dispatch can fill available capacity: some candidate `next`
+ * proposes is one admission would actually start this pass. The checks
+ * mirror admission's refusals — a frozen infra fault, a stopped task type,
+ * the development-lane gates, a drain or hold on unstarted work, the
+ * iteration turn budget, and an unavailable step target — so held, gated or
+ * over-budget ready work, and pending work still waiting on a predecessor,
+ * never count as filling capacity. Work waiting on the agent gate or a
+ * semaphore is refused this pass but stays queued eligible work that
+ * starts as slots free, so it still fills capacity; once it is running
+ * or settled the next pass re-reads the pool. The one permanent refusal
+ * is a dev-pipeline that already failed this iteration: admission
+ * refuses it on every pass, so it cannot fill capacity.
+ */
+/** Whether one proposed action passes admission's refusals. */
+function actionFillsCapacity(
+  state: DispatchState,
+  snapshot: State,
+  bySlug: ReadonlyMap<string, TaskFile>,
+  running: ReadonlySet<string>,
+  records: readonly StepRecord[],
+  turnsUsed: number,
+  hold: ActiveHolds | undefined,
+  action: Action,
+): boolean {
+  if (action.kind === "boundary" || action.kind === "exit") return false;
+  if (action.kind === "dev-pipeline") {
+    return pipelineFillsCapacity(state, action.slug, bySlug);
+  }
+  const slug = action.slug;
+  if (running.has(slug) || !dispatchable(state, slug)) return false;
+  const task = bySlug.get(slug);
+  if (task === undefined || taskTypeBlocked(state.runtime, task)) return false;
+  if (!devLaneAllows(task, snapshot, hold?.gates)) return false;
+  const taskState = snapshot.tasks[slug];
+  if (taskState === undefined) return false;
+  if (action.kind === "step") {
+    return stepFillsCapacity(
+      state,
+      task,
+      taskState,
+      action.step,
+      records,
+      turnsUsed,
+      hold,
+    );
+  }
+  if (action.kind === "checks" || action.kind === "merge") {
+    return scriptFillsCapacity(state, task, taskState, hold);
+  }
+  // `finish`/`park` settle inline once the dev-lane rule admits them.
+  return true;
+}
+
+function canFillCapacity(
+  state: DispatchState,
+  snapshot: State,
+  tasks: readonly TaskFile[],
+  records: readonly StepRecord[],
+  hold?: ActiveHolds,
+): boolean {
+  const running = new Set(state.running.keys());
+  const turnsUsed = settledTurns(records, state.iteration);
+  const bySlug = new Map(tasks.map((task) => [task.slug, task]));
+  return next(snapshot, state.runtime.limits, running).some((action) =>
+    actionFillsCapacity(
+      state,
+      snapshot,
+      bySlug,
+      running,
+      records,
+      turnsUsed,
+      hold,
+      action,
+    ),
+  );
 }
 
 function triggerStanding(
@@ -47,7 +197,8 @@ function triggerStanding(
   snapshot: State,
   tasks: readonly TaskFile[],
   records: readonly StepRecord[],
-): { ids: Set<string>; fast: boolean; waiting: boolean } | undefined {
+  hold?: ActiveHolds,
+): { ids: Set<string>; fast: boolean; canFill: boolean } | undefined {
   const judged = new Set(state.holds.map((hold) => hold.steer));
   const unmarked = concernsToJudge(records, judged, tasks);
   const debts = debtsToJudge(records, judged, tasks);
@@ -72,64 +223,28 @@ function triggerStanding(
     const found = derived.get(concern.id);
     return found !== undefined && isFastPathConcern(found, blocking);
   });
-  // A task between its flow steps is in flight, not waiting on a decision;
-  // its next turn is already its flow's to admit.
-  const waiting = Object.entries(snapshot.tasks).some(
-    ([slug, task]) =>
-      (task.status === "pending" || task.status === "ready") &&
-      !state.running.has(slug) &&
-      !state.started.has(slug),
-  );
-  return { ids, fast, waiting };
+  return {
+    ids,
+    fast,
+    canFill: canFillCapacity(state, snapshot, tasks, records, hold),
+  };
 }
 
-/**
- * Polls the undisposed concerns between dispatch decisions, beside the steer
- * poll. A set that changed restarts its debounce window; the fast path runs
- * at once. A recorded failed attempt owns its raise batch: no new turn until
- * a concern is raised again after it. A steer batch inside its debounce
- * defers the debounced concern turn: the steer turn claims first and may
- * judge the concerns it names. The fast path ignores it.
- */
-export async function pollConcernTurn(
-  state: DispatchState,
-  snapshot: State,
-  tasks: readonly TaskFile[],
-  records: readonly StepRecord[],
-  steerHeldMs?: number,
-): Promise<ConcernPoll> {
-  const idle: ConcernPoll = { ran: false };
-  if (state.concernTurnInFlight) return idle;
-  if (
+/** Whether a signal, drain or stop file bars a concern turn this pass. */
+function concernPollBlocked(state: DispatchState): boolean {
+  return (
     state.cancelled ||
     state.drain !== undefined ||
-    state.opts.signals?.shouldStop() ||
+    state.opts.signals?.shouldStop() === true ||
     hasStopFile(state.runtime)
-  ) {
-    state.concernWindow = undefined;
-    return idle;
-  }
-  if (!(await state.runtime.store.plans.exists())) return idle;
-  const standing = triggerStanding(state, snapshot, tasks, records);
-  if (standing === undefined) {
-    state.concernWindow = undefined;
-    return idle;
-  }
-  const { ids, fast, waiting } = standing;
-  if (!fast && !waiting) return idle;
-  const now = state.now();
-  const window = state.concernWindow;
-  const since =
-    window !== undefined && sameIds(window.ids, ids) ? window.since : now;
-  if (since === now) state.concernWindow = { ids, since };
-  const debounceMs = state.runtime.limits.steerDebounceMs ?? STEER_DEBOUNCE_MS;
-  if (!fast && steerHeldMs !== undefined) {
-    return { ran: false, heldMs: steerHeldMs };
-  }
-  if (!fast && now - since < debounceMs) {
-    return { ran: false, heldMs: debounceMs - (now - since) };
-  }
-  if (state.concernTurnInFlight) return idle;
+  );
+}
+
+/** The one PM concern turn, single-flighted and holds-reloaded after. */
+async function runConcernTurn(
+  state: DispatchState,
+  snapshot: State,
+): Promise<ConcernPoll> {
   state.concernTurnInFlight = true;
   state.concernWindow = undefined;
   try {
@@ -153,6 +268,63 @@ export async function pollConcernTurn(
 }
 
 /**
+ * Polls the undisposed concerns between dispatch decisions, beside the steer
+ * poll. A set that changed restarts its debounce window; the fast path runs
+ * at once. While eligible work can fill available capacity the window only
+ * aggregates: admission claims the capacity first, and the turn runs on a
+ * later pass once no startable candidate remains (wave exhaustion included),
+ * the window having kept the set's age. A recorded failed attempt owns its
+ * raise batch: no new turn until a concern is raised again after it, so a
+ * failed batch never busy-loops. A steer batch inside its debounce defers
+ * the debounced concern turn either way: the steer turn claims first and may
+ * judge the concerns it names. The fast path ignores both gates.
+ */
+export async function pollConcernTurn(
+  state: DispatchState,
+  snapshot: State,
+  tasks: readonly TaskFile[],
+  records: readonly StepRecord[],
+  steerHeldMs?: number,
+  hold?: ActiveHolds,
+): Promise<ConcernPoll> {
+  const idle: ConcernPoll = { ran: false };
+  if (state.concernTurnInFlight) return idle;
+  if (concernPollBlocked(state)) {
+    state.concernWindow = undefined;
+    return idle;
+  }
+  if (!(await state.runtime.store.plans.exists())) return idle;
+  const standing = triggerStanding(state, snapshot, tasks, records, hold);
+  if (standing === undefined) {
+    state.concernWindow = undefined;
+    return idle;
+  }
+  const { ids, fast, canFill } = standing;
+  const now = state.now();
+  const window = state.concernWindow;
+  const since =
+    window !== undefined && sameIds(window.ids, ids) ? window.since : now;
+  if (since === now) state.concernWindow = { ids, since };
+  const debounceMs = state.runtime.limits.steerDebounceMs ?? STEER_DEBOUNCE_MS;
+  const remaining = debounceMs - (now - since);
+  if (!fast && canFill) {
+    if (steerHeldMs !== undefined) return { ran: false, heldMs: steerHeldMs };
+    // Still aggregating: keep the pass alive until the window closes so a
+    // pool that empties mid-window is judged promptly; once the window has
+    // closed, admission alone drives the loop (no zero-ms wake spin).
+    return remaining > 0 ? { ran: false, heldMs: remaining } : idle;
+  }
+  if (!fast && steerHeldMs !== undefined) {
+    return { ran: false, heldMs: steerHeldMs };
+  }
+  if (!fast && remaining > 0) {
+    return { ran: false, heldMs: remaining };
+  }
+  if (state.concernTurnInFlight) return idle;
+  return runConcernTurn(state, snapshot);
+}
+
+/**
  * One pass segment: the concern poll, then admission (which races the
  * concern debounce wake), then the held-window wait. The admit callback is
  * the dispatch loop's admission pass bound to this pass's read.
@@ -171,6 +343,7 @@ export async function runConcernAndAdmitPass(
     stage.tasks,
     stage.records,
     stage.polled.heldMs,
+    stage.polled.hold,
   );
   if (concern.error) return pollErrorResult(state, concern.error);
   if (concern.ran) return "continue";
