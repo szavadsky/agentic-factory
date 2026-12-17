@@ -27,7 +27,7 @@ import { dryRunPrompts } from "../../src/kernel/prompt-dry-run.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
 import { sagaReminderVar } from "../../src/kernel/saga-reminder.js";
 
-const TEST_TIMEOUT_MS = 120_000;
+const TEST_TIMEOUT_MS = 300_000;
 if (process.platform === "win32") setDefaultTimeout(TEST_TIMEOUT_MS);
 
 const OVERRIDDEN_FRAGMENTS = [

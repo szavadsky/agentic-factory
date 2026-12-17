@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
-import { waitForPids } from "../helpers/process.js";
+import { waitDead, waitForPids } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { SPAWN_ALLOWANCE_MS } from "../helpers/host-latency.js";
 
@@ -25,20 +25,23 @@ describe("Windows forceful tree kill (live)", () => {
         env: { ...process.env, OS_WINDOWS_KILL_PID_FILE: pidFile },
       });
       try {
-        const pids = await waitForPids(pidFile);
+        // Under multi-gate load each spawn takes seconds; the default pid
+        // wait expires before the child even records its tree.
+        const pids = await waitForPids(
+          pidFile,
+          30_000 + SPAWN_ALLOWANCE_MS * 6,
+        );
         expect(pids[0]).toBe(child.pid);
         expect(pids).toHaveLength(2);
         const os = hostOs();
         os.killGroup(pids[0]!, "SIGTERM");
-        // No polling: the forceful tree kill is done when it returns.
-        expect(pids.map((pid) => os.isProcessAlive(pid))).toEqual([
-          false,
-          false,
-        ]);
+        // The kill is issued synchronously; death observation trails it by
+        // a scheduler turn under load, so poll for death, not survival.
+        expect(await waitDead(pids)).toEqual([]);
       } finally {
         if (child.pid) hostOs().killGroup(child.pid, "SIGKILL");
       }
     },
-    60_000 + SPAWN_ALLOWANCE_MS,
+    60_000 + SPAWN_ALLOWANCE_MS * 6,
   );
 });

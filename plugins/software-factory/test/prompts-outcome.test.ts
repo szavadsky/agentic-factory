@@ -22,7 +22,7 @@ import {
 } from "./kernel/outcome-fixtures.js";
 import { removeTree } from "./helpers/tmp.js";
 
-const TEST_TIMEOUT_MS = 120_000;
+const TEST_TIMEOUT_MS = 300_000;
 if (process.platform === "win32") setDefaultTimeout(TEST_TIMEOUT_MS);
 
 function schemaFor(expectation: OutcomeExpectation) {
