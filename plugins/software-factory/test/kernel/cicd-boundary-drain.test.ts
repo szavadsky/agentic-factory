@@ -5,6 +5,7 @@
  * budget, with or without an unavailable-pipeline advisory.
  */
 import { describe, expect, it } from "bun:test";
+import { recordedConcernId } from "../../src/core/concerns.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
@@ -12,7 +13,11 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
+import { makeCause } from "../../src/kernel/cause.js";
+import { CICD_ESCALATION_STEP } from "../../src/kernel/cicd-repair-types.js";
+import { derive } from "../../src/kernel/derive.js";
 import { DEV_PIPELINE_STEP } from "../../src/kernel/dev-cicd-types.js";
+import { setEpicDrain } from "../../src/kernel/dispatch-state.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import type { DispatchResult } from "../../src/kernel/dispatch-types.js";
@@ -33,6 +38,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { writeHold } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
 
 /** One checker round already spent in iteration 1. */
@@ -346,6 +352,128 @@ describe("cicd advisory and blocking drains", () => {
       expect(later.drain?.detail).toContain(
         "later blocking red on the tests gate",
       );
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+
+  it("a gating escalation without an open cicd concern drains instead of spawning the drained epic's consult", async () => {
+    const { repo, goal } = setupFlowRepo({
+      aliases: DEFAULT_ALIASES,
+      process: FLAG_ON,
+    });
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      harness.script(
+        (req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "plan stands",
+              planCheck: {
+                verdict: "progress",
+                evidence: [],
+                followUps: [],
+                concerns: [],
+              },
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+      );
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      await seedConcernRaise(repo, runtime, "dev-1", {
+        kind: "failing",
+        summary: "goal-branch CI workflow fails on tests gate",
+      });
+      const dev = task("dev-1");
+      const alpha = task("e1.alpha", { epic: "e1" });
+      const beta = task("e2.beta", { epic: "e2" });
+      await writeTask(runtime, dev);
+      await writeTask(runtime, alpha);
+      await writeTask(runtime, beta);
+      const raiseSeq = (await runtime.store.listRecords()).find(
+        (record) => record.step === "implement" && record.slug === "dev-1",
+      )!.seq;
+      // The pipeline could not run (timed out): advisory only, so no open
+      // blocking cicdConcern can be what drains the wave below.
+      await runtime.store.appendRecord(
+        {
+          iteration: 1,
+          slug: "dev-1",
+          step: DEV_PIPELINE_STEP,
+          round: 1,
+          actor: "script",
+        },
+        {
+          ok: true,
+          cicdPipeline: {
+            concernSeq: raiseSeq,
+            kind: "failing",
+            outcome: "cannot close",
+            summary: "dev-pipeline could not run: timed out",
+            worktree: runtime.store.goalDir,
+            couldNotStart: true,
+          },
+        },
+      );
+      // The orphaned skip: the repair closed unmerged and the incident was
+      // escalated into the funnel as a gating concern, still unresolved.
+      const escalationText =
+        "failing CI/CD concern still open after repair cicd-repair-1 closed parked: goal-branch CI workflow fails on tests gate";
+      const escalationId = recordedConcernId({
+        kind: "risk",
+        text: escalationText,
+      });
+      await runtime.store.appendRecord(scriptMeta(1, CICD_ESCALATION_STEP), {
+        ok: true,
+        cicdEscalation: {
+          concernSeq: raiseSeq,
+          repairSlug: "cicd-repair-1",
+          gating: true,
+        },
+        outcome: outcome({
+          summary: "escalated to the concerns funnel",
+          concerns: [
+            {
+              kind: "risk",
+              calibration: "architect",
+              text: escalationText,
+              evidence: "raised by dev-1",
+            },
+          ],
+        }),
+      });
+      // Already PM-judged as a development gate, so the stall stage does
+      // not re-judge it at this wave end.
+      writeHold(runtime, escalationId, [], true);
+
+      const snapshot = derive(
+        await runtime.store.listTasks(),
+        await runtime.store.listRecords(),
+        runtime.configs.process.flows,
+      );
+      expect(snapshot.cicdConcern).toBeUndefined();
+
+      const state = dispatchState(runtime, [dev.slug]);
+      state.holds = [{ steer: escalationId, slugs: [], goal: true }];
+      setEpicDrain(state, "e1", makeCause("boundary", "e1 drained"));
+      const wave = await endWave(runtime, state);
+
+      expect((wave as DispatchResult).reason).toBe("drained");
+      expect(state.drain?.detail).toContain(
+        `gating CI/CD concern drains to the boundary: concern ${escalationId} gates development`,
+      );
+      expect(
+        harness.calls.some(
+          (call) => fakeTurnIdentity(call).step === "subarchitect",
+        ),
+      ).toBe(false);
+      expect(
+        harness.calls.some(
+          (call) => fakeTurnIdentity(call).step === "architect",
+        ),
+      ).toBe(false);
     } finally {
       cleanupFlowRepo(repo);
     }
