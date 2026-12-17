@@ -17,6 +17,7 @@ export function markAddressed(
   state.addressedSnapshot = new Set(state.facts.map((f) => f.evidenceKey));
   state.followUpSlug = undefined;
   state.followUpSeq = undefined;
+  state.agreementDismissed = false;
 }
 
 /** Whether no disposition stands, or the standing one still travels (follow-up pending, sent on). */

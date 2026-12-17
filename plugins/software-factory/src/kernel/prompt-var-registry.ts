@@ -662,7 +662,7 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
     name: "fix_dispositions",
     level: "turn",
     meaning:
-      "The current fix round's summary plus one numbered reply per prior finding, empty in round 1 without a cleanliness revision.",
+      "The current fix round's summary plus one numbered reply per prior finding or concern, empty in round 1 without a cleanliness revision.",
     sample: "",
   },
   {

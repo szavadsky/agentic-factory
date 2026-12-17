@@ -106,4 +106,5 @@ export interface State {
   followUpSeq?: number;
   reopenedSeq?: number;
   holdClosed?: boolean;
+  agreementDismissed?: boolean;
 }

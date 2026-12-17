@@ -11,6 +11,7 @@ import {
   isConcernDismissed,
 } from "./concern-dispositions.js";
 import { DECIDE_STEP } from "./pending-signal.js";
+import { qaReportOf } from "./qa.js";
 import {
   bySeq,
   formatFixDispositions,
@@ -99,10 +100,59 @@ function lastProductiveTurn(
 }
 
 /**
+ * The first routed productive agent turn answering `acceptance`, selected
+ * as `replyAnswer` selects it for review agreements: same slug and
+ * revision, after the acceptance, in round `acceptance.round + 1`, and
+ * before the next verdict step record for the task. Productive means a
+ * non-verdict step, as in `lastProductiveTurn`; a same-round gate-fix turn
+ * after the reply turn must not supersede the turn the next review judges.
+ */
+function answeringTurn(
+  records: StepRecord[],
+  slug: string,
+  flow: FlowDefinition,
+  acceptance: StepRecord | undefined,
+): StepRecord | undefined {
+  if (!acceptance) return undefined;
+  const productiveIds = new Set(
+    flow.steps.filter((s) => !isVerdictStep(s)).map((s) => s.id),
+  );
+  const verdictIds = new Set(
+    flow.steps.filter((s) => isVerdictStep(s)).map((s) => s.id),
+  );
+  const nextVerdictSeq = records
+    .filter(
+      (r) =>
+        r.slug === slug && verdictIds.has(r.step) && r.seq > acceptance.seq,
+    )
+    .sort(bySeq)[0]?.seq;
+  return records
+    .filter(
+      (r) =>
+        r.slug === slug &&
+        r.actor === "agent" &&
+        r.outcome &&
+        r.endedAt !== undefined &&
+        r.stop?.kind !== "truncated" &&
+        r.outcome?.verdict === undefined &&
+        qaReportOf(r.outcome) === undefined &&
+        r.round === acceptance.round + 1 &&
+        productiveIds.has(r.step) &&
+        (r.revision ?? 0) === (acceptance.revision ?? 0) &&
+        r.seq > acceptance.seq &&
+        (nextVerdictSeq === undefined || r.seq < nextVerdictSeq),
+    )
+    .sort(bySeq)
+    .at(0);
+}
+
+/**
  * The current fix round's per-finding dispositions for the deferred review:
- * every reply by its finding number, plus the fix summary. Round 1 has no fix
- * to judge unless a cleanliness revision turn ran, and a stale turn must never
- * speak for this one.
+ * every reply by its finding number, plus the fix summary. When a prior
+ * review (or, for a QA step, the latest acceptance) has a turn answering it,
+ * that turn's dispositions are annotated with the prior outcome. Otherwise
+ * round 1 has no fix to judge unless a cleanliness revision turn ran, and a
+ * stale turn must never speak for this one.
  */
 export function fixDispositions(
   records: StepRecord[],
@@ -110,7 +160,17 @@ export function fixDispositions(
   flow: FlowDefinition,
   round: number,
   state?: TaskState,
+  qaStep = false,
 ): string {
+  const prior = qaStep
+    ? lastAcceptance(records, slug, flow)
+    : lastReview(records, slug, flow);
+  if (prior?.outcome) {
+    const answer = answeringTurn(records, slug, flow, prior);
+    if (answer?.outcome) {
+      return formatFixDispositions(answer.outcome, prior.outcome);
+    }
+  }
   if (round < 2 && !state?.cleanlinessJustified) return "";
   const fix = lastProductiveTurn(records, slug, flow);
   if (!fix || fix.round !== round || !fix.outcome) return "";
