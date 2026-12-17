@@ -14,26 +14,20 @@ describe("flaky-quarantine: unresolved cleanup is not a flip", () => {
     const goalDir = path.join(root, "goal");
     const recordsDir = path.join(root, "records");
     try {
+      // One inline shell-builtin command: a `bash gate.sh` script adds a
+      // shell, a bash and an external `cat` spawn per run, and under Windows
+      // gate load those spawns timed this file out at 120 s.
       const runtime = makeRuntime(root, goalDir, recordsDir, [
-        { id: "tests", command: "bash gate.sh" },
+        {
+          id: "tests",
+          command:
+            'c=0; if [ -f .count ]; then read c < .count; fi; c=$((c + 1)); echo "$c" > .count; ' +
+            'if [ $((c % 2)) -eq 1 ]; then echo "FAIL case-x"; exit 1; fi; echo ok',
+        },
       ]);
       await runtime.store.ensureLayout();
       const gateDir = path.join(root, "gate");
       fs.mkdirSync(gateDir, { recursive: true });
-      fs.writeFileSync(
-        path.join(gateDir, "gate.sh"),
-        [
-          "c=$(cat .count 2>/dev/null || echo 0)",
-          "c=$((c + 1))",
-          'echo "$c" > .count',
-          "if [ $((c % 2)) -eq 1 ]; then",
-          '  echo "FAIL case-x"',
-          "  exit 1",
-          "fi",
-          "echo ok",
-          "",
-        ].join("\n"),
-      );
       const flakes = async () =>
         (await runtime.store.listRecords()).filter(
           (r) => r.step === "gate-flake",
