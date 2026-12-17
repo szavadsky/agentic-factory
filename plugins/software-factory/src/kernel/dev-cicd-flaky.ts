@@ -13,6 +13,11 @@ import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
 import { type ProcessResult, runProcess } from "../core/proc.js";
 import {
+  confirmationDeadline,
+  deadlineExpiredError as expiredError,
+  suiteBoundMs,
+} from "./dev-cicd-deadline.js";
+import {
   concernFallbackIdentity,
   consultIdentities,
   consultSingleIdentity,
@@ -23,14 +28,16 @@ import {
   runDeclaredTestsGate,
   targetFileIdentity,
 } from "./dev-cicd-ledger.js";
-import type { ConcernRecovery, DevPipelineError } from "./dev-cicd-types.js";
+import type {
+  ConfirmationDeadline,
+  ConcernRecovery,
+  DevPipelineError,
+} from "./dev-cicd-types.js";
 import {
   type GateFailureIdentity,
   resolveDevCicdGateName,
 } from "./gate-identity-ledger.js";
-import { gateTimeoutSec } from "./gate-command.js";
 import { resolveGates } from "./infra.js";
-import { SUITE_BUDGET_MS } from "./test-runtimes-types.js";
 import type { GateConfig, KernelRuntime, OpenDevCicdConcern } from "./types.js";
 import type { CicdConcernKind } from "./types/outcome.js";
 
@@ -161,15 +168,6 @@ function findRunnerDir(
   });
 }
 
-/** Wall budget in milliseconds: the declared tests gate's bound capped at SUITE_BUDGET_MS. */
-function suiteBoundMs(
-  gate: GateConfig | undefined,
-  platform: HostPlatform,
-): number {
-  if (!gate) return SUITE_BUDGET_MS;
-  return Math.min(SUITE_BUDGET_MS, gateTimeoutSec(gate, platform) * 1000);
-}
-
 export function devCicdGateName(
   runtime: KernelRuntime,
   concern: Pick<OpenDevCicdConcern, "summary" | "evidence">,
@@ -197,6 +195,7 @@ export async function recoverCicdConcern(
   const gateName = devCicdGateName(runtime, concern);
   const platform = opts.platform ?? hostOs().platform;
   const boundMs = suiteBoundMs(gate, platform);
+  const deadline = confirmationDeadline(timeoutSec, boundMs);
   const runnerDir = findRunnerDir(worktree, gate);
   if (runnerDir === undefined) {
     return runDeclaredTestsGate(
@@ -224,14 +223,7 @@ export async function recoverCicdConcern(
     if (!(await consultSingleIdentity(runtime, preIdentity, opts.iteration))) {
       return LEDGER_DEDUPED_RECOVERY;
     }
-    return runFullSuite(
-      runtime,
-      runnerDir,
-      concern.kind,
-      timeoutSec,
-      boundMs,
-      preIdentity,
-    );
+    return runFullSuite(runnerDir, concern.kind, deadline, preIdentity);
   }
 
   const targetByFp = new Map(
@@ -257,12 +249,10 @@ export async function recoverCicdConcern(
   const results: TargetConfirmation[] = [];
   for (const target of activeTargets) {
     const confirmation = await confirmTarget(
-      runtime,
       runnerDir,
       target,
       concern.kind,
-      timeoutSec,
-      boundMs,
+      deadline,
     );
     if ("error" in confirmation) return confirmation;
     results.push(confirmation);
@@ -271,21 +261,12 @@ export async function recoverCicdConcern(
 }
 
 async function runFullSuite(
-  runtime: KernelRuntime,
   runnerDir: string,
   kind: CicdConcernKind,
-  timeoutSec: number,
-  boundMs: number,
+  deadline: ConfirmationDeadline,
   identity: GateFailureIdentity,
 ): Promise<ConcernRecovery | DevPipelineError> {
-  const result = await runFocusedTests(
-    runtime,
-    runnerDir,
-    [],
-    timeoutSec,
-    kind,
-    boundMs,
-  );
+  const result = await runFocusedTests(runnerDir, [], kind, deadline);
   if ("error" in result) return result;
   if (!result.ok) {
     return {
@@ -294,10 +275,10 @@ async function runFullSuite(
       routedIdentities: [identity],
     };
   }
-  if (kind === "too-slow" && result.durationMs > boundMs) {
+  if (kind === "too-slow" && result.durationMs > deadline.boundMs) {
     return {
       outcome: "cannot close",
-      summary: `re-ran the full test suite in the raising worktree: wall ${Math.round(result.durationMs)}ms exceeded suite bound ${boundMs}ms`,
+      summary: `re-ran the full test suite in the raising worktree: wall ${Math.round(result.durationMs)}ms exceeded suite bound ${deadline.boundMs}ms`,
       routedIdentities: [identity],
     };
   }
@@ -311,12 +292,10 @@ async function runFullSuite(
 }
 
 async function confirmTarget(
-  runtime: KernelRuntime,
   runnerDir: string,
   target: TestTarget,
   kind: CicdConcernKind,
-  timeoutSec: number,
-  boundMs: number,
+  deadline: ConfirmationDeadline,
 ): Promise<TargetConfirmation | DevPipelineError> {
   const policy = confirmPolicy(kind);
   let last: FocusedRun | undefined;
@@ -324,16 +303,14 @@ async function confirmTarget(
   for (let attempt = 1; attempt <= policy.attempts; attempt++) {
     attempts = attempt;
     const result = await runFocusedTests(
-      runtime,
       runnerDir,
       [target.runnerPath],
-      timeoutSec,
       kind,
-      boundMs,
+      deadline,
     );
     if ("error" in result) return result;
     last = result;
-    if (policy.isConfirmed(result, boundMs)) {
+    if (policy.isConfirmed(result, deadline.boundMs)) {
       return {
         target,
         confirmed: true,
@@ -371,7 +348,7 @@ function summarizeTargets(
         : "";
     const reason =
       kind === "flaky"
-        ? `green on attempt ${confirmed[0]!.attempts} of ${NAMED_RERUN_ATTEMPTS}`
+        ? `green on attempt ${confirmed[0]?.attempts} of ${NAMED_RERUN_ATTEMPTS}`
         : kind === "failing"
           ? "still red"
           : `wall over suite bound (${boundMs}ms)`;
@@ -424,17 +401,33 @@ function summarizeTargets(
 
 /** One `scripts/run-tests.ts` run in `runnerDir`; the report goes to a private temp path. */
 async function runFocusedTests(
-  runtime: KernelRuntime,
   runnerDir: string,
   files: readonly string[],
-  timeoutSec: number,
   kind: CicdConcernKind,
-  boundMs: number,
+  deadline: ConfirmationDeadline,
 ): Promise<FocusedRun | DevPipelineError> {
-  const effectiveTimeoutSec =
+  const label = files.length > 0 ? files.join(", ") : "the full test suite";
+  if (Date.now() >= deadline.expiresAtMs) {
+    return expiredError(kind, deadline, `starting the re-run of ${label}`);
+  }
+  const policyTimeoutSec =
     kind === "too-slow"
-      ? Math.min(timeoutSec, boundMs / 1000 + SLOW_TIMEOUT_SLACK_SEC)
-      : Math.max(timeoutSec, boundMs / 1000 + SLOW_TIMEOUT_SLACK_SEC);
+      ? Math.min(
+          deadline.timeoutSec,
+          deadline.boundMs / 1000 + SLOW_TIMEOUT_SLACK_SEC,
+        )
+      : Math.max(
+          deadline.timeoutSec,
+          deadline.boundMs / 1000 + SLOW_TIMEOUT_SLACK_SEC,
+        );
+  // In-flight run may use slack past the deadline, never a fresh timeout.
+  const effectiveTimeoutSec = Math.min(
+    policyTimeoutSec,
+    (deadline.expiresAtMs - Date.now()) / 1000 + SLOW_TIMEOUT_SLACK_SEC,
+  );
+  // Printed to the millisecond: the remaining-wall derivation otherwise
+  // surfaces float noise such as 0.6990000000000001s in the verdict.
+  const effectivePrintSec = Math.round(effectiveTimeoutSec * 1000) / 1000;
   // A private report keeps the run from writing the gate's declared JUnit path,
   // so the next gate cannot read a report this re-run left behind.
   const tmp = makeLaunchScratchDir("factory-flaky-");
@@ -447,17 +440,30 @@ async function runFocusedTests(
     });
     if (result.aborted) return { error: `${kind} concern re-run was aborted` };
     if (result.timedOut) {
-      if (kind === "too-slow" && result.durationMs > boundMs) {
+      if (kind === "too-slow" && result.durationMs > deadline.boundMs) {
         return {
           ok: false,
           durationMs: result.durationMs,
-          detail: `exceeded suite bound (${boundMs}ms)`,
+          detail: `exceeded suite bound (${deadline.boundMs}ms)`,
+        };
+      }
+      if (Date.now() >= deadline.expiresAtMs) {
+        return {
+          error: `${kind} concern re-run timed out after ${effectivePrintSec}s; ${expiredError(kind, deadline, `the re-run of ${label} timed out`).error}`,
+          couldNotStart: true,
         };
       }
       return {
-        error: `${kind} concern re-run timed out after ${effectiveTimeoutSec}s`,
+        error: `${kind} concern re-run timed out after ${effectivePrintSec}s`,
         couldNotStart: true,
       };
+    }
+    // Too-slow evidence is not a late success; it keeps its classification.
+    if (
+      !(kind === "too-slow" && result.durationMs > deadline.boundMs) &&
+      Date.now() > deadline.expiresAtMs
+    ) {
+      return expiredError(kind, deadline, `the re-run of ${label} finished`);
     }
     if (result.code === 0) {
       return { ok: true, durationMs: result.durationMs, detail: "" };
