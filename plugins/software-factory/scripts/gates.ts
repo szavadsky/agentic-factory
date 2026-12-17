@@ -28,13 +28,20 @@ import os from "node:os";
 import path from "node:path";
 import type { Readable } from "node:stream";
 import { isWindowsPath } from "../src/core/checks/paths.js";
+import {
+  scratchVerdict,
+  stampScratchOwner,
+  type ScratchLiveness,
+} from "../src/core/scratch-owner.js";
 import { errorMessage, escapeRegExp } from "../src/core/text.js";
 import { ANSI } from "../src/kernel/gates-normalise.js";
 
 /**
- * Temp dirs of this factory (gate exports, test repos, acpx stubs) older than
- * this many minutes belong to a killed run: an EXIT trap misses SIGKILL and
- * timeouts. Far above the longest gate wall, so a live concurrent run is safe.
+ * Temp dirs of this factory older than
+ * this many minutes are eviction candidates; age alone proves nothing,
+ * reclaim also requires a scratch ownership stamp whose owner is proven gone
+ * (src/core/scratch-owner.ts); far above the longest gate wall, so a young dir
+ * is never a candidate.
  */
 const STALE_TMP_MINUTES = 360;
 
@@ -57,8 +64,8 @@ const EXPECTED_GATES =
 /** The export never carries dependencies or VCS data. */
 const EXCLUDED_ENTRIES = new Set(["node_modules", ".git"]);
 
-/** The factory's own scratch dirs, by basename (`find -name` globs). */
-const STALE_PREFIX = /^(?:factory-|acpx-stub-)/;
+/** Candidate basenames only; a match makes a dir a candidate, never proof of factory ownership — the stamp decides. */
+const STALE_PREFIX = /^factory-/;
 
 function failUnknownGate(gate: string): never {
   console.error(`gates: unknown gate '${gate}' (expected ${EXPECTED_GATES})`);
@@ -83,11 +90,18 @@ function warnStaleTmp(dir: string): void {
 }
 
 /**
- * Removes `factory-*` and `acpx-stub-*` directories directly under `dir` whose
- * mtime is more than `minutes` old, except `keep`. A failed removal warns and
- * does not fail the gate.
+ * Removes `factory-*` directories directly under `dir` whose
+ * mtime is more than `minutes` old, except `keep`. Reclaim requires proven
+ * abandonment (a scratch ownership stamp whose owner is proven gone);
+ * active or foreign dirs are spared silently and uncertain ones warn and
+ * are spared. A failed removal warns and does not fail the gate.
  */
-export function evictStaleTmp(dir: string, minutes: number, keep = ""): void {
+export function evictStaleTmp(
+  dir: string,
+  minutes: number,
+  keep = "",
+  liveness?: ScratchLiveness,
+): void {
   let entries: fs.Dirent[];
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -106,6 +120,14 @@ export function evictStaleTmp(dir: string, minutes: number, keep = ""): void {
     const stats = fs.lstatSync(full, { throwIfNoEntry: false });
     if (!stats) continue;
     if (now - stats.mtimeMs <= minutes * 60_000) continue;
+    const verdict = scratchVerdict(full, liveness);
+    if (verdict.verdict === "uncertain") {
+      console.error(
+        `gates: sparing stale temp dir ${full}: scratch ownership uncertain (${verdict.reason})`,
+      );
+      continue;
+    }
+    if (verdict.verdict !== "abandoned") continue;
     try {
       fs.rmSync(full, { recursive: true, force: true });
     } catch {
@@ -355,6 +377,7 @@ async function main(): Promise<number> {
 
   const tmpRoot = (process.env.TMPDIR || os.tmpdir()).replace(/\/+$/, "");
   const tmp = fs.mkdtempSync(`${tmpRoot}/factory-gates.`);
+  stampScratchOwner(tmp);
   const rewrite = exportPathRewriter(tmp);
   try {
     evictStaleTmp(tmpRoot, STALE_TMP_MINUTES, path.basename(tmp));

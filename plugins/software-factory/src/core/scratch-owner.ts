@@ -1,0 +1,121 @@
+/**
+ * Ownership proof for factory scratch dirs under a shared temp root: the
+ * creator stamps itself into the dir it just made, and a sweeper may reclaim
+ * the dir only when that stamp proves the owner gone. The record is the
+ * stub-owner shape — pid plus the host start token for that pid — read
+ * through the same Os seam, so a reused pid is told from the live owner and
+ * an unverifiable stamp is surfaced instead of guessed at. A factory-like
+ * basename alone proves nothing: another user, or another program, may own
+ * a `factory-*` dir under system temp.
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+import { hostOs } from "./os/index.js";
+import { errorMessage } from "./text.js";
+import type {
+  ScratchLiveness,
+  ScratchOwner,
+  ScratchVerdict,
+} from "./scratch-owner-types.js";
+export type {
+  ScratchLiveness,
+  ScratchOwner,
+  ScratchVerdict,
+} from "./scratch-owner-types.js";
+
+/** The file a scratch creator stamps its ownership record into. */
+export const SCRATCH_OWNER_FILE = ".factory-scratch-owner.json";
+
+let ownStart: { pid: number; start: string | undefined } | undefined;
+
+/**
+ * This process's start token, read once: it cannot change while the process
+ * lives, and on Windows each read spawns a host query.
+ */
+function ownStartToken(): string | undefined {
+  if (ownStart?.pid !== process.pid) {
+    ownStart = {
+      pid: process.pid,
+      start: hostOs().processStartTime(process.pid),
+    };
+  }
+  return ownStart.start;
+}
+
+/** Stamps `dir` as owned by this process; the creator calls it right after mkdtemp. */
+export function stampScratchOwner(dir: string): void {
+  const start = ownStartToken();
+  const owner: ScratchOwner =
+    start === undefined ? { pid: process.pid } : { pid: process.pid, start };
+  fs.writeFileSync(
+    path.join(dir, SCRATCH_OWNER_FILE),
+    JSON.stringify(owner, null, 2) + "\n",
+  );
+}
+
+/** The stamped owner in `dir`, or why the stamp cannot be trusted. */
+function readScratchOwner(
+  dir: string,
+): { owner: ScratchOwner } | { verdict: "foreign" } | { reason: string } {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(path.join(dir, SCRATCH_OWNER_FILE), "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      return { verdict: "foreign" };
+    }
+    return { reason: `ownership claim unreadable: ${errorMessage(err)}` };
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch (err) {
+    return {
+      reason: `ownership claim is not valid JSON: ${errorMessage(err)}`,
+    };
+  }
+  if (typeof value !== "object" || value === null) {
+    return { reason: "ownership claim names no owner" };
+  }
+  const { pid, start } = value as { pid?: unknown; start?: unknown };
+  if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 1) {
+    return { reason: "ownership claim names no valid owner pid" };
+  }
+  return {
+    owner: typeof start === "string" && start !== "" ? { pid, start } : { pid },
+  };
+}
+
+/**
+ * Judges one scratch dir against its stamp. Only a stamp whose owner is
+ * proven gone — dead, or alive only as a pid reuser under a different start
+ * token — is abandoned. A live owner without a provable token match, and
+ * any unreadable or malformed stamp, is uncertain: spared, never guessed.
+ */
+export function scratchVerdict(
+  dir: string,
+  liveness: ScratchLiveness = hostOs(),
+): ScratchVerdict {
+  const read = readScratchOwner(dir);
+  if ("verdict" in read) return read;
+  if ("reason" in read) return { verdict: "uncertain", reason: read.reason };
+  const { owner } = read;
+  if (!liveness.isProcessAlive(owner.pid)) return { verdict: "abandoned" };
+  if (owner.start === undefined) {
+    return {
+      verdict: "uncertain",
+      reason: `owner pid ${owner.pid} is alive but recorded no start token`,
+    };
+  }
+  const start = liveness.processStartTime(owner.pid);
+  if (start === undefined) {
+    return {
+      verdict: "uncertain",
+      reason: `the host reports no start token for live owner pid ${owner.pid}`,
+    };
+  }
+  return start === owner.start
+    ? { verdict: "active" }
+    : { verdict: "abandoned" };
+}
