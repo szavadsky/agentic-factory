@@ -1,3 +1,4 @@
 node_modules
 *.tsbuildinfo
+*.bun-build
 .factory-runtime
