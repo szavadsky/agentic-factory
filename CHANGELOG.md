@@ -4,6 +4,7 @@ User-facing changes, newest first. The repository was `agentic-swarm` (plugin `s
 
 ## 2026-12
 
+- Context caps; flaky-debt deduplication.
 - omp crash records carry the omp log error; an output-spool crash relaunches with a redirect-output note ([#37](https://github.com/szavadsky/agentic-factory/issues/37)).
 - INTENT.md split into a central index plus intent/ area files.
 - Windows support, macOS CI ([#23](https://github.com/szavadsky/agentic-factory/pull/23)–[#35](https://github.com/szavadsky/agentic-factory/pull/35)).

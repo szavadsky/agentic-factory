@@ -1,7 +1,9 @@
 import type { CheckResult } from "../core/checks/types.js";
 import {
+  isFlakyQuarantineEntry,
   ledgerCheckIdentities,
   ledgerEntryKey,
+  openUnstructuredForGate,
 } from "./gate-identity-ledger-identities.js";
 import {
   entryMap,
@@ -46,20 +48,6 @@ export {
   FLIP_QUARANTINE_THRESHOLD,
   recordGateFlips,
 } from "./gate-identity-ledger-flaky.js";
-
-function openUnstructuredForGate(
-  entries: ReadonlyMap<string, GateLedgerEntry>,
-  gate: string,
-): Set<string> {
-  const set = new Set<string>();
-  for (const entry of entries.values()) {
-    if (entry.gate !== gate || !entry.unstructured) continue;
-    if (entry.state === "open" || !entry.resolvedByPass) {
-      set.add(entry.fingerprint);
-    }
-  }
-  return set;
-}
 
 function shouldSuppressEntry(
   existing: GateLedgerEntry | undefined,
@@ -114,6 +102,7 @@ function resolveGateEntries(
       continue;
     }
     if (entry.state !== "open") continue;
+    if (isFlakyQuarantineEntry(entry)) continue;
     if (opts.keepFingerprints?.has(entry.fingerprint)) continue;
     if (
       opts.ownerKinds &&
@@ -150,7 +139,10 @@ function processTesterCheck(
   // ledger untouched so a later run adjudicates it fresh.
   if (isIncompleteGateEvidence(check)) return { fresh: [], mutated: false };
   const identities = ledgerCheckIdentities(check, {
-    openUnstructuredFingerprints: openUnstructuredForGate(map, check.name),
+    openUnstructuredFingerprints: openUnstructuredForGate(
+      map.values(),
+      check.name,
+    ),
   });
   const failingFingerprints = new Set(
     identities.map((item) => item.fingerprint),
@@ -274,7 +266,10 @@ function processGoalCheck(
   // ledger untouched so a later run adjudicates it fresh.
   if (isIncompleteGateEvidence(check)) return false;
   const identities = ledgerCheckIdentities(check, {
-    openUnstructuredFingerprints: openUnstructuredForGate(map, check.name),
+    openUnstructuredFingerprints: openUnstructuredForGate(
+      map.values(),
+      check.name,
+    ),
   });
   const failingFingerprints = new Set(
     identities.map((item) => item.fingerprint),
@@ -355,6 +350,7 @@ export async function resolveGateLedgerIdentities(
       const key = ledgerEntryKey(id.gate, id.fingerprint);
       const existing = map.get(key);
       if (!existing || existing.state === "resolved") continue;
+      if (isFlakyQuarantineEntry(existing)) continue;
       map.set(key, {
         ...existing,
         state: "resolved",

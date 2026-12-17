@@ -144,12 +144,16 @@ export async function writeEpicPack(
     epicContextDataRelPath(opts.iteration, opts.epic),
     renderContextData(input),
   );
-  await runtime.store.writeFile(
-    rel,
-    renderContextPack({ ...input, fullSections: [] }, runtime.prompts),
+  let carried: string[] = [];
+  const pack = renderContextPack(
+    { ...input, fullSections: [] },
+    runtime.prompts,
+    (ids) => {
+      carried = ids;
+    },
   );
-  const shownConcerns = input.forwarded.map((concern) => concern.id);
-  return { rel, shownConcerns };
+  await runtime.store.writeFile(rel, pack);
+  return { rel, shownConcerns: carried };
 }
 
 interface ConsultSetup {

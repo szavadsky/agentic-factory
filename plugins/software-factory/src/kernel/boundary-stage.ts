@@ -360,10 +360,13 @@ function agedReady(
 }
 
 /**
- * Renders the pack: one script render, with the sections the preparer listed
- * pasted whole. A refresh after the bottom-up report pass skips the preparer:
- * its one turn already ran on the pre-report pack, and the reports must reach
- * the top architect before its turn, not spend a second prep turn.
+ * Renders the pack: the script owns every render, with the sections the
+ * preparer listed pasted whole. When the preparer runs it starts from the
+ * written collapsed index, and carried concern IDs are recorded only from
+ * the final written pack. A refresh after the bottom-up report pass skips
+ * the preparer: its one turn already ran on the pre-report pack, and the
+ * reports must reach the top architect before its turn, not spend a second
+ * prep turn.
  */
 export async function writePack(
   context: ConsultContext,
@@ -372,28 +375,45 @@ export async function writePack(
   if (context.opts.frontPack) return;
   const { runtime } = context;
   const input = await packInput(context);
-  context.packShownConcerns = input.forwarded.map((concern) => concern.id);
   const dataRel = contextDataRelPath(context.iteration);
   await runtime.store.iterations.write(
     context.iteration,
     "context-data.json",
     renderContextData(input),
   );
-  // After the first iteration a cheap agent reads the full status and returns
-  // the few sections to paste in full. The script renders the single index
-  // either way; the preparer never authors it.
-  const preparer =
-    opts.prepare !== false && context.iteration > 1
-      ? await runBoundaryTurn(
-          runtime,
-          { iteration: context.iteration, step: PACK_PREP_STEP },
-          () =>
-            runPackPreparer(runtime, {
-              iteration: context.iteration,
-              dataRel,
-            }),
-        )
-      : undefined;
+  const runsPreparer = opts.prepare !== false && context.iteration > 1;
+  if (runsPreparer) {
+    // The preparer starts from the bounded collapsed index, so write that
+    // pack before its turn; the final render below replaces it.
+    await runtime.store.writeFile(
+      context.packRel!,
+      renderContextPack(
+        {
+          ...input,
+          fullSections: withEscalationSection(
+            [],
+            input.escalation !== undefined,
+          ),
+        },
+        context.runtime.prompts,
+      ),
+    );
+  }
+  // After the first iteration a cheap agent reads the written index and
+  // returns the few sections to paste in full. The script renders the single
+  // index either way; the preparer never authors it.
+  const preparer = runsPreparer
+    ? await runBoundaryTurn(
+        runtime,
+        { iteration: context.iteration, step: PACK_PREP_STEP },
+        () =>
+          runPackPreparer(runtime, {
+            iteration: context.iteration,
+            dataRel,
+            packRel: context.packRel!,
+          }),
+      )
+    : undefined;
   if (preparer !== undefined && "infra" in preparer)
     context.infraStop = preparer.infra;
   // A successful preparer names the few sections to paste; every other
@@ -412,10 +432,16 @@ export async function writePack(
   );
   if (opts.prepare !== false && preparer && "fullSections" in preparer)
     context.packFullSections = preparer.fullSections;
-  await runtime.store.writeFile(
-    context.packRel!,
-    renderContextPack({ ...input, fullSections }, context.runtime.prompts),
+  let carried: string[] = [];
+  const pack = renderContextPack(
+    { ...input, fullSections },
+    context.runtime.prompts,
+    (ids) => {
+      carried = ids;
+    },
   );
+  await runtime.store.writeFile(context.packRel!, pack);
+  context.packShownConcerns = carried;
   if (preparer !== undefined && "failure" in preparer)
     await recordPackFallback(context, preparer.failure);
 }

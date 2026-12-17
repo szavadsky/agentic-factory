@@ -5,13 +5,15 @@
  * `skipped`.
  */
 
-import type { Finding } from "../core/checks/findings.js";
 import { ensureWorktreeSetup } from "../core/checks/setup.js";
 import type { CheckResult } from "../core/checks/types.js";
 import { logger } from "../core/logger.js";
 import { runAgentTurn } from "./agent.js";
 import { makeCause } from "./cause.js";
-import { gateConcernIdentity } from "./concern-dispositions.js";
+import {
+  gateConcernIdentity,
+  withTesterRoutedFingerprints,
+} from "./concern-identities.js";
 import { boundaryTarget } from "./flow-context.js";
 import {
   commitGateLedgerRoutes,
@@ -72,45 +74,28 @@ function gateConcernText(name: string): string {
   return `slow gate ${name} is red`;
 }
 
-/** A gate concern's failing summary and fingerprints, read from its check. */
+/** A gate concern's routed identities, read from the gate ledger route. */
 function gateFailure(
   concern: RecordedConcern,
-  checks: readonly CheckResult[],
   routedByGate: ReadonlyMap<string, readonly GateFailureIdentity[]>,
 ): string {
-  const check = checks.find(
-    (c) =>
-      !c.ok &&
-      concern.evidence === c.name &&
-      concern.text === gateConcernText(c.name),
-  );
-  if (!check) return "";
-  const allFingerprints = findingFingerprints(check);
-  const routed = new Set(
-    (routedByGate.get(check.name) ?? []).map((item) => item.fingerprint),
-  );
-  const fingerprints =
-    routed.size > 0
-      ? allFingerprints.filter((fp) => routed.has(fp))
-      : allFingerprints;
-  const shown = fingerprints.length > 0 ? fingerprints : allFingerprints;
-  const findings = shown.length > 0 ? `; findings: ${shown.join(", ")}` : "";
-  return ` (failing: ${check.summary}${findings})`;
+  if (!concern.evidence || concern.text !== gateConcernText(concern.evidence))
+    return "";
+  const identities = routedByGate.get(concern.evidence) ?? [];
+  if (identities.length === 0) return "";
+  const labels = identities.map((item) => item.label ?? item.fingerprint);
+  const fingerprints = identities.map((item) => item.fingerprint);
+  const findings =
+    fingerprints.length > 0 ? `; findings: ${fingerprints.join(", ")}` : "";
+  return ` (failing: ${identities.length} failing: ${labels.join(", ")}${findings})`;
 }
 
 function testerConcernLine(
   { concern, recordId, index }: CarriedConcern,
-  checks: readonly CheckResult[],
   routedByGate: ReadonlyMap<string, readonly GateFailureIdentity[]>,
 ) {
   const evidence = concern.evidence ? ` (evidence: ${concern.evidence})` : "";
-  return `- ${recordId}#${index + 1} [${concern.kind}, ${concern.calibration}]: ${concern.text}${evidence}${gateFailure(concern, checks, routedByGate)}`;
-}
-
-function findingFingerprints(check: CheckResult): string[] {
-  const findings = (check.details as { findings?: Finding[] } | undefined)
-    ?.findings;
-  return (findings ?? []).map((finding) => finding.fingerprint);
+  return `- ${recordId}#${index + 1} [${concern.kind}, ${concern.calibration}]: ${concern.text}${evidence}${gateFailure(concern, routedByGate)}`;
 }
 
 /**
@@ -157,6 +142,18 @@ function gateConcernOutcome(
   };
 }
 
+function withRoutedSnapshots(
+  checks: readonly CheckResult[],
+  routedByGate: ReadonlyMap<string, readonly GateFailureIdentity[]>,
+): CheckResult[] {
+  return checks.map((check) =>
+    withTesterRoutedFingerprints(
+      check,
+      (routedByGate.get(check.name) ?? []).map((item) => item.fingerprint),
+    ),
+  );
+}
+
 /**
  * Posts the tester's concerns as one steer, so the next architect or PM turn
  * answers them whether or not an iteration is open. The id carries the script
@@ -167,7 +164,6 @@ async function postTesterSteer(
   record: StepRecord,
   head: string,
   concerns: readonly CarriedConcern[],
-  checks: readonly CheckResult[],
   routedByGate: ReadonlyMap<string, readonly GateFailureIdentity[]>,
 ): Promise<void> {
   const text = [
@@ -175,9 +171,7 @@ async function postTesterSteer(
     "",
     "The tester raised these concerns beside the iteration loop. Route them like any steer. The PM routes this steer in `steerRoutes`; the architect answers each concern by its id in `steerAnswers`.",
     "",
-    ...concerns.map((concern) =>
-      testerConcernLine(concern, checks, routedByGate),
-    ),
+    ...concerns.map((concern) => testerConcernLine(concern, routedByGate)),
   ].join("\n");
   await postSteer(runtime.store, `tester-${record.seq}`, text);
 }
@@ -276,7 +270,10 @@ async function runTester(
     await record.finish({
       ok: false,
       skipped: true,
-      checks,
+      checks: withRoutedSnapshots(
+        checks,
+        new Map<string, readonly GateFailureIdentity[]>(),
+      ),
       ...(tree === undefined ? {} : { tree }),
       cause: makeCause("note", "skipped: the launch ended before the tester"),
     });
@@ -299,9 +296,10 @@ async function runTester(
     await finishWithInfraError(record, err);
     return;
   }
+  const recordedChecks = withRoutedSnapshots(checks, routedByGate);
   const finished = await record.finish({
     ok: failure === undefined && checks.every((check) => check.ok),
-    checks,
+    checks: recordedChecks,
     ...(tree === undefined ? {} : { tree }),
     ...(reusedFrom === undefined ? {} : { reusedFrom }),
     ...(failure === undefined ? {} : { cause: makeCause("error", failure) }),
@@ -338,14 +336,7 @@ async function runTester(
     concerns.length > 0 &&
     !signal.aborted
   )
-    await postTesterSteer(
-      runtime,
-      finished,
-      head,
-      concerns,
-      checks,
-      routedByGate,
-    );
+    await postTesterSteer(runtime, finished, head, concerns, routedByGate);
 }
 
 /**

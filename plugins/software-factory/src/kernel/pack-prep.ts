@@ -1,4 +1,5 @@
 import { runAgentTurn } from "./agent.js";
+import { contextPackRelPath } from "./context-pack.js";
 import type { PackSection } from "./context-pack/types.js";
 import { boundaryTarget } from "./flow-context.js";
 import {
@@ -73,7 +74,7 @@ function evaluatePreparerResult(
 
 async function runPreparerAlias(
   runtime: KernelRuntime,
-  opts: { iteration: number; dataRel: string },
+  opts: { iteration: number; dataRel: string; packRel?: string },
   alias: string,
   round: number,
 ): Promise<PackPreparerReport> {
@@ -91,6 +92,10 @@ async function runPreparerAlias(
           area: "goal",
           rel: opts.dataRel,
         }),
+        pack_path: runtime.store.pathOf({
+          area: "goal",
+          rel: opts.packRel ?? contextPackRelPath(opts.iteration),
+        }),
         checkout: runtime.paths.goalCheckout,
         outcome_schema: packPreparerOutcomeSchemaVar(),
         outcome_schema_path: outcomeSchemaPathForGoal(
@@ -107,16 +112,17 @@ async function runPreparerAlias(
 
 /**
  * One pack-preparer turn: the cheap agent reads the script's derived status
- * data and returns the sections the architect needs pasted in full.
- * The preparer tries its alias fallback chain from run config; every failure
- * advances to the next alias. An infrastructure outage stops the chain
- * immediately so the boundary can retry the turn. If all aliases fail, the
- * failure is returned so the boundary can record the glitch and render every
- * section collapsed (summary plus pointer), never whole.
+ * data and the written pack at `pack_path` — the collapsed index of the
+ * context pack — and returns the sections the architect needs pasted in
+ * full. The preparer tries its alias fallback chain from run config; every
+ * failure advances to the next alias. An infrastructure outage stops the
+ * chain immediately so the boundary can retry the turn. If all aliases
+ * fail, the failure is returned so the boundary can record the glitch and
+ * render every section collapsed (summary plus pointer), never whole.
  */
 export async function runPackPreparer(
   runtime: KernelRuntime,
-  opts: { iteration: number; dataRel: string },
+  opts: { iteration: number; dataRel: string; packRel?: string },
 ): Promise<PackPreparerReport> {
   const rootTarget = boundaryTarget(runtime, PACK_PREP_STEP);
   const aliases = packPreparerAliases(runtime, rootTarget.alias);

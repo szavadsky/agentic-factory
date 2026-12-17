@@ -12,6 +12,7 @@ import {
   preexistingWithLedger,
   readGateLedger,
   recordGateFlips,
+  recordGoalGateRun,
 } from "../../src/kernel/gate-identity-ledger.js";
 import {
   gateSignatures,
@@ -168,7 +169,9 @@ describe("flaky-quarantine: repeated flips route once as flaky debt", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+});
 
+describe("flaky-quarantine: live debt across producers and gate runs", () => {
   it("dev-cicd identities flipping green on consecutive tasks route one flaky debt and stop re-running", async () => {
     const root = makeTmp("factory-flaky-devcicd-");
     const goalDir = path.join(root, "goal");
@@ -353,6 +356,62 @@ describe("flaky-quarantine: repeated flips route once as flaky debt", () => {
         { task: task("task-c") },
       );
       expect(newGateFailures(stillRed, preexisting)).toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps open debt through ordinary greens and charges different reds", async () => {
+    const root = makeTmp("factory-flaky-quarantine-open-");
+    const goalDir = path.join(root, "goal");
+    const recordsDir = path.join(root, "records");
+    try {
+      const runtime = makeRuntime(root, goalDir, recordsDir);
+      await runtime.store.ensureLayout();
+      const red = junitCheck("tests", "case-a", "case-a");
+      const identities = ledgerCheckIdentities(red);
+      const meta = { meta: { iteration: 1, slug: "task-a", round: 1 } };
+      await recordGateFlips(runtime.store, identities, meta);
+      const second = await recordGateFlips(runtime.store, identities, meta);
+      expect(second.quarantined).toHaveLength(1);
+      const debts = (await runtime.store.listRecords()).filter(
+        (r) => r.step === "debt",
+      );
+      expect(debts).toHaveLength(1);
+      const debtId = debts[0]!.outcome!.concerns![0]!.id!;
+      const entry = async () =>
+        (await readGateLedger(runtime.store)).entries.find(
+          (e) => e.fingerprint === identities[0]!.fingerprint,
+        );
+      const debt = { state: "open", owner: { kind: "debt", id: debtId } };
+      await evaluateTesterChecks(runtime.store, [{ ...red, ok: true }], {
+        iteration: 2,
+        seq: 50,
+      });
+      await recordGoalGateRun(runtime.store, [{ ...red, ok: true }], {
+        source: "goal-head",
+        seq: 60,
+      });
+      expect(await entry()).toMatchObject(debt);
+      const rerouted = await evaluateTesterChecks(runtime.store, [red], {
+        iteration: 2,
+        seq: 51,
+      });
+      expect(rerouted.size).toBe(0);
+      const preexisting = await preexistingWithLedger(
+        runtime.store,
+        await runtime.store.listRecords(),
+        new Set(),
+      );
+      expect(newGateFailures([red], preexisting)).toEqual([]);
+      const other = junitCheck("tests", "case-b", "case-b");
+      const otherRoute = await evaluateTesterChecks(runtime.store, [other], {
+        iteration: 2,
+        seq: 52,
+      });
+      expect(otherRoute.get("tests")).toHaveLength(1);
+      expect(newGateFailures([other], preexisting)).toHaveLength(1);
+      expect(await entry()).toMatchObject(debt);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

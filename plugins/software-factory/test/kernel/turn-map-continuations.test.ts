@@ -217,7 +217,9 @@ describe("turn continuation maps", () => {
       cleanupFlowRepo(t.repo);
     }
   });
+});
 
+describe("turn continuation notes and hosted maps", () => {
   it("maps a last-call fix ask with its current findings", async () => {
     const { root, fake, runtime } =
       await setupAgentRuntime("factory-turn-map-");

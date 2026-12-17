@@ -82,7 +82,11 @@ export interface AgentTurnSpec {
   opaque?: unknown;
   /** Aborts the turn: the harness child is killed and the turn ends `cancelled`. */
   signal?: AbortSignal;
-  /** Steerable harnesses only: the live children handle is passed through. */
+  /**
+   * Steerable harnesses only: the live children handle is passed through.
+   * Live `steerSession` messages are mapped to the turn's context map
+   * before send.
+   */
   onLive?: (agents: LiveAgents) => void;
   /**
    * Runs after the turn and before the end record commits. `settle` sees the
@@ -182,12 +186,14 @@ export interface ChainDispatch {
 /**
  * The ask a leg sends: a plain string, an instruction with its map bytes, or a
  * function that selects the initial variant when `resumes` is false and the
- * resumed variant when the leg actually resumes a session.
+ * resumed variant when the leg actually resumes a session. The function also
+ * takes the continuation note applied before mapping, when there is one; the
+ * note is optional so existing string/instruction asks stand unchanged.
  */
 export type ChainAsk =
   | string
   | ChainInstruction
-  | ((resumes: boolean) => string | ChainInstruction);
+  | ((resumes: boolean, note?: string) => string | ChainInstruction);
 
 export interface AgentTurnState {
   runtime: KernelRuntime;
@@ -195,7 +201,7 @@ export interface AgentTurnState {
   started: TurnRecord;
   turnMaps: string[];
   outcomePath: string;
-  promptFor: (resumes: boolean) => ChainInstruction;
+  promptFor: (resumes: boolean, note?: string) => ChainInstruction;
   /** First actually dispatched leg, once one ran; absent when every leg skipped. */
   dispatch?: ChainDispatch;
   pack: Awaited<ReturnType<typeof measurePack>>;
@@ -226,7 +232,7 @@ export interface AgentTurnState {
 }
 
 export interface TurnPreparation {
-  promptFor: (resumes: boolean) => ChainInstruction;
+  promptFor: (resumes: boolean, note?: string) => ChainInstruction;
   turnMaps: string[];
   pack: Awaited<ReturnType<typeof measurePack>>;
   timeouts: Timeouts;

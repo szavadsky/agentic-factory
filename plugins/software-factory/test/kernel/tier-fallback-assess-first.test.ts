@@ -3,9 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
+import { TURN_MAP_MAX_PROMPT_BYTES } from "../../src/kernel/agent/turn-map.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { resumeNote } from "../../src/kernel/flow-context-sessions.js";
+import { loadPromptLibrary } from "../../src/kernel/prompts.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import {
   cleanupFlowRepo,
@@ -14,7 +17,22 @@ import {
   setupFlowRepo,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { cleanup, mapPathOf, promptWithMap } from "./turn-map-helpers.js";
+
+function expectNotedAsk(
+  req: { prompt: string },
+  note: string,
+  markers: readonly string[],
+): string {
+  const visible = promptWithMap(req);
+  expect(note.length).toBeGreaterThan(0);
+  expect(visible.split(note)).toHaveLength(2);
+  for (const marker of markers) expect(visible).toContain(marker);
+  expect(Buffer.byteLength(req.prompt, "utf8")).toBeLessThanOrEqual(
+    TURN_MAP_MAX_PROMPT_BYTES,
+  );
+  return visible;
+}
 
 const implementerVars = {
   cleanliness_revision: "false",
@@ -105,10 +123,16 @@ function registerFallbackPromptAfterEdits(): void {
       const primaryPrompt = promptWithMap(t.a.calls[0]!);
       // The fallback prompt is the primary prompt behind one resume note; the
       // note's wording is the prompts' to change.
-      expect(promptWithMap(t.b.calls[0]!)).not.toBe(primaryPrompt);
-      expect(
-        promptWithMap(t.b.calls[0]!).endsWith(`\n\n${primaryPrompt}`),
-      ).toBe(true);
+      const fallbackPrompt = expectNotedAsk(
+        t.b.calls[0]!,
+        resumeNote(t.runtime.prompts, "fallback").trim(),
+        [
+          "You implement one task",
+          "- task: `/g/tasks/a.md`",
+          "- worktree: `/wt/a`",
+        ],
+      );
+      expect(fallbackPrompt).not.toBe(primaryPrompt);
     } finally {
       cleanupFlowRepo(t.repo);
     }
@@ -152,10 +176,16 @@ function registerFallbackPromptPastBase(): void {
       await runAgentTurn(t.runtime, spec(t.runtime, t.repo, { base }));
 
       const primaryPrompt = promptWithMap(t.a.calls[0]!);
-      expect(promptWithMap(t.b.calls[0]!)).not.toBe(primaryPrompt);
-      expect(
-        promptWithMap(t.b.calls[0]!).endsWith(`\n\n${primaryPrompt}`),
-      ).toBe(true);
+      const fallbackPrompt = expectNotedAsk(
+        t.b.calls[0]!,
+        resumeNote(t.runtime.prompts, "fallback").trim(),
+        [
+          "You implement one task",
+          "- task: `/g/tasks/a.md`",
+          "- worktree: `/wt/a`",
+        ],
+      );
+      expect(fallbackPrompt).not.toBe(primaryPrompt);
     } finally {
       cleanupFlowRepo(t.repo);
     }
@@ -185,7 +215,13 @@ function registerFallbackPromptRelaunchAlreadyNoted(): void {
       );
 
       const primaryPrompt = promptWithMap(t.a.calls[0]!);
-      expect(promptWithMap(t.b.calls[0]!)).toBe(primaryPrompt);
+      expect(
+        expectNotedAsk(
+          t.b.calls[0]!,
+          resumeNote(t.runtime.prompts, "fallback").trim(),
+          ["You implement one task", "- worktree: `/wt/a`"],
+        ),
+      ).toBe(primaryPrompt);
     } finally {
       cleanupFlowRepo(t.repo);
     }
@@ -210,13 +246,111 @@ function registerFallbackPromptRepairAfterEdits(): void {
 
       await runAgentTurn(t.runtime, spec(t.runtime, t.repo, { base }));
 
-      const repairPrompt = promptWithMap(t.a.calls[1]!);
-      expect(promptWithMap(t.b.calls[0]!)).not.toBe(repairPrompt);
-      expect(promptWithMap(t.b.calls[0]!).endsWith(`\n\n${repairPrompt}`)).toBe(
-        true,
+      const repairCall = t.a.calls[1]!;
+      const repairPrompt = promptWithMap(repairCall);
+      const outcomePath = repairCall.outcomePath!;
+      const repairLine = repairPrompt
+        .split("\n")
+        .find(
+          (line) =>
+            line.includes(outcomePath) &&
+            !line.trimStart().startsWith("- outcome:"),
+        );
+      expect(repairLine).toBeDefined();
+      const fallbackPrompt = expectNotedAsk(
+        t.b.calls[0]!,
+        resumeNote(t.runtime.prompts, "fallback").trim(),
+        [outcomePath, repairLine!],
       );
+      expect(fallbackPrompt).not.toBe(repairPrompt);
     } finally {
       cleanupFlowRepo(t.repo);
+    }
+  });
+}
+
+function registerEditedFallbackNearCapNote(): void {
+  it("maps an edited fallback note inside the near-cap ask", async () => {
+    const t = await tierRuntime({
+      harness: "a",
+      model: "ma",
+      fallbacks: [{ harness: "b", model: "mb" }],
+    });
+    const fixtureDir = makeTmp("factory-turn-map-overlay-");
+    try {
+      fs.mkdirSync(path.join(fixtureDir, "top", "messages"), {
+        recursive: true,
+      });
+      fs.writeFileSync(
+        path.join(fixtureDir, "top", "messages", "resume.md"),
+        "- resume: assess status first, keep going\n",
+        "utf8",
+      );
+      const buildOverlay = (pad: number) =>
+        loadPromptLibrary({
+          builtinDir: fixtureDir,
+          overrides: {
+            "top/initial/implementer": `${"x".repeat(pad)}\n- worktree: \`{{worktree}}\`\n- findings: \`{{findings}}\`\n`,
+          },
+          defaults: { ...t.runtime.prompts.defaults },
+        });
+      const base = buildOverlay(0);
+      const note = resumeNote(base, "fallback").trim();
+      expect(note.length).toBeGreaterThan(0);
+      const probe = base.child(implementerVars).render("implementer");
+      const targetBytes =
+        TURN_MAP_MAX_PROMPT_BYTES -
+        Math.max(1, Math.floor(Buffer.byteLength(note, "utf8") / 3));
+      const pad = targetBytes - Buffer.byteLength(probe, "utf8");
+      expect(pad).toBeGreaterThan(0);
+      t.runtime.prompts = buildOverlay(pad);
+      expect(
+        Buffer.byteLength(
+          t.runtime.prompts.child(implementerVars).render("implementer"),
+          "utf8",
+        ),
+      ).toBe(targetBytes);
+
+      const editedPath = path.join(t.repo.dir, "edited.txt");
+      let fallbackPrompt = "";
+      let fallbackMap = "";
+      t.a.script((req) => {
+        fs.writeFileSync(editedPath, "edit\n", "utf8");
+        return fakeTurnResult(req, quota());
+      });
+      t.b.script((req, ctx) => {
+        fallbackPrompt = req.prompt;
+        fallbackMap = promptWithMap(req);
+        expect(fs.readFileSync(editedPath, "utf8")).toBe("edit\n");
+        ctx.writeOutcome(outcome({ summary: "fallback" }));
+        return fakeTurnResult(req);
+      });
+
+      const result = await runAgentTurn(t.runtime, spec(t.runtime, t.repo));
+
+      expect(t.a.calls).toHaveLength(1);
+      expect(t.b.calls).toHaveLength(1);
+      const primaryPrompt = promptWithMap(t.a.calls[0]!);
+      const primaryBytes = Buffer.byteLength(primaryPrompt, "utf8");
+      expect(primaryBytes).toBe(targetBytes);
+      expect(primaryBytes).toBeLessThanOrEqual(TURN_MAP_MAX_PROMPT_BYTES);
+      expect(Buffer.byteLength(fallbackPrompt, "utf8")).toBeLessThanOrEqual(
+        TURN_MAP_MAX_PROMPT_BYTES,
+      );
+      expect(fallbackPrompt).not.toContain("x".repeat(64));
+      expect(fallbackPrompt).not.toContain(note);
+      expect(fallbackMap.split(note)).toHaveLength(2);
+      expect(fallbackMap).toContain("x".repeat(pad));
+      expect(fallbackMap).toContain(`- worktree: \`${t.repo.dir}\``);
+      expect(fs.readFileSync(editedPath, "utf8")).toBe("edit\n");
+      expect(result.record.promptBytes).toBe(primaryBytes);
+      expect(result.record.packBytes).toBeUndefined();
+      const dispatchedMapPath = mapPathOf(fallbackPrompt);
+      expect(dispatchedMapPath).toBeDefined();
+      expect(fs.existsSync(dispatchedMapPath!)).toBe(false);
+    } finally {
+      cleanupFlowRepo(t.repo);
+      await cleanup(fixtureDir);
     }
   });
 }
@@ -231,4 +365,6 @@ describe("fallback tiers assess first", () => {
   registerFallbackPromptRelaunchAlreadyNoted();
 
   registerFallbackPromptRepairAfterEdits();
+
+  registerEditedFallbackNearCapNote();
 });
