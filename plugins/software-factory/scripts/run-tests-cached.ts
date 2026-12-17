@@ -11,6 +11,11 @@
  * paths on hit and miss, and enforces this invocation's normalized JUnit
  * case-file set against the suite selection after declared skips.
  *
+ * A slot-admission refusal is neither: turbo rewrites the inner runner's
+ * exit code, so the refusal rides its own record file, deleted before the
+ * run and read after it ahead of report delivery. The record is never a
+ * turbo output, so a hit cannot replay a stale refusal.
+ *
  * Cache dir: TURBO_CACHE_DIR, default ~/.cache/factory/turbo.
  */
 import fs from "node:fs";
@@ -24,6 +29,7 @@ import {
   cacheState,
   reportedWorkers,
   resolveSuite,
+  slotRefusalHolders,
   suiteInputs,
 } from "./run-tests-cached-core.js";
 import { loadQuarantine, quarantinedFiles } from "./test-quarantine.js";
@@ -106,6 +112,10 @@ const junitRel = `${WORK_DIR}/${suiteName}.xml`;
 const junit = path.join(packageDir, junitRel);
 const conditionsRel = `${WORK_DIR}/${suiteName}.conditions.json`;
 const conditions = path.join(packageDir, conditionsRel);
+// The slot-refusal record (see the header): deliberately not a turbo
+// output, so a cache hit or replay can never restore a stale one.
+const slotRefusalRel = `${WORK_DIR}/${suiteName}.slot-refusal.json`;
+const slotRefusal = path.join(packageDir, slotRefusalRel);
 const taskConfig = {
   $schema: "https://turborepo.com/schema.json",
   tasks: {
@@ -117,9 +127,11 @@ const taskConfig = {
   },
 };
 fs.writeFileSync(config, JSON.stringify(taskConfig, null, 2));
-// A report or conditions record from an earlier run must not pass for this one's.
+// A report, conditions or slot-refusal record from an earlier run must not
+// pass for this one's.
 fs.rmSync(junit, { force: true });
 fs.rmSync(conditions, { force: true });
+fs.rmSync(slotRefusal, { force: true });
 
 const cache = cacheDir();
 fs.mkdirSync(cache, { recursive: true });
@@ -160,6 +172,7 @@ const run = await runProcess({
     FACTORY_SKIP_KEY: skipKey,
     FACTORY_JUNIT_PATH: junit,
     FACTORY_RUN_CONDITIONS_PATH: conditions,
+    FACTORY_SLOT_REFUSAL_PATH: slotRefusal,
     TURBO_TELEMETRY_DISABLED: "1",
     DO_NOT_TRACK: "1",
   },
@@ -171,6 +184,21 @@ const run = await runProcess({
 
 const output = `${run.stdout}${run.stderr}`;
 const cacheOutcome = cacheState(output);
+// A fresh slot refusal rides its record, not turbo's rewritten exit code,
+// and is read ahead of report delivery: absent JUnit must not rewrite an
+// occupied pool as a red run. A fresh report proves admission passed, so a
+// refusal record beside one cannot count either.
+if (run.code !== 0 && !fs.existsSync(junit) && fs.existsSync(slotRefusal)) {
+  const holders = slotRefusalHolders(fs.readFileSync(slotRefusal, "utf8"));
+  if (holders === undefined) {
+    fail(`slot refusal record unreadable: ${slotRefusalRel}`);
+  }
+  const holderText = holders.length > 0 ? holders.join(", ") : "none recorded";
+  console.error(
+    `tests gate: suite ${suiteName}: host test slot refusal (infra): ${holderText}`,
+  );
+  process.exit(126);
+}
 // The inner runner's 126/127 is host infra (it could not run or settle);
 // pass it through instead of reporting a missing report as a red test run.
 if (run.code === 126 || run.code === 127) process.exit(run.code);

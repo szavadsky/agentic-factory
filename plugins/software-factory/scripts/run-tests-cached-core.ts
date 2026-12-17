@@ -1,8 +1,8 @@
 /**
  * The pure decisions behind `scripts/run-tests-cached.ts`: the turbo inputs
  * one suite keys on, the cache outcome and worker count parsed from runner
- * output, and the suite resolution. Split out so the tests pin them by direct
- * call instead of a turbo round-trip each.
+ * output, the suite resolution, and the slot-refusal record. Split out so
+ * the tests pin them by direct call instead of a turbo round-trip each.
  */
 import type { RunCacheState } from "../src/kernel/run-conditions-types.js";
 import type { TestSuite } from "./test-suites.js";
@@ -72,4 +72,34 @@ export function resolveSuite(
     : {
         error: `unknown suite ${name}; known: ${suites.map((s) => s.name).join(", ")}`,
       };
+}
+
+/**
+ * The record kind a slot-admission refusal writes (`scripts/run-tests.ts`,
+ * admission); anything else is not a refusal record.
+ */
+export const SLOT_REFUSAL_KIND = "host-test-slot-timeout";
+
+/**
+ * Holder lines from a fresh slot-refusal record, or undefined when the text
+ * is not a well-formed one: a garbled record must not pass for an admission
+ * failure. An empty holder list is well-formed (no holder could be named).
+ */
+export function slotRefusalHolders(text: string): string[] | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== "object" || parsed === null) return undefined;
+  const record = parsed as { kind?: unknown; holders?: unknown };
+  if (record.kind !== SLOT_REFUSAL_KIND) return undefined;
+  if (
+    !Array.isArray(record.holders) ||
+    record.holders.some((holder) => typeof holder !== "string")
+  ) {
+    return undefined;
+  }
+  return record.holders;
 }

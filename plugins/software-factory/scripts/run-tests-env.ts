@@ -26,12 +26,15 @@ export function positiveSecEnv(name: string, fallback: number): number {
  * The test process's environment overrides. The `undefined` values delete
  * even names the inherited environment carries; the preload re-derives
  * `TEST_SLOT_HELD_ENV` from `TEST_SLOT_RUNNER_ENV` for the child.
+ * `FACTORY_SLOT_REFUSAL_PATH` names this runner's admission record, so a
+ * test worker holding it could forge a refusal this run never made.
  */
 export function testEnvSet(): Record<string, string | undefined> {
   return {
     [TEST_SLOT_RUNNER_ENV]: "1",
     FACTORY_JUNIT_PATH: undefined,
     FACTORY_FLAKE_PATH: undefined,
+    FACTORY_SLOT_REFUSAL_PATH: undefined,
     [SKIP_TESTS_ENV]: undefined,
     [SKIP_EXCEPT_ENV]: undefined,
     [TEST_SLOT_HELD_ENV]: undefined,
