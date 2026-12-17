@@ -14,7 +14,6 @@
   "src/kernel/prompts.ts": "split-prompts",
   "src/kernel/types/records.ts": "split-records",
   "test/cli/self-improve.test.ts": "split-self-improve-test",
-  "test/harness/acpx-turn-liveness.test.ts": "split-acpx-turn-liveness",
   "test/harness/omp-silence-probe.test.ts": "split-omp-silence-probe",
   "test/kernel/base-sync.test.ts": "split-base-sync-test",
   "test/kernel/containment.test.ts": "split-containment-test",
