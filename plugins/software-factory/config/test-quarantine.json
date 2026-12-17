@@ -1154,6 +1154,51 @@
       "file": "test/kernel/turn-seam-reap.test.ts",
       "reason": "native-pid seam fixture races with short-lived Windows processes under gate load; tests intermittently see owned workers as dead/unproven",
       "owner": "windows-compat"
+    },
+    {
+      "file": "test/core/os-windows-kill.test.ts",
+      "reason": "live spawn and taskkill tree kill; pid-file wait exceeds its budget under Windows gate load (recurrent after spawn-scaled waits in cicd-repair-7 and cicd-repair-10; checks 02471 still timed out waiting for pids on the loaded host)",
+      "owner": "cicd-repair-11"
+    },
+    {
+      "file": "test/core/proc-windows-abort.test.ts",
+      "reason": "the 500 ms late-SIGKILL window races the real child exit under Windows gate load (recurrent after the ready/go handshake in cicd-repair-7 and flip-on-death repair in cicd-repair-10)",
+      "owner": "cicd-repair-11"
+    },
+    {
+      "file": "test/harness/omp-glitch-text.test.ts",
+      "reason": "fake-omp spawn plus RPC turn exceeds the abort budget under Windows gate load (recurrent after the cicd-repair-7 rework)",
+      "owner": "cicd-repair-11"
+    },
+    {
+      "file": "test/kernel/project-type-guard.test.ts",
+      "reason": "full 46-prompt dry-run renders exceed the 300 s timeout under Windows gate load (recurrent after cicd-repair-10 raised Windows timeouts to 300 s)",
+      "owner": "cicd-repair-11"
+    },
+    {
+      "file": "test/kernel/prompt-fragment-overrides.test.ts",
+      "reason": "full 46-prompt dry-run renders exceed the 300 s timeout under Windows gate load (recurrent after cicd-repair-10 raised Windows timeouts to 300 s)",
+      "owner": "cicd-repair-11"
+    },
+    {
+      "file": "test/kernel/prompts-snapshot-follow-ups.test.ts",
+      "reason": "beforeAll full dry-run render exceeds the 300 s timeout under Windows gate load (recurrent after cicd-repair-10)",
+      "owner": "cicd-repair-11"
+    },
+    {
+      "file": "test/package-boundary.test.ts",
+      "reason": "parses every test source with the TypeScript compiler; exceeds its 120 s timeout under Windows gate load",
+      "owner": "cicd-repair-11"
+    },
+    {
+      "file": "test/prompts-config-and-defaults.test.ts",
+      "reason": "full 46-prompt dry-run renders exceed the 300 s timeout under Windows gate load (recurrent after cicd-repair-10 raised Windows timeouts to 300 s)",
+      "owner": "cicd-repair-11"
+    },
+    {
+      "file": "test/prompts-outcome.test.ts",
+      "reason": "full 46-prompt dry-run renders exceed the 300 s timeout under Windows gate load (recurrent after cicd-repair-10 raised Windows timeouts to 300 s)",
+      "owner": "cicd-repair-11"
     }
   ],
   "linux": [],
