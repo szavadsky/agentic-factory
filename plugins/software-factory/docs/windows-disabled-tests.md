@@ -469,11 +469,12 @@ registry below remains for single cases.
 - dispatch-side checker outage > an exhausted epic checker ends the wave as a resumable infra stop
 - epic checker outage > waits, reruns the epic check, and uses its verdict
 
-## test/kernel/turn-seam-reap.test.ts (3)
+## test/kernel/turn-seam-reap.test.ts (4)
 
 - turn seam reap > reaps a fake infra turn's stray
 - turn seam reap > reaps a fake turn's detached sleep before settle, sparing a live seam
 - turn seam reap > reaps a non-reaping harness's stray through the kernel backstop
+- turn seam reap > kills an aborted acpx prompt's tree
 
 ## test/kernel/validate-cmd.test.ts (8)
 

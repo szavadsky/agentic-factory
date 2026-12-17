@@ -155,6 +155,48 @@ rl.on("line", (line) => {
 `;
 }
 
+async function abortedAcpxPromptTree(): Promise<void> {
+  const dir = makeTmp("turn-seam-acpx-abort-");
+  const leaderFile = path.join(dir, "leader.pid");
+  const childFile = path.join(dir, "child.pid");
+  let leader: number | undefined;
+  let child: number | undefined;
+  const abort = new AbortController();
+  let running: ReturnType<typeof runPromptProcess> | undefined;
+  try {
+    const runtime = acpxRuntime(dir);
+    const inner = `echo $$ > ${quote(childFile)}; sleep 10 </dev/null >/dev/null 2>&1`;
+    const script = [
+      `trap "" TERM`,
+      `echo $$ > ${quote(leaderFile)}`,
+      `${DETACH} sh -c ${quote(inner)} </dev/null >/dev/null 2>&1 &`,
+      "wait",
+    ].join("\n");
+    running = runPromptProcess(
+      runtime,
+      { agent: "test", env: {} },
+      ["-c", script],
+      dir,
+      { responseMs: 0, noProgressMs: 0, abortMs: 10_000 },
+      new AcpxTranscriptParser(),
+      undefined,
+      abort.signal,
+    );
+    leader = await waitForPid(leaderFile);
+    child = await waitForPid(childFile);
+    abort.abort();
+    const result = await running;
+    expect(result.aborted).toBe(true);
+    expect(await waitDead([leader, child])).toEqual([]);
+  } finally {
+    killGroupBestEffort(leader);
+    killGroupBestEffort(child);
+    await reapGateProcesses(dir);
+    await running?.catch(() => undefined);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 describe("turn seam reap", () => {
   it.skipIf(process.platform === "win32")(
     "reaps a fake turn's detached sleep before settle, sparing a live seam",
@@ -381,47 +423,11 @@ describe("turn seam reap", () => {
     }
   }, 30_000);
 
-  it("kills an aborted acpx prompt's tree", async () => {
-    const dir = makeTmp("turn-seam-acpx-abort-");
-    const leaderFile = path.join(dir, "leader.pid");
-    const childFile = path.join(dir, "child.pid");
-    let leader: number | undefined;
-    let child: number | undefined;
-    const abort = new AbortController();
-    let running: ReturnType<typeof runPromptProcess> | undefined;
-    try {
-      const runtime = acpxRuntime(dir);
-      const inner = `echo $$ > ${quote(childFile)}; sleep 10 </dev/null >/dev/null 2>&1`;
-      const script = [
-        `trap "" TERM`,
-        `echo $$ > ${quote(leaderFile)}`,
-        `${DETACH} sh -c ${quote(inner)} </dev/null >/dev/null 2>&1 &`,
-        "wait",
-      ].join("\n");
-      running = runPromptProcess(
-        runtime,
-        { agent: "test", env: {} },
-        ["-c", script],
-        dir,
-        { responseMs: 0, noProgressMs: 0, abortMs: 10_000 },
-        new AcpxTranscriptParser(),
-        undefined,
-        abort.signal,
-      );
-      leader = await waitForPid(leaderFile);
-      child = await waitForPid(childFile);
-      abort.abort();
-      const result = await running;
-      expect(result.aborted).toBe(true);
-      expect(await waitDead([leader, child])).toEqual([]);
-    } finally {
-      killGroupBestEffort(leader);
-      killGroupBestEffort(child);
-      await reapGateProcesses(dir);
-      await running?.catch(() => undefined);
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  }, 30_000);
+  it.skipIf(process.platform === "win32")(
+    "kills an aborted acpx prompt's tree",
+    abortedAcpxPromptTree,
+    30_000,
+  );
 
   it("reaps an omp turn's detached sleep, sparing a live seam", async () => {
     const tmp = makeTmp("turn-seam-omp-");
