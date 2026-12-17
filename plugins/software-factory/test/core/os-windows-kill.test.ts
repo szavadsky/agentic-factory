@@ -6,6 +6,10 @@ import { waitDead, waitForPids } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { SPAWN_ALLOWANCE_MS } from "../helpers/host-latency.js";
 
+/** Pid wait plus the taskkill spawn bound (30 s, windows.ts) and the death poll, with margin: the bun timeout must not fire mid-assertion after a legitimate slow spawn. */
+const PID_WAIT_MS = 30_000 + SPAWN_ALLOWANCE_MS * 6;
+const TEST_TIMEOUT_MS = PID_WAIT_MS + 90_000;
+
 describe("Windows forceful tree kill (live)", () => {
   it.skipIf(process.platform !== "win32")(
     "SIGTERM leaves neither console child nor grandchild alive once it returns",
@@ -20,17 +24,36 @@ describe("Windows forceful tree kill (live)", () => {
         `setInterval(() => {}, 1000);`,
       ].join("\n");
       const child = spawn(process.execPath, ["-e", script], {
-        stdio: "ignore",
+        stdio: ["ignore", "ignore", "pipe"],
         windowsHide: true,
         env: { ...process.env, OS_WINDOWS_KILL_PID_FILE: pidFile },
+      });
+      let stderr = "";
+      child.stderr?.setEncoding("utf8");
+      child.stderr?.on("data", (chunk: string) => {
+        stderr = (stderr + chunk).slice(-4096);
+      });
+      // A child that dies before recording its tree fails here, naming its
+      // stderr; a late exit is the kill below, after the race has settled.
+      const exited = new Promise<never>((_resolve, reject) => {
+        const fail = (detail: string) =>
+          reject(
+            new Error(
+              `kill fixture child ended before recording pids (${detail}): ${stderr.trim()}`,
+            ),
+          );
+        child.once("exit", (code, signal) =>
+          fail(`code ${code}, signal ${signal}`),
+        );
+        child.once("error", (error) => fail(error.message));
       });
       try {
         // Under multi-gate load each spawn takes seconds; the default pid
         // wait expires before the child even records its tree.
-        const pids = await waitForPids(
-          pidFile,
-          30_000 + SPAWN_ALLOWANCE_MS * 6,
-        );
+        const pids = await Promise.race([
+          waitForPids(pidFile, PID_WAIT_MS),
+          exited,
+        ]);
         expect(pids[0]).toBe(child.pid);
         expect(pids).toHaveLength(2);
         const os = hostOs();
@@ -42,6 +65,6 @@ describe("Windows forceful tree kill (live)", () => {
         if (child.pid) hostOs().killGroup(child.pid, "SIGKILL");
       }
     },
-    60_000 + SPAWN_ALLOWANCE_MS * 6,
+    TEST_TIMEOUT_MS,
   );
 });

@@ -1157,8 +1157,8 @@
     },
     {
       "file": "test/core/os-windows-kill.test.ts",
-      "reason": "live spawn and taskkill tree kill; pid-file wait exceeds its budget under Windows gate load (recurrent after spawn-scaled waits in cicd-repair-7 and cicd-repair-10; checks 02471 still timed out waiting for pids on the loaded host)",
-      "owner": "cicd-repair-11"
+      "reason": "live spawn and taskkill tree kill; pid-file wait exceeds its budget under Windows gate load (recurrent after spawn-scaled waits in cicd-repair-7 and cicd-repair-10; checks 02471 and adjudication 2474 still timed out waiting for pids on the loaded host, re-adjudicated by cicd-repair-14)",
+      "owner": "cicd-repair-14"
     },
     {
       "file": "test/core/proc-windows-abort.test.ts",
@@ -1167,8 +1167,8 @@
     },
     {
       "file": "test/harness/omp-glitch-text.test.ts",
-      "reason": "fake-omp spawn plus RPC turn exceeds its budgets under Windows gate load (recurrent after the cicd-repair-7 rework and the windows-seam-job raise of the ready budget from 5s to 80s; still failing focused gate runs in adjudication 2439 with omp RPC timeout waiting for ready, re-adjudicated by cicd-repair-12)",
-      "owner": "cicd-repair-12"
+      "reason": "fake-omp spawn plus RPC turn exceeds its budgets under Windows gate load (recurrent after the cicd-repair-7 rework raised the ready budget from 5s to 80s; adjudications 2439 and 2474 still timed out waiting for ready on focused gate reruns, re-adjudicated by cicd-repair-14)",
+      "owner": "cicd-repair-14"
     },
     {
       "file": "test/kernel/project-type-guard.test.ts",
