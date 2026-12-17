@@ -97,12 +97,16 @@ export function makeWorkspace(
     describe?: string;
   }[],
   setup: string[] = [],
-  options: { process?: Record<string, unknown> } = {},
+  options: {
+    process?: Record<string, unknown>;
+    gateBaseline?: boolean;
+  } = {},
 ): Workspace {
   const { repo: app, goal } = setupFlowRepo({
     goal: "multi",
     gates,
     setup,
+    gateBaseline: options.gateBaseline === true,
     ...(options.process ? { process: options.process } : {}),
   });
   const siblings = Array.from({ length: projectsCount - 1 }, () =>
@@ -117,6 +121,7 @@ export function makeWorkspace(
       gitBackEnd: { name: "repo-xml", layout: "repos.xml" },
       setup,
       gates,
+      ...(options.gateBaseline ? { gateBaseline: true } : {}),
     }),
   );
   app.commit("repo manifest");

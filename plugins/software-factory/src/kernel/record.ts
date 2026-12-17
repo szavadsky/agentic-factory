@@ -81,12 +81,14 @@ export async function startChecks(
 export async function finishWithInfraError(
   turn: { finish(end: RecordEnd): Promise<StepRecord> },
   err: unknown,
+  opts: { tree?: string } = {},
 ): Promise<StepRecord> {
   const detail = errorMessage(err).trim() || "step failed before finish";
   return turn.finish({
     stop: { kind: "infra", cause: "crash", details: detail },
     ok: false,
     cause: makeCause("infra", detail),
+    ...(opts.tree !== undefined ? { tree: opts.tree } : {}),
   });
 }
 
