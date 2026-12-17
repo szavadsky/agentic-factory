@@ -186,6 +186,7 @@ export async function previousPlanBaseline(
 ): Promise<{
   iteration: number;
   plans: PlanText[];
+  baseline: StoredBaseline;
   session?: SessionRef;
   sessions?: Record<string, SessionRef>;
 } | null> {
@@ -205,6 +206,7 @@ export async function previousPlanBaseline(
     return {
       iteration,
       plans: baselinePlans(baseline),
+      baseline,
       ...(sessions?.session ? { session: sessions.session } : {}),
       ...(sessions?.sessions ? { sessions: sessions.sessions } : {}),
     };
@@ -315,7 +317,7 @@ function baselineOf(
   return out;
 }
 
-function editKeepMap(
+export function editKeepMap(
   edits: readonly BulletEdit[],
 ): Map<string, { rel: string; text: string }> {
   return new Map(

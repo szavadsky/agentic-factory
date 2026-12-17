@@ -20,12 +20,12 @@ import type {
   StepRecord,
   TaskFile,
 } from "../types.js";
+import { depsOnlySlugs, deriveRungFindings } from "./derive-write.js";
 import {
   openTaskTexts,
   previousPlanBaseline,
   storePlanBulletBaseline,
 } from "./plan-bullets.js";
-import { onlyDepsChanged } from "./routes/plan-check-deps.js";
 import { planDiffIgnoredSlugs } from "./plan-bullet-edits.js";
 import { planDiffPrompt, pmLadderNote, pmTurnVars } from "./prompts.js";
 import {
@@ -39,7 +39,6 @@ import {
   unfixedBaseline,
 } from "./reconcile.js";
 import { recordPmRejection } from "./reject.js";
-import { scopeWriteFindings } from "./rules.js";
 import { pmScopeKey, scopeEpic, scopePlanFile } from "./scope.js";
 import type {
   PmMandate,
@@ -153,6 +152,7 @@ export async function setupPmTurn(
     taskSnapshot,
     baseline,
     baselineKeys: new Set(baseline.map(findingKey)),
+    bulletBaseline: previous?.baseline ?? null,
   };
 }
 
@@ -196,7 +196,7 @@ export async function runPm(
         failure,
       }),
     );
-    const findings = await rungFindings(runtime, opts, setup, index + 1);
+    const findings = await deriveRungFindings(runtime, opts, setup, index + 1);
     const introduced = introducedFindings(findings, setup.baselineKeys);
     const outcome = result.outcome;
     if (outcome?.status === "done" && introduced.length === 0) {
@@ -227,29 +227,6 @@ export async function runPm(
   }
 
   return { status: "exhausted", rungs };
-}
-
-/** The graph findings after one rung, plus the scope's own task-write check. */
-async function rungFindings(
-  runtime: KernelRuntime,
-  opts: { iteration: number; state: State },
-  setup: PmTurnSetup,
-  round: number,
-): Promise<string[]> {
-  return [
-    ...(await graphFindings(
-      runtime,
-      { iteration: opts.iteration, state: opts.state, round },
-      setup.plansBefore,
-      setup.taskSnapshot,
-    )),
-    ...scopeWriteFindings(
-      setup.scope,
-      setup.taskSnapshot,
-      await runtime.store.tasks.texts(),
-      (await readTasks(runtime)).tasks,
-    ),
-  ];
 }
 
 /** One rung's prompt inputs: its plan diff, task files and de-novo retry note. */
@@ -356,18 +333,7 @@ async function acceptPmTurn(
   const texts = await runtime.store.tasks.texts();
   // A turn that only rewrote a slug's deps applied a dependency-only update:
   // it advances that slug's baseline once, without a revision bump.
-  const depsOnly = new Set<string>();
-  for (const slug of setup.taskSnapshot.keys()) {
-    const before = setup.taskSnapshot.get(slug);
-    const after = texts.get(slug);
-    if (
-      before !== undefined &&
-      after !== undefined &&
-      onlyDepsChanged(before, after, slug, runtime.configs.process.taskTypes)
-    ) {
-      depsOnly.add(slug);
-    }
-  }
+  const depsOnly = depsOnlySlugs(runtime, setup.taskSnapshot, texts);
   await storePlanBulletBaseline(
     runtime,
     opts.iteration,

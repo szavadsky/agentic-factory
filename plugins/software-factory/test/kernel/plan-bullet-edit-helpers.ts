@@ -224,6 +224,7 @@ export async function secondBoundary(
   onPm?: () => void,
   marks = 1,
   opts: { drainedEpics?: BoundaryOptions["drainedEpics"] } = {},
+  decision: "continue" | "blocked" = "continue",
 ): Promise<Fixture> {
   const { runtime, harness, planPath } = fixture;
   harness.script(
@@ -274,11 +275,38 @@ export async function secondBoundary(
       ctx.writeOutcome(outcome({ summary: "the plan stands" }));
       return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: "pm" }) },
+    { when: whenTurn({ step: "pm" }), fallback: true },
   );
   const result = await runBoundary(runtime, { relaunch: false, ...opts });
-  expect(result.decision).toBe("continue");
+  expect(result.decision).toBe(decision);
   return fixture;
+}
+
+/** Runs a second boundary expecting a blocked outcome. */
+export async function secondBoundaryBlocked(
+  fixture: Fixture,
+  edit: (plan: string) => string,
+  returnPrompt?: (prompt: string) => void,
+  onPm?: () => void,
+  marks = 1,
+): Promise<Fixture> {
+  return secondBoundary(
+    fixture,
+    edit,
+    returnPrompt,
+    onPm,
+    marks,
+    {},
+    "blocked",
+  );
+}
+
+/** Writes a simple task file for `slug` into the tasks directory. */
+export function writeSimpleTask(runtime: KernelRuntime, slug: string): void {
+  fs.writeFileSync(
+    path.join(runtime.store.tasksDir, `${slug}.md`),
+    simpleTask(slug, `${slug}.txt`),
+  );
 }
 
 export function returns(fixture: Fixture): string[] {

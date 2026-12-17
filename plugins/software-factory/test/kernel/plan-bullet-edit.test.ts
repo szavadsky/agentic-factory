@@ -18,7 +18,9 @@ import {
   reparkAtRevision,
   returns,
   secondBoundary,
+  secondBoundaryBlocked,
   startAlpha,
+  writeSimpleTask,
 } from "./plan-bullet-edit-helpers.js";
 import { cleanupFlowRepo } from "./s2-helpers.js";
 
@@ -32,7 +34,7 @@ describe("a started task's bullet edited in place", () => {
     try {
       await startAlpha(fixture.runtime);
       let prompt = "";
-      await secondBoundary(
+      await secondBoundaryBlocked(
         fixture,
         (plan) => plan.replace("order: at once.", "order: after beta."),
         (text) => {
@@ -77,7 +79,7 @@ describe("a started task's bullet edited in place", () => {
       await startAlpha(fixture.runtime);
       await amendThroughStall(fixture, "alpha");
       let prompt = "";
-      await secondBoundary(
+      await secondBoundaryBlocked(
         fixture,
         (plan) => plan.replace("order: at once.", "order: after beta."),
         (text) => {
@@ -97,7 +99,7 @@ describe("a started task's bullet edited in place", () => {
       await startAlpha(fixture.runtime);
       await amendThroughPlanCheck(fixture, "alpha");
       let prompt = "";
-      await secondBoundary(
+      await secondBoundaryBlocked(
         fixture,
         (plan) => plan.replace("order: at once.", "order: after beta."),
         (text) => {
@@ -137,7 +139,7 @@ describe("a pending task's edit without a revision bump", () => {
     const fixture = await derivedGoal();
     try {
       let prompt = "";
-      await secondBoundary(
+      await secondBoundaryBlocked(
         fixture,
         (plan) => plan.replace("order: at once.", "order: after beta."),
         (text) => {
@@ -170,7 +172,7 @@ describe("a pending task's edit without a revision bump", () => {
     const fixture = await derivedMilestoneGoal();
     try {
       let prompt = "";
-      await secondBoundary(
+      await secondBoundaryBlocked(
         fixture,
         (plan) =>
           plan.replace(
@@ -209,7 +211,7 @@ describe("a pending task's edit without a revision bump", () => {
   it("keeps a milestone edit finding across later derive stores until the task bumps revision", async () => {
     const fixture = await derivedMilestoneGoal();
     try {
-      await secondBoundary(fixture, (plan) =>
+      await secondBoundaryBlocked(fixture, (plan) =>
         plan.replace(
           "direction: Build alpha first.",
           "direction: Build beta first.",
@@ -239,7 +241,7 @@ describe("a pending task's edit without a revision bump", () => {
   it("clears a persisted milestone edit finding when the plan reverts the milestone text", async () => {
     const fixture = await derivedMilestoneGoal();
     try {
-      await secondBoundary(fixture, (plan) =>
+      await secondBoundaryBlocked(fixture, (plan) =>
         plan.replace(
           "direction: Build alpha first.",
           "direction: Build beta first.",
@@ -269,7 +271,7 @@ describe("a pending task's edit without a revision bump", () => {
       { alpha: withMilestone("alpha"), gamma: withMilestone("gamma") },
     );
     try {
-      await secondBoundary(
+      await secondBoundaryBlocked(
         fixture,
         (plan) =>
           plan.replace(
@@ -282,7 +284,7 @@ describe("a pending task's edit without a revision bump", () => {
       );
       expect(returns(fixture)).toHaveLength(1);
       let thirdPrompt = "";
-      await secondBoundary(
+      await secondBoundaryBlocked(
         fixture,
         (plan) => `${plan}\n## note\nPlan stands.\n`,
         (text) => {
@@ -332,11 +334,17 @@ describe("a pending task's edit without a revision bump", () => {
 async function expectNoReturn(
   edit: (plan: string) => string,
   before?: (runtime: KernelRuntime) => Promise<unknown>,
+  onPm?: (runtime: KernelRuntime) => void,
 ): Promise<void> {
   const fixture = await derivedGoal();
   try {
     await before?.(fixture.runtime);
-    await secondBoundary(fixture, edit);
+    await secondBoundary(
+      fixture,
+      edit,
+      undefined,
+      onPm && (() => onPm(fixture.runtime)),
+    );
     // The review ran on the changed plan; the bullet check is what stayed quiet.
     expect(
       fixture.harness.calls.some(
@@ -355,7 +363,11 @@ describe("bullets the plan return does not report", () => {
   });
 
   it("reports nothing for a new bullet", async () => {
-    await expectNoReturn((plan) => `${plan}\n- beta — Create beta.\n`);
+    await expectNoReturn(
+      (plan) => `${plan}\n- beta — Create beta.\n`,
+      undefined,
+      (runtime) => writeSimpleTask(runtime, "beta"),
+    );
   });
 });
 
@@ -391,6 +403,8 @@ describe("bullets that are history or a sanctioned leave", () => {
     await expectNoReturn(
       (plan) =>
         `${plan.replace("Create alpha.", "Create alpha later.")}cancelled: alpha — replaced by alpha-v2\n- alpha-v2 — Continue the work.\n`,
+      undefined,
+      (runtime) => writeSimpleTask(runtime, "alpha-v2"),
     );
   });
 });

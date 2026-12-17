@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness } from "../../src/harness/fake/index.js";
+import { parseTaskFile } from "../../src/kernel/tasks.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
@@ -55,4 +56,24 @@ export function pmWriteTaskText(runtime: KernelRuntime, text: string): void {
     text,
     "utf8",
   );
+}
+
+export function taskFilePath(runtime: KernelRuntime, slug: string): string {
+  return path.join(runtime.store.tasksDir, `${slug}.md`);
+}
+
+export function readTaskFile(runtime: KernelRuntime, slug: string) {
+  return parseTaskFile(
+    fs.readFileSync(taskFilePath(runtime, slug), "utf8"),
+    slug,
+    runtime.configs.process.taskTypes,
+  );
+}
+
+export async function pmValidateRejections(
+  runtime: KernelRuntime,
+): Promise<string[]> {
+  return (await runtime.store.listRecords())
+    .filter((rec) => rec.step === "pm-validate" && rec.ok === false)
+    .map((rec) => JSON.stringify(rec));
 }

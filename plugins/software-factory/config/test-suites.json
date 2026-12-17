@@ -195,6 +195,7 @@
         "test/kernel/derive-task-empty-gate-fix-deferral.test.ts",
         "test/kernel/derive-task.test.ts",
         "test/kernel/derive.test.ts",
+        "test/kernel/derive-write-proof.test.ts",
         "test/kernel/cicd-unblock-repair.test.ts",
         "test/kernel/cicd-repair-failure-escalation.test.ts",
         "test/kernel/cicd-escalation.test.ts",
