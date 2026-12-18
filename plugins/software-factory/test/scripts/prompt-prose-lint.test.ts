@@ -86,6 +86,11 @@ describe("promptProseProblems filtering and allowlist", () => {
       "src/kernel/prompt-var-registry.ts",
       'export const PROMPT_VARS = [{ name: "repair", level: "turn", meaning: "You are the repair turn.", sample: "" }];\n',
     );
+    writeTmpFile(
+      root,
+      "src/kernel/prompt-var-registry/turn.ts",
+      'export const TURN_PROMPT_VARS = [{ name: "repair", level: "turn", meaning: "You are the repair turn.", sample: "" }];\n',
+    );
 
     expect(promptProseProblems(root)).toEqual([]);
   });

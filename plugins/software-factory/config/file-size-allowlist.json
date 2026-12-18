@@ -6,7 +6,6 @@
   "src/kernel/pm/prompts.ts": "split-pm-prompts",
   "src/kernel/pm/plan-bullets.ts": "split-plan-bullets",
   "src/kernel/pm/routes/steer.ts": "split-steer-route",
-  "src/kernel/prompt-var-registry.ts": "split-prompt-var-registry",
   "src/kernel/prompts.ts": "split-prompts",
   "src/kernel/types/records.ts": "split-records",
   "test/cli/self-improve.test.ts": "split-self-improve-test",
