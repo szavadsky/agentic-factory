@@ -184,4 +184,36 @@ describe("prompts: PromptLibrary", () => {
       }).render("envtest"),
     ).toBe("YES");
   });
+  it("snapshots bundled prompts once while overlays remain live", () => {
+    const overlay = makeTmp("prompts-overlay-live-");
+    try {
+      fs.mkdirSync(path.join(overlay, "steps"), { recursive: true });
+      fs.writeFileSync(
+        path.join(overlay, "steps", "develop.md"),
+        "overlay one {{task}}",
+      );
+      const lib = loadPromptLibrary({
+        builtinDir: dir,
+        overrideDirs: [overlay],
+        snapshotBuiltin: true,
+      });
+      const originalContainment = lib.render("include/_shared/containment", {});
+      fs.writeFileSync(
+        path.join(dir, "include", "_shared", "containment.md"),
+        "Changed containment.",
+      );
+      fs.writeFileSync(
+        path.join(overlay, "steps", "develop.md"),
+        "overlay two {{task}}",
+      );
+      expect(lib.render("include/_shared/containment", {})).toBe(
+        originalContainment,
+      );
+      expect(lib.render("steps/develop", { task: "A" })).toBe("overlay two A");
+      fs.writeFileSync(path.join(dir, "steps", "added.md"), "added later");
+      expect(() => lib.render("steps/added", {})).toThrow("not found");
+    } finally {
+      removeTree(overlay);
+    }
+  });
 });

@@ -51,6 +51,8 @@ interface PromptLayer {
   addenda?: Record<string, readonly string[]>;
   /** True for the config-overrides layer, whose texts outrank shipped templates. */
   overrides?: boolean;
+  /** True for a bundled-prompt snapshot loaded once per process. */
+  frozen?: boolean;
 }
 
 /** The placement marker an addendum stack replaces (first occurrence only). */
@@ -73,6 +75,7 @@ function layerDir(layer: PromptLayer): string | undefined {
 
 function layerSupplies(layer: PromptLayer, identity: string): boolean {
   if (layer.texts?.[identity] !== undefined) return true;
+  if (layer.frozen) return false;
   const dir = layerDir(layer);
   return dir !== undefined && fs.existsSync(path.join(dir, `${identity}.md`));
 }
@@ -80,10 +83,12 @@ function layerSupplies(layer: PromptLayer, identity: string): boolean {
 function layerText(layer: PromptLayer, identity: string): string {
   const text = layer.texts?.[identity];
   if (text !== undefined) return text;
+  if (layer.frozen) throw new Error(`Prompt fragment "${identity}" not found`);
   return fs.readFileSync(path.join(layerDir(layer)!, `${identity}.md`), "utf8");
 }
 
 function layerAddenda(layer: PromptLayer, identity: string): string[] {
+  if (layer.frozen) return [...(layer.addenda?.[identity] ?? [])];
   const texts: string[] = [];
   const dir = layerDir(layer);
   if (dir !== undefined) {
@@ -96,6 +101,7 @@ function layerAddenda(layer: PromptLayer, identity: string): string[] {
 
 function layerHasAddendum(layer: PromptLayer, identity: string): boolean {
   if ((layer.addenda?.[identity]?.length ?? 0) > 0) return true;
+  if (layer.frozen) return false;
   const dir = layerDir(layer);
   return (
     dir !== undefined &&
@@ -139,6 +145,7 @@ function resumedIdentityOf(
 
 /** The bare `top/resumed/` names `layer` supplies on disk, added to `into`. */
 function diskResumedNames(layer: PromptLayer, into: Set<string>): void {
+  if (layer.frozen) return;
   const dir = layerDir(layer);
   if (dir === undefined) return;
   const resumedDir = path.join(dir, "top", "resumed");
@@ -198,10 +205,13 @@ function sourceOf(
   const baseRank = layers.findIndex((layer) => layerSupplies(layer, identity));
   const addenda: string[] = [];
   for (let rank = baseRank; rank >= 0; rank -= 1) {
-    const layerDirName = layerDir(layers[rank]!);
+    const layer = layers[rank]!;
+    const layerDirName = layerDir(layer);
     if (layerDirName === undefined) continue;
     const file = path.join(layerDirName, `${identity}.addendum.md`);
-    if (fs.existsSync(file)) addenda.push(file);
+    if (layer.frozen) {
+      if ((layer.addenda?.[identity]?.length ?? 0) > 0) addenda.push(file);
+    } else if (fs.existsSync(file)) addenda.push(file);
   }
   return {
     filepath:
@@ -365,6 +375,15 @@ function createEngine(layers: readonly PromptLayer[]): Liquid {
     const dir = layerDir(layer);
     return dir === undefined ? [] : [dir];
   });
+  const frozenDirs = layers.flatMap((layer) => {
+    const dir = layer.frozen ? layerDir(layer) : undefined;
+    return dir === undefined ? [] : [dir];
+  });
+  const underFrozen = (file: string): boolean =>
+    frozenDirs.some((dir) => {
+      const rel = path.relative(dir, file);
+      return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+    });
   /** Whether `file` is the base file of the dir supplying its identity. */
   const suppliesAt = (file: string, identity: string): boolean => {
     const dir = supplyingDir(layers, identity);
@@ -393,11 +412,28 @@ function createEngine(layers: readonly PromptLayer[]): Liquid {
     sep: path.sep,
     dirname: (file) => path.dirname(file),
     resolve: resolveWithExt,
-    existsSync: (file) => effective(file) !== undefined || fs.existsSync(file),
-    readFileSync: (file) => effective(file) ?? fs.readFileSync(file, "utf8"),
+    existsSync: (file) =>
+      effective(file) !== undefined ||
+      (!underFrozen(file) && fs.existsSync(file)),
+    readFileSync: (file) => {
+      const text = effective(file);
+      if (text !== undefined) return text;
+      if (underFrozen(file)) {
+        throw new Error(`ENOENT: no such file or directory, open '${file}'`);
+      }
+      return fs.readFileSync(file, "utf8");
+    },
     exists: async (file) =>
-      effective(file) !== undefined || fs.existsSync(file),
-    readFile: async (file) => effective(file) ?? fs.readFileSync(file, "utf8"),
+      effective(file) !== undefined ||
+      (!underFrozen(file) && fs.existsSync(file)),
+    readFile: async (file) => {
+      const text = effective(file);
+      if (text !== undefined) return text;
+      if (underFrozen(file)) {
+        throw new Error(`ENOENT: no such file or directory, open '${file}'`);
+      }
+      return fs.readFileSync(file, "utf8");
+    },
     containsSync: contains,
     contains: async (root, file) => contains(root, file),
   };
@@ -775,6 +811,7 @@ function checkFlatLayerDirs(
   shippedDir: string | undefined,
 ): void {
   for (const layer of layers) {
+    if (layer.frozen) continue;
     const dir = layerDir(layer);
     if (dir !== undefined && fs.existsSync(dir)) {
       checkStaleAgentDir(shippedDir, dir);
@@ -874,6 +911,8 @@ export function loadPromptLibrary(opts: {
   overrides?: Record<string, string>;
   defaults?: Record<string, unknown>;
   env?: Record<string, string>;
+  /** Snapshot the bundled directory once per process instead of reading it per render. */
+  snapshotBuiltin?: boolean;
 }): PromptLibrary {
   const overrides = opts.overrides ?? {};
   checkOverrides(overrides);
@@ -884,7 +923,9 @@ export function loadPromptLibrary(opts: {
   const layers: PromptLayer[] = [
     ...(Object.keys(texts).length > 0 ? [{ texts, overrides: true }] : []),
     ...(opts.overrideDirs ?? []).map((dir) => ({ dir })),
-    { dir: opts.builtinDir },
+    opts.snapshotBuiltin === true
+      ? frozenBundledLayer(opts.builtinDir)
+      : { dir: opts.builtinDir },
   ];
   return libraryFromLayers(layers, {
     defaults: opts.defaults,
@@ -902,6 +943,7 @@ let builtinLibrary: PromptLibrary | undefined;
 export function builtinPrompts(): PromptLibrary {
   builtinLibrary ??= loadPromptLibrary({
     builtinDir: path.join(packageRoot, "prompts"),
+    snapshotBuiltin: true,
   });
   return builtinLibrary;
 }
@@ -993,6 +1035,34 @@ function promptEnv(
  * record. The validate command names the launch's run config file when it
  * exists, so a PM outcome is checked against the launch's own limits.
  */
+const frozenBundledLayers = new Map<string, PromptLayer>();
+
+/** Snapshot the packaged prompt tree once per path so landed prompt edits wait for a restart. */
+function frozenBundledLayer(dir: string): PromptLayer {
+  const resolved = path.resolve(dir);
+  const cached = frozenBundledLayers.get(resolved);
+  if (cached !== undefined) return cached;
+  const texts: Record<string, string> = {};
+  const addenda: Record<string, string[]> = {};
+  for (const file of walkMarkdownFiles(resolved)) {
+    const rel = path.relative(resolved, file).split(path.sep).join("/");
+    if (rel.endsWith(".addendum.md")) {
+      const identity = normalizeIdentity(rel.slice(0, -".addendum.md".length));
+      let list = addenda[identity];
+      if (list === undefined) {
+        list = [];
+        addenda[identity] = list;
+      }
+      list.push(fs.readFileSync(file, "utf8"));
+    } else {
+      texts[normalizeIdentity(rel)] = fs.readFileSync(file, "utf8");
+    }
+  }
+  const layer: PromptLayer = { dir: resolved, texts, addenda, frozen: true };
+  frozenBundledLayers.set(resolved, layer);
+  return layer;
+}
+
 export function loadPrompts(
   process: ProcessConfig,
   targetOrRoot: LaunchTarget | string,
@@ -1011,6 +1081,7 @@ export function loadPrompts(
   const schemasDir =
     goalDir === undefined ? undefined : goalSchemasDir(goalDir);
   const builtinDir = path.join(packageRoot, "prompts");
+  const builtinLayer = frozenBundledLayer(builtinDir);
   const preset = run?.preset;
   const presetCalibration = preset
     ? process.presets?.[preset]?.calibration?.trim()
@@ -1051,59 +1122,56 @@ export function loadPrompts(
     runConfigPath !== undefined && fs.existsSync(runConfigPath)
       ? runConfigPath
       : undefined;
-  return libraryFromLayers(
-    [runLayer, repoLayer, processLayer, { dir: builtinDir }],
-    {
-      // An explicit env wins, including an empty object.
-      env: env ?? promptEnv(),
-      // Round 1 has no fix to judge; promptVars overrides this with the current
-      // fix round's dispositions wherever they exist.
-      // A reviewer includes its author's body partial; the diff
-      // reviewer's author is the implementer unless the turn names another.
-      defaults: {
-        validate_cmd: validateCmd(undefined, undefined, runConfigFile),
-        schemas_dir: schemasDir ?? "",
-        outcome_schema_path: outcomeSchemaPathForGoal(outcomeSchema, goalDir),
-        author: DEFAULT_PROMPT_AUTHOR,
-        cleanliness_revision: "false",
-        // A one-repo project has no second worktree line; promptVars supplies the set.
-        worktrees: "",
-        // The multirepo cwd note; empty on a one-repo project.
-        multirepo_note: multirepoNote(repo?.gitBackEnd),
-        // A task with no environment notes renders none; promptVars supplies them per task.
-        env_notes: "",
-        prior_concerns: "",
-        // A task with no open earlier raise renders no carry; promptVars supplies one per fix round.
-        upscope_raise: "",
-        // A task with no finished knowledge deps renders no findings; promptVars supplies them.
-        dep_findings: "",
-        // A task without a milestone or with a limit-free milestone renders no limits;
-        // buildVars supplies the milestone's limits line per task.
-        milestone_limits: "",
-        // A render that knows no task asks no shape; promptVars supplies it per task.
-        delivery_shape: "",
-        // No launch mode or no slow gate renders no QA slow-suite overlay.
-        slow_gates: "",
-        fix_dispositions: "",
-        // A render that knows no flow step asks no standalone escalation.
-        upscope_ask: "",
-        outcome_schema: outcomeExampleVar(DEFAULT_PROMPT_AUTHOR, "any"),
-        task_frontmatter: taskFrontmatterVar(),
-        task_types: taskTypesVar(process.taskTypes, process.taskTypeGroups),
-        tiers: tierNamesVar(aliases),
-        milestone_fields: milestoneFieldsVar(),
-        ...CHECK_HANDOFF_DEFAULTS,
-        // A render with no base record must never read as a clean base: the
-        // reviewer treats a "pre-existing" claim without a record as a finding.
-        base_gates: BASE_GATES_NOT_RECORDED,
-        ...HIERARCHY_DEFAULTS,
-        // Renderer default for the project type; empty when the process config
-        // does not declare one.
-        project_type: process.projectType ?? "",
-        // A render that knows no harness gets the generic launch text; the
-        // steered hierarchy supplies `steer` for its own block and definition.
-        subagents: "none",
-      },
+  return libraryFromLayers([runLayer, repoLayer, processLayer, builtinLayer], {
+    // An explicit env wins, including an empty object.
+    env: env ?? promptEnv(),
+    // Round 1 has no fix to judge; promptVars overrides this with the current
+    // fix round's dispositions wherever they exist.
+    // A reviewer includes its author's body partial; the diff
+    // reviewer's author is the implementer unless the turn names another.
+    defaults: {
+      validate_cmd: validateCmd(undefined, undefined, runConfigFile),
+      schemas_dir: schemasDir ?? "",
+      outcome_schema_path: outcomeSchemaPathForGoal(outcomeSchema, goalDir),
+      author: DEFAULT_PROMPT_AUTHOR,
+      cleanliness_revision: "false",
+      // A one-repo project has no second worktree line; promptVars supplies the set.
+      worktrees: "",
+      // The multirepo cwd note; empty on a one-repo project.
+      multirepo_note: multirepoNote(repo?.gitBackEnd),
+      // A task with no environment notes renders none; promptVars supplies them per task.
+      env_notes: "",
+      prior_concerns: "",
+      // A task with no open earlier raise renders no carry; promptVars supplies one per fix round.
+      upscope_raise: "",
+      // A task with no finished knowledge deps renders no findings; promptVars supplies them.
+      dep_findings: "",
+      // A task without a milestone or with a limit-free milestone renders no limits;
+      // buildVars supplies the milestone's limits line per task.
+      milestone_limits: "",
+      // A render that knows no task asks no shape; promptVars supplies it per task.
+      delivery_shape: "",
+      // No launch mode or no slow gate renders no QA slow-suite overlay.
+      slow_gates: "",
+      fix_dispositions: "",
+      // A render that knows no flow step asks no standalone escalation.
+      upscope_ask: "",
+      outcome_schema: outcomeExampleVar(DEFAULT_PROMPT_AUTHOR, "any"),
+      task_frontmatter: taskFrontmatterVar(),
+      task_types: taskTypesVar(process.taskTypes, process.taskTypeGroups),
+      tiers: tierNamesVar(aliases),
+      milestone_fields: milestoneFieldsVar(),
+      ...CHECK_HANDOFF_DEFAULTS,
+      // A render with no base record must never read as a clean base: the
+      // reviewer treats a "pre-existing" claim without a record as a finding.
+      base_gates: BASE_GATES_NOT_RECORDED,
+      ...HIERARCHY_DEFAULTS,
+      // Renderer default for the project type; empty when the process config
+      // does not declare one.
+      project_type: process.projectType ?? "",
+      // A render that knows no harness gets the generic launch text; the
+      // steered hierarchy supplies `steer` for its own block and definition.
+      subagents: "none",
     },
-  );
+  });
 }
