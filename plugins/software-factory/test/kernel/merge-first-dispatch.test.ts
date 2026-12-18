@@ -1,15 +1,22 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import {
+  type FakeHarness,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { undecidedParked } from "../../src/kernel/dispatch-holds.js";
-import { type KernelRuntime } from "../../src/kernel/types.js";
+import type { KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { scriptOrderedWork, type WorkTurn } from "./e2e-helpers.js";
 import { cause, task } from "./helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
-import { makeRuntime, setupFlowRepo, whenTurn } from "./s2-helpers.js";
+import {
+  type makeRuntime,
+  type setupFlowRepo,
+  whenTurn,
+} from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
 /** PM leaves every still-undecided park for this iteration parked, so the boundary still sees it. */

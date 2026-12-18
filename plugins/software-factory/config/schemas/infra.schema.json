@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "gates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "command": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tier": {
+            "type": "string",
+            "enum": [
+              "fast",
+              "slow"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "green",
+              "yellow",
+              "red"
+            ]
+          },
+          "flaky": {
+            "type": "boolean"
+          },
+          "notes": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "name",
+          "command",
+          "tier",
+          "status"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "incident": {
+      "type": "object",
+      "properties": {
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "infra",
+            "red"
+          ]
+        },
+        "fix": {
+          "type": "object",
+          "properties": {
+            "layer": {
+              "type": "string",
+              "enum": [
+                "repo",
+                "factory",
+                "run"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "summary": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "layer",
+            "path",
+            "summary"
+          ],
+          "additionalProperties": false
+        },
+        "handling": {
+          "type": "string",
+          "enum": [
+            "retry",
+            "ignore",
+            "fallback",
+            "stop-task-types",
+            "stop",
+            "escalate"
+          ]
+        },
+        "taskTypes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "verdict"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "gates"
+  ],
+  "additionalProperties": false
+}

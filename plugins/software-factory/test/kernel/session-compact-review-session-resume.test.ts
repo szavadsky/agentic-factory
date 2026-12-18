@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { type SessionRef } from "../../src/harness/types.js";
+import type { SessionRef } from "../../src/harness/types.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { followUpSession } from "../../src/kernel/flow-context.js";
 import { RESUME_FALLBACK_STEP } from "../../src/kernel/flow-context-sessions.js";

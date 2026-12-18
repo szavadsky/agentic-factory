@@ -1,14 +1,14 @@
 /** The plan checker's turn and round. */
 
-import { type PlanCheckPmResult } from "./pm.js";
+import type { PlanCheckPmResult } from "./pm.js";
 import type { OutageStop } from "./outage-retry.js";
 import type { ForwardedConcern } from "./context-pack/types.js";
 import type { OpenDebt } from "./derive.js";
-import {
-  type Outcome,
-  type PlanCheckEvidence,
-  type PlanCheckFollowUp,
-  type PlanCheckVerdict,
+import type {
+  Outcome,
+  PlanCheckEvidence,
+  PlanCheckFollowUp,
+  PlanCheckVerdict,
 } from "./types.js";
 
 /** The concerns, debts and held-back count one checker brief lists for an audience. */

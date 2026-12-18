@@ -1,0 +1,14 @@
+{
+  "name": "agentic-swarm",
+  "private": true,
+  "packageManager": "bun@1.4.5",
+  "scripts": {
+    "lsp:schemas": "bun plugins/software-factory/bin/factory.ts schemas --out plugins/software-factory/config/schemas"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "typescript": "7.1.2",
+    "vscode-langservers-extracted": "4.10.0",
+    "yaml-language-server": "2.0.0"
+  }
+}

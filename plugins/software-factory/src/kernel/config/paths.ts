@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { z } from "zod";
+import type { z } from "zod";
 import { expandHome } from "../../core/env.js";
 import { canonicalPath } from "../../core/fs.js";
 export { expandHome } from "../../core/env.js";
@@ -22,7 +22,7 @@ import { DEFAULT_ARTIFACT_ROOT } from "./repo-schema.js";
 import {
   DEFAULT_EPIC_CONSULTS,
   DEFAULT_PARK_AMENDS,
-  limitsSchema,
+  type limitsSchema,
 } from "./run-schema.js";
 
 function fromRoot(root: string, value: string): string {

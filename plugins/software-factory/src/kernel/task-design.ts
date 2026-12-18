@@ -173,13 +173,19 @@ export function carryDesign(body: string, extracted: string): string {
   if (extracted === "") return note;
   const after = lines.slice(start + 1).join("\n");
   const content = after.replace(/^\s+/, "");
+  const foldHeading = /^##\s+(?:Concern|Debt|Debts)\b/;
   let tail = "";
   if (content.startsWith(extracted)) {
-    tail = content.slice(extracted.length).trim();
+    const rest = content.slice(extracted.length);
+    const remainder = rest.replace(/^\s+/, "");
+    // Only a line-boundary remainder starting with a PM fold heading is an
+    // appended section; a shorter prefix leaves old design text, so drop it.
+    if (rest !== "" && /^[\r\n]/.test(rest) && foldHeading.test(remainder)) {
+      tail = remainder.trim();
+    }
   } else {
     const foldStart = lines.findIndex(
-      (line, index) =>
-        index > start && /^##\s+(?:Concern|Debt|Debts)\b/.test(line),
+      (line, index) => index > start && foldHeading.test(line),
     );
     if (foldStart > start) tail = lines.slice(foldStart).join("\n").trim();
   }

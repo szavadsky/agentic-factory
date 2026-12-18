@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { recordedConcernId } from "../../src/core/concerns.js";
 import {
-  FakeHarness,
+  type FakeHarness,
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";

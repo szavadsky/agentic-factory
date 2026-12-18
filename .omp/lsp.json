@@ -1,8 +1,33 @@
 {
   "servers": {
+    "typescript-language-server": {
+      "disabled": true
+    },
+    "typescript-native": {
+      "command": "bunx",
+      "args": [
+        "--bun",
+        "--package",
+        "typescript@7.1.2",
+        "tsc",
+        "--lsp",
+        "--stdio"
+      ],
+      "fileTypes": [
+        ".ts",
+        ".tsx",
+        ".mts",
+        ".cts",
+        ".js",
+        ".jsx",
+        ".mjs",
+        ".cjs"
+      ],
+      "rootMarkers": ["tsconfig.json", "jsconfig.json"]
+    },
     "yamlls": {
-      "command": "npx",
-      "args": ["-y", "yaml-language-server", "--stdio"],
+      "command": "bunx",
+      "args": ["--bun", "yaml-language-server@2.0.0", "--stdio"],
       "fileTypes": [".yaml", ".yml"],
       "rootMarkers": [".git"],
       "settings": {
@@ -15,65 +40,77 @@
           "schemaStore": { "enable": false },
           "kubernetesCRDStore": { "enable": false },
           "schemas": {
-            "plugins/software-factory/config/schemas/assignment.schema.json": "assignment.yaml",
-            "plugins/software-factory/config/schemas/checks-result.schema.json": "checks.yaml",
-            "plugins/software-factory/config/schemas/context.schema.json": "context.yaml",
-            "plugins/software-factory/config/schemas/decisions.schema.json": [
-              "decisions/*.yaml",
-              "*consult-*/output.yaml",
-              "*architect-wave-report-*/output.yaml"
+            "./plugins/software-factory/config/schemas/class.schema.json": [
+              ".factory/artifacts/*/class.yaml"
             ],
-            "plugins/software-factory/config/schemas/developer-output.schema.json": [
-              "*-develop-*/output.yaml",
-              "*-test-first-*/output.yaml",
-              "*-poc-*/output.yaml",
-              "*-simple-implement-*/output.yaml",
-              "*-fix-round-*/output.yaml",
-              "*-integrate-*/output.yaml",
-              "*-test-assumptions-*/output.yaml"
+            "./plugins/software-factory/config/schemas/hold.schema.json": [
+              ".factory/artifacts/*/mailbox/holds/*.yaml"
             ],
-            "plugins/software-factory/config/schemas/fact-finder-output.schema.json": [
-              "*-research-*/output.yaml",
-              "*context-pack*/output.yaml"
+            "./plugins/software-factory/config/schemas/infra.schema.json": [
+              ".factory/artifacts/*/infra.yaml"
             ],
-            "plugins/software-factory/config/schemas/gates-baseline.schema.json": "gates-baseline.yaml",
-            "plugins/software-factory/config/schemas/infra.schema.json": ["infra.yaml", "*-infra-*/output.yaml"],
-            "plugins/software-factory/config/schemas/pipeline.schema.json": [".factory/pipeline.yaml", "pipeline.default.yaml"],
-            "plugins/software-factory/config/schemas/plan-closeup.schema.json": [
-              "closeup-*.yaml",
-              "*plan-close-up-*/output.yaml",
-              "*architect-closeup-*/output.yaml"
+            "./plugins/software-factory/config/schemas/outcome.schema.json": [
+              ".factory/artifacts/*/outcome.yaml",
+              ".factory/artifacts/*/outcome/*.yaml"
             ],
-            "plugins/software-factory/config/schemas/plan-edits.schema.json": [
-              "edits-*.yaml",
-              "*pm-edits-*/output.yaml",
-              "*pm-amend-*/output.yaml",
-              "*pm-single-item-*/output.yaml"
+            "./plugins/software-factory/config/schemas/process.schema.json": [
+              ".factory/process.yaml",
+              "plugins/software-factory/config/process.yaml",
+              "plugins/software-factory/test/fixtures/process/process.yaml",
+              "plugins/self-improve/config/process.yaml",
+              "plugins/self-improve/fixtures/saga/process.yaml"
             ],
-            "plugins/software-factory/config/schemas/plan.schema.json": [
-              "plan-*.yaml",
-              "*architect-plan-*/output.yaml",
-              "*architect-revise-*/output.yaml"
+            "./plugins/software-factory/config/schemas/repo.schema.json": [
+              ".factory/repo.yaml",
+              "plugins/self-improve/fixtures/saga/repo.yaml"
             ],
-            "plugins/software-factory/config/schemas/project.schema.json": "project.yaml",
-            "plugins/software-factory/config/schemas/review.schema.json": [
-              "*-review-*/output.yaml",
-              "*-qa-*/output.yaml",
-              "*plan-review-*/output.yaml",
-              "*-review-output.yaml"
-            ],
-            "plugins/software-factory/config/schemas/state.schema.json": "state.yaml",
-            "plugins/software-factory/config/schemas/steer-classification.schema.json": "*.classification.yaml",
-            "plugins/software-factory/config/schemas/steer-item.schema.json": "q-*.yaml",
-            "plugins/software-factory/config/schemas/step-meta.schema.json": "meta.yaml",
-            "plugins/software-factory/config/schemas/triage.schema.json": ["triage.yaml", "*-triage-*/output.yaml"],
-            "plugins/software-factory/config/schemas/wave-closeup.schema.json": [
-              "wave-*.yaml",
-              "*wave-close-up-*/output.yaml"
+            "./plugins/software-factory/config/schemas/run.schema.json": [
+              ".factory/run.yaml",
+              "bootstrap/run/*.yaml",
+              "plugins/software-factory/test/fixtures/run-configs/*.yaml"
             ]
           }
         }
       }
+    },
+    "vscode-json-language-server": {
+      "command": "bunx",
+      "args": [
+        "--bun",
+        "--package",
+        "vscode-langservers-extracted@4.10.0",
+        "vscode-json-language-server",
+        "--stdio"
+      ],
+      "fileTypes": [".json", ".jsonc"],
+      "rootMarkers": ["package.json", ".git"],
+      "initOptions": {
+        "provideFormatter": true
+      },
+      "settings": {
+        "json": {
+          "validate": {
+            "enable": true
+          }
+        }
+      }
+    },
+    "biome": {
+      "command": "bunx",
+      "args": ["--bun", "@biomejs/biome@2.6.10", "lsp-proxy"],
+      "fileTypes": [
+        ".ts",
+        ".tsx",
+        ".js",
+        ".jsx",
+        ".mjs",
+        ".cjs",
+        ".json",
+        ".jsonc",
+        ".css"
+      ],
+      "rootMarkers": ["biome.json", "biome.jsonc"],
+      "isLinter": true
     }
   }
 }

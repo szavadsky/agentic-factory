@@ -1,7 +1,7 @@
 /** The status snapshot the page and `factory status --json` read. */
 
 import type { ConcernScope } from "./context-pack/types.js";
-import { type PriceSource } from "./openrouter.js";
+import type { PriceSource } from "./openrouter.js";
 import type { PriceTable } from "./pricing.js";
 import type { GoalLockProbe } from "../cli/types.js";
 import type {
@@ -10,7 +10,7 @@ import type {
   StatusSteer,
   StatusStop,
 } from "./status-triage.js";
-import { type StatusSummary } from "./status-summary.js";
+import type { StatusSummary } from "./status-summary.js";
 import type { DeliveryRow } from "./delivery-status-types.js";
 import type { SummonTrigger, TaskOrigin } from "./origin-metrics-types.js";
 import type { PlanDocument } from "./plan-file-types.js";

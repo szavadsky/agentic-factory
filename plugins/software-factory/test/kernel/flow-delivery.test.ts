@@ -9,7 +9,7 @@ import { causeText, task } from "./helpers.js";
 import {
   cleanupProbe,
   flakyCommand,
-  GateProbe,
+  type GateProbe,
   makeGateProbe,
   runs,
 } from "./multirepo-landing-helpers.js";

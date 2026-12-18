@@ -1,11 +1,11 @@
 import { recordPath } from "./store.js";
 import { quotes as sameFinding } from "./text-match.js";
 import type { Outcome, StepRecord } from "./types.js";
-import {
-  type QaCatch,
-  type QaCatchSource,
-  type QaCatches,
-  type QaReport,
+import type {
+  QaCatch,
+  QaCatchSource,
+  QaCatches,
+  QaReport,
 } from "./qa-types.js";
 export type { QaCatchSource, QaCatches } from "./qa-types.js";
 export { qaOutcomeSchema } from "./outcome-schemas.js";

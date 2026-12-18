@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "done",
+        "blocked",
+        "failed",
+        "upscope"
+      ],
+      "description": "upscope on task steps only"
+    },
+    "summary": {
+      "type": "string",
+      "description": "what is achieved: what changed or what was found, with the evidence that shows it"
+    },
+    "concerns": {
+      "default": [],
+      "description": "what is of concern: each entry names one debt, risk, uncertainty or design choice and who must act",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "debt",
+              "risk",
+              "uncertainty",
+              "choice",
+              "upscope"
+            ]
+          },
+          "calibration": {
+            "type": "string",
+            "enum": [
+              "fyi",
+              "architect",
+              "owner"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "dismiss": {
+            "description": "review steps only: dismiss an author or QA concern, or a prior review concern the author disputed, as immaterial",
+            "type": "string",
+            "enum": [
+              "immaterial"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "calibration",
+          "text"
+        ]
+      }
+    },
+    "forward": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "debtClosed": {
+      "description": "close one open debt by the id in the pack's debt register; reason says what removed it",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ]
+      }
+    },
+    "steerAnswers": {
+      "description": "one {steer, answer} per pending steer, steer id from the steer list",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "steer": {
+            "type": "string",
+            "minLength": 1
+          },
+          "answer": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "steer",
+          "answer"
+        ]
+      }
+    },
+    "replies": {
+      "description": "fix turns only: one {finding, reply} per numbered prior finding or concern; finding is its 1-based position",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "finding": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "reply": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "finding",
+          "reply"
+        ]
+      }
+    },
+    "cicdConcern": {
+      "description": "dev turns only: structured goal-branch CI/CD concern (failing, too-slow or flaky)",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "failing | too-slow | flaky",
+          "type": "string",
+          "enum": [
+            "failing",
+            "too-slow",
+            "flaky"
+          ]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "description": "what goal-branch CI/CD failure, slowness or flake was observed"
+        },
+        "evidence": {
+          "description": "gate, command or log evidence showing the goal-branch issue",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "kind",
+        "summary"
+      ],
+      "additionalProperties": false
+    },
+    "changeSummary": {
+      "description": "development implement and review steps only: concise summary of the changes made for the commit message",
+      "type": "string",
+      "minLength": 1
+    },
+    "upscope": {
+      "description": "standalone review escalation: answer with the verdict; yes records the remainder for a follow-up and still runs checks, review and merge for the delivered part",
+      "type": "string",
+      "enum": [
+        "yes",
+        "no"
+      ]
+    }
+  },
+  "required": [
+    "status",
+    "summary"
+  ],
+  "additionalProperties": false
+}
