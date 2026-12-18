@@ -258,6 +258,109 @@ describe("resume is normal dispatch — the relaunch runs the next step", () => 
     }
   }, 120_000);
 
+  it("a steer routed to the architect before the interrupt waits for the next boundary; ready work dispatches first", async () => {
+    const { repo, goalDir } = await drainedAfterAlpha();
+    try {
+      const store = goalStore(goalDir);
+      await postSteer(store, "s1", "The auth interface needs a ruling.");
+      await store.appendRecord(
+        { iteration: 1, step: "steer-routes", round: 1, actor: "script" },
+        {
+          ok: true,
+          outcome: outcome({
+            summary: "steer routes: s1=architect",
+            steerRoutes: [{ steer: "s1", route: "architect" }],
+          }),
+        },
+      );
+      const beforeSeq = Math.max(
+        0,
+        ...(await store.listRecords()).map((record) => record.seq),
+      );
+
+      const second = new FakeHarness({ id: "fake" });
+      second.script(
+        (req, ctx) => {
+          fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
+          ctx.writeOutcome(
+            outcome({ summary: "beta added", changeSummary: "add beta.txt" }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ slug: "beta", step: "implement" }) },
+      );
+      second.script(
+        (req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "beta approved",
+              verdict: "approve",
+              changeSummary: "add beta.txt",
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ slug: "beta", step: "review" }) },
+      );
+      second.script(
+        (req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "goal met after ruling",
+              decision: "done",
+              forward: ["steer s1: ruled at the boundary"],
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "architect" }) },
+      );
+      await expectDispatch(
+        0,
+        ["run", "--repo", repo.dir, "--goal", "demo", "--iterations", "1"],
+        { harnesses: { fake: second } },
+      );
+
+      const records = await store.listRecords();
+      const secondLaunch = records.filter((record) => record.seq > beforeSeq);
+      const firstAgent = secondLaunch
+        .filter((record) => record.actor === "agent")
+        .sort((a, b) => a.seq - b.seq)[0];
+      expect(firstAgent?.slug).toBe("beta");
+      expect(firstAgent?.step).toBe("implement");
+      for (const step of ["digest", "pm", "plancheck", "architect"]) {
+        expect(
+          secondLaunch.some(
+            (record) =>
+              record.actor === "agent" &&
+              record.step === step &&
+              record.seq < firstAgent!.seq,
+          ),
+        ).toBe(false);
+      }
+      const state = derive(await store.listTasks(), records);
+      expect(state.tasks.beta!.status).toBe("merged");
+      expect(
+        secondLaunch
+          .filter(
+            (record) => record.actor === "agent" && record.step === "architect",
+          )
+          .map((record) => record.iteration),
+      ).toEqual([2]);
+      expect(fs.existsSync(path.join(goalDir, "mailbox/inbox/s1.md"))).toBe(
+        false,
+      );
+      expect(
+        fs.readFileSync(
+          path.join(goalDir, "mailbox/outbox/steer-s1.md"),
+          "utf8",
+        ),
+      ).toContain("ruled at the boundary");
+    } finally {
+      repo.cleanup();
+    }
+  }, 300_000);
+
   it("two recovery-sealed plancheck crashes leave ready work dispatching and the next checker round at 1", async () => {
     const { repo, goalDir } = await drainedAfterAlpha();
     try {

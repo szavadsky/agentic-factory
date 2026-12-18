@@ -26,7 +26,6 @@ import {
   writeIterationFacts,
 } from "./launch-facts.js";
 import {
-  architectRouteWaiting,
   interruptedRelaunch,
   processedSteers,
   resumeHolds,
@@ -127,16 +126,16 @@ async function runResumeRepair(it: IterationRun): Promise<void> {
 }
 
 /**
- * A resume of the decision phase has no front turn. The architect is the only
- * consumer of an architect route, an underivable finding or a plan check that
- * summons it, so that is the one case where dispatch must not be forced: the
- * boundary runs first in the same iteration.
+ * A resume of the decision phase has no front turn. A repair PM turn or a plan
+ * check that summons the architect has already made the next step the boundary,
+ * so that is the one case where dispatch must not be forced: the boundary runs
+ * first in the same iteration. A pending steer routed to the architect waits
+ * for the next boundary instead, keeping ready work dispatching.
  */
 async function resumeFront(it: IterationRun): Promise<FrontResult> {
   const boundaryWaiting =
     it.resumeSteerPm?.status === "architect" ||
-    planCheckSummonsArchitect(it.recordsBefore, it.iteration) ||
-    (await architectRouteWaiting(it.run.store));
+    planCheckSummonsArchitect(it.recordsBefore, it.iteration);
   return { action: boundaryWaiting ? "boundary" : "dispatch" };
 }
 

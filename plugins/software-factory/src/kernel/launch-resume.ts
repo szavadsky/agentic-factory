@@ -1,19 +1,13 @@
 /**
  * The relaunch's resume decisions: the holds a resumed pass reads for its seen
- * set, and the routes that must reach the boundary before dispatch. The
- * resumed iteration itself is normal dispatch; nothing here refuses a resume or
- * appends iteration records.
+ * set and the pending-steer checks. The resumed iteration itself is normal
+ * dispatch; a pending steer waits for the next boundary instead of preempting
+ * ready work, and nothing here refuses a resume or appends iteration records.
  */
 import { logger } from "../core/logger.js";
 import { errorMessage } from "../core/text.js";
 import type { GoalRun } from "./launch-run.js";
-import {
-  collectSteerRoutes,
-  type Hold,
-  isArchitectRoute,
-  readHolds,
-  scanInbox,
-} from "./mailbox.js";
+import { type Hold, readHolds, scanInbox } from "./mailbox.js";
 import type { KernelRuntime, State } from "./types.js";
 
 /**
@@ -62,25 +56,4 @@ export async function steersWaiting(
   store: KernelRuntime["store"],
 ): Promise<boolean> {
   return (await scanInbox(store)).length > 0;
-}
-
-/**
- * A pending steer a PM turn already routed to the architect (directly, through
- * the intent agent or via a stall) has no other consumer. A resumed pass never runs a front turn, so
- * without the boundary that route would wait for a consult the launch does not
- * reach.
- */
-export async function architectRouteWaiting(
-  store: KernelRuntime["store"],
-): Promise<boolean> {
-  const pending = await scanInbox(store);
-  if (pending.length === 0) return false;
-  const routes = collectSteerRoutes(await store.listRecords());
-  return pending.some((steer) => {
-    const route = routes.get(steer.id)?.route;
-    return (
-      route !== undefined &&
-      (route === "intent" || isArchitectRoute(route) || route === "stall")
-    );
-  });
 }
