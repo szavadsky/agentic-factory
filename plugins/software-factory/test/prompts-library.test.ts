@@ -216,4 +216,25 @@ describe("prompts: PromptLibrary", () => {
       removeTree(overlay);
     }
   });
+  it("validates a frozen snapshot layout from captured files", () => {
+    const bad = makeTmp("prompts-frozen-bad-");
+    try {
+      fs.mkdirSync(path.join(bad, "include"), { recursive: true });
+      fs.writeFileSync(path.join(bad, "include", "base.md"), "base");
+      fs.writeFileSync(path.join(bad, "flat.md"), "flat");
+      expect(() =>
+        loadPromptLibrary({ builtinDir: bad, snapshotBuiltin: true }),
+      ).toThrow("prompt layout: flat file");
+    } finally {
+      removeTree(bad);
+    }
+  });
+
+  it("keeps Windows case-insensitive bundled lookup in a snapshot", () => {
+    if (process.platform !== "win32") return;
+    const lib = loadPromptLibrary({ builtinDir: dir, snapshotBuiltin: true });
+    expect(lib.render("Steps/Develop", { task: "case" })).toContain(
+      "Task: case",
+    );
+  });
 });

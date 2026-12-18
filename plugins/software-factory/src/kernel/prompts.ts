@@ -73,22 +73,58 @@ function layerDir(layer: PromptLayer): string | undefined {
   return layer.dir === undefined ? undefined : path.resolve(layer.dir);
 }
 
+/** A frozen layer's text lookup keeps Windows case-insensitive path behavior. */
+function frozenTextOf(
+  layer: PromptLayer,
+  identity: string,
+): string | undefined {
+  const texts = layer.texts ?? {};
+  const exact = texts[identity];
+  if (exact !== undefined) return exact;
+  if (process.platform !== "win32") return undefined;
+  const wanted = identity.toLowerCase();
+  for (const [key, text] of Object.entries(texts)) {
+    if (key.toLowerCase() === wanted) return text;
+  }
+  return undefined;
+}
+
+/** A frozen layer's addendum lookup keeps Windows case-insensitive path behavior. */
+function frozenAddendaOf(
+  layer: PromptLayer,
+  identity: string,
+): readonly string[] {
+  const addenda = layer.addenda ?? {};
+  const exact = addenda[identity];
+  if (exact !== undefined && exact.length > 0) return exact;
+  if (process.platform !== "win32") return [];
+  const wanted = identity.toLowerCase();
+  for (const [key, texts] of Object.entries(addenda)) {
+    if (key.toLowerCase() === wanted && texts.length > 0) return texts;
+  }
+  return [];
+}
+
 function layerSupplies(layer: PromptLayer, identity: string): boolean {
+  if (layer.frozen) return frozenTextOf(layer, identity) !== undefined;
   if (layer.texts?.[identity] !== undefined) return true;
-  if (layer.frozen) return false;
   const dir = layerDir(layer);
   return dir !== undefined && fs.existsSync(path.join(dir, `${identity}.md`));
 }
 
 function layerText(layer: PromptLayer, identity: string): string {
+  if (layer.frozen) {
+    const text = frozenTextOf(layer, identity);
+    if (text !== undefined) return text;
+    throw new Error(`Prompt fragment "${identity}" not found`);
+  }
   const text = layer.texts?.[identity];
   if (text !== undefined) return text;
-  if (layer.frozen) throw new Error(`Prompt fragment "${identity}" not found`);
   return fs.readFileSync(path.join(layerDir(layer)!, `${identity}.md`), "utf8");
 }
 
 function layerAddenda(layer: PromptLayer, identity: string): string[] {
-  if (layer.frozen) return [...(layer.addenda?.[identity] ?? [])];
+  if (layer.frozen) return [...frozenAddendaOf(layer, identity)];
   const texts: string[] = [];
   const dir = layerDir(layer);
   if (dir !== undefined) {
@@ -100,8 +136,8 @@ function layerAddenda(layer: PromptLayer, identity: string): string[] {
 }
 
 function layerHasAddendum(layer: PromptLayer, identity: string): boolean {
+  if (layer.frozen) return frozenAddendaOf(layer, identity).length > 0;
   if ((layer.addenda?.[identity]?.length ?? 0) > 0) return true;
-  if (layer.frozen) return false;
   const dir = layerDir(layer);
   return (
     dir !== undefined &&
@@ -210,7 +246,7 @@ function sourceOf(
     if (layerDirName === undefined) continue;
     const file = path.join(layerDirName, `${identity}.addendum.md`);
     if (layer.frozen) {
-      if ((layer.addenda?.[identity]?.length ?? 0) > 0) addenda.push(file);
+      if (frozenAddendaOf(layer, identity).length > 0) addenda.push(file);
     } else if (fs.existsSync(file)) addenda.push(file);
   }
   return {
@@ -802,6 +838,107 @@ function checkStaleAgentDir(shippedDir: string | undefined, dir: string): void {
   }
 }
 
+/** The mirrored target for a flat snapshot file, using only captured identities. */
+function frozenMirrorTarget(
+  layer: PromptLayer,
+  name: string,
+): string | undefined {
+  for (const top of ["top/initial", "top/resumed", "top/messages"]) {
+    if (frozenTextOf(layer, `${top}/${name}`) !== undefined) {
+      return `${top}/${name}.md`;
+    }
+  }
+  const matches = Object.keys(layer.texts ?? {})
+    .filter(
+      (identity) =>
+        identity.startsWith("include/") && identity.split("/").at(-1) === name,
+    )
+    .sort();
+  const match = matches[0];
+  return match === undefined ? undefined : `${match}.md`;
+}
+
+function frozenFlatError(
+  layer: PromptLayer,
+  dir: string,
+  identity: string,
+  addendum: boolean,
+): Error {
+  const file = path.join(dir, `${identity}.${addendum ? "addendum." : ""}md`);
+  const target = frozenMirrorTarget(layer, identity);
+  const move =
+    target === undefined
+      ? "move it under include/ mirroring the shipped prompts/include tree"
+      : `move it to ${target}`;
+  return new Error(`prompt layout: flat file "${file}" is never read; ${move}`);
+}
+
+function frozenOrphanError(dir: string, identity: string): Error {
+  const file = path.join(dir, `${identity}.addendum.md`);
+  return new Error(
+    `prompt layout: orphan addendum "${file}" has no base template "${identity}" in any layer`,
+  );
+}
+
+function checkFrozenStaleAgent(
+  layer: PromptLayer,
+  dir: string,
+  texts: Record<string, string>,
+  addenda: Record<string, readonly string[]>,
+): void {
+  const stale = [...Object.keys(texts), ...Object.keys(addenda)]
+    .filter((identity) => identity.startsWith("top/agent/"))
+    .sort()[0];
+  if (stale === undefined) return;
+  const base = stale.slice("top/agent/".length);
+  const target =
+    frozenTextOf(layer, `top/messages/${base}`) !== undefined
+      ? `top/messages/${base}.md`
+      : `top/initial/${base}.md`;
+  const file = path.join(
+    dir,
+    `${stale}.${stale in texts ? "" : "addendum."}md`,
+  );
+  throw new Error(
+    `prompt layout: stale file "${file}" under "top/agent/" is never read; move it to ${target}`,
+  );
+}
+
+function checkFrozenAddenda(
+  layers: readonly PromptLayer[],
+  layer: PromptLayer,
+  dir: string,
+  addenda: Record<string, readonly string[]>,
+): void {
+  for (const identity of Object.keys(addenda).sort()) {
+    if (!layers.some((candidate) => layerSupplies(candidate, identity))) {
+      throw frozenOrphanError(dir, identity);
+    }
+    if (!identity.includes("/") && identity !== "README") {
+      throw frozenFlatError(layer, dir, identity, true);
+    }
+  }
+}
+
+/** Rejects captured snapshot files the live loader would reject, without disk reads. */
+function checkFrozenLayerDir(
+  layers: readonly PromptLayer[],
+  layer: PromptLayer,
+): void {
+  const dir = layerDir(layer);
+  if (dir === undefined) return;
+  const texts = layer.texts ?? {};
+  const addenda = layer.addenda ?? {};
+  checkFrozenStaleAgent(layer, dir, texts, addenda);
+  const flatText = Object.keys(texts)
+    .sort()
+    .find((identity) => !identity.includes("/") && identity !== "README");
+  if (flatText !== undefined) {
+    throw frozenFlatError(layer, dir, flatText, false);
+  }
+  checkFrozenAddenda(layers, layer, dir, addenda);
+}
+
 /**
  * Rejects files left in the pre-mirror layout: a `*.md` directly in a layer
  * dir is never read, so a shadow would silently stop applying.
@@ -811,8 +948,11 @@ function checkFlatLayerDirs(
   shippedDir: string | undefined,
 ): void {
   for (const layer of layers) {
-    if (layer.frozen) continue;
     const dir = layerDir(layer);
+    if (layer.frozen) {
+      if (dir !== undefined) checkFrozenLayerDir(layers, layer);
+      continue;
+    }
     if (dir !== undefined && fs.existsSync(dir)) {
       checkStaleAgentDir(shippedDir, dir);
       checkFlatDir(layers, shippedDir, dir);
@@ -1062,6 +1202,9 @@ function frozenBundledLayer(dir: string): PromptLayer {
   frozenBundledLayers.set(resolved, layer);
   return layer;
 }
+
+// Pin the packaged prompt snapshot at module load, before launch setup awaits preflight.
+frozenBundledLayer(path.join(packageRoot, "prompts"));
 
 export function loadPrompts(
   process: ProcessConfig,
