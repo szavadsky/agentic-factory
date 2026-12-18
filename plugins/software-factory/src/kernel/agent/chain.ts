@@ -23,7 +23,6 @@ import {
   legSession,
   openChain,
   priorAfterRefusal,
-  resumableOn,
   withFallbackNote,
   worktreeEdited,
 } from "./chain-resume.js";
@@ -161,7 +160,7 @@ async function retryRefusedResume(
 ): Promise<TurnResult> {
   if (
     refused.stop.kind !== "refusal" ||
-    !(await resumableOn(runtime, tier, resumed)) ||
+    resumed === undefined ||
     hasStopFile(runtime)
   )
     return refused;
@@ -348,13 +347,7 @@ export async function callChain(
       state,
       result,
     );
-    priorSession = await priorAfterRefusal(
-      runtime,
-      tier,
-      resumed,
-      previousRefused,
-      priorSession,
-    );
+    priorSession = priorAfterRefusal(resumed, previousRefused, priorSession);
     // A content-triggered refusal can repeat when its session is resumed, so the next leg starts fresh; the fallback ask carries the resume fragment.
     current = nextChainSession(result);
     if (stopsChain(runtime, spec, result, index)) break;
