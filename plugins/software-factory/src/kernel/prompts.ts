@@ -781,7 +781,10 @@ function walkAddendumFiles(dir: string): string[] {
     for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
       const full = path.join(current, entry.name);
       if (entry.isDirectory()) visit(full);
-      else if (entry.isFile() && entry.name.endsWith(".addendum.md")) {
+      else if (
+        entry.isFile() &&
+        entry.name.toLowerCase().endsWith(".addendum.md")
+      ) {
         found.push(full);
       }
     }
@@ -810,7 +813,9 @@ function walkMarkdownFiles(dir: string): string[] {
     for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
       const full = path.join(current, entry.name);
       if (entry.isDirectory()) visit(full);
-      else if (entry.isFile() && entry.name.endsWith(".md")) found.push(full);
+      else if (entry.isFile() && entry.name.toLowerCase().endsWith(".md")) {
+        found.push(full);
+      }
     }
   };
   visit(dir);
@@ -1186,8 +1191,8 @@ function frozenBundledLayer(dir: string): PromptLayer {
   const addenda: Record<string, string[]> = {};
   for (const file of walkMarkdownFiles(resolved)) {
     const rel = path.relative(resolved, file).split(path.sep).join("/");
-    if (rel.endsWith(".addendum.md")) {
-      const identity = normalizeIdentity(rel.slice(0, -".addendum.md".length));
+    if (rel.toLowerCase().endsWith(".addendum.md")) {
+      const identity = rel.slice(0, -".addendum.md".length);
       let list = addenda[identity];
       if (list === undefined) {
         list = [];
@@ -1195,7 +1200,7 @@ function frozenBundledLayer(dir: string): PromptLayer {
       }
       list.push(fs.readFileSync(file, "utf8"));
     } else {
-      texts[normalizeIdentity(rel)] = fs.readFileSync(file, "utf8");
+      texts[rel.replace(/\.md$/i, "")] = fs.readFileSync(file, "utf8");
     }
   }
   const layer: PromptLayer = { dir: resolved, texts, addenda, frozen: true };

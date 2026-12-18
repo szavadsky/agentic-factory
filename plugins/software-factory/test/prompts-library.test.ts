@@ -237,4 +237,19 @@ describe("prompts: PromptLibrary", () => {
       "Task: case",
     );
   });
+  it("captures case-insensitive Markdown extensions on Windows", () => {
+    if (process.platform !== "win32") return;
+    const upper = makeTmp("prompts-upper-ext-");
+    try {
+      fs.mkdirSync(path.join(upper, "include"), { recursive: true });
+      fs.writeFileSync(path.join(upper, "include", "part.MD"), "upper text");
+      const lib = loadPromptLibrary({
+        builtinDir: upper,
+        snapshotBuiltin: true,
+      });
+      expect(lib.render("include/part", {})).toBe("upper text");
+    } finally {
+      removeTree(upper);
+    }
+  });
 });
