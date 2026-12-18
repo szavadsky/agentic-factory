@@ -5,7 +5,7 @@
  * CHANGELOG.unreleased/ holds nothing but `.gitkeep`, and the release packs
  * with a packed CLI that answers `--help`.
  *
- * Usage: bun scripts/release-check.ts [--root <dir>] [--skip-pack] [--no-tags-from-git]
+ * Usage: bun scripts/release-check.ts [--root <dir>] [--skip-pack] [--allow-unreleased] [--no-tags-from-git]
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -42,6 +42,13 @@ export interface ReleaseCheckOptions {
   /** Read existing `v*` tags from git; default true. */
   tagsFromGit?: boolean;
   skipPack?: boolean;
+  /**
+   * Skip the CHANGELOG.unreleased/ emptiness check; the release workflow's
+   * schedule path uses it because entries for the next release may already
+   * exist on main while the merged version is still untagged (the Release PR
+   * itself was validated strict pre-merge).
+   */
+  allowUnreleased?: boolean;
   pack?: PackFn;
 }
 
@@ -234,7 +241,9 @@ export function releaseCheckProblems(
   if (version !== undefined) {
     checkChangelog(resolvedRoot, version, problems);
   }
-  checkUnreleased(resolvedRoot, problems);
+  if (options.allowUnreleased !== true) {
+    checkUnreleased(resolvedRoot, problems);
+  }
   if (version !== undefined && options.skipPack !== true) {
     checkPack(pluginDir, version, options, problems);
   }
@@ -245,12 +254,14 @@ interface CheckArgs {
   root: string;
   tagsFromGit: boolean;
   skipPack: boolean;
+  allowUnreleased: boolean;
 }
 
 function parseCheckArgs(argv: string[]): CheckArgs {
   let root = DEFAULT_ROOT;
   let tagsFromGit = true;
   let skipPack = false;
+  let allowUnreleased = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--root") {
@@ -263,11 +274,13 @@ function parseCheckArgs(argv: string[]): CheckArgs {
       tagsFromGit = false;
     } else if (arg === "--skip-pack") {
       skipPack = true;
+    } else if (arg === "--allow-unreleased") {
+      allowUnreleased = true;
     } else {
       throw new Error(`unknown option "${arg ?? ""}"`);
     }
   }
-  return { root, tagsFromGit, skipPack };
+  return { root, tagsFromGit, skipPack, allowUnreleased };
 }
 
 if (import.meta.main) {
@@ -281,6 +294,7 @@ if (import.meta.main) {
   const problems = releaseCheckProblems(args.root, {
     tagsFromGit: args.tagsFromGit,
     skipPack: args.skipPack,
+    allowUnreleased: args.allowUnreleased,
   });
   for (const problem of problems) console.error(problem);
   if (problems.length > 0) process.exit(1);

@@ -141,4 +141,4 @@ prompts, config) that links to or reads outside the plugin root.
 3. With every required check green the PR auto-merges (admin-authored or
    admin-approved); `.github/workflows/release.yml` tags `v<version>` and
    publishes the GitHub release `Software Factory <version>` with the tarball.
-   `release.yml` also runs on a 5-minute schedule and publishes whenever main's version has no tag yet, because a bot auto-merge emits no post-merge event (no push, no PR-closed run) to trigger it.
+   `release.yml` also runs on a 5-minute schedule and publishes whenever main's version has no tag yet, because a bot auto-merge emits no post-merge event (no push, no PR-closed run) to trigger it. On that path its release check passes `--allow-unreleased` (entries for the next release may already exist; the merged Release PR was validated strict pre-merge).
