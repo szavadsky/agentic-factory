@@ -260,6 +260,7 @@
         "test/kernel/gate-identity-replay-comparisons.test.ts",
         "test/kernel/gate-identity-replay-guards.test.ts",
         "test/kernel/gate-load.test.ts",
+        "test/kernel/gate-mixed-drift.test.ts",
         "test/kernel/gate-scratch-dirs.test.ts",
         "test/kernel/glitch-turns.test.ts",
         "test/kernel/import-order.test.ts",
