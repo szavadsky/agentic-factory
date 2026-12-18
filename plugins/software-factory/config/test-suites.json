@@ -126,6 +126,7 @@
         "test/harness/omp-seam-reap.test.ts",
         "test/harness/omp-settlement.test.ts",
         "test/harness/omp-silence-probe.test.ts",
+        "test/harness/omp-silence-probe-policy.test.ts",
         "test/harness/omp-silence-stream.test.ts",
         "test/harness/omp-subagent-usage.test.ts",
         "test/harness/omp-timeout.test.ts",

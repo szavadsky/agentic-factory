@@ -10,7 +10,6 @@
   "src/kernel/types/records.ts": "split-records",
   "test/cli/self-improve.test.ts": "split-self-improve-test",
   "test/core/proc-windows-abort.test.ts": "split-proc-windows-abort-test",
-  "test/harness/omp-silence-probe.test.ts": "split-omp-silence-probe",
   "test/kernel/base-sync.test.ts": "split-base-sync-test",
   "test/kernel/containment.test.ts": "split-containment-test",
   "test/kernel/concern-disposition-turn.test.ts": "split-concern-disposition-turn-test",
