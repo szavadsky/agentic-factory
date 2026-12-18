@@ -332,6 +332,22 @@ function authRejected(
   };
 }
 
+const STARTUP_FAILURE =
+  /ENOENT|command not found|not found on PATH|not recognized as an internal or external command|failed to (?:launch|spawn|start)|cannot (?:launch|spawn|start)|exited before initialize|before initialize completed|startup (?:failed|timed out)|timed out before (?:initialize|session\/new) completed/i;
+
+/** A downstream launcher/adapter that never started is a missing prerequisite, not transient auth. */
+function prerequisiteRejected(
+  result: ProbeProcessResult,
+): AuthProbe | undefined {
+  const text = probeFailureText(result);
+  if (!STARTUP_FAILURE.test(text)) return undefined;
+  return {
+    ok: false,
+    details: text,
+    fault: "config",
+  };
+}
+
 /**
  * One throwaway session for an acpx model, proving it is selectable. Preflight
  * makes no live model calls: `sessions new` carries `--model`, so an agent
@@ -373,7 +389,8 @@ export async function probeAcpxAuth(
     if (create.timedOut)
       throw new Error("acpx auth probe timed out creating a session");
     if (create.code !== 0) {
-      outcome = authRejected(create, selection.id);
+      outcome =
+        authRejected(create, selection.id) ?? prerequisiteRejected(create);
       if (!outcome) throw failure("sessions new", create, selection.id);
     } else {
       created = true;

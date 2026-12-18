@@ -37,6 +37,9 @@ export class AcpxHarness implements Harness {
   private readonly runtime: ReturnType<typeof runtimeOf>;
   private readonly retry: Partial<RetryPolicy>;
   private readonly compactCommand: string;
+  // Probe's session creation proves selectability, so auth reuses that
+  // verdict instead of creating a second session.
+  private readonly authByModel = new Map<string, AuthProbe>();
 
   constructor(opts: AcpxHarnessOptions) {
     this.id = opts.id;
@@ -73,11 +76,15 @@ export class AcpxHarness implements Harness {
 
   /** Opens one no-prompt ACP session and reads that model's live options. */
   async probe(model: ModelRef): Promise<ModelProbe> {
-    return await probeAcpxModel(this.runtime, this.runtime.acpx, model);
+    const result = await probeAcpxModel(this.runtime, this.runtime.acpx, model);
+    if (result.listed) this.authByModel.set(model.id, { ok: true });
+    return result;
   }
 
   /** Probes whether the model is selectable; makes no live model call. */
   async auth(model: ModelRef): Promise<AuthProbe> {
+    const memoized = this.authByModel.get(model.id);
+    if (memoized) return memoized;
     return await probeAcpxAuth(this.runtime, this.runtime.acpx, model);
   }
 

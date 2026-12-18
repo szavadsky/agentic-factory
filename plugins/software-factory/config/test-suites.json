@@ -89,6 +89,7 @@
         "test/harness/acpx-compact.test.ts",
         "test/harness/acpx-config.test.ts",
         "test/harness/acpx-liveness.test.ts",
+        "test/harness/acpx-prerequisites.test.ts",
         "test/harness/acpx-turn-liveness-handoff.test.ts",
         "test/harness/acpx-turn-liveness.test.ts",
         "test/harness/acpx-pi-usage.test.ts",
