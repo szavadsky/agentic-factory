@@ -124,6 +124,16 @@ export type {
 } from "./types/flow.js";
 export type { SpawnRef } from "./record-types.js";
 export type {
+  RecordEnd,
+  RecordOrphanEvidence,
+  RecordOwner,
+  RecordStart,
+  RefMovePlan,
+  RepairAsk,
+  StepRecord,
+  WorkEdits,
+} from "./types/records.js";
+export type {
   ArtifactRef,
   ArtifactStore,
   IterationStore,
@@ -131,18 +141,10 @@ export type {
   MailboxStore,
   PlanStore,
   RecordDir,
-  RecordEnd,
-  RecordOrphanEvidence,
-  RecordOwner,
-  RecordStart,
   RecordStore,
-  RefMovePlan,
-  RepairAsk,
-  StepRecord,
   TaskStore,
   TurnRecord,
-  WorkEdits,
-} from "./types/records.js";
+} from "./types/stores.js";
 export type {
   AliasConfig,
   AliasTier,

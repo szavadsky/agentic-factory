@@ -10,7 +10,7 @@ import type {
   SlowFastMode,
   StepRecord,
 } from "./types.js";
-import type { ArtifactStore } from "./types/records.js";
+import type { ArtifactStore } from "./types/stores.js";
 
 export const SLOW_FAST_MODE_STEP = "slow-fast-mode";
 
