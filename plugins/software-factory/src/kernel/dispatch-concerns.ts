@@ -256,7 +256,7 @@ function startConcernTurn(state: DispatchState, snapshot: State): PmTurnHandle {
           state: snapshot,
           slugs: [],
           cwd: state.runtime.paths.goalCheckout,
-          running: new Set(state.running.keys()),
+          running: { has: (slug) => state.running.has(slug) },
         }),
     );
     return reloadHolds(state, "holds after the concern turn");

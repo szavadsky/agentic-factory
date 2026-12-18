@@ -6,7 +6,7 @@
 
 import { DEFAULT_PARK_AMENDS } from "../../config.js";
 import type { ForwardedConcern } from "../../context-pack/types.js";
-import { knownDebtIds, type OpenDebt } from "../../derive.js";
+import { derive, knownDebtIds, type OpenDebt } from "../../derive.js";
 import { stallProvenance } from "../../mailbox.js";
 import type {
   KernelRuntime,
@@ -18,7 +18,7 @@ import type {
 } from "../../types.js";
 import { concernHoldProblem, holdPresent } from "../holds.js";
 import { reconcileTurn } from "../reconcile.js";
-import type { PlanSnapshot } from "../types.js";
+import type { PlanSnapshot, RunningSlugs } from "../types.js";
 import { amendsUsed, decisionFindings, heldSlugs } from "../validation.js";
 import { concernWrites } from "./concern-funnel.js";
 import type { ConcernWrites } from "./concern-funnel-types.js";
@@ -36,7 +36,7 @@ export async function validateStallTurn(
     state: State;
     round: number;
     slugs: string[];
-    running?: ReadonlySet<string>;
+    running?: RunningSlugs;
   },
   plansBefore: readonly PlanSnapshot[],
   taskSnapshot: Map<string, string>,
@@ -80,7 +80,7 @@ export async function validateStallTurn(
   const used = amendsUsed(records, opts.iteration);
   const writes = concernWrites({
     iteration: opts.iteration,
-    state: opts.state,
+    state: derive(tasks, records, runtime.configs.process.flows),
     before: taskSnapshot,
     tasks,
     running: opts.running,

@@ -37,7 +37,7 @@ import { introducedFindings, readTasks } from "../reconcile.js";
 import { recordPmRejection } from "../reject.js";
 import { STALL_ROUTES_STEP } from "../steps.js";
 import { storeTurnSnapshot } from "../turn-snapshot.js";
-import type { PmTurnMode, PmTurnSetup } from "../types.js";
+import type { PmTurnMode, PmTurnSetup, RunningSlugs } from "../types.js";
 import { cancelRoutes } from "../validation.js";
 import { validateStallTurn } from "./stall-validate.js";
 
@@ -117,7 +117,7 @@ export async function runStallPm(
     slugs: string[];
     cwd: string;
     /** Slugs running right now; a fold into one is rejected (in-flight tasks take no fold). */
-    running?: ReadonlySet<string>;
+    running?: RunningSlugs;
   },
 ): Promise<StallResult> {
   const left = [...opts.slugs].sort();

@@ -4,6 +4,7 @@ import type { State, TaskFile, TaskTypeDefinition } from "../../types.js";
 import { foldBriefFindings, foldEditFindings } from "../concern-fold.js";
 import { pmRuleFinding } from "../rules.js";
 import type { ConcernWrites } from "./concern-funnel-types.js";
+import type { RunningSlugs } from "../types.js";
 
 function parsedTask(
   text: string | undefined,
@@ -28,7 +29,7 @@ interface WriteInput {
   /** The listed concerns' texts, by key; a folded key's brief must carry its text. */
   texts?: ReadonlyMap<string, string>;
   /** Slugs running right now; a fold into one is rejected even though its snapshot status still reads ready. */
-  running?: ReadonlySet<string>;
+  running?: RunningSlugs;
   taskTypes: Record<string, TaskTypeDefinition> | undefined;
 }
 

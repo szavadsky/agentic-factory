@@ -138,6 +138,9 @@ async function runAdmitPass(
     await Promise.race([
       ...state.running.values().map((r) => r.promise),
       watch.wake(),
+      // A tracked boundary PM turn settling re-reads the state it changed even
+      // when an earlier slot notify landed on an abandoned wait.
+      ...(state.pmTurn !== undefined ? [state.pmTurn.done] : []),
       ...(state.slotWake !== undefined ? [state.slotWake.wait()] : []),
       // The concern debounce wake breaks the wait the same way, so a due
       // concern turn never waits for a running task to settle first.

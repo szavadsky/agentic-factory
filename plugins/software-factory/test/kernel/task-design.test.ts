@@ -159,6 +159,13 @@ describe("design selectors", () => {
     expect(carryDesign(withFold, revised)).toBe(
       `${note}\n\n${DESIGN_HEADING}\n\n${revised}\n\n${fold}`,
     );
+    const longer = "## Design\n\nNew text and more.";
+    expect(
+      carryDesign(
+        `${note}\n\n${DESIGN_HEADING}\n\n${longer}\n\n${fold}`,
+        "## Design\n\nNew text",
+      ),
+    ).toBe(`${note}\n\n${DESIGN_HEADING}\n\n## Design\n\nNew text`);
   });
 
   it("replaces only the body and keeps the frontmatter bytes", () => {
