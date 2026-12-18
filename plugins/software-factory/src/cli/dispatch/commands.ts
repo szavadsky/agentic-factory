@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { logger, setLogLevel } from "../../core/logger.js";
+import { pluginManifestPath } from "../../core/package-root.js";
 import yaml from "yaml";
 import { formatCause } from "../../kernel/cause.js";
 import { cleanGoal } from "../../kernel/clean.js";
@@ -54,6 +55,20 @@ function exitCode(result: LaunchResult): number {
   if (result.stop === "blocked") return 2;
   if (result.stop === "infra") return 1;
   return 3;
+}
+
+/** The plugin manifest is the single version source for the CLI output and releases. */
+function pluginVersion(): string {
+  try {
+    const manifestPath = pluginManifestPath();
+    if (manifestPath === undefined) return "unknown";
+    const parsed = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
+      version?: unknown;
+    };
+    return typeof parsed.version === "string" ? parsed.version : "unknown";
+  } catch {
+    return "unknown";
+  }
 }
 
 function printStatus(out: Awaited<ReturnType<typeof statusGoal>>): void {
@@ -433,7 +448,7 @@ export async function dispatch(
     }
   }
   if (parsed.version) {
-    logger.info("software-factory 0.1.0");
+    logger.info(`software-factory ${pluginVersion()}`);
     return 0;
   }
   if (!parsed.command) {
