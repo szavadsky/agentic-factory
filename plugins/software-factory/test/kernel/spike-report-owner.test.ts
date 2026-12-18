@@ -10,6 +10,7 @@ import {
   checkSpikeReport,
   SPIKE_REPORT_CHECK,
   spikeFinding,
+  spikeFindingDetail,
   spikeReportPath,
 } from "../../src/kernel/spike-report.js";
 import type { ArtifactStore, StepRecord } from "../../src/kernel/types.js";
@@ -94,7 +95,12 @@ describe("spike report owner", () => {
 
       const tasks = [spike("probe")];
       expect(await spikeFindings(store, primary.dir, appended, tasks)).toEqual([
-        { slug: "probe", finding: report.trim() },
+        {
+          slug: "probe",
+          finding: report.trim(),
+          report: `${commit}:${spikeReportPath("probe")}`,
+          reportRepo: secondary.dir,
+        },
       ]);
       const dependent = task("dependent", { deps: ["probe"] });
       expect(
@@ -129,6 +135,47 @@ describe("spike report owner", () => {
       );
     } finally {
       primary.cleanup();
+    }
+  });
+
+  it("keeps a finished spike with an unreadable sealed report explicit instead of dropping it", async () => {
+    const repo = createTmpRepo();
+    try {
+      const commit = repo.git(["rev-parse", "HEAD"]).stdout.trim();
+      const ref = `${commit}:${spikeReportPath("probe")}`;
+      const store = { goalDir: makeTmp("owner-missing-") } as ArtifactStore;
+      const finish = rec(2, {
+        slug: "probe",
+        step: "finish",
+        actor: "script",
+        report: ref,
+        reportRepo: repo.dir,
+      });
+      const withSummary = [
+        rec(1, {
+          slug: "probe",
+          step: "implement",
+          outcome: outcome({ summary: "fallback summary" }),
+        }),
+        finish,
+      ];
+      // The reference's tree lacks the report: no sealed reference is
+      // advertised, and the outcome summary remains the finding text.
+      expect(
+        await spikeFindingDetail(store, repo.dir, withSummary, "probe"),
+      ).toEqual({ finding: "fallback summary" });
+      expect(
+        await spikeFindings(store, repo.dir, withSummary, [spike("probe")]),
+      ).toEqual([{ slug: "probe", finding: "fallback summary" }]);
+      // No fallback text either: the finished spike stays listed, explicitly
+      // carrying the unreadable reference instead of vanishing.
+      expect(
+        await spikeFindings(store, repo.dir, [finish], [spike("probe")]),
+      ).toEqual([
+        { slug: "probe", finding: "", report: ref, reportRepo: repo.dir },
+      ]);
+    } finally {
+      repo.cleanup();
     }
   });
 
@@ -290,7 +337,14 @@ describe("spike report owner", () => {
         await spikeFindings(runtime.store, runtime.paths.repoRoot, records, [
           probe,
         ]),
-      ).toEqual([{ slug: "probe", finding: report.trim() }]);
+      ).toEqual([
+        {
+          slug: "probe",
+          finding: report.trim(),
+          report: finish.report,
+          reportRepo: finish.reportRepo,
+        },
+      ]);
       expect(
         await depFindingsText(
           runtime.store,

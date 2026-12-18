@@ -48,6 +48,16 @@ export interface SpikeReportTarget {
   commit: string;
 }
 
+/** A spike's finding text and, when it came from one, its sealed finish reference. */
+export interface SpikeFindingDetail {
+  /** Trimmed finding text; undefined when no report or outcome summary is readable. */
+  finding?: string;
+  /** The finish record's `<commit>:<report path>` ref — set only when it resolved to `finding`. */
+  report?: string;
+  /** Checkout owning `report`'s commit; the primary repo when the record named none. */
+  reportRepo?: string;
+}
+
 /** A continuation repo missing its predecessor branch started from the goal branch. */
 export interface BaseFallback {
   repoRoot: string;

@@ -91,6 +91,10 @@ export interface NumberedPlanFinding extends PlanReviewFinding {
 export interface SpikeFinding {
   slug: string;
   finding: string;
+  /** Finish record's `<commit>:<report path>` ref, set only when it resolved to `finding`. */
+  report?: string;
+  /** Checkout owning `report`'s commit; absent = the primary repo. */
+  reportRepo?: string;
 }
 
 /** One unexplained shared-surface move, deduplicated on its verbatim detail. */

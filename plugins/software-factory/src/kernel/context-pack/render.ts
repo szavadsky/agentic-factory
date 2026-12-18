@@ -4,6 +4,7 @@ import { makeCause } from "../cause.js";
 import type { PromptLibrary } from "../prompts.js";
 import { builtinPrompts } from "../prompts.js";
 import { reportView } from "../report-view.js";
+import { spikeReportPath } from "../spike-report.js";
 import { openTask } from "../derive.js";
 import type { ReportView, TaskFile } from "../types.js";
 import type { CheckResult } from "../../core/checks/types.js";
@@ -469,13 +470,14 @@ export function renderContextData(input: ContextPackInput): string {
     pmAnswers: input.pmAnswers ?? [],
     intentChanges: input.intentChanges ?? [],
     spikeFindings: [...(input.spikeFindings ?? [])]
-      .filter((finding) => {
-        const status = input.state.tasks[finding.slug]?.status;
-        return (
-          status !== "merged" && status !== "finished" && status !== "cancelled"
-        );
-      })
-      .sort((a, b) => a.slug.localeCompare(b.slug)),
+      .sort((a, b) => a.slug.localeCompare(b.slug))
+      .map((finding) => ({
+        slug: finding.slug,
+        path: spikeReportPath(finding.slug),
+        report: finding.report ?? null,
+        reportRepo: finding.reportRepo ?? null,
+        bytes: Buffer.byteLength(finding.finding, "utf8"),
+      })),
     taskFiles: [...input.tasks]
       .filter((task) => openSlugs.has(task.slug))
       .sort((a, b) => a.slug.localeCompare(b.slug))

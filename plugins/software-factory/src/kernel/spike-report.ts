@@ -5,8 +5,11 @@ import { readGoalFile } from "./store.js";
 import { builtinPrompts } from "./prompts.js";
 import type { PromptLibrary } from "./prompts.js";
 import type { ArtifactStore, StepRecord } from "./types.js";
-import type { SpikeReportTarget } from "./record-types.js";
-export type { SpikeReportTarget } from "./record-types.js";
+import type { SpikeFindingDetail, SpikeReportTarget } from "./record-types.js";
+export type {
+  SpikeFindingDetail,
+  SpikeReportTarget,
+} from "./record-types.js";
 
 /** Check name a spike's task gates carry for its report. */
 export const SPIKE_REPORT_CHECK = "spike-report";
@@ -50,32 +53,16 @@ export async function committedSpikeReport(
  * A spike's finding: the report its finish record references, read from that
  * commit's repo (reportRepo first, falling back to repoDir for legacy records);
  * else a legacy `finish/` copy; else the implement outcome's summary for a
- * legacy spike that sealed none; undefined when neither exists.
+ * legacy spike that sealed none. `report`/`reportRepo` name the sealed copy
+ * only when the reference actually resolved, so a pack index can point at it
+ * even when the report file is absent from the checkout being read.
  */
-export async function spikeFinding(
+export async function spikeFindingDetail(
   store: ArtifactStore,
   repoDir: string,
   records: StepRecord[],
   slug: string,
-): Promise<string | undefined> {
-  const report = await spikeReport(store, repoDir, records, slug);
-  if (report !== null) return report.trim();
-  const own = records
-    .filter((record) => record.slug === slug && record.outcome)
-    .sort((a, b) => b.seq - a.seq);
-  const outcome =
-    own.find((record) => record.step === "implement")?.outcome ??
-    own[0]?.outcome;
-  return outcome?.summary || undefined;
-}
-
-/** The finished report a spike's records name, or null when none is readable. */
-async function spikeReport(
-  store: ArtifactStore,
-  repoDir: string,
-  records: StepRecord[],
-  slug: string,
-): Promise<string | null> {
+): Promise<SpikeFindingDetail> {
   const finish = records
     .filter(
       (record) =>
@@ -87,9 +74,34 @@ async function spikeReport(
       finish.reportRepo ?? repoDir,
       finish.report,
     );
-    if (report !== null) return report;
+    if (report !== null) {
+      const finding = report.trim();
+      return {
+        finding,
+        ...(finding
+          ? { report: finish.report, reportRepo: finish.reportRepo ?? repoDir }
+          : {}),
+      };
+    }
   }
-  return legacySpikeReport(store, slug);
+  const legacy = await legacySpikeReport(store, slug);
+  if (legacy !== null) return { finding: legacy.trim() };
+  const own = records
+    .filter((record) => record.slug === slug && record.outcome)
+    .sort((a, b) => b.seq - a.seq);
+  const outcome =
+    own.find((record) => record.step === "implement")?.outcome ??
+    own[0]?.outcome;
+  return { finding: outcome?.summary || undefined };
+}
+
+export async function spikeFinding(
+  store: ArtifactStore,
+  repoDir: string,
+  records: StepRecord[],
+  slug: string,
+): Promise<string | undefined> {
+  return (await spikeFindingDetail(store, repoDir, records, slug)).finding;
 }
 
 /**
