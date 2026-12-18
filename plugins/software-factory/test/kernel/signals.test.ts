@@ -118,6 +118,36 @@ function registerSignalPolicyPart1(): void {
       warning.restore();
     }
   });
+
+  it("drains, records and uninstalls SIGHUP like the other termination signals", () => {
+    const warning = captureWarn();
+    let terminated = false;
+    const controller = createDrainController(async (graceMs) => {
+      terminated = graceMs === 500;
+    });
+    try {
+      const before = process.listenerCount("SIGHUP");
+      const uninstall = controller.install();
+      expect(process.listenerCount("SIGHUP")).toBe(before + 1);
+
+      controller.handleSignal("SIGHUP");
+      expect(controller.draining).toBe(true);
+      expect(controller.aborted).toBe(false);
+      expect(controller.shouldStop()).toBe(true);
+      expect(controller.interruptedBy).toBe("SIGHUP");
+
+      controller.handleSignal("SIGHUP");
+      expect(controller.aborted).toBe(true);
+      expect(terminated).toBe(true);
+
+      uninstall();
+      expect(process.listenerCount("SIGHUP")).toBe(before);
+      expect(warning.lines.join("\n")).toContain("draining");
+      expect(warning.lines.join("\n")).toContain("aborting in-flight");
+    } finally {
+      warning.restore();
+    }
+  });
 }
 
 function registerSignalPolicyPart2(): void {

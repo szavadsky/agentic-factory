@@ -83,7 +83,7 @@ export interface CappedFindings {
 
 export interface ParsedCase {
   name: string;
-  status: "pass" | "fail";
+  status: "pass" | "fail" | "skip";
   /** The file the report recorded for this case, when it names one. */
   file?: string;
 }

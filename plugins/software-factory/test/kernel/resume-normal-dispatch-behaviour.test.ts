@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { nextCheckerRound } from "../../src/kernel/boundary-checker.js";
 import { derive } from "../../src/kernel/derive.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
@@ -116,6 +117,42 @@ describe("planCheckSummonsArchitect", () => {
       planCheckSummonsArchitect([check(1, 1, "architect", "script")], 1),
     ).toBe(false);
   });
+
+  it("ignores recovery-sealed plancheck crashes but still summons on a genuine no-verdict turn", () => {
+    const orphan = {
+      reason: "record left unended by a dead launch",
+      closedBy: "recovery" as const,
+      checkedAt: "2026-12-18T13:01:41.327Z",
+    };
+    const sealedCrash = (id: number) =>
+      script(id, {
+        iteration: 1,
+        step: PLAN_CHECK_STEP,
+        actor: "agent",
+        ok: false,
+        stop: { kind: "infra", cause: "crash" },
+        orphan,
+      });
+    const crashes = [sealedCrash(1), sealedCrash(2)];
+    expect(planCheckSummonsArchitect(crashes, 1)).toBe(false);
+    expect(
+      planCheckSummonsArchitect([check(1, 1, "progress"), ...crashes], 1),
+    ).toBe(false);
+    const silent = script(3, {
+      iteration: 1,
+      step: PLAN_CHECK_STEP,
+      actor: "agent",
+    });
+    expect(planCheckSummonsArchitect([...crashes, silent], 1)).toBe(true);
+    const liveCrash = script(4, {
+      iteration: 1,
+      step: PLAN_CHECK_STEP,
+      actor: "agent",
+      ok: false,
+      stop: { kind: "infra", cause: "crash" },
+    });
+    expect(planCheckSummonsArchitect([...crashes, liveCrash], 1)).toBe(true);
+  });
 });
 
 describe("resume is normal dispatch — the relaunch runs the next step", () => {
@@ -216,6 +253,93 @@ describe("resume is normal dispatch — the relaunch runs the next step", () => 
         ),
       ).toHaveLength(1);
       expect(records.some((r) => r.step === "resume-refused")).toBe(false);
+    } finally {
+      repo.cleanup();
+    }
+  }, 120_000);
+
+  it("two recovery-sealed plancheck crashes leave ready work dispatching and the next checker round at 1", async () => {
+    const { repo, goalDir } = await drainedAfterAlpha();
+    try {
+      const store = goalStore(goalDir);
+      for (const round of [1, 2]) {
+        await store.appendRecord(
+          { iteration: 1, step: "plancheck", round, actor: "agent" },
+          {
+            ok: false,
+            stop: { kind: "infra", cause: "crash" },
+            cause: { kind: "infra", detail: "crash" },
+            orphan: {
+              reason: "record left unended by a dead launch",
+              closedBy: "recovery",
+              checkedAt: "2026-12-18T13:01:41.327Z",
+            },
+          },
+        );
+      }
+      expect(nextCheckerRound(await store.listRecords(), undefined)).toBe(1);
+
+      const second = new FakeHarness({ id: "fake" });
+      second.script((req, ctx) => {
+        fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
+        ctx.writeOutcome(
+          outcome({
+            summary: "beta added",
+            changeSummary: "add beta.txt",
+          }),
+        );
+        return fakeTurnResult(req);
+      });
+      second.script((req, ctx) => {
+        ctx.writeOutcome(
+          outcome({
+            summary: "beta approved",
+            verdict: "approve",
+            changeSummary: "add beta.txt",
+          }),
+        );
+        return fakeTurnResult(req);
+      });
+      second.script(
+        (req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "goal done", decision: "done" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "architect" }) },
+      );
+      await expectDispatch(
+        0,
+        ["run", "--repo", repo.dir, "--goal", "demo", "--iterations", "1"],
+        { harnesses: { fake: second } },
+      );
+
+      const records = await store.listRecords();
+      expect(
+        records.filter(
+          (r) =>
+            r.iteration === 1 &&
+            r.slug === "beta" &&
+            r.actor === "agent" &&
+            r.step === "implement",
+        ),
+      ).toHaveLength(1);
+      expect(
+        records.filter(
+          (r) =>
+            r.actor === "agent" && r.step === "architect" && r.iteration === 1,
+        ),
+      ).toHaveLength(1);
+      expect(
+        records
+          .filter((r) => r.iteration === 2 && r.step === "plancheck")
+          .map((r) => r.round),
+      ).toEqual([1]);
+      expect(
+        records.filter(
+          (r) =>
+            r.actor === "agent" && r.step === "architect" && r.iteration === 2,
+        ),
+      ).toHaveLength(1);
     } finally {
       repo.cleanup();
     }

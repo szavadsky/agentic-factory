@@ -17,12 +17,13 @@
   "test/kernel/multirepo-tree-seam.test.ts": "split-multirepo-tree-seam-test",
   "test/kernel/seam-reap.test.ts": "split-seam-reap-test",
   "test/kernel/schema-validation.test.ts": "split-schema-validation-test",
-  "test/kernel/turn-outage-retry.test.ts": "split-turn-outage-retry-test",
   "test/kernel/turn-seam-reap.test.ts": "split-turn-seam-reap-test",
   "src/kernel/derive-task-gates.ts": "split-derive-task-gates",
   "src/kernel/dev-cicd-incidents.ts": "split-dev-cicd-incidents",
   "test/kernel/dev-cicd-concern.test.ts": "split-dev-cicd-concern-test",
   "test/kernel/dev-cicd-concern-flaky-fallback.test.ts": "split-dev-cicd-concern-flaky-fallback-test",
   "test/kernel/gate-identity-replay-guards.test.ts": "split-gate-identity-replay-guards-test",
-  "test/kernel/infra-handling.test.ts": "split-infra-handling-test"
+  "test/kernel/infra-handling.test.ts": "split-infra-handling-test",
+  "scripts/run-tests.ts": "split-run-tests",
+  "test/scripts/suite-report.test.ts": "split-suite-report-test"
 }

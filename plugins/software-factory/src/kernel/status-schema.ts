@@ -186,7 +186,7 @@ const stopSchema = z
       "infra",
     ]),
     cause: z.string().optional(),
-    interruptedBy: z.enum(["SIGINT", "SIGTERM"]).optional(),
+    interruptedBy: z.enum(["SIGINT", "SIGTERM", "SIGHUP"]).optional(),
   })
   .strict();
 

@@ -13,10 +13,14 @@ function isFailure(node: XML.Node): boolean {
   return node.name === "failure" || node.name === "error";
 }
 
+function isSkipped(node: XML.Node): boolean {
+  return node.name === "skipped";
+}
+
 function caseStatus(node: XML.Node): ParsedCase["status"] {
-  return node.children.some((child) => isJunitNode(child) && isFailure(child))
-    ? "fail"
-    : "pass";
+  const children = node.children.filter(isJunitNode);
+  if (children.some(isFailure)) return "fail";
+  return children.some(isSkipped) ? "skip" : "pass";
 }
 
 function hasFailure(node: XML.Node): boolean {

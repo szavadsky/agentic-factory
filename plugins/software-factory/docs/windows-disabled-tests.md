@@ -67,9 +67,8 @@ registry below remains for single cases.
 
 - OmpHarness fake process > an abort whose post-abort queries never answer closes stdin before SIGTERM
 
-## test/helpers/stub-exe.test.ts (2)
+## test/helpers/stub-exe.test.ts (1)
 
-- writeStubExecutable > runs two different scripts from one cached runner, compiling nothing for the second
 - writeStubExecutable bun shims > runs a PATH-first bun stub once with arguments intact through paths with spaces
 
 ## test/helpers/tmp.test.ts (2)
@@ -491,10 +490,6 @@ registry below remains for single cases.
 ## test/reachability.test.ts (1)
 
 - source reachability from bin/factory.ts > finds every source file outside the reachable set or an allowlist
-
-## test/scripts/run-tests-cached-skip.test.ts (1)
-
-- run-tests-cached with a CI/CD skip list > leaves the skipped file's cases out, passes the file-count check, and re-keys the cache when the skip set changes
 
 ## test/scripts/run-tests-cached.test.ts (8)
 

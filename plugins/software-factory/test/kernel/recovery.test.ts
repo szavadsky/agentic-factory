@@ -1,9 +1,10 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { commitAll } from "../../src/core/git/commit.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { recoverLaunch } from "../../src/kernel/recovery.js";
+import { backfillSummaries } from "../../src/kernel/summary.js";
 import { ensureTaskWorktree, treeSha } from "../../src/kernel/worktree.js";
 import { recordStart, task } from "./helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
@@ -14,6 +15,8 @@ describe("script-step recovery", () => {
   recoveryRerunsChecksTest();
   recoverySealsRecordTest();
   recoverySealsDeclaredOutcomeTest();
+  recoveryKeepsSealedCacheTest();
+  summaryBackfillCheapCheckTest();
 });
 
 function recoveryRerunsChecksTest(): void {
@@ -138,6 +141,74 @@ function recoverySealsDeclaredOutcomeTest(): void {
       expect(
         fs.statSync(path.join(turn.dir, "started.yaml")).mode & 0o777,
       ).toBe(0o444);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+}
+
+function recoveryKeepsSealedCacheTest(): void {
+  it("leaves already-sealed ended records untouched and cached", async () => {
+    const { repo, goal } = setupFlowRepo();
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      await runtime.store.appendRecord(
+        recordStart({ slug: "done", step: "implement", iteration: 1 }),
+        { ok: true, outcome: outcome({ summary: "done" }) },
+      );
+      await runtime.store.iterations.write(1, "summary.md", "summary\\n");
+      const before = await runtime.store.listRecords();
+      const target = before.find((record) => record.slug === "done");
+      if (target === undefined) throw new Error("record missing");
+      const dirPrefix = `${path.resolve(runtime.store.records.dir(target))}${path.sep}`;
+      const chmod = spyOn(fs.promises, "chmod");
+      try {
+        expect(await recoverLaunch(runtime)).toBe(0);
+        expect(
+          chmod.mock.calls.filter(([file]) =>
+            path.resolve(String(file)).startsWith(dirPrefix),
+          ),
+        ).toHaveLength(0);
+      } finally {
+        chmod.mockRestore();
+      }
+      const after = await runtime.store.listRecords();
+      expect(after.find((record) => record.seq === target.seq)).toBe(target);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+}
+
+function summaryBackfillCheapCheckTest(): void {
+  it("skips the record scan when every summary exists and backfills a missing one", async () => {
+    const { repo, goal } = setupFlowRepo();
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      await runtime.store.appendRecord(
+        recordStart({ slug: "a", step: "implement", iteration: 1 }),
+        { ok: true, outcome: outcome({ summary: "a" }) },
+      );
+      await runtime.store.appendRecord(
+        recordStart({ slug: "b", step: "implement", iteration: 2 }),
+        { ok: true, outcome: outcome({ summary: "b" }) },
+      );
+      await runtime.store.iterations.write(1, "summary.md", "summary 1\\n");
+      await runtime.store.iterations.write(2, "summary.md", "summary 2\\n");
+      const list = spyOn(runtime.store, "listRecords");
+      try {
+        await backfillSummaries(runtime);
+        expect(list).not.toHaveBeenCalled();
+      } finally {
+        list.mockRestore();
+      }
+      fs.rmSync(runtime.store.iterations.path(2, "summary.md"));
+      await backfillSummaries(runtime);
+      expect(
+        await runtime.store.iterations.read(2, "summary.md"),
+      ).not.toBeNull();
     } finally {
       cleanupFlowRepo(repo);
     }

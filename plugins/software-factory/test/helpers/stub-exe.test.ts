@@ -81,8 +81,7 @@ describe("writeStubExecutable", () => {
     expect(result.stdout.trim()).toBe('a b|c"d');
   }, 20_000);
 
-  // Windows: disabled pending full compatibility — see docs/windows-disabled-tests.md
-  it.skipIf(true)(
+  it.skipIf(process.platform !== "win32")(
     "runs two different scripts from one cached runner, compiling nothing for the second",
     async () => {
       const cache = makeTmp("stub-exe-runner-cache-");

@@ -1,6 +1,6 @@
-/** The drain controller's contract for SIGINT/SIGTERM. */
+/** The drain controller's contract for SIGINT/SIGTERM/SIGHUP. */
 
-export type DrainSignal = "SIGINT" | "SIGTERM";
+export type DrainSignal = "SIGINT" | "SIGTERM" | "SIGHUP";
 
 export type Terminator = (graceMs?: number) => Promise<void>;
 

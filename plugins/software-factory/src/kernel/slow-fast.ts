@@ -36,10 +36,12 @@ export async function recordSlowFastMode(
   run: RunConfig,
 ): Promise<SlowFastMode> {
   if (run.slowFastGate === undefined) return "off";
-  const mode = resolveSlowFastMode(
-    run,
-    latestRecordedMode(await store.listRecords()),
-  );
+  const latest = await store.records.latestForStep(SLOW_FAST_MODE_STEP);
+  const previous =
+    latest === undefined
+      ? undefined
+      : (latest.slowFastMode ?? latestRecordedMode(await store.listRecords()));
+  const mode = resolveSlowFastMode(run, previous);
   await store.appendRecord(scriptMeta(0, SLOW_FAST_MODE_STEP), {
     ok: true,
     slowFastMode: mode,

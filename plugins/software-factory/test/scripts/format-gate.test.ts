@@ -27,7 +27,10 @@ let cachedBiomeVersion: string | undefined;
 /** The installed CLI's version, for a fixture schema string that matches it. */
 function biomeVersion(): string {
   if (cachedBiomeVersion !== undefined) return cachedBiomeVersion;
-  const result = spawnSync(realBiome(), ["--version"], { encoding: "utf8" });
+  const result = spawnSync(realBiome(), ["--version"], {
+    encoding: "utf8",
+    windowsHide: true,
+  });
   const match = /(\d+\.\d+\.\d+)/.exec(result.stdout ?? "");
   if (!match) throw new Error(`biome --version printed ${result.stdout}`);
   cachedBiomeVersion = match[1]!;
@@ -72,7 +75,7 @@ function fixture(
       "biome",
       [
         'import { spawnSync } from "node:child_process";',
-        `const result = spawnSync(${JSON.stringify(realBiome())}, process.argv.slice(2), { stdio: "inherit" });`,
+        `const result = spawnSync(${JSON.stringify(realBiome())}, process.argv.slice(2), { stdio: "inherit", windowsHide: true });`,
         "process.exit(result.status ?? 1);",
       ].join("\n"),
     );
@@ -134,6 +137,7 @@ describe("format gate report", () => {
         cwd: root,
         encoding: "utf8",
         env: { ...process.env, FACTORY_SARIF_PATH: reportFile },
+        windowsHide: true,
       });
       expect(result.status).toBe(1);
       expect(fs.existsSync(reportFile)).toBe(true);
