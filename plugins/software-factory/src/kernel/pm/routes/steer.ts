@@ -1,10 +1,7 @@
 import type { AgentTurnResult } from "../../agent.js";
 import { makeCause } from "../../cause.js";
 import { boundaryTarget, type TurnTarget } from "../../flow-context.js";
-import { carryIntentSteers } from "../../intent.js";
 import {
-  answerFromStoredRoute,
-  formatSteerRoute,
   formatSteerTurn,
   isArchitectRoute,
   type Steer,
@@ -13,7 +10,6 @@ import { scriptMeta } from "../../record.js";
 import { pmRuleFinding } from "../rules.js";
 import type { LiveSteerSessions } from "../../sessions.js";
 import type { KernelRuntime, Outcome, State, TaskFile } from "../../types.js";
-import { ensureSteerHold } from "../holds.js";
 import {
   failureReasons,
   NO_TURN_INPUTS,
@@ -48,6 +44,7 @@ import {
   steersInSeveralEpics,
 } from "./steer-attribution.js";
 import { SteerClaim } from "./steer-claim.js";
+import { carryAcceptedIntents, commitSteerRoutes } from "./steer-commit.js";
 import { validateSteerTurn } from "./steer-validate.js";
 
 /** One steer PM run: the claimed batch, the snapshot's state and its cwd. */
@@ -337,80 +334,6 @@ async function steerWithoutRoutes(
       "the steer turn produced no steerRoutes; the steers reach the architect",
     ],
   };
-}
-
-/**
- * Carries every accepted intent steer into the goal's intent before anything
- * else reads it: the edit lands now, and the next boundary shows the architect
- * the diff and the steer. The boundary retries only a route that crashed
- * between its commit and this turn.
- */
-async function carryAcceptedIntents(
-  runtime: KernelRuntime,
-  iteration: number,
-  claim: ReadonlyMap<string, Steer>,
-  accepted: NonNullable<Outcome["steerRoutes"]>,
-): Promise<Awaited<ReturnType<typeof carryIntentSteers>> | undefined> {
-  const intentRoutes = accepted.filter((entry) => entry.route === "intent");
-  if (intentRoutes.length === 0) return undefined;
-  return carryIntentSteers(runtime, {
-    iteration,
-    steers: intentRoutes.flatMap((entry) => {
-      const steer = claim.get(entry.steer);
-      return steer ? [steer] : [];
-    }),
-    routes: new Map(
-      intentRoutes.map((entry) => [entry.steer, { route: entry.route }]),
-    ),
-    records: await runtime.store.listRecords(),
-  });
-}
-
-/**
- * Commits a validated route set: one script record, then each route's answer
- * or hold. The boundary reads routes from this record only, never from the
- * agent rung outcomes: a failed rung's routes die with its rollback.
- */
-async function commitSteerRoutes(
-  runtime: KernelRuntime,
-  iteration: number,
-  scope: PmScope | undefined,
-  claim: ReadonlyMap<string, Steer>,
-  routes: NonNullable<Outcome["steerRoutes"]>,
-  round: number,
-): Promise<NonNullable<Outcome["steerRoutes"]>> {
-  const accepted = [...routes].sort((a, b) => a.steer.localeCompare(b.steer));
-  const architect = scopeEpic(scope ?? { kind: "goal" });
-  await runtime.store.appendRecord(
-    scriptMeta(iteration, "steer-routes", {
-      round,
-      ...(architect ? { architect } : {}),
-    }),
-    {
-      ok: true,
-      outcome: {
-        status: "done",
-        summary: `steer routes: ${accepted.map((entry) => `${entry.steer}=${formatSteerRoute(entry.route)}`).join(", ")}`,
-        concerns: [],
-        forward: [],
-        steerRoutes: accepted,
-      },
-    },
-  );
-  for (const entry of routes) {
-    const steer = claim.get(entry.steer);
-    if (!steer) continue;
-    if (entry.route === "task") {
-      await answerFromStoredRoute(
-        runtime.store,
-        steer,
-        entry.answer?.trim() ?? "",
-      );
-    } else {
-      await ensureSteerHold(runtime, steer.id, entry.route);
-    }
-  }
-  return accepted;
 }
 
 /** Commits the accepted routes, carries their intent edits, and exits. */

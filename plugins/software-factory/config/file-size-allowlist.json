@@ -5,7 +5,6 @@
   "src/kernel/intent-slugs.ts": "split-intent-slugs",
   "src/kernel/pm/prompts.ts": "split-pm-prompts",
   "src/kernel/pm/plan-bullets.ts": "split-plan-bullets",
-  "src/kernel/pm/routes/steer.ts": "split-steer-route",
   "src/kernel/prompts.ts": "split-prompts",
   "test/cli/self-improve.test.ts": "split-self-improve-test",
   "test/core/proc-windows-abort.test.ts": "split-proc-windows-abort-test",
