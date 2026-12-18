@@ -1,0 +1,1564 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "goal": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "active",
+        "done",
+        "blocked"
+      ]
+    },
+    "iteration": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "iterations": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "updatedAt": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "enum": [
+            "pm",
+            "mechanical"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "iteration": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "record": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "text",
+        "iteration"
+      ],
+      "additionalProperties": false
+    },
+    "tasks": {
+      "type": "object",
+      "properties": {
+        "open": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "ready",
+                  "running",
+                  "merged",
+                  "finished",
+                  "parked",
+                  "cancelled"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "development",
+                  "spike"
+                ]
+              },
+              "epic": {
+                "type": "string"
+              },
+              "round": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "turns": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "commit": {
+                "type": "string"
+              },
+              "cause": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "gates",
+                      "conflict",
+                      "base-conflict",
+                      "no-progress",
+                      "empty-diff",
+                      "change-requests-exhausted",
+                      "overflow",
+                      "infra",
+                      "setup",
+                      "containment",
+                      "outside-change",
+                      "integration-moved",
+                      "budget",
+                      "steer",
+                      "blocked",
+                      "failed",
+                      "refused",
+                      "invalid-outcome",
+                      "merge-failed",
+                      "quarantine",
+                      "held",
+                      "stuck",
+                      "resume",
+                      "gate-flake",
+                      "note",
+                      "boundary",
+                      "error",
+                      "unknown",
+                      "infra-repeat",
+                      "round-limit",
+                      "review-rejected",
+                      "upscope"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "detail"
+                ]
+              },
+              "supersededBy": {
+                "type": "string"
+              },
+              "record": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "slug",
+              "title",
+              "status",
+              "kind",
+              "round",
+              "turns"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "merged": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "ready",
+                  "running",
+                  "merged",
+                  "finished",
+                  "parked",
+                  "cancelled"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "development",
+                  "spike"
+                ]
+              },
+              "epic": {
+                "type": "string"
+              },
+              "round": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "turns": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "commit": {
+                "type": "string"
+              },
+              "cause": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "gates",
+                      "conflict",
+                      "base-conflict",
+                      "no-progress",
+                      "empty-diff",
+                      "change-requests-exhausted",
+                      "overflow",
+                      "infra",
+                      "setup",
+                      "containment",
+                      "outside-change",
+                      "integration-moved",
+                      "budget",
+                      "steer",
+                      "blocked",
+                      "failed",
+                      "refused",
+                      "invalid-outcome",
+                      "merge-failed",
+                      "quarantine",
+                      "held",
+                      "stuck",
+                      "resume",
+                      "gate-flake",
+                      "note",
+                      "boundary",
+                      "error",
+                      "unknown",
+                      "infra-repeat",
+                      "round-limit",
+                      "review-rejected",
+                      "upscope"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "detail"
+                ]
+              },
+              "supersededBy": {
+                "type": "string"
+              },
+              "record": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "slug",
+              "title",
+              "status",
+              "kind",
+              "round",
+              "turns"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "finished": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "ready",
+                  "running",
+                  "merged",
+                  "finished",
+                  "parked",
+                  "cancelled"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "development",
+                  "spike"
+                ]
+              },
+              "epic": {
+                "type": "string"
+              },
+              "round": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "turns": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "commit": {
+                "type": "string"
+              },
+              "cause": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "gates",
+                      "conflict",
+                      "base-conflict",
+                      "no-progress",
+                      "empty-diff",
+                      "change-requests-exhausted",
+                      "overflow",
+                      "infra",
+                      "setup",
+                      "containment",
+                      "outside-change",
+                      "integration-moved",
+                      "budget",
+                      "steer",
+                      "blocked",
+                      "failed",
+                      "refused",
+                      "invalid-outcome",
+                      "merge-failed",
+                      "quarantine",
+                      "held",
+                      "stuck",
+                      "resume",
+                      "gate-flake",
+                      "note",
+                      "boundary",
+                      "error",
+                      "unknown",
+                      "infra-repeat",
+                      "round-limit",
+                      "review-rejected",
+                      "upscope"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "detail"
+                ]
+              },
+              "supersededBy": {
+                "type": "string"
+              },
+              "record": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "slug",
+              "title",
+              "status",
+              "kind",
+              "round",
+              "turns"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "parked": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "ready",
+                  "running",
+                  "merged",
+                  "finished",
+                  "parked",
+                  "cancelled"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "development",
+                  "spike"
+                ]
+              },
+              "epic": {
+                "type": "string"
+              },
+              "round": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "turns": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "commit": {
+                "type": "string"
+              },
+              "cause": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "gates",
+                      "conflict",
+                      "base-conflict",
+                      "no-progress",
+                      "empty-diff",
+                      "change-requests-exhausted",
+                      "overflow",
+                      "infra",
+                      "setup",
+                      "containment",
+                      "outside-change",
+                      "integration-moved",
+                      "budget",
+                      "steer",
+                      "blocked",
+                      "failed",
+                      "refused",
+                      "invalid-outcome",
+                      "merge-failed",
+                      "quarantine",
+                      "held",
+                      "stuck",
+                      "resume",
+                      "gate-flake",
+                      "note",
+                      "boundary",
+                      "error",
+                      "unknown",
+                      "infra-repeat",
+                      "round-limit",
+                      "review-rejected",
+                      "upscope"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "detail"
+                ]
+              },
+              "supersededBy": {
+                "type": "string"
+              },
+              "record": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "slug",
+              "title",
+              "status",
+              "kind",
+              "round",
+              "turns"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "superseded": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "ready",
+                  "running",
+                  "merged",
+                  "finished",
+                  "parked",
+                  "cancelled"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "development",
+                  "spike"
+                ]
+              },
+              "epic": {
+                "type": "string"
+              },
+              "round": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "turns": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "commit": {
+                "type": "string"
+              },
+              "cause": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "gates",
+                      "conflict",
+                      "base-conflict",
+                      "no-progress",
+                      "empty-diff",
+                      "change-requests-exhausted",
+                      "overflow",
+                      "infra",
+                      "setup",
+                      "containment",
+                      "outside-change",
+                      "integration-moved",
+                      "budget",
+                      "steer",
+                      "blocked",
+                      "failed",
+                      "refused",
+                      "invalid-outcome",
+                      "merge-failed",
+                      "quarantine",
+                      "held",
+                      "stuck",
+                      "resume",
+                      "gate-flake",
+                      "note",
+                      "boundary",
+                      "error",
+                      "unknown",
+                      "infra-repeat",
+                      "round-limit",
+                      "review-rejected",
+                      "upscope"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "detail"
+                ]
+              },
+              "supersededBy": {
+                "type": "string"
+              },
+              "record": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "slug",
+              "title",
+              "status",
+              "kind",
+              "round",
+              "turns"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "cancelled": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "ready",
+                  "running",
+                  "merged",
+                  "finished",
+                  "parked",
+                  "cancelled"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "development",
+                  "spike"
+                ]
+              },
+              "epic": {
+                "type": "string"
+              },
+              "round": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "turns": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "commit": {
+                "type": "string"
+              },
+              "cause": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "gates",
+                      "conflict",
+                      "base-conflict",
+                      "no-progress",
+                      "empty-diff",
+                      "change-requests-exhausted",
+                      "overflow",
+                      "infra",
+                      "setup",
+                      "containment",
+                      "outside-change",
+                      "integration-moved",
+                      "budget",
+                      "steer",
+                      "blocked",
+                      "failed",
+                      "refused",
+                      "invalid-outcome",
+                      "merge-failed",
+                      "quarantine",
+                      "held",
+                      "stuck",
+                      "resume",
+                      "gate-flake",
+                      "note",
+                      "boundary",
+                      "error",
+                      "unknown",
+                      "infra-repeat",
+                      "round-limit",
+                      "review-rejected",
+                      "upscope"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "detail"
+                ]
+              },
+              "supersededBy": {
+                "type": "string"
+              },
+              "record": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "slug",
+              "title",
+              "status",
+              "kind",
+              "round",
+              "turns"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "open",
+        "merged",
+        "finished",
+        "parked",
+        "superseded",
+        "cancelled"
+      ],
+      "additionalProperties": false
+    },
+    "distance": {
+      "type": "object",
+      "properties": {
+        "pending": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "parks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "openDebt": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "pending",
+        "parks",
+        "openDebt"
+      ],
+      "additionalProperties": false
+    },
+    "recordedConcerns": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "packBytes": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "openConcerns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "debt",
+              "risk",
+              "uncertainty",
+              "choice",
+              "upscope",
+              "forward"
+            ]
+          },
+          "calibration": {
+            "type": "string",
+            "enum": [
+              "fyi",
+              "architect",
+              "owner"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "record": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "calibration",
+          "text",
+          "source"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "cicdCoalesced": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "concernSeq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "slug": {
+            "type": "string",
+            "minLength": 1
+          },
+          "step": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "failing",
+              "too-slow",
+              "flaky"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence": {
+            "type": "string",
+            "minLength": 1
+          },
+          "disposition": {
+            "type": "object",
+            "properties": {
+              "identity": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "architect",
+                  "escalation",
+                  "task",
+                  "pipeline"
+                ]
+              },
+              "seq": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "resolvedSeq": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "slug": {
+                "type": "string",
+                "minLength": 1
+              },
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "ok",
+                  "fixed",
+                  "temporary workaround",
+                  "cannot close"
+                ]
+              },
+              "couldNotStart": {
+                "type": "boolean",
+                "const": true
+              },
+              "source": {
+                "type": "string",
+                "minLength": 1
+              },
+              "worktree": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "identity",
+              "kind",
+              "seq",
+              "outcome",
+              "source",
+              "worktree"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "seq",
+          "concernSeq",
+          "slug",
+          "step",
+          "source",
+          "kind",
+          "summary",
+          "disposition"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "steers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "routed",
+              "answered",
+              "processed"
+            ]
+          },
+          "route": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "task",
+                  "spike",
+                  "intent",
+                  "architect",
+                  "stall"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "architect": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "architect"
+                ],
+                "additionalProperties": false,
+                "description": "one architect's scope: `main` or an epic id"
+              }
+            ]
+          },
+          "answer": {
+            "type": "string"
+          },
+          "record": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "origins": {
+      "type": "object",
+      "properties": {
+        "architect-bullet": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "pm-follow-up": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "checker-new": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "checker-rework": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "stall": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "steer": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "pm-derive": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "architect-bullet",
+        "pm-follow-up",
+        "checker-new",
+        "checker-rework",
+        "stall",
+        "steer",
+        "pm-derive"
+      ],
+      "additionalProperties": false
+    },
+    "summons": {
+      "type": "object",
+      "properties": {
+        "initial": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "concerns": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "iteration-done": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "steer": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "relaunch": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "unknown": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "initial",
+        "concerns",
+        "iteration-done",
+        "steer",
+        "relaunch",
+        "unknown"
+      ],
+      "additionalProperties": false
+    },
+    "duplicateSeqs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "seq",
+          "records"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "stop": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "enum": [
+            "done",
+            "blocked",
+            "iteration-limit",
+            "promote",
+            "interrupted",
+            "infra"
+          ]
+        },
+        "cause": {
+          "type": "string"
+        },
+        "interruptedBy": {
+          "type": "string",
+          "enum": [
+            "SIGINT",
+            "SIGTERM"
+          ]
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "delivery": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "satisfied": {
+            "type": "string"
+          },
+          "planned": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tbd": {
+            "type": "string"
+          },
+          "epic": {
+            "type": "string"
+          },
+          "epicStatus": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "line",
+          "planned"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "runLog": {
+      "type": "string"
+    },
+    "cost": {
+      "type": "object",
+      "properties": {
+        "harnessCostUsd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "listCostUsd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "harnessCostPerMergedTask": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "listCostPerMergedTask": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "unpricedTurns": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "byRole": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "turns": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "tokens": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "harnessCostUsd": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "listCostUsd": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "unpricedTurns": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "turns",
+              "tokens",
+              "harnessCostUsd",
+              "listCostUsd",
+              "unpricedTurns"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "byModel": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "turns": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "tokens": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "harnessCostUsd": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "listCostUsd": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "unpricedTurns": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "turns",
+              "tokens",
+              "harnessCostUsd",
+              "listCostUsd",
+              "unpricedTurns"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "harnessCostUsd",
+        "listCostUsd",
+        "harnessCostPerMergedTask",
+        "listCostPerMergedTask",
+        "unpricedTurns",
+        "byRole",
+        "byModel"
+      ],
+      "additionalProperties": false
+    },
+    "work": {
+      "type": "object",
+      "properties": {
+        "turns": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "edits": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "addedLines": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "removedLines": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "testRuns": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "byRole": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "turns": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "edits": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "addedLines": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "removedLines": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "testRuns": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "turns",
+              "edits",
+              "addedLines",
+              "removedLines",
+              "testRuns"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "byModel": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "turns": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "edits": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "addedLines": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "removedLines": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "testRuns": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "turns",
+              "edits",
+              "addedLines",
+              "removedLines",
+              "testRuns"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "turns",
+        "edits",
+        "addedLines",
+        "removedLines",
+        "testRuns",
+        "byRole",
+        "byModel"
+      ],
+      "additionalProperties": false
+    },
+    "epics": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "architect": {
+      "type": "object",
+      "properties": {
+        "summary": {
+          "type": "string"
+        },
+        "iteration": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "decision": {
+          "type": "string",
+          "enum": [
+            "continue",
+            "done",
+            "blocked"
+          ]
+        },
+        "record": {
+          "type": "string"
+        },
+        "decisions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "decision": {
+                "type": "string"
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "rationale": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "decision",
+              "options",
+              "rationale"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "tradeoffs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "summary",
+        "iteration",
+        "decisions",
+        "tradeoffs"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "goal",
+    "status",
+    "iteration",
+    "iterations",
+    "updatedAt",
+    "summary",
+    "tasks",
+    "distance",
+    "recordedConcerns",
+    "openConcerns",
+    "steers",
+    "origins",
+    "summons",
+    "cost",
+    "work"
+  ],
+  "additionalProperties": false
+}

@@ -7,12 +7,21 @@ and `bootstrap/SELF-IMPROVE.md` for the operator runbook.
 
 ## Setup
 
-Requires Bun and git. Nothing machine-specific (subscriptions, harnesses,
+Requires Bun (with `bunx`) and git. Nothing machine-specific (subscriptions, harnesses,
 quota, paths outside the repo) is needed to build or test.
 
 ```bash
+bun install --frozen-lockfile --silent
 bun install --cwd plugins/software-factory --frozen-lockfile --silent
 ```
+
+The root install supplies the LSP servers referenced by `.claude/`, `.omp/`,
+`.zed/` and `.vscode/`. omp, Claude and Zed use the TypeScript 7.1.2
+native language server (`tsc --lsp --stdio`) through `bunx`; the product
+package also pins TypeScript ^7.1.2.
+omp works from a fresh checkout because its `.omp/lsp.json` invokes servers
+through `bunx` package specs; the root install supplies local copies for
+editors and Claude Code.
 
 ## Build / self-build
 

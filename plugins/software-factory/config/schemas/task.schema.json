@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "slug": {
+      "type": "string",
+      "minLength": 1,
+      "description": "namespaced kebab-case, matches the file name"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "description": "one line"
+    },
+    "type": {
+      "description": "one of the configured task types; it supplies flow, kind and schema",
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "description": "legacy: the task type supplies it; development merges, spike finishes with findings",
+      "type": "string",
+      "enum": [
+        "task",
+        "spike",
+        "development"
+      ]
+    },
+    "flow": {
+      "description": "legacy: the task type supplies it",
+      "type": "string",
+      "minLength": 1
+    },
+    "deps": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string",
+        "description": "a task slug or milestone slug that must land first"
+      }
+    },
+    "relatedIntentSlugs": {
+      "default": [],
+      "description": "the goal intent's [[Slug]]s this task serves, without brackets, copied from the plan bullet's reqs; empty for foundational or exploratory work",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "epic": {
+      "description": "the epic that owns this task; absent means goal-level work",
+      "type": "string",
+      "minLength": 1
+    },
+    "tier": {
+      "description": "default, or a run-config alias",
+      "type": "string",
+      "minLength": 1
+    },
+    "revision": {
+      "description": "one more than the parked revision when amending",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "base": {
+      "description": "the parked slug this continues",
+      "type": "string",
+      "minLength": 1
+    },
+    "milestone": {
+      "description": "plan milestone slug",
+      "type": "string",
+      "minLength": 1
+    },
+    "concerns": {
+      "description": "concern keys or debt ids this task owns; an owned item leaves the architect pack while the task is open",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "source": {
+      "default": "",
+      "description": "plan heading, front, steer, stall or plan-check turn",
+      "type": "string"
+    },
+    "design": {
+      "default": [],
+      "description": "plan headings carried verbatim, optional `#Lstart-Lend`",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "envNotes": {
+      "description": "infra facts, known flakes and workarounds for this task's implementer turns",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "description": "one environment fact, flake or workaround"
+      }
+    },
+    "repairTurns": {
+      "description": "outcome-repair turns for this task's turns",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "turnMinutes": {
+      "description": "per-turn wall bound in minutes",
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "advisory": {
+      "description": "this task's checks are advisory: recorded and shown, never blocking",
+      "type": "boolean"
+    },
+    "fixes": {
+      "description": "concern ids this task fixes; a gating or tester hold skips it",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "description": "one concern id"
+      }
+    }
+  },
+  "required": [
+    "slug",
+    "title"
+  ],
+  "additionalProperties": false
+}

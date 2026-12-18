@@ -1,0 +1,97 @@
+{
+  "typescript-native": {
+    "command": "bunx",
+    "args": [
+      "--bun",
+      "--package",
+      "typescript@7.1.2",
+      "tsc",
+      "--lsp",
+      "--stdio"
+    ],
+    "extensionToLanguage": {
+      ".ts": "typescript",
+      ".tsx": "typescriptreact",
+      ".mts": "typescript",
+      ".cts": "typescript",
+      ".js": "javascript",
+      ".jsx": "javascriptreact",
+      ".mjs": "javascript",
+      ".cjs": "javascript"
+    }
+  },
+  "yamlls": {
+    "command": "bunx",
+    "args": ["--bun", "yaml-language-server@2.0.0", "--stdio"],
+    "extensionToLanguage": {
+      ".yaml": "yaml",
+      ".yml": "yaml"
+    },
+    "settings": {
+      "redhat": { "telemetry": { "enabled": false } },
+      "yaml": {
+        "validate": true,
+        "hover": true,
+        "completion": true,
+        "format": { "enable": true },
+        "schemaStore": { "enable": false },
+        "kubernetesCRDStore": { "enable": false },
+        "schemas": {
+          "./plugins/software-factory/config/schemas/class.schema.json": [
+            ".factory/artifacts/*/class.yaml"
+          ],
+          "./plugins/software-factory/config/schemas/hold.schema.json": [
+            ".factory/artifacts/*/mailbox/holds/*.yaml"
+          ],
+          "./plugins/software-factory/config/schemas/infra.schema.json": [
+            ".factory/artifacts/*/infra.yaml"
+          ],
+          "./plugins/software-factory/config/schemas/outcome.schema.json": [
+            ".factory/artifacts/*/outcome.yaml",
+            ".factory/artifacts/*/outcome/*.yaml"
+          ],
+          "./plugins/software-factory/config/schemas/process.schema.json": [
+            ".factory/process.yaml",
+            "plugins/software-factory/config/process.yaml",
+            "plugins/software-factory/test/fixtures/process/process.yaml",
+            "plugins/self-improve/config/process.yaml",
+            "plugins/self-improve/fixtures/saga/process.yaml"
+          ],
+          "./plugins/software-factory/config/schemas/repo.schema.json": [
+            ".factory/repo.yaml",
+            "plugins/self-improve/fixtures/saga/repo.yaml"
+          ],
+          "./plugins/software-factory/config/schemas/run.schema.json": [
+            ".factory/run.yaml",
+            "bootstrap/run/*.yaml",
+            "plugins/software-factory/test/fixtures/run-configs/*.yaml"
+          ]
+        }
+      }
+    }
+  },
+  "vscode-json-language-server": {
+    "command": "bunx",
+    "args": [
+      "--bun",
+      "--package",
+      "vscode-langservers-extracted@4.10.0",
+      "vscode-json-language-server",
+      "--stdio"
+    ],
+    "extensionToLanguage": {
+      ".json": "json",
+      ".jsonc": "jsonc"
+    },
+    "initializationOptions": {
+      "provideFormatter": true
+    },
+    "settings": {
+      "json": {
+        "validate": {
+          "enable": true
+        }
+      }
+    }
+  }
+}

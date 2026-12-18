@@ -1,0 +1,973 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "flows": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
+                },
+                "prompt": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "alias": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "role": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "semaphores": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "outcomePath": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "repairPrompt": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "unfinishedPrompt": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "deliverable": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "review": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "qa": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "adjudicate": {
+                  "type": "string",
+                  "enum": [
+                    "last",
+                    "all"
+                  ]
+                },
+                "iterateAuthor": {
+                  "type": "boolean"
+                },
+                "changeRequests": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "alternates": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "escalation": {
+                  "type": "object",
+                  "properties": {
+                    "afterLaunches": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "alias": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "afterLaunches",
+                    "alias"
+                  ],
+                  "additionalProperties": false
+                },
+                "followUp": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "default": "same-session",
+                      "type": "string",
+                      "enum": [
+                        "same-session",
+                        "de-novo",
+                        "different-model"
+                      ]
+                    },
+                    "alias": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "keepSession": {
+                      "type": "boolean"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "timeouts": {
+                  "type": "object",
+                  "properties": {
+                    "responseMs": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "noProgressMs": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "abortMs": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "idleMs": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "wallMs": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "after": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "decide": {
+            "type": "object",
+            "properties": {
+              "changeRequests": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "changeRequests"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "steps"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "taskTypeGroups": {
+      "default": {},
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "useWhen": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "useWhen"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "taskTypes": {
+      "default": {},
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "flow": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "spike",
+              "development"
+            ]
+          },
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          },
+          "nogit": {
+            "default": false,
+            "type": "boolean"
+          },
+          "promote": {
+            "default": false,
+            "type": "boolean"
+          },
+          "reserved": {
+            "type": "boolean"
+          },
+          "group": {
+            "type": "string",
+            "minLength": 1
+          },
+          "useWhen": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "flow",
+          "kind",
+          "schema",
+          "group",
+          "useWhen"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "semaphores": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "max": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "name",
+          "max"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "recordsGrant": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "boundary": {
+      "type": "object",
+      "properties": {
+        "architect": {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "alias": {
+              "type": "string",
+              "minLength": 1
+            },
+            "role": {
+              "type": "string",
+              "minLength": 1
+            },
+            "repairPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "unfinishedPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "deliverable": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "prompt",
+            "alias"
+          ],
+          "additionalProperties": false
+        },
+        "digest": {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "alias": {
+              "type": "string",
+              "minLength": 1
+            },
+            "role": {
+              "type": "string",
+              "minLength": 1
+            },
+            "repairPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "unfinishedPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "deliverable": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "prompt",
+            "alias"
+          ],
+          "additionalProperties": false
+        },
+        "front": {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "alias": {
+              "type": "string",
+              "minLength": 1
+            },
+            "role": {
+              "type": "string",
+              "minLength": 1
+            },
+            "repairPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "unfinishedPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "deliverable": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "prompt",
+            "alias"
+          ],
+          "additionalProperties": false
+        },
+        "intent": {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "alias": {
+              "type": "string",
+              "minLength": 1
+            },
+            "role": {
+              "type": "string",
+              "minLength": 1
+            },
+            "repairPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "unfinishedPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "deliverable": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "prompt",
+            "alias"
+          ],
+          "additionalProperties": false
+        },
+        "packprep": {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "alias": {
+              "type": "string",
+              "minLength": 1
+            },
+            "role": {
+              "type": "string",
+              "minLength": 1
+            },
+            "repairPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "unfinishedPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "deliverable": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "prompt",
+            "alias"
+          ],
+          "additionalProperties": false
+        },
+        "plancheck": {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "alias": {
+              "type": "string",
+              "minLength": 1
+            },
+            "role": {
+              "type": "string",
+              "minLength": 1
+            },
+            "repairPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "unfinishedPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "deliverable": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "prompt",
+            "alias"
+          ],
+          "additionalProperties": false
+        },
+        "pm": {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "alias": {
+              "type": "string",
+              "minLength": 1
+            },
+            "role": {
+              "type": "string",
+              "minLength": 1
+            },
+            "repairPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "unfinishedPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "deliverable": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "prompt",
+            "alias"
+          ],
+          "additionalProperties": false
+        },
+        "steward": {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "alias": {
+              "type": "string",
+              "minLength": 1
+            },
+            "role": {
+              "type": "string",
+              "minLength": 1
+            },
+            "repairPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "unfinishedPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "deliverable": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "prompt",
+            "alias"
+          ],
+          "additionalProperties": false
+        },
+        "tester": {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "alias": {
+              "type": "string",
+              "minLength": 1
+            },
+            "role": {
+              "type": "string",
+              "minLength": 1
+            },
+            "repairPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "unfinishedPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "deliverable": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "prompt",
+            "alias"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "ingestion": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1
+          },
+          "alias": {
+            "type": "string",
+            "minLength": 1
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1
+          },
+          "deliverable": {
+            "type": "string",
+            "minLength": 1
+          },
+          "when": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "trivial",
+                  "task",
+                  "bigger"
+                ]
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "trivial",
+                    "task",
+                    "bigger"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "architecture": {
+      "type": "object",
+      "properties": {
+        "planReview": {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "repairPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "unfinishedPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "deliverable": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "additionalProperties": false
+        },
+        "reviewers": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "architectReturn": {
+          "type": "string",
+          "enum": [
+            "on-technical-concerns",
+            "never"
+          ]
+        },
+        "planReturn": {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "repairPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "unfinishedPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "deliverable": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "additionalProperties": false
+        },
+        "flows": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "when": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "initial",
+                    "concerns",
+                    "iteration-done",
+                    "steer",
+                    "relaunch"
+                  ]
+                }
+              },
+              "parity": {
+                "type": "string",
+                "enum": [
+                  "even",
+                  "odd"
+                ]
+              },
+              "steps": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
+                    },
+                    "prompt": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "alias": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "role": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "repairPrompt": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "unfinishedPrompt": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "deliverable": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "preparesPack": {
+                      "type": "boolean"
+                    },
+                    "session": {
+                      "type": "string",
+                      "const": "architect"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "when",
+              "steps"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "pm": {
+      "type": "object",
+      "properties": {
+        "steps": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
+              },
+              "prompt": {
+                "type": "string",
+                "minLength": 1
+              },
+              "alias": {
+                "type": "string",
+                "minLength": 1
+              },
+              "role": {
+                "type": "string",
+                "minLength": 1
+              },
+              "repairPrompt": {
+                "type": "string",
+                "minLength": 1
+              },
+              "unfinishedPrompt": {
+                "type": "string",
+                "minLength": 1
+              },
+              "deliverable": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "steps"
+      ],
+      "additionalProperties": false
+    },
+    "hierarchy": {
+      "type": "object",
+      "properties": {
+        "depth": {
+          "anyOf": [
+            {
+              "type": "number",
+              "const": 1
+            },
+            {
+              "type": "number",
+              "const": 2
+            }
+          ]
+        },
+        "allowParallelArchitectFlows": {
+          "type": "boolean"
+        },
+        "subarchitect": {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "repairPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "unfinishedPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "deliverable": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "repairPrompt": {
+      "type": "string",
+      "minLength": 1
+    },
+    "reminders": {
+      "default": 1,
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "sagaTaskCount": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+    },
+    "wasteSpikeThreshold": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+    },
+    "calibration": {
+      "type": "string"
+    },
+    "projectType": {
+      "type": "string"
+    },
+    "promptsDir": {
+      "type": "string",
+      "minLength": 1
+    },
+    "presets": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "calibration": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

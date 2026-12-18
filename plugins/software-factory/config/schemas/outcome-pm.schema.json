@@ -1,0 +1,239 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "done",
+        "blocked",
+        "failed",
+        "upscope"
+      ],
+      "description": "upscope on task steps only"
+    },
+    "summary": {
+      "type": "string",
+      "description": "what is achieved: what changed or what was found, with the evidence that shows it"
+    },
+    "concerns": {
+      "default": [],
+      "description": "what is of concern: each entry names one debt, risk, uncertainty or design choice and who must act",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "debt",
+              "risk",
+              "uncertainty",
+              "choice",
+              "upscope"
+            ]
+          },
+          "calibration": {
+            "type": "string",
+            "enum": [
+              "fyi",
+              "architect",
+              "owner"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "dismiss": {
+            "description": "review steps only: dismiss an author or QA concern, or a prior review concern the author disputed, as immaterial",
+            "type": "string",
+            "enum": [
+              "immaterial"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "calibration",
+          "text"
+        ]
+      }
+    },
+    "forward": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "debtClosed": {
+      "description": "close one open debt by the id in the pack's debt register; reason says what removed it",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ]
+      }
+    },
+    "steerAnswers": {
+      "description": "one {steer, answer} per pending steer, steer id from the steer list",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "steer": {
+            "type": "string",
+            "minLength": 1
+          },
+          "answer": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "steer",
+          "answer"
+        ]
+      }
+    },
+    "steerRoutes": {
+      "description": "PM steer turns only: one route per claimed steer",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "steer": {
+            "type": "string",
+            "minLength": 1
+          },
+          "route": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "task",
+                  "spike",
+                  "intent",
+                  "architect",
+                  "stall"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "architect": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "architect"
+                ],
+                "additionalProperties": false,
+                "description": "one architect's scope: `main` or an epic id"
+              }
+            ]
+          },
+          "answer": {
+            "type": "string"
+          },
+          "epics": {
+            "description": "goal PM steer turns at hierarchy depth 2 only, the active epics that own the steer; the kernel runs each epic's PM and queues the steer for its architect",
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "steer",
+          "route"
+        ]
+      }
+    },
+    "stallRoutes": {
+      "description": "PM stall turns only: one entry per parked slug",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 1
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "amend",
+              "cancel",
+              "replace",
+              "split",
+              "leave"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "slug",
+          "action",
+          "reason"
+        ]
+      }
+    },
+    "planCheckRoutes": {
+      "description": "plan-check PM turns only: one entry per checker follow-up",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 1
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "continue",
+              "leave"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "slug",
+          "action",
+          "reason"
+        ]
+      }
+    }
+  },
+  "required": [
+    "status",
+    "summary"
+  ],
+  "additionalProperties": false
+}
