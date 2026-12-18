@@ -1,7 +1,6 @@
 {
   "src/core/proc.ts": "split-proc",
   "src/harness/omp/rpc.ts": "split-omp-rpc",
-  "src/kernel/intent.ts": "split-intent",
   "src/kernel/intent-slugs.ts": "split-intent-slugs",
   "src/kernel/pm/prompts.ts": "split-pm-prompts",
   "src/kernel/pm/plan-bullets.ts": "split-plan-bullets",
