@@ -6,8 +6,7 @@
 
 import type { SessionRef, StopRemedy } from "../harness/types.js";
 import { DECIDE_STEP, decideStep, isDecideStep } from "./pending-signal.js";
-import { isCrashStop } from "./cause.js";
-import { isRecoverySealedCrash } from "./derive-task-gates.js";
+import { isCrashStop, isRecoverySealedCrash } from "./cause.js";
 import {
   frontTarget,
   frontTaskClass,

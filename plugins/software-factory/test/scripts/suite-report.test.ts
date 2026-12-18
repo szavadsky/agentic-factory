@@ -10,16 +10,21 @@ import {
   verifySuiteReport,
 } from "../../scripts/suite-report.js";
 import { parseJunit } from "../../src/core/checks/junit.js";
+import { loadSuites } from "../../scripts/test-suites.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const RUNNER = path.resolve(import.meta.dir, "../../scripts/run-tests.ts");
 const PKG = "/work/plugins/software-factory";
 
-function report(cases: Array<[string, string, boolean?]>): string {
-  const suites = cases.map(([file, name, fail]) => {
-    const failure = fail ? '<failure message="boom">boom</failure>' : "";
-    return `  <testsuite name="${file}" file="${file}"><testcase name="${name}" file="${file}">${failure}</testcase></testsuite>`;
+function report(cases: Array<[string, string, boolean?, boolean?]>): string {
+  const suites = cases.map(([file, name, fail, skip]) => {
+    const body = skip
+      ? "<skipped />"
+      : fail
+        ? '<failure message="boom">boom</failure>'
+        : "";
+    return `  <testsuite name="${file}" file="${file}"><testcase name="${name}" file="${file}">${body}</testcase></testsuite>`;
   });
   return `<?xml version="1.0" encoding="UTF-8"?>\n<testsuites>\n${suites.join("\n")}\n</testsuites>\n`;
 }
@@ -190,6 +195,55 @@ describe("report boundary", () => {
     expect(fs.readFileSync(declared, "utf8")).toBe(
       fs.readFileSync(reportPath, "utf8"),
     );
+  });
+
+  it("requires an executed case only when the caller asks for the suite floor", () => {
+    const dir = makeTmp("suite-report-executed-");
+    const reportPath = path.join(dir, "fresh.xml");
+    const declared = path.join(dir, "out", "junit.xml");
+    const base = {
+      reportPath,
+      declaredPath: declared,
+      selected: ["test/a.test.ts", "test/b.test.ts"],
+      base: PKG,
+      label: "suite fast",
+      reportRel: "fresh.xml",
+    };
+    fs.mkdirSync(path.dirname(declared), { recursive: true });
+    fs.writeFileSync(declared, report([["test/a.test.ts", "stale"]]));
+
+    fs.writeFileSync(
+      reportPath,
+      report([
+        ["test/a.test.ts", "a", false, true],
+        ["test/b.test.ts", "b", false, true],
+      ]),
+    );
+    const skippedOnly = deliverSuiteReport({
+      ...base,
+      requireExecuted: true,
+    });
+    expect(skippedOnly.status).toBe("failed");
+    expect(skippedOnly).toMatchObject({
+      message: expect.stringContaining("no executed cases for suite fast"),
+    });
+    expect(fs.existsSync(declared)).toBe(false);
+
+    const probe = deliverSuiteReport(base);
+    expect(probe).toEqual({ status: "ok", files: 2 });
+
+    fs.writeFileSync(
+      reportPath,
+      report([
+        ["test/a.test.ts", "a"],
+        ["test/b.test.ts", "b", false, true],
+      ]),
+    );
+    const partlyExecuted = deliverSuiteReport({
+      ...base,
+      requireExecuted: true,
+    });
+    expect(partlyExecuted).toEqual({ status: "ok", files: 2 });
   });
 });
 
@@ -423,4 +477,44 @@ describe("tests gate runner report integrity", () => {
     expect(fs.existsSync(reportPath)).toBe(false);
     expect(fs.existsSync(result.log)).toBe(false);
   });
+
+  it("preserves an explicit file probe whose cases are all skipped", () => {
+    const dir = makeTmp("suite-report-probe-skipped-");
+    writeStubExecutable(dir, "bun", SHIM);
+    const reportPath = path.join(dir, "junit.xml");
+    const result = runRunner(dir, ["a.test.ts"], {
+      FACTORY_JUNIT_PATH: reportPath,
+      SHIM_EXIT: "0",
+      SHIM_SWEEP_XML: report([["a.test.ts", "a", false, true]]),
+    });
+    expect(result.code).toBe(0);
+  }, 60_000);
+
+  it("fails a named suite whose every file is skip-listed, without invoking bun or leaving stale XML", () => {
+    const dir = makeTmp("suite-report-suite-all-skipped-");
+    writeStubExecutable(dir, "bun", SHIM);
+    const fast = loadSuites(path.resolve(import.meta.dir, "../..")).find(
+      (suite) => suite.name === "fast",
+    );
+    if (!fast) throw new Error("fixture manifest has no fast suite");
+    const skip = path.join(dir, "skip.json");
+    fs.writeFileSync(
+      skip,
+      JSON.stringify([
+        { tests: fast.files, cause: "x", concernSeq: 1, repairSlug: "r" },
+      ]),
+    );
+    const reportPath = path.join(dir, "junit.xml");
+    fs.writeFileSync(reportPath, report([["a.test.ts", "stale", true]]));
+    const result = runRunner(dir, ["--suite", "fast"], {
+      FACTORY_JUNIT_PATH: reportPath,
+      FACTORY_SKIP_TESTS_PATH: skip,
+      SHIM_EXIT: "0",
+    });
+    expect(result.code).toBe(1);
+    expect(result.output).toContain("suite fast");
+    expect(result.output).toContain("disabled by the CI/CD skip list");
+    expect(fs.existsSync(reportPath)).toBe(false);
+    expect(fs.existsSync(result.log)).toBe(false);
+  }, 60_000);
 });

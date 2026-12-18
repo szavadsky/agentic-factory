@@ -102,6 +102,20 @@ describe("parseJunit", () => {
     expect(report.suiteFailed).toBe(true);
   });
 
+  it("reads a skipped case as skip, not as a pass", () => {
+    const report = parseJunit(
+      '<testsuites><testsuite name="a" file="test/a.test.ts">' +
+        '<testcase name="runs" file="test/a.test.ts" />' +
+        '<testcase name="waits" file="test/a.test.ts"><skipped /></testcase>' +
+        "</testsuite></testsuites>",
+    );
+    expect(report.cases).toEqual([
+      { name: "runs", status: "pass", file: "test/a.test.ts" },
+      { name: "waits", status: "skip", file: "test/a.test.ts" },
+    ]);
+    expect(failedFiles(report)).toEqual([]);
+  });
+
   it("rejects a malformed report instead of reading part of it", () => {
     expect(() => parseJunit("<testsuite><testcase")).toThrow();
   });

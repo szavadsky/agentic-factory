@@ -9,7 +9,10 @@
  * failed run. The JUnit report and the runner's conditions sidecar are
  * turbo outputs, restored on a hit; this wrapper copies both to their declared
  * paths on hit and miss, and enforces this invocation's normalized JUnit
- * case-file set against the suite selection after declared skips.
+ * case-file set against the suite selection after declared skips. The
+ * wrapper independently requires executed cases: an empty or wholly
+ * disabled selection fails by suite name before turbo, and a skipped-only
+ * report fails at delivery on a miss and on a cache replay alike.
  *
  * A slot-admission refusal is neither: turbo rewrites the inner runner's
  * exit code, so the refusal rides its own record file, deleted before the
@@ -80,10 +83,8 @@ const suite = resolved.suite;
 // changed omission set must miss, and the suite's expected file set excludes
 // what those lists disable.
 const skipped = skippedTestFiles(process.env);
-const quarantined = quarantinedFiles(
-  loadQuarantine(packageDir),
-  hostOs().platform,
-);
+const platform = hostOs().platform;
+const quarantined = quarantinedFiles(loadQuarantine(packageDir), platform);
 const skipKey = JSON.stringify({
   skipped: [...skipped].sort(),
   quarantined: [...quarantined].sort(),
@@ -97,6 +98,27 @@ const allSkipped =
   (skipped.length > 0 || quarantined.length > 0) &&
   suite.files.length > 0 &&
   selectedFiles.length === 0;
+
+if (suite.files.length === 0 || allSkipped) {
+  // Fail before turbo: nothing executed, so no discovery, no cached green
+  // entry and no stale declared report may stand in for this run.
+  for (const declared of [
+    process.env.FACTORY_JUNIT_PATH,
+    process.env.FACTORY_RUN_CONDITIONS_PATH,
+    process.env.FACTORY_FLAKE_PATH,
+  ]) {
+    if (declared) fs.rmSync(path.resolve(declared), { force: true });
+  }
+  fs.rmSync(path.join(packageDir, WORK_DIR, `${suiteName}.xml`), {
+    force: true,
+  });
+  console.error(
+    suite.files.length === 0
+      ? `tests gate: suite ${suiteName}: empty suite; no test files selected, nothing to run`
+      : `tests gate: suite ${suiteName}: every selected test file is disabled by the CI/CD skip list or quarantined on ${platform}; no executed cases`,
+  );
+  process.exit(1);
+}
 
 const workDir = path.join(packageDir, WORK_DIR);
 fs.mkdirSync(workDir, { recursive: true });
@@ -232,6 +254,7 @@ const verdict = deliverSuiteReport({
   label: `suite ${suiteName}`,
   reportRel: junitRel,
   allSkipped,
+  requireExecuted: true,
 });
 if (verdict.status === "failed") {
   console.error(verdict.message);
@@ -239,7 +262,8 @@ if (verdict.status === "failed") {
 }
 if (verdict.status === "skipped") {
   console.error(
-    `tests gate: suite ${suiteName}: all selected files are disabled by the CI/CD skip list; no report written`,
+    `tests gate: suite ${suiteName}: all selected files are disabled by the CI/CD skip list or quarantined; no executed cases, no report written`,
   );
+  process.exit(1);
 }
 process.exit(run.code ?? 1);

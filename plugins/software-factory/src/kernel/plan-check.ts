@@ -1,6 +1,6 @@
 import { logger } from "../core/logger.js";
 import { runAgentTurn } from "./agent.js";
-import { formatCause, makeCause } from "./cause.js";
+import { formatCause, isCountedRecord, makeCause } from "./cause.js";
 import { type PlanCheckPack } from "./context-pack.js";
 import { openTask } from "./derive.js";
 import { boundaryTarget } from "./flow-context.js";
@@ -123,7 +123,7 @@ export function planChecksSinceConsult(
     .filter(
       (record) =>
         record.actor === "agent" &&
-        record.endedAt &&
+        isCountedRecord(record) &&
         (record.step === "architect" ||
           (architect !== undefined &&
             record.step === "subarchitect" &&
@@ -137,7 +137,7 @@ export function planChecksSinceConsult(
         record.actor === "agent" &&
         record.step === PLAN_CHECK_STEP &&
         record.architect === architect &&
-        record.endedAt &&
+        isCountedRecord(record) &&
         (lastArchitect === undefined || record.seq > lastArchitect.seq),
     )
     .sort((a, b) => a.seq - b.seq);
@@ -470,7 +470,7 @@ export function latestPlanCheck(
         record.step === PLAN_CHECK_STEP &&
         record.actor === "agent" &&
         record.architect === epic &&
-        record.endedAt &&
+        isCountedRecord(record) &&
         (record.outcome?.planCheck !== undefined ||
           record.stop?.kind === "infra"),
     )

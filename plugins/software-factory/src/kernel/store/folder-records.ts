@@ -37,6 +37,7 @@ import { readRecordEnd, reportDuplicateSeqs } from "./record-identity.js";
 export { sealRecord, unsealRecord };
 
 const RECORD_DIR = /^(\d{5})-/;
+const RECORD_DIR_ITERATION = /^(\d+)-i(\d+)-/;
 
 /**
  * Agent-written object arrays may be truncated mid-stream (see readRecordDir):
@@ -239,9 +240,22 @@ export class FolderRecordStore extends FolderStoreCore {
       start: (meta) => this.startRecord(meta),
       append: (meta, end) => this.appendRecord(meta, end),
       close: (name, end) => this.closeRecord(name, end),
+      latestForStep: (step) => this.latestForStep(step),
+      maxIteration: () => this.maxIteration(),
       seal: async (name) => {
         const dir = this.resolveRecordDir(name);
-        await sealRecord(dir, await declaredOutcomeFile(dir));
+        const cached = sealedRecords.get(recordCacheKey(dir));
+        const startedPath =
+          cached !== undefined
+            ? (cached as { outcomePath?: unknown }).outcomePath
+            : undefined;
+        const declared =
+          cached !== undefined
+            ? typeof startedPath === "string"
+              ? path.join(dir, startedPath)
+              : undefined
+            : await declaredOutcomeFile(dir);
+        await sealRecord(dir, declared);
       },
     };
   }
@@ -392,6 +406,53 @@ export class FolderRecordStore extends FolderStoreCore {
       (twin) => dirs.get(twin) ?? recordDirName(twin.seq, twin),
     );
     return sorted;
+  }
+
+  async latestForStep(step: string): Promise<StepRecord | undefined> {
+    const escaped = step.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const pattern = new RegExp(`-${escaped}-r\\d+$`);
+    const candidates: { seq: number; dir: string; name: string }[] = [];
+    const seen = new Set<string>();
+    for (const root of await this.readRecordRoots()) {
+      for (const entry of root.entries) {
+        if (!entry.isDirectory() || seen.has(entry.name)) continue;
+        if (!pattern.test(entry.name)) continue;
+        seen.add(entry.name);
+        const seq = Number(entry.name.slice(0, entry.name.indexOf("-")));
+        if (Number.isFinite(seq))
+          candidates.push({
+            seq,
+            dir: path.join(root.dir, entry.name),
+            name: entry.name,
+          });
+      }
+    }
+    candidates.sort((a, b) => b.seq - a.seq || b.name.localeCompare(a.name));
+    for (const candidate of candidates) {
+      const key = recordCacheKey(candidate.dir);
+      const cached = sealedRecords.get(key);
+      if (cached) return cached;
+      const loaded = await readRecordDir(candidate.dir, candidate.name);
+      if (loaded === null) continue;
+      if (loaded.sealed) sealedRecords.set(key, loaded.record);
+      return loaded.record;
+    }
+    return undefined;
+  }
+
+  async maxIteration(): Promise<number> {
+    let max = 0;
+    const seen = new Set<string>();
+    for (const root of await this.readRecordRoots()) {
+      for (const entry of root.entries) {
+        if (!entry.isDirectory() || seen.has(entry.name)) continue;
+        seen.add(entry.name);
+        if (/-task-quarantine-r\d+$/.test(entry.name)) continue;
+        const match = RECORD_DIR_ITERATION.exec(entry.name);
+        if (match) max = Math.max(max, Number(match[1]));
+      }
+    }
+    return max;
   }
 
   /**

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
@@ -195,6 +195,33 @@ describe("slow/fast mode rotation", () => {
         .filter((r) => r.step === "slow-fast-mode")
         .map((r) => r.slowFastMode);
       expect(recorded).toEqual(seen);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("reads only the latest slow-fast record, not the whole history", async () => {
+    const root = makeTmp("factory-slowfast-");
+    try {
+      const store = createFolderStore(root, undefined, {});
+      const run = runWith(["steer", "separate"]);
+      await store.appendRecord(
+        { iteration: 0, step: "other", round: 1, actor: "script" },
+        { ok: true },
+      );
+      expect(await recordSlowFastMode(store, run)).toBe("steer");
+      for (let i = 0; i < 10; i++)
+        await store.appendRecord(
+          { iteration: 0, step: "other", round: 1, actor: "script" },
+          { ok: true },
+        );
+      const list = spyOn(store, "listRecords");
+      try {
+        expect(await recordSlowFastMode(store, run)).toBe("separate");
+        expect(list).not.toHaveBeenCalled();
+      } finally {
+        list.mockRestore();
+      }
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

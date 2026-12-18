@@ -49,8 +49,11 @@ import type { CliDeps, CommandHandler, ParsedArgs } from "./types.js";
 import { ROOT_USAGE, usageFor } from "./usage.js";
 
 function exitCode(result: LaunchResult): number {
-  if (result.stop === "interrupted")
-    return result.interruptedBy === "SIGTERM" ? 143 : 130;
+  if (result.stop === "interrupted") {
+    if (result.interruptedBy === "SIGTERM") return 143;
+    if (result.interruptedBy === "SIGHUP") return 129;
+    return 130;
+  }
   if (result.stop === "done") return 0;
   if (result.stop === "blocked") return 2;
   if (result.stop === "infra") return 1;
