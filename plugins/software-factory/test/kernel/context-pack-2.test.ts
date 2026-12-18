@@ -204,7 +204,13 @@ function registerContextPackPart8(): void {
       tasksDir: "/goal/tasks",
       tasks: spikes,
       state: derive(spikes, []),
-      spikeFindings: [{ slug: "probe", finding: "# Finding\nCursor wins." }],
+      spikeFindings: [
+        {
+          slug: "probe",
+          finding: "# Finding\nCursor wins.",
+          report: "abc123:.factory/spikes/probe.md",
+        },
+      ],
       steers: [],
       setup: [],
       gates: [],
@@ -213,7 +219,7 @@ function registerContextPackPart8(): void {
       fullSections: PACK_SECTIONS,
     });
     expect(pack).toContain(
-      "## Spike findings\n- probe: .factory/spikes/probe.md (22 bytes)\n",
+      "## Spike findings\n- probe: abc123:.factory/spikes/probe.md (22 bytes)\n",
     );
     expect(pack).not.toContain("Cursor wins.");
   });

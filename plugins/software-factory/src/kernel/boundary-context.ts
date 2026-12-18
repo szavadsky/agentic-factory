@@ -34,7 +34,7 @@ import {
   sagaPassPlan,
   type SagaPassPlan,
 } from "./register.js";
-import { spikeFinding } from "./spike-report.js";
+import { spikeFinding, spikeFindingDetail } from "./spike-report.js";
 import type {
   ArtifactStore,
   KernelRuntime,
@@ -268,8 +268,37 @@ export async function spikeFindings(
   const findings: SpikeFinding[] = [];
   for (const task of tasks) {
     if (task.kind !== "spike") continue;
-    const finding = await spikeFinding(store, repoDir, records, task.slug);
-    if (finding) findings.push({ slug: task.slug, finding });
+    const detail = await spikeFindingDetail(store, repoDir, records, task.slug);
+    if (detail.finding) {
+      findings.push({
+        slug: task.slug,
+        finding: detail.finding,
+        ...(detail.report
+          ? {
+              report: detail.report,
+              reportRepo: detail.reportRepo ?? repoDir,
+            }
+          : {}),
+      });
+      continue;
+    }
+    // A finished spike with no readable finding stays listed: its index
+    // entry names the missing evidence instead of the pack going silent.
+    const finish = records
+      .filter((record) => record.slug === task.slug && record.step === "finish")
+      .sort((a, b) => b.seq - a.seq)[0];
+    if (finish) {
+      findings.push({
+        slug: task.slug,
+        finding: "",
+        ...(finish.report
+          ? {
+              report: finish.report,
+              ...(finish.reportRepo ? { reportRepo: finish.reportRepo } : {}),
+            }
+          : {}),
+      });
+    }
   }
   return findings;
 }

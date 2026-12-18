@@ -155,12 +155,17 @@ export async function git(
   const rawStdout = res.stdout;
   const stdout =
     (opts?.stripNewline ?? true) ? rawStdout.replace(/\r?\n$/, "") : rawStdout;
+  const cleanupSuffix = res.cleanupUnresolved
+    ? `; ${res.cleanupUnresolved}`
+    : "";
   const timeoutError = res.timedOut
-    ? `git ${args[0]} timed out after ${opts?.timeoutSec}s`
+    ? `git ${args[0]} timed out after ${opts?.timeoutSec}s${cleanupSuffix}`
     : undefined;
   const stderr = timeoutError
     ? `${res.stderr.trimEnd()}${res.stderr.trim() ? "\n" : ""}${timeoutError}`
-    : res.stderr;
+    : res.cleanupUnresolved
+      ? `${res.stderr.trimEnd()}${res.stderr.trim() ? "\n" : ""}${res.cleanupUnresolved}`
+      : res.stderr;
   const code = res.timedOut || res.aborted || res.code === null ? 1 : res.code;
 
   if ((code !== 0 || res.timedOut) && !opts?.allowFail) {

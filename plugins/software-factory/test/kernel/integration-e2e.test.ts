@@ -4,8 +4,6 @@ import path from "node:path";
 import yaml from "yaml";
 import { dispatch } from "../../src/cli/dispatch.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { formatCause } from "../../src/kernel/cause.js";
-import type { GoalMetrics } from "../../src/kernel/metrics.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import {
   cleanup,
@@ -18,145 +16,26 @@ import {
   storeOf,
 } from "./e2e-helpers.js";
 import { causeText } from "./helpers.js";
-import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
+import {
+  ALPHA,
+  BETA,
+  BETA_2,
+  GAMMA_1,
+  GAMMA_2,
+  metricsOf,
+  PLAN_1,
+  PLAN_2,
+  runYaml,
+  scriptVerdictTurn,
+  scriptWriteTurn,
+  summaryOf,
+  write,
+  writeTask,
+} from "./integration-e2e-helpers.js";
 import { oneChangeReviewFlows } from "./last-call-flows.js";
+import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 import { promptWithMap } from "./turn-map-helpers.js";
-
-const PLAN_1 = `# Milestone 1
-
-## alpha
-Create alpha.txt.
-Done when: alpha.txt exists.
-
-## beta
-Create beta.txt with the first direction.
-Done when: beta.txt exists.
-
-## gamma
-Depends on beta landing; create gamma.txt.
-Done when: gamma.txt exists.
-`;
-
-const PLAN_2 = `# Milestone 1
-
-## alpha
-Merged; alpha.txt stays.
-
-## beta2
-Continue the parked beta work on its kept branch; beta2.txt completes it.
-Done when: beta2.txt exists beside beta.txt.
-
-## gamma
-Depends on beta2 landing; create gamma.txt.
-Done when: gamma.txt exists.
-`;
-
-function task(
-  slug: string,
-  file: string,
-  opts: { deps?: string[]; base?: string; body?: string } = {},
-): string {
-  return [
-    "---",
-    `slug: ${slug}`,
-    `title: Create ${file}`,
-    "kind: task",
-    "flow: implement-review",
-    `deps: [${(opts.deps ?? []).join(", ")}]`,
-    `scope: [${file}]`,
-    ...(opts.base ? [`base: ${opts.base}`] : []),
-    "source: plan",
-    "---",
-    "",
-    opts.body ?? `Create ${file}.`,
-    "",
-    `Done when: ${file} exists.`,
-    "",
-  ].join("\n");
-}
-
-const ALPHA = task("alpha", "alpha.txt");
-const BETA = task("beta", "beta.txt");
-const GAMMA_1 = task("gamma", "gamma.txt", { deps: ["beta"] });
-const BETA_2 = task("beta2", "beta2.txt", { base: "beta" });
-const GAMMA_2 = task("gamma", "gamma.txt", { deps: ["beta2"] });
-
-function write(goalDir: string, rel: string, text: string): void {
-  fs.mkdirSync(path.dirname(path.join(goalDir, rel)), { recursive: true });
-  fs.writeFileSync(path.join(goalDir, rel), text, "utf8");
-}
-
-function writeTask(goalDir: string, slug: string, text: string): void {
-  write(goalDir, `tasks/${slug}.md`, text);
-}
-
-/** One implement turn bound to its slug, so task order cannot borrow it. */
-function scriptWriteTurn(harness: FakeHarness, slug: string, text: string) {
-  harness.script(
-    (req, ctx) => {
-      write(req.cwd!, `${slug}.txt`, text);
-      ctx.writeOutcome(
-        outcome({ summary: `${slug} implemented`, changeSummary: `${slug}` }),
-      );
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ slug, step: "implement" }) },
-  );
-}
-
-/** One review turn bound to its slug, in call order for repeated rounds. */
-function scriptVerdictTurn(
-  harness: FakeHarness,
-  slug: string,
-  summary: string,
-  verdict: string,
-): void {
-  harness.script(
-    (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary, verdict, changeSummary: `${slug}` }));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ slug, step: "review" }) },
-  );
-}
-
-function summaryOf(goalDir: string, iteration: number): string {
-  return fs.readFileSync(
-    path.join(goalDir, `iterations/${iteration}/summary.md`),
-    "utf8",
-  );
-}
-
-async function metricsOf(goalDir: string): Promise<GoalMetrics> {
-  return yaml.parse(
-    fs.readFileSync(path.join(goalDir, "metrics.yaml"), "utf8"),
-  ) as GoalMetrics;
-}
-
-function runYaml(repoDir: string): string {
-  const base = path.basename(repoDir);
-  return [
-    "aliases:",
-    "  architect: { harness: fake, model: fake-architect }",
-    "  pm: { harness: fake, model: fake-pm }",
-    "  implementer: { harness: fake, model: fake-impl }",
-    "  implementer-b: { harness: fake, model: fake-impl-b }",
-    "  researcher: { harness: fake, model: fake-research }",
-    "  reviewer: { harness: fake, model: fake-review }",
-    "  qa: { harness: fake, model: fake-qa }",
-    "  steward: { harness: fake, model: fake-steward }",
-    "  plan-checker: { harness: fake, model: fake-check }",
-    "  intent: { harness: fake, model: fake-intent }",
-    "  plan-reviewer: { harness: fake, model: fake-plan-review }",
-    "  pack-preparer: { harness: fake, model: fake-pack-prep }",
-    "  digest: { harness: fake, model: fake-digest }",
-    "limits: { iterations: 1 }",
-    `worktreeRoot: ../${base}-wt`,
-    `sessions: { dir: ../${base}-sessions, keepRuns: 2, retention: short }`,
-    "",
-  ].join("\n");
-}
 
 describe("cross-slice E2E — init, steer and three launches through S2/S3/S4", () => {
   registerCrossSliceE2EInitSteerAndThreeLaunchesThroughS2S3S4Part1();

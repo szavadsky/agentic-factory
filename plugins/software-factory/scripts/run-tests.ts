@@ -30,7 +30,8 @@
  * (src/core/test-slots.ts) before it spawns bun, so concurrent runs from any
  * process hold at most `slots` at once; a holder runs at most
  * `floor(cpus / slots)` workers. A nested run (TEST_SLOT_HELD_ENV set by its
- * outer test process) skips admission.
+ * outer test process) skips admission; a slot-wait timeout exits 126 and
+ * records its holders at FACTORY_SLOT_REFUSAL_PATH when declared.
  *
  * Extra argv forwards to `bun test`: a focused run names exact files.
  */
@@ -64,6 +65,10 @@ import {
   slowestFiles,
 } from "./run-tests-run.js";
 import type { BunRunContext, BunRunResult } from "./run-tests-run-types.js";
+import {
+  declaredSlotRefusalPath,
+  recordSlotRefusal,
+} from "./run-tests-slot-refusal.js";
 import { scratchRoot } from "./run-tests-scratch.js";
 import { checkSuiteReport, normalizeReportFile } from "./suite-report.js";
 import { loadQuarantine, quarantinedFiles } from "./test-quarantine.js";
@@ -150,6 +155,7 @@ if (flakePath) {
   // A clean run must not inherit the previous run's record.
   fs.rmSync(flakePath, { force: true });
 }
+const slotRefusalPath = declaredSlotRefusalPath();
 const flakes: FlakeRecord[] = [];
 
 /**
@@ -289,6 +295,7 @@ if (!process.env[TEST_SLOT_HELD_ENV]) {
       const holderText =
         error.holders.length > 0 ? error.holders.join(", ") : error.message;
       console.error(`tests gate: test slot wait exceeded: ${holderText}`);
+      if (slotRefusalPath) recordSlotRefusal(slotRefusalPath, error);
       process.exit(126);
     }
     throw error;

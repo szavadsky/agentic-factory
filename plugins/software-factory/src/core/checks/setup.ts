@@ -56,7 +56,7 @@ async function runWorktreeSetup(opts: {
         ran,
         durationMs: Date.now() - start,
         failedCommand: cmd,
-        error: `setup command timed out after ${timeoutSec}s: ${cmd}`,
+        error: `setup command timed out after ${timeoutSec}s: ${cmd}${res.cleanupUnresolved ? `; ${res.cleanupUnresolved}` : ""}`,
       };
     }
     if (res.code !== 0) {

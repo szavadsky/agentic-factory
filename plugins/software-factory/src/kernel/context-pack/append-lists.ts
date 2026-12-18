@@ -68,12 +68,25 @@ export function appendSpikeFindings(
 ): void {
   if (!input.spikeFindings || input.spikeFindings.length === 0) return;
   lines.push("", SECTION_HEADINGS.spikeFindings);
-  for (const { slug, finding } of [...input.spikeFindings].sort((a, b) =>
-    a.slug.localeCompare(b.slug),
-  )) {
-    lines.push(
-      `- ${slug}: ${spikeReportPath(slug)} (${Buffer.byteLength(finding, "utf8")} bytes)`,
-    );
+  for (const { slug, finding, report, reportRepo } of [
+    ...input.spikeFindings,
+  ].sort((a, b) => a.slug.localeCompare(b.slug))) {
+    const bytes = Buffer.byteLength(finding, "utf8");
+    if (report && finding) {
+      lines.push(
+        `- ${slug}: ${report}${reportRepo ? ` in ${reportRepo}` : ""} (${bytes} bytes)`,
+      );
+    } else if (report) {
+      lines.push(
+        `- ${slug}: sealed report missing at ${report} (${spikeReportPath(slug)})`,
+      );
+    } else if (finding) {
+      lines.push(`- ${slug}: no sealed report reference (${bytes} bytes)`);
+    } else {
+      lines.push(
+        `- ${slug}: no sealed finding recorded (expected ${spikeReportPath(slug)})`,
+      );
+    }
   }
 }
 

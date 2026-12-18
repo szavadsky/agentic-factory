@@ -28,6 +28,10 @@ export interface ProcessResult {
   timedOut: boolean;
   /** The run ended because `signal` fired; the child was killed, not reaped. */
   aborted: boolean;
+  /**
+   * Distinct unresolved infra evidence, set only after abort/timeout when termination was not verified: the start identity could not be proven so no group was signalled, or the leader had not exited when the run returned. Absent when the leader's exit was observed. Kept beside timedOut/aborted/code, never replacing them.
+   */
+  cleanupUnresolved?: string;
   durationMs: number;
   suspendDetected?: boolean;
   suspendGapMs?: number;

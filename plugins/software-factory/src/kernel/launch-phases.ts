@@ -3,8 +3,7 @@
  * the front or resume front, the boundary turn, dispatch, the front-path stop
  * and the iteration facts that decide whether the launch continues.
  */
-import { runBoundary } from "./boundary.js";
-import { formatCause, infraCause, makeCause } from "./cause.js";
+import { formatCause, makeCause } from "./cause.js";
 import { derive, hasArchitectDecision } from "./derive.js";
 import { recordEpicDrains, recordedEpicDrains } from "./epic-drain-roster.js";
 import { postLaunchDigest } from "./digest.js";
@@ -14,10 +13,11 @@ import { type FrontResult, runFront } from "./front.js";
 import { InfraError, missingGateCause } from "./infra.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import {
-  hasStopFile,
-  launchStopOrBound,
-  stopFileCause,
-} from "./launch-bounds.js";
+  admitBoundary,
+  runBoundaryStage,
+  stopForBoundOrFile,
+} from "./launch-boundary-stage.js";
+import { stopFileCause } from "./launch-bounds.js";
 import {
   openTasks,
   recordFrontStop,
@@ -180,64 +180,6 @@ async function runFrontPhase(it: IterationRun): Promise<FrontResult> {
     it.stopCause = stopFileCause(runtime);
   }
   return front;
-}
-
-async function stopForBoundOrFile(
-  it: IterationRun,
-  records?: readonly import("./types.js").StepRecord[],
-): Promise<boolean> {
-  const stopped = await launchStopOrBound({
-    runtime: it.run.runtime,
-    records: records ?? (await it.run.store.listRecords()),
-    launchStartedAt: it.run.launchStartedAt,
-    launchSeqAfter: it.run.launchSeqAfter,
-  });
-  if (!stopped) return false;
-  it.ended = stopped.ended;
-  it.stopCause = stopped.cause;
-  return true;
-}
-
-/** One architect consult in this iteration, its decision and stop applied. */
-async function admitBoundary(
-  it: IterationRun,
-  opts: { frontPack?: string } = {},
-): Promise<void> {
-  const { runtime } = it.run;
-  if (await stopForBoundOrFile(it)) return;
-  it.boundary = await runBoundary(runtime, {
-    ...(it.previousDrainedEpics.length > 0
-      ? { drainedEpics: it.previousDrainedEpics }
-      : {}),
-    relaunch:
-      it.run.relaunch && it.run.loopIndex === 0 && !it.run.resumeForcedOff,
-    // A repair resume already wrote this iteration's digest and posted it as
-    // a steer; a clean resume and an interrupt relaunch run none. Either way a
-    // second scout turn would duplicate or invent evidence.
-    ...(it.resume || interruptedRelaunch(it.run) ? { digest: false } : {}),
-    iteration: it.iteration,
-    ...(opts.frontPack ? { frontPack: opts.frontPack } : {}),
-    runConfigPath: runtime.configs.files?.run,
-  });
-  it.iteration = it.boundary.iteration;
-  it.decision = it.boundary.decision;
-  it.seenSteers = it.boundary.seenSteers;
-  if (it.boundary.stop) {
-    it.ended = "infra";
-    it.stopCause = makeCause(
-      "boundary",
-      `infrastructure stop during iteration ${it.iteration}: ${infraCause(it.boundary.stop)}; relaunch to retry`,
-    );
-  } else if (it.boundary.stoppedByFile || hasStopFile(runtime)) {
-    it.ended = "stop-file";
-    it.stopCause = stopFileCause(runtime);
-  }
-}
-
-/** The architect turn, when the front sent the iteration to the boundary. */
-async function runBoundaryStage(it: IterationRun): Promise<void> {
-  if (it.front.action !== "boundary") return;
-  await admitBoundary(it, { frontPack: it.front.packPath });
 }
 
 /** Dispatch, when the boundary did not decide and nothing stopped the launch. */

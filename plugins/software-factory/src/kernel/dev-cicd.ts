@@ -195,10 +195,14 @@ async function runPipelineCommands(
       timeoutSec: remainingSec,
     });
     if (res.stdout.trim().length > 0) outputs.push(res.stdout);
-    if (res.aborted) return { error: `devPipeline command aborted: ${cmd}` };
+    const cleanupSuffix = res.cleanupUnresolved
+      ? `; ${res.cleanupUnresolved}`
+      : "";
+    if (res.aborted)
+      return { error: `devPipeline command aborted: ${cmd}${cleanupSuffix}` };
     if (res.timedOut) {
       return {
-        error: `devPipeline command timed out after ${timeoutSec}s: ${cmd}`,
+        error: `devPipeline command timed out after ${timeoutSec}s: ${cmd}${cleanupSuffix}`,
         couldNotStart: true,
       };
     }

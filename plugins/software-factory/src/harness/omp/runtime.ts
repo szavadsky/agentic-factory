@@ -76,9 +76,9 @@ export class OmpRuntime {
           timeoutSec: 60,
           maxOutputBytes: 4 * 1024 * 1024,
         });
-        if (result.code !== 0) {
+        if (result.code !== 0 || result.cleanupUnresolved) {
           throw new Error(
-            `omp models --json failed (exit ${result.code}): ${result.stderr.slice(0, 500)}`,
+            `omp models --json failed (exit ${result.code}): ${result.stderr.slice(0, 500)}${result.cleanupUnresolved ? `; ${result.cleanupUnresolved}` : ""}`,
           );
         }
         const parsed = JSON.parse(result.stdout);
@@ -107,6 +107,11 @@ export class OmpRuntime {
           timeoutSec: 10,
           maxOutputBytes: 64 * 1024,
         }).catch(() => undefined);
+        if (result?.cleanupUnresolved) {
+          throw new Error(
+            `omp --version cleanup unresolved: ${result.cleanupUnresolved}`,
+          );
+        }
         const version =
           result?.code === 0 ? /(\d+)\.(\d+)\.(\d+)/.exec(result.stdout) : null;
         if (!version) return false;

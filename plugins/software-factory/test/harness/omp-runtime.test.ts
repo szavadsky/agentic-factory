@@ -427,3 +427,45 @@ describe("OmpRpc exit ordering", () => {
     }
   }, 20_000);
 });
+
+describe("omp supportsSteering unverified termination", () => {
+  // Windows SIGTERM is forceful taskkill (/F), which a TERM-ignoring stub
+  // cannot survive; the unverified path needs a POSIX host.
+  it.skipIf(process.platform === "win32")(
+    "a --version that times out unverified rejects instead of resolving cached false",
+    async () => {
+      const dir = makeTmp("factory-omp-steer-");
+      const pidFile = path.join(dir, "pid");
+      const binary = writeStubExecutable(
+        dir,
+        "omp",
+        "import { writeFileSync } from 'node:fs';\n" +
+          "process.on('SIGTERM', () => {});\n" +
+          "writeFileSync(" +
+          JSON.stringify(pidFile) +
+          ", String(process.pid));\n" +
+          "setInterval(() => {}, 1000);\n",
+      );
+      const runtime = new OmpRuntime({
+        retention: "short",
+        binary,
+        sessionDir: dir,
+      });
+      try {
+        await expect(runtime.supportsSteering()).rejects.toThrow(
+          /omp --version cleanup unresolved: termination after timeout unverified/,
+        );
+      } finally {
+        if (fs.existsSync(pidFile)) {
+          const pid = Number(fs.readFileSync(pidFile, "utf8"));
+          if (pid > 0) {
+            hostOs().killGroup(pid, "SIGKILL");
+            await waitDead([pid]);
+          }
+        }
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    60_000,
+  );
+});

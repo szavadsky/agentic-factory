@@ -57,19 +57,26 @@ function asksForChanges(review: StepRecord): boolean {
   );
 }
 
-/** The author turn answering a review's change request. */
+/** The author turn answering a review's change request: the first routed agent turn after it, in a later round, before the next same-task verdict. */
 function replyAnswer(
   ordered: readonly StepRecord[],
   review: StepRecord,
 ): StepRecord | undefined {
+  const nextVerdict = ordered.find(
+    (next) =>
+      next.seq > review.seq &&
+      sameTaskRevision(next, review) &&
+      (isReviewRecord(next) || qaReportOf(next.outcome)?.verdict !== undefined),
+  );
   return ordered.find(
     (next) =>
       next.seq > review.seq &&
+      (nextVerdict === undefined || next.seq < nextVerdict.seq) &&
       sameTaskRevision(next, review) &&
       isRoutedAgentTurn(next) &&
       !isReviewRecord(next) &&
       qaReportOf(next.outcome) === undefined &&
-      next.round === review.round + 1,
+      next.round > review.round,
   );
 }
 

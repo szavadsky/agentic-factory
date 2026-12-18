@@ -189,7 +189,12 @@ async function runGateInSeam(
     }),
   );
   if (!ran.ok) throw ran.error;
-  if (settled.ok) return { result: ran.value };
+  if (settled.ok) {
+    // Verified settlement clears only the cleanup evidence; the command's
+    // own timedOut/aborted/code verdict rides along unchanged.
+    delete ran.value.cleanupUnresolved;
+    return { result: ran.value };
+  }
   if (!(settled.error instanceof SeamCleanupUnresolvedError)) {
     throw settled.error;
   }

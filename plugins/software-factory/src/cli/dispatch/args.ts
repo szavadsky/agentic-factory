@@ -1,7 +1,7 @@
 /** Argument parsing: the option table, node:util's parseArgs and the parsed shape. */
 
 import { parseArgs } from "node:util";
-import { OPTIONS } from "./spec.js";
+import { OPTIONS } from "./options.js";
 import type { OptionSpec, ParsedArgs } from "./types.js";
 
 /** parseArgs rejects an explicit undefined short alias, so omit it. */

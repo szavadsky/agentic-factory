@@ -35,6 +35,11 @@ async function tokenProbe(
     timeoutSec: PROBE_TIMEOUT_SEC,
     maxOutputBytes: 64 * 1024,
   });
+  if (result.cleanupUnresolved) {
+    // An unverified termination is not a blessed probe: the token child
+    // may still be running, so report it as transient beside the timeout.
+    return { ok: false, details: result.cleanupUnresolved, fault: "transient" };
+  }
   if (result.aborted || result.timedOut || result.code === 0) {
     return { ok: true };
   }

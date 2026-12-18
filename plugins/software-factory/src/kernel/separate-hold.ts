@@ -1,6 +1,9 @@
 /**
  * Mode `separate`: an open tester concern holds every non-terminal task that
- * does not fix it. The kernel has no paused state, so the pause is one slug
+ * does not fix any holding concern. A task fixing a holding concern is exempt
+ * from every separate hold, so independent holds never exclude one another's
+ * repairs; unrelated work, including a fix for a concern no hold carries,
+ * stays held. The kernel has no paused state, so the pause is one slug
  * hold per concern (`goal: false`, never a goal hold) that is recomputed as
  * tasks arrive, and released on resolution or at the iteration cap. A PM hold
  * close with a reason dismisses the concern, which lifts the hold without a
@@ -323,7 +326,8 @@ async function expireGreenEndedCloses(
 /**
  * Brings the `separate` holds in line with the records and task files: one
  * hold per holding tester concern over every non-terminal task not marked as
- * fixing it, created only in a launch whose mode is `separate`, and removed
+ * fixing any holding concern, created only in a launch whose mode is
+ * `separate`, and removed
  * once the concern resolves, the PM closes it, a green ends the PM close, or
  * the cap lifts it. Returns whether any hold file changed, so the caller
  * re-reads holds.
@@ -348,6 +352,7 @@ export async function syncSeparateHolds(
     changed = true;
   }
   if (holding.length === 0) return changed;
+  const holdingSet = new Set(holding);
   const statuses = derive(tasks, records, runtime.configs.process.flows).tasks;
   for (const concernId of holding) {
     const file = existing.get(concernId);
@@ -364,7 +369,7 @@ export async function syncSeparateHolds(
         return (
           status !== undefined &&
           !TERMINAL.has(status) &&
-          !(task.fixes ?? []).includes(concernId)
+          !(task.fixes ?? []).some((id) => holdingSet.has(id))
         );
       })
       .map((task) => task.slug)

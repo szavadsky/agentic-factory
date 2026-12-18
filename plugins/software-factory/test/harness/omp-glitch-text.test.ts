@@ -10,11 +10,14 @@ import { SPAWN_ALLOWANCE_MS } from "../helpers/host-latency.js";
 
 /**
  * Test budget stacking the turn's own sub-budgets: the cold stub compile in
- * `fixture()`, the ready wait (60 s + allowance), the 10 s baseline-stats
- * request, the abort tier, and the three 10 s finish queries plus close and
- * seam settlement. A slow-but-progressing turn must not meet the bun timeout.
+ * `fixture()`, the ready wait (60 s + 3x allowance), the 10 s baseline-stats
+ * request inside the abort tier (10 s + 3x allowance), and the three 10 s
+ * finish queries plus close and seam settlement. A slow-but-progressing
+ * turn must not meet the bun timeout; the sub-budgets themselves are
+ * allowance-scaled because a loaded Windows spawn can eat a fixed tier
+ * before the fake harness has even answered.
  */
-const TEST_TIMEOUT_MS = 120_000 + SPAWN_ALLOWANCE_MS * 6;
+const TEST_TIMEOUT_MS = 240_000 + SPAWN_ALLOWANCE_MS * 6;
 
 /**
  * A fake omp that never emits `message_end`: the only text on the wire is the
@@ -90,7 +93,7 @@ function fixture(): {
       retention: "short",
       binary,
       sessionDir: path.join(tmp, "sessions"),
-      readyTimeoutMs: 60_000 + SPAWN_ALLOWANCE_MS,
+      readyTimeoutMs: 60_000 + SPAWN_ALLOWANCE_MS * 3,
     }),
     invocations: () => lines(logPath) as string[][],
     servedTexts: () => lines(servedPath) as string[],
@@ -125,7 +128,7 @@ describe("omp glitch turn text", () => {
           timeouts: {
             responseMs: 0,
             noProgressMs: 0,
-            abortMs: 10_000 + SPAWN_ALLOWANCE_MS,
+            abortMs: 10_000 + SPAWN_ALLOWANCE_MS * 3,
           },
         });
 
@@ -164,7 +167,7 @@ describe("omp glitch turn text", () => {
           timeouts: {
             responseMs: 0,
             noProgressMs: 0,
-            abortMs: 10_000 + SPAWN_ALLOWANCE_MS,
+            abortMs: 10_000 + SPAWN_ALLOWANCE_MS * 3,
           },
         });
 
