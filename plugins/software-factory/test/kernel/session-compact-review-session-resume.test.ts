@@ -408,6 +408,72 @@ function registerReviewSessionResumePart7(): void {
   }, 60_000);
 }
 
+function registerReviewSessionResumeGoneDir(): void {
+  it("starts de novo with a resume-fallback record when the session directory is gone", async () => {
+    const { repo, goal } = setupFlowRepo();
+    const warnings: string[] = [];
+    const originalWarn = console.warn;
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args.map(String).join(" "));
+    };
+    try {
+      const fake = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(repo, goal, { fake });
+      const taskFile = task("task", { scope: ["task.txt"] });
+      await writeTask(runtime, taskFile);
+      const worktree = (await ensureTaskWorktree(runtime, taskFile)).path;
+      const goneDir = path.join(worktree, "pruned-session-home");
+      const prior: SessionRef = {
+        harness: "fake",
+        id: "review-session",
+        dir: goneDir,
+        cwd: worktree,
+        model: { id: "fake-review" },
+        lastRequestStartedAt: new Date().toISOString(),
+        retentionTier: "short",
+        compacted: true,
+      };
+      const records = [
+        rec(1, {
+          slug: "task",
+          step: "review",
+          alias: "reviewer",
+          session: prior,
+        }),
+      ];
+      const resumed = await followUpSession(
+        runtime,
+        taskFile,
+        {
+          prompt: "reviewer",
+          alias: "reviewer",
+          harness: fake,
+          model: { id: "fake-review" },
+          tiers: [{ harness: fake, model: { id: "fake-review" } }],
+          tierOffset: 0,
+        },
+        "review",
+        { iteration: 1, round: 1 },
+        records,
+        worktree,
+      );
+      expect(resumed).toBeUndefined();
+      expect(warnings.join("\n")).toContain("session directory");
+      expect(warnings.join("\n")).toContain(goneDir);
+      const fallbacks = (await runtime.store.listRecords()).filter(
+        (r) => r.step === RESUME_FALLBACK_STEP,
+      );
+      expect(fallbacks).toHaveLength(1);
+      expect(fallbacks[0]!.ok).toBe(false);
+      expect(fallbacks[0]!.cause?.kind).toBe("resume");
+      expect(fallbacks[0]!.cause?.detail).toContain(goneDir);
+    } finally {
+      console.warn = originalWarn;
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+}
+
 describe("review session resume", () => {
   registerReviewSessionResumePart4();
 
@@ -416,4 +482,6 @@ describe("review session resume", () => {
   registerReviewSessionResumePart6();
 
   registerReviewSessionResumePart7();
+
+  registerReviewSessionResumeGoneDir();
 });

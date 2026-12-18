@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { SessionRef } from "../../src/harness/types.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
@@ -147,6 +148,25 @@ describe("resume across models on one harness", () => {
       cleanupFlowRepo(t.repo);
     }
   });
+
+  it("starts de novo when the recorded session directory is gone", async () => {
+    const t = await setup();
+    try {
+      const cwd = t.runtime.paths.goalCheckout;
+      const target = { harness: t.harness, model: { id: "ma" } };
+      const gone = {
+        ...sessionOn("a", "ma", cwd),
+        dir: path.join(t.repo.dir, "pruned-session-home"),
+      };
+      expect(await resumableRef(t.runtime, gone, target, "pm")).toBeUndefined();
+      const present = { ...gone, dir: t.repo.dir };
+      expect(await resumableRef(t.runtime, present, target, "pm")).toBe(
+        present,
+      );
+    } finally {
+      cleanupFlowRepo(t.repo);
+    }
+  }, 60_000);
 });
 
 const sharedResumeRuleCases: {
