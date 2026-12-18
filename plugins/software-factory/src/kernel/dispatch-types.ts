@@ -202,6 +202,9 @@ export interface PmTurnHandle {
   settled: boolean;
 }
 
+/** The kind of boundary PM turn tracked on the dispatch state. */
+export type PmTurnKind = PmTurnHandle["kind"];
+
 /** An inbox claim result: the holds in force and its fault. */
 export interface SteerPoll {
   hold: ActiveHolds;

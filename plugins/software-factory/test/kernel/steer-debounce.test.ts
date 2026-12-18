@@ -257,7 +257,11 @@ describe("background steer PM turns", () => {
         const slug = path.basename(req.cwd!);
         active.add(slug);
         await taskGate;
-        fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
+        fs.writeFileSync(
+          path.join(req.cwd!, `${slug}.txt`),
+          `${slug}\n`,
+          "utf8",
+        );
         ctx.writeOutcome(
           outcome({
             summary: `${slug} implemented`,

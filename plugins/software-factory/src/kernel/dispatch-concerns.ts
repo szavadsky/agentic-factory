@@ -263,6 +263,26 @@ function startConcernTurn(state: DispatchState, snapshot: State): PmTurnHandle {
   });
 }
 
+/** A pending debounce or held steer window that bars the concern turn now. */
+function concernDebounceHold(
+  fast: boolean,
+  canFill: boolean,
+  steerHeldMs: number | undefined,
+  remaining: number,
+): ConcernPoll | undefined {
+  if (fast) return undefined;
+  if (canFill) {
+    if (steerHeldMs !== undefined) return { ran: false, heldMs: steerHeldMs };
+    // Still aggregating: keep the pass alive until the window closes so a
+    // pool that empties mid-window is judged promptly; once the window has
+    // closed, admission alone drives the loop (no zero-ms wake spin).
+    return remaining > 0 ? { ran: false, heldMs: remaining } : { ran: false };
+  }
+  if (steerHeldMs !== undefined) return { ran: false, heldMs: steerHeldMs };
+  if (remaining > 0) return { ran: false, heldMs: remaining };
+  return undefined;
+}
+
 /**
  * Polls the undisposed concerns between dispatch decisions, beside the steer
  * poll. A set that changed restarts its debounce window; the fast path runs
@@ -305,19 +325,8 @@ export async function pollConcernTurn(
   if (since === now) state.concernWindow = { ids, since };
   const debounceMs = state.runtime.limits.steerDebounceMs ?? STEER_DEBOUNCE_MS;
   const remaining = debounceMs - (now - since);
-  if (!fast && canFill) {
-    if (steerHeldMs !== undefined) return { ran: false, heldMs: steerHeldMs };
-    // Still aggregating: keep the pass alive until the window closes so a
-    // pool that empties mid-window is judged promptly; once the window has
-    // closed, admission alone drives the loop (no zero-ms wake spin).
-    return remaining > 0 ? { ran: false, heldMs: remaining } : idle;
-  }
-  if (!fast && steerHeldMs !== undefined) {
-    return { ran: false, heldMs: steerHeldMs };
-  }
-  if (!fast && remaining > 0) {
-    return { ran: false, heldMs: remaining };
-  }
+  const held = concernDebounceHold(fast, canFill, steerHeldMs, remaining);
+  if (held !== undefined) return held;
   if (state.pmTurn !== undefined) return idle;
   const turn = startConcernTurn(state, snapshot);
   if (background) return { ran: true, pending: true };

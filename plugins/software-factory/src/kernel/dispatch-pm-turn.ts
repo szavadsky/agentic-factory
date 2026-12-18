@@ -4,9 +4,11 @@
  * once, and settles its holds before the loop sees it done.
  */
 import { errorMessage } from "../core/text.js";
-import type { DispatchState, PmTurnHandle } from "./dispatch-types.js";
-
-export type PmTurnKind = PmTurnHandle["kind"];
+import type {
+  DispatchState,
+  PmTurnHandle,
+  PmTurnKind,
+} from "./dispatch-types.js";
 
 /** Starts the single boundary PM turn and tracks it on the dispatch state. */
 export function startPmTurn(

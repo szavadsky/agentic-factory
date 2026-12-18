@@ -1031,7 +1031,11 @@ describe("design-carrying task folds", () => {
     await withFlow({}, async ({ harness, runtime }) => {
       const DESIGN = "## Design\n\nThe chosen design is extraction.";
       const plan = `# Plan\n\n${DESIGN}\n\n## alpha\nAlpha work.\n`;
-      fs.writeFileSync(path.join(runtime.store.goalDir, "plan.md"), plan, "utf8");
+      fs.writeFileSync(
+        path.join(runtime.store.goalDir, "plan.md"),
+        plan,
+        "utf8",
+      );
       const note = "Why: alpha.\nDone when: alpha works.";
       await writeTask(
         runtime,
@@ -1046,10 +1050,7 @@ describe("design-carrying task folds", () => {
         (req, ctx) => {
           pmCalls += 1;
           const file = path.join(runtime.store.tasksDir, "alpha.md");
-          const current = parseTaskFile(
-            fs.readFileSync(file, "utf8"),
-            "alpha",
-          );
+          const current = parseTaskFile(fs.readFileSync(file, "utf8"), "alpha");
           const fold = `## Concern ${CONCERN_ID} (folded by the PM; risk, architect; raised by beta implement r1)\n\n${CONCERN_TEXT}.\n\n${FOLD_VALIDITY_ASK}.`;
           fs.writeFileSync(
             file,
