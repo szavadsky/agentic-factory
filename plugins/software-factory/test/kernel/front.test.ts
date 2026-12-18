@@ -10,7 +10,7 @@ import {
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import {
   cleanup,
-  E2EGoal,
+  type E2EGoal,
   expectLaunch,
   makeGoal,
   recordsOf,

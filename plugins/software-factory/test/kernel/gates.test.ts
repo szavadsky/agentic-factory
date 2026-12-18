@@ -2,7 +2,8 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import type { CheckResult } from "../../src/core/checks/types.js";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import type { FakeHarness } from "../../src/harness/fake/index.js";
+import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { repoConfigSchema } from "../../src/kernel/config.js";
 import {
   formatFailingChecks,

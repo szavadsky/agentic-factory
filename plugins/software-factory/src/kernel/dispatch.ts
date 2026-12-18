@@ -188,6 +188,47 @@ async function readLoop(state: DispatchState): Promise<LoopRead> {
   };
 }
 
+/** Starts a baseline recheck scan when the records carry an infra baseline; a failure only warns. */
+function startBaselineRecheck(
+  state: DispatchState,
+  runtime: KernelRuntime,
+  records: LoopRead["recordsBefore"],
+): Promise<void> | undefined {
+  if (!hasInfraBaseline(records, runtime.repoPaths)) return undefined;
+  return maybeStartBaselineRechecks({
+    configs: runtime.configs,
+    store: runtime.store,
+    repoPaths: runtime.repoPaths,
+    records,
+    now: state.now,
+    runCheck: checkBase,
+  }).catch((error) => {
+    logger.warn(
+      `[factory] baseline recheck scan failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  });
+}
+
+/** Tracks the one in-flight baseline recheck scan for the dispatch loop. */
+interface RecheckTracker {
+  pending?: Promise<void>;
+}
+
+/** Kicks a baseline recheck scan unless one is already in flight. */
+function kickBaselineRecheck(
+  state: DispatchState,
+  runtime: KernelRuntime,
+  tracker: RecheckTracker,
+  records: LoopRead["recordsBefore"],
+): void {
+  if (tracker.pending !== undefined) return;
+  const started = startBaselineRecheck(state, runtime, records);
+  if (started === undefined) return;
+  tracker.pending = started.finally(() => {
+    tracker.pending = undefined;
+  });
+}
+
 /** Answer the routed steers whose answer exists after the last pass. */
 async function answerSettledSteersAtStop(state: DispatchState): Promise<void> {
   const read = await readLoop(state);
@@ -230,6 +271,80 @@ async function pollStage(
     turnsUsed,
     tasks: read.tasks,
     snapshot: read.snapshot,
+  };
+}
+
+/** The dispatch loop's steer watch, ticking only when the caller asked for a tick. */
+function createDispatchWatch(
+  runtime: KernelRuntime,
+  state: DispatchState,
+  opts: DispatchOptions,
+  debounceMs: number,
+): SteerWatch {
+  return createSteerWatch(runtime.store, state.seenSteers, {
+    ...(opts.steerWatchTickMs !== undefined
+      ? { tickMs: opts.steerWatchTickMs }
+      : {}),
+    now: state.now,
+    debounceMs,
+    deliver: (steer) => state.liveSteers.inject(steer),
+  });
+}
+
+/** One poll-to-wave-end segment: the concern/steer pass, then wave end; "continue" loops again. */
+async function concernAndWaveEnd(
+  state: DispatchState,
+  read: LoopRead,
+  stage: PollStage,
+  watch: SteerWatch,
+  heldSince: { value: number | undefined },
+  debounceMs: number,
+): Promise<DispatchResult | "continue"> {
+  // The debounced/fast-path concern turn is the wave-end stall route in
+  // concerns mode, tracked beside admission; wave end waits for any
+  // tracked PM turn before finishing.
+  const concernAdmit = await runConcernAndAdmitPass(
+    state,
+    stage,
+    watch,
+    heldSince,
+    debounceMs,
+    (wakeMs) => runAdmitPass(state, stage, read, watch, wakeMs),
+  );
+  if (concernAdmit === "continue") return "continue";
+  if (concernAdmit !== undefined) return concernAdmit;
+  const ended = await waveEnd(
+    state,
+    read.snapshot,
+    stage.turnsUsed,
+    read.runningAtRead,
+  );
+  if (ended === "continue") return "continue";
+  // A terminal script step settles inside this wave, after the poll read;
+  // answer its steer here because the wave may end without another pass.
+  await answerSettledSteersAtStop(state);
+  return ended;
+}
+
+/** Settles a terminal goal: waits out a tracked PM turn, then drains and stops. */
+async function terminalStop(
+  state: DispatchState,
+  read: LoopRead,
+): Promise<DispatchResult | "continue"> {
+  const pm = await awaitPmTurn(state);
+  if (pm.error !== undefined) return pollErrorResult(state, pm.error);
+  if (pm.waited) return "continue";
+  await settleRunning(state);
+  // A final settle must answer its spike steer before the launch stops:
+  // a terminal goal never reaches the boundary that would answer it.
+  await answerSettledSteersAtStop(state);
+  const drained = drainsOf(state);
+  return {
+    reason: "terminal",
+    turns: settledTurns(read.recordsBefore, state.iteration),
+    taskTurnsStarted: state.taskTurnsStarted,
+    allReadyHeld: false,
+    ...(drained.length > 0 ? { drainedEpics: drained } : {}),
   };
 }
 
@@ -286,37 +401,8 @@ export async function runDispatch(
   const state = prepared;
   const debounceMs = runtime.limits.steerDebounceMs ?? STEER_DEBOUNCE_MS;
   const heldSince: { value: number | undefined } = { value: undefined };
-  const watch = createSteerWatch(runtime.store, state.seenSteers, {
-    ...(opts.steerWatchTickMs !== undefined
-      ? { tickMs: opts.steerWatchTickMs }
-      : {}),
-    now: state.now,
-    debounceMs,
-    deliver: (steer) => state.liveSteers.inject(steer),
-  });
-  let pendingRecheck: Promise<void> | undefined;
-  const kickRecheck = (records: LoopRead["recordsBefore"]): void => {
-    if (pendingRecheck !== undefined) return;
-    if (!hasInfraBaseline(records, runtime.repoPaths)) return;
-    pendingRecheck = maybeStartBaselineRechecks({
-      configs: runtime.configs,
-      store: runtime.store,
-      repoPaths: runtime.repoPaths,
-      records,
-      now: state.now,
-      runCheck: checkBase,
-    }).then(
-      () => {
-        pendingRecheck = undefined;
-      },
-      (error) => {
-        logger.warn(
-          `[factory] baseline recheck scan failed: ${error instanceof Error ? error.message : String(error)}`,
-        );
-        pendingRecheck = undefined;
-      },
-    );
-  };
+  const watch = createDispatchWatch(runtime, state, opts, debounceMs);
+  const recheck: RecheckTracker = {};
   try {
     for (;;) {
       const settledPm = takeSettledPmTurn(state);
@@ -325,55 +411,27 @@ export async function runDispatch(
       }
       const read = await readLoop(state);
       if (read.snapshot.terminal) {
-        const pm = await awaitPmTurn(state);
-        if (pm.error !== undefined) {
-          return pollErrorResult(state, pm.error);
-        }
-        if (pm.waited) continue;
-        await settleRunning(state);
-        // A final settle must answer its spike steer before the launch stops:
-        // a terminal goal never reaches the boundary that would answer it.
-        await answerSettledSteersAtStop(state);
-        const drained = drainsOf(state);
-        return {
-          reason: "terminal",
-          turns: settledTurns(read.recordsBefore, state.iteration),
-          taskTurnsStarted: state.taskTurnsStarted,
-          allReadyHeld: false,
-          ...(drained.length > 0 ? { drainedEpics: drained } : {}),
-        };
+        const stop = await terminalStop(state, read);
+        if (stop !== "continue") return stop;
+        continue;
       }
-      kickRecheck(read.recordsBefore);
+      kickBaselineRecheck(state, runtime, recheck, read.recordsBefore);
       const stage = await pollStage(state, read, watch);
       if ("reason" in stage) return stage;
-      // The debounced/fast-path concern turn is the wave-end stall route in
-      // concerns mode, tracked beside admission; wave end waits for any
-      // tracked PM turn before finishing.
-      const concernAdmit = await runConcernAndAdmitPass(
+      const outcome = await concernAndWaveEnd(
         state,
+        read,
         stage,
         watch,
         heldSince,
         debounceMs,
-        (wakeMs) => runAdmitPass(state, stage, read, watch, wakeMs),
       );
-      if (concernAdmit === "continue") continue;
-      if (concernAdmit !== undefined) return concernAdmit;
-      const ended = await waveEnd(
-        state,
-        read.snapshot,
-        stage.turnsUsed,
-        read.runningAtRead,
-      );
-      if (ended === "continue") continue;
-      // A terminal script step settles inside this wave, after the poll read;
-      // answer its steer here because the wave may end without another pass.
-      await answerSettledSteersAtStop(state);
-      return ended;
+      if (outcome === "continue") continue;
+      return outcome;
     }
   } finally {
     try {
-      await pendingRecheck;
+      await recheck.pending;
       await waitForInFlightBaseChecks(runtime.store.goalDir);
     } finally {
       watch.stop();

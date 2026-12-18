@@ -1151,7 +1151,8 @@
           "type": "string",
           "enum": [
             "SIGINT",
-            "SIGTERM"
+            "SIGTERM",
+            "SIGHUP"
           ]
         }
       },

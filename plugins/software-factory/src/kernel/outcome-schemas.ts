@@ -1,5 +1,5 @@
 import path from "node:path";
-import { z } from "zod";
+import type { z } from "zod";
 import type { KernelTurnStep } from "./outcome-types.js";
 import { qaReportSchema } from "./qa-types.js";
 import { packPreparerOutcomeSchema } from "./pack-prep-outcome.js";

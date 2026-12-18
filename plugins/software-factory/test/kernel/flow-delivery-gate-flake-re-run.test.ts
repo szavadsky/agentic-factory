@@ -21,7 +21,7 @@ import { task } from "./helpers.js";
 import { promptWithMap } from "./turn-map-helpers.js";
 import {
   cleanupProbe,
-  GateProbe,
+  type GateProbe,
   makeGateProbe,
   runs,
 } from "./multirepo-landing-helpers.js";

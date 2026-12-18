@@ -7,7 +7,7 @@ import {
 } from "../../src/harness/fake/index.js";
 import type { derive } from "../../src/kernel/derive.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { type setupFlowRepo } from "./s2-helpers.js";
+import type { setupFlowRepo } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 import { promptWithMap } from "./turn-map-helpers.js";
 

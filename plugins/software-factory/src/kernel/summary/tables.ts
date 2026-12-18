@@ -2,7 +2,7 @@
 
 import path from "node:path";
 import type { Usage } from "../../harness/types.js";
-import { recordedBaseGates } from "../baseline.js";
+import type { recordedBaseGates } from "../baseline.js";
 import { formatCause } from "../cause.js";
 import { deriveConcerns, isConcernDismissed } from "../concern-dispositions.js";
 import { costText, medianMs, worstMs } from "../metrics.js";

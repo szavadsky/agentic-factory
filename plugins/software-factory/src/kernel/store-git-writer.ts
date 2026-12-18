@@ -6,7 +6,7 @@ import { isPrivateArtifact } from "../core/git/private-artifacts.js";
 import { porcelainStatus } from "../core/git/status.js";
 import { KeyedMutex } from "../core/mutex.js";
 import { readText } from "../core/records/io.js";
-import { type ArtifactWriter } from "./store.js";
+import type { ArtifactWriter } from "./store.js";
 import type { ArtifactLocation } from "./types.js";
 
 const GIT_REPO_IGNORE = [

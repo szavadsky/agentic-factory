@@ -14,7 +14,7 @@ import { task } from "./helpers.js";
 import {
   cleanupProbe,
   makeProbe,
-  Probe,
+  type Probe,
   runs,
 } from "./multirepo-landing-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";

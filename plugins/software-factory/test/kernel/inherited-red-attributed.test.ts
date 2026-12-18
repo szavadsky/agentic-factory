@@ -5,7 +5,10 @@ import type {
   CheckAttribution,
   CheckResult,
 } from "../../src/core/checks/types.js";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import {
+  type FakeHarness,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
 import {
   type BaseGateState,
   preexistingRed,

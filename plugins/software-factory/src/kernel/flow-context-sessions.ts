@@ -3,11 +3,7 @@
  * prior step's commit, and the front-session resume a trivial task depends on.
  */
 import { logger } from "../core/logger.js";
-import {
-  type Caps,
-  type CompactResult,
-  type SessionRef,
-} from "../harness/types.js";
+import type { Caps, CompactResult, SessionRef } from "../harness/types.js";
 import { makeCause } from "./cause.js";
 import { frontTarget, lastFrontRecord } from "./flow-context-front.js";
 import { resumePriors } from "./flow-context-history.js";

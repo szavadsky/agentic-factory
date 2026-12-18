@@ -16,7 +16,7 @@ import { driveAction } from "./drive-action.js";
 import { causeText, task } from "./helpers.js";
 import {
   cleanupProbe,
-  GateProbe,
+  type GateProbe,
   makeGateProbe,
   runs,
 } from "./multirepo-landing-helpers.js";

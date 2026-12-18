@@ -202,6 +202,9 @@ export interface PmTurnHandle {
   settled: boolean;
 }
 
+/** Which boundary trigger owns the tracked PM turn. */
+export type PmTurnKind = PmTurnHandle["kind"];
+
 /** An inbox claim result: the holds in force and its fault. */
 export interface SteerPoll {
   hold: ActiveHolds;

@@ -13,7 +13,7 @@ import { PreflightError } from "../../src/kernel/preflight.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import {
   cleanup,
-  E2EGoal,
+  type E2EGoal,
   expectLaunch,
   makeGoal,
   recordsDirForGoal,

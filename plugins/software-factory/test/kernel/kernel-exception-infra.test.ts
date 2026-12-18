@@ -3,7 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { git } from "../../src/core/git/exec.js";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import {
+  type FakeHarness,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { openTaskWorktree } from "../../src/kernel/flow-worktree.js";

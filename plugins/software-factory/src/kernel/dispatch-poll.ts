@@ -290,7 +290,9 @@ export async function pollSteers(
   if (state.pmTurn !== undefined) return { hold };
   const claim = claimSteers(state, candidates);
   if (claim.length === 0) return { hold };
-  startPmTurn(state, "steer", () => runSteerBatch(state, snapshot, tasks, claim));
+  startPmTurn(state, "steer", () =>
+    runSteerBatch(state, snapshot, tasks, claim),
+  );
   // An urgent steer that arrived as the turn started must drain before the
   // wave admits new work.
   const after = await scanInbox(state.runtime.store, { settleMs: 0 });

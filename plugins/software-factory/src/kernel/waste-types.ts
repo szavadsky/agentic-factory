@@ -1,8 +1,8 @@
 /** The waste accounting an iteration accumulates. */
 
 import type { StepRecord } from "./types.js";
-import { type QuotaStop } from "./waste-quota.js";
-import { type RebuttedReview } from "./waste-rebutted.js";
+import type { QuotaStop } from "./waste-quota.js";
+import type { RebuttedReview } from "./waste-rebutted.js";
 
 /**
  * Why a turn was wasted. Rebutted reviews are not a reason: a change request

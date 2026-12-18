@@ -13,7 +13,7 @@ import { intentProse } from "../../src/kernel/intent-slugs.js";
 import type { Outcome } from "../../src/kernel/types.js";
 import {
   cleanup,
-  E2EGoal,
+  type E2EGoal,
   expectLaunch,
   makeGoal,
   recordsOf,
