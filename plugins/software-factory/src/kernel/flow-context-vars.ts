@@ -74,6 +74,9 @@ interface Handoff {
   qaStep: boolean;
   checks?: StepRecord;
   base?: BaseGateState;
+  baseSet: Set<string>;
+  cutSet: Set<string>;
+  preexisting: Set<string>;
   findings: string;
 }
 
@@ -111,6 +114,9 @@ function decideFindings(
   checks: StepRecord | undefined,
   mergeChecks: StepRecord | undefined,
   preexisting: ReadonlySet<string>,
+  base: BaseGateState | undefined,
+  baseSet: Set<string>,
+  cutSet: Set<string>,
 ): string {
   const findings = decide.outcome
     ? formatAcceptanceFindings(decide.outcome)
@@ -121,8 +127,12 @@ function decideFindings(
     .sort(bySeq)
     .at(-1);
   if (!gateChecks?.checks) return findings;
-  const failing = formatFailingChecks(recordFailures(gateChecks, preexisting));
-  return combineFindings(findings, failing);
+  const charged = recordFailures(gateChecks, preexisting);
+  const failing = formatFailingChecks(charged);
+  const note =
+    baselineVerdictNote(base, gateChecks.checks, charged, baseSet, cutSet) ??
+    "";
+  return combineFindings(findings, combineFindings(failing, note, "\n"));
 }
 
 /** The charged failing checks, with the baseline verdict note when there is one. */
@@ -180,6 +190,9 @@ function readHandoff(
       checks,
       mergeChecks,
       preexisting,
+      base,
+      baseSet,
+      cutSet,
     );
   else if (latest?.checks)
     findings = checksFindings(latest, preexisting, base, baseSet, cutSet);
@@ -193,7 +206,17 @@ function readHandoff(
     const ask = prompts.render("gate-last-call").trim();
     findings = combineFindings(ask, findings);
   }
-  return { review, acceptance, qaStep, checks, base, findings };
+  return {
+    review,
+    acceptance,
+    qaStep,
+    checks,
+    base,
+    baseSet,
+    cutSet,
+    preexisting,
+    findings,
+  };
 }
 
 /** The reviewer re-judges its own prior round; QA re-judges the last acceptance. */
@@ -260,11 +283,19 @@ function commonVars(
     gateCommandsText(runtime.store.goalDir, runtime.configs.repo.gates),
   );
   defineLazyPromptVar(vars, "base_gates", () => formatBaseGates(handoff.base));
-  defineLazyPromptVar(vars, "checks_result", () =>
-    checks?.checks
-      ? formatFailingChecks(checks.checks) || "pass"
-      : CHECK_HANDOFF_DEFAULTS.checks_result,
-  );
+  defineLazyPromptVar(vars, "checks_result", () => {
+    if (!checks?.checks) return CHECK_HANDOFF_DEFAULTS.checks_result;
+    const failures = formatFailingChecks(checks.checks) || "pass";
+    const note =
+      baselineVerdictNote(
+        handoff.base,
+        checks.checks,
+        recordFailures(checks, handoff.preexisting),
+        handoff.baseSet,
+        handoff.cutSet,
+      ) ?? "";
+    return combineFindings(failures, note, "\n");
+  });
   defineLazyPromptVar(vars, "checks_log", () =>
     checks
       ? runtime.store.records.checksLog(checks)

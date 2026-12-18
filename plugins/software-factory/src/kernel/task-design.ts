@@ -155,17 +155,42 @@ export function resolveDesign(
 }
 
 /**
- * The task body with the fixed design section replaced. The section is always
- * kernel-written and always last; the PM's own note before it is kept as is.
+ * The task body with the fixed design section replaced. The PM note before it
+ * stays as is, and PM sections appended after the old design text (a folded
+ * concern, say) are kept after the new design block.
  */
 export function carryDesign(body: string, extracted: string): string {
   const lines = body.split(/\r?\n/);
   const start = lines.findIndex((line) => line.trim() === DESIGN_HEADING);
-  const note = (start === -1 ? body : lines.slice(0, start).join("\n")).trim();
+  if (start === -1) {
+    const note = body.trim();
+    if (extracted === "") return note;
+    return note === ""
+      ? `${DESIGN_HEADING}\n\n${extracted}`
+      : `${note}\n\n${DESIGN_HEADING}\n\n${extracted}`;
+  }
+  const note = lines.slice(0, start).join("\n").trim();
   if (extracted === "") return note;
-  return note === ""
-    ? `${DESIGN_HEADING}\n\n${extracted}`
-    : `${note}\n\n${DESIGN_HEADING}\n\n${extracted}`;
+  const after = lines.slice(start + 1).join("\n");
+  const content = after.replace(/^\s+/, "");
+  const foldHeading = /^##\s+(?:Concern|Debt|Debts)\b/;
+  let tail = "";
+  if (content.startsWith(extracted)) {
+    const rest = content.slice(extracted.length);
+    const remainder = rest.replace(/^\s+/, "");
+    // Only a line-boundary remainder starting with a PM fold heading is an
+    // appended section; a shorter prefix leaves old design text, so drop it.
+    if (rest !== "" && /^[\r\n]/.test(rest) && foldHeading.test(remainder)) {
+      tail = remainder.trim();
+    }
+  } else {
+    const foldStart = lines.findIndex(
+      (line, index) => index > start && foldHeading.test(line),
+    );
+    if (foldStart > start) tail = lines.slice(foldStart).join("\n").trim();
+  }
+  const design = `${DESIGN_HEADING}\n\n${extracted}`;
+  return `${note === "" ? "" : `${note}\n\n`}${design}${tail === "" ? "" : `\n\n${tail}`}`;
 }
 
 /** The raw task text with only its body replaced; frontmatter bytes stay intact. */

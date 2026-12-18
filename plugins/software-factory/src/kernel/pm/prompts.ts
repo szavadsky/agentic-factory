@@ -37,7 +37,13 @@ import type {
 import { isFrozenStatus } from "./reconcile.js";
 import { pmRulesPrompt } from "./rules.js";
 import { registeredEpicNames, scopeEpic } from "./scope.js";
-import type { PlanSnapshot, PmMandate, PmScope, PmTurnMode } from "./types.js";
+import type {
+  PlanSnapshot,
+  PmMandate,
+  PmScope,
+  PmTurnMode,
+  RunningSlugs,
+} from "./types.js";
 import { amendsUsed } from "./validation.js";
 
 /** The open set: tasks whose status is neither frozen nor cancelled. */
@@ -55,7 +61,7 @@ function openTaskFiles(state: State, tasks: TaskFile[]): TaskFile[] {
 export function existingTasks(
   state: State,
   tasks: TaskFile[],
-  running?: ReadonlySet<string>,
+  running?: RunningSlugs,
 ): string {
   const open = openTaskFiles(state, tasks);
   if (open.length === 0) return "none";
@@ -129,7 +135,7 @@ export function taskChangeDelta(
   state: State,
   tasks: TaskFile[],
   baseline: PmTaskBaseline | undefined,
-  running?: ReadonlySet<string>,
+  running?: RunningSlugs,
 ): string {
   if (!baseline) {
     const lines = existingTasks(state, tasks, running)
@@ -194,7 +200,7 @@ interface PmPromptInput {
   planChecks: string;
   concerns: string;
   /** Slugs running right now; a fold into one is refused, so the brief names them. */
-  running?: ReadonlySet<string>;
+  running?: RunningSlugs;
   /**
    * Baseline snapshot of the open tasks taken at the last accepted derive
    * turn for this session. When paired, `task_changes` renders only the

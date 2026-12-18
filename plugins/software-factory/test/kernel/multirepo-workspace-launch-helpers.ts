@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import {
-  FakeHarness,
+  type FakeHarness,
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";

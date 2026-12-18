@@ -1,6 +1,6 @@
 /** Shapes the derivation reads out of records and returns to callers. */
 
-import { reduceTask } from "../derive-task.js";
+import type { reduceTask } from "../derive-task.js";
 import type { Concern, ConcernId } from "../types.js";
 
 /** One debt-kind concern the kernel recorded, with the id ingest assigned it. */

@@ -1,0 +1,1985 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "seq": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "iteration": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "slug": {
+      "type": "string"
+    },
+    "step": {
+      "type": "string",
+      "minLength": 1
+    },
+    "round": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "actor": {
+      "type": "string",
+      "enum": [
+        "agent",
+        "script"
+      ]
+    },
+    "owner": {
+      "type": "object",
+      "properties": {
+        "launchId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pid": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "host": {
+          "type": "string",
+          "minLength": 1
+        },
+        "bootId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "processStartTime": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "launchId",
+        "pid",
+        "host"
+      ]
+    },
+    "architect": {
+      "type": "string"
+    },
+    "alias": {
+      "type": "string"
+    },
+    "model": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "effort": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "attempts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "effort": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id"
+            ]
+          },
+          "stop": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "done"
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "cancelled"
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "refusal"
+                  },
+                  "details": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "truncated"
+                  },
+                  "cause": {
+                    "type": "string",
+                    "enum": [
+                      "max-tokens",
+                      "turn-limit"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "cause"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "infra"
+                  },
+                  "cause": {
+                    "type": "string",
+                    "enum": [
+                      "quota",
+                      "rate",
+                      "network",
+                      "auth",
+                      "crash",
+                      "overflow",
+                      "timeout",
+                      "unavailable",
+                      "glitch",
+                      "protocol",
+                      "killed"
+                    ]
+                  },
+                  "details": {
+                    "type": "string"
+                  },
+                  "evidence": {
+                    "type": "object",
+                    "properties": {
+                      "stderrTail": {
+                        "type": "string"
+                      },
+                      "transcriptTail": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "provenance": {
+                        "type": "object",
+                        "properties": {
+                          "origin": {
+                            "type": "string",
+                            "const": "external"
+                          },
+                          "timeoutTier": {
+                            "type": "string",
+                            "const": "none"
+                          },
+                          "abortSignal": {
+                            "type": "string",
+                            "const": "not-fired"
+                          },
+                          "missing": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "origin",
+                          "timeoutTier",
+                          "abortSignal",
+                          "missing"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "stderrTail",
+                      "transcriptTail",
+                      "provenance"
+                    ]
+                  },
+                  "remedy": {
+                    "type": "string",
+                    "enum": [
+                      "redirect-output"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "cause"
+                ]
+              }
+            ]
+          },
+          "usage": {
+            "type": "object",
+            "properties": {
+              "in": {
+                "type": "number"
+              },
+              "cacheRead": {
+                "type": "number"
+              },
+              "cacheWrite5m": {
+                "type": "number"
+              },
+              "cacheWrite1h": {
+                "type": "number"
+              },
+              "out": {
+                "type": "number"
+              },
+              "reasoningOut": {
+                "type": "number"
+              },
+              "costUsd": {
+                "type": "number"
+              },
+              "listCostUsd": {
+                "type": "number"
+              },
+              "harnessCostUsd": {
+                "type": "number"
+              },
+              "tokensReported": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "in",
+              "cacheRead",
+              "cacheWrite5m",
+              "cacheWrite1h",
+              "out",
+              "reasoningOut"
+            ]
+          },
+          "harness": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "stop",
+          "usage"
+        ]
+      }
+    },
+    "served": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "effort": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id"
+            ]
+          },
+          "usage": {
+            "type": "object",
+            "properties": {
+              "in": {
+                "type": "number"
+              },
+              "cacheRead": {
+                "type": "number"
+              },
+              "cacheWrite5m": {
+                "type": "number"
+              },
+              "cacheWrite1h": {
+                "type": "number"
+              },
+              "out": {
+                "type": "number"
+              },
+              "reasoningOut": {
+                "type": "number"
+              },
+              "costUsd": {
+                "type": "number"
+              },
+              "listCostUsd": {
+                "type": "number"
+              },
+              "harnessCostUsd": {
+                "type": "number"
+              },
+              "tokensReported": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "in",
+              "cacheRead",
+              "cacheWrite5m",
+              "cacheWrite1h",
+              "out",
+              "reasoningOut"
+            ]
+          }
+        },
+        "required": [
+          "model",
+          "usage"
+        ]
+      }
+    },
+    "repairFindings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "asks": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "outcome",
+          "unfinished",
+          "rescue"
+        ]
+      }
+    },
+    "repairFindingsResolved": {
+      "type": "boolean"
+    },
+    "launchKind": {
+      "type": "string",
+      "enum": [
+        "glitch",
+        "change-request",
+        "qa-finding",
+        "failure"
+      ]
+    },
+    "launchReason": {
+      "type": "string",
+      "enum": [
+        "initial",
+        "concerns",
+        "iteration-done",
+        "steer",
+        "relaunch"
+      ]
+    },
+    "cachedPrefix": {
+      "type": "boolean"
+    },
+    "taskHash": {
+      "type": "string"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "base": {
+      "type": "string"
+    },
+    "repo": {
+      "type": "string"
+    },
+    "stop": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "done"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "cancelled"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "refusal"
+            },
+            "details": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "truncated"
+            },
+            "cause": {
+              "type": "string",
+              "enum": [
+                "max-tokens",
+                "turn-limit"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "cause"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "infra"
+            },
+            "cause": {
+              "type": "string",
+              "enum": [
+                "quota",
+                "rate",
+                "network",
+                "auth",
+                "crash",
+                "overflow",
+                "timeout",
+                "unavailable",
+                "glitch",
+                "protocol",
+                "killed"
+              ]
+            },
+            "details": {
+              "type": "string"
+            },
+            "evidence": {
+              "type": "object",
+              "properties": {
+                "stderrTail": {
+                  "type": "string"
+                },
+                "transcriptTail": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "provenance": {
+                  "type": "object",
+                  "properties": {
+                    "origin": {
+                      "type": "string",
+                      "const": "external"
+                    },
+                    "timeoutTier": {
+                      "type": "string",
+                      "const": "none"
+                    },
+                    "abortSignal": {
+                      "type": "string",
+                      "const": "not-fired"
+                    },
+                    "missing": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "origin",
+                    "timeoutTier",
+                    "abortSignal",
+                    "missing"
+                  ]
+                }
+              },
+              "required": [
+                "stderrTail",
+                "transcriptTail",
+                "provenance"
+              ]
+            },
+            "remedy": {
+              "type": "string",
+              "enum": [
+                "redirect-output"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "cause"
+          ]
+        }
+      ]
+    },
+    "usage": {
+      "type": "object",
+      "properties": {
+        "in": {
+          "type": "number"
+        },
+        "cacheRead": {
+          "type": "number"
+        },
+        "cacheWrite5m": {
+          "type": "number"
+        },
+        "cacheWrite1h": {
+          "type": "number"
+        },
+        "out": {
+          "type": "number"
+        },
+        "reasoningOut": {
+          "type": "number"
+        },
+        "costUsd": {
+          "type": "number"
+        },
+        "listCostUsd": {
+          "type": "number"
+        },
+        "harnessCostUsd": {
+          "type": "number"
+        },
+        "tokensReported": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "in",
+        "cacheRead",
+        "cacheWrite5m",
+        "cacheWrite1h",
+        "out",
+        "reasoningOut"
+      ]
+    },
+    "compactUsage": {
+      "type": "object",
+      "properties": {
+        "in": {
+          "type": "number"
+        },
+        "cacheRead": {
+          "type": "number"
+        },
+        "cacheWrite5m": {
+          "type": "number"
+        },
+        "cacheWrite1h": {
+          "type": "number"
+        },
+        "out": {
+          "type": "number"
+        },
+        "reasoningOut": {
+          "type": "number"
+        },
+        "costUsd": {
+          "type": "number"
+        },
+        "listCostUsd": {
+          "type": "number"
+        },
+        "harnessCostUsd": {
+          "type": "number"
+        },
+        "tokensReported": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "in",
+        "cacheRead",
+        "cacheWrite5m",
+        "cacheWrite1h",
+        "out",
+        "reasoningOut"
+      ]
+    },
+    "session": {
+      "type": "object",
+      "properties": {
+        "harness": {
+          "type": "string",
+          "minLength": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "model": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "effort": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ]
+        },
+        "lastRequestStartedAt": {
+          "type": "string"
+        },
+        "retentionTier": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "short",
+            "long",
+            "none"
+          ]
+        },
+        "compacted": {
+          "type": "boolean"
+        },
+        "cumulativeUsage": {
+          "type": "object",
+          "properties": {
+            "in": {
+              "type": "number"
+            },
+            "cacheRead": {
+              "type": "number"
+            },
+            "cacheWrite5m": {
+              "type": "number"
+            },
+            "cacheWrite1h": {
+              "type": "number"
+            },
+            "out": {
+              "type": "number"
+            },
+            "reasoningOut": {
+              "type": "number"
+            },
+            "costUsd": {
+              "type": "number"
+            },
+            "listCostUsd": {
+              "type": "number"
+            },
+            "harnessCostUsd": {
+              "type": "number"
+            },
+            "tokensReported": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "in",
+            "cacheRead",
+            "cacheWrite5m",
+            "cacheWrite1h",
+            "out",
+            "reasoningOut"
+          ]
+        },
+        "dir": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "harness",
+        "id",
+        "cwd",
+        "model",
+        "lastRequestStartedAt",
+        "retentionTier",
+        "compacted"
+      ]
+    },
+    "commit": {
+      "type": "string"
+    },
+    "refMoves": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "repoRoot": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "repoRoot",
+          "ref",
+          "from",
+          "to"
+        ]
+      }
+    },
+    "report": {
+      "type": "string"
+    },
+    "reportRepo": {
+      "type": "string"
+    },
+    "diff": {
+      "type": "string"
+    },
+    "checkoutWrites": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "promptBytes": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "packBytes": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "iterationPackBytes": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "shownConcerns": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "packTruncated": {
+      "type": "boolean"
+    },
+    "transcript": {
+      "type": "string"
+    },
+    "spawns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "minLength": 1
+          },
+          "transcript": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind"
+        ]
+      }
+    },
+    "tree": {
+      "type": "string"
+    },
+    "headTree": {
+      "type": "string"
+    },
+    "baseFallback": {
+      "type": "object",
+      "properties": {
+        "repoRoot": {
+          "type": "string",
+          "minLength": 1
+        },
+        "predecessorBranch": {
+          "type": "string",
+          "minLength": 1
+        },
+        "goalBranch": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "repoRoot",
+        "predecessorBranch",
+        "goalBranch"
+      ]
+    },
+    "outside": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "output": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "attribution": {
+            "type": "string",
+            "enum": [
+              "new",
+              "inherited"
+            ]
+          },
+          "advisory": {
+            "type": "boolean"
+          },
+          "details": {},
+          "flaky": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "skipped": {
+            "type": "boolean"
+          },
+          "mutatesWorktree": {
+            "type": "boolean"
+          },
+          "improvements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "ok",
+          "summary",
+          "output",
+          "fingerprint"
+        ]
+      }
+    },
+    "reusedFrom": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "testRuntimesFrom": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "droppedDiff": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "edits": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "added": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "removed": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "files",
+        "added",
+        "removed"
+      ]
+    },
+    "testRuns": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "wallMs": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "cicdPipeline": {
+      "type": "object",
+      "properties": {
+        "concernSeq": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "failing",
+            "too-slow",
+            "flaky"
+          ]
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "fixed",
+            "temporary workaround",
+            "cannot close"
+          ]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "worktree": {
+          "type": "string",
+          "minLength": 1
+        },
+        "couldNotStart": {
+          "type": "boolean",
+          "const": true
+        },
+        "coalesced": {
+          "type": "object",
+          "properties": {
+            "identity": {
+              "type": "string",
+              "minLength": 1
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "architect",
+                "task",
+                "pipeline"
+              ]
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "resolvedSeq": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "slug": {
+              "type": "string",
+              "minLength": 1
+            },
+            "outcome": {
+              "type": "string",
+              "enum": [
+                "ok",
+                "fixed",
+                "temporary workaround",
+                "cannot close"
+              ]
+            },
+            "couldNotStart": {
+              "type": "boolean",
+              "const": true
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1
+            },
+            "worktree": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "identity",
+            "kind",
+            "seq",
+            "outcome",
+            "source",
+            "worktree"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "concernSeq",
+        "kind",
+        "outcome",
+        "summary",
+        "worktree"
+      ]
+    },
+    "cicdEscalation": {
+      "type": "object",
+      "properties": {
+        "concernSeq": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "repairSlug": {
+          "type": "string",
+          "minLength": 1
+        },
+        "gating": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "concernSeq",
+        "repairSlug",
+        "gating"
+      ]
+    },
+    "outcome": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "done",
+            "blocked",
+            "failed",
+            "upscope"
+          ],
+          "description": "upscope on task steps only"
+        },
+        "summary": {
+          "type": "string",
+          "description": "what is achieved: what changed or what was found, with the evidence that shows it"
+        },
+        "concerns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "debt",
+                  "risk",
+                  "uncertainty",
+                  "choice",
+                  "upscope"
+                ]
+              },
+              "calibration": {
+                "type": "string",
+                "enum": [
+                  "fyi",
+                  "architect",
+                  "owner"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              },
+              "evidence": {
+                "type": "string"
+              },
+              "dismiss": {
+                "description": "review steps only: dismiss an author or QA concern, or a prior review concern the author disputed, as immaterial",
+                "type": "string",
+                "enum": [
+                  "immaterial"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "kind",
+              "calibration",
+              "text"
+            ]
+          }
+        },
+        "forward": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "debtClosed": {
+          "description": "close one open debt by the id in the pack's debt register; reason says what removed it",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "reason"
+            ]
+          }
+        },
+        "steerAnswers": {
+          "description": "one {steer, answer} per pending steer, steer id from the steer list",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "steer": {
+                "type": "string",
+                "minLength": 1
+              },
+              "answer": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "steer",
+              "answer"
+            ]
+          }
+        },
+        "replies": {
+          "description": "fix turns only: one {finding, reply} per numbered prior finding or concern; finding is its 1-based position",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "finding": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "reply": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "finding",
+              "reply"
+            ]
+          }
+        },
+        "verdict": {
+          "description": "review steps only",
+          "type": "string",
+          "enum": [
+            "approve",
+            "changes",
+            "reject"
+          ]
+        },
+        "findings": {
+          "description": "review steps only: structured findings, one per entry, in the author's reply order",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "decision": {
+          "description": "architect step only",
+          "type": "string",
+          "enum": [
+            "continue",
+            "done",
+            "blocked"
+          ]
+        },
+        "epicConsults": {
+          "description": "architect step only: the epics that get this iteration's top-down direction pass; absent consults every active epic",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "upscope": {
+          "description": "standalone review escalation: answer with the verdict; yes records the remainder for a follow-up and still runs checks, review and merge for the delivered part",
+          "type": "string",
+          "enum": [
+            "yes",
+            "no"
+          ]
+        },
+        "steerRoutes": {
+          "description": "PM steer turns only: one route per claimed steer",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "steer": {
+                "type": "string",
+                "minLength": 1
+              },
+              "route": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "task",
+                      "spike",
+                      "intent",
+                      "architect",
+                      "stall"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "architect": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "architect"
+                    ],
+                    "additionalProperties": false,
+                    "description": "one architect's scope: `main` or an epic id"
+                  }
+                ]
+              },
+              "answer": {
+                "type": "string"
+              },
+              "epics": {
+                "description": "goal PM steer turns at hierarchy depth 2 only, the active epics that own the steer; the kernel runs each epic's PM and queues the steer for its architect",
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "required": [
+              "steer",
+              "route"
+            ]
+          }
+        },
+        "stallRoutes": {
+          "description": "PM stall turns only: one entry per parked slug",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string",
+                "minLength": 1
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "amend",
+                  "cancel",
+                  "replace",
+                  "split",
+                  "leave"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "slug",
+              "action",
+              "reason"
+            ]
+          }
+        },
+        "planCheck": {
+          "description": "plan-checker turns only",
+          "type": "object",
+          "properties": {
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "progress",
+                "architect"
+              ]
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "item": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "done",
+                      "missing",
+                      "below-standard",
+                      "unverifiable"
+                    ]
+                  },
+                  "evidence": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "item",
+                  "status",
+                  "evidence"
+                ]
+              }
+            },
+            "followUps": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "amend",
+                      "cancel",
+                      "replace",
+                      "split",
+                      "missing-dep",
+                      "unmerged",
+                      "new"
+                    ]
+                  },
+                  "slug": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "dep": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "milestone": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "concerns": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "kind",
+                  "slug",
+                  "reason"
+                ]
+              }
+            },
+            "concerns": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "resolve",
+                      "task",
+                      "reopen"
+                    ]
+                  },
+                  "slug": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "id",
+                  "action",
+                  "reason"
+                ]
+              }
+            }
+          },
+          "required": [
+            "verdict"
+          ]
+        },
+        "planReview": {
+          "description": "plan-review turns only: technical findings and plan notes",
+          "type": "object",
+          "properties": {
+            "technical": {
+              "default": [],
+              "description": "technical concerns: impractical direction, a real bug, a foundation the plan assumes and the repo lacks",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "planLine": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "the plan line or bullet it concerns"
+                  },
+                  "finding": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "what fails and what would satisfy it"
+                  }
+                },
+                "required": [
+                  "planLine",
+                  "finding"
+                ]
+              }
+            },
+            "planNotes": {
+              "default": [],
+              "description": "plan and dependency notes: an unactionable bullet, missing coverage, ordering",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "planLine": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "the plan line or bullet it concerns"
+                  },
+                  "finding": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "what fails and what would satisfy it"
+                  }
+                },
+                "required": [
+                  "planLine",
+                  "finding"
+                ]
+              }
+            }
+          }
+        },
+        "planCheckRoutes": {
+          "description": "plan-check PM turns only: one entry per checker follow-up",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string",
+                "minLength": 1
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "continue",
+                  "leave"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "slug",
+              "action",
+              "reason"
+            ]
+          }
+        },
+        "planReviewMarks": {
+          "description": "architect step only: one mark per plan-review finding",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "finding": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "mark": {
+                "type": "string",
+                "enum": [
+                  "helpful",
+                  "unhelpful"
+                ]
+              }
+            },
+            "required": [
+              "finding",
+              "mark"
+            ]
+          }
+        },
+        "statusReviewAnswers": {
+          "description": "architect step only: one adjudication per numbered finding of each adversarial review, keyed by review step id and finding number",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "review": {
+                "type": "string",
+                "enum": [
+                  "statusreview",
+                  "codebasereview"
+                ],
+                "description": "the review step that made the finding"
+              },
+              "finding": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "adjudication": {
+                "type": "string",
+                "enum": [
+                  "upheld",
+                  "dismissed"
+                ],
+                "description": "upheld: the claim was wrong; dismissed: the evidence refutes it"
+              },
+              "answer": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "review",
+              "finding",
+              "adjudication",
+              "answer"
+            ]
+          }
+        },
+        "decisions": {
+          "description": "architect step only: key decisions with the options weighed and rationale; the iteration summary and dashboard render them",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "decision": {
+                "type": "string",
+                "minLength": 1
+              },
+              "options": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "rationale": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "decision",
+              "options",
+              "rationale"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "tradeoffs": {
+          "description": "architect step only: tradeoff highlights for the operator; the iteration summary and dashboard render them beside the delivery status",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "cicdConcern": {
+          "description": "dev turns only: structured goal-branch CI/CD concern (failing, too-slow or flaky)",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "description": "failing | too-slow | flaky",
+              "type": "string",
+              "enum": [
+                "failing",
+                "too-slow",
+                "flaky"
+              ]
+            },
+            "summary": {
+              "type": "string",
+              "minLength": 1,
+              "description": "what goal-branch CI/CD failure, slowness or flake was observed"
+            },
+            "evidence": {
+              "description": "gate, command or log evidence showing the goal-branch issue",
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "summary"
+          ],
+          "additionalProperties": false
+        },
+        "gateAdjudications": {
+          "description": "review, adjudication and decider steps only: your confirmed judgement of each red gate on this task's tree; flaky, pre-existing or unrelated lets the task merge and opens one urgent repair task",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "gate": {
+                "type": "string",
+                "minLength": 1,
+                "description": "gate id as the gate result names it, e.g. tests or lint"
+              },
+              "test": {
+                "description": "the failing test file or check this covers; absent covers the whole gate",
+                "type": "string",
+                "minLength": 1
+              },
+              "disposition": {
+                "type": "string",
+                "enum": [
+                  "flaky",
+                  "pre-existing",
+                  "unrelated",
+                  "broken-by-task"
+                ],
+                "description": "flaky (passes on retry or fails only under load) | pre-existing (same failure on the base) | unrelated (fails outside anything the diff touches) | broken-by-task"
+              },
+              "evidence": {
+                "type": "string",
+                "minLength": 1,
+                "description": "why: the base result, the passing retry, or why the diff cannot reach the failure"
+              }
+            },
+            "required": [
+              "gate",
+              "disposition",
+              "evidence"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "changeSummary": {
+          "description": "development implement and review steps only: concise summary of the changes made for the commit message",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "status",
+        "summary",
+        "concerns"
+      ]
+    },
+    "slowFastMode": {
+      "type": "string",
+      "enum": [
+        "off",
+        "steer",
+        "separate"
+      ]
+    },
+    "skipped": {
+      "type": "boolean",
+      "const": true
+    },
+    "orphan": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "closedBy": {
+          "type": "string",
+          "enum": [
+            "recovery",
+            "dispatch"
+          ]
+        },
+        "checkedAt": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "reason",
+        "closedBy",
+        "checkedAt"
+      ]
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "cause": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "gates",
+            "conflict",
+            "base-conflict",
+            "no-progress",
+            "empty-diff",
+            "change-requests-exhausted",
+            "overflow",
+            "infra",
+            "setup",
+            "containment",
+            "outside-change",
+            "integration-moved",
+            "budget",
+            "steer",
+            "blocked",
+            "failed",
+            "refused",
+            "invalid-outcome",
+            "merge-failed",
+            "quarantine",
+            "held",
+            "stuck",
+            "resume",
+            "gate-flake",
+            "note",
+            "boundary",
+            "error",
+            "unknown",
+            "infra-repeat",
+            "round-limit",
+            "review-rejected",
+            "upscope"
+          ]
+        },
+        "detail": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "detail"
+      ]
+    },
+    "drainedEpics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "epic": {
+            "type": "string"
+          },
+          "cause": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "gates",
+                  "conflict",
+                  "base-conflict",
+                  "no-progress",
+                  "empty-diff",
+                  "change-requests-exhausted",
+                  "overflow",
+                  "infra",
+                  "setup",
+                  "containment",
+                  "outside-change",
+                  "integration-moved",
+                  "budget",
+                  "steer",
+                  "blocked",
+                  "failed",
+                  "refused",
+                  "invalid-outcome",
+                  "merge-failed",
+                  "quarantine",
+                  "held",
+                  "stuck",
+                  "resume",
+                  "gate-flake",
+                  "note",
+                  "boundary",
+                  "error",
+                  "unknown",
+                  "infra-repeat",
+                  "round-limit",
+                  "review-rejected",
+                  "upscope"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "detail"
+            ]
+          }
+        },
+        "required": [
+          "epic",
+          "cause"
+        ]
+      }
+    },
+    "planCheckFindings": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "startedAt": {
+      "type": "string"
+    },
+    "endedAt": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "seq",
+    "iteration",
+    "step",
+    "round",
+    "actor",
+    "startedAt"
+  ],
+  "additionalProperties": false
+}

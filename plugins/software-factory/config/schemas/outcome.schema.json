@@ -1,0 +1,662 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "done",
+        "blocked",
+        "failed",
+        "upscope"
+      ],
+      "description": "upscope on task steps only"
+    },
+    "summary": {
+      "type": "string",
+      "description": "what is achieved: what changed or what was found, with the evidence that shows it"
+    },
+    "concerns": {
+      "default": [],
+      "description": "what is of concern: each entry names one debt, risk, uncertainty or design choice and who must act",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "debt",
+              "risk",
+              "uncertainty",
+              "choice",
+              "upscope"
+            ]
+          },
+          "calibration": {
+            "type": "string",
+            "enum": [
+              "fyi",
+              "architect",
+              "owner"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "dismiss": {
+            "description": "review steps only: dismiss an author or QA concern, or a prior review concern the author disputed, as immaterial",
+            "type": "string",
+            "enum": [
+              "immaterial"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "calibration",
+          "text"
+        ]
+      }
+    },
+    "forward": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "debtClosed": {
+      "description": "close one open debt by the id in the pack's debt register; reason says what removed it",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ]
+      }
+    },
+    "steerAnswers": {
+      "description": "one {steer, answer} per pending steer, steer id from the steer list",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "steer": {
+            "type": "string",
+            "minLength": 1
+          },
+          "answer": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "steer",
+          "answer"
+        ]
+      }
+    },
+    "replies": {
+      "description": "fix turns only: one {finding, reply} per numbered prior finding or concern; finding is its 1-based position",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "finding": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "reply": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "finding",
+          "reply"
+        ]
+      }
+    },
+    "verdict": {
+      "description": "review steps only",
+      "type": "string",
+      "enum": [
+        "approve",
+        "changes",
+        "reject"
+      ]
+    },
+    "findings": {
+      "description": "review steps only: structured findings, one per entry, in the author's reply order",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "decision": {
+      "description": "architect step only",
+      "type": "string",
+      "enum": [
+        "continue",
+        "done",
+        "blocked"
+      ]
+    },
+    "epicConsults": {
+      "description": "architect step only: the epics that get this iteration's top-down direction pass; absent consults every active epic",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "upscope": {
+      "description": "standalone review escalation: answer with the verdict; yes records the remainder for a follow-up and still runs checks, review and merge for the delivered part",
+      "type": "string",
+      "enum": [
+        "yes",
+        "no"
+      ]
+    },
+    "steerRoutes": {
+      "description": "PM steer turns only: one route per claimed steer",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "steer": {
+            "type": "string",
+            "minLength": 1
+          },
+          "route": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "task",
+                  "spike",
+                  "intent",
+                  "architect",
+                  "stall"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "architect": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "architect"
+                ],
+                "additionalProperties": false,
+                "description": "one architect's scope: `main` or an epic id"
+              }
+            ]
+          },
+          "answer": {
+            "type": "string"
+          },
+          "epics": {
+            "description": "goal PM steer turns at hierarchy depth 2 only, the active epics that own the steer; the kernel runs each epic's PM and queues the steer for its architect",
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "steer",
+          "route"
+        ]
+      }
+    },
+    "stallRoutes": {
+      "description": "PM stall turns only: one entry per parked slug",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 1
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "amend",
+              "cancel",
+              "replace",
+              "split",
+              "leave"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "slug",
+          "action",
+          "reason"
+        ]
+      }
+    },
+    "planCheck": {
+      "description": "plan-checker turns only",
+      "type": "object",
+      "properties": {
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "progress",
+            "architect"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "item": {
+                "type": "string",
+                "minLength": 1
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "done",
+                  "missing",
+                  "below-standard",
+                  "unverifiable"
+                ]
+              },
+              "evidence": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "item",
+              "status",
+              "evidence"
+            ]
+          }
+        },
+        "followUps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "amend",
+                  "cancel",
+                  "replace",
+                  "split",
+                  "missing-dep",
+                  "unmerged",
+                  "new"
+                ]
+              },
+              "slug": {
+                "type": "string",
+                "minLength": 1
+              },
+              "dep": {
+                "type": "string",
+                "minLength": 1
+              },
+              "milestone": {
+                "type": "string",
+                "minLength": 1
+              },
+              "concerns": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "kind",
+              "slug",
+              "reason"
+            ]
+          }
+        },
+        "concerns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "resolve",
+                  "task",
+                  "reopen"
+                ]
+              },
+              "slug": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "action",
+              "reason"
+            ]
+          }
+        }
+      },
+      "required": [
+        "verdict"
+      ]
+    },
+    "planReview": {
+      "description": "plan-review turns only: technical findings and plan notes",
+      "type": "object",
+      "properties": {
+        "technical": {
+          "default": [],
+          "description": "technical concerns: impractical direction, a real bug, a foundation the plan assumes and the repo lacks",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "planLine": {
+                "type": "string",
+                "minLength": 1,
+                "description": "the plan line or bullet it concerns"
+              },
+              "finding": {
+                "type": "string",
+                "minLength": 1,
+                "description": "what fails and what would satisfy it"
+              }
+            },
+            "required": [
+              "planLine",
+              "finding"
+            ]
+          }
+        },
+        "planNotes": {
+          "default": [],
+          "description": "plan and dependency notes: an unactionable bullet, missing coverage, ordering",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "planLine": {
+                "type": "string",
+                "minLength": 1,
+                "description": "the plan line or bullet it concerns"
+              },
+              "finding": {
+                "type": "string",
+                "minLength": 1,
+                "description": "what fails and what would satisfy it"
+              }
+            },
+            "required": [
+              "planLine",
+              "finding"
+            ]
+          }
+        }
+      }
+    },
+    "planCheckRoutes": {
+      "description": "plan-check PM turns only: one entry per checker follow-up",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 1
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "continue",
+              "leave"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "slug",
+          "action",
+          "reason"
+        ]
+      }
+    },
+    "planReviewMarks": {
+      "description": "architect step only: one mark per plan-review finding",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "finding": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "mark": {
+            "type": "string",
+            "enum": [
+              "helpful",
+              "unhelpful"
+            ]
+          }
+        },
+        "required": [
+          "finding",
+          "mark"
+        ]
+      }
+    },
+    "statusReviewAnswers": {
+      "description": "architect step only: one adjudication per numbered finding of each adversarial review, keyed by review step id and finding number",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "review": {
+            "type": "string",
+            "enum": [
+              "statusreview",
+              "codebasereview"
+            ],
+            "description": "the review step that made the finding"
+          },
+          "finding": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "adjudication": {
+            "type": "string",
+            "enum": [
+              "upheld",
+              "dismissed"
+            ],
+            "description": "upheld: the claim was wrong; dismissed: the evidence refutes it"
+          },
+          "answer": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "review",
+          "finding",
+          "adjudication",
+          "answer"
+        ]
+      }
+    },
+    "decisions": {
+      "description": "architect step only: key decisions with the options weighed and rationale; the iteration summary and dashboard render them",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "options": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "decision",
+          "options",
+          "rationale"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "tradeoffs": {
+      "description": "architect step only: tradeoff highlights for the operator; the iteration summary and dashboard render them beside the delivery status",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "cicdConcern": {
+      "description": "dev turns only: structured goal-branch CI/CD concern (failing, too-slow or flaky)",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "failing | too-slow | flaky",
+          "type": "string",
+          "enum": [
+            "failing",
+            "too-slow",
+            "flaky"
+          ]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "description": "what goal-branch CI/CD failure, slowness or flake was observed"
+        },
+        "evidence": {
+          "description": "gate, command or log evidence showing the goal-branch issue",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "kind",
+        "summary"
+      ],
+      "additionalProperties": false
+    },
+    "gateAdjudications": {
+      "description": "review, adjudication and decider steps only: your confirmed judgement of each red gate on this task's tree; flaky, pre-existing or unrelated lets the task merge and opens one urgent repair task",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "gate": {
+            "type": "string",
+            "minLength": 1,
+            "description": "gate id as the gate result names it, e.g. tests or lint"
+          },
+          "test": {
+            "description": "the failing test file or check this covers; absent covers the whole gate",
+            "type": "string",
+            "minLength": 1
+          },
+          "disposition": {
+            "type": "string",
+            "enum": [
+              "flaky",
+              "pre-existing",
+              "unrelated",
+              "broken-by-task"
+            ],
+            "description": "flaky (passes on retry or fails only under load) | pre-existing (same failure on the base) | unrelated (fails outside anything the diff touches) | broken-by-task"
+          },
+          "evidence": {
+            "type": "string",
+            "minLength": 1,
+            "description": "why: the base result, the passing retry, or why the diff cannot reach the failure"
+          }
+        },
+        "required": [
+          "gate",
+          "disposition",
+          "evidence"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "changeSummary": {
+      "description": "development implement and review steps only: concise summary of the changes made for the commit message",
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "status",
+    "summary"
+  ]
+}

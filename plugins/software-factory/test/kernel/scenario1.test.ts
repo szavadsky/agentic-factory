@@ -4,7 +4,7 @@ import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { derive } from "../../src/kernel/derive.js";
-import { createFolderStore } from "../../src/kernel/store.js";
+import type { createFolderStore } from "../../src/kernel/store.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { goalStore } from "./resume-helpers.js";
 import { expectLaunch } from "./e2e-helpers.js";

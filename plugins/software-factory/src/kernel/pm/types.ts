@@ -26,6 +26,9 @@ export type PmTurnMode =
   | "stall-concerns"
   | "plan-check";
 
+/** Slugs running right now; only membership is read, so live dispatch state can back it. */
+export type RunningSlugs = Pick<ReadonlySet<string>, "has">;
+
 /**
  * One prompt rule the PM follows; `modes` narrows it to the turn modes that
  * render it, and an absent `modes` renders it on every turn.

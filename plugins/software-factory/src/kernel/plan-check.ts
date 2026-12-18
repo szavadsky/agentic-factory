@@ -1,7 +1,7 @@
 import { logger } from "../core/logger.js";
 import { runAgentTurn } from "./agent.js";
 import { formatCause, isCountedRecord, makeCause } from "./cause.js";
-import { type PlanCheckPack } from "./context-pack.js";
+import type { PlanCheckPack } from "./context-pack.js";
 import { openTask } from "./derive.js";
 import { boundaryTarget } from "./flow-context.js";
 import { readHolds, type Hold } from "./mailbox.js";

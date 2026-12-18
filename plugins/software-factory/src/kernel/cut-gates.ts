@@ -12,10 +12,6 @@ import { ensureWorktreeSetup } from "../core/checks/setup.js";
 import type { CheckResult } from "../core/checks/types.js";
 import { git } from "../core/git/exec.js";
 import { preexistingRed } from "./baseline-state.js";
-import {
-  ledgerCheckIdentities,
-  ledgerPreexistingKey,
-} from "./gate-identity-ledger-identities.js";
 import { CUT_GATES_STEP, judgedTree } from "./gate-tree.js";
 import { recordGoalGateRun } from "./gate-identity-ledger.js";
 import {
@@ -51,9 +47,10 @@ const NO_PREEXISTING: ReadonlySet<string> = new Set();
 
 /**
  * The identities a task's cut run already failed on, per test identity when
- * the report named them and per script (gate name) only when it did not —
- * plus the ledger keys the verdict's second stage matches on. Empty when the
- * task has no cut record (option off, or cut before it was enabled).
+ * the report named them and per script (gate name) only when it did not.
+ * `preexistingRed` carries both the raw identities and the ledger-normalised
+ * keys the verdict's second stage matches on. Empty when the task has no cut
+ * record (option off, or cut before it was enabled).
  */
 export function cutPreexisting(
   records: readonly StepRecord[],
@@ -70,26 +67,11 @@ export function cutPreexisting(
     )
     .sort((a, b) => b.seq - a.seq)[0];
   if (!record) return new Set();
-  const inherited = preexistingRed({
+  return preexistingRed({
     commit: record.base ?? "",
     ok: record.ok !== false,
     checks: record.checks!,
   });
-  for (const check of record.checks!) {
-    if (
-      check.ok ||
-      isInfraCheck(check) ||
-      isCleanupUnresolved(check) ||
-      isAdvisoryCheck(check) ||
-      isStaleGateCheck(check) ||
-      isIncompleteGateEvidence(check)
-    )
-      continue;
-    for (const identity of ledgerCheckIdentities(check)) {
-      inherited.add(ledgerPreexistingKey(identity.gate, identity.fingerprint));
-    }
-  }
-  return inherited;
 }
 
 /** `baseSet` widened with the task's cut-run identities. */

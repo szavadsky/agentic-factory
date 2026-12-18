@@ -7,7 +7,7 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
-import { type TmpRepo } from "../helpers/tmp-repo.js";
+import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { expectDispatch } from "./e2e-helpers.js";
 import { cause, causeText } from "./helpers.js";
 import { goalStore } from "./resume-helpers.js";

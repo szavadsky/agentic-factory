@@ -15,12 +15,12 @@ import type {
 } from "./intent-slugs-types.js";
 
 /** One annotation on one line; brackets never nest or span lines. */
-const ANNOTATION = /\[\[([^\[\]\n]*)\]\]/g;
+const ANNOTATION = /\[\[([^[\]\n]*)\]\]/g;
 
 /** A markdown ATX heading opens with one to six hashes. */
 const HEADING = /^(#{1,6})\s/;
 const LIST_MARKER = /^\s*(?:[-*+]|\d+[.)])\s+/;
-const LEADING_ANNOTATION = /^\[\[([^\[\]\n]*)\]\]/;
+const LEADING_ANNOTATION = /^\[\[([^[\]\n]*)\]\]/;
 
 /** Inline markdown link target inside parentheses. */
 const LINK = /\]\(([^)\n]*)\)/g;
@@ -291,7 +291,7 @@ function resolvePointerReference(
 function headingOf(line: string): string {
   const text = line.replace(/^#{1,6}\s+/, "").replace(/\s+#+\s*$/, "");
   return text
-    .replace(/\[\[[^\[\]\n]*\]\]/g, " ")
+    .replace(/\[\[[^[\]\n]*\]\]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -501,7 +501,7 @@ export function intentProse(md: string): string {
     .split("\n")
     .map((line) =>
       line
-        .replace(/\[\[[^\[\]\n]*\]\]/g, "")
+        .replace(/\[\[[^[\]\n]*\]\]/g, "")
         .replace(/\s+/g, " ")
         .trim(),
     )

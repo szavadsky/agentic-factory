@@ -1,6 +1,6 @@
 /** The waste fields a role/alias row carries. */
 
-import { type WasteCounts } from "./waste.js";
+import type { WasteCounts } from "./waste.js";
 
 /** The waste fields a role/alias row carries; GroupMetrics satisfies this. */
 export interface WasteGroupRow {

@@ -1,0 +1,1 @@
+- Repository LSP setup for omp, Claude Code, Zed and VS Code (Antigravity IDE reads the VS Code settings): TypeScript 7.1.2 native language server, schema-aware YAML and JSON, and Biome formatting/linting; omp works from a fresh checkout via `bunx` package specs, while root `bun install` supplies the local language servers and Biome for editors/Claude Code.

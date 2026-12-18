@@ -3,8 +3,9 @@
  * wave-end stall turn in concerns mode (`runStallPm` with no parked slugs),
  * run mid-iteration between dispatch decisions. The debounce reuses
  * `limits.steerDebounceSeconds`; a blocking concern skips it. Single flight:
- * this trigger and the wave-end stall stage share `concernTurnInFlight`, and
- * the dispatch loop awaits each turn, so two PM concern turns never overlap.
+ * concern and steer turns share the one tracked boundary PM turn, so two
+ * PM turns never overlap; dispatch admits ready work while the turn runs and
+ * waits for it before wave end.
  * While eligible work can fill available capacity, ordinary concerns only
  * aggregate in the debounce window; the debounced turn runs when no
  * candidate admission would start remains — held, gated, drained,
@@ -24,6 +25,7 @@ import {
   pollErrorResult,
   reloadHolds,
 } from "./dispatch-poll.js";
+import { startPmTurn, finishPmTurn } from "./dispatch-pm-turn.js";
 import { dispatchable } from "./dispatch-start.js";
 import { settledTurns } from "./dispatch-state.js";
 import type {
@@ -31,6 +33,7 @@ import type {
   ConcernPoll,
   DispatchResult,
   DispatchState,
+  PmTurnHandle,
   PollStage,
   SteerWatch,
 } from "./dispatch-types.js";
@@ -241,13 +244,9 @@ function concernPollBlocked(state: DispatchState): boolean {
 }
 
 /** The one PM concern turn, single-flighted and holds-reloaded after. */
-async function runConcernTurn(
-  state: DispatchState,
-  snapshot: State,
-): Promise<ConcernPoll> {
-  state.concernTurnInFlight = true;
+function startConcernTurn(state: DispatchState, snapshot: State): PmTurnHandle {
   state.concernWindow = undefined;
-  try {
+  return startPmTurn(state, "concern", async () => {
     await runBoundaryTurn(
       state.runtime,
       { iteration: state.iteration, step: "pm" },
@@ -257,14 +256,56 @@ async function runConcernTurn(
           state: snapshot,
           slugs: [],
           cwd: state.runtime.paths.goalCheckout,
-          running: new Set(state.running.keys()),
+          running: { has: (slug) => state.running.has(slug) },
         }),
     );
-  } finally {
-    state.concernTurnInFlight = false;
+    return reloadHolds(state, "holds after the concern turn");
+  });
+}
+
+/** Whether a tracked PM turn or a stop signal makes this pass idle; a stop clears the window. */
+function concernTurnIdle(state: DispatchState): boolean {
+  if (state.pmTurn !== undefined) return true;
+  if (concernPollBlocked(state)) {
+    state.concernWindow = undefined;
+    return true;
   }
-  const error = await reloadHolds(state, "holds after the concern turn");
-  return { ran: true, ...(error ? { error } : {}) };
+  return false;
+}
+
+/** Milliseconds left on the current concern set's debounce window, restarting on a changed set. */
+function concernDebounceRemaining(
+  state: DispatchState,
+  ids: ReadonlySet<string>,
+): number {
+  const now = state.now();
+  const window = state.concernWindow;
+  const since =
+    window !== undefined && sameIds(window.ids, ids) ? window.since : now;
+  if (since === now) state.concernWindow = { ids, since };
+  const debounceMs = state.runtime.limits.steerDebounceMs ?? STEER_DEBOUNCE_MS;
+  return debounceMs - (now - since);
+}
+
+/** The wait this pass owes before a concern turn may run; undefined means the turn is due. */
+function concernWait(
+  fast: boolean,
+  canFill: boolean,
+  remaining: number,
+  steerHeldMs: number | undefined,
+): ConcernPoll | undefined {
+  if (!fast && canFill) {
+    if (steerHeldMs !== undefined) return { ran: false, heldMs: steerHeldMs };
+    // Still aggregating: keep the pass alive until the window closes so a
+    // pool that empties mid-window is judged promptly; once the window has
+    // closed, admission alone drives the loop (no zero-ms wake spin).
+    return remaining > 0 ? { ran: false, heldMs: remaining } : { ran: false };
+  }
+  if (!fast && steerHeldMs !== undefined) {
+    return { ran: false, heldMs: steerHeldMs };
+  }
+  if (!fast && remaining > 0) return { ran: false, heldMs: remaining };
+  return undefined;
 }
 
 /**
@@ -286,42 +327,25 @@ export async function pollConcernTurn(
   records: readonly StepRecord[],
   steerHeldMs?: number,
   hold?: ActiveHolds,
+  background = false,
 ): Promise<ConcernPoll> {
   const idle: ConcernPoll = { ran: false };
-  if (state.concernTurnInFlight) return idle;
-  if (concernPollBlocked(state)) {
-    state.concernWindow = undefined;
-    return idle;
-  }
+  if (concernTurnIdle(state)) return idle;
   if (!(await state.runtime.store.plans.exists())) return idle;
+  if (state.pmTurn !== undefined) return idle;
   const standing = triggerStanding(state, snapshot, tasks, records, hold);
   if (standing === undefined) {
     state.concernWindow = undefined;
     return idle;
   }
   const { ids, fast, canFill } = standing;
-  const now = state.now();
-  const window = state.concernWindow;
-  const since =
-    window !== undefined && sameIds(window.ids, ids) ? window.since : now;
-  if (since === now) state.concernWindow = { ids, since };
-  const debounceMs = state.runtime.limits.steerDebounceMs ?? STEER_DEBOUNCE_MS;
-  const remaining = debounceMs - (now - since);
-  if (!fast && canFill) {
-    if (steerHeldMs !== undefined) return { ran: false, heldMs: steerHeldMs };
-    // Still aggregating: keep the pass alive until the window closes so a
-    // pool that empties mid-window is judged promptly; once the window has
-    // closed, admission alone drives the loop (no zero-ms wake spin).
-    return remaining > 0 ? { ran: false, heldMs: remaining } : idle;
-  }
-  if (!fast && steerHeldMs !== undefined) {
-    return { ran: false, heldMs: steerHeldMs };
-  }
-  if (!fast && remaining > 0) {
-    return { ran: false, heldMs: remaining };
-  }
-  if (state.concernTurnInFlight) return idle;
-  return runConcernTurn(state, snapshot);
+  const remaining = concernDebounceRemaining(state, ids);
+  const wait = concernWait(fast, canFill, remaining, steerHeldMs);
+  if (wait !== undefined) return wait;
+  const turn = startConcernTurn(state, snapshot);
+  if (background) return { ran: true, pending: true };
+  const error = await finishPmTurn(state, turn);
+  return { ran: true, ...(error ? { error } : {}) };
 }
 
 /**
@@ -344,11 +368,19 @@ export async function runConcernAndAdmitPass(
     stage.records,
     stage.polled.heldMs,
     stage.polled.hold,
+    true,
   );
   if (concern.error) return pollErrorResult(state, concern.error);
-  if (concern.ran) return "continue";
+  // A due concern turn runs beside admission: ready work keeps dispatching
+  // within capacity while the PM decides, and the loop waits for it before
+  // wave end. Only an awaited turn closes the pass before admission.
+  if (concern.ran && !concern.pending) return "continue";
   const postAdmit = await admit(concern.heldMs);
   if (postAdmit !== undefined) return postAdmit;
+  // A tracked PM turn owns the boundary until it settles: wave end waits
+  // for it and re-reads the holds and tasks it wrote rather than sleeping
+  // out a steer/concern debounce window here.
+  if (state.pmTurn !== undefined) return undefined;
   // Pending steers inside their debounce window keep the pass alive: the
   // batch gets its one claim and PM turn before the wave ends. A live
   // writer keeps restarting its window; the two-window cap ends the wait

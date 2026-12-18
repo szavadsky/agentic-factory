@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { recordedConcernId } from "../../src/core/concerns.js";
 import {
-  FakeHarness,
+  type FakeHarness,
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
@@ -40,7 +40,12 @@ import {
 import { withFlow } from "./flow-harness.js";
 import { task, waveDispatchState } from "./helpers.js";
 import { promptWithMap } from "./turn-map-helpers.js";
-import { cleanupFlowRepo, whenTurn, writeTask } from "./s2-helpers.js";
+import {
+  cleanupFlowRepo,
+  scriptWork,
+  whenTurn,
+  writeTask,
+} from "./s2-helpers.js";
 import { approver } from "./saga-helpers.js";
 import { writeHold, writePlan } from "./steer-holds-helpers.js";
 import { outcome } from "./test-env.js";
@@ -843,5 +848,251 @@ describe("mid-iteration concern disposition", () => {
         expect(dispositions.get(CONCERN_ID)?.kind).toBe("architect");
       },
     );
+  }, 60_000);
+});
+
+describe("background concern PM turns", () => {
+  it("keeps admitting ready tasks up to all-turns while a fast-path concern turn is pending", async () => {
+    await withFlow(
+      {
+        semaphores: [{ name: "all-turns", max: 5 }],
+        limits: { overallSemaphore: "all-turns" },
+      },
+      async ({ harness, runtime }) => {
+        writePlan(runtime);
+        const slugs = ["t1", "t2", "t3", "t4", "t5"];
+        for (const slug of slugs)
+          await writeTask(runtime, task(slug, { scope: [`${slug}.txt`] }));
+        // A pending dependent names the raising slug, making the concern a
+        // blocking fast-path concern even while ready work fills capacity.
+        await writeTask(runtime, task("blocked", { deps: ["anchor"] }));
+        await recordRisk(runtime, "anchor", CONCERN_TEXT);
+        let releasePm!: () => void;
+        const pmGate = new Promise<void>((resolve) => {
+          releasePm = resolve;
+        });
+        let releaseTasks!: () => void;
+        const taskGate = new Promise<void>((resolve) => {
+          releaseTasks = resolve;
+        });
+        let pmCalls = 0;
+        const active = new Set<string>();
+        harness.script(
+          async (req, ctx) => {
+            pmCalls += 1;
+            await pmGate;
+            writeHold(runtime, CONCERN_ID, []);
+            ctx.writeOutcome(outcome({ summary: "forwarded the concern" }));
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "pm" }) },
+        );
+        harness.script(
+          async (req, ctx) => {
+            const slug = path.basename(req.cwd!);
+            active.add(slug);
+            await taskGate;
+            fs.writeFileSync(
+              path.join(req.cwd!, `${slug}.txt`),
+              `${slug}\n`,
+              "utf8",
+            );
+            ctx.writeOutcome(
+              outcome({
+                summary: `${slug} implemented`,
+                changeSummary: `add ${slug}.txt`,
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "implement" }), fallback: true },
+        );
+        harness.script(approver("approved"), {
+          when: whenTurn({ step: "review" }),
+          fallback: true,
+        });
+        try {
+          const dispatched = runDispatch(runtime, {
+            ...noBound,
+            iteration: 1,
+            seenSteers: [],
+            steerWatchTickMs: 20,
+          });
+          expect(
+            await waitUntil(
+              () => active.size === slugs.length && pmCalls === 1,
+              45_000,
+            ),
+          ).toBe(true);
+          expect([...active].sort()).toEqual(slugs);
+          expect(pmCalls).toBe(1);
+          releasePm();
+          releaseTasks();
+          const result = await dispatched;
+          expect(result.reason).toBe("boundary");
+          expect(pmCalls).toBe(1);
+        } finally {
+          releasePm();
+          releaseTasks();
+        }
+      },
+    );
+  }, 180_000);
+});
+
+describe("background concern PM turns at wave end", () => {
+  it("waits for a pending fast-path concern turn before finishing the wave", async () => {
+    await withFlow({}, async ({ harness, runtime }) => {
+      writePlan(runtime);
+      await writeTask(runtime, task("probe", { kind: "spike", flow: "spike" }));
+      const upscopeText = "the probe must decide this direction";
+      const upscopeId = recordedConcernId({
+        kind: "upscope",
+        text: upscopeText,
+      });
+      await runtime.store.appendRecord(
+        {
+          iteration: 1,
+          step: "implement",
+          round: 1,
+          actor: "agent",
+          slug: "anchor",
+        },
+        {
+          ok: true,
+          outcome: outcome({
+            summary: "raised an upscope concern",
+            concerns: [
+              {
+                kind: "upscope",
+                calibration: "architect",
+                text: upscopeText,
+              },
+            ],
+            forward: [],
+          }),
+        },
+      );
+      let releasePm!: () => void;
+      const pmGate = new Promise<void>((resolve) => {
+        releasePm = resolve;
+      });
+      let pmCalls = 0;
+      harness.script(
+        async (req, ctx) => {
+          pmCalls += 1;
+          await pmGate;
+          writeHold(runtime, upscopeId, []);
+          ctx.writeOutcome(outcome({ summary: "forwarded the upscope" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "pm" }), fallback: true },
+      );
+      scriptWork(harness);
+      try {
+        let returned = false;
+        const dispatched = runDispatch(runtime, {
+          ...noBound,
+          iteration: 1,
+          seenSteers: [],
+          steerWatchTickMs: 20,
+        }).then((result) => {
+          returned = true;
+          return result;
+        });
+        const deadline = Date.now() + 30_000;
+        let finished = false;
+        while (Date.now() < deadline && !finished) {
+          const state = derive(
+            await runtime.store.listTasks(),
+            await runtime.store.listRecords(),
+            runtime.configs.process.flows,
+          );
+          finished = state.tasks.probe?.status === "finished";
+          if (!finished)
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        expect(finished).toBe(true);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        expect(returned).toBe(false);
+        expect(pmCalls).toBe(1);
+        releasePm();
+        expect((await dispatched).reason).toBe("boundary");
+        expect(pmCalls).toBe(1);
+      } finally {
+        releasePm();
+      }
+    });
+  }, 60_000);
+});
+
+describe("design-carrying task folds", () => {
+  it("keeps a fold appended after the kernel design block and validates it", async () => {
+    await withFlow({}, async ({ harness, runtime }) => {
+      const DESIGN = "## Design\n\nThe chosen design is extraction.";
+      const plan = `# Plan\n\n${DESIGN}\n\n## alpha\nAlpha work.\n`;
+      fs.writeFileSync(
+        path.join(runtime.store.goalDir, "plan.md"),
+        plan,
+        "utf8",
+      );
+      const note = "Why: alpha.\nDone when: alpha works.";
+      await writeTask(
+        runtime,
+        task("alpha", {
+          design: ["Design"],
+          body: `${note}\n\n## Design (from the plan)\n\n${DESIGN}`,
+        }),
+      );
+      await recordRisk(runtime, "beta", CONCERN_TEXT);
+      let pmCalls = 0;
+      harness.script(
+        (req, ctx) => {
+          pmCalls += 1;
+          const file = path.join(runtime.store.tasksDir, "alpha.md");
+          const current = parseTaskFile(fs.readFileSync(file, "utf8"), "alpha");
+          const fold = `## Concern ${CONCERN_ID} (folded by the PM; risk, architect; raised by beta implement r1)\n\n${CONCERN_TEXT}.\n\n${FOLD_VALIDITY_ASK}.`;
+          fs.writeFileSync(
+            file,
+            renderTaskFile({
+              ...current,
+              concerns: [...(current.concerns ?? []), CONCERN_ID],
+              body: `${current.body}\n\n${fold}`,
+            }),
+            "utf8",
+          );
+          ctx.writeOutcome(outcome({ summary: "folded the concern" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "pm" }), fallback: true },
+      );
+      const state = derive(
+        await runtime.store.listTasks(),
+        await runtime.store.listRecords(),
+        runtime.configs.process.flows,
+      );
+      const result = await runStallPm(runtime, {
+        iteration: 1,
+        state,
+        slugs: [],
+        cwd: runtime.paths.goalCheckout,
+      });
+      expect(result).toEqual({ continued: [], left: [] });
+      expect(pmCalls).toBe(1);
+      const records = await runtime.store.listRecords();
+      expect(
+        records.some((record) => record.step === "pm-validate" && !record.ok),
+      ).toBe(false);
+      const after = parseTaskFile(
+        fs.readFileSync(path.join(runtime.store.tasksDir, "alpha.md"), "utf8"),
+        "alpha",
+      );
+      expect(after.concerns).toContain(CONCERN_ID);
+      expect(after.body).toContain(`## Concern ${CONCERN_ID}`);
+      expect(after.body).toContain(FOLD_VALIDITY_ASK);
+      expect(after.body.indexOf("## Design (from the plan)")).toBeLessThan(
+        after.body.indexOf(`## Concern ${CONCERN_ID}`),
+      );
+    });
   }, 60_000);
 });

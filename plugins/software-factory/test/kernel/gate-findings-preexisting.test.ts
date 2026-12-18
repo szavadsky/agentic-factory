@@ -20,7 +20,11 @@ import { promptVars } from "../../src/kernel/flow-context-vars.js";
 import { gateSignatures, newGateFailures } from "../../src/kernel/gates.js";
 import { finishChecks, startChecks } from "../../src/kernel/record.js";
 import { createFolderStore } from "../../src/kernel/store.js";
-import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
+import type {
+  KernelRuntime,
+  StepRecord,
+  TaskState,
+} from "../../src/kernel/types.js";
 import {
   checksRecord,
   promptVarsRuntime,
@@ -293,5 +297,101 @@ describe("the pre-existing mark reaches the pack", () => {
     expect(pack).not.toContain("lint");
     // The reviewer's input renders the same base record, findings and output.
     expect(formatBaseGates(recorded)).toContain("### js: 1 failing: adds");
+  });
+});
+
+describe("mixed gate handoff", () => {
+  it("decider-granted gate-fix findings name the charged difference in a mixed gate", () => {
+    const inherited: CheckResult = {
+      name: "unit",
+      ok: false,
+      summary: "exit 1",
+      output: "pre-existing boom",
+      fingerprint: "unit:pre-existing boom",
+      details: { findingSource: "log" },
+    };
+    const records = [
+      script(1, {
+        step: "baseline",
+        ok: false,
+        base: "trustedcommit",
+        checks: [inherited],
+      }),
+      checksRecord(2, [
+        {
+          ...inherited,
+          output: "pre-existing boom\nbrand-new-failure-line",
+          attribution: "new",
+        },
+      ]),
+      rec(3, {
+        step: "decide",
+        outcome: {
+          status: "done",
+          summary: "the new failure belongs to the task",
+          verdict: "changes",
+          findings: ["fix brand-new-failure-line"],
+          concerns: [],
+          forward: [],
+        },
+      }),
+    ];
+    const vars = promptVars(
+      promptVarsRuntime(),
+      task("a"),
+      "/worktree",
+      records,
+      1,
+      DEFAULT_FLOWS["implement-review"]!,
+      { gateFix: true } as unknown as TaskState,
+      "implement",
+    );
+    // The decider-granted gate fix keeps its ask and the charged gate
+    // output, and names the new line instead of a whole-gate bypass.
+    expect(vars.findings).toContain("1. fix brand-new-failure-line");
+    expect(vars.findings).toContain("brand-new-failure-line");
+    expect(vars.findings).toMatch(/charged/i);
+    expect(vars.findings).toContain("trusted baseline trustedcom");
+    expect(vars.findings).not.toContain("inherited red bypassed");
+  });
+
+  it("cut-mixed legacy gate names the charged finding in gate-fix findings and adjudication checks_result", () => {
+    const records = [
+      script(1, {
+        step: "cut-gates",
+        slug: "a",
+        tree: "tree-1",
+        ok: false,
+        checks: [reportCheck("unit", [["test-a", "a"]])],
+      }),
+      // Legacy record: no close-time attribution stamp.
+      checksRecord(2, [
+        reportCheck("unit", [
+          ["test-a", "a renamed"],
+          ["test-b", "test-b"],
+        ]),
+      ]),
+    ];
+    const vars = promptVars(
+      promptVarsRuntime(),
+      task("a"),
+      "/worktree",
+      records,
+      1,
+      DEFAULT_FLOWS["implement-review"]!,
+      undefined,
+      "implement",
+    );
+    // Gate-fix context: test-a is inherited from the cut, so test-b is the
+    // charged difference and the gate is not wholly bypassed.
+    expect(vars.findings).toContain("src/a.test.ts > test-b");
+    expect(vars.findings).toMatch(/cut baseline/i);
+    expect(vars.findings).toMatch(/charged/i);
+    expect(vars.findings).not.toContain("inherited red bypassed");
+    // Adjudication context: checks_result carries the same identification.
+    expect(vars.checks_result).toContain("src/a.test.ts > test-b");
+    expect(vars.checks_result).toMatch(/cut baseline/i);
+    expect(vars.checks_result).toMatch(/charged/i);
+    expect(vars.checks_result).not.toContain("inherited red bypassed");
   });
 });

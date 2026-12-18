@@ -229,3 +229,6 @@ __marimo__/
 !.factory/prompts/top/*/
 .factory/prompts/top/*/*
 !.factory/prompts/top/*/*.md
+
+# Node.js (root only)
+/node_modules/

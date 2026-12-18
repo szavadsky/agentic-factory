@@ -1,0 +1,172 @@
+{
+  "lsp": {
+    "typescript-language-server": {
+      "binary": {
+        "path": "bunx",
+        "arguments": ["--bun", "--package", "typescript@7.1.2", "tsc", "--lsp", "--stdio"]
+      }
+    },
+    "yaml-language-server": {
+      "binary": {
+        "path": "bunx",
+        "arguments": ["--bun", "yaml-language-server", "--stdio"]
+      },
+      "settings": {
+        "redhat": { "telemetry": { "enabled": false } },
+        "yaml": {
+          "validate": true,
+          "hover": true,
+          "completion": true,
+          "format": { "enable": true },
+          "schemaStore": { "enable": false },
+          "kubernetesCRDStore": { "enable": false },
+          "schemas": {
+            "./plugins/software-factory/config/schemas/class.schema.json": [
+              ".factory/artifacts/*/class.yaml"
+            ],
+            "./plugins/software-factory/config/schemas/hold.schema.json": [
+              ".factory/artifacts/*/mailbox/holds/*.yaml"
+            ],
+            "./plugins/software-factory/config/schemas/infra.schema.json": [
+              ".factory/artifacts/*/infra.yaml"
+            ],
+            "./plugins/software-factory/config/schemas/outcome.schema.json": [
+              ".factory/artifacts/*/outcome.yaml",
+              ".factory/artifacts/*/outcome/*.yaml"
+            ],
+            "./plugins/software-factory/config/schemas/process.schema.json": [
+              ".factory/process.yaml",
+              "plugins/software-factory/config/process.yaml",
+              "plugins/software-factory/test/fixtures/process/process.yaml",
+              "plugins/self-improve/config/process.yaml",
+              "plugins/self-improve/fixtures/saga/process.yaml"
+            ],
+            "./plugins/software-factory/config/schemas/repo.schema.json": [
+              ".factory/repo.yaml",
+              "plugins/self-improve/fixtures/saga/repo.yaml"
+            ],
+            "./plugins/software-factory/config/schemas/run.schema.json": [
+              ".factory/run.yaml",
+              "bootstrap/run/*.yaml",
+              "plugins/software-factory/test/fixtures/run-configs/*.yaml"
+            ]
+          }
+        }
+      }
+    },
+    "json-language-server": {
+      "settings": {
+        "json": {
+          "validate": { "enable": true },
+          "schemas": [
+            {
+              "fileMatch": [".factory/artifacts/*/status.json"],
+              "url": "./plugins/software-factory/config/schemas/status.schema.json"
+            }
+          ]
+        }
+      }
+    },
+    "biome": {
+      "binary": {
+        "path": "bunx",
+        "arguments": [
+          "--cwd",
+          "plugins/software-factory",
+          "--bun",
+          "biome",
+          "lsp-proxy"
+        ]
+      }
+    }
+  },
+  "languages": {
+    "TypeScript": {
+      "language_servers": ["typescript-language-server", "!vtsls"],
+      "formatter": {
+        "external": {
+          "command": "bunx",
+          "arguments": [
+            "--cwd",
+            "plugins/software-factory",
+            "biome",
+            "format",
+            "--stdin-file-path",
+            "{buffer_path}"
+          ]
+        }
+      },
+      "format_on_save": "on"
+    },
+    "TSX": {
+      "language_servers": ["typescript-language-server", "!vtsls"],
+      "formatter": {
+        "external": {
+          "command": "bunx",
+          "arguments": [
+            "--cwd",
+            "plugins/software-factory",
+            "biome",
+            "format",
+            "--stdin-file-path",
+            "{buffer_path}"
+          ]
+        }
+      },
+      "format_on_save": "on"
+    },
+    "JavaScript": {
+      "language_servers": ["typescript-language-server", "!vtsls"],
+      "formatter": {
+        "external": {
+          "command": "bunx",
+          "arguments": [
+            "--cwd",
+            "plugins/software-factory",
+            "biome",
+            "format",
+            "--stdin-file-path",
+            "{buffer_path}"
+          ]
+        }
+      },
+      "format_on_save": "on"
+    },
+    "JSON": {
+      "formatter": {
+        "external": {
+          "command": "bunx",
+          "arguments": [
+            "--cwd",
+            "plugins/software-factory",
+            "biome",
+            "format",
+            "--stdin-file-path",
+            "{buffer_path}"
+          ]
+        }
+      },
+      "format_on_save": "on"
+    },
+    "JSONC": {
+      "formatter": {
+        "external": {
+          "command": "bunx",
+          "arguments": [
+            "--cwd",
+            "plugins/software-factory",
+            "biome",
+            "format",
+            "--stdin-file-path",
+            "{buffer_path}"
+          ]
+        }
+      },
+      "format_on_save": "on"
+    },
+    "YAML": {
+      "formatter": "language_server",
+      "format_on_save": "on"
+    }
+  }
+}

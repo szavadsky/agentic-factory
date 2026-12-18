@@ -55,6 +55,7 @@ import type {
   PmScope,
   PmTurnMode,
   PmTurnSetup,
+  RunningSlugs,
   TurnSnapshot,
 } from "./types.js";
 
@@ -419,7 +420,7 @@ interface PmTurnInput {
   planDiff?: string;
   tasks: TaskFile[];
   /** Slugs running right now, named in the brief so a fold-pending judgement is possible. */
-  running?: ReadonlySet<string>;
+  running?: RunningSlugs;
   repair: string;
   steers: string;
   stalls: string;

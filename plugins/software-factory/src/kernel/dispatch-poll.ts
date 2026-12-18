@@ -1,8 +1,9 @@
 /**
  * The inbox poll: the dispatch loop's single mailbox consumer, run between
  * dispatch decisions and never inside a turn. It claims one batch only once
- * the configured debounce has held, runs exactly one PM steer turn, and
- * re-reads the holds that turn may have rewritten against the tasks on disk.
+ * the configured debounce has held, starts its one PM steer turn in the
+ * background so admission continues, and reloads the holds that turn rewrites
+ * when it settles.
  */
 import { answerSettledSpikeSteers } from "./boundary-spike.js";
 import { infraCause, makeCause } from "./cause.js";
@@ -11,6 +12,7 @@ import { releaseResolvedConcernHolds } from "./concern-hold-release.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { gatingCicdConcerns } from "./dev-gating.js";
 import { activeHolds } from "./dispatch-holds.js";
+import { awaitPmTurn, startPmTurn } from "./dispatch-pm-turn.js";
 import { drainsOf, settledTurns } from "./dispatch-state.js";
 import type {
   DispatchResult,
@@ -198,11 +200,10 @@ export async function pollSteers(
 ): Promise<SteerPoll> {
   const watchError = watch.take();
   // Without an inbox read the batch is unknown, and the loop must not go on
-  // as if the mailbox were empty: the watch's failure ends the iteration.
+  // as if the mailbox were empty: the watch failure ends the iteration.
   if (watchError) {
     return {
       hold: activeHolds(state.holds, new Set(), new Set()),
-      steerTurn: false,
       error: watchError,
     };
   }
@@ -224,7 +225,6 @@ export async function pollSteers(
     if (holdError) {
       return {
         hold: activeHolds(state.holds, new Set(), new Set()),
-        steerTurn: false,
         error: holdError,
       };
     }
@@ -241,7 +241,6 @@ export async function pollSteers(
   if (answerError) {
     return {
       hold: activeHolds(state.holds, new Set(), new Set()),
-      steerTurn: false,
       error: answerError,
     };
   }
@@ -258,22 +257,22 @@ export async function pollSteers(
   );
   const urgent = urgentSteers(state.runtime, steers, state.boundarySteers);
   if (state.cancelled || hasStopFile(state.runtime)) {
-    return { hold, steerTurn: false, ...urgentOf(urgent) };
+    return { hold, ...urgentOf(urgent) };
   }
-  // Urgency is the owner's exception: no PM turn, no claim. The steer stays
+  // Urgency is the owner exception: no PM turn, no claim. The steer stays
   // pending for the consult the next iteration opens, and the caller drains.
   if (urgent !== undefined) {
-    return { hold, steerTurn: false, ...urgentOf(urgent) };
+    return { hold, ...urgentOf(urgent) };
   }
   // The PM routes nothing before a plan exists, so a steer dropped that early
   // waits for the plan instead of being claimed into an architect hand-off.
   if (!(await state.runtime.store.plans.exists())) {
-    return { hold, steerTurn: false };
+    return { hold };
   }
   // A steer with a committed route was claimed already: the record is its
   // claim token, so a later pass never runs a second PM turn for it. Boundary
   // steers stay unprocessed in the inbox until the next consult, and a steer
-  // a consult held stays for that consult's boundary too.
+  // a consult held stays for that consult boundary too.
   const routed = collectSteerRoutes([...records]);
   const candidates = steers.filter(
     (steer) =>
@@ -281,16 +280,21 @@ export async function pollSteers(
       !isBoundarySteer(steer) &&
       !state.boundarySteers.has(steer.id),
   );
-  // The batch claims only once its debounce has held; the watch's clocks
+  // The batch claims only once its debounce has held; the watch clocks
   // decide, and a routed or boundary steer never holds it open.
   const batch = watch.batch(candidates);
-  if (batch.pending === 0) return { hold, steerTurn: false };
-  if (batch.waitMs > 0) return { hold, steerTurn: false, heldMs: batch.waitMs };
+  if (batch.pending === 0) return { hold };
+  if (batch.waitMs > 0) return { hold, heldMs: batch.waitMs };
+  // One boundary PM turn at a time: a tracked concern or steer turn keeps
+  // the route slot until it settles and reloads holds.
+  if (state.pmTurn !== undefined) return { hold };
   const claim = claimSteers(state, candidates);
-  if (claim.length === 0) return { hold, steerTurn: false };
-  const holdError = await runSteerBatch(state, snapshot, tasks, claim);
-  // An urgent steer that arrived while the PM turn ran must start the drain
-  // immediately before the wave admits new work.
+  if (claim.length === 0) return { hold };
+  startPmTurn(state, "steer", () =>
+    runSteerBatch(state, snapshot, tasks, claim),
+  );
+  // An urgent steer that arrived as the turn started must drain before the
+  // wave admits new work.
   const after = await scanInbox(state.runtime.store, { settleMs: 0 });
   const afterPending = new Set(after.map((steer) => steer.id));
   return {
@@ -301,9 +305,7 @@ export async function pollSteers(
       gateConcerns,
       cicdGates,
     ),
-    steerTurn: true,
     ...urgentOf(urgentSteers(state.runtime, after, state.boundarySteers)),
-    ...(holdError ? { error: holdError } : {}),
   };
 }
 
@@ -312,6 +314,7 @@ export async function pollErrorResult(
   state: DispatchState,
   error: string,
 ): Promise<DispatchResult> {
+  await awaitPmTurn(state);
   await Promise.allSettled([...state.running.values()].map((r) => r.promise));
   const drained = drainsOf(state);
   return {
