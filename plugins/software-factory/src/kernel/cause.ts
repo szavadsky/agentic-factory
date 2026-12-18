@@ -40,6 +40,24 @@ export function isTimeoutOrCrashStop(stop: StepRecord["stop"]): boolean {
   );
 }
 
+/** Whether this record's crash was sealed by launch recovery: an `infra` stop
+ * with cause `crash` and `rec.orphan?.closedBy === "recovery"`.
+ */
+export function isRecoverySealedCrash(rec: StepRecord): boolean {
+  const stop = rec.stop;
+  return (
+    stop !== undefined &&
+    stop.kind === "infra" &&
+    stop.cause === "crash" &&
+    rec.orphan?.closedBy === "recovery"
+  );
+}
+
+/** Whether an ended record is a real turn, not a crash launch recovery sealed. */
+export function isCountedRecord(rec: StepRecord): boolean {
+  return rec.endedAt !== undefined && !isRecoverySealedCrash(rec);
+}
+
 /** A stop's diagnostic text with its provider detail: `kind: cause (details)`. */
 export function stopDetail(stop: StepRecord["stop"]): string {
   if (!stop) return "no recorded stop";

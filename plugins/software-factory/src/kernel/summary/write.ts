@@ -1,5 +1,6 @@
 /** Writing the iteration summary and backfilling older ones. */
 
+import fs from "node:fs";
 import { recordedBaseGates } from "../baseline.js";
 import {
   DELIVERY_STATUS_REL,
@@ -149,6 +150,15 @@ export async function writeIterationSummary(
  * once even across crash recovery.
  */
 export async function backfillSummaries(runtime: KernelRuntime): Promise<void> {
+  const highest = await runtime.store.records.maxIteration();
+  let missing = false;
+  for (let n = 1; n <= highest; n++) {
+    if (!fs.existsSync(runtime.store.iterations.path(n, "summary.md"))) {
+      missing = true;
+      break;
+    }
+  }
+  if (!missing) return;
   const records = await runtime.store.listRecords();
   const tasks = await runtime.store.listTasks();
   const plans = await readPlanDocuments(runtime.store);

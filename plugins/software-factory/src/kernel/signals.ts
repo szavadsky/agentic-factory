@@ -7,10 +7,18 @@ import type {
 } from "./signals-types.js";
 export type { DrainController, DrainSignal } from "./signals-types.js";
 
+/** Standard shell exit codes for the termination signals this controller drains. */
+const EXIT_CODE: Record<DrainSignal, number> = {
+  SIGINT: 130,
+  SIGTERM: 143,
+  SIGHUP: 129,
+};
+
 /**
- * SIGINT/SIGTERM policy: first drains, second aborts in-flight turns (their
- * partial trees commit cancelled; the relaunch dispatches the step again),
- * third force-exits.
+ * SIGINT/SIGTERM/SIGHUP policy: first drains, second aborts in-flight turns
+ * (their partial trees commit cancelled; the relaunch dispatches the step
+ * again), third force-exits. SIGHUP covers console close, so it records its
+ * interruption and drains like the other termination signals.
  */
 export function createDrainController(
   terminate: Terminator = terminateAllChildGroups,
@@ -41,7 +49,7 @@ export function createDrainController(
       return;
     }
     logger.warn("[factory] third signal: forcing exit");
-    process.exit(signal === "SIGINT" ? 130 : 143);
+    process.exit(EXIT_CODE[signal]);
   };
 
   const controller: DrainController = {
@@ -62,11 +70,14 @@ export function createDrainController(
       if (uninstall) return uninstall;
       const onInt = () => handleSignal("SIGINT");
       const onTerm = () => handleSignal("SIGTERM");
+      const onHup = () => handleSignal("SIGHUP");
       process.on("SIGINT", onInt);
       process.on("SIGTERM", onTerm);
+      process.on("SIGHUP", onHup);
       uninstall = () => {
         process.removeListener("SIGINT", onInt);
         process.removeListener("SIGTERM", onTerm);
+        process.removeListener("SIGHUP", onHup);
         uninstall = undefined;
       };
       return uninstall;

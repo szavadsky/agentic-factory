@@ -2,11 +2,14 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { nextCheckerRound } from "../../src/kernel/boundary-checker.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
+  consultGate,
   latestPlanCheck,
   PLAN_CHECK_STEP,
   planCheckBrief,
+  planChecksSinceConsult,
   planSlugs,
   runPlanCheck,
   validatePlanCheck,
@@ -401,6 +404,71 @@ function registerPlanCheckerPart16(): void {
   }, 60_000);
 }
 
+function registerPlanCheckerPart17(): void {
+  it("does not spend plan-check rounds or pack status on recovery-sealed crashes", () => {
+    const orphan = {
+      reason: "record left unended by a dead launch",
+      closedBy: "recovery" as const,
+      checkedAt: "2026-12-18T13:01:41.327Z",
+    };
+    const crash = (seq: number) =>
+      rec(seq, {
+        slug: undefined,
+        step: PLAN_CHECK_STEP,
+        ok: false,
+        stop: { kind: "infra", cause: "crash" },
+        orphan,
+      });
+    const crashes = [crash(1), crash(2)];
+    expect(planChecksSinceConsult(crashes)).toHaveLength(0);
+    expect(nextCheckerRound(crashes)).toBe(1);
+    expect(consultGate({ plan: true, records: crashes, bound: 2 })).toBe(
+      "check",
+    );
+
+    const genuine = rec(3, { slug: undefined, step: PLAN_CHECK_STEP });
+    expect(planChecksSinceConsult([...crashes, genuine])).toHaveLength(1);
+    expect(nextCheckerRound([...crashes, genuine])).toBe(2);
+    expect(
+      consultGate({ plan: true, records: [...crashes, genuine], bound: 1 }),
+    ).toBe("consult");
+
+    const progress = rec(4, {
+      slug: undefined,
+      step: PLAN_CHECK_STEP,
+      outcome: outcome({
+        summary: "plan holds",
+        planCheck: { verdict: "progress", evidence: [], followUps: [] },
+      }),
+    });
+    expect(latestPlanCheck([progress, crash(5)])?.verdict).toBe("progress");
+
+    const consulted = rec(10, {
+      slug: undefined,
+      step: "architect",
+      outcome: outcome({ summary: "consulted", decision: "continue" }),
+    });
+    const checkedAfter = rec(11, {
+      slug: undefined,
+      step: PLAN_CHECK_STEP,
+      outcome: outcome({
+        summary: "plan holds again",
+        planCheck: { verdict: "progress", evidence: [], followUps: [] },
+      }),
+    });
+    const sealedArchitect = rec(12, {
+      slug: undefined,
+      step: "architect",
+      ok: false,
+      stop: { kind: "infra", cause: "crash" },
+      orphan,
+    });
+    expect(
+      planChecksSinceConsult([consulted, checkedAfter, sealedArchitect]),
+    ).toHaveLength(1);
+  });
+}
+
 describe("plan checker", () => {
   registerPlanCheckerPart11();
 
@@ -413,4 +481,6 @@ describe("plan checker", () => {
   registerPlanCheckerPart15();
 
   registerPlanCheckerPart16();
+
+  registerPlanCheckerPart17();
 });

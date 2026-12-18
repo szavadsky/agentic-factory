@@ -5,7 +5,12 @@
  * reduction state and never read the task file beyond its kind.
  */
 import type { CheckResult } from "../core/checks/types.js";
-import { formatCause, isTimeoutOrCrashStop, makeCause } from "./cause.js";
+import {
+  formatCause,
+  isRecoverySealedCrash,
+  isTimeoutOrCrashStop,
+  makeCause,
+} from "./cause.js";
 import {
   cleanlinessLines,
   everyCleanlinessLineAccepted,
@@ -434,20 +439,6 @@ export function applyScriptFailure(
     return;
   }
   recordStepCrashRepeat(state, rec.step, stop);
-}
-
-/**
- * Whether this record's crash was sealed by launch recovery: an `infra` stop
- * with cause `crash` and `rec.orphan?.closedBy === "recovery"`.
- */
-export function isRecoverySealedCrash(rec: StepRecord): boolean {
-  const stop = rec.stop;
-  return (
-    stop !== undefined &&
-    stop.kind === "infra" &&
-    stop.cause === "crash" &&
-    rec.orphan?.closedBy === "recovery"
-  );
 }
 
 /**

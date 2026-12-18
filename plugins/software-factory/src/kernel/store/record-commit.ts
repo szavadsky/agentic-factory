@@ -23,8 +23,9 @@ const RECORD_FILES = ["started.yaml", LEGACY_OUTCOME, "end.yaml"] as const;
  * never changes again. Every dispatch pass lists the same directories; without
  * this each pass re-read and re-parsed the whole history.
  *
- * `sealRecord`/`unsealRecord` drop the entry, so the kernel's own rewrite of a
- * sealed record is read fresh. A record read before its end lands is not
+ * `unsealRecord` drops the entry for the kernel's own rewrite; `sealRecord`
+ * drops it only when it actually changed a file mode, so re-sealing an already
+ * sealed record keeps memory warm. A record read before its end lands is not
  * cached; the read after the seal caches it.
  */
 export const sealedRecords = new Map<string, StepRecord>();
@@ -70,23 +71,39 @@ export async function declaredOutcomeFile(
     : undefined;
 }
 
-async function chmodRecordFile(file: string, mode: number): Promise<void> {
+/** Whether a file's write bit already matches `mode`; absent files need nothing. */
+async function needsChmod(file: string, mode: number): Promise<boolean> {
   try {
-    await fs.promises.chmod(file, mode);
+    const stat = await fs.promises.stat(file);
+    return ((stat.mode & 0o222) !== 0) !== ((mode & 0o222) !== 0);
   } catch (err) {
     // An outcome file is absent on a script step; the rest exist from start.
-    if (!isENOENT(err)) throw err;
+    if (isENOENT(err)) return false;
+    throw err;
   }
 }
 
-/** Every file under `outcome/` plus the record's own files and any declared outcome path. */
+/** Returns whether this file's mode changed. */
+async function chmodRecordFile(file: string, mode: number): Promise<boolean> {
+  if (!(await needsChmod(file, mode))) return false;
+  try {
+    await fs.promises.chmod(file, mode);
+    return true;
+  } catch (err) {
+    if (isENOENT(err)) return false;
+    throw err;
+  }
+}
+
+/** Every file under `outcome/` plus the record's own files and any declared outcome path. Returns whether any mode changed. */
 async function chmodRecord(
   dir: string,
   mode: number,
   declared?: string,
-): Promise<void> {
+): Promise<boolean> {
+  let changed = false;
   for (const name of RECORD_FILES)
-    await chmodRecordFile(path.join(dir, name), mode);
+    changed = (await chmodRecordFile(path.join(dir, name), mode)) || changed;
   const outcomeDir = path.join(dir, "outcome");
   let entries: string[] = [];
   try {
@@ -95,8 +112,10 @@ async function chmodRecord(
     if (!isENOENT(err)) throw err;
   }
   for (const entry of entries)
-    await chmodRecordFile(path.join(outcomeDir, entry), mode);
-  if (declared) await chmodRecordFile(declared, mode);
+    changed =
+      (await chmodRecordFile(path.join(outcomeDir, entry), mode)) || changed;
+  if (declared) changed = (await chmodRecordFile(declared, mode)) || changed;
+  return changed;
 }
 
 /**
@@ -109,9 +128,8 @@ export async function sealRecord(
   dir: string,
   declared?: string,
 ): Promise<void> {
-  forgetSealedRecord(dir);
-  await chmodRecord(dir, 0o444, declared);
-  forgetSealedRecord(dir);
+  const changed = await chmodRecord(dir, 0o444, declared);
+  if (changed) forgetSealedRecord(dir);
 }
 
 /** Reopen a sealed record for a kernel-owned rewrite; seal it after. */

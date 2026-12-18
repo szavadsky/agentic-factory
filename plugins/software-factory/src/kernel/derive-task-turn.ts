@@ -4,17 +4,18 @@
  * (QA, adjudicator, review, and the productive turn that answers them).
  */
 import { countOutcomeRepairs } from "../harness/usage.js";
-import { isTimeoutOrCrashStop, makeCause } from "./cause.js";
+import {
+  isRecoverySealedCrash,
+  isTimeoutOrCrashStop,
+  makeCause,
+} from "./cause.js";
 import { applyDecideTurn, checkTerminalStatus } from "./derive-task-decide.js";
 import {
   classifyEmptyDiff,
   settleEmptyDiff,
 } from "./derive-task-empty-diff.js";
 import { committedNothing } from "./derive-task-facts.js";
-import {
-  isRecoverySealedCrash,
-  recordStepCrashRepeat,
-} from "./derive-task-gates.js";
+import { recordStepCrashRepeat } from "./derive-task-gates.js";
 import type { ReduceContext, ReduceState } from "./derive-types.js";
 import {
   clearEmptyFixStreak,

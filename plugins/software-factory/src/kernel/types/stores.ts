@@ -59,6 +59,10 @@ export interface RecordStore {
   dirs(): Promise<RecordDir[]>;
   /** Includes unfinished records (started, no end); sorted by seq. */
   list(): Promise<StepRecord[]>;
+  /** The newest record of one step, without reading every record. */
+  latestForStep(step: string): Promise<StepRecord | undefined>;
+  /** Highest iteration numbered by any record directory (quarantine excluded). */
+  maxIteration(): Promise<number>;
   start(meta: RecordStart): Promise<TurnRecord>;
   append(meta: RecordStart, end: RecordEnd): Promise<StepRecord>;
   /** Writes an end for a record a dead process left open, then seals it. */
