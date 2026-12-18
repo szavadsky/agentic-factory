@@ -24,7 +24,11 @@
  * runs. Extra argv after it still forwards. When the gate exports
  * FACTORY_RUN_CONDITIONS_PATH the run writes its worker count and suite there
  * for the kernel's runtime comparison. The final report's case files must
- * equal the selected files after declared skips.
+ * equal the selected files after declared skips. A named suite additionally
+ * requires executed cases: an empty, wholly skipped or wholly quarantined
+ * suite selection fails by suite name before any test process starts, and a
+ * skipped-only report fails the final check. Explicit non-suite file probes
+ * keep the declared-skip exit.
  *
  * Admission: a run that is not nested waits for one of the host's test slots
  * (src/core/test-slots.ts) before it spawns bun, so concurrent runs from any
@@ -192,7 +196,8 @@ const rest =
     ? argv.filter((_, i) => i !== suiteFlag && i !== suiteFlag + 1)
     : argv;
 const skipped = skippedTestFiles(process.env);
-const selected = [...suiteFiles(), ...rest];
+const suiteSelected = suiteFiles();
+const selected = [...suiteSelected, ...rest];
 const platform = hostOs().platform;
 const quarantined = quarantinedFiles(loadQuarantine(packageDir), platform);
 const quarantineApplies = suiteName !== undefined || selected.length === 0;
@@ -236,6 +241,19 @@ if (quarantinedOmitted > 0) {
   );
 }
 const forwarded = omitSkipped(baseList, omissions, packageDir);
+if (
+  suiteName !== undefined &&
+  omitSkipped(suiteSelected, omissions, packageDir).length === 0
+) {
+  console.error(
+    suiteSelected.length === 0
+      ? `tests gate: suite ${suiteName}: empty suite; no test files selected, nothing to run`
+      : `tests gate: suite ${suiteName}: every selected test file is disabled by the CI/CD skip list or quarantined on ${platform}; nothing to run`,
+  );
+  // No stale report may pass for a selection that executed nothing.
+  if (declaredJunit) fs.rmSync(junitPath, { force: true });
+  process.exit(1);
+}
 if (forwarded.length === 0 && (skipped.length > 0 || quarantinedOmitted > 0)) {
   console.error(
     skipped.length > 0
@@ -398,6 +416,7 @@ try {
         const retryCheck = checkSuiteReport({
           reportPath: retryJunitPath,
           selected: red,
+          ...(suiteName !== undefined ? { requireExecuted: true } : {}),
           base: reportBase,
           label: `retry for ${reportLabel}`,
           reportRel: retryRel,
@@ -462,6 +481,7 @@ try {
   const finalCheck = checkSuiteReport({
     reportPath: junitPath,
     ...(expectedFiles !== undefined ? { selected: expectedFiles } : {}),
+    ...(suiteName !== undefined ? { requireExecuted: true } : {}),
     base: reportBase,
     label: reportLabel,
     reportRel: junitRel,

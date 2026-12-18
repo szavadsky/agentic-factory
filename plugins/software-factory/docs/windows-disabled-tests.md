@@ -492,10 +492,6 @@ registry below remains for single cases.
 
 - source reachability from bin/factory.ts > finds every source file outside the reachable set or an allowlist
 
-## test/scripts/run-tests-cached-skip.test.ts (1)
-
-- run-tests-cached with a CI/CD skip list > leaves the skipped file's cases out, passes the file-count check, and re-keys the cache when the skip set changes
-
 ## test/scripts/run-tests-cached.test.ts (8)
 
 - run-tests-cached > fails a suite whose JUnit report covers fewer files than its manifest

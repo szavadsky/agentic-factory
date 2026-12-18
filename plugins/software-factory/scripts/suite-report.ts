@@ -2,6 +2,9 @@
  * One normalized file-set check for a test run's JUnit report: the report's
  * case files must equal the selected files after declared skips in one
  * package-relative namespace, with at least one case per selected file.
+ * Callers that require execution (`requireExecuted`, the named suites) also
+ * reject a report whose cases are all skipped: coverage without a single
+ * executed case is not a run.
  * Windows separators, `./`, repo-relative prefixes, absolute paths and
  * cache-epoch worktree prefixes all normalize to the same file.
  */
@@ -206,6 +209,7 @@ export function checkSuiteReport(options: {
   base: string;
   label: string;
   reportRel: string;
+  requireExecuted?: boolean;
 }): CheckedReport {
   const read = readSuiteReport(
     options.reportPath,
@@ -222,6 +226,16 @@ export function checkSuiteReport(options: {
     if (problem !== undefined) {
       return { ok: false, message: problem, report: read.report };
     }
+  }
+  if (
+    options.requireExecuted &&
+    !read.report.cases.some((test) => test.status !== "skip")
+  ) {
+    return {
+      ok: false,
+      message: `tests gate: no executed cases for ${options.label} in ${options.reportRel}: report has no executed case (every case is skipped, or none was reported)`,
+      report: read.report,
+    };
   }
   return { ok: true, report: read.report };
 }
@@ -242,6 +256,7 @@ export function verifySuiteReport(options: {
   label: string;
   reportRel: string;
   allSkipped?: boolean;
+  requireExecuted?: boolean;
 }): SuiteReportVerdict {
   if (options.allSkipped) return { status: "skipped" };
   const checked = checkSuiteReport(options);
@@ -264,6 +279,7 @@ export function deliverSuiteReport(options: {
   label: string;
   reportRel: string;
   allSkipped?: boolean;
+  requireExecuted?: boolean;
 }): SuiteReportVerdict {
   const samePath =
     options.declaredPath !== undefined &&
