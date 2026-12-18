@@ -401,6 +401,7 @@
         "test/core/proc-windows-abort.test.ts",
         "test/proc.test.ts",
         "test/prompts-config-and-defaults.test.ts",
+        "test/prompts-library.test.ts",
         "test/prompts-outcome.test.ts",
         "test/prompts.test.ts",
         "test/reachability.test.ts",
