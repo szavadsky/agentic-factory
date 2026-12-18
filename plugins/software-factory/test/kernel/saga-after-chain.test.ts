@@ -9,7 +9,7 @@ import {
 } from "../../src/harness/fake/index.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { cleanup, expectLaunch, makeGoal } from "./e2e-helpers.js";
-import { epicOf, passOf, pmScope } from "./saga-helpers.js";
+import { epicOf, passOf, pmScope } from "./saga-turns.js";
 import { outcome } from "./test-env.js";
 
 // Alphabetical order is app, mid, zeta; the chain makes zeta the foundation.

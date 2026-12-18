@@ -1,6 +1,7 @@
 /**
- * The depth-2 saga fixture shared by the saga tests: the two-epic register and
- * plans, the task/plan turn shapes, and the prompt readers the assertions use.
+ * The depth-2 saga fixture shared by the saga tests: the two-epic plans, the
+ * scripted task turns, and the pass/steer/chain assertions. Turn-record and
+ * pack readers live in saga-turns.ts; the live-child registry in saga-irc.ts.
  */
 
 import { expect } from "bun:test";
@@ -13,11 +14,18 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import type { LiveAgents, SubagentInfo } from "../../src/harness/types.js";
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
 import type { createFolderStore } from "../../src/kernel/store.js";
 import { holdsDir } from "../../src/kernel/mailbox.js";
 import { makeGoal, stateOf, storeOf } from "./e2e-helpers.js";
+import {
+  epicOf,
+  iterationOf,
+  passOf,
+  readPack,
+  stepOf,
+  turnRecord,
+} from "./saga-turns.js";
 import { outcome } from "./test-env.js";
 import { promptWithMap } from "./turn-map-helpers.js";
 
@@ -86,260 +94,6 @@ export function approver(summary = "approved"): FakeTurnHandler {
   return (req, ctx) => {
     ctx.writeOutcome(outcome(patch));
     return fakeTurnResult(req);
-  };
-}
-
-function stepOf(req: Parameters<FakeTurnHandler>[0]): string {
-  return fakeTurnIdentity(req).step ?? "";
-}
-
-export function iterationOf(req: Parameters<FakeTurnHandler>[0]): string {
-  return fakeTurnIdentity(req).record;
-}
-
-/** The record a turn runs in, read from its outcome path and started.yaml. */
-export interface TurnRecord {
-  dir: string;
-  seq: number;
-  iteration: number;
-  step: string;
-  architect?: string;
-}
-
-/** The record directory a turn's outcome path sits in. */
-function recordDirOf(req: Parameters<FakeTurnHandler>[0]): string {
-  const id = fakeTurnIdentity(req);
-  if (!id.record || !req.outcomePath)
-    throw new Error("turn carries no record directory");
-  let dir = path.dirname(req.outcomePath);
-  while (path.basename(dir) !== id.record) {
-    const parent = path.dirname(dir);
-    if (parent === dir)
-      throw new Error(`no record directory for ${req.outcomePath}`);
-    dir = parent;
-  }
-  return dir;
-}
-
-/** The turn's record identity: the directory name plus its started.yaml. */
-export function turnRecord(req: Parameters<FakeTurnHandler>[0]): TurnRecord {
-  const dir = recordDirOf(req);
-  const name = path.basename(dir);
-  const started = yaml.parse(
-    fs.readFileSync(path.join(dir, "started.yaml"), "utf8"),
-  ) as { step?: string; architect?: string };
-  return {
-    dir,
-    seq: Number(name.slice(0, 5)),
-    iteration: Number(/-i(\d+)-/.exec(name)?.[1] ?? 0),
-    step: started.step ?? "",
-    architect: started.architect,
-  };
-}
-
-/** The epic a turn runs for, from its record; the top architect records none. */
-export function epicOf(
-  req: Parameters<FakeTurnHandler>[0],
-): string | undefined {
-  return turnRecord(req).architect;
-}
-
-/** A PM turn's scope: its epic, or `goal` for the top PM; undefined off a PM turn. */
-export function pmScope(
-  req: Parameters<FakeTurnHandler>[0],
-): string | undefined {
-  const turn = turnRecord(req);
-  if (turn.step !== "pm") return undefined;
-  return turn.architect ?? "goal";
-}
-
-/**
- * The saga pass a subarchitect turn runs: the bottom-up report pass runs before
- * the iteration's top architect turn, the top-down direction pass after it.
- * Read from the records on disk, so no prompt wording is involved.
- */
-export function passOf(req: Parameters<FakeTurnHandler>[0]): string {
-  const turn = turnRecord(req);
-  if (turn.step !== "subarchitect") return "";
-  const top = fs
-    .readdirSync(path.dirname(turn.dir))
-    .map((name) => /^(\d{5})-i(\d+)-architect-r\d+$/.exec(name))
-    .filter(
-      (match): match is RegExpExecArray =>
-        match !== null && Number(match[2]) === turn.iteration,
-    )
-    .map((match) => Number(match[1]));
-  if (top.length === 0) return "report";
-  return turn.seq > Math.max(...top) ? "direction" : "report";
-}
-
-export function epicTurn(
-  req: Parameters<FakeTurnHandler>[0],
-  iteration: string,
-  epic: string,
-  pass: "report" | "direction",
-): boolean {
-  return (
-    iterationOf(req).includes(iteration) &&
-    epicOf(req) === epic &&
-    passOf(req) === pass
-  );
-}
-
-/** The context pack a rendered turn names. */
-export function packOf(prompt: string): string {
-  const match = /- context pack: `([^`]+)`/.exec(prompt);
-  if (!match?.[1]) throw new Error("turn prompt names no context pack");
-  return match[1];
-}
-
-/** The pack a turn was pointed at, read from disk. */
-export function readPack(req: Parameters<FakeTurnHandler>[0]): string {
-  return fs.readFileSync(packOf(promptWithMap(req)), "utf8");
-}
-
-/** The context data beside the pack a turn was pointed at, read from disk. */
-export function readPackData(req: Parameters<FakeTurnHandler>[0]): string {
-  return fs.readFileSync(
-    packOf(promptWithMap(req)).replace(
-      /context-pack\.md$/,
-      "context-data.json",
-    ),
-    "utf8",
-  );
-}
-
-/** The outcome path a steered consult names. */
-export function steeredOutcome(prompt: string): string {
-  const match = /- File `([^`]+)`: one YAML outcome per turn/.exec(prompt);
-  if (!match?.[1]) throw new Error("steered consult names no outcome path");
-  return match[1];
-}
-
-/** Drops an epic-scoped steer into the inbox as a writer would. */
-export function writeEpicSteer(
-  goalDir: string,
-  id: string,
-  epic: string,
-  text: string,
-): void {
-  const inbox = path.join(goalDir, "mailbox/inbox");
-  fs.mkdirSync(inbox, { recursive: true });
-  fs.writeFileSync(
-    path.join(inbox, `${id}.md`),
-    `---\nepic: ${epic}\n---\n\n${text}.\n`,
-    "utf8",
-  );
-}
-
-/** What the live-child monitor exposes to the tests. */
-export interface SagaIrcState {
-  childLive: boolean;
-  polls: number;
-  childSteer: ((id: string, message: string) => void) | undefined;
-  steers: Array<{ id: string; message: string }>;
-  /** When set, every later registry read throws this message. */
-  listFailure?: string;
-}
-
-/** The steered child's own spawns, dot-qualified under its registry name. */
-function ircChildSpawns(betaFile: string): SubagentInfo[] {
-  const dir = betaFile.replace(/\.jsonl$/, "");
-  return [
-    {
-      id: "epic-beta.scout",
-      agent: "scout",
-      status: "completed",
-      sessionFile: path.join(dir, "epic-beta.scout.jsonl"),
-    },
-    {
-      id: "epic-beta.task",
-      agent: "task",
-      status: "completed",
-      sessionFile: path.join(dir, "epic-beta.task.jsonl"),
-    },
-    // A grandchild is not this subarchitect's spawn and must never be
-    // flattened into its consult record.
-    {
-      id: "epic-beta.scout.task",
-      agent: "task",
-      status: "completed",
-      sessionFile: path.join(
-        dir,
-        "epic-beta.scout",
-        "epic-beta.scout.task.jsonl",
-      ),
-    },
-  ];
-}
-
-/** Writes one child transcript with the session header omp records for it. */
-function writeChildTranscript(
-  sessionFile: string,
-  name: string,
-  agent: string,
-  nested = "",
-): string {
-  const dir = path.join(sessionFile.replace(/\.jsonl$/, ""), nested);
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, `${name}.jsonl`);
-  fs.writeFileSync(
-    file,
-    `${[
-      JSON.stringify({
-        type: "session",
-        version: 3,
-        id: `session-${name}`,
-        parentSession: sessionFile,
-      }),
-      JSON.stringify({ type: "session_init", agent }),
-    ].join("\n")}\n`,
-    "utf8",
-  );
-  return file;
-}
-
-/** Beta child transcript fixtures (including nested grandchildren). */
-export function writeBetaTranscripts(sessionFile: string): void {
-  writeChildTranscript(sessionFile, "epic-beta.scout", "scout");
-  writeChildTranscript(sessionFile, "epic-beta.task", "task");
-  writeChildTranscript(sessionFile, "epic-beta.extra", "scout");
-  writeChildTranscript(
-    sessionFile,
-    "epic-beta.extra.task",
-    "task",
-    "epic-beta.scout",
-  );
-}
-
-/** The live child registry: first poll before admission, then steerable. */
-export function ircLiveAgents(
-  state: SagaIrcState,
-  childFiles: { alpha: string; beta: string },
-): LiveAgents {
-  return {
-    // The first poll answers before the children are admitted, so the monitor
-    // exercises the retry the probe saw ("Subagent not running").
-    list: async () => {
-      if (state.listFailure) throw new Error(state.listFailure);
-      state.polls += 1;
-      if (!state.childLive || state.polls <= 1) return [];
-      const direct = (["alpha", "beta"] as const).map((epic) => ({
-        id: `epic-${epic}`,
-        agent: "subarchitect",
-        status: "running",
-        sessionFile: childFiles[epic],
-      }));
-      const spawned = state.steers.some((steer) => steer.id === "epic-beta")
-        ? ircChildSpawns(childFiles.beta)
-        : [];
-      return [...direct, ...spawned];
-    },
-    steer: async (id, message) => {
-      if (!state.childLive) throw new Error(`Subagent not running: ${id}`);
-      state.steers.push({ id, message });
-      state.childSteer?.(id, message);
-    },
   };
 }
 

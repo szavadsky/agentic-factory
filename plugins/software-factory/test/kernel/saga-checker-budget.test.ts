@@ -12,7 +12,7 @@ import { makeCause } from "../../src/kernel/cause.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { task } from "./helpers.js";
 import { promptWithMap } from "./turn-map-helpers.js";
-import { epicOf } from "./saga-helpers.js";
+import { epicOf } from "./saga-turns.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
