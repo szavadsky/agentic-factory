@@ -33,6 +33,7 @@
         "test/cli/rotate-render-pin.test.ts",
         "test/cli/rotate-render.test.ts",
         "test/cli/schemas.test.ts",
+        "test/cli/self-improve-rotation.test.ts",
         "test/cli/self-improve-saga.test.ts",
         "test/cli/self-improve.test.ts",
         "test/cli/shakedown.test.ts",

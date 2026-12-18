@@ -106,6 +106,11 @@
       "owner": "fast-suite-recensus"
     },
     {
+      "file": "test/cli/self-improve-rotation.test.ts",
+      "reason": "spawns git or child processes; times out under Windows gate load (host antivirus makes each process spawn ~1.3 s idle, ~10 s under load)",
+      "owner": "fast-suite-recensus"
+    },
+    {
       "file": "test/cli/self-improve-saga.test.ts",
       "reason": "spawns git or child processes; times out under Windows gate load (host antivirus makes each process spawn ~1.3 s idle, ~10 s under load)",
       "owner": "fast-suite-recensus"

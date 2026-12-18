@@ -6,7 +6,6 @@
   "src/kernel/pm/prompts.ts": "split-pm-prompts",
   "src/kernel/pm/plan-bullets.ts": "split-plan-bullets",
   "src/kernel/prompts.ts": "split-prompts",
-  "test/cli/self-improve.test.ts": "split-self-improve-test",
   "test/core/os-windows.test.ts": "split-os-windows-test",
   "test/core/proc-windows-abort.test.ts": "split-proc-windows-abort-test",
   "test/kernel/base-sync.test.ts": "split-base-sync-test",
