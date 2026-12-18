@@ -1,0 +1,153 @@
+name: Release
+
+# Publishes a release after a Release-labeled PR merges to main: checks out the trusted merge commit (never the PR head), verifies the PR author is an admin or maintainer on the PR path, and gates `gh release create` on the release check and a packed-CLI smoke.
+#
+# A Release PR merged by auto-merge is merged by the github-actions token,
+# whose merge emits no post-merge events (no push, no pull_request closed
+# run), so the schedule reconciler below is the reliable path — it publishes
+# when main's plugin version has no tag yet; its release check then allows unreleased entries (they belong to the next release — the merged Release PR was already validated strict pre-merge), while the pull_request_target
+# path stays as the fast path for human merges.
+
+on:
+  schedule: [{ cron: "*/5 * * * *" }]
+  pull_request_target:
+    types: [closed]
+    branches:
+      - main
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout release tree
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: bun install --cwd plugins/software-factory --frozen-lockfile --silent
+
+      - name: Decide publish
+        id: gate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          MERGED: ${{ github.event.pull_request.merged }}
+          IS_RELEASE_PR: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.merged == true && contains(github.event.pull_request.labels.*.name, 'Release') }}
+        run: |
+          set -euo pipefail
+          version=$(bun -e 'import { readFileSync } from "node:fs"; const manifest = JSON.parse(readFileSync("plugins/software-factory/.claude-plugin/plugin.json", "utf8")); console.log(manifest.version)')
+          tag="v$version"
+          publish=false
+          if git tag --list "$tag" | grep -q .; then
+            echo "Tag $tag already exists; nothing to publish."
+          elif [ "$EVENT_NAME" = "schedule" ]; then
+            publish=true
+          elif [ "$IS_RELEASE_PR" = "true" ]; then
+            IFS=$'\t' read -r perm role <<< \
+              "$(gh api "repos/$REPO/collaborators/$AUTHOR/permission" \
+                --jq '[.permission, (.role_name // "")] | @tsv' 2>/dev/null \
+                || printf 'none\tnone')"
+            allowed=""
+            for value in "$perm" "$role"; do
+              case "$value" in
+                admin | maintain) allowed=1 ;;
+              esac
+            done
+            if [ -z "$allowed" ]; then
+              echo "::error::Release PR author $AUTHOR has permission '$perm' ('$role'); admin or maintain is required." >&2
+              exit 1
+            fi
+            echo "Release PR author $AUTHOR is accountable ($perm/$role)."
+            publish=true
+          else
+            echo "Not a Release PR merge and not the schedule reconciler; nothing to publish."
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
+      - name: Run release check
+        if: steps.gate.outputs.publish == 'true'
+        env:
+          ALLOW_UNRELEASED: ${{ github.event_name == 'schedule' }}
+        run: |
+          set -euo pipefail
+          if [ "$ALLOW_UNRELEASED" = "true" ]; then
+            bun plugins/software-factory/scripts/release-check.ts --allow-unreleased
+          else
+            bun plugins/software-factory/scripts/release-check.ts
+          fi
+
+      - name: Pack release
+        if: steps.gate.outputs.publish == 'true'
+        id: pack
+        working-directory: plugins/software-factory
+        run: |
+          set -euo pipefail
+          tarball=$(bun scripts/pack-release.ts --out dist | tail -n 1)
+          case "$tarball" in
+            /*) ;;
+            *) tarball="$PWD/$tarball" ;;
+          esac
+          test -f "$tarball"
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare release metadata
+        if: steps.gate.outputs.publish == 'true'
+        id: meta
+        run: |
+          set -euo pipefail
+          version=$(bun -e 'import { readFileSync } from "node:fs"; const manifest = JSON.parse(readFileSync("plugins/software-factory/.claude-plugin/plugin.json", "utf8")); console.log(manifest.version)')
+          tag="v$version"
+          if git tag --list "$tag" | grep -q .; then
+            echo "::error::tag $tag already exists" >&2
+            exit 1
+          fi
+          bun plugins/software-factory/scripts/release-notes.ts "$version" release-notes.md
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Smoke packed CLI
+        if: steps.gate.outputs.publish == 'true'
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: |
+          set -euo pipefail
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          mkdir "$dir/unpacked"
+          tar -xzf "$TARBALL" -C "$dir/unpacked"
+          cd "$dir/unpacked"/software-factory-*
+          bun bin/factory.js --help
+
+      - name: Publish release
+        if: steps.gate.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+          TARGET: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" "$TARBALL" \
+            --repo "$REPO" \
+            --target "$TARGET" \
+            --title "Software Factory $VERSION" \
+            --notes-file release-notes.md

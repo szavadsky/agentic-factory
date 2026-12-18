@@ -358,6 +358,33 @@ export const bigger: BooleanOptionSpec = {
   },
 };
 
+export const force: BooleanOptionSpec = {
+  type: "boolean",
+  flag: "--force",
+  description: "Overwrite existing destination files (for `unpack`)",
+  apply: (result) => {
+    result.force = true;
+  },
+};
+
+export const promptsOnly: BooleanOptionSpec = {
+  type: "boolean",
+  flag: "--prompts-only",
+  description: "Copy only the shipped prompts tree (for `unpack`)",
+  apply: (result) => {
+    result.promptsOnly = true;
+  },
+};
+
+export const configOnly: BooleanOptionSpec = {
+  type: "boolean",
+  flag: "--config-only",
+  description: "Copy only the shipped process config (for `unpack`)",
+  apply: (result) => {
+    result.configOnly = true;
+  },
+};
+
 export const help: BooleanOptionSpec = {
   type: "boolean",
   flag: "--help",
@@ -411,6 +438,9 @@ export const OPTIONS: readonly OptionSpec[] = [
   dryRun,
   offline,
   bigger,
+  force,
+  promptsOnly,
+  configOnly,
   help,
   version,
 ];

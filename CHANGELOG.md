@@ -1,6 +1,14 @@
 # Changelog
 
-User-facing changes, newest first. The repository was `agentic-swarm` (plugin `software-builder`) until it became `agentic-factory` (plugin `software-factory`). Dates are when the change landed; there are no tagged releases.
+User-facing changes, newest first. The repository was `agentic-swarm` (plugin `software-builder`) until it became `agentic-factory` (plugin `software-factory`). Dates are when the change landed; releases are version-tagged from 2.0.0.
+
+<!-- Do not edit during development. Add CHANGELOG.unreleased/<task-slug>.md (one brief md per task: user-facing line, same style rules as below). This file is edited only in a release PR (release-prepare). -->
+
+## 2.0.0 — 2026-12-17
+
+- **First official release.** The `software-factory` plugin ships as a packed, self-contained tarball (bundled CLI scripts plus default prompts, config and skills); `factory unpack` writes those defaults into a repo's `.factory/` as a starting point to edit.
+- A PR labeled `Release` cuts the release: after its checks pass it auto-merges, and the release workflow tags `v<version>` and publishes the tarball.
+- This is the v2-kernel engine: bounded goal iterations over acpx, omp and opencode harnesses, tasks in git worktrees behind declared gates, QA and review. Pre-kernel configs and run state do not carry over.
 
 ## 2026-12
 

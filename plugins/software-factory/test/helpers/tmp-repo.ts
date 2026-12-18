@@ -209,16 +209,22 @@ function makeRepoOps(
 function initRepo(dir: string, message: string): void {
   const runGit = makeGitRunner(dir);
   runGit(["init", "-b", "main"]);
-  // One append to the .git/config written by git init, instead of four
+  // One append to the .git/config written by git init, instead of six
   // `git config` spawns: each spawn costs seconds on loaded Windows
   // hosts and the template build runs inside a bounded beforeEach hook.
   // Background git tasks create and delete lock files under .git while
   // createTmpRepo copies the template, racing its readdir against lstat
   // (ENOENT on maintenance.lock failed the macOS gate). Copies inherit
   // .git/config, so disabling maintenance/gc here covers every repo.
+  // Helper git runs with GIT_CONFIG_NOSYSTEM=1 (autocrlf off) while
+  // product git ops inherit the host system config (autocrlf=true on
+  // Windows checkouts), so a worktree checkout writes CRLF files that
+  // the helper's status then reports as phantom modifications.
+  // Repo-local config is inherited by every template copy and wins over
+  // system and global, pinning byte-identical LF behavior on every host.
   fs.appendFileSync(
     path.join(dir, ".git", "config"),
-    "\n[user]\n\tname = Factory Test\n\temail = test@factory.local\n[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n",
+    "\n[user]\n\tname = Factory Test\n\temail = test@factory.local\n[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n[core]\n\tautocrlf = false\n\teol = lf\n",
     "utf8",
   );
   fs.writeFileSync(path.join(dir, "README.md"), "# Test Repository\n", "utf8");

@@ -1,7 +1,6 @@
 /** The repository config schema and the package root it sits beside. */
 
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import {
   COMMIT_MESSAGE_PARAMS,
@@ -11,7 +10,7 @@ import { stallDecisionSchema } from "../types/outcome.js";
 import { storedCauseKindSchema } from "../types/state.js";
 import { semaphoreDeclarationsSchema } from "./semaphore-schema.js";
 
-export const packageRoot = fileURLToPath(new URL("../../..", import.meta.url));
+export { packageRoot } from "../../core/package-root.js";
 
 const identitySchema = z
   .object({ name: z.string().min(1), email: z.string().min(1) })

@@ -235,7 +235,7 @@ there is no CLI to edit gates.
   existing entry; change nothing else in the gate.
 - **This repository**: the gate commands run named suites, so a check moves
   between tiers by moving its test file between suites in
-  `plugins/software-factory/config/test-suites.json` (the `fast` suite against
+  `config/test-suites.json` (the `fast` suite against
   the slower ones), in the same task.
 - **When it takes effect**: the repo config is read at launch, so a landed
   change applies from the next launch, not to the running goal.
@@ -497,8 +497,8 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   must declare `compaction` with `enabled`. `sessions.retention` is the provider cache TTL
   (`auto|short|long|none`, required in a declared `sessions` block); only
   `short`/`long` give a hot window, so `auto` and `none` do not
-  compact. The factory repository's `bootstrap/run/base.yaml` and
-  `bootstrap/run/self.yaml` are complete examples.
+  compact. Complete run-config examples live in the factory repository's own
+  run configs.
 - `lsp: true` enables artifact diagnostics where the harness supports them.
   Launch writes every kernel schema and one omp LSP config into the goal's
   artifact folder (`.factory/artifacts/<goal>/schemas/` and
@@ -654,6 +654,14 @@ template has none. A full mirrored file replaces the template and drops lower
 addenda. For example, `.factory/prompts/include/rules/clean-code.addendum.md`
 adds repo rules without replacing clean code.
 
+`factory unpack [--repo <path>] [--force] [--prompts-only|--config-only]`
+writes the shipped default process config to `<repo>/.factory/process.yaml`
+and the shipped prompts tree to `<repo>/.factory/prompts/` (mirrored paths);
+existing files are skipped unless `--force`, and `--prompts-only` or
+`--config-only` limits the copy to one tree. Unpacked files shadow shipped
+ones, so re-diff after upgrading; delete a file to fall back to the shipped
+default.
+
 `factory prompts --dry-run` renders every prompt the loaded config names with
 representative turn values — flows, boundary turns, the architecture flow, the
 hierarchy consult, repair asks and follow-ups — and launches nothing. Without
@@ -693,7 +701,7 @@ what the commands do.
 `factory validate --run-config <file>` is the operator's check for a real run
 config (and for the repo and process files beside it). A run file named
 `run.yaml` also validates positionally; any other name needs the flag, as in
-`factory validate --run-config ../../bootstrap/run/self.yaml`. That flag
+`factory validate --run-config custom-run.yaml`. That flag
 also selects the run layer when a repo or process file is the positional
 file. It never launches a harness:
 no process is spawned, no model list is probed, no pool is called. It loads

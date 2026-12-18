@@ -10,7 +10,7 @@ import { runStallPm, unmarkedConcerns } from "../../src/kernel/pm.js";
 import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import { task } from "./helpers.js";
-import { whenTurn, writeTask } from "./s2-helpers.js";
+import { whenTurn, writeTask, scriptStallJudgedNothing } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 import { promptWithMap } from "./turn-map-helpers.js";
@@ -29,6 +29,7 @@ describe("task contract", () => {
         }),
       ],
       script: (harness) => {
+        scriptStallJudgedNothing(harness);
         harness.script((req: TurnRequest, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "tune.txt"), "tuned\n", "utf8");
           ctx.writeOutcome(
@@ -105,6 +106,7 @@ describe("task contract", () => {
         );
       },
       script: (harness) => {
+        scriptStallJudgedNothing(harness);
         harness.script(
           (req: TurnRequest, ctx) => {
             fs.writeFileSync(

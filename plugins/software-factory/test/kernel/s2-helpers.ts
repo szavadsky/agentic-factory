@@ -493,4 +493,4 @@ export function scriptDecider(
   );
 }
 
-export { scriptStallLeave } from "./stall-helpers.js";
+export { scriptStallLeave, scriptStallJudgedNothing } from "./stall-helpers.js";

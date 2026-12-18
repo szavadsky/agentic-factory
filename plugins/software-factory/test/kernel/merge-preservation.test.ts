@@ -384,6 +384,7 @@ function modeOnlyHistory(): { head: string; branch: string } {
   const head = repo.commit("goal");
   repo.git(["checkout", "-b", "implement", base]);
   repo.git(["update-index", "--chmod=+x", "script.sh"]);
+  fs.chmodSync(path.join(repo.dir, "script.sh"), 0o755);
   repo.git(["commit", "-m", "implement"]);
   const branch = repo.git(["rev-parse", "HEAD"]).stdout.trim();
   return { head, branch };
@@ -481,6 +482,7 @@ function modeOnlyFallbackHistory(): { head: string; branch: string } {
   repo.writeFile("conflict.txt", "implement conflict\n");
   repo.git(["add", "-A"]);
   repo.git(["update-index", "--chmod=+x", "script.sh"]);
+  fs.chmodSync(path.join(repo.dir, "script.sh"), 0o755);
   repo.git(["commit", "-m", "implement"]);
   const branch = repo.git(["rev-parse", "HEAD"]).stdout.trim();
   return { head, branch };

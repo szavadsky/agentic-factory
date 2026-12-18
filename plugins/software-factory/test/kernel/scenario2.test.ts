@@ -6,7 +6,7 @@ import { formatCause } from "../../src/kernel/cause.js";
 import { next } from "../../src/kernel/next.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
 import { causeText, task } from "./helpers.js";
-import { scriptStallLeave } from "./s2-helpers.js";
+import { scriptStallJudgedNothing, scriptStallLeave } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
@@ -184,6 +184,7 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
       },
       tasks: [task("task", { scope: ["task.txt"] })],
       script: (harness) => {
+        scriptStallJudgedNothing(harness);
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
           ctx.writeOutcome(

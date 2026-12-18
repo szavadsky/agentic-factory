@@ -1,9 +1,12 @@
 name: Auto-merge
 
 # Enables auto-merge (merge commit) on pull requests targeting main when the PR is
-#   - a Dependabot update,
+#   - a Dependabot update (unless it carries the Release label),
 #   - raised by an owner/admin, or
 #   - approved by an owner/admin.
+# Release-labeled PRs are excluded from the Dependabot exception: they need an
+# admin author or admin approval. Adding the Release label never widens
+# eligibility; it only narrows the Dependabot exception.
 # GitHub merges only after every required status check on main passes (see the
 # main ruleset), so this workflow never merges red code. It runs from the base
 # branch (pull_request_target / workflow_run) and never checks out PR code, so
@@ -12,7 +15,7 @@ name: Auto-merge
 
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
   workflow_run:
     workflows: ['Review gate']
     types: [completed]
@@ -57,9 +60,13 @@ jobs:
           fi
 
           for pr in $prs; do
-            IFS=$'\t' read -r state base author auto url <<< \
+            IFS=$'\t' read -r state base author auto labels url <<< \
               "$(gh api "repos/$REPO/pulls/$pr" --jq \
-                '[.state, .base.ref, .user.login, (.autoMergeRequest != null), .html_url] | @tsv')"
+                '[.state, .base.ref, .user.login, (.autoMergeRequest != null), ("," + ([.labels[].name] | join(",")) + ","), .html_url] | @tsv')"
+            is_release=""
+            case "$labels" in
+              *,Release,*) is_release="true" ;;
+            esac
             if [ "$state" != "open" ]; then
               echo "PR #$pr is $state: skip."
               continue
@@ -74,7 +81,7 @@ jobs:
             fi
 
             eligible=""
-            if [ "$author" = "dependabot[bot]" ]; then
+            if [ "$author" = "dependabot[bot]" ] && [ -z "$is_release" ]; then
               eligible="dependabot update"
             else
               author_perm=$(gh api "repos/$REPO/collaborators/$author/permission" \
@@ -98,7 +105,11 @@ jobs:
             fi
 
             if [ -z "$eligible" ]; then
-              echo "PR #$pr is not eligible (author $author, no admin approval)."
+              if [ -n "$is_release" ]; then
+                echo "PR #$pr is not eligible: Release-labeled PRs need an admin author or admin approval (author $author); the Dependabot exception does not apply to Release PRs."
+              else
+                echo "PR #$pr is not eligible (author $author, no admin approval)."
+              fi
               continue
             fi
             if gh pr merge --auto --merge "$url"; then

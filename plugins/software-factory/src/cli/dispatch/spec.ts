@@ -3,8 +3,10 @@
 import {
   bigger,
   cause,
+  configOnly,
   dir,
   dryRun,
+  force,
   goal,
   intent,
   iteration,
@@ -19,6 +21,7 @@ import {
   planCheckRounds,
   policy,
   probe,
+  promptsOnly,
   renderedRunConfig,
   repo,
   role,
@@ -224,6 +227,22 @@ Exit: 0 written, 1 error.`,
     description: `Renders every prompt the loaded config names, one \`<name>.md\` file per
 render under --out; without --out the renders go to stdout. Exit: 0 written,
 1 error.`,
+  },
+  {
+    name: "unpack",
+    summary: "Copy the shipped process config and prompts into a repo",
+    options: [
+      { option: repo },
+      { option: force },
+      { option: promptsOnly },
+      { option: configOnly },
+    ],
+    description: `Copies the shipped config/process.yaml to <repo>/.factory/process.yaml and the
+shipped prompts/ tree to <repo>/.factory/prompts/, preserving mirrored paths.
+Existing destination files are never overwritten without --force; skipped
+files are listed and the exit stays 0. --prompts-only or --config-only limits
+the copy to one side, and they cannot be combined. --repo defaults to the
+current directory. Exit: 0 copied or skipped, 1 error.`,
   },
   {
     name: "rotate",
