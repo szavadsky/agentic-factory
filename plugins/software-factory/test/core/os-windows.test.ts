@@ -354,6 +354,102 @@ describe("Windows shell scratch", () => {
     expect(probes).toBe(2);
   });
 
+  it("refuses a healthy target removed under a live anchor, without recreating it", () => {
+    const target = makeTmp("win-shell-scratch-removed-");
+    const anchor = fakeAnchor();
+    let probes = 0;
+    const os = windowsOs(
+      primitives({
+        exec: () => {
+          probes += 1;
+          return `${target}\n`;
+        },
+        spawnShellAnchor: anchor.spawn,
+      }),
+    );
+    expect(os.shellScratchProblems()).toEqual([]);
+    expect(os.shellScratchProblems()).toEqual([]);
+    expect(probes).toBe(1);
+    expect(anchor.requests).toHaveLength(1);
+    fs.rmSync(target, { recursive: true, force: true });
+    const problems = os.shellScratchProblems();
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(`resolves to ${target}`);
+    expect(problems[0]).toContain("missing");
+    expect(problems[0]).toContain(windowsTempRoot());
+    expect(fs.existsSync(target)).toBe(false);
+  });
+
+  it("refuses a healthy target taken over by a checkout under a live anchor, without writing there", () => {
+    const root = makeTmp("win-shell-scratch-takeover-");
+    const target = path.join(root, "scratch");
+    fs.mkdirSync(target);
+    const sentinel = path.join(target, "sibling.txt");
+    fs.writeFileSync(sentinel, "sibling scratch\n");
+    const os = windowsOs(
+      primitives({
+        exec: () => `${target}\n`,
+        spawnShellAnchor: fakeAnchor().spawn,
+      }),
+    );
+    expect(os.shellScratchProblems()).toEqual([]);
+    fs.writeFileSync(path.join(root, ".git"), "gitdir: elsewhere\n");
+    const before = fs.readdirSync(target).sort();
+    const problems = os.shellScratchProblems();
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(`resolves to ${target}`);
+    expect(problems[0]).toContain(`inside the checkout ${root}`);
+    expect(problems[0]).toContain(windowsTempRoot());
+    expect(fs.readdirSync(target).sort()).toEqual(before);
+    expect(fs.readFileSync(sentinel, "utf8")).toBe("sibling scratch\n");
+  });
+
+  it("refuses a healthy target replaced by a junction into a checkout subdirectory, without writing there", () => {
+    const checkout = makeTmp("win-shell-scratch-junction-checkout-");
+    fs.writeFileSync(path.join(checkout, ".git"), "gitdir: elsewhere\n");
+    const subdir = path.join(checkout, "nested", "scratch");
+    fs.mkdirSync(subdir, { recursive: true });
+    const sentinel = path.join(subdir, "sibling.txt");
+    fs.writeFileSync(sentinel, "sibling scratch\n");
+    const target = makeTmp("win-shell-scratch-junction-");
+    const os = windowsOs(
+      primitives({
+        exec: () => `${target}\n`,
+        spawnShellAnchor: fakeAnchor().spawn,
+      }),
+    );
+    expect(os.shellScratchProblems()).toEqual([]);
+    fs.rmSync(target, { recursive: true, force: true });
+    fs.symlinkSync(subdir, target, "junction");
+    const before = fs.readdirSync(subdir).sort();
+    const problems = os.shellScratchProblems();
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(`resolves to ${target}`);
+    expect(problems[0]).toContain(`inside the checkout ${checkout}`);
+    expect(problems[0]).toContain(windowsTempRoot());
+    expect(fs.readdirSync(subdir).sort()).toEqual(before);
+    expect(fs.readFileSync(sentinel, "utf8")).toBe("sibling scratch\n");
+  });
+
+  it("refuses a healthy target replaced by a file under a live anchor, without writing there", () => {
+    const target = makeTmp("win-shell-scratch-file-");
+    const os = windowsOs(
+      primitives({
+        exec: () => `${target}\n`,
+        spawnShellAnchor: fakeAnchor().spawn,
+      }),
+    );
+    expect(os.shellScratchProblems()).toEqual([]);
+    fs.rmSync(target, { recursive: true, force: true });
+    fs.writeFileSync(target, "taken over\n");
+    const problems = os.shellScratchProblems();
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(`resolves to ${target}`);
+    expect(problems[0]).toContain("not a directory");
+    expect(problems[0]).toContain(windowsTempRoot());
+    expect(fs.readFileSync(target, "utf8")).toBe("taken over\n");
+  });
+
   it("caches problems for 60 s, then re-probes when healed", () => {
     const missing = path.join(makeTmp("win-shell-scratch-heal-"), "absent");
     const healthy = makeTmp("win-shell-scratch-healed-");

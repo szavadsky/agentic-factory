@@ -52,6 +52,25 @@ describe("scratchProblems", () => {
     expect(problems[0]).toContain("C:\\Users\\op\\Temp");
   });
 
+  it("refuses a present target that is not a directory, naming target and remedy", () => {
+    const target = path.join(makeTmp("shell-scratch-file-"), "not-a-dir");
+    fs.writeFileSync(target, "taken over\n");
+
+    const problems = scratchProblems(
+      target,
+      true,
+      true,
+      "C:\\Users\\op\\Temp",
+      false,
+    );
+
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(`resolves to ${target}`);
+    expect(problems[0]).toContain("not a directory");
+    expect(problems[0]).toContain("C:\\Users\\op\\Temp");
+    expect(fs.readFileSync(target, "utf8")).toBe("taken over\n");
+  });
+
   it("refuses a missing target without creating it, naming target and remedy", () => {
     const target = path.join(makeTmp("shell-scratch-missing-"), "absent");
     const problems = scratchProblems(
