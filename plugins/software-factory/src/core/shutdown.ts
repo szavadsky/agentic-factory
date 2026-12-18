@@ -6,17 +6,18 @@
  * it was handed, never a newer claim under a reused pid, and a claim carrying
  * no token still retires when its owner observes the leader's exit. A signal
  * needs the token, so missing proof never authorizes one. Signals to captured
- * descendants use the identity their tree snapshot observed, never a later
- * lookup by number.
+ * descendants use an identity their tree snapshot observed, never a later
+ * lookup by number: a fresh read must still prove one captured member
+ * identity (the member anchor) before signalling its group.
  */
 
-import { hostOs, type Os } from "./os/index.js";
-import { captureSeamTreeGroups } from "./seam-capture.js";
-import { identityKey } from "./seam-proof.js";
 import {
   appendLaunchLedger,
   removeLaunchLedgerEntry,
 } from "./launch-ledger.js";
+import { hostOs, type Os } from "./os/index.js";
+import { captureSeamTreeGroups } from "./seam-capture.js";
+import { identityKey, proofState } from "./seam-proof.js";
 import type { CapturedGroup, ChildGroupClaim } from "./types.js";
 
 /** The latest claim registered for each leader pid. */
@@ -107,42 +108,6 @@ function terminateChildGroup(
   hostOs().killGroup(pid, signal);
 }
 
-/** The current start instant of one pid, read from a single fresh table per sweep. */
-type StartAtLookup = (pid: number) => number | undefined;
-
-/** A lazy process-table read for the captured groups that need a start instant. */
-function startAtLookup(): StartAtLookup {
-  let starts: Map<number, number> | undefined;
-  return (pid) => {
-    if (starts === undefined) {
-      starts = new Map<number, number>();
-      for (const proc of hostOs().processes() ?? []) {
-        if (proc.startedAt !== undefined) starts.set(proc.pid, proc.startedAt);
-      }
-    }
-    return starts.get(pid);
-  };
-}
-
-/**
- * Whether a captured group still carries the identity its tree snapshot
- * observed: the identity names the member pid it was captured from, and a
- * captured start instant for that pid must still name the same process in a
- * fresh table, and a captured token for that pid must still match. Absent
- * proof never authorizes a signal.
- */
-function maySignalCaptured(
-  group: CapturedGroup,
-  startAt: StartAtLookup,
-): boolean {
-  const identity = group.identity;
-  if (identity === undefined) return false;
-  if ("startedAt" in identity) {
-    return startAt(identity.pid) === identity.startedAt;
-  }
-  return maySignalGroup(identity.pid, identity.token);
-}
-
 /**
  * Groups in the registered trees that have no claim of their own. Every
  * captured identity per pgid is kept (deduped by pgid and identity), so a
@@ -162,17 +127,33 @@ function extraTargets(claims: readonly ChildGroupClaim[]): CapturedGroup[] {
   return Array.from(extra.values());
 }
 
+/**
+ * Signal every captured group that a fresh processes snapshot still proves
+ * owned: any one captured member identity (the member anchor) suffices.
+ * Absent proof never authorizes a signal.
+ */
+function signalCaptured(
+  groups: readonly CapturedGroup[],
+  signal: "SIGTERM" | "SIGKILL",
+  requireAlive: boolean,
+): void {
+  const capturedByPgid = new Map<number, CapturedGroup[]>();
+  for (const group of groups) {
+    const existing = capturedByPgid.get(group.pgid);
+    if (existing) existing.push(group);
+    else capturedByPgid.set(group.pgid, [group]);
+  }
+  const processes = hostOs().processes();
+  for (const [pgid, captured] of capturedByPgid) {
+    if (proofState(captured, pgid, processes) !== "owned") continue;
+    if (requireAlive && !isChildGroupAlive(pgid)) continue;
+    terminateChildGroup(pgid, signal);
+  }
+}
+
 /** SIGTERM every captured group whose captured identity still holds. */
 function signalOwned(groups: readonly CapturedGroup[]): void {
-  const startAt = startAtLookup();
-  const signalled = new Set<number>();
-  for (const group of groups) {
-    if (signalled.has(group.pgid)) continue;
-    if (maySignalCaptured(group, startAt)) {
-      signalled.add(group.pgid);
-      terminateChildGroup(group.pgid, "SIGTERM");
-    }
-  }
+  signalCaptured(groups, "SIGTERM", false);
 }
 
 /** SIGTERM the still-owned claims, retiring those whose identity lapsed. */
@@ -201,25 +182,16 @@ function killRegisteredSurvivors(claims: readonly ChildGroupClaim[]): void {
 
 /** SIGKILL the still-owned captured groups that survived the grace. */
 function killExtraSurvivors(groups: readonly CapturedGroup[]): void {
-  const startAt = startAtLookup();
-  const signalled = new Set<number>();
-  for (const group of groups) {
-    if (signalled.has(group.pgid)) continue;
-    if (!maySignalCaptured(group, startAt)) continue;
-    if (isChildGroupAlive(group.pgid)) {
-      signalled.add(group.pgid);
-      terminateChildGroup(group.pgid, "SIGKILL");
-    }
-  }
+  signalCaptured(groups, "SIGKILL", true);
 }
 
 /**
  * Terminates all registered child process groups (SIGTERM followed by SIGKILL
  * after the grace period). Every signal is sent only while the pid still
  * carries the start token captured at registration, and every captured
- * descendant only while a fresh read proves the start its capture observed; an
- * exit observed during the grace retires the registration and spares any
- * reuser of its pid.
+ * descendant only while a fresh read still proves one captured member
+ * identity (the member anchor) from its capture; an exit observed during the
+ * grace retires the registration and spares any reuser of its pid.
  */
 export async function terminateAllChildGroups(graceMs = 500): Promise<void> {
   const claims: ChildGroupClaim[] = Array.from(activeChildGroups.values());

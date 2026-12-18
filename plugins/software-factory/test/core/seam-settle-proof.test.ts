@@ -4,9 +4,9 @@ import type { OsProcess } from "../../src/core/os/types.js";
 import { newSeamId, seamMarker } from "../../src/core/seam-marker.js";
 import {
   endSeam,
-  SeamCleanupUnresolvedError,
-  reapGateProcesses,
   REAP_SETTLE_MS,
+  reapGateProcesses,
+  SeamCleanupUnresolvedError,
   trackSeamGroup,
 } from "../../src/core/seam-processes.js";
 import type { CapturedGroup } from "../../src/core/types.js";
@@ -447,4 +447,44 @@ describe("seam empty-proof overwrite protection", () => {
       release();
     }
   }, 15_000);
+});
+
+describe("seam settle member anchor", () => {
+  it(
+    "a verified member anchors the group KILL even when the leader pid is reused during grace",
+    async () => {
+      const fixture = tableFixture([
+        proc(100, 1, 1000, 100),
+        proc(201, 100, 1100, 100),
+      ]);
+      fixture.onKill = (_pgid, signal) => {
+        if (signal === "SIGTERM") {
+          fixture.set([proc(100, 1, 1500, 100), proc(201, 100, 1100, 100)]);
+        } else if (signal === "SIGKILL") {
+          fixture.set([]);
+        }
+      };
+      try {
+        await endSeam({
+          seamId: newSeamId(),
+          pid: 100,
+          roots: [],
+          captured: [
+            groupProof(100, 1000),
+            { pgid: 100, identity: { pid: 201, startedAt: 1100 } },
+          ],
+          abnormal: true,
+        });
+        // Group-level collateral accepted: a reused leader pid joined to the
+        // anchored group receives the group signal.
+        expect(fixture.signals).toEqual([
+          [100, "SIGTERM"],
+          [100, "SIGKILL"],
+        ]);
+      } finally {
+        fixture.restore();
+      }
+    },
+    SETTLE_DEADLINE_TEST_MS,
+  );
 });
