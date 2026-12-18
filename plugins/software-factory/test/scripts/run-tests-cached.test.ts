@@ -335,6 +335,71 @@ describe("run-tests-cached", () => {
   });
 });
 
+describe("run-tests-cached launcher initialization", () => {
+  it("reports a statically imported module throwing at load as infra with no junit", () => {
+    const pkg = miniPackage();
+    const cache = makeTmp("turbo-cache-");
+    const junit = path.join(makeTmp("junit-"), "junit.xml");
+    fs.mkdirSync(path.join(pkg, "scripts"), { recursive: true });
+    fs.writeFileSync(
+      path.join(pkg, "scripts", "turbo-cache.ts"),
+      'throw new Error("turbo-cache.ts failed to load");\n',
+    );
+    const result = cached(pkg, "fast", cache, junit);
+    expect(result.code).toBe(126);
+    expect(result.output).toContain("(infra)");
+    expect(result.output).toContain("turbo-cache");
+    expect(fs.existsSync(junit)).toBe(false);
+  });
+
+  it("reports a dynamically imported module throwing at load as infra with no junit", () => {
+    const pkg = miniPackage();
+    const cache = makeTmp("turbo-cache-");
+    const junit = path.join(makeTmp("junit-"), "junit.xml");
+    fs.mkdirSync(path.join(pkg, "scripts"), { recursive: true });
+    fs.writeFileSync(
+      path.join(pkg, "scripts", "test-suites.ts"),
+      'throw new Error("test-suites.ts failed to load");\n',
+    );
+    const result = cached(pkg, "fast", cache, junit);
+    expect(result.code).toBe(126);
+    expect(result.output).toContain("(infra)");
+    expect(result.output).toContain("test-suites");
+    expect(fs.existsSync(junit)).toBe(false);
+  });
+
+  it("reports blocked scratch setup as infra with no junit", () => {
+    const pkg = miniPackage();
+    const cache = makeTmp("turbo-cache-");
+    const junit = path.join(makeTmp("junit-"), "junit.xml");
+    fs.mkdirSync(path.join(pkg, ".cache", "suite", "fast.turbo.json"), {
+      recursive: true,
+    });
+    const result = cached(pkg, "fast", cache, junit);
+    expect(result.code).toBe(126);
+    expect(result.output).toContain("(infra)");
+    expect(result.output).toContain("scratch");
+    expect(fs.existsSync(junit)).toBe(false);
+  });
+
+  it("still exits 1 with a failure junit for a real test failure", () => {
+    const pkg = miniPackage();
+    const cache = makeTmp("turbo-cache-");
+    const junit = path.join(makeTmp("junit-"), "junit.xml");
+    fs.writeFileSync(
+      path.join(pkg, "test", "a.test.ts"),
+      [
+        'import { expect, it } from "bun:test";',
+        'it("a", () => expect(1).toBe(2));',
+        "",
+      ].join("\n"),
+    );
+    const result = cached(pkg, "fast", cache, junit);
+    expect(result.code).toBe(1);
+    expect(fs.readFileSync(junit, "utf8")).toContain("<failure");
+  }, 300_000);
+});
+
 describe("run-tests-cached forced miss", () => {
   it("a fresh cache dir forces execution, so a warm cache cannot hide a failure", () => {
     const cache = makeTmp("turbo-cache-");

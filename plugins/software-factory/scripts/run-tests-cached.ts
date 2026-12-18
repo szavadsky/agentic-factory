@@ -19,24 +19,15 @@
  * run and read after it ahead of report delivery. The record is never a
  * turbo output, so a hit cannot replay a stale refusal.
  *
+ * Initialization failures (imports, turbo resolution, suite selection
+ * loading, scratch/config/cache setup) are infrastructure under the
+ * exit-126 guard, so exit 1 is reserved for verdicts on executed cases.
+ *
  * Cache dir: TURBO_CACHE_DIR, default ~/.cache/factory/turbo.
  */
 import fs from "node:fs";
 import path from "node:path";
-import { hostOs } from "../src/core/os/index.js";
-import { runProcess } from "../src/core/proc.js";
-import { errorMessage } from "../src/core/text.js";
-import { skippedTestFiles } from "../src/kernel/cicd-skip.js";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
-import {
-  cacheState,
-  reportedWorkers,
-  resolveSuite,
-  slotRefusalHolders,
-  suiteInputs,
-} from "./run-tests-cached-core.js";
-import { loadQuarantine, quarantinedFiles } from "./test-quarantine.js";
-import { cacheDir, purgeStaleEntries } from "./turbo-cache.js";
 
 const packageDir = path.resolve(import.meta.dir, "..");
 const WORK_DIR = ".cache/suite";
@@ -50,128 +41,231 @@ function fail(message: string): never {
   process.exit(126);
 }
 
+function thrownMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function failInitialization(phase: string, error: unknown): never {
+  fail(
+    `initialization failed (infra) during ${phase}: ${thrownMessage(error)}`,
+  );
+}
+
+function guardInitialization<T>(phase: string, run: () => T): T {
+  try {
+    return run();
+  } catch (error) {
+    failInitialization(phase, error);
+  }
+}
+
+// Non-builtin dependencies must load this way: a static import throwing at
+// load exits 1 before launcher code can report it as infrastructure (126).
+async function importDependency<T>(
+  specifier: string,
+  load: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await load();
+  } catch (error) {
+    failInitialization(`import of ${specifier}`, error);
+  }
+}
+
+const { hostOs } = await importDependency(
+  "../src/core/os/index.js",
+  () => import("../src/core/os/index.js"),
+);
+const { runProcess } = await importDependency(
+  "../src/core/proc.js",
+  () => import("../src/core/proc.js"),
+);
+const { errorMessage } = await importDependency(
+  "../src/core/text.js",
+  () => import("../src/core/text.js"),
+);
+const { skippedTestFiles } = await importDependency(
+  "../src/kernel/cicd-skip.js",
+  () => import("../src/kernel/cicd-skip.js"),
+);
+const {
+  cacheState,
+  reportedWorkers,
+  resolveSuite,
+  slotRefusalHolders,
+  suiteInputs,
+} = await importDependency(
+  "./run-tests-cached-core.js",
+  () => import("./run-tests-cached-core.js"),
+);
+const { loadQuarantine, quarantinedFiles } = await importDependency(
+  "./test-quarantine.js",
+  () => import("./test-quarantine.js"),
+);
+const { cacheDir, purgeStaleEntries } = await importDependency(
+  "./turbo-cache.js",
+  () => import("./turbo-cache.js"),
+);
+
 const argv = process.argv.slice(2);
 if (argv.length !== 2 || argv[0] !== "--suite" || argv[1]?.startsWith("--")) {
   fail("usage: run-tests-cached.ts --suite <name>");
 }
 const suiteName = argv[1] as string;
 
-const turbo = hostOs().packageBinary(
-  path.join(packageDir, "node_modules", ".bin"),
-  "turbo",
+const turbo = guardInitialization("resolving the turbo binary", () =>
+  hostOs().packageBinary(
+    path.join(packageDir, "node_modules", ".bin"),
+    "turbo",
+  ),
 );
 if (turbo === undefined) fail("turbo is not installed; run bun install");
 
-const { listTestFiles, loadSuites, suiteProblems } = await import(
-  "./test-suites.js"
+const { listTestFiles, loadSuites, suiteProblems } = await importDependency(
+  "./test-suites.js",
+  () => import("./test-suites.js"),
 );
-const { deliverSuiteReport, selectedSuiteFiles } = await import(
-  "./suite-report.js"
+const { deliverSuiteReport, selectedSuiteFiles } = await importDependency(
+  "./suite-report.js",
+  () => import("./suite-report.js"),
 );
-const { parseGateRunConditions } = await import(
-  "../src/kernel/run-conditions.js"
+const { parseGateRunConditions } = await importDependency(
+  "../src/kernel/run-conditions.js",
+  () => import("../src/kernel/run-conditions.js"),
 );
 
-const suites = loadSuites(packageDir);
-const problems = suiteProblems(suites, listTestFiles(packageDir));
-if (problems.length > 0) fail(problems.join("\n"));
-const resolved = resolveSuite(suites, suiteName);
-if ("error" in resolved) fail(resolved.error);
-const suite = resolved.suite;
+const { suite, skipKey, selectedFiles, allSkipped } = guardInitialization(
+  "loading the suite selection",
+  () => {
+    const suites = loadSuites(packageDir);
+    const problems = suiteProblems(suites, listTestFiles(packageDir));
+    if (problems.length > 0) fail(problems.join("\n"));
+    const resolved = resolveSuite(suites, suiteName);
+    if ("error" in resolved) fail(resolved.error);
+    const suite = resolved.suite;
 
-// The skip and quarantine lists' contents, not their paths, key the cache: a
-// changed omission set must miss, and the suite's expected file set excludes
-// what those lists disable.
-const skipped = skippedTestFiles(process.env);
-const platform = hostOs().platform;
-const quarantined = quarantinedFiles(loadQuarantine(packageDir), platform);
-const skipKey = JSON.stringify({
-  skipped: [...skipped].sort(),
-  quarantined: [...quarantined].sort(),
-});
-const selectedFiles = selectedSuiteFiles(
-  suite.files,
-  [...skipped, ...quarantined],
-  packageDir,
-);
-const allSkipped =
-  (skipped.length > 0 || quarantined.length > 0) &&
-  suite.files.length > 0 &&
-  selectedFiles.length === 0;
+    // The skip and quarantine lists' contents, not their paths, key the cache: a
+    // changed omission set must miss, and the suite's expected file set excludes
+    // what those lists disable.
+    const skipped = skippedTestFiles(process.env);
+    const platform = hostOs().platform;
+    const quarantined = quarantinedFiles(loadQuarantine(packageDir), platform);
+    const skipKey = JSON.stringify({
+      skipped: [...skipped].sort(),
+      quarantined: [...quarantined].sort(),
+    });
+    const selectedFiles = selectedSuiteFiles(
+      suite.files,
+      [...skipped, ...quarantined],
+      packageDir,
+    );
+    const allSkipped =
+      (skipped.length > 0 || quarantined.length > 0) &&
+      suite.files.length > 0 &&
+      selectedFiles.length === 0;
 
-if (suite.files.length === 0 || allSkipped) {
-  // Fail before turbo: nothing executed, so no discovery, no cached green
-  // entry and no stale declared report may stand in for this run.
-  for (const declared of [
-    process.env.FACTORY_JUNIT_PATH,
-    process.env.FACTORY_RUN_CONDITIONS_PATH,
-    process.env.FACTORY_FLAKE_PATH,
-  ]) {
-    if (declared) fs.rmSync(path.resolve(declared), { force: true });
-  }
-  fs.rmSync(path.join(packageDir, WORK_DIR, `${suiteName}.xml`), {
-    force: true,
-  });
-  console.error(
-    suite.files.length === 0
-      ? `tests gate: suite ${suiteName}: empty suite; no test files selected, nothing to run`
-      : `tests gate: suite ${suiteName}: every selected test file is disabled by the CI/CD skip list or quarantined on ${platform}; no executed cases`,
-  );
-  process.exit(1);
-}
-
-const workDir = path.join(packageDir, WORK_DIR);
-fs.mkdirSync(workDir, { recursive: true });
-const config = path.join(workDir, `${suiteName}.turbo.json`);
-// The generated config is itself an input: the shared inputs cover the whole
-// test tree, so without it the key would tell suites apart only through env
-// and output hashing — and a suite could replay another suite's log.
-const inputs = [
-  ...suiteInputs(suite.files),
-  `${WORK_DIR}/${suiteName}.turbo.json`,
-];
-const junitRel = `${WORK_DIR}/${suiteName}.xml`;
-const junit = path.join(packageDir, junitRel);
-const conditionsRel = `${WORK_DIR}/${suiteName}.conditions.json`;
-const conditions = path.join(packageDir, conditionsRel);
-// The slot-refusal record (see the header): deliberately not a turbo
-// output, so a cache hit or replay can never restore a stale one.
-const slotRefusalRel = `${WORK_DIR}/${suiteName}.slot-refusal.json`;
-const slotRefusal = path.join(packageDir, slotRefusalRel);
-const taskConfig = {
-  $schema: "https://turborepo.com/schema.json",
-  tasks: {
-    suite: {
-      inputs,
-      outputs: [junitRel, conditionsRel],
-      env: ["FACTORY_SUITE", "FACTORY_SKIP_KEY"],
-    },
+    if (suite.files.length === 0 || allSkipped) {
+      // Fail before turbo: nothing executed, so no discovery, no cached green
+      // entry and no stale declared report may stand in for this run.
+      for (const declared of [
+        process.env.FACTORY_JUNIT_PATH,
+        process.env.FACTORY_RUN_CONDITIONS_PATH,
+        process.env.FACTORY_FLAKE_PATH,
+      ]) {
+        if (declared) fs.rmSync(path.resolve(declared), { force: true });
+      }
+      fs.rmSync(path.join(packageDir, WORK_DIR, `${suiteName}.xml`), {
+        force: true,
+      });
+      console.error(
+        suite.files.length === 0
+          ? `tests gate: suite ${suiteName}: empty suite; no test files selected, nothing to run`
+          : `tests gate: suite ${suiteName}: every selected test file is disabled by the CI/CD skip list or quarantined on ${platform}; no executed cases`,
+      );
+      process.exit(1);
+    }
+    return { suite, skipKey, selectedFiles, allSkipped };
   },
-};
-fs.writeFileSync(config, JSON.stringify(taskConfig, null, 2));
-// A report, conditions or slot-refusal record from an earlier run must not
-// pass for this one's.
-fs.rmSync(junit, { force: true });
-fs.rmSync(conditions, { force: true });
-fs.rmSync(slotRefusal, { force: true });
+);
 
-const cache = cacheDir();
-fs.mkdirSync(cache, { recursive: true });
-purgeStaleEntries(cache);
+const {
+  junit,
+  junitRel,
+  conditions,
+  conditionsRel,
+  slotRefusal,
+  slotRefusalRel,
+  declaredJunitPath,
+  declaredConditionsPath,
+  cache,
+  config,
+} = guardInitialization("setting up scratch and cache directories", () => {
+  const workDir = path.join(packageDir, WORK_DIR);
+  fs.mkdirSync(workDir, { recursive: true });
+  const config = path.join(workDir, `${suiteName}.turbo.json`);
+  // The generated config is itself an input: the shared inputs cover the whole
+  // test tree, so without it the key would tell suites apart only through env
+  // and output hashing — and a suite could replay another suite's log.
+  const inputs = [
+    ...suiteInputs(suite.files),
+    `${WORK_DIR}/${suiteName}.turbo.json`,
+  ];
+  const junitRel = `${WORK_DIR}/${suiteName}.xml`;
+  const junit = path.join(packageDir, junitRel);
+  const conditionsRel = `${WORK_DIR}/${suiteName}.conditions.json`;
+  const conditions = path.join(packageDir, conditionsRel);
+  // The slot-refusal record (see the header): deliberately not a turbo
+  // output, so a cache hit or replay can never restore a stale one.
+  const slotRefusalRel = `${WORK_DIR}/${suiteName}.slot-refusal.json`;
+  const slotRefusal = path.join(packageDir, slotRefusalRel);
+  const taskConfig = {
+    $schema: "https://turborepo.com/schema.json",
+    tasks: {
+      suite: {
+        inputs,
+        outputs: [junitRel, conditionsRel],
+        env: ["FACTORY_SUITE", "FACTORY_SKIP_KEY"],
+      },
+    },
+  };
+  fs.writeFileSync(config, JSON.stringify(taskConfig, null, 2));
+  // A report, conditions or slot-refusal record from an earlier run must not
+  // pass for this one's.
+  fs.rmSync(junit, { force: true });
+  fs.rmSync(conditions, { force: true });
+  fs.rmSync(slotRefusal, { force: true });
 
-const declaredJunit = process.env.FACTORY_JUNIT_PATH;
-const declaredConditions = process.env.FACTORY_RUN_CONDITIONS_PATH;
-const declaredFlakes = process.env.FACTORY_FLAKE_PATH;
-const declaredJunitPath = declaredJunit
-  ? path.resolve(declaredJunit)
-  : undefined;
-const declaredConditionsPath = declaredConditions
-  ? path.resolve(declaredConditions)
-  : undefined;
-// A hit runs no tests, so it must not inherit the previous run's records.
-if (declaredFlakes) fs.rmSync(path.resolve(declaredFlakes), { force: true });
-if (declaredJunitPath) fs.rmSync(declaredJunitPath, { force: true });
-if (declaredConditionsPath) fs.rmSync(declaredConditionsPath, { force: true });
+  const cache = cacheDir();
+  fs.mkdirSync(cache, { recursive: true });
+  purgeStaleEntries(cache);
+
+  const declaredJunit = process.env.FACTORY_JUNIT_PATH;
+  const declaredConditions = process.env.FACTORY_RUN_CONDITIONS_PATH;
+  const declaredFlakes = process.env.FACTORY_FLAKE_PATH;
+  const declaredJunitPath = declaredJunit
+    ? path.resolve(declaredJunit)
+    : undefined;
+  const declaredConditionsPath = declaredConditions
+    ? path.resolve(declaredConditions)
+    : undefined;
+  // A hit runs no tests, so it must not inherit the previous run's records.
+  if (declaredFlakes) fs.rmSync(path.resolve(declaredFlakes), { force: true });
+  if (declaredJunitPath) fs.rmSync(declaredJunitPath, { force: true });
+  if (declaredConditionsPath)
+    fs.rmSync(declaredConditionsPath, { force: true });
+  return {
+    junit,
+    junitRel,
+    conditions,
+    conditionsRel,
+    slotRefusal,
+    slotRefusalRel,
+    declaredJunitPath,
+    declaredConditionsPath,
+    cache,
+    config,
+  };
+});
 
 // No outer timeout here — the inner runner's slot-wait and suite deadlines
 // bound the work, with the gate's own timeout as the outer bound.
@@ -211,7 +305,13 @@ const cacheOutcome = cacheState(output);
 // occupied pool as a red run. A fresh report proves admission passed, so a
 // refusal record beside one cannot count either.
 if (run.code !== 0 && !fs.existsSync(junit) && fs.existsSync(slotRefusal)) {
-  const holders = slotRefusalHolders(fs.readFileSync(slotRefusal, "utf8"));
+  let slotRefusalText: string;
+  try {
+    slotRefusalText = fs.readFileSync(slotRefusal, "utf8");
+  } catch (error) {
+    fail(`slot refusal record unreadable (infra): ${errorMessage(error)}`);
+  }
+  const holders = slotRefusalHolders(slotRefusalText);
   if (holders === undefined) {
     fail(`slot refusal record unreadable: ${slotRefusalRel}`);
   }
@@ -242,8 +342,12 @@ if (declaredConditionsPath) {
     workers,
     suite: suiteName,
   };
-  fs.mkdirSync(path.dirname(declaredConditionsPath), { recursive: true });
-  fs.writeFileSync(declaredConditionsPath, `${JSON.stringify(recorded)}\n`);
+  try {
+    fs.mkdirSync(path.dirname(declaredConditionsPath), { recursive: true });
+    fs.writeFileSync(declaredConditionsPath, `${JSON.stringify(recorded)}\n`);
+  } catch (error) {
+    fail(`run conditions unwritable (infra): ${errorMessage(error)}`);
+  }
 }
 
 const verdict = deliverSuiteReport({
