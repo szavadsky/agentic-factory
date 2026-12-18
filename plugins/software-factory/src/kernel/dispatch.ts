@@ -25,6 +25,7 @@ import {
   waitForBatch,
 } from "./dispatch-poll.js";
 
+import { awaitPmTurn, takeSettledPmTurn } from "./dispatch-pm-turn.js";
 import { drainsOf, readInitialHolds, settledTurns } from "./dispatch-state.js";
 import type {
   DispatchOptions,
@@ -93,7 +94,6 @@ async function prepareDispatch(
     epicConsultsInFlight: new Set(),
     boundarySteers: new Set(),
     seenSteers: new Set(opts.seenSteers ?? []),
-    concernTurnInFlight: false,
     holds: [],
     liveSteers: new LiveSteerSessions(),
     sleep: opts.sleep ?? defaultSleep,
@@ -220,20 +220,17 @@ async function pollStage(
     watch,
   );
   if (polled.error) return pollErrorResult(state, polled.error);
-  // A steer PM turn is an agent record written after the first read; re-read
-  // so it prices into this iteration's brake like every other PM turn.
-  const records = polled.steerTurn
-    ? await state.runtime.store.listRecords()
-    : read.recordsBefore;
-  const turnsUsed = settledTurns(records, state.iteration);
-  let tasks = read.tasks;
-  let snapshot = read.snapshot;
-  if (polled.steerTurn) {
-    tasks = await state.runtime.store.listTasks();
-    snapshot = derive(tasks, records, state.runtime.configs.process.flows);
-  }
-  await updateDrain(state, polled, records, turnsUsed);
-  return { polled, records, turnsUsed, tasks, snapshot };
+  // A background steer turn records on settlement; the loop wakes and
+  // re-reads it on the next pass, so this pass prices the read it already did.
+  const turnsUsed = settledTurns(read.recordsBefore, state.iteration);
+  await updateDrain(state, polled, read.recordsBefore, turnsUsed);
+  return {
+    polled,
+    records: read.recordsBefore,
+    turnsUsed,
+    tasks: read.tasks,
+    snapshot: read.snapshot,
+  };
 }
 
 /** Whether `stop-task-types` took the action's task type out of dispatch. */
@@ -322,8 +319,17 @@ export async function runDispatch(
   };
   try {
     for (;;) {
+      const settledPm = takeSettledPmTurn(state);
+      if (settledPm?.error !== undefined) {
+        return pollErrorResult(state, settledPm.error);
+      }
       const read = await readLoop(state);
       if (read.snapshot.terminal) {
+        const pm = await awaitPmTurn(state);
+        if (pm.error !== undefined) {
+          return pollErrorResult(state, pm.error);
+        }
+        if (pm.waited) continue;
         await settleRunning(state);
         // A final settle must answer its spike steer before the launch stops:
         // a terminal goal never reaches the boundary that would answer it.
@@ -341,8 +347,8 @@ export async function runDispatch(
       const stage = await pollStage(state, read, watch);
       if ("reason" in stage) return stage;
       // The debounced/fast-path concern turn is the wave-end stall route in
-      // concerns mode, awaited here so the two triggers never overlap: a turn
-      // that ran closes the pass on a fresh read, like a steer turn.
+      // concerns mode, tracked beside admission; wave end waits for any
+      // tracked PM turn before finishing.
       const concernAdmit = await runConcernAndAdmitPass(
         state,
         stage,

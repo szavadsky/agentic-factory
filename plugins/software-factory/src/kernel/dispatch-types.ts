@@ -159,8 +159,8 @@ export interface DispatchState {
   seenSteers: Set<string>;
   /** The unmarked concern/debt ids the debounced concern trigger is timing, and when that exact set was first seen. */
   concernWindow?: { ids: ReadonlySet<string>; since: number };
-  /** Single-flight guard: the debounced trigger and the wave-end stall are one route and never run two PM concern turns at once. */
-  concernTurnInFlight?: boolean;
+  /** The one boundary PM turn (concern or steer) tracked in the background; never two at once. */
+  pmTurn?: PmTurnHandle;
   holds: Hold[];
   /** The running PM turn a due steer is injected into instead of a new turn. */
   liveSteers: LiveSteerSessions;
@@ -191,10 +191,20 @@ export interface UrgentSteers {
   epics: ReadonlyArray<{ id: string; epic: string }>;
 }
 
-/** An inbox claim result: the holds in force, whether a steer turn ran, and its fault. */
+/** One tracked background boundary PM turn: its kind, completion, and captured error. */
+export interface PmTurnHandle {
+  kind: "concern" | "steer";
+  /** Settles after the turn and its holds reload; never rejects. */
+  done: Promise<void>;
+  /** The poll or stop error to surface once settled. */
+  error?: string;
+  /** True once done has resolved and error is readable. */
+  settled: boolean;
+}
+
+/** An inbox claim result: the holds in force and its fault. */
 export interface SteerPoll {
   hold: ActiveHolds;
-  steerTurn: boolean;
   /** An inbox read failed: the iteration ends as an infra stop. */
   error?: string;
   /** The urgent steers that drain the goal or, per epic, only their epic. */
@@ -205,8 +215,11 @@ export interface SteerPoll {
 
 /** A concern claim result: whether a turn ran, its pending debounce standing, and its fault. */
 export interface ConcernPoll {
+  /** A turn ran or started. */
   ran: boolean;
-  /** Milliseconds until the pending set's debounce holds; the caller waits it out like a steer batch */
+  /** A background turn started and admission continues beside it. */
+  pending?: boolean;
+  /** Milliseconds until the pending set debounce holds; the caller waits it out like a steer batch */
   heldMs?: number;
   /** The holds reload after the turn failed: the iteration ends as an infra stop */
   error?: string;
