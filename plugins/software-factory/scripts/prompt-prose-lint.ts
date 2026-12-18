@@ -20,8 +20,21 @@ const ALLOWLIST_REL = "config/prompt-prose-allowlist.json";
 /**
  * Reference data, not prompt prose: the registry's meanings describe values
  * and its samples may be rendered fragments, never the kernel's own voice.
+ * The registry aggregates per-level definitions under
+ * `src/kernel/prompt-var-registry/`.
  */
 const REGISTRY_REL = "src/kernel/prompt-var-registry.ts";
+const REGISTRY_DIR_REL = "src/kernel/prompt-var-registry/";
+
+/** Whether `rel` (slash-normalized) is the registry aggregator or a split part. */
+function isRegistryFile(rel: string): boolean {
+  return (
+    rel === REGISTRY_REL ||
+    rel.endsWith(`/${REGISTRY_REL}`) ||
+    rel.startsWith(REGISTRY_DIR_REL) ||
+    rel.includes(`/${REGISTRY_DIR_REL}`)
+  );
+}
 
 const AGENT_PROSE_CUE =
   /\b(you are (the|an|a) |you hold a |your assignment|your verdict|carry it out|restated pm|never edit the plan|never invent intent|this is the last call|this is a standalone task|this is a fresh retry|the pm ladder|the previous launch was interrupted|resolve the conflict in the worktree|do not rebase|do not switch branches|weigh whether it is one plan|consider a saga|a steer arrived while|rewrite the outcome|route this evidence|route each pending|route every parked|route every follow-up|make the gates green)\b/i;
@@ -157,7 +170,7 @@ function proseViolations(
   file: string,
 ): Array<{ line: number; sample: string }> {
   const rel = file.split(path.sep).join("/");
-  if (rel === REGISTRY_REL || rel.endsWith(`/${REGISTRY_REL}`)) return [];
+  if (isRegistryFile(rel)) return [];
   const parsed = parseSource(file, fs.readFileSync(file, "utf8"));
   const hits: Array<{ line: number; sample: string }> = [];
   function visit(node: Node): void {

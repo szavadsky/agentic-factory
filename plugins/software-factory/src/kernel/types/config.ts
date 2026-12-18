@@ -21,7 +21,7 @@ import type {
   TurnSpec,
 } from "./flow.js";
 import type { StallDecision } from "./outcome.js";
-import type { ArtifactStore } from "./records.js";
+import type { ArtifactStore } from "./stores.js";
 import type { StoredCauseKind } from "./state.js";
 import type { TaskTypeDefinition, TaskTypeGroup } from "./tasks.js";
 import type { InfraHandlingState } from "../infra-types.js";

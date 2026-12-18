@@ -17,17 +17,18 @@ import {
   epicTask,
   GOAL_PLAN,
   implementer,
-  ircLiveAgents,
+  SAGA_PROCESS,
+} from "./saga-helpers.js";
+import { ircLiveAgents, writeBetaTranscripts } from "./saga-irc.js";
+import {
+  iterationOf as recordOf,
   packOf,
   pmScope,
   readPack,
-  iterationOf as recordOf,
-  SAGA_PROCESS,
   steeredOutcome,
   turnRecord,
-  writeBetaTranscripts,
   writeEpicSteer,
-} from "./saga-helpers.js";
+} from "./saga-turns.js";
 import {
   expectFirstSteered,
   expectHeldBack,
