@@ -32,8 +32,14 @@ import {
 } from "./seam-registry.js";
 import type { CapturedGroup } from "./types.js";
 
-/** Longest the settled stray sweep keeps re-snapshotting after a seam ends. */
-export const REAP_SETTLE_MS = 2_000;
+/**
+ * Longest the settled stray sweep keeps re-snapshotting after a seam ends.
+ * Windows signalling spawns taskkill, whose loaded spawn runs near 10s:
+ * past a 2s settle the loop declared cleanup unresolved while the kill it
+ * had just issued was still in flight, so its budget covers a kill cycle
+ * plus a fresh snapshot. POSIX signals in-process and keeps the tight bound.
+ */
+export const REAP_SETTLE_MS = hostOs().platform === "windows" ? 30_000 : 2_000;
 
 /**
  * Groups to kill at removal from one verified snapshot, each carrying the

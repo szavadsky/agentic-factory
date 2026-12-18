@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -45,7 +45,7 @@ const survivor = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], 
   stdio: "inherit",
 });
 fs.writeFileSync(path.join(dir, "survivor.pid"), String(survivor.pid));
-setInterval(() => {}, 1000);
+process.exit(0);
 `;
 
 async function killSurvivor(dir: string): Promise<void> {
@@ -108,7 +108,7 @@ describe("harness exit ownership", () => {
       await killSurvivor(dir);
       await removeDir(dir);
     }
-  }, 20_000);
+  }, 120_000);
 
   it("a leader that exits during the term grace is not SIGKILLed", async () => {
     let exited = false;
@@ -147,6 +147,12 @@ process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\
 setTimeout(() => process.exit(0), 100);
 `,
     );
+    // No job containment: the kill spy records without delivering, which is
+    // what keeps the survivor alive through the settlement loop; a Windows
+    // job would terminate it out of band and hide the killGroup path.
+    const createJob = spyOn(hostOs(), "createJobContainment").mockReturnValue(
+      undefined,
+    );
     const os = hostOs();
     const originalKillGroup = os.killGroup;
     const kills: Array<{ pgid: number; signal: NodeJS.Signals }> = [];
@@ -157,10 +163,11 @@ setTimeout(() => process.exit(0), 100);
       os.killGroup = (pgid, signal) => {
         kills.push({ pgid, signal });
       };
-      rpc = await OmpRpc.launch(
-        { binary: process.execPath, args: [script, dir], cwd: dir },
-        5_000,
-      );
+      rpc = await OmpRpc.launch({
+        binary: process.execPath,
+        args: [script, dir],
+        cwd: dir,
+      });
       const [survivorPid] = await waitForPids(path.join(dir, "survivor.pid"));
       if (survivorPid === undefined) {
         throw new Error("the pipe holder did not spawn");
@@ -182,8 +189,9 @@ setTimeout(() => process.exit(0), 100);
       expect(os.isProcessAlive(survivorPid)).toBe(true);
     } finally {
       os.killGroup = originalKillGroup;
+      createJob.mockRestore();
       await killSurvivor(dir);
       await removeDir(dir);
     }
-  }, 20_000);
+  }, 120_000);
 });

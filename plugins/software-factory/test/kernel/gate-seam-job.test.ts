@@ -6,7 +6,11 @@ import { childEnv } from "../../src/core/env.js";
 import { hostOs } from "../../src/core/os/index.js";
 import type { JobContainment } from "../../src/core/os/types.js";
 import { newSeamId } from "../../src/core/seam-marker.js";
-import { spawnSeamProcess, terminateSeamJob } from "../../src/core/seam-job.js";
+import {
+  JOB_DRAIN_MS,
+  spawnSeamProcess,
+  terminateSeamJob,
+} from "../../src/core/seam-job.js";
 import {
   reapGateProcesses,
   trackSeamGroup,
@@ -431,7 +435,9 @@ describe("gate seam job ownership", () => {
       expect(passDetails.kind).toBe("infra");
       expect(passDetails.cleanup).toMatchObject({
         kind: "infra",
-        cause: expect.stringContaining("did not drain within 2000 ms"),
+        cause: expect.stringContaining(
+          `did not drain within ${JOB_DRAIN_MS} ms`,
+        ),
       });
 
       const fail = await runDeclaredGate(
@@ -451,7 +457,9 @@ describe("gate seam job ownership", () => {
       expect(failDetails.kind).toBe("infra");
       expect(failDetails.cleanup).toMatchObject({
         kind: "infra",
-        cause: expect.stringContaining("did not drain within 2000 ms"),
+        cause: expect.stringContaining(
+          `did not drain within ${JOB_DRAIN_MS} ms`,
+        ),
       });
       expect(calls).toEqual(["terminate", "close", "terminate", "close"]);
     } finally {

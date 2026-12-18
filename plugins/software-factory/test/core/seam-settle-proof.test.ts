@@ -6,6 +6,7 @@ import {
   endSeam,
   SeamCleanupUnresolvedError,
   reapGateProcesses,
+  REAP_SETTLE_MS,
   trackSeamGroup,
 } from "../../src/core/seam-processes.js";
 import type { CapturedGroup } from "../../src/core/types.js";
@@ -25,6 +26,9 @@ function proc(
 function groupProof(pgid: number, startedAt: number): CapturedGroup {
   return { pgid, identity: { pid: pgid, startedAt } };
 }
+
+/** The stubborn-holder cases wait out one real settle deadline; the bun timeout must cover it under load. */
+const SETTLE_DEADLINE_TEST_MS = REAP_SETTLE_MS + 30_000;
 
 interface TableFixture {
   readonly signals: Array<[number, NodeJS.Signals]>;
@@ -68,25 +72,29 @@ function tableFixture(initial: OsProcess[] | undefined): TableFixture {
 }
 
 describe("seam settle proof", () => {
-  it("a stubborn holder cannot clear at the settle deadline", async () => {
-    const fixture = tableFixture([proc(900, 1, 1000, 900)]);
-    try {
-      await expect(
-        endSeam({
-          seamId: newSeamId(),
-          pid: 900,
-          roots: [],
-          captured: [groupProof(900, 1000)],
-          abnormal: true,
-        }),
-      ).rejects.toThrow(SeamCleanupUnresolvedError);
-      expect(fixture.signals).toContainEqual([900, "SIGTERM"]);
-      expect(fixture.signals).toContainEqual([900, "SIGKILL"]);
-      expect(fixture.table?.map((item) => item.pid)).toEqual([900]);
-    } finally {
-      fixture.restore();
-    }
-  }, 15_000);
+  it(
+    "a stubborn holder cannot clear at the settle deadline",
+    async () => {
+      const fixture = tableFixture([proc(900, 1, 1000, 900)]);
+      try {
+        await expect(
+          endSeam({
+            seamId: newSeamId(),
+            pid: 900,
+            roots: [],
+            captured: [groupProof(900, 1000)],
+            abnormal: true,
+          }),
+        ).rejects.toThrow(SeamCleanupUnresolvedError);
+        expect(fixture.signals).toContainEqual([900, "SIGTERM"]);
+        expect(fixture.signals).toContainEqual([900, "SIGKILL"]);
+        expect(fixture.table?.map((item) => item.pid)).toEqual([900]);
+      } finally {
+        fixture.restore();
+      }
+    },
+    SETTLE_DEADLINE_TEST_MS,
+  );
 
   it("settles only on a fresh clean snapshot taken after signalling", async () => {
     const fixture = tableFixture([proc(910, 1, 1000, 910)]);
@@ -174,88 +182,40 @@ describe("seam settle proof", () => {
     }
   }, 15_000);
 
-  it("removal with a surviving holder stays unresolved, then a verified empty snapshot clears it", async () => {
-    const dir = makeTmp("seam-settle-removal-stubborn-");
-    const seamId = newSeamId();
-    const release = trackSeamGroup(dir, 300, seamId);
-    const fixture = tableFixture([proc(300, 1, 1000, 300)]);
-    try {
-      await expect(reapGateProcesses(dir)).rejects.toThrow(
-        SeamCleanupUnresolvedError,
-      );
-      expect(fixture.signals).toContainEqual([300, "SIGTERM"]);
-      expect(fixture.signals).toContainEqual([300, "SIGKILL"]);
-      expect(fixture.table?.map((item) => item.pid)).toEqual([300]);
-      fixture.set([]);
-      await reapGateProcesses(dir);
-    } finally {
-      fixture.restore();
-      release();
-    }
-  }, 15_000);
-
-  it("a stubborn unmarked descendant keeps endSeam unresolved until verified recovery reaps it", async () => {
-    const dir = makeTmp("seam-settle-unmarked-descendant-");
-    const seamId = newSeamId();
-    const release = trackSeamGroup(dir, 100, seamId);
-    const fixture = tableFixture([
-      proc(100, 1, 1200, 100),
-      proc(101, 100, 1300, 101),
-    ]);
-    fixture.onKill = (_pgid) => {
-      if (_pgid === 100) {
-        fixture.set(
-          (fixture.table ?? []).filter((item) => item.pgid !== _pgid),
+  it(
+    "removal with a surviving holder stays unresolved, then a verified empty snapshot clears it",
+    async () => {
+      const dir = makeTmp("seam-settle-removal-stubborn-");
+      const seamId = newSeamId();
+      const release = trackSeamGroup(dir, 300, seamId);
+      const fixture = tableFixture([proc(300, 1, 1000, 300)]);
+      try {
+        await expect(reapGateProcesses(dir)).rejects.toThrow(
+          SeamCleanupUnresolvedError,
         );
+        expect(fixture.signals).toContainEqual([300, "SIGTERM"]);
+        expect(fixture.signals).toContainEqual([300, "SIGKILL"]);
+        expect(fixture.table?.map((item) => item.pid)).toEqual([300]);
+        fixture.set([]);
+        await reapGateProcesses(dir);
+      } finally {
+        fixture.restore();
+        release();
       }
-    };
-    try {
-      await expect(
-        endSeam({
-          seamId,
-          pid: 100,
-          roots: [],
-          captured: [groupProof(100, 1200)],
-          abnormal: true,
-          release,
-        }),
-      ).rejects.toThrow(SeamCleanupUnresolvedError);
-      expect(fixture.table?.map((item) => item.pid)).toEqual([101]);
-      const signalsBeforeRecovery = fixture.signals.length;
-      fixture.onKill = (_pgid) => {
-        fixture.set(
-          (fixture.table ?? []).filter((item) => item.pgid !== _pgid),
-        );
-      };
-      await reapGateProcesses(dir);
-      expect(fixture.signals.slice(signalsBeforeRecovery)).toContainEqual([
-        101,
-        "SIGTERM",
-      ]);
-      expect(fixture.table).toEqual([]);
-    } finally {
-      fixture.restore();
-      release();
-    }
-  }, 15_000);
+    },
+    SETTLE_DEADLINE_TEST_MS,
+  );
 
-  it("a stubborn unmarked descendant keeps reapGateProcesses unresolved until its fresh proof settles", async () => {
-    const dir = makeTmp("seam-settle-unmarked-descendant-reap-");
-    const seamId = newSeamId();
-    const release = trackSeamGroup(dir, 100, seamId);
-    const fixture = tableFixture(undefined);
-    try {
-      await expect(
-        endSeam({
-          seamId,
-          pid: 100,
-          roots: [],
-          captured: [groupProof(100, 1200)],
-          abnormal: true,
-          release,
-        }),
-      ).rejects.toThrow(SeamCleanupUnresolvedError);
-      fixture.set([proc(100, 1, 1200, 100), proc(101, 100, 1300, 101)]);
+  it(
+    "a stubborn unmarked descendant keeps endSeam unresolved until verified recovery reaps it",
+    async () => {
+      const dir = makeTmp("seam-settle-unmarked-descendant-");
+      const seamId = newSeamId();
+      const release = trackSeamGroup(dir, 100, seamId);
+      const fixture = tableFixture([
+        proc(100, 1, 1200, 100),
+        proc(101, 100, 1300, 101),
+      ]);
       fixture.onKill = (_pgid) => {
         if (_pgid === 100) {
           fixture.set(
@@ -263,25 +223,85 @@ describe("seam settle proof", () => {
           );
         }
       };
-      await expect(reapGateProcesses(dir)).rejects.toThrow(
-        SeamCleanupUnresolvedError,
-      );
-      expect(fixture.table?.map((item) => item.pid)).toEqual([101]);
-      const signalsBeforeRecovery = fixture.signals.length;
-      fixture.onKill = (_pgid) => {
-        fixture.set(
-          (fixture.table ?? []).filter((item) => item.pgid !== _pgid),
+      try {
+        await expect(
+          endSeam({
+            seamId,
+            pid: 100,
+            roots: [],
+            captured: [groupProof(100, 1200)],
+            abnormal: true,
+            release,
+          }),
+        ).rejects.toThrow(SeamCleanupUnresolvedError);
+        expect(fixture.table?.map((item) => item.pid)).toEqual([101]);
+        const signalsBeforeRecovery = fixture.signals.length;
+        fixture.onKill = (_pgid) => {
+          fixture.set(
+            (fixture.table ?? []).filter((item) => item.pgid !== _pgid),
+          );
+        };
+        await reapGateProcesses(dir);
+        expect(fixture.signals.slice(signalsBeforeRecovery)).toContainEqual([
+          101,
+          "SIGTERM",
+        ]);
+        expect(fixture.table).toEqual([]);
+      } finally {
+        fixture.restore();
+        release();
+      }
+    },
+    SETTLE_DEADLINE_TEST_MS,
+  );
+
+  it(
+    "a stubborn unmarked descendant keeps reapGateProcesses unresolved until its fresh proof settles",
+    async () => {
+      const dir = makeTmp("seam-settle-unmarked-descendant-reap-");
+      const seamId = newSeamId();
+      const release = trackSeamGroup(dir, 100, seamId);
+      const fixture = tableFixture(undefined);
+      try {
+        await expect(
+          endSeam({
+            seamId,
+            pid: 100,
+            roots: [],
+            captured: [groupProof(100, 1200)],
+            abnormal: true,
+            release,
+          }),
+        ).rejects.toThrow(SeamCleanupUnresolvedError);
+        fixture.set([proc(100, 1, 1200, 100), proc(101, 100, 1300, 101)]);
+        fixture.onKill = (_pgid) => {
+          if (_pgid === 100) {
+            fixture.set(
+              (fixture.table ?? []).filter((item) => item.pgid !== _pgid),
+            );
+          }
+        };
+        await expect(reapGateProcesses(dir)).rejects.toThrow(
+          SeamCleanupUnresolvedError,
         );
-      };
-      await reapGateProcesses(dir);
-      expect(fixture.signals.slice(signalsBeforeRecovery)).toContainEqual([
-        101,
-        "SIGTERM",
-      ]);
-      expect(fixture.table).toEqual([]);
-    } finally {
-      fixture.restore();
-      release();
-    }
-  }, 15_000);
+        expect(fixture.table?.map((item) => item.pid)).toEqual([101]);
+        const signalsBeforeRecovery = fixture.signals.length;
+        fixture.onKill = (_pgid) => {
+          fixture.set(
+            (fixture.table ?? []).filter((item) => item.pgid !== _pgid),
+          );
+        };
+        await reapGateProcesses(dir);
+        expect(fixture.signals.slice(signalsBeforeRecovery)).toContainEqual([
+          101,
+          "SIGTERM",
+        ]);
+        expect(fixture.table).toEqual([]);
+      } finally {
+        fixture.restore();
+        release();
+      }
+    },
+    SETTLE_DEADLINE_TEST_MS,
+  );
 });
