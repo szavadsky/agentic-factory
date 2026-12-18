@@ -142,4 +142,30 @@ describe("streamed probe reply", () => {
     expect(aborts).toEqual(["no-progress"]);
     expect(silence.note).toBe("probe delivered, no reply within 200ms");
   });
+
+  it("a post-yield reply cannot extend the wait", async () => {
+    const { silence, extended } = streamedSilence();
+    await silence.onNoProgressTimer();
+    expect(silence.note).toBe("probe delivered, awaiting reply");
+    // The yield drops the pending reply wait; a Silent text arriving
+    // afterwards is not consumed as the probe reply and cannot extend.
+    silence.clearReplyWait();
+    expect(silence.awaitingReply).toBe(false);
+    silence.accumulateReply({
+      type: "message_end",
+      message: textMessage("Silent 60"),
+    });
+    expect(extended).toEqual([]);
+    expect(silence.note).toBe("probe delivered, awaiting reply");
+  });
+
+  it("no reply with no tool open aborts at the reply deadline", async () => {
+    const { silence, aborts } = toolSilence();
+    await silence.onNoProgressTimer();
+    expect(silence.awaitingReply).toBe(true);
+    await silence.onNoProgressTimer();
+    expect(aborts).toEqual(["no-progress"]);
+    expect(silence.note).toBe("probe delivered, no reply within 200ms");
+    expect(silence.awaitingReply).toBe(false);
+  });
 });

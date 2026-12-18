@@ -360,7 +360,7 @@ export function promptVars(
     qaStep ? "" : authorConcerns(records, task.slug, flow, [task]),
   );
   defineLazyPromptVar(vars, "fix_dispositions", () =>
-    fixDispositions(records, task.slug, flow, round, state),
+    fixDispositions(records, task.slug, flow, round, state, qaStep),
   );
   defineLazyPromptVar(vars, "upscope_raise", () =>
     openUpscopeRaiseText(records, task.slug, round, flow, task.revision),

@@ -9,6 +9,14 @@ import { makeTmp, removeTree } from "../helpers/tmp.js";
 import { SPAWN_ALLOWANCE_MS } from "../helpers/host-latency.js";
 
 /**
+ * Test budget stacking the turn's own sub-budgets: the cold stub compile in
+ * `fixture()`, the ready wait (60 s + allowance), the 10 s baseline-stats
+ * request, the abort tier, and the three 10 s finish queries plus close and
+ * seam settlement. A slow-but-progressing turn must not meet the bun timeout.
+ */
+const TEST_TIMEOUT_MS = 120_000 + SPAWN_ALLOWANCE_MS * 6;
+
+/**
  * A fake omp that never emits `message_end`: the only text on the wire is the
  * session-scoped `get_last_assistant_text`, which answers with a prior turn's
  * answer when resumed. `productive` switches the post-prompt stats to a real
@@ -139,7 +147,7 @@ describe("omp glitch turn text", () => {
         fake.cleanup();
       }
     },
-    120_000 + SPAWN_ALLOWANCE_MS,
+    TEST_TIMEOUT_MS,
   );
 
   it(
@@ -168,6 +176,6 @@ describe("omp glitch turn text", () => {
         fake.cleanup();
       }
     },
-    120_000 + SPAWN_ALLOWANCE_MS,
+    TEST_TIMEOUT_MS,
   );
 });

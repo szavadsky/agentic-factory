@@ -95,6 +95,14 @@ describe("boundary debt register", () => {
         yaml.stringify({ slugs: [], goal: false, closed: "fixed on head" }),
         "utf8",
       );
+      fs.writeFileSync(
+        path.join(
+          holdsDir(runtime.store),
+          `${recordedConcernId(CROSS_CONCERN)}.yaml`,
+        ),
+        yaml.stringify({ slugs: [], goal: false }),
+        "utf8",
+      );
       await runtime.store.appendRecord(
         {
           iteration: 1,

@@ -19,6 +19,7 @@ import {
   unprovenExclusions,
 } from "./seam-proof.js";
 import { markedGroups, ownPgid, treeGroupsFor } from "./seam-groups.js";
+import { terminateSeamJob } from "./seam-job.js";
 import {
   dirKey,
   forgetUnresolved,
@@ -108,6 +109,48 @@ function anchorRemovalProofs(
   );
 }
 
+/** Terminates each removed seam's job, combining failures across seams. */
+async function terminateRemovedJobs(
+  seamIds: Iterable<string>,
+): Promise<Error | undefined> {
+  let failure: Error | undefined;
+  for (const seamId of new Set(seamIds)) {
+    const jobFailure = await terminateSeamJob(seamId);
+    if (jobFailure === undefined) continue;
+    failure =
+      failure === undefined
+        ? jobFailure
+        : new Error(`${failure.message}; ${jobFailure.message}`);
+  }
+  return failure;
+}
+
+/** Records the removal unresolved and throws with any job drain failure. */
+function throwUnresolvedRemoval(
+  removed: ReturnType<typeof takeTrackedUnder>,
+  key: string,
+  seamId: string,
+  captured: readonly CapturedGroup[],
+  jobFailure: Error | undefined,
+): never {
+  recordUnresolved(removed, key, captured);
+  throw new SeamCleanupUnresolvedError(seamId, key, jobFailure);
+}
+
+/** Drains removed seams' jobs for a clean snapshot, or stays unresolved. */
+async function drainRemovedJobs(
+  removed: ReturnType<typeof takeTrackedUnder>,
+  key: string,
+  seamId: string,
+  seamIds: readonly string[],
+  captured: readonly CapturedGroup[],
+): Promise<void> {
+  const jobFailure = await terminateRemovedJobs(seamIds);
+  if (jobFailure !== undefined) {
+    throwUnresolvedRemoval(removed, key, seamId, captured, jobFailure);
+  }
+}
+
 /**
  * Kills process groups of seams registered under `dir` (and descendant trees)
  * plus other marked strays, carrying each group's snapshot identity through
@@ -118,9 +161,13 @@ function anchorRemovalProofs(
  * replacement under them. Then settles on fresh snapshots for up to
  * `REAP_SETTLE_MS`: signals the anchored targets, always re-snapshots after
  * signalling, and returns clean (forgetting unresolved) only when a fresh
- * snapshot finds no anchored targets. A recorded failure surfaces even when
- * untracked: survivors at the settle deadline, missing proof, or an
- * unavailable snapshot records the anchor built so far and throws
+ * snapshot finds no anchored targets and the seam jobs of removed and
+ * unresolved entries drain cleanly. The jobs are terminated on every exit
+ * path — snapshot unavailable, clean snapshot, settle deadline, and
+ * unresolved signal — and a job failure is folded into the unresolved
+ * error's reason. A recorded failure surfaces even when
+ * untracked: survivors at the settle deadline, missing proof, a failed job
+ * termination, or an unavailable snapshot records the anchor built so far and throws
  * `SeamCleanupUnresolvedError`. Removal calls this before deleting the
  * directory; the factory's own group is never a target.
  */
@@ -131,6 +178,10 @@ export async function reapGateProcesses(dir: string): Promise<void> {
   if (removed.length === 0 && unresolved.length === 0) return;
 
   const seamId = unresolved[0]?.[0] ?? removed[0]?.seamId ?? "unknown";
+  const seamIds = [
+    ...removed.map((entry) => entry.seamId),
+    ...unresolved.map(([id]) => id),
+  ];
   const storedProofs: CapturedGroup[] = mergeCapturedProofs(
     [],
     unresolved.flatMap(([, record]) => record.captured),
@@ -140,8 +191,13 @@ export async function reapGateProcesses(dir: string): Promise<void> {
   for (;;) {
     const processes = hostOs().processes();
     if (processes === undefined) {
-      recordUnresolved(removed, key, anchored ?? storedProofs);
-      throw new SeamCleanupUnresolvedError(seamId, key);
+      throwUnresolvedRemoval(
+        removed,
+        key,
+        seamId,
+        anchored ?? storedProofs,
+        await terminateRemovedJobs(seamIds),
+      );
     }
     let currentAnchored = anchored;
     if (currentAnchored === undefined) {
@@ -152,17 +208,28 @@ export async function reapGateProcesses(dir: string): Promise<void> {
     currentAnchored = mergeCapturedProofs(currentAnchored, targets);
     anchored = currentAnchored;
     if (targets.length === 0) {
+      await drainRemovedJobs(removed, key, seamId, seamIds, currentAnchored);
       for (const [id] of unresolved) forgetUnresolved(id);
       return;
     }
     if (Date.now() >= deadline) {
-      recordUnresolved(removed, key, currentAnchored);
-      throw new SeamCleanupUnresolvedError(seamId, key);
+      throwUnresolvedRemoval(
+        removed,
+        key,
+        seamId,
+        currentAnchored,
+        await terminateRemovedJobs(seamIds),
+      );
     }
     const result = await terminateCapturedGroups(targets);
     if (result.unresolved) {
-      recordUnresolved(removed, key, currentAnchored);
-      throw new SeamCleanupUnresolvedError(seamId, key);
+      throwUnresolvedRemoval(
+        removed,
+        key,
+        seamId,
+        currentAnchored,
+        await terminateRemovedJobs(seamIds),
+      );
     }
   }
 }

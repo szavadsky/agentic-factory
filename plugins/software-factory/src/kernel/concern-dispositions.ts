@@ -15,7 +15,6 @@
  */
 
 import { normalizeConcernText, recordedConcernId } from "../core/concerns.js";
-import { epicByTask } from "./context-pack/debt.js";
 import { applyArchitectTurn } from "./concern-architect-turn.js";
 import type {
   ConcernDerivation,
@@ -38,7 +37,9 @@ import {
   taskLandedMaps,
 } from "./concern-identities.js";
 import { dispositionLeavesOpen, markAddressed } from "./concern-state.js";
+import { epicByTask } from "./context-pack/debt.js";
 import { isCleanupUnresolved } from "./gate-evidence.js";
+import { applyAgreedDismissals, reviewDismissals } from "./review-pushback.js";
 import { TESTER_STEP } from "./tester-types.js";
 import type { RecordedConcern, StepRecord, TaskFile } from "./types.js";
 
@@ -56,29 +57,6 @@ export {
 
 function evidenceKey(evidence: string | undefined): string {
   return normalizeConcernText(evidence ?? "");
-}
-
-/** A turn whose outcome may carry a review dismissal mark. */
-function isReviewRecord(rec: StepRecord): boolean {
-  return (
-    rec.step === "review" ||
-    rec.step === "adjudicate" ||
-    rec.outcome?.verdict !== undefined
-  );
-}
-
-/** Latest dismissal seq per dismissed concern identity. */
-function dismissalSeqs(records: readonly StepRecord[]): Map<string, number> {
-  const seqs = new Map<string, number>();
-  for (const rec of records) {
-    if (!rec.outcome || !isReviewRecord(rec)) continue;
-    for (const concern of rec.outcome.concerns) {
-      if (concern.dismiss !== "immaterial") continue;
-      const id = recordedConcernId(concern);
-      seqs.set(id, Math.max(seqs.get(id) ?? -1, rec.seq));
-    }
-  }
-  return seqs;
 }
 
 function calibrationRank(calibration: string): number {
@@ -118,6 +96,13 @@ function addRaiseFact(
       state.disposition = undefined;
       state.addressedSnapshot = undefined;
     }
+  } else if (
+    state?.agreementDismissed &&
+    state.disposition?.kind === "dismissed" &&
+    rec.seq > (state.disposition?.seq ?? -1)
+  ) {
+    state.disposition = undefined;
+    state.agreementDismissed = false;
   }
   if (!state) {
     state = {
@@ -315,7 +300,12 @@ function applyFolds(
   }
   for (const [id, candidates] of owners) {
     const state = states.get(id);
-    if (!state || state.disposition?.kind === "addressed") continue;
+    if (
+      !state ||
+      state.disposition?.kind === "addressed" ||
+      state.agreementDismissed
+    )
+      continue;
     const open = candidates.find((c) => c.landed === undefined);
     if (open) {
       state.disposition = {
@@ -376,6 +366,7 @@ function applyHolds(
           reason: hold.closed,
         };
         state.holdClosed = true;
+        state.agreementDismissed = false;
       } else if (!state.disposition) {
         state.disposition = {
           id,
@@ -396,9 +387,12 @@ function applyCheckerReopens(states: Map<string, State>): void {
       state.disposition &&
       (state.disposition.kind === "task" ||
         state.disposition.kind === "duplicate" ||
-        (state.disposition.kind === "dismissed" && state.holdClosed))
-    )
+        (state.disposition.kind === "dismissed" &&
+          (state.holdClosed || state.agreementDismissed)))
+    ) {
       state.disposition = undefined;
+      state.agreementDismissed = false;
+    }
   }
 }
 
@@ -410,7 +404,7 @@ export function deriveConcerns(
   const sorted = [...records].sort((a, b) => a.seq - b.seq);
   const aliases = buildConcernAliases(sorted);
   const resolve: ResolveRef = (ref) => resolveConcernRef(aliases, ref);
-  const dismissals = dismissalSeqs(sorted);
+  const { permanent: dismissals, agreedAt } = reviewDismissals(sorted);
   const dismissedNew = new Set<string>();
   for (const id of dismissals.keys())
     for (const hit of resolve(id)) dismissedNew.add(hit);
@@ -430,6 +424,7 @@ export function deriveConcerns(
     applyArchitectTurn(states, rec, sorted, bySlug);
     applyPlanCheckEntries(states, rec, resolve, reopenedAt);
     applyDebtClosedEntries(states, rec, resolve);
+    applyAgreedDismissals(states, rec.seq, agreedAt, resolve);
   }
   applyFolds(states, tasks, resolve, landedAt, cancelled);
   applyHolds(states, opts.holds ?? [], resolve);

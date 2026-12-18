@@ -28,6 +28,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { writeHold } from "./steer-helpers.js";
 import { PLAN } from "./steer-holds-helpers.js";
 import { outcome } from "./test-env.js";
 import { promptWithMap } from "./turn-map-helpers.js";
@@ -71,6 +72,8 @@ async function appendConcerns(
       outcome: outcome({ summary: `${slug} shipped`, concerns: [...concerns] }),
     },
   );
+  for (const concern of concerns)
+    writeHold(runtime, recordedConcernId(concern), []);
 }
 
 function previewIds(
@@ -369,7 +372,13 @@ describe("bounded pack previews carry and retire exactly the exposed concerns", 
         concernRecords: records,
         debtRecords: [],
         tasks: [],
-        scope: { audience: { kind: "goal" } },
+        scope: {
+          audience: { kind: "goal" },
+          holds: [
+            { steer: recordedConcernId(CROSS) },
+            { steer: recordedConcernId(STALE) },
+          ],
+        },
         planText: "",
       }).forwarded.map((concern) => concern.id);
       expect(forwarded).toEqual(

@@ -250,9 +250,55 @@ async function recordFreshCut(
       seq: record.seq,
     });
   } catch (err) {
-    await finishWithInfraError(turn, err);
+    await finishWithInfraError(turn, err, { tree: opts.tree });
     throw err;
   }
+}
+
+/**
+ * Whether a cut record's evidence is stale, incomplete or infra-tainted and
+ * must be rechecked: reusing it would either skew identity, force every fix
+ * round to re-adjudicate, or leave a host stop as final cut evidence.
+ */
+function cutNeedsRecheck(record: StepRecord | undefined): boolean {
+  return (
+    record?.stop?.kind === "infra" ||
+    (record?.checks ?? []).some(
+      (check) =>
+        isInfraCheck(check) ||
+        isCleanupUnresolved(check) ||
+        isStaleGateCheck(check) ||
+        isIncompleteGateEvidence(check),
+    )
+  );
+}
+
+/**
+ * A tree-less cut record may fall through only when the pristine worktree
+ * still carries the current tree, proving that tree is the one the original
+ * cut judged; missing provenance cannot recheck the original cut.
+ */
+async function guardTreelessCutRecord(
+  runtime: KernelRuntime,
+  task: TaskFile,
+  ensured: EnsuredWorktree,
+  meta: { iteration: number; round: number },
+  existing: StepRecord | undefined,
+  currentTree: string,
+): Promise<void> {
+  if (!existing || existing.tree !== undefined) return;
+  const worktreeTree = await taskTreeTuple(runtime, task.slug, ensured.path);
+  if (worktreeTree === currentTree) return;
+  const err = new Error(
+    `cut record for "${task.slug}" has no recorded tree; missing provenance cannot recheck the original cut`,
+  );
+  const turn = await startChecks(
+    runtime.store,
+    { iteration: meta.iteration, slug: task.slug, round: meta.round },
+    { step: CUT_GATES_STEP },
+  );
+  await finishWithInfraError(turn, err);
+  throw err;
 }
 
 /**
@@ -280,28 +326,22 @@ export async function ensureCutBaseline(
         r.endedAt,
     )
     .sort((a, b) => b.seq - a.seq)[0];
-  // A cut record whose evidence is stale, incomplete or infra is rechecked:
-  // reusing it would either skew identity, force every fix round to
-  // re-adjudicate, or leave a host stop as final cut evidence.
-  if (
-    existing &&
-    !(existing.checks ?? []).some(
-      (check) =>
-        isInfraCheck(check) ||
-        isCleanupUnresolved(check) ||
-        isStaleGateCheck(check) ||
-        isIncompleteGateEvidence(check),
-    )
-  )
-    return;
-  // A stale or incomplete record still names the tree it judged; recheck that
-  // tree even after the task branch or goal head has moved past it.
+  if (existing && !cutNeedsRecheck(existing)) return;
+  // The recorded tree is the only provenance a recheck may judge, even after
+  // the task branch or goal head has moved past it; the current head is a
+  // candidate only for a first cut (no recorded tree).
   const recordedTree = existing?.tree;
   const currentTree = await ensuredHeadTreeTuple(runtime, ensured);
+  await guardTreelessCutRecord(
+    runtime,
+    task,
+    ensured,
+    meta,
+    existing,
+    currentTree,
+  );
   const candidates =
-    recordedTree !== undefined && recordedTree !== currentTree
-      ? [recordedTree, currentTree]
-      : [recordedTree ?? currentTree];
+    recordedTree !== undefined ? [recordedTree] : [currentTree];
   for (const candidate of candidates) {
     const judged = judgedTree(records, candidate, NO_PREEXISTING);
     if (judged) {

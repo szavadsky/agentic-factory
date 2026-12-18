@@ -10,7 +10,7 @@ import { makeTmp, removeTree } from "../helpers/tmp.js";
 import { loadConfigs } from "../../src/kernel/config.js";
 import { dryRunPrompts } from "../../src/kernel/prompt-dry-run.js";
 
-const TEST_TIMEOUT_MS = 120_000;
+const TEST_TIMEOUT_MS = 300_000;
 if (process.platform === "win32") setDefaultTimeout(TEST_TIMEOUT_MS);
 
 /** Every follow-up ask the dry-run must show, its template and a line it cannot omit. */

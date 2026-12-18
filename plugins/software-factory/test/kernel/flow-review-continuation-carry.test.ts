@@ -16,6 +16,7 @@ import {
   goalCheckout,
   makeRuntime,
   scriptDecider,
+  scriptStallJudgedNothing,
   scriptStallLeave,
   setupFlowRepo,
   writeTask,
@@ -147,6 +148,7 @@ describe("review last call", () => {
     await runDispatchScenario({
       tasks: [task("task", { scope: ["task.txt"] })],
       script: (harness) => {
+        scriptStallJudgedNothing(harness);
         const implement = (content: string) => (req: any, ctx: any) => {
           fs.writeFileSync(
             path.join(req.cwd!, "task.txt"),

@@ -72,10 +72,6 @@ registry below remains for single cases.
 - writeStubExecutable > runs two different scripts from one cached runner, compiling nothing for the second
 - writeStubExecutable bun shims > runs a PATH-first bun stub once with arguments intact through paths with spaces
 
-## test/helpers/tmp-repo.test.ts (1)
-
-- createTmpRepo > routes the repo, its worktrees and git's TMPDIR through tmpBase
-
 ## test/helpers/tmp.test.ts (2)
 
 - makeTmp > falls back to the host temp root when TMPDIR sits inside a git repository
@@ -93,10 +89,6 @@ registry below remains for single cases.
 - launch follows base advances into the integration branch > merges cleanly when the integration branch squashed the same base delta
 - launch follows base advances into the integration branch > recovers a crash-sealed merge before following the base
 - launch follows base advances into the integration branch > reports git's stderr when the target repo refuses a non-fast-forward merge
-
-## test/kernel/base-red-signatures-inherited-red.test.ts (1)
-
-- inherited red is matched per signature, not per gate > records the baseline root its gate ran from so a task worktree matches
 
 ## test/kernel/base-red-signatures.test.ts (2)
 
@@ -348,10 +340,6 @@ registry below remains for single cases.
 
 - resume is normal dispatch — relaunch > reaps the dead launch, commits its tree and relaunches the same turn with work kept
 
-## test/kernel/saga-boundary.test.ts (1)
-
-- saga boundary at depth 2 > runs one subarchitect per epic, chains concerns upward, and leaves a done epic out of the middle iteration
-
 ## test/kernel/saga-checker-budget.test.ts (1)
 
 - saga checker budget at depth 2 > stops an escalating epic checker at planCheckRounds and still runs the top
@@ -568,7 +556,6 @@ latency/timeouts made the tests too slow or unreliable to run there.
 
 ## Added after run 49680894335 (frozen-head stabilization)
 
-- test/kernel/gate-findings.test.ts — a gate with no report > adjudicates a shell-only gate fixture by exit code and log, plus optional regexes (Windows follow-up: gate output paths print in MSYS /tmp form while recorded roots are C:\... paths, so root normalisation misses and inherited reds read as new)
 - test/kernel/promote-task.test.ts — promote barrier > drains the wave at a ready promote task and stops for the operator (Windows follow-up: kernel exception during beta's wave action adjudicates to infra instead of the promote stop)
 
 ## Linux-bwrap-disabled tests

@@ -19,13 +19,22 @@ describe("runProcess abort immediacy (Windows)", () => {
     async () => {
       const controller = new AbortController();
       const pids: number[] = [];
+      let resolveSpawned: (pid: number) => void = () => undefined;
+      const spawned = new Promise<number>((resolve) => {
+        resolveSpawned = resolve;
+      });
       const pending = runProcess({
         cmd: [process.execPath, "-e", "setInterval(() => {}, 1000)"],
         cwd: process.cwd(),
         signal: controller.signal,
-        onSpawn: (pid) => pids.push(pid),
+        onSpawn: (pid) => {
+          pids.push(pid);
+          resolveSpawned(pid);
+        },
       });
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      // Abort only once the spawn is registered: under load the spawn takes
+      // seconds, and an abort fired before registration is never wired.
+      await spawned;
       controller.abort();
       const res = await pending;
       expect(res.aborted).toBe(true);
@@ -75,6 +84,7 @@ describe("runProcess late kill vs pid reuse (fake Windows table)", () => {
   async function flipCase(opts: {
     childExitMs: number;
     flipAfterAbortMs?: number;
+    flipOnDeath?: boolean;
     settleMs: number;
   }): Promise<{ execs: string[][]; pid: number; aborted: boolean }> {
     const dir = makeTmp("proc-late-kill-");
@@ -121,6 +131,14 @@ describe("runProcess late kill vs pid reuse (fake Windows table)", () => {
           if (row) row.createTicks = T2;
         }, opts.flipAfterAbortMs);
       }
+      if (opts.flipOnDeath) {
+        // Flip the token as soon as the death is polled, not on a wall-clock
+        // timer the loaded host can reorder against the 500 ms late kill.
+        void waitDead([pid]).then(() => {
+          const row = rows[0];
+          if (row) row.createTicks = T2;
+        });
+      }
       controller.abort();
       fs.writeFileSync(goFile, "go");
       const res = await pending;
@@ -137,12 +155,12 @@ describe("runProcess late kill vs pid reuse (fake Windows table)", () => {
   it(
     "the 500 ms late SIGKILL never targets a pid whose leader exit was observed",
     async () => {
-      // Child exits 400 ms after abort; the late timer fires 500 ms after abort
-      // with the pid already reused (token flipped at 450 ms). Removing the
-      // guard records a second taskkill here.
+      // The child exits at once on go and the token flips when that death is
+      // observed, both ahead of the 500 ms late timer. Removing either guard
+      // records a second taskkill here.
       const { execs, pid, aborted } = await flipCase({
-        childExitMs: 400,
-        flipAfterAbortMs: 450,
+        childExitMs: 0,
+        flipOnDeath: true,
         settleMs: 650,
       });
       expect(aborted).toBe(true);
@@ -171,10 +189,10 @@ describe("runProcess late kill vs pid reuse (fake Windows table)", () => {
   it(
     "an observed exit blocks the late SIGKILL even while the token still matches",
     async () => {
-      // The child exits 50 ms after abort; the fake table keeps the spawn token
+      // The child exits at once on go; the fake table keeps the spawn token
       // after it exits, so only the observed-exit guard can suppress the late kill.
       const { execs, pid, aborted } = await flipCase({
-        childExitMs: 50,
+        childExitMs: 0,
         settleMs: 650,
       });
       expect(aborted).toBe(true);
@@ -197,19 +215,26 @@ describe("runProcess unverified identity (fake Windows table)", () => {
     const beforeKill: number[] = [];
     const controller = new AbortController();
     let pid = 0;
+    let resolveSpawned: (pid: number) => void = () => undefined;
+    const spawned = new Promise<number>((resolve) => {
+      resolveSpawned = resolve;
+    });
     const pending = runProcess(
       {
         cmd: [process.execPath, "-e", "setInterval(() => {}, 1000)"],
         cwd: process.cwd(),
         signal: controller.signal,
-        onSpawn: (spawned) => {
-          pid = spawned;
+        onSpawn: (spawnedPid) => {
+          pid = spawnedPid;
+          resolveSpawned(spawnedPid);
         },
         onBeforeKill: (target) => beforeKill.push(target),
       },
       fakeWindowsOs(rows, execs),
     );
-    await sleep(100);
+    // Wait for the registered spawn, not a fixed sleep: under load the spawn
+    // outlasts 100 ms, and aborting before registration is never wired.
+    await spawned;
     if (row === "mismatched") {
       rows[0] = { pid, ppid: 1, createTicks: T2 };
     }

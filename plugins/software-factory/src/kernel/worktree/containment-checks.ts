@@ -11,8 +11,10 @@ import type {
   ContainmentOptions,
   ContainmentSnapshot,
   MoveExplained,
+  RepoCheckoutState,
   RepoWorktreeState,
   SurfaceChanges,
+  WorktreeState,
 } from "./types.js";
 import {
   appendContainmentIncident,
@@ -29,6 +31,7 @@ import {
   outsideSurfaceChanges,
   repoCheckoutStates,
   repoRootStates,
+  taskBranchBreaches,
   taskWorktreeRepos,
 } from "./containment-repos.js";
 import { taskSlugForWorktree, taskWorktreesRoot } from "./names.js";
@@ -45,27 +48,41 @@ export async function containmentSnapshot(
   taskWorktree: string,
 ): Promise<ContainmentSnapshot> {
   const at = new Date().toISOString();
-  const worktreeRepos = await taskWorktreeRepos(runtime, taskWorktree);
+  // One status spawn per distinct path per snapshot: the worktree, root and
+  // checkout derivations overlap in single-repo layouts, and their git reads
+  // are independent, so they run concurrently instead of stacking latency.
+  const stateByPath = new Map<string, Promise<WorktreeState>>();
+  const stateOf = (dir: string): Promise<WorktreeState> => {
+    const key = path.resolve(dir);
+    let state = stateByPath.get(key);
+    if (state === undefined) {
+      state = worktreeState(dir);
+      stateByPath.set(key, state);
+    }
+    return state;
+  };
+  const [worktreeRepos, roots, checkouts] = await Promise.all([
+    taskWorktreeRepos(runtime, taskWorktree),
+    repoRootStates(runtime, stateOf),
+    repoCheckoutStates(runtime, stateOf),
+  ]);
   const worktreePaths = worktreeRepos.map((repo) => repo.path);
-  const worktrees: RepoWorktreeState[] = [];
-  for (const repo of worktreeRepos) {
-    worktrees.push({
+  const worktrees: RepoWorktreeState[] = await Promise.all(
+    worktreeRepos.map(async (repo) => ({
       repoRoot: repo.repoRoot,
-      path: repo.path,
-      ...(await worktreeState(repo.path)),
-    });
-  }
+      path: path.resolve(repo.path),
+      ...(await stateOf(repo.path)),
+    })),
+  );
   const primaryWorktree =
     worktrees.find(
       (worktree) => path.resolve(worktree.path) === path.resolve(taskWorktree),
     ) ?? worktrees[0]!;
-  const roots = await repoRootStates(runtime);
   const root =
     roots.find(
       (entry) =>
         path.resolve(entry.repoRoot) === path.resolve(runtime.paths.repoRoot),
     ) ?? roots[0]!;
-  const checkouts = await repoCheckoutStates(runtime);
   const primaryCheckout =
     checkouts.find(
       (entry) =>
@@ -174,46 +191,6 @@ async function landingExplains(
     return false;
   }
   return seen > 0;
-}
-
-/** The branch-identity breaches, one per repo worktree that left its branch. */
-async function taskBranchBreaches(
-  taskWorktree: string,
-  expectedBranch: string | ((start: RepoWorktreeState) => string),
-  snapshot: ContainmentSnapshot,
-): Promise<string[]> {
-  const starts: RepoWorktreeState[] = snapshot.worktrees?.length
-    ? [...snapshot.worktrees]
-    : [
-        {
-          repoRoot: "",
-          path: taskWorktree,
-          branch: snapshot.branch,
-          head: "",
-          entries: [],
-        },
-      ];
-  const multiple = starts.length > 1;
-  const breaches: string[] = [];
-  for (const start of starts) {
-    const branch = await git(
-      start.path,
-      ["rev-parse", "--abbrev-ref", "HEAD"],
-      {
-        allowFail: true,
-      },
-    );
-    const now = branch.stdout.trim();
-    const expected =
-      typeof expectedBranch === "function"
-        ? expectedBranch(start)
-        : expectedBranch;
-    if (now === expected) continue;
-    breaches.push(
-      `HEAD is on "${now || "detached"}", not the task branch "${expected}"${multiple ? ` in ${start.path}` : ""}`,
-    );
-  }
-  return breaches;
 }
 
 /** Collapses a failed git command into one line for a recorded cause. */
@@ -398,8 +375,9 @@ function moveExplanations(
 async function goalSurfaceBreaches(
   runtime: KernelRuntime,
   snapshot: ContainmentSnapshot,
+  fresh?: readonly RepoCheckoutState[],
 ): Promise<{ signals: string[]; moves: string[]; records: StepRecord[] }> {
-  const checkouts = await repoCheckoutStates(runtime);
+  const checkouts = fresh ?? (await repoCheckoutStates(runtime));
   const records = await runtime.store.listRecords();
   const writes = {
     before: checkoutWritesAt(records, snapshot.at),
@@ -458,25 +436,27 @@ export async function containmentViolation(
   snapshot: ContainmentSnapshot,
   opts: ContainmentOptions = {},
 ): Promise<string | undefined> {
-  const breaches = await taskBranchBreaches(
-    taskWorktree,
-    expectedBranch,
-    snapshot,
-  );
+  const boundary = opts.mode === "boundary";
+  // The checkout derivation feeds both the branch and integration-surface
+  // checks, and the outside derivation is independent; fetch them
+  // concurrently so spawn latency overlaps, not stacks. With a sandbox the
+  // agent cannot write the main checkout, so its check is skipped.
+  const [checkouts, outside] = await Promise.all([
+    repoCheckoutStates(runtime),
+    runtime.configs.run.sandbox
+      ? Promise.resolve({ signals: [], moves: [] } as SurfaceChanges)
+      : repoRootStates(runtime).then((roots) =>
+          outsideSurfaceChanges(roots, snapshot, runtime),
+        ),
+  ]);
+  const [branchBreaches, surface] = await Promise.all([
+    taskBranchBreaches(taskWorktree, expectedBranch, snapshot, checkouts),
+    goalSurfaceBreaches(runtime, snapshot, checkouts),
+  ]);
+  const breaches = [...branchBreaches];
   breaches.push(
     ...combinedOutsideBreaches(snapshot, runtime.configs.repo.containment),
   );
-
-  const boundary = opts.mode === "boundary";
-  const surface = await goalSurfaceBreaches(runtime, snapshot);
-  // With a sandbox the agent cannot write the main checkout, so its check is skipped.
-  const outside: SurfaceChanges = runtime.configs.run.sandbox
-    ? { signals: [], moves: [] }
-    : await outsideSurfaceChanges(
-        await repoRootStates(runtime),
-        snapshot,
-        runtime,
-      );
   if (boundary) {
     breaches.push(...surface.signals);
   }

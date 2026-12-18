@@ -4,49 +4,14 @@ import {
   runValidate,
   STARTED,
   taskFile,
+  taskText,
+  writeSnapshot,
   withTmp,
   writeFile,
 } from "../helpers/validate.js";
 
 const PLAN =
   "# Plan\n\n## m1-shape — Plan shape\n\n- done: alpha exists.\n\n- alpha — the first file\n";
-
-function taskText(
-  slug: string,
-  revision: number,
-  doneWhen: string,
-  extra = "",
-): string {
-  return (
-    [
-      "---",
-      `slug: ${slug}`,
-      `title: ${slug}`,
-      "kind: task",
-      "flow: implement-review",
-      `revision: ${revision}`,
-      "deps: []",
-      "scope:",
-      '  - "src/**"',
-      ...(extra ? [extra] : []),
-      "---",
-      "",
-      `Done when: ${doneWhen}`,
-    ].join("\n") + "\n"
-  );
-}
-
-function writeSnapshot(
-  root: string,
-  seq: number,
-  texts: Record<string, string>,
-): void {
-  writeFile(
-    root,
-    `.records/demo/pm-snapshots/${seq}.json`,
-    JSON.stringify(texts, null, 2) + "\n",
-  );
-}
 
 function stallPmRecord(root: string, actionYaml: string): () => string {
   const pmRecord = ".records/demo/00043-i1-alpha-pm-r1";

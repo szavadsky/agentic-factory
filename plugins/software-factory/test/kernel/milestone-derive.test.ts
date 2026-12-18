@@ -12,6 +12,10 @@ import type { KernelRuntime } from "../../src/kernel/types.js";
 import { simpleTask } from "./e2e-helpers.js";
 import { ALIASES } from "./plan-review-fixtures.js";
 import {
+  pmValidateRejections as rejections,
+  readTaskFile as readTask,
+} from "./pm-reconciliation-helpers.js";
+import {
   cleanupFlowRepo,
   makeRuntime,
   setupFlowRepo,
@@ -43,20 +47,6 @@ function taskWith(slug: string, extra: string[]): string {
 
 function taskPath(runtime: KernelRuntime, slug: string): string {
   return path.join(runtime.store.tasksDir, `${slug}.md`);
-}
-
-function readTask(runtime: KernelRuntime, slug: string) {
-  return parseTaskFile(
-    fs.readFileSync(taskPath(runtime, slug), "utf8"),
-    slug,
-    runtime.configs.process.taskTypes,
-  );
-}
-
-async function rejections(runtime: KernelRuntime): Promise<string[]> {
-  return (await runtime.store.listRecords())
-    .filter((rec) => rec.step === "pm-validate" && rec.ok === false)
-    .map((rec) => JSON.stringify(rec));
 }
 
 function planScript(harness: FakeHarness, planPath: string, text: string) {

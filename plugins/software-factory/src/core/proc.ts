@@ -267,7 +267,7 @@ class ProcessRun {
   /** Spawns the child and wires every event before it can finish. */
   public start(): void {
     const { executable, args } = this.spec;
-    if (this.options.seam && this.options.contain) {
+    if (this.options.seam) {
       let child: SpawnedProcess;
       try {
         child = spawnSeamProcess(this.options.seam, {

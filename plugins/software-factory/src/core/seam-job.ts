@@ -1,22 +1,18 @@
 /**
- * Windows job containment per seam: every harness launch of a seam is
- * created suspended and enrolled in the seam's job before it is resumed, so
- * membership is captured at the launch boundary — before the vendor's first
- * action — and a descendant of a member that exited at once stays owned
- * through cleanup when `endSeam` terminates the job. POSIX has no job
- * surface here (process groups own their members), and every operation is a
- * no-op there.
+ * Windows job containment per seam: every seam launch (gate or
+ * harness) is enrolled, owned through `endSeam` and tracked removal.
+ * Each launch is created suspended and enrolled in the seam's job before
+ * it is resumed, so membership is captured at the launch boundary —
+ * before its first action — and a descendant of a member that exited at
+ * once stays owned through cleanup when `endSeam` terminates the job.
+ * POSIX has no job surface here (process groups own their members), and
+ * every operation is a no-op there.
  *
- * A failed job creation or enrollment throws before the vendor runs and
+ * A failed job creation or enrollment throws before the launch runs and
  * leaves no process running: the launch surfaces the error, and the seam's
  * job (when one was created) is still terminated and closed at seam end, so
  * a cleanup failure surfaces there instead of leaking. No launch proceeds
  * uncontained, and there is no spawn-then-kill fallback.
- *
- * Only harness seam launches enroll; gate seams do not, because their
- * MSYS2 `setsid` descendants cannot be created under a no-breakaway job
- * (verified: the setsid grandchild never runs) and stay with snapshot
- * ancestry reap.
  */
 
 import { hostOs } from "./os/index.js";
@@ -35,11 +31,11 @@ const JOB_DRAIN_POLL_MS = 25;
 const JOB_DRAIN_MS = 2_000;
 
 /**
- * Starts one harness launch of `seamId`: creates the seam's job at its first
+ * Starts one seam launch of `seamId`: creates the seam's job at its first
  * launch, then spawns through `Os.spawnProcess`, which enrolls the suspended
  * process in that job before resuming it. On POSIX (no job surface) this is
  * an ordinary spawn. Throws naming the failure when job creation, the
- * spawn, or enrollment fails; then no vendor process is left running.
+ * spawn, or enrollment fails; then no process is left running.
  */
 export function spawnSeamProcess(
   seamId: string,

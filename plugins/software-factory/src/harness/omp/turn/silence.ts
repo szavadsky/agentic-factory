@@ -56,6 +56,7 @@ export class OmpTurnSilence {
   private lastDelivery: "delivered" | "unprobeable" | undefined;
   private replyNote: string | undefined;
   private replyTimeoutMs: number | undefined;
+  private droppedByYield = false;
 
   constructor(
     private readonly host: SilenceProbeHost,
@@ -131,9 +132,18 @@ export class OmpTurnSilence {
     }
   }
 
-  /** Drops a pending reply wait; the yield grace owns the end now. */
+  /**
+   * Drops a pending reply wait; the yield grace owns the end now. A delivered
+   * probe's note is restored first, so a post-yield `Silent` reply processed
+   * before the yield frame cannot rename the stop.
+   */
   clearReplyWait(): void {
+    this.droppedByYield = true;
     this.pendingReply = undefined;
+    if (this.lastDelivery === "delivered") {
+      this.replyNote = "probe delivered, awaiting reply";
+      this.host.reportDeadline(this.replyNote);
+    }
   }
 
   /**
@@ -229,13 +239,15 @@ export class OmpTurnSilence {
       this.probedKey = this.openToolKey ?? NO_TOOL_KEY;
     }
     if (this.lastDelivery === "delivered") {
-      this.pendingReply = {
-        boundMs: outcome.wait,
-        text: "",
-        live: "",
-        frames: 0,
-        toolKey: this.openToolKey,
-      };
+      if (!this.droppedByYield) {
+        this.pendingReply = {
+          boundMs: outcome.wait,
+          text: "",
+          live: "",
+          frames: 0,
+          toolKey: this.openToolKey,
+        };
+      }
       this.replyNote = "probe delivered, awaiting reply";
       this.host.reportDeadline(this.replyNote);
       this.host.resetNoProgress(outcome.wait);

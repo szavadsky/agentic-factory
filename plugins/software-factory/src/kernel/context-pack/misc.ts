@@ -4,6 +4,7 @@ import {
   deriveConcerns,
   type DerivedConcern,
 } from "../concern-dispositions.js";
+import type { ConcernDisposition } from "../concern-disposition-types.js";
 import { separateHoldConcern } from "../separate-hold.js";
 import type { StepRecord, TaskFile } from "../types.js";
 import { epicByTask, visibleToPackAudience } from "./debt.js";
@@ -50,21 +51,29 @@ function refsById(
 }
 
 /**
- * The concerns an audience may read that still reach the architect.
- * Deduplicated by identity (kind + normalized text, gate + test for failing
- * checks): the same concern raised every round is one line with a count and
- * its raisers; an owner calibration outranks an architect one. FYI entries
- * and debt-kind concerns do not travel here; the debt register owns debt.
- * Disposed concerns never travel: one answered by the checker, folded into
- * an open task, closed by the PM, mechanically closed by a merged owner or
- * a green goal-head gate is excluded. Legacy exits (evidence-based ids,
- * ingest ids, hold files) resolve to the same identities. Without an
- * audience, every record counts: the depth-1 pack's single architect.
+ * The open queue an audience may read: every concern with no standing
+ * disposition that closes it, whether or not a lower authority has judged
+ * it yet. Deduplicated by identity (kind + normalized text, gate + test for
+ * failing checks): the same concern raised every round is one line with a
+ * count and its raisers; an owner calibration outranks an architect one.
+ * FYI entries and debt-kind concerns do not travel here; the debt register
+ * owns debt. Disposed concerns never travel: one answered by the checker,
+ * folded into an open task, closed by the PM, mechanically closed by a
+ * merged owner or a green goal-head gate is excluded. Legacy exits
+ * (evidence-based ids, ingest ids, hold files) resolve to the same
+ * identities. Without an audience, every record counts: the depth-1 pack's
+ * single architect. The queue is not architect delivery: `funnelSections`
+ * admits only explicit referrals from it; the rest stays pending for the
+ * reviewer, PM or plan checker named by the funnel order.
  */
 export function partitionConcerns(
   records: readonly StepRecord[],
   scope: ConcernScope = {},
-): { open: ForwardedConcern[]; derived: ReadonlyMap<string, DerivedConcern> } {
+): {
+  open: ForwardedConcern[];
+  derived: ReadonlyMap<string, DerivedConcern>;
+  dispositions: ReadonlyMap<string, ConcernDisposition>;
+} {
   const { concerns, dispositions, aliases } = deriveConcerns(records, {
     tasks: scope.tasks,
     holds: scope.holds,
@@ -84,10 +93,10 @@ export function partitionConcerns(
     }
     open.push(toForwarded(concern, refs.get(concern.id)));
   }
-  return { open, derived: concerns };
+  return { open, derived: concerns, dispositions };
 }
 
-/** The concerns that reach the architect; see `partitionConcerns`. */
+/** The open queue; see `partitionConcerns`. Architect delivery filters it in `funnelSections`. */
 export function forwardedConcerns(
   records: readonly StepRecord[],
   scope: ConcernScope = {},

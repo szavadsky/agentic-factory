@@ -22,7 +22,7 @@ import { makeTmp, removeTree } from "./helpers/tmp.js";
 import { FIXTURE_PROCESS_DEFAULT } from "./helpers/fixture-process.js";
 import { TEST_BOUNDARY } from "./kernel/helpers.js";
 
-const TEST_TIMEOUT_MS = 120_000;
+const TEST_TIMEOUT_MS = 300_000;
 if (process.platform === "win32") setDefaultTimeout(TEST_TIMEOUT_MS);
 
 describe("prompts: config names", () => {

@@ -2,9 +2,13 @@ import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
-import { waitForPids } from "../helpers/process.js";
+import { waitDead, waitForPids } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { SPAWN_ALLOWANCE_MS } from "../helpers/host-latency.js";
+
+/** Pid wait plus the taskkill spawn bound (30 s, windows.ts) and the death poll, with margin: the bun timeout must not fire mid-assertion after a legitimate slow spawn. */
+const PID_WAIT_MS = 30_000 + SPAWN_ALLOWANCE_MS * 6;
+const TEST_TIMEOUT_MS = PID_WAIT_MS + 90_000;
 
 describe("Windows forceful tree kill (live)", () => {
   it.skipIf(process.platform !== "win32")(
@@ -20,25 +24,47 @@ describe("Windows forceful tree kill (live)", () => {
         `setInterval(() => {}, 1000);`,
       ].join("\n");
       const child = spawn(process.execPath, ["-e", script], {
-        stdio: "ignore",
+        stdio: ["ignore", "ignore", "pipe"],
         windowsHide: true,
         env: { ...process.env, OS_WINDOWS_KILL_PID_FILE: pidFile },
       });
+      let stderr = "";
+      child.stderr?.setEncoding("utf8");
+      child.stderr?.on("data", (chunk: string) => {
+        stderr = (stderr + chunk).slice(-4096);
+      });
+      // A child that dies before recording its tree fails here, naming its
+      // stderr; a late exit is the kill below, after the race has settled.
+      const exited = new Promise<never>((_resolve, reject) => {
+        const fail = (detail: string) =>
+          reject(
+            new Error(
+              `kill fixture child ended before recording pids (${detail}): ${stderr.trim()}`,
+            ),
+          );
+        child.once("exit", (code, signal) =>
+          fail(`code ${code}, signal ${signal}`),
+        );
+        child.once("error", (error) => fail(error.message));
+      });
       try {
-        const pids = await waitForPids(pidFile);
+        // Under multi-gate load each spawn takes seconds; the default pid
+        // wait expires before the child even records its tree.
+        const pids = await Promise.race([
+          waitForPids(pidFile, PID_WAIT_MS),
+          exited,
+        ]);
         expect(pids[0]).toBe(child.pid);
         expect(pids).toHaveLength(2);
         const os = hostOs();
         os.killGroup(pids[0]!, "SIGTERM");
-        // No polling: the forceful tree kill is done when it returns.
-        expect(pids.map((pid) => os.isProcessAlive(pid))).toEqual([
-          false,
-          false,
-        ]);
+        // The kill is issued synchronously; death observation trails it by
+        // a scheduler turn under load, so poll for death, not survival.
+        expect(await waitDead(pids)).toEqual([]);
       } finally {
         if (child.pid) hostOs().killGroup(child.pid, "SIGKILL");
       }
     },
-    60_000 + SPAWN_ALLOWANCE_MS,
+    TEST_TIMEOUT_MS,
   );
 });

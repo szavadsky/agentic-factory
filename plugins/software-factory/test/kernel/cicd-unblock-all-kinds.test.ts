@@ -148,7 +148,7 @@ describe("CI/CD unblock turn: failing and slow scenarios", () => {
       const flowRepo = setupFlowRepo({
         semaphores: [{ name: "overall", max: 2 }],
         limits: { overallSemaphore: "overall" },
-        gates: [{ id: "tests", command: "true", timeoutSec: 0.4 }],
+        gates: [{ id: "tests", command: "true", timeoutSec: 1.5 }],
       });
       reposToClean.push(flowRepo.repo);
       const { repo, goal } = flowRepo;
@@ -160,7 +160,7 @@ describe("CI/CD unblock turn: failing and slow scenarios", () => {
       writePerFileRunner(
         repo,
         {
-          [slow]: { exit: 0, sleepMs: 650 },
+          [slow]: { exit: 0, sleepMs: 1600 },
           [quick]: { exit: 0 },
         },
         log,
@@ -172,7 +172,7 @@ describe("CI/CD unblock turn: failing and slow scenarios", () => {
       await writeTask(runtime, task("dev-blocked"));
       await seedConcernRaise(repo, runtime, "dev-1", {
         kind: "too-slow",
-        summary: `${slow} and ${quick} exceed suite bound`,
+        summary: `${quick} and ${slow} exceed suite bound`,
       });
 
       const { skipsWhileRepairing, repairs, state } =
@@ -184,7 +184,7 @@ describe("CI/CD unblock turn: failing and slow scenarios", () => {
       expect(skipsWhileRepairing).toEqual([
         {
           tests: [slow],
-          cause: `${slow} and ${quick} exceed suite bound`,
+          cause: `${quick} and ${slow} exceed suite bound`,
           concernSeq: expect.any(Number),
           repairSlug: "cicd-repair-1",
         },
@@ -194,8 +194,8 @@ describe("CI/CD unblock turn: failing and slow scenarios", () => {
       expect(state.tasks["cicd-repair-1"]?.status).toBe("merged");
       expect(readSkips(runtime.store.goalDir)).toEqual([]);
       expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual([
-        slow,
         quick,
+        slow,
       ]);
     },
     60_000,

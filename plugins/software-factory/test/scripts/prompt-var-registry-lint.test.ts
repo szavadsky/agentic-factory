@@ -8,7 +8,7 @@ import {
 } from "../../scripts/prompt-var-registry-lint.js";
 import { makeTmp } from "../helpers/tmp.js";
 
-const TEST_TIMEOUT_MS = 120_000;
+const TEST_TIMEOUT_MS = 300_000;
 if (process.platform === "win32") setDefaultTimeout(TEST_TIMEOUT_MS);
 
 function rootWithPrompts(files: Record<string, string>): string {

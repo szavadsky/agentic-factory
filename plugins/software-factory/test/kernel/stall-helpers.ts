@@ -41,3 +41,17 @@ export function scriptStallLeave(
     { when: (req) => fakeTurnIdentity(req).step === "pm" },
   );
 }
+
+/**
+ * A stall turn that judges nothing: it writes no stallRoutes and leaves
+ * concerns and debts unmarked for the boundary to reject.
+ */
+export function scriptStallJudgedNothing(harness: FakeHarness): void {
+  harness.script(
+    async (req, ctx) => {
+      ctx.writeOutcome(outcome({ summary: "judged nothing" }));
+      return fakeTurnResult(req);
+    },
+    { when: (req) => fakeTurnIdentity(req).step === "pm" },
+  );
+}

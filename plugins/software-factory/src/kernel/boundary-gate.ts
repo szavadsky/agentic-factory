@@ -128,7 +128,7 @@ function dependencyResolver(context: ConsultContext) {
  */
 export async function boundaryGate(
   context: ConsultContext,
-  opts: { checkerRouted: boolean },
+  opts: { checkerRouted: boolean; budgetSpent?: boolean },
 ): Promise<GateDecision> {
   const { runtime, state, opts: boundaryOpts } = context;
   if (boundaryOpts.relaunch) return consult("relaunch");
@@ -188,8 +188,17 @@ export async function boundaryGate(
     return consult("no dispatchable ready plan work remains");
 
   const pending = open.filter(([, task]) => task.status === "pending");
-  if (pending.length === 0)
-    return consult("plan exhausted: no pending work behind the ready queue");
+  if (pending.length === 0) {
+    // A final ready wave is not exhaustion while eligible ready work remains
+    // and the checker budget is spent: the last task dispatches on boundary
+    // re-entry instead of a spent budget forcing a consult (item 40). The
+    // next boundary, with no ready work left, consults on exhaustion above.
+    if (!opts.budgetSpent)
+      return consult("plan exhausted: no pending work behind the ready queue");
+    return skip(
+      "dispatchable ready plan work remains and the checker budget is spent; consult skipped, dispatch resumes",
+    );
+  }
 
   // Held pending work stays productive: the ready queue drains first, and the
   // no-ready consult above takes over once it is exhausted.

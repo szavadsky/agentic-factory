@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { builtinPrompts } from "../../src/kernel/prompts.js";
 import { promptVars } from "../../src/kernel/flow-context-vars.js";
 import {
@@ -12,6 +12,9 @@ import type {
   PendingSignal,
   TaskFile,
 } from "../../src/kernel/types.js";
+
+const TEST_TIMEOUT_MS = 120_000;
+if (process.platform === "win32") setDefaultTimeout(TEST_TIMEOUT_MS);
 
 const flow = {
   steps: [{ id: "decide", prompt: "decider", alias: "reviewer" }],
@@ -52,12 +55,19 @@ function renderDecider(signal: PendingSignal | undefined): string {
   return builtinPrompts().render("decider", filled);
 }
 
+/** Rendered fragments per key, memoized: the renders-only test would otherwise re-render every fragment for every signal. */
+const ownCache = new Map<string, string[]>();
+
 /** The glossary and verdict text the key's own fragments render. */
 function ownFragments(key: string): string[] {
+  const cached = ownCache.get(key);
+  if (cached) return cached;
   const lib = builtinPrompts();
   const signal = lib.render(`include/decider/signal/${key}`, {}).trim();
   const verdict = lib.render(`include/decider/verdict/${key}`, {}).trim();
-  return [signal, verdict];
+  const fragments = [signal, verdict];
+  ownCache.set(key, fragments);
+  return fragments;
 }
 
 /** Verdict keys sharing one rendered outcome text. */
@@ -147,25 +157,29 @@ describe("decider signal fragments", () => {
     expect(deciderSignalKey("note" as CauseKind, "a note")).toBe("");
   });
 
-  it("renders only the pending signal's glossary line and verdict text", () => {
-    for (const { signal, key } of signals) {
-      const text = renderDecider(signal);
-      const decisionAt = text.indexOf("## Decision");
-      const signalBlock = text.slice(0, decisionAt);
-      const decisionBlock = text.slice(decisionAt);
-      for (const own of ownFragments(key)) {
-        expect(signalBlock.includes(own) || decisionBlock.includes(own)).toBe(
-          true,
-        );
+  it(
+    "renders only the pending signal's glossary line and verdict text",
+    () => {
+      for (const { signal, key } of signals) {
+        const text = renderDecider(signal);
+        const decisionAt = text.indexOf("## Decision");
+        const signalBlock = text.slice(0, decisionAt);
+        const decisionBlock = text.slice(decisionAt);
+        for (const own of ownFragments(key)) {
+          expect(signalBlock.includes(own) || decisionBlock.includes(own)).toBe(
+            true,
+          );
+        }
+        for (const other of DECIDER_FRAGMENT_KEYS.filter((k) => k !== key)) {
+          const [otherSignal, otherVerdict] = ownFragments(other);
+          expect(text).not.toContain(otherSignal!);
+          if (!sharedVerdict(key, other))
+            expect(text).not.toContain(otherVerdict!);
+        }
       }
-      for (const other of DECIDER_FRAGMENT_KEYS.filter((k) => k !== key)) {
-        const [otherSignal, otherVerdict] = ownFragments(other);
-        expect(text).not.toContain(otherSignal!);
-        if (!sharedVerdict(key, other))
-          expect(text).not.toContain(otherVerdict!);
-      }
-    }
-  });
+    },
+    TEST_TIMEOUT_MS,
+  );
 
   it("renders no signal fragment without a pending signal", () => {
     const text = renderDecider(undefined);

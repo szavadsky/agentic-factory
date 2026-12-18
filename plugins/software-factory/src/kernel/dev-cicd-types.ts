@@ -56,3 +56,16 @@ export interface DevPipelineBodyResult {
   /** Kernel-observed red->green flips; the only flaky-quarantine candidates. */
   flippedIdentities: GateFailureIdentity[];
 }
+
+/**
+ * Deadline for a focused confirmation. This is one wall for the whole focused
+ * confirmation: every attempt/target shares it, and the dispatch is held for
+ * one declared tests-gate timeout plus the last in-flight run's slack. It never
+ * grants a fresh timeout per attempt.
+ */
+export interface ConfirmationDeadline {
+  startedAtMs: number;
+  timeoutSec: number;
+  boundMs: number;
+  expiresAtMs: number;
+}

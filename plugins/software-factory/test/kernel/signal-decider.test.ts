@@ -18,7 +18,11 @@ import {
   review,
 } from "./derive-builders.js";
 import { causeText, script, task } from "./helpers.js";
-import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
+import {
+  scriptStallJudgedNothing,
+  scriptStallLeave,
+  whenTurn,
+} from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 import { promptWithMap } from "./turn-map-helpers.js";
@@ -147,6 +151,7 @@ function registerApproveShips(): void {
     await runDispatchScenario({
       tasks: [task("task", { scope: [WORKTREE_FILE] })],
       script: (harness) => {
+        scriptStallJudgedNothing(harness);
         scriptImplementFirstWrites(harness);
         scriptReviewChangesThenApprove(harness);
         scriptDecider(

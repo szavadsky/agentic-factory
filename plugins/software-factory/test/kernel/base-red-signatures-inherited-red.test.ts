@@ -25,6 +25,15 @@ import {
 } from "./base-red-signatures-helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 
+// Budget scaled to this host's spawn latency (~1.3 s idle, ~10 s loaded
+// under antivirus); the two repo cases build a flow repo, commit a fixture
+// where needed, create a baseline worktree and run gates in two roots
+// (~13 spawns each after the fixture spawn cuts: template config append, no
+// integration-checkout prepare, builtin-only gate commands), which timed out
+// at the old 60 s bound under gate load measured 2026-12-17 (3 git spawns
+// ≈ 26 s wall during the probe); 300 s stays bounded for a true hang.
+const TEST_TIMEOUT_MS = 300_000;
+
 /** What pytest writes: no file attribute; the classname names the module. */
 const PYTEST_JUNIT = `<testsuites>
   <testsuite name="pytest" errors="0" failures="1" skipped="0" tests="2">
@@ -41,8 +50,17 @@ async function recordsPytestJUnitReportBaseSoPart1(
   goal: string,
 ) {
   repo.writeFile("pytest-junit.xml", PYTEST_JUNIT);
+  repo.writeFile("reports/.gitkeep", "");
   const commit = repo.commit("pytest fixture");
-  const runtime = await makeRuntime(repo, goal, {});
+  // checkBase/runGates need no integration checkout; skipping it avoids its Git spawns.
+  const runtime = await makeRuntime(
+    repo,
+    goal,
+    {},
+    {
+      prepareIntegrationCheckout: false,
+    },
+  );
   const warn = console.warn;
   console.warn = () => {};
   let baseline: { ok: boolean };
@@ -86,6 +104,7 @@ async function recordsPytestJUnitReportBaseSoPart2(
   const { taskRoot, runtime, recorded } = scope;
   try {
     fs.writeFileSync(path.join(taskRoot, "pytest-junit.xml"), PYTEST_JUNIT);
+    fs.mkdirSync(path.join(taskRoot, "reports"), { recursive: true });
     const [run] = await runGates(runtime, taskRoot);
     expect([...gateSignatures(run!)]).toEqual(["py > pytest > test_sub"]);
     expect(newGateFailures([run!], preexistingRed(recorded))).toEqual([]);
@@ -183,11 +202,11 @@ function registerInheritedRedIsMatchedPerSignatureNotPerGatePart11(): void {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, 60_000);
 }
 
 function registerInheritedRedIsMatchedPerSignatureNotPerGatePart12(): void {
-  it.skipIf(process.platform === "win32")(
+  it(
     "records the baseline root its gate ran from so a task worktree matches",
     async () => {
       const { repo, goal } = setupFlowRepo({
@@ -199,7 +218,15 @@ function registerInheritedRedIsMatchedPerSignatureNotPerGatePart12(): void {
         ],
       });
       try {
-        const runtime = await makeRuntime(repo, goal, {});
+        // checkBase/runGates need no integration checkout; skipping it avoids its Git spawns.
+        const runtime = await makeRuntime(
+          repo,
+          goal,
+          {},
+          {
+            prepareIntegrationCheckout: false,
+          },
+        );
         const commit = repo.git(["rev-parse", "HEAD"]).stdout.trim();
         const warn = console.warn;
         console.warn = () => {};
@@ -237,28 +264,32 @@ function registerInheritedRedIsMatchedPerSignatureNotPerGatePart12(): void {
         cleanupFlowRepo(repo);
       }
     },
-    60_000,
+    TEST_TIMEOUT_MS,
   );
 }
 
 function registerInheritedRedIsMatchedPerSignatureNotPerGatePart13(): void {
-  it("records a pytest JUnit report on base so its failing case matches the task", async () => {
-    const { repo, goal } = setupFlowRepo({
-      gates: [
-        {
-          id: "py",
-          command: "mkdir -p reports && cp pytest-junit.xml reports/junit.xml",
-          format: { junit: "reports/junit.xml" },
-        },
-      ],
-    });
-    try {
-      const scope1 = await recordsPytestJUnitReportBaseSoPart1(repo, goal);
-      await recordsPytestJUnitReportBaseSoPart2(scope1);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+  it(
+    "records a pytest JUnit report on base so its failing case matches the task",
+    async () => {
+      const { repo, goal } = setupFlowRepo({
+        gates: [
+          {
+            id: "py",
+            command: `while IFS= read -r line || [ -n "$line" ]; do printf '%s\n' "$line"; done < pytest-junit.xml > reports/junit.xml`,
+            format: { junit: "reports/junit.xml" },
+          },
+        ],
+      });
+      try {
+        const scope1 = await recordsPytestJUnitReportBaseSoPart1(repo, goal);
+        await recordsPytestJUnitReportBaseSoPart2(scope1);
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
 
   it("never inherits a baseline that could not run", () => {
     const infra: CheckResult = check("baseline", "", {

@@ -30,11 +30,23 @@ import type {
 } from "../types.js";
 import { integrationHead, taskBranchName } from "../worktree.js";
 import { concernTexts, FOLD_VALIDITY_ASK } from "./concern-fold.js";
+import type {
+  PmTaskBaseline,
+  PmTaskBaselineRow,
+} from "./plan-sessions-types.js";
 import { isFrozenStatus } from "./reconcile.js";
 import { pmRulesPrompt } from "./rules.js";
 import { registeredEpicNames, scopeEpic } from "./scope.js";
 import type { PlanSnapshot, PmMandate, PmScope, PmTurnMode } from "./types.js";
 import { amendsUsed } from "./validation.js";
+
+/** The open set: tasks whose status is neither frozen nor cancelled. */
+function openTaskFiles(state: State, tasks: TaskFile[]): TaskFile[] {
+  return tasks.filter((task) => {
+    const status = state.tasks[task.slug]?.status ?? "new";
+    return !isFrozenStatus(status) && status !== "cancelled";
+  });
+}
 
 /**
  * Open work this turn must decide around; closed tasks are history in the
@@ -45,10 +57,7 @@ export function existingTasks(
   tasks: TaskFile[],
   running?: ReadonlySet<string>,
 ): string {
-  const open = tasks.filter((task) => {
-    const status = state.tasks[task.slug]?.status ?? "new";
-    return !isFrozenStatus(status) && status !== "cancelled";
-  });
+  const open = openTaskFiles(state, tasks);
   if (open.length === 0) return "none";
   return [...open]
     .sort((a, b) => a.slug.localeCompare(b.slug))
@@ -56,6 +65,120 @@ export function existingTasks(
       existingTaskLine(state, task, running?.has(task.slug) ?? false),
     )
     .join("\n");
+}
+
+/**
+ * Snapshot of the open set (the same filter as `existingTasks`), mapping
+ * each slug to its status, a copy of its deps, and a content hash with deps
+ * excluded so a deps-only change is not also a material change.
+ */
+export function pmTaskBaseline(
+  state: State,
+  tasks: TaskFile[],
+): PmTaskBaseline {
+  const baseline: PmTaskBaseline = {};
+  for (const task of openTaskFiles(state, tasks)) {
+    baseline[task.slug] = {
+      status: state.tasks[task.slug]?.status ?? "new",
+      deps: [...task.deps],
+      contentHash: materialHash({ ...task, deps: [] }),
+    };
+  }
+  return baseline;
+}
+
+function sameDeps(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  const sortedA = [...a].sort();
+  const sortedB = [...b].sort();
+  return sortedA.every((dep, index) => dep === sortedB[index]);
+}
+
+/** How one open task differs from its baseline row; empty when unchanged. */
+function taskChangeAnnotations(
+  state: State,
+  task: TaskFile,
+  before: PmTaskBaselineRow,
+): string[] {
+  const annotations: string[] = [];
+  const status = state.tasks[task.slug]?.status ?? "new";
+  // A task the accepted turn itself created is baselined `new` (absent from
+  // that turn's state); derive registers it pending/ready next turn. That
+  // initial registration is not a change since the creating turn.
+  const registered =
+    before.status === "new" && (status === "pending" || status === "ready");
+  if (before.status !== status && !registered) {
+    annotations.push(`status was ${before.status}`);
+  }
+  if (!sameDeps(before.deps, task.deps)) {
+    annotations.push(`deps were: ${before.deps.join(",") || "none"}`);
+  }
+  if (before.contentHash !== materialHash({ ...task, deps: [] })) {
+    annotations.push("material content changed");
+  }
+  return annotations;
+}
+
+/**
+ * The open-task changes since `baseline`. With no baseline paired with this
+ * session the full open list stands in; otherwise unchanged open tasks are
+ * omitted, added and changed tasks are annotated, and tasks that left the
+ * open set are listed as removed. `none` when nothing changed.
+ */
+export function taskChangeDelta(
+  state: State,
+  tasks: TaskFile[],
+  baseline: PmTaskBaseline | undefined,
+  running?: ReadonlySet<string>,
+): string {
+  if (!baseline) {
+    const lines = existingTasks(state, tasks, running)
+      .split("\n")
+      .map((line) => `  ${line}`);
+    return [
+      "full open task list (no baseline paired with this session):",
+      ...lines,
+    ].join("\n");
+  }
+  const open = openTaskFiles(state, tasks).sort((a, b) =>
+    a.slug.localeCompare(b.slug),
+  );
+  const openSlugs = new Set(open.map((task) => task.slug));
+  const added: string[] = [];
+  const changed: string[] = [];
+  for (const task of open) {
+    const line = existingTaskLine(
+      state,
+      task,
+      running?.has(task.slug) ?? false,
+    );
+    const before = baseline[task.slug];
+    if (!before) {
+      added.push(`${line} (added)`);
+      continue;
+    }
+    const annotations = taskChangeAnnotations(state, task, before);
+    if (annotations.length > 0) {
+      changed.push(`${line} (${annotations.join("; ")})`);
+    }
+  }
+  const bySlug = new Map(tasks.map((task) => [task.slug, task]));
+  const removed: string[] = [];
+  for (const slug of Object.keys(baseline).sort()) {
+    if (openSlugs.has(slug)) continue;
+    if (bySlug.has(slug)) {
+      const status = state.tasks[slug]?.status ?? "new";
+      removed.push(`- ${slug} (removed from open: status now ${status})`);
+    } else {
+      removed.push(`- ${slug} (removed from open: task file removed)`);
+    }
+  }
+  const lines = [...added, ...changed, ...removed];
+  if (lines.length === 0) return "none";
+  return [
+    "changes since the last accepted derive turn (unchanged open tasks omitted):",
+    ...lines,
+  ].join("\n");
 }
 
 /** The prompt inputs every PM turn renders, the derive ladder and config steps alike. */
@@ -72,6 +195,12 @@ interface PmPromptInput {
   concerns: string;
   /** Slugs running right now; a fold into one is refused, so the brief names them. */
   running?: ReadonlySet<string>;
+  /**
+   * Baseline snapshot of the open tasks taken at the last accepted derive
+   * turn for this session. When paired, `task_changes` renders only the
+   * delta from it; when absent, it renders the full open task list.
+   */
+  taskBaseline?: PmTaskBaseline;
 }
 
 /** The variables a PM-role turn renders, whichever step of the PM flow runs it. */
@@ -120,6 +249,9 @@ export function pmTurnVars(
   };
   defineLazyPromptVar(vars, "existing_tasks", () =>
     existingTasks(opts.state, input.tasks, input.running),
+  );
+  defineLazyPromptVar(vars, "task_changes", () =>
+    taskChangeDelta(opts.state, input.tasks, input.taskBaseline, input.running),
   );
   defineLazyPromptVar(vars, "epics_attributable", () =>
     scopeEpic(opts.scope ?? { kind: "goal" }) === undefined &&

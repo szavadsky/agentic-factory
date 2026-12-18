@@ -33,6 +33,7 @@ import {
   refMoveAndSync,
   syncCheckout,
 } from "./merge.js";
+import { failOnDroppedDiff } from "./preservation.js";
 import type { MergePlan, MergeSquash } from "./types.js";
 
 /** A repo's integration ref name; every repo of a goal carries the same name. */
@@ -198,6 +199,19 @@ export async function squashTaskBranches(
     if (ahead === 0) continue;
     const scratch = scratches.get(paths.repoRoot)!;
     const squashed = await squashRepo(runtime, paths, scratch, branch, message);
+    if (
+      await failOnDroppedDiff(
+        runtime,
+        task,
+        iteration,
+        round,
+        paths,
+        head,
+        branch,
+        squashed,
+      )
+    )
+      return undefined;
     if (squashed === null) continue;
     if ("cause" in squashed) {
       await failMerge(runtime, task, iteration, round, squashed.cause);

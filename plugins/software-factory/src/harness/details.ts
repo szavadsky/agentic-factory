@@ -1,4 +1,4 @@
-import type { Stop } from "./types.js";
+import type { ExitFacts, Stop } from "./types.js";
 
 /** Longest detail text retained; truncation adds one leading `…`. */
 export const MAX_DETAILS_CHARS = 500;
@@ -93,4 +93,25 @@ export function exitDetails(
 ): string | undefined {
   if (code === null && signal === null) return undefined;
   return `exit ${code ?? "none"}, signal ${signal ?? "none"}`;
+}
+
+/**
+ * Parses the canonical `exit <code>, signal <signal>` facts from `details`,
+ * wherever a producer placed them (a spool-limit label, for one, precedes
+ * them), ignoring any other detail or provider text. Returns `undefined`
+ * when there is no such fact, or one carries neither a code nor a signal.
+ */
+export function parseExitDetails(
+  details: string | null | undefined,
+): ExitFacts | undefined {
+  for (const match of (details ?? "").matchAll(
+    /\bexit\s+(none|-?\d+)\s*,\s*signal\s+(none|[A-Za-z0-9_]+)/g,
+  )) {
+    const [, codeText, signalText] = match;
+    if (!codeText || !signalText) continue;
+    const code = codeText === "none" ? null : Number(codeText);
+    const signal = signalText === "none" ? null : signalText;
+    if (code !== null || signal !== null) return { code, signal };
+  }
+  return undefined;
 }

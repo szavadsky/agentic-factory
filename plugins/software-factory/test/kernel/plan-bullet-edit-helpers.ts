@@ -38,6 +38,8 @@ export interface Fixture {
   runtime: KernelRuntime;
   harness: FakeHarness;
   planPath: string;
+  pmHook?: () => void;
+  pmHookWired?: boolean;
 }
 
 /** A goal whose first boundary derives `alpha` and stores the bullet baseline. */
@@ -97,12 +99,11 @@ export async function derivedMilestoneGoal(): Promise<Fixture> {
 /** Rewrites a task file with a bumped revision: the PM re-derived it in place. */
 export function bumpRevision(runtime: KernelRuntime, slug: string): void {
   const file = path.join(runtime.store.tasksDir, `${slug}.md`);
-  fs.writeFileSync(
-    file,
-    fs
-      .readFileSync(file, "utf8")
-      .replace("source: plan", "revision: 1\nsource: plan"),
-  );
+  const text = fs.readFileSync(file, "utf8");
+  const updated = /^revision:.*$/m.test(text)
+    ? text.replace(/^revision:.*$/m, "revision: 1")
+    : text.replace("source: plan", "revision: 1\nsource: plan");
+  fs.writeFileSync(file, updated);
 }
 
 /** Appends a park record for `slug` at `revision`: a re-park after re-derivation. */
@@ -224,6 +225,7 @@ export async function secondBoundary(
   onPm?: () => void,
   marks = 1,
   opts: { drainedEpics?: BoundaryOptions["drainedEpics"] } = {},
+  decision: "continue" | "blocked" = "continue",
 ): Promise<Fixture> {
   const { runtime, harness, planPath } = fixture;
   harness.script(
@@ -268,17 +270,48 @@ export async function secondBoundary(
     },
     { when: whenTurn({ step: PLAN_RETURN_STEP }) },
   );
-  harness.script(
-    (req, ctx) => {
-      onPm?.();
-      ctx.writeOutcome(outcome({ summary: "the plan stands" }));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "pm" }) },
-  );
+  fixture.pmHook = onPm;
+  if (!fixture.pmHookWired) {
+    fixture.pmHookWired = true;
+    harness.script(
+      (req, ctx) => {
+        fixture.pmHook?.();
+        ctx.writeOutcome(outcome({ summary: "the plan stands" }));
+        return fakeTurnResult(req);
+      },
+      { when: whenTurn({ step: "pm" }), fallback: true },
+    );
+  }
   const result = await runBoundary(runtime, { relaunch: false, ...opts });
-  expect(result.decision).toBe("continue");
+  expect(result.decision).toBe(decision);
   return fixture;
+}
+
+/** Runs a second boundary expecting a blocked outcome. */
+export async function secondBoundaryBlocked(
+  fixture: Fixture,
+  edit: (plan: string) => string,
+  returnPrompt?: (prompt: string) => void,
+  onPm?: () => void,
+  marks = 1,
+): Promise<Fixture> {
+  return secondBoundary(
+    fixture,
+    edit,
+    returnPrompt,
+    onPm,
+    marks,
+    {},
+    "blocked",
+  );
+}
+
+/** Writes a simple task file for `slug` into the tasks directory. */
+export function writeSimpleTask(runtime: KernelRuntime, slug: string): void {
+  fs.writeFileSync(
+    path.join(runtime.store.tasksDir, `${slug}.md`),
+    simpleTask(slug, `${slug}.txt`),
+  );
 }
 
 export function returns(fixture: Fixture): string[] {

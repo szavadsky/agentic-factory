@@ -276,7 +276,6 @@ process.exit(7);
           cmd: [process.execPath, "-e", intermediate],
           cwd: dir,
           seam: seamId,
-          contain: true,
           onSpawn: (pid) => {
             leaderPid = pid;
             release = trackSeamGroup(dir, pid, seamId);
@@ -333,7 +332,6 @@ process.exit(7);
           ],
           cwd: dir,
           seam: newSeamId(),
-          contain: true,
           timeoutSec: 30,
           onSpawn: () => {
             spawned = true;

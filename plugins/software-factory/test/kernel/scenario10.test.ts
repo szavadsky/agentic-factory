@@ -3,7 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { causeText, task } from "./helpers.js";
-import { scriptDecider, scriptStallLeave } from "./s2-helpers.js";
+import {
+  scriptDecider,
+  scriptStallJudgedNothing,
+  scriptStallLeave,
+} from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 import { promptWithMap } from "./turn-map-helpers.js";
@@ -185,6 +189,7 @@ function kERNEL0Scenario10ReviewReplyRoundPart3() {
       },
       tasks: [task("task", { scope: ["task.txt"] })],
       script: (harness) => {
+        scriptStallJudgedNothing(harness);
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
           ctx.writeOutcome(
@@ -236,7 +241,7 @@ function kERNEL0Scenario10ReviewReplyRoundPart3() {
       assert: ({ dispatch: result, records, state, harness }) => {
         expect(result.reason).toBe("boundary");
         expect(state.tasks.task!.status).toBe("merged");
-        expect(harness.calls).toHaveLength(4);
+        expect(harness.calls).toHaveLength(5);
         expect(
           records.filter((r) => r.slug === "task" && r.step === "implement"),
         ).toHaveLength(2);

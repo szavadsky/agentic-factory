@@ -35,7 +35,7 @@ PM: plans → task files + dependency graph, continuing this session. Planning a
   {%- if pack_path != '' %}
 - context pack (full lists and history): `{{pack_path}}`
   {%- endif %}
-- open task files with status: `{{existing_tasks}}`
+- task changes since the last accepted derive turn: {{task_changes}}
 - validator findings: `{{repair}}` — empty on the first ask
 - pending steers: `{{steers}}`
 - holds directory: `{{holds_dir}}`

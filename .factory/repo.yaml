@@ -87,6 +87,8 @@ gates:
     # environment exported to the command, with each directory created per worktree
     env:
       TMPDIR: .cache/gate  # this gate's own scratch root, never shared with another worktree
+    # biome SARIF report names offending files before console output is capped; kernel reads it as the deciding report
+    format: { sarif: .cache/gate/format.sarif.json }
   - id: lint  # the lint gate's name in reds and reruns; its own script decides what is an error
     # the same entry point, with the gate id as its argument
     command: plugins/software-factory/scripts/gates.sh plugins/software-factory lint

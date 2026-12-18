@@ -12,7 +12,7 @@ export const concernSchema = z.object({
     .enum(["immaterial"])
     .optional()
     .describe(
-      "review steps only: dismiss an author or QA concern as immaterial",
+      "review steps only: dismiss an author or QA concern, or a prior review concern the author disputed, as immaterial",
     ),
 });
 
@@ -34,7 +34,7 @@ export const steerAnswerSchema = z.object({
   answer: z.string().min(1),
 });
 
-/** One fix turn's answer to a prior review finding, by its numbered position. */
+/** One fix turn's answer to a prior review finding or concern, by its numbered position. */
 export const replySchema = z.object({
   finding: z.number().int().positive(),
   reply: z.string().min(1),
@@ -173,8 +173,8 @@ export type PlanCheckFollowUp = z.infer<typeof planCheckFollowUpSchema>;
  * What the checker decided about one brief-listed concern: it answered the
  * concern in its own check (`resolve`), a follow-up it emits does the work
  * (`task`, naming that follow-up's slug), or the PM's fold or close is wrong
- * (`reopen`). A forwarded concern the checker leaves out is unresolved and
- * reaches the architect; a PM-handled one stays handled.
+ * (`reopen`). A concern the checker leaves out stays open for a later check or
+ * the PM; a PM-handled one stays handled.
  */
 const planCheckConcernSchema = z.object({
   /** The concern's id from the checker's brief. */
@@ -373,13 +373,12 @@ export const baseOutcomeSchema = z.object({
 
 /** Role-specific outcome fields, shared across `outcomeSchema` and strict per-role schemas. */
 export const outcomeRoleFields = {
-  // A fix turn answers its prior review with one entry per numbered finding;
-  // the summary stays free text. Derive parks an empty fix with no replies.
+  // A fix turn answers its prior review with one entry per numbered finding or concern; the summary stays free text. Derive parks an empty fix with no replies.
   replies: z
     .array(replySchema)
     .optional()
     .describe(
-      "fix turns only: one {finding, reply} per numbered prior finding; finding is its 1-based position",
+      "fix turns only: one {finding, reply} per numbered prior finding or concern; finding is its 1-based position",
     ),
   verdict: z
     .enum(["approve", "changes", "reject"])

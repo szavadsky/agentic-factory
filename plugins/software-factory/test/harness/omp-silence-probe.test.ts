@@ -154,6 +154,51 @@ function steerMessages(dir: string): string[] {
     .filter((line) => line.length > 0);
 }
 
+/**
+ * Four concurrent Silent turns under parallel load, resolving with each
+ * turn's reported deadline notes. Every turn must complete done inside;
+ * a dropped reply breaks the extension and flips its turn to the abort
+ * tier instead.
+ */
+async function concurrentSilentTurns(): Promise<string[][]> {
+  const runs = Array.from({ length: 4 }, () => probeHarness());
+  try {
+    const notes: string[][] = runs.map(() => []);
+    await withProbeEnv(
+      {
+        FAKE_TOOL_START: "1",
+        FAKE_STEER_REPLY: "Silent 60",
+        FAKE_TOOL_DONE_MS: TOOL_DONE_MS,
+      },
+      async () => {
+        const results = await Promise.all(
+          runs.map(({ harness }, i) =>
+            harness.turn({
+              model: { id: "local-host/lamp-mini-free" },
+              cwd: os.tmpdir(),
+              prompt: "wait",
+              timeouts: {
+                responseMs: 0,
+                noProgressMs: 450,
+                abortMs: ABORT_MS,
+              },
+              onDeadline: (event) => {
+                if (event.note) notes[i]?.push(event.note);
+              },
+            }),
+          ),
+        );
+        for (const result of results) {
+          expect(result.stop).toEqual({ kind: "done" });
+        }
+      },
+    );
+    return notes;
+  } finally {
+    for (const run of runs) run.cleanup();
+  }
+}
+
 describe("OmpHarness silence probe", () => {
   // Tiers are sized 3x (450/450/1800, tool done 2700) so the probe chain
   // (baseline RPC, steer ack, fake reply timers) fits inside the abort budget
@@ -161,7 +206,12 @@ describe("OmpHarness silence probe", () => {
   // abort tiers and tool-done delay additionally carry SPAWN_ALLOWANCE_MS
   // because the abort timer runs from turn start and must outlast the
   // fake's spawn under gate load. The ordering invariants (probe settles
-  // before abort, tool completes after abort) are unchanged.
+  // before abort, tool completes after abort) are unchanged. The response
+  // tier stays disabled (responseMs 0) in every adapter case below: the
+  // reply window is the same 450ms, carried by noProgressMs as the policy
+  // fallback, while time-to-first-frame is fake startup latency — a loaded
+  // fake emitting its first frame past a response tier must not read as a
+  // probe-protocol defect.
   it("a declared Silent wait survives past the abort tier", async () => {
     const { harness, dir, cleanup } = probeHarness();
     const log = path.join(dir, "steers.log");
@@ -180,7 +230,7 @@ describe("OmpHarness silence probe", () => {
             model: { id: "local-host/lamp-mini-free" },
             cwd: os.tmpdir(),
             prompt: "wait",
-            timeouts: { responseMs: 450, noProgressMs: 450, abortMs: ABORT_MS },
+            timeouts: { responseMs: 0, noProgressMs: 450, abortMs: ABORT_MS },
           });
           elapsed = Date.now() - started;
           expect(result.stop).toEqual({ kind: "done" });
@@ -215,7 +265,7 @@ describe("OmpHarness silence probe", () => {
             model: { id: "local-host/lamp-mini-free" },
             cwd: os.tmpdir(),
             prompt: "wait",
-            timeouts: { responseMs: 450, noProgressMs: 450, abortMs: ABORT_MS },
+            timeouts: { responseMs: 0, noProgressMs: 450, abortMs: ABORT_MS },
           });
           elapsed = Date.now() - started;
           expect(result.stop).toEqual({ kind: "done" });
@@ -229,6 +279,20 @@ describe("OmpHarness silence probe", () => {
       expect(steers[0]).toContain("Silent N min");
     } finally {
       cleanup();
+    }
+  }, 180_000);
+
+  it("concurrent Silent turns all extend under parallel load", async () => {
+    // Parallel load on purpose: four adapter turns race their probe chains
+    // against one another, and scheduling stretches every round-trip. With
+    // the tool open a stretched reply still lands inside the abort budget,
+    // so every turn must extend and complete; a dropped reply breaks the
+    // extension and flips its turn to the abort tier. That outcome — done
+    // with the extension reported, per turn — separates a late reply from
+    // scheduling noise, which elapsed-time assertions cannot.
+    const notes = await concurrentSilentTurns();
+    for (const turnNotes of notes) {
+      expect(turnNotes).toContain("reply Silent 60min");
     }
   }, 180_000);
 
@@ -274,7 +338,7 @@ describe("OmpHarness silence probe", () => {
             model: { id: "local-host/lamp-mini-free" },
             cwd: os.tmpdir(),
             prompt: "wait",
-            timeouts: { responseMs: 450, noProgressMs: 450, abortMs: 30_000 },
+            timeouts: { responseMs: 0, noProgressMs: 450, abortMs: 30_000 },
           });
           elapsed = Date.now() - started;
           expect(result.stop).toEqual({
@@ -306,7 +370,7 @@ describe("OmpHarness silence probe", () => {
             model: { id: "local-host/lamp-mini-free" },
             cwd: os.tmpdir(),
             prompt: "wait",
-            timeouts: { responseMs: 450, noProgressMs: 450, abortMs: ABORT_MS },
+            timeouts: { responseMs: 0, noProgressMs: 450, abortMs: ABORT_MS },
           });
           elapsed = Date.now() - started;
           expect(result.stop).toEqual({
@@ -339,7 +403,7 @@ describe("OmpHarness silence probe", () => {
             model: { id: "local-host/lamp-mini-free" },
             cwd: os.tmpdir(),
             prompt: "wait",
-            timeouts: { responseMs: 450, noProgressMs: 450, abortMs: ABORT_MS },
+            timeouts: { responseMs: 0, noProgressMs: 450, abortMs: ABORT_MS },
           });
           expect(result.stop).toEqual({
             kind: "infra",
@@ -369,7 +433,7 @@ describe("OmpHarness silence probe", () => {
             model: { id: "local-host/lamp-mini-free" },
             cwd: os.tmpdir(),
             prompt: "wait",
-            timeouts: { responseMs: 450, noProgressMs: 450, abortMs: ABORT_MS },
+            timeouts: { responseMs: 0, noProgressMs: 450, abortMs: ABORT_MS },
           });
           expect(result.stop).toEqual({
             kind: "infra",
@@ -403,7 +467,7 @@ describe("OmpHarness silence probe", () => {
             model: { id: "local-host/lamp-mini-free" },
             cwd: os.tmpdir(),
             prompt: "wait",
-            timeouts: { responseMs: 450, noProgressMs: 450, abortMs: ABORT_MS },
+            timeouts: { responseMs: 0, noProgressMs: 450, abortMs: ABORT_MS },
             silenceProbe: {
               text: probeText,
               parseMinutes: (text) => {
@@ -440,7 +504,7 @@ describe("OmpHarness silence probe", () => {
             cwd: os.tmpdir(),
             prompt: "wait",
             timeouts: {
-              responseMs: 450,
+              responseMs: 0,
               noProgressMs: 450,
               abortMs: ABORT_SHORT_MS,
             },
@@ -474,7 +538,7 @@ describe("OmpHarness silence probe", () => {
             cwd: os.tmpdir(),
             prompt: "wait",
             timeouts: {
-              responseMs: 450,
+              responseMs: 0,
               noProgressMs: 450,
               abortMs: ABORT_SHORT_MS,
             },

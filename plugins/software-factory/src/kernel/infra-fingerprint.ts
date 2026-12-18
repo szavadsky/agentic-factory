@@ -2,8 +2,8 @@
  * Host-fault identity and the launch-scoped verdict epoch for gate-start
  * failures. A host fault (the shell scratch pinning every gate to exit
  * 126/127) is not a property of the task that happened to run it first, so
- * its identity is the sorted failing gates plus the normalised first cause
- * line, with no task slug. Task-specific infra such as a gate timeout keeps
+ * its identity is the complete unordered set of (gate, normalised cause)
+ * pairs, with no task slug. Task-specific infra such as a gate timeout keeps
  * the per-slug identity in infra-handling.
  *
  * The verdict/handling cache lives only in memory, keyed by the launch's
@@ -83,10 +83,12 @@ function gateStartCauseLine(check: CheckResult): string {
 }
 
 /**
- * The host-fault fingerprint for a set of new gate failures: the sorted
- * failing gate ids plus the normalised first cause line of the first of
- * them. Undefined unless every failure is infra-class and every failure is
- * a gate-start failure, so timeouts and mixed runs keep per-slug handling.
+ * The host-fault fingerprint for a set of new gate failures: the deduped
+ * set of [gate, normalised cause] pairs for every failure, sorted by gate
+ * then cause and JSON-encoded, so reordering coalesces but any gate's
+ * cause change (including swaps between gates) yields a new fingerprint.
+ * Undefined unless every failure is infra-class and every failure is a
+ * gate-start failure, so timeouts and mixed runs keep per-slug handling.
  */
 export function hostFaultFingerprint(
   red: readonly CheckResult[],
@@ -95,10 +97,19 @@ export function hostFaultFingerprint(
   if (!red.every(isInfraCheck) || !red.every(isGateStartFailure)) {
     return undefined;
   }
-  const gates = [...new Set(red.map((check) => check.name))].sort();
-  const first = red.find((check) => check.name === gates[0])!;
-  const cause = normaliseGateStartCause(gateStartCauseLine(first));
-  return `${gates.join(",")}|${cause}`;
+  const unique = new Map<string, readonly [string, string]>();
+  for (const check of red) {
+    const pair = [
+      check.name,
+      normaliseGateStartCause(gateStartCauseLine(check)),
+    ] as const;
+    unique.set(JSON.stringify(pair), pair);
+  }
+  const pairs = [...unique.values()].sort((a, b) => {
+    if (a[0] !== b[0]) return a[0] < b[0] ? -1 : 1;
+    return a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0;
+  });
+  return JSON.stringify(pairs);
 }
 
 const verdictsByRuntime = new WeakMap<

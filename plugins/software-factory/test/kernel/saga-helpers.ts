@@ -16,6 +16,7 @@ import {
 import type { LiveAgents, SubagentInfo } from "../../src/harness/types.js";
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
 import type { createFolderStore } from "../../src/kernel/store.js";
+import { holdsDir } from "../../src/kernel/mailbox.js";
 import { makeGoal, stateOf, storeOf } from "./e2e-helpers.js";
 import { outcome } from "./test-env.js";
 import { promptWithMap } from "./turn-map-helpers.js";
@@ -493,6 +494,21 @@ export const ALPHA_RISK = "alpha task concern: the timeout path has no owner";
 export const BETA_RISK = "beta task concern: cache keys can collide";
 export const ALPHA_BRIEF =
   "alpha brief: the timeout path needs a goal-level decision";
+
+/** The PM's forward marks: bare holds that refer the named concerns upward. */
+export function forwardHolds(
+  goal: ReturnType<typeof makeGoal>,
+  ids: readonly string[],
+): void {
+  const dir = holdsDir(storeOf(goal));
+  fs.mkdirSync(dir, { recursive: true });
+  for (const id of ids)
+    fs.writeFileSync(
+      path.join(dir, `${id}.yaml`),
+      yaml.stringify({ slugs: [], goal: false }),
+      "utf8",
+    );
+}
 
 /** Both epics' task implement/approve turns, each carrying its risk concern. */
 export function scriptConcernTasks(harness: FakeHarness): void {

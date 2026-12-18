@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { recordedConcernId } from "../../src/core/concerns.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
@@ -26,6 +27,7 @@ import {
   expectBoundarySummaries,
   expectChainPacks,
   expectChainState,
+  forwardHolds,
   iterationOf,
   passOf,
   pmScope,
@@ -146,8 +148,11 @@ function scriptBoundaryPmI1(ctx: SagaBoundaryCtx): void {
           turnedCtx.writeOutcome(outcome({ summary: "no goal-level tasks" }));
           return fakeTurnResult(req);
         }
-        expect(promptWithMap(req)).toContain(`epics/${epic}.md`);
-        expect(promptWithMap(req)).not.toContain("- goal:");
+        const effective = promptWithMap(req).replaceAll("\\", "/");
+        const sibling = epic === "alpha" ? "beta" : "alpha";
+        expect(effective).toContain(`epics/${epic}.md`);
+        expect(effective).not.toContain(`epics/${sibling}.md`);
+        expect(effective).not.toContain("- goal:");
         fs.mkdirSync(ctx.goal.tasksDir, { recursive: true });
         fs.writeFileSync(
           path.join(ctx.goal.tasksDir, `${slug}.md`),
@@ -417,19 +422,23 @@ function expectBoundarySecondIteration(
   expect(
     reviews
       .filter((review) => review.iteration === 1)
-      .map((review) => path.relative(ctx.goal.goalDir, review.plan))
+      .map((review) =>
+        path.relative(ctx.goal.goalDir, review.plan).replaceAll("\\", "/"),
+      )
       .sort(),
   ).toEqual(["epics/alpha.md", "epics/beta.md", "plan.md"]);
   expect(
     reviews
       .filter((review) => review.iteration === 2)
-      .map((review) => path.relative(ctx.goal.goalDir, review.plan))
+      .map((review) =>
+        path.relative(ctx.goal.goalDir, review.plan).replaceAll("\\", "/"),
+      )
       .sort(),
   ).toEqual(["epics/alpha.md", "plan.md"]);
 }
 
 function registerSagaBoundaryAtDepth2Part1(): void {
-  it.skipIf(process.platform === "win32")(
+  it(
     "runs one subarchitect per epic, chains concerns upward, and leaves a done epic out of the middle iteration",
     async () => {
       const goal = makeGoal({ processYaml: PROCESS });
@@ -462,6 +471,11 @@ function registerSagaBoundaryAtDepth2Part1(): void {
         scriptBoundaryReportsI3(ctx);
         scriptBoundaryArchitectI3(ctx);
 
+        // The PM forwarded both task risks upward before the boundary packs.
+        forwardHolds(goal, [
+          recordedConcernId({ kind: "risk", text: ALPHA_RISK }),
+          recordedConcernId({ kind: "risk", text: BETA_RISK }),
+        ]);
         await expectLaunch(0, goal.repo, ctx.harness, 3);
 
         const store = storeOf(goal);
@@ -476,6 +490,6 @@ function registerSagaBoundaryAtDepth2Part1(): void {
         cleanup(goal);
       }
     },
-    120_000,
+    process.platform === "win32" ? 300_000 : 120_000,
   );
 }

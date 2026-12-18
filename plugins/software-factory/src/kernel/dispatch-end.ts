@@ -12,12 +12,13 @@ import { unresolvedConcernIds } from "./concern-unresolved.js";
 import { contextPackRelPath } from "./context-pack.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { derive } from "./derive.js";
-import { gatingCicdConcerns } from "./dev-gating.js";
+import { gatingCicdConcerns, hasGatingCicd } from "./dev-gating.js";
 import { runEpicCheckStage } from "./dispatch-epic-check.js";
 import { spawnEpicConsults } from "./dispatch-epic-consult.js";
 import {
   activeHolds,
   devGateCause,
+  gatingCicdDrainCause,
   heldBoundaryCause,
   stallStageNeeds,
 } from "./dispatch-holds.js";
@@ -41,6 +42,7 @@ import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile, stopFileCause } from "./launch-bounds.js";
 import { scanInbox } from "./mailbox.js";
 import { parallelArchitectFlows } from "./parallel-flows.js";
+import { nextCheckerRound } from "./boundary-checker.js";
 import {
   openWork,
   PLAN_CHECK_STEP,
@@ -49,7 +51,7 @@ import {
 } from "./plan-check.js";
 import { runStallPm } from "./pm.js";
 import { runSteward } from "./steward.js";
-import type { Cause, State } from "./types.js";
+import type { Cause, State, StepRecord } from "./types.js";
 import { headSha } from "./worktree.js";
 
 type Wave = DispatchResult | "continue";
@@ -190,13 +192,6 @@ async function runPlanCheckStage(
   const tasks = await state.runtime.store.listTasks();
   const records = await state.runtime.store.listRecords();
   const snapshot = derive(tasks, records, state.runtime.configs.process.flows);
-  const rounds = records.filter(
-    (record) =>
-      record.iteration === state.iteration &&
-      record.step === PLAN_CHECK_STEP &&
-      record.actor === "agent" &&
-      record.endedAt,
-  ).length;
   const checked = planChecksSinceConsult(records);
   if (
     openWork(snapshot).length > 0 &&
@@ -212,7 +207,7 @@ async function runPlanCheckStage(
         });
         return runPlanCheckRound(state.runtime, {
           iteration: state.iteration,
-          round: rounds + 1,
+          round: nextCheckerRound(records),
           state: snapshot,
           // The checker reads the goal's context pack for this iteration.
           // Mid-iteration this names the latest written pack; a boundary that
@@ -342,7 +337,7 @@ function holdBoundaryResult(
 /** Re-derives snapshot and active holds after wave-end PM/checker mutations. */
 async function refreshedBoundaryView(
   state: DispatchState,
-): Promise<{ hold: ActiveHolds; snapshot: State }> {
+): Promise<{ hold: ActiveHolds; snapshot: State; records: StepRecord[] }> {
   const tasks = await state.runtime.store.listTasks();
   const records = await state.runtime.store.listRecords();
   const snapshot = derive(tasks, records, state.runtime.configs.process.flows);
@@ -360,6 +355,7 @@ async function refreshedBoundaryView(
       gatingCicdConcerns(records),
     ),
     snapshot,
+    records,
   };
 }
 
@@ -383,7 +379,15 @@ async function runRecoveryStages(
   state: DispatchState,
   snapshot: State,
 ): Promise<Wave | undefined> {
-  if (!snapshot.cicdConcern) {
+  // Only a confirmed blocking concern (gating: `blocking` absent) skips the
+  // recovery stages and drains to the boundary. An advisory concern
+  // (`blocking: false`: flaky, too-slow, or a pipeline that could not run)
+  // leaves viable work running; it stays visible in the pack and status
+  // until the next otherwise-required consult.
+  const gating =
+    snapshot.cicdConcern !== undefined &&
+    snapshot.cicdConcern.blocking !== false;
+  if (!gating) {
     const steward = await runStewardStage(state);
     if (steward !== undefined) return steward;
     // A goal-wide cause the steward left behind ends recovery: its own turn
@@ -394,7 +398,7 @@ async function runRecoveryStages(
   if (stall !== undefined) return stall;
   const urgentAfterStall = await drainOnUrgent(state, await freshTurns(state));
   if (urgentAfterStall !== undefined) return urgentAfterStall;
-  if (!snapshot.cicdConcern) {
+  if (!gating) {
     const kept = await runKeptLandStage(state);
     if (kept !== undefined) return kept;
     const planCheck = await runPlanCheckStage(state);
@@ -403,6 +407,21 @@ async function runRecoveryStages(
   const urgentAfterWave = await drainOnUrgent(state, await freshTurns(state));
   if (urgentAfterWave !== undefined) return urgentAfterWave;
   return undefined;
+}
+
+/** The wave's boundary end: a goal drain, a gating-CICD drain, or the holds result. */
+function waveBoundaryResult(
+  state: DispatchState,
+  end: Awaited<ReturnType<typeof refreshedBoundaryView>>,
+  gatingCicd: boolean,
+  turns: number,
+): DispatchResult {
+  if (state.drain !== undefined) return drainedResult(state, turns);
+  if (gatingCicd && parallelArchitectFlows(state.runtime)) {
+    state.drain = gatingCicdDrainCause(end.hold);
+    return drainedResult(state, turns);
+  }
+  return holdBoundaryResult(state, end.hold, end.snapshot, turns);
 }
 
 /**
@@ -446,7 +465,11 @@ export async function waveEnd(
   // An open CI/CD concern is the goal's: record the goal drain before the
   // recovery stages run, so no stage or epic consult starts work behind it.
   const concern = snapshot.cicdConcern;
-  if (concern !== undefined && parallelArchitectFlows(state.runtime)) {
+  if (
+    concern !== undefined &&
+    concern.blocking !== false &&
+    parallelArchitectFlows(state.runtime)
+  ) {
     state.drain ??= makeCause(
       "boundary",
       `open CI/CD concern (${concern.kind}): ${concern.summary}`,
@@ -454,11 +477,16 @@ export async function waveEnd(
   }
   const recovered = await runRecoveryStages(state, snapshot);
   if (recovered !== undefined) return recovered;
-  if (state.drain === undefined && spawnEpicConsults(state)) return "continue";
+  const end = await refreshedBoundaryView(state);
+  const gatingCicd = hasGatingCicd(
+    snapshot.cicdConcern,
+    end.hold.gates,
+    end.records,
+  );
+  if (!gatingCicd && state.drain === undefined && spawnEpicConsults(state))
+    return "continue";
   const turns = await freshTurns(state);
   // The wave is over and its recovery ran: a remaining fault names the stop.
   if (state.infra.size > 0) return infraStopResult(state, turns);
-  const end = await refreshedBoundaryView(state);
-  if (state.drain !== undefined) return drainedResult(state, turns);
-  return holdBoundaryResult(state, end.hold, end.snapshot, turns);
+  return waveBoundaryResult(state, end, gatingCicd, turns);
 }

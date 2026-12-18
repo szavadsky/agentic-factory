@@ -43,6 +43,7 @@ const RESUMED_PM_VARS = {
   tasks_dir: ".factory/tasks/resumed-pm-fixture",
   pack_path: ".factory/packs/resumed-pm-fixture.md",
   existing_tasks: "01-first.md\n02-second.md",
+  task_changes: "changed:\n- 01-first.md (status was pending)",
   repair: "none",
   steers: "keep the pack line honest",
   holds_dir: ".factory/holds/resumed-pm",
@@ -87,14 +88,14 @@ describe("resumed PM pack line", () => {
     expect(rendered).toContain(`${tasksLine}\n${packLine}`);
   });
 
-  it("omits the pack line and keeps open task files directly after the tasks directory", () => {
+  it("omits the pack line and keeps task changes directly after the tasks directory", () => {
     const { rendered } = renderResumedPm({ pack_path: "" });
     expect(rendered).not.toMatch(/context[-\s]?pack/i);
     const tasksLine = lineWith(rendered, "- tasks directory:");
-    const openTaskFilesLine = lineWith(
+    const taskChangesLine = lineWith(
       rendered,
-      "- open task files with status:",
+      "- task changes since the last accepted derive turn:",
     );
-    expect(rendered).toContain(`${tasksLine}\n${openTaskFilesLine}`);
+    expect(rendered).toContain(`${tasksLine}\n${taskChangesLine}`);
   });
 });

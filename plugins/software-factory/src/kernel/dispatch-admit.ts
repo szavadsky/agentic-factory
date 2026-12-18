@@ -140,7 +140,7 @@ export function drainAllows(state: DispatchState, task: TaskFile): boolean {
 }
 
 /** A hold keeps an unstarted task from starting; it never interrupts one. */
-function holdAllows(
+export function holdAllows(
   state: DispatchState,
   slug: string,
   hold: ActiveHolds,
@@ -149,7 +149,7 @@ function holdAllows(
 }
 
 /** The turn budget counts running turns too, so admissions never overshoot. */
-function turnAllows(state: DispatchState, turnsUsed: number): boolean {
+export function turnAllows(state: DispatchState, turnsUsed: number): boolean {
   const limit = state.runtime.limits.iterationTurns;
   return (
     state.drain !== undefined ||

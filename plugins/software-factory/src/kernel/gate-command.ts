@@ -133,9 +133,10 @@ async function attempt<T>(run: () => Promise<T>): Promise<Attempt<T>> {
 }
 
 /**
- * Runs the gate command in its own seam, then settles that seam. A command
- * failure still reaches the seam settlement; an unresolved cleanup keeps the
- * command's own result beside its distinct infra cause.
+ * Runs the gate command in its own seam, then settles that seam. On Windows
+ * the gate's seam is job-contained. A command failure still reaches the seam
+ * settlement; an unresolved cleanup keeps the command's own result beside its
+ * distinct infra cause.
  */
 async function runGateInSeam(
   cwd: string,

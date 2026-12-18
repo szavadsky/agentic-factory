@@ -49,6 +49,10 @@ const ALLOWLIST: Record<string, string> = {
     "Windows window-observer platform source: exercised by tests; production wiring not yet landed",
   "src/core/os/console-wrapper.ts":
     "Windows detached-console wrapper invoked by path from windows.ts, not imported statically",
+  "src/core/scratch-owner.ts":
+    "scratch ownership core: exercised by tests; production wiring not yet landed",
+  "src/core/scratch-owner-types.ts":
+    "scratch ownership core: exercised by tests; production wiring not yet landed",
 };
 
 /** Matches `import … from "x"`, `export … from "x"`, including `import type`. */

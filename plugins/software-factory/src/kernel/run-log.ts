@@ -9,6 +9,9 @@ import path from "node:path";
 import { format } from "node:util";
 import { isENOENT } from "../core/fs.js";
 import { logger } from "../core/logger.js";
+import { parseExitDetails } from "../harness/details.js";
+import { reportsUsage } from "../harness/usage.js";
+import type { Stop, TurnAttempt, Usage } from "../harness/types.js";
 import type { RunLog, RunLogTurn } from "./run-log-types.js";
 
 /** Directory of the launch logs under the records root; never artifact history. */
@@ -139,6 +142,64 @@ export function logTurnStart(turn: RunLogTurn): void {
  */
 export function logTurnEnd(turn: RunLogTurn, stop: string): void {
   broadcast(`turn end ${boundaryFields(turn)} stop=${stop}`);
+}
+
+/** A stop's failure cause for an attempt line: `kind:cause`, or the kind alone. */
+function attemptCause(stop: Stop): string {
+  if (stop.kind === "infra" || stop.kind === "truncated") {
+    return `${stop.kind}:${stop.cause}`;
+  }
+  return stop.kind;
+}
+
+/** Whether the harness reported token counters for an attempt. */
+function usageAvailability(usage: Usage): string {
+  return reportsUsage(usage) && usage.tokensReported !== false
+    ? "reported"
+    : "unreported";
+}
+
+/** `exit=... signal=...` from the stop's canonical exit prefix, else unknown. */
+function exitFields(stop: Stop): string {
+  const exit =
+    stop.kind === "infra" ? parseExitDetails(stop.details) : undefined;
+  if (exit === undefined) return "exit=unknown";
+  return `exit=${exit.code ?? "none"} signal=${exit.signal ?? "none"}`;
+}
+
+/** One `turn attempt ...` line for a single failed attempt. */
+function attemptLine(
+  turn: RunLogTurn,
+  attempt: TurnAttempt,
+  ordinal: number,
+): string {
+  return [
+    `turn attempt ${boundaryFields(turn)}`,
+    `attempt=${ordinal}`,
+    `harness=${attempt.harness ?? "unknown"}`,
+    `model=${attempt.model.id}`,
+    ...(attempt.model.effort ? [`effort=${attempt.model.effort}`] : []),
+    `cause=${attemptCause(attempt.stop)}`,
+    exitFields(attempt.stop),
+    `usage=${usageAvailability(attempt.usage)}`,
+  ].join(" ");
+}
+
+/**
+ * Logs one `turn attempt ...` line per failed attempt, in attempt order: the
+ * turn boundaries, attempt ordinal, harness/model(/effort), cause, exit facts
+ * and usage availability. A done stop is the turn's final result, not a
+ * failure; raw stop details are never logged.
+ */
+export function logFailedAttempts(
+  turn: RunLogTurn,
+  attempts: readonly TurnAttempt[] | undefined,
+): void {
+  if (!attempts) return;
+  attempts.forEach((attempt, index) => {
+    if (attempt.stop.kind === "done") return;
+    broadcast(attemptLine(turn, attempt, index + 1));
+  });
 }
 
 /**

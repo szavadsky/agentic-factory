@@ -1,10 +1,16 @@
 import type { CheckResult } from "../core/checks/types.js";
 import { git } from "../core/git/exec.js";
 import { errorMessage } from "../core/text.js";
-import { newGateFailures, stampAttribution } from "./gates.js";
-import { committedSpikeReport, spikeReportRef } from "./spike-report.js";
 import { makeCause } from "./cause.js";
+import { newGateFailures, stampAttribution } from "./gates.js";
 import { qaReportOf } from "./qa.js";
+import type { GateFlake, SpikeFinishTarget } from "./record-types.js";
+import {
+  reviewConcernAt,
+  reviewConcernText,
+  reviewItems,
+} from "./review-items.js";
+import { committedSpikeReport, spikeReportRef } from "./spike-report.js";
 import type {
   ArtifactStore,
   Cause,
@@ -17,7 +23,7 @@ import type {
   TaskFile,
   WorkEdits,
 } from "./types.js";
-import type { GateFlake, SpikeFinishTarget } from "./record-types.js";
+
 export type { SpikeFinishTarget } from "./record-types.js";
 
 /** Record order: sequence, then start time when steps share a sequence. */
@@ -81,12 +87,14 @@ export async function startChecks(
 export async function finishWithInfraError(
   turn: { finish(end: RecordEnd): Promise<StepRecord> },
   err: unknown,
+  opts: { tree?: string } = {},
 ): Promise<StepRecord> {
   const detail = errorMessage(err).trim() || "step failed before finish";
   return turn.finish({
     stop: { kind: "infra", cause: "crash", details: detail },
     ok: false,
     cause: makeCause("infra", detail),
+    ...(opts.tree !== undefined ? { tree: opts.tree } : {}),
   });
 }
 
@@ -330,27 +338,36 @@ export async function appendCancel(
 }
 
 /** A fix turn's dispositions: its summary plus one numbered line per reply. */
-export function formatFixDispositions(outcome: Outcome): string {
+export function formatFixDispositions(
+  outcome: Outcome,
+  prior?: Outcome,
+): string {
   const lines: string[] = [];
   const summary = outcome.summary.trim();
   if (summary) lines.push(summary);
-  for (const entry of outcome.replies ?? [])
-    lines.push(`- finding ${entry.finding}: ${entry.reply.trim()}`);
+  for (const entry of outcome.replies ?? []) {
+    const concern =
+      prior && qaReportOf(prior) === undefined
+        ? reviewConcernAt(prior, entry.finding)
+        : undefined;
+    lines.push(
+      `- finding ${entry.finding}${concern ? ` (concern ${reviewConcernText(concern)})` : ""}: ${entry.reply.trim()}`,
+    );
+  }
   return lines.join("\n");
 }
 
-/** Review findings for prompts: summary first, then non-dismissed concerns and forward lines. */
+/** Review findings for prompts: summary, then numbered findings and non-dismissed concerns, then forward lines. */
 export function formatReviewFindings(outcome: Outcome): string {
   const lines: string[] = [];
   const summary = outcome.summary.trim();
   if (summary) lines.push(summary);
-  for (const [index, finding] of (outcome.findings ?? []).entries())
-    lines.push(`${index + 1}. ${finding.trim()}`);
-  for (const c of outcome.concerns) {
-    if (c.dismiss === "immaterial") continue;
-    lines.push(
-      `- [${c.kind}/${c.calibration}] ${c.text}${c.evidence ? ` (${c.evidence})` : ""}`,
-    );
+  for (const item of reviewItems(outcome)) {
+    const text =
+      item.finding !== undefined
+        ? item.finding
+        : reviewConcernText(item.concern!);
+    lines.push(`${item.position}. ${text}`);
   }
   lines.push(...outcome.forward.map((f) => `- forward: ${f}`));
   return lines.join("\n");

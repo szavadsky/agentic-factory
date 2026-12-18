@@ -175,6 +175,7 @@ export async function failMerge(
   cause: Cause,
   checks?: CheckResult[],
   testRuntimesFrom?: number,
+  droppedDiff?: readonly string[],
 ): Promise<void> {
   await removeMergeScratches(runtime);
   await recordMerge(runtime, task, iteration, round, {
@@ -182,5 +183,6 @@ export async function failMerge(
     cause,
     ...(checks ? { checks } : {}),
     ...(testRuntimesFrom !== undefined ? { testRuntimesFrom } : {}),
+    ...(droppedDiff?.length ? { droppedDiff: [...droppedDiff] } : {}),
   });
 }

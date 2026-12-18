@@ -131,6 +131,12 @@ export type KillEvidence = {
   provenance: KillProvenance;
 };
 
+/** Exit facts encoded in the prefix produced by `exitDetails`. */
+export type ExitFacts = {
+  code: number | null;
+  signal: string | null;
+};
+
 /** The silence tier that ended a turn; a timeout stop's details name it. */
 export type TimeoutTier = "response" | "no-progress" | "abort";
 

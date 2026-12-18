@@ -43,6 +43,7 @@ import {
   mergeJunitReports,
 } from "../src/core/checks/junit.js";
 import { hostOs } from "../src/core/os/index.js";
+import { stampScratchOwner } from "../src/core/scratch-owner.js";
 import { SeamCleanupUnresolvedError } from "../src/core/seam-processes.js";
 import {
   acquireTestSlot,
@@ -300,6 +301,7 @@ if (!process.env[TEST_SLOT_HELD_ENV]) {
   process.on("exit", releaseSlot);
 }
 tmpDir = fs.mkdtempSync(path.join(scratchRoot(), "factory-tests-"));
+stampScratchOwner(tmpDir);
 timingsPath = path.join(tmpDir, "timings.json");
 retryJunitPath = path.join(tmpDir, "retry-junit.xml");
 if (!declaredJunit) junitPath = path.join(tmpDir, "junit.xml");
