@@ -52,6 +52,17 @@ async function recordAdvance(
 }
 
 /**
+ * Whether a `nogit` task has no commits of its own. Such a task made no git
+ * edits to sync or gate.
+ */
+export async function nogitWithoutCommits(
+  runtime: KernelRuntime,
+  task: TaskFile,
+): Promise<boolean> {
+  return task.nogit === true && !(await taskBranchAhead(runtime, task));
+}
+
+/**
  * Whether this task's branch must be kept current with the goal head. A
  * `nogit` type may deliver outside git, so its branch syncs only once it
  * carries its own commits: a no-commit branch never gains a sync merge commit
@@ -61,7 +72,7 @@ export async function branchSyncDue(
   runtime: KernelRuntime,
   task: TaskFile,
 ): Promise<boolean> {
-  return task.nogit !== true || (await taskBranchAhead(runtime, task));
+  return !(await nogitWithoutCommits(runtime, task));
 }
 
 /**

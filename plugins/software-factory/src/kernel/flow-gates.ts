@@ -9,6 +9,7 @@ import { errorMessage } from "../core/text.js";
 import { makeCause } from "./cause.js";
 import { CLEANLINESS_CHECK, runCleanlinessCheck } from "./cleanliness.js";
 import { firstBase, revisionBase } from "./flow-context.js";
+import { nogitWithoutCommits } from "./flow-sync.js";
 import { gateScratchDirs } from "./gate-command.js";
 import { judgedTaskChecks } from "./gate-tree.js";
 import type { TaskActionResult, TaskGateRun } from "./flow-types.js";
@@ -141,6 +142,13 @@ export async function runTaskGates(
   const gateCwd = taskWorktreesRoot(runtime, task.slug);
   const gate = await startChecks(runtime.store, meta);
   try {
+    // A `nogit` task with no commits made no git edits to judge, so repo
+    // gates on the unchanged tree would only loop it on unrelated reds;
+    // real edits (branch ahead) gate normally below.
+    if (await nogitWithoutCommits(runtime, task)) {
+      await finishChecks(gate, [], { preexisting, tree });
+      return { checks: [] };
+    }
     const reused = judgedTaskChecks(prior, meta.slug, tree, preexisting);
     let checks = reused
       ? (reused.checks ?? []).filter(
