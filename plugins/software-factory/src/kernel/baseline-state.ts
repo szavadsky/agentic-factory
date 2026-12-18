@@ -5,6 +5,7 @@ import {
   formatFailingChecks,
   gateFailureIdentities,
   gateSignatureKey,
+  gateSignatures,
   isAdvisoryCheck,
   isCleanupUnresolved,
   isIncompleteGateEvidence,
@@ -12,6 +13,11 @@ import {
   isStaleGateCheck,
   UNIDENTIFIED_GATE_FAILURE,
 } from "./gates.js";
+import { findingDetails } from "./gates-normalise.js";
+import {
+  ledgerCheckIdentities,
+  ledgerPreexistingKey,
+} from "./gate-identity-ledger-identities.js";
 import type { CheckResult } from "../core/checks/types.js";
 import type { StepRecord } from "./types.js";
 import { recordDirName } from "./store/folder-records.js";
@@ -142,30 +148,137 @@ export function formatBaseGates(base: BaseGateState | undefined): string {
   return formatRepoBase(base);
 }
 
-function bypassSource(
-  check: CheckResult,
-  baseSet: ReadonlySet<string>,
-  cutSet: ReadonlySet<string>,
-): "base" | "cut" | undefined {
-  if (
+/** The failure identities one check is matched on against base and cut sets. */
+function identityKeys(check: CheckResult): string[] {
+  const identities = gateFailureIdentities(check);
+  return identities.size === 0
+    ? [gateSignatureKey(check.name, UNIDENTIFIED_GATE_FAILURE)]
+    : [...identities];
+}
+
+/** Whether a check can count as inherited red: the verdict exclusions. */
+function isInheritedCandidate(check: CheckResult): boolean {
+  return !(
     check.ok ||
     isInfraCheck(check) ||
     isCleanupUnresolved(check) ||
     isAdvisoryCheck(check) ||
     isIncompleteGateEvidence(check)
-  )
-    return undefined;
-  const identities = gateFailureIdentities(check);
-  const keys =
-    identities.size === 0
-      ? [gateSignatureKey(check.name, UNIDENTIFIED_GATE_FAILURE)]
-      : [...identities];
-  let source: "base" | "cut" | undefined;
-  for (const key of keys) {
-    if (baseSet.has(key)) return "base";
-    if (cutSet.has(key)) source = "cut";
-  }
-  return source;
+  );
+}
+
+/** Labels for the new (charged) identities of one mixed gate. */
+function chargedLabels(
+  check: CheckResult,
+  fresh: ReadonlySet<string>,
+): string[] {
+  const fromFindings = (findingDetails(check) ?? [])
+    .filter(
+      (finding) =>
+        finding.tool !== "log" &&
+        finding.severity === "error" &&
+        fresh.has(finding.fingerprint),
+    )
+    .map((finding) =>
+      [finding.file, finding.rule ?? finding.message]
+        .filter(Boolean)
+        .join(" > "),
+    );
+  if (fromFindings.length > 0) return [...new Set(fromFindings)];
+  const fromSignatures = [...gateSignatures(check)].filter((signature) =>
+    fresh.has(gateSignatureKey(check.name, signature)),
+  );
+  if (fromSignatures.length > 0) return fromSignatures;
+  return [...fresh].map((key) => key.slice(check.name.length + 1) || key);
+}
+
+/** Charged-failure labels shown in one mixed gate's note before capping. */
+const MIXED_LABELS_SHOWN = 5;
+
+/** One check's inherited/new identity split against base and cut sets. */
+interface GateInheritance {
+  inBase: boolean;
+  inCut: boolean;
+  fresh: string[];
+  /** Labels of identities fresh on the ledger-normalised matching. */
+  ledgerFresh: string[];
+  /** Whether any ledger identity matched base or cut. */
+  ledgerOverlap: boolean;
+}
+
+/** The split, or undefined when the check cannot count as inherited red. */
+function inheritanceOf(
+  check: CheckResult,
+  baseSet: ReadonlySet<string>,
+  cutSet: ReadonlySet<string>,
+): GateInheritance | undefined {
+  if (!isInheritedCandidate(check)) return undefined;
+  const keys = identityKeys(check);
+  const rawInBase = keys.some((key) => baseSet.has(key));
+  const rawInCut = keys.some((key) => cutSet.has(key));
+  const ledgerIdentities = ledgerCheckIdentities(check);
+  const ledgerKey = (identity: (typeof ledgerIdentities)[number]): string =>
+    ledgerPreexistingKey(identity.gate, identity.fingerprint);
+  const ledgerInBase = ledgerIdentities.some((identity) =>
+    baseSet.has(ledgerKey(identity)),
+  );
+  const ledgerInCut = ledgerIdentities.some((identity) =>
+    cutSet.has(ledgerKey(identity)),
+  );
+  const inBase = rawInBase || ledgerInBase;
+  const inCut = rawInCut || ledgerInCut;
+  if (!inBase && !inCut) return undefined;
+  return {
+    inBase,
+    inCut,
+    fresh: keys.filter((key) => !baseSet.has(key) && !cutSet.has(key)),
+    ledgerFresh: ledgerIdentities
+      .filter(
+        (identity) =>
+          !baseSet.has(ledgerKey(identity)) && !cutSet.has(ledgerKey(identity)),
+      )
+      .map((identity) => identity.label ?? identity.fingerprint),
+    ledgerOverlap: ledgerInBase || ledgerInCut,
+  };
+}
+
+/** The note sentence for one mixed gate, naming its charged difference. */
+function mixedSentence(
+  check: CheckResult,
+  inheritance: GateInheritance,
+  base: BaseGateState | undefined,
+): string {
+  const labels =
+    inheritance.ledgerOverlap && inheritance.ledgerFresh.length > 0
+      ? [...new Set(inheritance.ledgerFresh)]
+      : chargedLabels(check, new Set(inheritance.fresh));
+  const shown = labels.slice(0, MIXED_LABELS_SHOWN).join(", ");
+  const more =
+    labels.length > MIXED_LABELS_SHOWN
+      ? `, +${labels.length - MIXED_LABELS_SHOWN} more`
+      : "";
+  const source =
+    inheritance.inBase && base
+      ? `trusted baseline ${base.commit.slice(0, 10)}`
+      : inheritance.inBase
+        ? "the base baseline"
+        : "the cut baseline";
+  return `gate "${check.name}" mixes inherited red (${source}) with new failures charged to the task: ${shown}${more}`;
+}
+
+/** The whole-gate bypass wording for wholly inherited reds. */
+function bypassSentence(
+  base: BaseGateState | undefined,
+  bypassedByBase: boolean,
+  bypassedByCut: boolean,
+  mixedShown: boolean,
+): string {
+  if (bypassedByBase && base)
+    return `inherited red bypassed against trusted baseline ${base.commit.slice(0, 10)}`;
+  if (bypassedByCut) return "inherited red bypassed against the cut baseline";
+  if (!mixedShown && !base)
+    return "baseline unknown: no trusted baseline recorded; this red is charged to the task";
+  return "";
 }
 
 export function baselineVerdictNote(
@@ -176,31 +289,46 @@ export function baselineVerdictNote(
   cutSet: ReadonlySet<string>,
 ): string {
   if (charged.length === 0) return "";
+  const chargedSet = new Set(charged);
   let bypassedByBase = false;
   let bypassedByCut = false;
+  const mixed: string[] = [];
   for (const check of checks ?? []) {
-    const source = bypassSource(check, baseSet, cutSet);
-    if (source === "base") bypassedByBase = true;
-    if (source === "cut") bypassedByCut = true;
+    const inheritance = inheritanceOf(check, baseSet, cutSet);
+    if (!inheritance) continue;
+    const isMixed = inheritance.ledgerOverlap
+      ? inheritance.ledgerFresh.length > 0
+      : inheritance.fresh.length > 0;
+    if (chargedSet.has(check) && isMixed) {
+      // Mixed gate: part inherited, part the task's. Name the charged
+      // difference; the gate is not bypassed as a whole.
+      mixed.push(mixedSentence(check, inheritance, base));
+    } else if (inheritance.inBase) {
+      bypassedByBase = true;
+    } else {
+      bypassedByCut = true;
+    }
   }
-  if (!base) {
-    return bypassedByCut
-      ? "inherited red bypassed against the cut baseline"
-      : "baseline unknown: no trusted baseline recorded; this red is charged to the task";
-  }
-  if (bypassedByBase)
-    return `inherited red bypassed against trusted baseline ${base.commit.slice(0, 10)}`;
-  return bypassedByCut ? "inherited red bypassed against the cut baseline" : "";
+  const bypass = bypassSentence(
+    base,
+    bypassedByBase,
+    bypassedByCut,
+    mixed.length > 0,
+  );
+  return [...mixed, bypass].filter(Boolean).join("; ");
 }
 
 /**
  * Inherited red, one key per failing identity. The identity is the finding
  * model's fingerprint when the base check named report failures, else the
- * output-line signature. A gate that was red on baseline suppresses only the
- * failures it already showed; a silent red gate offers only its name. Infra
- * checks were never a red verdict and contribute nothing, and stale checks
- * (recorded before run roots were stored) contribute nothing: their
- * basename-collapsed paths must never match a current run's below-root tail.
+ * output-line signature. Ledger-normalised keys are carried beside the raw
+ * identities, so a failure whose timestamp or duration drifted matches on
+ * the ledger identity the verdict's second stage matches on. A gate that was
+ * red on baseline suppresses only the failures it already showed; a silent
+ * red gate offers only its name. Infra checks were never a red verdict and
+ * contribute nothing, and stale checks (recorded before run roots were
+ * stored) contribute nothing: their basename-collapsed paths must never
+ * match a current run's below-root tail.
  */
 export function preexistingRed(base: BaseGateState | undefined): Set<string> {
   const inherited = new Set<string>();
@@ -217,9 +345,12 @@ export function preexistingRed(base: BaseGateState | undefined): Set<string> {
     const identities = gateFailureIdentities(check);
     if (identities.size === 0) {
       inherited.add(gateSignatureKey(check.name, UNIDENTIFIED_GATE_FAILURE));
-      continue;
+    } else {
+      for (const identity of identities) inherited.add(identity);
     }
-    for (const identity of identities) inherited.add(identity);
+    for (const identity of ledgerCheckIdentities(check)) {
+      inherited.add(ledgerPreexistingKey(identity.gate, identity.fingerprint));
+    }
   }
   return inherited;
 }

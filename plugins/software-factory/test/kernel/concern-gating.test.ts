@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import { recordedConcernId } from "../../src/core/concerns.js";
+import { forwardConcernId } from "../../src/kernel/concern-identities.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { prepareBoundary } from "../../src/kernel/boundary-stage.js";
 import { makeCause } from "../../src/kernel/cause.js";
@@ -426,6 +427,36 @@ describe("gating concern holds and recorded resolution", () => {
     await resolveConcern(runtime, 2, OTHER_ID);
     expect(await releaseResolvedConcernHolds(runtime)).toBe(true);
     expect(fs.existsSync(holdPath(runtime, OTHER_ID))).toBe(false);
+  }, 30_000);
+});
+
+describe("legacy forward-pointer concern holds", () => {
+  it("keeps an open root hold after its closed forward pointer dismisses, and expires it once the root is addressed", async () => {
+    const runtime = await lightweightRuntime();
+    await raiseConcerns(runtime, [RISK_TEXT]);
+    const forwardId = forwardConcernId(RISK_ID);
+    await runtime.store.appendRecord(
+      { iteration: 1, step: "pm", round: 1, actor: "agent" },
+      {
+        ok: true,
+        outcome: outcome({
+          summary: "forwarded the root concern",
+          forward: [RISK_ID],
+        }),
+      },
+    );
+    writeHold(runtime, RISK_ID, [], true);
+    fs.writeFileSync(
+      holdPath(runtime, forwardId),
+      "slugs: []\ngoal: false\nclosed: forward pointer to the root concern\n",
+      "utf8",
+    );
+    expect(fs.existsSync(holdPath(runtime, forwardId))).toBe(true);
+    expect(await releaseResolvedConcernHolds(runtime)).toBe(false);
+    expect(fs.existsSync(holdPath(runtime, RISK_ID))).toBe(true);
+    await resolveConcern(runtime, 1, RISK_ID);
+    expect(await releaseResolvedConcernHolds(runtime)).toBe(true);
+    expect(fs.existsSync(holdPath(runtime, RISK_ID))).toBe(false);
   }, 30_000);
 });
 

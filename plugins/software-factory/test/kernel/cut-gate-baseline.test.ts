@@ -12,13 +12,21 @@ import {
 } from "../../src/kernel/baseline.js";
 import { cutPreexisting } from "../../src/kernel/cut-gates.js";
 import { executeTaskAction } from "../../src/kernel/flow.js";
+import { DEFAULT_FLOWS } from "../../src/kernel/derive-task.js";
+import { promptVars } from "../../src/kernel/flow-context-vars.js";
 import { newGateFailures } from "../../src/kernel/gates.js";
 import {
   evaluateTesterChecks,
   readGateLedger,
 } from "../../src/kernel/gate-identity-ledger.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { deriveState, script, task } from "./helpers.js";
+import {
+  checksRecord,
+  deriveState,
+  promptVarsRuntime,
+  script,
+  task,
+} from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -214,6 +222,138 @@ describe("cut identities", () => {
         (c) => c.name,
       ),
     ).toEqual(["unit"]);
+  });
+});
+
+describe("mixed gate handoff", () => {
+  it("base-mixed log gate: note names the new failure, with no whole-gate bypass, and the verdict is still charged", () => {
+    const inherited = redCheck("unit", "pre-existing boom");
+    const newLine = "brand-new-failure-line";
+    const mixed = redCheck("unit", `pre-existing boom\n${newLine}`);
+    const base = { commit: "trustedcommit", ok: false, checks: [inherited] };
+    const baseSet = preexistingRed(base);
+
+    // The inherited line does not bypass the whole gate: the new line in
+    // the same script still charges the verdict.
+    const charged = newGateFailures([mixed], baseSet);
+    expect(charged.map((c) => c.name)).toEqual(["unit"]);
+
+    const note = baselineVerdictNote(
+      base,
+      [mixed],
+      charged,
+      baseSet,
+      new Set(),
+    );
+    expect(note).toContain(newLine);
+    expect(note).toContain("trusted baseline trustedcom");
+    expect(note).toMatch(/charged/i);
+    expect(note).not.toMatch(/gate bypassed by/i);
+  });
+
+  it("cut-mixed report gate: note names new test-b and the cut baseline", () => {
+    const cut = script(1, {
+      step: "cut-gates",
+      slug: "alpha",
+      tree: "tree-1",
+      ok: false,
+      checks: [reportCheck("unit", [["test-a", "a"]])],
+    });
+    const inherited = cutPreexisting([cut], "alpha");
+    const mixed = reportCheck("unit", [
+      ["test-a", "a renamed"],
+      ["test-b", "test-b"],
+    ]);
+
+    // test-a is inherited from the cut, but test-b is new, so the same
+    // gate is charged (not bypassed as a whole).
+    const charged = newGateFailures([mixed], inherited);
+    expect(charged.map((c) => c.name)).toEqual(["unit"]);
+
+    const note = baselineVerdictNote(
+      undefined,
+      [mixed],
+      charged,
+      new Set(),
+      inherited,
+    );
+    expect(note).toContain("test-b");
+    expect(note).toMatch(/cut[ -]baseline/i);
+    expect(note).toMatch(/charged/i);
+  });
+
+  it("wholly inherited gate keeps the exact bypass note", () => {
+    // Trusted baseline, wholly inherited: the established bypass wording
+    // is kept verbatim (beside a charged companion red, as before).
+    const inherited = redCheck("unit", "boom");
+    const fresh = redCheck("lint", "bang");
+    const base = { commit: "trustedcommit", ok: false, checks: [inherited] };
+    const baseSet = preexistingRed(base);
+    expect(newGateFailures([inherited], baseSet)).toEqual([]);
+    const note = baselineVerdictNote(
+      base,
+      [inherited, fresh],
+      [fresh],
+      baseSet,
+      new Set(),
+    );
+    expect(note).toContain("trusted baseline trustedcom");
+
+    // Cut baseline, wholly inherited report: same exact bypass handoff.
+    const cut = script(1, {
+      step: "cut-gates",
+      slug: "alpha",
+      tree: "tree-1",
+      ok: false,
+      checks: [reportCheck("unit", [["test-a", "a"]])],
+    });
+    const cutSet = cutPreexisting([cut], "alpha");
+    const inheritedReport = reportCheck("unit", [["test-a", "a renamed"]]);
+    expect(newGateFailures([inheritedReport], cutSet)).toEqual([]);
+    const cutNote = baselineVerdictNote(
+      undefined,
+      [inheritedReport, fresh],
+      [fresh],
+      new Set(),
+      cutSet,
+    );
+    expect(cutNote).toMatch(/cut[ -]baseline/i);
+    expect(cutNote).toMatch(/bypass/i);
+  });
+
+  it("gate-fix findings and adjudication checks_result identify the charged difference in a stamped mixed gate", () => {
+    const records = [
+      baselineRecord(1, {
+        base: "trustedcommit",
+        ok: false,
+        checks: [redCheck("unit", "pre-existing boom")],
+      }),
+      checksRecord(2, [
+        {
+          ...redCheck("unit", "pre-existing boom\nbrand-new-failure-line"),
+          attribution: "new",
+        },
+      ]),
+    ];
+    const vars = promptVars(
+      promptVarsRuntime(),
+      task("a"),
+      "/worktree",
+      records,
+      1,
+      DEFAULT_FLOWS["implement-review"]!,
+      undefined,
+      "implement",
+    );
+    // Gate-fix context: the charged new line is identified, and the gate
+    // is not presented as wholly bypassed against the base.
+    expect(vars.findings).toContain("brand-new-failure-line");
+    expect(vars.findings).toMatch(/charged/i);
+    expect(vars.findings).not.toContain("inherited red bypassed");
+    // Adjudication context: checks_result carries the same identification.
+    expect(vars.checks_result).toContain("brand-new-failure-line");
+    expect(vars.checks_result).toMatch(/charged/i);
+    expect(vars.checks_result).not.toContain("inherited red bypassed");
   });
 });
 

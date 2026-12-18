@@ -214,3 +214,88 @@ describe("steers dropped inside one debounce", () => {
     }
   }, 60_000);
 });
+
+describe("background steer PM turns", () => {
+  it("keeps admitting ready tasks up to all-turns while the steer route turn is pending", async () => {
+    const { repo, goal } = setupFlowRepo({
+      semaphores: [{ name: "all-turns", max: 5 }],
+      limits: { overallSemaphore: "all-turns" },
+    });
+    const harness = new FakeHarness({ id: "fake" });
+    const runtime = await makeRuntime(repo, goal, { fake: harness });
+    writePlan(runtime);
+    const slugs = ["t1", "t2", "t3", "t4", "t5"];
+    for (const slug of slugs)
+      await writeTask(runtime, task(slug, { scope: [`${slug}.txt`] }));
+    await postSteer(runtime.store, "s-hold", "Route this while work runs.");
+    let releasePm!: () => void;
+    const pmGate = new Promise<void>((resolve) => {
+      releasePm = resolve;
+    });
+    let releaseTasks!: () => void;
+    const taskGate = new Promise<void>((resolve) => {
+      releaseTasks = resolve;
+    });
+    let pmCalls = 0;
+    const active = new Set<string>();
+    harness.script(
+      async (req, ctx) => {
+        pmCalls += 1;
+        await pmGate;
+        ctx.writeOutcome(
+          outcome({
+            summary: "routed the steer",
+            steerRoutes: [{ steer: "s-hold", route: "architect" }],
+          }),
+        );
+        return fakeTurnResult(req);
+      },
+      { when: whenTurn({ step: "pm" }) },
+    );
+    harness.script(
+      async (req, ctx) => {
+        const slug = path.basename(req.cwd!);
+        active.add(slug);
+        await taskGate;
+        fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
+        ctx.writeOutcome(
+          outcome({
+            summary: `${slug} implemented`,
+            changeSummary: `add ${slug}.txt`,
+          }),
+        );
+        return fakeTurnResult(req);
+      },
+      { when: whenTurn({ step: "implement" }), fallback: true },
+    );
+    harness.script(approver("approved"), {
+      when: whenTurn({ step: "review" }),
+      fallback: true,
+    });
+    try {
+      const dispatched = runDispatch(runtime, {
+        ...noBound,
+        iteration: 1,
+        seenSteers: [],
+        steerWatchTickMs: TICK_MS,
+      });
+      const deadline = Date.now() + 45_000;
+      while (
+        Date.now() < deadline &&
+        !(active.size === slugs.length && pmCalls === 1)
+      ) {
+        await sleep(10);
+      }
+      expect([...active].sort()).toEqual(slugs);
+      expect(pmCalls).toBe(1);
+      releasePm();
+      releaseTasks();
+      expect((await dispatched).reason).toBe("boundary");
+      expect(pmCalls).toBe(1);
+    } finally {
+      releasePm();
+      releaseTasks();
+      cleanupFlowRepo(repo);
+    }
+  }, 180_000);
+});

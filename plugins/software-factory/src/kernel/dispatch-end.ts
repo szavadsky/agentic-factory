@@ -27,7 +27,8 @@ import {
   maybeWaitForInfra,
   waveResult,
 } from "./dispatch-infra-wait.js";
-import { reloadHolds } from "./dispatch-poll.js";
+import { awaitPmTurn, finishPmTurn, startPmTurn } from "./dispatch-pm-turn.js";
+import { pollErrorResult, reloadHolds } from "./dispatch-poll.js";
 import { dispatchable, noteInfra } from "./dispatch-start.js";
 import { planCheckCause, settledTurns } from "./dispatch-state.js";
 import type {
@@ -121,11 +122,10 @@ async function runStallStage(state: DispatchState): Promise<Wave | undefined> {
     state.iteration,
   );
   if (!run) return undefined;
-  // Same single-flight guard the debounced concern trigger reads: one PM
-  // concern route, never two turns at once.
-  state.concernTurnInFlight = true;
-  let stalled: Awaited<ReturnType<typeof runStallPm>>;
-  try {
+  // Same single-flight tracker the debounced trigger reads: one PM concern
+  // route, never two turns at once.
+  let stalled: Awaited<ReturnType<typeof runStallPm>> | undefined;
+  const handle = startPmTurn(state, "concern", async () => {
     stalled = await runBoundaryTurn(
       state.runtime,
       { iteration: state.iteration, step: "pm" },
@@ -137,18 +137,19 @@ async function runStallStage(state: DispatchState): Promise<Wave | undefined> {
           cwd: state.runtime.paths.goalCheckout,
         }),
     );
-  } finally {
-    state.concernTurnInFlight = false;
-  }
-  // The turn may have marked concerns even when no park continued: reload so
-  // the next stages and boundary see any newly written holds.
-  const holdError = await reloadHolds(state, "holds after the stall turn");
+    // The turn may have marked concerns even when no park continued: reload
+    // so the next stages and boundary see any newly written holds.
+    return reloadHolds(state, "holds after the stall turn");
+  });
+  const holdError = await finishPmTurn(state, handle);
   if (holdError) {
     return waveResult(state, "infra", await freshTurns(state), {
       cause: makeCause("error", holdError),
     });
   }
-  return stalled.continued.length > 0 ? "continue" : undefined;
+  return stalled !== undefined && stalled.continued.length > 0
+    ? "continue"
+    : undefined;
 }
 
 /**
@@ -438,6 +439,11 @@ export async function waveEnd(
   runningAtRead: ReadonlySet<string>,
 ): Promise<Wave> {
   if (runningAtRead.size > 0) return "continue";
+  // A background PM turn owns the boundary: wait for it, then re-read the
+  // state it changed rather than deciding the wave end on a stale snapshot.
+  const pm = await awaitPmTurn(state);
+  if (pm.error !== undefined) return pollErrorResult(state, pm.error);
+  if (pm.waited) return "continue";
   if (state.cancelled) return waveResult(state, "cancelled", turnsUsed);
   if (hasStopFile(state.runtime)) {
     return waveResult(state, "stop-file", turnsUsed, {
