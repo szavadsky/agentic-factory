@@ -49,3 +49,32 @@ export function cliEntryPath(): string {
     ? bundled
     : path.join(packageRoot, "bin", "factory.ts");
 }
+
+/**
+ * The `plugin.json` manifest naming this plugin, wherever it sits under the
+ * package root. Located by shape (the one manifest naming this plugin)
+ * rather than by its fixed directory name, which is a harness product name
+ * the real-names gate keeps out of `src/`.
+ */
+export function pluginManifestPath(): string | undefined {
+  try {
+    for (const entry of fs.readdirSync(packageRoot)) {
+      const candidate = path.join(packageRoot, entry, "plugin.json");
+      try {
+        const parsed: unknown = JSON.parse(fs.readFileSync(candidate, "utf8"));
+        if (
+          parsed !== null &&
+          typeof parsed === "object" &&
+          (parsed as { name?: unknown }).name === "software-factory"
+        ) {
+          return candidate;
+        }
+      } catch {
+        continue;
+      }
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
