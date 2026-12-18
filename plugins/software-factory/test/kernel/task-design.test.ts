@@ -150,6 +150,17 @@ describe("design selectors", () => {
     );
   });
 
+  it("preserves PM sections appended after the kernel design block", () => {
+    const note = "Why: alpha.";
+    const fold = `## Concern c-96e10a1de8 (folded by the PM; risk, architect; raised by alpha review r1)\n\nthe retry window drops head names\n\njudge whether it is valid; address it or report it invalid with evidence`;
+    const withFold = `${note}\n\n${DESIGN_HEADING}\n\n${DESIGN_TEXT}\n\n${fold}`;
+    expect(carryDesign(withFold, DESIGN_TEXT)).toBe(withFold);
+    const revised = "## Design\n\nNew text.";
+    expect(carryDesign(withFold, revised)).toBe(
+      `${note}\n\n${DESIGN_HEADING}\n\n${revised}\n\n${fold}`,
+    );
+  });
+
   it("replaces only the body and keeps the frontmatter bytes", () => {
     const text = designTask("Design");
     const rewritten = replaceTaskBody(text, "A new brief.");

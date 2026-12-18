@@ -47,7 +47,18 @@ async function expireResolvedHolds(
     const targets = aliases.get(hold.steer) ?? [hold.steer];
     if (!concerns.has(hold.steer) && !targets.some((id) => concerns.has(id)))
       continue;
-    if (!targets.some((id) => resolved.has(id))) continue;
+    // A hold expires on its own concern's resolution or a legacy/ingest alias
+    // resolving to it. A forward-pointer alias target (a forward-by-id line's
+    // own incarnation) may be dismissed by its closed pointer hold while the
+    // root concern stays open, so it never retires the root's hold.
+    const ownResolved = resolved.has(hold.steer);
+    const aliasResolved = targets.some(
+      (id) =>
+        id !== hold.steer &&
+        resolved.has(id) &&
+        concerns.get(id)?.kind !== "forward",
+    );
+    if (!ownResolved && !aliasResolved) continue;
     await expireHold(runtime.store, hold.steer);
     changed = true;
   }
