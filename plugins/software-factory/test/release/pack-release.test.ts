@@ -142,6 +142,10 @@ describe("packRelease", () => {
     expect(help.status).toBe(0);
     expect(help.output).toContain("software-factory");
 
+    const version = run([BUN, cli, "--version"], clean);
+    expect(version.status).toBe(0);
+    expect(version.output).toContain(`software-factory ${packed.version}`);
+
     const repo = makeTmp("pack-release-repo-");
     writeTmpFile(repo, ".factory/repo.yaml", "baseBranch: main\n");
     const runFile = path.join(repo, ".factory", "run.yaml");
@@ -171,7 +175,7 @@ describe("packRelease", () => {
     );
     expect(missing.status).not.toBe(0);
     expect(missing.output).toContain("implementer");
-  });
+  }, 60_000);
 
   it("rejects a staged dangling link naming the file and target", () => {
     let error: Error | undefined;
