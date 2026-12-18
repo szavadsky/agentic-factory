@@ -774,6 +774,13 @@ function checkFlatDir(
   }
 }
 
+/** Suffix match following the host filesystem's case sensitivity. */
+function matchesPromptSuffix(name: string, suffix: string): boolean {
+  return process.platform === "win32"
+    ? name.toLowerCase().endsWith(suffix)
+    : name.endsWith(suffix);
+}
+
 /** Every `*.addendum.md` file under `dir`, at any depth. */
 function walkAddendumFiles(dir: string): string[] {
   const found: string[] = [];
@@ -783,7 +790,7 @@ function walkAddendumFiles(dir: string): string[] {
       if (entry.isDirectory()) visit(full);
       else if (
         entry.isFile() &&
-        entry.name.toLowerCase().endsWith(".addendum.md")
+        matchesPromptSuffix(entry.name, ".addendum.md")
       ) {
         found.push(full);
       }
@@ -813,7 +820,7 @@ function walkMarkdownFiles(dir: string): string[] {
     for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
       const full = path.join(current, entry.name);
       if (entry.isDirectory()) visit(full);
-      else if (entry.isFile() && entry.name.toLowerCase().endsWith(".md")) {
+      else if (entry.isFile() && matchesPromptSuffix(entry.name, ".md")) {
         found.push(full);
       }
     }
@@ -1191,7 +1198,7 @@ function frozenBundledLayer(dir: string): PromptLayer {
   const addenda: Record<string, string[]> = {};
   for (const file of walkMarkdownFiles(resolved)) {
     const rel = path.relative(resolved, file).split(path.sep).join("/");
-    if (rel.toLowerCase().endsWith(".addendum.md")) {
+    if (matchesPromptSuffix(rel, ".addendum.md")) {
       const identity = rel.slice(0, -".addendum.md".length);
       let list = addenda[identity];
       if (list === undefined) {
@@ -1200,7 +1207,7 @@ function frozenBundledLayer(dir: string): PromptLayer {
       }
       list.push(fs.readFileSync(file, "utf8"));
     } else {
-      texts[rel.replace(/\.md$/i, "")] = fs.readFileSync(file, "utf8");
+      texts[rel.slice(0, -3)] = fs.readFileSync(file, "utf8");
     }
   }
   const layer: PromptLayer = { dir: resolved, texts, addenda, frozen: true };
