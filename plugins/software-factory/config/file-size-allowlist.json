@@ -13,7 +13,6 @@
   "test/kernel/schema-validation.test.ts": "split-schema-validation-test",
   "test/kernel/turn-seam-reap.test.ts": "split-turn-seam-reap-test",
   "test/kernel/task-design.test.ts": "split-task-design-test",
-  "src/kernel/dev-cicd-incidents.ts": "split-dev-cicd-incidents",
   "src/kernel/dispatch-end.ts": "split-dispatch-end",
   "src/kernel/baseline.ts": "split-baseline",
   "src/kernel/integrate/landing.ts": "split-landing",
