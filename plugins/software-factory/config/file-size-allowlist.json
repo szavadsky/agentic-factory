@@ -8,7 +8,6 @@
   "test/core/proc-windows-abort.test.ts": "split-proc-windows-abort-test",
   "test/kernel/containment.test.ts": "split-containment-test",
   "test/kernel/intent-slugs.test.ts": "split-intent-slugs-test",
-  "test/kernel/merge-preservation.test.ts": "split-merge-preservation-test",
   "test/kernel/multirepo-tree-seam.test.ts": "split-multirepo-tree-seam-test",
   "test/kernel/seam-reap.test.ts": "split-seam-reap-test",
   "test/kernel/schema-validation.test.ts": "split-schema-validation-test",
