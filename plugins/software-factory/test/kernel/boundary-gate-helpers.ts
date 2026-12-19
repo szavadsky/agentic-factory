@@ -149,6 +149,12 @@ export function architectCalled(harness: FakeHarness): boolean {
   );
 }
 
+export function planCheckCalls(fx: Fixture): number {
+  return fx.harness.calls.filter(
+    (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
+  ).length;
+}
+
 export async function expectConsult(
   fx: Fixture,
   opts: Partial<BoundaryOptions> = {},

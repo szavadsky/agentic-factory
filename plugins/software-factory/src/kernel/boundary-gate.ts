@@ -2,9 +2,9 @@
  * The boundary's consult gate: the expensive architect consult runs only when
  * dispatchable ready plan work cannot simply proceed. A forced consult reason,
  * a checker routing to the architect, a missing plan, no dispatchable ready
- * work, an exhausted plan, or remaining work blocked on the architect keeps
- * the consult. Pending work held by a steer or concern waits behind the
- * dispatchable ready queue, so ready work drains first. Otherwise the
+ * work, or remaining work blocked on the architect keeps the consult.
+ * Pending work held by a steer or concern waits behind the dispatchable
+ * ready queue, so ready work drains first. Otherwise the
  * iteration resumes dispatch without invoking the architecture flow.
  */
 import type { ConsultContext } from "./boundary-types.js";
@@ -128,7 +128,7 @@ function dependencyResolver(context: ConsultContext) {
  */
 export async function boundaryGate(
   context: ConsultContext,
-  opts: { checkerRouted: boolean; budgetSpent?: boolean },
+  opts: { checkerRouted: boolean },
 ): Promise<GateDecision> {
   const { runtime, state, opts: boundaryOpts } = context;
   if (boundaryOpts.relaunch) return consult("relaunch");
@@ -189,14 +189,12 @@ export async function boundaryGate(
 
   const pending = open.filter(([, task]) => task.status === "pending");
   if (pending.length === 0) {
-    // A final ready wave is not exhaustion while eligible ready work remains
-    // and the checker budget is spent: the last task dispatches on boundary
-    // re-entry instead of a spent budget forcing a consult (item 40). The
-    // next boundary, with no ready work left, consults on exhaustion above.
-    if (!opts.budgetSpent)
-      return consult("plan exhausted: no pending work behind the ready queue");
+    // Eligibility is judged here: dispatchable ready work (guaranteed
+    // non-empty above) proceeds without a consult in every checker-budget
+    // state; checker-budget accounting never decides it. The next boundary
+    // consults genuinely once no dispatchable ready work remains.
     return skip(
-      "dispatchable ready plan work remains and the checker budget is spent; consult skipped, dispatch resumes",
+      "dispatchable ready plan work remains with no pending work behind it; consult skipped, dispatch resumes",
     );
   }
 
