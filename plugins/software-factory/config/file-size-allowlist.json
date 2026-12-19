@@ -1,5 +1,4 @@
 {
-  "src/kernel/prompts.ts": "split-prompts",
   "src/kernel/flow-turn.ts": "split-flow-turn",
   "test/core/proc-windows-abort.test.ts": "split-proc-windows-abort-test",
   "test/kernel/task-design.test.ts": "split-task-design-test",
