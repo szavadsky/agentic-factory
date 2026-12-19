@@ -1,0 +1,1 @@
+- Windows seam cleanup now waits out slow process termination instead of reporting unresolved cleanup, native tree kills skip processes that predate their supposed parent (recycled pids), and the shakedown seed and no-change landing tests match the current behavior.

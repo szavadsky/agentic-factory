@@ -55,8 +55,27 @@ function nativeKill(): WindowsKillSymbols {
 
 /** The ppid tree under `root`: root first, then breadth-first children, cycle-guarded. */
 function treePids(root: number, rows: WindowsProcessRow[]): number[] {
+  const byPid = new Map<number, WindowsProcessRow>();
+  for (const row of rows) {
+    byPid.set(row.pid, row);
+  }
   const children = new Map<number, number[]>();
   for (const row of rows) {
+    // Windows never rewrites InheritedFromUniqueProcessId and pids are
+    // reused, so a process created before its supposed parent is an
+    // unrelated orphan inheriting a recycled ppid, not a descendant.
+    // Zero ticks on either side is unknown, so such rows stay admitted.
+    // Ticks are floored to milliseconds (10_000 ticks per ms), the
+    // seam-tree `startedAt` granularity.
+    const parent = byPid.get(row.ppid);
+    if (
+      parent !== undefined &&
+      row.createTicks !== 0n &&
+      parent.createTicks !== 0n &&
+      row.createTicks / 10_000n < parent.createTicks / 10_000n
+    ) {
+      continue;
+    }
     const siblings = children.get(row.ppid);
     if (siblings) siblings.push(row.pid);
     else children.set(row.ppid, [row.pid]);

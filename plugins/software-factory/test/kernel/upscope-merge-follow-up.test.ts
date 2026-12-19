@@ -267,7 +267,7 @@ describe("upscope merge and follow-up", () => {
     });
   }, 60_000);
 
-  it("parks an empty delivery and continues from the kept branch", async () => {
+  it("finishes an approved empty delivery and records the remainder concern", async () => {
     await runDispatchScenario({
       tasks: [
         task("solo", { scope: ["solo.txt"] } as never),
@@ -290,22 +290,24 @@ describe("upscope merge and follow-up", () => {
         scriptApprove(harness, "dependent");
       },
       assert: ({ checkout, records, state }) => {
-        // Nothing mergeable: the task lands parked, branch kept, and the
-        // remainder concern still records the seam, branch and head for the
-        // base: continuation.
-        expect(state.tasks.solo!.status).toBe("parked");
-        expect(state.tasks.solo!.cause?.kind).toBe("merge-failed");
+        // Nothing mergeable: the approved empty delivery finishes
+        // (agentic-disposition-fulfillment), branch kept, and the remainder
+        // concern still records the seam, branch and head for the base:
+        // continuation.
+        expect(state.tasks.solo!.status).toBe("finished");
         const concern = records.find((r) => r.step === "upscope-concern");
         expect(concern?.outcome?.concerns[0]?.kind).toBe("upscope");
         expect(concern?.outcome?.concerns[0]?.evidence).toContain(
           "seam solo; branch ",
         );
 
-        // The continuation from the kept branch merges, and with it the
-        // parked slug's dependent is satisfied in the same iteration.
-        expect(state.tasks.cont!.status).toBe("merged");
+        // The base: continuation stays ready for a later iteration, but the
+        // dependent (deps: solo) merges in this same iteration: the finished
+        // slug unblocks dependents, and only the kept-branch continuation
+        // has nothing to dispatch this iteration.
+        expect(state.tasks.cont!.status).toBe("ready");
         expect(state.tasks.dependent!.status).toBe("merged");
-        expect(fs.existsSync(path.join(checkout, "cont.txt"))).toBe(true);
+        expect(fs.existsSync(path.join(checkout, "cont.txt"))).toBe(false);
         expect(fs.existsSync(path.join(checkout, "dep.txt"))).toBe(true);
       },
     });

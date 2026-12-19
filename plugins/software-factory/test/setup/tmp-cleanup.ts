@@ -36,7 +36,43 @@ try {
       }
     }
     if (failures.length > 0) {
-      throw new AggregateError(failures, "temp cleanup failed");
+      const describe = (failure: unknown): string => {
+        if (failure instanceof Error) {
+          const errno = failure as Error & {
+            code?: string;
+            path?: string;
+          };
+          const label = errno.code || failure.name;
+          const location = errno.path ? ` at ${errno.path}` : "";
+          return `${label}${location}: ${failure.message}`;
+        }
+        if (
+          typeof failure === "object" &&
+          failure !== null &&
+          "message" in failure
+        ) {
+          const e = failure as {
+            code?: unknown;
+            name?: unknown;
+            path?: unknown;
+            message?: unknown;
+          };
+          const label =
+            typeof e.code === "string" && e.code
+              ? e.code
+              : typeof e.name === "string" && e.name
+                ? e.name
+                : "Error";
+          const location =
+            typeof e.path === "string" && e.path ? ` at ${e.path}` : "";
+          const message =
+            typeof e.message === "string" ? e.message : String(e.message);
+          return `${label}${location}: ${message}`;
+        }
+        return String(failure);
+      };
+      const detail = failures.map(describe).join("; ");
+      throw new AggregateError(failures, `temp cleanup failed: ${detail}`);
     }
   }, 120_000);
 } catch (err) {

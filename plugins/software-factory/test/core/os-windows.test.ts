@@ -285,6 +285,30 @@ describe("Windows OS driver", () => {
     os.killGroup(10, "SIGKILL");
     expect(terminated).toEqual([10, 20]);
   });
+
+  it("skips tree rows created before their parent (recycled ppid)", () => {
+    const terminated: number[] = [];
+    const terminateProcess = (pid: number) => {
+      terminated.push(pid);
+      return true;
+    };
+    const killSymbols = { terminateProcess };
+    const rows: WindowsProcessRow[] = [
+      ...ROWS,
+      { pid: 3000, ppid: 1332, createTicks: TICKS_1332_RAW - 10_000n },
+      { pid: 3001, ppid: 3000, createTicks: TICKS_1332_RAW },
+    ];
+    const os = windowsOs(
+      primitives(),
+      () => rows,
+      undefined,
+      undefined,
+      undefined,
+      killSymbols,
+    );
+    os.killGroup(1332, "SIGKILL");
+    expect(terminated).toEqual([1332]);
+  });
 });
 
 describe("Windows packageBinary", () => {

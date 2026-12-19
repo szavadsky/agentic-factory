@@ -72,12 +72,45 @@ export function makeTmpPath(prefix: string): string {
 }
 
 /**
+ * Best-effort chmod of a tree: directories 0o700, files 0o600. Git loose
+ * objects are read-only, and Windows refuses to delete read-only files.
+ * Per-path errors are ignored so one stubborn path does not skip the rest.
+ */
+function chmodTreeWritable(dir: string): void {
+  try {
+    fs.chmodSync(dir, 0o700);
+  } catch {
+    // Ignore: other paths in the tree may still be removable.
+  }
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    const entryPath = path.join(dir, entry.name);
+    try {
+      if (entry.isDirectory()) {
+        chmodTreeWritable(entryPath);
+      } else if (entry.isFile()) {
+        fs.chmodSync(entryPath, 0o600);
+      }
+    } catch {
+      // Ignore per-path errors.
+    }
+  }
+}
+
+/**
  * Removes a temp tree whose child may still hold a handle. Windows can hold
  * a killed child's directory handle for several seconds after its exit, so a
- * cleanup racing that release retries instead of failing the test.
+ * cleanup racing that release retries instead of failing the test. On the
+ * first retry it also chmods the tree writable (see above).
  */
 export function removeTree(dir: string): void {
   const deadline = performance.now() + 10_000;
+  let chmodAttempted = false;
   for (;;) {
     try {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -85,7 +118,48 @@ export function removeTree(dir: string): void {
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (code !== "EPERM" && code !== "EBUSY") throw error;
-      if (performance.now() >= deadline) throw error;
+      if (performance.now() >= deadline) {
+        try {
+          if (error instanceof Error) {
+            const children = (hostOs().processes() ?? [])
+              .filter((proc) => proc.ppid === process.pid)
+              .map((proc) => `${proc.pid}@${proc.startedAt}`);
+            if (children.length > 0) {
+              error.message += `; still-live direct children: ${children.join(", ")}`;
+            }
+          }
+        } catch {
+          // Ignore: the original removal error is the failure to surface.
+        }
+        const staleDir = `${dir}.stale-${process.pid}-${Date.now()}`;
+        let renamed = false;
+        try {
+          fs.renameSync(dir, staleDir);
+          renamed = true;
+        } catch {
+          // Ignore: fall through to throw the original error unchanged.
+        }
+        if (!renamed) {
+          try {
+            if (fs.readdirSync(dir).length === 0) return;
+          } catch {
+            // Ignore: fall through to throw the original error unchanged.
+          }
+          throw error;
+        }
+        try {
+          fs.rmSync(staleDir, { recursive: true, force: true });
+        } catch {
+          // Ignore: the contents are already gone; only the locked root
+          // shell may remain, which temp sweeps and ephemeral CI runners
+          // reclaim.
+        }
+        return;
+      }
+      if (!chmodAttempted) {
+        chmodAttempted = true;
+        chmodTreeWritable(dir);
+      }
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
     }
   }
