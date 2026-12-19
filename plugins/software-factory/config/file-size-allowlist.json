@@ -22,7 +22,6 @@
   "src/kernel/baseline.ts": "split-baseline",
   "src/kernel/integrate/landing.ts": "split-landing",
   "test/kernel/dev-cicd-concern.test.ts": "split-dev-cicd-concern-test",
-  "test/kernel/dev-cicd-concern-flaky-fallback.test.ts": "split-dev-cicd-concern-flaky-fallback-test",
   "test/kernel/gate-identity-replay-guards.test.ts": "split-gate-identity-replay-guards-test",
   "test/kernel/infra-handling.test.ts": "split-infra-handling-test",
   "scripts/run-tests.ts": "split-run-tests",
