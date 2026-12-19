@@ -2,31 +2,10 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
-import { schemaCheck } from "../../src/schema-check.js";
 import { runValidate } from "../helpers/validate.js";
+import { runSchemaCheck, type SchemaRun } from "../helpers/schema-run.js";
 
 const PACKAGE_ROOT = path.join(import.meta.dir, "..", "..");
-
-interface Run {
-  code: number;
-  output: string;
-}
-
-async function run(
-  cwd: string,
-  env: Record<string, string | undefined>,
-): Promise<Run> {
-  const result = await schemaCheck({
-    packageRoot: cwd,
-    artifactRoot: env.FACTORY_REPO_ROOT,
-    treeRoot: env.FACTORY_TREE_ROOT,
-    runConfig: env.FACTORY_RUN_CONFIG,
-  });
-  return {
-    code: result.code,
-    output: [...result.out, ...result.err].join("\n"),
-  };
-}
 
 /**
  * A fake ops repo: `.factory` state beside a package checkout. Each case
@@ -102,8 +81,8 @@ function freshCase(mutate?: () => void): void {
   mutate?.();
 }
 
-async function validRun(): Promise<Run> {
-  return run(PACKAGE_ROOT, {
+async function validRun(): Promise<SchemaRun> {
+  return runSchemaCheck(PACKAGE_ROOT, {
     FACTORY_REPO_ROOT: root,
     // Unset: the tree root falls back to the artifact checkout, so the
     // single-root cases below also pin the direct-run default.
@@ -152,78 +131,6 @@ describe("schema validation: one check list", () => {
       expect(validated.err.split("\n")).toContain(gateFinding);
     },
   );
-});
-
-/**
- * A branch that drops a run-config key and migrates its run config, beside
- * the base checkout that still carries the key. Tree-owned files (repo/run
- * config) validate from FACTORY_TREE_ROOT; artifact files
- * (tasks, class, outcomes) validate from FACTORY_REPO_ROOT.
- */
-let tree: string;
-let artifacts: string;
-
-function writeInto(base: string, rel: string, content: string): void {
-  const file = path.join(base, rel);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, content);
-}
-
-function freshTwoRoots(options?: {
-  treeMutate?: () => void;
-  artifactsMutate?: () => void;
-}): void {
-  for (const base of [tree, artifacts]) {
-    fs.rmSync(path.join(base, ".factory"), { recursive: true, force: true });
-  }
-  // The migrated tree: repo and run configs without the key.
-  writeInto(tree, ".factory/repo.yaml", "baseBranch: main\n");
-  writeInto(tree, ".factory/run.yaml", "aliases: {}\n");
-  // The base checkout: unmigrated tree-owned files, valid artifact files.
-  writeInto(artifacts, ".factory/repo.yaml", "baseBranch: 42\n");
-  writeInto(artifacts, ".factory/run.yaml", "aliases: {}\ndroppedKey: 1\n");
-  writeInto(
-    artifacts,
-    ".factory/artifacts/demo/tasks/demo.task.md",
-    VALID_TASK,
-  );
-  writeInto(
-    artifacts,
-    ".factory/artifacts/demo/class.yaml",
-    "class: task\nslug: demo.task\n",
-  );
-  writeInto(
-    artifacts,
-    ".factory/artifacts/demo/records/00001-i1-demo.task-implement-r1/outcome.yaml",
-    VALID_OUTCOME,
-  );
-  options?.treeMutate?.();
-  options?.artifactsMutate?.();
-}
-
-async function twoRootRun(
-  extra?: Record<string, string | undefined>,
-): Promise<Run> {
-  return run(PACKAGE_ROOT, {
-    FACTORY_REPO_ROOT: artifacts,
-    FACTORY_TREE_ROOT: tree,
-    FACTORY_RUN_CONFIG: undefined,
-    ...extra,
-  });
-}
-
-describe("tree under test", () => {
-  beforeAll(() => {
-    tree = makeTmp("schema-tree-");
-    artifacts = makeTmp("schema-artifacts-");
-  });
-
-  afterAll(() => {
-    fs.rmSync(tree, { recursive: true, force: true });
-    fs.rmSync(artifacts, { recursive: true, force: true });
-  });
-  registerTreeUnderTestPart1();
-  registerTreeUnderTestPart2();
 });
 
 function schemaValidationPart1() {
@@ -278,7 +185,7 @@ function schemaValidationPart1() {
 function schemaValidationPart2() {
   it("fails on an invalid FACTORY_RUN_CONFIG and names it", async () => {
     freshCase(() => write("ops/current.yaml", "aliases: 7\n"));
-    const result = await run(PACKAGE_ROOT, {
+    const result = await runSchemaCheck(PACKAGE_ROOT, {
       FACTORY_REPO_ROOT: root,
       FACTORY_TREE_ROOT: undefined,
       FACTORY_RUN_CONFIG: path.join(root, "ops", "current.yaml"),
@@ -413,7 +320,7 @@ function schemaValidationPart4() {
     try {
       fs.mkdirSync(path.join(pkg, "config"), { recursive: true });
       fs.writeFileSync(path.join(pkg, "config", "process.yaml"), "flows: 3\n");
-      const result = await run(pkg, {
+      const result = await runSchemaCheck(pkg, {
         FACTORY_REPO_ROOT: pkg,
         FACTORY_TREE_ROOT: undefined,
         FACTORY_RUN_CONFIG: undefined,
@@ -430,97 +337,5 @@ function schemaValidationPart4() {
     const result = await validRun();
     expect(result.code).toBe(0);
     expect(result.output).toContain("not present");
-  });
-}
-
-function registerTreeUnderTestPart1(): void {
-  it("ignores the artifact checkout's unmigrated tree-owned files", async () => {
-    freshTwoRoots();
-    const result = await twoRootRun();
-    expect(result.code).toBe(0);
-    expect(result.output).toContain(tree);
-    expect(result.output).toContain(artifacts);
-  });
-
-  it("fails on a stale key in the tree's run config, naming the file", async () => {
-    const stale = path.join(tree, ".factory", "run.yaml");
-    freshTwoRoots({
-      treeMutate: () =>
-        writeInto(tree, ".factory/run.yaml", "aliases: {}\ndroppedKey: 1\n"),
-    });
-    const result = await twoRootRun();
-    expect(result.code).toBe(1);
-    expect(result.output).toContain(stale);
-  });
-
-  it("validates the repo config from the tree", async () => {
-    // The artifact checkout's invalid repo.yaml is ignored ...
-    freshTwoRoots();
-    expect((await twoRootRun()).code).toBe(0);
-    // ... while the tree's invalid repo.yaml fails, naming the tree file.
-    const repoFile = path.join(tree, ".factory", "repo.yaml");
-    freshTwoRoots({
-      treeMutate: () =>
-        writeInto(tree, ".factory/repo.yaml", "baseBranch: 42\n"),
-    });
-    const result = await twoRootRun();
-    expect(result.code).toBe(1);
-    expect(result.output).toContain(repoFile);
-  }, 60_000);
-}
-
-function registerTreeUnderTestPart2(): void {
-  it.skipIf(process.platform === "win32")(
-    "still validates tasks and outcomes from the artifact checkout",
-    async () => {
-      freshTwoRoots({
-        artifactsMutate: () =>
-          writeInto(
-            artifacts,
-            ".factory/artifacts/demo/records/00001-i1-demo.task-implement-r1/outcome.yaml",
-            "status: shipped\n",
-          ),
-      });
-      const result = await twoRootRun();
-      expect(result.code).toBe(1);
-      expect(result.output).toContain(
-        path.join(artifacts, ".factory", "artifacts"),
-      );
-    },
-  );
-
-  it("resolves a relative FACTORY_RUN_CONFIG under the tree", async () => {
-    freshTwoRoots({
-      treeMutate: () => writeInto(tree, "ops/current.yaml", "aliases: 7\n"),
-    });
-    const result = await twoRootRun({ FACTORY_RUN_CONFIG: "ops/current.yaml" });
-    expect(result.code).toBe(1);
-    expect(result.output).toContain(path.join(tree, "ops", "current.yaml"));
-  });
-
-  it("validates the tree's rotation-policy.yaml when present", async () => {
-    const policyRel = "plugins/self-improve/config/rotation-policy.yaml";
-    const policyPath = path.join(tree, policyRel);
-    freshTwoRoots({
-      treeMutate: () =>
-        writeInto(
-          tree,
-          policyRel,
-          "dimensions:\n  - { id: d1, slug: S1, layer: launch, location: --repo, hold: rotate, values: [{ name: a }] }\norder: [d1]\nrelativeCost: { impl: 1 }\n",
-        ),
-    });
-    try {
-      expect((await twoRootRun()).code).toBe(0);
-      writeInto(
-        tree,
-        policyRel,
-        "dimensions: []\norder: [ghost]\nrelativeCost: {}\n",
-      );
-      const bad = await twoRootRun();
-      expect(bad.code).toBe(1);
-      expect(bad.output).toContain(policyPath);
-    } finally {
-      fs.rmSync(path.join(tree, "plugins"), { recursive: true, force: true });
-    }
   });
 }

@@ -13,6 +13,7 @@ import {
   withGateLedgerLock,
   writeGateLedger,
 } from "./gate-identity-ledger-store.js";
+import type { DevCicdGateCatalog } from "./dev-cicd-types.js";
 import type {
   GateFailureIdentity,
   GateLedgerEntry,
@@ -182,6 +183,7 @@ export async function evaluateTesterChecks(
     iteration?: number;
     seq?: number;
     now?: string;
+    gateCatalog?: DevCicdGateCatalog;
   } = {},
 ): Promise<Map<string, GateFailureIdentity[]>> {
   return withGateLedgerLock(store.goalDir, async () => {
@@ -189,6 +191,7 @@ export async function evaluateTesterChecks(
     const { raw, reconciled } = await loadReconciledLedger(store, {
       flows: opts.flows,
       now,
+      gateCatalog: opts.gateCatalog,
     });
     const map = entryMap(reconciled);
     const toRoute = new Map<string, GateFailureIdentity[]>();
@@ -313,11 +316,15 @@ export async function recordGoalGateRun(
     ownerId?: string;
     seq?: number;
     now?: string;
+    gateCatalog?: DevCicdGateCatalog;
   },
 ): Promise<void> {
   await withGateLedgerLock(store.goalDir, async () => {
     const now = opts.now ?? new Date().toISOString();
-    const { raw, reconciled } = await loadReconciledLedger(store, { now });
+    const { raw, reconciled } = await loadReconciledLedger(store, {
+      now,
+      gateCatalog: opts.gateCatalog,
+    });
     const map = entryMap(reconciled);
     let mutated = reconciled !== raw;
     const ownerKinds =
@@ -384,6 +391,7 @@ export async function filterNewOrRegressedIdentities(
     iteration?: number;
     flows?: Record<string, FlowDefinition>;
     now?: string;
+    gateCatalog?: DevCicdGateCatalog;
   } = {},
 ): Promise<{
   newOrRegressed: GateFailureIdentity[];
@@ -394,6 +402,7 @@ export async function filterNewOrRegressedIdentities(
     const { raw, reconciled } = await loadReconciledLedger(store, {
       flows: opts.flows,
       now,
+      gateCatalog: opts.gateCatalog,
     });
     const map = entryMap(reconciled);
     let mutated = reconciled !== raw;

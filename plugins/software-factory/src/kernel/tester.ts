@@ -14,6 +14,7 @@ import {
   gateConcernIdentity,
   withTesterRoutedFingerprints,
 } from "./concern-identities.js";
+import { devCicdGateCatalog } from "./dev-cicd-gates.js";
 import { boundaryTarget } from "./flow-context.js";
 import {
   commitGateLedgerRoutes,
@@ -288,6 +289,7 @@ async function runTester(
   try {
     routedByGate = await evaluateTesterChecks(runtime.store, checks, {
       flows: runtime.configs.process.flows,
+      gateCatalog: devCicdGateCatalog(runtime),
       iteration: 0,
       seq: record.meta.seq,
     });

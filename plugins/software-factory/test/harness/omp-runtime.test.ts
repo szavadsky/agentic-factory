@@ -12,7 +12,7 @@ import {
 import { OmpRuntime } from "../../src/harness/omp/runtime.js";
 import { killPids, waitDead, waitForPid } from "../helpers/process.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
 
 const RUNTIME = fileURLToPath(
   new URL("../../src/harness/omp/runtime.ts", import.meta.url),
@@ -136,9 +136,14 @@ function track(promise: Promise<unknown>): Settlement {
 }
 
 /** Lets real process IO run until `state` settles, bounded so a hang fails instead of blocking. */
-async function flushUntil(state: Settlement): Promise<void> {
+async function flushUntil(
+  state: Settlement,
+  clock?: VirtualClock,
+): Promise<void> {
   for (let attempt = 0; attempt < 500 && !state.settled; attempt++) {
     await flushIo(10);
+    // Callers pass the clock only after the ready deadline has already fired, so driving virtual time fires settlement grace polls without ever crossing a live ready deadline.
+    clock?.advance(25);
   }
 }
 
@@ -249,7 +254,7 @@ describe("omp ready timeout", () => {
       await flushIo(20);
       expect(state.settled).toBe(false);
       clock.advance(1);
-      await flushUntil(state);
+      await flushUntil(state, clock);
       expect(state.settled).toBe(true);
       expect(state.error).toBeInstanceOf(OmpRpcTimeout);
       const timeout = state.error as OmpRpcTimeout;
@@ -257,7 +262,7 @@ describe("omp ready timeout", () => {
       expect(timeout.timeoutMs).toBe(deadline);
     } finally {
       clock.restore();
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTree(dir);
     }
   }
 
@@ -299,7 +304,7 @@ describe("omp ready timeout", () => {
       expect(exit.stderr).toContain("boom: crash before ready");
     } finally {
       clock.restore();
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTree(dir);
     }
   }, 20_000);
 });
@@ -423,13 +428,13 @@ describe("OmpRpc exit ordering", () => {
         hostOs().killGroup(descendantPid, "SIGKILL");
         await waitDead([descendantPid]);
       }
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTree(dir);
     }
   }, 20_000);
 });
 
 describe("omp supportsSteering unverified termination", () => {
-  // Windows SIGTERM is forceful taskkill (/F), which a TERM-ignoring stub
+  // Windows SIGTERM is a forceful native tree kill, which a TERM-ignoring stub
   // cannot survive; the unverified path needs a POSIX host.
   it.skipIf(process.platform === "win32")(
     "a --version that times out unverified rejects instead of resolving cached false",

@@ -1,30 +1,16 @@
 import { childEnv } from "../../core/env.js";
 import { logger } from "../../core/logger.js";
-import { ConsoleReportChannel } from "../../core/os/console-report.js";
 import { hostOs } from "../../core/os/index.js";
 import type { SpawnedProcess } from "../../core/os/types.js";
 import { spawnErrorMessage } from "../../core/proc.js";
-import {
-  seamJobOwned,
-  seamLaunchError,
-  spawnSeamProcess,
-} from "../../core/seam-job.js";
+import { seamLaunchError, spawnSeamProcess } from "../../core/seam-job.js";
 import { newSeamId } from "../../core/seam-marker.js";
-import {
-  captureSeamTree,
-  endSeam,
-  trackSeamGroup,
-} from "../../core/seam-processes.js";
 import {
   maySignalClaim,
   registerChildGroup,
   unregisterChildGroup,
 } from "../../core/shutdown.js";
-import type {
-  CapturedGroup,
-  ChildGroupClaim,
-  SeamRoot,
-} from "../../core/types.js";
+import type { ChildGroupClaim } from "../../core/types.js";
 import { stopDetails } from "../details.js";
 import {
   closeHarnessChild,
@@ -35,6 +21,7 @@ import {
 } from "../exit.js";
 import { OmpRpcExit, OmpRpcProtocol, OmpRpcTimeout } from "./errors.js";
 import { readOmpLogEvidence } from "./log-evidence.js";
+import { OmpRpcSeam } from "./rpc-seam.js";
 import {
   DEFAULT_READY_TIMEOUT_MS,
   type OmpLogEvidence,
@@ -85,40 +72,30 @@ export class OmpRpc {
   private leaderStart: ChildGroupClaim | undefined;
   readonly exited: Promise<{ code: number | null; signal: string | null }>;
   private readonly opts: OmpRpcOptions;
-  private readonly seamId: string;
-  private seamRelease: (() => void) | undefined;
-  private seamCaptured: CapturedGroup[] = [];
-  private seamSpawnedAt = 0;
-  private seamEndedAt = 0;
-  private seamSettlement?: Promise<void>;
-  private seamFailure?: Error;
-  private readonly consoleReport: ConsoleReportChannel;
+  private readonly seam: OmpRpcSeam;
   private reportNoted = false;
 
   constructor(opts: OmpRpcOptions, seamId = newSeamId()) {
-    this.seamId = seamId;
     this.opts = opts;
     this.maxStderrBytes = opts.maxStderrBytes ?? 64 * 1024;
     const spec = hostOs().sandboxedSpec(opts.binary, opts.args, opts.sandbox);
     const command = hostOs().consoleSpec(spec.executable, spec.args);
-    this.consoleReport = new ConsoleReportChannel(command.reportPath);
-    this.seamSpawnedAt = Date.now();
+    this.seam = new OmpRpcSeam(seamId, opts.cwd, command.reportPath);
     try {
-      this.child = spawnSeamProcess(this.seamId, {
+      this.child = spawnSeamProcess(seamId, {
         executable: command.executable,
         args: command.args,
         cwd: opts.cwd,
-        env: childEnv({ seam: this.seamId }),
+        env: childEnv({ seam: seamId }),
         detached: true,
       });
     } catch (error) {
-      this.consoleReport.discard();
+      this.seam.report.discard();
       throw error;
     }
     this.pid = this.child.pid ?? 0;
     this.leaderStart = this.pid > 0 ? registerChildGroup(this.pid) : undefined;
-    if (this.pid > 0)
-      this.seamRelease = trackSeamGroup(opts.cwd, this.pid, this.seamId);
+    this.seam.attach(this.pid);
 
     this.child.stdin.on("error", () => {});
     this.child.stdout.setEncoding("utf8");
@@ -143,12 +120,12 @@ export class OmpRpc {
         // A loaded host can take longer for seam cleanup than a caller's frame
         // timeout; the exit fact must win, so reject waiters before seam cleanup.
         this.rejectWaiters(this.exitFailure(facts.code, facts.signal));
-        void this.beginSeamSettlement(facts.abnormal).then(() => {
+        void this.seam.begin(facts.abnormal).then(() => {
           resolve({ code: facts.code, signal: facts.signal });
         });
       };
       this.child.on("exit", (code, signal) => {
-        if (this.seamEndedAt <= 0) this.seamEndedAt = Date.now();
+        this.seam.markEnded();
         if (this.leaderExited || this.exitResult) return;
         this.leaderExited = true;
         const facts = this.exitFacts(code, signal);
@@ -157,13 +134,13 @@ export class OmpRpc {
         // The leader is gone: its waiters get that fact now, while the one
         // settlement behind them runs to its own end.
         this.rejectWaiters(this.exitFailure(facts.code, facts.signal));
-        void this.beginSeamSettlement(facts.abnormal).then(() =>
-          resolve({ code: facts.code, signal: facts.signal }),
-        );
+        void this.seam
+          .begin(facts.abnormal)
+          .then(() => resolve({ code: facts.code, signal: facts.signal }));
       });
       this.child.on("close", (code, signal) => finish(code, signal));
       this.child.on("error", (error) => {
-        this.consoleReport.discard();
+        this.seam.report.discard();
         this.noteStderr(spawnErrorMessage(error));
         finish(null, null, true);
       });
@@ -186,10 +163,10 @@ export class OmpRpc {
     code: number | null,
     signal: string | null,
   ): { code: number | null; signal: string | null; abnormal: boolean } {
-    if (!this.consoleReport.wrapped) {
+    if (!this.seam.report.wrapped) {
       return { code, signal, abnormal: signal !== null };
     }
-    const facts = this.consoleReport.resolveExit();
+    const facts = this.seam.report.resolveExit();
     if (facts.note !== undefined) this.noteStderr(facts.note);
     return facts;
   }
@@ -213,58 +190,12 @@ export class OmpRpc {
 
   /** The error lines omp logged for this process; read when a stop is classified. */
   log(): OmpLogEvidence | undefined {
-    return readOmpLogEvidence(this.pid, this.seamSpawnedAt);
-  }
-
-  /**
-   * Joins the one seam settlement. The first path to observe the end names its
-   * abnormal flag; every later path — exit, close or abort — awaits the same
-   * run, so a delayed settlement is never overtaken by a later close.
-   */
-  private beginSeamSettlement(abnormal: boolean): Promise<void> {
-    this.seamSettlement ??= this.settleSeam(abnormal);
-    return this.seamSettlement;
-  }
-
-  /** Ends the seam once via the shared `endSeam` ordering; failures stay for the turn result. */
-  private async settleSeam(abnormal: boolean): Promise<void> {
-    const release = this.seamRelease;
-    this.seamRelease = undefined;
-    if (this.pid <= 0 && !seamJobOwned(this.seamId)) return;
-    const roots: SeamRoot[] = [];
-    if (this.seamSpawnedAt > 0) {
-      roots.push({
-        pid: this.pid,
-        spawnedAt: this.seamSpawnedAt,
-        endedAt: this.seamEndedAt || Date.now(),
-      });
-    }
-    const harness = this.consoleReport.harnessWindow();
-    if (harness !== undefined) {
-      roots.push({
-        pid: harness.pid,
-        spawnedAt: harness.spawnedAt,
-        endedAt: harness.endedAt > 0 ? harness.endedAt : Date.now(),
-      });
-    }
-    try {
-      await endSeam({
-        seamId: this.seamId,
-        pid: this.pid,
-        captured: this.seamCaptured,
-        abnormal,
-        release,
-        roots,
-      });
-    } catch (error) {
-      this.seamFailure =
-        error instanceof Error ? error : new Error(String(error));
-    }
+    return readOmpLogEvidence(this.pid, this.seam.spawnedAt);
   }
 
   /** The failed settlement, once an exit path has run it; the turn reports it as infra. */
   seamCleanupFailure(): Error | undefined {
-    return this.seamFailure;
+    return this.seam.failure();
   }
 
   /** Waits for the protocol ready frame; a launch failure surfaces stderr. */
@@ -355,7 +286,7 @@ export class OmpRpc {
     if (this.exitResult || this.leaderExited) return;
     if (this.pid > 0) {
       if (!maySignalClaim(this.leaderStart)) return;
-      this.seamCaptured = captureSeamTree(this.pid);
+      this.seam.capture();
       hostOs().killGroup(this.pid, signal);
       return;
     }
@@ -379,7 +310,7 @@ export class OmpRpc {
     );
     // A leader that survived the kill bound still has a seam: settle it from
     // the last verified snapshot instead of waiting for an exit that never comes.
-    await this.beginSeamSettlement(true);
+    await this.seam.begin(true);
   }
 
   /**
@@ -410,7 +341,7 @@ export class OmpRpc {
       HARNESS_TERM_GRACE_MS,
       HARNESS_KILL_GRACE_MS,
     );
-    await this.beginSeamSettlement(true);
+    await this.seam.begin(true);
   }
 
   private onStdout(chunk: string): void {

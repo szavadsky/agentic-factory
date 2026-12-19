@@ -209,6 +209,7 @@ function registerContextPackPart8(): void {
           slug: "probe",
           finding: "# Finding\nCursor wins.",
           report: "abc123:.factory/spikes/probe.md",
+          reportResolved: true,
         },
       ],
       steers: [],

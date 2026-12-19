@@ -12,7 +12,7 @@ import { loadPriceTable } from "./openrouter.js";
 import { aliasEffortLevels } from "./pricing.js";
 import { reportView } from "./report-view.js";
 import { scriptMeta } from "./record.js";
-import { statusSource, writeStatus } from "./status.js";
+import { refreshStatus, statusSource } from "./status.js";
 import { writeIterationSummary } from "./summary.js";
 import type { Cause, GoalDecision, KernelRuntime, State } from "./types.js";
 import type { LaunchEnded } from "./launch-run-types.js";
@@ -129,7 +129,7 @@ export async function writeIterationFacts(
     humanInterventions,
   });
   await writeEpicSummaries(runtime.store, { iteration, state, records });
-  await writeStatus(statusSource(runtime));
+  await refreshStatus(statusSource(runtime), `iteration ${iteration} facts`);
   return summary;
 }
 

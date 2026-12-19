@@ -37,7 +37,9 @@ describe("multi-repo landing recovery", () => {
         true,
       );
       await runChecksFor(runtime, file, ensured.path);
-      const plan = await squashTaskBranches(runtime, file, 1, 1);
+      const planned = await squashTaskBranches(runtime, file, 1, 1);
+      expect(planned?.kind).toBe("plan");
+      const plan = planned?.kind === "plan" ? planned.plan : undefined;
       expect(plan).toBeDefined();
       expect(plan?.refMoves).toHaveLength(2);
       const oldHeads = projects.map((repo) => headOf(repo, branch));
@@ -101,7 +103,9 @@ describe("multi-repo landing recovery", () => {
         true,
       );
       await runChecksFor(runtime, file, ensured.path);
-      const plan = await squashTaskBranches(runtime, file, 1, 1);
+      const planned = await squashTaskBranches(runtime, file, 1, 1);
+      expect(planned?.kind).toBe("plan");
+      const plan = planned?.kind === "plan" ? planned.plan : undefined;
       expect(plan).toBeDefined();
       const moves = plan!.refMoves;
       expect(moves).toHaveLength(2);

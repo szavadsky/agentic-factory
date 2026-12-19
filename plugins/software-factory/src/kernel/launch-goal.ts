@@ -28,7 +28,7 @@ import type { PreparedLaunch } from "./launch-setup.js";
 import { drainHeldNotes } from "./mailbox.js";
 import { landStoreCommits } from "./store-backend.js";
 import { startTester } from "./tester.js";
-import { statusSource, writeStatus } from "./status.js";
+import { statusSource, refreshStatus } from "./status.js";
 import type { StatusStop } from "./status.js";
 import type { LaunchResult, RunGoalOptions } from "./launch-types.js";
 import type { State } from "./types.js";
@@ -235,7 +235,11 @@ async function runPreparedLaunch(
       await drainHeldNotes(store);
       // This launch stopped before its first turn; the stored snapshot must
       // name that stop too, and settle on the goal branch like any other.
-      await writeStatus(statusSource(runtime), statusStop(recovered));
+      await refreshStatus(
+        statusSource(runtime),
+        `recovered launch ${setup.paths.goalDir}`,
+        statusStop(recovered),
+      );
       await landStoreCommits(setup.paths, { store });
       await prepared.finish();
       return recovered;
@@ -272,7 +276,11 @@ async function runPreparedLaunch(
     const result = await launchResult(opts, run);
     // The dashboard reads the stored snapshot, so the final stop is written
     // before the launch's writes settle on the goal branch.
-    await writeStatus(statusSource(runtime), statusStop(result));
+    await refreshStatus(
+      statusSource(runtime),
+      `launch end ${setup.paths.goalDir}`,
+      statusStop(result),
+    );
     await landStoreCommits(setup.paths, { store });
     // Every end sweeps: an interrupted or bounded launch must not leave the
     // terminal trees the next launch would only clear after its pre-flight.

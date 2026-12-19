@@ -2,6 +2,7 @@ import type { CheckResult } from "../core/checks/types.js";
 import type { HostPlatform } from "../core/os/types.js";
 import { openCicdRepair, skipAndOpenRepair } from "./cicd-repair.js";
 import { namedTestFiles, worktreeTestFiles } from "./dev-cicd-flaky.js";
+import { devCicdGateCatalog, testsGateFrom } from "./dev-cicd-gates.js";
 import type {
   ConcernRecovery,
   DevPipelineBodyResult,
@@ -77,7 +78,11 @@ export async function consultSingleIdentity(
   const { newOrRegressed } = await filterNewOrRegressedIdentities(
     runtime.store,
     [identity],
-    { iteration, flows: runtime.configs.process.flows },
+    {
+      iteration,
+      flows: runtime.configs.process.flows,
+      gateCatalog: devCicdGateCatalog(runtime),
+    },
   );
   return newOrRegressed.length > 0;
 }
@@ -90,7 +95,11 @@ export async function consultIdentities(
   const { newOrRegressed } = await filterNewOrRegressedIdentities(
     runtime.store,
     identities,
-    { iteration, flows: runtime.configs.process.flows },
+    {
+      iteration,
+      flows: runtime.configs.process.flows,
+      gateCatalog: devCicdGateCatalog(runtime),
+    },
   );
   return newOrRegressed;
 }
@@ -180,6 +189,7 @@ export async function settleDevPipelineLedger(
     body.flippedIdentities.length > 0
       ? await recordGateFlips(runtime.store, body.flippedIdentities, {
           meta: { iteration, slug: concern.slug },
+          gateCatalog: devCicdGateCatalog(runtime),
         })
       : { quarantined: [] };
   if (body.resolvedIdentities.length > 0) {
@@ -263,7 +273,7 @@ function checkWallMs(check: CheckResult | undefined): number | undefined {
 
 /** The declared tests gate in the fast tier; a slow-tier gate never runs here. */
 export function fastTestsGate(runtime: KernelRuntime): GateConfig | undefined {
-  return testsGate(
+  return testsGateFrom(
     fastGates(resolveGates(runtime.store.goalDir, runtime.configs.repo.gates)),
   );
 }
@@ -272,7 +282,7 @@ export function fastTestsGate(runtime: KernelRuntime): GateConfig | undefined {
 export function declaredTestsGate(
   runtime: KernelRuntime,
 ): GateConfig | undefined {
-  return testsGate(
+  return testsGateFrom(
     resolveGates(runtime.store.goalDir, runtime.configs.repo.gates),
   );
 }
@@ -282,14 +292,6 @@ export function noFastTestsGate(kind: CicdConcernKind): DevPipelineError {
     error: `repo declares no fast tests gate to re-run the ${kind} CI/CD concern; its tests gate is slow-tier`,
     couldNotStart: true,
   };
-}
-
-/** The gate id this repo uses for its suite, else its single JUnit owner. */
-function testsGate(gates: readonly GateConfig[]): GateConfig | undefined {
-  const named = gates.find((gate) => gate.id === "tests" || gate.id === "test");
-  if (named) return named;
-  const junit = gates.filter((gate) => gate.format?.junit !== undefined);
-  return junit.length === 1 ? junit[0] : undefined;
 }
 
 /** The repo's declared tests gate, unscoped, for a worktree without the runner. */

@@ -476,6 +476,7 @@ export function renderContextData(input: ContextPackInput): string {
         path: spikeReportPath(finding.slug),
         report: finding.report ?? null,
         reportRepo: finding.reportRepo ?? null,
+        reportResolved: finding.reportResolved ?? false,
         bytes: Buffer.byteLength(finding.finding, "utf8"),
       })),
     taskFiles: [...input.tasks]

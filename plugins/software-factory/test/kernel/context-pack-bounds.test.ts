@@ -8,25 +8,12 @@ import {
 } from "../../src/kernel/context-pack/bounds.js";
 import type { ForwardedConcern } from "../../src/kernel/context-pack/types.js";
 import {
-  type ContextPackInput,
   PACK_SECTIONS,
   renderContextData,
-  renderContextPack,
 } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
-import { basePackInput, script, task } from "./helpers.js";
-
-const DATA = "/goal/iterations/2/context-data.json";
-
-function packInput(patch: Partial<ContextPackInput> = {}): ContextPackInput {
-  return { ...basePackInput(), dataPath: DATA, ...patch };
-}
-
-function render(input: ContextPackInput) {
-  const calls: string[][] = [];
-  const pack = renderContextPack(input, undefined, (ids) => calls.push(ids));
-  return { pack, calls };
-}
+import { script, task } from "./helpers.js";
+import { DATA, packInput, render } from "../helpers/pack-render.js";
 
 function sectionText(pack: string, heading: string): string {
   const start = pack.indexOf(heading);
@@ -110,93 +97,6 @@ describe("bounded context pack", () => {
     expect(data.forwarded[0]!.id).toBe(forwarded[0]!.id);
     expect(data.forwarded.at(-1)!.text).toBe(forwarded.at(-1)!.text);
     expect(renderContextData(input)).not.toContain("done-0");
-  });
-});
-
-describe("bounded context pack spike findings", () => {
-  it("counts a finished spike in the collapsed summary and carries its finish reference, never its body, in the data target", () => {
-    const spikeTask = task("probe", { kind: "spike", flow: "spike" });
-    const records = [
-      script(1, {
-        step: "finish",
-        slug: "probe",
-        ok: true,
-        commit: "abc123",
-        report: "abc123:.factory/spikes/probe.md",
-      }),
-    ];
-    const state = derive([spikeTask], records);
-    expect(state.tasks["probe"]!.status).toBe("finished");
-    const finding = {
-      slug: "probe",
-      finding: "# Finding\nCursor wins.",
-      report: "abc123:.factory/spikes/probe.md",
-      reportRepo: "/wt/probe",
-    };
-    const collapsed = packInput({
-      tasks: [spikeTask],
-      state,
-      spikeFindings: [finding],
-      fullSections: [],
-    });
-    const { pack } = render(collapsed);
-    expect(pack).toContain("1 spike finding: probe");
-    expect(pack).toContain("(#spikeFindings)");
-    expect(pack).not.toContain("Cursor wins");
-    const data = JSON.parse(renderContextData(collapsed)) as {
-      spikeFindings: unknown[];
-    };
-    expect(data.spikeFindings).toEqual([
-      {
-        slug: "probe",
-        path: ".factory/spikes/probe.md",
-        report: "abc123:.factory/spikes/probe.md",
-        reportRepo: "/wt/probe",
-        bytes: 22,
-      },
-    ]);
-    expect(renderContextData(collapsed)).not.toContain("Cursor wins");
-    const full = render(
-      packInput({ tasks: [spikeTask], state, spikeFindings: [finding] }),
-    ).pack;
-    expect(full).toContain(
-      "- probe: abc123:.factory/spikes/probe.md in /wt/probe (22 bytes)",
-    );
-    expect(full).not.toContain("Cursor wins");
-  });
-
-  it("marks spike findings without a sealed reference as missing evidence in the index and the data", () => {
-    const input = packInput({
-      spikeFindings: [
-        { slug: "probe", finding: "# Finding\nCursor wins." },
-        { slug: "gone", finding: "" },
-      ],
-    });
-    const { pack } = render(input);
-    expect(pack).toContain("- probe: no sealed report reference (22 bytes)");
-    expect(pack).toContain(
-      "- gone: no sealed finding recorded (expected .factory/spikes/gone.md)",
-    );
-    expect(pack).not.toContain("Cursor wins");
-    const data = JSON.parse(renderContextData(input)) as {
-      spikeFindings: unknown[];
-    };
-    expect(data.spikeFindings).toEqual([
-      {
-        slug: "gone",
-        path: ".factory/spikes/gone.md",
-        report: null,
-        reportRepo: null,
-        bytes: 0,
-      },
-      {
-        slug: "probe",
-        path: ".factory/spikes/probe.md",
-        report: null,
-        reportRepo: null,
-        bytes: 22,
-      },
-    ]);
   });
 });
 

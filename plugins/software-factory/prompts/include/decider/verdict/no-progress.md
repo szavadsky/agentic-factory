@@ -1,1 +1,1 @@
-{% include 'decider/verdict/continues-past' %}
+- `approve`: accept the branch: past its step to checks and acceptance, or — landing made no progress — finish on its report, no merge.

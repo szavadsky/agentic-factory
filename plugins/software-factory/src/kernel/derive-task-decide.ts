@@ -135,14 +135,16 @@ function approveSignal(
     if (resume.step !== "checks") state.pendingChecks = null;
     return;
   }
-  if (resume?.kind === "merge") {
-    // The red was the landing's, not the branch's: try the queue again.
+  if (resume?.kind === "merge" || resume?.kind === "finish") {
+    // The red was the landing's, not the branch's: "merge" retries the
+    // landing; "finish" runs the finish action so the task ends with its
+    // report and no merge.
     state.gateFix = false;
     state.gateLastCall = false;
     state.mergeFix = false;
     state.changesPending = false;
     state.pendingChecks = null;
-    state.phase = "merge";
+    state.phase = resume.kind;
     return;
   }
   // The approval is the answer to the round the signal stopped: the acceptance

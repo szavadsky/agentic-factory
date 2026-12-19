@@ -1,1 +1,1 @@
-- `no-progress`: a productive turn repeated a fingerprint in the item's history; the step and both rounds follow it.
+- `no-progress`: a repeated fingerprint, or a landing whose branch holds nothing beyond the head. Step, rounds and evidence follow.

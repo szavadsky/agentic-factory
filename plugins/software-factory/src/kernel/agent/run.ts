@@ -2,7 +2,7 @@
 
 import { maybeReloadConfigs } from "../config-reload.js";
 import { logFailedAttempts, logTurnEnd, logTurnStart } from "../run-log.js";
-import { statusSource, writeStatus } from "../status.js";
+import { refreshStatus, statusSource } from "../status.js";
 import type { KernelRuntime } from "../types.js";
 import { finalizeTurn } from "./price.js";
 import {
@@ -57,7 +57,7 @@ async function runAgentTurnInner(
     model,
     ...(spec.session ? { session: spec.session } : {}),
   });
-  await writeStatus(statusSource(runtime));
+  await refreshStatus(statusSource(runtime), `record ${started.dir}`);
   // Every tier is exhausted: no call may run. The record names the cause so
   // dispatch defers the slug and the launch reports why, instead of probing a
   // tier already known dead.
@@ -69,7 +69,7 @@ async function runAgentTurnInner(
         details: spec.target.unavailable,
       },
     });
-    await writeStatus(statusSource(runtime));
+    await refreshStatus(statusSource(runtime), `record ${started.dir}`);
     return { record, outcome: undefined, text: "" };
   }
   const state = await startTurnState(runtime, spec, started);

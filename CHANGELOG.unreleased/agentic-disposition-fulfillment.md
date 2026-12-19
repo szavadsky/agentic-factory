@@ -1,0 +1,1 @@
+- Approved work whose branch already matches the goal head now finishes without a merge and unblocks its dependents; other landing failures (missing or moved refs, dropped changes, or a landing that contradicts the branch) go to the decider for judgment instead of parking the task automatically.

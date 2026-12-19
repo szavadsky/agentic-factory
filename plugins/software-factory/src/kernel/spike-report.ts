@@ -53,9 +53,11 @@ export async function committedSpikeReport(
  * A spike's finding: the report its finish record references, read from that
  * commit's repo (reportRepo first, falling back to repoDir for legacy records);
  * else a legacy `finish/` copy; else the implement outcome's summary for a
- * legacy spike that sealed none. `report`/`reportRepo` name the sealed copy
- * only when the reference actually resolved, so a pack index can point at it
- * even when the report file is absent from the checkout being read.
+ * legacy spike that sealed none. Whenever the finish record named a ref,
+ * `report`/`reportRepo` carry that sealed reference and `reportResolved` is
+ * false unless a non-empty committed report actually resolved, so a pack
+ * index can point at the sealed copy even when the report file is absent
+ * from the checkout being read or a fallback supplied the finding.
  */
 export async function spikeFindingDetail(
   store: ArtifactStore,
@@ -69,6 +71,14 @@ export async function spikeFindingDetail(
         record.slug === slug && record.step === "finish" && record.report,
     )
     .sort((a, b) => b.seq - a.seq)[0];
+  const sealed =
+    finish !== undefined && finish.report !== undefined
+      ? {
+          report: finish.report,
+          reportRepo: finish.reportRepo ?? repoDir,
+          reportResolved: false,
+        }
+      : undefined;
   if (finish !== undefined && finish.report !== undefined) {
     const report = await committedSpikeReport(
       finish.reportRepo ?? repoDir,
@@ -78,21 +88,20 @@ export async function spikeFindingDetail(
       const finding = report.trim();
       return {
         finding,
-        ...(finding
-          ? { report: finish.report, reportRepo: finish.reportRepo ?? repoDir }
-          : {}),
+        ...sealed,
+        ...(finding ? { reportResolved: true } : {}),
       };
     }
   }
   const legacy = await legacySpikeReport(store, slug);
-  if (legacy !== null) return { finding: legacy.trim() };
+  if (legacy !== null) return { finding: legacy.trim(), ...sealed };
   const own = records
     .filter((record) => record.slug === slug && record.outcome)
     .sort((a, b) => b.seq - a.seq);
   const outcome =
     own.find((record) => record.step === "implement")?.outcome ??
     own[0]?.outcome;
-  return { finding: outcome?.summary || undefined };
+  return { finding: outcome?.summary || undefined, ...sealed };
 }
 
 export async function spikeFinding(

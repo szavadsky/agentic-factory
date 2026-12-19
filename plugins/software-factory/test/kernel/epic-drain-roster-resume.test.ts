@@ -15,6 +15,7 @@ import {
 } from "../../src/kernel/epic-drain-roster.js";
 import { prepareIteration } from "../../src/kernel/launch-phases.js";
 import type { GoalRun } from "../../src/kernel/launch-run.js";
+import { postSteer } from "../../src/kernel/mailbox.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { appendPark, scriptMeta } from "../../src/kernel/record.js";
 import { createDrainController } from "../../src/kernel/signals.js";
@@ -250,6 +251,117 @@ describe("drained-epic roster across a resume", () => {
     },
     90_000,
   );
+
+  // Runs unconditionally on win32 (no skipIf) — the fixture is win32-applicable
+  // because the held ready task is never started by dispatch (no task
+  // worktree/landing), and no plan files are written so dispatch's epic checker
+  // cannot re-drain alpha fresh and mask a dropped carry; the seeded cause is
+  // the only drain that can appear.
+  it("carries an interrupted work-phase alpha drain into the iteration-2 pack on relaunch (runs unconditionally on win32, no skip)", async () => {
+    const goal = makeGoal({ processYaml: FLAG_ON_YAML });
+    try {
+      writeTask(goal.goalDir, epicTask("alpha.build", "alpha", "alpha.txt"));
+      const second = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(goal.repo, "demo", {
+        fake: second,
+      });
+
+      // Seed interrupted work-phase state: the held ready alpha.build task
+      // keeps dispatch from starting task work, iteration 1 stopped after the
+      // architect decision, and alpha's drained cause was already recorded
+      // for iteration 1. The resumed pass runs no boundary and starts no task
+      // turn, so it gives the budget back and the next pass's boundary pack
+      // (iteration 2) is where the carry must surface.
+      await postSteer(
+        runtime.store,
+        "s1",
+        "Hold alpha.build until the architect looks.",
+      );
+      fs.mkdirSync(path.join(runtime.store.goalDir, "mailbox/holds"), {
+        recursive: true,
+      });
+      fs.writeFileSync(
+        path.join(runtime.store.goalDir, "mailbox/holds/s1.yaml"),
+        "slugs: [alpha.build]\ngoal: false\n",
+        "utf8",
+      );
+      const planned = await runtime.store.startRecord({
+        iteration: 1,
+        step: "architect",
+        round: 1,
+        actor: "agent",
+      });
+      await planned.finish({
+        ok: true,
+        outcome: {
+          status: "done",
+          summary: "planned",
+          decision: "continue",
+          concerns: [],
+          forward: [],
+        },
+      });
+      const carriedCause = makeCause(
+        "steer",
+        "carried alpha drain from interrupted dispatch",
+      );
+      const drained = [{ epic: "alpha", cause: carriedCause }];
+      await recordEpicDrains(runtime.store, 1, drained);
+
+      const before = await deriveState(runtime);
+      expect(before.interrupted).toBe(true);
+      const work = await prepareIteration(relaunchRun(runtime), before);
+      expect(work.resume).toBe(true);
+      expect(work.resumePhase).toBe("work");
+      expect(work.iteration).toBe(1);
+      expect(work.previousDrainedEpics).toEqual(drained);
+      expect(recordedEpicDrains(await runtime.store.listRecords(), 1)).toEqual(
+        drained,
+      );
+
+      second.script(
+        (req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "goal met", decision: "done" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "architect" }), fallback: true },
+      );
+      second.script(
+        (req, ctx) => {
+          ctx.writeOutcome(
+            outcome({ summary: "epic consulted", decision: "continue" }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "subarchitect" }), fallback: true },
+      );
+      for (const step of ["pm", "subarchitecthost"]) {
+        second.script(
+          (req, ctx) => {
+            ctx.writeOutcome(
+              outcome({ summary: `${step} has nothing to add` }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step }), fallback: true },
+        );
+      }
+
+      await launch(goal.repo, second, 1);
+
+      const records = await storeOf(goal).listRecords();
+      expect(recordedEpicDrains(records, 1)).toEqual(drained);
+      const cause = formatCause(carriedCause);
+      expect(cause).toContain("carried alpha drain from interrupted dispatch");
+      const pack = fs.readFileSync(
+        path.join(goal.goalDir, contextPackRelPath(2)),
+        "utf8",
+      );
+      expect(pack).toContain(`- epic \`alpha\` drained: ${cause}`);
+    } finally {
+      cleanup(goal);
+    }
+  }, 120_000);
 
   it("keeps a work-phase resume on its own iteration's roster", async () => {
     const { repo, goal } = setupFlowRepo({ process: FLAG_ON, limits: {} });

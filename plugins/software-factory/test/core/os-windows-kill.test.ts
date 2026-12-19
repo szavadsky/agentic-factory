@@ -6,11 +6,11 @@ import { readPids, waitDead, waitForCondition } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { SPAWN_ALLOWANCE_MS } from "../helpers/host-latency.js";
 
-/** Pid wait plus the taskkill spawn bound (30 s, windows.ts) and the death poll, with margin: the bun timeout must not fire mid-assertion after a legitimate slow spawn. */
+/** Pid wait with margin for slow spawns under load: the bun timeout must not fire mid-assertion after a legitimate slow spawn. */
 const PID_WAIT_MS = 30_000 + SPAWN_ALLOWANCE_MS * 6;
-/** First death poll after SIGTERM: a taskkill that landed shows death well inside it; one that silently timed out (windows.ts swallows the exec timeout) never does, so the test re-issues the kill once instead of sampling a survivor. */
+/** First death poll after SIGTERM: a native tree kill issued synchronously that landed shows death well inside it; one that failed or was swallowed killed nothing, so the test re-issues the kill once before judging instead of sampling a survivor. */
 const DEATH_WAIT_MS = 30_000 + SPAWN_ALLOWANCE_MS;
-/** Stacked: pid wait + first death poll + retry taskkill bound (30 s) + second death poll + margin. */
+/** Stacked: pid wait + first death poll + retry native tree kill + second death poll + margin. */
 const TEST_TIMEOUT_MS = PID_WAIT_MS * 2 + DEATH_WAIT_MS + 90_000;
 
 describe("Windows forceful tree kill (live)", () => {
@@ -68,8 +68,8 @@ describe("Windows forceful tree kill (live)", () => {
         os.killGroup(pids[0]!, "SIGTERM");
         // The kill is issued synchronously; death observation trails it by
         // a scheduler turn under load, so poll for death, not survival.
-        // A taskkill whose spawn outlasted its exec bound is swallowed in
-        // windows.ts and killed nothing: re-issue once before judging.
+        // A failed or swallowed native tree kill killed nothing:
+        // re-issue once before judging.
         let alive = await waitDead(pids, DEATH_WAIT_MS);
         if (alive.length > 0) {
           os.killGroup(pids[0]!, "SIGTERM");

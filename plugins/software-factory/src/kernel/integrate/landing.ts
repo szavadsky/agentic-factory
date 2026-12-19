@@ -35,7 +35,7 @@ import {
   syncCheckout,
 } from "./merge.js";
 import { failOnDroppedDiff } from "./preservation.js";
-import type { MergePlan, MergeSquash } from "./types.js";
+import type { LandingOutcome, MergePlan, MergeSquash } from "./types.js";
 
 /** A repo's integration ref name; every repo of a goal carries the same name. */
 function integrationRef(paths: GoalPaths): string {
@@ -143,11 +143,12 @@ export async function taskBranchAhead(
   return false;
 }
 
-/**
- * Prepares a scratch in every repo and plans one squash per repo whose task
- * branch is ahead of its integration head. Undefined means the merge already
- * failed and its record is written.
- */
+/** Prepares a scratch in every repo and plans one squash per repo whose
+ * branch is ahead of its head. A zero-ahead or empty-squash repo is judged
+ * by the same preservation check (result = head); when every repo is
+ * evidenced no-change the outcome is `finish` — except a committed spike,
+ * whose report finishes through the flow finish action. `failed` = a
+ * failure record is already written. */
 export async function squashTaskBranches(
   runtime: KernelRuntime,
   task: TaskFile,
@@ -155,7 +156,7 @@ export async function squashTaskBranches(
   round: number,
   records?: readonly StepRecord[],
   scratchSlot = 0,
-): Promise<MergePlan | undefined> {
+): Promise<LandingOutcome> {
   const branch = taskBranchName(runtime, task.slug);
   const repos: { paths: GoalPaths; head: string; ahead: number }[] = [];
   for (const paths of repoPathsOf(runtime)) {
@@ -174,25 +175,11 @@ export async function squashTaskBranches(
         undefined,
         scratchSlot,
       );
-      return undefined;
+      return { kind: "failed" };
     }
     const head = await integrationHead(runtime, paths);
     const ahead = await aheadCount(paths.repoRoot, head, branch);
     repos.push({ paths, head, ahead });
-  }
-  if (!repos.some(({ ahead }) => ahead > 0)) {
-    await failMerge(
-      runtime,
-      task,
-      iteration,
-      round,
-      makeCause("no-progress", "task branch has no changes since dispatch"),
-      undefined,
-      undefined,
-      undefined,
-      scratchSlot,
-    );
-    return undefined;
   }
 
   const scratches = new Map<string, string>();
@@ -206,9 +193,11 @@ export async function squashTaskBranches(
   const message = await landingCommitMessage(runtime, task, records);
   const squashes: MergeSquash[] = [];
   for (const { paths, head, ahead } of repos) {
-    if (ahead === 0) continue;
     const scratch = scratches.get(paths.repoRoot)!;
-    const squashed = await squashRepo(runtime, paths, scratch, branch, message);
+    const squashed =
+      ahead > 0
+        ? await squashRepo(runtime, paths, scratch, branch, message)
+        : null;
     if (
       await failOnDroppedDiff(
         runtime,
@@ -222,7 +211,7 @@ export async function squashTaskBranches(
         scratchSlot,
       )
     )
-      return undefined;
+      return { kind: "failed" };
     if (squashed === null) continue;
     if ("cause" in squashed) {
       await failMerge(
@@ -236,7 +225,7 @@ export async function squashTaskBranches(
         undefined,
         scratchSlot,
       );
-      return undefined;
+      return { kind: "failed" };
     }
     squashes.push({
       paths,
@@ -246,18 +235,25 @@ export async function squashTaskBranches(
     });
   }
   if (squashes.length === 0) {
-    await failMerge(
-      runtime,
-      task,
-      iteration,
-      round,
-      makeCause("no-progress", "task branch has no changes since dispatch"),
-      undefined,
-      undefined,
-      undefined,
-      scratchSlot,
-    );
-    return undefined;
+    if (task.kind === "spike" && task.nogit !== true) {
+      await failMerge(
+        runtime,
+        task,
+        iteration,
+        round,
+        makeCause(
+          "no-progress",
+          `task branch "${branch}" has no changes since dispatch`,
+        ),
+        undefined,
+        undefined,
+        undefined,
+        scratchSlot,
+      );
+      return { kind: "failed" };
+    }
+    await removeMergeScratches(runtime, scratchSlot);
+    return { kind: "finish" };
   }
   const refMoves: RefMovePlan[] = squashes.map((squash) => ({
     repoRoot: squash.paths.repoRoot,
@@ -266,12 +262,15 @@ export async function squashTaskBranches(
     to: squash.commit,
   }));
   return {
-    squashes,
-    gateCwd: mergeScratchRoot(runtime, scratchSlot),
-    scratchSlot,
-    refMoves,
-    commit: squashes[0]!.commit,
-    scratches,
+    kind: "plan",
+    plan: {
+      squashes,
+      gateCwd: mergeScratchRoot(runtime, scratchSlot),
+      scratchSlot,
+      refMoves,
+      commit: squashes[0]!.commit,
+      scratches,
+    },
   };
 }
 
@@ -315,10 +314,8 @@ interface RollbackResult {
   conflicts: RefMovePlan[];
 }
 
-/**
- * Moves every landed ref back to its journaled from value, compare-and-swap,
- * re-syncing the checkout under the same lock.
- */
+/** Moves every landed ref back to its journaled from value, compare-and-swap,
+ * re-syncing the checkout under the same lock. */
 export async function rollbackRefMoves(
   runtime: KernelRuntime,
   moves: readonly RefMovePlan[],
@@ -449,11 +446,9 @@ function recoverableMergeStart(record: StepRecord): boolean {
   return record.stop?.kind === "infra";
 }
 
-/**
- * Completes a merge whose planned commit was recorded before the crash, for
+/** Completes a merge whose planned commit was recorded before the crash, for
  * records written before the ref-move journal. The parent check makes a stale
- * plan inert.
- */
+ * plan inert. */
 async function recoverPlannedCommit(
   runtime: KernelRuntime,
   task: TaskFile,
@@ -512,12 +507,10 @@ async function recoverPlannedCommit(
   return true;
 }
 
-/**
- * Replays a crashed landing's journal before any new merge starts: a complete
+/** Replays a crashed landing's journal before any new merge starts: a complete
  * set of moves is recorded as landed, anything short of that is rolled back to
  * the old refs and the caller retries from there. Records written before the
- * journal keep the planned-commit recovery.
- */
+ * journal keep the planned-commit recovery. */
 export async function recoverOpenMerge(
   runtime: KernelRuntime,
   task: TaskFile,

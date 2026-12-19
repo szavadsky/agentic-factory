@@ -464,9 +464,4 @@ export class FolderRecordStore extends FolderStoreCore {
     }
     return max;
   }
-
-  /**
-   * A steer is published the way every writer must: a private file on the same
-   * filesystem, then a rename, so a reader never sees a partial inbox file.
-   */
 }

@@ -31,6 +31,7 @@ import {
   overflowed,
 } from "./chain.js";
 import { turnAskMapper, withMappedSteerSession } from "./turn-asks.js";
+import { retireTurnMaps } from "./turn-map.js";
 import { settleLiveProcess } from "./turn-settle.js";
 import type {
   AgentTurnSpec,
@@ -38,6 +39,7 @@ import type {
   ChainAsk,
   ChainDispatch,
   ChainInstruction,
+  ChainResult,
   TurnPreparation,
 } from "./types.js";
 
@@ -151,16 +153,30 @@ export async function startTurnState(
     started.outcomePath,
     prep.turnMaps,
   );
-  const first = await callChain(
-    runtime,
-    derivedSpec,
-    started.outcomePath,
-    prep.timeouts,
-    0,
-    prep.promptFor,
-    derivedSpec.session,
-    derivedSpec.droppedSession,
-  );
+  let first: ChainResult;
+  try {
+    first = await callChain(
+      runtime,
+      derivedSpec,
+      started.outcomePath,
+      prep.timeouts,
+      0,
+      prep.promptFor,
+      derivedSpec.session,
+      derivedSpec.droppedSession,
+    );
+  } catch (error) {
+    // No turn state exists yet for the caller to retire prep.turnMaps
+    // through: a later leg's render threw after an earlier leg published
+    // its map. Retire only this turn's maps; a retirement failure must
+    // not hide the failure that stopped the chain.
+    try {
+      retireTurnMaps(prep.turnMaps);
+    } catch {
+      // The chain's own failure stays the reported cause.
+    }
+    throw error;
+  }
   const requestedRepairs =
     spec.repairTurns ?? runtime.configs.process.reminders ?? 1;
   return {

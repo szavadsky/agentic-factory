@@ -142,6 +142,7 @@ function scriptChain(goal: ReturnType<typeof makeGoal>, harness: FakeHarness) {
 }
 
 describe("saga passes ordered by after", () => {
+  // 240_000 budget: two full launches, measured >120 s under 2-slot load.
   it("consults, checks and reports a chain foundation first, then the top", async () => {
     const goal = makeGoal({ processYaml: "hierarchy:\n  depth: 2\n" });
     try {
@@ -184,5 +185,5 @@ describe("saga passes ordered by after", () => {
     } finally {
       cleanup(goal);
     }
-  }, 120_000);
+  }, 240_000);
 });

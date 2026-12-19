@@ -122,6 +122,7 @@ async function runStallStage(state: DispatchState): Promise<Wave | undefined> {
     records,
     tasks,
     state.iteration,
+    state.launchSeqAfter,
   );
   if (!run) return undefined;
   // Same single-flight tracker as the debounced trigger: one concern route.

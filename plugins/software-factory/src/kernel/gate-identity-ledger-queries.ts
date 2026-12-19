@@ -10,6 +10,7 @@ import {
 import { preexistingRed, recordedBaseGates } from "./baseline-state.js";
 import type { BaseGateState } from "./baseline-types.js";
 import { readSkips } from "./cicd-skip.js";
+import type { DevCicdGateCatalog } from "./dev-cicd-types.js";
 import {
   ledgerCheckIdentities,
   ledgerEntryKey,
@@ -57,6 +58,7 @@ export async function filterSeparateHoldConcerns(
     tasks: readonly TaskFile[];
     holds: readonly Hold[];
     flows?: Record<string, FlowDefinition>;
+    gateCatalog?: DevCicdGateCatalog;
   },
 ): Promise<string[]> {
   if (concernIds.length === 0) return [];
@@ -68,6 +70,7 @@ export async function filterSeparateHoldConcerns(
     holds: ctx.holds,
     skips: readSkips(store.goalDir),
     ...(ctx.flows ? { flows: ctx.flows } : {}),
+    ...(ctx.gateCatalog ? { gateCatalog: ctx.gateCatalog } : {}),
   });
   const map = entryMap(reconciled);
   const concernEntryKeys = testerConcernEntryKeys(ctx.records);
@@ -203,11 +206,13 @@ export async function preexistingWithLedger(
     base?: BaseGateState;
     task?: TaskFile;
     flows?: Record<string, FlowDefinition>;
+    gateCatalog?: DevCicdGateCatalog;
   } = {},
 ): Promise<Set<string>> {
   const { reconciled } = await loadReconciledLedger(store, {
     records,
     flows: opts.flows,
+    gateCatalog: opts.gateCatalog,
   });
   return mergeLedgerPreexisting(baseSet, reconciled, opts);
 }

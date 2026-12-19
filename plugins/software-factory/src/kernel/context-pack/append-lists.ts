@@ -3,7 +3,7 @@
 import { openTask } from "../derive.js";
 import { spikeReportPath } from "../spike-report.js";
 import { SECTION_HEADINGS } from "./append.js";
-import type { ContextPackInput } from "./types.js";
+import type { ContextPackInput, SpikeFinding } from "./types.js";
 
 export function appendSteers(lines: string[], input: ContextPackInput): void {
   lines.push("", SECTION_HEADINGS.steers);
@@ -62,31 +62,31 @@ export function appendIntentChanges(
   }
 }
 
+export function spikeFindingLine(finding: SpikeFinding): string {
+  const { slug, finding: text, report, reportResolved, reportRepo } = finding;
+  const bytes = Buffer.byteLength(text, "utf8");
+  if (report && reportResolved && text) {
+    return `- ${slug}: ${report}${reportRepo ? ` in ${reportRepo}` : ""} (${bytes} bytes)`;
+  } else if (report && text) {
+    return `- ${slug}: sealed report missing at ${report}${reportRepo ? ` in ${reportRepo}` : ""}; fallback finding (${bytes} bytes)`;
+  } else if (report) {
+    return `- ${slug}: sealed report missing at ${report}${reportRepo ? ` in ${reportRepo}` : ""} (${spikeReportPath(slug)})`;
+  } else if (text) {
+    return `- ${slug}: no sealed report reference (${bytes} bytes)`;
+  }
+  return `- ${slug}: no sealed finding recorded (expected ${spikeReportPath(slug)})`;
+}
+
 export function appendSpikeFindings(
   lines: string[],
   input: ContextPackInput,
 ): void {
   if (!input.spikeFindings || input.spikeFindings.length === 0) return;
   lines.push("", SECTION_HEADINGS.spikeFindings);
-  for (const { slug, finding, report, reportRepo } of [
-    ...input.spikeFindings,
-  ].sort((a, b) => a.slug.localeCompare(b.slug))) {
-    const bytes = Buffer.byteLength(finding, "utf8");
-    if (report && finding) {
-      lines.push(
-        `- ${slug}: ${report}${reportRepo ? ` in ${reportRepo}` : ""} (${bytes} bytes)`,
-      );
-    } else if (report) {
-      lines.push(
-        `- ${slug}: sealed report missing at ${report} (${spikeReportPath(slug)})`,
-      );
-    } else if (finding) {
-      lines.push(`- ${slug}: no sealed report reference (${bytes} bytes)`);
-    } else {
-      lines.push(
-        `- ${slug}: no sealed finding recorded (expected ${spikeReportPath(slug)})`,
-      );
-    }
+  for (const finding of [...input.spikeFindings].sort((a, b) =>
+    a.slug.localeCompare(b.slug),
+  )) {
+    lines.push(spikeFindingLine(finding));
   }
 }
 

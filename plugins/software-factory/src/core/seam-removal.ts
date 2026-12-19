@@ -19,7 +19,7 @@ import {
   unprovenExclusions,
 } from "./seam-proof.js";
 import { markedGroups, ownPgid, treeGroupsFor } from "./seam-groups.js";
-import { terminateSeamJob } from "./seam-job.js";
+import { JOB_DRAIN_MS, terminateSeamJob } from "./seam-job.js";
 import {
   dirKey,
   forgetUnresolved,
@@ -34,12 +34,15 @@ import type { CapturedGroup } from "./types.js";
 
 /**
  * Longest the settled stray sweep keeps re-snapshotting after a seam ends.
- * Windows signalling spawns taskkill, whose loaded spawn runs near 10s:
- * past a 2s settle the loop declared cleanup unresolved while the kill it
- * had just issued was still in flight, so its budget covers a kill cycle
- * plus a fresh snapshot. POSIX signals in-process and keeps the tight bound.
+ * TerminateProcess is asynchronous and a killed process stays in the
+ * native table until its threads exit, which on a loaded host lags past
+ * 2s (the same reason JOB_DRAIN_MS allows 10s on Windows); a target still
+ * in the table at the deadline turns the seam end into cleanup-unresolved
+ * infra, so the Windows settle bound matches the drain bound.
+ * Non-Windows keeps 2s.
  */
-export const REAP_SETTLE_MS = hostOs().platform === "windows" ? 30_000 : 2_000;
+export const REAP_SETTLE_MS =
+  hostOs().platform === "windows" ? JOB_DRAIN_MS : 2_000;
 
 /**
  * Groups to kill at removal from one verified snapshot, each carrying the

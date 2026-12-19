@@ -74,9 +74,7 @@ interface Handoff {
   qaStep: boolean;
   checks?: StepRecord;
   base?: BaseGateState;
-  baseSet: Set<string>;
-  cutSet: Set<string>;
-  preexisting: Set<string>;
+  checksSets: VerdictSets;
   findings: string;
 }
 
@@ -91,6 +89,46 @@ function recordFailures(
 ): CheckResult[] {
   if (checksAttributed(rec.checks)) return attributedFailures(rec.checks);
   return newGateFailures(rec.checks ?? [], preexisting);
+}
+
+/** The preexisting-red sets a checks verdict is judged against. */
+interface VerdictSets {
+  base: BaseGateState | undefined;
+  baseSet: Set<string>;
+  cutSet: Set<string>;
+  preexisting: Set<string>;
+}
+
+/** The latest verdict sets: the recorded baseline's red gates, the cut gates, and their union. */
+function latestVerdictSets(records: StepRecord[], slug: string): VerdictSets {
+  const base = recordedBaseGates(records);
+  const baseSet = preexistingRed(base);
+  const cutSet = cutPreexisting(records, slug);
+  return {
+    base,
+    baseSet,
+    cutSet,
+    preexisting: new Set([...baseSet, ...cutSet]),
+  };
+}
+
+/**
+ * The verdict sets a checks record was closed under. A stamped record keeps
+ * the sets rebuilt from the records preceding it, so a later baseline or cut
+ * replacement cannot rewrite its close-time charge or source; an unstamped
+ * record takes the latest sets unchanged.
+ */
+function recordVerdictSets(
+  rec: StepRecord,
+  records: StepRecord[],
+  slug: string,
+  latest: VerdictSets,
+): VerdictSets {
+  if (!checksAttributed(rec.checks)) return latest;
+  return latestVerdictSets(
+    records.filter((r) => r.seq < rec.seq),
+    slug,
+  );
 }
 
 /** Join two finding parts, keeping a lone part as-is when the other is empty. */
@@ -113,10 +151,9 @@ function decideFindings(
   gateFix: boolean,
   checks: StepRecord | undefined,
   mergeChecks: StepRecord | undefined,
-  preexisting: ReadonlySet<string>,
-  base: BaseGateState | undefined,
-  baseSet: Set<string>,
-  cutSet: Set<string>,
+  records: StepRecord[],
+  slug: string,
+  latest: VerdictSets,
 ): string {
   const findings = decide.outcome
     ? formatAcceptanceFindings(decide.outcome)
@@ -127,30 +164,30 @@ function decideFindings(
     .sort(bySeq)
     .at(-1);
   if (!gateChecks?.checks) return findings;
-  const charged = recordFailures(gateChecks, preexisting);
+  const sets = recordVerdictSets(gateChecks, records, slug, latest);
+  const charged = recordFailures(gateChecks, sets.preexisting);
   const failing = formatFailingChecks(charged);
   const note =
-    baselineVerdictNote(base, gateChecks.checks, charged, baseSet, cutSet) ??
-    "";
+    baselineVerdictNote(
+      sets.base,
+      gateChecks.checks,
+      charged,
+      sets.baseSet,
+      sets.cutSet,
+    ) ?? "";
   return combineFindings(findings, combineFindings(failing, note, "\n"));
 }
 
 /** The charged failing checks, with the baseline verdict note when there is one. */
-function checksFindings(
-  latest: StepRecord,
-  preexisting: ReadonlySet<string>,
-  base: BaseGateState | undefined,
-  baseSet: Set<string>,
-  cutSet: Set<string>,
-): string {
-  const charged = recordFailures(latest, preexisting);
+function checksFindings(latest: StepRecord, sets: VerdictSets): string {
+  const charged = recordFailures(latest, sets.preexisting);
   const findings = formatFailingChecks(charged);
   const note = baselineVerdictNote(
-    base,
+    sets.base,
     latest.checks,
     charged,
-    baseSet,
-    cutSet,
+    sets.baseSet,
+    sets.cutSet,
   );
   return combineFindings(findings, note ?? "", "\n");
 }
@@ -176,10 +213,8 @@ function readHandoff(
     .filter((r): r is StepRecord => Boolean(r))
     .sort(bySeq)
     .at(-1);
-  const base = recordedBaseGates(records);
-  const baseSet = preexistingRed(base);
-  const cutSet = cutPreexisting(records, task.slug);
-  const preexisting = new Set([...baseSet, ...cutSet]);
+  const latestSets = latestVerdictSets(records, task.slug);
+  const base = latestSets.base;
   let findings = "";
   if (latest === acceptance && acceptance?.outcome)
     findings = formatAcceptanceFindings(acceptance.outcome);
@@ -189,13 +224,15 @@ function readHandoff(
       state?.gateFix === true,
       checks,
       mergeChecks,
-      preexisting,
-      base,
-      baseSet,
-      cutSet,
+      records,
+      task.slug,
+      latestSets,
     );
   else if (latest?.checks)
-    findings = checksFindings(latest, preexisting, base, baseSet, cutSet);
+    findings = checksFindings(
+      latest,
+      recordVerdictSets(latest, records, task.slug, latestSets),
+    );
 
   const isGateLastCall =
     state?.gateLastCall === true ||
@@ -212,9 +249,9 @@ function readHandoff(
     qaStep,
     checks,
     base,
-    baseSet,
-    cutSet,
-    preexisting,
+    checksSets: checks
+      ? recordVerdictSets(checks, records, task.slug, latestSets)
+      : latestSets,
     findings,
   };
 }
@@ -296,11 +333,11 @@ function commonVars(
     const failures = formatFailingChecks(checks.checks) || "pass";
     const note =
       baselineVerdictNote(
-        handoff.base,
+        handoff.checksSets.base,
         checks.checks,
-        recordFailures(checks, handoff.preexisting),
-        handoff.baseSet,
-        handoff.cutSet,
+        recordFailures(checks, handoff.checksSets.preexisting),
+        handoff.checksSets.baseSet,
+        handoff.checksSets.cutSet,
       ) ?? "";
     return combineFindings(failures, note, "\n");
   });

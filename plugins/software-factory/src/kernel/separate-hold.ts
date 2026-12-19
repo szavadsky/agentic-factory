@@ -30,6 +30,7 @@ import {
 import { openConcernIds } from "./context-pack/misc.js";
 import { derive } from "./derive.js";
 import { isCleanupUnresolved } from "./gate-evidence.js";
+import { devCicdGateCatalog } from "./dev-cicd-gates.js";
 import { readHoldSafe } from "./gate-identity-ledger-store.js";
 import { filterSeparateHoldConcerns } from "./gate-identity-ledger.js";
 import { expireHold, type Hold } from "./mailbox.js";
@@ -125,6 +126,7 @@ async function activeHoldingConcernIds(
     tasks,
     holds,
     flows: runtime.configs.process.flows,
+    gateCatalog: devCicdGateCatalog(runtime),
   });
 }
 

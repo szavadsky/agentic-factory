@@ -23,7 +23,7 @@ function isTempName(name: string): boolean {
   return (
     name === ".tmp" ||
     name.endsWith(".tmp") ||
-    /\.tmp\.\d+\.[a-z0-9]+$/i.test(name)
+    /\.tmp\.\d+(?:\.\d+)?\.[a-z0-9]+$/i.test(name)
   );
 }
 

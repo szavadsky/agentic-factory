@@ -8,7 +8,7 @@ import { loadPriceTable } from "../openrouter.js";
 import { failedOutcome } from "../outcome.js";
 import { aliasEffortLevels, pricedRecord, pricedUsage } from "../pricing.js";
 import { finishWithInfraError } from "../record.js";
-import { statusSource, writeStatus } from "../status.js";
+import { refreshStatus, statusSource } from "../status.js";
 import type { LaunchKind, RecordEnd, StepRecord } from "../types.js";
 import { isHalted } from "./chain.js";
 import type { AgentTurnResult, AgentTurnState, TurnPricing } from "./types.js";
@@ -134,16 +134,6 @@ function turnRecordEnd(
   };
 }
 
-async function refreshStatus(state: AgentTurnState): Promise<void> {
-  try {
-    await writeStatus(statusSource(state.runtime));
-  } catch (err) {
-    logger.warn(
-      `[factory] record ${state.started.dir}: status refresh failed (${errorMessage(err)})`,
-    );
-  }
-}
-
 export async function finalizeTurn(
   state: AgentTurnState,
 ): Promise<AgentTurnResult> {
@@ -175,10 +165,16 @@ export async function finalizeTurn(
       `[factory] record ${state.started.dir}: finalize failed (${errorMessage(err)}); closing as infra`,
     );
     record = await finishWithInfraError(state.started, err);
-    await refreshStatus(state);
+    await refreshStatus(
+      statusSource(state.runtime),
+      `record ${state.started.dir}`,
+    );
     return { record, outcome: undefined, text: state.text };
   }
-  await refreshStatus(state);
+  await refreshStatus(
+    statusSource(state.runtime),
+    `record ${state.started.dir}`,
+  );
   // An overflow surviving de-novo retry is a decider signal raised by derive from the turn record; the agent layer never parks it.
   return { record, outcome: record.outcome, text: state.text };
 }

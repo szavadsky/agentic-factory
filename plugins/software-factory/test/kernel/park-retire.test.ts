@@ -75,6 +75,33 @@ const stallRoutes = (
   } as StepRecord;
 };
 
+const pmValidateRejection = (seq: number, iteration = 1): StepRecord =>
+  script(seq, {
+    slug: undefined,
+    step: "pm-validate",
+    ok: false,
+    iteration,
+    cause: cause(
+      'invalid-outcome: slug "a" is held by a pending steer; amend is refused',
+    ),
+  });
+
+const pmSeenAmend = (seq: number, iteration = 1): StepRecord =>
+  rec(seq, {
+    slug: undefined,
+    step: "pm",
+    iteration,
+    outcome: {
+      status: "done",
+      summary: "stall routed",
+      concerns: [],
+      forward: [],
+      stallRoutes: [
+        { slug: "a", action: "amend", reason: "amend pending steer" },
+      ],
+    },
+  }) as StepRecord;
+
 describe("park retirement", () => {
   it("retires a park when a task naming it as base merges after the park", () => {
     const tasks = [
@@ -307,6 +334,79 @@ describe("undecided parks are answered per slug", () => {
       records,
       [task("a")],
       2,
+    );
+    expect(needs).toEqual({ slugs: ["a"], run: false });
+  });
+
+  it("re-offers a park unanswered at iteration end at the next iteration's wave end", async () => {
+    const parks = [park("a", 1, 1)];
+    const state = derive([task("a")], parks);
+
+    const needs = await stallStageNeeds(
+      {} as KernelRuntime,
+      state,
+      parks,
+      [task("a")],
+      2,
+    );
+    expect(needs).toEqual({ slugs: ["a"], run: true });
+  });
+
+  it("leaves a PM-rejected batch undecided and re-offers it next iteration", async () => {
+    const parks = [park("a", 1, 1)];
+    const state = derive([task("a")], parks);
+    const records = [
+      ...parks,
+      pmSeenAmend(2, 1),
+      pmValidateRejection(3, 1),
+      stallRoutes(4, ["a"], false, 1),
+    ];
+
+    expect(undecidedParked(records, state)).toEqual(["a"]);
+
+    const needs = await stallStageNeeds(
+      {} as KernelRuntime,
+      state,
+      records,
+      [task("a")],
+      2,
+    );
+    expect(needs).toEqual({ slugs: ["a"], run: true });
+  });
+
+  it("re-offers a PM-rejected park on a same-iteration resume", async () => {
+    const parks = [park("a", 1, 1)];
+    const state = derive([task("a")], parks);
+    const records = [
+      ...parks,
+      pmSeenAmend(2, 1),
+      pmValidateRejection(3, 1),
+      stallRoutes(4, ["a"], false, 1),
+    ];
+
+    const needs = await stallStageNeeds(
+      {} as KernelRuntime,
+      state,
+      records,
+      [task("a")],
+      1,
+      4,
+    );
+    expect(needs).toEqual({ slugs: ["a"], run: true });
+  });
+
+  it("still suppresses a failed attempt made during this launch", async () => {
+    const parks = [park("a", 1, 1)];
+    const state = derive([task("a")], parks);
+    const records = [...parks, stallRoutes(2, ["a"], false, 1)];
+
+    const needs = await stallStageNeeds(
+      {} as KernelRuntime,
+      state,
+      records,
+      [task("a")],
+      1,
+      1,
     );
     expect(needs).toEqual({ slugs: ["a"], run: false });
   });

@@ -18,6 +18,8 @@ import {
   TEST_SLOT_RUNNER_ENV,
   testSlotCount,
   testSlotDir,
+  TestSlotTimeoutError,
+  testSlotWaitMs,
 } from "../../src/core/test-slots.js";
 
 process.env.TMPDIR = fs.realpathSync(os.tmpdir());
@@ -37,15 +39,28 @@ if (!process.env[TEST_SLOT_HELD_ENV]) {
     // Parallel workers share one slot keyed by the top `bun test` PID (`ppid`).
     const invocationPid =
       workerId && process.ppid > 1 ? process.ppid : process.pid;
-    await acquireTestSlot({
-      dir: testSlotDir(process.env),
-      slots,
-      hostOs: hostOs(),
-      pid: invocationPid,
-      shareClaim: true,
-      onWait: () =>
-        console.error(`bun test: waiting for one of ${slots} host test slots`),
-    });
+    try {
+      await acquireTestSlot({
+        dir: testSlotDir(process.env),
+        slots,
+        hostOs: hostOs(),
+        pid: invocationPid,
+        shareClaim: true,
+        timeoutMs: testSlotWaitMs(process.env),
+        onWait: () =>
+          console.error(
+            `bun test: waiting for one of ${slots} host test slots`,
+          ),
+      });
+    } catch (error) {
+      if (error instanceof TestSlotTimeoutError) {
+        const detail =
+          error.holders.length > 0 ? error.holders.join(", ") : error.message;
+        console.error(`bun test: test slot wait exceeded: ${detail}`);
+        process.exit(126);
+      }
+      throw error;
+    }
   }
   process.env[TEST_SLOT_HELD_ENV] = "1";
 }
