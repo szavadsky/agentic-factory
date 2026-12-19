@@ -235,7 +235,7 @@ describe("wave-end concerns gate", () => {
         },
         { ok: true },
       );
-      const needs = async () => {
+      const needs = async (launchSeqAfter?: number) => {
         const records = await runtime.store.listRecords();
         const tasks = await runtime.store.listTasks();
         return stallStageNeeds(
@@ -244,6 +244,7 @@ describe("wave-end concerns gate", () => {
           records,
           tasks,
           1,
+          launchSeqAfter,
         );
       };
       // beta merged: wave exhaustion — dispatch can fill no capacity, so the judgement is spent here.
@@ -255,7 +256,14 @@ describe("wave-end concerns gate", () => {
         ok: false,
         cause: makeCause("invalid-outcome", "ladder exhausted"),
       });
+      const failureSeq = (await runtime.store.listRecords()).at(-1)!.seq;
       expect((await needs()).run).toBe(false);
+      // Watermark at the failure seq: the failure precedes the launch, so a
+      // resumed (pre-launch) launch re-runs the judgement.
+      expect((await needs(failureSeq)).run).toBe(true);
+      // Watermark before the failure seq: the failure falls inside the
+      // launch, so the judgement stays suppressed.
+      expect((await needs(failureSeq - 1)).run).toBe(false);
       await recordConcern(runtime, "beta");
       expect((await needs()).run).toBe(true);
     } finally {

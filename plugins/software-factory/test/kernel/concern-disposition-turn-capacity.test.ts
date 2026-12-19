@@ -12,6 +12,7 @@ import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { makeCause } from "../../src/kernel/cause.js";
 import { derive } from "../../src/kernel/derive.js";
 import { pollConcernTurn } from "../../src/kernel/dispatch-concerns.js";
+import { STALL_ROUTES_STEP } from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { CONCERN_ID, recordConcern } from "./concern-fixtures.js";
 import { withFlow } from "./flow-harness.js";
@@ -306,6 +307,54 @@ describe("capacity scheduling: refusals that cannot fill capacity", () => {
         ),
       ).toMatchObject({ ran: false });
       expect(pmCalls).toBe(callsAfterFirst);
+    });
+  }, 60_000);
+
+  it("retries a failed batch from before this launch, not one failed during it", async () => {
+    await withFlow({}, async ({ harness, runtime }) => {
+      writePlan(runtime);
+      await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
+      await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
+      await recordConcern(runtime, "beta");
+      // A stall-routes script failure in the current iteration for the
+      // open concern blocks launching a PM turn while the launch
+      // watermark is still behind it.
+      const failed = await runtime.store.appendRecord(
+        scriptMeta(1, STALL_ROUTES_STEP),
+        {
+          ok: false,
+          cause: makeCause("invalid-outcome", "ladder exhausted"),
+        },
+      );
+      let pmCalls = 0;
+      harness.script(
+        (req, ctx) => {
+          pmCalls += 1;
+          writeHold(runtime, CONCERN_ID, []);
+          ctx.writeOutcome(outcome({ summary: "forwarded" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "pm" }) },
+      );
+      const tasks = await runtime.store.listTasks();
+      const records = await runtime.store.listRecords();
+      const state = waveDispatchState(runtime);
+      const snapshot = derive(tasks, records, runtime.configs.process.flows);
+      // Default watermark: the failed stall-routes record is ahead of it,
+      // so no PM turn is launched for the open concern.
+      expect(
+        await pollConcernTurn(state, snapshot, tasks, records),
+      ).toMatchObject({ ran: false });
+      expect(pmCalls).toBe(0);
+      state.running.set("alpha", { promise: Promise.resolve(), agent: true });
+      state.running.set("beta", { promise: Promise.resolve(), agent: true });
+      // Resume: move the launch watermark to the failure seq so the
+      // failed record is no longer ahead of it, and the PM turn runs.
+      state.launchSeqAfter = failed.seq;
+      expect(
+        await pollConcernTurn(state, snapshot, tasks, records),
+      ).toMatchObject({ ran: true });
+      expect(pmCalls).toBe(1);
     });
   }, 60_000);
 
