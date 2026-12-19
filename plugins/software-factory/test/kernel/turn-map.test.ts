@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import type { SessionRef } from "../../src/harness/types.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { applyTurnMap } from "../../src/kernel/agent/turn-map.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
@@ -362,6 +363,94 @@ describe("turn context map", () => {
       expect(fake.calls).toHaveLength(0);
     } finally {
       await cleanup(root);
+    }
+  });
+});
+
+describe("turn context map retirement", () => {
+  it("retires only this turn's maps when a later render throws in the initial chain", async () => {
+    const { root, fake, runtime } =
+      await setupAgentRuntime("factory-turn-map-");
+    const builtinDir = makeTmp("factory-turn-map-builtin-");
+    try {
+      fs.mkdirSync(path.join(builtinDir, "top", "initial"), {
+        recursive: true,
+      });
+      fs.writeFileSync(
+        path.join(builtinDir, "top", "initial", "implementer.md"),
+        "Initial ask\n{{front_pack}}\n{{outcome_schema}}",
+      );
+      fs.mkdirSync(path.join(builtinDir, "top", "resumed"), {
+        recursive: true,
+      });
+      fs.writeFileSync(
+        path.join(builtinDir, "top", "resumed", "implementer.md"),
+        "Resumed ask\n{{missing_resumed_var}}",
+      );
+      runtime.prompts = loadPromptLibrary({
+        builtinDir,
+        defaults: { validate_cmd: "factory validate" },
+      });
+      // A prior session from another harness cannot be resumed, so leg 1
+      // renders the initial template (and publishes its map); its infra
+      // overflow then sends leg 2 down the resumed-template path.
+      const foreignPrior: SessionRef = {
+        harness: "foreign",
+        id: "prior-1",
+        cwd: root,
+        model: { id: "foreign-model" },
+        lastRequestStartedAt: new Date().toISOString(),
+        retentionTier: "short",
+        compacted: false,
+      };
+      const seen: { mapPath?: string; mapText?: string } = {};
+      const sentinelText = "foreign sentinel\n";
+      let sentinelPath = "";
+      fake.script((req) => {
+        seen.mapPath = mapPathOf(req.prompt);
+        seen.mapText = fs.readFileSync(seen.mapPath, "utf8");
+        sentinelPath = path.join(
+          path.dirname(seen.mapPath),
+          "foreign-map-sentinel.md",
+        );
+        fs.writeFileSync(sentinelPath, sentinelText, "utf8");
+        return fakeTurnResult(req, {
+          stop: { kind: "infra", cause: "overflow" },
+        });
+      });
+      const base = resolveTurn(runtime, "implementer", "implementer");
+      const primary = base.tiers[0]!;
+      const target = {
+        ...base,
+        tiers: [primary, { ...primary, model: { id: "fake-implementer-2" } }],
+      };
+      await expect(
+        runAgentTurn(runtime, {
+          target,
+          cwd: root,
+          meta: {
+            iteration: 1,
+            slug: "a",
+            step: "implement",
+            round: 2,
+          },
+          session: foreignPrior,
+          vars: { ...implementerVars, front_pack: large("FIRSTLEG") },
+          expectation: "any",
+        }),
+      ).rejects.toThrow(
+        /Missing required prompt variables.*missing_resumed_var/,
+      );
+      expect(fake.calls).toHaveLength(1);
+      expect(seen.mapText).toContain("FIRSTLEG");
+      expect(seen.mapPath).toBeDefined();
+      // Leg 2's failed render must still retire leg 1's map, while a
+      // foreign file beside it is left untouched.
+      expect(fs.existsSync(seen.mapPath!)).toBe(false);
+      expect(fs.readFileSync(sentinelPath, "utf8")).toBe(sentinelText);
+    } finally {
+      await cleanup(root);
+      await cleanup(builtinDir);
     }
   });
 });

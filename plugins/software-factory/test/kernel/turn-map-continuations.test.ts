@@ -86,6 +86,42 @@ describe("turn continuation maps", () => {
     }
   });
 
+  it("keeps the first map readable through a live repair", async () => {
+    const { root, fake, runtime } =
+      await setupAgentRuntime("factory-turn-map-");
+    try {
+      let firstMapPath = "";
+      let firstMapDuringRepair = "";
+      fake.script((req, ctx) => {
+        firstMapPath = mapPathOf(req.prompt);
+        ctx.writeOutcome({ status: "done", summary: "first" });
+        return fakeTurnResult(req);
+      });
+      fake.script((req, ctx) => {
+        // Live repair still resolves the first ask's pointer; the initial
+        // chain ending must not retire maps early.
+        firstMapDuringRepair = fs.readFileSync(firstMapPath, "utf8");
+        ctx.writeOutcome({ status: "done", summary: "repaired" });
+        return fakeTurnResult(req);
+      });
+      let validations = 0;
+      await runAgentTurn(runtime, {
+        target: resolveTurn(runtime, "implementer", "implementer"),
+        cwd: root,
+        meta: { iteration: 1, slug: "a", step: "implement", round: 1 },
+        vars: { ...implementerVars, front_pack: large("REPAIRKEEP") },
+        expectation: "any",
+        validate: () => (++validations === 1 ? ["repair please"] : []),
+      });
+
+      expect(fake.calls).toHaveLength(2);
+      expect(firstMapDuringRepair).toContain("REPAIRKEEP");
+      expect(fs.existsSync(firstMapPath)).toBe(false);
+    } finally {
+      await cleanup(root);
+    }
+  });
+
   it("maps a resumed ask and keeps its assignment inline", async () => {
     const { root, fake, runtime } =
       await setupAgentRuntime("factory-turn-map-");
