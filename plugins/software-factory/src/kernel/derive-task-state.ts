@@ -1,7 +1,7 @@
 /**
  * The reduction's mutable state and its two shared transitions: the initial
  * state, and the resolve turn's route back into the flow. The rule handlers
- * under `derive-task-gates.ts` and `derive-task-turn.ts` mutate this object.
+ * under `derive-task-{gates,merge,turn}.ts` mutate this object.
  */
 
 import { makeCause } from "./cause.js";

@@ -12,10 +12,10 @@ import type {
 } from "./derive-types.js";
 import {
   applyChecks,
-  applyMerge,
   applyScriptFailure,
   applySyncConflict,
 } from "./derive-task-gates.js";
+import { applyMerge } from "./derive-task-merge.js";
 import { settleDag } from "./derive-task-dag.js";
 import {
   createReduceState,
