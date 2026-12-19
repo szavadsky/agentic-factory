@@ -193,6 +193,60 @@ describe("clean-env preload", () => {
       release?.();
     }
   }, 60_000);
+});
+
+describe("clean-env preload slot admission", () => {
+  it("refuses a parallel raw bun test before any test runs when the bounded slot wait expires", async () => {
+    const dir = makeTmp("clean-env-parallel-slot-wait-");
+    const slotDir = path.join(dir, "slots");
+    const marker = path.join(dir, "ran.txt");
+    const files = ["a.test.ts", "b.test.ts"].map((name) =>
+      writeTestFile(
+        dir,
+        name,
+        [
+          'import { expect, it } from "bun:test";',
+          'import fs from "node:fs";',
+          `it(${JSON.stringify(name)}, () => {`,
+          `  fs.appendFileSync(${JSON.stringify(marker)}, ${JSON.stringify(name)} + "\\n");`,
+          "  expect(true).toBe(true);",
+          "});",
+        ].join("\n"),
+      ),
+    );
+
+    const release = await acquireTestSlot({
+      dir: slotDir,
+      slots: 1,
+      hostOs: hostOs(),
+    });
+    expect(release).toBeDefined();
+    try {
+      const result = spawnSync(
+        process.execPath,
+        ["test", "--parallel=2", ...files],
+        {
+          cwd: PACKAGE_ROOT,
+          encoding: "utf8",
+          env: unslottedEnv({
+            FACTORY_TEST_SLOTS: "1",
+            FACTORY_TEST_SLOT_DIR: slotDir,
+            FACTORY_SLOT_WAIT_SEC: "1",
+          }),
+          timeout: 60_000,
+        },
+      );
+      expect(result.error).toBeUndefined();
+      expect(result.status).not.toBe(0);
+      const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+      expect(output).toContain("bun test: test slot wait exceeded");
+      expect(output).toContain(`held by pid ${process.pid}`);
+      expect(output).toContain("worker crashed: exit code 126");
+      expect(fs.existsSync(marker)).toBe(false);
+    } finally {
+      release?.();
+    }
+  }, 60_000);
 
   it("takes one slot per raw invocation across parallel workers and isolate files", async () => {
     const dir = makeTmp("clean-env-parallel-");
