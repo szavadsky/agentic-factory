@@ -61,11 +61,26 @@ const digestFallback: FakeTurnHandler = (req, ctx) => {
   return fakeTurnResult(req);
 };
 
+const decideFallback: FakeTurnHandler = (req, ctx) => {
+  ctx.writeOutcome({
+    ...EMPTY,
+    summary: "fallback decider rejected the signal",
+    verdict: "reject",
+  });
+  return fakeTurnResult(req);
+};
+
 const infraFallback: FakeTurnHandler = (req, ctx) => {
   const goalDir = goalDirOfOutcome(req.outcomePath!);
   // Unrelated runs keep the configured gates; discovery is exercised by the
   // tests that script this step themselves.
-  fs.writeFileSync(path.join(goalDir, INFRA_FILE), "gates: []\n");
+  const incident = !/- incident evidence:\s*\n\s*none\b/m.test(req.prompt);
+  fs.writeFileSync(
+    path.join(goalDir, INFRA_FILE),
+    incident
+      ? "gates: []\nincident:\n  verdict: infra\n  handling: escalate\n"
+      : "gates: []\n",
+  );
   ctx.writeOutcome(EMPTY);
   return fakeTurnResult(req);
 };
@@ -119,6 +134,7 @@ export function scriptKernelRoleFallbacks(harness: FakeHarness): void {
   background(harness, "digest", digestFallback);
   // The shipped ingestion sequence discovers gates and scouts a bigger goal
   // before the architect; tests focused on other turns still run those steps.
+  background(harness, "decide", decideFallback);
   background(harness, "infra", infraFallback);
   background(harness, "scout", scoutFallback);
   background(harness, "tester", testerFallback);

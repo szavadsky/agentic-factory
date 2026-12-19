@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
+import { makeCause } from "../../src/kernel/cause.js";
 import { derive as deriveState } from "../../src/kernel/derive.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { PLAN_RETURN_STEP } from "../../src/kernel/plan-review.js";
@@ -350,7 +351,15 @@ describe("a pending task's bullet edited", () => {
       { when: whenTurn({ step: PLAN_RETURN_STEP }) },
     );
     second = true;
-    const result = await runBoundary(runtime, { relaunch: false });
+    const result = await runBoundary(runtime, {
+      relaunch: false,
+      drainedEpics: [
+        {
+          epic: "alpha",
+          cause: makeCause("blocked", "plan edit held for review"),
+        },
+      ],
+    });
     return { ...run, second: result, secondCalls: () => secondCalls };
   }
 

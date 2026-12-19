@@ -374,6 +374,7 @@ async function recoverJournalMerge(
   record: StepRecord,
   iteration: number,
   round: number,
+  scratchSlot?: number,
 ): Promise<boolean> {
   const moves = record.refMoves ?? [];
   const states = await Promise.all(
@@ -394,7 +395,7 @@ async function recoverJournalMerge(
       cause: makeCause("integration-moved", detail),
       refMoves: [],
     });
-    await removeMergeScratches(runtime);
+    await removeMergeScratches(runtime, scratchSlot);
     return true;
   }
 
@@ -424,7 +425,7 @@ async function recoverJournalMerge(
       ),
       refMoves: [],
     });
-    await removeMergeScratches(runtime);
+    await removeMergeScratches(runtime, scratchSlot);
     return true;
   }
   // A partial or pre-move crash leaves all refs at their old values; the next
@@ -523,6 +524,7 @@ export async function recoverOpenMerge(
   records: StepRecord[],
   iteration: number,
   round: number,
+  scratchSlot?: number,
 ): Promise<boolean> {
   const journal = records
     .filter(
@@ -536,7 +538,14 @@ export async function recoverOpenMerge(
     .sort(bySeq)
     .at(-1);
   if (journal) {
-    return recoverJournalMerge(runtime, task, journal, iteration, round);
+    return recoverJournalMerge(
+      runtime,
+      task,
+      journal,
+      iteration,
+      round,
+      scratchSlot,
+    );
   }
   return recoverPlannedCommit(runtime, task, records, iteration, round);
 }

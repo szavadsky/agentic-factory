@@ -242,8 +242,8 @@ async function scriptCrashBudgetRelaunches(
   expect(state.tasks.alpha!.pendingSignal?.evidence).toContain("twice");
   const third = await runDispatch(runtime, { ...noBound, iteration: 3 });
   expect(third.reason).toBe("boundary");
-  // two throws, two one-time infra consults (two legs each against the unscripted fake), the decide turn and the stall PM.
-  expect(harness.calls).toHaveLength(8);
+  // two throws, two one-time infra consults (one leg each), the decide turn and the stall PM.
+  expect(harness.calls).toHaveLength(6);
   records = await runtime.store.listRecords();
   const scriptCrashes = records.filter(
     (r) =>

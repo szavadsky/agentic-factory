@@ -171,7 +171,7 @@ export async function validateStallTurn(
  * Partition the turn's writes into steer-created slugs (new tasks whose
  * steer provenance was routed task|spike) and steer-fixed slugs (changed
  * pre-existing tasks when a claimed route is task, excluding folded and
- * amend-actioned slugs).
+ * stall-decided slugs).
  */
 function steerWritePartition(
   steerClaim: readonly Steer[] | undefined,
@@ -240,7 +240,7 @@ function steerFixedSlugs(
     if (!taskSnapshot.has(slug)) continue;
     if (text === taskSnapshot.get(slug)) continue;
     if (foldedSet.has(slug)) continue;
-    if (actionOf.get(slug) === "amend") continue;
+    if (actionOf.has(slug)) continue;
     steerFixed.add(slug);
   }
   return steerFixed;

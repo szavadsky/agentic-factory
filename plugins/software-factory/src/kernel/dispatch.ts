@@ -38,7 +38,6 @@ import type {
   DispatchResult,
   DispatchState,
   PollStage,
-  SleepFn,
   SteerWatch,
 } from "./dispatch-types.js";
 import { createSteerWatch, STEER_DEBOUNCE_MS } from "./dispatch-watch.js";

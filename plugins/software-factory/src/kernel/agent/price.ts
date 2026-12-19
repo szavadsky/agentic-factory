@@ -98,6 +98,7 @@ function turnRecordEnd(
     state.repairFindings.length > 0 &&
     state.outcome !== null &&
     state.findings.length === 0;
+  const sessionDropped = state.lastResult.orphanSettled === false;
   return {
     ...settled,
     // The first actually dispatched leg's instruction and immediate map;
@@ -127,7 +128,8 @@ function turnRecordEnd(
     ...(state.lastResult.transcript
       ? { transcript: state.lastResult.transcript }
       : {}),
-    session: settled.session ?? state.session,
+    ...(sessionDropped ? { sessionDropped: true } : {}),
+    session: sessionDropped ? undefined : (settled.session ?? state.session),
     outcome: state.outcome ?? undefined,
   };
 }

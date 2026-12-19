@@ -1,3 +1,4 @@
+import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
 import {
   FakeHarness,
   fakeTurnIdentity,
@@ -71,6 +72,7 @@ export async function runDispatchScenario(opts: {
       harness,
     };
     await opts.script(harness, ctx);
+    scriptKernelRoleFallbacks(harness);
     const runtime = await makeRuntime(setup.repo, setup.goal, {
       fake: harness,
     });

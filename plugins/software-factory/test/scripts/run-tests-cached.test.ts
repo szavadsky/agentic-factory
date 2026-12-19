@@ -19,7 +19,7 @@ import {
   wrapperArgs,
   wrapperEnv,
 } from "../helpers/run-tests-cached-fixture.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, makeTmpPath } from "../helpers/tmp.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -559,7 +559,8 @@ describe("purgeStaleEntries", () => {
   }
 
   it("removes week-old entries once a day and keeps fresh ones", () => {
-    const dir = makeTmp("turbo-purge-");
+    const dir = makeTmpPath("turbo-purge-");
+    fs.mkdirSync(dir);
     const now = Date.now();
     entry(dir, "old.tar.zst", 8 * DAY_MS, now);
     entry(dir, "new.tar.zst", DAY_MS, now);

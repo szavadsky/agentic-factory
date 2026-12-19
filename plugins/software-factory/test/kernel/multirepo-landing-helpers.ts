@@ -22,7 +22,7 @@ import {
   ensureTaskWorktree,
   prepareIntegrationCheckout,
 } from "../../src/kernel/worktree.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, makeTmpPath } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { task } from "./helpers.js";
 import { setupFlowRepo } from "./s2-helpers.js";
@@ -190,7 +190,7 @@ export function commitOnBranch(
   content: string,
   message: string,
 ): string {
-  const wt = makeTmp("factory-branch-wt-");
+  const wt = makeTmpPath("factory-branch-wt-");
   try {
     repo.git(["worktree", "add", "--force", wt, branch]);
     fs.writeFileSync(path.join(wt, rel), content, "utf8");

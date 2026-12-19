@@ -85,6 +85,8 @@ function seedRepo(): TmpRepo {
     "src/core/json.ts",
     "src/core/text.ts",
     "src/core/seam-marker.ts",
+    "src/core/scratch-owner.ts",
+    "src/core/scratch-owner-types.ts",
     "src/core/package-root.ts",
     "src/core/logger.ts",
     "src/core/logger-types.ts",

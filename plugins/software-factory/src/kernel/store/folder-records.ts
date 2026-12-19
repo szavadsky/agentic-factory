@@ -191,6 +191,19 @@ export function outcomeRecordDir(file: string): string | undefined {
 }
 
 /**
+ * Merge a record's started and ended halves. A dropped session is deleted
+ * outright rather than left behind from the started half.
+ */
+function mergeRecord(
+  started: StepRecord,
+  ended: RecordEnd & { endedAt?: string },
+): StepRecord {
+  const record: StepRecord = { ...started, ...ended };
+  if (ended.sessionDropped === true) delete record.session;
+  return record;
+}
+
+/**
  * One record directory's record; null when the directory is not a record.
  * `sealed` means `end.yaml` committed: the parse is safe to keep.
  */
@@ -207,10 +220,7 @@ async function readRecordDir(
     outcomeFileIn(dir, started as unknown as StepRecord),
   );
   const ended = readRecordEnd(dir, end);
-  const record: StepRecord = {
-    ...(started as unknown as StepRecord),
-    ...ended,
-  };
+  const record = mergeRecord(started as unknown as StepRecord, ended);
   // Old records store a message; this is the one ingest point that turns it
   // into a typed cause. A typed cause passes through unchanged.
   record.cause = readCause(ended.cause);
@@ -366,7 +376,7 @@ export class FolderRecordStore extends FolderStoreCore {
           filterChecks: !keepsTestRuntimes(started.step),
         });
         await this.persist();
-        return { ...started, ...ended };
+        return mergeRecord(started, ended);
       },
     };
   }

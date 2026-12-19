@@ -351,6 +351,20 @@ async function deltaI5GoalPart2(
     false,
     cause("kept for a later base"),
   );
+  const leaveParked = async (slug: string) =>
+    store.appendRecord(
+      { iteration: 1, step: "stall-routes", round: 1, actor: "script" },
+      {
+        ok: true,
+        outcome: outcome({
+          summary: `left ${slug} parked`,
+          stallRoutes: [
+            { slug, action: "leave", reason: "frozen-base history" },
+          ],
+        }),
+      },
+    );
+  await leaveParked("kept-land-fix");
   await script(
     1,
     "cancel",
@@ -362,6 +376,7 @@ async function deltaI5GoalPart2(
   if (liveFinding) {
     await script(1, "cancel", "gone", false, cause("spent"));
     await script(1, "park", "gamma", false, cause("needs the base ruling"));
+    await leaveParked("gamma");
   }
   // The interrupted iteration opened with a boundary and died before dispatch.
   await architect(2, "iteration two boundary");

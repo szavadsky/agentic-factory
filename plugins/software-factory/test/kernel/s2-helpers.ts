@@ -484,13 +484,15 @@ export function scriptDecider(
   harness: FakeHarness,
   patch: { summary: string; verdict: "approve" | "changes" | "reject" },
 ): void {
-  harness.script(
-    (req, ctx) => {
-      ctx.writeOutcome(outcome(patch));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: DECIDE_STEP }), fallback: true },
-  );
+  let handler: FakeTurnHandler;
+  const register = () =>
+    harness.script(handler, { when: whenTurn({ step: DECIDE_STEP }) });
+  handler = (req, ctx) => {
+    register();
+    ctx.writeOutcome(outcome(patch));
+    return fakeTurnResult(req);
+  };
+  register();
 }
 
 export { scriptStallLeave, scriptStallJudgedNothing } from "./stall-helpers.js";

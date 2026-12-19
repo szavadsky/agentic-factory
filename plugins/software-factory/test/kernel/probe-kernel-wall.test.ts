@@ -440,7 +440,8 @@ describe("probe kernel wall", () => {
       expect(timedOut.stop).toEqual({
         kind: "infra",
         cause: "timeout",
-        details: "abort timeout 100ms exceeded",
+        details:
+          "abort timeout 100ms exceeded (orphan unsettled after 50ms grace; session dropped)",
       });
       expect(elapsed).toBeLessThan(5_000);
     } finally {

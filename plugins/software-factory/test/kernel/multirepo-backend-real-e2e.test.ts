@@ -302,8 +302,21 @@ async function verifyLandingAndRollback(
       let armed = true;
       siblingRepo.writeLock.runExclusive = async (fn) => {
         if (armed) {
-          armed = false;
-          sibling.git(["update-ref", `refs/heads/${branch}`, outside, oldLib]);
+          const open = (await runtime.store.listRecords()).some(
+            (record) =>
+              record.slug === "alpha" &&
+              record.step === "merge" &&
+              !record.endedAt,
+          );
+          if (open) {
+            armed = false;
+            sibling.git([
+              "update-ref",
+              `refs/heads/${branch}`,
+              outside,
+              oldLib,
+            ]);
+          }
         }
         return runExclusive(fn);
       };
@@ -371,7 +384,7 @@ async function verifyLandingAndRollback(
       1,
       await taskStateOf(runtime, "alpha"),
     );
-    expect(gateLines(fixture.probe)).toContain(mergeScratchRoot(runtime));
+    expect(gateLines(fixture.probe)).toContain(mergeScratchRoot(runtime, 0));
     const landed = (await runtime.store.listRecords())
       .filter((r) => r.slug === "alpha" && r.step === "merge" && r.ok === true)
       .at(-1);

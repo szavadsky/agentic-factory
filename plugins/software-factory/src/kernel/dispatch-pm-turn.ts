@@ -31,36 +31,43 @@ export function liveSteerBinding(state: DispatchState): {
   };
 }
 
-/** Starts the single boundary PM turn and tracks it on the dispatch state. */
-export function startPmTurn(
+/** Reserves the one tracked boundary PM turn synchronously. */
+function reservePmTurn(
   state: DispatchState,
   kind: PmTurnKind,
-  work: () => Promise<string | undefined>,
-  committedTasks?: ReadonlyMap<string, string>,
-): PmTurnHandle {
+): { handle: PmTurnHandle; settle: () => void } {
   if (state.pmTurn !== undefined)
     throw new Error(
       `boundary PM ${kind} turn started while ${state.pmTurn.kind} turn is tracked`,
     );
-  const handle: PmTurnHandle = {
-    kind,
-    done: Promise.resolve(),
-    settled: false,
-    ...(committedTasks !== undefined ? { committedTasks } : {}),
-  };
+  let settle!: () => void;
+  const done = new Promise<void>((resolve) => {
+    settle = resolve;
+  });
+  const handle: PmTurnHandle = { kind, done, settled: false };
   state.pmTurn = handle;
-  handle.done = (async () => {
+  return { handle, settle };
+}
+
+/** Runs the reserved turn's work and releases its done promise. */
+function launchPmTurn(
+  state: DispatchState,
+  handle: PmTurnHandle,
+  settle: () => void,
+  work: () => Promise<string | undefined>,
+): void {
+  void (async () => {
     let error: string | undefined;
     try {
       error = await work();
     } catch (err) {
-      error = `${kind} PM turn: ${errorMessage(err)}`;
+      error = `${handle.kind} PM turn: ${errorMessage(err)}`;
     }
     if (error !== undefined) handle.error = error;
     handle.settled = true;
     state.slotWake?.notify();
+    settle();
   })();
-  return handle;
 }
 
 /** Awaits a turn this pass started, clears the tracker, and returns its error. */
@@ -127,8 +134,16 @@ export async function startPmTurnWithBaseline(
   kind: PmTurnKind,
   work: () => Promise<string | undefined>,
 ): Promise<PmTurnHandle> {
-  const committedTasks = await state.runtime.store.tasks.texts();
-  return startPmTurn(state, kind, work, committedTasks);
+  const { handle, settle } = reservePmTurn(state, kind);
+  try {
+    handle.committedTasks = await state.runtime.store.tasks.texts();
+  } catch (err) {
+    if (state.pmTurn === handle) state.pmTurn = undefined;
+    settle();
+    throw err;
+  }
+  launchPmTurn(state, handle, settle, work);
+  return handle;
 }
 
 export async function flightFence(

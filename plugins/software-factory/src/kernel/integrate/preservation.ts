@@ -196,7 +196,8 @@ export async function droppedImplementDiff(
  * result entry is judged at the path the merge carries it under. A result
  * equal to the goal entry keeps the change, as does a defined result equal
  * to the current head entry, and a rename-only goal change keeps any entry
- * at the carried path, dropping only a missing one. A missing result entry
+ * at the carried path, dropping only a missing one while the current head
+ * still carries it. A missing result entry
  * otherwise drops only when both the goal and head entries exist, so a
  * missing goal entry (the goal deletion was kept) or a missing head entry
  * keeps it. Otherwise the change is dropped only when the result entry
@@ -213,7 +214,7 @@ function syncBasePathDropped(
 ): boolean {
   if (resultEntry === goalEntry) return false;
   if (resultEntry !== undefined && resultEntry === headEntry) return false;
-  if (renameOnly) return resultEntry === undefined;
+  if (renameOnly) return resultEntry === undefined && headEntry !== undefined;
   if (resultEntry === undefined)
     return goalEntry !== undefined && headEntry !== undefined;
   return resultEntry === taskEntry || resultEntry === baseEntry;
@@ -223,7 +224,8 @@ function syncBasePathDropped(
  * Whether a sync resolution lost a path the goal side added outside a
  * rename. Only a goal entry at the path keeps it — including when the task
  * side added the same entry — as does a defined result entry equal to the
- * current head entry, while a missing entry or the task entry counts as
+ * current head entry, while a missing entry counts as dropped only when
+ * the current head still carries the path, and the task entry counts as
  * dropped.
  */
 function syncAddedPathDropped(
@@ -234,7 +236,8 @@ function syncAddedPathDropped(
 ): boolean {
   if (resultEntry === goalEntry) return false;
   if (resultEntry !== undefined && resultEntry === headEntry) return false;
-  return resultEntry === undefined || resultEntry === taskEntry;
+  if (resultEntry === undefined) return headEntry !== undefined;
+  return resultEntry === taskEntry;
 }
 
 /**
@@ -352,6 +355,10 @@ export async function failOnDroppedDiff(
       iteration,
       round,
       makeCause("merge-failed", detail),
+      undefined,
+      undefined,
+      undefined,
+      scratchSlot,
     );
     return true;
   }

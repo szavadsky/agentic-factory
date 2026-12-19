@@ -283,6 +283,8 @@ export interface RecordEnd {
   /** Raw session-end compaction tokens from the settle; the agent turn prices them. */
   compactUsage?: Usage;
   session?: SessionRef;
+  /** Set when an unsettled orphan dropped this turn's session so readers must not resume the started session. */
+  sessionDropped?: boolean;
   /** Resumed turn: unsplit input is priced as the cached prefix. */
   cachedPrefix?: boolean;
   /** UTF-8 bytes of the first dispatched instruction and its immediate map; absent when no leg dispatched. */

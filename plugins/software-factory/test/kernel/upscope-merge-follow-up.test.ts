@@ -294,7 +294,7 @@ describe("upscope merge and follow-up", () => {
         // remainder concern still records the seam, branch and head for the
         // base: continuation.
         expect(state.tasks.solo!.status).toBe("parked");
-        expect(state.tasks.solo!.cause?.kind).toBe("no-progress");
+        expect(state.tasks.solo!.cause?.kind).toBe("merge-failed");
         const concern = records.find((r) => r.step === "upscope-concern");
         expect(concern?.outcome?.concerns[0]?.kind).toBe("upscope");
         expect(concern?.outcome?.concerns[0]?.evidence).toContain(

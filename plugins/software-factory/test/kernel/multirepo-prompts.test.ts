@@ -28,7 +28,7 @@ import {
   repoTaskWorktreePath,
   taskWorktreesRoot,
 } from "../../src/kernel/worktree.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmpPath } from "../helpers/tmp.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { task } from "./helpers.js";
 import { makeWorkspace, type Workspace } from "./multirepo-landing-helpers.js";
@@ -77,7 +77,7 @@ function cleanupWorkspace(workspace: Workspace): void {
 
 /** One commit on `branch` without touching the repo's main checkout. */
 function advanceBranch(repo: TmpRepo, branch: string, file: string): string {
-  const dir = makeTmp("goal-branch-");
+  const dir = makeTmpPath("goal-branch-");
   try {
     repo.git(["worktree", "add", dir, branch]);
     fs.writeFileSync(path.join(dir, file), "goal advance\n");
