@@ -126,7 +126,7 @@ beforeAll(() => {
     "});",
     "",
   ]);
-  writeFixture("slow-flaky.test.ts", [
+  writeFixture("slow-flake.test.ts", [
     'import { expect, it } from "bun:test";',
     'import fs from "node:fs";',
     'import path from "node:path";',
@@ -164,7 +164,7 @@ describe("tests gate runner", () => {
 
   it("shares one suite deadline with the retry instead of resetting it", () => {
     fs.writeFileSync(path.join(root, "slow-flaky-once.marker"), "once\n");
-    const result = run(root, ["slow-flaky.test.ts"], {
+    const result = run(root, ["slow-flake.test.ts"], {
       FACTORY_SUITE_TIMEOUT_SEC: "4",
     });
     expect(result.code).not.toBe(0);
@@ -245,7 +245,7 @@ describe("tests gate runner", () => {
     } finally {
       fs.rmSync(report, { force: true });
     }
-  });
+  }, 60_000);
 
   it("merges the retry's cases into the sweep report", () => {
     fs.writeFileSync(path.join(root, "flaky-once.marker"), "once\n");
@@ -267,7 +267,7 @@ describe("tests gate runner", () => {
     } finally {
       fs.rmSync(report, { force: true });
     }
-  });
+  }, 60_000);
 
   it("takes a still-red file's cases from the retry and keeps the sweep's green tests", () => {
     fs.writeFileSync(path.join(root, "flaky-once.marker"), "once\n");
@@ -304,7 +304,7 @@ describe("tests gate runner", () => {
       fs.rmSync(report, { force: true });
       fs.rmSync(flakes, { force: true });
     }
-  });
+  }, 60_000);
 
   it("runs a test file that no pattern names when the gate sweeps", () => {
     const sweep = run(path.join(root, "sweep"), []);

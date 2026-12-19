@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { removeAtFileEnd } from "../setup/tmp-cleanup.js";
 import { makeTmp, makeTmpPath, removeTree, tmpBase } from "./tmp.js";
+import { SCRATCH_OWNER_FILE } from "../../src/core/scratch-owner.js";
 
 export interface TmpRepo {
   dir: string;
@@ -291,6 +292,7 @@ export function createTmpRepo(options?: {
       dir,
     );
   }
+  fs.rmSync(path.join(dir, SCRATCH_OWNER_FILE), { force: true });
 
   const repo: TmpRepo = {
     dir,

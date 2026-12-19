@@ -56,7 +56,7 @@ function shellQuote(value: string): string {
 function blockingMergeGate(shared: string, scratch: string): string {
   const dir = shellQuote(shared);
   return [
-    `if [ "$(basename "$PWD")" = ${shellQuote(scratch)} ]; then`,
+    `if [ "$(basename "$(dirname "$PWD")")" = ${shellQuote(scratch)} ]; then`,
     `  touch ${dir}/merge-holding`,
     "  for _ in $(seq 1 600); do",
     `    [ -f ${dir}/release ] && exit 0`,
@@ -76,9 +76,9 @@ async function waitFor(file: string, timeoutMs: number): Promise<void> {
   }
 }
 
-describe("boundary turns hold the merge lock", () => {
+describe("boundary turns run beside a merge gate scratch slot", () => {
   it.skipIf(process.platform === "win32")(
-    "holds a steer-PM turn until the merge releases the integration checkout",
+    "lets a steer-PM turn run beside a held merge gate instead of blocking",
     async () => {
       const shared = makeTmp("boundary-lock-");
       const holding = path.join(shared, "merge-holding");
@@ -310,9 +310,9 @@ async function holdsSteerPMTurnUntilMergeReleasesPart3(
     await waitFor(holding, 15_000);
     await postSteer(runtime.store, "s1", "Route this steer by hand.");
     fs.writeFileSync(steerPosted, "");
-    // Give the waking dispatch loop time to claim the steer and reach its
-    // PM turn; an unlocked turn starts now, a locked one waits.
-    const deadline = Date.now() + 1_500;
+    // Merge gates run in their own scratch slot outside the integration
+    // lock, so the steer-PM turn may start while the gate is held.
+    const deadline = Date.now() + 10_000;
     while (!state.steerStarted && Date.now() < deadline) await sleep(10);
     fs.writeFileSync(release, "");
     const result = await dispatched;
@@ -322,5 +322,5 @@ async function holdsSteerPMTurnUntilMergeReleasesPart3(
     await dispatched;
   }
   expect(state.steerStarted).toBe(true);
-  expect(state.steerStartedWhileHeld).toBe(false);
+  expect(state.steerStartedWhileHeld).toBe(true);
 }

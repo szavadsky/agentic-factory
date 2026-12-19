@@ -207,7 +207,7 @@ export async function verifyNestedWorkspace(
     expect(landed?.refMoves).toHaveLength(2);
     // The landing gate's scratch mirrors the layout too, and the kept
     // scratch is a registered worktree of the nested repo.
-    const scratch = path.join(mergeScratchRoot(runtime), "a/b/app");
+    const scratch = path.join(mergeScratchRoot(runtime, 0), "a/b/app");
     expect(fs.existsSync(path.join(scratch, "alpha-0.txt"))).toBe(true);
     expect(
       fixture.app.git(["worktree", "list", "--porcelain"]).stdout,

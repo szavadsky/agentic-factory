@@ -174,20 +174,21 @@ describe("multi-repo landing recovery", () => {
       const primary = runtime.repos[0]!;
       const runPrimary = primary.writeLock.runExclusive.bind(primary.writeLock);
       let journalSeen = false;
-      const observeJournal = async () => {
-        if (journalSeen) return;
+      const observeJournal = async (): Promise<boolean> => {
+        if (journalSeen) return true;
         const open = (await runtime.store.listRecords()).find(
           (record) =>
             record.slug === "race" &&
             record.step === "merge" &&
             !record.endedAt,
         );
-        if (!open) return;
+        if (!open) return false;
         journalSeen = true;
         const started = await readYaml<{ refMoves?: RefMovePlan[] }>(
           runtime.store.records.file(open, "started.yaml"),
         );
         expect(started.refMoves?.map((move) => move.from)).toEqual(oldHeads);
+        return true;
       };
       primary.writeLock.runExclusive = async (fn) => {
         await observeJournal();
@@ -200,8 +201,7 @@ describe("multi-repo landing recovery", () => {
       const runExclusive = repo.writeLock.runExclusive.bind(repo.writeLock);
       let armed = true;
       repo.writeLock.runExclusive = async (fn) => {
-        if (armed) {
-          await observeJournal();
+        if (armed && (await observeJournal())) {
           armed = false;
           sibling.git([
             "update-ref",
@@ -340,8 +340,13 @@ async function rollbackRacesConcurrentWriter(): Promise<void> {
     );
     let siblingArmed = true;
     let siblingMoveFailed = false;
+    const openMergeRecord = async () =>
+      (await runtime.store.listRecords()).some(
+        (record) =>
+          record.slug === "rogue" && record.step === "merge" && !record.endedAt,
+      );
     siblingRepo.writeLock.runExclusive = async (fn) => {
-      if (siblingArmed) {
+      if (siblingArmed && (await openMergeRecord())) {
         siblingArmed = false;
         sibling.git([
           "update-ref",

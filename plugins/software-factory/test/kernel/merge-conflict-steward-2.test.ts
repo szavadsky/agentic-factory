@@ -281,7 +281,7 @@ async function secondConflictScope(
       implementTurns += 1;
       fs.writeFileSync(
         path.join(req.cwd!, "conflict.txt"),
-        `${implementTurns === 1 ? "task" : "resolved"}\n`,
+        `${implementTurns === 1 ? "task" : "resolved\nmoved"}\n`,
         "utf8",
       );
       ctx.writeOutcome(
@@ -371,7 +371,7 @@ async function secondConflictScope(
     ).length,
   ).toBeGreaterThanOrEqual(1);
   expect(repo.git(["show", "factory/demo:conflict.txt"]).stdout.trim()).toBe(
-    "resolved",
+    "resolved\nmoved",
   );
 }
 

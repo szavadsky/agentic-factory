@@ -282,10 +282,26 @@ export async function secondBoundary(
       { when: whenTurn({ step: "pm" }), fallback: true },
     );
   }
-  const result = await runBoundary(runtime, { relaunch: false, ...opts });
+  const result = await runBoundary(runtime, {
+    relaunch: false,
+    ...opts,
+    drainedEpics: opts.drainedEpics ?? FORCE_CONSULT.drainedEpics,
+  });
   expect(result.decision).toBe(decision);
   return fixture;
 }
+
+/** Boundary opts that force a plan-review consult for `alpha`. */
+export const FORCE_CONSULT: {
+  drainedEpics?: BoundaryOptions["drainedEpics"];
+} = {
+  drainedEpics: [
+    {
+      epic: "alpha",
+      cause: makeCause("blocked", "plan edit held for review"),
+    },
+  ],
+};
 
 /** Runs a second boundary expecting a blocked outcome. */
 export async function secondBoundaryBlocked(
@@ -294,6 +310,7 @@ export async function secondBoundaryBlocked(
   returnPrompt?: (prompt: string) => void,
   onPm?: () => void,
   marks = 1,
+  opts: { drainedEpics?: BoundaryOptions["drainedEpics"] } = {},
 ): Promise<Fixture> {
   return secondBoundary(
     fixture,
@@ -301,7 +318,7 @@ export async function secondBoundaryBlocked(
     returnPrompt,
     onPm,
     marks,
-    {},
+    opts,
     "blocked",
   );
 }

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { GitError, git } from "../src/core/git/exec.js";
-import { makeTmp } from "./helpers/tmp.js";
+import { makeTmpPath } from "./helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "./helpers/tmp-repo.js";
 
 let repo: TmpRepo;
@@ -43,8 +43,10 @@ function registerHardenedGitExecution27Part1(): void {
   it.skipIf(process.platform === "win32")(
     "throws GitError when a git command exceeds timeoutSec",
     async () => {
-      const bare = makeTmp("factory-timeout-bare-");
-      const work = makeTmp("factory-timeout-clone-");
+      const bare = makeTmpPath("factory-timeout-bare-");
+      const work = makeTmpPath("factory-timeout-clone-");
+      fs.mkdirSync(bare);
+      fs.mkdirSync(work);
       try {
         await git(bare, ["init", "--bare", "-b", "main"]);
         await git(work, ["clone", bare, "."]);
@@ -80,7 +82,8 @@ function registerHardenedGitExecution27Part1(): void {
 function registerHardenedGitExecution27Part2(): void {
   it("commits successfully using factory fallback identity when repo lacks config", async () => {
     // Create bare clone without user.name/email
-    const unconfiguredDir = makeTmp("factory-unconfigured-repo-");
+    const unconfiguredDir = makeTmpPath("factory-unconfigured-repo-");
+    fs.mkdirSync(unconfiguredDir);
     try {
       await git(unconfiguredDir, ["init", "-b", "main"]);
 

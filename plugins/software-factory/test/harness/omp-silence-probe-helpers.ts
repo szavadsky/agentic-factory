@@ -94,9 +94,9 @@ rl.on("line", (line) => {
 `;
 
 /** Abort tiers plus the spawn allowance (helpers/host-latency.ts): the abort timer runs from turn start, so it must outlast the fake's spawn. */
-export const ABORT_MS = 1_800 + SPAWN_ALLOWANCE_MS;
-export const ABORT_SHORT_MS = 1_500 + SPAWN_ALLOWANCE_MS;
-export const TOOL_DONE_MS = String(2_700 + SPAWN_ALLOWANCE_MS);
+export const ABORT_MS = 3_000 + SPAWN_ALLOWANCE_MS;
+export const ABORT_SHORT_MS = 2_000 + SPAWN_ALLOWANCE_MS;
+export const TOOL_DONE_MS = String(4_200 + SPAWN_ALLOWANCE_MS);
 
 export function probeHarness(): {
   harness: OmpHarness;

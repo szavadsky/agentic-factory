@@ -58,7 +58,7 @@ describe("multi-repo landing", () => {
 
         expect(gateLines(probe)).toEqual([
           ensured.combinedPath,
-          mergeScratchRoot(runtime),
+          mergeScratchRoot(runtime, 0),
         ]);
         for (const [index, repo] of projects.entries()) {
           expect(headOf(repo, branch)).not.toBe(expectedFrom[index]);

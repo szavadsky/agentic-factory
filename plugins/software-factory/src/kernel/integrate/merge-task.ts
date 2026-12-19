@@ -139,6 +139,7 @@ async function recoverBeforePreparation(
   iteration: number,
   round: number,
   records: readonly StepRecord[],
+  scratchSlot: number,
 ): Promise<boolean> {
   const needsRecovery = records.some(
     (r) =>
@@ -159,7 +160,16 @@ async function recoverBeforePreparation(
       await reclaimTaskTree(runtime, task.slug);
       return true;
     }
-    if (await recoverOpenMerge(runtime, task, fresh, iteration, round)) {
+    if (
+      await recoverOpenMerge(
+        runtime,
+        task,
+        fresh,
+        iteration,
+        round,
+        scratchSlot,
+      )
+    ) {
       await reclaimTaskTree(runtime, task.slug);
       return true;
     }
@@ -179,6 +189,7 @@ async function publishPreparedMerge(
   round: number,
   landing: MergePlan,
   checked: Extract<MergeChecksOutcome, { kind: "ok" }>,
+  scratchSlot: number,
 ): Promise<"landed" | "stale"> {
   return integrationExclusive(runtime, async () => {
     const fresh = await runtime.store.listRecords();
@@ -190,7 +201,16 @@ async function publishPreparedMerge(
       await reclaimTaskTree(runtime, task.slug);
       return "landed";
     }
-    if (await recoverOpenMerge(runtime, task, fresh, iteration, round)) {
+    if (
+      await recoverOpenMerge(
+        runtime,
+        task,
+        fresh,
+        iteration,
+        round,
+        scratchSlot,
+      )
+    ) {
       await reclaimTaskTree(runtime, task.slug);
       return "landed";
     }
@@ -265,7 +285,14 @@ async function mergeTaskAttempts(
     }
 
     if (
-      await recoverBeforePreparation(runtime, task, iteration, round, records)
+      await recoverBeforePreparation(
+        runtime,
+        task,
+        iteration,
+        round,
+        records,
+        scratchSlot,
+      )
     )
       return {};
 
@@ -329,6 +356,7 @@ async function mergeTaskAttempts(
       round,
       landing,
       checked,
+      scratchSlot,
     );
     if (outcome === "stale") continue;
     return {};

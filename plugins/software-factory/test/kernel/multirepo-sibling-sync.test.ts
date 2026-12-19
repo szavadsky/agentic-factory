@@ -136,7 +136,7 @@ describe("multi-repo goal-head sync", () => {
       const { projects, goal } = makeWorkspace(3, [
         { id: "green", command: "true" },
       ]);
-      const [first] = projects as [TmpRepo, TmpRepo, TmpRepo];
+      const [, first] = projects as [TmpRepo, TmpRepo, TmpRepo];
       try {
         const runtime = await makeRepoSetRuntime(projects, goal);
         const { ensured } = await prepareApprovedTask(

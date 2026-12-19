@@ -318,7 +318,7 @@ async function verdictConflictGetsExtraTurn(): Promise<void> {
 async function redAfterMergeGetsFixTurn(): Promise<void> {
   const { repo, goal } = setupFlowRepo({
     identity: KERNEL,
-    gates: [{ id: "red", command: "test ! -f merged-red.txt" }],
+    gates: [{ id: "red", command: "test ! -f m.txt || test -f f.txt" }],
   });
   try {
     const harness = new FakeHarness({ id: "fake" });
@@ -348,18 +348,12 @@ async function redAfterMergeGetsFixTurn(): Promise<void> {
     );
     await runStep(runtime, delta, "qa");
 
-    // The goal head gains a file the task's gate rejects; the fix turn's
-    // pre-turn sync merges it and its own check goes red.
-    commitIn(
-      repo,
-      checkout,
-      "merged-red.txt",
-      "red\n",
-      "factory: merge red tree",
-    );
+    // The goal head gains a file that makes the task's gate reject; the fix
+    // turn's pre-turn sync merges it and its own check goes red.
+    commitIn(repo, checkout, "m.txt", "red\n", "factory: merge red tree");
     const probe = { sawMerged: false };
     harness.script((req, ctx) => {
-      probe.sawMerged = fs.existsSync(path.join(req.cwd!, "merged-red.txt"));
+      probe.sawMerged = fs.existsSync(path.join(req.cwd!, "m.txt"));
       fs.writeFileSync(path.join(req.cwd!, "delta.txt"), "delta v2\n", "utf8");
       ctx.writeOutcome(done("delta fixed the request"));
       return fakeTurnResult(req);
@@ -379,8 +373,9 @@ async function redAfterMergeGetsFixTurn(): Promise<void> {
     expect(waiting.phase).toBe("decide");
     expect(waiting.pendingSignal?.kind).toBe("gates");
 
-    // The red buys one extra dev turn; it removes the merged red and the
-    // normal check and flow continue.
+    // The red buys one extra dev turn; it adds the file the gate expects and
+    // the normal check and flow continue. The goal file itself stays: the
+    // sync-preservation rule forbids the task from dropping a goal change.
     harness.script(
       (req, ctx) => {
         ctx.writeOutcome(
@@ -395,7 +390,7 @@ async function redAfterMergeGetsFixTurn(): Promise<void> {
     );
     await runStep(runtime, delta, "decide");
     harness.script((req, ctx) => {
-      fs.rmSync(path.join(req.cwd!, "merged-red.txt"));
+      fs.writeFileSync(path.join(req.cwd!, "f.txt"), "fixed\n", "utf8");
       fs.writeFileSync(path.join(req.cwd!, "delta.txt"), "delta v3\n", "utf8");
       ctx.writeOutcome(done("delta fixed the merged red"));
       return fakeTurnResult(req);

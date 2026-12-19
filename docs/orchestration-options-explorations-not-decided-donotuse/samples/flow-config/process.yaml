@@ -1,0 +1,139 @@
+# Flow model config, process layer: task flows, consult, PM. Core flows are in
+# core.yaml. Legend: "=" exists today with today's meaning; "NEW" does not.
+#
+# Routes. Each flow gets the package default table for its step kinds
+# (poc/route-table/tables.ts, 0 mismatches on six compared fields); a flow's `routes`
+# overrides single keys. Two kinds of keys:
+# - Plain outcomes take a target: next | <step id> | fixTarget | park | done | finish | none
+# - Rule-owned outcomes keep their kernel rule (it does the bookkeeping:
+#   verdicts, counters, pending checks, signal kinds). Config passes it
+#   parameters only: `to` (where rework restarts), `max`, `spent`. A plain
+#   target on a rule-owned key is a config error.
+# fixTarget: a step id, or `upstream` = the requester's upstream cone (today's
+# DAG behavior). Default: the first step for linear flows, upstream for DAGs.
+
+flows:
+  implement-review:
+    steps: # =
+      - id: implement
+        prompt: implementer
+        role: implementer
+        alias: implementer
+        schema: implement
+        alternates: [implementer-b]
+        unfinishedPrompt: unfinished-turn
+      - id: checks # NEW placement entry; absent = today's rule (before each acceptance step)
+      - id: qa
+        prompt: qa
+        role: tester
+        alias: qa
+        qa: true
+        changeRequests: 2
+      - id: checks
+      - id: review
+        prompt: reviewer
+        role: codereviewer
+        alias: reviewer
+        review: true
+        changeRequests: 2
+      - id: resolve
+        prompt: steward
+        role: steward
+        alias: steward
+    decide: { changeRequests: 2 } # =
+    routes: # NEW; every value below is the package default, shown for reading
+      fixTarget: implement
+
+      # Agent turn wrapper (sync before, output check and commit after: locked
+      # placement, intent PreTurnBranchSync and "commit after every agent")
+      "*.syncConflict": { rule: syncConflict } # one extra dev turn, outside budgets
+      "*.blocked": park # the agent's own status
+      "*.refused": park
+      "*.failed": park # agent failed, or output still invalid after repair asks
+      "*.crash": { rule: crash } # second consecutive crash -> decider
+      "*.overflow": { rule: overflow } # one de-novo retry, then decider
+      "*.breach": { rule: containment } # decider
+      "*.infra": none # re-queue; run.onInfra decides wait or stop
+
+      checks.green: next
+      checks.infra: none
+      checks.red: { rule: checksRed } # first charged red -> decider, then gate fixes to the checks bound
+      checks.cleanliness: { rule: checksCleanliness }
+
+      qa.accept: next
+      qa.changes: { rule: qaChanges, to: fixTarget } # past the bound -> decider
+      qa.invalidOutput: park
+      review.approve: next
+      review.changes: { rule: reviewChanges, to: fixTarget }
+      review.reject: { rule: reviewReject, to: fixTarget } # park at the bound
+      review.missingVerdict: { rule: reviewMissing }
+
+      merge.ok: done
+      merge.red: { rule: mergeRed, to: fixTarget } # shares the checks gate-fix budget
+      merge.conflict: { rule: mergeConflict } # one resolve turn, then decider
+      merge.failed: park # no-progress, merge-failed, integration moved
+      resolve.done: { rule: resolveDone }
+
+      decide.approve: { rule: decideApprove } # resume where the signal stopped
+      decide.changes: { rule: decideChanges, to: fixTarget }
+      decide.reject: { rule: decideReject }
+      decide.spent: { rule: decideSpent } # park today
+
+  spike: # = steps; routes from the defaults, plus:
+    steps:
+      - {
+          id: implement,
+          prompt: implementer,
+          role: researcher,
+          alias: researcher,
+          schema: implement,
+        }
+      - {
+          id: review,
+          prompt: reviewer,
+          role: codereviewer,
+          alias: reviewer,
+          review: true,
+          changeRequests: 0,
+        }
+    routes:
+      review.approve: finish # report, no merge
+
+# The other six package flows keep today's step lists and the default routes.
+
+architecture:
+  reviewers: [plan-reviewer] # =
+  architectReturn: on-technical-concerns # =
+  planReview: # =
+    prompt: review-architect
+    deliverable: plan-review findings
+    rereads: 0 # NEW: fresh reads after an owner edit
+  planReturn: {
+      prompt: architect-review-return,
+      deliverable: plan edit and marks,
+    } # =
+  flows: # = selected by launch reason, then iteration parity
+    - when: [initial]
+      steps:
+        - id: architect
+        - id: planreview
+        - id: pm
+    - when: [concerns, iteration-done, steer, relaunch]
+      steps:
+        - id: architect
+        - id: codereview
+          prompt: codereview
+          role: codereviewer
+          alias: architect
+          session: architect
+          deliverable: code review findings
+        - id: planreview
+        - id: pm
+
+pm:
+  steps: # =
+    - id: derive
+  ladder: # NEW (fixed today: two attempts per alias)
+    attemptsPerTier: 2
+    modes: {} # e.g. { checkerRoutes: 1 }
+  concernBatch: 25 # NEW (constant today)
