@@ -275,6 +275,7 @@ describe("portable YAML LSP launcher", () => {
 
   it("launches a provisioned local server when the home cache is unwritable", async () => {
     const root = makeTmp("yaml-launcher-readonly-");
+    let savedPath = process.env.PATH;
     try {
       const cwd = path.join(root, "worktree");
       fs.mkdirSync(cwd, { recursive: true });
@@ -290,6 +291,12 @@ describe("portable YAML LSP launcher", () => {
         "lsp",
         "yaml-server.ts",
       );
+      const provisionedDir = path.join(root, "provisioned");
+      fs.mkdirSync(provisionedDir, { recursive: true });
+      executable(provisionedDir, "yaml-language-server");
+      process.env.PATH = [provisionedDir, savedPath ?? ""]
+        .filter(Boolean)
+        .join(path.delimiter);
       const proc = Bun.spawn([process.execPath, launcher, SPEC, "--stdio"], {
         cwd,
         env: {
@@ -303,6 +310,9 @@ describe("portable YAML LSP launcher", () => {
             "install",
             "cache",
           ),
+          // Empty PATH keeps a provisioned server on the gate's PATH
+          // from shadowing the cwd-local mock.
+          PATH: "",
         },
         stdout: "pipe",
         stderr: "pipe",
@@ -317,6 +327,11 @@ describe("portable YAML LSP launcher", () => {
       expect(code).toBe(0);
       expect(JSON.parse(out)).toEqual({ argv: ["--stdio"] });
     } finally {
+      if (savedPath === undefined) {
+        delete process.env.PATH;
+      } else {
+        process.env.PATH = savedPath;
+      }
       fs.rmSync(root, { recursive: true, force: true });
     }
   });

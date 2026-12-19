@@ -16,14 +16,38 @@ import type { YamlLspLaunch, YamlLspLaunchOptions } from "./types.js";
 
 const BINARY = "yaml-language-server";
 
+/**
+ * Runs a synchronous filesystem probe, retrying on transient
+ * EPERM/EACCES/EBUSY errors until a 3s deadline, waiting 50ms between
+ * attempts. Other (or exhausted) errors are rethrown.
+ */
+function probeFs<T>(probe: () => T): T {
+  const deadline = Date.now() + 3000;
+  for (;;) {
+    try {
+      return probe();
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      const retryable =
+        code === "EPERM" || code === "EACCES" || code === "EBUSY";
+      if (!retryable || Date.now() >= deadline) throw err;
+      try {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+      } catch {}
+    }
+  }
+}
+
 function yamlLspExecutableFile(file: string): boolean {
   try {
-    if (!fs.statSync(file).isFile()) return false;
-    fs.accessSync(
-      file,
-      process.platform === "win32" ? fs.constants.F_OK : fs.constants.X_OK,
-    );
-    return true;
+    return probeFs(() => {
+      if (!fs.statSync(file).isFile()) return false;
+      fs.accessSync(
+        file,
+        process.platform === "win32" ? fs.constants.F_OK : fs.constants.X_OK,
+      );
+      return true;
+    });
   } catch {
     return false;
   }
@@ -31,7 +55,7 @@ function yamlLspExecutableFile(file: string): boolean {
 
 function yamlLspPlainFile(file: string): boolean {
   try {
-    return fs.statSync(file).isFile();
+    return probeFs(() => fs.statSync(file).isFile());
   } catch {
     return false;
   }
@@ -56,7 +80,9 @@ function pathExecutable(pathEnv: string): string | undefined {
 function packageVersion(packageDir: string): string | undefined {
   try {
     const parsed = JSON.parse(
-      fs.readFileSync(path.join(packageDir, "package.json"), "utf8"),
+      probeFs(() =>
+        fs.readFileSync(path.join(packageDir, "package.json"), "utf8"),
+      ),
     ) as { version?: unknown };
     return typeof parsed.version === "string" ? parsed.version : undefined;
   } catch {
