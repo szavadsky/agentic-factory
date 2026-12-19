@@ -31,7 +31,9 @@ describe("scratchProblems", () => {
 
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain(`resolves to ${target}`);
-    expect(problems[0]).toContain(`inside the checkout ${root}`);
+    expect(problems[0]).toContain(
+      `inside the checkout ${fs.realpathSync.native(root)}`,
+    );
     expect(problems[0]).toContain("C:\\Users\\op\\Temp");
     expect(fs.readdirSync(target).sort()).toEqual(before);
     expect(fs.readFileSync(sentinel, "utf8")).toBe("sibling scratch\n");
