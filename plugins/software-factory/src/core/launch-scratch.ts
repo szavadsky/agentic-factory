@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { stampScratchOwner } from "./scratch-owner.js";
 
 let root: string | undefined;
 
@@ -20,7 +21,13 @@ export function launchScratchRoot(): string {
   return root ?? os.tmpdir();
 }
 
-/** One private temp directory under the launch scratch root. */
+/**
+ * One private temp directory under the launch scratch root. The directory
+ * is stamped with its owner right after creation, so residue left behind
+ * by a hard-killed launch remains identifiable and reclaimable.
+ */
 export function makeLaunchScratchDir(prefix: string): string {
-  return fs.mkdtempSync(path.join(launchScratchRoot(), prefix));
+  const dir = fs.mkdtempSync(path.join(launchScratchRoot(), prefix));
+  stampScratchOwner(dir);
+  return dir;
 }

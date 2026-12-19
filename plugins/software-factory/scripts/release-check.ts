@@ -12,6 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { packRelease } from "./pack-release.js";
+import { stampScratchOwner } from "../src/core/scratch-owner.js";
 import {
   changelogSection,
   compareVersions,
@@ -172,6 +173,7 @@ function smokePacked(pack: PackResult, problems: string[]): void {
     return;
   }
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "factory-release-smoke-"));
+  stampScratchOwner(cwd);
   try {
     const run = spawnSync(process.execPath, [cli, "--help"], {
       cwd,
@@ -203,6 +205,7 @@ function checkPack(
   const outDir = fs.mkdtempSync(
     path.join(os.tmpdir(), "factory-release-pack-"),
   );
+  stampScratchOwner(outDir);
   try {
     const pack = options.pack ?? packRelease;
     let result: PackResult;

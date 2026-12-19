@@ -25,5 +25,6 @@
   "test/kernel/infra-handling.test.ts": "split-infra-handling-test",
   "scripts/run-tests.ts": "split-run-tests",
   "test/scripts/run-tests-cached.test.ts": "split-run-tests-cached-test",
-  "test/scripts/suite-report.test.ts": "split-suite-report-test"
+  "test/scripts/suite-report.test.ts": "split-suite-report-test",
+  "test/harness/acpx-stub.ts": "split-acpx-stub-test"
 }

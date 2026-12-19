@@ -10,6 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { SandboxCommand } from "../../src/core/os/index.js";
+import { stampScratchOwner } from "../../src/core/scratch-owner.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { tmpBase } from "../helpers/tmp.js";
 import { createAcpxStub } from "./acpx-stub.js";
@@ -177,6 +178,7 @@ async function runTurn(
   const tmpDir = fs.mkdtempSync(
     path.join(tmpBase(), `nested-tmp-${spec.label}-`),
   );
+  stampScratchOwner(tmpDir);
   tmpDirs.push(tmpDir);
   const reportPath = path.join(
     os.homedir(),

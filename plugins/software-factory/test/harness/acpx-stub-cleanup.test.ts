@@ -2,6 +2,7 @@ import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { SCRATCH_OWNER_FILE } from "../../src/core/scratch-owner.js";
 import { waitDead, waitForCondition } from "../helpers/process.js";
 import { STUB_OWNERS, type StubOwner } from "../helpers/stub-owner.js";
 import { createAcpxStub } from "./acpx-stub.js";
@@ -69,4 +70,17 @@ describe("acpx stub cleanup", () => {
       stub.cleanup();
     }
   }, 60_000);
+
+  it("stamps the stub dir with the current process pid", () => {
+    const stub = createAcpxStub();
+    try {
+      const dir = path.dirname(stub.binary);
+      const stamp = JSON.parse(
+        fs.readFileSync(path.join(dir, SCRATCH_OWNER_FILE), "utf8"),
+      ) as { pid?: unknown };
+      expect(stamp.pid).toBe(process.pid);
+    } finally {
+      stub.cleanup();
+    }
+  });
 });

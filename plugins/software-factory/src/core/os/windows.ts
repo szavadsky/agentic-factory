@@ -18,6 +18,7 @@ import nodeOs from "node:os";
 import path from "node:path";
 import { logger } from "../logger.js";
 import { scriptPath } from "../package-root.js";
+import { stampScratchOwner } from "../scratch-owner.js";
 import { normalizedDirs, pathApi, priorityApi, signalApi } from "./shared.js";
 import type {
   Os,
@@ -429,6 +430,7 @@ export function windowsOs(
       const dir = fs.mkdtempSync(
         path.join(nodeOs.tmpdir(), "factory-console-"),
       );
+      stampScratchOwner(dir);
       const reportPath = path.join(dir, "report.json");
       return {
         executable: process.execPath,

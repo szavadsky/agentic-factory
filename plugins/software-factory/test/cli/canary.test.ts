@@ -5,6 +5,7 @@ import path from "node:path";
 import yaml from "yaml";
 import { dispatch } from "../../src/cli/dispatch.js";
 import { setLogLevel } from "../../src/core/logger.js";
+import { SCRATCH_OWNER_FILE } from "../../src/core/scratch-owner.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { HarnessFactoryContext } from "../../src/kernel/launch.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
@@ -380,18 +381,43 @@ function registerCanaryCleanup(): void {
   it("cleans up its temporary workspace and session dir", async () => {
     const repo = canaryRepo();
     try {
-      const harness = passingHarness();
+      const harness = new FakeHarness({ id: "fake" });
+      let workspacePid: number | undefined;
+      harness.script(
+        (req) => {
+          workspacePid = (
+            JSON.parse(
+              fs.readFileSync(path.join(req.cwd, SCRATCH_OWNER_FILE), "utf8"),
+            ) as { pid: number }
+          ).pid;
+          return fakeTurnResult(req);
+        },
+        { fallback: true },
+      );
       let seen: HarnessFactoryContext | undefined;
+      let sessionPid: number | undefined;
       const result = await capture(() =>
         dispatch(["canary", "--repo", repo.dir, "fake/fake-impl"], {
           harnessFactory: (context) => {
             seen = context;
             expect(fs.existsSync(context.sessionDir)).toBe(true);
+            const stamp = path.join(context.sessionDir, SCRATCH_OWNER_FILE);
+            expect(fs.existsSync(stamp)).toBe(true);
+            sessionPid = (
+              JSON.parse(
+                fs.readFileSync(
+                  path.join(context.sessionDir, SCRATCH_OWNER_FILE),
+                  "utf8",
+                ),
+              ) as { pid: number }
+            ).pid;
             return { fake: harness };
           },
         }),
       );
       expect(result.code).toBe(0);
+      expect(workspacePid).toBe(process.pid);
+      expect(sessionPid).toBe(process.pid);
       const cwd = harness.calls[0]?.cwd;
       expect(cwd?.startsWith(os.tmpdir())).toBe(true);
       expect(fs.existsSync(cwd!)).toBe(false);

@@ -8,6 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { logger } from "../core/logger.js";
+import { stampScratchOwner } from "../core/scratch-owner.js";
 import { errorMessage } from "../core/text.js";
 import type { Harness } from "../harness/types.js";
 import { aliasTiers } from "../kernel/alias-tiers.js";
@@ -141,6 +142,7 @@ async function canaryHarnesses(
   const sessionDir = fs.mkdtempSync(
     path.join(os.tmpdir(), "factory-canary-sessions-"),
   );
+  stampScratchOwner(sessionDir);
   try {
     const factory = deps.harnessFactory ?? createRealHarnesses;
     return {
@@ -208,6 +210,7 @@ export async function canaryCommand(
   });
   const bigger = canaryBigger(parsed);
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "factory-canary-"));
+  stampScratchOwner(cwd);
   let sessionDir: string | undefined;
   try {
     const built = await canaryHarnesses(configs, deps, target);

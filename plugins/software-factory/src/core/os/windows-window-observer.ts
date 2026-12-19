@@ -13,6 +13,7 @@ import { FFIType, JSCallback } from "bun:ffi";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { stampScratchOwner } from "../scratch-owner.js";
 import type {
   DedicatedWindow,
   RawWindowEvent,
@@ -397,6 +398,7 @@ class WindowsWindowSource implements WindowObserverSource {
   private ensureSeedScript(): string {
     if (this.seedScript !== undefined) return this.seedScript;
     this.seedDir = fs.mkdtempSync(path.join(os.tmpdir(), "wo-seed-"));
+    stampScratchOwner(this.seedDir);
     this.seedScript = writeSeedScript(this.seedDir);
     return this.seedScript;
   }

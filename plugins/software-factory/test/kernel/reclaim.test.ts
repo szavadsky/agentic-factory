@@ -6,6 +6,7 @@ import {
   launchScratchRoot,
   makeLaunchScratchDir,
 } from "../../src/core/launch-scratch.js";
+import { SCRATCH_OWNER_FILE } from "../../src/core/scratch-owner.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { runGoal } from "../../src/kernel/launch.js";
@@ -288,6 +289,7 @@ describe("per-launch kernel scratch root", () => {
       expect(launchScratchRoot()).toBe(root);
       const dir = makeLaunchScratchDir("factory-junit-");
       expect(path.dirname(dir)).toBe(root);
+      expect(fs.existsSync(path.join(dir, SCRATCH_OWNER_FILE))).toBe(true);
       fs.writeFileSync(path.join(dir, "report.xml"), "<x/>", "utf8");
 
       removeLaunchScratchRoot(root);

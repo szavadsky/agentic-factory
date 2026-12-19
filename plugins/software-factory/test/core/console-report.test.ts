@@ -12,6 +12,7 @@ import {
 import { darwinOs } from "../../src/core/os/darwin.js";
 import { linuxOs } from "../../src/core/os/linux.js";
 import { windowsOs } from "../../src/core/os/windows.js";
+import { SCRATCH_OWNER_FILE } from "../../src/core/scratch-owner.js";
 import { primitives } from "./os-test-helpers.js";
 
 describe("POSIX consoleSpec", () => {
@@ -142,6 +143,13 @@ describe.skipIf(process.platform !== "win32")(
             .basename(path.dirname(spec.reportPath ?? ""))
             .startsWith("factory-console-"),
         ).toBe(true);
+        const { pid } = JSON.parse(
+          fs.readFileSync(
+            path.join(path.dirname(spec.reportPath ?? ""), SCRATCH_OWNER_FILE),
+            "utf8",
+          ),
+        ) as { pid: number };
+        expect(pid).toBe(process.pid);
         expect(fs.existsSync(spec.reportPath ?? "")).toBe(false);
       } finally {
         if (spec.reportPath !== undefined) {
