@@ -35,6 +35,9 @@ function fakeLedgerTable(initial: OsProcess[], tokens: Map<number, string>) {
   const isGroupAlive = spyOn(hostOs(), "isGroupAlive").mockImplementation(
     (pgid: number) => table.some((entry) => entry.pgid === pgid),
   );
+  const isProcessAlive = spyOn(hostOs(), "isProcessAlive").mockImplementation(
+    (pid: number) => table.some((entry) => entry.pid === pid),
+  );
   const processStartTime = spyOn(
     hostOs(),
     "processStartTime",
@@ -63,6 +66,7 @@ function fakeLedgerTable(initial: OsProcess[], tokens: Map<number, string>) {
     restore() {
       processes.mockRestore();
       isGroupAlive.mockRestore();
+      isProcessAlive.mockRestore();
       processStartTime.mockRestore();
       killGroup.mockRestore();
     },

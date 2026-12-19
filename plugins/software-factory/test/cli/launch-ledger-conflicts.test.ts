@@ -234,4 +234,31 @@ describe("launch ledger stored identity conflicts", () => {
     ]);
     expect(fs.existsSync(ledgerPath)).toBe(false);
   });
+
+  it("retires when a leader vanishes between the snapshot and identity read", () => {
+    const leaderPid = 4701;
+    const { lockPath, ledgerPath } = writeLedger("ledger-vanished-leader", {
+      pgid: leaderPid,
+      startTime: "leader-token",
+    });
+    const processes = spyOn(hostOs(), "processes").mockReturnValue([
+      { pid: leaderPid, ppid: 1, pgid: leaderPid },
+    ]);
+    const processStartTime = spyOn(
+      hostOs(),
+      "processStartTime",
+    ).mockReturnValue(undefined);
+    const alive = spyOn(hostOs(), "isProcessAlive").mockReturnValue(false);
+    const killGroup = spyOn(hostOs(), "killGroup").mockImplementation(() => {});
+    try {
+      reapLaunchLedger(lockPath);
+    } finally {
+      processes.mockRestore();
+      processStartTime.mockRestore();
+      alive.mockRestore();
+      killGroup.mockRestore();
+    }
+    expect(killGroup.mock.calls).toEqual([]);
+    expect(fs.existsSync(ledgerPath)).toBe(false);
+  });
 });
