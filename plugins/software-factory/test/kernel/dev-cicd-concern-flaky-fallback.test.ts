@@ -1,12 +1,14 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { hostOs } from "../../src/core/os/index.js";
 import { FakeHarness, fakeTurnIdentity } from "../../src/harness/fake/index.js";
 import { CICD_REPAIR_TYPE } from "../../src/kernel/cicd-repair-types.js";
 import { readSkips } from "../../src/kernel/cicd-skip.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDevPipeline } from "../../src/kernel/dev-cicd.js";
 import { recoverCicdConcern } from "../../src/kernel/dev-cicd-flaky.js";
+import { runDeclaredTestsGate } from "../../src/kernel/dev-cicd-ledger.js";
 import { DEV_PIPELINE_STEP } from "../../src/kernel/dev-cicd-types.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import type { OpenDevCicdConcern } from "../../src/kernel/types.js";
@@ -142,6 +144,7 @@ async function setup(opts: {
   tier?: "fast" | "slow";
   runnerStderr?: readonly string[];
   runnerIgnoreSigterm?: boolean;
+  gateStderr?: string;
 }) {
   const flowRepo = setupFlowRepo({
     gates: [{ id: "tests", command: GATE_COMMAND, tier: opts.tier }],
@@ -152,7 +155,14 @@ async function setup(opts: {
   const gateLog = path.join(repo.dir, "gate.log");
   repo.writeFile(
     ".factory/tests-gate.sh",
-    `echo "$PWD" >> ${JSON.stringify(gateLog)}\necho "gate red" >&2\nexit ${opts.gateExit ?? 0}\n`,
+    [
+      `echo "$PWD" >> ${JSON.stringify(gateLog)}`,
+      ...((opts.gateStderr ?? "gate red") === ""
+        ? []
+        : [`echo ${JSON.stringify(opts.gateStderr ?? "gate red")} >&2`]),
+      `exit ${opts.gateExit ?? 0}`,
+      "",
+    ].join("\n"),
   );
   if (opts.runnerExit !== undefined) {
     repo.writeFile(
@@ -764,6 +774,65 @@ describe("dev CI/CD concern infrastructure classification", () => {
     expect(readSkips(runtime.store.goalDir)).toHaveLength(1);
     const tasks = await runtime.store.listTasks();
     expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(1);
+  }, 60_000);
+});
+
+describe("runDeclaredTestsGate infra cause append", () => {
+  const runDirect = (runtime: Parameters<typeof runDeclaredTestsGate>[0]) =>
+    runDeclaredTestsGate(
+      runtime,
+      concern("dev-1", "pkg/test/a.test.ts flakes"),
+      taskWorktreePath(runtime, "dev-1"),
+      60_000,
+      "tests",
+      { iteration: 1 },
+    );
+
+  it("appends details.cause to the advisory error when the summary lacks it", async () => {
+    const { runtime } = await setup({
+      gateExit: 127,
+      gateStderr: "turbo: command not found",
+    });
+    const res = await runDirect(runtime);
+
+    expect("error" in res).toBe(true);
+    if ("error" in res) {
+      expect(res.couldNotStart).toBe(true);
+      expect(res.error).toBe(
+        'tests gate "tests" could not run: exit 127; turbo: command not found',
+      );
+    }
+  }, 60_000);
+
+  it("does not duplicate a cause the summary already includes", async () => {
+    const { runtime } = await setup({ gateExit: 127, gateStderr: "" });
+    const res = await runDirect(runtime);
+
+    expect("error" in res).toBe(true);
+    if ("error" in res) {
+      expect(res.couldNotStart).toBe(true);
+      expect(res.error).toBe('tests gate "tests" could not run: exit 127');
+    }
+  }, 60_000);
+
+  it("appends the unresolved cleanup cause ahead of the start cause", async () => {
+    const { runtime } = await setup({
+      gateExit: 127,
+      gateStderr: "turbo: command not found",
+    });
+    const spy = spyOn(hostOs(), "processes").mockReturnValue(undefined);
+    try {
+      const res = await runDirect(runtime);
+
+      expect("error" in res).toBe(true);
+      if ("error" in res) {
+        expect(res.couldNotStart).toBe(true);
+        expect(res.error).toContain("seam cleanup unresolved");
+        expect(res.error).not.toContain("turbo: command not found");
+      }
+    } finally {
+      spy.mockRestore();
+    }
   }, 60_000);
 });
 
