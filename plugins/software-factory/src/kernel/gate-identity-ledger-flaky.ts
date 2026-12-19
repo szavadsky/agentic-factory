@@ -5,6 +5,7 @@
  * closes or a repair task claims it.
  */
 import { createHash } from "node:crypto";
+import type { DevCicdGateCatalog } from "./dev-cicd-types.js";
 import { partitionDebts } from "./derive/debt.js";
 import {
   applyVolatileFallback,
@@ -450,6 +451,7 @@ export async function recordGateFlips(
   opts: {
     meta?: FlakyDebtMeta;
     now?: string;
+    gateCatalog?: DevCicdGateCatalog;
   } = {},
 ): Promise<{ quarantined: GateFailureIdentity[] }> {
   if (!identities.some(recordableIdentity)) return { quarantined: [] };
@@ -461,6 +463,7 @@ export async function recordGateFlips(
       records,
       tasks,
       now,
+      gateCatalog: opts.gateCatalog,
     });
     const map = entryMap(reconciled);
     const debtIndex = scanFlakyDebts(records);

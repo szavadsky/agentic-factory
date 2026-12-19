@@ -9,9 +9,15 @@
  * cicd-escalation record owns the incident.
  */
 
+import type { CheckResult } from "../core/checks/types.js";
 import { normalizeConcernText, recordedConcernId } from "../core/concerns.js";
 import { taskLandedMaps } from "./concern-identities.js";
-import { DEV_PIPELINE_STEP } from "./dev-cicd-types.js";
+import {
+  DEV_PIPELINE_STEP,
+  type DevCicdGateCatalog,
+} from "./dev-cicd-types.js";
+import { resolveDevCicdGateName } from "./gate-identity-ledger-identities.js";
+import { isCleanupUnresolved } from "./gates-normalise.js";
 import { CICD_ESCALATION_STEP, CICD_REPAIR_TYPE } from "./cicd-repair-types.js";
 import type { CicdConcernKind } from "./types/outcome.js";
 import type {
@@ -335,6 +341,42 @@ function applyRepairLanding(incidents: Incident[], rec: StepRecord): void {
   }
 }
 
+function isSettledGreen(check: CheckResult): boolean {
+  return check.ok && !check.skipped && !isCleanupUnresolved(check);
+}
+
+/**
+ * A matching settled green ends the evidence lifetime of an incident that
+ * already has a pipeline verdict. A pending incident without a verdict keeps
+ * pipeline adjudication, and a record omitting the named gate never ends it
+ * on an unrelated green.
+ */
+function applyMatchingGreen(
+  incidents: Incident[],
+  rec: StepRecord,
+  gateCatalog?: DevCicdGateCatalog,
+): void {
+  if (!gateCatalog || !rec.checks || rec.checks.length === 0) return;
+  for (const inc of incidents) {
+    if (inc.state === "addressed") continue;
+    if (inc.state === "pending" && inc.pipelineSeq === undefined) continue;
+    const gateName = resolveDevCicdGateName(
+      gateCatalog.gates,
+      {
+        summary: inc.summary,
+        ...(inc.evidence ? { evidence: inc.evidence } : {}),
+      },
+      gateCatalog.fallbackGate,
+    );
+    if (
+      rec.checks.some(
+        (check) => check.name === gateName && isSettledGreen(check),
+      )
+    )
+      inc.state = "addressed";
+  }
+}
+
 function applyEscalation(incidents: Incident[], rec: StepRecord): void {
   const esc = rec.cicdEscalation;
   if (!esc) return;
@@ -493,6 +535,7 @@ function applyDerivationRecord(
   tasksBySlug: ReadonlyMap<string, TaskFile>,
   landedAt: ReadonlyMap<string, number>,
   sequences: TaskSequenceMaps,
+  gateCatalog?: DevCicdGateCatalog,
 ): void {
   if (rec.endedAt === undefined) return;
   const raised = raisedConcern(rec, tasksBySlug);
@@ -512,6 +555,7 @@ function applyDerivationRecord(
     );
   else {
     applyRepairLanding(incidents, rec);
+    applyMatchingGreen(incidents, rec, gateCatalog);
     applyEscalation(incidents, rec);
   }
 }
@@ -568,6 +612,7 @@ export function deriveCicdIncidents(
   tasks: readonly TaskFile[],
   records: readonly StepRecord[],
   taskStatuses?: ReadonlyMap<string, TaskStatus>,
+  gateCatalog?: DevCicdGateCatalog,
 ): {
   concern?: OpenDevCicdConcern;
   coalesced: CoalescedCicdConcern[];
@@ -587,6 +632,7 @@ export function deriveCicdIncidents(
       tasksBySlug,
       landedAt,
       sequences,
+      gateCatalog,
     );
   const escalationsDue = escalationsDueFor(
     incidents,

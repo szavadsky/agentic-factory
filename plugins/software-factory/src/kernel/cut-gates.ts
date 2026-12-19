@@ -12,6 +12,7 @@ import { ensureWorktreeSetup } from "../core/checks/setup.js";
 import type { CheckResult } from "../core/checks/types.js";
 import { git } from "../core/git/exec.js";
 import { preexistingRed } from "./baseline-state.js";
+import { devCicdGateCatalog } from "./dev-cicd-gates.js";
 import { CUT_GATES_STEP, judgedTree } from "./gate-tree.js";
 import { recordGoalGateRun } from "./gate-identity-ledger.js";
 import {
@@ -230,6 +231,7 @@ async function recordFreshCut(
       source: "baseline",
       ownerId: ensured.startPoint,
       seq: record.seq,
+      gateCatalog: devCicdGateCatalog(runtime),
     });
   } catch (err) {
     await finishWithInfraError(turn, err, { tree: opts.tree });

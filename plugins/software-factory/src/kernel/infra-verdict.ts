@@ -40,6 +40,7 @@ import {
   singleFlightHostFault,
 } from "./infra-fingerprint.js";
 import type { HostFaultVerdict } from "./infra-fingerprint-types.js";
+import { devCicdGateCatalog } from "./dev-cicd-gates.js";
 import { clearInfraStamps, markInfraGates } from "./infra-gates.js";
 import { appendGateFlake } from "./record.js";
 import { generalOutcomeSchema } from "./outcome-schemas.js";
@@ -211,11 +212,10 @@ export async function rerunGateSubset(
     });
   }
   if (flipped.length > 0) {
-    await recordGateFlips(
-      runtime.store,
-      flakeFlipIdentities(flipped),
-      opts.meta ? { meta: opts.meta } : {},
-    );
+    await recordGateFlips(runtime.store, flakeFlipIdentities(flipped), {
+      ...(opts.meta ? { meta: opts.meta } : {}),
+      gateCatalog: devCicdGateCatalog(runtime),
+    });
   }
   return checks.map((check) => {
     const next = fresh.get(check.name);

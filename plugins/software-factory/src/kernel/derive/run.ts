@@ -2,6 +2,7 @@
 
 import { DEFAULT_FLOWS } from "../derive-task.js";
 import { deriveCicdIncidents } from "../dev-cicd-incidents.js";
+import type { DevCicdGateCatalog } from "../dev-cicd-types.js";
 import type {
   EpicState,
   FlowDefinition,
@@ -38,6 +39,7 @@ export function derive(
   tasks: TaskFile[],
   records: StepRecord[],
   flows: Record<string, FlowDefinition> = DEFAULT_FLOWS,
+  gateCatalog?: DevCicdGateCatalog,
 ): State {
   const sorted = [...records].sort(bySeq);
   const iteration = latestIteration(sorted);
@@ -74,6 +76,7 @@ export function derive(
     new Map(
       Object.entries(taskStates).map(([slug, task]) => [slug, task.status]),
     ),
+    gateCatalog,
   );
   // A decided iteration resumes only for the ready work its decision left. One
   // that died inside ingestion never reached its decision: the pass still owes

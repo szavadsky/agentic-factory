@@ -3,6 +3,7 @@ import path from "node:path";
 import { isENOENT } from "../core/fs.js";
 import { KeyedMutex } from "../core/mutex.js";
 import { readSkips } from "./cicd-skip.js";
+import type { DevCicdGateCatalog } from "./dev-cicd-types.js";
 import { ledgerEntryKey } from "./gate-identity-ledger-identities.js";
 import { reconcileGateLedger } from "./gate-identity-ledger-reconcile.js";
 import {
@@ -134,6 +135,7 @@ export async function loadReconciledLedger(
     tasks?: readonly TaskFile[];
     holds?: readonly Hold[];
     flows?: Record<string, FlowDefinition>;
+    gateCatalog?: DevCicdGateCatalog;
     now?: string;
   } = {},
 ): Promise<{
@@ -156,6 +158,7 @@ export async function loadReconciledLedger(
     holds,
     skips,
     ...(opts.flows ? { flows: opts.flows } : {}),
+    ...(opts.gateCatalog ? { gateCatalog: opts.gateCatalog } : {}),
     ...(opts.now ? { now: opts.now } : {}),
   });
   return { raw, reconciled };

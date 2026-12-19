@@ -3,6 +3,7 @@
 import { ensureWorktreeSetup } from "../../core/checks/setup.js";
 import { preexistingRed, recordedBaseGates } from "../baseline.js";
 import { makeCause } from "../cause.js";
+import { devCicdGateCatalog } from "../dev-cicd-gates.js";
 import {
   preexistingWithLedger,
   recordGoalGateRun,
@@ -97,6 +98,7 @@ async function runGoalHeadScratchChecks(
         await recordGoalGateRun(runtime.store, checks, {
           source: "goal-head",
           seq: record.seq,
+          gateCatalog: devCicdGateCatalog(runtime),
         });
       }
       return { record, red: newRedChecks(checks, preexisting) };
@@ -122,7 +124,11 @@ export async function judgeGoalHead(
     runtime.store,
     records,
     preexistingRed(base),
-    { base, flows: runtime.configs.process.flows },
+    {
+      base,
+      flows: runtime.configs.process.flows,
+      gateCatalog: devCicdGateCatalog(runtime),
+    },
   );
   const judged = judgedTree(records, tree, preexisting);
   if (judged)

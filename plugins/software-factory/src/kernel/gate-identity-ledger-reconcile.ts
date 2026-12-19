@@ -194,8 +194,8 @@ function cutRedEvidence(records: readonly StepRecord[]): CutRedEvidence {
 }
 
 function buildReconcileIndex(ctx: ReconcileLedgerContext): ReconcileIndex {
-  const { records, tasks, holds, skips, flows } = ctx;
-  const state = derive([...tasks], [...records], flows);
+  const { records, tasks, holds, skips, flows, gateCatalog } = ctx;
+  const state = derive([...tasks], [...records], flows, gateCatalog);
   const aliases = buildConcernAliases(
     [...records].sort((a, b) => a.seq - b.seq),
   );

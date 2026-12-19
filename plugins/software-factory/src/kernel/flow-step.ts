@@ -2,6 +2,7 @@ import type { Release } from "../core/semaphores-types.js";
 import { preexistingRed, recordedBaseGates } from "./baseline.js";
 import { BASELINE_INFRA_STEP } from "./baseline-state.js";
 import { waitForInFlightBaseChecks } from "./baseline-recheck.js";
+import { devCicdGateCatalog } from "./dev-cicd-gates.js";
 import { preexistingWithLedger } from "./gate-identity-ledger.js";
 import { makeCause } from "./cause.js";
 import { maybeReloadConfigs } from "./config-reload.js";
@@ -203,7 +204,12 @@ async function prepareResolveStage(
     run.runtime.store,
     records,
     withCutPreexisting(records, run.task.slug, preexistingRed(base)),
-    { base, task: run.task, flows: run.runtime.configs.process.flows },
+    {
+      base,
+      task: run.task,
+      flows: run.runtime.configs.process.flows,
+      gateCatalog: devCicdGateCatalog(run.runtime),
+    },
   );
   if (run.resolveStep) {
     run.records = records;

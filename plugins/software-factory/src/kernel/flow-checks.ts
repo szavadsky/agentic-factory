@@ -17,6 +17,7 @@ import {
 } from "./flow-sync.js";
 import type { TaskActionResult } from "./flow-state.js";
 import { openTaskWorktree } from "./flow-worktree.js";
+import { devCicdGateCatalog } from "./dev-cicd-gates.js";
 import { preexistingWithLedger } from "./gate-identity-ledger.js";
 import type { KernelRuntime, TaskFile, TaskState } from "./types.js";
 
@@ -51,7 +52,12 @@ export async function runChecks(
     runtime.store,
     prior,
     withCutPreexisting(prior, task.slug, preexistingRed(base)),
-    { base, task, flows: runtime.configs.process.flows },
+    {
+      base,
+      task,
+      flows: runtime.configs.process.flows,
+      gateCatalog: devCicdGateCatalog(runtime),
+    },
   );
   const gated = await runTaskGates(
     runtime,

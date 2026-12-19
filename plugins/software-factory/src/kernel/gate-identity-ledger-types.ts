@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { CicdSkipEntry } from "./cicd-repair-types.js";
+import type { DevCicdGateCatalog } from "./dev-cicd-types.js";
 import type { Hold } from "./mailbox.js";
 import type { FlowDefinition, StepRecord, TaskFile } from "./types.js";
 
@@ -81,6 +82,8 @@ export interface ReconcileLedgerContext {
   tasks: readonly TaskFile[];
   holds: readonly Hold[];
   skips: readonly CicdSkipEntry[];
+  /** Repo gate catalog for derivation; without it incident derivation applies no matching-green closure. */
+  gateCatalog?: DevCicdGateCatalog;
   flows?: Record<string, FlowDefinition>;
   now?: string;
 }

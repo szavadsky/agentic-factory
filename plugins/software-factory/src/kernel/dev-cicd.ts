@@ -13,6 +13,7 @@ import {
 } from "./dev-cicd-types.js";
 import { coalesceRepeat, finishFailedRun } from "./dev-cicd-admission.js";
 import { devCicdGateName, recoverCicdConcern } from "./dev-cicd-flaky.js";
+import { devCicdGateCatalog } from "./dev-cicd-gates.js";
 import { deriveCicdIncidents } from "./dev-cicd-incidents.js";
 import { gateTimeoutSec } from "./gate-command.js";
 import {
@@ -239,7 +240,11 @@ async function runCustomDevPipeline(
   const consulted = await filterNewOrRegressedIdentities(
     runtime.store,
     candidateIdentities,
-    { iteration, flows: runtime.configs.process.flows },
+    {
+      iteration,
+      flows: runtime.configs.process.flows,
+      gateCatalog: devCicdGateCatalog(runtime),
+    },
   );
   if (consulted.newOrRegressed.length === 0) {
     return {

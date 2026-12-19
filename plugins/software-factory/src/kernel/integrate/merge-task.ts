@@ -5,6 +5,7 @@ import { errorMessage } from "../../core/text.js";
 import { preexistingRed, recordedBaseGates } from "../baseline.js";
 import { withCutPreexisting } from "../cut-gates.js";
 import { makeCause } from "../cause.js";
+import { devCicdGateCatalog } from "../dev-cicd-gates.js";
 import { preexistingWithLedger } from "../gate-identity-ledger.js";
 import { integrationExclusive } from "../integration-lock.js";
 import { taskMeta } from "../flow-meta.js";
@@ -301,7 +302,12 @@ async function mergeTaskAttempts(
       runtime.store,
       records,
       withCutPreexisting(records, task.slug, preexistingRed(base)),
-      { base, task, flows: runtime.configs.process.flows },
+      {
+        base,
+        task,
+        flows: runtime.configs.process.flows,
+        gateCatalog: devCicdGateCatalog(runtime),
+      },
     );
     const checked = await mergeChecks(
       runtime,

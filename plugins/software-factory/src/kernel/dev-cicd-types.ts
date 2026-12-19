@@ -4,7 +4,7 @@
  */
 
 import type { GateFailureIdentity } from "./gate-identity-ledger-types.js";
-import type { DevPipelineOutcome, StepRecord } from "./types.js";
+import type { DevPipelineOutcome, GateConfig, StepRecord } from "./types.js";
 
 export const DEV_PIPELINE_STEP = "dev-pipeline";
 
@@ -55,6 +55,18 @@ export interface DevPipelineBodyResult {
   resolvedIdentities: GateFailureIdentity[];
   /** Kernel-observed red->green flips; the only flaky-quarantine candidates. */
   flippedIdentities: GateFailureIdentity[];
+}
+
+/** The repo gate list and tests-gate fallback resolved for incident matching. */
+export interface DevCicdGateCatalog {
+  gates: readonly GateConfig[];
+  fallbackGate?: GateConfig;
+}
+
+/** The store/config surface that resolves a repo's gates and goal directory. */
+export interface DevCicdGateSource {
+  store: { goalDir: string };
+  configs: { repo: { gates: readonly GateConfig[] } };
 }
 
 /**
