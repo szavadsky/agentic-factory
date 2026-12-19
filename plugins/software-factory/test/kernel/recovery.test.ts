@@ -185,7 +185,7 @@ function recoveryKeepsSealedCacheTest(): void {
 }
 
 function summaryBackfillCheapCheckTest(): void {
-  it("skips the record scan when every summary exists and backfills a missing one", async () => {
+  it("skips full record/task/plan reads when every summary exists and backfills a missing one", async () => {
     const { repo, goal } = setupFlowRepo();
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -198,20 +198,50 @@ function summaryBackfillCheapCheckTest(): void {
         recordStart({ slug: "b", step: "implement", iteration: 2 }),
         { ok: true, outcome: outcome({ summary: "b" }) },
       );
-      await runtime.store.iterations.write(1, "summary.md", "summary 1\\n");
-      await runtime.store.iterations.write(2, "summary.md", "summary 2\\n");
-      const list = spyOn(runtime.store, "listRecords");
-      try {
-        await backfillSummaries(runtime);
-        expect(list).not.toHaveBeenCalled();
-      } finally {
-        list.mockRestore();
+      for (const dir of ["04322-i9-plancheck-r1", "04323-i9-plancheck-r1"]) {
+        fs.mkdirSync(path.join(runtime.store.recordsDir, dir), {
+          recursive: true,
+        });
       }
+      expect(await runtime.store.records.maxIteration()).toBe(9);
+      for (let iteration = 1; iteration <= 9; iteration++) {
+        await runtime.store.iterations.write(
+          iteration,
+          "summary.md",
+          `sentinel ${iteration}\\n`,
+        );
+      }
+      const assertBackfillIsCheap = async () => {
+        const listRecords = spyOn(runtime.store, "listRecords");
+        const listTasks = spyOn(runtime.store, "listTasks");
+        const readPlan = spyOn(runtime.store.plans, "read");
+        try {
+          await backfillSummaries(runtime);
+          expect(listRecords).not.toHaveBeenCalled();
+          expect(listTasks).not.toHaveBeenCalled();
+          expect(readPlan).not.toHaveBeenCalled();
+        } finally {
+          listRecords.mockRestore();
+          listTasks.mockRestore();
+          readPlan.mockRestore();
+        }
+      };
+      await assertBackfillIsCheap();
       fs.rmSync(runtime.store.iterations.path(2, "summary.md"));
       await backfillSummaries(runtime);
       expect(
         await runtime.store.iterations.read(2, "summary.md"),
       ).not.toBeNull();
+      expect(await runtime.store.iterations.read(2, "summary.md")).not.toBe(
+        "sentinel 2\\n",
+      );
+      expect(await runtime.store.iterations.read(1, "summary.md")).toBe(
+        "sentinel 1\\n",
+      );
+      expect(await runtime.store.iterations.read(9, "summary.md")).toBe(
+        "sentinel 9\\n",
+      );
+      await assertBackfillIsCheap();
     } finally {
       cleanupFlowRepo(repo);
     }
