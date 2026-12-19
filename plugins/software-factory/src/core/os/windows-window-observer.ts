@@ -16,6 +16,7 @@ import path from "node:path";
 import type {
   DedicatedWindow,
   RawWindowEvent,
+  RawWindowLoss,
   SeededConsole,
   SeededTab,
   WindowGap,
@@ -29,17 +30,16 @@ import {
   writeSeedScript,
 } from "./window-seeds.js";
 import {
-  isConsoleSurface,
   PSEUDO_CONSOLE_WINDOW_CLASS,
   TERMINAL_WINDOW_CLASS,
 } from "./window-surfaces.js";
+import { WindowsWindowTracker } from "./windows-window-tracker.js";
 import {
   EVENT_OBJECT_CREATE,
   EVENT_OBJECT_DESTROY,
   EVENT_OBJECT_SHOW,
   EVENT_OBJECT_VALUECHANGE,
   enumWindows,
-  hwndText,
   PM_NOYIELD,
   PM_REMOVE,
   pointerValue,
@@ -71,19 +71,33 @@ class WindowsWindowSource implements WindowObserverSource {
   private readonly pidBuffer = new Uint32Array(1);
   private readonly message = new Uint8Array(64);
   private readonly captureErrors: string[] = [];
-  private readonly emitted = new Set<string>();
-  private readonly pending = new Set<bigint>();
   private hook: bigint | undefined;
   private hookCallback: JSCallback | undefined;
   private timer: ReturnType<typeof setInterval> | undefined;
   private listener: ((event: RawWindowEvent) => void) | undefined;
+  private lossListener: ((loss: RawWindowLoss) => void) | undefined;
+  private readonly tracker = new WindowsWindowTracker({
+    emit: (info) =>
+      this.listener?.({
+        hwnd: info.hwndText,
+        pid: info.pid,
+        className: info.className,
+        title: info.title,
+        ownerHwnd: info.ownerHwnd,
+        visible: info.visible,
+        atMs: Date.now(),
+      }),
+    lost: (loss) => this.lossListener?.(loss),
+  });
   private seedDir: string | undefined;
   private seedScript: string | undefined;
 
   async start(
     onEvent: (event: RawWindowEvent) => void,
+    onLoss: (loss: RawWindowLoss) => void,
   ): Promise<WindowSourceStart> {
     this.listener = onEvent;
+    this.lossListener = onLoss;
     if (process.platform !== "win32") {
       return {
         baseline: [],
@@ -147,57 +161,27 @@ class WindowsWindowSource implements WindowObserverSource {
   private onWinEvent(event: number, hwnd: bigint, idObject: number): void {
     if (idObject !== 0 || hwnd === 0n) return;
     if (event === EVENT_OBJECT_DESTROY) {
-      // Handles are reused; a new window under this hwnd must be sighted again.
-      this.emitted.delete(hwndText(hwnd));
-      this.pending.delete(hwnd);
+      this.tracker.onDestroy(hwnd);
       return;
     }
+    if (event !== EVENT_OBJECT_CREATE && event !== EVENT_OBJECT_SHOW) return;
     try {
       const info = snapshot(this.u, this.pidBuffer, hwnd);
-      if (info === undefined) return; // a window gone before its snapshot was taken
       if (event === EVENT_OBJECT_CREATE) {
-        if (info.visible) this.emit(info);
-        else if (
-          isConsoleSurface(info.className) ||
-          info.className === TERMINAL_WINDOW_CLASS
-        ) {
-          this.pending.add(hwnd);
-        }
-        return;
-      }
-      if (event === EVENT_OBJECT_SHOW && info.ownerHwnd === undefined) {
-        this.emit(info);
+        this.tracker.onCreate(hwnd, info);
+      } else {
+        this.tracker.onShow(hwnd, info);
       }
     } catch (err) {
       this.captureErrors.push(err instanceof Error ? err.message : String(err));
     }
   }
 
-  private emit(info: WindowInfo): void {
-    if (this.emitted.has(info.hwndText)) return;
-    this.emitted.add(info.hwndText);
-    this.listener?.({
-      hwnd: info.hwndText,
-      pid: info.pid,
-      className: info.className,
-      title: info.title,
-      ownerHwnd: info.ownerHwnd,
-      visible: info.visible,
-      atMs: Date.now(),
-    });
-  }
-
   /** A created surface that became visible since the last pump is a sighting now. */
   private resolvePending(): void {
-    for (const hwnd of this.pending) {
-      const info = snapshot(this.u, this.pidBuffer, hwnd);
-      if (info === undefined) {
-        this.pending.delete(hwnd);
-      } else if (info.visible) {
-        this.pending.delete(hwnd);
-        this.emit(info);
-      }
-    }
+    this.tracker.resolvePending((hwnd) =>
+      snapshot(this.u, this.pidBuffer, hwnd),
+    );
   }
 
   pump(): void {
@@ -418,6 +402,7 @@ class WindowsWindowSource implements WindowObserverSource {
   }
 
   async stop(): Promise<void> {
+    this.pump();
     if (this.timer !== undefined) {
       clearInterval(this.timer);
       this.timer = undefined;
@@ -432,7 +417,9 @@ class WindowsWindowSource implements WindowObserverSource {
     }
     this.hookCallback?.close();
     this.hookCallback = undefined;
+    this.tracker.finish();
     this.listener = undefined;
+    this.lossListener = undefined;
     if (this.seedDir !== undefined) {
       fs.rmSync(this.seedDir, { recursive: true, force: true });
       this.seedDir = undefined;

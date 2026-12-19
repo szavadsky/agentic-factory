@@ -3,6 +3,7 @@ import { createWindowObserver } from "../../src/core/os/window-observer.js";
 import type {
   DedicatedWindow,
   RawWindowEvent,
+  RawWindowLoss,
   SeededConsole,
   SeededTab,
   WindowControlRef,
@@ -59,6 +60,7 @@ class FakeSource implements WindowObserverSource {
 
   async start(
     onEvent: (event: RawWindowEvent) => void,
+    _onLoss: (loss: RawWindowLoss) => void,
   ): Promise<WindowSourceStart> {
     if (this.startError !== undefined) throw this.startError;
     this.listener = onEvent;
@@ -432,6 +434,7 @@ const CAPTURE_GAPS = new Set([
   "tab-not-closed",
   "drain-timeout",
   "pump-error",
+  "window-event-lost",
 ]);
 
 describe.skipIf(process.platform !== "win32")(

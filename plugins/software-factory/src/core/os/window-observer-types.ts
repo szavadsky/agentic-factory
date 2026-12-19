@@ -66,11 +66,42 @@ export type WindowGapKind =
   | "missed-tab-control"
   | "tab-not-closed"
   | "unknown-ownership"
-  | "drain-timeout";
+  | "drain-timeout"
+  | "window-event-lost";
 
 export interface WindowGap {
   kind: WindowGapKind;
   detail: string;
+}
+
+/** How a window was lost before a visible snapshot of it could be taken. */
+export type WindowLossKind =
+  | "vanished-create"
+  | "vanished-show"
+  | "pending-disappeared";
+
+/**
+ * A window whose snapshot was lost (it vanished before one could be taken).
+ * The fields present are only the evidence actually captured; an absent
+ * field proves nothing about the window.
+ */
+export interface RawWindowLoss {
+  kind: WindowLossKind;
+  hwnd: string;
+  pid?: number;
+  className?: string;
+  title?: string;
+  ownerHwnd?: string;
+  atMs: number;
+}
+
+/**
+ * A lost window, classified. It is `unrelated` only when a captured pid
+ * predates the run; otherwise it stays `unresolved`.
+ */
+export interface WindowLossRecord extends RawWindowLoss {
+  phase: WindowPhase;
+  resolution: "unrelated" | "unresolved";
 }
 
 /** Registered controls of one round, counted per kind. */
@@ -90,8 +121,9 @@ export interface DedicatedWindow {
 /**
  * The bracketed measurement's verdict. `valid` says the capture itself can
  * be trusted (hook armed, both control rounds registered, no gaps, no
- * unresolved sightings); a valid report can still carry `tree` sightings,
- * which are the run's finding, not a capture failure.
+ * unresolved sightings, and no unresolved losses); a valid report can
+ * still carry `tree` sightings, which are the run's finding, not a
+ * capture failure.
  */
 export interface WindowObserverReport {
   valid: boolean;
@@ -103,6 +135,11 @@ export interface WindowObserverReport {
   unrelated: WindowSighting[];
   /** Sightings whose ownership could not be resolved; always a gap. */
   unknown: WindowSighting[];
+  /**
+   * Windows lost before a snapshot could be taken; unresolved losses carry
+   * a `window-event-lost` gap, unrelated ones do not invalidate the report.
+   */
+  lost: WindowLossRecord[];
   /** Every recorded sighting, controls included. */
   sightings: WindowSighting[];
   dedicated?: DedicatedWindow;
@@ -143,11 +180,15 @@ export interface WindowSourceStart {
  * The host surface the observer logic runs over. The native implementation
  * installs a `SetWinEventHook` create/show hook and pumps its queue, owns
  * the dedicated Terminal window, and seeds the controls by spawning real
- * console and tab activity. Tests inject a fake with scripted events.
+ * console and tab activity. Snapshot losses are reported through `onLoss`,
+ * never dropped. Tests inject a fake with scripted events.
  */
 export interface WindowObserverSource {
   /** Arms capture and creates the dedicated window; never throws for a missing Terminal (a gap instead). */
-  start(onEvent: (event: RawWindowEvent) => void): Promise<WindowSourceStart>;
+  start(
+    onEvent: (event: RawWindowEvent) => void,
+    onLoss: (loss: RawWindowLoss) => void,
+  ): Promise<WindowSourceStart>;
   /** Shows a console and closes it shortly after it becomes visible, reporting its pid and window; `hidden` allocates one that is never shown. */
   seedConsole(mode: "show" | "hidden"): Promise<SeededConsole>;
   /** Opens a tab titled `title` in the dedicated window and waits for it to close. */

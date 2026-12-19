@@ -72,6 +72,7 @@
         "test/core/seam-sweep-ownership.test.ts",
         "test/core/shell-scratch.test.ts",
         "test/core/test-slots.test.ts",
+        "test/core/window-loss-evidence.test.ts",
         "test/core/window-observer.test.ts",
         "test/env-allowlist.test.ts",
         "test/fake-harness.test.ts",

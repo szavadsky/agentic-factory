@@ -108,7 +108,12 @@ function readWindowText(
   return text;
 }
 
-/** One callback-time snapshot; a dead window snapshots as undefined. */
+/**
+ * One callback-time snapshot; a dead window snapshots as undefined.
+ * A window that dies mid-read also snapshots as undefined, so a partial
+ * snapshot (empty class, not visible) is a lost snapshot, never false
+ * evidence of a hidden window.
+ */
 export function snapshot(
   u: User32Symbols,
   pidBuffer: Uint32Array,
@@ -118,7 +123,7 @@ export function snapshot(
   pidBuffer[0] = 0;
   u.GetWindowThreadProcessId(hwnd, pidBuffer);
   const owner = pointerValue(u.GetWindow(hwnd, GW_OWNER));
-  return {
+  const info: WindowInfo = {
     hwnd,
     hwndText: hwndText(hwnd),
     pid: pidBuffer[0] === 0 ? undefined : pidBuffer[0],
@@ -127,6 +132,8 @@ export function snapshot(
     ownerHwnd: owner === undefined ? undefined : hwndText(owner),
     visible: u.IsWindowVisible(hwnd) !== 0,
   };
+  if (u.IsWindow(hwnd) === 0) return undefined;
+  return info;
 }
 
 /** Every top-level window, in enumeration order. */

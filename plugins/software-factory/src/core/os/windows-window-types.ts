@@ -4,6 +4,8 @@
  * `windows-window-api.ts` binds them.
  */
 
+import type { RawWindowLoss } from "./window-observer-types.js";
+
 /** The user32 surface, typed locally; callbacks pass through JSCallback. */
 export interface User32Symbols {
   SetWinEventHook: (
@@ -51,4 +53,10 @@ export interface WindowInfo {
   title: string;
   ownerHwnd?: string;
   visible: boolean;
+}
+
+/** Where the tracker's decisions go: live windows are emitted, lost ones are reported. */
+export interface WindowTrackerSink {
+  emit(info: WindowInfo): void;
+  lost(loss: RawWindowLoss): void;
 }

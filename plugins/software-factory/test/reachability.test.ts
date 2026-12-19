@@ -45,6 +45,8 @@ const ALLOWLIST: Record<string, string> = {
     "Windows window-observer platform source: exercised by tests; production wiring not yet landed",
   "src/core/os/windows-window-observer.ts":
     "Windows window-observer platform source: exercised by tests; production wiring not yet landed",
+  "src/core/os/windows-window-tracker.ts":
+    "Windows window-observer platform source: exercised by tests; production wiring not yet landed",
   "src/core/os/windows-window-types.ts":
     "Windows window-observer platform source: exercised by tests; production wiring not yet landed",
   "src/core/os/console-wrapper.ts":
