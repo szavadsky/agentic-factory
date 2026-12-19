@@ -198,6 +198,28 @@ describe("run-tests-cached with a CI/CD skip list", () => {
         "no executed cases for suite fast",
       );
 
+      // A partly-skipped report is red, named, and never a green replay.
+      fs.writeFileSync(
+        path.join(dir, "test", "a.test.ts"),
+        `import { it } from "bun:test";\nit("a case", () => {});\n`,
+      );
+      fs.writeFileSync(
+        path.join(dir, "test", "b.test.ts"),
+        `import { it } from "bun:test";\nit.skip("b case", () => {});\n`,
+      );
+      fs.writeFileSync(junit, "stale");
+      const partlySkipped = run([]);
+      expect(partlySkipped.status).toBe(1);
+      expect(partlySkipped.output).toContain("no executed cases");
+      expect(partlySkipped.output).toContain("test/b.test.ts");
+      expect(fs.existsSync(junit)).toBe(false);
+      const partlySkippedReplay = run([]);
+      expect(partlySkippedReplay.status).toBe(1);
+      expect(partlySkippedReplay.cache).toBe("miss");
+      const directPartlySkipped = runDirect(directJunit);
+      expect(directPartlySkipped.code).toBe(1);
+      expect(directPartlySkipped.output).toContain("test/b.test.ts");
+
       // An empty named suite is red by name in both runners, no stale XML.
       fs.writeFileSync(
         path.join(dir, "config", "test-suites.json"),

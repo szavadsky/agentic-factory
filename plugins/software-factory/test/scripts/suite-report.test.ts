@@ -6,6 +6,7 @@ import {
   normalizeReportFile,
   reportFileSetProblem,
   selectedSuiteFiles,
+  unresolvedRetryCases,
   verifySuiteReport,
 } from "../../scripts/suite-report.js";
 import { parseJunit } from "../../src/core/checks/junit.js";
@@ -228,6 +229,43 @@ describe("report boundary", () => {
       ...base,
       requireExecuted: true,
     });
-    expect(partlyExecuted).toEqual({ status: "ok", files: 2 });
+    expect(partlyExecuted.status).toBe("failed");
+    if (partlyExecuted.status === "failed") {
+      expect(partlyExecuted.message).toContain(
+        "no executed cases for suite fast",
+      );
+      expect(partlyExecuted.message).toContain("test/b.test.ts");
+    }
+    expect(fs.existsSync(declared)).toBe(false);
+  });
+
+  it("reports failed sweep cases not executed again on retry", () => {
+    const sweep = parseJunit(
+      report([
+        ["test/a.test.ts", "x", true],
+        ["test/a.test.ts", "y", true],
+        ["test/b.test.ts", "z", true],
+      ]),
+    );
+    const retry = parseJunit(
+      report([
+        ["test/a.test.ts", "x"],
+        ["test/a.test.ts", "y", false, true],
+        ["test/b.test.ts", "z again"],
+      ]),
+    );
+    expect(unresolvedRetryCases(sweep, retry, PKG)).toEqual([
+      "test/a.test.ts > y",
+      "test/b.test.ts > z",
+    ]);
+
+    const resolvedRetry = parseJunit(
+      report([
+        ["test/a.test.ts", "x"],
+        ["test/a.test.ts", "y", true],
+        ["test\\b.test.ts", "z"],
+      ]),
+    );
+    expect(unresolvedRetryCases(sweep, resolvedRetry, PKG)).toEqual([]);
   });
 });

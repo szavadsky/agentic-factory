@@ -3,14 +3,20 @@
  * case files must equal the selected files after declared skips in one
  * package-relative namespace, with at least one case per selected file.
  * Callers that require execution (`requireExecuted`, the named suites) also
- * reject a report whose cases are all skipped: coverage without a single
- * executed case is not a run.
+ * reject any selected file without an executed case, so one executing file
+ * cannot cover a second skipped-only file; declared skip/quarantine
+ * exclusions are already removed from the selected set by callers and never
+ * count as execution.
  * Windows separators, `./`, repo-relative prefixes, absolute paths and
  * cache-epoch worktree prefixes all normalize to the same file.
  */
 import fs from "node:fs";
 import path from "node:path";
-import { type ParsedJunit, parseJunit } from "../src/core/checks/junit.js";
+import {
+  type ParsedCase,
+  type ParsedJunit,
+  parseJunit,
+} from "../src/core/checks/junit.js";
 import { errorMessage } from "../src/core/text.js";
 import { omitSkipped } from "./test-suites.js";
 
@@ -119,6 +125,47 @@ export function reportedCaseFiles(
   return files;
 }
 
+/** Normalized identity of one case, or undefined when it names no file. */
+export function normalizedCase(
+  test: ParsedCase,
+  base: string,
+): { key: string; label: string } | undefined {
+  if (!test.file) return undefined;
+  const file = normalizeReportFile(test.file, base);
+  if (file === "") return undefined;
+  const name = test.name ?? "";
+  return { key: `${file}\0${name}`, label: `${file} > ${name}` };
+}
+
+/**
+ * Sweep-failed cases (`file > name`, normalized, deduped, in report order)
+ * that no non-skip retry case accounts for. A retry case that fails again
+ * still accounts for the case; a skipped retry case does not.
+ */
+export function unresolvedRetryCases(
+  sweep: ParsedJunit | undefined,
+  retry: ParsedJunit | undefined,
+  base: string,
+): string[] {
+  const retryKeys = new Set<string>();
+  for (const test of retry?.cases ?? []) {
+    if (test.status === "skip") continue;
+    const normalized = normalizedCase(test, base);
+    if (normalized !== undefined) retryKeys.add(normalized.key);
+  }
+  const unresolved: string[] = [];
+  const seen = new Set<string>();
+  for (const test of sweep?.cases ?? []) {
+    const status: string = test.status;
+    if (status !== "fail" && status !== "failed") continue;
+    const normalized = normalizedCase(test, base);
+    if (normalized === undefined || seen.has(normalized.key)) continue;
+    seen.add(normalized.key);
+    if (!retryKeys.has(normalized.key)) unresolved.push(normalized.label);
+  }
+  return unresolved;
+}
+
 /** Why a parsed report fails to account for `selected`, or undefined when it matches. */
 export function reportFileSetProblem(
   report: ParsedJunit,
@@ -202,6 +249,34 @@ export type CheckedReport =
   | { ok: true; report: ParsedJunit }
   | { ok: false; message: string; report?: ParsedJunit };
 
+/**
+ * Normalized, deduped selected files with no non-skip case in `report`;
+ * empty when there is no selection.
+ */
+export function filesWithoutExecutedCase(
+  report: ParsedJunit,
+  selected: readonly string[] | undefined,
+  base: string,
+): string[] {
+  if (selected === undefined) return [];
+  const selectedFiles: string[] = [];
+  const selectedSet = new Set<string>();
+  for (const file of selected) {
+    const normalized = normalizeReportFile(file, base);
+    if (normalized === "" || selectedSet.has(normalized)) continue;
+    selectedSet.add(normalized);
+    selectedFiles.push(normalized);
+  }
+  if (selectedFiles.length === 0) return [];
+  const executedFiles = new Set<string>();
+  for (const test of report.cases) {
+    if (test.status === "skip" || !test.file) continue;
+    const file = normalizeReportFile(test.file, base);
+    if (file !== "") executedFiles.add(file);
+  }
+  return selectedFiles.filter((file) => !executedFiles.has(file));
+}
+
 /** Reads one report and checks it against `selected` when a selection is known. */
 export function checkSuiteReport(options: {
   reportPath: string;
@@ -227,15 +302,26 @@ export function checkSuiteReport(options: {
       return { ok: false, message: problem, report: read.report };
     }
   }
-  if (
-    options.requireExecuted &&
-    !read.report.cases.some((test) => test.status !== "skip")
-  ) {
-    return {
-      ok: false,
-      message: `tests gate: no executed cases for ${options.label} in ${options.reportRel}: report has no executed case (every case is skipped, or none was reported)`,
-      report: read.report,
-    };
+  if (options.requireExecuted) {
+    const withoutExecuted = filesWithoutExecutedCase(
+      read.report,
+      options.selected,
+      options.base,
+    );
+    if (withoutExecuted.length > 0) {
+      return {
+        ok: false,
+        message: `tests gate: no executed cases for ${options.label} in ${options.reportRel}: no executed case in file(s): ${withoutExecuted.join(", ")}`,
+        report: read.report,
+      };
+    }
+    if (!read.report.cases.some((test) => test.status !== "skip")) {
+      return {
+        ok: false,
+        message: `tests gate: no executed cases for ${options.label} in ${options.reportRel}: report has no executed case (every case is skipped, or none was reported)`,
+        report: read.report,
+      };
+    }
   }
   return { ok: true, report: read.report };
 }

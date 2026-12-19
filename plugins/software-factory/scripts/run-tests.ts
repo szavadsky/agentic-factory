@@ -9,8 +9,9 @@
  * and green in the retry is a flake; when the gate exports FACTORY_FLAKE_PATH
  * the run leaves a JSON record of those tests (file, test, retry wall, host
  * load) there for the kernel to read after this process exits. A green retry
- * must account for its failed files before their suites replace the sweep's,
- * retaining the sweep's other cases and the flake record.
+ * must account for every failed case (same normalized file and name, not
+ * skipped) before its suites replace the sweep's, so a passing sibling case
+ * or file cannot erase an unresolved case or earn its flake credit.
  *
  * Each bun test run goes through `runProcess` under its own seam, so the
  * production timeout/abort group kill bounds it and ending the seam reaps
@@ -27,9 +28,12 @@
  * FACTORY_RUN_CONDITIONS_PATH the run writes its worker count and suite there
  * for the kernel's runtime comparison. The final report's case files must
  * equal the selected files after declared skips. A named suite additionally
- * requires executed cases: an empty, wholly skipped or wholly quarantined
- * suite selection fails by suite name before any test process starts, and a
- * skipped-only report fails the final check. Explicit non-suite file probes
+ * requires an executed case in every selected file (declared skip/quarantine
+ * exclusions are removed first and never count as execution; one executing
+ * file cannot cover a second skipped-only file): an empty or wholly-disabled
+ * selection fails by suite name before any test process starts, and a
+ * skipped-only file fails the final check and the retry check. Explicit
+ * non-suite file probes
  * keep the declared-skip exit.
  *
  * Admission: a run that is not nested waits for one of the host's test slots
@@ -69,7 +73,11 @@ import {
   recordSettlementFailure,
 } from "./run-tests-settlement.js";
 import { scratchRoot } from "./run-tests-scratch.js";
-import { checkSuiteReport, normalizeReportFile } from "./suite-report.js";
+import {
+  checkSuiteReport,
+  normalizeReportFile,
+  unresolvedRetryCases,
+} from "./suite-report.js";
 import { loadQuarantine, quarantinedFiles } from "./test-quarantine.js";
 import {
   listTestFiles,
@@ -351,6 +359,18 @@ try {
         });
         if (!retryCheck.ok) {
           console.error(retryCheck.message);
+          failed = true;
+          break;
+        }
+        const unresolved = unresolvedRetryCases(
+          sweepReport,
+          retryCheck.report,
+          reportBase,
+        );
+        if (unresolved.length > 0) {
+          console.error(
+            `tests gate: retry for ${reportLabel} left unresolved case(s): ${unresolved.join(", ")}`,
+          );
           failed = true;
           break;
         }

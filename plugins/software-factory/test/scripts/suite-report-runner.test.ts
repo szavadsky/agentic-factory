@@ -219,6 +219,85 @@ describe("tests gate runner report integrity", () => {
     });
   });
 
+  it("fails a named suite when a selected file has no executed case", () => {
+    const dir = makeTmp("suite-report-suite-executed-");
+    writeStubExecutable(dir, "bun", SHIM);
+    const fast = loadSuites(path.resolve(import.meta.dir, "../..")).find(
+      (suite) => suite.name === "fast",
+    );
+    if (!fast) throw new Error("fixture manifest has no fast suite");
+    const kept = [
+      "test/cli/log-level.test.ts",
+      "test/core/console-report.test.ts",
+    ];
+    const skip = path.join(dir, "skip.json");
+    fs.writeFileSync(
+      skip,
+      JSON.stringify([
+        {
+          tests: fast.files.filter((file) => !kept.includes(file)),
+          cause: "x",
+          concernSeq: 1,
+          repairSlug: "r",
+        },
+      ]),
+    );
+    const reportPath = path.join(dir, "junit.xml");
+    const result = runRunner(dir, ["--suite", "fast"], {
+      FACTORY_JUNIT_PATH: reportPath,
+      FACTORY_SKIP_TESTS_PATH: skip,
+      SHIM_EXIT: "0",
+      SHIM_SWEEP_XML: report([
+        ["test/cli/log-level.test.ts", "passes"],
+        ["test/core/console-report.test.ts", "skipped only", false, true],
+      ]),
+    });
+    expect(result.code).toBe(1);
+    expect(result.output).toContain("no executed cases for suite fast");
+    expect(result.output).toContain("test/core/console-report.test.ts");
+
+    const passing = runRunner(dir, ["--suite", "fast"], {
+      FACTORY_JUNIT_PATH: reportPath,
+      FACTORY_SKIP_TESTS_PATH: skip,
+      SHIM_EXIT: "0",
+      SHIM_SWEEP_XML: report([
+        ["test/cli/log-level.test.ts", "passes"],
+        ["test/core/console-report.test.ts", "passes"],
+      ]),
+    });
+    expect(passing.code).toBe(0);
+  }, 60_000);
+
+  it("fails a green retry that does not execute a failed case again", () => {
+    const dir = makeTmp("suite-report-retry-unresolved-");
+    writeStubExecutable(dir, "bun", SHIM);
+    const reportPath = path.join(dir, "junit.xml");
+    const flakes = path.join(dir, "flakes.json");
+    const result = runRunner(dir, ["test/a.test.ts", "test/b.test.ts"], {
+      FACTORY_JUNIT_PATH: reportPath,
+      FACTORY_FLAKE_PATH: flakes,
+      SHIM_SWEEP_EXIT: "1",
+      SHIM_SWEEP_XML: report([
+        ["test/a.test.ts", "fails", true],
+        ["test/b.test.ts", "also fails", true],
+      ]),
+      SHIM_RETRY_EXIT: "0",
+      SHIM_RETRY_XML: report([
+        ["test/a.test.ts", "fails"],
+        ["test/b.test.ts", "also fails", false, true],
+      ]),
+    });
+    expect(result.code).toBe(1);
+    expect(result.output).toContain("unresolved");
+    expect(result.output).toContain("test/b.test.ts > also fails");
+    expect(fs.existsSync(flakes)).toBe(false);
+    const kept = parseJunit(fs.readFileSync(reportPath, "utf8")).cases;
+    expect(kept.map((c) => `${c.file}:${c.name}:${c.status}`)).toEqual([
+      "test/a.test.ts:fails:fail",
+      "test/b.test.ts:also fails:fail",
+    ]);
+  });
+
   it("keeps an explicit all-skipped selection distinct from execution", () => {
     const dir = makeTmp("suite-report-all-skipped-");
     writeStubExecutable(dir, "bun", SHIM);
