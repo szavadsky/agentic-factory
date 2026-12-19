@@ -28,6 +28,9 @@ baseBranch: main
   created per worktree and exported absolute, an absolute one passes to the
   command as written). Each gate's wall is `timeoutSec` seconds (default
   900); optional positive `windowsTimeoutSec` overrides it only on Windows.
+  On Windows that override is also exported to the gate command as
+  `FACTORY_GATE_DEADLINE_AT_MS` (epoch ms), so a runner can budget against
+  the same wall the kernel enforces.
 
 ## repo-xml workspace
 

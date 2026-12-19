@@ -23,6 +23,11 @@ import type {
   GateCommandRun,
   GateOs,
 } from "./gates-types.js";
+import {
+  gateDeadlineEnv,
+  validWallSec,
+  windowsOverrideSec,
+} from "./gates-deadline.js";
 import type { GateConfig } from "./types.js";
 
 export const GATE_TIMEOUT_SEC = 900;
@@ -38,13 +43,11 @@ export function gateTimeoutSec(
   gate: Pick<GateConfig, "timeoutSec" | "windowsTimeoutSec">,
   platform: HostPlatform = hostOs().platform,
 ): number {
-  const validWall = (wall: unknown): number | undefined =>
-    typeof wall === "number" && Number.isFinite(wall) && wall > 0
-      ? wall
-      : undefined;
-  const override =
-    platform === "windows" ? validWall(gate.windowsTimeoutSec) : undefined;
-  return override ?? validWall(gate.timeoutSec) ?? GATE_TIMEOUT_SEC;
+  return (
+    windowsOverrideSec(gate, platform) ??
+    validWallSec(gate.timeoutSec) ??
+    GATE_TIMEOUT_SEC
+  );
 }
 
 interface GateEnvPlan {
@@ -142,7 +145,7 @@ async function runGateInSeam(
   cwd: string,
   gate: GateConfig,
   command: string,
-  env: Record<string, string> | undefined,
+  env: Record<string, string | undefined> | undefined,
   signal: AbortSignal | undefined,
   platform: HostPlatform,
 ): Promise<{ result: ProcessResult; cleanup?: GateCleanupFailure }> {
@@ -220,7 +223,7 @@ export async function runGateCommand(
   cwd: string,
   gate: GateConfig,
   command: string,
-  extraEnv?: Record<string, string>,
+  extraEnv?: Record<string, string | undefined>,
   signal?: AbortSignal,
   os: GateOs = hostOs(),
 ): Promise<GateCommandRun> {
@@ -258,16 +261,13 @@ export async function runGateCommand(
         },
       };
     }
-    let env = plan.vars;
-    if (extraEnv) env = { ...env, ...extraEnv };
-    return runGateInSeam(
-      cwd,
-      gate,
-      command,
-      env,
-      signal,
-      os.platform ?? hostOs().platform,
-    );
+    const platform = os.platform ?? hostOs().platform;
+    const env = {
+      ...plan.vars,
+      ...gateDeadlineEnv(gate, platform),
+      ...extraEnv,
+    };
+    return runGateInSeam(cwd, gate, command, env, signal, platform);
   });
   return {
     result: outcome.result,

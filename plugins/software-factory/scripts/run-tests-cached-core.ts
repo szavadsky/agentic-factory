@@ -103,3 +103,29 @@ export function slotRefusalHolders(text: string): string[] | undefined {
   }
   return record.holders;
 }
+
+/**
+ * The sweep-plus-retry budget the cached launcher exports to the inner
+ * runner for a gate deadline at `nowMs`: the remaining seconds until the
+ * deadline, capped by a tighter positive `FACTORY_SUITE_TIMEOUT_SEC` when
+ * one is set. Undefined when the deadline is absent or unusable, so the
+ * caller leaves the environment untouched and the runner's own defaults
+ * apply (600s for `--suite` runs). An already-passed deadline stays less
+ * than or equal to zero.
+ */
+export function suiteTimeoutSecFromGateDeadline(
+  gateDeadlineAtMs: string | undefined,
+  suiteTimeoutSec: string | undefined,
+  nowMs: number,
+): number | undefined {
+  const positive = (raw: string | undefined): number | undefined => {
+    if (raw === undefined || raw.trim() === "") return undefined;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+  };
+  const deadline = positive(gateDeadlineAtMs);
+  if (deadline === undefined) return undefined;
+  const remainingSec = (deadline - nowMs) / 1000;
+  const tighter = positive(suiteTimeoutSec);
+  return tighter === undefined ? remainingSec : Math.min(remainingSec, tighter);
+}

@@ -335,9 +335,9 @@ const retryRel = displayPath(retryJunitPath);
 const started = performance.now();
 /**
  * Wall-clock bound, in seconds, on the sweep and its retry, which share this
- * one budget. Overridable with `FACTORY_SUITE_TIMEOUT_SEC`; defaults to 600
- * only for `--suite` runs, while unfocused full runs are unbounded unless
- * the env var is set (their recorded walls exceed 600s).
+ * one budget. Overridable with `FACTORY_SUITE_TIMEOUT_SEC` (the cached launcher
+ * exports the remaining gate deadline there on a larger Windows wall); defaults
+ * to 600 only for `--suite` runs, while unfocused runs are unbounded unless set.
  */
 const suiteTimeoutSec = positiveSecEnv(
   "FACTORY_SUITE_TIMEOUT_SEC",

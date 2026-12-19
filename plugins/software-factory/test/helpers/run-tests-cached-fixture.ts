@@ -104,6 +104,8 @@ export function wrapperEnv(
   delete env.FACTORY_GATE_CPUS;
   delete env.FACTORY_FLAKE_PATH;
   delete env.FACTORY_RUN_CONDITIONS_PATH;
+  delete env.FACTORY_GATE_DEADLINE_AT_MS;
+  delete env.FACTORY_SUITE_TIMEOUT_SEC;
   return {
     ...env,
     TURBO_CACHE_DIR: cache,

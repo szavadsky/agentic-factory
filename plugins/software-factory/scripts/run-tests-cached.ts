@@ -24,6 +24,13 @@
  * exit-126 guard, so exit 1 is reserved for verdicts on executed cases.
  *
  * Cache dir: TURBO_CACHE_DIR, default ~/.cache/factory/turbo.
+ *
+ * A gate deadline the kernel exports as FACTORY_GATE_DEADLINE_AT_MS (epoch
+ * ms) is translated here — and only here — into the inner runner's
+ * FACTORY_SUITE_TIMEOUT_SEC budget: remaining seconds capped by a tighter
+ * exported suite timeout. The value rides turbo's loose env through to the
+ * task unhashed, so it never keys the cache; without a usable deadline the
+ * environment is untouched and the runner's defaults apply.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -88,12 +95,17 @@ const { skippedTestFiles } = await importDependency(
   "../src/kernel/cicd-skip.js",
   () => import("../src/kernel/cicd-skip.js"),
 );
+const { GATE_DEADLINE_ENV } = await importDependency(
+  "../src/kernel/gates-deadline.js",
+  () => import("../src/kernel/gates-deadline.js"),
+);
 const {
   cacheState,
   reportedWorkers,
   resolveSuite,
   slotRefusalHolders,
   suiteInputs,
+  suiteTimeoutSecFromGateDeadline,
 } = await importDependency(
   "./run-tests-cached-core.js",
   () => import("./run-tests-cached-core.js"),
@@ -269,6 +281,14 @@ const {
 
 // No outer timeout here — the inner runner's slot-wait and suite deadlines
 // bound the work, with the gate's own timeout as the outer bound.
+// The one translation of a gate deadline into the inner runner's
+// sweep-plus-retry budget (see the header): remaining seconds at this
+// launch, capped by a tighter exported suite timeout.
+const gateDeadlineSuiteTimeoutSec = suiteTimeoutSecFromGateDeadline(
+  process.env[GATE_DEADLINE_ENV],
+  process.env.FACTORY_SUITE_TIMEOUT_SEC,
+  Date.now(),
+);
 const run = await runProcess({
   cmd: [
     turbo,
@@ -289,6 +309,16 @@ const run = await runProcess({
     FACTORY_JUNIT_PATH: junit,
     FACTORY_RUN_CONDITIONS_PATH: conditions,
     FACTORY_SLOT_REFUSAL_PATH: slotRefusal,
+    ...(gateDeadlineSuiteTimeoutSec !== undefined
+      ? {
+          // Positive because the runner treats a non-positive budget as
+          // unset; an already-passed deadline must expire at once instead
+          // of falling back to its 600s default.
+          FACTORY_SUITE_TIMEOUT_SEC: String(
+            Math.max(gateDeadlineSuiteTimeoutSec, 0.001),
+          ),
+        }
+      : {}),
     TURBO_TELEMETRY_DISABLED: "1",
     DO_NOT_TRACK: "1",
   },
