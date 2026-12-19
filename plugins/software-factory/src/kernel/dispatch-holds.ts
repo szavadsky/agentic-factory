@@ -136,44 +136,71 @@ export function heldBoundaryCause(
 }
 
 /**
- * This iteration's parked slugs that no stall turn has answered yet: the
- * first stall-routes record written after a park owns its decision. A failed
- * ladder attempt counts too — the park then goes to the architect — so each
- * park costs at most one PM turn. A slug that parks again after an amended
- * rerun is a new park and gets its own decision; `limits.parkAmends` bounds
- * how many of those decisions may amend it. A retired park is history: the
- * continuation that landed its kept work settles it, so no turn is offered.
+ * Parked slugs that no stall turn has answered yet: a seen
+ * batch is not an answered one — a failed ladder attempt, a concerns-only
+ * turn, and a batch that routed other slugs answer nothing. Only an accepted
+ * stall-routes record after a slug's latest park that names the slug in
+ * `outcome.stallRoutes` owns its decision. A slug that parks again after an
+ * amended rerun is a new park and gets its own decision;
+ * `limits.parkAmends` bounds how many of those decisions may amend it. A
+ * retired park is history: the continuation that landed its kept work settles
+ * it, so no turn is offered.
  */
+function stallRouteSlugs(record: StepRecord): string[] {
+  return (record.outcome?.stallRoutes ?? [])
+    .map((entry) => entry.slug)
+    .filter((slug) => slug.length > 0);
+}
+
+/**
+ * Live parks no accepted stall-routes record has answered, across iterations,
+ * mapped to each slug's latest park seq.
+ */
+function undecidedParkSeqs(
+  records: readonly StepRecord[],
+  state: State,
+): Map<string, number> {
+  const parks = new Map<string, number>();
+  for (const record of records) {
+    if (
+      record.step === "park" &&
+      record.endedAt &&
+      record.slug !== undefined &&
+      state.tasks[record.slug]?.status === "parked" &&
+      state.tasks[record.slug]?.supersededBy === undefined
+    ) {
+      parks.set(
+        record.slug,
+        Math.max(parks.get(record.slug) ?? -1, record.seq),
+      );
+    }
+  }
+  const answered = new Map<string, number>();
+  for (const record of records) {
+    if (
+      record.step === STALL_ROUTES_STEP &&
+      record.endedAt &&
+      record.ok !== false
+    ) {
+      for (const slug of stallRouteSlugs(record)) {
+        answered.set(slug, Math.max(answered.get(slug) ?? -1, record.seq));
+      }
+    }
+  }
+  const undecided = new Map<string, number>();
+  for (const [slug, parkSeq] of parks) {
+    if ((answered.get(slug) ?? -1) <= parkSeq) {
+      undecided.set(slug, parkSeq);
+    }
+  }
+  return undecided;
+}
+
 export function undecidedParked(
   records: readonly StepRecord[],
   state: State,
-  iteration: number,
 ): string[] {
-  const attempts = records
-    .filter(
-      (record) =>
-        record.iteration === iteration &&
-        record.step === STALL_ROUTES_STEP &&
-        record.endedAt,
-    )
-    .map((record) => record.seq);
-  const last = attempts.length > 0 ? Math.max(...attempts) : -1;
-  return [
-    ...new Set(
-      records
-        .filter(
-          (record) =>
-            record.iteration === iteration &&
-            record.step === "park" &&
-            record.endedAt &&
-            record.slug !== undefined &&
-            record.seq > last &&
-            state.tasks[record.slug]?.status === "parked" &&
-            state.tasks[record.slug]?.supersededBy === undefined,
-        )
-        .map((record) => record.slug!),
-    ),
-  ].sort();
+  return [...undecidedParkSeqs(records, state).keys()].sort();
 }
 
 /** The newest failed stall attempt's seq this iteration; 0 when none. A failed attempt is recorded so dispatch does not retry it until a concern is raised again after it. */
@@ -202,8 +229,14 @@ export async function stallStageNeeds(
   tasks: readonly TaskFile[],
   iteration: number,
 ): Promise<{ slugs: string[]; run: boolean }> {
-  const slugs = undecidedParked(records, snapshot, iteration);
-  if (slugs.length > 0) return { slugs, run: true };
+  const parkSeqs = undecidedParkSeqs(records, snapshot);
+  const slugs = [...parkSeqs.keys()].sort();
+  if (slugs.length > 0) {
+    const failure = failedStallSeq(records, iteration);
+    const run =
+      failure === 0 || [...parkSeqs.values()].some((seq) => seq > failure);
+    return { slugs, run };
+  }
   const { holds } = await readHolds(runtime.store);
   const judged = new Set(holds.map((hold) => hold.steer));
   const concerns = await unmarkedConcerns(runtime, records, tasks, judged);

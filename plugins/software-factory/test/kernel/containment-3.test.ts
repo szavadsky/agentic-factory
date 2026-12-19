@@ -22,6 +22,7 @@ import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
+  scriptDecider,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
@@ -104,6 +105,7 @@ async function refusesMergeWhoseIntegrationHeadPart1(
   repo.git(["commit", "-m", "concurrent landing"], { cwd: checkout });
   await drive({ kind: "merge", slug: "task" });
   scriptStallLeave(harness, ["task"]);
+  scriptDecider(harness, { summary: "landing refused", verdict: "reject" });
   await runDispatch(runtime, { ...noBound, iteration: 1 });
 
   const records = await runtime.store.listRecords();

@@ -9,7 +9,10 @@ import {
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
+import {
+  ensureTaskWorktree,
+  taskBranchName,
+} from "../../src/kernel/worktree.js";
 import { noBound } from "../helpers/consult-bound.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { commitIn, parkAlpha } from "./base-sync-helpers.js";
@@ -70,6 +73,15 @@ async function parksRedGateAfterFlowResolvePart1(
   );
   expect(state.tasks.task!.status).toBe("parked");
   expect(state.tasks.task!.cause).toEqual(cause("gates: content"));
+  const parkRecord = records.find(
+    (r) => r.slug === "task" && r.step === "park",
+  );
+  expect(parkRecord?.parkEvidence).toMatchObject({
+    step: "resolve",
+    verdict: "done",
+    branch: taskBranchName(runtime, "task"),
+  });
+  expect(parkRecord?.parkEvidence?.commit).toBeTruthy();
   expect(
     records.filter(
       (r) => r.slug === "task" && r.step === "checks" && r.ok === false,

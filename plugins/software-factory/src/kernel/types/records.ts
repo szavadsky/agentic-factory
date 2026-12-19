@@ -62,6 +62,15 @@ export interface RecordOrphanEvidence {
   checkedAt: string;
 }
 
+/** Park records only: agent verdict that parked the task, kept branch and tip. */
+export interface ParkEvidence {
+  step?: string;
+  seq?: number;
+  verdict?: string;
+  branch?: string;
+  commit?: string;
+}
+
 /**
  * One append-only record, materialized from `records/<dir>/`: `started.yaml`
  * exists before a turn, `end.yaml` commits it and seals its files read-only,
@@ -189,6 +198,8 @@ export interface StepRecord {
   outcome?: RecordedOutcome;
   ok?: boolean;
   cause?: Cause;
+  /** Park records only: evidence of the agent verdict that parked the task. */
+  parkEvidence?: ParkEvidence;
   /** `epic-drains` records only: the epics a dispatch left drained, with their causes. */
   drainedEpics?: DrainedEpic[];
   /** `plan-check-routes` records only: baseline findings the plan-check PM ladder could not fix; non-empty marks the round routed to the architect. */

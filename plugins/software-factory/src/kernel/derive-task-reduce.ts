@@ -135,6 +135,7 @@ function finishReduction(
     decideCalls: state.decideCalls,
     commit: state.commit,
     park: terminal ? undefined : state.park,
+    parkEvidence: terminal ? terminal.parkEvidence : state.parkEvidence,
     emptyFixStreak: terminal ? undefined : state.emptyFixStreak || undefined,
     gateFix: terminal ? undefined : state.gateFix || undefined,
     gateLastCall: terminal
@@ -183,10 +184,11 @@ export function reduceTask(
     // A record that settles the flow on an acceptance step past its own call
     // bound raises the signal before the next dispatch, never a kernel park.
     raiseBudgetSignal(context, state);
-    settleDecideBound(context, state);
+    settleDecideBound(context, state, rec);
   }
   settleDag(context, state, owned);
   raiseBudgetSignal(context, state);
-  settleDecideBound(context, state);
+  const lastEnded = [...owned].reverse().find((rec) => rec.endedAt);
+  if (lastEnded) settleDecideBound(context, state, lastEnded);
   return finishReduction(state, terminal, started);
 }

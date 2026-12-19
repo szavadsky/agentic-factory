@@ -226,13 +226,19 @@ async function prepareResolveStage(
     run.ensured.mergeConflict,
   );
   if (prepared.kind === "error") {
-    await parkTask(run.runtime, meta, makeCause("conflict", prepared.cause));
+    await parkTask(run.runtime, meta, makeCause("conflict", prepared.cause), {
+      step: "resolve",
+      ...(run.state.commit ? { commit: run.state.commit } : {}),
+    });
     return {};
   }
   const siblings = await prepareSiblingResolves(run);
   if (siblings.kind === "error") {
     if (prepared.kind === "conflict") await abortMerge(run.ensured.path);
-    await parkTask(run.runtime, meta, makeCause("conflict", siblings.cause));
+    await parkTask(run.runtime, meta, makeCause("conflict", siblings.cause), {
+      step: "resolve",
+      ...(run.state.commit ? { commit: run.state.commit } : {}),
+    });
     return {};
   }
   if (siblings.pending.length > 0) run.pendingResolve = siblings.pending;
@@ -302,7 +308,10 @@ async function chooseSession(
     run.fix,
   );
   if ("cause" in resumed) {
-    await parkTask(runtime, taskMeta(task, state, iteration), resumed.cause);
+    await parkTask(runtime, taskMeta(task, state, iteration), resumed.cause, {
+      step: step.id,
+      ...(state.commit ? { commit: state.commit } : {}),
+    });
     return {};
   }
   run.session = resumed.session;

@@ -4,6 +4,7 @@ import type {
   Cause,
   FlowDefinition,
   FlowStep,
+  ParkEvidence,
   PendingSignal,
   ReviewVerdict,
   StepLaunches,
@@ -17,6 +18,7 @@ export interface TerminalFact {
   status: TaskStatus;
   cause?: Cause;
   commit?: string;
+  parkEvidence?: ParkEvidence;
 }
 
 export interface TaskReduction {
@@ -30,6 +32,7 @@ export interface TaskReduction {
   verdict?: ReviewVerdict;
   commit?: string;
   park?: Cause;
+  parkEvidence?: ParkEvidence;
   gateFix?: boolean;
   gateLastCall?: boolean;
   /** Consecutive zero-edit gate fixes awaiting their second; the gate skip's reminder guard. */
@@ -87,6 +90,7 @@ export interface ReduceState {
   verdict?: ReviewVerdict;
   commit?: string;
   park?: Cause;
+  parkEvidence?: ParkEvidence;
   gateFix: boolean;
   gateLastCall: boolean;
   gateFixCount: number;

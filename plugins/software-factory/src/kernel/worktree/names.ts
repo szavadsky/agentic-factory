@@ -16,6 +16,16 @@ export function taskBranchName(
   return `${taskBranchPrefix(runtime)}${slug}`;
 }
 
+/** The task branch name when the goal is known, else undefined: partial fixture runtimes cite no branch instead of throwing. */
+export function taskBranchNameIfKnown(
+  runtime: { paths?: GoalPaths },
+  slug: string,
+): string | undefined {
+  const paths = runtime.paths;
+  if (!paths?.goalDir) return undefined;
+  return taskBranchName({ paths }, slug);
+}
+
 /** The branch prefix every task worktree of this goal checks out. */
 export function taskBranchPrefix(
   runtime: Pick<KernelRuntime, "paths">,

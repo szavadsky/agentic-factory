@@ -33,6 +33,7 @@ export {
   mergeScratchRoot,
   repoTaskWorktreePath,
   taskBranchName,
+  taskBranchNameIfKnown,
   taskWorktreesRoot,
   testerScratchPath,
   testerScratchRoot,

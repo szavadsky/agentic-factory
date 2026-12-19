@@ -10,6 +10,7 @@ import type {
   DevPipelineOutcome,
   ReviewVerdict,
 } from "./outcome.js";
+import type { ParkEvidence } from "./records.js";
 
 /**
  * A park or failure cause, closed by `kind`: the kernel switches on it and
@@ -120,6 +121,7 @@ export interface TaskState {
   verdict?: ReviewVerdict;
   /** A derived terminal outcome that still needs its park record. */
   park?: Cause;
+  parkEvidence?: ParkEvidence;
   /**
    * A parked task whose kept work landed through a `base` continuation: the
    * slug whose verified merge came after this park. Status and distance read it

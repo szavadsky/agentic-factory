@@ -3,7 +3,6 @@
  * to the adjudicator or the next fix round, and a reject parks at the bound or
  * starts the next fix round below it.
  */
-import { makeCause } from "./cause.js";
 import { phaseAfter } from "./derive-task-facts.js";
 import type {
   DeferredFix,
@@ -120,11 +119,14 @@ export function applyAdjudicator(
     state.verdict !== "changes" &&
     state.verdict !== "reject"
   ) {
-    state.park = makeCause(
-      "invalid-outcome",
-      `adjudicate turn delivered no review verdict: ${outcome?.summary ?? "no summary"}`,
+    raisePendingSignal(
+      state,
+      {
+        kind: "invalid-outcome",
+        evidence: `adjudicate turn delivered no review verdict: ${outcome?.summary ?? "no summary"}`,
+      },
+      { kind: "past-step", index: idx },
     );
-    state.phase = "parked";
     state.changesPending = false;
     state.pendingChecks = null;
     return;
@@ -293,11 +295,14 @@ function applyVerdict(
   } else if (verdict === "reject") {
     applyReject(context, state, rec, step ?? context.steps[idx], summary);
   } else if (step?.adjudicate !== undefined) {
-    state.park = makeCause(
-      "invalid-outcome",
-      `adjudicate turn delivered no review verdict: ${summary}`,
+    raisePendingSignal(
+      state,
+      {
+        kind: "invalid-outcome",
+        evidence: `adjudicate turn delivered no review verdict: ${summary}`,
+      },
+      { kind: "past-step", index: idx },
     );
-    state.phase = "parked";
     state.changesPending = false;
     state.pendingChecks = null;
   }
@@ -398,11 +403,14 @@ export function applyQa(
     advanceAfterQa(context, state, rec, idx);
     return;
   }
-  state.park = makeCause(
-    "invalid-outcome",
-    `qa turn delivered no qa verdict: ${outcome?.summary ?? "no summary"}`,
+  raisePendingSignal(
+    state,
+    {
+      kind: "invalid-outcome",
+      evidence: `qa turn delivered no qa verdict: ${outcome?.summary ?? "no summary"}`,
+    },
+    { kind: "past-step", index: idx },
   );
-  state.phase = "parked";
   state.changesPending = false;
   state.pendingChecks = null;
   state.replyOnlyFix = false;
@@ -434,11 +442,14 @@ function applyQaChanges(
     state.changesPending = false;
     state.pendingChecks = null;
   } else if (qa.findings.length === 0) {
-    state.park = makeCause(
-      "invalid-outcome",
-      `qa changes without findings: ${rec.outcome?.summary ?? "no summary"}`,
+    raisePendingSignal(
+      state,
+      {
+        kind: "invalid-outcome",
+        evidence: `qa changes without findings: ${rec.outcome?.summary ?? "no summary"}`,
+      },
+      { kind: "past-step", index: idx },
     );
-    state.phase = "parked";
     state.changesPending = false;
     state.pendingChecks = null;
   } else {

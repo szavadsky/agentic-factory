@@ -24,7 +24,7 @@ import {
   devPipelineOutcomeSchema,
   outcomeSchema,
 } from "./types/outcome.js";
-import type { StepRecord, WorkEdits } from "./types/records.js";
+import type { ParkEvidence, StepRecord, WorkEdits } from "./types/records.js";
 import { causeSchema } from "./types/state.js";
 
 /** Evaluates to `true` only when `Inferred` covers every key of `Target` (including optional) and admits no unretired extra keys. */
@@ -230,6 +230,19 @@ const recordOrphanEvidenceSchema = z.object({
   checkedAt: z.string().min(1),
 });
 
+const parkEvidenceSchema = z
+  .object({
+    step: z.string().min(1).optional(),
+    seq: z.number().int().optional(),
+    verdict: z.string().min(1).optional(),
+    branch: z.string().min(1).optional(),
+    commit: z.string().min(1).optional(),
+  })
+  .strict()
+  .refine((evidence) => Object.keys(evidence).length >= 1, {
+    message: "parkEvidence must contain at least one field",
+  });
+
 /**
  * One record: its start fields, the settled fields `end.yaml` commits, and the
  * agent outcome. Strict: a key here that the store does not read is drift.
@@ -297,6 +310,7 @@ const rawStepRecordSchema = z
     orphan: recordOrphanEvidenceSchema.optional(),
     ok: z.boolean().optional(),
     cause: causeSchema.optional(),
+    parkEvidence: parkEvidenceSchema.optional(),
     drainedEpics: z.array(drainedEpicSchema).optional(),
     planCheckFindings: z.array(z.string().min(1)).optional(),
     startedAt: z.string(),
@@ -327,4 +341,7 @@ type _ExactEdits = AssertTrue<
 >;
 type _ExactStepRecord = AssertTrue<
   ExactKeys<StepRecord, z.infer<typeof rawStepRecordSchema>, "packTruncated">
+>;
+type _ExactParkEvidence = AssertTrue<
+  ExactKeys<ParkEvidence, z.infer<typeof parkEvidenceSchema>>
 >;

@@ -28,10 +28,12 @@ import type {
   FlowDefinition,
   FlowStep,
   KernelRuntime,
+  ParkEvidence,
   StepRecord,
   TaskFile,
   TaskState,
 } from "./types.js";
+import { taskBranchNameIfKnown } from "./worktree.js";
 
 /** The last green task-checks tree before this turn, the baseline QA may already have judged. */
 function lastGreenChecksTree(
@@ -49,6 +51,26 @@ function lastGreenChecksTree(
     )
     .sort((a, b) => a.seq - b.seq)
     .at(-1)?.tree;
+}
+
+function parkEvidence(
+  runtime: KernelRuntime,
+  task: TaskFile,
+  record: StepRecord,
+  verdict?: string,
+  commit?: string,
+): ParkEvidence {
+  const branch = task.nogit
+    ? undefined
+    : taskBranchNameIfKnown(runtime, task.slug);
+  const effectiveCommit = commit ?? record.commit;
+  return {
+    step: record.step,
+    seq: record.seq,
+    ...(verdict ? { verdict } : {}),
+    ...(branch !== undefined ? { branch } : {}),
+    ...(effectiveCommit ? { commit: effectiveCommit } : {}),
+  };
 }
 
 interface StopResults {
@@ -105,6 +127,7 @@ export async function handleStepResult(
       runtime.store,
       meta,
       makeCause("refused", stop.details ?? "no details"),
+      parkEvidence(runtime, task, record, "refused", state.commit),
     );
     return fallback(results);
   }
@@ -155,7 +178,12 @@ async function settleOutcome(
     noteUpscopeRaise(runtime, task);
   }
   if (status === "blocked" || status === "failed") {
-    await appendPark(runtime.store, meta, parkCause(status, outcome?.summary));
+    await appendPark(
+      runtime.store,
+      meta,
+      parkCause(status, outcome?.summary),
+      parkEvidence(runtime, task, record, status, state.commit),
+    );
     return true;
   }
   // The decide turn's verdict is read by derive against its signal, never
@@ -198,6 +226,7 @@ async function settleOutcome(
       task,
       step,
       flow,
+      state,
       meta,
       outcome,
       prior,
@@ -266,6 +295,7 @@ async function reviewStepOutcome(
       runtime.store,
       meta,
       makeCause("change-requests-exhausted", outcome.summary),
+      parkEvidence(runtime, task, record, "reject", state.commit),
     );
   } else if (
     lastCall &&
@@ -288,6 +318,7 @@ async function adjudicateStepOutcome(
   task: TaskFile,
   step: FlowStep,
   flow: FlowDefinition,
+  state: TaskState,
   meta: TaskMeta,
   outcome: StepRecord["outcome"],
   prior: readonly StepRecord[],
@@ -301,6 +332,7 @@ async function adjudicateStepOutcome(
       runtime.store,
       meta,
       makeCause("change-requests-exhausted", outcome.summary),
+      parkEvidence(runtime, task, record, "reject", state.commit),
     );
   } else if (
     outcome?.verdict === "approve" &&
@@ -392,7 +424,19 @@ async function settleGates(
     // gate parks instead of spending a blind fix loop on a branch already
     // passed review.
     const red = redGateCause(gated.checks, preexisting);
-    if (red) await appendPark(runtime.store, meta, red);
+    if (red)
+      await appendPark(
+        runtime.store,
+        meta,
+        red,
+        parkEvidence(
+          runtime,
+          task,
+          record,
+          outcome?.verdict ?? outcome?.status,
+          record.commit,
+        ),
+      );
   }
   return {};
 }

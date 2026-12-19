@@ -1,0 +1,1 @@
+- `merge-failed`: the landing failed mechanically; the merge cause is the evidence. The branch may still hold complete work, or the failure may need a fix turn before any retry.

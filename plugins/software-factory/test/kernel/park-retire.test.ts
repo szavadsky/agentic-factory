@@ -1,15 +1,24 @@
 import { describe, expect, it } from "bun:test";
 import { renderDashboard } from "../../src/kernel/dashboard.js";
 import { derive } from "../../src/kernel/derive.js";
-import { undecidedParked } from "../../src/kernel/dispatch-holds.js";
+import {
+  stallStageNeeds,
+  undecidedParked,
+} from "../../src/kernel/dispatch-holds.js";
 import { reportView } from "../../src/kernel/report-view.js";
 import { buildStatus } from "../../src/kernel/status.js";
 import { stewardParks } from "../../src/kernel/steward/candidates.js";
-import type { StepRecord } from "../../src/kernel/types.js";
+import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
 import { cause, rec, script, task } from "./helpers.js";
 
-const park = (slug: string, seq: number): StepRecord =>
-  script(seq, { slug, step: "park", ok: true, cause: cause("gates: unit") });
+const park = (slug: string, seq: number, iteration = 1): StepRecord =>
+  script(seq, {
+    slug,
+    step: "park",
+    ok: true,
+    iteration,
+    cause: cause("gates: unit"),
+  });
 
 const merge = (slug: string, seq: number): StepRecord =>
   script(seq, { slug, step: "merge", ok: true, commit: `commit-${slug}` });
@@ -33,6 +42,38 @@ const implement = (slug: string, seq: number): StepRecord =>
       forward: [],
     },
   });
+
+const stallRoutes = (
+  seq: number,
+  routes: string[],
+  ok = true,
+  iteration = 1,
+): StepRecord => {
+  return {
+    ...script(seq, {
+      slug: undefined,
+      step: "stall-routes",
+      ok,
+      iteration,
+      ...(ok ? {} : { cause: cause("invalid-outcome: ladder exhausted") }),
+    }),
+    ...(ok
+      ? {
+          outcome: {
+            status: "done",
+            summary: "stall routed",
+            concerns: [],
+            forward: [],
+            stallRoutes: routes.map((slug) => ({
+              slug,
+              action: "leave",
+              reason: "left for later",
+            })),
+          },
+        }
+      : {}),
+  } as StepRecord;
+};
 
 describe("park retirement", () => {
   it("retires a park when a task naming it as base merges after the park", () => {
@@ -171,7 +212,7 @@ describe("retired park consumers", () => {
       tasks: ["base", "base-next"],
       done: true,
     });
-    expect(undecidedParked(records, state, 1)).toEqual([]);
+    expect(undecidedParked(records, state)).toEqual([]);
     expect(stewardParks(tasks, state, new Set(), undefined)).toEqual([]);
   });
 
@@ -185,9 +226,88 @@ describe("retired park consumers", () => {
     const state = derive(tasks, records);
 
     expect(state.epics.auth!.done).toBe(false);
-    expect(undecidedParked(records, state, 1)).toEqual(["live"]);
+    expect(undecidedParked(records, state)).toEqual(["live"]);
     expect(stewardParks(tasks, state, new Set(), undefined)).toEqual([
       { slug: "live", kind: "gates" },
     ]);
+  });
+});
+
+describe("undecided parks are answered per slug", () => {
+  it("leaves only the unrouted park undecided", () => {
+    const parks = [park("a", 1), park("b", 2)];
+    const state = derive([task("a"), task("b")], parks);
+    const records = [...parks, stallRoutes(3, ["a"])];
+
+    expect(undecidedParked(records, state)).toEqual(["b"]);
+  });
+
+  it("leaves a park undecided when its stall routing failed", () => {
+    const parks = [park("a", 1)];
+    const state = derive([task("a")], parks);
+    const records = [...parks, stallRoutes(2, ["a"], false)];
+
+    expect(undecidedParked(records, state)).toEqual(["a"]);
+  });
+
+  it("leaves a park undecided when it is parked again after being routed", () => {
+    const parks = [park("a", 1), park("a", 3)];
+    const state = derive([task("a")], parks);
+    const records = [parks[0]!, stallRoutes(2, ["a"]), parks[1]!];
+
+    expect(undecidedParked(records, state)).toEqual(["a"]);
+  });
+
+  it("leaves no park undecided when the routed park is not parked again", () => {
+    const parks = [park("a", 1)];
+    const state = derive([task("a")], parks);
+    const records = [...parks, stallRoutes(2, ["a"])];
+
+    expect(undecidedParked(records, state)).toEqual([]);
+  });
+
+  it("still leaves an iteration-1 park undecided when queried later", () => {
+    const parks = [park("a", 1, 1)];
+    const state = derive([task("a")], parks);
+
+    expect(undecidedParked(parks, state)).toEqual(["a"]);
+  });
+
+  it("keeps an iteration-1 park answered by iteration-1 routes answered", () => {
+    const parks = [park("a", 1, 1)];
+    const state = derive([task("a")], parks);
+    const records = [...parks, stallRoutes(2, ["a"], true, 1)];
+
+    expect(undecidedParked(records, state)).toEqual([]);
+  });
+
+  it("offers the park and runs at iteration 2 despite an iteration-1 failed attempt", async () => {
+    const parks = [park("a", 1, 1)];
+    const state = derive([task("a")], parks);
+    const records = [...parks, stallRoutes(2, ["a"], false, 1)];
+
+    const needs = await stallStageNeeds(
+      {} as KernelRuntime,
+      state,
+      records,
+      [task("a")],
+      2,
+    );
+    expect(needs).toEqual({ slugs: ["a"], run: true });
+  });
+
+  it("suppresses the retry after a same-iteration (2) failed attempt", async () => {
+    const parks = [park("a", 1, 2)];
+    const state = derive([task("a")], parks);
+    const records = [...parks, stallRoutes(2, ["a"], false, 2)];
+
+    const needs = await stallStageNeeds(
+      {} as KernelRuntime,
+      state,
+      records,
+      [task("a")],
+      2,
+    );
+    expect(needs).toEqual({ slugs: ["a"], run: false });
   });
 });

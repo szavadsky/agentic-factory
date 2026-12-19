@@ -18,12 +18,19 @@ import { recordUpscopeRemainder } from "./integrate/upscope-concern.js";
 import type { DrainController } from "./signals.js";
 import { acquireScriptSlot, releaseSlot } from "./turn-slots.js";
 import { appendFinish, appendPark, type SpikeFinishTarget } from "./record.js";
-import type { Action, KernelRuntime, TaskFile, TaskState } from "./types.js";
+import type {
+  Action,
+  KernelRuntime,
+  ParkEvidence,
+  TaskFile,
+  TaskState,
+} from "./types.js";
 import {
   branchExists,
   headSha,
   reclaimTaskTree,
   taskBranchName,
+  taskBranchNameIfKnown,
   taskRepoWorktrees,
 } from "./worktree.js";
 
@@ -143,10 +150,20 @@ export async function executeTaskAction(
       return {};
     }
     if (action.kind === "park") {
+      const commit = state.parkEvidence?.commit ?? state.commit;
+      const branch = task.nogit
+        ? undefined
+        : taskBranchNameIfKnown(runtime, task.slug);
+      const evidence: ParkEvidence = {
+        ...state.parkEvidence,
+        ...(branch !== undefined ? { branch } : {}),
+        ...(commit !== undefined ? { commit } : {}),
+      };
       await appendPark(
         runtime.store,
         taskMeta(task, state, iteration),
         action.cause,
+        evidence,
       );
       return {};
     }

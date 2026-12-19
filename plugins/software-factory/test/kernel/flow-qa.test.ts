@@ -433,14 +433,17 @@ describe("QA contract breaches", () => {
     });
   });
 
-  it("parks a QA change with no findings instead of sending an empty fix", () => {
+  it("signals a QA change with no findings instead of sending an empty fix or parking", () => {
     const reduction = reduceTask(
       task("a"),
       [qaRecord(1, 1, "changes", [])],
       DEFAULT_FLOWS["implement-review"]!,
     );
-    expect(reduction.phase).toBe("parked");
-    expect(reduction.park?.kind).toBe("invalid-outcome");
-    expect(reduction.park?.detail).toContain("without findings");
+    expect(reduction.phase).toBe("decide");
+    expect(reduction.park).toBeUndefined();
+    expect(reduction.pendingSignal).toEqual({
+      kind: "invalid-outcome",
+      evidence: "qa changes without findings: qa",
+    });
   });
 });

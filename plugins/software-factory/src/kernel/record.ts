@@ -17,6 +17,7 @@ import type {
   Concern,
   LaunchKind,
   Outcome,
+  ParkEvidence,
   RecordEnd,
   RecordStart,
   StepRecord,
@@ -253,6 +254,7 @@ export async function appendPark(
     architect?: string;
   },
   cause: Cause,
+  evidence?: ParkEvidence,
 ): Promise<void> {
   await store.appendRecord(
     scriptMeta(meta.iteration, "park", {
@@ -265,6 +267,9 @@ export async function appendPark(
       ok: true,
       cause,
       launchKind: parkLaunchKind(cause),
+      ...(evidence && Object.keys(evidence).length > 0
+        ? { parkEvidence: evidence }
+        : {}),
     },
   );
 }

@@ -4,7 +4,7 @@
  */
 import { makeCause } from "./cause.js";
 import type { ReduceContext, ReduceState } from "./derive-types.js";
-import { clearEmptyFixStreak } from "./derive-task-state.js";
+import { clearEmptyFixStreak, setPark } from "./derive-task-state.js";
 import { isLastReviewCall, launchCounts } from "./review.js";
 import type { FlowStep, StepRecord } from "./types.js";
 
@@ -48,8 +48,7 @@ export function applyReject(
     step === undefined ||
     isLastReviewCall(step, launchCounts(state.launches, step.id).changeRequests)
   ) {
-    state.park = makeCause("change-requests-exhausted", summary);
-    state.phase = "parked";
+    setPark(state, rec, makeCause("change-requests-exhausted", summary));
     return;
   }
   state.verdict = "changes";
