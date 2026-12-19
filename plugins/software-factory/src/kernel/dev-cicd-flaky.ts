@@ -11,12 +11,13 @@ import path from "node:path";
 import { makeLaunchScratchDir } from "../core/launch-scratch.js";
 import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
-import { type ProcessResult, runProcess } from "../core/proc.js";
+import { runProcess } from "../core/proc.js";
 import {
   confirmationDeadline,
   deadlineExpiredError as expiredError,
   suiteBoundMs,
 } from "./dev-cicd-deadline.js";
+import { failureDetail, runnerInfrastructureError } from "./dev-cicd-infra.js";
 import {
   concernFallbackIdentity,
   consultIdentities,
@@ -47,8 +48,6 @@ const NAMED_RERUN_ATTEMPTS = 2;
 const RUN_TESTS = path.join("scripts", "run-tests.ts");
 /** A test file path as agents name it in a concern or pipeline summary. */
 const TEST_FILE = /[A-Za-z0-9_./@-]+\.test\.[cm]?[jt]sx?/g;
-/** Characters of a red run's tail kept in the record summary. */
-const DETAIL_CHARS = 600;
 /** Extra slack above a suite bound before killing a slow-test confirmation run. */
 const SLOW_TIMEOUT_SLACK_SEC = 0.5;
 
@@ -441,6 +440,8 @@ async function runFocusedTests(
       : "";
     if (result.aborted)
       return { error: `${kind} concern re-run was aborted${cleanupSuffix}` };
+    const infraError = runnerInfrastructureError(kind, label, result, deadline);
+    if (infraError) return infraError;
     if (result.timedOut) {
       if (
         kind === "too-slow" &&
@@ -450,17 +451,17 @@ async function runFocusedTests(
         return {
           ok: false,
           durationMs: result.durationMs,
-          detail: `exceeded suite bound (${deadline.boundMs}ms)${cleanupSuffix}`,
+          detail: `exceeded suite bound (${deadline.boundMs}ms)`,
         };
       }
       if (Date.now() >= deadline.expiresAtMs) {
         return {
-          error: `${kind} concern re-run timed out after ${effectivePrintSec}s${cleanupSuffix}; ${expiredError(kind, deadline, `the re-run of ${label} timed out`).error}`,
+          error: `${kind} concern re-run timed out after ${effectivePrintSec}s; ${expiredError(kind, deadline, `the re-run of ${label} timed out`).error}`,
           couldNotStart: true,
         };
       }
       return {
-        error: `${kind} concern re-run timed out after ${effectivePrintSec}s${cleanupSuffix}`,
+        error: `${kind} concern re-run timed out after ${effectivePrintSec}s`,
         couldNotStart: true,
       };
     }
@@ -478,18 +479,4 @@ async function runFocusedTests(
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
-}
-
-/** The last few non-empty output lines, capped for the record summary. */
-function failureDetail(result: ProcessResult): string {
-  const text =
-    result.stderr.trim() || result.stdout.trim() || `exit ${result.code}`;
-  const lines = text
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
-  const detail = lines.slice(-4).join(" | ");
-  return detail.length > DETAIL_CHARS
-    ? `${detail.slice(0, DETAIL_CHARS)}…`
-    : detail;
 }

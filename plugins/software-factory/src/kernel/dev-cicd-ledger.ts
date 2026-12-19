@@ -6,6 +6,7 @@ import type {
   DevPipelineBodyResult,
   DevPipelineError,
 } from "./dev-cicd-types.js";
+import { gateCleanupCause } from "./gate-evidence.js";
 import { ledgerEntryKey } from "./gate-identity-ledger-identities.js";
 import {
   commitGateLedgerRoutes,
@@ -241,6 +242,15 @@ export async function settleDevPipelineLedger(
   return body.summary;
 }
 
+function checkInfraCause(check: CheckResult): string | undefined {
+  const cleanup = gateCleanupCause(check);
+  if (cleanup) return cleanup;
+  const details = check.details;
+  if (typeof details !== "object" || details === null) return undefined;
+  const raw = (details as Record<string, unknown>).cause;
+  return typeof raw === "string" && raw.length > 0 ? raw : undefined;
+}
+
 function checkWallMs(check: CheckResult | undefined): number | undefined {
   const details = check?.details;
   if (typeof details !== "object" || details === null) return undefined;
@@ -318,11 +328,15 @@ export async function runDeclaredTestsGate(
   const infra = checks.find(
     (check) => isInfraCheck(check) || isCleanupUnresolved(check),
   );
-  if (infra)
+  if (infra) {
+    const cause = checkInfraCause(infra);
     return {
-      error: `tests gate "${gate.id}" could not run: ${infra.summary}`,
+      error: `tests gate "${gate.id}" could not run: ${infra.summary}${
+        cause && !infra.summary.includes(cause) ? `; ${cause}` : ""
+      }`,
       couldNotStart: true,
     };
+  }
   const red = checks.filter((check) => !check.ok);
   if (red.length === 0) {
     const wallMs = checkWallMs(checks[0]) ?? elapsedMs;
