@@ -3,13 +3,22 @@ import fs from "node:fs";
 import path from "node:path";
 import { statusGoal } from "../../src/cli/commands.js";
 import { dispatch } from "../../src/cli/dispatch.js";
+import { logger } from "../../src/core/logger.js";
 import { hostOs } from "../../src/core/os/index.js";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { DASHBOARD_REL_PATH } from "../../src/kernel/dashboard.js";
-import { STATUS_REL_PATH, writeStatus } from "../../src/kernel/status.js";
+import { runGoal } from "../../src/kernel/launch.js";
+import {
+  STATUS_REL_PATH,
+  refreshStatus,
+  writeStatus,
+} from "../../src/kernel/status.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { RecordStart } from "../../src/kernel/types.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
+import { cleanup, makeGoal } from "./e2e-helpers.js";
+import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { task } from "./helpers.js";
 
 const RECORD: RecordStart = {
@@ -257,7 +266,7 @@ describe("status --json derives fresh state", () => {
       expect(
         fs
           .readdirSync(goalDir)
-          .filter((name) => name.startsWith(`${STATUS_REL_PATH}.tmp.`)),
+          .filter((name) => name.startsWith(`.${STATUS_REL_PATH}.tmp.`)),
       ).toEqual([]);
     } finally {
       Object.defineProperty(host, "platform", {
@@ -267,4 +276,159 @@ describe("status --json derives fresh state", () => {
       repo.cleanup();
     }
   });
+
+  it("keeps the last complete status when the projection cannot publish, and rebuilds it on the next refresh", async () => {
+    const repo = createTmpRepo();
+    const host = hostOs();
+    const originalPlatform = host.platform;
+    Object.defineProperty(host, "platform", {
+      value: "windows",
+      configurable: true,
+    });
+    const origRename = fs.promises.rename.bind(fs.promises);
+    try {
+      repo.writeFile(
+        ".factory/repo.yaml",
+        "baseBranch: main\nartifactRoot: .factory/artifacts\n",
+      );
+      const goalDir = path.join(repo.dir, ".factory/artifacts/demo");
+      const store = createFolderStore(goalDir, undefined, {});
+      await store.ensureLayout();
+      await store.writeTask(task("t1", { title: "First task" }));
+      const source = {
+        store,
+        flows: {},
+        priceSource: testPriceSource(repo.dir),
+      };
+      await writeStatus(source);
+
+      await store.writeTask(task("t2", { title: "Second task" }));
+
+      const statusPath = path.join(goalDir, STATUS_REL_PATH);
+      const spy = spyOn(fs.promises, "rename").mockImplementation(((
+        from: Parameters<typeof fs.promises.rename>[0],
+        to: Parameters<typeof fs.promises.rename>[1],
+      ) => {
+        if (String(to) === statusPath) {
+          return Promise.reject(
+            Object.assign(new Error("EPERM: simulated rename"), {
+              code: "EPERM",
+            }),
+          );
+        }
+        return origRename(from, to);
+      }) as typeof fs.promises.rename);
+      const warnSpy = spyOn(logger, "warn").mockImplementation(() => {});
+      try {
+        await expect(
+          refreshStatus(source, "record test-record"),
+        ).resolves.toBeUndefined();
+        expect(
+          warnSpy.mock.calls.some((call) =>
+            String(call[0]).includes(
+              "record test-record: status refresh failed (EPERM: simulated rename)",
+            ),
+          ),
+        ).toBe(true);
+      } finally {
+        spy.mockRestore();
+        warnSpy.mockRestore();
+      }
+
+      expect(
+        JSON.parse(fs.readFileSync(statusPath, "utf8")).tasks.open.map(
+          (t: { slug: string }) => t.slug,
+        ),
+      ).toEqual(["t1"]);
+
+      await refreshStatus(source, "record test-record");
+
+      expect(
+        JSON.parse(fs.readFileSync(statusPath, "utf8")).tasks.open.map(
+          (t: { slug: string }) => t.slug,
+        ),
+      ).toEqual(["t1", "t2"]);
+      expect(
+        fs
+          .readdirSync(goalDir)
+          .filter((name) => name.startsWith(`.${STATUS_REL_PATH}.tmp.`)),
+      ).toEqual([]);
+    } finally {
+      Object.defineProperty(host, "platform", {
+        value: originalPlatform,
+        configurable: true,
+      });
+      repo.cleanup();
+    }
+  });
+});
+
+describe("status projection failure at launch", () => {
+  it("a final status projection failure does not lose the launch result", async () => {
+    const goal = makeGoal({
+      runYaml: [
+        "aliases:",
+        "  architect: { harness: fake, model: fake-architect }",
+        "  pm: { harness: fake, model: fake-pm }",
+        "  digest: { harness: fake, model: fake-digest }",
+        "  implementer: { harness: fake, model: fake-impl }",
+        "  implementer-b: { harness: fake, model: fake-impl-b }",
+        "  researcher: { harness: fake, model: fake-research }",
+        "  reviewer: { harness: fake, model: fake-review }",
+        "  qa: { harness: fake, model: fake-qa }",
+        "  steward: { harness: fake, model: fake-steward }",
+        "  plan-checker: { harness: fake, model: fake-check }",
+        "  intent: { harness: fake, model: fake-intent }",
+        "  plan-reviewer: { harness: fake, model: fake-plan-review }",
+        "  pack-preparer: { harness: fake, model: fake-pack-prep }",
+        "lsp: true",
+        "limits: { iterations: 1 }",
+        "",
+      ].join("\n"),
+    });
+    const origRename = fs.promises.rename.bind(fs.promises);
+    const warnSpy = spyOn(logger, "warn").mockImplementation(() => {});
+    const renameSpy = spyOn(fs.promises, "rename").mockImplementation(((
+      from: Parameters<typeof fs.promises.rename>[0],
+      to: Parameters<typeof fs.promises.rename>[1],
+    ) => {
+      if (String(to).endsWith(`${path.sep}status.json`)) {
+        return Promise.reject(
+          Object.assign(new Error("EPERM: simulated rename"), {
+            code: "EPERM",
+          }),
+        );
+      }
+      return origRename(from, to);
+    }) as typeof fs.promises.rename);
+    try {
+      const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
+      harness.script(
+        (req) =>
+          fakeTurnResult(req, { stop: { kind: "infra", cause: "auth" } }),
+        { fallback: true },
+      );
+      const result = await runGoal({
+        repo: goal.repo.dir,
+        goal: "demo",
+        iterations: 1,
+        harnesses: { fake: harness },
+        priceSource: testPriceSource(goal.repo.dir),
+      });
+      expect(result.stop).toBe("infra");
+      expect(
+        warnSpy.mock.calls.some((call) => {
+          const message = call.map((arg) => String(arg)).join(" ");
+          return (
+            message.includes("status refresh failed") &&
+            message.includes("EPERM: simulated rename")
+          );
+        }),
+      ).toBe(true);
+    } finally {
+      renameSpy.mockRestore();
+      warnSpy.mockRestore();
+      cleanup(goal);
+    }
+  }, 120_000);
 });

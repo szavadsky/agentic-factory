@@ -2,6 +2,7 @@ import path from "node:path";
 import yaml from "yaml";
 import type { GoalLockProbe } from "../cli/types.js";
 import { logger } from "../core/logger.js";
+import { errorMessage } from "../core/text.js";
 import {
   DASHBOARD_REL_PATH,
   renderDashboard,
@@ -254,6 +255,28 @@ export async function writeStatus(
   await source.store.writeFile(STATUS_REL_PATH, renderStatus(status));
   await source.store.writeFile(DASHBOARD_REL_PATH, dashboard);
   return STATUS_REL_PATH;
+}
+
+/**
+ * Refreshes status on a best-effort basis. Status is a regenerable projection
+ * of records/tasks, so a failure is exposed with its stage (`where`) and cause
+ * but never loses the committed record behind it; the next refresh rebuilds
+ * from records, and the atomic write preserves the last complete snapshot on
+ * failure. Callers may carry a stop badge (`stop`); it is forwarded to
+ * `writeStatus` so the refreshed snapshot reflects why the run stopped.
+ */
+export async function refreshStatus(
+  source: StatusSource,
+  where: string,
+  stop?: StatusStop,
+): Promise<void> {
+  try {
+    await writeStatus(source, stop);
+  } catch (err) {
+    logger.warn(
+      `[factory] ${where}: status refresh failed (${errorMessage(err)})`,
+    );
+  }
 }
 
 /**

@@ -104,6 +104,11 @@ describe("factory clean", () => {
           path.join(goal.goalDir, "plan.md.tmp.123.abc"),
           "left over\n",
         );
+        const hiddenTemp = path.join(
+          goal.goalDir,
+          ".plan.md.tmp.123.1700000000000.abcdef012345",
+        );
+        fs.writeFileSync(hiddenTemp, "left over\n");
         const lookalike = path.join(goal.goalDir, "notes.tmp.md");
         fs.writeFileSync(lookalike, "keep me\n");
         const mailboxTemp = path.join(goal.goalDir, "mailbox", ".tmp");
@@ -135,6 +140,7 @@ describe("factory clean", () => {
         expect(
           fs.existsSync(path.join(goal.goalDir, "plan.md.tmp.123.abc")),
         ).toBe(false);
+        expect(fs.existsSync(hiddenTemp)).toBe(false);
         expect(fs.existsSync(mailboxTemp)).toBe(false);
         expect(fs.existsSync(lookalike)).toBe(true);
         expect(fs.readdirSync(path.join(sessionRoot)).sort()).toEqual([
@@ -143,7 +149,7 @@ describe("factory clean", () => {
         expect(result.out).toContain(`removed worktree: ${scratch}`);
         expect(result.out).toContain(`removed worktree: ${merged}`);
         expect(result.out).toContain(
-          `clean: 3 worktree(s), 2 temp file(s), 2 session run(s) removed under ${goal.goalDir}`,
+          `clean: 3 worktree(s), 3 temp file(s), 2 session run(s) removed under ${goal.goalDir}`,
         );
 
         const again = await run([

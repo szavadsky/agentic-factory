@@ -1,6 +1,7 @@
-import { describe, expect, setDefaultTimeout, it } from "bun:test";
+import { describe, expect, setDefaultTimeout, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { hostOs } from "../../src/core/os/index.js";
 import { makeTmp, removeTree } from "../helpers/tmp.js";
 import {
   formatPmAnswers,
@@ -40,6 +41,7 @@ describe("mailbox", () => {
   registerMailboxPart8();
   registerMailboxPart9();
   registerMailboxPart10();
+  registerMailboxPart11();
 });
 
 function registerMailboxPart1(): void {
@@ -51,8 +53,10 @@ function registerMailboxPart1(): void {
       expect(fs.readFileSync(path.join(store.goalDir, rel), "utf8")).toBe(
         "Please keep the API stable.\n",
       );
-      expect(fs.readdirSync(path.join(store.goalDir, "mailbox/.tmp"))).toEqual(
-        [],
+      // The temp sibling is never visible to scanners: only the steer's
+      // inbox entry appears once the rename publishes it.
+      expect(fs.readdirSync(path.join(store.goalDir, "mailbox/inbox"))).toEqual(
+        ["s1.md"],
       );
     } finally {
       removeTree(root);
@@ -388,6 +392,60 @@ function registerMailboxPart10(): void {
         "tester-7.md",
       ]);
     } finally {
+      removeTree(root);
+    }
+  });
+}
+
+function registerMailboxPart11(): void {
+  it("retries a transient Windows rename when publishing a steer", async () => {
+    const { root, store } = await setup();
+    const host = hostOs();
+    const originalPlatform = host.platform;
+    Object.defineProperty(host, "platform", {
+      value: "windows",
+      configurable: true,
+    });
+    const origRename = fs.promises.rename.bind(fs.promises);
+    try {
+      const target = path.join(store.goalDir, "mailbox/inbox/s1.md");
+      let calls = 0;
+      const spy = spyOn(fs.promises, "rename").mockImplementation(((
+        from: Parameters<typeof fs.promises.rename>[0],
+        to: Parameters<typeof fs.promises.rename>[1],
+      ) => {
+        if (String(to) === target) {
+          calls += 1;
+          if (calls <= 2) {
+            return Promise.reject(
+              Object.assign(new Error("EPERM: simulated rename"), {
+                code: "EPERM",
+              }),
+            );
+          }
+        }
+        return origRename(from, to);
+      }) as typeof fs.promises.rename);
+      try {
+        await expect(postSteer(store, "s1", "Hold the line.")).resolves.toBe(
+          "mailbox/inbox/s1.md",
+        );
+      } finally {
+        spy.mockRestore();
+      }
+      expect(calls).toBe(3);
+      expect(fs.readFileSync(target, "utf8")).toBe("Hold the line.\n");
+      expect(
+        (await scanInbox(store, { settleMs: 0 })).map((s) => s.id),
+      ).toEqual(["s1"]);
+      expect(fs.readdirSync(path.join(store.goalDir, "mailbox/inbox"))).toEqual(
+        ["s1.md"],
+      );
+    } finally {
+      Object.defineProperty(host, "platform", {
+        value: originalPlatform,
+        configurable: true,
+      });
       removeTree(root);
     }
   });

@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isENOENT } from "../../core/fs.js";
-import { readText } from "../../core/records/io.js";
+import { readText, writeTextAtomic } from "../../core/records/io.js";
 import {
   existingPlans,
   goalPlan,
@@ -99,17 +99,9 @@ class FolderStore extends FolderTaskStore implements ArtifactStore {
     };
   }
 
+  // Atomic publish: private sibling + rename; sibling dot-hidden so inbox scans skip it.
   private async publishSteer(name: string, text: string): Promise<void> {
-    const tmp = path.join(this.mailboxDir, ".tmp");
-    await fs.promises.mkdir(tmp, { recursive: true });
-    const temp = path.join(
-      tmp,
-      `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`,
-    );
-    await fs.promises.writeFile(temp, text, "utf8");
-    const target = path.join(this.mailboxDir, "inbox", name);
-    await fs.promises.mkdir(path.dirname(target), { recursive: true });
-    await fs.promises.rename(temp, target);
+    await writeTextAtomic(path.join(this.mailboxDir, "inbox", name), text);
     await this.persist();
   }
 

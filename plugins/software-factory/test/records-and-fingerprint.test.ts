@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
@@ -130,7 +131,7 @@ describe("record IO", () => {
         expect(
           fs
             .readdirSync(dir)
-            .filter((name) => name.startsWith(`retry-${code}.txt.tmp.`)),
+            .filter((name) => name.startsWith(`.retry-${code}.txt.tmp.`)),
         ).toEqual([]);
       }
     } finally {
@@ -159,13 +160,14 @@ describe("record IO", () => {
     }
     expect(calls).toBe(1);
     expect(
-      fs.readdirSync(dir).filter((name) => name.startsWith("enoent.txt.tmp.")),
+      fs.readdirSync(dir).filter((name) => name.startsWith(".enoent.txt.tmp.")),
     ).toEqual([]);
   });
 
   it("gives up after the bounded Windows retry attempts", async () => {
     const restorePlatform = forceWindowsPlatform();
     const file = path.join(dir, "persistent.txt");
+    fs.writeFileSync(file, "prior");
     let calls = 0;
     const spy = spyOn(fs.promises, "rename").mockImplementation(((
       _from: Parameters<typeof fs.promises.rename>[0],
@@ -183,10 +185,11 @@ describe("record IO", () => {
       restorePlatform();
     }
     expect(calls).toBe(8);
+    expect(await readText(file)).toBe("prior");
     expect(
       fs
         .readdirSync(dir)
-        .filter((name) => name.startsWith("persistent.txt.tmp.")),
+        .filter((name) => name.startsWith(".persistent.txt.tmp.")),
     ).toEqual([]);
   });
 
@@ -217,5 +220,48 @@ describe("record IO", () => {
     }
     expect(maxActive).toBe(1);
     expect(await readText(file)).toBe("second");
+  });
+
+  it("sweeps temp siblings of dead writers and keeps live or unprovable ones", async () => {
+    const file = path.join(dir, "swept.txt");
+    const exited = spawn(process.execPath, ["-e", "process.exit(0)"]);
+    const deadPid = exited.pid;
+    await new Promise<void>((resolve, reject) => {
+      exited.once("error", reject);
+      exited.once("exit", () => resolve());
+    });
+    expect(deadPid).toBeDefined();
+    const stamp = "1700000000000.abcdef012345";
+    const deadSibling = path.join(dir, `.swept.txt.tmp.${deadPid}.${stamp}`);
+    const ownSibling = path.join(dir, `.swept.txt.tmp.${process.pid}.${stamp}`);
+    const legacySibling = path.join(dir, `swept.txt.tmp.${stamp}`);
+    const otherSibling = path.join(dir, `.other.txt.tmp.${deadPid}.${stamp}`);
+    const sleeper = spawn(process.execPath, [
+      "-e",
+      "setTimeout(() => {}, 10000)",
+    ]);
+    try {
+      const livePid = sleeper.pid;
+      expect(livePid).toBeDefined();
+      const liveSibling = path.join(dir, `.swept.txt.tmp.${livePid}.${stamp}`);
+      for (const sibling of [
+        deadSibling,
+        ownSibling,
+        liveSibling,
+        legacySibling,
+        otherSibling,
+      ]) {
+        fs.writeFileSync(sibling, "stale");
+      }
+      await writeTextAtomic(file, "value");
+      expect(fs.existsSync(deadSibling)).toBe(false);
+      expect(fs.existsSync(ownSibling)).toBe(false);
+      expect(fs.existsSync(liveSibling)).toBe(true);
+      expect(fs.existsSync(legacySibling)).toBe(true);
+      expect(fs.existsSync(otherSibling)).toBe(true);
+      expect(await readText(file)).toBe("value");
+    } finally {
+      sleeper.kill();
+    }
   });
 });
