@@ -18,6 +18,7 @@ import { baseBranchFindings, uniqueFindings } from "./config.js";
 import { probeLegs } from "./legs.js";
 import { launchBinaries, nonModelFindings } from "./non-model.js";
 import type { LaunchShape, PreflightInput, PreflightResult } from "./types.js";
+import { taskWorktreePreflight } from "./worktrees.js";
 
 interface BranchCheck {
   paths: GoalPaths;
@@ -209,6 +210,15 @@ export async function preflight(
     multi || target.kind === "workspace",
   );
 
+  const { findings: worktreeFindings, healed } = await taskWorktreePreflight({
+    paths,
+    repoPaths,
+    target,
+    store,
+    files,
+  });
+  findings.push(...worktreeFindings);
+
   const all = uniqueFindings(findings);
   if (all.length > 0) throw new PreflightError(all);
 
@@ -216,7 +226,11 @@ export async function preflight(
   // refs exist before they do, on a first launch and after a deleted ref.
   await ensureSiblingGoalCheckouts(repoPaths, configs.repo.baseBranch);
 
-  const result: PreflightResult = { warnings, launchShape };
+  const result: PreflightResult = {
+    warnings,
+    launchShape,
+    ...(healed.length > 0 ? { healed } : {}),
+  };
   if (input.baseGates !== false) {
     Object.assign(result, repoBaseResults(configs, store, branchChecks, multi));
   }

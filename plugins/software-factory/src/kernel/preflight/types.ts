@@ -14,6 +14,7 @@ import type {
   LaunchTarget,
   LaunchTargetKind,
 } from "../types.js";
+import type { TaskWorktreeHeal } from "../worktree/types.js";
 import type { pinGateSchema } from "./pin.js";
 
 /** One pin's gate result, read back from its `gate.yaml`. */
@@ -61,6 +62,14 @@ export interface PreflightResult {
   warnings: PreflightWarning[];
   /** The launch shape preflight resolved and reported. */
   launchShape?: LaunchShape;
+  /** Task worktrees found detached at their branch tip and reattached before dispatch. */
+  healed?: TaskWorktreeHeal[];
+}
+
+/** Findings and healed worktrees from a task-worktree preflight check. */
+export interface TaskWorktreePreflight {
+  findings: Finding[];
+  healed: TaskWorktreeHeal[];
 }
 
 /**

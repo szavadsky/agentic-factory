@@ -343,3 +343,16 @@ export async function deriveSweepState(
     records,
   };
 }
+
+export async function discardCreatedWorktree(
+  repoRoot: string,
+  wtPath: string,
+): Promise<void> {
+  await reapGateProcesses(wtPath);
+  await git(repoRoot, ["worktree", "remove", "--force", wtPath], {
+    allowFail: true,
+  });
+  if (fs.existsSync(wtPath))
+    fs.rmSync(wtPath, { recursive: true, force: true });
+  await pruneSweptWorktrees(repoRoot);
+}

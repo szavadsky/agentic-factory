@@ -110,6 +110,24 @@ async function reportWarnings(
   }
 }
 
+/** Reports healed task worktrees to the launch log and the preflight record. */
+async function reportHeals(
+  store: KernelRuntime["store"],
+  healed: NonNullable<PreflightResult["healed"]>,
+): Promise<void> {
+  for (const heal of healed) {
+    const text = `preflight healed task worktree "${heal.slug}": ${heal.priorState} -> "${heal.branch}" at ${heal.commit}`;
+    logger.info(`[factory] ${text}`);
+    await store.appendRecord(
+      scriptMeta(0, "worktree-heal", { slug: heal.slug }),
+      {
+        ok: true,
+        cause: makeCause("note", text),
+      },
+    );
+  }
+}
+
 /** Config, goal paths and the tmp-headroom refusal; the intent refusal is in openStore. */
 function resolveLaunch(opts: RunGoalOptions): LaunchSetup {
   const target = resolveLaunchTarget(opts.repo);
@@ -431,6 +449,7 @@ async function prepareRun(
     if (checked.base) basePromises.push(checked.base);
     if (checked.bases) basePromises.push(checked.bases);
     await reportWarnings(store, checked.warnings);
+    await reportHeals(store, checked.healed ?? []);
     const runtime = await buildRuntime(
       opts,
       setup,
