@@ -118,7 +118,21 @@ export function removeTree(dir: string): void {
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (code !== "EPERM" && code !== "EBUSY") throw error;
-      if (performance.now() >= deadline) throw error;
+      if (performance.now() >= deadline) {
+        try {
+          if (error instanceof Error) {
+            const children = (hostOs().processes() ?? [])
+              .filter((proc) => proc.ppid === process.pid)
+              .map((proc) => `${proc.pid}@${proc.startedAt}`);
+            if (children.length > 0) {
+              error.message += `; still-live direct children: ${children.join(", ")}`;
+            }
+          }
+        } catch {
+          // Ignore: the original removal error is the failure to surface.
+        }
+        throw error;
+      }
       if (!chmodAttempted) {
         chmodAttempted = true;
         chmodTreeWritable(dir);
