@@ -4,6 +4,8 @@ import path from "node:path";
 import { commitAll } from "../../src/core/git/commit.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
+import { mergePlanStale } from "../../src/kernel/integrate/landing.js";
+import type { MergePlan } from "../../src/kernel/integrate/types.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { recoverLaunch } from "../../src/kernel/recovery.js";
@@ -174,3 +176,46 @@ async function completesRecordedMergeAfterCrashPart2(
       .length,
   ).toBe(0);
 }
+
+describe("merge plan staleness", () => {
+  it("detects a moved integration ref and a missing squash scratch", async () => {
+    const { repo, goal } = setupFlowRepo();
+    try {
+      const runtime = await makeRuntime(repo, goal, {
+        fake: new FakeHarness({ id: "fake" }),
+      });
+      const from = repo.git(["rev-parse", "HEAD"]).stdout.trim();
+      fs.writeFileSync(path.join(repo.dir, "other.txt"), "other\n", "utf8");
+      repo.commit("other", ["other.txt"]);
+      const to = repo.git(["rev-parse", "HEAD"]).stdout.trim();
+      repo.git(["update-ref", "refs/heads/stale-fixture-task", from]);
+      const scratch = fs.mkdtempSync(path.join(repo.dir, "stale-scratch-"));
+      const plan: MergePlan = {
+        squashes: [{ paths: runtime.paths, scratch, head: from, commit: to }],
+        scratches: new Map(),
+        scratchSlot: 0,
+        gateCwd: scratch,
+        refMoves: [
+          {
+            repoRoot: runtime.paths.repoRoot,
+            ref: "refs/heads/stale-fixture-task",
+            from,
+            to,
+          },
+        ],
+        commit: to,
+      };
+
+      expect(await mergePlanStale(runtime, plan)).toBe(false);
+
+      repo.git(["update-ref", "refs/heads/stale-fixture-task", to]);
+      expect(await mergePlanStale(runtime, plan)).toBe(true);
+
+      repo.git(["update-ref", "refs/heads/stale-fixture-task", from]);
+      fs.rmSync(scratch, { recursive: true, force: true });
+      expect(await mergePlanStale(runtime, plan)).toBe(true);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+});

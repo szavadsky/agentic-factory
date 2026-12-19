@@ -1,4 +1,9 @@
-import type { Cause, ParkRouteConfig, ParkRoutes } from "./types.js";
+import type {
+  Cause,
+  ParkEvidence,
+  ParkRouteConfig,
+  ParkRoutes,
+} from "./types.js";
 
 /**
  * The route for a cause the repo names no default for: the PM decides parks,
@@ -31,4 +36,21 @@ export function formatParkDefault(
 ): string {
   const route = defaultParkRoute(cause, routes);
   return `${route.action} — ${route.reason}; ${route.exception}`;
+}
+
+/**
+ * One brief line for a park's evidence: its step, sequence, verdict, and
+ * short commit, joined by spaces. Absent parts are omitted.
+ */
+export function formatParkEvidence(evidence: ParkEvidence | undefined): string {
+  const step = evidence?.step;
+  const seq = evidence?.seq;
+  const verdict = evidence?.verdict;
+  const commit = evidence?.commit;
+  const parts: string[] = [];
+  if (step) parts.push(step);
+  if (seq != null && String(seq) !== "") parts.push(`#${seq}`);
+  if (verdict) parts.push(verdict);
+  if (commit) parts.push(`@${commit.slice(0, 12)}`);
+  return parts.join(" ");
 }

@@ -14,7 +14,11 @@ import type {
   TaskFile,
   TaskState,
 } from "../types.js";
-import { branchExists, taskBranchName } from "../worktree.js";
+import {
+  branchExists,
+  MERGE_SCRATCH_SLOTS,
+  taskBranchName,
+} from "../worktree.js";
 import { bySeq } from "../record.js";
 import { mergeTask } from "./merge-task.js";
 import type { KeptLandResult } from "./types.js";
@@ -293,41 +297,63 @@ export async function runKeptLand(
   const continued = new Set(
     tasks.map((task) => task.base).filter((base): base is string => !!base),
   );
-  for (const task of [...tasks].sort((a, b) => a.slug.localeCompare(b.slug))) {
-    const records = await runtime.store.listRecords();
-    const taskState = derive(tasks, records, runtime.configs.process.flows)
-      .tasks[task.slug];
-    if (!taskState || !keptLandCandidate(task, taskState, continued)) continue;
-    const lastMerge = lastMergeAttempt(records, task.slug, iteration);
-    if (lastMerge?.ok === true || lastMerge?.step === "kept-land") continue;
-    const branch = taskBranchName(runtime, task.slug);
-    if (!(await branchExists(runtime, branch))) {
-      attempted.push(task.slug);
-      await recordKeptLand(runtime, iteration, task, taskState.round, {
-        ok: false,
-        cause: makeCause("merge-failed", `branch "${branch}" does not exist`),
-      });
-      continue;
-    }
-    const tip = (
-      await git(runtime.paths.repoRoot, ["rev-parse", branch])
-    ).stdout.trim();
-    if (!(await qualifiesForKeptLand(runtime, task, records, tip))) continue;
-    if (deterministicRed(records, task.slug)) {
-      attempted.push(task.slug);
-      await recordKeptLand(runtime, iteration, task, taskState.round, {
-        ok: true,
-        cause: makeCause("note", "skipped: deterministic-red"),
-      });
-      continue;
-    }
-    attempted.push(task.slug);
-    if (
-      (await landKeptTask(runtime, task, iteration, taskState, tip)) ===
-      "landed"
-    ) {
-      landed.push(task.slug);
-    }
+  // Every read below is per-slug (candidate state, last merge,
+  // deterministic red, qualification), so one snapshot serves the whole
+  // pass instead of a re-read and re-derive per task; a candidate's own
+  // landing records are re-read fresh inside `landKeptTask`/`mergeTask`
+  // where they matter.
+  const records = await runtime.store.listRecords();
+  const derived = derive(tasks, records, runtime.configs.process.flows).tasks;
+  const sorted = [...tasks].sort((a, b) => a.slug.localeCompare(b.slug));
+  // Candidates in a batch prepare concurrently, bounded by the
+  // merge-scratch slots their preparations claim; publication still
+  // serializes inside `mergeTask`.
+  for (let at = 0; at < sorted.length; at += MERGE_SCRATCH_SLOTS) {
+    const batch = sorted.slice(at, at + MERGE_SCRATCH_SLOTS);
+    const outcomes = await Promise.all(
+      batch.map(async (task) => {
+        const taskState = derived[task.slug];
+        if (!taskState || !keptLandCandidate(task, taskState, continued)) {
+          return { attempted: false, landed: false };
+        }
+        const lastMerge = lastMergeAttempt(records, task.slug, iteration);
+        if (lastMerge?.ok === true || lastMerge?.step === "kept-land") {
+          return { attempted: false, landed: false };
+        }
+        const branch = taskBranchName(runtime, task.slug);
+        if (!(await branchExists(runtime, branch))) {
+          await recordKeptLand(runtime, iteration, task, taskState.round, {
+            ok: false,
+            cause: makeCause(
+              "merge-failed",
+              `branch "${branch}" does not exist`,
+            ),
+          });
+          return { attempted: true, landed: false };
+        }
+        const tip = (
+          await git(runtime.paths.repoRoot, ["rev-parse", branch])
+        ).stdout.trim();
+        if (!(await qualifiesForKeptLand(runtime, task, records, tip))) {
+          return { attempted: false, landed: false };
+        }
+        if (deterministicRed(records, task.slug)) {
+          await recordKeptLand(runtime, iteration, task, taskState.round, {
+            ok: true,
+            cause: makeCause("note", "skipped: deterministic-red"),
+          });
+          return { attempted: true, landed: false };
+        }
+        const wasLanded =
+          (await landKeptTask(runtime, task, iteration, taskState, tip)) ===
+          "landed";
+        return { attempted: true, landed: wasLanded };
+      }),
+    );
+    outcomes.forEach((outcome, index) => {
+      if (outcome.attempted) attempted.push(batch[index]!.slug);
+      if (outcome.landed) landed.push(batch[index]!.slug);
+    });
   }
   return { landed, attempted };
 }

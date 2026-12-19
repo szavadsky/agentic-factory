@@ -180,6 +180,7 @@ describe("a thrown mechanical commit ends its record and parks", () => {
       task: { slug: SLUG, revision: 3, epic: "main" },
       state: { round: 2 },
       iteration: 1,
+      step: { id: "implement" },
       ensured: { path: repo.dir },
       tracked: { timedOut: () => false },
       startHead: repo.git(["rev-parse", "HEAD"]).stdout,

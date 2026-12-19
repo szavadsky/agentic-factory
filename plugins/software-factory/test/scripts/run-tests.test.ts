@@ -29,6 +29,8 @@ function runnerEnv(env: Record<string, string> = {}): NodeJS.ProcessEnv {
   const result = { ...process.env };
   delete result.FACTORY_JUNIT_PATH;
   delete result.FACTORY_GATE_CPUS;
+  delete result.FACTORY_SUITE_TIMEOUT_SEC;
+  delete result.FACTORY_GATE_DEADLINE_AT_MS;
   return { ...result, ...env };
 }
 
@@ -124,6 +126,20 @@ beforeAll(() => {
     "});",
     "",
   ]);
+  writeFixture("slow-flake.test.ts", [
+    'import { expect, it } from "bun:test";',
+    'import fs from "node:fs";',
+    'import path from "node:path";',
+    "",
+    'const marker = path.join(import.meta.dir, "slow-flaky-once.marker");',
+    'it("fails once after slow work", async () => {',
+    "  await new Promise((resolve) => setTimeout(resolve, 2500));",
+    "  if (!fs.existsSync(marker)) return;",
+    "  fs.rmSync(marker);",
+    "  expect(1).toBe(2);",
+    "});",
+    "",
+  ]);
 });
 
 afterAll(() => {
@@ -144,6 +160,15 @@ describe("tests gate runner", () => {
     });
     expect(hanging.code).not.toBe(0);
     expect(hanging.stderr).toContain("tests gate: suite deadline 1s exceeded");
+  }, 60_000);
+
+  it("shares one suite deadline with the retry instead of resetting it", () => {
+    fs.writeFileSync(path.join(root, "slow-flaky-once.marker"), "once\n");
+    const result = run(root, ["slow-flake.test.ts"], {
+      FACTORY_SUITE_TIMEOUT_SEC: "4",
+    });
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain("tests gate: suite deadline 4s exceeded");
   }, 60_000);
 
   it("exits 126 naming the holder when the slot wait times out", async () => {
@@ -220,7 +245,7 @@ describe("tests gate runner", () => {
     } finally {
       fs.rmSync(report, { force: true });
     }
-  });
+  }, 60_000);
 
   it("merges the retry's cases into the sweep report", () => {
     fs.writeFileSync(path.join(root, "flaky-once.marker"), "once\n");
@@ -242,7 +267,7 @@ describe("tests gate runner", () => {
     } finally {
       fs.rmSync(report, { force: true });
     }
-  });
+  }, 60_000);
 
   it("takes a still-red file's cases from the retry and keeps the sweep's green tests", () => {
     fs.writeFileSync(path.join(root, "flaky-once.marker"), "once\n");
@@ -279,7 +304,7 @@ describe("tests gate runner", () => {
       fs.rmSync(report, { force: true });
       fs.rmSync(flakes, { force: true });
     }
-  });
+  }, 60_000);
 
   it("runs a test file that no pattern names when the gate sweeps", () => {
     const sweep = run(path.join(root, "sweep"), []);

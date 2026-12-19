@@ -16,7 +16,7 @@ import {
   revisionBase,
 } from "./flow-context.js";
 import { depFindingsText } from "./dep-findings.js";
-import { parkTask, taskMeta } from "./flow-meta.js";
+import { parkTask, taskMeta, turnParkEvidence } from "./flow-meta.js";
 import {
   abortPendingMerges,
   pendingMergeLanded,
@@ -385,6 +385,7 @@ async function settleResolveTurn(
         run.runtime,
         taskMeta(run.task, run.state, run.iteration),
         makeCause("conflict", problem),
+        turnParkEvidence(run, status),
       );
       return {};
     }
@@ -439,10 +440,16 @@ async function parkUnsettledApprove(
         "containment",
         `decider-approved branch does not settle onto the task branch in ${repo.path}: ${failure}`,
       ),
+      turnParkEvidence(run, "approve"),
     );
     return true;
   }
   return false;
+}
+
+/** The outcome's verdict when it carries one, otherwise its status. */
+function outcomeVerdict(outcome: StepRecord["outcome"]): string | undefined {
+  return outcome?.verdict ?? outcome?.status;
 }
 
 /** Post-turn: containment breach, then the merge states the turn may have settled. */
@@ -467,6 +474,7 @@ export async function settleAfterTurn(
       run.runtime,
       taskMeta(run.task, run.state, run.iteration),
       makeCause("containment", run.breach),
+      turnParkEvidence(run, outcomeVerdict(result.outcome)),
     );
     return {};
   }
@@ -480,6 +488,14 @@ export async function settleAfterTurn(
       run.runtime,
       taskMeta(run.task, run.state, run.iteration),
       failure,
+      {
+        seq: result.record.seq,
+        ...turnParkEvidence(
+          run,
+          outcomeVerdict(result.outcome),
+          result.record.commit,
+        ),
+      },
     );
     return {};
   }

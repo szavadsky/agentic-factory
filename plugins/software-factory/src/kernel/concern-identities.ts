@@ -409,7 +409,10 @@ function chainAncestors(
 /**
  * A second upscope in one chain goes to the plan checker/architect, never
  * another follow-up: an upscope raised inside the chain of an earlier upscope
- * raise is handed off instead of opening yet another follow-up.
+ * raise is handed off instead of opening yet another follow-up. The
+ * `plan-checker` send-on is set only when no standing disposition exists, so
+ * a checker judgment (resolve/task/dismiss/architect), a fold, a duplicate
+ * or a PM hold on a chained raise is never overwritten.
  */
 export function markSecondUpscopeChain(
   states: readonly {
@@ -427,8 +430,7 @@ export function markSecondUpscopeChain(
   for (const state of states) {
     if (state.derived.kind !== "upscope") continue;
     const disposition = state.disposition;
-    if (disposition?.kind === "addressed" || disposition?.kind === "dismissed")
-      continue;
+    if (disposition !== undefined) continue;
     const second = state.derived.raisers.some(
       (raiser) =>
         raiserSlug(raiser) !== undefined &&

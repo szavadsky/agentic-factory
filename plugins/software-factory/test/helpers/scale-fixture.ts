@@ -20,7 +20,6 @@
  */
 
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import yaml from "yaml";
 import { loadConfigs } from "../../src/kernel/config.js";
@@ -76,7 +75,7 @@ import {
   doubledPackTexts as renderDoubledPackTexts,
   scalePackInputs,
 } from "./scale-packs.js";
-import { removeTree } from "./tmp.js";
+import { makeTmp, removeTree } from "./tmp.js";
 
 /** Historic goal-record concern lengths the fixture texts are sampled from. */
 export const HISTORIC_CONCERN_LENGTHS = {
@@ -183,7 +182,7 @@ function renderTurnPrompt(
 export async function buildScaleFixture(
   options: ScaleFixtureOptions = {},
 ): Promise<ScaleFixture> {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "scale-fixture-"));
+  const dir = makeTmp("scale-fixture-");
   const goalDir = path.join(dir, "goal");
   const store = createFolderStore(goalDir, undefined, {});
   await store.ensureLayout();

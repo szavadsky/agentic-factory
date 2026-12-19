@@ -12,6 +12,13 @@ import { textOfContent } from "../usage.js";
 /** The probe key when no tool is open: one probe per silence episode, like one per tool. */
 const NO_TOOL_KEY = "<no-tool>";
 
+/**
+ * Consecutive silent no-progress fires against one still-open tool that end
+ * the turn at the no-progress tier, so a dead tool hands off in minutes
+ * instead of holding the seat until abort; explicit `Silent N` waits never count.
+ */
+const OPEN_TOOL_SILENCE_FIRES = 3;
+
 /** A delivered probe's reply wait: its bound, the text so far, and the tool open at delivery. */
 interface PendingReply {
   boundMs: number;
@@ -19,6 +26,7 @@ interface PendingReply {
   live: string;
   frames: number;
   toolKey: string | undefined;
+  silentFires?: number;
 }
 
 /**
@@ -57,6 +65,8 @@ export class OmpTurnSilence {
   private replyNote: string | undefined;
   private replyTimeoutMs: number | undefined;
   private droppedByYield = false;
+  /** Silent fires counted against the currently open tool; reset when it closes, a new one opens, or an explicit Silent wait applies. */
+  private openToolSilentFires = 0;
 
   constructor(
     private readonly host: SilenceProbeHost,
@@ -81,6 +91,7 @@ export class OmpTurnSilence {
   /** Tracks the in-flight tool: a start opens one, any end closes it. */
   noteToolFrame(frame: any): void {
     if (frame?.type === "tool_execution_start") {
+      this.openToolSilentFires = 0;
       this.toolSeq += 1;
       const id =
         frame?.toolCallId ?? frame?.callId ?? frame?.toolId ?? frame?.id;
@@ -89,6 +100,7 @@ export class OmpTurnSilence {
           ? `tool:${id}#${this.toolSeq}`
           : `tool#${this.toolSeq}`;
     } else if (frame?.type === "tool_execution_end") {
+      this.openToolSilentFires = 0;
       this.openToolKey = undefined;
     }
   }
@@ -151,6 +163,7 @@ export class OmpTurnSilence {
    * extended to at most abort + N.
    */
   private applySilentWait(minutes: number): void {
+    this.openToolSilentFires = 0;
     const waitMs = silentWaitMs(minutes);
     this.pendingReply = undefined;
     this.replyNote = `reply Silent ${minutes}min`;
@@ -258,6 +271,15 @@ export class OmpTurnSilence {
     } else if (!this.steerCapable) {
       this.replyNote ??= "unprobeable: steer unsupported";
     }
+    if (this.openToolKey !== undefined) {
+      this.openToolSilentFires += 1;
+      if (this.openToolSilentFires >= OPEN_TOOL_SILENCE_FIRES) {
+        this.replyNote = `${this.replyNote ?? "unprobeable"}; open tool ${this.openToolKey} silent ${this.openToolSilentFires} fire(s)`;
+        this.host.reportDeadline(this.replyNote);
+        this.host.abort("no-progress");
+        return;
+      }
+    }
     this.host.reportDeadline(this.replyNote);
     this.host.resetNoProgress(outcome.wait);
   }
@@ -265,8 +287,7 @@ export class OmpTurnSilence {
   /**
    * Settles a delivered probe's reply wait: `Silent N` waits N, silence
    * aborts, anything else waits another no-progress round without re-probing.
-   * While the tool open at delivery is still open, total silence defers to
-   * the abort tier instead of aborting: a hung tool is bounded there.
+   * While the tool open at delivery is still open, total silence defers up to OPEN_TOOL_SILENCE_FIRES reply windows; beyond that the dead tool ends the turn at the no-progress tier instead of holding the seat until abort.
    */
   private onReplyDeadline(pending: PendingReply): void {
     this.pendingReply = undefined;
@@ -282,6 +303,14 @@ export class OmpTurnSilence {
       pending.toolKey !== undefined &&
       this.openToolKey === pending.toolKey
     ) {
+      pending.silentFires = (pending.silentFires ?? 0) + 1;
+      if (pending.silentFires >= OPEN_TOOL_SILENCE_FIRES) {
+        this.replyNote = `probe delivered, no reply within ${pending.boundMs}ms; open tool ${pending.toolKey} silent ${pending.silentFires} fire(s)`;
+        this.replyTimeoutMs = pending.boundMs;
+        this.host.reportDeadline(this.replyNote);
+        this.host.abort("no-progress");
+        return;
+      }
       this.pendingReply = pending;
       this.host.resetNoProgress(pending.boundMs);
       return;

@@ -5,6 +5,7 @@ import path from "node:path";
 import { evictStaleTmp } from "../../scripts/gates.js";
 import {
   SCRATCH_OWNER_FILE,
+  scratchVerdict,
   stampScratchOwner,
   type ScratchLiveness,
   type ScratchOwner,
@@ -96,7 +97,7 @@ describe("gates evictStaleTmp", () => {
     expect(fs.existsSync(freshGates)).toBe(true);
   });
 
-  it("leaves old dirs and files that do not match the factory patterns", () => {
+  it("leaves old unstamped dirs and files, but removes stamped abandoned acpx-stub dirs", () => {
     const foreignDir = plant("someone-else", 48);
     const stubOld = plant("acpx-stub-old", 48, DEAD_OWNER);
     const foreignFile = path.join(root, "factory-file");
@@ -107,7 +108,7 @@ describe("gates evictStaleTmp", () => {
     evictStaleTmp(root, 360, "", DEAD);
 
     expect(fs.existsSync(foreignDir)).toBe(true);
-    expect(fs.existsSync(stubOld)).toBe(true);
+    expect(fs.existsSync(stubOld)).toBe(false);
     expect(fs.existsSync(foreignFile)).toBe(true);
   });
 
@@ -187,6 +188,18 @@ describe("gates evictStaleTmp ownership", () => {
     evictStaleTmp(root, 360, "", liveness);
 
     expect(fs.existsSync(active)).toBe(true);
+  });
+
+  it("spares a stamped non-factory acpx-stub dir whose owner is still alive", () => {
+    const activeStub = plant("acpx-stub-active", 48, {
+      pid: 7,
+      start: "owner-token",
+    });
+    const liveness = fakeLiveness(new Map([[7, "owner-token"]]));
+
+    evictStaleTmp(root, 360, "", liveness);
+
+    expect(fs.existsSync(activeStub)).toBe(true);
   });
 
   it("reclaims an old dir whose stamped pid now belongs to a reuser", () => {
@@ -273,6 +286,19 @@ describe("gates evictStaleTmp ownership", () => {
 
     expect(fs.existsSync(mine)).toBe(true);
   });
+
+  it("makeTmp dirs carry this process's stamp and verdict active", () => {
+    const dir = makeTmp("gates-evict-test-mine-");
+    try {
+      const stamped = JSON.parse(
+        fs.readFileSync(path.join(dir, SCRATCH_OWNER_FILE), "utf8"),
+      ) as ScratchOwner;
+      expect(stamped.pid).toBe(process.pid);
+      expect(scratchVerdict(dir)).toEqual({ verdict: "active" });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("gates direct run scratch ownership", () => {
@@ -287,6 +313,10 @@ describe("gates direct run scratch ownership", () => {
     const exited = spawnSync(process.execPath, ["-e", ""]);
     expect(exited.pid).toBeGreaterThan(1);
     const abandoned = plant("factory-gates.abandoned", 48, {
+      pid: exited.pid as number,
+      start: "dead-token",
+    });
+    const abandonedStub = plant("acpx-stub-abandoned", 48, {
       pid: exited.pid as number,
       start: "dead-token",
     });
@@ -305,6 +335,7 @@ describe("gates direct run scratch ownership", () => {
     });
 
     expect(fs.existsSync(abandoned)).toBe(false);
+    expect(fs.existsSync(abandonedStub)).toBe(false);
     expect(fs.existsSync(foreign)).toBe(true);
     expect(fs.existsSync(active)).toBe(true);
     expect(fs.existsSync(uncertain)).toBe(true);

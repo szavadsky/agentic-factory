@@ -30,6 +30,7 @@ import type {
 import {
   clearEmptyFixStreak,
   raisePendingSignal,
+  setPark,
 } from "./derive-task-state.js";
 import { attributedFailures, isInfraCheck } from "./gates.js";
 import {
@@ -123,7 +124,7 @@ export function applyChecks(
     isTimeoutOrCrashStop(rec.stop)
   ) {
     if (!isRecoverySealedCrash(rec))
-      recordStepCrashRepeat(state, rec.step, rec.stop);
+      recordStepCrashRepeat(state, rec, rec.stop);
     return;
   }
   const pending = state.pendingChecks;
@@ -300,14 +301,17 @@ export function applyMerge(
   else if (cause?.kind === "conflict")
     applyMergeConflict(context, state, cause);
   else if (cause?.kind === "infra") return;
-  else if (cause?.kind === "no-progress" || cause?.kind === "merge-failed") {
-    state.park = cause;
-    state.phase = "parked";
-  } else {
-    state.park = cause
-      ? makeCause("merge-failed", formatCause(cause))
-      : makeCause("merge-failed", "merge failed without a recorded cause");
-    state.phase = "parked";
+  else {
+    raisePendingSignal(
+      state,
+      {
+        kind: "merge-failed",
+        evidence: cause
+          ? formatCause(cause)
+          : "merge failed without a recorded cause",
+      },
+      { kind: "merge" },
+    );
   }
 }
 
@@ -438,7 +442,7 @@ export function applyScriptFailure(
     state.lastAgentCrashStep = undefined;
     return;
   }
-  recordStepCrashRepeat(state, rec.step, stop);
+  recordStepCrashRepeat(state, rec, stop);
 }
 
 /**
@@ -448,9 +452,10 @@ export function applyScriptFailure(
  */
 export function recordStepCrashRepeat(
   state: ReduceState,
-  step: string,
+  rec: StepRecord,
   stop: StepRecord["stop"],
 ): void {
+  const step = rec.step;
   if (state.lastInfraStep === step) state.infraRepeatCount += 1;
   else {
     state.lastInfraStep = step;
@@ -461,11 +466,14 @@ export function recordStepCrashRepeat(
   if (isDecideStep(step)) {
     // The deciding agent itself stopped twice: keep the signal it owed for the
     // PM instead of redispatching the same turn forever.
-    state.park = makeCause(
-      state.pendingSignal?.kind ?? "infra",
-      `${state.pendingSignal?.evidence ?? infraDetail(stop)}; the decide turn stopped twice`,
+    setPark(
+      state,
+      rec,
+      makeCause(
+        state.pendingSignal?.kind ?? "infra",
+        `${state.pendingSignal?.evidence ?? infraDetail(stop)}; the decide turn stopped twice`,
+      ),
     );
-    state.phase = "parked";
     return;
   }
   raisePendingSignal(

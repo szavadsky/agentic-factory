@@ -148,7 +148,10 @@ describe("CI/CD unblock turn: failing and slow scenarios", () => {
       const flowRepo = setupFlowRepo({
         semaphores: [{ name: "overall", max: 2 }],
         limits: { overallSemaphore: "overall" },
-        gates: [{ id: "tests", command: "true", timeoutSec: 1.5 }],
+        gates: [
+          { id: "tests", command: "true", tier: "slow", timeoutSec: 30 },
+          { id: "test", command: "true", timeoutSec: 1.5 },
+        ],
       });
       reposToClean.push(flowRepo.repo);
       const { repo, goal } = flowRepo;

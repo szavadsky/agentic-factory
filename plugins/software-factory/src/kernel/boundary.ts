@@ -55,7 +55,6 @@ export async function runBoundary(
   if (context.infraStop) return infraResult(context.infraStop);
   const gate = await boundaryGate(context, {
     checkerRouted: checker?.consult ?? false,
-    budgetSpent: checker?.budgetSpent ?? false,
   });
   if (!gate.consult)
     return boundaryResult(context, "continue", { cause: gate.cause });

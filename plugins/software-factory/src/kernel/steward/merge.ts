@@ -214,9 +214,16 @@ async function syncSiblingRepos(
     if (sync.kind === "current" || sync.kind === "merged") continue;
     const repo = path.basename(paths.repoRoot);
     await abortMerge(worktree);
-    const named =
-      sync.paths.map((file) => `${repo}/${file}`).join(", ") ||
-      `${repo}: git reported no unmerged paths`;
+    const shown = sync.paths.slice(0, 20);
+    const named = shown.length
+      ? `${shown.map((file) => `${repo}/${file}`).join(", ")}${
+          sync.paths.length > shown.length
+            ? `, +${sync.paths.length - shown.length} more`
+            : ""
+        }`
+      : sync.kind === "dropped" && sync.detail
+        ? `${repo}: ${sync.detail}`
+        : `${repo}: git reported no unmerged paths`;
     return {
       ok: false,
       cause: makeCause("base-conflict", named),

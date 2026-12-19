@@ -172,6 +172,9 @@ function taskStateFor(
   supersededBy: string | undefined,
 ): TaskState {
   const terminal = reduction.terminal;
+  const parkEvidence = terminal
+    ? terminal.parkEvidence
+    : reduction.parkEvidence;
   return {
     status,
     ...(task.epic !== undefined ? { epic: task.epic } : {}),
@@ -192,6 +195,7 @@ function taskStateFor(
     commit: terminal?.commit ?? reduction.commit,
     verdict: reduction.verdict,
     park: terminal ? undefined : reduction.park,
+    ...(parkEvidence !== undefined ? { parkEvidence } : {}),
     gateFix: terminal ? undefined : reduction.gateFix,
     gateLastCall: terminal ? undefined : reduction.gateLastCall,
     decideCalls: reduction.decideCalls,

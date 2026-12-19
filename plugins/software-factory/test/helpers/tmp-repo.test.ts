@@ -2,6 +2,7 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
+import { SCRATCH_OWNER_FILE } from "../../src/core/scratch-owner.js";
 import { makeTmp, tmpBase } from "./tmp.js";
 import { createTmpRepo } from "./tmp-repo.js";
 
@@ -39,6 +40,23 @@ describe("createTmpRepo", () => {
     try {
       expect(repo.git(["config", "maintenance.auto"]).stdout).toBe("false");
       expect(repo.git(["config", "gc.auto"]).stdout).toBe("0");
+    } finally {
+      repo.cleanup();
+    }
+  });
+
+  test("default createWorktree succeeds directly under tmpBase with a clean status and no scratch owner file", () => {
+    const repo = createTmpRepo();
+    try {
+      const worktree = repo.createWorktree("default-wt");
+      expect(fs.existsSync(worktree)).toBe(true);
+      expect(path.dirname(worktree)).toBe(tmpBase());
+      expect(fs.existsSync(path.join(worktree, SCRATCH_OWNER_FILE))).toBe(
+        false,
+      );
+      expect(
+        repo.git(["status", "--porcelain"], { cwd: worktree }).stdout,
+      ).toBe("");
     } finally {
       repo.cleanup();
     }

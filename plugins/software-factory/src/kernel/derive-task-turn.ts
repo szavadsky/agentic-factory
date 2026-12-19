@@ -22,6 +22,7 @@ import {
   raiseContainmentSignal,
   raisePendingSignal,
   routeResolve,
+  setPark,
 } from "./derive-task-state.js";
 import {
   applyAdjudicator,
@@ -74,7 +75,7 @@ export function applyAgentTurn(
   if (isInfra && !hasOutcome) {
     if (stop?.cause === "overflow") raiseOverflowSignal(state, rec, stop);
     else if (isTimeoutOrCrash && !isRecoverySealedCrash(rec)) {
-      recordStepCrashRepeat(state, rec.step, stop);
+      recordStepCrashRepeat(state, rec, stop);
       state.lastAgentCrashStep = rec.step;
     }
     return;
@@ -123,11 +124,14 @@ function raiseOverflowSignal(
   if (isDecideStep(rec.step)) {
     // The deciding agent itself could not run: keep the signal it owed and let
     // the PM settle it instead of redispatching the same turn forever.
-    state.park = makeCause(
-      state.pendingSignal?.kind ?? "overflow",
-      `${state.pendingSignal?.evidence ?? "no signal"}; the decide turn overflowed`,
+    setPark(
+      state,
+      rec,
+      makeCause(
+        state.pendingSignal?.kind ?? "overflow",
+        `${state.pendingSignal?.evidence ?? "no signal"}; the decide turn overflowed`,
+      ),
     );
-    state.phase = "parked";
     return;
   }
   raisePendingSignal(

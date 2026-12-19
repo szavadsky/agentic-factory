@@ -217,6 +217,36 @@ function typedCausesPart3() {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("writes park evidence beside the cause", async () => {
+    const root = makeTmp("factory-cause-");
+    const store = createFolderStore(path.join(root, "goal"), undefined, {});
+    try {
+      await store.ensureLayout();
+      await appendPark(
+        store,
+        { iteration: 1, slug: "alpha", round: 1, revision: 0 },
+        makeCause("gates", "unit"),
+        {
+          step: "decide",
+          seq: 7,
+          verdict: "reject",
+          branch: "factory/demo/alpha",
+          commit: "c1",
+        },
+      );
+      const [record] = await store.listRecords();
+      expect(record!.parkEvidence).toEqual({
+        step: "decide",
+        seq: 7,
+        verdict: "reject",
+        branch: "factory/demo/alpha",
+        commit: "c1",
+      });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 }
 
 function typedCausesPart4() {
@@ -233,15 +263,18 @@ function typedCausesPart4() {
       startedAt: new Date(seq).toISOString(),
       endedAt: new Date(seq + 1).toISOString(),
     });
-    // A blocked kind whose detail quotes a conflict stays a merge failure.
+    // A blocked kind stays a merge-failed signal for the decider, even when
+    // its detail quotes a conflict.
     const blocked = derive(
       [task("alpha")],
       [merge(1, makeCause("blocked", "conflict: a.ts"))],
     );
-    expect(blocked.tasks.alpha!.phase).toBe("parked");
-    expect(blocked.tasks.alpha!.park).toEqual(
-      makeCause("merge-failed", "blocked: conflict: a.ts"),
-    );
+    expect(blocked.tasks.alpha!.phase).toBe("decide");
+    expect(blocked.tasks.alpha!.park).toBeUndefined();
+    expect(blocked.tasks.alpha!.pendingSignal).toEqual({
+      kind: "merge-failed",
+      evidence: "blocked: conflict: a.ts",
+    });
     // A conflict kind routes to the resolve step whatever its detail says.
     const conflict = derive(
       [task("alpha")],

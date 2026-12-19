@@ -13,6 +13,8 @@ import { ConfigError } from "./config/load.js";
 import { packageRoot } from "./config/repo-schema.js";
 import { loadPrompts } from "./prompts.js";
 import { scriptMeta } from "./record.js";
+import { carrySemaphoresAcrossReload } from "./semaphores.js";
+import type { SemaphoreMaximaSnapshot } from "./semaphores-types.js";
 import type { ConfigBundle, KernelRuntime, LaunchTarget } from "./types.js";
 
 export const CONFIG_RELOAD_STEP = "config-reload";
@@ -30,6 +32,16 @@ interface PendingConfigFailure {
 const pendingConfigFailures = new WeakMap<
   KernelRuntime,
   PendingConfigFailure
+>();
+
+/**
+ * Successful sync reloads queue their maxima snapshot here because the sync
+ * path cannot append a record; the next async `maybeReloadConfigs` drains the
+ * queue under that turn's meta.
+ */
+const pendingConfigReloads = new WeakMap<
+  KernelRuntime,
+  SemaphoreMaximaSnapshot[]
 >();
 
 function hashKey(hashes: ReturnType<typeof configContentHashes>): string {
@@ -60,6 +72,52 @@ function writeConfigOutboxSync(runtime: KernelRuntime, text: string): void {
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, body, "utf8");
   fs.renameSync(tmp, file);
+}
+
+/** Renders the semaphore maxima before/after a reload, `-` for an absent side. */
+function reloadSuccessText(snapshot: SemaphoreMaximaSnapshot): string {
+  const before = snapshot.before;
+  const after = snapshot.after;
+  const names = [
+    ...new Set([...Object.keys(before), ...Object.keys(after)]),
+  ].sort();
+  if (names.length === 0) {
+    return "config reloaded; semaphore maxima: none";
+  }
+  const parts = names.map((name) => {
+    const oldMax = before[name];
+    const newMax = after[name];
+    return `${name} ${oldMax ?? "-"}->${newMax ?? "-"}`;
+  });
+  return `config reloaded; semaphore maxima: ${parts.join(", ")}`;
+}
+
+/** Appends the success record for a reload under the turn's meta. */
+async function recordReloadSuccess(
+  runtime: KernelRuntime,
+  meta: { iteration: number; slug?: string; round?: number },
+  snapshot: SemaphoreMaximaSnapshot,
+): Promise<void> {
+  await runtime.store.appendRecord(
+    scriptMeta(meta.iteration, CONFIG_RELOAD_STEP, {
+      ...(meta.slug ? { slug: meta.slug } : {}),
+      ...(meta.round !== undefined ? { round: meta.round } : {}),
+    }),
+    { ok: true, cause: makeCause("note", reloadSuccessText(snapshot)) },
+  );
+}
+
+/** Records every queued sync-side reload success, in order, under this turn's meta. */
+async function drainPendingReloadSuccesses(
+  runtime: KernelRuntime,
+  meta: { iteration: number; slug?: string; round?: number },
+): Promise<void> {
+  const queue = pendingConfigReloads.get(runtime);
+  if (!queue) return;
+  pendingConfigReloads.delete(runtime);
+  for (const snapshot of queue) {
+    await recordReloadSuccess(runtime, meta, snapshot);
+  }
 }
 
 /**
@@ -127,19 +185,31 @@ function changedLayerHashes(
   return current;
 }
 
-/** Re-reads every layer via reloadTarget/reloadBundle and swaps runtime state. */
-function reloadNow(runtime: KernelRuntime): void {
+/**
+ * Re-reads every layer via reloadTarget/reloadBundle and swaps runtime state,
+ * carrying the live semaphore pool across. Returns the semaphore maxima
+ * before/after the reload.
+ */
+function reloadNow(runtime: KernelRuntime): SemaphoreMaximaSnapshot {
   const target = reloadTarget(runtime);
   const configs = reloadBundle(runtime, target);
-  runtime.configs = configs;
-  runtime.limits = toLimits(configs);
-  runtime.prompts = loadPrompts(configs.process, target, {
+  // Load prompts before carrying/swapping any runtime state: if a prompt
+  // edit is unloadable, the throw must leave the running configs/limits/
+  // prompts untouched so the caller's unloadable handling keeps the old
+  // config (with stale hashes), rather than stranding the runtime with
+  // the new configs/limits but the old prompts.
+  const prompts = loadPrompts(configs.process, target, {
     aliases: configs.run.aliases,
     runConfigPath: configs.files?.run,
     run: configs.run,
     repo: configs.repo,
     goalDir: runtime.paths.goalDir,
   });
+  const snapshot = carrySemaphoresAcrossReload(runtime.configs, configs);
+  runtime.configs = configs;
+  runtime.limits = toLimits(configs);
+  runtime.prompts = prompts;
+  return snapshot;
 }
 
 /**
@@ -155,7 +225,13 @@ export function reloadConfigsIfChanged(runtime: KernelRuntime): boolean {
   const current = changedLayerHashes(runtime);
   if (!current) return false;
   try {
-    reloadNow(runtime);
+    const snapshot = reloadNow(runtime);
+    const queue = pendingConfigReloads.get(runtime);
+    if (queue) {
+      queue.push(snapshot);
+    } else {
+      pendingConfigReloads.set(runtime, [snapshot]);
+    }
     pendingConfigFailures.delete(runtime);
     return true;
   } catch (err) {
@@ -183,11 +259,13 @@ export async function maybeReloadConfigs(
   runtime: KernelRuntime,
   meta: { iteration: number; slug?: string; round?: number },
 ): Promise<boolean> {
+  await drainPendingReloadSuccesses(runtime, meta);
   const current = changedLayerHashes(runtime);
   if (!current) return false;
   try {
-    reloadNow(runtime);
+    const snapshot = reloadNow(runtime);
     pendingConfigFailures.delete(runtime);
+    await recordReloadSuccess(runtime, meta, snapshot);
     return true;
   } catch (err) {
     runtime.configs.hashes = current;

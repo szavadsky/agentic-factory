@@ -1,11 +1,14 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { hostOs } from "../../src/core/os/index.js";
 import { FakeHarness, fakeTurnIdentity } from "../../src/harness/fake/index.js";
 import { CICD_REPAIR_TYPE } from "../../src/kernel/cicd-repair-types.js";
 import { readSkips } from "../../src/kernel/cicd-skip.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDevPipeline } from "../../src/kernel/dev-cicd.js";
+import { recoverCicdConcern } from "../../src/kernel/dev-cicd-flaky.js";
+import { runDeclaredTestsGate } from "../../src/kernel/dev-cicd-ledger.js";
 import { DEV_PIPELINE_STEP } from "../../src/kernel/dev-cicd-types.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import type { OpenDevCicdConcern } from "../../src/kernel/types.js";
@@ -139,6 +142,9 @@ async function setup(opts: {
   runnerSleep?: boolean;
   runnerSleepMs?: number;
   tier?: "fast" | "slow";
+  runnerStderr?: readonly string[];
+  runnerIgnoreSigterm?: boolean;
+  gateStderr?: string;
 }) {
   const flowRepo = setupFlowRepo({
     gates: [{ id: "tests", command: GATE_COMMAND, tier: opts.tier }],
@@ -149,18 +155,30 @@ async function setup(opts: {
   const gateLog = path.join(repo.dir, "gate.log");
   repo.writeFile(
     ".factory/tests-gate.sh",
-    `echo "$PWD" >> ${JSON.stringify(gateLog)}\necho "gate red" >&2\nexit ${opts.gateExit ?? 0}\n`,
+    [
+      `echo "$PWD" >> ${JSON.stringify(gateLog)}`,
+      ...((opts.gateStderr ?? "gate red") === ""
+        ? []
+        : [`echo ${JSON.stringify(opts.gateStderr ?? "gate red")} >&2`]),
+      `exit ${opts.gateExit ?? 0}`,
+      "",
+    ].join("\n"),
   );
   if (opts.runnerExit !== undefined) {
     repo.writeFile(
       "pkg/scripts/run-tests.ts",
       [
+        ...(opts.runnerIgnoreSigterm
+          ? ['process.on("SIGTERM", () => {});']
+          : []),
         'import fs from "node:fs";',
         `fs.appendFileSync(${JSON.stringify(runnerLog)}, JSON.stringify({ cwd: process.cwd(), argv: process.argv.slice(2) }) + "\\n");`,
         (opts.runnerSleepMs ?? (opts.runnerSleep ? 30_000 : 0)) > 0
           ? `await Bun.sleep(${opts.runnerSleepMs ?? (opts.runnerSleep ? 30_000 : 0)});`
           : "",
-        `console.error("runner red");`,
+        ...(opts.runnerStderr ?? ["runner red"]).map(
+          (line) => `console.error(${JSON.stringify(line)});`,
+        ),
         `process.exit(${opts.runnerExit});`,
       ].join("\n"),
     );
@@ -183,10 +201,16 @@ async function runDeadlineScenario(opts: {
   summary: string;
   windowsTimeoutSec?: number;
   platform?: "windows" | "linux" | "darwin";
+  runnerStderr?: readonly string[];
+  runnerIgnoreSigterm?: boolean;
 }) {
   const { runtime, runnerLog } = await setup({
     runnerExit: opts.runnerExit ?? 0,
     runnerSleepMs: opts.sleepMs,
+    ...(opts.runnerStderr ? { runnerStderr: opts.runnerStderr } : {}),
+    ...(opts.runnerIgnoreSigterm
+      ? { runnerIgnoreSigterm: opts.runnerIgnoreSigterm }
+      : {}),
   });
   const gate = runtime.configs.repo.gates.find((g) => g.id === "tests")!;
   gate.timeoutSec = 3;
@@ -194,12 +218,12 @@ async function runDeadlineScenario(opts: {
     gate.windowsTimeoutSec = opts.windowsTimeoutSec;
   }
   const concernForRun: OpenDevCicdConcern =
-    opts.kind === "too-slow"
+    opts.kind === "failing" || opts.kind === "too-slow" || opts.kind === "flaky"
       ? {
           concernSeq: 1,
           slug: "dev-1",
           step: "implement",
-          kind: "too-slow",
+          kind: opts.kind,
           summary: opts.summary,
         }
       : concern("dev-1", opts.summary);
@@ -215,6 +239,45 @@ async function runDeadlineScenario(opts: {
     res,
     runnerLog,
     summary: res.record.cicdPipeline?.summary ?? "",
+  };
+}
+
+async function runGenuineSlowScenario(opts: {
+  sleepMs: number;
+  windowsTimeoutSec?: number;
+  platform?: "windows" | "linux" | "darwin";
+}) {
+  const { runtime, runnerLog } = await setup({
+    runnerExit: 0,
+    runnerSleepMs: opts.sleepMs,
+  });
+  const gate = runtime.configs.repo.gates.find((g) => g.id === "tests")!;
+  gate.timeoutSec = 3;
+  if (opts.windowsTimeoutSec !== undefined) {
+    gate.windowsTimeoutSec = opts.windowsTimeoutSec;
+  }
+  const recovered = await recoverCicdConcern(
+    runtime,
+    {
+      concernSeq: 1,
+      slug: "dev-1",
+      step: "implement",
+      kind: "too-slow",
+      summary: "pkg/test/a.test.ts is slow",
+    },
+    taskWorktreePath(runtime, "dev-1"),
+    10,
+    {
+      iteration: 1,
+      ...(opts.platform ? { platform: opts.platform } : {}),
+    },
+  );
+  return {
+    runtime,
+    recovered,
+    runnerLog,
+    summary: "error" in recovered ? recovered.error : recovered.summary,
+    skipTests: "error" in recovered ? undefined : recovered.skipTests,
   };
 }
 
@@ -359,8 +422,10 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
     // the killed runner's worktree releases a moment after the wall on Windows, so cleanup must not race the lock
     await Bun.sleep(2_000);
   }, 60_000);
+});
 
-  it("yields an advisory deadline-expiry verdict when one re-run finishes in the slack beyond the deadline", async () => {
+describe("dev CI/CD concern confirmation wall", () => {
+  it("yields an advisory deadline-expiry verdict when one re-run crosses the wall", async () => {
     const { runtime, res, runnerLog, summary } = await runDeadlineScenario({
       sleepMs: 3_200,
       summary: "pkg/test/a.test.ts flakes",
@@ -394,7 +459,7 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
     expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(0);
   }, 60_000);
 
-  it("yields an advisory deadline-expiry verdict when a second target is scheduled after a first confirmed too-slow target consumed the deadline", async () => {
+  it("yields an advisory deadline-expiry verdict when a too-slow re-run crosses the wall, starting no second target", async () => {
     const { runtime, res, runnerLog, summary } = await runDeadlineScenario({
       kind: "too-slow",
       sleepMs: 3_200,
@@ -404,11 +469,14 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
     expect(res.outcome).toBe("cannot close");
     expect(res.record.cicdPipeline?.couldNotStart).toBe(true);
     expect(summary).toContain("deadline expired");
-    expect(summary).toContain("test/b.test.ts");
+    expect(summary).toContain("test/a.test.ts");
+    expect(summary).not.toContain("skipping");
     expect(readLines(runnerLog)).toHaveLength(1);
     expect(readSkips(runtime.store.goalDir)).toEqual([]);
     const tasks = await runtime.store.listTasks();
     expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(0);
+
+    if (process.platform === "win32") await Bun.sleep(2_000);
   }, 60_000);
 
   it("yields an advisory deadline-expiry verdict when two short targets exceed the deadline together", async () => {
@@ -440,22 +508,27 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
     expect(readLines(runnerLog)).toHaveLength(2);
   }, 60_000);
 
-  it("keeps the too-slow classification for a re-run over the suite bound", async () => {
+  it("yields advisory only when a slow re-run crosses the wall", async () => {
     const { runtime, res, runnerLog, summary } = await runDeadlineScenario({
       kind: "too-slow",
       sleepMs: 3_200,
       summary: "pkg/test/a.test.ts is slow",
     });
 
-    expect(res.outcome).toBe("temporary workaround");
-    expect(res.record.cicdPipeline?.couldNotStart).not.toBe(true);
-    expect(summary).toContain("wall over suite bound (3000ms)");
-    expect(summary).not.toContain("deadline expired");
+    expect(res.outcome).toBe("cannot close");
+    expect(res.record.cicdPipeline?.couldNotStart).toBe(true);
+    expect(summary).toContain("deadline expired");
+    expect(summary).not.toContain("wall over suite bound");
+    expect(summary).not.toContain("skipping");
     expect(readLines(runnerLog)).toHaveLength(1);
-    expect(readSkips(runtime.store.goalDir)).toHaveLength(1);
+    expect(readSkips(runtime.store.goalDir)).toEqual([]);
+    const tasks = await runtime.store.listTasks();
+    expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(0);
+
+    if (process.platform === "win32") await Bun.sleep(2_000);
   }, 60_000);
 
-  it("keeps the too-slow classification under the windows suite bound override", async () => {
+  it("yields advisory only when a slow re-run crosses the wall under the windows suite bound override", async () => {
     const { runtime, res, runnerLog, summary } = await runDeadlineScenario({
       kind: "too-slow",
       sleepMs: 3_200,
@@ -464,15 +537,44 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
       summary: "pkg/test/a.test.ts is slow",
     });
 
-    expect(res.outcome).toBe("temporary workaround");
-    expect(res.record.cicdPipeline?.couldNotStart).not.toBe(true);
-    expect(summary).toContain("wall over suite bound (2000ms)");
-    expect(summary).not.toContain("deadline expired");
+    expect(res.outcome).toBe("cannot close");
+    expect(res.record.cicdPipeline?.couldNotStart).toBe(true);
+    expect(summary).toContain("deadline expired");
+    expect(summary).toContain("2s deadline");
+    expect(summary).not.toContain("wall over suite bound");
     expect(readLines(runnerLog)).toHaveLength(1);
-    expect(readSkips(runtime.store.goalDir)).toHaveLength(1);
+    expect(readSkips(runtime.store.goalDir)).toEqual([]);
+    const tasks = await runtime.store.listTasks();
+    expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(0);
+
+    if (process.platform === "win32") await Bun.sleep(2_000);
   }, 60_000);
 
-  it("yields an advisory deadline-expiry verdict for a no-target full-suite re-run finishing in the slack", async () => {
+  it("confirms a slow re-run over the suite bound strictly inside an unexpired outer budget", async () => {
+    const { runnerLog, summary, skipTests } = await runGenuineSlowScenario({
+      sleepMs: 3_200,
+    });
+
+    expect(summary).toContain("wall over suite bound (3000ms)");
+    expect(summary).not.toContain("deadline expired");
+    expect(skipTests).toEqual(["pkg/test/a.test.ts"]);
+    expect(readLines(runnerLog)).toHaveLength(1);
+  }, 60_000);
+
+  it("confirms a slow re-run under the windows suite bound strictly inside an unexpired outer budget", async () => {
+    const { runnerLog, summary, skipTests } = await runGenuineSlowScenario({
+      sleepMs: 2_200,
+      windowsTimeoutSec: 2,
+      platform: "windows",
+    });
+
+    expect(summary).toContain("wall over suite bound (2000ms)");
+    expect(summary).not.toContain("deadline expired");
+    expect(skipTests).toEqual(["pkg/test/a.test.ts"]);
+    expect(readLines(runnerLog)).toHaveLength(1);
+  }, 60_000);
+
+  it("yields an advisory deadline-expiry verdict for a no-target full-suite re-run crossing the wall", async () => {
     const { runtime, res, runnerLog, summary } = await runDeadlineScenario({
       sleepMs: 3_200,
       summary: "the suite flakes",
@@ -535,6 +637,202 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
     expect(res.record.cicdPipeline?.summary).toContain(
       'tests gate "tests" could not run',
     );
+  }, 60_000);
+});
+
+describe("dev CI/CD concern infrastructure classification", () => {
+  it("classifies a test-slot refusal as advisory infrastructure, not a red test", async () => {
+    const { runtime, res, runnerLog, summary } = await runDeadlineScenario({
+      kind: "failing",
+      sleepMs: 0,
+      runnerExit: 126,
+      runnerStderr: ["tests gate: test slot wait exceeded: holder pid 42"],
+      summary: "pkg/test/a.test.ts fails",
+    });
+
+    expect(res.ok).toBe(true);
+    expect(res.outcome).toBe("cannot close");
+    expect(res.record.cicdPipeline?.couldNotStart).toBe(true);
+    expect(summary).toContain("test slot wait exceeded: holder pid 42");
+    expect(summary).toContain("could not run");
+    expect(summary).not.toContain("skipping");
+    expect(summary).not.toContain("also red");
+    expect(readLines(runnerLog)).toHaveLength(1);
+    expect(readSkips(runtime.store.goalDir)).toEqual([]);
+    const tasks = await runtime.store.listTasks();
+    expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(0);
+  }, 60_000);
+
+  it("classifies a launch failure as advisory infrastructure without retrying as red", async () => {
+    const { runtime, res, runnerLog, summary } = await runDeadlineScenario({
+      kind: "flaky",
+      sleepMs: 0,
+      runnerExit: 127,
+      runnerStderr: ["command not found: turbo"],
+      summary: "pkg/test/a.test.ts flakes",
+    });
+
+    expect(res.ok).toBe(true);
+    expect(res.outcome).toBe("cannot close");
+    expect(res.record.cicdPipeline?.couldNotStart).toBe(true);
+    expect(summary).toContain("could not run");
+    expect(summary).toContain("exit 127");
+    expect(summary).toContain("also red: command not found: turbo");
+    expect(summary).not.toContain("skipping");
+    expect(readLines(runnerLog)).toHaveLength(1);
+    expect(readSkips(runtime.store.goalDir)).toEqual([]);
+    const tasks = await runtime.store.listTasks();
+    expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(0);
+  }, 60_000);
+
+  it("surfaces sweep settlement after the slow threshold as infrastructure, with the actual red separately", async () => {
+    const { runtime, runnerLog } = await setup({
+      runnerExit: 126,
+      runnerSleepMs: 3_150,
+      runnerStderr: [
+        "actual test red: pkg/test/a.test.ts > boom",
+        "tests gate: sweep settlement unresolved: seam cleanup unresolved for seam s",
+      ],
+    });
+    const gate = runtime.configs.repo.gates.find((g) => g.id === "tests")!;
+    gate.timeoutSec = 3;
+
+    const recovered = await recoverCicdConcern(
+      runtime,
+      {
+        concernSeq: 1,
+        slug: "dev-1",
+        step: "implement",
+        kind: "too-slow",
+        summary: "pkg/test/a.test.ts is slow",
+      },
+      taskWorktreePath(runtime, "dev-1"),
+      10,
+      { iteration: 1 },
+    );
+    expect("error" in recovered).toBe(true);
+    if ("error" in recovered) {
+      expect(recovered.couldNotStart).toBe(true);
+      expect(recovered.error).toContain(
+        "sweep settlement unresolved: seam cleanup unresolved for seam s",
+      );
+      expect(recovered.error).toContain(
+        "also red: actual test red: pkg/test/a.test.ts > boom",
+      );
+    }
+    expect(readLines(runnerLog)).toHaveLength(1);
+  }, 60_000);
+
+  it.skipIf(process.platform === "win32")(
+    "classifies an unverified termination after the slow threshold as infrastructure",
+    async () => {
+      const { runtime, runnerLog } = await setup({
+        runnerExit: 0,
+        runnerSleepMs: 30_000,
+        runnerIgnoreSigterm: true,
+      });
+      const gate = runtime.configs.repo.gates.find((g) => g.id === "tests")!;
+      gate.timeoutSec = 3;
+
+      const recovered = await recoverCicdConcern(
+        runtime,
+        {
+          concernSeq: 1,
+          slug: "dev-1",
+          step: "implement",
+          kind: "too-slow",
+          summary: "pkg/test/a.test.ts is slow",
+        },
+        taskWorktreePath(runtime, "dev-1"),
+        10,
+        { iteration: 1 },
+      );
+      expect("error" in recovered).toBe(true);
+      if ("error" in recovered) {
+        expect(recovered.couldNotStart).toBe(true);
+        expect(recovered.error).toContain("unverified");
+        expect(recovered.error).not.toContain("exceeded suite bound");
+      }
+      expect(readLines(runnerLog)).toHaveLength(1);
+
+      await Bun.sleep(2_000);
+    },
+    60_000,
+  );
+
+  it("keeps a settled actual red as a temporary workaround with a skip and a repair task", async () => {
+    const { runtime, res, summary } = await runDeadlineScenario({
+      kind: "failing",
+      sleepMs: 0,
+      runnerExit: 1,
+      runnerStderr: ["actual test red: pkg/test/a.test.ts > boom"],
+      summary: "pkg/test/a.test.ts fails",
+    });
+
+    expect(res.outcome).toBe("temporary workaround");
+    expect(summary).toContain("still red");
+    expect(readSkips(runtime.store.goalDir)).toHaveLength(1);
+    const tasks = await runtime.store.listTasks();
+    expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(1);
+  }, 60_000);
+});
+
+describe("runDeclaredTestsGate infra cause append", () => {
+  const runDirect = (runtime: Parameters<typeof runDeclaredTestsGate>[0]) =>
+    runDeclaredTestsGate(
+      runtime,
+      concern("dev-1", "pkg/test/a.test.ts flakes"),
+      taskWorktreePath(runtime, "dev-1"),
+      60_000,
+      "tests",
+      { iteration: 1 },
+    );
+
+  it("appends details.cause to the advisory error when the summary lacks it", async () => {
+    const { runtime } = await setup({
+      gateExit: 127,
+      gateStderr: "turbo: command not found",
+    });
+    const res = await runDirect(runtime);
+
+    expect("error" in res).toBe(true);
+    if ("error" in res) {
+      expect(res.couldNotStart).toBe(true);
+      expect(res.error).toBe(
+        'tests gate "tests" could not run: exit 127; turbo: command not found',
+      );
+    }
+  }, 60_000);
+
+  it("does not duplicate a cause the summary already includes", async () => {
+    const { runtime } = await setup({ gateExit: 127, gateStderr: "" });
+    const res = await runDirect(runtime);
+
+    expect("error" in res).toBe(true);
+    if ("error" in res) {
+      expect(res.couldNotStart).toBe(true);
+      expect(res.error).toBe('tests gate "tests" could not run: exit 127');
+    }
+  }, 60_000);
+
+  it("appends the unresolved cleanup cause ahead of the start cause", async () => {
+    const { runtime } = await setup({
+      gateExit: 127,
+      gateStderr: "turbo: command not found",
+    });
+    const spy = spyOn(hostOs(), "processes").mockReturnValue(undefined);
+    try {
+      const res = await runDirect(runtime);
+
+      expect("error" in res).toBe(true);
+      if ("error" in res) {
+        expect(res.couldNotStart).toBe(true);
+        expect(res.error).toContain("seam cleanup unresolved");
+        expect(res.error).not.toContain("turbo: command not found");
+      }
+    } finally {
+      spy.mockRestore();
+    }
   }, 60_000);
 });
 

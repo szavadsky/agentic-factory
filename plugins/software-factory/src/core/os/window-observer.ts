@@ -10,11 +10,13 @@
 import type {
   DedicatedWindow,
   RawWindowEvent,
+  RawWindowLoss,
   SeededConsole,
   SeededTab,
   WindowControlCounts,
   WindowControlRound,
   WindowGap,
+  WindowLossRecord,
   WindowObserver,
   WindowObserverReport,
   WindowObserverSource,
@@ -49,6 +51,7 @@ function compareSeq(a: WindowSighting, b: WindowSighting): number {
 /** One bracketed observation over one source. */
 class WindowObservation implements WindowObserver {
   private readonly sightings: WindowSighting[] = [];
+  private readonly losses: (RawWindowLoss & { phase: WindowPhase })[] = [];
   private readonly gaps: WindowGap[] = [];
   private readonly controls: Record<WindowControlRound, WindowControlCounts> = {
     before: { console: 0, tab: 0 },
@@ -83,6 +86,10 @@ class WindowObservation implements WindowObserver {
       phase: this.phase,
       atMs: event.atMs,
     });
+  }
+
+  private onLoss(loss: RawWindowLoss): void {
+    this.losses.push({ ...loss, phase: this.phase });
   }
 
   /** Pumps the source queue until `found` holds or the wait runs out. */
@@ -158,8 +165,9 @@ class WindowObservation implements WindowObserver {
     let quietSince = Date.now();
     for (;;) {
       this.source.pump();
-      if (this.sightings.length !== lastCount) {
-        lastCount = this.sightings.length;
+      const count = this.sightings.length + this.losses.length;
+      if (count !== lastCount) {
+        lastCount = count;
         quietSince = Date.now();
       }
       if (Date.now() - quietSince >= this.timings.drainQuietMs) return;
@@ -265,6 +273,22 @@ class WindowObservation implements WindowObserver {
     }
   }
 
+  private resolveLosses(): WindowLossRecord[] {
+    return this.losses.map((loss) => {
+      const resolution =
+        loss.pid !== undefined && this.baselinePids.has(loss.pid)
+          ? "unrelated"
+          : "unresolved";
+      if (resolution === "unresolved") {
+        let detail = `${loss.kind} hwnd=${loss.hwnd}`;
+        if (loss.pid !== undefined) detail += ` pid=${loss.pid}`;
+        if (loss.className !== undefined) detail += ` class=${loss.className}`;
+        this.gaps.push({ kind: "window-event-lost", detail });
+      }
+      return { ...loss, resolution };
+    });
+  }
+
   private recordMissedControls(): void {
     for (const round of ["before", "after"] as const) {
       if (this.controls[round].console === 0) {
@@ -285,7 +309,10 @@ class WindowObservation implements WindowObserver {
   async arm(): Promise<{ dedicated?: DedicatedWindow }> {
     let start: WindowSourceStart;
     try {
-      start = await this.source.start((event) => this.onEvent(event));
+      start = await this.source.start(
+        (event) => this.onEvent(event),
+        (loss) => this.onLoss(loss),
+      );
     } catch (err) {
       this.gaps.push({ kind: "hook-failed", detail: gapMessage(err) });
       this.armed = true;
@@ -341,6 +368,7 @@ class WindowObservation implements WindowObserver {
     for (const message of this.source.errors()) {
       this.gaps.push({ kind: "pump-error", detail: message });
     }
+    const lost = this.resolveLosses();
     this.recordMissedControls();
     const buckets = this.classify(treePids);
     if (buckets.unknown.length > 0) {
@@ -356,6 +384,7 @@ class WindowObservation implements WindowObserver {
       tree: buckets.tree,
       unrelated: buckets.unrelated,
       unknown: buckets.unknown,
+      lost,
       sightings: this.sightings,
       dedicated: this.dedicated,
     };

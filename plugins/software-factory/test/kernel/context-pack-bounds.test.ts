@@ -230,6 +230,39 @@ describe("bounded context pack", () => {
     expect(data.forwarded[0]!.text).toBe(text);
   });
 
+  it("renders a forwarded reason as `decision:` and truncates a long one with an exact pointer", () => {
+    const longReason = "decide the seam ".repeat(40);
+    const withReason = forwardedConcern(0, "third seam risk");
+    withReason.reason = "escalate the third seam";
+    const long = forwardedConcern(2, "seam risk");
+    long.reason = longReason;
+    const input = packInput({
+      forwarded: [withReason, forwardedConcern(1, "held seam risk"), long],
+      fullSections: [],
+    });
+    const { pack, calls } = render(input);
+    expect(calls).toEqual([["c-scale-000", "c-scale-001", "c-scale-002"]]);
+    const block = sectionText(pack, SECTION_HEADINGS.forwarded);
+    const line = (id: string) =>
+      block.split("\n").find((entry) => entry.includes(`\`${id}\``))!;
+    expect(line("c-scale-000")).toContain("third seam risk");
+    expect(line("c-scale-000")).toContain("src/scale/file-0.ts:1");
+    expect(line("c-scale-000")).toContain("decision: escalate the third seam");
+    expect(line("c-scale-000")).toContain("scale task review r1");
+    expect(block).toContain(
+      "- [owner/risk] `c-scale-001` held seam risk (src/scale/file-1.ts:2) — scale task review r2",
+    );
+    expect(block).toContain(forwardedExactEntryPointer("c-scale-002", DATA));
+    expect(line("c-scale-002")).toContain("decide the seam");
+    expect(line("c-scale-002")).toContain("…");
+    expect(block).not.toContain(longReason);
+    const data = JSON.parse(renderContextData(input)) as {
+      forwarded: { reason?: string }[];
+    };
+    expect(data.forwarded[0]!.reason).toBe("escalate the third seam");
+    expect(data.forwarded[2]!.reason).toBe(longReason);
+  });
+
   it("caps all-full renders by section and total while preserving required cues", () => {
     const tasks = Array.from({ length: 70 }, (_, i) => task(`t-${i}`));
     const waste = [

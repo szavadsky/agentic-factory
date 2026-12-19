@@ -8,7 +8,7 @@ import { advancePendingChecks } from "./derive-task-gates.js";
 import type { ReduceContext, ReduceState } from "./derive-types.js";
 import { applyAnswer } from "./derive-task-verdict.js";
 import { startFixRound } from "./derive-task-reject.js";
-import { clearEmptyFixStreak } from "./derive-task-state.js";
+import { clearEmptyFixStreak, setPark } from "./derive-task-state.js";
 import { isLastDecideCall } from "./pending-signal.js";
 import type { StepRecord } from "./types.js";
 
@@ -22,15 +22,13 @@ export function checkTerminalStatus(
   rec: StepRecord,
 ): boolean {
   if (rec.stop?.kind === "refusal") {
-    state.park = makeCause("refused", rec.stop.details ?? "no details");
-    state.phase = "parked";
+    setPark(state, rec, makeCause("refused", rec.stop.details ?? "no details"));
     return true;
   }
   const status = rec.outcome?.status;
   const summary = rec.outcome?.summary ?? "no summary";
   if (status === "blocked" || status === "failed") {
-    state.park = makeCause(status, summary);
-    state.phase = "parked";
+    setPark(state, rec, makeCause(status, summary));
     return true;
   }
   return false;
@@ -61,11 +59,14 @@ export function applyDecideTurn(
   if (checkTerminalStatus(state, rec)) return;
   const outcome = rec.outcome;
   if (!outcome?.status) {
-    state.park = makeCause(
-      signal.kind,
-      `${signal.evidence}; the decider settled no outcome`,
+    setPark(
+      state,
+      rec,
+      makeCause(
+        signal.kind,
+        `${signal.evidence}; the decider settled no outcome`,
+      ),
     );
-    state.phase = "parked";
     return;
   }
   const verdict = outcome.verdict;
@@ -75,11 +76,14 @@ export function applyDecideTurn(
   }
   if (verdict === "changes") {
     if (lastCall) {
-      state.park = makeCause(
-        "invalid-outcome",
-        `changes on the last decide call: ${outcome.summary ?? "no summary"}`,
+      setPark(
+        state,
+        rec,
+        makeCause(
+          "invalid-outcome",
+          `changes on the last decide call: ${outcome.summary ?? "no summary"}`,
+        ),
       );
-      state.phase = "parked";
       return;
     }
     if (signal.kind === "gates") {
@@ -92,18 +96,24 @@ export function applyDecideTurn(
   if (verdict === "reject") {
     // One shot: the decider is the last-resort verdict on a mechanical
     // signal, no deeper budget can govern it, budgeting it would recurse.
-    state.park = makeCause(
-      signal.kind,
-      `${signal.evidence}; the decider rejected: ${outcome.summary ?? "no summary"}`,
+    setPark(
+      state,
+      rec,
+      makeCause(
+        signal.kind,
+        `${signal.evidence}; the decider rejected: ${outcome.summary ?? "no summary"}`,
+      ),
     );
-    state.phase = "parked";
     return;
   }
-  state.park = makeCause(
-    "invalid-outcome",
-    `decide turn delivered no review verdict: ${outcome.summary ?? "no summary"}`,
+  setPark(
+    state,
+    rec,
+    makeCause(
+      "invalid-outcome",
+      `decide turn delivered no review verdict: ${outcome.summary ?? "no summary"}`,
+    ),
   );
-  state.phase = "parked";
 }
 
 /** Approval resumes the flow from the point the signal stopped. */

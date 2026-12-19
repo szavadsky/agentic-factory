@@ -189,6 +189,11 @@ describe("decider bound", () => {
     expect(afterRed.pendingSignal).toBeUndefined();
     expect(afterRed.park?.kind).toBe("gates");
     expect(causeText(afterRed.park)).toContain("the decider spent its 2 calls");
+    expect(afterRed.parkEvidence).toEqual({
+      step: "merge",
+      seq: 11,
+      commit: "c8",
+    });
   });
 
   it("serves the decide turn on the review step's resolved role", async () => {

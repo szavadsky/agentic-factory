@@ -38,7 +38,9 @@ export async function openTaskWorktree(
     );
   }
   if (ensured.error) {
-    await parkTask(runtime, meta, makeCause("setup", ensured.error));
+    await parkTask(runtime, meta, makeCause("setup", ensured.error), {
+      ...(state.commit ? { commit: state.commit } : {}),
+    });
     return { result: {} };
   }
   if (ensured.setup && !ensured.setup.ok) {
@@ -51,7 +53,9 @@ export async function openTaskWorktree(
       }),
       { ok: false, cause },
     );
-    await parkTask(runtime, meta, cause);
+    await parkTask(runtime, meta, cause, {
+      ...(state.commit ? { commit: state.commit } : {}),
+    });
     return { result: {} };
   }
   // cut-time fast gates run right after the worktree cut, before any turn edits the tree.

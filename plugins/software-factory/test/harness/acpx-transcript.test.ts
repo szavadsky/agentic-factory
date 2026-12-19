@@ -346,9 +346,11 @@ function acpxTranscriptPart9() {
     update({
       sessionUpdate: "tool_call",
       toolCallId: "t1",
+      title: "slow tool",
       status: "in_progress",
     });
     expect(parser.hasOpenToolCall()).toBe(true);
+    expect(parser.openToolCallName()).toBe("slow tool (t1)");
 
     update({
       sessionUpdate: "tool_call_update",
@@ -376,6 +378,7 @@ function acpxTranscriptPart9() {
 
     update({ sessionUpdate: "tool_call_update", toolCallId: "unknown" });
     expect(parser.hasOpenToolCall()).toBe(false);
+    expect(parser.openToolCallName()).toBeUndefined();
   });
 }
 

@@ -28,13 +28,26 @@ export type MergeAttempt = { ok: true } | { ok: false; paths: string[] };
 
 /**
  * What merging the goal head into a task branch found: the branch already
- * contains the head, a clean merge moved it, or the merge conflicts and stays
- * in flight.
+ * contains the head, a clean merge moved it, the merge conflicts and stays
+ * in flight, or the resolution merge that brought the head in dropped a goal
+ * change, flagged with the dropped paths.
  */
 export type BranchSync =
   | { kind: "current"; head: string; commit: string }
   | { kind: "merged"; head: string; commit: string }
-  | { kind: "conflict"; head: string; paths: string[] };
+  | { kind: "conflict"; head: string; paths: string[] }
+  | {
+      kind: "dropped";
+      head: string;
+      commit: string;
+      paths: string[];
+      /**
+       * Why the evidence was incomplete. Set only when the preservation
+       * check stopped unresolved, in which case `paths` is empty; a dropped
+       * sync with `paths` names the lost goal changes.
+       */
+      detail?: string;
+    };
 
 /** What syncing the goal head found in one repo of a task's worktrees. */
 export interface RepoBranchSync {

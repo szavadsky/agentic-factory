@@ -10,6 +10,7 @@ import {
   architectCalled,
   boundaryFixture,
   expectConsult,
+  planCheckCalls,
   scriptConsult,
 } from "./boundary-gate-helpers.js";
 import { CONCERN_ID, recordConcern } from "./concern-fixtures.js";
@@ -17,6 +18,25 @@ import { cause, deriveState, task } from "./helpers.js";
 import { cleanupFlowRepo } from "./s2-helpers.js";
 import { writeHold } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
+
+async function seedSpentCheckerRound(
+  runtime: Awaited<ReturnType<typeof boundaryFixture>>["runtime"],
+): Promise<void> {
+  await runtime.store.appendRecord(
+    { iteration: 1, step: PLAN_CHECK_STEP, round: 1, actor: "agent" },
+    {
+      ok: true,
+      outcome: outcome({
+        planCheck: {
+          verdict: "progress",
+          evidence: [],
+          followUps: [],
+          concerns: [],
+        },
+      }),
+    },
+  );
+}
 
 function registerSkipTests(): void {
   it("skips the consult when ready and productive pending work exist and the checker continues nothing", async () => {
@@ -75,11 +95,88 @@ function registerSkipTests(): void {
       cleanupFlowRepo(fx.repo);
     }
   }, 120_000);
+
+  it("skips ready-only work when the checker budget is available", async () => {
+    const fx = await boundaryFixture({ tasks: [task("alpha")] });
+    try {
+      let consulted = false;
+      scriptConsult(fx.harness, fx.runtime.store.goalDir, {
+        onConsult: () => {
+          consulted = true;
+        },
+      });
+      const boundary = await runBoundary(fx.runtime, { relaunch: false });
+      expect(boundary.decision).toBe("continue");
+      expect(boundary.cause).toContain("consult skipped");
+      expect(consulted).toBe(false);
+      expect(architectCalled(fx.harness)).toBe(false);
+      expect(planCheckCalls(fx)).toBe(1);
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 120_000);
+
+  it("skips ready-only work when this boundary's checker round just spends the budget", async () => {
+    const fx = await boundaryFixture({
+      tasks: [task("alpha")],
+      planCheckRounds: 1,
+    });
+    try {
+      let consulted = false;
+      scriptConsult(fx.harness, fx.runtime.store.goalDir, {
+        onConsult: () => {
+          consulted = true;
+        },
+      });
+      const boundary = await runBoundary(fx.runtime, { relaunch: false });
+      expect(boundary.decision).toBe("continue");
+      expect(boundary.cause).toContain("consult skipped");
+      expect(consulted).toBe(false);
+      expect(architectCalled(fx.harness)).toBe(false);
+      expect(planCheckCalls(fx)).toBe(1);
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 120_000);
+
+  it("skips ready-only work when the checker budget is already spent", async () => {
+    const fx = await boundaryFixture({
+      tasks: [task("alpha")],
+      planCheckRounds: 1,
+      prepare: async (runtime) => {
+        await seedSpentCheckerRound(runtime);
+      },
+    });
+    try {
+      let consulted = false;
+      scriptConsult(fx.harness, fx.runtime.store.goalDir, {
+        onConsult: () => {
+          consulted = true;
+        },
+      });
+      const boundary = await runBoundary(fx.runtime, { relaunch: false });
+      expect(boundary.decision).toBe("continue");
+      expect(boundary.cause).toContain("consult skipped");
+      expect(consulted).toBe(false);
+      expect(architectCalled(fx.harness)).toBe(false);
+      expect(planCheckCalls(fx)).toBe(0);
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 120_000);
 }
 
 function registerExhaustedAndBlockedTests(): void {
-  it("consults when the plan is exhausted (ready work with no pending behind it)", async () => {
-    const fx = await boundaryFixture({ tasks: [task("alpha")] });
+  it("consults when the plan is genuinely exhausted (no open work remains)", async () => {
+    const fx = await boundaryFixture({
+      tasks: [task("alpha")],
+      prepare: async (runtime) => {
+        await runtime.store.appendRecord(
+          scriptMeta(1, "merge", { slug: "alpha" }),
+          { ok: true, commit: "alpha-commit" },
+        );
+      },
+    });
     try {
       await expectConsult(fx);
     } finally {
@@ -219,6 +316,61 @@ function registerHeldPendingTests(): void {
       expect(boundary.cause).toContain("consult skipped");
       expect(consulted).toBe(false);
       expect(architectCalled(fx.harness)).toBe(false);
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 120_000);
+
+  it("skips the consult when an open concern holds the pending work behind ready work and this boundary's checker round just spends the budget", async () => {
+    const fx = await boundaryFixture({
+      tasks: [task("alpha"), task("beta", { deps: ["alpha"] })],
+      planCheckRounds: 1,
+      prepare: async (runtime) => {
+        await recordConcern(runtime, "reporter");
+        writeHold(runtime, CONCERN_ID, ["beta"]);
+      },
+    });
+    try {
+      let consulted = false;
+      scriptConsult(fx.harness, fx.runtime.store.goalDir, {
+        onConsult: () => {
+          consulted = true;
+        },
+      });
+      const boundary = await runBoundary(fx.runtime, { relaunch: false });
+      expect(boundary.decision).toBe("continue");
+      expect(boundary.cause).toContain("consult skipped");
+      expect(consulted).toBe(false);
+      expect(architectCalled(fx.harness)).toBe(false);
+      expect(planCheckCalls(fx)).toBe(1);
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 120_000);
+
+  it("skips the consult when an open concern holds the pending work behind ready work and the checker budget is already spent", async () => {
+    const fx = await boundaryFixture({
+      tasks: [task("alpha"), task("beta", { deps: ["alpha"] })],
+      planCheckRounds: 1,
+      prepare: async (runtime) => {
+        await recordConcern(runtime, "reporter");
+        writeHold(runtime, CONCERN_ID, ["beta"]);
+        await seedSpentCheckerRound(runtime);
+      },
+    });
+    try {
+      let consulted = false;
+      scriptConsult(fx.harness, fx.runtime.store.goalDir, {
+        onConsult: () => {
+          consulted = true;
+        },
+      });
+      const boundary = await runBoundary(fx.runtime, { relaunch: false });
+      expect(boundary.decision).toBe("continue");
+      expect(boundary.cause).toContain("consult skipped");
+      expect(consulted).toBe(false);
+      expect(architectCalled(fx.harness)).toBe(false);
+      expect(planCheckCalls(fx)).toBe(0);
     } finally {
       cleanupFlowRepo(fx.repo);
     }

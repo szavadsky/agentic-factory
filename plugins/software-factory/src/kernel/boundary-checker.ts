@@ -27,8 +27,6 @@ interface CheckerPass {
   result?: BoundaryResult;
   /** A checker round routed to the architect; the boundary gate must consult. */
   consult: boolean;
-  /** The goal scope's checker budget is spent (item 40): spent alone it forces no consult. */
-  budgetSpent?: boolean;
 }
 
 type GateFn = (architect?: string) => ReturnType<typeof consultGate>;
@@ -230,9 +228,6 @@ async function goalCheck(
   if (gate() !== "check") {
     return {
       consult: routed || checksSinceConsultRouted(context.records, undefined),
-      budgetSpent:
-        planChecksSinceConsult(context.records, undefined).length >=
-        context.runtime.limits.planCheckRounds,
     };
   }
   const checked = await checkScope(context, undefined);

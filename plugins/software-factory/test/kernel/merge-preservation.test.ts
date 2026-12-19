@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it } from "bun:test";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { droppedImplementDiff } from "../../src/kernel/integrate/preservation.js";
+import {
+  droppedImplementDiff,
+  failOnDroppedDiff,
+} from "../../src/kernel/integrate/preservation.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
 let repo: TmpRepo | undefined;
@@ -533,5 +537,247 @@ describe("droppedImplementDiff on a third-version path the implement branch adde
     expect(await droppedImplementDiff(repo!.dir, head, branch, result)).toEqual(
       ["added.txt"],
     );
+  }, 300_000);
+});
+
+/**
+ * Build a commit directly from plumbing so a tree larger than any bounded
+ * capture of its listing can be created without writing files one by one.
+ */
+function plumbingGit(
+  args: string[],
+  input?: string,
+  env?: Record<string, string>,
+): string {
+  return execFileSync("git", ["-C", repo!.dir, ...args], {
+    encoding: "utf8",
+    env: { ...process.env, ...env },
+    input,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+}
+
+/**
+ * Commit `entries` (path -> blob sha) as `message` on top of `parent`
+ * (or as a root commit when `parent` is undefined) via a temporary index.
+ */
+function largeCommit(
+  message: string,
+  parent: string | undefined,
+  entries: Map<string, string>,
+): string {
+  const indexPath = path.join(repo!.dir, ".git", "large-tree-index");
+  fs.rmSync(indexPath, { force: true });
+  const env = {
+    GIT_AUTHOR_NAME: "Merge Preservation Test",
+    GIT_AUTHOR_EMAIL: "merge-preservation@example.com",
+    GIT_COMMITTER_NAME: "Merge Preservation Test",
+    GIT_COMMITTER_EMAIL: "merge-preservation@example.com",
+    GIT_INDEX_FILE: indexPath,
+  };
+  const indexInfo =
+    [...entries]
+      .map(([filePath, blob]) => `100644 ${blob}\t${filePath}`)
+      .join("\n") + "\n";
+  plumbingGit(["update-index", "--index-info"], indexInfo, env);
+  const tree = plumbingGit(["write-tree"], undefined, env).trim();
+  const commitArgs = ["commit-tree", tree];
+  if (parent !== undefined) {
+    commitArgs.push("-p", parent);
+  }
+  commitArgs.push("-m", message);
+  return plumbingGit(commitArgs, undefined, env).trim();
+}
+
+const LARGE_TREE_PREFIX =
+  "plugins/software-factory/test/kernel/generated-large-tree";
+const LARGE_FILE_COUNT = 16_000;
+const LARGE_MIDDLE_PATH = `${LARGE_TREE_PREFIX}/file-08000-added.txt`;
+
+/**
+ * Base, a goal head and an implement branch over a tree whose listing is
+ * larger than a bounded capture: the goal adds a file at the end and the
+ * implement branch adds one in the middle of the sorted listing, so a
+ * truncated capture would miss the implement addition entirely. Also
+ * returns the complete merged result carrying both additions.
+ */
+function largeTreeHistory(): {
+  head: string;
+  branch: string;
+  result: string;
+} {
+  repo = createTmpRepo();
+  const baseBlob = plumbingGit(
+    ["hash-object", "-w", "--stdin"],
+    "large tree file\n",
+  ).trim();
+  const entries = new Map<string, string>();
+  for (let i = 0; i < LARGE_FILE_COUNT; i += 1) {
+    entries.set(
+      `${LARGE_TREE_PREFIX}/file-${String(i).padStart(5, "0")}.txt`,
+      baseBlob,
+    );
+  }
+  const base = largeCommit("base", undefined, entries);
+  const headEntries = new Map(entries);
+  headEntries.set(`${LARGE_TREE_PREFIX}/goal-added.txt`, baseBlob);
+  const head = largeCommit("goal", base, headEntries);
+  const addedBlob = plumbingGit(
+    ["hash-object", "-w", "--stdin"],
+    "implement middle addition\n",
+  ).trim();
+  const branchEntries = new Map(entries);
+  branchEntries.set(LARGE_MIDDLE_PATH, addedBlob);
+  const branch = largeCommit("implement", base, branchEntries);
+  const resultEntries = new Map(headEntries);
+  resultEntries.set(LARGE_MIDDLE_PATH, addedBlob);
+  const result = largeCommit("result", head, resultEntries);
+  return { head, branch, result };
+}
+
+describe("droppedImplementDiff on a tree larger than the bounded capture", () => {
+  it("catches a dropped middle addition beyond the bounded capture", async () => {
+    const { head, branch } = largeTreeHistory();
+    expect(await droppedImplementDiff(repo!.dir, head, branch, head)).toEqual([
+      LARGE_MIDDLE_PATH,
+    ]);
+  }, 300_000);
+
+  it("passes the same complete large tree", async () => {
+    const { head, branch, result } = largeTreeHistory();
+    expect(await droppedImplementDiff(repo!.dir, head, branch, result)).toEqual(
+      [],
+    );
+  }, 300_000);
+
+  it("does not clear on git errors", async () => {
+    const { head, branch, result } = largeTreeHistory();
+    await expect(
+      droppedImplementDiff(repo!.dir, "bogus-head-rev", branch, result),
+    ).rejects.toThrow();
+    await expect(
+      droppedImplementDiff(repo!.dir, head, branch, "bogus-result-rev"),
+    ).rejects.toThrow();
+  }, 300_000);
+});
+
+/**
+ * A fake runtime whose store captures every merge record
+ * `failOnDroppedDiff` appends, so tests can assert on the recorded cause
+ * and dropped-diff paths.
+ */
+function failRuntime(
+  recorded: Array<{
+    cause: { kind: string; detail: string };
+    droppedDiff?: string[];
+  }>,
+): Parameters<typeof failOnDroppedDiff>[0] {
+  return {
+    paths: {
+      repoRoot: repo!.dir,
+      integrationBranch: "main",
+      goalDir: path.join(repo!.dir, "goal"),
+      goalCheckout: path.join(repo!.dir, "goal", "checkout"),
+    },
+    repo: {
+      identityEnv: () => ({}),
+      writeLock: {
+        runExclusive: async (fn: () => Promise<unknown>) => fn(),
+      },
+    },
+    store: {
+      appendRecord: async (...args: unknown[]) => {
+        const end = args[args.length - 1] as {
+          cause: { kind: string; detail: string };
+          droppedDiff?: string[];
+        };
+        recorded.push(end);
+      },
+    },
+  } as unknown as Parameters<typeof failOnDroppedDiff>[0];
+}
+
+describe("failOnDroppedDiff on incomplete evidence and bounded display", () => {
+  it("fails and records a merge-failed cause when preservation evidence is incomplete", async () => {
+    const { head, branch } = history();
+    const paths = {
+      repoRoot: repo!.dir,
+      integrationBranch: "main",
+      goalDir: path.join(repo!.dir, "goal"),
+      goalCheckout: path.join(repo!.dir, "goal", "checkout"),
+    } as unknown as Parameters<typeof failOnDroppedDiff>[4];
+    const task = {} as unknown as Parameters<typeof failOnDroppedDiff>[1];
+    const recorded: Array<{
+      cause: { kind: string; detail: string };
+      droppedDiff?: string[];
+    }> = [];
+    const runtime = failRuntime(recorded);
+    const result = head;
+    const failed = await failOnDroppedDiff(
+      runtime,
+      task,
+      1,
+      1,
+      paths,
+      "bogus-head-rev",
+      branch,
+      { commit: result },
+    );
+    expect(failed).toBe(true);
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]!.cause.kind).toBe("merge-failed");
+    expect(recorded[0]!.cause.detail).toContain(
+      "preservation evidence incomplete",
+    );
+  }, 300_000);
+
+  it("bounds the recorded detail display while the record keeps every dropped path", async () => {
+    repo = createTmpRepo();
+    repo.writeFile("seed.txt", "base\n");
+    const base = repo.commit("base");
+    repo.git(["checkout", "-b", "goal"]);
+    repo.writeFile("seed.txt", "goal\n");
+    const head = repo.commit("goal");
+    repo.git(["checkout", "-b", "implement", base]);
+    const expected = Array.from(
+      { length: 25 },
+      (_, i) => `f${String(i + 1).padStart(2, "0")}.txt`,
+    );
+    for (const file of expected) {
+      repo.writeFile(file, `implement ${file}\n`);
+    }
+    const branch = repo.commit("implement");
+    const paths = {
+      repoRoot: repo!.dir,
+      integrationBranch: "main",
+      goalDir: path.join(repo!.dir, "goal"),
+      goalCheckout: path.join(repo!.dir, "goal", "checkout"),
+    } as unknown as Parameters<typeof failOnDroppedDiff>[4];
+    const task = {} as unknown as Parameters<typeof failOnDroppedDiff>[1];
+    const recorded: Array<{
+      cause: { kind: string; detail: string };
+      droppedDiff?: string[];
+    }> = [];
+    const runtime = failRuntime(recorded);
+    // The result is the goal head, so every implement file is dropped.
+    const result = head;
+    const failed = await failOnDroppedDiff(
+      runtime,
+      task,
+      1,
+      1,
+      paths,
+      head,
+      branch,
+      { commit: result },
+    );
+    expect(failed).toBe(true);
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]!.cause.kind).toBe("merge-failed");
+    expect(recorded[0]!.cause.detail).toContain("f20.txt");
+    expect(recorded[0]!.cause.detail).toContain("+5 more");
+    expect(recorded[0]!.cause.detail).not.toContain("f21.txt");
+    expect(recorded[0]!.droppedDiff).toEqual(expected);
+    expect(recorded[0]!.droppedDiff).toHaveLength(25);
   }, 300_000);
 });

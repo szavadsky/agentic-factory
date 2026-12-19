@@ -19,3 +19,9 @@ export interface MergedSemaphores {
   declarations: SemaphoreDeclaration[];
   conflicts: SemaphoreConflict[];
 }
+
+/** A snapshot of semaphore maxima before and after a config reload. */
+export interface SemaphoreMaximaSnapshot {
+  before: Record<string, number>;
+  after: Record<string, number>;
+}

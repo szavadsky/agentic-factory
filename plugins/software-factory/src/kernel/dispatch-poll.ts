@@ -12,7 +12,11 @@ import { releaseResolvedConcernHolds } from "./concern-hold-release.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { gatingCicdConcerns } from "./dev-gating.js";
 import { activeHolds } from "./dispatch-holds.js";
-import { awaitPmTurn, startPmTurn } from "./dispatch-pm-turn.js";
+import {
+  awaitPmTurn,
+  pmTurnInFlight,
+  startPmTurnWithBaseline,
+} from "./dispatch-pm-turn.js";
 import { drainsOf, settledTurns } from "./dispatch-state.js";
 import type {
   DispatchResult,
@@ -209,24 +213,28 @@ export async function pollSteers(
   }
   // A tester concern, a task added mid-hold or a resolution changes which
   // tasks the separate holds cover; the pass reads them before it admits work.
-  const released = await releaseResolvedConcernHolds(state.runtime, {
-    tasks,
-    records: [...records],
-  });
-  if (
-    (await syncSeparateHolds(state.runtime, {
-      iteration: state.iteration,
+  // Mid-flight, though, a turn's tentative dispositions must not expire the
+  // committed holds it has not settled yet, so the pass leaves them alone.
+  if (!pmTurnInFlight(state)) {
+    const released = await releaseResolvedConcernHolds(state.runtime, {
       tasks,
       records: [...records],
-    })) ||
-    released
-  ) {
-    const holdError = await reloadHolds(state, "separate holds");
-    if (holdError) {
-      return {
-        hold: activeHolds(state.holds, new Set(), new Set()),
-        error: holdError,
-      };
+    });
+    if (
+      (await syncSeparateHolds(state.runtime, {
+        iteration: state.iteration,
+        tasks,
+        records: [...records],
+      })) ||
+      released
+    ) {
+      const holdError = await reloadHolds(state, "separate holds");
+      if (holdError) {
+        return {
+          hold: activeHolds(state.holds, new Set(), new Set()),
+          error: holdError,
+        };
+      }
     }
   }
   // A steer whose route is committed stays in the inbox until its consumer
@@ -290,7 +298,7 @@ export async function pollSteers(
   if (state.pmTurn !== undefined) return { hold };
   const claim = claimSteers(state, candidates);
   if (claim.length === 0) return { hold };
-  startPmTurn(state, "steer", () =>
+  await startPmTurnWithBaseline(state, "steer", () =>
     runSteerBatch(state, snapshot, tasks, claim),
   );
   // An urgent steer that arrived as the turn started must drain before the

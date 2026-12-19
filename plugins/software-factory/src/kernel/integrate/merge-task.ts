@@ -10,10 +10,21 @@ import { integrationExclusive } from "../integration-lock.js";
 import { taskMeta } from "../flow-meta.js";
 import { appendFinish, finishWithInfraError, scriptMeta } from "../record.js";
 import { taskArchitect } from "../tasks.js";
-import type { KernelRuntime, TaskFile, TaskState } from "../types.js";
-import { reclaimTaskTree, removeMergeScratches } from "../worktree.js";
+import type {
+  KernelRuntime,
+  StepRecord,
+  TaskFile,
+  TaskState,
+} from "../types.js";
+import {
+  claimMergeScratchSlot,
+  reclaimTaskTree,
+  releaseMergeScratchSlot,
+  removeMergeScratches,
+} from "../worktree.js";
 import { IntegrationMovedError, refMoveAndSync } from "./merge.js";
 import {
+  mergePlanStale,
   recoverOpenMerge,
   rollbackRefMoves,
   squashTaskBranches,
@@ -60,7 +71,7 @@ async function landMergedTask(
   } catch (err) {
     try {
       const rollback = await rollbackRefMoves(runtime, landing.refMoves);
-      await removeMergeScratches(runtime);
+      await removeMergeScratches(runtime, landing.scratchSlot);
       const failedRepos = rollback.conflicts.map((move) =>
         path.basename(move.repoRoot),
       );
@@ -93,13 +104,131 @@ async function landMergedTask(
   });
 }
 
+/** Preparations lost to a moved integration head retry this many times before surfacing infra. */
+const MERGE_PREP_ATTEMPTS = 3;
+
 export async function mergeTask(
   runtime: KernelRuntime,
   task: TaskFile,
   iteration: number,
   state: TaskState,
 ): Promise<MergeResult> {
+  const lease = await claimMergeScratchSlot(runtime);
+  try {
+    return await mergeTaskAttempts(runtime, task, iteration, state, lease.slot);
+  } finally {
+    releaseMergeScratchSlot(runtime, lease);
+  }
+}
+
+/**
+ * A crashed landing's journal/planned commit must be recovered under the
+ * publication lock before preparation builds on the head it leaves; with
+ * no recoverable start there is nothing to recover and prep proceeds
+ * lock-free.
+ */
+async function recoverBeforePreparation(
+  runtime: KernelRuntime,
+  task: TaskFile,
+  iteration: number,
+  round: number,
+  records: readonly StepRecord[],
+  scratchSlot: number,
+): Promise<boolean> {
+  const needsRecovery = records.some(
+    (r) =>
+      r.slug === task.slug &&
+      r.step === "merge" &&
+      !!r.commit &&
+      r.ok !== true &&
+      (!r.endedAt || r.stop?.kind === "infra"),
+  );
+  if (!needsRecovery) return false;
   return integrationExclusive(runtime, async () => {
+    const fresh = await runtime.store.listRecords();
+    if (
+      fresh.some(
+        (r) => r.slug === task.slug && r.step === "merge" && r.ok === true,
+      )
+    ) {
+      await reclaimTaskTree(runtime, task.slug);
+      return true;
+    }
+    if (
+      await recoverOpenMerge(
+        runtime,
+        task,
+        fresh,
+        iteration,
+        round,
+        scratchSlot,
+      )
+    ) {
+      await reclaimTaskTree(runtime, task.slug);
+      return true;
+    }
+    return false;
+  });
+}
+
+/**
+ * The only lock-held phase of a prepared merge: terminal recheck, journal
+ * recovery recheck, stale check against the integration head, then ref
+ * publication.
+ */
+async function publishPreparedMerge(
+  runtime: KernelRuntime,
+  task: TaskFile,
+  iteration: number,
+  round: number,
+  landing: MergePlan,
+  checked: Extract<MergeChecksOutcome, { kind: "ok" }>,
+  scratchSlot: number,
+): Promise<"landed" | "stale"> {
+  return integrationExclusive(runtime, async () => {
+    const fresh = await runtime.store.listRecords();
+    if (
+      fresh.some(
+        (r) => r.slug === task.slug && r.step === "merge" && r.ok === true,
+      )
+    ) {
+      await reclaimTaskTree(runtime, task.slug);
+      return "landed";
+    }
+    if (
+      await recoverOpenMerge(
+        runtime,
+        task,
+        fresh,
+        iteration,
+        round,
+        scratchSlot,
+      )
+    ) {
+      await reclaimTaskTree(runtime, task.slug);
+      return "landed";
+    }
+    if (await mergePlanStale(runtime, landing)) return "stale";
+    await landMergedTask(runtime, task, iteration, round, landing, checked);
+    await reclaimTaskTree(runtime, task.slug);
+    return "landed";
+  });
+}
+
+/**
+ * Preparation — squash building and merge gates — runs outside
+ * `integrationExclusive` in the claimed scratch slot; only journal recovery,
+ * the stale check and `landMergedTask`'s ref publication run inside the lock;
+ * a preparation whose head moved retries on the new head.
+ */
+async function mergeTaskAttempts(
+  runtime: KernelRuntime,
+  task: TaskFile,
+  iteration: number,
+  state: TaskState,
+  scratchSlot: number,
+): Promise<MergeResult> {
+  for (let attempt = 0; attempt < MERGE_PREP_ATTEMPTS; attempt++) {
     const round = state.round;
     const records = await runtime.store.listRecords();
     // The remainder lands on the record before any ref moves, so
@@ -116,10 +245,18 @@ export async function mergeTask(
       await reclaimTaskTree(runtime, task.slug);
       return {};
     }
-    if (await recoverOpenMerge(runtime, task, records, iteration, round)) {
-      await reclaimTaskTree(runtime, task.slug);
+
+    if (
+      await recoverBeforePreparation(
+        runtime,
+        task,
+        iteration,
+        round,
+        records,
+        scratchSlot,
+      )
+    )
       return {};
-    }
 
     // A nogit development task that committed nothing ends with its report
     // and no merge; one that committed lands like any development task.
@@ -139,6 +276,7 @@ export async function mergeTask(
       iteration,
       round,
       records,
+      scratchSlot,
     );
     if (!landing) return {};
     const base = recordedBaseGates(records);
@@ -161,8 +299,23 @@ export async function mergeTask(
     if (checked.kind === "infra") {
       return checked.cancelled ? { cancelled: true } : { infra: checked.infra };
     }
-    await landMergedTask(runtime, task, iteration, round, landing, checked);
-    await reclaimTaskTree(runtime, task.slug);
+    const outcome = await publishPreparedMerge(
+      runtime,
+      task,
+      iteration,
+      round,
+      landing,
+      checked,
+      scratchSlot,
+    );
+    if (outcome === "stale") continue;
     return {};
-  });
+  }
+  return {
+    infra: {
+      kind: "infra",
+      cause: "integration-moved",
+      details: `landing preparation for ${task.slug} lost the integration head ${MERGE_PREP_ATTEMPTS} times; retry the merge`,
+    },
+  };
 }

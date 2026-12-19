@@ -265,6 +265,25 @@ function processRunnerOutputCapping59Part5() {
     // Nothing spawned, so there is no termination to leave unverified.
     expect(res.cleanupUnresolved).toBeUndefined();
   });
+
+  it("resolves a spawn failure with code 1 and a non-empty spawnFailed, without flagging a real exit", async () => {
+    const missing = await runProcess({
+      cmd: ["factory-test-binary-that-does-not-exist"],
+      cwd: process.cwd(),
+    });
+
+    expect(missing.code).toBe(1);
+    expect(typeof missing.spawnFailed).toBe("string");
+    expect(missing.spawnFailed!.length).toBeGreaterThan(0);
+
+    const exited = await runProcess({
+      cmd: bunChild("process.exit(3)"),
+      cwd: process.cwd(),
+    });
+
+    expect(exited.code).toBe(3);
+    expect(exited.spawnFailed).toBeUndefined();
+  }, 60_000);
 }
 
 function processRunnerOutputCapping59Part6() {

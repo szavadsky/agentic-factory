@@ -1,14 +1,12 @@
 import type { AgentTurnResult } from "../../agent.js";
-import { makeCause } from "../../cause.js";
 import { deriveConcerns } from "../../concern-dispositions.js";
 import type { ForwardedConcern } from "../../context-pack/types.js";
 import type { OpenDebt } from "../../derive.js";
 import { boundaryTarget } from "../../flow-context.js";
-import { readHolds } from "../../mailbox.js";
-import { scriptMeta } from "../../record.js";
+import { formatSteerTurn, readHolds, type Steer } from "../../mailbox.js";
+import type { LiveSteerSessions } from "../../sessions.js";
 import type {
   KernelRuntime,
-  StallRouteEntry,
   State,
   StepRecord,
   TaskFile,
@@ -17,7 +15,6 @@ import {
   concernTurnBatch,
   concernsToJudge,
   debtsToJudge,
-  expireTurnHolds,
   ownedDebts,
 } from "../holds.js";
 import {
@@ -26,7 +23,6 @@ import {
   runPmTurn,
   setupPmTurn,
 } from "../ladder.js";
-import { openTaskTexts, refreshBulletRevisions } from "../plan-bullets.js";
 import {
   concernsLadderNote,
   openConcernBrief,
@@ -34,12 +30,23 @@ import {
   stallLadderNote,
 } from "../prompts.js";
 import { introducedFindings, readTasks } from "../reconcile.js";
-import { recordPmRejection } from "../reject.js";
-import { STALL_ROUTES_STEP } from "../steps.js";
+import { stallAttempt } from "../reject.js";
+import { GOAL_PM_SCOPE, pmScopeKey, steerScopeOf } from "../scope.js";
 import { storeTurnSnapshot } from "../turn-snapshot.js";
-import type { PmTurnMode, PmTurnSetup, RunningSlugs } from "../types.js";
-import { cancelRoutes } from "../validation.js";
+import type {
+  PmScope,
+  PmTurnMode,
+  PmTurnSetup,
+  RunningSlugs,
+  StallResult,
+} from "../types.js";
 import { validateStallTurn } from "./stall-validate.js";
+import {
+  acceptStallRung,
+  recordStallFailure,
+  rejectStallRung,
+} from "./stall-commit.js";
+import { SteerClaim } from "./steer-claim.js";
 
 async function judgedIds(runtime: KernelRuntime): Promise<Set<string>> {
   return new Set(
@@ -72,15 +79,6 @@ export async function unmarkedDebts(
 }
 
 /**
- * Which parked slugs a stall turn resumed (amend, replace, split); a leave
- * stays parked with its reason and a cancel spends the slug.
- */
-interface StallResult {
-  continued: string[];
-  left: string[];
-}
-
-/**
  * PM ladder for the parks dispatch leaves undecided mid-iteration, whether
  * or not that wave merged anything. Each park gets one route: `amend`
  * rewrites its own file and bumps its revision, so dispatch resumes the slug
@@ -107,7 +105,7 @@ interface StallResult {
  * attempt is recorded so dispatch does not retry it, and the stall still
  * reaches the architect. Findings the graph already raised before the first
  * rung do not fail a rung: deciding a park is independent of a plan the PM
- * cannot derive.
+ * cannot derive. A steer arriving while a rung is live joins this flight's claim through the shared live session when it is routable and this scope owns it: the same outcome carries its validated steer route, committed with the concern/stall routes in the one acceptance, so a steer routed here is validated and answered in this flight and no second PM starts; one the PM leaves unrouted queues for one later turn and never fails the rung. An urgent, boundary or foreign steer is refused by the claim and queues for one later turn; urgent drain therefore never waits on this turn's judgment.
  */
 export async function runStallPm(
   runtime: KernelRuntime,
@@ -118,6 +116,11 @@ export async function runStallPm(
     cwd: string;
     /** Slugs running right now; a fold into one is rejected (in-flight tasks take no fold). */
     running?: RunningSlugs;
+    scope?: PmScope;
+    /** The dispatch watch's live session; absent, late steers queue for their own turn. */
+    liveSteers?: LiveSteerSessions;
+    /** The run's seen set learns a steer injected mid-turn. */
+    onClaim?: (steer: Steer) => void;
   },
 ): Promise<StallResult> {
   const left = [...opts.slugs].sort();
@@ -149,64 +152,194 @@ export async function runStallPm(
   const ladderNote =
     opts.slugs.length > 0 ? stallLadderNote : concernsLadderNote;
   let failure: string[] = [];
+  const guard = { accepted: false, round: 1 };
+  const scope = opts.scope ?? GOAL_PM_SCOPE;
+  const ownsByScope = (steer: Steer) =>
+    pmScopeKey(steerScopeOf(runtime, steer)) === pmScopeKey(scope);
+  // The seen set learns routed steers at acceptance (see acceptStallRung),
+  // so an unrouted injected steer stays queued.
+  const claim = new SteerClaim([], ownsByScope, runtime.prompts);
+  const attempt = stallAttempt(
+    runtime,
+    opts,
+    setup,
+    concerns,
+    debts,
+    seen,
+    guard,
+    () => claim.all().map((steer) => steer.id),
+  );
 
   for (const [index, rung] of rungSteps(runtime).entries()) {
     const round = index + 1;
+    guard.round = round;
     const target = boundaryTarget(runtime, "pm", rung.alias);
     const { tasks } = await readTasks(runtime);
-    const result = await runPmTurn(runtime, opts, target, {
-      round,
-      running: opts.running,
-      mode,
-      planList: setup.planList,
-      tasks,
-      repair:
-        round === 1 ? "" : ladderNote(runtime.prompts, rung, target, failure),
-      steers: "none",
-      stalls: brief,
-      planChecks: "none",
-      concerns: openConcernBrief(concerns, debts, batch.owned, batch.remainder),
-    });
-    await storeTurnSnapshot(runtime, result.record.seq, setup.taskSnapshot);
-    const outcome = result.outcome;
-    const validation = await validateStallTurn(
+    const result = await attempt(() =>
+      runStallRung(runtime, opts, {
+        target,
+        round,
+        mode,
+        planList: setup.planList,
+        tasks,
+        repair:
+          round === 1 ? "" : ladderNote(runtime.prompts, rung, target, failure),
+        stalls: brief,
+        concerns: openConcernBrief(
+          concerns,
+          debts,
+          batch.owned,
+          batch.remainder,
+        ),
+        claim,
+      }),
+    );
+    await attempt(() =>
+      storeTurnSnapshot(runtime, result.record.seq, setup.taskSnapshot),
+    );
+    const settled = await settleStallRung({
       runtime,
-      { ...opts, round },
+      opts,
+      round,
+      result,
+      tasks,
+      setup,
+      concerns,
+      debts,
+      seen,
+      claim,
+      scope,
+      attempt,
+      markAccepted: () => {
+        guard.accepted = true;
+      },
+    });
+    if ("run" in settled) return settled.run;
+    failure = settled.failure;
+  }
+  await recordStallFailure(runtime, opts.iteration, failure.join("; "));
+  return { continued: [], left };
+}
+
+/** Runs one rung, attaching the claim's live steers for the turn's duration. */
+async function runStallRung(
+  runtime: KernelRuntime,
+  opts: Parameters<typeof runStallPm>[1],
+  rung: {
+    target: ReturnType<typeof boundaryTarget>;
+    round: number;
+    mode: PmTurnMode;
+    planList: PmTurnSetup["planList"];
+    tasks: TaskFile[];
+    repair: string;
+    stalls: string;
+    concerns: string;
+    claim: SteerClaim;
+  },
+): Promise<AgentTurnResult> {
+  try {
+    return await runPmTurn(runtime, opts, rung.target, {
+      round: rung.round,
+      running: opts.running,
+      mode: rung.mode,
+      planList: rung.planList,
+      tasks: rung.tasks,
+      repair: rung.repair,
+      steers:
+        rung.round > 1 && rung.claim.all().length > 0
+          ? formatSteerTurn(rung.claim.all())
+          : "none",
+      stalls: rung.stalls,
+      planChecks: "none",
+      concerns: rung.concerns,
+      onLive: (agents) => rung.claim.attach(agents, opts.liveSteers),
+    });
+  } finally {
+    rung.claim.detach();
+  }
+}
+
+/**
+ * Validates one rung's outcome and settles it: an accepted rung returns its
+ * result as `run`, otherwise the rung is rejected and its failure detail is
+ * returned for the next rung's repair (or the ladder's final record).
+ */
+async function settleStallRung(args: {
+  runtime: KernelRuntime;
+  opts: Parameters<typeof runStallPm>[1];
+  round: number;
+  result: AgentTurnResult;
+  tasks: TaskFile[];
+  setup: PmTurnSetup;
+  concerns: readonly ForwardedConcern[];
+  debts: readonly OpenDebt[];
+  seen: ReadonlySet<string>;
+  claim: SteerClaim;
+  scope: PmScope;
+  attempt: ReturnType<typeof stallAttempt>;
+  markAccepted: () => void;
+}): Promise<{ run: StallResult } | { failure: string[] }> {
+  const {
+    runtime,
+    opts,
+    round,
+    result,
+    tasks,
+    setup,
+    concerns,
+    debts,
+    seen,
+    claim,
+    scope,
+    attempt,
+    markAccepted,
+  } = args;
+  const outcome = result.outcome;
+  const validation = await attempt(() =>
+    validateStallTurn(
+      runtime,
+      {
+        ...opts,
+        round,
+        ...(opts.liveSteers
+          ? { steerClaim: claim.all(), steerScope: scope }
+          : {}),
+      },
       setup.plansBefore,
       setup.taskSnapshot,
       outcome,
       concerns,
       debts,
-    );
-    const findings = introducedFindings(
-      validation.findings,
-      setup.baselineKeys,
-    );
-    const deferred = validation.unjudged.filter(
-      (item) =>
-        introducedFindings([item.message], setup.baselineKeys).length > 0,
-    );
-    if (outcome?.status === "done" && findings.length === 0) {
-      const accepted = await acceptStallRoutes(
+    ),
+  );
+  const findings = introducedFindings(validation.findings, setup.baselineKeys);
+  if (outcome?.status === "done" && findings.length === 0) {
+    const accepted = await attempt(() =>
+      acceptStallRung(
         runtime,
         opts,
         outcome.stallRoutes ?? [],
         round,
-        validation.folded,
-      );
-      if (deferred.length > 0) {
-        await recordDeferredItems(
-          runtime,
-          opts.iteration,
-          round,
-          deferred,
-          concerns.length + debts.length - deferred.length,
-        );
-      }
-      return accepted;
-    }
-    const reasons = failureReasons(outcome, findings, result.record);
-    const settled = await rejectStallRung(
+        validation,
+        setup,
+        concerns,
+        debts,
+        markAccepted,
+        {
+          claim,
+          routes: outcome.steerRoutes,
+          cwd: opts.cwd,
+          tasks,
+          scope,
+          onClaim: opts.onClaim,
+        },
+      ),
+    );
+    return { run: accepted };
+  }
+  const reasons = failureReasons(outcome, findings, result.record);
+  const rejected = await attempt(() =>
+    rejectStallRung(
       runtime,
       opts,
       round,
@@ -215,177 +348,10 @@ export async function runStallPm(
       result,
       concerns,
       debts,
-    );
-    if (settled.exit) return settled.exit;
-    failure = settled.failure;
-  }
-  await recordStallFailure(runtime, opts.iteration, failure.join("; "));
-  return { continued: [], left };
-}
-
-/**
- * Records a failed rung; an infra stop still ends the ladder. The rung's
- * concern marks are dropped with it, so a rejected decision holds nothing.
- */
-async function rejectStallRung(
-  runtime: KernelRuntime,
-  opts: { iteration: number; slugs: string[] },
-  round: number,
-  reasons: string[],
-  setup: PmTurnSetup,
-  result: AgentTurnResult,
-  concerns: readonly ForwardedConcern[],
-  debts: readonly OpenDebt[],
-): Promise<{ exit: StallResult | undefined; failure: string[] }> {
-  await expireTurnHolds(runtime, [
-    ...concerns.map((concern) => concern.id),
-    ...debts.flatMap((debt) => (debt.id ? [debt.id] : [])),
-  ]);
-  const failure = await recordPmRejection(
-    runtime,
-    opts.iteration,
-    round,
-    reasons,
-    setup.snapshot,
-  );
-  if (result.record.stop?.kind !== "infra") {
-    return { exit: undefined, failure };
-  }
-  await recordStallFailure(runtime, opts.iteration, failure.join("; "), round);
-  return { exit: { continued: [], left: [...opts.slugs].sort() }, failure };
-}
-
-/** Commits the accepted routes and returns what dispatch resumes or leaves. */
-async function acceptStallRoutes(
-  runtime: KernelRuntime,
-  opts: { iteration: number; state: State; slugs: string[] },
-  routes: readonly StallRouteEntry[],
-  round: number,
-  folded: readonly string[],
-): Promise<StallResult> {
-  if (opts.slugs.length === 0) {
-    // An unrelated fold must not consume a pending plan edit by bumping the
-    // revision the baseline reads as a re-derivation.
-    await refreshBulletRevisions(
-      runtime,
-      opts.iteration,
-      openTaskTexts(
-        await runtime.store.tasks.texts(),
-        opts.state,
-        runtime.configs.process.taskTypes,
-      ),
-      [...folded],
-    );
-    return { continued: [], left: [] };
-  }
-  const accepted = [...routes].sort((a, b) => a.slug.localeCompare(b.slug));
-  // A cancelled park is spent by a kernel record, not a task write.
-  await cancelRoutes(
-    runtime,
-    opts.iteration,
-    opts.state,
-    accepted
-      .filter((entry) => entry.action === "cancel")
-      .map((entry) => ({ slug: entry.slug, cause: entry.reason })),
-  );
-  // An amend bumped its file's revision; the bullet baseline follows it, so a
-  // later bullet edit still reads as stale rather than as this amend.
-  await refreshBulletRevisions(
-    runtime,
-    opts.iteration,
-    openTaskTexts(
-      await runtime.store.tasks.texts(),
-      opts.state,
-      runtime.configs.process.taskTypes,
+      seen,
+      claim.all().map((steer) => steer.id),
     ),
-    [
-      ...accepted
-        .filter((entry) => entry.action === "amend")
-        .map((e) => e.slug),
-      ...folded.filter(
-        (slug) =>
-          !accepted.some(
-            (entry) => entry.action === "amend" && entry.slug === slug,
-          ),
-      ),
-    ],
   );
-  // The boundary reads routes from this record only, never from the agent
-  // rung outcomes: a failed rung's routes die with its rollback.
-  await runtime.store.appendRecord(
-    scriptMeta(opts.iteration, STALL_ROUTES_STEP, { round }),
-    {
-      ok: true,
-      outcome: {
-        status: "done",
-        summary: `stall routes: ${accepted.map((entry) => `${entry.slug}=${entry.action}`).join(", ")}`,
-        concerns: [],
-        forward: [],
-        stallRoutes: accepted,
-      },
-    },
-  );
-  return {
-    continued: accepted
-      .filter(
-        (entry) =>
-          entry.action === "amend" ||
-          entry.action === "replace" ||
-          entry.action === "split",
-      )
-      .map((entry) => entry.slug),
-    left: accepted
-      .filter((entry) => entry.action === "leave" || entry.action === "cancel")
-      .map((entry) => entry.slug),
-  };
-}
-
-/**
- * Records a deferred finding from a stall turn: the validated acts already
- * stand, so the finding is recorded for the next turn and the audit trail,
- * never by expiring holds or rolling writes back. On a zero-progress turn the
- * stall failure is the existing gate that owns the raise batch until a new
- * raise.
- */
-async function recordDeferredItems(
-  runtime: KernelRuntime,
-  iteration: number,
-  round: number,
-  deferred: readonly { message: string }[],
-  judged: number,
-): Promise<void> {
-  const detail = deferred.map((item) => item.message).join("; ");
-  await runtime.store.appendRecord(
-    scriptMeta(iteration, "pm-validate", { round }),
-    {
-      ok: false,
-      cause: makeCause("invalid-outcome", detail),
-    },
-  );
-  if (judged === 0) {
-    await recordStallFailure(runtime, iteration, detail, round);
-  }
-}
-
-/** Records a rung or ladder failure under the stall-routes step. */
-async function recordStallFailure(
-  runtime: KernelRuntime,
-  iteration: number,
-  failure: string,
-  round?: number,
-): Promise<void> {
-  await runtime.store.appendRecord(
-    scriptMeta(
-      iteration,
-      STALL_ROUTES_STEP,
-      round === undefined ? {} : { round },
-    ),
-    {
-      ok: false,
-      cause: makeCause(
-        "invalid-outcome",
-        failure || "stall PM ladder exhausted",
-      ),
-    },
-  );
+  if (rejected.exit) return { run: rejected.exit };
+  return { failure: rejected.failure };
 }

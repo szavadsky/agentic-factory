@@ -143,6 +143,49 @@ describe("streamed probe reply", () => {
     expect(silence.note).toBe("probe delivered, no reply within 200ms");
   });
 
+  it("ends a silently dead open tool at the delivered-probe bound", async () => {
+    const { silence, aborts } = toolSilence();
+    silence.noteToolFrame({ type: "tool_execution_start", toolCallId: "t1" });
+    await silence.onNoProgressTimer();
+    await silence.onNoProgressTimer();
+    await silence.onNoProgressTimer();
+    expect(aborts).toEqual([]);
+    await silence.onNoProgressTimer();
+    expect(aborts).toEqual(["no-progress"]);
+    expect(silence.note).toContain("open tool tool:t1#1 silent 3 fire(s)");
+  });
+
+  it("ends a silently dead open tool when steering is unsupported", async () => {
+    const resets: number[] = [];
+    const aborts: string[] = [];
+    const host: SilenceProbeHost = {
+      timeouts: () => ({ responseMs: 200, noProgressMs: 150, abortMs: 600 }),
+      rpc: () =>
+        ({ request: async () => ({ success: true }) }) as unknown as OmpRpc,
+      supportsSteering: async () => false,
+      settled: () => false,
+      yielded: () => false,
+      awaitingSettled: () => false,
+      resetNoProgress: (waitMs: number) => {
+        resets.push(waitMs);
+      },
+      abort: (reason: string) => {
+        aborts.push(reason);
+      },
+      extendAbort: () => {},
+      reportDeadline: () => {},
+    };
+    const silence = new OmpTurnSilence(host, DEFAULT_SILENCE_PROBE);
+    silence.noteToolFrame({ type: "tool_execution_start", toolCallId: "t1" });
+    await silence.onNoProgressTimer();
+    await silence.onNoProgressTimer();
+    expect(aborts).toEqual([]);
+    await silence.onNoProgressTimer();
+    expect(aborts).toEqual(["no-progress"]);
+    expect(silence.note).toContain("unprobeable: steer unsupported");
+    expect(silence.note).toContain("open tool tool:t1#1 silent 3 fire(s)");
+  });
+
   it("a post-yield reply cannot extend the wait", async () => {
     const { silence, extended } = streamedSilence();
     await silence.onNoProgressTimer();

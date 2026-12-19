@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmpPath } from "../helpers/tmp.js";
 import { Repo } from "../../src/core/git/repo.js";
 import {
   loadConfigs,
@@ -90,7 +90,7 @@ function commitOnBranch(
   content: string,
   message: string,
 ): string {
-  const wt = makeTmp("factory-branch-wt-");
+  const wt = makeTmpPath("factory-branch-wt-");
   try {
     repo.git(["worktree", "add", "--force", wt, branch]);
     fs.writeFileSync(path.join(wt, rel), content, "utf8");

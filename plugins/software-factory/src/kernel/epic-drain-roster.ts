@@ -30,6 +30,29 @@ export async function recordEpicDrains(
   });
 }
 
+/**
+ * Unions two rosters by epic: carried entries keep their order first, the
+ * fresh drain's cause wins for an epic present in both, and epics only in
+ * `drained` follow in their own order.
+ */
+export function mergeEpicDrains(
+  carried: readonly DrainedEpic[],
+  drained: readonly DrainedEpic[],
+): DrainedEpic[] {
+  const merged: DrainedEpic[] = [];
+  const indexByEpic = new Map<string, number>();
+  for (const drain of [...carried, ...drained]) {
+    const existing = indexByEpic.get(drain.epic);
+    if (existing === undefined) {
+      indexByEpic.set(drain.epic, merged.length);
+      merged.push(drain);
+    } else {
+      merged[existing] = drain;
+    }
+  }
+  return merged;
+}
+
 /** The newest roster an iteration's dispatch recorded; empty when none did. */
 export function recordedEpicDrains(
   records: readonly StepRecord[],

@@ -23,14 +23,20 @@ import {
   stallStageNeeds,
 } from "./dispatch-holds.js";
 import {
+  freshTurns,
   infraStopResult,
   maybeWaitForInfra,
   waveResult,
 } from "./dispatch-infra-wait.js";
-import { awaitPmTurn, finishPmTurn, startPmTurn } from "./dispatch-pm-turn.js";
+import {
+  awaitPmTurn,
+  finishPmTurn,
+  liveSteerBinding,
+  startPmTurnWithBaseline,
+} from "./dispatch-pm-turn.js";
 import { pollErrorResult, reloadHolds } from "./dispatch-poll.js";
 import { dispatchable, noteInfra } from "./dispatch-start.js";
-import { planCheckCause, settledTurns } from "./dispatch-state.js";
+import { planCheckCause } from "./dispatch-state.js";
 import type {
   ActiveHolds,
   DispatchResult,
@@ -56,10 +62,6 @@ import type { Cause, State, StepRecord } from "./types.js";
 import { headSha } from "./worktree.js";
 
 type Wave = DispatchResult | "continue";
-
-async function freshTurns(state: DispatchState): Promise<number> {
-  return settledTurns(await state.runtime.store.listRecords(), state.iteration);
-}
 
 /** The steward owns remaining merge conflicts; a leg's infra is booked per slug. */
 async function runStewardStage(
@@ -122,10 +124,9 @@ async function runStallStage(state: DispatchState): Promise<Wave | undefined> {
     state.iteration,
   );
   if (!run) return undefined;
-  // Same single-flight tracker the debounced trigger reads: one PM concern
-  // route, never two turns at once.
+  // Same single-flight tracker as the debounced trigger: one concern route.
   let stalled: Awaited<ReturnType<typeof runStallPm>> | undefined;
-  const handle = startPmTurn(state, "concern", async () => {
+  const handle = await startPmTurnWithBaseline(state, "concern", async () => {
     stalled = await runBoundaryTurn(
       state.runtime,
       { iteration: state.iteration, step: "pm" },
@@ -135,6 +136,7 @@ async function runStallStage(state: DispatchState): Promise<Wave | undefined> {
           state: snapshot,
           slugs,
           cwd: state.runtime.paths.goalCheckout,
+          ...liveSteerBinding(state),
         }),
     );
     // The turn may have marked concerns even when no park continued: reload

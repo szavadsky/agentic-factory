@@ -7,48 +7,13 @@ import { makeCause } from "../cause.js";
 import type { GoalPaths, KernelRuntime, TaskFile } from "../types.js";
 import { failMerge } from "./merge.js";
 import type { SquashOutcome } from "./types.js";
-
-/** Path to mode and blob OID for every entry of one tree (`git ls-tree -r -z`). */
-async function treeEntries(
-  repoRoot: string,
-  tree: string,
-): Promise<Map<string, string>> {
-  const res = await git(repoRoot, ["ls-tree", "-r", "-z", tree]);
-  const entries = new Map<string, string>();
-  for (const entry of res.stdout.split("\0")) {
-    if (!entry) continue;
-    const tab = entry.indexOf("\t");
-    const meta = entry.slice(0, tab).split(" ");
-    entries.set(entry.slice(tab + 1), `${meta[0]} ${meta.at(-1)!}`);
-  }
-  return entries;
-}
-
-/** Rename map old to new for a tree diff (`git diff --name-status -M -z`). */
-async function renames(
-  repoRoot: string,
-  from: string,
-  to: string,
-): Promise<Map<string, string>> {
-  const res = await git(
-    repoRoot,
-    ["diff", "--name-status", "-M", "-z", from, to],
-    { allowFail: true },
-  );
-  const tokens = res.stdout.split("\0");
-  const map = new Map<string, string>();
-  for (let i = 0; i < tokens.length; i += 1) {
-    const status = tokens[i]!;
-    if (!status) continue;
-    if (status.startsWith("R")) {
-      map.set(tokens[i + 1]!, tokens[i + 2]!);
-      i += 2;
-    } else {
-      i += 1;
-    }
-  }
-  return map;
-}
+import {
+  COMPLETE_GIT_OUTPUT_BYTES,
+  IncompleteGitEvidenceError,
+  commonAncestor,
+  renames,
+  treeEntries,
+} from "./preservation-evidence.js";
 
 interface TreeSet {
   base: Map<string, string>;
@@ -103,14 +68,26 @@ async function mergedTree(
   head: string,
   branch: string,
 ): Promise<string | null> {
+  const label = `git merge-tree --write-tree -z ${head} ${branch}`;
   const res = await git(
     repoRoot,
     ["merge-tree", "--write-tree", "-z", `--merge-base=${base}`, head, branch],
-    { allowFail: true },
+    { allowFail: true, maxOutputBytes: COMPLETE_GIT_OUTPUT_BYTES },
   );
   if (res.code !== 0) return null;
+  const dropped = res.outputDroppedBytes ?? 0;
+  if (dropped > 0) {
+    throw new IncompleteGitEvidenceError(
+      `${label} output dropped ${dropped} bytes; inventory incomplete`,
+    );
+  }
   const oid = res.stdout.split("\0")[0]?.trim() ?? "";
-  return /^[0-9a-f]{40,64}$/.test(oid) ? oid : null;
+  if (!/^[0-9a-f]{40,64}$/.test(oid)) {
+    throw new IncompleteGitEvidenceError(
+      `${label} broken record: ${oid.slice(0, 120)}`,
+    );
+  }
+  return oid;
 }
 
 /**
@@ -162,7 +139,9 @@ async function droppedAgainstExpected(
  * entry differing from the branch entry loses, including a third version,
  * and branch-added paths lose the same way. Unrelated
  * histories share no base and report nothing; the squash itself refuses
- * them.
+ * them. Incomplete or broken evidence (dropped capture bytes, a broken
+ * record, or a git failure other than sharing no ancestor) throws
+ * IncompleteGitEvidenceError instead of reporting nothing.
  */
 export async function droppedImplementDiff(
   repoRoot: string,
@@ -170,11 +149,8 @@ export async function droppedImplementDiff(
   branch: string,
   result: string,
 ): Promise<string[]> {
-  const baseRes = await git(repoRoot, ["merge-base", head, branch], {
-    allowFail: true,
-  });
-  const base = baseRes.stdout.trim();
-  if (!base) return [];
+  const base = await commonAncestor(repoRoot, head, branch);
+  if (base === null) return [];
   const entryMaps = await Promise.all(
     [base, branch, result].map((tree) => treeEntries(repoRoot, tree)),
   );
@@ -216,7 +192,134 @@ export async function droppedImplementDiff(
 }
 
 /**
+ * Whether a sync resolution lost the goal change to one base path. The
+ * result entry is judged at the path the merge carries it under. A result
+ * equal to the goal entry keeps the change, as does a defined result equal
+ * to the current head entry, and a rename-only goal change keeps any entry
+ * at the carried path, dropping only a missing one while the current head
+ * still carries it. A missing result entry
+ * otherwise drops only when both the goal and head entries exist, so a
+ * missing goal entry (the goal deletion was kept) or a missing head entry
+ * keeps it. Otherwise the change is dropped only when the result entry
+ * equals the task or the base entry; a third version is presumed a blend
+ * of both sides.
+ */
+function syncBasePathDropped(
+  baseEntry: string | undefined,
+  goalEntry: string | undefined,
+  headEntry: string | undefined,
+  taskEntry: string | undefined,
+  resultEntry: string | undefined,
+  renameOnly: boolean,
+): boolean {
+  if (resultEntry === goalEntry) return false;
+  if (resultEntry !== undefined && resultEntry === headEntry) return false;
+  if (renameOnly) return resultEntry === undefined && headEntry !== undefined;
+  if (resultEntry === undefined)
+    return goalEntry !== undefined && headEntry !== undefined;
+  return resultEntry === taskEntry || resultEntry === baseEntry;
+}
+
+/**
+ * Whether a sync resolution lost a path the goal side added outside a
+ * rename. Only a goal entry at the path keeps it — including when the task
+ * side added the same entry — as does a defined result entry equal to the
+ * current head entry, while a missing entry counts as dropped only when
+ * the current head still carries the path, and the task entry counts as
+ * dropped.
+ */
+function syncAddedPathDropped(
+  goalEntry: string | undefined,
+  headEntry: string | undefined,
+  taskEntry: string | undefined,
+  resultEntry: string | undefined,
+): boolean {
+  if (resultEntry === goalEntry) return false;
+  if (resultEntry !== undefined && resultEntry === headEntry) return false;
+  if (resultEntry === undefined) return headEntry !== undefined;
+  return resultEntry === taskEntry;
+}
+
+/**
+ * Paths the goal parent changed against the merge base of `taskParent` and
+ * `goalParent` whose change `result` lost. The landing check above stays
+ * strict because its result is the kernel's own clean merge, while a sync
+ * resolution is agent-authored, so a third version may blend both sides and
+ * only a verbatim task/base/missing entry proves the goal change never
+ * landed; a defined result entry equal to the current head entry counts as
+ * kept. `result` may be a later commit than the resolution merge.
+ * Incomplete or broken evidence throws IncompleteGitEvidenceError instead
+ * of reporting nothing, so a sync resolution is never read as current on
+ * unreadable evidence.
+ */
+export async function droppedSyncDiff(
+  repoRoot: string,
+  taskParent: string,
+  goalParent: string,
+  head: string,
+  result: string,
+): Promise<string[]> {
+  const base = await commonAncestor(repoRoot, taskParent, goalParent);
+  if (base === null) return [];
+  const entryMaps = await Promise.all(
+    [base, taskParent, goalParent, head, result].map((tree) =>
+      treeEntries(repoRoot, tree),
+    ),
+  );
+  const [baseEntries, taskEntries, goalEntries, headEntries, resultEntries] =
+    entryMaps as [
+      Map<string, string>,
+      Map<string, string>,
+      Map<string, string>,
+      Map<string, string>,
+      Map<string, string>,
+    ];
+  const [taskRenames, goalRenames] = await Promise.all([
+    renames(repoRoot, base, taskParent),
+    renames(repoRoot, base, goalParent),
+  ]);
+  const dropped: string[] = [];
+  for (const path of baseEntries.keys()) {
+    const baseEntry = baseEntries.get(path);
+    const goalPath = goalRenames.get(path) ?? path;
+    const goalEntry = goalEntries.get(goalPath);
+    if (goalEntry === baseEntry && goalPath === path) continue;
+    const taskPath = taskRenames.get(path) ?? path;
+    const carriedPath = taskPath !== path ? taskPath : goalPath;
+    const renameOnly = goalEntry === baseEntry && goalPath !== path;
+    if (
+      syncBasePathDropped(
+        baseEntry,
+        goalEntry,
+        headEntries.get(carriedPath),
+        taskEntries.get(taskPath),
+        resultEntries.get(carriedPath),
+        renameOnly,
+      )
+    )
+      dropped.push(goalPath);
+  }
+  const goalRenameTargets = new Set(goalRenames.values());
+  for (const path of goalEntries.keys()) {
+    if (baseEntries.has(path) || goalRenameTargets.has(path)) continue;
+    if (
+      syncAddedPathDropped(
+        goalEntries.get(path),
+        headEntries.get(path),
+        taskEntries.get(path),
+        resultEntries.get(path),
+      )
+    )
+      dropped.push(path);
+  }
+  return dropped.sort();
+}
+
+/**
  * Fail the merge when the squash outcome dropped changes from the implement `branch`.
+ * Incomplete preservation evidence also fails the merge rather than treating
+ * the diff as preserved. The displayed path list is bounded, while the
+ * record keeps every path.
  * Returns whether the merge was failed.
  */
 export async function failOnDroppedDiff(
@@ -228,6 +331,7 @@ export async function failOnDroppedDiff(
   head: string,
   branch: string,
   squashed: SquashOutcome,
+  scratchSlot?: number,
 ): Promise<boolean> {
   const result =
     squashed === null
@@ -237,16 +341,31 @@ export async function failOnDroppedDiff(
         : squashed.commit;
   // The squash's own conflict failure already recorded the merge.
   if (result === undefined) return false;
-  const dropped = await droppedImplementDiff(
-    paths.repoRoot,
-    head,
-    branch,
-    result,
-  );
-  if (dropped.length === 0) return false;
   const repoBase =
     (runtime.repoPaths?.length ?? 0) > 1 ? basename(paths.repoRoot) : "";
-  const detail = `${repoBase ? `${repoBase}: ` : ""}squash merge dropped implement changes: ${dropped.join(", ")}`;
+  let dropped: string[];
+  try {
+    dropped = await droppedImplementDiff(paths.repoRoot, head, branch, result);
+  } catch (err) {
+    if (!(err instanceof IncompleteGitEvidenceError)) throw err;
+    const detail = `${repoBase ? repoBase + ": " : ""}squash merge preservation evidence incomplete: ${err.message}`;
+    await failMerge(
+      runtime,
+      task,
+      iteration,
+      round,
+      makeCause("merge-failed", detail),
+      undefined,
+      undefined,
+      undefined,
+      scratchSlot,
+    );
+    return true;
+  }
+  if (dropped.length === 0) return false;
+  const shown = dropped.slice(0, 20).join(", ");
+  const suffix = dropped.length > 20 ? `, +${dropped.length - 20} more` : "";
+  const detail = `${repoBase ? `${repoBase}: ` : ""}squash merge dropped implement changes: ${shown + suffix}`;
   const droppedDiff = repoBase
     ? dropped.map((path) => `${repoBase}/${path}`)
     : dropped;
@@ -259,6 +378,7 @@ export async function failOnDroppedDiff(
     undefined,
     undefined,
     droppedDiff,
+    scratchSlot,
   );
   return true;
 }

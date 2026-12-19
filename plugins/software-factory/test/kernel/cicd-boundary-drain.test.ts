@@ -27,6 +27,7 @@ import {
   architectCalled,
   boundaryFixture,
   expectConsult,
+  planCheckCalls,
   scriptConsult,
 } from "./boundary-gate-helpers.js";
 import { task, waveDispatchState as dispatchState } from "./helpers.js";
@@ -96,14 +97,6 @@ async function seedAdvisory(runtime: KernelRuntime): Promise<void> {
       },
     },
   );
-}
-
-function planCheckCalls(
-  fx: Awaited<ReturnType<typeof boundaryFixture>>,
-): number {
-  return fx.harness.calls.filter(
-    (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
-  ).length;
 }
 
 const FLAG_ON = {

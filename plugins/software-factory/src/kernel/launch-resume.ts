@@ -6,8 +6,15 @@
  */
 import { logger } from "../core/logger.js";
 import { errorMessage } from "../core/text.js";
-import type { GoalRun } from "./launch-run.js";
-import { type Hold, readHolds, scanInbox } from "./mailbox.js";
+import { infraCause, makeCause } from "./cause.js";
+import { carryIntentSteers } from "./intent.js";
+import type { GoalRun, IterationRun } from "./launch-run.js";
+import {
+  collectSteerRoutes,
+  type Hold,
+  readHolds,
+  scanInbox,
+} from "./mailbox.js";
 import type { KernelRuntime, State } from "./types.js";
 
 /**
@@ -56,4 +63,36 @@ export async function steersWaiting(
   store: KernelRuntime["store"],
 ): Promise<boolean> {
   return (await scanInbox(store)).length > 0;
+}
+
+/**
+ * A work resume dispatches at once, so a steer the PM routed to intent whose
+ * carry never landed — the dying launch stopped between the route commit and
+ * the intent turn — is replayed here, in the resumed iteration, before any
+ * affected work reads the intent. An ordinary architect referral still waits
+ * for the next boundary: no consult is forced. An outage stop ends the
+ * launch as infra, exactly as the boundary's replay does.
+ */
+export async function carryMissingIntentSteersOnResume(
+  it: IterationRun,
+): Promise<void> {
+  const { runtime, store } = it.run;
+  const steers = await scanInbox(store);
+  if (steers.length === 0) return;
+  const records = await store.listRecords();
+  const routes = collectSteerRoutes(records);
+  if (![...routes.values()].some((route) => route.route === "intent")) return;
+  const stop = await carryIntentSteers(runtime, {
+    iteration: it.iteration,
+    steers,
+    routes,
+    records,
+  });
+  if (!stop) return;
+  it.ended = "infra";
+  it.stopCause = makeCause(
+    "boundary",
+    `infrastructure stop during iteration ${it.iteration}: ${infraCause(stop)}; relaunch to retry`,
+  );
+  it.dispatchCause = it.stopCause;
 }

@@ -290,7 +290,11 @@ async function parkUnresolvedConflicts(
       .findLast((r) => r.step === "merge");
     const cause = merge?.cause;
     if (cause?.kind !== "conflict") continue;
-    await parkTask(runtime, taskMeta(task, s, iteration), cause);
+    await parkTask(runtime, taskMeta(task, s, iteration), cause, {
+      step: "merge",
+      ...(merge?.seq ? { seq: merge.seq } : {}),
+      ...(s.commit ? { commit: s.commit } : {}),
+    });
     parked.add(task.slug);
   }
   return parked;

@@ -389,7 +389,7 @@ describe("merge-check setup reuse", () => {
       ).toHaveLength(2);
       // Two merge gate runs, one install in the kept merge scratch.
       const mergeSetups = lines(setup).filter((line) =>
-        line.endsWith("-merge"),
+        /-merge[\\/]slot-\d+$/.test(line),
       );
       expect(mergeSetups).toHaveLength(1);
       expect(lines(gate).length).toBeGreaterThanOrEqual(2);

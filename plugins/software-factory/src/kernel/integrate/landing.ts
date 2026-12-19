@@ -1,6 +1,7 @@
 /** Multi-repo squash planning and crash recovery for the landing journal. */
 
 import path from "node:path";
+import fs from "node:fs";
 import { commitAll, isAncestor } from "../../core/git/commit.js";
 import { git } from "../../core/git/exec.js";
 import { unmergedFiles } from "../../core/git/merge.js";
@@ -153,6 +154,7 @@ export async function squashTaskBranches(
   iteration: number,
   round: number,
   records?: readonly StepRecord[],
+  scratchSlot = 0,
 ): Promise<MergePlan | undefined> {
   const branch = taskBranchName(runtime, task.slug);
   const repos: { paths: GoalPaths; head: string; ahead: number }[] = [];
@@ -167,6 +169,10 @@ export async function squashTaskBranches(
           "merge-failed",
           repoDetail(runtime, paths, `branch "${branch}" does not exist`),
         ),
+        undefined,
+        undefined,
+        undefined,
+        scratchSlot,
       );
       return undefined;
     }
@@ -181,6 +187,10 @@ export async function squashTaskBranches(
       iteration,
       round,
       makeCause("no-progress", "task branch has no changes since dispatch"),
+      undefined,
+      undefined,
+      undefined,
+      scratchSlot,
     );
     return undefined;
   }
@@ -189,7 +199,7 @@ export async function squashTaskBranches(
   for (const { paths, head } of repos) {
     scratches.set(
       paths.repoRoot,
-      await resetMergeScratch(runtime, head, paths),
+      await resetMergeScratch(runtime, head, paths, scratchSlot),
     );
   }
 
@@ -209,12 +219,23 @@ export async function squashTaskBranches(
         head,
         branch,
         squashed,
+        scratchSlot,
       )
     )
       return undefined;
     if (squashed === null) continue;
     if ("cause" in squashed) {
-      await failMerge(runtime, task, iteration, round, squashed.cause);
+      await failMerge(
+        runtime,
+        task,
+        iteration,
+        round,
+        squashed.cause,
+        undefined,
+        undefined,
+        undefined,
+        scratchSlot,
+      );
       return undefined;
     }
     squashes.push({
@@ -231,6 +252,10 @@ export async function squashTaskBranches(
       iteration,
       round,
       makeCause("no-progress", "task branch has no changes since dispatch"),
+      undefined,
+      undefined,
+      undefined,
+      scratchSlot,
     );
     return undefined;
   }
@@ -242,7 +267,8 @@ export async function squashTaskBranches(
   }));
   return {
     squashes,
-    gateCwd: mergeScratchRoot(runtime),
+    gateCwd: mergeScratchRoot(runtime, scratchSlot),
+    scratchSlot,
     refMoves,
     commit: squashes[0]!.commit,
     scratches,
@@ -265,6 +291,22 @@ async function refState(
   if (actual === move.to) return "to";
   if (actual === move.from) return "from";
   return "outside";
+}
+
+/**
+ * True when any planned ref move's `from` is no longer the integration ref's
+ * current value (another landing published during preparation) or a planned
+ * squash scratch tree no longer exists; the caller re-prepares on the new
+ * head instead of publishing.
+ */
+export async function mergePlanStale(
+  runtime: KernelRuntime,
+  landing: MergePlan,
+): Promise<boolean> {
+  for (const move of landing.refMoves) {
+    if ((await refState(runtime, move)) !== "from") return true;
+  }
+  return landing.squashes.some((squash) => !fs.existsSync(squash.scratch));
 }
 
 interface RollbackResult {
@@ -332,6 +374,7 @@ async function recoverJournalMerge(
   record: StepRecord,
   iteration: number,
   round: number,
+  scratchSlot?: number,
 ): Promise<boolean> {
   const moves = record.refMoves ?? [];
   const states = await Promise.all(
@@ -352,7 +395,7 @@ async function recoverJournalMerge(
       cause: makeCause("integration-moved", detail),
       refMoves: [],
     });
-    await removeMergeScratches(runtime);
+    await removeMergeScratches(runtime, scratchSlot);
     return true;
   }
 
@@ -382,7 +425,7 @@ async function recoverJournalMerge(
       ),
       refMoves: [],
     });
-    await removeMergeScratches(runtime);
+    await removeMergeScratches(runtime, scratchSlot);
     return true;
   }
   // A partial or pre-move crash leaves all refs at their old values; the next
@@ -481,6 +524,7 @@ export async function recoverOpenMerge(
   records: StepRecord[],
   iteration: number,
   round: number,
+  scratchSlot?: number,
 ): Promise<boolean> {
   const journal = records
     .filter(
@@ -494,7 +538,14 @@ export async function recoverOpenMerge(
     .sort(bySeq)
     .at(-1);
   if (journal) {
-    return recoverJournalMerge(runtime, task, journal, iteration, round);
+    return recoverJournalMerge(
+      runtime,
+      task,
+      journal,
+      iteration,
+      round,
+      scratchSlot,
+    );
   }
   return recoverPlannedCommit(runtime, task, records, iteration, round);
 }

@@ -25,14 +25,19 @@ import {
   waitForBatch,
 } from "./dispatch-poll.js";
 
-import { awaitPmTurn, takeSettledPmTurn } from "./dispatch-pm-turn.js";
+import {
+  awaitPmTurn,
+  fenceBlocks,
+  flightFence,
+  pmTurnInFlight,
+  takeSettledPmTurn,
+} from "./dispatch-pm-turn.js";
 import { drainsOf, readInitialHolds, settledTurns } from "./dispatch-state.js";
 import type {
   DispatchOptions,
   DispatchResult,
   DispatchState,
   PollStage,
-  SleepFn,
   SteerWatch,
 } from "./dispatch-types.js";
 import { createSteerWatch, STEER_DEBOUNCE_MS } from "./dispatch-watch.js";
@@ -92,6 +97,7 @@ async function prepareDispatch(
     agentGate: { nextTicket: 0, pending: [], open: true },
     epicDrains: new Map(),
     epicConsultsInFlight: new Set(),
+    epicFlights: new Map(),
     boundarySteers: new Set(),
     seenSteers: new Set(opts.seenSteers ?? []),
     holds: [],
@@ -119,7 +125,12 @@ async function runAdmitPass(
 ): Promise<DispatchResult | "continue" | undefined> {
   drainForPromote(state, stage.snapshot);
   await settleCicdSkips(state.runtime, stage.snapshot);
-  await settleGateAdjudications(state.runtime, stage.snapshot);
+  // Skip while a PM turn is in flight: gate adjudication's repair-task
+  // writes are another writer during a tentative flight; the next pass
+  // after settlement settles them.
+  if (!pmTurnInFlight(state)) {
+    await settleGateAdjudications(state.runtime, stage.snapshot);
+  }
   await writeDueCicdEscalations(state.runtime, stage.snapshot);
   // A running task that finished during the awaits above is absent from the
   // read's snapshot (or vice versa): re-read rather than admit from a stale
@@ -132,6 +143,7 @@ async function runAdmitPass(
     return "continue";
   }
   const settledInline = await admitWave(state, stage, read);
+  if (settledInline === "continue") return "continue";
   if (state.running.size > 0) {
     // The watch's wake breaks the wait when a steer has sat long enough:
     // the next pass claims it and runs its PM turn before these end.
@@ -366,7 +378,7 @@ async function admitWave(
   state: DispatchState,
   stage: PollStage,
   read: LoopRead,
-): Promise<boolean> {
+): Promise<boolean | "continue"> {
   const withheld = new Set(read.runningAtRead);
   const candidates = next(
     stage.snapshot,
@@ -378,8 +390,17 @@ async function admitWave(
       action.kind !== "exit" &&
       !typeBlocked(state, stage.tasks, action.slug),
   );
+  const fence = await flightFence(
+    state,
+    candidates.map((action) => action.slug),
+  );
   let settledInline = false;
   for (const action of candidates) {
+    // A PM turn that settled after this pass's read rewrote holds/tasks;
+    // admit no more from the stale snapshot, the loop top accounts the
+    // flight once and re-reads.
+    if (state.pmTurn?.settled) return "continue";
+    if (fenceBlocks(fence, state, action.slug, stage.tasks)) continue;
     const ranTerminal = await admitAction(
       state,
       action,

@@ -20,7 +20,7 @@ import {
   isValidateReviewStep,
 } from "./review.js";
 import { launchKindOf } from "./metrics.js";
-import type { FlowStep, PendingSignal, StepRecord } from "./types.js";
+import type { Cause, FlowStep, PendingSignal, StepRecord } from "./types.js";
 
 export function createReduceState(
   context: ReduceContext,
@@ -58,6 +58,31 @@ export function createReduceState(
     seen: new Map(),
     infraRepeatCount: 0,
     validateHasFindings: false,
+  };
+}
+
+/**
+ * Parks the task, recording the evidence of the turn that parked it: the
+ * step and sequence it ran at, its verdict (or status/refusal) when it
+ * produced one, and the commit it left behind.
+ */
+export function setPark(
+  state: ReduceState,
+  rec: StepRecord,
+  cause: Cause,
+): void {
+  state.park = cause;
+  state.phase = "parked";
+  const verdict =
+    rec.outcome?.verdict ??
+    rec.outcome?.status ??
+    (rec.stop?.kind === "refusal" ? "refused" : undefined);
+  const commit = rec.commit ?? state.commit;
+  state.parkEvidence = {
+    step: rec.step,
+    seq: rec.seq,
+    ...(verdict !== undefined ? { verdict } : {}),
+    ...(commit !== undefined ? { commit } : {}),
   };
 }
 
@@ -110,11 +135,14 @@ export function routeResolve(
   if (outside.length > 0) {
     if (acceptanceIndex < 0) {
       // No acceptance step to judge the un-reviewed work: never land it silently.
-      state.park = makeCause(
-        "stuck",
-        `resolve changed files outside the conflict set and the flow has no acceptance step: ${outside.join(", ")}`,
+      setPark(
+        state,
+        rec,
+        makeCause(
+          "stuck",
+          `resolve changed files outside the conflict set and the flow has no acceptance step: ${outside.join(", ")}`,
+        ),
       );
-      state.phase = "parked";
     } else {
       state.round = Math.max(state.round, rec.round + 1);
       state.stepIndex = acceptanceIndex;
@@ -170,16 +198,20 @@ export function raiseContainmentSignal(
 export function settleDecideBound(
   context: ReduceContext,
   state: ReduceState,
+  rec: StepRecord,
 ): void {
   const signal = state.pendingSignal;
   if (!signal || state.park || state.terminal) return;
   const limit = decideCallLimit(context.flow);
   if (state.decideCalls < limit) return;
-  state.park = makeCause(
-    signal.kind,
-    `${signal.evidence}; the decider spent its ${limit} calls`,
+  setPark(
+    state,
+    rec,
+    makeCause(
+      signal.kind,
+      `${signal.evidence}; the decider spent its ${limit} calls`,
+    ),
   );
   state.pendingSignal = null;
   state.signalResume = null;
-  state.phase = "parked";
 }

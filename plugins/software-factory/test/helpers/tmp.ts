@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { hostOs } from "../../src/core/os/index.js";
+import { stampScratchOwner } from "../../src/core/scratch-owner.js";
 import { removeAtFileEnd } from "../setup/tmp-cleanup.js";
 import { STUB_OWNERS, type StubOwner } from "./stub-owner.js";
 
@@ -46,10 +47,27 @@ export function writeTmpFile(base: string, rel: string, content: string): void {
   fs.writeFileSync(file, content, "utf8");
 }
 
-/** A temp dir that is removed when the test file ends. */
+/**
+ * A temp dir that is removed when the test file ends. The dir is stamped
+ * with its scratch owner right after creation, so a dir orphaned by a
+ * crashed run can be reclaimed by the sweep.
+ */
 export function makeTmp(prefix: string): string {
   const dir = fs.mkdtempSync(path.join(tmpBase(), prefix));
+  stampScratchOwner(dir);
   removeAtFileEnd(() => removeTree(dir));
+  return dir;
+}
+
+/**
+ * A temp path that does not exist yet; the caller creates it. Unstamped,
+ * because `git worktree add` rejects a stamped non-empty dir, and a stamp
+ * written after checkout would be an untracked file in the worktree.
+ */
+export function makeTmpPath(prefix: string): string {
+  const dir = fs.mkdtempSync(path.join(tmpBase(), prefix));
+  removeAtFileEnd(() => removeTree(dir));
+  fs.rmdirSync(dir);
   return dir;
 }
 

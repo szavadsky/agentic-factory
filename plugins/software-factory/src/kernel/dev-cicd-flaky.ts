@@ -11,12 +11,13 @@ import path from "node:path";
 import { makeLaunchScratchDir } from "../core/launch-scratch.js";
 import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
-import { type ProcessResult, runProcess } from "../core/proc.js";
+import { runProcess } from "../core/proc.js";
 import {
   confirmationDeadline,
   deadlineExpiredError as expiredError,
   suiteBoundMs,
 } from "./dev-cicd-deadline.js";
+import { failureDetail, runnerInfrastructureError } from "./dev-cicd-infra.js";
 import {
   concernFallbackIdentity,
   consultIdentities,
@@ -47,8 +48,6 @@ const NAMED_RERUN_ATTEMPTS = 2;
 const RUN_TESTS = path.join("scripts", "run-tests.ts");
 /** A test file path as agents name it in a concern or pipeline summary. */
 const TEST_FILE = /[A-Za-z0-9_./@-]+\.test\.[cm]?[jt]sx?/g;
-/** Characters of a red run's tail kept in the record summary. */
-const DETAIL_CHARS = 600;
 /** Extra slack above a suite bound before killing a slow-test confirmation run. */
 const SLOW_TIMEOUT_SLACK_SEC = 0.5;
 
@@ -407,7 +406,8 @@ async function runFocusedTests(
   deadline: ConfirmationDeadline,
 ): Promise<FocusedRun | DevPipelineError> {
   const label = files.length > 0 ? files.join(", ") : "the full test suite";
-  if (Date.now() >= deadline.expiresAtMs) {
+  const remainingSec = (deadline.expiresAtMs - Date.now()) / 1000;
+  if (remainingSec <= 0) {
     return expiredError(kind, deadline, `starting the re-run of ${label}`);
   }
   const policyTimeoutSec =
@@ -420,11 +420,8 @@ async function runFocusedTests(
           deadline.timeoutSec,
           deadline.boundMs / 1000 + SLOW_TIMEOUT_SLACK_SEC,
         );
-  // In-flight run may use slack past the deadline, never a fresh timeout.
-  const effectiveTimeoutSec = Math.min(
-    policyTimeoutSec,
-    (deadline.expiresAtMs - Date.now()) / 1000 + SLOW_TIMEOUT_SLACK_SEC,
-  );
+  // Policy slack stays inside the remaining wall, never a fresh timeout.
+  const effectiveTimeoutSec = Math.min(policyTimeoutSec, remainingSec);
   // Printed to the millisecond: the remaining-wall derivation otherwise
   // surfaces float noise such as 0.6990000000000001s in the verdict.
   const effectivePrintSec = Math.round(effectiveTimeoutSec * 1000) / 1000;
@@ -443,30 +440,32 @@ async function runFocusedTests(
       : "";
     if (result.aborted)
       return { error: `${kind} concern re-run was aborted${cleanupSuffix}` };
+    const infraError = runnerInfrastructureError(kind, label, result, deadline);
+    if (infraError) return infraError;
     if (result.timedOut) {
-      if (kind === "too-slow" && result.durationMs > deadline.boundMs) {
+      if (
+        kind === "too-slow" &&
+        result.durationMs > deadline.boundMs &&
+        Date.now() < deadline.expiresAtMs
+      ) {
         return {
           ok: false,
           durationMs: result.durationMs,
-          detail: `exceeded suite bound (${deadline.boundMs}ms)${cleanupSuffix}`,
+          detail: `exceeded suite bound (${deadline.boundMs}ms)`,
         };
       }
       if (Date.now() >= deadline.expiresAtMs) {
         return {
-          error: `${kind} concern re-run timed out after ${effectivePrintSec}s${cleanupSuffix}; ${expiredError(kind, deadline, `the re-run of ${label} timed out`).error}`,
+          error: `${kind} concern re-run timed out after ${effectivePrintSec}s; ${expiredError(kind, deadline, `the re-run of ${label} timed out`).error}`,
           couldNotStart: true,
         };
       }
       return {
-        error: `${kind} concern re-run timed out after ${effectivePrintSec}s${cleanupSuffix}`,
+        error: `${kind} concern re-run timed out after ${effectivePrintSec}s`,
         couldNotStart: true,
       };
     }
-    // Too-slow evidence is not a late success; it keeps its classification.
-    if (
-      !(kind === "too-slow" && result.durationMs > deadline.boundMs) &&
-      Date.now() > deadline.expiresAtMs
-    ) {
+    if (Date.now() >= deadline.expiresAtMs) {
       return expiredError(kind, deadline, `the re-run of ${label} finished`);
     }
     if (result.code === 0) {
@@ -480,18 +479,4 @@ async function runFocusedTests(
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
-}
-
-/** The last few non-empty output lines, capped for the record summary. */
-function failureDetail(result: ProcessResult): string {
-  const text =
-    result.stderr.trim() || result.stdout.trim() || `exit ${result.code}`;
-  const lines = text
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
-  const detail = lines.slice(-4).join(" | ");
-  return detail.length > DETAIL_CHARS
-    ? `${detail.slice(0, DETAIL_CHARS)}…`
-    : detail;
 }

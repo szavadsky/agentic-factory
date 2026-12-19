@@ -6,6 +6,7 @@ import {
   releaseCheckProblems,
 } from "../../scripts/release-check.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
+import { SCRATCH_OWNER_FILE } from "../../src/core/scratch-owner.js";
 import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
 
 const MANIFEST_PATH = `plugins/software-factory/${MANIFEST}`;
@@ -142,6 +143,10 @@ describe("releaseCheckProblems", () => {
     const pack: PackFn = ({ pluginDir, outDir }) => {
       receivedPluginDir = pluginDir;
       expect(fs.existsSync(outDir)).toBe(true);
+      const stamp = JSON.parse(
+        fs.readFileSync(path.join(outDir, SCRATCH_OWNER_FILE), "utf8"),
+      ) as { pid: number };
+      expect(stamp.pid).toBe(process.pid);
       return {
         dir: packedRoot,
         tarball: path.join(outDir, "software-factory-2.0.0.tar.gz"),

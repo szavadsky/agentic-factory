@@ -67,6 +67,24 @@ async function waveEndSteers(steers: ReadonlyArray<readonly [string, string]>) {
     { when: goalCheck },
   );
   ctx.harness.script(cleanChecker(), { when: alphaCheck });
+  ctx.harness.script(
+    (req, turned) => {
+      turned.writeOutcome(
+        outcome({
+          summary: "left the park",
+          stallRoutes: [
+            {
+              slug: "alpha.build",
+              action: "leave",
+              reason: "parked for the test",
+            },
+          ],
+        }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "pm" }), fallback: true },
+  );
   return {
     ctx,
     dispatched: await runDispatch(ctx.runtime, { ...noBound, iteration: 2 }),

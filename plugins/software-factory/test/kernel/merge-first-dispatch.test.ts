@@ -23,14 +23,13 @@ import { outcome } from "./test-env.js";
 function scriptPmLeaveParks(
   harness: FakeHarness,
   runtime: KernelRuntime,
-  iteration: number,
 ): void {
   harness.script(
     async (req, ctx) => {
       const records = await runtime.store.listRecords();
       const tasks = await runtime.store.listTasks();
       const state = derive(tasks, records, runtime.configs.process.flows);
-      const slugs = undecidedParked(records, state, iteration);
+      const slugs = undecidedParked(records, state);
       ctx.writeOutcome(
         outcome({
           summary: `stall leaves ${slugs.join(", ")} parked`,
@@ -183,7 +182,7 @@ async function servesMergeSideWorkBeforeFreshTurns(): Promise<void> {
       // Iteration 2's containment park stands in for the load-time park a breached
       // turn records; it is on eta-parked, and the PM fallback must answer it.
       await seedContainmentPark(runtime, 2, "eta-parked");
-      scriptPmLeaveParks(ctx.harness, runtime, 2);
+      scriptPmLeaveParks(ctx.harness, runtime);
       seeded = new Set(
         (await runtime.store.listRecords()).map((record) => record.seq),
       );

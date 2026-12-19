@@ -5,7 +5,7 @@
  */
 import { makeCause } from "./cause.js";
 import { INFRA_REDISPATCH_DELAYS_MS } from "./dispatch-start.js";
-import { drainsOf } from "./dispatch-state.js";
+import { drainsOf, settledTurns } from "./dispatch-state.js";
 import type { DispatchResult, DispatchState } from "./dispatch-types.js";
 import { hasOutageFault, retryableInfraFaults } from "./fault-class.js";
 import { stopFileCause, waitForInfraRetry } from "./launch-bounds.js";
@@ -90,4 +90,8 @@ export async function maybeWaitForInfra(
       `launch wall limit ${state.runtime.limits.launchWallMs}ms reached`,
     );
   return undefined;
+}
+
+export async function freshTurns(state: DispatchState): Promise<number> {
+  return settledTurns(await state.runtime.store.listRecords(), state.iteration);
 }

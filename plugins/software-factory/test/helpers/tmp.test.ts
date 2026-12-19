@@ -3,8 +3,12 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
+import {
+  SCRATCH_OWNER_FILE,
+  type ScratchOwner,
+} from "../../src/core/scratch-owner.js";
 import { waitDead } from "./process.js";
-import { makeTmp, removeStubTree, tmpBase } from "./tmp.js";
+import { makeTmp, makeTmpPath, removeStubTree, tmpBase } from "./tmp.js";
 import { STUB_OWNERS, type StubOwner } from "./stub-owner.js";
 
 const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
@@ -18,6 +22,12 @@ describe("makeTmp", () => {
     expect(fs.statSync(dir).isDirectory()).toBe(true);
     expect(path.dirname(dir)).toBe(tmpBase());
     expect(path.basename(dir).startsWith("tmp-helper-probe-")).toBe(true);
+    const stampPath = path.join(dir, SCRATCH_OWNER_FILE);
+    expect(fs.existsSync(stampPath)).toBe(true);
+    const stamp = JSON.parse(
+      fs.readFileSync(stampPath, "utf8"),
+    ) as ScratchOwner;
+    expect(stamp.pid).toBe(process.pid);
   });
 
   test.skipIf(process.platform === "win32")(
@@ -93,6 +103,21 @@ describe("makeTmp", () => {
     expect(path.basename(dir).startsWith("tmp-helper-leak-")).toBe(true);
     expect(fs.existsSync(dir)).toBe(false);
   }, 60_000);
+});
+
+describe("makeTmpPath", () => {
+  test("returns distinct nonexistent paths directly under the tmp base with the given prefix", () => {
+    const first = makeTmpPath("tmp-helper-path-");
+    const second = makeTmpPath("tmp-helper-path-");
+
+    expect(first).not.toBe(second);
+    expect(fs.existsSync(first)).toBe(false);
+    expect(fs.existsSync(second)).toBe(false);
+    expect(path.dirname(first)).toBe(tmpBase());
+    expect(path.dirname(second)).toBe(tmpBase());
+    expect(path.basename(first).startsWith("tmp-helper-path-")).toBe(true);
+    expect(path.basename(second).startsWith("tmp-helper-path-")).toBe(true);
+  });
 });
 
 /** The host's opaque start token for `pid`, polled while it starts. */

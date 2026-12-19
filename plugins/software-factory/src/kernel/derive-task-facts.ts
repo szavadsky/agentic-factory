@@ -114,6 +114,9 @@ function terminalOf(rec: StepRecord, kind: TaskKind): TerminalFact | null {
       status: "parked",
       cause:
         rec.cause ?? makeCause("unknown", "parked without a recorded cause"),
+      ...(rec.parkEvidence !== undefined
+        ? { parkEvidence: rec.parkEvidence }
+        : {}),
     };
   }
   if (rec.step === "cancel") {

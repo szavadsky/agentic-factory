@@ -175,7 +175,8 @@ describe("outage classification at consult stops", () => {
     cause: "auth" | "crash";
     details: string;
   }): Promise<Awaited<ReturnType<typeof runBoundary>>> {
-    const fx = await boundaryFixture({ tasks: [task("alpha")] });
+    // No tasks: ready-only work no longer consults, so the boundary fires on genuine exhaustion.
+    const fx = await boundaryFixture({ tasks: [] });
     try {
       fx.harness.script(
         (req) =>

@@ -1,4 +1,5 @@
 import type { CheckResult } from "../core/checks/types.js";
+import type { HostPlatform } from "../core/os/types.js";
 import { openCicdRepair, skipAndOpenRepair } from "./cicd-repair.js";
 import { namedTestFiles, worktreeTestFiles } from "./dev-cicd-flaky.js";
 import type {
@@ -6,6 +7,7 @@ import type {
   DevPipelineBodyResult,
   DevPipelineError,
 } from "./dev-cicd-types.js";
+import { gateCleanupCause } from "./gate-evidence.js";
 import { ledgerEntryKey } from "./gate-identity-ledger-identities.js";
 import {
   commitGateLedgerRoutes,
@@ -241,6 +243,15 @@ export async function settleDevPipelineLedger(
   return body.summary;
 }
 
+function checkInfraCause(check: CheckResult): string | undefined {
+  const cleanup = gateCleanupCause(check);
+  if (cleanup) return cleanup;
+  const details = check.details;
+  if (typeof details !== "object" || details === null) return undefined;
+  const raw = (details as Record<string, unknown>).cause;
+  return typeof raw === "string" && raw.length > 0 ? raw : undefined;
+}
+
 function checkWallMs(check: CheckResult | undefined): number | undefined {
   const details = check?.details;
   if (typeof details !== "object" || details === null) return undefined;
@@ -288,7 +299,7 @@ export async function runDeclaredTestsGate(
   worktree: string,
   boundMs: number,
   gateName: string,
-  opts: { iteration?: number } = {},
+  opts: { iteration?: number; platform?: HostPlatform } = {},
 ): Promise<ConcernRecovery | DevPipelineError> {
   const gate = fastTestsGate(runtime);
   if (!gate) {
@@ -313,16 +324,21 @@ export async function runDeclaredTestsGate(
   const startedAt = performance.now();
   const checks = await runGates(runtime, worktree, {
     only: new Set([gate.id]),
+    platform: opts.platform,
   });
   const elapsedMs = performance.now() - startedAt;
   const infra = checks.find(
     (check) => isInfraCheck(check) || isCleanupUnresolved(check),
   );
-  if (infra)
+  if (infra) {
+    const cause = checkInfraCause(infra);
     return {
-      error: `tests gate "${gate.id}" could not run: ${infra.summary}`,
+      error: `tests gate "${gate.id}" could not run: ${infra.summary}${
+        cause && !infra.summary.includes(cause) ? `; ${cause}` : ""
+      }`,
       couldNotStart: true,
     };
+  }
   const red = checks.filter((check) => !check.ok);
   if (red.length === 0) {
     const wallMs = checkWallMs(checks[0]) ?? elapsedMs;

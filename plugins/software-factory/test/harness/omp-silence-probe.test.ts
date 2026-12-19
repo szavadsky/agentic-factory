@@ -144,7 +144,7 @@ describe("OmpHarness silence probe", () => {
     try {
       let elapsed = 0;
       await withProbeEnv(
-        { FAKE_TOOL_START: "1", FAKE_TOOL_END_MS: "2700", FAKE_STEER_LOG: log },
+        { FAKE_TOOL_START: "1", FAKE_TOOL_END_MS: "1200", FAKE_STEER_LOG: log },
         async () => {
           const started = Date.now();
           const result = await harness.turn({
@@ -162,7 +162,7 @@ describe("OmpHarness silence probe", () => {
           });
         },
       );
-      expect(elapsed).toBeGreaterThanOrEqual(3100);
+      expect(elapsed).toBeGreaterThanOrEqual(1200);
       expect(elapsed).toBeLessThan(15_000 + SPAWN_ALLOWANCE_MS);
       expect(steerMessages(dir)).toHaveLength(1);
     } finally {
@@ -170,7 +170,7 @@ describe("OmpHarness silence probe", () => {
     }
   }, 180_000);
 
-  it("a never-returning tool call ends at the abort tier", async () => {
+  it("a never-returning silent tool call ends at the no-progress tier", async () => {
     const { harness, dir, cleanup } = probeHarness();
     const log = path.join(dir, "steers.log");
     try {
@@ -189,11 +189,12 @@ describe("OmpHarness silence probe", () => {
           expect(result.stop).toEqual({
             kind: "infra",
             cause: "timeout",
-            details: `abort timeout ${ABORT_MS}ms exceeded (probe: probe delivered, awaiting reply)`,
+            details:
+              "no-progress timeout 450ms exceeded (probe: probe delivered, no reply within 450ms; open tool tool:t1#1 silent 3 fire(s))",
           });
         },
       );
-      expect(elapsed).toBeGreaterThanOrEqual(1800);
+      expect(elapsed).toBeGreaterThanOrEqual(1600);
       expect(elapsed).toBeLessThan(15_000 + SPAWN_ALLOWANCE_MS);
       expect(steerMessages(dir)).toHaveLength(1);
     } finally {
@@ -221,7 +222,8 @@ describe("OmpHarness silence probe", () => {
           expect(result.stop).toEqual({
             kind: "infra",
             cause: "timeout",
-            details: `abort timeout ${ABORT_MS}ms exceeded (probe: probe reply unparsed)`,
+            details:
+              "no-progress timeout 450ms exceeded (probe: probe reply unparsed; open tool tool:t1#1 silent 3 fire(s))",
           });
         },
       );
@@ -251,7 +253,8 @@ describe("OmpHarness silence probe", () => {
           expect(result.stop).toEqual({
             kind: "infra",
             cause: "timeout",
-            details: `abort timeout ${ABORT_MS}ms exceeded (probe: probe reply unparsed)`,
+            details:
+              "no-progress timeout 450ms exceeded (probe: probe reply unparsed; open tool tool:t1#1 silent 3 fire(s))",
           });
         },
       );
@@ -301,7 +304,7 @@ describe("OmpHarness silence probe", () => {
     }
   }, 180_000);
 
-  it("an unacked steer waits under abort as unprobeable", async () => {
+  it("an unacked steer ends a silent open tool at no-progress as unprobeable", async () => {
     const { harness, dir, cleanup } = probeHarness();
     const log = path.join(dir, "steers.log");
     try {
@@ -325,7 +328,8 @@ describe("OmpHarness silence probe", () => {
           expect(result.stop).toEqual({
             kind: "infra",
             cause: "timeout",
-            details: `abort timeout ${ABORT_SHORT_MS}ms exceeded (probe: unprobeable: steer not acknowledged)`,
+            details:
+              "no-progress timeout 450ms exceeded (probe: unprobeable: steer not acknowledged; open tool tool:t1#1 silent 3 fire(s))",
           });
         },
       );
@@ -335,7 +339,7 @@ describe("OmpHarness silence probe", () => {
     }
   }, 180_000);
 
-  it("an old binary waits under abort without steering", async () => {
+  it("an old binary ends a silent open tool at no-progress without steering", async () => {
     const { harness, dir, cleanup } = probeHarness();
     const log = path.join(dir, "steers.log");
     try {
@@ -359,7 +363,8 @@ describe("OmpHarness silence probe", () => {
           expect(result.stop).toEqual({
             kind: "infra",
             cause: "timeout",
-            details: `abort timeout ${ABORT_SHORT_MS}ms exceeded (probe: unprobeable: steer unsupported)`,
+            details:
+              "no-progress timeout 450ms exceeded (probe: unprobeable: steer unsupported; open tool tool:t1#1 silent 3 fire(s))",
           });
         },
       );

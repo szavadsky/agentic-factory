@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { stampScratchOwner } from "../../src/core/scratch-owner.js";
 import { buildStubOwnerModule } from "../helpers/stub-identity.js";
 import { STUB_OWNERS } from "../helpers/stub-owner.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
@@ -128,6 +129,7 @@ export interface AcpxStubOptions {
 
 export function createAcpxStub(opts: AcpxStubOptions = {}): AcpxStub {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acpx-stub-"));
+  stampScratchOwner(dir);
   const logPath = path.join(dir, "invocations.ndjson");
   const readyPath = path.join(dir, "ready");
   const stateDir = path.join(dir, "state");

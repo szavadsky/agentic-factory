@@ -155,7 +155,7 @@ function writeDoneGoal(goal: E2EGoal): { alphaWt: string; betaWt: string } {
 
 function doneGoalHarness(goal: E2EGoal): FakeHarness {
   const harness = new FakeHarness({ id: "fake" });
-  scriptArchitect(harness, goal, ["continue", "done"]);
+  scriptArchitect(harness, goal, ["done"]);
   scriptPlanCheckProgress(harness);
   scriptImplement(harness, "alpha", "alpha.txt");
   scriptParked(harness, "beta");

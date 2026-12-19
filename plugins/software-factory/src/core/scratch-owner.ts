@@ -54,15 +54,35 @@ export function stampScratchOwner(dir: string): void {
   );
 }
 
+/** Whether a stamp read failure means the stamp is absent or its dir unsearchable. */
+function stampUnreadableAsForeign(stampPath: string, err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException).code;
+  if (code === "ENOENT" || code === "ENOTDIR") return true;
+  if (code !== "EACCES" && code !== "EPERM") return false;
+  try {
+    fs.lstatSync(stampPath);
+    return false;
+  } catch (lstatErr) {
+    const lstatCode = (lstatErr as NodeJS.ErrnoException).code;
+    return (
+      lstatCode === "EACCES" ||
+      lstatCode === "EPERM" ||
+      lstatCode === "ENOENT" ||
+      lstatCode === "ENOTDIR"
+    );
+  }
+}
+
 /** The stamped owner in `dir`, or why the stamp cannot be trusted. */
 function readScratchOwner(
   dir: string,
 ): { owner: ScratchOwner } | { verdict: "foreign" } | { reason: string } {
+  const stampPath = path.join(dir, SCRATCH_OWNER_FILE);
   let raw: string;
   try {
-    raw = fs.readFileSync(path.join(dir, SCRATCH_OWNER_FILE), "utf8");
+    raw = fs.readFileSync(stampPath, "utf8");
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+    if (stampUnreadableAsForeign(stampPath, err)) {
       return { verdict: "foreign" };
     }
     return { reason: `ownership claim unreadable: ${errorMessage(err)}` };

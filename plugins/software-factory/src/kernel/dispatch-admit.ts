@@ -208,7 +208,7 @@ function admitScript(
     taskState.turns === 0
   )
     return;
-  const script = tryAcquireScriptSlot(state.runtime);
+  const script = tryAcquireScriptSlot(state.runtime, action.kind === "checks");
   if (script === undefined) return;
   startAction(state, action, taskState, task, false, script);
 }

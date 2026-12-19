@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { executeTaskAction } from "../../src/kernel/flow.js";
 import { runKeptLand } from "../../src/kernel/integrate.js";
 import { runSteward } from "../../src/kernel/steward.js";
 import type { Cause, KernelRuntime } from "../../src/kernel/types.js";
@@ -198,6 +199,63 @@ describe("kept-land", () => {
       cleanupFlowRepo(repo);
     }
   }, 120_000);
+
+  it("lands two kept candidates in one pass", async () => {
+    const { repo, goal } = setupFlowRepo();
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      scriptImplementApprove(harness, "alpha.txt", "alpha\n");
+      scriptImplementApprove(harness, "beta.txt", "beta\n");
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      const alphaFile = task("alpha", { scope: ["alpha.txt"] });
+      const betaFile = task("beta", { scope: ["beta.txt"] });
+      await writeTask(runtime, alphaFile);
+      await writeTask(runtime, betaFile);
+      await implementThenLand(
+        runtime,
+        alphaFile,
+        ["implement", "review"],
+        repo,
+      );
+      // No concurrent landing for beta — the first task's concurrent
+      // commit already moved the head, and a second identical one has
+      // nothing to commit.
+      for (const step of ["implement", "review"] as const) {
+        const state = await stateOf(runtime);
+        await executeTaskAction(
+          runtime,
+          betaFile,
+          { kind: "step", slug: "beta", step, round: 1 },
+          1,
+          state.tasks.beta!,
+        );
+      }
+      const alphaTip = repo
+        .git(["rev-parse", "factory-task/demo/alpha"])
+        .stdout.trim();
+      const betaTip = repo
+        .git(["rev-parse", "factory-task/demo/beta"])
+        .stdout.trim();
+      await parkAt(runtime, "alpha", alphaTip, cause("gates: unit (exit 1)"));
+      await parkAt(runtime, "beta", betaTip, cause("gates: unit (exit 1)"));
+
+      const kept = await runKeptLand(runtime, 1);
+      expect(kept.landed).toEqual(["alpha", "beta"]);
+      expect(kept.attempted).toEqual(["alpha", "beta"]);
+
+      const state = await stateOf(runtime);
+      expect(state.tasks.alpha?.status).toBe("merged");
+      expect(state.tasks.beta?.status).toBe("merged");
+      expect(repo.git(["show", "factory/demo:alpha.txt"]).stdout.trim()).toBe(
+        "alpha",
+      );
+      expect(repo.git(["show", "factory/demo:beta.txt"]).stdout.trim()).toBe(
+        "beta",
+      );
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 180_000);
 });
 
 /** The steward turn that resolves the shared file's conflict. */

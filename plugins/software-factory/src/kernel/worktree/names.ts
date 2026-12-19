@@ -16,6 +16,16 @@ export function taskBranchName(
   return `${taskBranchPrefix(runtime)}${slug}`;
 }
 
+/** The task branch name when the goal is known, else undefined: partial fixture runtimes cite no branch instead of throwing. */
+export function taskBranchNameIfKnown(
+  runtime: { paths?: GoalPaths },
+  slug: string,
+): string | undefined {
+  const paths = runtime.paths;
+  if (!paths?.goalDir) return undefined;
+  return taskBranchName({ paths }, slug);
+}
+
 /** The branch prefix every task worktree of this goal checks out. */
 export function taskBranchPrefix(
   runtime: Pick<KernelRuntime, "paths">,
@@ -122,12 +132,20 @@ export function goalWorktreeRoot(
 /**
  * The directory holding this goal's merge scratch worktrees. They are
  * detached at the integration head, so a squash commit can be gated without
- * touching the stable goal checkout.
+ * touching the stable goal checkout. A slot is one concurrent landing
+ * preparation's private scratch tree under the shared root, so preparations
+ * for different tasks can build and gate in parallel while each slot's setup
+ * survives for reuse by its next holder.
  */
 export function mergeScratchRoot(
   runtime: Pick<KernelRuntime, "paths">,
+  slot?: number,
 ): string {
-  return path.join(goalWorktreeRoot(runtime), `${goalName(runtime)}-merge`);
+  const root = path.join(
+    goalWorktreeRoot(runtime),
+    `${goalName(runtime)}-merge`,
+  );
+  return slot === undefined ? root : path.join(root, `slot-${slot}`);
 }
 
 /**
@@ -137,8 +155,9 @@ export function mergeScratchRoot(
 export function mergeScratchPath(
   runtime: WorkspaceRuntime,
   paths: GoalPaths = runtime.paths,
+  slot?: number,
 ): string {
-  return mirroredRepoPath(runtime, mergeScratchRoot(runtime), paths);
+  return mirroredRepoPath(runtime, mergeScratchRoot(runtime, slot), paths);
 }
 
 /**

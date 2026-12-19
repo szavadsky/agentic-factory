@@ -424,8 +424,9 @@ export async function prepareIntegrationCheckout(
 export async function removeMergeScratch(
   runtime: RepoSetRuntime,
   paths: GoalPaths = runtime.paths,
+  slot?: number,
 ): Promise<string | undefined> {
-  const scratch = mergeScratchPath(runtime, paths);
+  const scratch = mergeScratchPath(runtime, paths, slot);
   const existed = fs.existsSync(scratch);
   await reapGateProcesses(scratch);
   await repoFor(runtime, paths).writeLock.runExclusive(async () => {
@@ -444,16 +445,20 @@ export async function removeMergeScratch(
 /** Removes every merge scratch and root; returns the paths that existed. */
 export async function removeMergeScratches(
   runtime: RepoSetRuntime,
+  slot?: number,
 ): Promise<string[]> {
   const entries = runtime.repoPaths?.length
     ? runtime.repoPaths
     : [runtime.paths];
   const removed: string[] = [];
   for (const entry of entries) {
-    const scratch = await removeMergeScratch(runtime, entry);
+    const scratch = await removeMergeScratch(runtime, entry, slot);
     if (scratch !== undefined) removed.push(scratch);
   }
-  fs.rmSync(mergeScratchRoot(runtime), { recursive: true, force: true });
+  fs.rmSync(mergeScratchRoot(runtime, slot), {
+    recursive: true,
+    force: true,
+  });
   for (const entry of entries) {
     await pruneSweptWorktrees(entry.repoRoot);
   }
@@ -470,10 +475,11 @@ export async function resetMergeScratch(
   runtime: RepoSetRuntime,
   head: string,
   paths: GoalPaths = runtime.paths,
+  slot?: number,
 ): Promise<string> {
-  const scratch = mergeScratchPath(runtime, paths);
+  const scratch = mergeScratchPath(runtime, paths, slot);
   if (await resetScratchInPlace(scratch, head)) return scratch;
-  await removeMergeScratch(runtime, paths);
+  await removeMergeScratch(runtime, paths, slot);
   await repoFor(runtime, paths).writeLock.runExclusive(() =>
     addWorktree(paths.repoRoot, scratch, { detach: head }),
   );

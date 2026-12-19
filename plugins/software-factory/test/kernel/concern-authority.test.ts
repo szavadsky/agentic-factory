@@ -7,6 +7,11 @@
 
 import { describe, expect, it } from "bun:test";
 import { recordedConcernId } from "../../src/core/concerns.js";
+import { deriveConcerns } from "../../src/kernel/concern-dispositions.js";
+import {
+  forwardedLine,
+  forwardedPreviewLine,
+} from "../../src/kernel/context-pack/bounds.js";
 import { funnelSections } from "../../src/kernel/context-pack/funnel.js";
 import { partitionConcerns } from "../../src/kernel/context-pack/misc.js";
 import type { ConcernScope } from "../../src/kernel/context-pack/types.js";
@@ -218,7 +223,7 @@ describe("explicit referrals reach the architect pack", () => {
     ).toEqual([OWNER_ID]);
   });
 
-  it("delivers a second upscope in one chain, sent on past the PM", () => {
+  it("keeps a chained second upscope out of the architect pack until the checker refers or dismisses it", () => {
     const raiseA = raisedRecord(1, "a", {
       kind: "upscope",
       calibration: "architect",
@@ -234,7 +239,99 @@ describe("explicit referrals reach the architect pack", () => {
       text: "upscope remainder for b: third seam",
     });
     const tasks = [task("a"), task("b", { base: "a" })];
-    expect(forwardedIds([raiseA, raiseB], tasks)).toEqual([idB]);
+    const chained = [raiseA, raiseB];
+    // No checker judgment yet: the chained raise is not sent on past the PM.
+    expect(forwardedIds(chained, tasks)).toEqual([]);
+    // A failed checker judgment likewise leaves it out of the architect pack.
+    const checkerFailed = [
+      ...chained,
+      rec(3, { slug: undefined, step: PLAN_CHECK_STEP, outcome: undefined }),
+    ];
+    expect(forwardedIds(checkerFailed, tasks)).toEqual([]);
+
+    const judgedByChecker = (action: "architect" | "dismiss", reason: string) =>
+      rec(3, {
+        slug: undefined,
+        step: PLAN_CHECK_STEP,
+        outcome: {
+          status: "done",
+          summary: "x",
+          concerns: [],
+          forward: [],
+          planCheck: {
+            verdict: "progress",
+            evidence: [],
+            followUps: [],
+            concerns: [{ id: idB, action, reason }],
+          },
+        },
+      });
+
+    // A checker `architect` entry is the explicit referral: delivered once,
+    // with its disposition carrying the checker's reason.
+    const referred = [
+      ...chained,
+      judgedByChecker("architect", "escalate the third seam"),
+    ];
+    const delivered = funnel(referred, tasks).forwarded;
+    expect(delivered.map((c) => c.id)).toEqual([idB]);
+    expect(
+      deriveConcerns(referred, { tasks }).dispositions.get(idB),
+    ).toMatchObject({ kind: "architect", reason: "escalate the third seam" });
+    const entry = delivered.find((c) => c.id === idB);
+    expect(entry?.reason).toEqual("escalate the third seam");
+    if (entry) {
+      expect(forwardedLine(entry, [])).toContain(
+        "decision: escalate the third seam",
+      );
+      expect(
+        forwardedPreviewLine(entry, [], "/goal/iterations/2/context-data.json"),
+      ).toContain("decision: escalate the third seam");
+    }
+    // Re-deriving the pack (as on resume) does not consume or duplicate it.
+    expect(forwardedIds(referred, tasks)).toEqual([idB]);
+    // Gone once an architect turn has shown it, including on re-derivation.
+    const shown = [
+      ...referred,
+      rec(4, {
+        slug: undefined,
+        step: "architect",
+        architect: "main",
+        shownConcerns: [idB],
+        outcome: { status: "done", summary: "seen", concerns: [], forward: [] },
+      }),
+    ];
+    expect(forwardedIds(shown, tasks)).toEqual([]);
+    expect(forwardedIds(shown, tasks)).toEqual([]);
+    // The escalation is delivered upward, not back to the PM queue, so
+    // no PM fold or close can preempt it before the architect sees it.
+    expect(
+      concernsToJudge(referred, new Set(), tasks).map((c) => c.id),
+    ).not.toContain(idB);
+
+    // A checker `dismiss` entry closes it instead: not forwarded, and its
+    // disposition is `dismissed` rather than an upward referral.
+    const dismissed = [
+      ...chained,
+      judgedByChecker("dismiss", "handled downstream"),
+    ];
+    expect(forwardedIds(dismissed, tasks)).toEqual([]);
+    expect(
+      partitionConcerns(dismissed, { tasks }).open.map((c) => c.id),
+    ).not.toContain(idB);
+    expect(
+      partitionConcerns(dismissed, { tasks }).dispositions.get(idB)?.kind,
+    ).toBe("dismissed");
+    // A citing task cannot fold over either terminal checker judgment.
+    const citingTasks = [...tasks, task("citer", { concerns: [idB] })];
+    expect(
+      deriveConcerns(referred, { tasks: citingTasks }).dispositions.get(idB)
+        ?.kind,
+    ).toBe("architect");
+    expect(
+      deriveConcerns(dismissed, { tasks: citingTasks }).dispositions.get(idB)
+        ?.kind,
+    ).toBe("dismissed");
   });
 
   it("delivers a subarchitect's report concern to the goal pack without a PM hold", () => {

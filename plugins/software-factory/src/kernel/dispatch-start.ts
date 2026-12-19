@@ -24,7 +24,14 @@ import {
   releaseAgentTicket,
   reserveAgentTicket,
 } from "./turn-slots.js";
-import type { Action, TaskFile, TaskState } from "./types.js";
+import type {
+  Action,
+  KernelRuntime,
+  ParkEvidence,
+  TaskFile,
+  TaskState,
+} from "./types.js";
+import { taskBranchNameIfKnown } from "./worktree.js";
 import { reseedWorktree, unrelatedHistoryOf } from "./worktree/checkout.js";
 
 /**
@@ -156,6 +163,22 @@ function settleEnded(
   else state.infra.delete(slug);
 }
 
+/** The evidence parked for a task stopped on an infra verdict. */
+function infraParkEvidence(
+  runtime: KernelRuntime,
+  slug: string,
+  verdict: ParkEvidence["verdict"],
+  commit?: string,
+): ParkEvidence {
+  const branch = taskBranchNameIfKnown(runtime, slug);
+  return {
+    step: "infra",
+    verdict,
+    ...(branch ? { branch } : {}),
+    ...(commit ? { commit } : {}),
+  };
+}
+
 /**
  * Consults the adjudicator once per slug and launch for a crash no retry can
  * clear. A resumable verdict leaves a fault that stops the launch cleanly; a
@@ -224,6 +247,12 @@ async function settleKernelException(
         makeCause(
           "blocked",
           `kernel exception adjudicated really red by the infra agent: ${evidence}${fix ? `\n${fix}` : ""}`,
+        ),
+        infraParkEvidence(
+          state.runtime,
+          slug,
+          incident.verdict,
+          taskState.commit,
         ),
       );
     } catch (parkErr) {

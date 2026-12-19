@@ -6,6 +6,7 @@ import {
   launchScratchRoot,
   makeLaunchScratchDir,
 } from "../../src/core/launch-scratch.js";
+import { SCRATCH_OWNER_FILE } from "../../src/core/scratch-owner.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { runGoal } from "../../src/kernel/launch.js";
@@ -288,6 +289,7 @@ describe("per-launch kernel scratch root", () => {
       expect(launchScratchRoot()).toBe(root);
       const dir = makeLaunchScratchDir("factory-junit-");
       expect(path.dirname(dir)).toBe(root);
+      expect(fs.existsSync(path.join(dir, SCRATCH_OWNER_FILE))).toBe(true);
       fs.writeFileSync(path.join(dir, "report.xml"), "<x/>", "utf8");
 
       removeLaunchScratchRoot(root);
@@ -341,31 +343,17 @@ describe("mid-run reclaim in a multi-iteration launch", () => {
         "demo",
       );
       const harness = new FakeHarness({ id: "fake" });
-      let architectTurn = 0;
       harness.script(
         (req, ctx) => {
-          architectTurn += 1;
-          if (architectTurn === 1) {
-            observed.alpha = fs.existsSync(alphaWt);
-            observed.beta = fs.existsSync(betaWt);
-            observed.scratch = fs.existsSync(scratchGoalDir)
-              ? fs.readdirSync(scratchGoalDir).length
-              : 0;
-            fs.appendFileSync(
-              path.join(goal.goalDir, "plan.md"),
-              "\n<!-- planned -->\n",
-              "utf8",
-            );
-            ctx.writeOutcome(
-              outcome({ summary: "architect continue", decision: "continue" }),
-            );
-          } else {
-            observed.beta = fs.existsSync(betaWt);
-            observed.alphaSecond = fs.existsSync(alphaWt);
-            ctx.writeOutcome(
-              outcome({ summary: "architect done", decision: "done" }),
-            );
-          }
+          observed.alpha = fs.existsSync(alphaWt);
+          observed.beta = fs.existsSync(betaWt);
+          observed.scratch = fs.existsSync(scratchGoalDir)
+            ? fs.readdirSync(scratchGoalDir).length
+            : 0;
+          observed.alphaSecond = fs.existsSync(alphaWt);
+          ctx.writeOutcome(
+            outcome({ summary: "architect done", decision: "done" }),
+          );
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "architect" }), fallback: true },

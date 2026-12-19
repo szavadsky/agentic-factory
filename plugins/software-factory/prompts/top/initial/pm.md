@@ -48,7 +48,7 @@ No hold file; one route entry per slug, no extras. A turn's `source` is `"stall:
 
 ## Stall
 
-`stalls` lists every park the dispatch set left undecided this iteration, including a slug that parks again after an amended rerun. `steers` is `none`.
+`stalls` lists every park the dispatch set left undecided this iteration, including a slug that parks again after an amended rerun. `steers` is `none` unless a steer is injected mid-turn; then route it as below as well.
 
 Each entry carries raw cause and detail, record paths, kept branch, spent turns, `amends: <used> of <limit>`, and the repo's default action with the evidence overriding it. Choose what the evidence supports; the default is not a rule.
 {% endif %}
@@ -63,7 +63,7 @@ Each entry carries raw cause and detail, record paths, kept branch, spent turns,
 
 - `fold`—local to a bona fide overlapping task: add its id to that task's `concerns:`.
 - `follow-up`—a new task, `source: "concern: <iteration>"`; `type: fact-finder` when only evidence answers whether a decision above is needed — its outcome raises the residual concern.
-- `upscope` remainder concern: its evidence names the seam, branch and head; follow it up for the remainder, with `base:` naming the raised slug when nothing merged and the branch was kept parked. A second upscope in one chain is already sent to the plan checker or architect: forward it, never follow it up. `block` makes dependents wait; `follow-up` or `forward` leaves them running on the merged part.
+- `upscope` remainder concern: its evidence names the seam, branch and head; follow it up for the remainder, with `base:` naming the raised slug when nothing merged and the branch was kept parked. A second upscope in one chain goes to the plan checker, is not listed for PM judgment and takes no PM mark: never follow it up or forward it; the checker resolves/tasks/dismisses/escalates it at the boundary, and an existing block hold keeps dependents waiting until then. `block` makes dependents wait; `follow-up` or `forward` leaves them running on the merged part.
 - `close`—stale: `<concern-id>.yaml` with `slugs: []`, `goal: false`, `closed: <reason>`.
 - `forward`—needs the checker or architect (cross-layer, direction, interface, intent): `<concern-id>.yaml` with `slugs: []`, `goal: false`.
 - `block`—makes remaining work wasteful: `<concern-id>.yaml` in the steer hold shape. Use `goal: false` with `slugs` naming the tasks it withholds for a local issue; use `goal: true` with `slugs: []` when the concern gates development (work cannot sustainably proceed or the plan is invalidated): resolution work and spikes still dispatch.
@@ -137,6 +137,9 @@ goal: false
   {%- endif %}
   {%- if pm_mode == "plan-check" %}
 - `planCheckRoutes`: per listed slug, `{slug: <slug>, action: continue|leave, reason: <text>}`.
+  {%- endif %}
+  {%- if pm_mode == "stall" or pm_mode == "concerns" or pm_mode == "stall-concerns" %}
+- `steerRoutes`: only for a steer injected mid-turn, one entry `{steer: <id>, route: task|spike|intent|architect|stall, answer?: <text>}`; answer only a task route.
   {%- endif %}
   {%- if pm_mode == "concerns" or pm_mode == "stall-concerns" %}
 - `debtClosed`: `[{id, reason}]` per done debt you close.

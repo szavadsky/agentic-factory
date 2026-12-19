@@ -126,18 +126,28 @@ export async function selfHoldProblem(
  * blocks nothing — so a judged concern is never asked again and its place in
  * the pack is unchanged. The alias closure includes forward incarnations:
  * judging a concern also counts its whole forward-by-id chain as judged.
+ * Concerns whose standing disposition is `plan-checker` are excluded: a
+ * chained upscope is the plan checker's to judge, so there is no PM
+ * follow-up or forward for it. A concern whose standing disposition is
+ * `architect` is also excluded: that kind here comes from an explicit
+ * checker escalation (PM forwards are hold files, already judged), so it
+ * must never re-enter the PM queue where a fold or close could preempt its
+ * once-delivery to the architect.
  */
 export function concernsToJudge(
   records: readonly StepRecord[],
   judged: ReadonlySet<string>,
   tasks?: readonly TaskFile[],
 ): ForwardedConcern[] {
-  const { aliases } = deriveConcerns(records);
+  const { aliases, dispositions } = deriveConcerns(records, { tasks });
   const resolved = new Set(judged);
   for (const name of judged)
     for (const id of resolveConcernRef(aliases, name)) resolved.add(id);
   return openConcerns(records, tasks).filter(
-    (concern) => !resolved.has(concern.id),
+    (concern) =>
+      !resolved.has(concern.id) &&
+      dispositions.get(concern.id)?.kind !== "plan-checker" &&
+      dispositions.get(concern.id)?.kind !== "architect",
   );
 }
 
@@ -362,12 +372,16 @@ export async function ownedDebts(
   return partitionDebts(recs, undefined, taskFiles).owned;
 }
 
-/** Drops this turn's marks of the listed concerns and debts. A rejected rung's marks are the marks of a decision the kernel did not take, so they must not hold any task or keep any item judged: the next rung marks the same items again. */
+/** Drops this turn's marks of the listed concerns and debts. A rejected rung's marks are the marks of a decision the kernel did not take, so they must not hold any task or keep any item judged: the next rung marks the same items again. Holds whose ids are in `presentBefore` predate this turn — another writer's marks — and are never expired by this turn's rollback. */
 export async function expireTurnHolds(
   runtime: KernelRuntime,
   ids: readonly string[],
+  presentBefore?: ReadonlySet<string>,
 ): Promise<void> {
-  for (const id of ids) await expireHold(runtime.store, id);
+  for (const id of ids) {
+    if (presentBefore?.has(id)) continue;
+    await expireHold(runtime.store, id);
+  }
 }
 
 export async function ensureSteerHold(

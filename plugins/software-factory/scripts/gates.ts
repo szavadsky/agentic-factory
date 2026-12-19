@@ -64,9 +64,6 @@ const EXPECTED_GATES =
 /** The export never carries dependencies or VCS data. */
 const EXCLUDED_ENTRIES = new Set(["node_modules", ".git"]);
 
-/** Candidate basenames only; a match makes a dir a candidate, never proof of factory ownership — the stamp decides. */
-const STALE_PREFIX = /^factory-/;
-
 function failUnknownGate(gate: string): never {
   console.error(`gates: unknown gate '${gate}' (expected ${EXPECTED_GATES})`);
   process.exit(2);
@@ -90,11 +87,12 @@ function warnStaleTmp(dir: string): void {
 }
 
 /**
- * Removes `factory-*` directories directly under `dir` whose
- * mtime is more than `minutes` old, except `keep`. Reclaim requires proven
- * abandonment (a scratch ownership stamp whose owner is proven gone);
- * active or foreign dirs are spared silently and uncertain ones warn and
- * are spared. A failed removal warns and does not fail the gate.
+ * Removes directories directly under `dir` whose mtime is more than
+ * `minutes` old, except `keep`. Any basename may carry a stamp; age and
+ * basename alone prove nothing — reclaim requires stamp-proven abandonment
+ * (a scratch ownership stamp whose owner is proven gone). Active or foreign
+ * dirs are spared silently and uncertain ones warn and are spared. A failed
+ * removal warns and does not fail the gate.
  */
 export function evictStaleTmp(
   dir: string,
@@ -114,7 +112,7 @@ export function evictStaleTmp(
   let failed = false;
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
-    if (entry.name === keep || !STALE_PREFIX.test(entry.name)) continue;
+    if (entry.name === keep) continue;
     const full = path.join(dir, entry.name);
     // `find -ignore_readdir_race`: an entry a concurrent run removed is not work.
     const stats = fs.lstatSync(full, { throwIfNoEntry: false });

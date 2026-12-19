@@ -47,6 +47,14 @@ const mergeConflict = (seq: number): StepRecord =>
     startedAt: new Date(seq).toISOString(),
   });
 
+const mergeFailed = (seq: number): StepRecord =>
+  script(seq, {
+    step: "merge",
+    ok: false,
+    cause: cause("merge-failed: landing refused"),
+    startedAt: new Date(seq).toISOString(),
+  });
+
 const resolve = (seq: number): StepRecord =>
   rec(seq, {
     step: "resolve",
@@ -302,5 +310,78 @@ describe("kernel parks route to an agent", () => {
     expect(retried.pendingSignal).toBeUndefined();
     expect(retried.park).toBeUndefined();
     expect(retried.phase).toBe("merge");
+  });
+
+  it("raises the merge-failed signal and the decider's reject parks citing its verdict", () => {
+    const records = [
+      implement(1, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
+      checks(2),
+      review(3, "approve"),
+      mergeFailed(4),
+    ];
+    const signalled = reduceTask(task("a"), records, FLOW);
+    expect(signalled.phase).toBe(DECIDE_STEP);
+    expect(signalled.park).toBeUndefined();
+    expect(signalled.pendingSignal).toEqual({
+      kind: "merge-failed",
+      evidence: "merge-failed: landing refused",
+    });
+
+    const retried = reduceTask(
+      task("a"),
+      [...records, decide(5, "approve")],
+      FLOW,
+    );
+    expect(retried.pendingSignal).toBeUndefined();
+    expect(retried.park).toBeUndefined();
+    expect(retried.phase).toBe("merge");
+
+    const parked = reduceTask(
+      task("a"),
+      [...records, decide(5, "reject")],
+      FLOW,
+    );
+    expect(parked.pendingSignal).toBeUndefined();
+    expect(parked.phase).toBe("parked");
+    expect(parked.park).toEqual({
+      kind: "merge-failed",
+      detail: expect.stringContaining("the decider rejected: decided reject"),
+    });
+    expect(parked.parkEvidence).toEqual({
+      step: DECIDE_STEP,
+      seq: 5,
+      verdict: "reject",
+      commit: "c1",
+    });
+  });
+
+  it("raises the invalid-outcome signal when QA delivers no verdict", () => {
+    const flow: FlowDefinition = {
+      steps: [
+        IMPLEMENT,
+        { id: "qa", prompt: "qa", alias: "qa", qa: true, changeRequests: 2 },
+        REVIEW,
+      ],
+    };
+    const records = [
+      implement(1, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
+      rec(2, {
+        step: "qa",
+        startedAt: new Date(2).toISOString(),
+        outcome: {
+          status: "done",
+          summary: "qa silent",
+          concerns: [],
+          forward: [],
+        },
+      }),
+    ];
+    const signalled = reduceTask(task("a"), records, flow);
+    expect(signalled.phase).toBe(DECIDE_STEP);
+    expect(signalled.park).toBeUndefined();
+    expect(signalled.pendingSignal).toEqual({
+      kind: "invalid-outcome",
+      evidence: "qa turn delivered no qa verdict: qa silent",
+    });
   });
 });

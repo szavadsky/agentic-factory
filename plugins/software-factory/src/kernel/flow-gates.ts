@@ -34,6 +34,7 @@ import type { Cause, KernelRuntime, StepRecord, TaskFile } from "./types.js";
 import {
   headSha,
   integrationHead,
+  taskBranchName,
   taskRepoWorktrees,
   taskTreeTuple,
   taskWorktreesRoot,
@@ -235,6 +236,7 @@ export async function finishCleanResolve(
   prior: readonly StepRecord[],
 ): Promise<TaskActionResult> {
   const before = await headSha(worktree);
+  const branch = taskBranchName(runtime, task.slug);
   let committed: string | null;
   try {
     committed = await commitAll(
@@ -249,7 +251,11 @@ export async function finishCleanResolve(
       scriptMeta(meta.iteration, "resolve", meta),
       { ok: false, cause },
     );
-    await appendPark(runtime.store, meta, cause);
+    await appendPark(runtime.store, meta, cause, {
+      step: "resolve",
+      branch,
+      commit: before,
+    });
     return {};
   }
   const commit = committed ?? before;
@@ -279,6 +285,11 @@ export async function finishCleanResolve(
   if (gated.infra) return { infra: gated.infra };
   if (gated.cancelled) return { cancelled: true };
   const red = redGateCause(gated.checks, preexisting);
-  if (red) await appendPark(runtime.store, meta, red);
+  if (red)
+    await appendPark(runtime.store, meta, red, {
+      step: "resolve",
+      branch,
+      commit,
+    });
   return {};
 }

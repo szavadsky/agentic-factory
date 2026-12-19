@@ -3,7 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { removeAtFileEnd } from "../setup/tmp-cleanup.js";
-import { makeTmp, removeTree, tmpBase } from "./tmp.js";
+import { makeTmp, makeTmpPath, removeTree, tmpBase } from "./tmp.js";
+import { SCRATCH_OWNER_FILE } from "../../src/core/scratch-owner.js";
 
 export interface TmpRepo {
   dir: string;
@@ -196,7 +197,9 @@ function makeRepoOps(
     },
 
     createWorktree(branchName: string, wtPath?: string): string {
-      const targetPath = wtPath ?? makeTmp("factory-test-wt-");
+      // Default target must not exist yet: git worktree add rejects
+      // makeTmp's stamped dir, so use makeTmpPath instead.
+      const targetPath = wtPath ?? makeTmpPath("factory-test-wt-");
       // Ensure branch exists or create it with -B
       runGit(["worktree", "add", "-B", branchName, targetPath, "HEAD"]);
       worktrees.push(targetPath);
@@ -289,6 +292,7 @@ export function createTmpRepo(options?: {
       dir,
     );
   }
+  fs.rmSync(path.join(dir, SCRATCH_OWNER_FILE), { force: true });
 
   const repo: TmpRepo = {
     dir,

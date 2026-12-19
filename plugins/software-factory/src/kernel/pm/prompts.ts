@@ -16,7 +16,7 @@ import {
   stallProvenance,
   steerProvenance,
 } from "../mailbox.js";
-import { formatParkDefault } from "../park-route.js";
+import { formatParkDefault, formatParkEvidence } from "../park-route.js";
 import { formatPlanDiff, type PlanDocument } from "../plan-file.js";
 import { defineLazyPromptVar, type PromptLibrary } from "../prompts.js";
 import { doneWhen, materialHash } from "../task-material.js";
@@ -469,6 +469,9 @@ function slugFactLines(
   const bound = runtime.limits.parkAmends ?? DEFAULT_PARK_AMENDS;
   return [
     `  cause: ${formatCause(cause)}`,
+    ...(parked?.parkEvidence && formatParkEvidence(parked.parkEvidence)
+      ? [`  verdict: ${formatParkEvidence(parked.parkEvidence)}`]
+      : []),
     `  records: ${paths.length > 0 ? paths.join(", ") : "none"}`,
     `  branch: ${taskBranchName(runtime, slug)}`,
     `  turns: ${parked?.turns ?? 0} spent`,

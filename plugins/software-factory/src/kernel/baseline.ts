@@ -4,9 +4,12 @@ import { ensureWorktreeSetup } from "../core/checks/setup.js";
 import type { CheckResult } from "../core/checks/types.js";
 import { fingerprintText } from "../core/fingerprint.js";
 import { isAncestor } from "../core/git/commit.js";
+import type { HostPlatform } from "../core/os/types.js";
 import { git } from "../core/git/exec.js";
 import { logger } from "../core/logger.js";
 import type { ProcessResult } from "../core/proc.js";
+import { AcquireTimeoutError } from "../core/semaphores.js";
+import { errorMessage } from "../core/text.js";
 import type { BaselineResult } from "./baseline-types.js";
 export {
   BASE_GATES_NOT_RECORDED,
@@ -26,6 +29,7 @@ import {
 import {
   capGateOutput,
   type GateInfra,
+  gateOsForPlatform,
   gateTimeoutSec,
   isAdvisoryCheck,
   isIncompleteGateEvidence,
@@ -101,11 +105,12 @@ function gateCheck(
   gate: GateConfig,
   res: ProcessResult,
   check: CheckResult,
+  platform?: HostPlatform,
 ): CheckResult {
   if (res.timedOut) {
     return infra(
       gate.id,
-      `timed out after ${gateTimeoutSec(gate)}s`,
+      `timed out after ${gateTimeoutSec(gate, platform)}s`,
       check.output,
       check.details,
     );
@@ -130,6 +135,7 @@ async function runBaseGates(
   dir: string,
   commit: string,
   mergeFrom?: string,
+  platform?: HostPlatform,
 ): Promise<CheckResult[]> {
   if (gates.length === 0 && configs.repo.setup.length === 0) return [];
   const root = path.resolve(repoRoot);
@@ -170,8 +176,23 @@ async function runBaseGates(
     }
     const checks: CheckResult[] = [];
     for (const gate of gates) {
-      const { res, check } = await runDeclaredGate(dir, gate, semaphores);
-      checks.push(gateCheck(gate, res, check));
+      try {
+        const { res, check } = await runDeclaredGate(
+          dir,
+          gate,
+          semaphores,
+          undefined,
+          undefined,
+          gateOsForPlatform(platform),
+        );
+        checks.push(gateCheck(gate, res, check, platform));
+      } catch (err) {
+        if (err instanceof AcquireTimeoutError) {
+          checks.push(infra(gate.id, errorMessage(err)));
+          continue;
+        }
+        throw err;
+      }
     }
     return checks;
   } finally {
@@ -345,6 +366,7 @@ export async function checkBase(
   commit: string,
   repo?: string,
   goalCheckout?: string,
+  platform?: HostPlatform,
 ): Promise<BaselineResult> {
   return trackedBaseCheck(
     baseCheckKey(
@@ -364,6 +386,7 @@ export async function checkBase(
         commit,
         repo,
         goalCheckout,
+        platform,
       ),
   );
 }
@@ -376,6 +399,7 @@ async function runCheckBase(
   commit: string,
   repo?: string,
   goalCheckout?: string,
+  platform?: HostPlatform,
 ): Promise<BaselineResult> {
   // Same naming as resolveGoalPaths: the goal's stable integration branch.
   const integrationBranch = `factory/${path.basename(store.goalDir)}`;
@@ -436,6 +460,7 @@ async function runCheckBase(
     dir,
     target,
     mergeFrom,
+    platform,
   );
   const wall: BaselineWall = {
     startedAt,

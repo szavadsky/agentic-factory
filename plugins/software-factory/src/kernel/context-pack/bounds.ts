@@ -29,6 +29,7 @@ export const PACK_TOTAL_MAX_BYTES = 32 * 1024;
 export const PACK_FORWARDED_EXCERPT_BYTES = 160;
 export const PACK_FORWARDED_EVIDENCE_BYTES = 120;
 export const PACK_FORWARDED_SOURCE_BYTES = 120;
+export const PACK_FORWARDED_REASON_BYTES = 160;
 
 /** Bytes of serialized lines, exactly as `lines.join("\n") + "\n"` encodes them. */
 export function serializedBytes(lines: readonly string[]): number {
@@ -108,9 +109,10 @@ export function forwardedLine(
       : "";
   const holds =
     held.length > 0 ? ` · holds ${[...held].sort().join(", ")}` : "";
+  const decision = concern.reason ? ` · decision: ${concern.reason}` : "";
   return `- [${concern.calibration}/${concern.kind}]${repeats} ${concern.text}${
     concern.evidence ? ` (${concern.evidence})` : ""
-  }${holds} — ${concern.source}`;
+  }${holds}${decision} — ${concern.source}`;
 }
 
 /** One compact preview line: stable id, UTF-8-safe excerpt and exact-entry pointer when truncated. */
@@ -130,13 +132,20 @@ export function forwardedPreviewLine(
     ? truncateUtf8(concern.evidence, PACK_FORWARDED_EVIDENCE_BYTES)
     : undefined;
   const source = truncateUtf8(concern.source, PACK_FORWARDED_SOURCE_BYTES);
+  const reason = concern.reason
+    ? truncateUtf8(concern.reason, PACK_FORWARDED_REASON_BYTES)
+    : undefined;
   const truncated =
-    text.truncated || (evidence?.truncated ?? false) || source.truncated;
+    text.truncated ||
+    (evidence?.truncated ?? false) ||
+    (reason?.truncated ?? false) ||
+    source.truncated;
   const evidencePart = evidence ? ` (${evidence.text})` : "";
+  const decisionPart = reason ? ` · decision: ${reason.text}` : "";
   const pointer = truncated
     ? ` — ${forwardedExactEntryPointer(concern.id, dataPath)}`
     : "";
-  return `- [${concern.calibration}/${concern.kind}]${repeats} \`${concern.id}\` ${text.text}${evidencePart}${holds} — ${source.text}${pointer}`;
+  return `- [${concern.calibration}/${concern.kind}]${repeats} \`${concern.id}\` ${text.text}${evidencePart}${holds}${decisionPart} — ${source.text}${pointer}`;
 }
 
 interface ForwardedBoundsOptions {

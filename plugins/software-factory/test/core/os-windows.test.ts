@@ -162,21 +162,36 @@ describe("Windows OS driver", () => {
   );
 
   it("reads the boot id once and keeps failures absent", () => {
-    let queries = 0;
-    const os = windowsOs(
-      primitives({
-        exec: (executable, args) => {
-          queries += 1;
-          expect(executable).toBe("powershell.exe");
-          expect(args[3]).toContain("Win32_OperatingSystem");
-          return "2026-12-07T19:16:33.5000000-05:00\n";
-        },
-      }),
-    );
-    expect(os.bootId()).toBe("2026-12-07T19:16:33.5000000-05:00");
-    expect(os.bootId()).toBe("2026-12-07T19:16:33.5000000-05:00");
-    expect(queries).toBe(1);
-    expect(windowsOs(primitives()).bootId()).toBeUndefined();
+    const FILETIME_2027 = 134_444_736_000_000_000n; // 2027-01-15T08:00:00Z
+    let calls = 0;
+    const os = windowsOs(primitives(), undefined, undefined, undefined, () => {
+      calls += 1;
+      return FILETIME_2027;
+    });
+    expect(os.bootId()).toBe("2027-01-15T08:00:00.000Z");
+    expect(os.bootId()).toBe("2027-01-15T08:00:00.000Z");
+    expect(calls).toBe(1);
+    expect(
+      windowsOs(primitives(), undefined, undefined, undefined, () => {
+        throw new Error("boot FILETIME unavailable");
+      }).bootId(),
+    ).toBeUndefined();
+  });
+
+  it("gives one boot id for one boot across separately sampled drivers", () => {
+    // Owner stamps are compared across processes by recovery, so separately
+    // sampled drivers must agree on one boot id for one boot. The kernel
+    // stores one boot FILETIME, and its sub-ms 100ns tail must not split tokens.
+    const base = 134_444_736_000_000_000n; // 2027-01-15T08:00:00Z
+    const sampled = (filetime: bigint) =>
+      windowsOs(primitives(), undefined, undefined, undefined, () => filetime);
+    const first = sampled(base).bootId();
+    const second = sampled(base + 9_999n).bootId();
+    expect(first).toBe("2027-01-15T08:00:00.000Z");
+    expect(second).toBe(first);
+    const nextDay = sampled(base + 864_000_000_000n).bootId();
+    expect(nextDay).toBe("2027-01-16T08:00:00.000Z");
+    expect(nextDay).not.toBe(first);
   });
 
   it("reads group liveness from the leader and kills the tree with taskkill", () => {

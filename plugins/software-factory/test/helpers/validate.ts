@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { dispatch } from "../../src/cli/dispatch.js";
+import { stampScratchOwner } from "../../src/core/scratch-owner.js";
 import { BOUNDARY_STEPS } from "../../src/kernel/types.js";
 import { removeTree, tmpBase } from "./tmp.js";
 
@@ -107,6 +108,7 @@ export function withTmp(
 ): () => Promise<void> {
   return async () => {
     const root = fs.mkdtempSync(path.join(tmpBase(), "factory-validate-"));
+    stampScratchOwner(root);
     try {
       await fn(root);
     } finally {

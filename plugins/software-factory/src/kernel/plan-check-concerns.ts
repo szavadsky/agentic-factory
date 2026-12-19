@@ -20,8 +20,8 @@ import type { StepRecord, TaskFile } from "./types.js";
 /**
  * One checker report's findings about its concern entries: each names a brief
  * concern once, a `task` names a follow-up the same report carries, and a
- * `resolve` or `reopen` names no slug. Without a record tree the brief-id
- * check is skipped.
+ * `resolve`, `reopen`, `dismiss` or `architect` names no slug. Without a
+ * record tree the brief-id check is skipped.
  */
 export function concernFindings(
   entries: readonly PlanCheckConcern[],
@@ -42,7 +42,12 @@ export function concernFindings(
         `concern id "${entry.id}" is not in the brief's concern list; name an id from the brief's list`,
       );
     }
-    if (entry.action === "resolve" || entry.action === "reopen") {
+    if (
+      entry.action === "resolve" ||
+      entry.action === "reopen" ||
+      entry.action === "dismiss" ||
+      entry.action === "architect"
+    ) {
       if (entry.slug) {
         findings.push(
           `concern ${entry.id} action ${entry.action} takes no slug; drop "${normalizeSlug(entry.slug)}"`,

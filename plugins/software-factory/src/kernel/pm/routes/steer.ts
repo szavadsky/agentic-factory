@@ -337,7 +337,7 @@ async function steerWithoutRoutes(
 }
 
 /** Commits the accepted routes, carries their intent edits, and exits. */
-async function acceptSteerRoutes(
+export async function acceptSteerRoutes(
   runtime: KernelRuntime,
   opts: SteerPmOpts,
   claim: ReadonlyMap<string, Steer>,

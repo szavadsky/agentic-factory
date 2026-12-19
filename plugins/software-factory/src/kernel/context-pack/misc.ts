@@ -22,6 +22,7 @@ function audienceFilter(scope: ConcernScope): (record: StepRecord) => boolean {
 function toForwarded(
   concern: DerivedConcern,
   refs?: readonly string[],
+  disposition?: ConcernDisposition,
 ): ForwardedConcern {
   return {
     id: concern.id,
@@ -32,6 +33,9 @@ function toForwarded(
     evidence: concern.evidence,
     occurrences: concern.occurrences,
     ...(refs ? { refs } : {}),
+    ...(disposition?.kind === "architect" && disposition.reason
+      ? { reason: disposition.reason }
+      : {}),
   };
 }
 
@@ -91,7 +95,7 @@ export function partitionConcerns(
     ) {
       continue;
     }
-    open.push(toForwarded(concern, refs.get(concern.id)));
+    open.push(toForwarded(concern, refs.get(concern.id), disposition));
   }
   return { open, derived: concerns, dispositions };
 }

@@ -157,6 +157,8 @@ export type TaskSync =
       kind: "conflict";
       head: string;
       paths: string[];
+      /** Why the evidence was incomplete, set when a sync stopped unresolved; `paths` then name no files. */
+      detail?: string;
       repos: readonly RepoBranchSync[];
     };
 

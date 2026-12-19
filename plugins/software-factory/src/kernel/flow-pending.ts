@@ -139,6 +139,10 @@ export async function pendingMergeLanded(run: StepRun): Promise<boolean> {
     run.runtime,
     taskMeta(run.task, run.state, run.iteration),
     makeCause("base-conflict", unresolved.join(", ")),
+    {
+      step: run.step.id,
+      ...(run.state.commit ? { commit: run.state.commit } : {}),
+    },
   );
   return false;
 }

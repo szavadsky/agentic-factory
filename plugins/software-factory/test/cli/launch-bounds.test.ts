@@ -406,6 +406,11 @@ describe("CLI launch bounds end-to-end", () => {
           (call) => fakeTurnIdentity(call).step === "architect",
         ),
       ).toHaveLength(2);
+      const summary = fs.readFileSync(
+        path.join(goalDir, "iterations/2/summary.md"),
+        "utf8",
+      );
+      expect(summary).toContain("launch wall limit 60000ms reached");
     }
   }, 60_000);
 

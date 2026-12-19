@@ -25,7 +25,11 @@ import {
   pollErrorResult,
   reloadHolds,
 } from "./dispatch-poll.js";
-import { startPmTurn, finishPmTurn } from "./dispatch-pm-turn.js";
+import {
+  finishPmTurn,
+  liveSteerBinding,
+  startPmTurnWithBaseline,
+} from "./dispatch-pm-turn.js";
 import { dispatchable } from "./dispatch-start.js";
 import { settledTurns } from "./dispatch-state.js";
 import type {
@@ -244,9 +248,12 @@ function concernPollBlocked(state: DispatchState): boolean {
 }
 
 /** The one PM concern turn, single-flighted and holds-reloaded after. */
-function startConcernTurn(state: DispatchState, snapshot: State): PmTurnHandle {
+async function startConcernTurn(
+  state: DispatchState,
+  snapshot: State,
+): Promise<PmTurnHandle> {
   state.concernWindow = undefined;
-  return startPmTurn(state, "concern", async () => {
+  return startPmTurnWithBaseline(state, "concern", async () => {
     await runBoundaryTurn(
       state.runtime,
       { iteration: state.iteration, step: "pm" },
@@ -257,6 +264,7 @@ function startConcernTurn(state: DispatchState, snapshot: State): PmTurnHandle {
           slugs: [],
           cwd: state.runtime.paths.goalCheckout,
           running: { has: (slug) => state.running.has(slug) },
+          ...liveSteerBinding(state),
         }),
     );
     return reloadHolds(state, "holds after the concern turn");
@@ -342,7 +350,7 @@ export async function pollConcernTurn(
   const remaining = concernDebounceRemaining(state, ids);
   const wait = concernWait(fast, canFill, remaining, steerHeldMs);
   if (wait !== undefined) return wait;
-  const turn = startConcernTurn(state, snapshot);
+  const turn = await startConcernTurn(state, snapshot);
   if (background) return { ran: true, pending: true };
   const error = await finishPmTurn(state, turn);
   return { ran: true, ...(error ? { error } : {}) };

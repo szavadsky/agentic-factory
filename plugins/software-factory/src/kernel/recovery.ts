@@ -5,6 +5,7 @@ import { currentLaunchId } from "../core/seam-marker.js";
 import { commitStep } from "./flow-commit.js";
 import { deliveredIngestionComplete, ingestionStepIds } from "./ingestion.js";
 import { OutcomeInvalidError, readDeliveredOutcome } from "./outcome.js";
+import type { OwnerLivenessOs } from "./recovery-types.js";
 import { backfillSummaries } from "./summary.js";
 import {
   type ArtifactStore,
@@ -15,6 +16,7 @@ import {
   type StepRecord,
 } from "./types.js";
 import { ensureTaskWorktree, prepareIntegrationCheckout } from "./worktree.js";
+import { hostOs } from "../core/os/index.js";
 
 interface SettledRecords {
   closed: number;
@@ -22,6 +24,36 @@ interface SettledRecords {
   adopted: number;
   /** The parsed records that were closed (unparseable dirs have none). */
   closedRecords: StepRecord[];
+}
+
+/**
+ * True only when the stamped owner pid is alive, this boot, and the same
+ * process instance (start-time token matches when recorded; with no token,
+ * a matching recorded bootId is the proof; no token and no bootId is
+ * unproven and returns false). The current process's own pid always
+ * returns false because leftovers of an earlier launch in this process
+ * are not a concurrent launch.
+ */
+export function recordOwnerIsLive(
+  owner:
+    | { pid: number; bootId?: string; processStartTime?: string }
+    | undefined,
+  os: OwnerLivenessOs,
+  selfPid: number = process.pid,
+): boolean {
+  if (owner === undefined) return false;
+  if (owner.pid === selfPid) return false;
+  if (!os.isProcessAlive(owner.pid)) return false;
+  if (owner.bootId !== undefined) {
+    const currentBootId = os.bootId();
+    if (currentBootId !== undefined && owner.bootId !== currentBootId)
+      return false;
+  }
+  if (owner.processStartTime !== undefined) {
+    return os.processStartTime(owner.pid) === owner.processStartTime;
+  }
+  if (owner.bootId !== undefined) return owner.bootId === os.bootId();
+  return false;
 }
 
 interface CloseUnendedOptions {
@@ -36,6 +68,11 @@ interface CloseUnendedOptions {
   skipSelfOwned?: boolean;
   /** Startup: this launch's records of these steps stay open; they are its own live background work. */
   skipSelfOwnedSteps?: ReadonlySet<string>;
+  /**
+   * The OS surface proving a stamped owner still lives; records whose
+   * owner is provably live are neither sealed nor tree-committed.
+   */
+  ownerOs?: OwnerLivenessOs;
 }
 
 /**
@@ -112,6 +149,12 @@ async function settleRecordDir(
   ) {
     return "skipped";
   }
+  if (
+    record !== undefined &&
+    options.ownerOs !== undefined &&
+    recordOwnerIsLive(record.owner, options.ownerOs)
+  )
+    return "skipped";
   const orphan: RecordOrphanEvidence = {
     reason: record
       ? "record left unended by a dead launch"
@@ -150,7 +193,10 @@ async function settleRecordDir(
  * counts as no turn, and the interrupted step simply re-queues; only
  * crashes a live launch reports raise the infra signal. Never invent an
  * outcome, usage or commit here: commitInterruptedTrees commits the interrupted
- * turn's tree right after sealing. Still free in derive:
+ * turn's tree right after sealing. A record whose stamped owner is provably
+ * a still-live other kernel is left open (skipped), so it is neither sealed
+ * as an orphan nor in `closedRecords` for `commitInterruptedTrees`; a live
+ * owner is not an orphan to recommit under. Still free in derive:
  * quota/rate/network/auth/overflow/glitch stops and drain (tasks never
  * started). An interrupted agent turn's worktree is kept: the sweep removes
  * terminal tasks only, so the relaunch continues that turn in the tree it was
@@ -241,13 +287,17 @@ async function commitInterruptedTrees(
   }
 }
 
-async function settleRecords(runtime: KernelRuntime): Promise<SettledRecords> {
+async function settleRecords(
+  runtime: KernelRuntime,
+  os?: OwnerLivenessOs,
+): Promise<SettledRecords> {
   const { store } = runtime;
   const steps = ingestionStepIds(runtime);
   return closeUnendedRecords(store, {
     closedBy: "recovery",
     sealEnded: true,
     skipSelfOwnedSteps: PREFLIGHT_STEPS,
+    ownerOs: os ?? hostOs(),
     adoptOutcome: (record) => deliveredIngestionOutcome(runtime, steps, record),
   });
 }
@@ -261,6 +311,7 @@ export async function reconcileInFlightRecords(
   runtime: KernelRuntime,
   activeSlugs: ReadonlySet<string>,
   records: StepRecord[],
+  os?: OwnerLivenessOs,
 ): Promise<{ records: StepRecord[] }> {
   const unended = records.filter(
     (rec) =>
@@ -274,6 +325,7 @@ export async function reconcileInFlightRecords(
     sealEnded: false,
     skipSlugs: activeSlugs,
     skipSelfOwned: true,
+    ownerOs: os ?? hostOs(),
   });
   return { records: await runtime.store.listRecords() };
 }
@@ -284,8 +336,11 @@ export async function reconcileInFlightRecords(
  * tree, resets a half-finished merge) and the summaries missing from
  * iterations that were killed.
  */
-export async function recoverLaunch(runtime: KernelRuntime): Promise<number> {
-  const settled = await settleRecords(runtime);
+export async function recoverLaunch(
+  runtime: KernelRuntime,
+  os?: OwnerLivenessOs,
+): Promise<number> {
+  const settled = await settleRecords(runtime, os);
   await commitInterruptedTrees(runtime, settled.closedRecords);
   await prepareIntegrationCheckout(runtime);
   await backfillSummaries(runtime);

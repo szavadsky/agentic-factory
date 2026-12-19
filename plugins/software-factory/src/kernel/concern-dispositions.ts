@@ -41,7 +41,12 @@ import { epicByTask } from "./context-pack/debt.js";
 import { isCleanupUnresolved } from "./gate-evidence.js";
 import { applyAgreedDismissals, reviewDismissals } from "./review-pushback.js";
 import { TESTER_STEP } from "./tester-types.js";
-import type { RecordedConcern, StepRecord, TaskFile } from "./types.js";
+import type {
+  PlanCheckConcern,
+  RecordedConcern,
+  StepRecord,
+  TaskFile,
+} from "./types.js";
 
 export type {
   ConcernDerivation,
@@ -227,6 +232,48 @@ function applyOutcomeRaises(
 
 type ResolveRef = (ref: string) => string[];
 
+/** One checker entry as a disposition for one resolved identity. */
+function applyPlanCheckEntry(
+  state: State,
+  rec: StepRecord,
+  id: string,
+  entry: PlanCheckConcern,
+  reopenedAt: Map<string, number>,
+): void {
+  if (entry.action === "resolve") {
+    markAddressed(state, rec.seq, { reason: entry.reason });
+  } else if (entry.action === "reopen") {
+    state.reopenedSeq = rec.seq;
+    reopenedAt.set(id, Math.max(reopenedAt.get(id) ?? -1, rec.seq));
+  } else if (entry.action === "dismiss") {
+    state.disposition = {
+      id,
+      kind: "dismissed",
+      seq: rec.seq,
+      reason: entry.reason,
+    };
+    state.holdClosed = true;
+    state.agreementDismissed = false;
+  } else if (entry.action === "architect") {
+    state.disposition = {
+      id,
+      kind: "architect",
+      seq: rec.seq,
+      reason: entry.reason,
+    };
+  } else if (entry.slug) {
+    state.followUpSlug = entry.slug;
+    state.followUpSeq = rec.seq;
+    state.disposition = {
+      id,
+      kind: "follow-up",
+      seq: rec.seq,
+      slug: entry.slug,
+      reason: entry.reason,
+    };
+  }
+}
+
 /** One record's checker entries as dispositions. */
 function applyPlanCheckEntries(
   states: Map<string, State>,
@@ -240,22 +287,7 @@ function applyPlanCheckEntries(
     for (const id of resolve(entry.id)) {
       const state = states.get(id);
       if (!state || state.derived.kind === "debt") continue;
-      if (entry.action === "resolve") {
-        markAddressed(state, rec.seq, { reason: entry.reason });
-      } else if (entry.action === "reopen") {
-        state.reopenedSeq = rec.seq;
-        reopenedAt.set(id, Math.max(reopenedAt.get(id) ?? -1, rec.seq));
-      } else if (entry.slug) {
-        state.followUpSlug = entry.slug;
-        state.followUpSeq = rec.seq;
-        state.disposition = {
-          id,
-          kind: "follow-up",
-          seq: rec.seq,
-          slug: entry.slug,
-          reason: entry.reason,
-        };
-      }
+      applyPlanCheckEntry(state, rec, id, entry, reopenedAt);
     }
   }
 }
@@ -278,7 +310,11 @@ function applyDebtClosedEntries(
 
 /**
  * Folds: a task citation owns its concern. Open owner: disposition `task`.
- * Landed owner: mechanical close at the landing seq (addressed).
+ * Landed owner: mechanical close at the landing seq (addressed). A standing
+ * `dismissed` or `architect` disposition is a terminal checker judgment
+ * (dismiss/escalate, applied before folds) and is never overwritten to
+ * `task` — that would lose the checker seq/reason, block once-delivery, or
+ * reopen a dismissal.
  */
 function applyFolds(
   states: Map<string, State>,
@@ -303,6 +339,8 @@ function applyFolds(
     if (
       !state ||
       state.disposition?.kind === "addressed" ||
+      state.disposition?.kind === "dismissed" ||
+      state.disposition?.kind === "architect" ||
       state.agreementDismissed
     )
       continue;

@@ -3,7 +3,12 @@ import type { SteerRoute, TaskFile } from "../../types.js";
 import type { SteerRouteEntry } from "../types.js";
 import { pmRuleFinding } from "../rules.js";
 
-/** What the task files a steer turn wrote may and may not claim. */
+/**
+ * What the task files a steer turn wrote may and may not claim.
+ * Justified writes belong to another part of a combined turn (stall amend,
+ * concern fold/follow-up) and are validated there, never counted for or
+ * against a steer route.
+ */
 export function steerWriteFindings(
   routes: readonly SteerRouteEntry[],
   claimed: ReadonlySet<string>,
@@ -11,9 +16,14 @@ export function steerWriteFindings(
   taskSnapshot: Map<string, string>,
   texts: Map<string, string>,
   tasks: readonly TaskFile[],
+  justified?: ReadonlySet<string>,
 ): string[] {
-  const changed = changedTaskSlugs(taskSnapshot, texts);
-  const created = [...texts.keys()].filter((slug) => !taskSnapshot.has(slug));
+  const changed = changedTaskSlugs(taskSnapshot, texts).filter(
+    (slug) => !justified?.has(slug),
+  );
+  const created = [...texts.keys()].filter(
+    (slug) => !taskSnapshot.has(slug) && !justified?.has(slug),
+  );
   const bySlug = new Map(tasks.map((task) => [task.slug, task]));
   const createdTasks = created
     .map((slug) => bySlug.get(slug))

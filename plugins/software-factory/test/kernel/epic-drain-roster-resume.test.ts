@@ -9,6 +9,7 @@ import {
 import { formatCause, makeCause } from "../../src/kernel/cause.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import {
+  mergeEpicDrains,
   recordEpicDrains,
   recordedEpicDrains,
 } from "../../src/kernel/epic-drain-roster.js";
@@ -139,6 +140,32 @@ function relaunchRun(runtime: KernelRuntime): GoalRun {
 }
 
 describe("drained-epic roster across a resume", () => {
+  it("merge keeps carried drains, fresh cause wins same epic, no duplicates", () => {
+    const carried = [
+      { epic: "alpha", cause: makeCause("steer", "old alpha drain") },
+      { epic: "beta", cause: makeCause("steer", "carried beta drain") },
+    ];
+    const fresh = [
+      { epic: "alpha", cause: makeCause("steer", "fresh alpha drain") },
+      { epic: "gamma", cause: makeCause("steer", "fresh gamma drain") },
+    ];
+
+    const merged = mergeEpicDrains(carried, fresh);
+
+    expect(merged).toHaveLength(3);
+    expect(merged.map(({ epic }) => epic).sort()).toEqual([
+      "alpha",
+      "beta",
+      "gamma",
+    ]);
+    const byEpic = new Map(merged.map((drain) => [drain.epic, drain.cause]));
+    expect(byEpic.get("alpha")).toEqual(fresh[0]!.cause);
+    expect(formatCause(byEpic.get("alpha")!)).toContain("fresh alpha drain");
+    expect(formatCause(byEpic.get("alpha")!)).not.toContain("old alpha drain");
+    expect(byEpic.get("beta")).toEqual(carried[1]!.cause);
+    expect(byEpic.get("gamma")).toEqual(fresh[1]!.cause);
+  });
+
   it.skipIf(process.platform === "win32")(
     "names the iteration before the resumed front phase in its boundary pack",
     async () => {

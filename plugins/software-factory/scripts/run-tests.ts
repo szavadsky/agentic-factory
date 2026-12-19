@@ -16,7 +16,9 @@
  * production timeout/abort group kill bounds it and ending the seam reaps
  * surviving workers before a retry or slot release; no bun worker outlives
  * this runner. A nested sweep seam likewise settles its workers, and an
- * unresolved settlement exits 126 as infra before any retry.
+ * unresolved settlement exits 126 as infra before any retry. It also leaves
+ * its failure record (with this invocation's token) at
+ * FACTORY_SETTLEMENT_PATH when declared, ahead of the exit 126.
  *
  * `--suite <name>` runs the files config/test-suites.json assigns to that
  * suite (see scripts/test-suites.ts), as one parallel run; an unknown name or
@@ -73,6 +75,11 @@ import {
   declaredSlotRefusalPath,
   recordSlotRefusal,
 } from "./run-tests-slot-refusal.js";
+import {
+  declaredSettlementPath,
+  declaredSettlementToken,
+  recordSettlementFailure,
+} from "./run-tests-settlement.js";
 import { scratchRoot } from "./run-tests-scratch.js";
 import { checkSuiteReport, normalizeReportFile } from "./suite-report.js";
 import { loadQuarantine, quarantinedFiles } from "./test-quarantine.js";
@@ -160,6 +167,8 @@ if (flakePath) {
   fs.rmSync(flakePath, { force: true });
 }
 const slotRefusalPath = declaredSlotRefusalPath();
+const settlementPath = declaredSettlementPath();
+const settlementToken = declaredSettlementToken();
 const flakes: FlakeRecord[] = [];
 
 /**
@@ -335,9 +344,9 @@ const retryRel = displayPath(retryJunitPath);
 const started = performance.now();
 /**
  * Wall-clock bound, in seconds, on the sweep and its retry, which share this
- * one budget. Overridable with `FACTORY_SUITE_TIMEOUT_SEC`; defaults to 600
- * only for `--suite` runs, while unfocused full runs are unbounded unless
- * the env var is set (their recorded walls exceed 600s).
+ * one budget. Overridable with `FACTORY_SUITE_TIMEOUT_SEC` (the cached launcher
+ * exports the remaining gate deadline there on a larger Windows wall); defaults
+ * to 600 only for `--suite` runs, while unfocused runs are unbounded unless set.
  */
 const suiteTimeoutSec = positiveSecEnv(
   "FACTORY_SUITE_TIMEOUT_SEC",
@@ -513,6 +522,8 @@ try {
   removeScratch();
   if (error instanceof SeamCleanupUnresolvedError) {
     console.error(`tests gate: sweep settlement unresolved: ${error.message}`);
+    if (settlementPath)
+      recordSettlementFailure(settlementPath, settlementToken, error);
     process.exit(126);
   }
   console.error(`tests gate: failed to run bun test: ${String(error)}`);

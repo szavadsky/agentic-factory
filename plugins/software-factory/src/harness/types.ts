@@ -328,6 +328,14 @@ export type TurnResult = {
   text: string;
   usage: Usage;
   session?: SessionRef;
+  /**
+   * Only kernel-synthesized timeout/cancel results set it; `false` means the
+   * orphaned harness turn had not settled when the settle grace expired, so
+   * `session` is dropped (resuming it could queue a second writer behind the
+   * orphan) and callers must start the next leg fresh without offering the
+   * prior session either.
+   */
+  orphanSettled?: boolean;
   /** Model actually used (primary or the last fallback that produced this result). */
   model: ModelRef;
   /** Every attempt made for this turn; empty/one entry when no retry or fallback ran. */

@@ -80,7 +80,8 @@ export async function branchSyncDue(
  * also records a base advance when the head is already contained: the creation
  * merge and a revision's first turn advance the branch without a turn, and the
  * next empty turn needs that tree as its baseline. A conflict names its repo in
- * every path. The primary repo's state decides `head`.
+ * every path, and so does a resolution merge that dropped a goal change: both
+ * block the sync the same way. The primary repo's state decides `head`.
  */
 export async function syncTaskBranch(
   runtime: KernelRuntime,
@@ -90,12 +91,17 @@ export async function syncTaskBranch(
 ): Promise<TaskSync> {
   const repos = await syncTaskRepos(runtime, meta.slug, target.path);
   const primary = repos[0]!.sync;
-  const conflicted = repos.find(({ sync }) => sync.kind === "conflict");
-  if (conflicted?.sync.kind === "conflict") {
+  const blocked = repos.find(
+    ({ sync }) => sync.kind === "conflict" || sync.kind === "dropped",
+  );
+  if (blocked) {
     return {
       kind: "conflict",
       head: primary.head,
       paths: conflictPaths(repos),
+      ...(blocked.sync.kind === "dropped" && blocked.sync.detail !== undefined
+        ? { detail: blocked.sync.detail }
+        : {}),
       repos,
     };
   }
@@ -116,7 +122,7 @@ export function conflictedRepos(
   repos: readonly RepoBranchSync[],
 ): PendingResolve[] {
   return repos.flatMap(({ repo, sync }) =>
-    sync.kind === "conflict"
+    sync.kind === "conflict" || sync.kind === "dropped"
       ? [{ repo, head: sync.head, paths: sync.paths }]
       : [],
   );
@@ -125,19 +131,28 @@ export function conflictedRepos(
 /** Conflicted paths of every repo; a multi-repo set prefixes each with its repo's name. */
 function conflictPaths(repos: readonly RepoBranchSync[]): string[] {
   return repos.flatMap(({ repo, sync }) =>
-    sync.kind === "conflict"
+    sync.kind === "conflict" || sync.kind === "dropped"
       ? sync.paths.map((file) => (repos.length > 1 ? `${repo}/${file}` : file))
       : [],
   );
 }
 
-/** Records the conflict the extra dev turn resolves, naming every path. */
+/**
+ * Records the conflict the extra dev turn resolves, naming every path.
+ * Unresolved evidence records its detail and display stays bounded to the
+ * first 20 paths.
+ */
 export async function recordSyncConflict(
   runtime: KernelRuntime,
   meta: TaskMeta,
   paths: readonly string[],
+  detail?: string,
 ): Promise<void> {
-  const named = paths.join(", ") || "git reported no unmerged paths";
+  const bounded =
+    paths.length > 20
+      ? `${paths.slice(0, 20).join(", ")}, +${paths.length - 20} more`
+      : paths.join(", ");
+  const named = bounded || detail || "git reported no unmerged paths";
   await runtime.store.appendRecord(
     scriptMeta(meta.iteration, "sync", {
       slug: meta.slug,

@@ -26,7 +26,7 @@ import {
   writePack,
 } from "./front-ladder-helpers.js";
 import { causeText } from "./helpers.js";
-import { goalCheckout, scriptStallLeave } from "./s2-helpers.js";
+import { goalCheckout, scriptStallLeave, whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 import { promptWithMap } from "./turn-map-helpers.js";
 
@@ -374,16 +374,19 @@ function registerFrontLadderPart10(): void {
         );
         return fakeTurnResult(req);
       });
-      harness.script((req, ctx) => {
-        ctx.writeOutcome(
-          outcome({
-            summary: "approved",
-            verdict: "approve",
-            changeSummary: "add oops.txt",
-          }),
-        );
-        return fakeTurnResult(req);
-      });
+      harness.script(
+        (req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "approved",
+              verdict: "approve",
+              changeSummary: "add oops.txt",
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "decide" }) },
+      );
       scriptStallLeave(harness, ["tiny"]);
 
       await expectLaunch(2, goal.repo, harness, 3);
