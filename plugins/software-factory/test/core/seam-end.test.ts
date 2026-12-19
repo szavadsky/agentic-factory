@@ -2,7 +2,7 @@ import { describe, expect, it, spyOn } from "bun:test";
 import { spawn } from "node:child_process";
 import { hostOs } from "../../src/core/os/index.js";
 import type { OsProcess } from "../../src/core/os/types.js";
-import { newSeamId, seamMarker } from "../../src/core/seam-marker.js";
+import { newSeamId } from "../../src/core/seam-marker.js";
 import {
   endSeam,
   SeamCleanupUnresolvedError,
@@ -429,38 +429,6 @@ describe("endSeam", () => {
       killPids([leaderPid]);
     }
   }, 60_000);
-
-  it("removal after a failed snapshot spares a replacement on the recorded pgid and reaps the marked member", async () => {
-    const dir = makeTmp("seam-end-stale-pgid-");
-    const seamId = newSeamId();
-    const releaseLeader = trackSeamGroup(dir, 500, seamId);
-    let current: OsProcess[] | undefined;
-    const spy = spyOn(hostOs(), "processes").mockImplementation(() => current);
-    const { kills, restore } = spyKills((pgid) => {
-      current = current?.filter((item) => item.pgid !== pgid);
-    });
-    try {
-      await expect(
-        endSeam({
-          seamId,
-          pid: 500,
-          abnormal: true,
-          roots: [],
-          release: releaseLeader,
-        }),
-      ).rejects.toThrow(SeamCleanupUnresolvedError);
-      current = [
-        proc(500, 1, 9000, 500),
-        { ...proc(501, 500, 9100, 501), seam: seamMarker(seamId) },
-      ];
-      await reapGateProcesses(dir);
-      expect(kills).toEqual([[501, "SIGTERM"]]);
-    } finally {
-      restore();
-      spy.mockRestore();
-      releaseLeader();
-    }
-  }, 15_000);
 
   it("settles clean and kills nothing on a verified empty snapshot", async () => {
     const dir = makeTmp("seam-end-empty-");

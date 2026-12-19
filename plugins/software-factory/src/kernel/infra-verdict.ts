@@ -4,7 +4,6 @@
  * (unstamped so normal gate adjudication runs) or an `infra` verdict stop.
  * Gate-start host faults share one turn and one cached verdict per launch epoch (infra-fingerprint); timeouts keep per-task turns.
  */
-import fs from "node:fs";
 import type { CheckResult } from "../core/checks/types.js";
 import type { InfraCause, SessionRef } from "../harness/types.js";
 import { runAgentTurn } from "./agent.js";
@@ -77,17 +76,13 @@ async function infraResumableSession(
   records: readonly StepRecord[],
   target: TurnTarget,
 ): Promise<SessionRef | undefined> {
-  const session = await resumableSession(
+  return resumableSession(
     runtime,
     records,
     (record) => record.step === "infra" && record.actor === "agent",
     target,
     "the infra turn",
   );
-  if (session?.dir !== undefined && !fs.existsSync(session.dir)) {
-    return undefined;
-  }
-  return session;
 }
 
 async function runInfraIncidentTurn(

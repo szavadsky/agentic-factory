@@ -32,8 +32,14 @@ import {
 } from "./seam-registry.js";
 import type { CapturedGroup } from "./types.js";
 
-/** Longest the settled stray sweep keeps re-snapshotting after a seam ends. */
-export const REAP_SETTLE_MS = 2_000;
+/**
+ * Longest the settled stray sweep keeps re-snapshotting after a seam ends.
+ * Windows signalling spawns taskkill, whose loaded spawn runs near 10s:
+ * past a 2s settle the loop declared cleanup unresolved while the kill it
+ * had just issued was still in flight, so its budget covers a kill cycle
+ * plus a fresh snapshot. POSIX signals in-process and keeps the tight bound.
+ */
+export const REAP_SETTLE_MS = hostOs().platform === "windows" ? 30_000 : 2_000;
 
 /**
  * Groups to kill at removal from one verified snapshot, each carrying the
@@ -109,6 +115,34 @@ function anchorRemovalProofs(
   );
 }
 
+/**
+ * Ids of unresolved records an empty-proof snapshot cannot clear: with no
+ * captured proof for the recorded pgid to reprove an identity, a recorded
+ * pgid that a verified snapshot still shows with live members is ambiguous
+ * (original member or replacement), so the record stays unresolved. Only a
+ * captured proof for the recorded pgid lifts that empty-proof ambiguity;
+ * unrelated anchors (sibling proofs, killed marked group proofs) do not.
+ * The recorded pgid is only inspected here, never signalled from alone;
+ * the record clears once a verified snapshot shows the pgid empty.
+ */
+function emptyProofBlockers(
+  processes: readonly OsProcess[],
+  unresolved: ReturnType<typeof unresolvedForDir>,
+): Set<string> {
+  const blocked = new Set<string>();
+  for (const [seamId, record] of unresolved) {
+    const pgid = record.pgid;
+    if (pgid === undefined || pgid <= 1) continue;
+    if (record.captured.some((group) => group.pgid === pgid)) continue;
+    const occupied = processes.some(
+      (proc) =>
+        proc.pid !== process.pid && (proc.pgid === pgid || proc.pid === pgid),
+    );
+    if (occupied) blocked.add(seamId);
+  }
+  return blocked;
+}
+
 /** Terminates each removed seam's job, combining failures across seams. */
 async function terminateRemovedJobs(
   seamIds: Iterable<string>,
@@ -152,6 +186,34 @@ async function drainRemovedJobs(
 }
 
 /**
+ * Settles a snapshot with no targets: drains the removed seams' jobs and
+ * forgets every unresolved record the snapshot may clear. A blocked
+ * empty-proof record keeps its recorded state — no blanket
+ * `recordUnresolved` overwrite with this call's anchor — and throws, leaving
+ * only blocked records recorded; removed entries are verified clean here
+ * (no targets, jobs drained).
+ */
+async function settleCleanSnapshot(
+  processes: readonly OsProcess[],
+  unresolved: ReturnType<typeof unresolvedForDir>,
+  removed: ReturnType<typeof takeTrackedUnder>,
+  key: string,
+  seamId: string,
+  seamIds: readonly string[],
+  captured: readonly CapturedGroup[],
+): Promise<void> {
+  await drainRemovedJobs(removed, key, seamId, seamIds, captured);
+  const blocked = emptyProofBlockers(processes, unresolved);
+  for (const [id] of unresolved) {
+    if (!blocked.has(id)) forgetUnresolved(id);
+  }
+  const blockedId = unresolved.find(([id]) => blocked.has(id))?.[0];
+  if (blockedId !== undefined) {
+    throw new SeamCleanupUnresolvedError(blockedId, key);
+  }
+}
+
+/**
  * Kills process groups of seams registered under `dir` (and descendant trees)
  * plus other marked strays, carrying each group's snapshot identity through
  * TERM and KILL. Untracked+unrecorded returns without a snapshot. On the
@@ -162,7 +224,12 @@ async function drainRemovedJobs(
  * `REAP_SETTLE_MS`: signals the anchored targets, always re-snapshots after
  * signalling, and returns clean (forgetting unresolved) only when a fresh
  * snapshot finds no anchored targets and the seam jobs of removed and
- * unresolved entries drain cleanly. The jobs are terminated on every exit
+ * unresolved entries drain cleanly. An unresolved record with no captured
+ * proof for its recorded pgid is the exception: while a verified snapshot
+ * still shows live members on its recorded pgid it stays unresolved (and
+ * throws) without ever signalling from the recorded pgid alone, clearing
+ * only once a verified snapshot shows that pgid empty. The jobs are
+ * terminated on every exit
  * path — snapshot unavailable, clean snapshot, settle deadline, and
  * unresolved signal — and a job failure is folded into the unresolved
  * error's reason. A recorded failure surfaces even when
@@ -208,8 +275,15 @@ export async function reapGateProcesses(dir: string): Promise<void> {
     currentAnchored = mergeCapturedProofs(currentAnchored, targets);
     anchored = currentAnchored;
     if (targets.length === 0) {
-      await drainRemovedJobs(removed, key, seamId, seamIds, currentAnchored);
-      for (const [id] of unresolved) forgetUnresolved(id);
+      await settleCleanSnapshot(
+        processes,
+        unresolved,
+        removed,
+        key,
+        seamId,
+        seamIds,
+        currentAnchored,
+      );
       return;
     }
     if (Date.now() >= deadline) {

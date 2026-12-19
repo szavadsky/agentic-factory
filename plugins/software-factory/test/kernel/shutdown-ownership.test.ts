@@ -1,8 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { waitForPids, waitDead } from "../helpers/process.js";
-import { makeTmp } from "../helpers/tmp.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { runProcess } from "../../src/core/proc.js";
 import {
@@ -13,6 +11,8 @@ import {
   unregisterChildGroup,
 } from "../../src/core/shutdown.js";
 import type { ChildGroupClaim } from "../../src/core/types.js";
+import { waitDead, waitForPids } from "../helpers/process.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 /** A leader that leaves a detached survivor holding its stdio open, then idles. */
 const PIPE_HOLDING_LEADER = [

@@ -265,6 +265,14 @@ function commonVars(
         : "",
     report_path:
       task.kind === "spike" && !task.nogit ? spikeReportPath(task.slug) : "",
+    delivery_shape:
+      task.kind === "spike"
+        ? task.nogit
+          ? "nogit-report"
+          : "committed-report"
+        : task.kind === "development" && task.nogit
+          ? "nogit-development"
+          : "development",
     setup_command: runtime.configs.repo.setup.join(" && ") || "none",
     findings: handoff.findings,
     pending_signal: state?.pendingSignal

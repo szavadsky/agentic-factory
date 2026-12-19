@@ -8,7 +8,11 @@ import { windowsJobApi } from "../../src/core/os/windows-job.js";
 import type { WindowsJobSymbols } from "../../src/core/os/windows-job-types.js";
 import { runProcess } from "../../src/core/proc.js";
 import { newSeamId } from "../../src/core/seam-marker.js";
-import { spawnSeamProcess, terminateSeamJob } from "../../src/core/seam-job.js";
+import {
+  JOB_DRAIN_MS,
+  spawnSeamProcess,
+  terminateSeamJob,
+} from "../../src/core/seam-job.js";
 import { SeamCleanupUnresolvedError } from "../../src/core/seam-registry.js";
 import { endSeam, trackSeamGroup } from "../../src/core/seam-processes.js";
 import { killPids, waitDead } from "../helpers/process.js";
@@ -243,9 +247,9 @@ describe("Windows job containment", () => {
     const { failure } = await launchWithFakeJob(job);
     expect(failure).toBeInstanceOf(SeamCleanupUnresolvedError);
     expect((failure as Error).message).toContain(
-      "did not drain within 2000 ms",
+      `did not drain within ${JOB_DRAIN_MS} ms`,
     );
-  }, 30_000);
+  }, 60_000);
 });
 
 describe("seam job launches", () => {

@@ -340,7 +340,9 @@ hierarchy:
   finishes with its report when it commits nothing and merges when it does. The
   shipped `fact-finder` and `poc` (spike) and `analysis` (development) types use it; `computer-use` is a development type
   with an extra browser acceptance turn before QA, and `noqa` is a development
-  type for docs-only work that skips QA.
+  type for docs-only work that skips QA. A `nogit` task with no commits of
+  its own runs no repo gates (no git edit to judge); commits are gated like
+  development.
 - `promote: true` on a spike task type makes it an operator barrier: no flow
   turn runs, the task's readiness drains the launch (in-flight turns finish,
   nothing new starts) and stops it so the operator promotes the goal build,

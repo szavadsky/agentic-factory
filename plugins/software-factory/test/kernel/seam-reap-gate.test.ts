@@ -9,7 +9,11 @@ import type {
   SpawnedProcess,
 } from "../../src/core/os/types.js";
 import { newSeamId } from "../../src/core/seam-marker.js";
-import { spawnSeamProcess, terminateSeamJob } from "../../src/core/seam-job.js";
+import {
+  JOB_DRAIN_MS,
+  spawnSeamProcess,
+  terminateSeamJob,
+} from "../../src/core/seam-job.js";
 import {
   reapGateProcesses,
   trackSeamGroup,
@@ -194,7 +198,7 @@ describe("seam reap at removal", () => {
         child.once("close", () => resolve()),
       );
       await expect(reapGateProcesses(dir)).rejects.toThrow(
-        /did not drain within 2000 ms/,
+        new RegExp(`did not drain within ${JOB_DRAIN_MS} ms`),
       );
       expect(closed).toBe(true);
       expect(hostOs().isProcessAlive(leader)).toBe(false);

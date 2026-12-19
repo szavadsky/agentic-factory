@@ -2,15 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { getRunLockPath } from "../../src/cli/lock.js";
-import { hostOs } from "../../src/core/os/index.js";
 import {
-  LaunchLedgerUnresolvedError,
   appendLaunchLedger,
+  LaunchLedgerUnresolvedError,
   launchLedgerPathForLock,
   reapLaunchLedger,
   removeLaunchLedgerEntry,
   setLaunchLedgerPath,
 } from "../../src/core/launch-ledger.js";
+import { hostOs } from "../../src/core/os/index.js";
 import {
   registerChildGroup,
   unregisterChildGroup,
@@ -257,5 +257,40 @@ describe("launch ledger snapshot reap", () => {
     } finally {
       setLaunchLedgerPath(undefined);
     }
+  });
+
+  it("keeps a POSIX group anchored to a captured startedAt member after the leader exits during grace", () => {
+    const { lockPath, ledgerPath } = writeLedger("ledger-startedat-member", {
+      pgid: 5101,
+      startedAt: 100,
+    });
+    const leader = { pid: 5101, pgid: 5101, ppid: 1, startedAt: 100 };
+    const member = { pid: 5102, pgid: 5101, ppid: 5101, startedAt: 200 };
+    let table = [leader, member];
+    const processes = spyOn(hostOs(), "processes").mockImplementation(
+      () => table,
+    );
+    const isGroupAlive = spyOn(hostOs(), "isGroupAlive").mockImplementation(
+      (pgid) => table.some((row) => row.pgid === pgid),
+    );
+    const signals: [number, string][] = [];
+    const killGroup = spyOn(hostOs(), "killGroup").mockImplementation(
+      (pgid, signal) => {
+        signals.push([pgid, signal]);
+        table = signal === "SIGTERM" ? [member] : [];
+      },
+    );
+    try {
+      reapLaunchLedger(lockPath);
+    } finally {
+      killGroup.mockRestore();
+      isGroupAlive.mockRestore();
+      processes.mockRestore();
+    }
+    expect(signals).toEqual([
+      [5101, "SIGTERM"],
+      [5101, "SIGKILL"],
+    ]);
+    expect(fs.existsSync(ledgerPath)).toBe(false);
   });
 });

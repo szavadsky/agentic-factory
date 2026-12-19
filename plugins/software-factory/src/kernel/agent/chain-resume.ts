@@ -102,35 +102,18 @@ function sameSession(
   );
 }
 
-/** Whether this leg may offer the session as a resume; retryRefusedResume and priorAfterRefusal ask this. */
-export async function resumableOn(
-  runtime: KernelRuntime,
-  tier: Tier,
-  session: SessionRef | undefined,
-): Promise<boolean> {
-  return (
-    session !== undefined &&
-    (await sessionBlocker(runtime, tier, session)) === undefined
-  );
-}
-
 /**
  * The prior session later legs may offer. A leg that refused the session it
  * resumed never offers it again, even when its fresh retry ended infra without
- * one; the other sessions of the turn stay untouched.
+ * one or the session directory was removed after dispatch; the other sessions
+ * of the turn stay untouched.
  */
-export async function priorAfterRefusal(
-  runtime: KernelRuntime,
-  tier: Tier,
+export function priorAfterRefusal(
   resumed: SessionRef | undefined,
   refused: boolean,
   prior: SessionRef | undefined,
-): Promise<SessionRef | undefined> {
-  return refused &&
-    sameSession(resumed, prior) &&
-    (await resumableOn(runtime, tier, resumed))
-    ? undefined
-    : prior;
+): SessionRef | undefined {
+  return refused && sameSession(resumed, prior) ? undefined : prior;
 }
 
 /** The tree state a fallback compares against and whether the first leg starts on a dropped session: a session the first leg cannot resume starts fresh, and a dropped session reports whether the tree was edited so the caller can prepend the resume fragment per leg. */

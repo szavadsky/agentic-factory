@@ -415,4 +415,51 @@ describe("acpx auth probe", () => {
       stub.cleanup();
     }
   });
+
+  it("maps a missing downstream launcher to a config fault", async () => {
+    const stub = createAcpxStub({
+      models: [{ id: "model-a", effort: [] }],
+      sessionsNewError:
+        'failed to launch agent "fake-harness acp": spawn fake-harness ENOENT',
+    });
+    try {
+      const harness = authHarness(stub);
+      const res = await harness.auth({ id: "model-a" });
+      expect(res.ok).toBe(false);
+      expect(res.fault).toBe("config");
+      expect(res.details).toContain("spawn fake-harness ENOENT");
+    } finally {
+      stub.cleanup();
+    }
+  });
+
+  it("maps an adapter that exits before initialize to a config fault", async () => {
+    const stub = createAcpxStub({
+      models: [{ id: "model-a", effort: [] }],
+      sessionsNewError:
+        "ACP agent exited before initialize completed (exit=1, signal=null): boom",
+    });
+    try {
+      const harness = authHarness(stub);
+      const res = await harness.auth({ id: "model-a" });
+      expect(res.ok).toBe(false);
+      expect(res.fault).toBe("config");
+      expect(res.details).toContain("exited before initialize");
+    } finally {
+      stub.cleanup();
+    }
+  });
+
+  it("reuses the probe session creation for auth", async () => {
+    const stub = createAcpxStub({ models: [{ id: "model-a", effort: [] }] });
+    try {
+      const harness = authHarness(stub);
+      await harness.probe({ id: "model-a" });
+      const res = await harness.auth({ id: "model-a" });
+      expect(res.ok).toBe(true);
+      expect(sessionCalls(stub, "new")).toHaveLength(1);
+    } finally {
+      stub.cleanup();
+    }
+  });
 });

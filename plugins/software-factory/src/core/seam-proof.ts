@@ -242,6 +242,11 @@ function identityProof(
  * - `missing`: live members exist and no identity could be verified,
  *   including when a captured anchor is still live but its identity
  *   could not be read (partial), so replacement is not proved
+ *
+ * `owned` authorizes signalling the whole group, so a reused leader pid
+ * joined to a group still anchored by a verified member receives that group
+ * signal — per-member exclusion is not available from a group signal and
+ * that collateral is accepted.
  */
 function classifyGroup(
   proofs: readonly CapturedGroup[],

@@ -184,4 +184,72 @@ describe("prompts: PromptLibrary", () => {
       }).render("envtest"),
     ).toBe("YES");
   });
+  it("snapshots bundled prompts once while overlays remain live", () => {
+    const overlay = makeTmp("prompts-overlay-live-");
+    try {
+      fs.mkdirSync(path.join(overlay, "steps"), { recursive: true });
+      fs.writeFileSync(
+        path.join(overlay, "steps", "develop.md"),
+        "overlay one {{task}}",
+      );
+      const lib = loadPromptLibrary({
+        builtinDir: dir,
+        overrideDirs: [overlay],
+        snapshotBuiltin: true,
+      });
+      const originalContainment = lib.render("include/_shared/containment", {});
+      fs.writeFileSync(
+        path.join(dir, "include", "_shared", "containment.md"),
+        "Changed containment.",
+      );
+      fs.writeFileSync(
+        path.join(overlay, "steps", "develop.md"),
+        "overlay two {{task}}",
+      );
+      expect(lib.render("include/_shared/containment", {})).toBe(
+        originalContainment,
+      );
+      expect(lib.render("steps/develop", { task: "A" })).toBe("overlay two A");
+      fs.writeFileSync(path.join(dir, "steps", "added.md"), "added later");
+      expect(() => lib.render("steps/added", {})).toThrow("not found");
+    } finally {
+      removeTree(overlay);
+    }
+  });
+  it("validates a frozen snapshot layout from captured files", () => {
+    const bad = makeTmp("prompts-frozen-bad-");
+    try {
+      fs.mkdirSync(path.join(bad, "include"), { recursive: true });
+      fs.writeFileSync(path.join(bad, "include", "base.md"), "base");
+      fs.writeFileSync(path.join(bad, "flat.md"), "flat");
+      expect(() =>
+        loadPromptLibrary({ builtinDir: bad, snapshotBuiltin: true }),
+      ).toThrow("prompt layout: flat file");
+    } finally {
+      removeTree(bad);
+    }
+  });
+
+  it("keeps Windows case-insensitive bundled lookup in a snapshot", () => {
+    if (process.platform !== "win32") return;
+    const lib = loadPromptLibrary({ builtinDir: dir, snapshotBuiltin: true });
+    expect(lib.render("Steps/Develop", { task: "case" })).toContain(
+      "Task: case",
+    );
+  });
+  it("captures case-insensitive Markdown extensions on Windows", () => {
+    if (process.platform !== "win32") return;
+    const upper = makeTmp("prompts-upper-ext-");
+    try {
+      fs.mkdirSync(path.join(upper, "include"), { recursive: true });
+      fs.writeFileSync(path.join(upper, "include", "part.MD"), "upper text");
+      const lib = loadPromptLibrary({
+        builtinDir: upper,
+        snapshotBuiltin: true,
+      });
+      expect(lib.render("include/part", {})).toBe("upper text");
+    } finally {
+      removeTree(upper);
+    }
+  });
 });

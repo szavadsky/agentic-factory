@@ -2,14 +2,76 @@ import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { getRunLockPath } from "../../src/cli/lock.js";
-import { hostOs } from "../../src/core/os/index.js";
 import {
+  LaunchLedgerUnresolvedError,
   launchLedgerPathForLock,
   reapLaunchLedger,
   setLaunchLedgerPath,
 } from "../../src/core/launch-ledger.js";
-import { killPids, spawnSleepGroup } from "../helpers/process.js";
+import { hostOs } from "../../src/core/os/index.js";
+import type { OsProcess } from "../../src/core/os/types.js";
+import { killPids, spawnSleepGroup, waitDead } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
+
+/** Builds a process-table row for `fakeLedgerTable`. */
+function proc(pid: number, ppid: number, pgid: number): OsProcess {
+  return { pid, ppid, pgid };
+}
+
+/**
+ * Replaces the host process table with a fake one. Start tokens are only
+ * reported while the pid is in the table; `killGroup` records signals and
+ * invokes the handler registered via `onKill`.
+ */
+function fakeLedgerTable(initial: OsProcess[], tokens: Map<number, string>) {
+  let table = [...initial];
+  const tokenMap = new Map(tokens);
+  const signals: [number, string][] = [];
+  let killHandler: ((pgid: number, signal: string) => void) | undefined;
+
+  const processes = spyOn(hostOs(), "processes").mockImplementation(() =>
+    table.map((entry) => ({ ...entry })),
+  );
+  const isGroupAlive = spyOn(hostOs(), "isGroupAlive").mockImplementation(
+    (pgid: number) => table.some((entry) => entry.pgid === pgid),
+  );
+  const isProcessAlive = spyOn(hostOs(), "isProcessAlive").mockImplementation(
+    (pid: number) => table.some((entry) => entry.pid === pid),
+  );
+  const processStartTime = spyOn(
+    hostOs(),
+    "processStartTime",
+  ).mockImplementation((pid: number) =>
+    table.some((entry) => entry.pid === pid) ? tokenMap.get(pid) : undefined,
+  );
+  const killGroup = spyOn(hostOs(), "killGroup").mockImplementation(
+    (pgid: number, signal: string) => {
+      signals.push([pgid, signal]);
+      killHandler?.(pgid, signal);
+    },
+  );
+
+  return {
+    signals,
+    set(next: OsProcess[]) {
+      table = [...next];
+    },
+    setToken(pid: number, token: string | undefined) {
+      if (token === undefined) tokenMap.delete(pid);
+      else tokenMap.set(pid, token);
+    },
+    onKill(handler: (pgid: number, signal: string) => void) {
+      killHandler = handler;
+    },
+    restore() {
+      processes.mockRestore();
+      isGroupAlive.mockRestore();
+      isProcessAlive.mockRestore();
+      processStartTime.mockRestore();
+      killGroup.mockRestore();
+    },
+  };
+}
 
 let root = "";
 let runtimeDir = "";
@@ -118,7 +180,9 @@ describe("launch ledger signal ownership", () => {
     const killGroup = spyOn(hostOs(), "killGroup").mockImplementation(() => {});
     let calls: unknown[][] = [];
     try {
-      reapLaunchLedger(lockPath);
+      expect(() => reapLaunchLedger(lockPath)).toThrow(
+        LaunchLedgerUnresolvedError,
+      );
     } finally {
       calls = [...killGroup.mock.calls];
       killGroup.mockRestore();
@@ -128,10 +192,14 @@ describe("launch ledger signal ownership", () => {
       [sleepPid, "SIGKILL"],
     ]);
     expect(hostOs().isProcessAlive(sleepPid)).toBe(true);
-    expect(fs.existsSync(ledgerPath)).toBe(false);
-  });
+    expect(fs.existsSync(ledgerPath)).toBe(true);
 
-  it("spares a live group whose legacy token is unreadable and clears the ledger", async () => {
+    reapLaunchLedger(lockPath);
+    expect(fs.existsSync(ledgerPath)).toBe(false);
+    expect(await waitDead([sleepPid])).toEqual([]);
+  }, 30_000);
+
+  it("keeps the ledger when a live group's ownership cannot be read", async () => {
     const sleepPid = spawnSleepGroup();
     groups.push(sleepPid);
     const started = await waitForStartToken(sleepPid);
@@ -146,7 +214,9 @@ describe("launch ledger signal ownership", () => {
     );
     let calls: unknown[][] = [];
     try {
-      reapLaunchLedger(lockPath);
+      expect(() => reapLaunchLedger(lockPath)).toThrow(
+        LaunchLedgerUnresolvedError,
+      );
     } finally {
       calls = [...killGroup.mock.calls];
       startTime.mockRestore();
@@ -154,10 +224,14 @@ describe("launch ledger signal ownership", () => {
     }
     expect(calls).toEqual([]);
     expect(hostOs().isProcessAlive(sleepPid)).toBe(true);
+    expect(fs.existsSync(ledgerPath)).toBe(true);
+
+    reapLaunchLedger(lockPath);
     expect(fs.existsSync(ledgerPath)).toBe(false);
+    expect(await waitDead([sleepPid])).toEqual([]);
   });
 
-  it("spares a group whose ownership becomes unreadable before SIGKILL", async () => {
+  it("keeps the ledger when ownership becomes unreadable before SIGKILL", async () => {
     const sleepPid = spawnSleepGroup();
     groups.push(sleepPid);
     const started = await waitForStartToken(sleepPid);
@@ -176,7 +250,9 @@ describe("launch ledger signal ownership", () => {
     );
     let calls: unknown[][] = [];
     try {
-      reapLaunchLedger(lockPath);
+      expect(() => reapLaunchLedger(lockPath)).toThrow(
+        LaunchLedgerUnresolvedError,
+      );
     } finally {
       calls = [...killGroup.mock.calls];
       startTime.mockRestore();
@@ -184,7 +260,11 @@ describe("launch ledger signal ownership", () => {
     }
     expect(calls).toEqual([[sleepPid, "SIGTERM"]]);
     expect(hostOs().isProcessAlive(sleepPid)).toBe(true);
+    expect(fs.existsSync(ledgerPath)).toBe(true);
+
+    reapLaunchLedger(lockPath);
     expect(fs.existsSync(ledgerPath)).toBe(false);
+    expect(await waitDead([sleepPid])).toEqual([]);
   });
 
   it("retires a persisted entry with no token without signalling", async () => {
@@ -234,206 +314,167 @@ describe("launch ledger signal ownership", () => {
   });
 });
 
-describe("launch ledger stored identity conflicts", () => {
-  it("spares a group whose stored start identities conflict", () => {
-    const { lockPath, ledgerPath } = writeLedger("ledger-conflicting-stored", {
+describe("launch ledger member continuity", () => {
+  it("clears the ledger only once stopped when a member anchors the group after the leader exits during grace", () => {
+    const leader = proc(4101, 1, 4101);
+    const member = proc(4102, 4101, 4101);
+    const { lockPath, ledgerPath } = writeLedger("ledger-member-anchor", {
       pgid: 4101,
-      startedAt: 111,
-      startTime: "recorded-token",
+      startTime: "leader-token",
     });
-    const table = [
-      { pid: 4101, pgid: 4101, ppid: 1, startedAt: 111 },
-      { pid: process.pid, pgid: process.pid, ppid: 1, startedAt: 9999 },
-    ];
-    const processes = spyOn(hostOs(), "processes").mockReturnValue(table);
-    const startTime = spyOn(hostOs(), "processStartTime").mockReturnValue(
-      "replacement-token",
+    const fake = fakeLedgerTable(
+      [leader, member],
+      new Map([
+        [4101, "leader-token"],
+        [4102, "member-token"],
+      ]),
     );
-    const isGroupAlive = spyOn(hostOs(), "isGroupAlive").mockReturnValue(false);
-    const killGroup = spyOn(hostOs(), "killGroup").mockImplementation(() => {});
-    let calls: unknown[][] = [];
-    try {
-      reapLaunchLedger(lockPath);
-      calls = [...killGroup.mock.calls];
-    } finally {
-      isGroupAlive.mockRestore();
-      killGroup.mockRestore();
-      startTime.mockRestore();
-      processes.mockRestore();
-    }
-    expect(calls).toEqual([]);
-    expect(fs.existsSync(ledgerPath)).toBe(false);
-  });
-
-  it("spares a group when startedAt differs even though the token matches", () => {
-    const { lockPath, ledgerPath } = writeLedger("ledger-conflicting-start", {
-      pgid: 4101,
-      startedAt: 111,
-      startTime: "matching-token",
+    fake.onKill((_pgid, signal) => {
+      if (signal === "SIGTERM") fake.set([member]);
+      else fake.set([]);
     });
-    const table = [
-      { pid: 4101, pgid: 4101, ppid: 1, startedAt: 222 },
-      { pid: process.pid, pgid: process.pid, ppid: 1, startedAt: 9999 },
-    ];
-    const processes = spyOn(hostOs(), "processes").mockReturnValue(table);
-    const startTime = spyOn(hostOs(), "processStartTime").mockReturnValue(
-      "matching-token",
-    );
-    const isGroupAlive = spyOn(hostOs(), "isGroupAlive").mockReturnValue(false);
-    const killGroup = spyOn(hostOs(), "killGroup").mockImplementation(() => {});
-    let calls: unknown[][] = [];
     try {
       reapLaunchLedger(lockPath);
-      calls = [...killGroup.mock.calls];
     } finally {
-      isGroupAlive.mockRestore();
-      killGroup.mockRestore();
-      startTime.mockRestore();
-      processes.mockRestore();
+      fake.restore();
     }
-    expect(calls).toEqual([]);
-    expect(fs.existsSync(ledgerPath)).toBe(false);
-  });
-
-  it("spares a group whose stored entries disagree on identity", () => {
-    const lockPath = getRunLockPath(root, "ledger-conflicting-entries", {
-      runtimeDir,
-    });
-    const ledgerPath = launchLedgerPathForLock(lockPath);
-    fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
-    fs.writeFileSync(
-      ledgerPath,
-      `${JSON.stringify({ pgid: 4101, startedAt: 111 })}\n${JSON.stringify({ pgid: 4101, startedAt: 222 })}\n`,
-      "utf8",
-    );
-    const table = [
-      { pid: 4101, pgid: 4101, ppid: 1, startedAt: 222 },
-      { pid: process.pid, pgid: process.pid, ppid: 1, startedAt: 9999 },
-    ];
-    const processes = spyOn(hostOs(), "processes").mockReturnValue(table);
-    const isGroupAlive = spyOn(hostOs(), "isGroupAlive").mockReturnValue(false);
-    const killGroup = spyOn(hostOs(), "killGroup").mockImplementation(() => {});
-    let calls: unknown[][] = [];
-    try {
-      reapLaunchLedger(lockPath);
-      calls = [...killGroup.mock.calls];
-    } finally {
-      isGroupAlive.mockRestore();
-      killGroup.mockRestore();
-      processes.mockRestore();
-    }
-    expect(calls).toEqual([]);
-    expect(fs.existsSync(ledgerPath)).toBe(false);
-  });
-
-  it("spares a group whose duplicate entries conflict on startedAt even when the live process matches the first", () => {
-    const lockPath = getRunLockPath(
-      root,
-      "ledger-conflicting-entries-first-started-at",
-      {
-        runtimeDir,
-      },
-    );
-    const ledgerPath = launchLedgerPathForLock(lockPath);
-    fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
-    fs.writeFileSync(
-      ledgerPath,
-      `${JSON.stringify({ pgid: 4101, startedAt: 111, startTime: "original-token" })}\n${JSON.stringify({ pgid: 4101, startedAt: 222, startTime: "original-token" })}\n`,
-      "utf8",
-    );
-    const table = [
-      { pid: 4101, pgid: 4101, ppid: 1, startedAt: 111 },
-      { pid: process.pid, pgid: process.pid, ppid: 1, startedAt: 9999 },
-    ];
-    const processes = spyOn(hostOs(), "processes").mockReturnValue(table);
-    const startTime = spyOn(hostOs(), "processStartTime").mockReturnValue(
-      "original-token",
-    );
-    const isGroupAlive = spyOn(hostOs(), "isGroupAlive").mockReturnValue(false);
-    const killGroup = spyOn(hostOs(), "killGroup").mockImplementation(() => {});
-    let calls: unknown[][] = [];
-    try {
-      reapLaunchLedger(lockPath);
-      calls = [...killGroup.mock.calls];
-    } finally {
-      isGroupAlive.mockRestore();
-      killGroup.mockRestore();
-      startTime.mockRestore();
-      processes.mockRestore();
-    }
-    expect(calls).toEqual([]);
-    expect(fs.existsSync(ledgerPath)).toBe(false);
-  });
-
-  it("spares a group whose duplicate entries conflict on startTime even when the live process matches the first", () => {
-    const lockPath = getRunLockPath(
-      root,
-      "ledger-conflicting-entries-first-start-time",
-      {
-        runtimeDir,
-      },
-    );
-    const ledgerPath = launchLedgerPathForLock(lockPath);
-    fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
-    fs.writeFileSync(
-      ledgerPath,
-      `${JSON.stringify({ pgid: 4101, startedAt: 111, startTime: "first-token" })}\n${JSON.stringify({ pgid: 4101, startedAt: 111, startTime: "second-token" })}\n`,
-      "utf8",
-    );
-    const table = [
-      { pid: 4101, pgid: 4101, ppid: 1, startedAt: 111 },
-      { pid: process.pid, pgid: process.pid, ppid: 1, startedAt: 9999 },
-    ];
-    const processes = spyOn(hostOs(), "processes").mockReturnValue(table);
-    const startTime = spyOn(hostOs(), "processStartTime").mockReturnValue(
-      "first-token",
-    );
-    const isGroupAlive = spyOn(hostOs(), "isGroupAlive").mockReturnValue(false);
-    const killGroup = spyOn(hostOs(), "killGroup").mockImplementation(() => {});
-    let calls: unknown[][] = [];
-    try {
-      reapLaunchLedger(lockPath);
-      calls = [...killGroup.mock.calls];
-    } finally {
-      isGroupAlive.mockRestore();
-      killGroup.mockRestore();
-      startTime.mockRestore();
-      processes.mockRestore();
-    }
-    expect(calls).toEqual([]);
-    expect(fs.existsSync(ledgerPath)).toBe(false);
-  });
-
-  it("signals a verified original whose stored identities agree", () => {
-    const { lockPath, ledgerPath } = writeLedger("ledger-confirmed-original", {
-      pgid: 4101,
-      startedAt: 111,
-      startTime: "original-token",
-    });
-    const table = [
-      { pid: 4101, pgid: 4101, ppid: 1, startedAt: 111 },
-      { pid: process.pid, pgid: process.pid, ppid: 1, startedAt: 9999 },
-    ];
-    const processes = spyOn(hostOs(), "processes").mockReturnValue(table);
-    const startTime = spyOn(hostOs(), "processStartTime").mockReturnValue(
-      "original-token",
-    );
-    const isGroupAlive = spyOn(hostOs(), "isGroupAlive").mockReturnValue(false);
-    const killGroup = spyOn(hostOs(), "killGroup").mockImplementation(() => {});
-    let calls: unknown[][] = [];
-    try {
-      reapLaunchLedger(lockPath);
-      calls = [...killGroup.mock.calls];
-    } finally {
-      isGroupAlive.mockRestore();
-      killGroup.mockRestore();
-      startTime.mockRestore();
-      processes.mockRestore();
-    }
-    expect(calls).toEqual([
+    expect(fake.signals).toEqual([
       [4101, "SIGTERM"],
       [4101, "SIGKILL"],
     ]);
     expect(fs.existsSync(ledgerPath)).toBe(false);
+  });
+
+  it("anchors the group SIGKILL on a verified member even when the leader pid is reused during grace", () => {
+    const leader = proc(4301, 1, 4301);
+    const member = proc(4302, 4301, 4301);
+    const { lockPath, ledgerPath } = writeLedger(
+      "ledger-member-reused-leader",
+      {
+        pgid: 4301,
+        startTime: "leader-token",
+      },
+    );
+    const fake = fakeLedgerTable(
+      [leader, member],
+      new Map([
+        [4301, "leader-token"],
+        [4302, "member-token"],
+      ]),
+    );
+    fake.onKill((_pgid, signal) => {
+      if (signal === "SIGTERM") {
+        fake.set([proc(4301, 1, 4301), member]);
+        fake.setToken(4301, "replacement");
+      } else fake.set([]);
+    });
+    try {
+      reapLaunchLedger(lockPath);
+    } finally {
+      fake.restore();
+    }
+    expect(fake.signals).toEqual([
+      [4301, "SIGTERM"],
+      [4301, "SIGKILL"],
+    ]);
+    expect(fs.existsSync(ledgerPath)).toBe(false);
+  });
+
+  it("keeps the ledger when member proof is unreadable at SIGKILL", () => {
+    const leader = proc(4401, 1, 4401);
+    const member = proc(4402, 4401, 4401);
+    const { lockPath, ledgerPath } = writeLedger("ledger-member-unreadable", {
+      pgid: 4401,
+      startTime: "leader-token",
+    });
+    const fake = fakeLedgerTable(
+      [leader, member],
+      new Map([
+        [4401, "leader-token"],
+        [4402, "member-token"],
+      ]),
+    );
+    fake.onKill((_pgid, signal) => {
+      if (signal === "SIGTERM") {
+        fake.set([member]);
+        fake.setToken(4402, undefined);
+      }
+    });
+    try {
+      expect(() => reapLaunchLedger(lockPath)).toThrow(
+        LaunchLedgerUnresolvedError,
+      );
+    } finally {
+      fake.restore();
+    }
+    expect(fake.signals).toEqual([[4401, "SIGTERM"]]);
+    expect(fs.existsSync(ledgerPath)).toBe(true);
+  });
+
+  it("keeps the ledger when SIGKILL leaves the group alive", () => {
+    const leader = proc(4501, 1, 4501);
+    const member = proc(4502, 4501, 4501);
+    const { lockPath, ledgerPath } = writeLedger("ledger-kill-survivor", {
+      pgid: 4501,
+      startTime: "leader-token",
+    });
+    const fake = fakeLedgerTable(
+      [leader, member],
+      new Map([
+        [4501, "leader-token"],
+        [4502, "member-token"],
+      ]),
+    );
+    fake.onKill((_pgid, signal) => {
+      if (signal === "SIGTERM") fake.set([member]);
+    });
+    try {
+      expect(() => reapLaunchLedger(lockPath)).toThrow(
+        LaunchLedgerUnresolvedError,
+      );
+    } finally {
+      fake.restore();
+    }
+    expect(fake.signals).toEqual([
+      [4501, "SIGTERM"],
+      [4501, "SIGKILL"],
+    ]);
+    expect(fs.existsSync(ledgerPath)).toBe(true);
+  });
+
+  it("keeps takeover unresolved when ledger removal fails after a verified stop", () => {
+    const leader = proc(4601, 1, 4601);
+    const member = proc(4602, 4601, 4601);
+    const { lockPath, ledgerPath } = writeLedger("ledger-removal-failure", {
+      pgid: 4601,
+      startTime: "leader-token",
+    });
+    const fake = fakeLedgerTable(
+      [leader, member],
+      new Map([
+        [4601, "leader-token"],
+        [4602, "member-token"],
+      ]),
+    );
+    fake.onKill((_pgid, signal) => {
+      if (signal === "SIGTERM") fake.set([member]);
+      else {
+        fake.set([]);
+        fs.rmSync(ledgerPath, { force: true });
+        fs.mkdirSync(ledgerPath, { recursive: true });
+      }
+    });
+    try {
+      expect(() => reapLaunchLedger(lockPath)).toThrow(
+        LaunchLedgerUnresolvedError,
+      );
+    } finally {
+      fake.restore();
+    }
+    expect(fake.signals).toEqual([
+      [4601, "SIGTERM"],
+      [4601, "SIGKILL"],
+    ]);
+    expect(fs.existsSync(ledgerPath)).toBe(true);
   });
 });

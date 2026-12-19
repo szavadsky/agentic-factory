@@ -18,6 +18,13 @@ export const TASK_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "factory-task/dry-run",
   },
   {
+    name: "delivery_shape",
+    level: "task",
+    meaning:
+      "The task's delivery shape: `committed-report`, `nogit-report`, `development` or `nogit-development`, empty when the render knows no task.",
+    sample: "development",
+  },
+  {
     name: "dep_findings",
     level: "task",
     meaning:

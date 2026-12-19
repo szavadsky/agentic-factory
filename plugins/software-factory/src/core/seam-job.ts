@@ -27,8 +27,13 @@ const seamJobs = new Map<string, JobContainment>();
 
 /** Poll step while a terminated job's membership drains. */
 const JOB_DRAIN_POLL_MS = 25;
-/** Longest a terminated job's drain is awaited before cleanup is unresolved. */
-const JOB_DRAIN_MS = 2_000;
+/**
+ * Longest a terminated job's drain is awaited before cleanup is unresolved.
+ * Windows member termination lags past 2s on a loaded host (the same spawn
+ * latency that puts loaded taskkill spawns near 10s), so its drain budget
+ * covers that lag; POSIX has no seam job and keeps the tight bound.
+ */
+export const JOB_DRAIN_MS = hostOs().platform === "windows" ? 10_000 : 2_000;
 
 /**
  * Starts one seam launch of `seamId`: creates the seam's job at its first

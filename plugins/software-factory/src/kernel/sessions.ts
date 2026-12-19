@@ -53,8 +53,9 @@ export function sessionCacheHot(
  * needs the harness's capability and a portability edge. A model switch
  * resumes only on the session's own harness and only when that harness reports
  * `resumeAcrossModels`; a session carried to another harness keeps the
- * same-model rule, so a cross-harness switch starts de novo. Every resume path
- * asks this.
+ * same-model rule, so a cross-harness switch starts de novo. A session whose
+ * recorded directory is gone (retention pruned it) cannot be resumed. Every
+ * resume path asks this.
  */
 export async function sessionBlocker(
   runtime: KernelRuntime,
@@ -72,6 +73,8 @@ export async function sessionBlocker(
   }
   if (!caps.resume)
     return `harness "${target.harness.id}" cannot resume a session`;
+  if (session.dir !== undefined && !fs.existsSync(session.dir))
+    return `session directory "${session.dir}" is gone`;
   if (
     !portable(
       session.harness,

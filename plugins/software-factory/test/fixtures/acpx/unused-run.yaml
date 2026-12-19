@@ -1,0 +1,19 @@
+aliases:
+  architect: { harness: omp, model: model-a }
+  pm: { harness: omp, model: model-a }
+  digest: { harness: omp, model: model-a }
+  implementer: { harness: omp, model: model-a }
+  implementer-b: { harness: omp, model: model-a }
+  researcher: { harness: omp, model: model-a }
+  reviewer: { harness: omp, model: model-a }
+  qa: { harness: omp, model: model-a }
+  steward: { harness: omp, model: model-a }
+  plan-checker: { harness: omp, model: model-a }
+  intent: { harness: omp, model: model-a }
+  plan-reviewer: { harness: omp, model: model-a }
+  pack-preparer: { harness: omp, model: model-a }
+harnesses:
+  opencode:
+    acpx: { agent: opencode, raw: false }
+    compaction: { enabled: false, reason: opencode has no compact command }
+limits: { iterations: 1 }
