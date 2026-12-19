@@ -121,9 +121,9 @@ export async function syncTaskBranch(
 export function conflictedRepos(
   repos: readonly RepoBranchSync[],
 ): PendingResolve[] {
-  return repos.flatMap(({ repo, sync }) =>
+  return repos.flatMap(({ repo, repoRoot, sync }) =>
     sync.kind === "conflict" || sync.kind === "dropped"
-      ? [{ repo, head: sync.head, paths: sync.paths }]
+      ? [{ repo, repoRoot, head: sync.head, paths: sync.paths }]
       : [],
   );
 }

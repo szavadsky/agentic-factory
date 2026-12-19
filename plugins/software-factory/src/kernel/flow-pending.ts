@@ -18,7 +18,9 @@ import { headSha, headTreeTuple, taskTreeTuple } from "./worktree.js";
 /** Every repo's creation merge left in flight, manifest repo first. */
 export function creationConflicts(run: StepRun): PendingResolve[] {
   return run.ensured.repos.flatMap(({ repoRoot, mergeConflict }) =>
-    mergeConflict ? [{ repo: path.basename(repoRoot), ...mergeConflict }] : [],
+    mergeConflict
+      ? [{ repo: path.basename(repoRoot), repoRoot, ...mergeConflict }]
+      : [],
   );
 }
 
@@ -33,9 +35,10 @@ function goalPathsOf(run: StepRun, repoRoot: string): GoalPaths {
 function pendingTargets(run: StepRun): PendingTarget[] {
   return (run.pendingResolve ?? []).map((pending) => {
     const entry = run.ensured.repos.find(
-      (wt) => path.basename(wt.repoRoot) === pending.repo,
+      (wt) => path.resolve(wt.repoRoot) === path.resolve(pending.repoRoot),
     );
-    if (!entry) throw new Error(`no task worktree for repo ${pending.repo}`);
+    if (!entry)
+      throw new Error(`no task worktree for repo ${pending.repoRoot}`);
     return {
       pending,
       worktree: entry.path,
@@ -70,23 +73,27 @@ export function resolveMergeTargets(run: StepRun): ResolveTarget[] {
     const repo = path.basename(run.runtime.paths.repoRoot);
     targets.push({
       repo,
+      repoRoot: run.runtime.paths.repoRoot,
       worktree: run.ensured.path,
       branch: run.ensured.branch,
       head: run.resolve.head,
-      conflicts: run.resolve.conflicts.map((file) => repoFile(run, repo, file)),
+      conflicts: run.resolve.conflicts,
     });
   }
   for (const pending of run.pendingResolve ?? []) {
     const entry = run.ensured.repos.find(
-      (candidate) => path.basename(candidate.repoRoot) === pending.repo,
+      (candidate) =>
+        path.resolve(candidate.repoRoot) === path.resolve(pending.repoRoot),
     );
-    if (!entry) throw new Error(`no task worktree for repo ${pending.repo}`);
+    if (!entry)
+      throw new Error(`no task worktree for repo ${pending.repoRoot}`);
     targets.push({
       repo: pending.repo,
+      repoRoot: pending.repoRoot,
       worktree: entry.path,
       branch: entry.branch,
       head: pending.head,
-      conflicts: pending.paths.map((file) => repoFile(run, pending.repo, file)),
+      conflicts: pending.paths,
     });
   }
   return targets;
@@ -132,6 +139,7 @@ export async function prepareSiblingResolves(
     if (prepared.kind === "conflict")
       pending.push({
         repo: repoName,
+        repoRoot: entry.repoRoot,
         head: prepared.head,
         paths: prepared.conflicts,
       });

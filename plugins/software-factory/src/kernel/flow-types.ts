@@ -131,9 +131,10 @@ export interface TaskMeta {
   architect?: string;
 }
 
-/** One repo's merge left in flight for the turn to resolve; `repo` is its directory name. */
+/** One repo's merge left in flight for the turn to resolve; `repo` is its directory name and `repoRoot` is its exact root. */
 export interface PendingResolve {
   repo: string;
+  repoRoot: string;
   head: string;
   paths: string[];
 }

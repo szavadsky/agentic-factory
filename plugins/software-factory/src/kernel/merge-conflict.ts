@@ -83,7 +83,9 @@ function resolveTargetsText(targets: readonly ResolveTarget[]): string {
         target.conflicts.length > 0
           ? target.conflicts.map((file) => `\`${file}\``).join(", ")
           : "git reported no unmerged paths";
-      const repo = target.repo ? `repo \`${target.repo}\`: ` : "";
+      const repo = target.repo
+        ? `repo \`${target.repo}\` (repo root \`${target.repoRoot}\`): `
+        : "";
       return `- ${repo}worktree \`${target.worktree}\`, branch \`${target.branch}\`, merge head \`${target.head}\`, conflicts: ${conflicts}`;
     })
     .join("\n");
@@ -133,7 +135,7 @@ export function resolveVars(
     const targets =
       options.targets !== undefined && options.targets.length > 0
         ? options.targets
-        : [{ repo: "", worktree, branch, head, conflicts }];
+        : [{ repo: "", repoRoot: "", worktree, branch, head, conflicts }];
     return resolveTargetsText(targets);
   });
   return vars;

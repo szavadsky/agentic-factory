@@ -194,9 +194,9 @@ export const TURN_PROMPT_VARS: readonly PromptVarDef[] = [
     name: "pending_merges",
     level: "turn",
     meaning:
-      "One line per repo merge a task-local resolve turn must settle: repo, worktree, branch, integration head, and conflict paths.",
+      "One line per repo merge a task-local resolve turn must settle: repo, repo root, worktree, branch, integration head, and conflict paths relative to the worktree.",
     sample:
-      "- repo `demo`: worktree `/wt/demo`, branch `factory-task/demo`, merge head `0000000`, conflicts: `clash.txt`",
+      "- repo `demo` (repo root `/repos/demo`): worktree `/wt/demo`, branch `factory-task/demo`, merge head `0000000`, conflicts: `clash.txt`",
   },
   {
     name: "pending_signal",

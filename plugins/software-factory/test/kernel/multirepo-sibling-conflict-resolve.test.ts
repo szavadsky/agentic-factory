@@ -12,8 +12,10 @@ import {
   commitOnBranch,
   commitWorktree,
   headOf,
+  makeNestedWorkspace,
   makeRepoSetRuntime,
   makeWorkspace,
+  makeWorkspaceRuntime,
   prepareApprovedTask,
   taskStateOf,
 } from "./multirepo-landing-helpers.js";
@@ -58,6 +60,12 @@ async function parkOf(runtime: KernelRuntime, slug: string) {
   return (await runtime.store.listRecords()).find(
     (record) => record.slug === slug && record.step === "park",
   );
+}
+
+function resolveRow(prompt: string, root: string): string | undefined {
+  return prompt
+    .split("\n")
+    .find((line) => line.includes(`(repo root \`${path.resolve(root)}\`)`));
 }
 
 /** A started task whose sibling worktree and goal both wrote clash.txt. */
@@ -145,7 +153,9 @@ describe("multi-repo sibling conflict resolution", () => {
       for (const repo of run.projects) cleanupFlowRepo(repo);
     }
   }, 90_000);
+});
 
+describe("multi-repo sibling resolve prompts", () => {
   it("sends a sibling landing conflict to a resolve turn on the sibling worktree", async () => {
     const { projects, goal } = makeWorkspace(2, [
       { id: "green", command: "true" },
@@ -199,11 +209,14 @@ describe("multi-repo sibling conflict resolution", () => {
       const siblingRepo = path.basename(sibling.dir);
       expect(prompt).toContain("task-local");
       expect(prompt).toContain("pending merges:");
-      expect(prompt).toContain(`repo \`${siblingRepo}\``);
-      expect(prompt).toContain(siblingWt);
-      expect(prompt).toContain(ensured.repos[1]!.branch);
-      expect(prompt).toContain(goalHead);
-      expect(prompt).toContain(`${siblingRepo}/clash.txt`);
+      const row = resolveRow(prompt, sibling.dir);
+      expect(row).toBeDefined();
+      expect(row).toContain(`repo \`${siblingRepo}\``);
+      expect(row).toContain(`worktree \`${siblingWt}\``);
+      expect(row).toContain(`branch \`${ensured.repos[1]!.branch}\``);
+      expect(row).toContain(`merge head \`${goalHead}\``);
+      expect(row).toContain("conflicts: `clash.txt`");
+      expect(prompt).not.toContain(`${siblingRepo}/clash.txt`);
       expect(containsHead(sibling, siblingWt, goalHead)).toBe(true);
       expect(mergeInFlight(sibling, siblingWt)).toBe(false);
       expect(
@@ -289,16 +302,26 @@ describe("multi-repo sibling conflict resolution", () => {
       const siblingRepo = path.basename(sibling.dir);
       expect(prompt).toContain("task-local");
       expect(prompt).toContain("pending merges:");
-      expect(prompt).toContain(`repo \`${primaryRepo}\``);
-      expect(prompt).toContain(primaryWt);
-      expect(prompt).toContain(ensured.repos[0]!.branch);
-      expect(prompt).toContain(primaryHead);
-      expect(prompt).toContain(`${primaryRepo}/clash.txt`);
-      expect(prompt).toContain(`repo \`${siblingRepo}\``);
-      expect(prompt).toContain(siblingWt);
-      expect(prompt).toContain(ensured.repos[1]!.branch);
-      expect(prompt).toContain(siblingHead);
-      expect(prompt).toContain(`${siblingRepo}/clash.txt`);
+      const primaryRow = resolveRow(prompt, app.dir);
+      const siblingRow = resolveRow(prompt, sibling.dir);
+      expect(primaryRow).toBeDefined();
+      expect(primaryRow).toContain(`repo \`${primaryRepo}\``);
+      expect(primaryRow).toContain(`worktree \`${primaryWt}\``);
+      expect(primaryRow).toContain(`branch \`${ensured.repos[0]!.branch}\``);
+      expect(primaryRow).toContain(`merge head \`${primaryHead}\``);
+      expect(primaryRow).toContain("conflicts: `clash.txt`");
+      expect(primaryRow).not.toContain(siblingWt);
+      expect(primaryRow).not.toContain(siblingHead);
+      expect(siblingRow).toBeDefined();
+      expect(siblingRow).toContain(`repo \`${siblingRepo}\``);
+      expect(siblingRow).toContain(`worktree \`${siblingWt}\``);
+      expect(siblingRow).toContain(`branch \`${ensured.repos[1]!.branch}\``);
+      expect(siblingRow).toContain(`merge head \`${siblingHead}\``);
+      expect(siblingRow).toContain("conflicts: `clash.txt`");
+      expect(siblingRow).not.toContain(primaryWt);
+      expect(siblingRow).not.toContain(primaryHead);
+      expect(prompt).not.toContain(`${primaryRepo}/clash.txt`);
+      expect(prompt).not.toContain(`${siblingRepo}/clash.txt`);
       expect(containsHead(app, primaryWt, primaryHead)).toBe(true);
       expect(containsHead(sibling, siblingWt, siblingHead)).toBe(true);
       expect(mergeInFlight(app, primaryWt)).toBe(false);
@@ -312,6 +335,122 @@ describe("multi-repo sibling conflict resolution", () => {
       ).toBe("both");
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
+    }
+  }, 240_000);
+});
+
+describe("multi-repo nested resolve prompts", () => {
+  it("resolves nested same-basename sibling repos with per-repo worktrees in the resolve prompt", async () => {
+    const ws = makeNestedWorkspace(["apps/api", "tools/api"]);
+    const [primary, sibling] = ws.projects as [TmpRepo, TmpRepo];
+    const harness = new FakeHarness({ id: "fake" });
+    try {
+      const runtime = await makeWorkspaceRuntime(ws.launchDir, "multi", {
+        fake: harness,
+      });
+      const { file, ensured } = await prepareApprovedTask(
+        runtime,
+        ws.projects,
+        "nested",
+        true,
+      );
+      const primaryWt = ensured.repos[0]!.path;
+      const siblingWt = ensured.repos[1]!.path;
+      expect(path.basename(primary.dir)).toBe("api");
+      expect(path.basename(sibling.dir)).toBe("api");
+      expect(path.basename(primaryWt)).toBe("api");
+      expect(path.basename(siblingWt)).toBe("api");
+      expect(primary.dir).not.toBe(sibling.dir);
+      expect(primaryWt).not.toBe(siblingWt);
+
+      await commitWorktree(
+        runtime.repos[0]!,
+        primary,
+        primaryWt,
+        "clash.txt",
+        "primary task\n",
+        "primary task clash",
+      );
+      await commitWorktree(
+        runtime.repos[1]!,
+        sibling,
+        siblingWt,
+        "clash.txt",
+        "sibling task\n",
+        "sibling task clash",
+      );
+      const branch = runtime.paths.integrationBranch;
+      const advanceGoal = async (
+        index: number,
+        content: string,
+        message: string,
+      ) => {
+        const paths = runtime.repoPaths[index]!;
+        fs.writeFileSync(
+          path.join(paths.goalCheckout, "clash.txt"),
+          content,
+          "utf8",
+        );
+        await commitAll(runtime.repos[index]!, paths.goalCheckout, message);
+      };
+      await advanceGoal(0, "primary goal\n", "primary goal clash");
+      const primaryHead = headOf(primary, branch);
+      await advanceGoal(1, "sibling goal\n", "sibling goal clash");
+      const siblingHead = headOf(sibling, branch);
+
+      await mergeTask(runtime, file, 1, await taskStateOf(runtime, "nested"));
+      const failed = (await runtime.store.listRecords()).find(
+        (record) => record.slug === "nested" && record.step === "merge",
+      );
+      expect(failed?.cause?.kind).toBe("conflict");
+
+      const seen: string[] = [];
+      harness.script((req, ctx) => {
+        seen.push(promptWithMap(req));
+        fs.writeFileSync(path.join(primaryWt, "clash.txt"), "both\n", "utf8");
+        fs.writeFileSync(path.join(siblingWt, "clash.txt"), "both\n", "utf8");
+        ctx.writeOutcome(outcome({ summary: "resolved both repos" }));
+        return fakeTurnResult(req);
+      });
+      await runTaskSteps(runtime, file, ["resolve"]);
+
+      expect(seen).toHaveLength(1);
+      const prompt = seen[0]!;
+      const lines = prompt.split("\n");
+      expect(
+        lines.filter((line) => line.includes("- repo `api`")),
+      ).toHaveLength(2);
+      const primaryRow = resolveRow(prompt, primary.dir);
+      const siblingRow = resolveRow(prompt, sibling.dir);
+      expect(primaryRow).toBeDefined();
+      expect(primaryRow).toContain(`worktree \`${primaryWt}\``);
+      expect(primaryRow).toContain(`branch \`${ensured.repos[0]!.branch}\``);
+      expect(primaryRow).toContain(`merge head \`${primaryHead}\``);
+      expect(primaryRow).toContain("conflicts: `clash.txt`");
+      expect(primaryRow).not.toContain(siblingWt);
+      expect(primaryRow).not.toContain(siblingHead);
+      expect(siblingRow).toBeDefined();
+      expect(siblingRow).toContain(`worktree \`${siblingWt}\``);
+      expect(siblingRow).toContain(`branch \`${ensured.repos[1]!.branch}\``);
+      expect(siblingRow).toContain(`merge head \`${siblingHead}\``);
+      expect(siblingRow).toContain("conflicts: `clash.txt`");
+      expect(siblingRow).not.toContain(primaryWt);
+      expect(siblingRow).not.toContain(primaryHead);
+      expect(prompt).not.toContain("api/clash.txt");
+      expect(containsHead(primary, primaryWt, primaryHead)).toBe(true);
+      expect(containsHead(sibling, siblingWt, siblingHead)).toBe(true);
+      expect(mergeInFlight(primary, primaryWt)).toBe(false);
+      expect(mergeInFlight(sibling, siblingWt)).toBe(false);
+      expect(await parkOf(runtime, "nested")).toBeUndefined();
+      expect(
+        primary.git(["show", "HEAD:clash.txt"], { cwd: primaryWt }).stdout,
+      ).toBe("both");
+      expect(
+        sibling.git(["show", "HEAD:clash.txt"], { cwd: siblingWt }).stdout,
+      ).toBe("both");
+    } finally {
+      for (const repo of ws.projects) cleanupFlowRepo(repo);
+      fs.rmSync(ws.root, { recursive: true, force: true });
     }
   }, 240_000);
 

@@ -193,23 +193,23 @@ reads the tree.
 
 The `resolve` step is outside the normal agent sequence: it renders the
 task-local `resolve` prompt, and a squash merge that conflicts runs one turn
-with that prompt that merges the head into the task branch and resolves the
-branch's conflict, then validation after it is fast-gate only (no slow suites)
-and the merge retries. The wave-end steward keeps its own prompt. A second
-conflict parks, the wave-end steward remains the fallback, and a resolution
-that changed files outside the conflict set goes through QA and review before
-it lands. The wave-end steward runs when a merge conflicts or when the goal
-branch is red: a parked branch whose last merged result ran red is a
-red-after-merge candidate — its turn receives the red gate log and repairs the
-merged result on that branch, then the merge queue re-runs its gates. A branch
-the kept-land pass can still land (its approve covers the tip, or its
-review-less flow's checks are green) stays with kept-land until its wave-end
-attempt; kept-land runs there first and at the boundary last, and a branch that
-attempt cannot land — a conflict or a red — is the steward's on the same pass. A
-step that names no `repairPrompt` renders the process-level `repairPrompt`
-(default `delivery-repair`). The architect names `architect-repair` because its
-ask also requires the plan edit on disk; the default template then carries no
-role branch.
+with that prompt that settles one merge per affected repo — merging each
+listed head into that repo's task branch and resolving its conflicts — then
+validation after it is fast-gate only (no slow suites) and the merge retries.
+The wave-end steward keeps its own prompt. A second conflict parks, the
+wave-end steward remains the fallback, and a resolution that changed files
+outside the conflict set goes through QA and review before it lands. The
+wave-end steward runs when a merge conflicts or when the goal branch is red: a
+parked branch whose last merged result ran red is a red-after-merge candidate —
+its turn receives the red gate log and repairs the merged result on that branch,
+then the merge queue re-runs its gates. A branch the kept-land pass can still
+land (its approve covers the tip, or its review-less flow's checks are green)
+stays with kept-land until its wave-end attempt; kept-land runs there first and
+at the boundary last, and a branch that attempt cannot land — a conflict or a
+red — is the steward's on the same pass. A step that names no `repairPrompt`
+renders the process-level `repairPrompt` (default `delivery-repair`). The
+architect names `architect-repair` because its ask also requires the plan edit
+on disk; the default template then carries no role branch.
 
 A flow step may name `alternates: [<alias>…]` to change the model on retry: the
 step's alias runs first, and after each failure-kind launch — no outcome after

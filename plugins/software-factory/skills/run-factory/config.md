@@ -331,7 +331,10 @@ hierarchy:
   `change-requests-exhausted`. There is no separate reject budget.
 - `qa: true` makes the step an acceptance turn with its own verdict schema;
   `review: true` makes it a review turn. A `resolve` step runs only after a
-  squash merge conflicts.
+  squash merge conflicts. A legacy override that still names `prompt: steward`
+  on a flow step whose id is `resolve` normalizes to the task-local `resolve`
+  prompt; a custom prompt name is kept, and the boundary `steward` override
+  remains the wave-end steward prompt.
 - `decide.changeRequests` (default 2) is the decide turn's own bound: it counts
   both `approve` and `changes` calls, and its last call refuses `changes`
   (approve with debt concerns or reject); `decide` is not a step id.

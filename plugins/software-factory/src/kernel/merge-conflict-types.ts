@@ -23,6 +23,7 @@ export type ResolvePreparation =
 /** One repo merge a task-local resolve turn must settle. */
 export interface ResolveTarget {
   repo: string;
+  repoRoot: string;
   worktree: string;
   branch: string;
   head: string;
