@@ -719,6 +719,7 @@
         "test/kernel/run-config-fixtures.test.ts",
         "test/kernel/seam-marker-reap.test.ts",
         "test/kernel/seam-reap.test.ts",
+        "test/kernel/seam-reap-non-trapping.test.ts",
         "test/kernel/seam-reap-gate.test.ts",
         "test/kernel/semaphore-retune-timeout.test.ts",
         "test/kernel/semaphores-implicit.test.ts",
