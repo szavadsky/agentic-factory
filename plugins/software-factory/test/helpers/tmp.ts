@@ -131,7 +131,23 @@ export function removeTree(dir: string): void {
         } catch {
           // Ignore: the original removal error is the failure to surface.
         }
-        throw error;
+        const staleDir = `${dir}.stale-${process.pid}-${Date.now()}`;
+        let renamed = false;
+        try {
+          fs.renameSync(dir, staleDir);
+          renamed = true;
+        } catch {
+          // Ignore: fall through to throw the original error unchanged.
+        }
+        if (!renamed) throw error;
+        try {
+          fs.rmSync(staleDir, { recursive: true, force: true });
+        } catch {
+          // Ignore: the contents are already gone; only the locked root
+          // shell may remain, which temp sweeps and ephemeral CI runners
+          // reclaim.
+        }
+        return;
       }
       if (!chmodAttempted) {
         chmodAttempted = true;
