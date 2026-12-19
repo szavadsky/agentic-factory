@@ -3,7 +3,9 @@
  * pack settles, subject to the calibration, recipient and re-raise rules.
  * The other derivation-side rules live in
  * concern-disposition-turn-derivation.test.ts; dispatch-level trigger
- * tests live in concern-disposition-turn.test.ts.
+ * tests live in concern-disposition-turn.test.ts,
+ * concern-disposition-turn-capacity.test.ts and
+ * concern-disposition-turn-mid-iteration.test.ts.
  */
 
 import { describe, expect, it } from "bun:test";

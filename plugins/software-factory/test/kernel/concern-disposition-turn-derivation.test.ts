@@ -4,7 +4,8 @@
  * gate's removal, and a forwarded debt leaving the register and the next
  * brief. Architect turn disposal lives in
  * concern-architect-turn-disposal.test.ts; dispatch-level trigger tests live in
- * concern-disposition-turn.test.ts.
+ * concern-disposition-turn.test.ts, concern-disposition-turn-capacity.test.ts
+ * and concern-disposition-turn-mid-iteration.test.ts.
  */
 
 import { describe, expect, it } from "bun:test";

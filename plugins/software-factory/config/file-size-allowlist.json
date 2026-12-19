@@ -9,7 +9,6 @@
   "test/core/os-windows.test.ts": "split-os-windows-test",
   "test/core/proc-windows-abort.test.ts": "split-proc-windows-abort-test",
   "test/kernel/containment.test.ts": "split-containment-test",
-  "test/kernel/concern-disposition-turn.test.ts": "split-concern-disposition-turn-test",
   "test/kernel/intent-slugs.test.ts": "split-intent-slugs-test",
   "test/kernel/intent-source.test.ts": "split-intent-source-test",
   "test/kernel/merge-preservation.test.ts": "split-merge-preservation-test",
