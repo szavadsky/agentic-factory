@@ -1,14 +1,15 @@
 /**
  * The Windows driver: the process table is one
  * `NtQuerySystemInformation(SystemProcessInformation)` call through `bun:ffi`;
- * group kill is `taskkill /T`, and the shell is Git for Windows' real
+ * group kill is a native tree kill (`TerminateProcess` over the ppid tree
+ * from the native table, no spawn), and the shell is Git for Windows' real
  * `usr/bin/sh.exe`, resolved from PATH, because the `bin/sh.exe` launcher's
  * pid is not the shell running the command.
  *
  * Windows exposes neither a process's cwd nor its environment to other
  * processes, so `processes()` carries no `cwd`/`seam`: marker-based reaping
  * (strays, launch takeover) finds nothing, and seam ends rely on the ppid
- * tree walk plus `taskkill /T`. Each process is its own group (`pgid` is the
+ * tree walk plus native tree kill. Each process is its own group (`pgid` is the
  * pid); `isGroupAlive` reads the leader, and `killGroup` takes the tree.
  */
 
@@ -30,11 +31,10 @@ import type {
 } from "./types.js";
 import { windowsJobApi } from "./windows-job.js";
 import type { WindowsJobSymbols } from "./windows-job-types.js";
+import { killProcessTree } from "./windows-kill.js";
+import type { WindowsKillSymbols } from "./windows-kill-types.js";
 import { windowsSpawnApi } from "./windows-create-process.js";
 import { windowsShellScratchApi } from "./windows-scratch.js";
-
-/** `taskkill` is a Windows process spawn too: loaded spawns measured ~10s, past the 5s exec default. */
-const TASKKILL_TIMEOUT_MS = 30_000;
 
 /** The hidden-console wrapper script, run by the factory's own Bun. */
 const CONSOLE_WRAPPER = scriptPath(
@@ -65,7 +65,6 @@ const TICKS_PER_SECOND = 10_000_000n;
 const CIM_TICKS_PER_US = 10n;
 /** SYSTEMTIME: year, month, day-of-week, day, hour, minute, second, ms. */
 const SYSTEMTIME_FIELDS = 8;
-
 /** The ntdll call shape; tests inject a fake without bun:ffi's symbol marker. */
 type NtQuery = (
   infoClass: number,
@@ -266,9 +265,11 @@ function startToken(
   return cimStartToken(row.createTicks, offsetMinutesAt(epochMs));
 }
 
-/** Liveness and tree kill. The leader stands for the group; `taskkill /T` takes the tree, forceful for every signal. */
+/** Liveness and tree kill. The leader stands for the group; native forceful termination (`TerminateProcess` over the ppid tree from the native table, no spawn) for every signal. */
 function windowsSignalApi(
   primitives: OsPrimitives,
+  readTable: WindowsProcessReader,
+  killSymbols?: WindowsKillSymbols,
 ): Pick<Os, "isProcessAlive" | "isGroupAlive" | "killGroup"> {
   const { isProcessAlive } = signalApi(primitives);
   return {
@@ -277,9 +278,7 @@ function windowsSignalApi(
     killGroup: (pgid, _signal) => {
       if (pgid <= 0) return;
       try {
-        primitives.exec("taskkill", ["/PID", String(pgid), "/T", "/F"], {
-          timeoutMs: TASKKILL_TIMEOUT_MS,
-        });
+        killProcessTree(pgid, readTable, killSymbols);
       } catch {
         // Best-effort like the POSIX group kill: a dead group is the outcome.
       }
@@ -366,6 +365,7 @@ export function windowsOs(
   offsetMinutesAt: (epochMs: number) => number = windowsOffsetMinutes,
   jobSymbols?: WindowsJobSymbols,
   readBootFiletime100ns: () => bigint = nativeBootFiletime100ns,
+  killSymbols?: WindowsKillSymbols,
 ): Os {
   let boot: string | undefined;
   let bootRead = false;
@@ -438,7 +438,7 @@ export function windowsOs(
       }
       return boot;
     },
-    ...windowsSignalApi(primitives),
+    ...windowsSignalApi(primitives, readTable, killSymbols),
     ...priorityApi(primitives),
     ...windowsShellScratchApi(primitives),
     ...pathApi(),

@@ -194,18 +194,31 @@ describe("Windows OS driver", () => {
     expect(nextDay).not.toBe(first);
   });
 
-  it("reads group liveness from the leader and kills the tree with taskkill", () => {
-    const execCalls: string[][] = [];
+  it("reads group liveness from the leader and kills the tree natively", () => {
+    const terminated: number[] = [];
+    const terminateProcess = (pid: number) => {
+      terminated.push(pid);
+      return true;
+    };
+    const killSymbols = { terminateProcess };
+    const treeRows: WindowsProcessRow[] = [
+      ...ROWS.filter((row) => row.pid !== 2076).map((row) =>
+        row.pid === 1333 ? { ...row, ppid: 1332 } : row,
+      ),
+      { pid: 1334, ppid: 1332, createTicks: TICKS_1332 },
+      { pid: 2076, ppid: 1334, createTicks: 0n },
+    ];
     const os = windowsOs(
       primitives({
         signal: (pid) => {
           if (pid !== 1332) throw errno("ESRCH");
         },
-        exec: (executable, args) => {
-          execCalls.push([executable, ...args]);
-          return "";
-        },
       }),
+      () => treeRows,
+      undefined,
+      undefined,
+      undefined,
+      killSymbols,
     );
     expect(os.isGroupAlive(1332)).toBe(true);
     expect(os.isGroupAlive(9999)).toBe(false);
@@ -213,21 +226,69 @@ describe("Windows OS driver", () => {
     os.killGroup(1332, "SIGTERM");
     os.killGroup(1332, "SIGKILL");
     os.killGroup(0, "SIGKILL");
-    expect(execCalls).toEqual([
-      ["taskkill", "/PID", "1332", "/T", "/F"],
-      ["taskkill", "/PID", "1332", "/T", "/F"],
+    expect(terminated).toEqual([
+      1332, 1333, 1334, 2076, 1332, 1333, 1334, 2076,
     ]);
   });
 
   it("swallows a failed tree kill like the POSIX group kill", () => {
+    const terminateProcess = () => {
+      throw new Error("nope");
+    };
+    const killSymbols = { terminateProcess };
     const os = windowsOs(
-      primitives({
-        exec: () => {
-          throw new Error("nope");
-        },
-      }),
+      primitives(),
+      () => [...ROWS, { pid: 42, ppid: 0, createTicks: 0n }],
+      undefined,
+      undefined,
+      undefined,
+      killSymbols,
     );
     expect(() => os.killGroup(42, "SIGKILL")).not.toThrow();
+  });
+
+  it("terminates only the root when the process table read fails", () => {
+    const terminated: number[] = [];
+    const terminateProcess = (pid: number) => {
+      terminated.push(pid);
+      return true;
+    };
+    const killSymbols = { terminateProcess };
+    const os = windowsOs(
+      primitives(),
+      () => {
+        throw new Error("table gone");
+      },
+      undefined,
+      undefined,
+      undefined,
+      killSymbols,
+    );
+    expect(() => os.killGroup(42, "SIGKILL")).not.toThrow();
+    expect(terminated).toEqual([42]);
+  });
+
+  it("terminates each pid once when the ppid tree has a cycle", () => {
+    const terminated: number[] = [];
+    const terminateProcess = (pid: number) => {
+      terminated.push(pid);
+      return true;
+    };
+    const killSymbols = { terminateProcess };
+    const rows: WindowsProcessRow[] = [
+      { pid: 10, ppid: 20, createTicks: 0n },
+      { pid: 20, ppid: 10, createTicks: 0n },
+    ];
+    const os = windowsOs(
+      primitives(),
+      () => rows,
+      undefined,
+      undefined,
+      undefined,
+      killSymbols,
+    );
+    os.killGroup(10, "SIGKILL");
+    expect(terminated).toEqual([10, 20]);
   });
 });
 

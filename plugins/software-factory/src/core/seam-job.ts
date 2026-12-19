@@ -29,9 +29,8 @@ const seamJobs = new Map<string, JobContainment>();
 const JOB_DRAIN_POLL_MS = 25;
 /**
  * Longest a terminated job's drain is awaited before cleanup is unresolved.
- * Windows member termination lags past 2s on a loaded host (the same spawn
- * latency that puts loaded taskkill spawns near 10s), so its drain budget
- * covers that lag; POSIX has no seam job and keeps the tight bound.
+ * Windows member termination lags past 2s on a loaded host, so its drain
+ * budget covers that lag; POSIX has no seam job and keeps the tight bound.
  */
 export const JOB_DRAIN_MS = hostOs().platform === "windows" ? 10_000 : 2_000;
 

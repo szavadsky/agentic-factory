@@ -34,12 +34,11 @@ import type { CapturedGroup } from "./types.js";
 
 /**
  * Longest the settled stray sweep keeps re-snapshotting after a seam ends.
- * Windows signalling spawns taskkill, whose loaded spawn runs near 10s:
- * past a 2s settle the loop declared cleanup unresolved while the kill it
- * had just issued was still in flight, so its budget covers a kill cycle
- * plus a fresh snapshot. POSIX signals in-process and keeps the tight bound.
+ * Windows signalling is the native in-process tree kill (no spawn), so the
+ * tight bound covers a kill cycle plus a fresh snapshot on every platform;
+ * a kill still in flight at the deadline stays unresolved and recorded.
  */
-export const REAP_SETTLE_MS = hostOs().platform === "windows" ? 30_000 : 2_000;
+export const REAP_SETTLE_MS = 2_000;
 
 /**
  * Groups to kill at removal from one verified snapshot, each carrying the

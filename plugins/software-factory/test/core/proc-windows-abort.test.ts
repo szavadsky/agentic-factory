@@ -11,9 +11,9 @@ import { waitDead, waitForCondition } from "../helpers/process.js";
 import { makeTmp, removeTree } from "../helpers/tmp.js";
 import { errno, primitives } from "./os-test-helpers.js";
 
-/** Process spawn and taskkill under load outlast bun's default test timeout; scale the budget with the host allowance. */
+/** Process spawn under loaded-host spawn latency outlasts bun's default test timeout; scale the budget with the host allowance. */
 const TEST_TIMEOUT_MS = 60_000 + SPAWN_ALLOWANCE_MS;
-/** Death polls that follow a real spawn/kill: the helper default (5 s + allowance) is thinner than a loaded taskkill plus reap. */
+/** Death polls that follow a real spawn/kill: the helper default (5 s + allowance) is thinner than a loaded native tree kill plus reap. */
 const DEATH_WAIT_MS = 30_000 + SPAWN_ALLOWANCE_MS;
 
 describe("runProcess abort immediacy (Windows)", () => {
@@ -67,18 +67,18 @@ const T1 = ticksAt(1700000000000);
 const T2 = ticksAt(1700000060000);
 
 /**
- * A Windows driver over a test-owned process table; exec records instead of
+ * A Windows driver over a test-owned process table; kill records instead of
  * killing. The table mirrors the real one on liveness: a pid whose real
  * process is gone reads as absent, exactly as the native table would drop
  * it, so a token read after death never matches a dead pid's token.
- * `forwardTerm` additionally delivers the recorded taskkill as a real
+ * `forwardTerm` additionally delivers the recorded native kill as a real
  * SIGTERM to the child, for cases whose exit must race the 500 ms late
- * kill: signal delivery is the fast path a real taskkill takes, with no
- * file-poll hop in between.
+ * kill: signal delivery is the fast path a real native tree kill takes,
+ * with no file-poll hop in between.
  */
 function fakeWindowsOs(
   rows: WindowsProcessRow[],
-  execs: string[][],
+  kills: number[],
   onRead?: () => void,
   opts?: { forwardTerm?: boolean },
 ): Os {
@@ -86,22 +86,20 @@ function fakeWindowsOs(
     signal: () => {
       throw errno("ESRCH");
     },
-    exec: (executable, args) => {
-      execs.push([executable, ...args]);
-      if (opts?.forwardTerm && executable === "taskkill") {
-        const at = args.indexOf("/PID");
-        const pid = at >= 0 ? Number(args[at + 1]) : 0;
-        if (pid > 0) {
-          try {
-            process.kill(pid, "SIGTERM");
-          } catch {
-            // Already gone: the recorded exec is the assertion surface.
-          }
+  });
+  const killSymbols = {
+    terminateProcess: (pid: number) => {
+      kills.push(pid);
+      if (opts?.forwardTerm) {
+        try {
+          process.kill(pid, "SIGTERM");
+        } catch {
+          /* already gone: the recorded kill is the assertion surface */
         }
       }
-      return "";
+      return true;
     },
-  });
+  };
   return windowsOs(
     prims,
     () => {
@@ -111,6 +109,9 @@ function fakeWindowsOs(
         .map((row) => ({ ...row }));
     },
     () => 0,
+    undefined,
+    undefined,
+    killSymbols,
   );
 }
 
@@ -125,7 +126,7 @@ describe("runProcess late kill vs pid reuse (fake Windows table)", () => {
     forwardTerm?: boolean;
     settleMs: number;
   }): Promise<{
-    execs: string[][];
+    kills: number[];
     pid: number;
     aborted: boolean;
     cleanupUnresolved: string | undefined;
@@ -134,7 +135,7 @@ describe("runProcess late kill vs pid reuse (fake Windows table)", () => {
     const readyFile = path.join(dir, "ready");
     const goFile = path.join(dir, "go");
     const rows: WindowsProcessRow[] = [];
-    const execs: string[][] = [];
+    const kills: number[] = [];
     const controller = new AbortController();
     let pid = 0;
     let settled = false;
@@ -162,7 +163,7 @@ describe("runProcess late kill vs pid reuse (fake Windows table)", () => {
           rows.push({ pid: spawned, ppid: 1, createTicks: T1 });
         },
       },
-      fakeWindowsOs(rows, execs, undefined, {
+      fakeWindowsOs(rows, kills, undefined, {
         forwardTerm: opts.forwardTerm,
       }),
     );
@@ -192,7 +193,7 @@ describe("runProcess late kill vs pid reuse (fake Windows table)", () => {
       await waitDead([pid], DEATH_WAIT_MS);
       settled = true;
       return {
-        execs,
+        kills,
         pid,
         aborted: res.aborted,
         cleanupUnresolved: res.cleanupUnresolved,
@@ -209,9 +210,9 @@ describe("runProcess late kill vs pid reuse (fake Windows table)", () => {
       // The recorded TERM is forwarded as a real SIGTERM, so the child dies
       // on the signal itself (the go-file exit is only a backup), and the
       // token flip on observed death lands ahead of the 500 ms late timer.
-      // Removing either guard records a second taskkill here once the death
+      // Removing either guard records a second native tree kill here once the death
       // precedes the timer.
-      const { execs, pid, aborted, cleanupUnresolved } = await flipCase({
+      const { kills, pid, aborted, cleanupUnresolved } = await flipCase({
         childExitMs: 0,
         flipOnDeath: true,
         forwardTerm: true,
@@ -220,7 +221,7 @@ describe("runProcess late kill vs pid reuse (fake Windows table)", () => {
       expect(aborted).toBe(true);
       // The leader's observed exit verifies termination: no evidence.
       expect(cleanupUnresolved).toBeUndefined();
-      expect(execs).toEqual([["taskkill", "/PID", String(pid), "/T", "/F"]]);
+      expect(kills).toEqual([pid]);
     },
     TEST_TIMEOUT_MS,
   );
@@ -230,19 +231,19 @@ describe("runProcess late kill vs pid reuse (fake Windows table)", () => {
     async () => {
       // Child still running at the late timer (500 ms after abort) but its pid
       // reads as a different process (token flipped at 200 ms): reuse ahead of
-      // the exit event. Removing the token check records a second taskkill here.
-      const { execs, pid, aborted, cleanupUnresolved } = await flipCase({
+      // the exit event. Removing the token check records a second native tree kill here.
+      const { kills, pid, aborted, cleanupUnresolved } = await flipCase({
         childExitMs: 1300,
         flipAfterAbortMs: 200,
         settleMs: 650,
       });
       expect(aborted).toBe(true);
       // At return the child had not exited: surviving-child evidence beside
-      // the abort cause, with the replacement-to-be spared (one taskkill).
+      // the abort cause, with the replacement-to-be spared (one native tree kill).
       expect(cleanupUnresolved).toContain("termination after abort unverified");
       expect(cleanupUnresolved).toContain("had not exited");
       expect(cleanupUnresolved).toContain(String(pid));
-      expect(execs).toEqual([["taskkill", "/PID", String(pid), "/T", "/F"]]);
+      expect(kills).toEqual([pid]);
     },
     TEST_TIMEOUT_MS,
   );
@@ -254,14 +255,14 @@ describe("runProcess late kill vs pid reuse (fake Windows table)", () => {
       // on it at once; the fake table keeps the spawn token after it exits,
       // so only the observed-exit guard (and the dead row leaving the live
       // table) suppresses the late kill.
-      const { execs, pid, aborted, cleanupUnresolved } = await flipCase({
+      const { kills, pid, aborted, cleanupUnresolved } = await flipCase({
         childExitMs: 0,
         forwardTerm: true,
         settleMs: 650,
       });
       expect(aborted).toBe(true);
       expect(cleanupUnresolved).toBeUndefined();
-      expect(execs).toEqual([["taskkill", "/PID", String(pid), "/T", "/F"]]);
+      expect(kills).toEqual([pid]);
     },
     TEST_TIMEOUT_MS,
   );
@@ -272,7 +273,7 @@ describe("runProcess late kill vs pid reuse (fake Windows table)", () => {
       const dir = makeTmp("proc-double-kill-");
       const readyFile = path.join(dir, "ready");
       const rows: WindowsProcessRow[] = [];
-      const execs: string[][] = [];
+      const kills: number[] = [];
       const controller = new AbortController();
       let pid = 0;
       let abortTimer: ReturnType<typeof setTimeout> | undefined;
@@ -304,7 +305,7 @@ describe("runProcess late kill vs pid reuse (fake Windows table)", () => {
             if (row) row.createTicks = T2;
           },
         },
-        fakeWindowsOs(rows, execs),
+        fakeWindowsOs(rows, kills),
       );
       try {
         await waitForCondition(
@@ -319,7 +320,7 @@ describe("runProcess late kill vs pid reuse (fake Windows table)", () => {
         );
         expect(res.cleanupUnresolved).toContain("already sent");
         expect(res.cleanupUnresolved).not.toContain("no group was signalled");
-        expect(execs).toEqual([["taskkill", "/PID", String(pid), "/T", "/F"]]);
+        expect(kills).toEqual([pid]);
       } finally {
         if (pid > 0) hostOs().killGroup(pid, "SIGKILL");
         await waitDead([pid]);
@@ -333,7 +334,7 @@ describe("runProcess late kill vs pid reuse (fake Windows table)", () => {
 
 describe("runProcess unverified identity (fake Windows table)", () => {
   async function abortWithIdentity(row: "mismatched" | "missing"): Promise<{
-    execs: string[][];
+    kills: number[];
     beforeKill: number[];
     pid: number;
     aborted: boolean;
@@ -341,7 +342,7 @@ describe("runProcess unverified identity (fake Windows table)", () => {
     cleanup: () => Promise<void>;
   }> {
     const rows: WindowsProcessRow[] = [];
-    const execs: string[][] = [];
+    const kills: number[] = [];
     const beforeKill: number[] = [];
     const controller = new AbortController();
     let pid = 0;
@@ -364,7 +365,7 @@ describe("runProcess unverified identity (fake Windows table)", () => {
         },
         onBeforeKill: (target) => beforeKill.push(target),
       },
-      fakeWindowsOs(rows, execs),
+      fakeWindowsOs(rows, kills),
     );
     // Wait for the registered spawn, not a fixed sleep: under load the spawn
     // outlasts 100 ms, and aborting before registration is never wired.
@@ -379,14 +380,14 @@ describe("runProcess unverified identity (fake Windows table)", () => {
     const res = await pending;
     await sleep(600);
     return {
-      execs,
+      kills,
       beforeKill,
       pid,
       aborted: res.aborted,
       cleanupUnresolved: res.cleanupUnresolved,
       cleanup: async () => {
-        // A taskkill whose spawn outlasted its exec bound is swallowed in
-        // windows.ts and killed nothing: re-issue until the child is gone.
+        // A native tree kill that failed to land is swallowed in windows.ts
+        // and killed nothing: re-issue until the child is gone.
         for (let attempt = 0; attempt < 3 && pid > 0; attempt++) {
           if (!hostOs().isProcessAlive(pid)) break;
           hostOs().killGroup(pid, "SIGKILL");
@@ -399,7 +400,7 @@ describe("runProcess unverified identity (fake Windows table)", () => {
   it(
     "a mismatched identity authorizes neither TERM, KILL nor onBeforeKill",
     async () => {
-      const { execs, beforeKill, pid, aborted, cleanupUnresolved, cleanup } =
+      const { kills, beforeKill, pid, aborted, cleanupUnresolved, cleanup } =
         await abortWithIdentity("mismatched");
       try {
         expect(aborted).toBe(true);
@@ -408,7 +409,7 @@ describe("runProcess unverified identity (fake Windows table)", () => {
         );
         expect(cleanupUnresolved).toContain(String(pid));
         expect(cleanupUnresolved).toContain("no group was signalled");
-        expect(execs).toEqual([]);
+        expect(kills).toEqual([]);
         expect(beforeKill).toEqual([]);
         expect(hostOs().isProcessAlive(pid)).toBe(true);
       } finally {
@@ -421,7 +422,7 @@ describe("runProcess unverified identity (fake Windows table)", () => {
   it(
     "a missing identity authorizes neither TERM, KILL nor onBeforeKill",
     async () => {
-      const { execs, beforeKill, pid, aborted, cleanupUnresolved, cleanup } =
+      const { kills, beforeKill, pid, aborted, cleanupUnresolved, cleanup } =
         await abortWithIdentity("missing");
       try {
         expect(aborted).toBe(true);
@@ -430,7 +431,7 @@ describe("runProcess unverified identity (fake Windows table)", () => {
         );
         expect(cleanupUnresolved).toContain(String(pid));
         expect(cleanupUnresolved).toContain("no group was signalled");
-        expect(execs).toEqual([]);
+        expect(kills).toEqual([]);
         expect(beforeKill).toEqual([]);
         expect(hostOs().isProcessAlive(pid)).toBe(true);
       } finally {
@@ -444,7 +445,7 @@ describe("runProcess unverified identity (fake Windows table)", () => {
     "a timeout with missing identity returns the timeout cause beside unresolved evidence and signals nothing",
     async () => {
       const rows: WindowsProcessRow[] = [];
-      const execs: string[][] = [];
+      const kills: number[] = [];
       let pid = 0;
       const pending = runProcess(
         {
@@ -455,7 +456,7 @@ describe("runProcess unverified identity (fake Windows table)", () => {
             pid = spawnedPid;
           },
         },
-        fakeWindowsOs(rows, execs),
+        fakeWindowsOs(rows, kills),
       );
       try {
         const res = await pending;
@@ -465,7 +466,7 @@ describe("runProcess unverified identity (fake Windows table)", () => {
           "termination after timeout unverified",
         );
         expect(res.cleanupUnresolved).toContain(String(pid));
-        expect(execs).toEqual([]);
+        expect(kills).toEqual([]);
         expect(hostOs().isProcessAlive(pid)).toBe(true);
       } finally {
         if (pid > 0) {
@@ -481,20 +482,20 @@ describe("runProcess unverified identity (fake Windows table)", () => {
     "a non-cancellable run registers its claim with an eager token read",
     async () => {
       const rows: WindowsProcessRow[] = [];
-      const execs: string[][] = [];
+      const kills: number[] = [];
       let reads = 0;
       const res = await runProcess(
         {
           cmd: [process.execPath, "-e", "process.exit(0)"],
           cwd: process.cwd(),
         },
-        fakeWindowsOs(rows, execs, () => {
+        fakeWindowsOs(rows, kills, () => {
           reads += 1;
         }),
       );
       expect(res.code).toBe(0);
       expect(reads).toBeGreaterThanOrEqual(1);
-      expect(execs).toEqual([]);
+      expect(kills).toEqual([]);
     },
     TEST_TIMEOUT_MS,
   );
@@ -503,7 +504,7 @@ describe("runProcess unverified termination recovery (real host)", () => {
   it.skipIf(process.platform === "win32")(
     "an unverified abort retains the shutdown claim so recovery can still kill the child",
     async () => {
-      // Windows SIGTERM is forceful taskkill (/F), which a TERM-ignoring
+      // Windows SIGTERM is a forceful native tree kill, which a TERM-ignoring
       // child cannot survive; the fake-table cases cover its refusal path.
       // The claim retained at return is what lets shutdown recovery kill
       // the survivor here, ahead of the 500 ms late SIGKILL.
