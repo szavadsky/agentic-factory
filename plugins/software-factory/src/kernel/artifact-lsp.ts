@@ -7,9 +7,10 @@ import { writeKernelSchemas } from "./schemas.js";
 import type { ArtifactLspFiles } from "./artifact-lsp-types.js";
 
 /**
- * The YAML language server omp's built-in `yamlls` entry names. omp resolves
- * it through the project's bin directories, then PATH; it does not ship the
- * server, so the artifact config launches the pinned package through bun.
+ * The YAML language server omp's built-in `yamlls` entry names. omp does not
+ * ship the server, so the artifact config runs a portable Bun launcher that
+ * prefers a provisioned yaml-language-server 2.0.0 and falls back to
+ * `bun x` with a writable temp cache.
  */
 export const YAML_LSP_BINARY = "yaml-language-server";
 
@@ -19,8 +20,44 @@ export const YAML_LSP_SPEC = "yaml-language-server@2.0.0";
 /** The launcher command used to run the pinned YAML language server. */
 export const YAML_LSP_COMMAND = "bun";
 
-/** Arguments that run the pinned YAML language server over stdio via bun. */
-export const YAML_LSP_ARGS = ["x", "--bun", YAML_LSP_SPEC, "--stdio"];
+/** The launcher script that runs the pinned YAML language server over stdio via bun. */
+export function yamlLspLauncherScript(): string {
+  return scriptPath("src/harness/lsp/yaml-server.ts", "bin/yaml-server.js");
+}
+
+/**
+ * Normalizes a Windows drive or UNC path for use as an LSP fileMatch glob:
+ * forward slashes, preserving drive letter case. POSIX paths are untouched,
+ * as LSP glob matching on Windows does not accept backslashes.
+ */
+export function lspGlobPath(globPath: string): string {
+  const isDrive = /^[A-Za-z]:/.test(globPath);
+  const isUnc = globPath.startsWith("\\\\") || globPath.startsWith("//");
+  const isWindowsStyle =
+    isDrive || isUnc || (!globPath.startsWith("/") && globPath.includes("\\"));
+  if (!isWindowsStyle) return globPath;
+  const normalized = globPath.replaceAll("\\", "/");
+  return normalized;
+}
+
+/**
+ * The `lspGlobPath` variants for a glob: for a Windows drive path, both drive
+ * letter cases and each with the drive colon percent-encoded, as clients
+ * differ in which form they match; otherwise just the normalized path.
+ */
+function lspGlobPatterns(globPath: string): string[] {
+  const base = lspGlobPath(globPath);
+  if (!/^[A-Za-z]:/.test(base)) return [base];
+  const lowercased = base.charAt(0).toLowerCase() + base.slice(1);
+  return [
+    ...new Set([
+      base,
+      lowercased,
+      base.replace(":", "%3A"),
+      lowercased.replace(":", "%3A"),
+    ]),
+  ];
+}
 
 /**
  * The bun launcher on PATH, if any. Resolved against the current PATH so a
@@ -61,7 +98,7 @@ export function artifactLspConfig(
       yamlls: { disabled: true },
       "factory-artifacts": {
         command: YAML_LSP_COMMAND,
-        args: [...YAML_LSP_ARGS],
+        args: [yamlLspLauncherScript(), YAML_LSP_SPEC, "--stdio"],
         fileTypes: [".yaml", ".yml"],
         // The config is installed into whichever cwd runs the turn; "." is that cwd.
         rootMarkers: ["."],
@@ -71,18 +108,20 @@ export function artifactLspConfig(
             schemaStore: { enable: false },
             schemas: {
               [path.join(schemas, "outcome.schema.json")]: [
-                path.join(recordsDir, "**/outcome.yaml"),
-                path.join(recordsDir, "**/outcome/*.yaml"),
-                ...declaredOutcomes,
+                ...lspGlobPatterns(path.join(recordsDir, "**/outcome.yaml")),
+                ...lspGlobPatterns(path.join(recordsDir, "**/outcome/*.yaml")),
+                ...declaredOutcomes.flatMap((outcome) =>
+                  lspGlobPatterns(outcome),
+                ),
               ],
               [path.join(schemas, "hold.schema.json")]: [
-                path.join(dir, "mailbox/holds/*.yaml"),
+                ...lspGlobPatterns(path.join(dir, "mailbox/holds/*.yaml")),
               ],
               [path.join(schemas, "class.schema.json")]: [
-                path.join(dir, "class.yaml"),
+                ...lspGlobPatterns(path.join(dir, "class.yaml")),
               ],
               [path.join(schemas, "infra.schema.json")]: [
-                path.join(dir, "infra.yaml"),
+                ...lspGlobPatterns(path.join(dir, "infra.yaml")),
               ],
             },
           },

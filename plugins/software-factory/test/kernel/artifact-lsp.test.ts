@@ -10,6 +10,7 @@ import {
 import {
   artifactLspConfig,
   artifactLspConfigPath,
+  lspGlobPath,
   writeArtifactLsp,
 } from "../../src/kernel/artifact-lsp.js";
 import { runGoal } from "../../src/kernel/launch.js";
@@ -194,7 +195,9 @@ describe("launch provisioning", () => {
         "outcome.schema.json",
       );
       expect(schemas[outcomeSchema]).toContain(
-        path.join(path.resolve(goal.recordsDir), "**", "a/b/c/qa.yaml"),
+        lspGlobPath(
+          path.join(path.resolve(goal.recordsDir), "**", "a/b/c/qa.yaml"),
+        ),
       );
     } finally {
       cleanup(goal);
@@ -218,9 +221,12 @@ async function writesEveryKernelSchemaOneConfigPart1() {
   const yaml = config["factory-artifacts"]!;
   expect(yaml.fileTypes).toEqual([".yaml", ".yml"]);
   expect(yaml.command).toBe("bun");
-  expect(yaml.args).toEqual([
-    "x",
-    "--bun",
+  expect(yaml.args).toHaveLength(3);
+  expect(yaml.args?.[0]).toEndWith(
+    path.join("src", "harness", "lsp", "yaml-server.ts"),
+  );
+  expect(fs.existsSync(yaml.args?.[0] ?? "")).toBe(true);
+  expect(yaml.args?.slice(1)).toEqual([
     "yaml-language-server@2.0.0",
     "--stdio",
   ]);
@@ -237,16 +243,17 @@ async function writesEveryKernelSchemaOneConfigPart1() {
     expect(fs.existsSync(schema)).toBe(true);
     expect(globs.length).toBeGreaterThan(0);
     expect(path.isAbsolute(globs[0]!)).toBe(true);
+    for (const glob of globs) expect(glob).not.toContain("\\");
   }
   const byName = Object.fromEntries(
     entries.map(([schema, globs]) => [path.basename(schema), globs[0]]),
   );
   expect(byName["outcome.schema.json"]).toBe(
-    path.join(recordsDir, "**/outcome.yaml"),
+    lspGlobPath(path.join(recordsDir, "**/outcome.yaml")),
   );
   expect(
     schemas[path.join(goalDir, "schemas", "outcome.schema.json")],
-  ).toContain(path.join(recordsDir, "**/outcome/*.yaml"));
+  ).toContain(lspGlobPath(path.join(recordsDir, "**/outcome/*.yaml")));
 
   return { config, yaml, byName };
 }
@@ -256,10 +263,14 @@ async function writesEveryKernelSchemaOneConfigPart2(
 ) {
   const { byName, yaml, config } = scope;
   expect(byName["hold.schema.json"]).toBe(
-    path.join(goalDir, "mailbox/holds/*.yaml"),
+    lspGlobPath(path.join(goalDir, "mailbox/holds/*.yaml")),
   );
-  expect(byName["class.schema.json"]).toBe(path.join(goalDir, "class.yaml"));
-  expect(byName["infra.schema.json"]).toBe(path.join(goalDir, "infra.yaml"));
+  expect(byName["class.schema.json"]).toBe(
+    lspGlobPath(path.join(goalDir, "class.yaml")),
+  );
+  expect(byName["infra.schema.json"]).toBe(
+    lspGlobPath(path.join(goalDir, "infra.yaml")),
+  );
 
   // Markdown is the frontmatter server's job: yamlls would parse the body
   // as a second YAML document and false-report every task file.
@@ -291,7 +302,9 @@ function artifactLSPPart1() {
     const schema = path.join(goalDir, "schemas", "outcome.schema.json");
     const schemas =
       servers(goalDir)["factory-artifacts"]?.settings?.yaml?.schemas;
-    expect(schemas?.[schema]).toContain(path.join(record, "verdicts/qa.yaml"));
+    expect(schemas?.[schema]).toContain(
+      lspGlobPath(path.join(record, "verdicts/qa.yaml")),
+    );
   });
 
   it("maps a flow-declared outcome path before any record exists", async () => {
@@ -300,8 +313,21 @@ function artifactLSPPart1() {
     const schemas =
       servers(goalDir)["factory-artifacts"]?.settings?.yaml?.schemas;
     expect(schemas?.[schema]).toContain(
-      path.join(path.resolve(recordsDir), "**", "a/b/c/qa.yaml"),
+      lspGlobPath(path.join(path.resolve(recordsDir), "**", "a/b/c/qa.yaml")),
     );
+  });
+
+  it("normalizes Windows artifact paths to slash-separated LSP globs", () => {
+    expect(lspGlobPath("C:\\goal\\records\\**\\outcome.yaml")).toBe(
+      "C:/goal/records/**/outcome.yaml",
+    );
+    expect(lspGlobPath("D:\\records\\outcome\\*.yaml")).toBe(
+      "D:/records/outcome/*.yaml",
+    );
+    expect(lspGlobPath("\\\\server\\share\\goal\\class.yaml")).toBe(
+      "//server/share/goal/class.yaml",
+    );
+    expect(lspGlobPath("/tmp/goal/class.yaml")).toBe("/tmp/goal/class.yaml");
   });
 
   it("writes identical content when the launch repeats", async () => {

@@ -116,6 +116,58 @@ describe("acpx env expansion", () => {
     expect(acpxOptionProblems({ envAppend: { X: ["ok"] } })).toEqual([]);
   });
 
+  it("folds differently cased env names case-insensitively on Windows semantics", () => {
+    const cwd = makeTmp("acpx-env-fold-");
+    try {
+      const added = `${path.resolve(cwd)}/.tools/plugin`;
+      const lower = LIST_VAR.toLowerCase();
+      expect(
+        acpxChildEnv(undefined, { [LIST_VAR]: ["{cwd}/.tools/plugin"] }, cwd, {
+          baseEnv: { [lower]: "/inherited/plugins" },
+          caseInsensitive: true,
+        }),
+      ).toEqual({
+        [lower]: undefined,
+        [LIST_VAR]: ["/inherited/plugins", added].join(path.delimiter),
+      });
+      expect(
+        acpxChildEnv(
+          { [LIST_VAR]: "/configured/plugins" },
+          { [LIST_VAR]: ["{cwd}/.tools/plugin"] },
+          cwd,
+          {
+            baseEnv: { [lower]: "/inherited/plugins" },
+            caseInsensitive: true,
+          },
+        ),
+      ).toEqual({
+        [lower]: undefined,
+        [LIST_VAR]: ["/configured/plugins", added].join(path.delimiter),
+      });
+      expect(
+        acpxChildEnv(
+          { [lower]: "/configured/plugins" },
+          { [LIST_VAR]: ["/added"] },
+          cwd,
+          {
+            baseEnv: { [lower]: "/inherited/plugins" },
+            caseInsensitive: true,
+          },
+        ),
+      ).toEqual({
+        [lower]: ["/configured/plugins", "/added"].join(path.delimiter),
+      });
+      expect(
+        acpxChildEnv(undefined, { [LIST_VAR]: ["/added"] }, cwd, {
+          baseEnv: { [lower]: "/inherited/plugins" },
+          caseInsensitive: false,
+        }),
+      ).toEqual({ [LIST_VAR]: "/added" });
+    } finally {
+      fs.rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
   it("expands per child cwd, preserving inherited lists across turns and compaction", async () => {
     const cwdA = makeTmp("acpx-env-a-");
     const cwdB = makeTmp("acpx-env-b-");
@@ -205,4 +257,78 @@ describe("acpx env expansion", () => {
       fs.rmSync(cwd, { recursive: true, force: true });
     }
   });
+
+  it.skipIf(process.platform !== "win32")(
+    "emits one effective entry for differently cased inherited, explicit and appended Windows env keys",
+    async () => {
+      const cwd = makeTmp("acpx-env-win-case-");
+      const envFile = path.join(cwd, "env.json");
+      const stub = createAcpxStub({ envFile });
+      const lower = LIST_VAR.toLowerCase();
+      const harness = new AcpxHarness({
+        retention: "short",
+        id: "agent-a",
+        binary: stub.binary,
+        sessionDir: path.dirname(stub.binary),
+        acpx: { agent: "agent-a", compact: true },
+        options: {
+          env: { [LIST_VAR]: "/configured/plugins" },
+          envAppend: { [LIST_VAR]: ["{cwd}/.tools/plugin"] },
+        },
+      });
+      const saved = process.env[LIST_VAR];
+      const savedLower = process.env[lower];
+      delete process.env[LIST_VAR];
+      delete process.env[lower];
+      process.env[lower] = "/inherited/plugins";
+      try {
+        const first = await harness.turn(request(cwd, "first"));
+        expect(first.stop).toEqual({ kind: "done" });
+        const childEnv = JSON.parse(fs.readFileSync(envFile, "utf8")) as Record<
+          string,
+          string
+        >;
+        const matching = Object.entries(childEnv).filter(
+          ([key]) => key.toLowerCase() === lower,
+        );
+        expect(matching).toHaveLength(1);
+        expect(matching[0]).toEqual([
+          LIST_VAR,
+          ["/configured/plugins", `${path.resolve(cwd)}/.tools/plugin`].join(
+            path.delimiter,
+          ),
+        ]);
+        const appendOnly = new AcpxHarness({
+          retention: "short",
+          id: "agent-a",
+          binary: stub.binary,
+          sessionDir: path.dirname(stub.binary),
+          acpx: { agent: "agent-a", compact: true },
+          options: { envAppend: { [LIST_VAR]: ["{cwd}/.tools/plugin"] } },
+        });
+        const second = await appendOnly.turn(request(cwd, "second"));
+        expect(second.stop).toEqual({ kind: "done" });
+        const secondEnv = JSON.parse(
+          fs.readFileSync(envFile, "utf8"),
+        ) as Record<string, string>;
+        const secondMatching = Object.entries(secondEnv).filter(
+          ([key]) => key.toLowerCase() === lower,
+        );
+        expect(secondMatching).toHaveLength(1);
+        expect(secondMatching[0]).toEqual([
+          LIST_VAR,
+          ["/inherited/plugins", `${path.resolve(cwd)}/.tools/plugin`].join(
+            path.delimiter,
+          ),
+        ]);
+      } finally {
+        if (saved === undefined) delete process.env[LIST_VAR];
+        else process.env[LIST_VAR] = saved;
+        if (savedLower === undefined) delete process.env[lower];
+        else process.env[lower] = savedLower;
+        stub.cleanup();
+        fs.rmSync(cwd, { recursive: true, force: true });
+      }
+    },
+  );
 });

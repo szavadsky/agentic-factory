@@ -11,3 +11,21 @@ export interface LspDiagnostic {
   source: string;
   message: string;
 }
+
+/** Options for resolving how to launch the YAML language server. */
+export interface YamlLspLaunchOptions {
+  spec: string;
+  packageArgs: string[];
+  cwd: string;
+  pathEnv?: string;
+  tmpDir?: string;
+  bunPath?: string;
+  scriptDir?: string;
+}
+
+/** A resolved, portable launch configuration for the YAML language server. */
+export interface YamlLspLaunch {
+  command: string;
+  args: string[];
+  env?: Record<string, string>;
+}

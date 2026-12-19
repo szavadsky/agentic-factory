@@ -59,10 +59,6 @@ registry below remains for single cases.
 
 - spawn count > reads branch, head and status in one git spawn
 
-## test/harness/frontmatter-lsp.test.ts (1)
-
-- task frontmatter LSP protocol > answers initialize and publishes diagnostics on open and change
-
 ## test/harness/omp-timeout.test.ts (1)
 
 - OmpHarness fake process > an abort whose post-abort queries never answer closes stdin before SIGTERM

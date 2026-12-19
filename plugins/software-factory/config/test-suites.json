@@ -114,6 +114,7 @@
         "test/harness/exit.test.ts",
         "test/harness/fallback.test.ts",
         "test/harness/frontmatter-lsp.test.ts",
+        "test/harness/yaml-lsp-launcher.test.ts",
         "test/harness/harness-settlement.test.ts",
         "test/harness/live/omp.live.test.ts",
         "test/harness/omp-alias-usage.test.ts",

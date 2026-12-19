@@ -160,21 +160,23 @@ function joinPathList(current: string, additions: string[]): string {
   return parts.join(path.delimiter);
 }
 
+/** One effective environment entry, keeping the key spelling the child receives. */
+interface ChildEnvEntry {
+  key: string;
+  value: string;
+}
+
 /**
- * Child env for one acpx process: expand `{cwd}` in `env`, then append each
- * `envAppend` list to the inherited or configured value for that key using the
- * platform path delimiter, de-duplicating entries. A path containing the
- * delimiter is refused because the list cannot represent it. Probe mode skips
- * `{cwd}` entries: a scratch directory is not the turn cwd.
+ * Exact-key child env for POSIX: expand `{cwd}` in `env`, then append each
+ * `envAppend` list to the configured or inherited value for that key.
  */
-export function acpxChildEnv(
+function exactChildEnv(
   env: Record<string, string> | undefined,
   append: Record<string, string[]> | undefined,
   cwd: string,
-  options: AcpxChildEnvOptions = {},
-): Record<string, string> | undefined {
-  const probe = options.probe === true;
-  const baseEnv = options.baseEnv ?? process.env;
+  probe: boolean,
+  baseEnv: Record<string, string | undefined>,
+): Record<string, string | undefined> | undefined {
   const expanded = expandAcpxEnv(env, cwd, { probe });
   if (!append) return expanded;
 
@@ -189,4 +191,123 @@ export function acpxChildEnv(
     result[key] = joinPathList(current, additions);
   }
   return result ?? expanded;
+}
+
+/** Effective explicit env entries folding names case-insensitively on Windows. */
+function foldedExplicitEnv(
+  env: Record<string, string> | undefined,
+  absolute: string,
+  probe: boolean,
+): Map<string, ChildEnvEntry> {
+  const entries = new Map<string, ChildEnvEntry>();
+  for (const [key, raw] of Object.entries(env ?? {})) {
+    const fold = key.toLowerCase();
+    if (raw.includes(CWD_TOKEN)) {
+      if (probe) {
+        entries.delete(fold);
+        continue;
+      }
+      entries.set(fold, {
+        key,
+        value: raw.split(CWD_TOKEN).join(absolute),
+      });
+    } else {
+      entries.set(fold, { key, value: raw });
+    }
+  }
+  return entries;
+}
+
+/** The inherited value for `name`, preferring an exact-case key then any folded match. */
+function foldedBaseValue(
+  baseEnv: Record<string, string | undefined>,
+  name: string,
+  fold: string,
+): ChildEnvEntry | undefined {
+  const exact = baseEnv[name];
+  if (exact !== undefined) return { key: name, value: exact };
+  for (const [key, value] of Object.entries(baseEnv)) {
+    if (value !== undefined && key.toLowerCase() === fold) {
+      return { key, value };
+    }
+  }
+  return undefined;
+}
+
+/** Marks every inherited spelling other than `keep` for deletion so the child gets one entry. */
+function markFoldedDeletions(
+  baseEnv: Record<string, string | undefined>,
+  fold: string,
+  keep: string,
+  result: Record<string, string | undefined> | undefined,
+): Record<string, string | undefined> | undefined {
+  let out = result;
+  for (const [key, value] of Object.entries(baseEnv)) {
+    if (value === undefined || key === keep || key.toLowerCase() !== fold) {
+      continue;
+    }
+    out ??= {};
+    out[key] = undefined;
+  }
+  return out;
+}
+
+/** Windows child env: fold names case-insensitively and emit one effective entry per name. */
+function foldedChildEnv(
+  env: Record<string, string> | undefined,
+  append: Record<string, string[]> | undefined,
+  cwd: string,
+  probe: boolean,
+  baseEnv: Record<string, string | undefined>,
+): Record<string, string | undefined> | undefined {
+  const absolute = path.resolve(cwd);
+  const effective = foldedExplicitEnv(env, absolute, probe);
+  let result: Record<string, string | undefined> | undefined;
+  for (const entry of effective.values()) {
+    const fold = entry.key.toLowerCase();
+    result = markFoldedDeletions(baseEnv, fold, entry.key, result);
+    result ??= {};
+    result[entry.key] = entry.value;
+  }
+  if (!append) return result;
+
+  for (const [appendKey, entries] of Object.entries(append)) {
+    const additions = appendListEntries(appendKey, entries, absolute, probe);
+    if (additions.length === 0) continue;
+    const fold = appendKey.toLowerCase();
+    const explicit = effective.get(fold);
+    const displayKey = explicit?.key ?? appendKey;
+    const current =
+      explicit?.value ?? foldedBaseValue(baseEnv, appendKey, fold)?.value ?? "";
+    const merged = joinPathList(current, additions);
+    effective.set(fold, { key: displayKey, value: merged });
+    result = markFoldedDeletions(baseEnv, fold, displayKey, result);
+    result ??= {};
+    result[displayKey] = merged;
+  }
+  return result;
+}
+
+/**
+ * Child env for one acpx process: expand `{cwd}` in `env`, then append each
+ * `envAppend` list to the inherited or configured value for that key using the
+ * platform path delimiter, de-duplicating entries. A path containing the
+ * delimiter is refused because the list cannot represent it. Probe mode skips
+ * `{cwd}` entries: a scratch directory is not the turn cwd. On Windows env
+ * names fold case-insensitively: one effective entry is emitted per name, with
+ * explicit values over inherited ones and `envAppend` applied to that value.
+ */
+export function acpxChildEnv(
+  env: Record<string, string> | undefined,
+  append: Record<string, string[]> | undefined,
+  cwd: string,
+  options: AcpxChildEnvOptions = {},
+): Record<string, string | undefined> | undefined {
+  const probe = options.probe === true;
+  const baseEnv = options.baseEnv ?? process.env;
+  const caseInsensitive =
+    options.caseInsensitive ?? process.platform === "win32";
+  return caseInsensitive
+    ? foldedChildEnv(env, append, cwd, probe, baseEnv)
+    : exactChildEnv(env, append, cwd, probe, baseEnv);
 }

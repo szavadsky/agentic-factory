@@ -31,6 +31,7 @@ const BUNDLED_ENTRIES: readonly (readonly [string, string])[] = [
   ["bin/factory.ts", "bin/factory.js"],
   ["src/core/os/console-wrapper.ts", "bin/console-wrapper.js"],
   ["src/harness/lsp/frontmatter.ts", "bin/frontmatter.js"],
+  ["src/harness/lsp/yaml-server.ts", "bin/yaml-server.js"],
 ];
 
 function readVersion(pluginDir: string): string {

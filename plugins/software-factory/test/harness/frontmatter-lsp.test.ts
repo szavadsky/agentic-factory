@@ -220,27 +220,24 @@ const SCRIPT = path.join(
 );
 
 describe("task frontmatter LSP protocol", () => {
-  it.skipIf(process.platform === "win32")(
-    "answers initialize and publishes diagnostics on open and change",
-    async () => {
-      const dir = makeTmp("frontmatter-lsp-");
-      const tasksDir = path.join(dir, "tasks");
-      const proc = Bun.spawn(["bun", SCRIPT, tasksDir], {
-        stdin: "pipe",
-        stdout: "pipe",
-        stderr: "pipe",
-        windowsHide: true,
-      });
-      try {
-        const scope1 = await answersInitializePublishesPart1(proc, dir);
-        await answersInitializePublishesPart2(proc, dir, scope1);
-      } finally {
-        proc.kill();
-        fs.rmSync(dir, { recursive: true, force: true });
-      }
-    },
-    60_000,
-  );
+  it("answers initialize and publishes diagnostics on open and change", async () => {
+    const dir = makeTmp("frontmatter-lsp-");
+    const tasksDir = path.join(dir, "tasks");
+    const proc = Bun.spawn([process.execPath, SCRIPT, tasksDir], {
+      stdin: "pipe",
+      stdout: "pipe",
+      stderr: "pipe",
+      windowsHide: true,
+    });
+    try {
+      const scope1 = await answersInitializePublishesPart1(proc, dir);
+      await answersInitializePublishesPart2(proc, dir, scope1);
+    } finally {
+      proc.kill();
+      await proc.exited;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 
   it("starts only when run as a script", () => {
     // The test imports the module; importing must not attach stdin handlers

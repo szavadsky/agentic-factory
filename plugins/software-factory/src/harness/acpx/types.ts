@@ -140,6 +140,8 @@ export interface AcpxChildEnvOptions {
   probe?: boolean;
   /** Environment to derive the child's environment from; defaults to `process.env`. */
   baseEnv?: Record<string, string | undefined>;
+  /** Fold env names case-insensitively (defaults to true on Windows). */
+  caseInsensitive?: boolean;
 }
 
 /** The facts one acpx turn's stop is classified from. */

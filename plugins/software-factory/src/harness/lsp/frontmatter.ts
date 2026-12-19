@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { isMap, isScalar, LineCounter, parseDocument } from "yaml";
 import { splitTaskFrontmatter } from "../../kernel/task-frontmatter.js";
 import { parseTaskFile } from "../../kernel/tasks.js";
@@ -104,9 +105,9 @@ export function taskFileDiagnostics(
 }
 
 function filePath(uri: string): string | undefined {
-  if (!uri.startsWith("file://")) return undefined;
+  if (uri.slice(0, 5).toLowerCase() !== "file:") return undefined;
   try {
-    return decodeURIComponent(new URL(uri).pathname);
+    return fileURLToPath(uri);
   } catch {
     return undefined;
   }
@@ -117,7 +118,8 @@ const tasksDir = process.argv[2] ? path.resolve(process.argv[2]) : undefined;
 
 function isTaskFile(file: string): boolean {
   if (!file.endsWith(".md")) return false;
-  if (tasksDir) return path.dirname(path.resolve(file)) === tasksDir;
+  if (tasksDir)
+    return path.relative(path.dirname(path.resolve(file)), tasksDir) === "";
   return path.dirname(file).split(path.sep).includes("tasks");
 }
 
