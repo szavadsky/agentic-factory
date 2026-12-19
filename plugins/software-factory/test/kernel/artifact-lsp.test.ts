@@ -217,7 +217,13 @@ async function writesEveryKernelSchemaOneConfigPart1() {
   expect(config.yamlls).toEqual({ disabled: true });
   const yaml = config["factory-artifacts"]!;
   expect(yaml.fileTypes).toEqual([".yaml", ".yml"]);
-  expect(yaml.args).toEqual(["--stdio"]);
+  expect(yaml.command).toBe("bun");
+  expect(yaml.args).toEqual([
+    "x",
+    "--bun",
+    "yaml-language-server@2.0.0",
+    "--stdio",
+  ]);
   expect(yaml.rootMarkers).toEqual(["."]);
   expect(yaml.settings?.yaml?.validate).toBe(true);
   // No schema-store network fetches at agent time.

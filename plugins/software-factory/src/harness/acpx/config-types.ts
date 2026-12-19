@@ -11,11 +11,13 @@ export type AcpxConfig = z.infer<typeof acpxConfigSchema>;
 
 /**
  * Effective config after the harness entry's opaque `options` are merged in:
- * `args` run before the agent selection, `env` is added to the acpx children.
+ * `args` run before the agent selection, `env` is added to the acpx children,
+ * and each `envAppend` entry's values are appended to the named env var.
  */
 export type AcpxRunConfig = AcpxConfig & {
   args?: string[];
   env?: Record<string, string>;
+  envAppend?: Record<string, string[]>;
 };
 
 /** Harness configuration carried through `TurnRequest.opaque`. */

@@ -27,6 +27,7 @@ import type {
   TurnRequest,
 } from "../../types.js";
 import type { AcpxRunConfig } from "../config.js";
+import { acpxChildEnv } from "../options.js";
 import {
   type AcpxTranscriptFile,
   type AcpxTranscriptParser,
@@ -171,7 +172,7 @@ export class PromptProcessRun {
         args: command.args,
         cwd: this.cwd,
         env: childEnv({
-          set: this.config.env,
+          set: acpxChildEnv(this.config.env, this.config.envAppend, this.cwd),
           seam: this.seam.seamId,
         }),
         detached: true,

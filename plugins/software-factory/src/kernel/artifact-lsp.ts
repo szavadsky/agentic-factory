@@ -7,19 +7,29 @@ import { writeKernelSchemas } from "./schemas.js";
 import type { ArtifactLspFiles } from "./artifact-lsp-types.js";
 
 /**
- * The executable omp's built-in `yamlls` server names. omp resolves it through
- * the project's bin directories, then PATH; it does not ship the server.
+ * The YAML language server omp's built-in `yamlls` entry names. omp resolves
+ * it through the project's bin directories, then PATH; it does not ship the
+ * server, so the artifact config launches the pinned package through bun.
  */
 export const YAML_LSP_BINARY = "yaml-language-server";
 
+/** The pinned YAML language server package launched for artifact validation. */
+export const YAML_LSP_SPEC = "yaml-language-server@2.0.0";
+
+/** The launcher command used to run the pinned YAML language server. */
+export const YAML_LSP_COMMAND = "bun";
+
+/** Arguments that run the pinned YAML language server over stdio via bun. */
+export const YAML_LSP_ARGS = ["x", "--bun", YAML_LSP_SPEC, "--stdio"];
+
 /**
- * The YAML server on PATH, if any. Resolved against the current PATH so a
+ * The bun launcher on PATH, if any. Resolved against the current PATH so a
  * launch sees the environment it will hand to omp, not Bun's startup snapshot.
  */
-export function yamlLspBinary(): string | undefined {
+export function yamlLspLauncher(): string | undefined {
   const pathEnv = process.env.PATH;
   if (!pathEnv) return undefined;
-  return Bun.which(YAML_LSP_BINARY, { PATH: pathEnv }) ?? undefined;
+  return Bun.which(YAML_LSP_COMMAND, { PATH: pathEnv }) ?? undefined;
 }
 
 /** Canonical config inside the artifact folder, readable by any cwd-rooted harness or editor. */
@@ -44,15 +54,14 @@ export function artifactLspConfig(
 ): Record<string, unknown> {
   const dir = path.resolve(goalDir);
   const schemas = goalSchemasDir(dir);
-  const yamlServer = yamlLspBinary() ?? YAML_LSP_BINARY;
   return {
     servers: {
       // omp's built-in yamlls would also run, with the schema store on and no
       // artifact schemas; our entry owns YAML validation for the goal.
       yamlls: { disabled: true },
       "factory-artifacts": {
-        command: yamlServer,
-        args: ["--stdio"],
+        command: YAML_LSP_COMMAND,
+        args: [...YAML_LSP_ARGS],
         fileTypes: [".yaml", ".yml"],
         // The config is installed into whichever cwd runs the turn; "." is that cwd.
         rootMarkers: ["."],

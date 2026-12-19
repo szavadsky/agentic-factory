@@ -14,7 +14,7 @@ import type {
   TurnResult,
 } from "../types.js";
 import { resolveAcpxCommand } from "./command.js";
-import { acpxArgs, acpxEnv } from "./options.js";
+import { acpxArgs, acpxEnv, acpxEnvAppend } from "./options.js";
 import { probeAcpxAuth, probeAcpxModel } from "./probe.js";
 import {
   type AcpxRuntime,
@@ -168,11 +168,12 @@ function runtimeOf(opts: AcpxHarnessOptions): AcpxRuntime {
     retention: opts.retention,
     activePids: new Map(),
     // The entry's opaque options win over the structured block; the adapter
-    // reads only `args` and `env` from the result.
+    // reads only `args`, `env`, and `envAppend` from the result.
     acpx: {
       ...opts.acpx,
       args: acpxArgs(opts.options?.args),
       env: acpxEnv(opts.options?.env),
+      envAppend: acpxEnvAppend(opts.options?.envAppend),
     },
   };
 }

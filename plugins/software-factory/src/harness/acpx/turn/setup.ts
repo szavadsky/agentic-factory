@@ -7,7 +7,7 @@ import { exitWithDetails, lastNonBannerLine } from "../../details.js";
 import type { Stop, TurnRequest } from "../../types.js";
 import { classifyAcpxError, isNoSessionError } from "../classify.js";
 import { acpxCommandLine, resolveRawAgentCommand } from "../command.js";
-import { expandAcpxEnv } from "../options.js";
+import { acpxChildEnv } from "../options.js";
 import { acpxErrors } from "../transcript.js";
 import type { AcpxConfig, AcpxRunConfig, AcpxTurnOpaque } from "../config.js";
 import type { AcpxRuntime, SetupFailure } from "./types.js";
@@ -33,8 +33,7 @@ export function turnConfig(
   if (typeof config.agent !== "string" || !config.agent) {
     throw new Error(`acpx harness "${runtime.id}" has no agent configured`);
   }
-  const env = expandAcpxEnv(config.env, req.cwd);
-  return env === config.env ? config : { ...config, env };
+  return config;
 }
 
 /**
@@ -73,7 +72,7 @@ export async function runSetup(
   const result = await runProcess({
     cmd: acpxCommandLine(runtime, args),
     cwd,
-    env: config.env,
+    env: acpxChildEnv(config.env, config.envAppend, cwd),
     sandbox,
     timeoutSec: SETUP_TIMEOUT_SEC,
     maxOutputBytes: 4 * 1024 * 1024,

@@ -4,16 +4,8 @@
       "disabled": true
     },
     "typescript-native": {
-      "command": "bun",
-      "args": [
-        "x",
-        "--bun",
-        "--package",
-        "typescript@7.1.2",
-        "tsc",
-        "--lsp",
-        "--stdio"
-      ],
+      "command": "tsc",
+      "args": ["--lsp", "--stdio"],
       "fileTypes": [
         ".ts",
         ".tsx",
@@ -98,8 +90,8 @@
       }
     },
     "biome": {
-      "command": "bun",
-      "args": ["x", "--bun", "@biomejs/biome@2.6.10", "lsp-proxy"],
+      "command": "biome",
+      "args": ["lsp-proxy"],
       "fileTypes": [
         ".ts",
         ".tsx",

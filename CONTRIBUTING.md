@@ -16,14 +16,11 @@ bun install --cwd plugins/software-factory --frozen-lockfile --silent
 ```
 
 The root install supplies the LSP servers referenced by `.claude/`, `.omp/`,
-`.zed/` and `.vscode/`. omp, Claude and Zed use the TypeScript 7.1.2
-native language server (`tsc --lsp --stdio`) through `bun x`; the product
-package also pins TypeScript ^7.1.2.
-omp works from a fresh checkout because its `.omp/lsp.json` invokes servers
-through `bun x` package specs; the root install supplies local copies for
-editors and Claude Code. Headless Claude Code runs in untrusted checkouts skip
-project `.claude/skills` plugins unless `--plugin-dir` or
-`CLAUDE_CODE_PLUGIN_DIRS` names the plugin directory.
+`.zed/` and `.vscode/`. The root and plugin installs supply the local `tsc`
+and Biome binaries omp requires; omp's YAML/JSON servers, Claude and Zed use
+`bun x` package specs (there is no Windows `bunx` shim). Headless Claude Code
+runs in untrusted checkouts skip project `.claude/skills` plugins unless
+`--plugin-dir` or `CLAUDE_CODE_PLUGIN_DIRS` names the plugin directory.
 
 ## Build / self-build
 

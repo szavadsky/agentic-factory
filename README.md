@@ -18,7 +18,7 @@ bun install --frozen-lockfile --silent
 bun install --cwd plugins/software-factory --frozen-lockfile --silent
 ```
 
-The root install supplies the repo LSP servers and Biome; omp works from a fresh checkout through `bun x`.
+The root install supplies local `tsc`, Biome and YAML/JSON LSP servers referenced by the configs; omp's TypeScript and Biome servers use those installed binaries, while YAML/JSON and Claude/Zed use `bun x` package specs (no `bunx` shim dependency).
 
 Releases ship the plugin as a self-contained tarball (Bun only): download
 `software-factory-<version>.tar.gz` from
