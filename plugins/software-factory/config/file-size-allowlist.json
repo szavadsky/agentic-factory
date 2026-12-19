@@ -18,6 +18,7 @@
   "test/kernel/seam-reap.test.ts": "split-seam-reap-test",
   "test/kernel/schema-validation.test.ts": "split-schema-validation-test",
   "test/kernel/turn-seam-reap.test.ts": "split-turn-seam-reap-test",
+  "test/kernel/task-design.test.ts": "split-task-design-test",
   "src/kernel/derive-task-gates.ts": "split-derive-task-gates",
   "src/kernel/dev-cicd-incidents.ts": "split-dev-cicd-incidents",
   "src/kernel/integrate/landing.ts": "split-landing",
