@@ -50,6 +50,19 @@ export function gateTimeoutSec(
   );
 }
 
+/**
+ * The `GateOs` for an injected platform: an injected platform rides over the
+ * host's shell-scratch checks, while an absent platform keeps the host OS
+ * entirely.
+ */
+export function gateOsForPlatform(platform?: HostPlatform): GateOs | undefined {
+  if (platform === undefined) return undefined;
+  return {
+    platform,
+    shellScratchProblems: () => hostOs().shellScratchProblems(),
+  };
+}
+
 interface GateEnvPlan {
   vars: Record<string, string> | undefined;
   roots: string[];

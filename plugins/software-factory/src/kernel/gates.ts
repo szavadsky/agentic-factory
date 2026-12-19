@@ -18,6 +18,7 @@ import {
 } from "./gate-identity-ledger-identities.js";
 import {
   GATE_TIMEOUT_SEC,
+  gateOsForPlatform,
   gateTimeoutSec,
   runGateCommand,
 } from "./gate-command.js";
@@ -73,7 +74,7 @@ export {
   UNIDENTIFIED_GATE_FAILURE,
 } from "./gates-signatures.js";
 export type { GateInfra } from "./gates-types.js";
-export { GATE_TIMEOUT_SEC, gateTimeoutSec };
+export { GATE_TIMEOUT_SEC, gateOsForPlatform, gateTimeoutSec };
 
 /** Cases a red gate's summary names before it counts the rest. */
 const SUMMARY_CASES = 5;
@@ -332,6 +333,8 @@ export async function runGates(
     signal?: AbortSignal;
     /** The task the gates run for: its own CI/CD skip entries stay off. */
     owner?: string;
+    /** The platform the gates run under; absent reads the host's. */
+    platform?: HostPlatform;
   } = {},
 ): Promise<CheckResult[]> {
   const results: CheckResult[] = [];
@@ -357,6 +360,7 @@ export async function runGates(
           [SKIP_TESTS_ENV]: skipListPath(runtime.store.goalDir),
           ...(opts.owner ? { [SKIP_EXCEPT_ENV]: opts.owner } : {}),
         },
+        gateOsForPlatform(opts.platform),
       );
       results.push(check);
     } catch (error) {

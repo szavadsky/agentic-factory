@@ -1,4 +1,5 @@
 import type { CheckResult } from "../core/checks/types.js";
+import type { HostPlatform } from "../core/os/types.js";
 import { openCicdRepair, skipAndOpenRepair } from "./cicd-repair.js";
 import { namedTestFiles, worktreeTestFiles } from "./dev-cicd-flaky.js";
 import type {
@@ -298,7 +299,7 @@ export async function runDeclaredTestsGate(
   worktree: string,
   boundMs: number,
   gateName: string,
-  opts: { iteration?: number } = {},
+  opts: { iteration?: number; platform?: HostPlatform } = {},
 ): Promise<ConcernRecovery | DevPipelineError> {
   const gate = fastTestsGate(runtime);
   if (!gate) {
@@ -323,6 +324,7 @@ export async function runDeclaredTestsGate(
   const startedAt = performance.now();
   const checks = await runGates(runtime, worktree, {
     only: new Set([gate.id]),
+    platform: opts.platform,
   });
   const elapsedMs = performance.now() - startedAt;
   const infra = checks.find(
