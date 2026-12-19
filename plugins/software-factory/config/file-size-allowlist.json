@@ -1,6 +1,5 @@
 {
   "src/kernel/pm/prompts.ts": "split-pm-prompts",
-  "src/kernel/pm/plan-bullets.ts": "split-plan-bullets",
   "src/kernel/prompts.ts": "split-prompts",
   "src/kernel/flow-turn.ts": "split-flow-turn",
   "test/core/proc-windows-abort.test.ts": "split-proc-windows-abort-test",
