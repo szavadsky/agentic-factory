@@ -519,6 +519,7 @@
         "test/kernel/resume-across-models.test.ts",
         "test/kernel/resume-behaviour.test.ts",
         "test/kernel/resume-boundary.test.ts",
+        "test/kernel/resume-intent-carry.test.ts",
         "test/kernel/resume-normal-dispatch-behaviour.test.ts",
         "test/kernel/resume-ready-graph-finding.test.ts",
         "test/kernel/script-turn-slots.test.ts",

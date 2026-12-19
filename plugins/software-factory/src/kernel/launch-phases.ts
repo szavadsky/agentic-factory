@@ -26,6 +26,7 @@ import {
   writeIterationFacts,
 } from "./launch-facts.js";
 import {
+  carryMissingIntentSteersOnResume,
   interruptedRelaunch,
   processedSteers,
   resumeHolds,
@@ -446,7 +447,8 @@ export async function runIteration(
   )
     return stopIteration(it);
   if (it.resume) it.seenSteers = await resumeSeenSteers(it);
-  await runBoundaryStage(it);
+  if (decisionPhase) await carryMissingIntentSteersOnResume(it);
+  if (it.ended === undefined) await runBoundaryStage(it);
   it.run.iterations += 1;
   await runDispatchStage(it);
   const frontEnd = await finishFront(it);
