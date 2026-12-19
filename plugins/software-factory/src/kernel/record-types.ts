@@ -48,14 +48,20 @@ export interface SpikeReportTarget {
   commit: string;
 }
 
-/** A spike's finding text and, when it came from one, its sealed finish reference. */
+/**
+ * A spike's finding text and, when the finish record named one, its sealed
+ * finish reference. The reference is carried even when the sealed report is
+ * unreadable, so a pack can name the missing copy beside a fallback finding.
+ */
 export interface SpikeFindingDetail {
   /** Trimmed finding text; undefined when no report or outcome summary is readable. */
   finding?: string;
-  /** The finish record's `<commit>:<report path>` ref — set only when it resolved to `finding`. */
+  /** The finish record's `<commit>:<report path>` ref — set whenever the finish record named a reference, even when that report is unreadable. */
   report?: string;
-  /** Checkout owning `report`'s commit; the primary repo when the record named none. */
+  /** Checkout owning `report`'s commit; the primary repo when the record named none. Set whenever `report` is set. */
   reportRepo?: string;
+  /** True only when `finding` is the sealed report's own text. */
+  reportResolved?: boolean;
 }
 
 /** A continuation repo missing its predecessor branch started from the goal branch. */

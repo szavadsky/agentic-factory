@@ -100,6 +100,7 @@ describe("spike report owner", () => {
           finding: report.trim(),
           report: `${commit}:${spikeReportPath("probe")}`,
           reportRepo: secondary.dir,
+          reportResolved: true,
         },
       ]);
       const dependent = task("dependent", { deps: ["probe"] });
@@ -159,20 +160,40 @@ describe("spike report owner", () => {
         }),
         finish,
       ];
-      // The reference's tree lacks the report: no sealed reference is
-      // advertised, and the outcome summary remains the finding text.
+      // The reference's tree lacks the report: the sealed reference is
+      // advertised as unresolved (reportResolved: false), and the outcome
+      // summary remains the finding text.
       expect(
         await spikeFindingDetail(store, repo.dir, withSummary, "probe"),
-      ).toEqual({ finding: "fallback summary" });
+      ).toEqual({
+        finding: "fallback summary",
+        report: ref,
+        reportRepo: repo.dir,
+        reportResolved: false,
+      });
       expect(
         await spikeFindings(store, repo.dir, withSummary, [spike("probe")]),
-      ).toEqual([{ slug: "probe", finding: "fallback summary" }]);
+      ).toEqual([
+        {
+          slug: "probe",
+          finding: "fallback summary",
+          report: ref,
+          reportRepo: repo.dir,
+          reportResolved: false,
+        },
+      ]);
       // No fallback text either: the finished spike stays listed, explicitly
       // carrying the unreadable reference instead of vanishing.
       expect(
         await spikeFindings(store, repo.dir, [finish], [spike("probe")]),
       ).toEqual([
-        { slug: "probe", finding: "", report: ref, reportRepo: repo.dir },
+        {
+          slug: "probe",
+          finding: "",
+          report: ref,
+          reportRepo: repo.dir,
+          reportResolved: false,
+        },
       ]);
     } finally {
       repo.cleanup();
@@ -343,6 +364,7 @@ describe("spike report owner", () => {
           finding: report.trim(),
           report: finish.report,
           reportRepo: finish.reportRepo,
+          reportResolved: true,
         },
       ]);
       expect(

@@ -277,6 +277,7 @@ export async function spikeFindings(
           ? {
               report: detail.report,
               reportRepo: detail.reportRepo ?? repoDir,
+              reportResolved: detail.reportResolved ?? false,
             }
           : {}),
       });
@@ -294,7 +295,8 @@ export async function spikeFindings(
         ...(finish.report
           ? {
               report: finish.report,
-              ...(finish.reportRepo ? { reportRepo: finish.reportRepo } : {}),
+              reportRepo: finish.reportRepo ?? repoDir,
+              reportResolved: false,
             }
           : {}),
       });

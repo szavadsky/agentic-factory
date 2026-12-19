@@ -177,6 +177,7 @@
         "test/kernel/context-pack-2.test.ts",
         "test/kernel/context-pack-3.test.ts",
         "test/kernel/context-pack-bounds.test.ts",
+        "test/kernel/context-pack-spike-findings.test.ts",
         "test/kernel/context-pack-fragments.test.ts",
         "test/kernel/context-pack-tester-join.test.ts",
         "test/kernel/context-pack.test.ts",
