@@ -11,7 +11,6 @@
   "src/kernel/baseline.ts": "split-baseline",
   "src/kernel/integrate/landing.ts": "split-landing",
   "test/kernel/dev-cicd-concern.test.ts": "split-dev-cicd-concern-test",
-  "test/scripts/suite-report.test.ts": "split-suite-report-test",
   "src/kernel/concern-dispositions.ts": "split-concern-dispositions",
   "test/kernel/upscope-merge-follow-up.test.ts": "split-upscope-merge-follow-up-test",
   "test/scripts/run-tests-cached.test.ts": "split-run-tests-cached-test",
