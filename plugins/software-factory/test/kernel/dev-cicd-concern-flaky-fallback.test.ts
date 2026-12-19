@@ -6,6 +6,7 @@ import { CICD_REPAIR_TYPE } from "../../src/kernel/cicd-repair-types.js";
 import { readSkips } from "../../src/kernel/cicd-skip.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDevPipeline } from "../../src/kernel/dev-cicd.js";
+import { recoverCicdConcern } from "../../src/kernel/dev-cicd-flaky.js";
 import { DEV_PIPELINE_STEP } from "../../src/kernel/dev-cicd-types.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import type { OpenDevCicdConcern } from "../../src/kernel/types.js";
@@ -218,6 +219,45 @@ async function runDeadlineScenario(opts: {
   };
 }
 
+async function runGenuineSlowScenario(opts: {
+  sleepMs: number;
+  windowsTimeoutSec?: number;
+  platform?: "windows" | "linux" | "darwin";
+}) {
+  const { runtime, runnerLog } = await setup({
+    runnerExit: 0,
+    runnerSleepMs: opts.sleepMs,
+  });
+  const gate = runtime.configs.repo.gates.find((g) => g.id === "tests")!;
+  gate.timeoutSec = 3;
+  if (opts.windowsTimeoutSec !== undefined) {
+    gate.windowsTimeoutSec = opts.windowsTimeoutSec;
+  }
+  const recovered = await recoverCicdConcern(
+    runtime,
+    {
+      concernSeq: 1,
+      slug: "dev-1",
+      step: "implement",
+      kind: "too-slow",
+      summary: "pkg/test/a.test.ts is slow",
+    },
+    taskWorktreePath(runtime, "dev-1"),
+    10,
+    {
+      iteration: 1,
+      ...(opts.platform ? { platform: opts.platform } : {}),
+    },
+  );
+  return {
+    runtime,
+    recovered,
+    runnerLog,
+    summary: "error" in recovered ? recovered.error : recovered.summary,
+    skipTests: "error" in recovered ? undefined : recovered.skipTests,
+  };
+}
+
 describe("dev CI/CD concern flaky runner lookup and fallback", () => {
   it("runs the named files through the runner nested at the tests gate's package", async () => {
     const { runtime, runnerLog, gateLog } = await setup({ runnerExit: 0 });
@@ -359,8 +399,10 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
     // the killed runner's worktree releases a moment after the wall on Windows, so cleanup must not race the lock
     await Bun.sleep(2_000);
   }, 60_000);
+});
 
-  it("yields an advisory deadline-expiry verdict when one re-run finishes in the slack beyond the deadline", async () => {
+describe("dev CI/CD concern confirmation wall", () => {
+  it("yields an advisory deadline-expiry verdict when one re-run crosses the wall", async () => {
     const { runtime, res, runnerLog, summary } = await runDeadlineScenario({
       sleepMs: 3_200,
       summary: "pkg/test/a.test.ts flakes",
@@ -394,7 +436,7 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
     expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(0);
   }, 60_000);
 
-  it("yields an advisory deadline-expiry verdict when a second target is scheduled after a first confirmed too-slow target consumed the deadline", async () => {
+  it("yields an advisory deadline-expiry verdict when a too-slow re-run crosses the wall, starting no second target", async () => {
     const { runtime, res, runnerLog, summary } = await runDeadlineScenario({
       kind: "too-slow",
       sleepMs: 3_200,
@@ -404,11 +446,14 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
     expect(res.outcome).toBe("cannot close");
     expect(res.record.cicdPipeline?.couldNotStart).toBe(true);
     expect(summary).toContain("deadline expired");
-    expect(summary).toContain("test/b.test.ts");
+    expect(summary).toContain("test/a.test.ts");
+    expect(summary).not.toContain("skipping");
     expect(readLines(runnerLog)).toHaveLength(1);
     expect(readSkips(runtime.store.goalDir)).toEqual([]);
     const tasks = await runtime.store.listTasks();
     expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(0);
+
+    if (process.platform === "win32") await Bun.sleep(2_000);
   }, 60_000);
 
   it("yields an advisory deadline-expiry verdict when two short targets exceed the deadline together", async () => {
@@ -440,22 +485,27 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
     expect(readLines(runnerLog)).toHaveLength(2);
   }, 60_000);
 
-  it("keeps the too-slow classification for a re-run over the suite bound", async () => {
+  it("yields advisory only when a slow re-run crosses the wall", async () => {
     const { runtime, res, runnerLog, summary } = await runDeadlineScenario({
       kind: "too-slow",
       sleepMs: 3_200,
       summary: "pkg/test/a.test.ts is slow",
     });
 
-    expect(res.outcome).toBe("temporary workaround");
-    expect(res.record.cicdPipeline?.couldNotStart).not.toBe(true);
-    expect(summary).toContain("wall over suite bound (3000ms)");
-    expect(summary).not.toContain("deadline expired");
+    expect(res.outcome).toBe("cannot close");
+    expect(res.record.cicdPipeline?.couldNotStart).toBe(true);
+    expect(summary).toContain("deadline expired");
+    expect(summary).not.toContain("wall over suite bound");
+    expect(summary).not.toContain("skipping");
     expect(readLines(runnerLog)).toHaveLength(1);
-    expect(readSkips(runtime.store.goalDir)).toHaveLength(1);
+    expect(readSkips(runtime.store.goalDir)).toEqual([]);
+    const tasks = await runtime.store.listTasks();
+    expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(0);
+
+    if (process.platform === "win32") await Bun.sleep(2_000);
   }, 60_000);
 
-  it("keeps the too-slow classification under the windows suite bound override", async () => {
+  it("yields advisory only when a slow re-run crosses the wall under the windows suite bound override", async () => {
     const { runtime, res, runnerLog, summary } = await runDeadlineScenario({
       kind: "too-slow",
       sleepMs: 3_200,
@@ -464,15 +514,44 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
       summary: "pkg/test/a.test.ts is slow",
     });
 
-    expect(res.outcome).toBe("temporary workaround");
-    expect(res.record.cicdPipeline?.couldNotStart).not.toBe(true);
-    expect(summary).toContain("wall over suite bound (2000ms)");
-    expect(summary).not.toContain("deadline expired");
+    expect(res.outcome).toBe("cannot close");
+    expect(res.record.cicdPipeline?.couldNotStart).toBe(true);
+    expect(summary).toContain("deadline expired");
+    expect(summary).toContain("2s deadline");
+    expect(summary).not.toContain("wall over suite bound");
     expect(readLines(runnerLog)).toHaveLength(1);
-    expect(readSkips(runtime.store.goalDir)).toHaveLength(1);
+    expect(readSkips(runtime.store.goalDir)).toEqual([]);
+    const tasks = await runtime.store.listTasks();
+    expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(0);
+
+    if (process.platform === "win32") await Bun.sleep(2_000);
   }, 60_000);
 
-  it("yields an advisory deadline-expiry verdict for a no-target full-suite re-run finishing in the slack", async () => {
+  it("confirms a slow re-run over the suite bound strictly inside an unexpired outer budget", async () => {
+    const { runnerLog, summary, skipTests } = await runGenuineSlowScenario({
+      sleepMs: 3_200,
+    });
+
+    expect(summary).toContain("wall over suite bound (3000ms)");
+    expect(summary).not.toContain("deadline expired");
+    expect(skipTests).toEqual(["pkg/test/a.test.ts"]);
+    expect(readLines(runnerLog)).toHaveLength(1);
+  }, 60_000);
+
+  it("confirms a slow re-run under the windows suite bound strictly inside an unexpired outer budget", async () => {
+    const { runnerLog, summary, skipTests } = await runGenuineSlowScenario({
+      sleepMs: 2_200,
+      windowsTimeoutSec: 2,
+      platform: "windows",
+    });
+
+    expect(summary).toContain("wall over suite bound (2000ms)");
+    expect(summary).not.toContain("deadline expired");
+    expect(skipTests).toEqual(["pkg/test/a.test.ts"]);
+    expect(readLines(runnerLog)).toHaveLength(1);
+  }, 60_000);
+
+  it("yields an advisory deadline-expiry verdict for a no-target full-suite re-run crossing the wall", async () => {
     const { runtime, res, runnerLog, summary } = await runDeadlineScenario({
       sleepMs: 3_200,
       summary: "the suite flakes",

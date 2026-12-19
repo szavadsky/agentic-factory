@@ -407,7 +407,8 @@ async function runFocusedTests(
   deadline: ConfirmationDeadline,
 ): Promise<FocusedRun | DevPipelineError> {
   const label = files.length > 0 ? files.join(", ") : "the full test suite";
-  if (Date.now() >= deadline.expiresAtMs) {
+  const remainingSec = (deadline.expiresAtMs - Date.now()) / 1000;
+  if (remainingSec <= 0) {
     return expiredError(kind, deadline, `starting the re-run of ${label}`);
   }
   const policyTimeoutSec =
@@ -420,11 +421,8 @@ async function runFocusedTests(
           deadline.timeoutSec,
           deadline.boundMs / 1000 + SLOW_TIMEOUT_SLACK_SEC,
         );
-  // In-flight run may use slack past the deadline, never a fresh timeout.
-  const effectiveTimeoutSec = Math.min(
-    policyTimeoutSec,
-    (deadline.expiresAtMs - Date.now()) / 1000 + SLOW_TIMEOUT_SLACK_SEC,
-  );
+  // Policy slack stays inside the remaining wall, never a fresh timeout.
+  const effectiveTimeoutSec = Math.min(policyTimeoutSec, remainingSec);
   // Printed to the millisecond: the remaining-wall derivation otherwise
   // surfaces float noise such as 0.6990000000000001s in the verdict.
   const effectivePrintSec = Math.round(effectiveTimeoutSec * 1000) / 1000;
@@ -444,7 +442,11 @@ async function runFocusedTests(
     if (result.aborted)
       return { error: `${kind} concern re-run was aborted${cleanupSuffix}` };
     if (result.timedOut) {
-      if (kind === "too-slow" && result.durationMs > deadline.boundMs) {
+      if (
+        kind === "too-slow" &&
+        result.durationMs > deadline.boundMs &&
+        Date.now() < deadline.expiresAtMs
+      ) {
         return {
           ok: false,
           durationMs: result.durationMs,
@@ -462,11 +464,7 @@ async function runFocusedTests(
         couldNotStart: true,
       };
     }
-    // Too-slow evidence is not a late success; it keeps its classification.
-    if (
-      !(kind === "too-slow" && result.durationMs > deadline.boundMs) &&
-      Date.now() > deadline.expiresAtMs
-    ) {
+    if (Date.now() >= deadline.expiresAtMs) {
       return expiredError(kind, deadline, `the re-run of ${label} finished`);
     }
     if (result.code === 0) {
