@@ -216,6 +216,7 @@
         "test/kernel/concern-fold-texts.test.ts",
         "test/kernel/concern-disposition-turn.test.ts",
         "test/kernel/concern-disposition-turn-derivation.test.ts",
+        "test/kernel/concern-live-steer.test.ts",
         "test/kernel/concern-authority.test.ts",
         "test/kernel/concern-gating.test.ts",
         "test/kernel/concern-architect-turn-disposal.test.ts",

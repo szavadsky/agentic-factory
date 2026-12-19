@@ -31,6 +31,7 @@ import {
 import {
   awaitPmTurn,
   finishPmTurn,
+  liveSteerBinding,
   startPmTurnWithBaseline,
 } from "./dispatch-pm-turn.js";
 import { pollErrorResult, reloadHolds } from "./dispatch-poll.js";
@@ -123,8 +124,7 @@ async function runStallStage(state: DispatchState): Promise<Wave | undefined> {
     state.iteration,
   );
   if (!run) return undefined;
-  // Same single-flight tracker the debounced trigger reads: one PM concern
-  // route, never two turns at once.
+  // Same single-flight tracker as the debounced trigger: one concern route.
   let stalled: Awaited<ReturnType<typeof runStallPm>> | undefined;
   const handle = await startPmTurnWithBaseline(state, "concern", async () => {
     stalled = await runBoundaryTurn(
@@ -136,6 +136,7 @@ async function runStallStage(state: DispatchState): Promise<Wave | undefined> {
           state: snapshot,
           slugs,
           cwd: state.runtime.paths.goalCheckout,
+          ...liveSteerBinding(state),
         }),
     );
     // The turn may have marked concerns even when no park continued: reload

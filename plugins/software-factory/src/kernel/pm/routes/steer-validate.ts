@@ -33,6 +33,7 @@ export async function validateSteerTurn(
     scope?: PmScope;
     /** Steers attributed to several epics: one answer cannot serve them all. */
     sharedSteers?: ReadonlySet<string>;
+    requireRoutes?: boolean;
   },
   plansBefore: readonly PlanSnapshot[],
   taskSnapshot: Map<string, string>,
@@ -44,6 +45,40 @@ export async function validateSteerTurn(
     plansBefore,
     taskSnapshot,
   );
+  const routeFindings = await steerRouteFindings(
+    runtime,
+    {
+      scope: opts.scope,
+      claim: opts.claim,
+      sharedSteers: opts.sharedSteers,
+      requireRoutes: opts.requireRoutes,
+    },
+    taskSnapshot,
+    outcome,
+    { texts, tasks, parseFindings },
+  );
+  return [...new Set([...findings, ...routeFindings])];
+}
+
+export async function steerRouteFindings(
+  runtime: KernelRuntime,
+  opts: {
+    scope?: PmScope;
+    claim: readonly Steer[];
+    /** Steers attributed to several epics: one answer cannot serve them all. */
+    sharedSteers?: ReadonlySet<string>;
+    requireRoutes?: boolean;
+  },
+  taskSnapshot: Map<string, string>,
+  outcome: Outcome | undefined,
+  turn: Pick<
+    Awaited<ReturnType<typeof reconcileTurn>>,
+    "texts" | "tasks" | "parseFindings"
+  >,
+  justified?: Parameters<typeof steerWriteFindings>[6],
+): Promise<string[]> {
+  const { texts, tasks, parseFindings } = turn;
+  const findings: string[] = [];
   const routes = outcome?.steerRoutes ?? [];
   const claimed = new Set(opts.claim.map((steer) => steer.id));
   const scan = scanSteerRoutes(routes, claimed);
@@ -60,7 +95,9 @@ export async function validateSteerTurn(
     ),
   );
   findings.push(...sharedSteerFindings(routes, opts.sharedSteers));
-  findings.push(...unroutedSteerFindings(opts.claim, scan.routeOf));
+  if (opts.requireRoutes !== false) {
+    findings.push(...unroutedSteerFindings(opts.claim, scan.routeOf));
+  }
   findings.push(
     ...(await steerRouteDetailFindings(runtime, routes, claimed, tasks)),
   );
@@ -81,10 +118,11 @@ export async function validateSteerTurn(
         taskSnapshot,
         texts,
         tasks,
+        justified,
       ),
     );
   }
-  return [...new Set(findings)];
+  return findings;
 }
 
 /**

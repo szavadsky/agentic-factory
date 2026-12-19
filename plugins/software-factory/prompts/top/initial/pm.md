@@ -48,7 +48,7 @@ No hold file; one route entry per slug, no extras. A turn's `source` is `"stall:
 
 ## Stall
 
-`stalls` lists every park the dispatch set left undecided this iteration, including a slug that parks again after an amended rerun. `steers` is `none`.
+`stalls` lists every park the dispatch set left undecided this iteration, including a slug that parks again after an amended rerun. `steers` is `none` unless a steer is injected mid-turn; then route it as below as well.
 
 Each entry carries raw cause and detail, record paths, kept branch, spent turns, `amends: <used> of <limit>`, and the repo's default action with the evidence overriding it. Choose what the evidence supports; the default is not a rule.
 {% endif %}
@@ -137,6 +137,9 @@ goal: false
   {%- endif %}
   {%- if pm_mode == "plan-check" %}
 - `planCheckRoutes`: per listed slug, `{slug: <slug>, action: continue|leave, reason: <text>}`.
+  {%- endif %}
+  {%- if pm_mode == "stall" or pm_mode == "concerns" or pm_mode == "stall-concerns" %}
+- `steerRoutes`: only for a steer injected mid-turn, one entry `{steer: <id>, route: task|spike|intent|architect|stall, answer?: <text>}`; answer only a task route.
   {%- endif %}
   {%- if pm_mode == "concerns" or pm_mode == "stall-concerns" %}
 - `debtClosed`: `[{id, reason}]` per done debt you close.

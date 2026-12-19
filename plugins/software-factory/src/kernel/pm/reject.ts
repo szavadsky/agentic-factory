@@ -77,6 +77,7 @@ export function stallAttempt(
   debts: readonly OpenDebt[],
   judgedAtStart: ReadonlySet<string>,
   guard: StallGuard,
+  steerHoldIds?: () => readonly string[],
 ): <T>(work: () => Promise<T>) => Promise<T> {
   return <T>(work: () => Promise<T>): Promise<T> =>
     attemptRung(
@@ -91,6 +92,7 @@ export function stallAttempt(
           debts,
           judgedAtStart,
           error,
+          steerHoldIds?.() ?? [],
         ).catch((rollbackErr) => {
           logger.error(
             `stall PM interrupted rollback failed: ${errorMessage(rollbackErr)}`,
@@ -113,6 +115,7 @@ async function rollbackInterruptedRung(
   debts: readonly OpenDebt[],
   judgedAtStart: ReadonlySet<string>,
   error: unknown,
+  extraHoldIds: readonly string[] = [],
 ): Promise<void> {
   const message = errorMessage(error);
   logger.error(`stall PM rung interrupted: ${message}`);
@@ -121,6 +124,7 @@ async function rollbackInterruptedRung(
     [
       ...concerns.map((concern) => concern.id),
       ...debts.flatMap((debt) => (debt.id ? [debt.id] : [])),
+      ...extraHoldIds,
     ],
     judgedAtStart,
   );

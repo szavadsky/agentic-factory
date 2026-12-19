@@ -25,7 +25,11 @@ import {
   pollErrorResult,
   reloadHolds,
 } from "./dispatch-poll.js";
-import { finishPmTurn, startPmTurnWithBaseline } from "./dispatch-pm-turn.js";
+import {
+  finishPmTurn,
+  liveSteerBinding,
+  startPmTurnWithBaseline,
+} from "./dispatch-pm-turn.js";
 import { dispatchable } from "./dispatch-start.js";
 import { settledTurns } from "./dispatch-state.js";
 import type {
@@ -260,6 +264,7 @@ async function startConcernTurn(
           slugs: [],
           cwd: state.runtime.paths.goalCheckout,
           running: { has: (slug) => state.running.has(slug) },
+          ...liveSteerBinding(state),
         }),
     );
     return reloadHolds(state, "holds after the concern turn");

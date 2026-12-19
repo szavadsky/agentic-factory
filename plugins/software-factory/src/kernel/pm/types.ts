@@ -82,6 +82,30 @@ export type PmFlowRun =
 /** One entry of a steer turn's `steerRoutes`. */
 export type SteerRouteEntry = NonNullable<Outcome["steerRoutes"]>[number];
 
+/**
+ * Which follow-up slugs a stall turn resumed; a cancel spends its slug
+ * and a leave keeps it for the architect, as on a plan-check turn.
+ */
+export interface StallResult {
+  continued: string[];
+  left: string[];
+}
+
+/**
+ * Validation of a stall turn's writes: `findings` are the hard graph
+ * findings the turn still raises, and any such finding fails the rung;
+ * `unjudged` lists the concerns the turn left unjudged, which defer to
+ * the next concern turn; and `folded` lists the slugs of baseline items
+ * excused as pre-existing (folded into the baseline) rather than
+ * introduced by the turn, whose baseline revisions are refreshed on
+ * acceptance.
+ */
+export interface StallTurnValidation {
+  findings: string[];
+  unjudged: { id: string; message: string }[];
+  folded: readonly string[];
+}
+
 /** One rung's alias and the mandate it ran under. */
 export interface PmRungStep {
   alias: string;

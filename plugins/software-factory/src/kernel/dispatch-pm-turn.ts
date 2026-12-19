@@ -13,8 +13,23 @@ import type {
   PmTurnHandle,
   PmTurnKind,
 } from "./dispatch-types.js";
-import { readHolds } from "./mailbox.js";
+import { readHolds, type Steer } from "./mailbox.js";
+import type { LiveSteerSessions } from "./sessions.js";
 import type { TaskFile } from "./types.js";
+
+/**
+ * The live-steer binding for a pass: the tracked sessions, and a claim
+ * callback that records each claimed steer as seen so it is not reclaimed.
+ */
+export function liveSteerBinding(state: DispatchState): {
+  liveSteers: LiveSteerSessions;
+  onClaim: (steer: Steer) => void;
+} {
+  return {
+    liveSteers: state.liveSteers,
+    onClaim: (steer) => state.seenSteers.add(steer.id),
+  };
+}
 
 /** Starts the single boundary PM turn and tracks it on the dispatch state. */
 export function startPmTurn(
