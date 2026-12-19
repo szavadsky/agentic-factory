@@ -50,7 +50,7 @@ const ALLOWLIST: Record<string, string> = {
   "src/core/os/windows-window-types.ts":
     "Windows window-observer platform source: exercised by tests; production wiring not yet landed",
   "src/core/os/console-wrapper.ts":
-    "Windows detached-console wrapper invoked by path from windows.ts, not imported statically",
+    "Windows hidden-console wrapper invoked by path from windows.ts, not imported statically",
 };
 
 /** Matches `import … from "x"`, `export … from "x"`, including `import type`. */
