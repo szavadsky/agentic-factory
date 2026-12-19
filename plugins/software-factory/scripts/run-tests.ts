@@ -58,6 +58,7 @@ import {
   TEST_SLOT_HELD_ENV,
   testSlotCount,
   testSlotDir,
+  testSlotWaitMs,
   workersPerSlot,
 } from "../src/core/test-slots.js";
 import { skippedTestFiles } from "../src/kernel/cicd-skip.js";
@@ -115,10 +116,11 @@ const WORKERS = Math.min(
 );
 
 /**
- * How long, in seconds, a run waits for a host test slot before giving up.
- * Overridable with `FACTORY_SLOT_WAIT_SEC`; defaults to 600.
+ * How long, in milliseconds, a run waits for a host test slot before giving
+ * up. This is the shared bound used by both the runner and the raw preload,
+ * so concurrent runs wait consistently regardless of how they are started.
  */
-const SLOT_WAIT_SEC = positiveSecEnv("FACTORY_SLOT_WAIT_SEC", 600);
+const SLOT_WAIT_MS = testSlotWaitMs(process.env);
 
 /**
  * How long, in milliseconds, slot waiting lasts before the waiting line is
@@ -305,7 +307,7 @@ if (!process.env[TEST_SLOT_HELD_ENV]) {
       dir: testSlotDir(process.env),
       slots: SLOTS,
       hostOs: hostOs(),
-      timeoutMs: SLOT_WAIT_SEC * 1000,
+      timeoutMs: SLOT_WAIT_MS,
       cancelled: () => interrupted !== undefined,
       onWait: () => {
         if (waitAnnounce !== undefined) return;

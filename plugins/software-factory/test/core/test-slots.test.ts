@@ -5,6 +5,7 @@ import type { OsProcess } from "../../src/core/os/types.js";
 import {
   acquireTestSlot,
   TestSlotTimeoutError,
+  testSlotWaitMs,
 } from "../../src/core/test-slots.js";
 import type { SlotRequest } from "../../src/core/test-slots-types.js";
 import { makeTmp, removeTree } from "../helpers/tmp.js";
@@ -50,6 +51,13 @@ function setup(): { dir: string; slotDir: string } {
 }
 
 describe("host test slots (snapshot + token identity)", () => {
+  it("bounds the slot wait from FACTORY_SLOT_WAIT_SEC (default 600 s)", () => {
+    expect(testSlotWaitMs({})).toBe(600_000);
+    expect(testSlotWaitMs({ FACTORY_SLOT_WAIT_SEC: "2" })).toBe(2_000);
+    expect(testSlotWaitMs({ FACTORY_SLOT_WAIT_SEC: "0" })).toBe(600_000);
+    expect(testSlotWaitMs({ FACTORY_SLOT_WAIT_SEC: "soon" })).toBe(600_000);
+  });
+
   it("reclaims a slot whose holder pid was reused (token differs)", async () => {
     const { dir, slotDir } = setup();
     try {

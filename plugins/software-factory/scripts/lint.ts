@@ -110,8 +110,15 @@ export function assembleLintGate(run: LintGateRun): LintGateResult {
  * the report uncapped (the report's diagnostic cap can drop the errors
  * entirely, as the lint-ratchet merge-checks log did) and runs even when the
  * report is red: that red run is exactly when it must survive.
+ *
+ * Progress goes to the `onProgress` callback only, never `result.output`,
+ * preserving the cap-tail guarantee while long passes stay visible live.
  */
-export function runLintGate(root: string): LintGateResult {
+export function runLintGate(
+  root: string,
+  onProgress?: (pass: string) => void,
+): LintGateResult {
+  onProgress?.("checks");
   const problems = lintGateProblems(root);
   const toolOutput: string[] = [];
   const bin = path.join(root, "node_modules", ".bin");
@@ -134,7 +141,9 @@ export function runLintGate(root: string): LintGateResult {
     return result.status ?? 1;
   }
 
+  onProgress?.("biome report");
   const report = runBinary("biome", ["lint", "."]);
+  onProgress?.("biome errors");
   const errors = runBinary("biome", [
     "lint",
     ".",
@@ -151,6 +160,7 @@ export function runLintGate(root: string): LintGateResult {
     });
   }
 
+  onProgress?.("knip");
   const knip = runBinary("knip", []);
   return assembleLintGate({ report, errors, knip, toolOutput, problems });
 }
@@ -159,7 +169,9 @@ if (import.meta.main) {
   const root = path.resolve(
     process.argv[2] ?? path.join(import.meta.dir, ".."),
   );
-  const result = runLintGate(root);
+  const result = runLintGate(root, (pass) => {
+    process.stderr.write(`lint: ${pass}...\n`);
+  });
   process.stderr.write(result.output);
   process.exit(result.code);
 }

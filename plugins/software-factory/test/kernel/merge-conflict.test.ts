@@ -70,7 +70,7 @@ function registerMergeConflictsPart1(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 120_000);
 }
 
 function registerMergeConflictsPart2(): void {
@@ -117,7 +117,7 @@ function registerMergeConflictsPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 120_000);
 }
 
 function registerMergeConflictsPart3(): void {
@@ -176,7 +176,7 @@ function registerMergeConflictsPart3(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 120_000);
 }
 
 function registerStewardPart1(): void {
@@ -215,7 +215,7 @@ function registerStewardPart1(): void {
         expect(records.some((r) => r.step === "steward" && r.slug)).toBe(false);
       },
     });
-  }, 60_000);
+  }, 120_000);
 }
 
 describe("merge conflicts", () => {

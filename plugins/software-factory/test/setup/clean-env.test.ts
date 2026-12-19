@@ -107,6 +107,50 @@ describe("clean-env preload", () => {
     }
   });
 
+  it("refuses a raw bun test when the bounded slot wait expires", async () => {
+    const dir = makeTmp("clean-env-slot-wait-");
+    const slotDir = path.join(dir, "slots");
+    const marker = path.join(dir, "ran.txt");
+    const testFile = writeTestFile(
+      dir,
+      "refused.test.ts",
+      [
+        'import { expect, it } from "bun:test";',
+        'import fs from "node:fs";',
+        'it("marks run", () => {',
+        `  fs.writeFileSync(${JSON.stringify(marker)}, "ran");`,
+        "  expect(true).toBe(true);",
+        "});",
+      ].join("\n"),
+    );
+
+    const release = await acquireTestSlot({
+      dir: slotDir,
+      slots: 1,
+      hostOs: hostOs(),
+    });
+    expect(release).toBeDefined();
+    try {
+      const result = spawnSync(process.execPath, ["test", testFile], {
+        cwd: PACKAGE_ROOT,
+        encoding: "utf8",
+        env: unslottedEnv({
+          FACTORY_TEST_SLOTS: "1",
+          FACTORY_TEST_SLOT_DIR: slotDir,
+          FACTORY_SLOT_WAIT_SEC: "1",
+        }),
+        timeout: 60_000,
+      });
+      expect(result.error).toBeUndefined();
+      expect(result.status).toBe(126);
+      expect(result.stderr).toContain("bun test: test slot wait exceeded");
+      expect(result.stderr).toContain(`held by pid ${process.pid}`);
+      expect(fs.existsSync(marker)).toBe(false);
+    } finally {
+      release?.();
+    }
+  }, 60_000);
+
   it("takes one slot per raw invocation across parallel workers and isolate files", async () => {
     const dir = makeTmp("clean-env-parallel-");
     const slotDir = path.join(dir, "slots");

@@ -32,6 +32,11 @@ const TEST_SLOTS_ENV = "FACTORY_TEST_SLOTS";
 /** Overrides the slot directory; tests set it to keep off the host pool. */
 const TEST_SLOT_DIR_ENV = "FACTORY_TEST_SLOT_DIR";
 /**
+ * Bounds the admission wait, in seconds, for both the runner and the raw
+ * `bun test` preload.
+ */
+export const TEST_SLOT_WAIT_ENV = "FACTORY_SLOT_WAIT_SEC";
+/**
  * Set by an outer run (a test process): a runner or raw `bun test` it spawns
  * is nested and skips admission, since its parent already holds the capacity
  * it would wait for.
@@ -73,6 +78,17 @@ export class TestSlotTimeoutError extends Error {
 export function testSlotCount(env: NodeJS.ProcessEnv): number {
   const slots = Number(env[TEST_SLOTS_ENV]);
   return Number.isSafeInteger(slots) && slots > 0 ? slots : DEFAULT_SLOTS;
+}
+
+/** The default admission wait bound, in milliseconds. */
+const DEFAULT_SLOT_WAIT_MS = 600_000;
+
+/** The admission wait bound: a positive finite override in seconds, else the default. */
+export function testSlotWaitMs(env: NodeJS.ProcessEnv): number {
+  const seconds = Number(env[TEST_SLOT_WAIT_ENV]);
+  return Number.isFinite(seconds) && seconds > 0
+    ? seconds * 1000
+    : DEFAULT_SLOT_WAIT_MS;
 }
 
 /** Workers one holder may run: an equal share of the cores, at least one. */
