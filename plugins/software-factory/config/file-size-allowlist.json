@@ -3,7 +3,6 @@
   "src/kernel/flow-turn.ts": "split-flow-turn",
   "test/core/proc-windows-abort.test.ts": "split-proc-windows-abort-test",
   "test/kernel/containment.test.ts": "split-containment-test",
-  "test/kernel/multirepo-tree-seam.test.ts": "split-multirepo-tree-seam-test",
   "test/kernel/seam-reap.test.ts": "split-seam-reap-test",
   "test/kernel/turn-seam-reap.test.ts": "split-turn-seam-reap-test",
   "test/kernel/task-design.test.ts": "split-task-design-test",
