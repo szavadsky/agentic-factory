@@ -506,16 +506,19 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   `.factory/artifacts/<goal>/.omp/lsp.json`), using a portable
   launcher script run by Bun: it prefers a provisioned
   `yaml-language-server` (PATH or the pinned local package) and otherwise
-  runs `bun x --bun yaml-language-server@2.0.0 --stdio` with a writable temp
-  cache; pre-flight refuses the launch when `bun` is not on PATH. On omp every turn installs
+  runs `bun x --bun yaml-language-server@2.0.0 --stdio` with a freshly
+  allocated private writable temp cache, preserving the operator's home and
+  registry configuration; pre-flight refuses the launch when `bun` is not on PATH. On omp every turn installs
   that config into its own cwd (`<cwd>/.omp/.lsp.json`, added to the clone's
   `.git/info/exclude` and never committed) and omp runs without `--no-lsp`.
   The root install supplies the local `tsc`, biome and server binaries used
   for repo LSP. The config maps YAML artifacts (`outcome.yaml`, `outcome/*.yaml`, declared
   outcome paths, hold files, `class.yaml`) to their schemas and sends task files to a bundled frontmatter
   server, because a YAML server would parse a task's Markdown body as a second
-  document. Artifact schema fileMatch globs are URI-compatible
-  forward-slash paths, and the frontmatter server decodes file URIs with the
+  document. Artifact schema fileMatch globs are canonical
+  file-URI forward-slash paths (lower-case drive/UNC authority, `#`/`?`
+  percent-escaped), and a schema path containing `#` is emitted as a `file:`
+  URI; the frontmatter server decodes file URIs with the
   platform API (including Windows drive and UNC paths). Artifact LSP remains omp-only: harnesses without an LSP surface
   (opencode, pi, codex) ignore the flag and keep the validation command.
 - `limits`: `iterations` (default 1; top-architect passes only), `epicConsults`

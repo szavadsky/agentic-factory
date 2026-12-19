@@ -18,7 +18,7 @@ bun install --frozen-lockfile --silent
 bun install --cwd plugins/software-factory --frozen-lockfile --silent
 ```
 
-The root install supplies local `tsc`, Biome and YAML/JSON LSP servers referenced by the configs; omp's TypeScript and Biome servers use those installed binaries, while YAML/JSON and Claude/Zed use `bun x` package specs (no `bunx` shim dependency). The artifact YAML launcher prefers a provisioned server and falls back to a writable temp cache.
+The root install supplies local `tsc`, Biome and YAML/JSON LSP servers referenced by the configs; omp's TypeScript and Biome servers use those installed binaries, while YAML/JSON and Claude/Zed use `bun x` package specs (no `bunx` shim dependency). The artifact YAML launcher prefers a provisioned server and falls back to a private writable temp cache.
 
 Releases ship the plugin as a self-contained tarball (Bun only): download
 `software-factory-<version>.tar.gz` from

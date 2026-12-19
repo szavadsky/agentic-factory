@@ -95,16 +95,59 @@ function localServer(
   return undefined;
 }
 
-/** The writable temp cache Bun's fallback `bun x` uses instead of a read-only home cache. */
-function fallbackCacheRoot(tmpDir: string): string {
-  const owner =
-    typeof process.getuid === "function" ? String(process.getuid()) : "user";
-  return path.join(tmpDir, `factory-yaml-lsp-cache-${owner}`);
+/**
+ * A fresh, private directory for Bun's fallback `bun x` instead of a
+ * read-only home cache. Never reuses an existing path: `mkdtempSync`
+ * allocates the directory atomically, so a pre-planted symlink at a
+ * predictable name can never be followed. The new directory is verified
+ * with `lstatSync` (a real directory, not a symlink, and — on POSIX —
+ * owned by the current user), tightened to mode 0700 on POSIX, and given
+ * `tmp` and `cache` subdirectories. On any validation failure the new
+ * directory is removed and the error is rethrown.
+ */
+function privateCacheRoot(tmpDir: string): string {
+  let dir: string | undefined;
+  try {
+    dir = fs.mkdtempSync(path.join(tmpDir, "factory-yaml-lsp-"));
+    const stat = fs.lstatSync(dir);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) {
+      throw new Error(
+        `yaml-server: private cache root ${dir} is not a directory`,
+      );
+    }
+    if (process.platform !== "win32") {
+      if (
+        typeof process.getuid === "function" &&
+        stat.uid !== process.getuid()
+      ) {
+        throw new Error(
+          `yaml-server: private cache root ${dir} is not owned by the current user`,
+        );
+      }
+      fs.chmodSync(dir, 0o700);
+    }
+    for (const subdir of ["tmp", "cache"] as const) {
+      const subdirPath = path.join(dir, subdir);
+      fs.mkdirSync(subdirPath, { mode: 0o700 });
+      if (process.platform !== "win32") {
+        fs.chmodSync(subdirPath, 0o700);
+      }
+    }
+    return dir;
+  } catch (err) {
+    if (dir !== undefined) {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch {}
+    }
+    throw err;
+  }
 }
 
 /**
  * Chooses how to launch the YAML server: provisioned executable first, then a
- * pinned local package under Bun, then `bun x` with a writable temp cache.
+ * pinned local package under Bun, then `bun x` with only cache/temp redirected
+ * to a writable temp directory, preserving the original home and registry config.
  */
 export function resolveYamlLspLaunch(
   options: YamlLspLaunchOptions,
@@ -122,22 +165,19 @@ export function resolveYamlLspLaunch(
     return { command: bun, args: [local, ...options.packageArgs] };
   }
 
-  const cacheRoot = fallbackCacheRoot(options.tmpDir ?? os.tmpdir());
-  const bunInstall = path.join(cacheRoot, ".bun");
-  const cacheDir = path.join(bunInstall, "install", "cache");
-  fs.mkdirSync(cacheDir, { recursive: true, mode: 0o700 });
+  const cacheRoot = privateCacheRoot(options.tmpDir ?? os.tmpdir());
+  const tmpRoot = path.join(cacheRoot, "tmp");
+  const cacheDir = path.join(cacheRoot, "cache");
   return {
     command: bun,
     args: ["x", "--bun", options.spec, ...options.packageArgs],
     env: {
-      HOME: cacheRoot,
-      USERPROFILE: cacheRoot,
-      TMPDIR: cacheRoot,
-      TMP: cacheRoot,
-      TEMP: cacheRoot,
-      BUN_TMPDIR: cacheRoot,
-      BUN_INSTALL: bunInstall,
+      TMPDIR: tmpRoot,
+      TMP: tmpRoot,
+      TEMP: tmpRoot,
+      BUN_TMPDIR: tmpRoot,
       BUN_INSTALL_CACHE_DIR: cacheDir,
+      XDG_CACHE_HOME: cacheDir,
     },
   };
 }
@@ -156,6 +196,14 @@ function runLauncher(): void {
     cwd: process.cwd(),
     scriptDir: import.meta.dir,
   });
+  if (launch.env?.BUN_TMPDIR) {
+    const cacheRoot = path.dirname(launch.env.BUN_TMPDIR);
+    process.once("exit", () => {
+      try {
+        fs.rmSync(cacheRoot, { recursive: true, force: true });
+      } catch {}
+    });
+  }
   let child: ReturnType<typeof Bun.spawn>;
   try {
     child = Bun.spawn([launch.command, ...launch.args], {

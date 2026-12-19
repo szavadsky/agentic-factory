@@ -319,15 +319,52 @@ function artifactLSPPart1() {
 
   it("normalizes Windows artifact paths to slash-separated LSP globs", () => {
     expect(lspGlobPath("C:\\goal\\records\\**\\outcome.yaml")).toBe(
-      "C:/goal/records/**/outcome.yaml",
+      "c:/goal/records/**/outcome.yaml",
     );
     expect(lspGlobPath("D:\\records\\outcome\\*.yaml")).toBe(
-      "D:/records/outcome/*.yaml",
+      "d:/records/outcome/*.yaml",
+    );
+    expect(lspGlobPath("C:\\Team #1\\outcome.yaml")).toBe(
+      "c:/Team %231/outcome.yaml",
+    );
+    expect(lspGlobPath("\\\\SERVER\\Share\\Team #1\\outcome.yaml")).toBe(
+      "//server/Share/Team %231/outcome.yaml",
     );
     expect(lspGlobPath("\\\\server\\share\\goal\\class.yaml")).toBe(
       "//server/share/goal/class.yaml",
     );
     expect(lspGlobPath("/tmp/goal/class.yaml")).toBe("/tmp/goal/class.yaml");
+  });
+
+  it("writes canonical schema keys and URI paths for a hash directory", async () => {
+    const hashRoot = makeTmp("goal #1-");
+    try {
+      const hashGoalDir = path.join(hashRoot, ".factory", "artifacts", "demo");
+      const hashRecordsDir = path.join(hashRoot, ".records", "demo");
+      fs.mkdirSync(hashGoalDir, { recursive: true });
+      fs.writeFileSync(path.join(hashGoalDir, "class.yaml"), "class: bigger\n");
+      await writeArtifactLsp(hashGoalDir, hashRecordsDir);
+      const schemas =
+        servers(hashGoalDir)["factory-artifacts"]?.settings?.yaml?.schemas ??
+        {};
+      expect(
+        Object.keys(schemas).some(
+          (key) => key.startsWith("file://") && key.includes("%23"),
+        ),
+      ).toBe(true);
+      expect(
+        Object.keys(schemas).some((key) => key.includes("outcome.schema.json")),
+      ).toBe(true);
+      for (const [schema, globs] of Object.entries(schemas)) {
+        if (!schema.includes("outcome.schema.json")) continue;
+        for (const glob of globs) {
+          expect(glob).toContain("%231");
+          expect(glob).not.toContain("\\");
+        }
+      }
+    } finally {
+      fs.rmSync(hashRoot, { recursive: true, force: true });
+    }
   });
 
   it("writes identical content when the launch repeats", async () => {

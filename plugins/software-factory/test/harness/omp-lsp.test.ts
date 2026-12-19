@@ -289,9 +289,9 @@ async function runOmpTurnWithLsp(
 }
 
 function ompArtifactLSPSession() {
-  it("validates a broken outcome.yaml with the generated artifact LSP config through an omp session", async () => {
+  it("validates a broken outcome.yaml with the generated artifact LSP config through an omp session from a directory containing '#'", async () => {
     const root = makeTmp("omp-lsp-session-");
-    const goalDir = path.join(root, "goal");
+    const goalDir = path.join(root, "goal #1");
     const recordDir = path.join(goalDir, "records", "r1");
     fs.mkdirSync(recordDir, { recursive: true });
     fs.writeFileSync(path.join(goalDir, "class.yaml"), "class: bigger\n");

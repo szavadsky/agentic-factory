@@ -19,7 +19,7 @@ The root install supplies the LSP servers referenced by `.claude/`, `.omp/`,
 `.zed/` and `.vscode/`. The root and plugin installs supply the local `tsc`
 and Biome binaries omp requires; omp's YAML/JSON servers, Claude and Zed use
 `bun x` package specs instead of the Windows `bunx` shim; the artifact YAML
-launcher prefers a provisioned server and falls back to a writable temp
+launcher prefers a provisioned server and falls back to a private writable temp
 cache. Headless Claude Code runs in untrusted checkouts skip project
 `.claude/skills` plugins unless `--plugin-dir` or `CLAUDE_CODE_PLUGIN_DIRS`
 names the plugin directory.

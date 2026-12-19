@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { readYaml, writeTextAtomic } from "../core/records/io.js";
 import { scriptPath } from "../core/package-root.js";
 import { goalSchemasDir } from "./outcome-schemas.js";
@@ -26,37 +27,111 @@ export function yamlLspLauncherScript(): string {
 }
 
 /**
- * Normalizes a Windows drive or UNC path for use as an LSP fileMatch glob:
- * forward slashes, preserving drive letter case. POSIX paths are untouched,
- * as LSP glob matching on Windows does not accept backslashes.
+ * Normalizes a glob path for use as an LSP fileMatch pattern: Windows
+ * backslashes become forward slashes (POSIX-leading-slash paths are left
+ * alone), a UNC authority is lower-cased, a drive letter is lower-cased, and
+ * `#`/`?` -- which `file:` URIs treat specially -- are percent-escaped.
+ * `*` wildcards are preserved.
  */
 export function lspGlobPath(globPath: string): string {
   const isDrive = /^[A-Za-z]:/.test(globPath);
   const isUnc = globPath.startsWith("\\\\") || globPath.startsWith("//");
   const isWindowsStyle =
     isDrive || isUnc || (!globPath.startsWith("/") && globPath.includes("\\"));
-  if (!isWindowsStyle) return globPath;
-  const normalized = globPath.replaceAll("\\", "/");
-  return normalized;
+  const normalized = isWindowsStyle ? globPath.replaceAll("\\", "/") : globPath;
+  const escapeFragment = (value: string): string =>
+    value.replaceAll("#", "%23").replaceAll("?", "%3F");
+  if (normalized.startsWith("//")) {
+    const rest = normalized.slice(2);
+    const slash = rest.indexOf("/");
+    const authority = slash === -1 ? rest : rest.slice(0, slash);
+    const tail = slash === -1 ? "" : rest.slice(slash);
+    return `//${authority.toLowerCase()}${escapeFragment(tail)}`;
+  }
+  if (/^[A-Za-z]:/.test(normalized)) {
+    return (
+      normalized.charAt(0).toLowerCase() + escapeFragment(normalized.slice(1))
+    );
+  }
+  return escapeFragment(normalized);
+}
+
+/** Percent-encodes one path segment, keeping `*` wildcards intact. */
+function encodeRawSegment(segment: string): string {
+  return segment
+    .split("*")
+    .map((part) => encodeURIComponent(part))
+    .join("*");
 }
 
 /**
- * The `lspGlobPath` variants for a glob: for a Windows drive path, both drive
- * letter cases and each with the drive colon percent-encoded, as clients
- * differ in which form they match; otherwise just the normalized path.
+ * The fully percent-encoded form of a glob path: the same slash and UNC
+ * authority normalization as `lspGlobPath`, each path segment encoded with
+ * `encodeRawSegment`, and a drive colon kept literal.
+ */
+function rawGlobPath(globPath: string): string {
+  const isDrive = /^[A-Za-z]:/.test(globPath);
+  const isUnc = globPath.startsWith("\\\\") || globPath.startsWith("//");
+  const isWindowsStyle =
+    isDrive || isUnc || (!globPath.startsWith("/") && globPath.includes("\\"));
+  const normalized = isWindowsStyle ? globPath.replaceAll("\\", "/") : globPath;
+  if (normalized.startsWith("//")) {
+    const rest = normalized.slice(2);
+    const slash = rest.indexOf("/");
+    const authority = slash === -1 ? rest : rest.slice(0, slash);
+    const tail = slash === -1 ? "" : rest.slice(slash);
+    const encodedTail = tail
+      .split("/")
+      .map((segment) => encodeRawSegment(segment))
+      .join("/");
+    return `//${authority.toLowerCase()}${encodedTail}`;
+  }
+  if (/^[A-Za-z]:/.test(normalized)) {
+    const encodedRest = normalized
+      .slice(2)
+      .split("/")
+      .map((segment) => encodeRawSegment(segment))
+      .join("/");
+    return `${normalized.slice(0, 2)}${encodedRest}`;
+  }
+  return normalized
+    .split("/")
+    .map((segment) => encodeRawSegment(segment))
+    .join("/");
+}
+
+/**
+ * The glob patterns for a path, canonical form first: `lspGlobPath`, then the
+ * fully encoded `rawGlobPath`; for a Windows drive path also the opposite-case
+ * raw variant and the `%3A` drive-colon variants of the raw forms, as clients
+ * differ in which form they match.
  */
 function lspGlobPatterns(globPath: string): string[] {
-  const base = lspGlobPath(globPath);
-  if (!/^[A-Za-z]:/.test(base)) return [base];
-  const lowercased = base.charAt(0).toLowerCase() + base.slice(1);
-  return [
-    ...new Set([
-      base,
-      lowercased,
-      base.replace(":", "%3A"),
-      lowercased.replace(":", "%3A"),
-    ]),
-  ];
+  const canonical = lspGlobPath(globPath);
+  const raw = rawGlobPath(globPath);
+  const patterns = [canonical, raw];
+  if (/^[A-Za-z]:/.test(raw)) {
+    const first = raw.charAt(0);
+    const opposite =
+      first === first.toLowerCase()
+        ? first.toUpperCase() + raw.slice(1)
+        : first.toLowerCase() + raw.slice(1);
+    patterns.push(
+      opposite,
+      raw.replace(":", "%3A"),
+      opposite.replace(":", "%3A"),
+    );
+  }
+  return [...new Set(patterns)];
+}
+
+/**
+ * The schema URI key for a schema path: a path containing `#` would be read
+ * as a fragment by `file:` URL parsers, so it is converted to a `file:` URL
+ * (which percent-encodes the `#`); clean paths stay as-is.
+ */
+function schemaKey(schemaPath: string): string {
+  return schemaPath.includes("#") ? pathToFileURL(schemaPath).href : schemaPath;
 }
 
 /**
@@ -107,20 +182,20 @@ export function artifactLspConfig(
             validate: true,
             schemaStore: { enable: false },
             schemas: {
-              [path.join(schemas, "outcome.schema.json")]: [
+              [schemaKey(path.join(schemas, "outcome.schema.json"))]: [
                 ...lspGlobPatterns(path.join(recordsDir, "**/outcome.yaml")),
                 ...lspGlobPatterns(path.join(recordsDir, "**/outcome/*.yaml")),
                 ...declaredOutcomes.flatMap((outcome) =>
                   lspGlobPatterns(outcome),
                 ),
               ],
-              [path.join(schemas, "hold.schema.json")]: [
+              [schemaKey(path.join(schemas, "hold.schema.json"))]: [
                 ...lspGlobPatterns(path.join(dir, "mailbox/holds/*.yaml")),
               ],
-              [path.join(schemas, "class.schema.json")]: [
+              [schemaKey(path.join(schemas, "class.schema.json"))]: [
                 ...lspGlobPatterns(path.join(dir, "class.yaml")),
               ],
-              [path.join(schemas, "infra.schema.json")]: [
+              [schemaKey(path.join(schemas, "infra.schema.json"))]: [
                 ...lspGlobPatterns(path.join(dir, "infra.yaml")),
               ],
             },

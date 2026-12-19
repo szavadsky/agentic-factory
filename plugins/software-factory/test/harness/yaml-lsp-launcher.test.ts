@@ -1,8 +1,12 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 import { resolveYamlLspLaunch } from "../../src/harness/lsp/yaml-server.js";
 import { makeTmp } from "../helpers/tmp.js";
+
+setDefaultTimeout(60_000);
 
 const SPEC = "yaml-language-server@2.0.0";
 
@@ -28,6 +32,75 @@ function executable(dir: string, name: string): string {
       : path.join(dir, name);
   fs.writeFileSync(file, "binary\n", { mode: 0o755 });
   return file;
+}
+
+function fallbackLaunch(
+  root: string,
+  tmpDir: string,
+): ReturnType<typeof resolveYamlLspLaunch> {
+  const cwd = path.join(root, "worktree");
+  fs.mkdirSync(cwd, { recursive: true });
+  localPackage(cwd, "1.0.0");
+  return resolveYamlLspLaunch({
+    spec: SPEC,
+    packageArgs: ["--stdio"],
+    cwd,
+    pathEnv: "",
+    scriptDir: cwd,
+    tmpDir,
+  });
+}
+
+function assertPrivateDirectory(dir: string): void {
+  const stat = fs.lstatSync(dir);
+  expect(stat.isDirectory()).toBe(true);
+  expect(stat.isSymbolicLink()).toBe(false);
+  expect(path.basename(dir).startsWith("factory-yaml-lsp-")).toBe(true);
+  if (process.platform !== "win32") {
+    expect(stat.mode & 0o077).toBe(0);
+  }
+}
+
+function tarHeader(name: string, size: number): Buffer {
+  const header = Buffer.alloc(512);
+  header.write(name, 0, 100, "utf8");
+  header.write("0000644\0", 100, 8, "ascii");
+  header.write("0000000\0", 108, 8, "ascii");
+  header.write("0000000\0", 116, 8, "ascii");
+  header.write(`${size.toString(8).padStart(11, "0")}\0`, 124, 12, "ascii");
+  header.write("00000000000\0", 136, 12, "ascii");
+  header.fill(0x20, 148, 156);
+  header.write("0", 156, 1, "ascii");
+  header.write("ustar\0", 257, 6, "ascii");
+  header.write("00", 263, 2, "ascii");
+  let checksum = 0;
+  for (const byte of header) checksum += byte;
+  header.write(`${checksum.toString(8).padStart(6, "0")}\0 `, 148, 8, "ascii");
+  return header;
+}
+
+function fakeServerTarball(): Buffer {
+  const packageJson = JSON.stringify({
+    name: "yaml-language-server",
+    version: "2.0.0",
+    bin: { "yaml-language-server": "bin/yaml-language-server.js" },
+  });
+  const script = `console.log(JSON.stringify({ marker: "fallback-ok", argv: process.argv.slice(2), home: process.env.HOME ?? null }));\n`;
+  const files: readonly (readonly [string, string])[] = [
+    ["package/package.json", packageJson],
+    ["package/bin/yaml-language-server.js", script],
+  ];
+  const chunks: Buffer[] = [];
+  for (const [name, content] of files) {
+    const data = Buffer.from(content, "utf8");
+    chunks.push(
+      tarHeader(name, data.length),
+      data,
+      Buffer.alloc((512 - (data.length % 512)) % 512),
+    );
+  }
+  chunks.push(Buffer.alloc(1024));
+  return zlib.gzipSync(Buffer.concat(chunks));
 }
 
 describe("portable YAML LSP launcher", () => {
@@ -80,34 +153,80 @@ describe("portable YAML LSP launcher", () => {
     }
   });
 
-  it("falls back to bun x with a writable temp cache when uncached", () => {
+  it("falls back to bun x with a private writable temp cache when uncached", () => {
     const root = makeTmp("yaml-launcher-fallback-");
     try {
-      const cwd = path.join(root, "worktree");
       const tmpDir = path.join(root, "tmp");
-      fs.mkdirSync(cwd, { recursive: true });
-      localPackage(cwd, "1.0.0");
-      const launch = resolveYamlLspLaunch({
-        spec: SPEC,
-        packageArgs: ["--stdio"],
-        cwd,
-        pathEnv: "",
-        scriptDir: cwd,
-        tmpDir,
-      });
+      fs.mkdirSync(tmpDir, { recursive: true });
+      const launch = fallbackLaunch(root, tmpDir);
       expect(launch.command).toBe(process.execPath);
       expect(launch.args).toEqual(["x", "--bun", SPEC, "--stdio"]);
-      const home = launch.env?.HOME;
+      const tmp = launch.env?.TMPDIR;
       const cache = launch.env?.BUN_INSTALL_CACHE_DIR;
-      expect(home?.startsWith(path.resolve(tmpDir))).toBe(true);
+      expect(tmp?.startsWith(path.resolve(tmpDir))).toBe(true);
       expect(cache?.startsWith(path.resolve(tmpDir))).toBe(true);
-      expect(launch.env?.TMPDIR?.startsWith(path.resolve(tmpDir))).toBe(true);
-      expect(launch.env?.TMP?.startsWith(path.resolve(tmpDir))).toBe(true);
-      expect(launch.env?.TEMP?.startsWith(path.resolve(tmpDir))).toBe(true);
-      expect(launch.env?.BUN_TMPDIR?.startsWith(path.resolve(tmpDir))).toBe(
-        true,
-      );
+      expect(launch.env?.TMP).toBe(tmp);
+      expect(launch.env?.TEMP).toBe(tmp);
+      expect(launch.env?.BUN_TMPDIR).toBe(tmp);
+      expect(launch.env?.XDG_CACHE_HOME).toBe(cache);
       expect(fs.existsSync(cache ?? "")).toBe(true);
+      expect(launch.env).not.toHaveProperty("HOME");
+      expect(launch.env).not.toHaveProperty("USERPROFILE");
+      expect(launch.env).not.toHaveProperty("BUN_INSTALL");
+      const privateRoot = path.dirname(tmp ?? "");
+      assertPrivateDirectory(privateRoot);
+      const owner =
+        typeof process.getuid === "function"
+          ? String(process.getuid())
+          : "user";
+      expect(path.basename(privateRoot)).not.toBe(
+        `factory-yaml-lsp-cache-${owner}`,
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("ignores pre-existing and symlinked predictable cache roots", () => {
+    const root = makeTmp("yaml-launcher-cache-attack-");
+    try {
+      const owner =
+        typeof process.getuid === "function"
+          ? String(process.getuid())
+          : "user";
+      const predictable = `factory-yaml-lsp-cache-${owner}`;
+      for (const mode of ["existing", "symlink"] as const) {
+        const tmpDir = path.join(root, `tmp-${mode}`);
+        fs.mkdirSync(tmpDir, { recursive: true });
+        const target = path.join(tmpDir, predictable);
+        const attacker = path.join(root, `attacker-${mode}`);
+        fs.mkdirSync(attacker, { recursive: true });
+        if (mode === "symlink") {
+          try {
+            fs.symlinkSync(
+              attacker,
+              target,
+              process.platform === "win32" ? "junction" : "dir",
+            );
+          } catch {
+            fs.mkdirSync(target, { mode: 0o777 });
+          }
+        } else {
+          fs.mkdirSync(target, { mode: 0o777 });
+        }
+        fs.writeFileSync(path.join(attacker, "marker"), mode);
+        const launch = fallbackLaunch(path.join(root, mode), tmpDir);
+        const tmp = launch.env?.TMPDIR ?? "";
+        const privateRoot = path.dirname(tmp);
+        assertPrivateDirectory(privateRoot);
+        expect(privateRoot).not.toBe(target);
+        expect(privateRoot.startsWith(path.resolve(tmpDir))).toBe(true);
+        expect(fs.readdirSync(attacker)).toEqual(["marker"]);
+        expect(
+          fs.readdirSync(target).length === 0 ||
+            fs.readdirSync(target).includes("marker"),
+        ).toBe(true);
+      }
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -157,6 +276,120 @@ describe("portable YAML LSP launcher", () => {
       expect(code).toBe(0);
       expect(JSON.parse(out)).toEqual({ argv: ["--stdio"] });
     } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps the user's home npmrc on a cold fallback install from a local registry", async () => {
+    const tarball = fakeServerTarball();
+    const requests: string[] = [];
+    const server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch(req) {
+        const url = new URL(req.url);
+        requests.push(url.pathname);
+        if (
+          url.pathname === "/yaml-language-server" ||
+          url.pathname === "/yaml-language-server/"
+        ) {
+          return Response.json({
+            name: "yaml-language-server",
+            "dist-tags": { latest: "2.0.0" },
+            versions: {
+              "2.0.0": {
+                name: "yaml-language-server",
+                version: "2.0.0",
+                bin: { "yaml-language-server": "bin/yaml-language-server.js" },
+                dist: {
+                  tarball: `${url.origin}/yaml-language-server/-/yaml-language-server-2.0.0.tgz`,
+                  shasum: crypto
+                    .createHash("sha1")
+                    .update(tarball)
+                    .digest("hex"),
+                  integrity: `sha512-${crypto
+                    .createHash("sha512")
+                    .update(tarball)
+                    .digest("base64")}`,
+                },
+              },
+            },
+          });
+        }
+        if (url.pathname.endsWith(".tgz")) {
+          return new Response(tarball, {
+            headers: { "content-type": "application/octet-stream" },
+          });
+        }
+        return new Response("not found", { status: 404 });
+      },
+    });
+    const root = makeTmp("yaml-launcher-registry-");
+    try {
+      const home = path.join(root, "home");
+      const cwd = path.join(root, "cwd");
+      const tmpDir = path.join(root, "private-tmp");
+      fs.mkdirSync(home, { recursive: true });
+      fs.mkdirSync(cwd, { recursive: true });
+      fs.mkdirSync(tmpDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(home, ".npmrc"),
+        `registry=http://127.0.0.1:${server.port}/\n`,
+      );
+      const launch = resolveYamlLspLaunch({
+        spec: SPEC,
+        packageArgs: ["--stdio"],
+        cwd,
+        pathEnv: "",
+        scriptDir: cwd,
+        tmpDir,
+        bunPath: process.execPath,
+      });
+      expect(launch.args).toEqual(["x", "--bun", SPEC, "--stdio"]);
+      expect(launch.env).not.toHaveProperty("HOME");
+      expect(launch.env).not.toHaveProperty("USERPROFILE");
+      const env: Record<string, string | undefined> = {
+        ...process.env,
+        HOME: home,
+        USERPROFILE: home,
+        ...launch.env,
+      };
+      delete env.NPM_CONFIG_REGISTRY;
+      delete env.npm_config_registry;
+      delete env.NPM_CONFIG_USERCONFIG;
+      const proc = Bun.spawn([launch.command, ...launch.args], {
+        cwd,
+        env,
+        stdout: "pipe",
+        stderr: "pipe",
+        windowsHide: true,
+      });
+      const [out, , code] = await Promise.all([
+        new Response(proc.stdout).text(),
+        new Response(proc.stderr).text(),
+        proc.exited,
+      ]);
+      expect(code).toBe(0);
+      const result = JSON.parse(out) as {
+        marker: string;
+        argv: string[];
+        home: string;
+      };
+      expect(result).toEqual({
+        marker: "fallback-ok",
+        argv: ["--stdio"],
+        home,
+      });
+      expect(requests).toContain("/yaml-language-server");
+      expect(requests.some((request) => request.endsWith(".tgz"))).toBe(true);
+      expect(fs.existsSync(path.join(home, ".npmrc"))).toBe(true);
+      expect(fs.existsSync(path.join(home, ".bun", "install", "cache"))).toBe(
+        false,
+      );
+      const privateRoot = path.dirname(launch.env?.BUN_TMPDIR ?? "");
+      assertPrivateDirectory(privateRoot);
+    } finally {
+      server.stop(true);
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
