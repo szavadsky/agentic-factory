@@ -282,6 +282,7 @@
         "test/kernel/inherited-red-merge.test.ts",
         "test/kernel/intent-diff.test.ts",
         "test/kernel/intent-slugs.test.ts",
+        "test/kernel/intent-slugs-pointer.test.ts",
         "test/kernel/iteration-artifacts-bounded.test.ts",
         "test/kernel/kernel-parks-agentic.test.ts",
         "test/kernel/launch-lock.test.ts",
