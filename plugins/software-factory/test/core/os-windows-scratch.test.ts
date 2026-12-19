@@ -50,7 +50,9 @@ describe("Windows shell scratch", () => {
 
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain(`resolves to ${target}`);
-    expect(problems[0]).toContain(`inside the checkout ${root}`);
+    expect(problems[0]).toContain(
+      `inside the checkout ${fs.realpathSync.native(root)}`,
+    );
     expect(problems[0]).toContain(windowsTempRoot());
     expect(fs.readdirSync(target).sort()).toEqual(before);
     expect(fs.readFileSync(sentinel, "utf8")).toBe("sibling scratch\n");
@@ -189,7 +191,9 @@ describe("Windows shell scratch", () => {
     const problems = os.shellScratchProblems();
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain(`resolves to ${target}`);
-    expect(problems[0]).toContain(`inside the checkout ${root}`);
+    expect(problems[0]).toContain(
+      `inside the checkout ${fs.realpathSync.native(root)}`,
+    );
     expect(problems[0]).toContain(windowsTempRoot());
     expect(fs.readdirSync(target).sort()).toEqual(before);
     expect(fs.readFileSync(sentinel, "utf8")).toBe("sibling scratch\n");
@@ -216,10 +220,15 @@ describe("Windows shell scratch", () => {
     const problems = os.shellScratchProblems();
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain(`resolves to ${target}`);
-    expect(problems[0]).toContain(`inside the checkout ${checkout}`);
+    expect(problems[0]).toContain(
+      `inside the checkout ${fs.realpathSync.native(checkout)}`,
+    );
     expect(problems[0]).toContain(windowsTempRoot());
     expect(fs.readdirSync(subdir).sort()).toEqual(before);
     expect(fs.readFileSync(sentinel, "utf8")).toBe("sibling scratch\n");
+    // Unlink the junction itself so file-end temp cleanup never recurses
+    // through it into the checkout subdirectory.
+    fs.rmSync(target, { force: true });
   });
 
   it("refuses a healthy target replaced by a file under a live anchor, without writing there", () => {
