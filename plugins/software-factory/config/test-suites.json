@@ -64,6 +64,7 @@
         "test/core/os-windows-shell.test.ts",
         "test/core/os-windows.test.ts",
         "test/core/os-windows-kill.test.ts",
+        "test/core/os-windows-scratch.test.ts",
         "test/core/os.test.ts",
         "test/core/seam-end.test.ts",
         "test/core/seam-job.test.ts",
