@@ -1,0 +1,9 @@
+{
+  "name": "library-probe-langgraph",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@langchain/langgraph": "1.8.1",
+    "@langchain/core": "1.5.6"
+  }
+}

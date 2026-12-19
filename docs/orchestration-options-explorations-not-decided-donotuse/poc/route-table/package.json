@@ -1,0 +1,11 @@
+{
+  "name": "route-table-poc",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "bun test"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
+  }
+}

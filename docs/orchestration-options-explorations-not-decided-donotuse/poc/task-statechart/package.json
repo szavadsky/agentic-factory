@@ -1,0 +1,13 @@
+{
+  "name": "task-statechart-poc",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@xstate/graph": "^3.0.4",
+    "xstate": "^5",
+    "yaml": "^2.9.1"
+  }
+}

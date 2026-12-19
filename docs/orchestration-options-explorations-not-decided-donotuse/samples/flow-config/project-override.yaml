@@ -1,0 +1,47 @@
+# .factory/process.yaml of a project with a web UI. Only changed keys.
+# Objects merge, lists replace (today's layering rule).
+
+flows:
+  ui:
+    steps:
+      - { id: research, prompt: researcher, alias: researcher }
+      - { id: implement, prompt: implementer, alias: implementer }
+      - { id: style, prompt: ui-style, alias: implementer }
+      - { id: checks }
+      - {
+          id: browser,
+          prompt: browser-qa,
+          alias: qa,
+          qa: true,
+          changeRequests: 1,
+        }
+      - { id: qa, prompt: qa, alias: qa, qa: true, changeRequests: 2 }
+      - { id: checks }
+      - { id: review, prompt: reviewer, alias: reviewer, review: true }
+      - { id: resolve, prompt: steward, alias: steward }
+    routes:
+      fixTarget: implement # rework never replays research
+      browser.changes: { to: style } # rule-owned (qaChanges): only its parameters change
+
+architecture:
+  planReview: { rereads: 1 } # an edited plan gets one more fresh read
+  flows:
+    - when: [relaunch]
+      parity: odd
+      steps:
+        - { id: assess, prompt: assess, alias: architect }
+        - id: architect
+        - id: planreview
+        - id: pm
+
+pm:
+  steps:
+    - { id: risk-scan, prompt: risk-scan, alias: pm }
+    - id: derive
+  ladder: { modes: { checkerRoutes: 1 } } # one attempt per alias for checker follow-ups
+
+# core.yaml slot
+waveEnd:
+  slots:
+    afterEpicChecks:
+      - { id: smoke, prompt: user-smoke-test, alias: qa }
