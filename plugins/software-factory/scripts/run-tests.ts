@@ -42,7 +42,6 @@
  * Extra argv forwards to `bun test`: a focused run names exact files.
  */
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import {
   failedFiles,
@@ -52,17 +51,7 @@ import {
 import { hostOs } from "../src/core/os/index.js";
 import { stampScratchOwner } from "../src/core/scratch-owner.js";
 import { SeamCleanupUnresolvedError } from "../src/core/seam-processes.js";
-import {
-  acquireTestSlot,
-  TestSlotTimeoutError,
-  TEST_SLOT_HELD_ENV,
-  testSlotCount,
-  testSlotDir,
-  testSlotWaitMs,
-  workersPerSlot,
-} from "../src/core/test-slots.js";
 import { skippedTestFiles } from "../src/kernel/cicd-skip.js";
-import { GATE_CPUS_ENV } from "../src/kernel/gates-cpus.js";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
 import { positiveSecEnv } from "./run-tests-env.js";
 import { type FlakeRecord, recoveredFlakes } from "./run-tests-flakes.js";
@@ -72,10 +61,8 @@ import {
   slowestFiles,
 } from "./run-tests-run.js";
 import type { BunRunContext, BunRunResult } from "./run-tests-run-types.js";
-import {
-  declaredSlotRefusalPath,
-  recordSlotRefusal,
-} from "./run-tests-slot-refusal.js";
+import { acquireRunSlot, testWorkers } from "./run-tests-slot-admission.js";
+import { declaredSlotRefusalPath } from "./run-tests-slot-refusal.js";
 import {
   declaredSettlementPath,
   declaredSettlementToken,
@@ -91,44 +78,7 @@ import {
   suiteProblems,
 } from "./test-suites.js";
 
-/**
- * The CPU budget exported by an outer gate, when it is a positive integer.
- */
-function exportedWorkers(): number | undefined {
-  const raw = process.env[GATE_CPUS_ENV];
-  if (raw === undefined) return undefined;
-  const workers = Number(raw);
-  return Number.isSafeInteger(workers) && workers > 0 ? workers : undefined;
-}
-
-const SLOTS = testSlotCount(process.env);
-
-/**
- * Parallel test workers. The cap is one slot's share of the cores, so a full
- * pool never oversubscribes the host; the gate's exported CPU budget can lower
- * it but never raise it. Also caps at 12: each worker holds a test repo in
- * tmp, so more workers than that exhausts small tmpfs.
- */
-const WORKERS = Math.min(
-  12,
-  workersPerSlot(os.cpus().length, SLOTS),
-  exportedWorkers() ?? Number.POSITIVE_INFINITY,
-);
-
-/**
- * How long, in milliseconds, a run waits for a host test slot before giving
- * up. This is the shared bound used by both the runner and the raw preload,
- * so concurrent runs wait consistently regardless of how they are started.
- */
-const SLOT_WAIT_MS = testSlotWaitMs(process.env);
-
-/**
- * How long, in milliseconds, slot waiting lasts before the waiting line is
- * announced on stderr. Brief contention stays quiet, and a slot-wait
- * timeout's exceeded line stays first on stderr (the kernel keeps the first
- * stderr line as the 126 cause).
- */
-const SLOT_WAIT_ANNOUNCE_MS = 10_000;
+const WORKERS = testWorkers();
 
 function isTestFileArg(arg: string): boolean {
   return /\.test\.[cm]?[jt]sx?$/.test(arg);
@@ -299,43 +249,10 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   });
 }
 
-let releaseSlot: Awaited<ReturnType<typeof acquireTestSlot>>;
-let waitAnnounce: NodeJS.Timeout | undefined;
-if (!process.env[TEST_SLOT_HELD_ENV]) {
-  try {
-    releaseSlot = await acquireTestSlot({
-      dir: testSlotDir(process.env),
-      slots: SLOTS,
-      hostOs: hostOs(),
-      timeoutMs: SLOT_WAIT_MS,
-      cancelled: () => interrupted !== undefined,
-      onWait: () => {
-        if (waitAnnounce !== undefined) return;
-        waitAnnounce = setTimeout(() => {
-          console.error(
-            `tests gate: waiting for one of ${SLOTS} host test slots`,
-          );
-        }, SLOT_WAIT_ANNOUNCE_MS);
-      },
-    });
-  } catch (error) {
-    if (error instanceof TestSlotTimeoutError) {
-      if (waitAnnounce !== undefined) clearTimeout(waitAnnounce);
-      const holderText =
-        error.holders.length > 0 ? error.holders.join(", ") : error.message;
-      console.error(`tests gate: test slot wait exceeded: ${holderText}`);
-      if (slotRefusalPath) recordSlotRefusal(slotRefusalPath, error);
-      process.exit(126);
-    }
-    throw error;
-  }
-  if (waitAnnounce !== undefined) clearTimeout(waitAnnounce);
-  if (releaseSlot === undefined) {
-    process.exit(1);
-  }
-  // Every exit path, including process.exit, frees the slot.
-  process.on("exit", releaseSlot);
-}
+await acquireRunSlot({
+  slotRefusalPath,
+  cancelled: () => interrupted !== undefined,
+});
 tmpDir = fs.mkdtempSync(path.join(scratchRoot(), "factory-tests-"));
 stampScratchOwner(tmpDir);
 timingsPath = path.join(tmpDir, "timings.json");
