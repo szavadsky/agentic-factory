@@ -362,6 +362,7 @@
         "test/kernel/scratch-staging.test.ts",
         "test/kernel/schema-validation-archive.test.ts",
         "test/kernel/schema-validation-declared-outcome.test.ts",
+        "test/kernel/schema-validation-tree.test.ts",
         "test/kernel/schema-validation.test.ts",
         "test/kernel/section.test.ts",
         "test/kernel/session-follows-primary.test.ts",
