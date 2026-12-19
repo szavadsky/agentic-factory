@@ -69,13 +69,15 @@ export interface ReduceContext {
 /**
  * How the decider's approve resumes from the point a signal stopped: past the
  * flow step that raised it, retrying the stopped step itself, into the checks
- * it gated, or into a fresh landing.
+ * it gated, or into a fresh landing. A finish resume ends the task with its
+ * report and no merge (an approved landing that made no progress).
  */
 export type SignalResume =
   | { kind: "past-step"; index: number }
   | { kind: "retry-step"; step: string }
   | { kind: "checks"; pending: PendingChecks }
-  | { kind: "merge" };
+  | { kind: "merge" }
+  | { kind: "finish" };
 
 export interface ReduceState {
   terminal: TerminalFact | null;

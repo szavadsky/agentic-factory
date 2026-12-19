@@ -87,7 +87,9 @@ describe("containment reads under a landing's lock section", () => {
     expect(
       await containmentViolation(runtime, ensured.path, ensured.branch, taken),
     ).toBeUndefined();
-    const plan = await squashTaskBranches(runtime, sibling, 1, 1);
+    const planned = await squashTaskBranches(runtime, sibling, 1, 1);
+    expect(planned?.kind).toBe("plan");
+    const plan = planned?.kind === "plan" ? planned.plan : undefined;
     expect(plan).toBeDefined();
     const move = plan!.refMoves[0]!;
     await refMoveAndSync(runtime, move.to, move.from, paths);

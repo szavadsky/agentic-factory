@@ -1,0 +1,170 @@
+import { describe, expect, it } from "bun:test";
+import { derive } from "../../src/kernel/derive.js";
+import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
+import type { Cause, StepRecord } from "../../src/kernel/types.js";
+import { decide, doneCheck, implement, review } from "./derive-builders.js";
+import { causeText, rec, script, task } from "./helpers.js";
+
+/** Records through an approved landing whose merge failed with `mergeCause`. */
+function approvedMergeFailure(mergeCause: Cause): StepRecord[] {
+  return [
+    implement(1, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
+    doneCheck(2),
+    review(3, "approve", 1),
+    script(4, { step: "merge", ok: false, cause: mergeCause }),
+  ];
+}
+
+const missingBranch: Cause = {
+  kind: "merge-failed",
+  detail: 'branch "factory-task/demo/a" does not exist',
+};
+
+describe("merge failure disposition", () => {
+  it("sends a missing-branch merge failure to the decider instead of parking", () => {
+    const state = derive([task("a")], approvedMergeFailure(missingBranch));
+    expect(state.tasks.a!.phase).toBe("decide");
+    expect(state.tasks.a!.park).toBeUndefined();
+    expect(state.tasks.a!.pendingSignal).toEqual({
+      kind: "merge-failed",
+      evidence: 'merge-failed: branch "factory-task/demo/a" does not exist',
+    });
+  });
+
+  it("parks with the decider's verdict when it rejects a merge failure", () => {
+    const state = derive(
+      [task("a")],
+      [
+        ...approvedMergeFailure(missingBranch),
+        decide(5, "reject", 1, "branch is gone; park it"),
+      ],
+    );
+    expect(state.tasks.a!.phase).toBe("parked");
+    expect(state.tasks.a!.cause?.kind).toBe("merge-failed");
+    expect(causeText(state.tasks.a!.cause)).toContain("does not exist");
+    expect(causeText(state.tasks.a!.cause)).toContain(
+      "the decider rejected: branch is gone; park it",
+    );
+  });
+
+  it("retries the landing when the decider approves a merge failure", () => {
+    const state = derive(
+      [task("a")],
+      [...approvedMergeFailure(missingBranch), decide(5, "approve")],
+    );
+    expect(state.tasks.a!.phase).toBe("merge");
+    expect(state.tasks.a!.park).toBeUndefined();
+    expect(state.tasks.a!.pendingSignal).toBeUndefined();
+  });
+
+  it("grants a fix round when the decider asks for changes on a merge failure", () => {
+    const state = derive(
+      [task("a")],
+      [
+        ...approvedMergeFailure(missingBranch),
+        decide(5, "changes", 1, "restore the branch and land it"),
+      ],
+    );
+    expect(state.tasks.a!.phase).toBe("implement");
+    expect(state.tasks.a!.round).toBe(2);
+    expect(state.tasks.a!.park).toBeUndefined();
+  });
+
+  it("sends a displaced integration ref to the decider for a fresh landing", () => {
+    const displaced: Cause = {
+      kind: "integration-moved",
+      detail: "expected c0, found c9",
+    };
+    const signalled = derive([task("a")], approvedMergeFailure(displaced));
+    expect(signalled.tasks.a!.pendingSignal).toEqual({
+      kind: "merge-failed",
+      evidence: "integration-moved: expected c0, found c9",
+    });
+    const approved = derive(
+      [task("a")],
+      [...approvedMergeFailure(displaced), decide(5, "approve")],
+    );
+    expect(approved.tasks.a!.phase).toBe("merge");
+    expect(approved.tasks.a!.park).toBeUndefined();
+  });
+
+  it("parks a dropped-diff merge failure the decider answers with no verdict", () => {
+    const dropped: Cause = {
+      kind: "merge-failed",
+      detail: "squash merge dropped implement changes: a.txt",
+    };
+    const state = derive(
+      [task("a")],
+      [
+        ...approvedMergeFailure(dropped),
+        rec(5, {
+          step: DECIDE_STEP,
+          outcome: {
+            status: "done",
+            summary: "judged nothing",
+            concerns: [],
+            forward: [],
+          },
+        }),
+      ],
+    );
+    expect(state.tasks.a!.phase).toBe("parked");
+    expect(state.tasks.a!.cause?.kind).toBe("invalid-outcome");
+    expect(causeText(state.tasks.a!.cause)).toContain(
+      "decide turn delivered no review verdict",
+    );
+  });
+
+  it("parks a merge failure the decider keeps approving past its call bound", () => {
+    const prefix = approvedMergeFailure(missingBranch);
+    const state = derive(
+      [task("a")],
+      [
+        ...prefix,
+        decide(5, "approve"),
+        script(6, { step: "merge", ok: false, cause: missingBranch }),
+        decide(7, "approve"),
+        script(8, { step: "merge", ok: false, cause: missingBranch }),
+        decide(9, "approve"),
+        script(10, { step: "merge", ok: false, cause: missingBranch }),
+      ],
+    );
+    expect(state.tasks.a!.phase).toBe("parked");
+    expect(state.tasks.a!.cause?.kind).toBe("merge-failed");
+    expect(causeText(state.tasks.a!.cause)).toContain(
+      "the decider spent its 3 calls",
+    );
+  });
+
+  it("finishes an approved no-progress landing without a merge and unblocks dependents", () => {
+    const noProgress: Cause = {
+      kind: "no-progress",
+      detail: 'task branch "factory-task/demo/a" has no changes since dispatch',
+    };
+    const tasks = [task("a"), task("b", { deps: ["a"] })];
+    const signalled = derive(tasks, approvedMergeFailure(noProgress));
+    expect(signalled.tasks.a!.phase).toBe("decide");
+    expect(signalled.tasks.a!.pendingSignal).toEqual({
+      kind: "no-progress",
+      evidence:
+        'merge landed nothing: task branch "factory-task/demo/a" has no changes since dispatch',
+    });
+    expect(signalled.tasks.b!.status).toBe("pending");
+
+    const approved = derive(tasks, [
+      ...approvedMergeFailure(noProgress),
+      decide(5, "approve"),
+    ]);
+    expect(approved.tasks.a!.phase).toBe("finish");
+    expect(approved.tasks.a!.park).toBeUndefined();
+
+    const finished = derive(tasks, [
+      ...approvedMergeFailure(noProgress),
+      decide(5, "approve"),
+      script(6, { step: "finish", ok: true }),
+    ]);
+    expect(finished.tasks.a!.status).toBe("finished");
+    expect(finished.tasks.b!.phase).toBe("implement");
+    expect(finished.tasks.b!.status).toBe("ready");
+  });
+});

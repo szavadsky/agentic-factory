@@ -6,6 +6,7 @@ import { executeTaskAction } from "../../src/kernel/flow.js";
 import { runKeptLand } from "../../src/kernel/integrate.js";
 import { runSteward } from "../../src/kernel/steward.js";
 import type { Cause, KernelRuntime } from "../../src/kernel/types.js";
+import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import {
   implementThenLand,
   scriptImplementApprove,
@@ -158,6 +159,48 @@ describe("kept-land", () => {
       cleanupFlowRepo(repo);
     }
   }, 60_000);
+
+  it("finishes a kept branch already on the head without a merge", async () => {
+    const { repo, goal } = setupFlowRepo();
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      const file = task("task", { scope: ["task.txt"] });
+      await writeTask(runtime, file);
+      const ensured = await ensureTaskWorktree(runtime, file);
+      expect(ensured?.error).toBeUndefined();
+      const tip = repo
+        .git(["rev-parse", "factory-task/demo/task"])
+        .stdout.trim();
+      await approveAt(runtime, "task", tip);
+      await parkAt(
+        runtime,
+        "task",
+        tip,
+        cause("no-progress: task branch has no changes since dispatch"),
+      );
+
+      const result = await runKeptLand(runtime, 1);
+      expect(result.landed).toContain("task");
+
+      const records = await runtime.store.listRecords();
+      const keptLand = records.find(
+        (r) => r.slug === "task" && r.step === "kept-land" && r.iteration === 1,
+      );
+      expect(keptLand).toBeDefined();
+      expect(keptLand?.ok).toBe(true);
+      expect(causeText(keptLand?.cause)).toContain("already on the head");
+      expect(
+        records.some((r) => r.slug === "task" && r.step === "finish" && r.ok),
+      ).toBe(true);
+      expect(
+        records.filter((r) => r.slug === "task" && r.step === "merge"),
+      ).toHaveLength(0);
+      expect((await stateOf(runtime)).tasks.task?.status).toBe("finished");
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 90_000);
 
   it("skips a red that already proved deterministic on the tip", async () => {
     const { repo, goal } = setupFlowRepo();

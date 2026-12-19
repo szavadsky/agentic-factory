@@ -200,6 +200,7 @@
         "test/kernel/derive-5.test.ts",
         "test/kernel/derive-6.test.ts",
         "test/kernel/derive-7.test.ts",
+        "test/kernel/derive-merge-disposition.test.ts",
         "test/kernel/derive-task-empty-gate-fix-deferral.test.ts",
         "test/kernel/derive-task.test.ts",
         "test/kernel/derive.test.ts",

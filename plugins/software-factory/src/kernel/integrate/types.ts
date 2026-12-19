@@ -21,6 +21,17 @@ export interface MergePlan {
   commit: string;
 }
 
+/**
+ * Outcome of squashing branches:
+ * - plan = gated landing to run
+ * - finish = evidenced no-change across every repo (branch diffs already on the head or empty)
+ * - failed = a merge failure record was already written
+ */
+export type LandingOutcome =
+  | { kind: "plan"; plan: MergePlan }
+  | { kind: "finish" }
+  | { kind: "failed" };
+
 export interface MergeResult {
   infra?: { kind: "infra"; cause: string; details?: string };
   cancelled?: boolean;

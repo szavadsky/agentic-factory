@@ -277,7 +277,10 @@ function settleRedChecks(
   state.phase = context.firstStep;
 }
 
-/** A merge outcome: done, a gate fix, a conflict's one resolve turn, or a park. */
+/**
+ * A merge outcome: done, a gate fix, a conflict's resolve turn, or the
+ * decider's signal — a landing failure never parks mechanically.
+ */
 export function applyMerge(
   context: ReduceContext,
   state: ReduceState,
@@ -301,7 +304,16 @@ export function applyMerge(
   else if (cause?.kind === "conflict")
     applyMergeConflict(context, state, cause);
   else if (cause?.kind === "infra") return;
-  else {
+  else if (cause?.kind === "no-progress") {
+    raisePendingSignal(
+      state,
+      {
+        kind: "no-progress",
+        evidence: `merge landed nothing: ${cause.detail}`,
+      },
+      { kind: "finish" },
+    );
+  } else {
     raisePendingSignal(
       state,
       {

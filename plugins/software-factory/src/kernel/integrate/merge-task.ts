@@ -32,7 +32,12 @@ import {
 } from "./landing.js";
 import { mergeChecks } from "./merge-gates.js";
 import { recordUpscopeRemainder } from "./upscope-concern.js";
-import type { MergeChecksOutcome, MergePlan, MergeResult } from "./types.js";
+import type {
+  LandingOutcome,
+  MergeChecksOutcome,
+  MergePlan,
+  MergeResult,
+} from "./types.js";
 
 /**
  * Serial squash-merge queue. The squash commit is built and gated in a scratch
@@ -196,6 +201,35 @@ async function publishPreparedMerge(
 }
 
 /**
+ * Settles a squash outcome that needs no publication and returns its plan
+ * otherwise: returns undefined for kind "failed" (the failure record is
+ * already written) and for kind "finish" after `appendFinish` and
+ * `reclaimTaskTree` (undefined = settled); returns `planned.plan` for
+ * kind "plan", whose landing still needs gating and publication (plan =
+ * proceed to gating).
+ */
+async function landingPlanOrSettled(
+  runtime: KernelRuntime,
+  task: TaskFile,
+  state: TaskState,
+  iteration: number,
+  planned: LandingOutcome,
+): Promise<MergePlan | undefined> {
+  if (planned.kind === "failed") return undefined;
+  if (planned.kind === "finish") {
+    await appendFinish(
+      runtime.store,
+      runtime.repoPaths.map((p) => p.goalCheckout),
+      taskMeta(task, state, iteration),
+      task,
+    );
+    await reclaimTaskTree(runtime, task.slug);
+    return undefined;
+  }
+  return planned.plan;
+}
+
+/**
  * Preparation — squash building and merge gates — runs outside
  * `integrationExclusive` in the claimed scratch slot; only journal recovery,
  * the stale check and `landMergedTask`'s ref publication run inside the lock;
@@ -217,7 +251,10 @@ async function mergeTaskAttempts(
     await recordUpscopeRemainder(runtime, task, iteration, round);
     if (
       records.some(
-        (r) => r.slug === task.slug && r.step === "merge" && r.ok === true,
+        (r) =>
+          r.slug === task.slug &&
+          (r.step === "merge" || r.step === "finish") &&
+          r.ok === true,
       )
     ) {
       // Terminal fact landed (or already had): reclaim the tree mid-run; the
@@ -243,7 +280,7 @@ async function mergeTaskAttempts(
       await reclaimTaskTree(runtime, task.slug);
       return {};
     }
-    const landing = await squashTaskBranches(
+    const planned = await squashTaskBranches(
       runtime,
       task,
       iteration,
@@ -251,7 +288,14 @@ async function mergeTaskAttempts(
       records,
       scratchSlot,
     );
-    if (!landing) return {};
+    const landing = await landingPlanOrSettled(
+      runtime,
+      task,
+      state,
+      iteration,
+      planned,
+    );
+    if (landing === undefined) return {};
     const base = recordedBaseGates(records);
     const preexisting = await preexistingWithLedger(
       runtime.store,

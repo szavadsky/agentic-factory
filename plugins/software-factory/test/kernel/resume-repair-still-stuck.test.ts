@@ -41,6 +41,18 @@ async function endsStillStuckResumedIterationAtPart1(goalDir: string) {
     when: whenTurn({ step: "plancheck" }),
   });
   queueTask(second, "delta", "delta.txt");
+  second.script(
+    (req, ctx) => {
+      ctx.writeOutcome(
+        outcome({
+          summary: "task branch does not exist; park it",
+          verdict: "reject",
+        }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "decide" }) },
+  );
   // The architect-summoning resume does not consume the pass budget: the
   // boundary runs at iteration 2 in the same launch.
   second.script(

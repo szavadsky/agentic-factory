@@ -98,14 +98,17 @@ async function refusesMergeWhoseIntegrationHeadPart1(
   };
   await drive({ kind: "step", slug: "task", step: "implement", round: 1 });
   await drive({ kind: "step", slug: "task", step: "review", round: 1 });
-  // Differ the merged tree so the merge gates run: without a concurrent
-  // landing the merge would skip them on the already-judged tree.
+  // Differ the merged tree so merge gates run; without a concurrent
+  // landing they'd be skipped on the already-judged tree.
   fs.writeFileSync(path.join(checkout, "other.txt"), "other\n", "utf8");
   repo.git(["add", "other.txt"], { cwd: checkout });
   repo.git(["commit", "-m", "concurrent landing"], { cwd: checkout });
   await drive({ kind: "merge", slug: "task" });
+  scriptDecider(harness, {
+    summary: "integration head moved; park for the steward",
+    verdict: "reject",
+  });
   scriptStallLeave(harness, ["task"]);
-  scriptDecider(harness, { summary: "landing refused", verdict: "reject" });
   await runDispatch(runtime, { ...noBound, iteration: 1 });
 
   const records = await runtime.store.listRecords();
@@ -131,8 +134,7 @@ async function refusesMergeWhoseIntegrationHeadPart2(
   const failed = records.filter(
     (r) => r.slug === "task" && r.step === "merge" && r.ok === false,
   );
-  // The dispatch merge and the wave-end kept-land retry both hit the moved
-  // head, and neither overwrote the outside commit.
+  // Both merges hit the moved head; neither overwrote the outside commit.
   expect(failed.length).toBeGreaterThanOrEqual(1);
   expect(failed.every((r) => r.cause?.kind === "integration-moved")).toBe(true);
   expect(causeText(failed[0]!.cause)).toMatch(/^integration-moved: expected /);

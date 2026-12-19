@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test";
+import { derive } from "../../src/kernel/derive.js";
 import { mergeTask } from "../../src/kernel/integrate/merge-task.js";
 import { mergeScratchRoot, taskBranchName } from "../../src/kernel/worktree.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
+import { task } from "./helpers.js";
 import {
   branchTips,
   cleanupProbe,
@@ -133,6 +135,207 @@ describe("multi-repo landing", () => {
       )!;
       expect(merge.refMoves).toHaveLength(1);
       expect(merge.refMoves?.[0]?.repoRoot).toBe(app.dir);
+    } finally {
+      for (const repo of projects) cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+
+  it("zero-ahead task finishes and unblocks its dependent", async () => {
+    const { projects, goal } = makeWorkspace(2, [
+      { id: "green", command: "true" },
+    ]);
+    try {
+      const runtime = await makeRepoSetRuntime(projects, goal);
+      const branch = runtime.paths.integrationBranch;
+      const { file, ensured } = await prepareApprovedTask(
+        runtime,
+        projects,
+        "parent",
+        true,
+      );
+      // Rewind every task worktree onto the integration tip: the task is
+      // zero-ahead in every repo, so there is nothing to squash or land.
+      for (const [index, repo] of projects.entries()) {
+        repo.git(["reset", "--hard", branch], {
+          cwd: ensured.repos[index]!.path,
+        });
+      }
+      await runChecksFor(runtime, file, ensured.path);
+      const headsBefore = projects.map((repo) => headOf(repo, branch));
+      const tips = branchTips(projects, taskBranchName(runtime, "parent"));
+
+      await mergeTask(runtime, file, 1, await taskStateOf(runtime, "parent"));
+
+      expect(projects.map((repo) => headOf(repo, branch))).toEqual(headsBefore);
+      expect(branchTips(projects, taskBranchName(runtime, "parent"))).toEqual(
+        tips,
+      );
+      await runtime.store.writeTask(task("dependent", { deps: ["parent"] }));
+      const records = await runtime.store.listRecords();
+      expect(
+        records.some(
+          (record) =>
+            record.slug === "parent" &&
+            record.step === "finish" &&
+            record.ok === true,
+        ),
+      ).toBe(true);
+      expect(
+        records.some(
+          (record) => record.slug === "parent" && record.step === "merge",
+        ),
+      ).toBe(false);
+      const state = derive(
+        await runtime.store.listTasks(),
+        records,
+        runtime.configs.process.flows,
+      );
+      expect(state.tasks.parent!.status).toBe("finished");
+      expect(state.tasks.dependent!.phase).toBe("implement");
+    } finally {
+      for (const repo of projects) cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+
+  it("empty-squash task finishes without advancing any repo", async () => {
+    const { projects, goal } = makeWorkspace(2, [
+      { id: "green", command: "true" },
+    ]);
+    try {
+      const runtime = await makeRepoSetRuntime(projects, goal);
+      const branch = runtime.paths.integrationBranch;
+      const { file, ensured } = await prepareApprovedTask(
+        runtime,
+        projects,
+        "empty-squash",
+        true,
+      );
+      // Cancelling the task changes makes its combined tree identical to the
+      // integration tree, so the squash would be empty in every repo.
+      for (const [index, repo] of projects.entries()) {
+        repo.git(["reset", "--hard", branch], {
+          cwd: ensured.repos[index]!.path,
+        });
+        repo.git(["commit", "--allow-empty", "-m", "empty"], {
+          cwd: ensured.repos[index]!.path,
+        });
+      }
+      await runChecksFor(runtime, file, ensured.path);
+      const headsBefore = projects.map((repo) => headOf(repo, branch));
+      const tips = branchTips(
+        projects,
+        taskBranchName(runtime, "empty-squash"),
+      );
+
+      await mergeTask(
+        runtime,
+        file,
+        1,
+        await taskStateOf(runtime, "empty-squash"),
+      );
+
+      expect(projects.map((repo) => headOf(repo, branch))).toEqual(headsBefore);
+      expect(
+        branchTips(projects, taskBranchName(runtime, "empty-squash")),
+      ).toEqual(tips);
+      const records = await runtime.store.listRecords();
+      expect(
+        records.some(
+          (record) =>
+            record.slug === "empty-squash" &&
+            record.step === "finish" &&
+            record.ok === true,
+        ),
+      ).toBe(true);
+      expect(
+        records.some(
+          (record) => record.slug === "empty-squash" && record.step === "merge",
+        ),
+      ).toBe(false);
+    } finally {
+      for (const repo of projects) cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+
+  it("partial zero-ahead repo is skipped while the changed repo lands", async () => {
+    const { projects, goal } = makeWorkspace(2, [
+      { id: "green", command: "true" },
+    ]);
+    const [app, sibling] = projects as [TmpRepo, TmpRepo];
+    try {
+      const runtime = await makeRepoSetRuntime(projects, goal);
+      const branch = runtime.paths.integrationBranch;
+      const { file, ensured } = await prepareApprovedTask(
+        runtime,
+        projects,
+        "partial",
+        false,
+      );
+      await runChecksFor(runtime, file, ensured.path);
+      const appHead = headOf(app, branch);
+      const siblingHead = headOf(sibling, branch);
+      const tips = branchTips(projects, taskBranchName(runtime, "partial"));
+
+      await mergeTask(runtime, file, 1, await taskStateOf(runtime, "partial"));
+
+      expect(headOf(app, branch)).not.toBe(appHead);
+      expect(headOf(sibling, branch)).toBe(siblingHead);
+      expect(branchTips(projects, taskBranchName(runtime, "partial"))).toEqual(
+        tips,
+      );
+      const merge = (await runtime.store.listRecords()).find(
+        (record) =>
+          record.slug === "partial" &&
+          record.step === "merge" &&
+          record.ok === true,
+      )!;
+      expect(merge.refMoves).toHaveLength(1);
+      expect(merge.refMoves?.[0]?.repoRoot).toBe(app.dir);
+      expect(merge.refMoves?.[0]?.from).toBe(appHead);
+    } finally {
+      for (const repo of projects) cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+
+  it("missing task branch routes to the decider", async () => {
+    const { projects, goal } = makeWorkspace(2, [
+      { id: "green", command: "true" },
+    ]);
+    const [, sibling] = projects as [TmpRepo, TmpRepo];
+    try {
+      const runtime = await makeRepoSetRuntime(projects, goal);
+      const { file, ensured } = await prepareApprovedTask(
+        runtime,
+        projects,
+        "orphan",
+        true,
+      );
+      await runChecksFor(runtime, file, ensured.path);
+
+      // Remove sibling's task worktree and branch entirely: the checked
+      // tuple can no longer be reconstructed from the branch tips.
+      sibling.git(["worktree", "remove", "--force", ensured.repos[1]!.path], {
+        cwd: sibling.dir,
+      });
+      sibling.git(["branch", "-D", taskBranchName(runtime, "orphan")], {
+        cwd: sibling.dir,
+      });
+
+      await mergeTask(runtime, file, 1, await taskStateOf(runtime, "orphan"));
+      const records = await runtime.store.listRecords();
+      const merge = records.find(
+        (record) =>
+          record.slug === "orphan" &&
+          record.step === "merge" &&
+          record.ok === false,
+      );
+      expect(merge).toBeDefined();
+      expect(merge!.cause?.kind).toBe("merge-failed");
+      expect(merge!.cause?.detail).toContain("does not exist");
+      const state = await taskStateOf(runtime, "orphan");
+      expect(state.phase).toBe("decide");
+      expect(state.park).toBeUndefined();
+      expect(state.pendingSignal?.kind).toBe("merge-failed");
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }

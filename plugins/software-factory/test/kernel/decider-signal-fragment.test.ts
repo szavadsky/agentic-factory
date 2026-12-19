@@ -73,12 +73,7 @@ function ownFragments(key: string): string[] {
 /** Verdict keys sharing one rendered outcome text. */
 function sharedVerdict(key: string, other: string): boolean {
   const groups = [
-    [
-      "empty-diff",
-      "change-requests-exhausted",
-      "no-progress",
-      "invalid-outcome",
-    ],
+    ["empty-diff", "change-requests-exhausted", "invalid-outcome"],
     ["infra", "overflow"],
     ["gates-merge", "conflict", "merge-failed"],
   ];
@@ -153,6 +148,13 @@ describe("decider signal fragments", () => {
         evidence: "changes on the last review call: try again",
       },
       key: "invalid-outcome",
+    },
+    {
+      signal: {
+        kind: "merge-failed",
+        evidence: "merge-failed: branch does not exist",
+      },
+      key: "merge-failed",
     },
   ];
 

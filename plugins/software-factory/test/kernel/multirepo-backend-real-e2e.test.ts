@@ -332,7 +332,9 @@ async function verifyLandingAndRollback(
       expect(rolled?.refMoves).toEqual([]);
       expect(branchTips(fixture.projects, taskBranch)).toEqual(tips);
     } else {
-      const plan = await squashTaskBranches(runtime, alphaFile, 1, 1);
+      const planned = await squashTaskBranches(runtime, alphaFile, 1, 1);
+      expect(planned?.kind).toBe("plan");
+      const plan = planned?.kind === "plan" ? planned.plan : undefined;
       expect(plan).toBeDefined();
       const turn = await runtime.store.startRecord({
         ...scriptMeta(1, "merge", { slug: "alpha", round: 1 }),

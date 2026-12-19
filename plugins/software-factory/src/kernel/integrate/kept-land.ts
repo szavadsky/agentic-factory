@@ -243,7 +243,28 @@ async function landKeptTask(
     });
     return "failed";
   }
-  const merge = (await runtime.store.listRecords())
+  const records = await runtime.store.listRecords();
+  const finish = records
+    .filter(
+      (r) =>
+        r.slug === task.slug &&
+        r.step === "finish" &&
+        r.ok === true &&
+        r.iteration === iteration,
+    )
+    .sort(bySeq)
+    .at(-1);
+  if (finish) {
+    await recordKeptLand(runtime, iteration, task, state.round, {
+      ok: true,
+      cause: makeCause(
+        "note",
+        `approved ${tip} already on the head; finished without a merge`,
+      ),
+    });
+    return "landed";
+  }
+  const merge = records
     .filter((r) => r.slug === task.slug && r.step === "merge" && r.endedAt)
     .sort(bySeq)
     .at(-1);
