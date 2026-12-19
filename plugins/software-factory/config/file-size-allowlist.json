@@ -23,7 +23,6 @@
   "src/kernel/integrate/landing.ts": "split-landing",
   "test/kernel/dev-cicd-concern.test.ts": "split-dev-cicd-concern-test",
   "test/kernel/gate-identity-replay-guards.test.ts": "split-gate-identity-replay-guards-test",
-  "test/kernel/infra-handling.test.ts": "split-infra-handling-test",
   "scripts/run-tests.ts": "split-run-tests",
   "test/scripts/suite-report.test.ts": "split-suite-report-test",
   "src/kernel/concern-dispositions.ts": "split-concern-dispositions",
