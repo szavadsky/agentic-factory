@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { type FS, Liquid } from "liquidjs";
+import { hostOs } from "../core/os/index.js";
 import { cliEntryPath } from "../core/package-root.js";
 import { BASE_GATES_NOT_RECORDED } from "./baseline.js";
 import { asLaunchTarget, packageRoot } from "./config.js";
@@ -81,7 +82,7 @@ function frozenTextOf(
   const texts = layer.texts ?? {};
   const exact = texts[identity];
   if (exact !== undefined) return exact;
-  if (process.platform !== "win32") return undefined;
+  if (hostOs().platform !== "windows") return undefined;
   const wanted = identity.toLowerCase();
   for (const [key, text] of Object.entries(texts)) {
     if (key.toLowerCase() === wanted) return text;
@@ -97,7 +98,7 @@ function frozenAddendaOf(
   const addenda = layer.addenda ?? {};
   const exact = addenda[identity];
   if (exact !== undefined && exact.length > 0) return exact;
-  if (process.platform !== "win32") return [];
+  if (hostOs().platform !== "windows") return [];
   const wanted = identity.toLowerCase();
   for (const [key, texts] of Object.entries(addenda)) {
     if (key.toLowerCase() === wanted && texts.length > 0) return texts;
@@ -776,7 +777,7 @@ function checkFlatDir(
 
 /** Suffix match following the host filesystem's case sensitivity. */
 function matchesPromptSuffix(name: string, suffix: string): boolean {
-  return process.platform === "win32"
+  return hostOs().platform === "windows"
     ? name.toLowerCase().endsWith(suffix)
     : name.endsWith(suffix);
 }
