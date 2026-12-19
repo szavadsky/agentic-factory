@@ -7,48 +7,13 @@ import { makeCause } from "../cause.js";
 import type { GoalPaths, KernelRuntime, TaskFile } from "../types.js";
 import { failMerge } from "./merge.js";
 import type { SquashOutcome } from "./types.js";
-
-/** Path to mode and blob OID for every entry of one tree (`git ls-tree -r -z`). */
-async function treeEntries(
-  repoRoot: string,
-  tree: string,
-): Promise<Map<string, string>> {
-  const res = await git(repoRoot, ["ls-tree", "-r", "-z", tree]);
-  const entries = new Map<string, string>();
-  for (const entry of res.stdout.split("\0")) {
-    if (!entry) continue;
-    const tab = entry.indexOf("\t");
-    const meta = entry.slice(0, tab).split(" ");
-    entries.set(entry.slice(tab + 1), `${meta[0]} ${meta.at(-1)!}`);
-  }
-  return entries;
-}
-
-/** Rename map old to new for a tree diff (`git diff --name-status -M -z`). */
-async function renames(
-  repoRoot: string,
-  from: string,
-  to: string,
-): Promise<Map<string, string>> {
-  const res = await git(
-    repoRoot,
-    ["diff", "--name-status", "-M", "-z", from, to],
-    { allowFail: true },
-  );
-  const tokens = res.stdout.split("\0");
-  const map = new Map<string, string>();
-  for (let i = 0; i < tokens.length; i += 1) {
-    const status = tokens[i]!;
-    if (!status) continue;
-    if (status.startsWith("R")) {
-      map.set(tokens[i + 1]!, tokens[i + 2]!);
-      i += 2;
-    } else {
-      i += 1;
-    }
-  }
-  return map;
-}
+import {
+  COMPLETE_GIT_OUTPUT_BYTES,
+  IncompleteGitEvidenceError,
+  commonAncestor,
+  renames,
+  treeEntries,
+} from "./preservation-evidence.js";
 
 interface TreeSet {
   base: Map<string, string>;
@@ -103,14 +68,26 @@ async function mergedTree(
   head: string,
   branch: string,
 ): Promise<string | null> {
+  const label = `git merge-tree --write-tree -z ${head} ${branch}`;
   const res = await git(
     repoRoot,
     ["merge-tree", "--write-tree", "-z", `--merge-base=${base}`, head, branch],
-    { allowFail: true },
+    { allowFail: true, maxOutputBytes: COMPLETE_GIT_OUTPUT_BYTES },
   );
   if (res.code !== 0) return null;
+  const dropped = res.outputDroppedBytes ?? 0;
+  if (dropped > 0) {
+    throw new IncompleteGitEvidenceError(
+      `${label} output dropped ${dropped} bytes; inventory incomplete`,
+    );
+  }
   const oid = res.stdout.split("\0")[0]?.trim() ?? "";
-  return /^[0-9a-f]{40,64}$/.test(oid) ? oid : null;
+  if (!/^[0-9a-f]{40,64}$/.test(oid)) {
+    throw new IncompleteGitEvidenceError(
+      `${label} broken record: ${oid.slice(0, 120)}`,
+    );
+  }
+  return oid;
 }
 
 /**
@@ -162,7 +139,9 @@ async function droppedAgainstExpected(
  * entry differing from the branch entry loses, including a third version,
  * and branch-added paths lose the same way. Unrelated
  * histories share no base and report nothing; the squash itself refuses
- * them.
+ * them. Incomplete or broken evidence (dropped capture bytes, a broken
+ * record, or a git failure other than sharing no ancestor) throws
+ * IncompleteGitEvidenceError instead of reporting nothing.
  */
 export async function droppedImplementDiff(
   repoRoot: string,
@@ -170,11 +149,8 @@ export async function droppedImplementDiff(
   branch: string,
   result: string,
 ): Promise<string[]> {
-  const baseRes = await git(repoRoot, ["merge-base", head, branch], {
-    allowFail: true,
-  });
-  const base = baseRes.stdout.trim();
-  if (!base) return [];
+  const base = await commonAncestor(repoRoot, head, branch);
+  if (base === null) return [];
   const entryMaps = await Promise.all(
     [base, branch, result].map((tree) => treeEntries(repoRoot, tree)),
   );
@@ -269,6 +245,9 @@ function syncAddedPathDropped(
  * only a verbatim task/base/missing entry proves the goal change never
  * landed; a defined result entry equal to the current head entry counts as
  * kept. `result` may be a later commit than the resolution merge.
+ * Incomplete or broken evidence throws IncompleteGitEvidenceError instead
+ * of reporting nothing, so a sync resolution is never read as current on
+ * unreadable evidence.
  */
 export async function droppedSyncDiff(
   repoRoot: string,
@@ -277,11 +256,8 @@ export async function droppedSyncDiff(
   head: string,
   result: string,
 ): Promise<string[]> {
-  const baseRes = await git(repoRoot, ["merge-base", taskParent, goalParent], {
-    allowFail: true,
-  });
-  const base = baseRes.stdout.trim();
-  if (!base) return [];
+  const base = await commonAncestor(repoRoot, taskParent, goalParent);
+  if (base === null) return [];
   const entryMaps = await Promise.all(
     [base, taskParent, goalParent, head, result].map((tree) =>
       treeEntries(repoRoot, tree),
@@ -338,6 +314,9 @@ export async function droppedSyncDiff(
 
 /**
  * Fail the merge when the squash outcome dropped changes from the implement `branch`.
+ * Incomplete preservation evidence also fails the merge rather than treating
+ * the diff as preserved. The displayed path list is bounded, while the
+ * record keeps every path.
  * Returns whether the merge was failed.
  */
 export async function failOnDroppedDiff(
@@ -358,16 +337,27 @@ export async function failOnDroppedDiff(
         : squashed.commit;
   // The squash's own conflict failure already recorded the merge.
   if (result === undefined) return false;
-  const dropped = await droppedImplementDiff(
-    paths.repoRoot,
-    head,
-    branch,
-    result,
-  );
-  if (dropped.length === 0) return false;
   const repoBase =
     (runtime.repoPaths?.length ?? 0) > 1 ? basename(paths.repoRoot) : "";
-  const detail = `${repoBase ? `${repoBase}: ` : ""}squash merge dropped implement changes: ${dropped.join(", ")}`;
+  let dropped: string[];
+  try {
+    dropped = await droppedImplementDiff(paths.repoRoot, head, branch, result);
+  } catch (err) {
+    if (!(err instanceof IncompleteGitEvidenceError)) throw err;
+    const detail = `${repoBase ? repoBase + ": " : ""}squash merge preservation evidence incomplete: ${err.message}`;
+    await failMerge(
+      runtime,
+      task,
+      iteration,
+      round,
+      makeCause("merge-failed", detail),
+    );
+    return true;
+  }
+  if (dropped.length === 0) return false;
+  const shown = dropped.slice(0, 20).join(", ");
+  const suffix = dropped.length > 20 ? `, +${dropped.length - 20} more` : "";
+  const detail = `${repoBase ? `${repoBase}: ` : ""}squash merge dropped implement changes: ${shown + suffix}`;
   const droppedDiff = repoBase
     ? dropped.map((path) => `${repoBase}/${path}`)
     : dropped;

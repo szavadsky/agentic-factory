@@ -36,7 +36,18 @@ export type BranchSync =
   | { kind: "current"; head: string; commit: string }
   | { kind: "merged"; head: string; commit: string }
   | { kind: "conflict"; head: string; paths: string[] }
-  | { kind: "dropped"; head: string; commit: string; paths: string[] };
+  | {
+      kind: "dropped";
+      head: string;
+      commit: string;
+      paths: string[];
+      /**
+       * Why the evidence was incomplete. Set only when the preservation
+       * check stopped unresolved, in which case `paths` is empty; a dropped
+       * sync with `paths` names the lost goal changes.
+       */
+      detail?: string;
+    };
 
 /** What syncing the goal head found in one repo of a task's worktrees. */
 export interface RepoBranchSync {

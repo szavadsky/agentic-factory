@@ -6,6 +6,10 @@ import { GitError, git } from "../../core/git/exec.js";
 import { unmergedFiles } from "../../core/git/merge.js";
 import { errorMessage } from "../../core/text.js";
 import { gateScratchDirs } from "../gate-command.js";
+import {
+  COMPLETE_GIT_OUTPUT_BYTES,
+  IncompleteGitEvidenceError,
+} from "../integrate/preservation-evidence.js";
 import { droppedSyncDiff } from "../integrate/preservation.js";
 import type { GoalPaths, KernelRuntime } from "../types.js";
 import { integrationHead, mergeRef, repoFor } from "./checkout.js";
@@ -73,13 +77,34 @@ async function inFlightPaths(cwd: string, head: string): Promise<string[]> {
  * judges all of them against the current tree, so a follow-up commit
  * neither hides a drop nor keeps flagging once the goal change is
  * restored. No such merge on the first-parent chain reports nothing.
+ * Incomplete lineage evidence (dropped output or a failed `rev-list`)
+ * throws instead of reading as no dropped change.
  */
 async function droppedGoalChange(
   cwd: string,
   head: string,
   commit: string,
 ): Promise<string[]> {
-  const res = await git(cwd, ["rev-list", "--parents", commit, `^${head}`]);
+  const res = await git(cwd, ["rev-list", "--parents", commit, `^${head}`], {
+    allowFail: true,
+    maxOutputBytes: COMPLETE_GIT_OUTPUT_BYTES,
+  });
+  const droppedBytes = res.outputDroppedBytes ?? 0;
+  if (droppedBytes > 0)
+    throw new IncompleteGitEvidenceError(
+      `git rev-list --parents ${commit} output dropped ${droppedBytes} bytes; inventory incomplete`,
+    );
+  if (res.code !== 0) {
+    const detail =
+      res.stderr
+        .split("\n")
+        .map((line) => line.trim())
+        .find(Boolean)
+        ?.slice(0, 300) ?? "";
+    throw new IncompleteGitEvidenceError(
+      `git rev-list --parents ${commit} failed (exit ${res.code}): ${detail}`,
+    );
+  }
   const parentsByCommit = new Map<string, string[]>();
   for (const line of res.stdout.split("\n")) {
     const parts = line.trim().split(/\s+/).filter(Boolean);
@@ -123,7 +148,8 @@ async function droppedGoalChange(
  * dirty tree here is crash residue or an operator edit), then merged. A
  * clean merge is committed under the repo identity, which is how
  * containment reads it as the kernel's; a conflict stays in flight for the
- * caller's one extra turn to resolve.
+ * caller's one extra turn to resolve. Unreadable preservation evidence
+ * stops the sync as dropped/unresolved, never current.
  */
 export async function syncBranch(
   runtime: KernelRuntime,
@@ -140,7 +166,20 @@ export async function syncBranch(
     };
   }
   if (await isAncestor(worktree, head, commit)) {
-    const dropped = await droppedGoalChange(worktree, head, commit);
+    let dropped: string[];
+    try {
+      dropped = await droppedGoalChange(worktree, head, commit);
+    } catch (err) {
+      if (err instanceof IncompleteGitEvidenceError)
+        return {
+          kind: "dropped",
+          head,
+          commit,
+          paths: [],
+          detail: err.message,
+        };
+      throw err;
+    }
     if (dropped.length > 0)
       return { kind: "dropped", head, commit, paths: dropped };
     return { kind: "current", head, commit };

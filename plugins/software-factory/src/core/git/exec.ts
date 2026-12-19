@@ -21,6 +21,12 @@ interface GitOptions {
   stripNewline?: boolean;
   /** Wall bound; a timed-out command fails like a nonzero exit. */
   timeoutSec?: number;
+  /**
+   * Per-stream capture ceiling forwarded to the process runner; callers that
+   * consume stdout as complete inventory evidence pass a ceiling beyond any
+   * expected listing and check `outputDroppedBytes`.
+   */
+  maxOutputBytes?: number;
 }
 
 const DEFAULT_FACTORY_IDENTITY: Record<string, string> = {
@@ -105,6 +111,18 @@ async function probeRepoIdentity(cwd: string): Promise<boolean> {
 }
 
 /**
+ * Keeps the dropped-bytes evidence beside stdout/stderr/code only when the
+ * bounded capture actually dropped bytes.
+ */
+function droppedBytesField(res: { outputDroppedBytes?: number }): {
+  outputDroppedBytes?: number;
+} {
+  return res.outputDroppedBytes !== undefined
+    ? { outputDroppedBytes: res.outputDroppedBytes }
+    : {};
+}
+
+/**
  * Executes a hardened git command.
  * - Always prepends: -c gc.auto=0 -c core.quotepath=off -c advice.detachedHead=false
  * - Disables repo hooks (core.hooksPath=/dev/null) so target-repo pre-commit/
@@ -150,6 +168,7 @@ export async function git(
     env: mergedEnv,
     stdin: opts?.input,
     timeoutSec: opts?.timeoutSec,
+    maxOutputBytes: opts?.maxOutputBytes,
   });
 
   const rawStdout = res.stdout;
@@ -172,5 +191,10 @@ export async function git(
     throw new GitError(args.join(" "), code, stderr, stdout);
   }
 
-  return { stdout, stderr, code };
+  return {
+    stdout,
+    stderr,
+    code,
+    ...droppedBytesField(res),
+  };
 }

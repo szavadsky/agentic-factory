@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { droppedSyncDiff } from "../../src/kernel/integrate/preservation.js";
+import { recordSyncConflict } from "../../src/kernel/flow-sync.js";
 import { syncBranch } from "../../src/kernel/worktree/sync.js";
 import { syncBranchRuntime as runtimeFor } from "../helpers/sync-runtime.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
@@ -302,4 +305,182 @@ describe("syncBranch on a resolution merge that contains the goal head", () => {
       commit: resolution,
     });
   }, 300_000);
+});
+
+describe("droppedSyncDiff on a tree larger than the bounded capture", () => {
+  function largeCommits(): {
+    taskParent: string;
+    goalHead: string;
+    droppedResult: string;
+    completeResult: string;
+  } {
+    const indexPath = path.join(repo.dir, ".large-tree-index");
+    const run = (args: string[], input?: string): string =>
+      execFileSync("git", args, {
+        cwd: repo.dir,
+        encoding: "utf8",
+        env: { ...process.env, GIT_INDEX_FILE: indexPath },
+        input,
+      }).trim();
+    const blob = (content: string) =>
+      run(["hash-object", "-w", "--stdin"], content);
+    const baseBlob = blob("base\n");
+    const taskBlob = blob("task\n");
+    const addedBlob = blob("goal-added\n");
+    const buildTree = (opts: {
+      taskChange: boolean;
+      goalAddition: boolean;
+    }): string => {
+      fs.rmSync(indexPath, { force: true });
+      const lines: string[] = [];
+      for (let i = 0; i < 24000; i++) {
+        if (opts.goalAddition && i === 12000) {
+          lines.push(`100644 ${addedBlob}\tdir/file-12000-added.txt`);
+        }
+        const name = `dir/file-${String(i).padStart(5, "0")}.txt`;
+        const entryBlob = opts.taskChange && i === 0 ? taskBlob : baseBlob;
+        lines.push(`100644 ${entryBlob}\t${name}`);
+      }
+      run(["update-index", "--index-info"], `${lines.join("\n")}\n`);
+      return run(["write-tree"]);
+    };
+    const commit = (tree: string, parents: string[], message: string): string =>
+      run([
+        "commit-tree",
+        tree,
+        ...parents.flatMap((parent) => ["-p", parent]),
+        "-m",
+        message,
+      ]);
+    const base = commit(
+      buildTree({ taskChange: false, goalAddition: false }),
+      [],
+      "base",
+    );
+    const taskTree = buildTree({
+      taskChange: true,
+      goalAddition: false,
+    });
+    const taskParent = commit(taskTree, [base], "task change");
+    const goalHead = commit(
+      buildTree({ taskChange: false, goalAddition: true }),
+      [base],
+      "goal change",
+    );
+    const droppedResult = commit(
+      taskTree,
+      [taskParent, goalHead],
+      "resolve merge dropping goal addition",
+    );
+    const completeResult = commit(
+      buildTree({ taskChange: true, goalAddition: true }),
+      [taskParent, goalHead],
+      "resolve merge keeping goal addition",
+    );
+    fs.rmSync(indexPath, { force: true });
+    return { taskParent, goalHead, droppedResult, completeResult };
+  }
+
+  it("catches a dropped middle addition in a 24000-entry tree", async () => {
+    const { taskParent, goalHead, droppedResult } = largeCommits();
+    await expect(
+      droppedSyncDiff(repo.dir, taskParent, goalHead, goalHead, droppedResult),
+    ).resolves.toEqual(["dir/file-12000-added.txt"]);
+  }, 300_000);
+
+  it("passes a complete result for a 24000-entry tree", async () => {
+    const { taskParent, goalHead, completeResult } = largeCommits();
+    await expect(
+      droppedSyncDiff(repo.dir, taskParent, goalHead, goalHead, completeResult),
+    ).resolves.toEqual([]);
+  }, 300_000);
+
+  it("rejects on a bogus taskParent", async () => {
+    const { goalHead, droppedResult } = largeCommits();
+    await expect(
+      droppedSyncDiff(
+        repo.dir,
+        "0000000000000000000000000000000000000000",
+        goalHead,
+        goalHead,
+        droppedResult,
+      ),
+    ).rejects.toThrow();
+  }, 300_000);
+
+  it("rejects on a bogus result", async () => {
+    const { taskParent, goalHead } = largeCommits();
+    await expect(
+      droppedSyncDiff(
+        repo.dir,
+        taskParent,
+        goalHead,
+        goalHead,
+        "0000000000000000000000000000000000000000",
+      ),
+    ).rejects.toThrow();
+  }, 300_000);
+});
+
+describe("syncBranch when the resolution tree cannot be inventoried", () => {
+  it("flags dropped with empty paths instead of current or throwing", async () => {
+    const { wt, goalHead, resolution } = resolvedMerge("task\n");
+    const tree = repo.git(["rev-parse", `${resolution}^{tree}`]).stdout.trim();
+    const objectPath = path.join(
+      repo.dir,
+      ".git",
+      "objects",
+      tree.slice(0, 2),
+      tree.slice(2),
+    );
+    fs.chmodSync(objectPath, 0o644);
+    fs.writeFileSync(objectPath, "corrupt-not-a-git-object\n");
+    const sync = await syncBranch(runtimeFor("main", repo.dir), wt);
+    expect(sync.kind).toBe("dropped");
+    if (sync.kind !== "dropped") return;
+    expect(sync.head).toBe(goalHead);
+    expect(sync.paths).toEqual([]);
+  }, 300_000);
+});
+
+describe("recordSyncConflict display bounds", () => {
+  function fakeRuntime() {
+    const ends: Array<{ cause: { kind: string; detail: string } }> = [];
+    const runtime = {
+      store: {
+        appendRecord: async (
+          _meta: unknown,
+          end: { cause: { kind: string; detail: string } },
+        ) => {
+          ends.push(end);
+        },
+      },
+    } as unknown as Parameters<typeof recordSyncConflict>[0];
+    return { runtime, ends };
+  }
+  const meta = {
+    slug: "qa-test",
+    iteration: 1,
+    round: 1,
+    revision: 1,
+  } as unknown as Parameters<typeof recordSyncConflict>[1];
+  it("bounds the paths shown in the recorded cause detail", async () => {
+    const { runtime, ends } = fakeRuntime();
+    const paths = Array.from(
+      { length: 25 },
+      (_, i) => `p${String(i + 1).padStart(2, "0")}`,
+    );
+    await recordSyncConflict(runtime, meta, paths);
+    expect(ends).toHaveLength(1);
+    expect(ends[0]!.cause.detail).toContain("p20");
+    expect(ends[0]!.cause.detail).toContain("+5 more");
+    expect(ends[0]!.cause.detail).not.toContain("p21");
+  });
+  it("keeps the detail in the recorded cause when paths is empty", async () => {
+    const { runtime, ends } = fakeRuntime();
+    const detail = "git ls-tree -r -z abc failed (exit 128)";
+    await recordSyncConflict(runtime, meta, [], detail);
+    expect(ends).toHaveLength(1);
+    expect(ends[0]!.cause.detail).toContain(detail);
+  });
 });

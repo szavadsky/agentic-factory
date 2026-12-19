@@ -32,4 +32,6 @@ export interface GitResult {
   stdout: string;
   stderr: string;
   code: number;
+  /** Bytes the bounded capture dropped from the middle of stdout/stderr accumulation; absent when complete. Callers consuming stdout as evidence must treat a present value as incomplete output, never as the full result. */
+  outputDroppedBytes?: number;
 }

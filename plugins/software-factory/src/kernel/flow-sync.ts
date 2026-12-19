@@ -99,6 +99,9 @@ export async function syncTaskBranch(
       kind: "conflict",
       head: primary.head,
       paths: conflictPaths(repos),
+      ...(blocked.sync.kind === "dropped" && blocked.sync.detail !== undefined
+        ? { detail: blocked.sync.detail }
+        : {}),
       repos,
     };
   }
@@ -134,13 +137,22 @@ function conflictPaths(repos: readonly RepoBranchSync[]): string[] {
   );
 }
 
-/** Records the conflict the extra dev turn resolves, naming every path. */
+/**
+ * Records the conflict the extra dev turn resolves, naming every path.
+ * Unresolved evidence records its detail and display stays bounded to the
+ * first 20 paths.
+ */
 export async function recordSyncConflict(
   runtime: KernelRuntime,
   meta: TaskMeta,
   paths: readonly string[],
+  detail?: string,
 ): Promise<void> {
-  const named = paths.join(", ") || "git reported no unmerged paths";
+  const bounded =
+    paths.length > 20
+      ? `${paths.slice(0, 20).join(", ")}, +${paths.length - 20} more`
+      : paths.join(", ");
+  const named = bounded || detail || "git reported no unmerged paths";
   await runtime.store.appendRecord(
     scriptMeta(meta.iteration, "sync", {
       slug: meta.slug,
