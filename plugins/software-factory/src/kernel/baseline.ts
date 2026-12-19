@@ -7,6 +7,8 @@ import { isAncestor } from "../core/git/commit.js";
 import { git } from "../core/git/exec.js";
 import { logger } from "../core/logger.js";
 import type { ProcessResult } from "../core/proc.js";
+import { AcquireTimeoutError } from "../core/semaphores.js";
+import { errorMessage } from "../core/text.js";
 import type { BaselineResult } from "./baseline-types.js";
 export {
   BASE_GATES_NOT_RECORDED,
@@ -170,8 +172,16 @@ async function runBaseGates(
     }
     const checks: CheckResult[] = [];
     for (const gate of gates) {
-      const { res, check } = await runDeclaredGate(dir, gate, semaphores);
-      checks.push(gateCheck(gate, res, check));
+      try {
+        const { res, check } = await runDeclaredGate(dir, gate, semaphores);
+        checks.push(gateCheck(gate, res, check));
+      } catch (err) {
+        if (err instanceof AcquireTimeoutError) {
+          checks.push(infra(gate.id, errorMessage(err)));
+          continue;
+        }
+        throw err;
+      }
     }
     return checks;
   } finally {

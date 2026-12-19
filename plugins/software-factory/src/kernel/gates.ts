@@ -7,7 +7,11 @@ import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
 import type { ProcessResult } from "../core/proc.js";
 import { errorMessage } from "../core/text.js";
-import { AcquireAborted, type Semaphores } from "../core/semaphores.js";
+import {
+  AcquireAborted,
+  AcquireTimeoutError,
+  type Semaphores,
+} from "../core/semaphores.js";
 import {
   ledgerCheckIdentities,
   ledgerPreexistingKey,
@@ -26,6 +30,7 @@ import {
   failingChecks,
   gateFlakePath,
   gateReportPaths,
+  gateWaitInfraCheck,
   isAdvisoryCheck,
   isCleanupUnresolved,
   isIncompleteGateEvidence,
@@ -74,6 +79,14 @@ export { GATE_TIMEOUT_SEC, gateTimeoutSec };
 const SUMMARY_CASES = 5;
 /** Characters of one case name in a summary. */
 const SUMMARY_NAME_CHARS = 120;
+
+/**
+ * Bound on the queued wait for a gate's declared semaphores; a longer queue
+ * is an infra verdict naming the holders (held/max per waited name) instead
+ * of silent seat-holding, because the checks turn holding the script permit
+ * waits here doing no work.
+ */
+export const GATE_SEMAPHORE_WAIT_MS = 120_000;
 
 /** A finding's stable display label: its file, then its rule or message. */
 function findingLabel(finding: Finding): string {
@@ -133,7 +146,9 @@ function gateSummary(
 /**
  * Runs one gate holding the semaphores it declares, so a live turn naming the
  * same semaphore finishes first. Names are global: a gate and a turn share one
- * count, whichever layer declared the limit.
+ * count, whichever layer declared the limit. The semaphore wait is bounded by
+ * `waitMs` (default GATE_SEMAPHORE_WAIT_MS) and expiry rejects with
+ * AcquireTimeoutError.
  */
 export async function runDeclaredGate(
   cwd: string,
@@ -142,9 +157,14 @@ export async function runDeclaredGate(
   signal?: AbortSignal,
   skipEnv?: Record<string, string>,
   os?: GateOs,
+  waitMs?: number,
 ): Promise<DeclaredGateRun> {
   const names = gate.semaphores ?? [];
-  const release = await semaphores?.acquire(names, signal);
+  const release = await semaphores?.acquire(
+    names,
+    signal,
+    waitMs ?? GATE_SEMAPHORE_WAIT_MS,
+  );
   try {
     // A grant can land in the abort's tick; spawning now would outlive the reap.
     if (signal?.aborted) throw new AcquireAborted();
@@ -340,6 +360,10 @@ export async function runGates(
       );
       results.push(check);
     } catch (error) {
+      if (error instanceof AcquireTimeoutError) {
+        results.push(gateWaitInfraCheck(gate, error));
+        continue;
+      }
       if (error instanceof AcquireAborted) break;
       throw error;
     }

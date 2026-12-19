@@ -19,13 +19,29 @@ interface AgentSlotLease {
   release: Release;
 }
 
-/** Takes one script slot without waiting, or undefined when the script limit is full. */
+/**
+ * Takes one script slot without waiting, or undefined when the script limit
+ * is full. Gate-waiting checks (turns) pass `reserveForProgress` so they
+ * never take the last quarter of script permits, leaving merge/publication
+ * and step work able to progress; pools under 4 get no reserve.
+ */
 export function tryAcquireScriptSlot(
   runtime: KernelRuntime,
+  reserveForProgress = false,
 ): Release | undefined {
-  return semaphoresFor(runtime.configs).tryAcquire(
-    scriptSemaphoreNames(runtime.configs),
-  );
+  const semaphores = semaphoresFor(runtime.configs);
+  const names = scriptSemaphoreNames(runtime.configs);
+  if (reserveForProgress) {
+    const m = semaphores.limit(names[0]!);
+    if (
+      m !== undefined &&
+      Math.floor(m / 4) > 0 &&
+      semaphores.held(names[0]!) >= m - Math.floor(m / 4)
+    ) {
+      return undefined;
+    }
+  }
+  return semaphores.tryAcquire(names);
 }
 
 /** Takes one script slot, queuing behind the script limit when it is full. */

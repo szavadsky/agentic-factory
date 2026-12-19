@@ -13,6 +13,7 @@ import { derive } from "../../src/kernel/derive.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import { generalOutcomeSchema } from "../../src/kernel/outcome-schemas.js";
 import { NO_TURN_INPUTS } from "../../src/kernel/pm/ladder.js";
+import { semaphoresFor } from "../../src/kernel/semaphores.js";
 import { pmTurnVars } from "../../src/kernel/pm/prompts.js";
 import {
   cleanupFlowRepo,
@@ -87,10 +88,14 @@ describe("config reload at target preparation", () => {
       expect(runtime.configs.run.aliases.pm?.model).toBe("fake-pm-b");
       expect(second.record.alias).toBe("pm");
       expect(second.record.model?.id).toBe("fake-pm-b");
-      const warnings = (await runtime.store.listRecords()).filter(
+      const reloads = (await runtime.store.listRecords()).filter(
         (record) => record.step === CONFIG_RELOAD_STEP,
       );
-      expect(warnings).toHaveLength(0);
+      expect(reloads).toHaveLength(1);
+      expect(reloads[0]!.ok).toBe(true);
+      expect(JSON.stringify(reloads[0]!.cause)).toContain(
+        "config reloaded; semaphore maxima:",
+      );
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -226,11 +231,15 @@ describe("config reload at target preparation", () => {
 
       repo.writeFile(".factory/process.yaml", invalid);
       await maybeReloadConfigs(runtime, { iteration: 2 });
-      expect(
-        (await runtime.store.listRecords()).filter(
-          (record) => record.step === CONFIG_RELOAD_STEP,
-        ),
-      ).toHaveLength(2);
+      const reloadRecords = (await runtime.store.listRecords()).filter(
+        (record) => record.step === CONFIG_RELOAD_STEP,
+      );
+      expect(reloadRecords).toHaveLength(3);
+      const successes = reloadRecords.filter((record) => record.ok === true);
+      expect(successes).toHaveLength(1);
+      expect(JSON.stringify(successes[0]?.cause ?? {})).toContain(
+        "config reloaded; semaphore maxima:",
+      );
       expect(await outboxMessages(runtime)).toHaveLength(1);
     } finally {
       cleanupFlowRepo(repo);
@@ -315,6 +324,61 @@ describe("config reload at target preparation", () => {
       expect(warnings[0]?.cause?.detail ?? "").toContain(
         "keeping running config",
       );
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+
+  it("keeps the running bundle and pool maxima when prompt loading fails, then reloads the fix", async () => {
+    const { repo, goal } = setupFlowRepo();
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      const pool = semaphoresFor(runtime.configs);
+      const held = await pool.acquire(["overall"]);
+      const release = (lease: unknown) => {
+        if (typeof lease === "function") (lease as () => void)();
+        else if (
+          lease &&
+          typeof lease === "object" &&
+          "release" in lease &&
+          typeof (lease as { release: unknown }).release === "function"
+        ) {
+          (lease as { release: () => void }).release();
+        }
+      };
+
+      const runData = yaml.parse(
+        fs.readFileSync(runtime.configs.files!.run!, "utf8"),
+      ) as {
+        semaphores?: Array<{ name: string; max: number }>;
+      };
+      runData.semaphores = [{ name: "overall", max: 3 }];
+      repo.writeFile(".factory/run.yaml", yaml.stringify(runData));
+      repo.writeFile(".factory/prompts/stray.md", "# stray\n");
+
+      expect(reloadConfigsIfChanged(runtime)).toBe(false);
+      expect(await maybeReloadConfigs(runtime, { iteration: 1 })).toBe(false);
+      expect(pool.limit("overall")).toBe(1);
+      expect(pool.tryAcquire(["overall"])).toBeUndefined();
+      const reloadRecords = (await runtime.store.listRecords()).filter(
+        (record) => record.step === CONFIG_RELOAD_STEP,
+      );
+      expect(reloadRecords).toHaveLength(1);
+      expect(reloadRecords[0]!.ok).toBe(false);
+      expect(reloadRecords.some((record) => record.ok === true)).toBe(false);
+
+      fs.rmSync(path.join(repo.dir, ".factory/prompts/stray.md"));
+      runData.semaphores = [{ name: "overall", max: 2 }];
+      repo.writeFile(".factory/run.yaml", yaml.stringify(runData));
+
+      expect(await maybeReloadConfigs(runtime, { iteration: 1 })).toBe(true);
+      expect(pool.limit("overall")).toBe(2);
+      expect(semaphoresFor(runtime.configs)).toBe(pool);
+      const acquired = pool.tryAcquire(["overall"]);
+      expect(acquired).not.toBeUndefined();
+      release(acquired);
+      release(held);
     } finally {
       cleanupFlowRepo(repo);
     }

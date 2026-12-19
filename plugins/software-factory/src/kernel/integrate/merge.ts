@@ -166,7 +166,7 @@ export function judgedChecks(
     .at(-1);
 }
 
-/** Records a merge failure and removes every repo's scratch worktree. */
+/** Records a merge failure and removes the scratch worktrees of `scratchSlot` (every slot when undefined). */
 export async function failMerge(
   runtime: KernelRuntime,
   task: TaskFile,
@@ -176,8 +176,9 @@ export async function failMerge(
   checks?: CheckResult[],
   testRuntimesFrom?: number,
   droppedDiff?: readonly string[],
+  scratchSlot?: number,
 ): Promise<void> {
-  await removeMergeScratches(runtime);
+  await removeMergeScratches(runtime, scratchSlot);
   await recordMerge(runtime, task, iteration, round, {
     ok: false,
     cause,

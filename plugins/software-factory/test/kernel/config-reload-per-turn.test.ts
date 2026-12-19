@@ -65,10 +65,14 @@ describe("config reload per turn", () => {
         (record) => record.slug === "b" && record.step === "implement",
       );
       expect(after.at(-1)?.alias).toBe("implementer-b");
-      const warnings = (await runtime.store.listRecords()).filter(
+      const reloads = (await runtime.store.listRecords()).filter(
         (record) => record.step === CONFIG_RELOAD_STEP,
       );
-      expect(warnings).toHaveLength(0);
+      expect(reloads).toHaveLength(1);
+      expect(reloads[0]!.ok).toBe(true);
+      expect(JSON.stringify(reloads[0]!.cause)).toContain(
+        "config reloaded; semaphore maxima:",
+      );
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -205,10 +209,15 @@ describe("config reload per turn", () => {
       expect(runtime.configs.process.boundary.architect.alias).toBe("steward");
       expect(second.record.alias).toBe("steward");
       expect(second.record.model?.id).toBe("fake-steward");
-      const warnings = (await runtime.store.listRecords()).filter(
+      const reloads = (await runtime.store.listRecords()).filter(
         (record) => record.step === CONFIG_RELOAD_STEP,
       );
-      expect(warnings).toHaveLength(0);
+      expect(reloads.length).toBeGreaterThanOrEqual(1);
+      expect(reloads[0]!.ok).toBe(true);
+      expect(reloads.every((record) => record.ok === true)).toBe(true);
+      expect(JSON.stringify(reloads[0]!.cause)).toContain(
+        "config reloaded; semaphore maxima:",
+      );
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -243,10 +252,14 @@ describe("config reload per turn", () => {
         (record) => record.slug === "b" && record.step === "implement",
       );
       expect(after.at(-1)?.alias).toBe("implementer");
-      const warnings = (await runtime.store.listRecords()).filter(
+      const reloads = (await runtime.store.listRecords()).filter(
         (record) => record.step === CONFIG_RELOAD_STEP,
       );
-      expect(warnings).toHaveLength(0);
+      expect(reloads).toHaveLength(1);
+      expect(reloads[0]!.ok).toBe(true);
+      expect(JSON.stringify(reloads[0]!.cause)).toContain(
+        "config reloaded; semaphore maxima:",
+      );
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -306,10 +319,14 @@ describe("config reload per turn", () => {
       );
       expect(after.at(-1)?.alias).toBe("implementer");
       expect(after.at(-1)?.model?.id).toBe("fake-impl-c");
-      const warnings = (await runtime.store.listRecords()).filter(
+      const reloads = (await runtime.store.listRecords()).filter(
         (record) => record.step === CONFIG_RELOAD_STEP,
       );
-      expect(warnings).toHaveLength(0);
+      expect(reloads).toHaveLength(1);
+      expect(reloads[0]!.ok).toBe(true);
+      expect(JSON.stringify(reloads[0]!.cause)).toContain(
+        "config reloaded; semaphore maxima:",
+      );
     } finally {
       cleanupFlowRepo(repo);
     }

@@ -41,7 +41,11 @@ export function liveSettleTimeoutStop(graceMs: number): Stop {
  * streamed before it. A caller's `signal` aborts the same way and resolves
  * `cancelled`. A turn that resolves first is never aborted. The synthesized
  * result waits a bounded grace for the orphaned harness turn to settle, so
- * its seam reap finishes before any settle hook runs.
+ * its seam reap finishes before any settle hook runs. The synthesized result
+ * carries the request's session only when the orphan settled within the
+ * grace; an unsettled orphan drops the session, sets `orphanSettled: false`
+ * and stamps the timeout details, so the next leg starts fresh instead of
+ * resuming a session a still-running orphan may write through.
  *
  * The wall follows the adapter's reported abort deadline (the `onDeadline`
  * upcall): each report re-arms the wall to the reported deadline plus the
@@ -148,16 +152,24 @@ export async function turnWithTimeout(
       // Let the orphaned turn reap its seam before the settle hook runs; a
       // hung orphan must not hang the launch past the grace.
       void (async () => {
-        const loser = new AbortController();
-        try {
-          await Promise.race([
-            Promise.allSettled([harnessTurn]),
-            (opts.sleep ?? defaultSleep)(graceMs, {
-              signal: loser.signal,
-            }),
-          ]);
-        } finally {
-          loser.abort();
+        const orphanSettled = await settleOrphanWithinGrace(
+          harnessTurn,
+          graceMs,
+          opts.sleep ?? defaultSleep,
+        );
+        result.orphanSettled = orphanSettled;
+        if (!orphanSettled) {
+          result.session = undefined;
+          if (
+            result.stop.kind === "infra" &&
+            result.stop.cause === "timeout" &&
+            result.stop.details
+          ) {
+            result.stop = {
+              ...result.stop,
+              details: `${result.stop.details} (orphan unsettled after ${graceMs}ms grace; session dropped)`,
+            };
+          }
         }
         resolve(result);
       })();
@@ -186,5 +198,26 @@ export async function turnWithTimeout(
     if (timer) clearTimeout(timer);
     if (onCallerAbort)
       request.signal?.removeEventListener("abort", onCallerAbort);
+  }
+}
+
+/**
+ * Races the orphaned harness turn against the settle grace; true when it
+ * settled first. The grace sleep is aborted once the race decides either way.
+ */
+async function settleOrphanWithinGrace(
+  harnessTurn: Promise<TurnResult>,
+  graceMs: number,
+  sleep: SleepFn,
+): Promise<boolean> {
+  const loser = new AbortController();
+  try {
+    const winner = await Promise.race([
+      Promise.allSettled([harnessTurn]).then(() => "settled" as const),
+      sleep(graceMs, { signal: loser.signal }).then(() => "grace" as const),
+    ]);
+    return winner === "settled";
+  } finally {
+    loser.abort();
   }
 }

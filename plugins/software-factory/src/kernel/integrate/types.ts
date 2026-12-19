@@ -14,6 +14,8 @@ export interface MergePlan {
   squashes: MergeSquash[];
   /** Every repo's scratch by repo root; changed repos at their squash commits. */
   scratches: ReadonlyMap<string, string>;
+  /** The merge-scratch slot this plan prepares in; the holder releases it after publication or failure. */
+  scratchSlot: number;
   gateCwd: string;
   refMoves: RefMovePlan[];
   commit: string;

@@ -416,4 +416,47 @@ describe("script turn slots", () => {
       cleanupFlowRepo(repo);
     }
   }, 60_000);
+
+  it("keeps the last quarter of script permits for progress work when a checks turn asks", async () => {
+    const { repo, runtime } = await flowRuntime({
+      semaphores: [
+        { name: "overall", max: 1 },
+        { name: "script", max: 8 },
+      ],
+    });
+    try {
+      const releaseHeld = (slot: unknown) => {
+        if (typeof slot === "function") {
+          releaseSlot(slot as () => void);
+        } else if (
+          slot !== null &&
+          typeof slot === "object" &&
+          "release" in slot
+        ) {
+          releaseSlot((slot as { release?: () => void }).release);
+        }
+      };
+      const held: (ReturnType<typeof tryAcquireScriptSlot> | undefined)[] = [];
+      for (let i = 0; i < 6; i += 1) {
+        const slot = tryAcquireScriptSlot(runtime);
+        expect(slot).toBeDefined();
+        held.push(slot);
+      }
+      // 6 held of 8: the last quarter (2 permits) is reserved, so a
+      // progress/checks turn asking for a reserved permit is turned away
+      // while a plain script turn can still take one.
+      expect(tryAcquireScriptSlot(runtime, true)).toBeUndefined();
+      const extra = tryAcquireScriptSlot(runtime);
+      expect(extra).toBeDefined();
+      held.push(extra);
+      for (const slot of held) {
+        releaseHeld(slot);
+      }
+      const progress = tryAcquireScriptSlot(runtime, true);
+      expect(progress).toBeDefined();
+      releaseHeld(progress);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
 });

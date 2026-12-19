@@ -328,6 +328,7 @@ export async function failOnDroppedDiff(
   head: string,
   branch: string,
   squashed: SquashOutcome,
+  scratchSlot?: number,
 ): Promise<boolean> {
   const result =
     squashed === null
@@ -370,6 +371,7 @@ export async function failOnDroppedDiff(
     undefined,
     undefined,
     droppedDiff,
+    scratchSlot,
   );
   return true;
 }

@@ -8,3 +8,10 @@ export interface SemaphoreDeclaration {
 
 /** Returns one holder's counts; a second call is a no-op. */
 export type Release = () => void;
+
+/** A per-name snapshot of a timed-out wait: how many were held against the configured max. */
+export interface AcquireTimeoutEntry {
+  name: string;
+  held: number;
+  max: number;
+}

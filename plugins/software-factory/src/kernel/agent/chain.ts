@@ -229,6 +229,7 @@ function fallbackNoteFor(
 
 /** The session the next leg may resume: a refusal's session never carries over. */
 function nextChainSession(result: TurnResult): SessionRef | undefined {
+  if (result.orphanSettled === false) return undefined;
   return result.stop.kind === "refusal" ? undefined : result.session;
 }
 
@@ -348,6 +349,10 @@ export async function callChain(
       result,
     );
     priorSession = priorAfterRefusal(resumed, previousRefused, priorSession);
+    // An unsettled orphan may still write through the prior session, so no
+    // later leg offers it; the next leg starts fresh (the edited-work resume
+    // fragment still travels in its ask).
+    if (result.orphanSettled === false) priorSession = undefined;
     // A content-triggered refusal can repeat when its session is resumed, so the next leg starts fresh; the fallback ask carries the resume fragment.
     current = nextChainSession(result);
     if (stopsChain(runtime, spec, result, index)) break;

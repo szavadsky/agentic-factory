@@ -79,8 +79,9 @@ function openToolCallSilence(): void {
     const dir = makeTmp("acpx-tool-call-");
     try {
       const script = path.join(dir, "tool-call.js");
-      // An in-progress tool call is real work: the 2s gap between its start
-      // and completion must outlast the 300ms no-progress window undisturbed.
+      // The tool streams progress updates through the gap: stdout restarts
+      // the silent-fire count, so an open tool still making progress is
+      // undisturbed even though the 2s gap outlasts the 300ms window.
       fs.writeFileSync(
         script,
         `const fs = require("node:fs");
@@ -99,7 +100,22 @@ write({
     },
   },
 });
+const progress = setInterval(() => {
+  write({
+    jsonrpc: "2.0",
+    method: "session/update",
+    params: {
+      sessionId: "liveness",
+      update: {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "t1",
+        status: "in_progress",
+      },
+    },
+  });
+}, 700);
 setTimeout(() => {
+  clearInterval(progress);
   write({
     jsonrpc: "2.0",
     method: "session/update",
@@ -128,12 +144,13 @@ setTimeout(() => {
     }
   }, 60_000);
 
-  it("ends a never-returning tool call at the abort tier", async () => {
+  it("ends a never-returning silent tool call at the no-progress tier", async () => {
     const dir = makeTmp("acpx-tool-call-abort-");
     try {
       const script = path.join(dir, "tool-call-abort.js");
-      // An in-progress tool call suppresses the no-progress tier, so only the
-      // abort wall can end a tool call that never returns.
+      // A tool that never returns and never emits progress counts silent
+      // fires against the same bound, ending at the no-progress tier
+      // instead of the abort wall.
       fs.writeFileSync(
         script,
         `const fs = require("node:fs");
@@ -155,14 +172,14 @@ write({
 setInterval(() => {}, 1_000);
 `,
       );
-      const timeouts = { responseMs: 0, noProgressMs: 300, abortMs: 1800 };
+      const timeouts = { responseMs: 0, noProgressMs: 300, abortMs: 30_000 };
       const started = Date.now();
       const { pending } = runScript(dir, script, timeouts, "tool-call-abort");
       const result = await pending;
       expect(result.timedOut).toBe(true);
-      expect(result.timeoutTier).toBe("abort");
+      expect(result.timeoutTier).toBe("no-progress");
       const elapsed = Date.now() - started;
-      expect(elapsed).toBeGreaterThanOrEqual(1800);
+      expect(elapsed).toBeGreaterThanOrEqual(800);
       expect(elapsed).toBeLessThan(15_000);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });

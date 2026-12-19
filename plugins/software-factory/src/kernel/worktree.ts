@@ -12,6 +12,11 @@ export {
   resetMergeScratch,
   treeSha,
 } from "./worktree/checkout.js";
+export {
+  claimMergeScratchSlot,
+  MERGE_SCRATCH_SLOTS,
+  releaseMergeScratchSlot,
+} from "./worktree/merge-slots.js";
 export { addWorktree } from "./worktree/add.js";
 export {
   containmentSnapshot,

@@ -3,7 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { commitAll } from "../../src/core/git/commit.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { recoverLaunch } from "../../src/kernel/recovery.js";
+import { recordOwnerIsLive, recoverLaunch } from "../../src/kernel/recovery.js";
+import type { OwnerLivenessOs } from "../../src/kernel/recovery-types.js";
 import { backfillSummaries } from "../../src/kernel/summary.js";
 import { ensureTaskWorktree, treeSha } from "../../src/kernel/worktree.js";
 import { recordStart, task } from "./helpers.js";
@@ -17,6 +18,8 @@ describe("script-step recovery", () => {
   recoverySealsDeclaredOutcomeTest();
   recoveryKeepsSealedCacheTest();
   summaryBackfillCheapCheckTest();
+  ownerLivenessTest();
+  liveOwnerRecoveryTest();
 });
 
 function recoveryRerunsChecksTest(): void {
@@ -209,6 +212,93 @@ function summaryBackfillCheapCheckTest(): void {
       expect(
         await runtime.store.iterations.read(2, "summary.md"),
       ).not.toBeNull();
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+}
+
+function makeFakeOwnerLivenessOs(
+  overrides: {
+    alive?: boolean;
+    bootId?: string;
+    processStartTime?: string;
+  } = {},
+) {
+  const bootId = overrides.bootId ?? "b1";
+  const processStartTime = overrides.processStartTime ?? "t1";
+  const alive = overrides.alive ?? true;
+  return {
+    isProcessAlive: (_pid: number) => alive,
+    processStartTime: (_pid: number) => processStartTime,
+    bootId: () => bootId,
+  };
+}
+
+function ownerLivenessTest(): void {
+  it("proves a stamped owner live only on alive pid, same boot and same start token", () => {
+    const owner = { pid: 424242, bootId: "b1", processStartTime: "t1" };
+    expect(recordOwnerIsLive(owner, makeFakeOwnerLivenessOs())).toBe(true);
+    expect(
+      recordOwnerIsLive(owner, makeFakeOwnerLivenessOs({ alive: false })),
+    ).toBe(false);
+    expect(
+      recordOwnerIsLive(owner, makeFakeOwnerLivenessOs({ bootId: "b2" })),
+    ).toBe(false);
+    expect(
+      recordOwnerIsLive(
+        owner,
+        makeFakeOwnerLivenessOs({ processStartTime: "t2" }),
+      ),
+    ).toBe(false);
+    expect(recordOwnerIsLive(owner, makeFakeOwnerLivenessOs(), owner.pid)).toBe(
+      false,
+    );
+    expect(
+      recordOwnerIsLive(
+        { pid: 424242, bootId: "b1" },
+        makeFakeOwnerLivenessOs(),
+      ),
+    ).toBe(true);
+    expect(recordOwnerIsLive({ pid: 424242 }, makeFakeOwnerLivenessOs())).toBe(
+      false,
+    );
+    expect(recordOwnerIsLive(undefined, makeFakeOwnerLivenessOs())).toBe(false);
+  });
+}
+
+function liveOwnerRecoveryTest(): void {
+  it("leaves a live owner's record open and seals a dead owner's", async () => {
+    const { repo, goal } = setupFlowRepo();
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      const turn = await runtime.store.startRecord(
+        recordStart({
+          slug: "task",
+          step: "implement",
+          owner: {
+            launchId: "other-launch",
+            pid: 424242,
+            host: "other-host",
+            bootId: "boot-1",
+            processStartTime: "start-1",
+          },
+        }),
+      );
+      const liveOs: OwnerLivenessOs = makeFakeOwnerLivenessOs({
+        bootId: "boot-1",
+        processStartTime: "start-1",
+      });
+      expect(await recoverLaunch(runtime, liveOs)).toBe(0);
+      expect(fs.existsSync(path.join(turn.dir, "end.yaml"))).toBe(false);
+      const deadOs: OwnerLivenessOs = makeFakeOwnerLivenessOs({
+        alive: false,
+        bootId: "boot-1",
+        processStartTime: "start-1",
+      });
+      expect(await recoverLaunch(runtime, deadOs)).toBe(1);
+      expect(fs.existsSync(path.join(turn.dir, "end.yaml"))).toBe(true);
     } finally {
       cleanupFlowRepo(repo);
     }

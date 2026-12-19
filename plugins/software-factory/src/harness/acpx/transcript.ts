@@ -252,7 +252,7 @@ export class AcpxTranscriptParser {
   private currentText = "";
   private lastText = "";
   private messageId?: string;
-  private readonly openToolCalls = new Set<string>();
+  private readonly openToolCalls = new Map<string, string | undefined>();
   private costUsd?: number;
   private readonly fields?: AcpxUsageFields;
   private readonly onUsage?: (usage: Usage) => void;
@@ -270,6 +270,14 @@ export class AcpxTranscriptParser {
   /** Whether a tool call started in this turn has not completed or failed. */
   hasOpenToolCall(): boolean {
     return this.openToolCalls.size > 0;
+  }
+
+  /** Name of the first still-open tool call, when one is open. */
+  openToolCallName(): string | undefined {
+    const first = this.openToolCalls.entries().next().value;
+    if (!first) return undefined;
+    const [id, title] = first;
+    return title ? `${title} (${id})` : id;
   }
 
   feedLine(line: string): void {
@@ -348,13 +356,20 @@ export class AcpxTranscriptParser {
   private feedToolUpdate(update: Record<string, unknown>): void {
     const toolCallId = update.toolCallId;
     if (typeof toolCallId !== "string") return;
+    const title = typeof update.title === "string" ? update.title : undefined;
     const status = update.status;
     if (status === "completed" || status === "failed") {
       this.openToolCalls.delete(toolCallId);
     } else if (status !== undefined) {
-      this.openToolCalls.add(toolCallId);
+      this.openToolCalls.set(
+        toolCallId,
+        title ?? this.openToolCalls.get(toolCallId),
+      );
     } else if (update.sessionUpdate === "tool_call") {
-      this.openToolCalls.add(toolCallId);
+      this.openToolCalls.set(
+        toolCallId,
+        title ?? this.openToolCalls.get(toolCallId),
+      );
     }
   }
 

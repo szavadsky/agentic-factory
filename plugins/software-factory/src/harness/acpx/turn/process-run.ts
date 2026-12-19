@@ -109,6 +109,7 @@ export class PromptProcessRun {
       {
         ended: () => this.ended,
         hasOpenToolCall: () => this.parser.hasOpenToolCall(),
+        openToolCall: () => this.parser.openToolCallName(),
         timeout: (tier) => this.timeout(tier),
         mayReportDeadline: () =>
           !(this.timedOut || this.aborted || this.closed || this.yielded),

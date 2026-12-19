@@ -4,11 +4,16 @@
  * granted half its set.
  */
 
-import type { Release, SemaphoreDeclaration } from "./semaphores-types.js";
+import type {
+  AcquireTimeoutEntry,
+  Release,
+  SemaphoreDeclaration,
+} from "./semaphores-types.js";
 
 interface Waiter {
   names: readonly string[];
   resolve: (release: Release) => void;
+  timer?: ReturnType<typeof setTimeout>;
 }
 
 /** Why a queued `acquire` was dropped: the caller's signal aborted while it waited. */
@@ -19,8 +24,66 @@ export class AcquireAborted extends Error {
   }
 }
 
+/** Why a queued `acquire` was dropped: its `timeoutMs` elapsed while it waited. */
+export class AcquireTimeoutError extends Error {
+  readonly timeoutMs: number;
+  readonly snapshot: readonly AcquireTimeoutEntry[];
+
+  constructor(timeoutMs: number, snapshot: readonly AcquireTimeoutEntry[]) {
+    super(
+      `semaphore wait timed out after ${timeoutMs}ms (${snapshot
+        .map(({ name, held, max }) => `${name}: ${held}/${max}`)
+        .join(", ")})`,
+    );
+    this.name = "AcquireTimeoutError";
+    this.timeoutMs = timeoutMs;
+    this.snapshot = snapshot.map(({ name, held, max }) => ({
+      name,
+      held,
+      max,
+    }));
+  }
+
+  /** Alias for {@link AcquireTimeoutError.snapshot}. */
+  get waits(): readonly AcquireTimeoutEntry[] {
+    return this.snapshot;
+  }
+
+  /** Alias for {@link AcquireTimeoutError.snapshot}. */
+  get details(): readonly AcquireTimeoutEntry[] {
+    return this.snapshot;
+  }
+}
+
+/**
+ * Validates a whole declaration set and builds its name-to-max map.
+ *
+ * Throws on the first problem found (empty name, non-positive-integer max,
+ * or a name declared twice) without touching any existing pool, so callers
+ * can validate a new set before committing to it.
+ */
+function declarationMap(
+  declarations: readonly SemaphoreDeclaration[],
+): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const declaration of declarations) {
+    const { name, max } = declaration;
+    if (name === "") throw new Error("a semaphore needs a non-empty name");
+    if (!Number.isInteger(max) || max < 1) {
+      throw new Error(
+        `semaphore "${name}" needs a positive integer max, got ${max}`,
+      );
+    }
+    if (map.has(name)) {
+      throw new Error(`semaphore "${name}" is declared twice`);
+    }
+    map.set(name, max);
+  }
+  return map;
+}
+
 export class Semaphores {
-  private readonly max = new Map<string, number>();
+  private readonly max: Map<string, number>;
   private readonly inUse = new Map<string, number>();
   /**
    * Waiters in arrival order. A waiter blocked on one full semaphore must not
@@ -30,19 +93,28 @@ export class Semaphores {
   private readonly waiting: Waiter[] = [];
 
   constructor(declarations: readonly SemaphoreDeclaration[]) {
-    for (const declaration of declarations) {
-      const { name, max } = declaration;
-      if (name === "") throw new Error("a semaphore needs a non-empty name");
-      if (!Number.isInteger(max) || max < 1) {
-        throw new Error(
-          `semaphore "${name}" needs a positive integer max, got ${max}`,
-        );
-      }
-      if (this.max.has(name)) {
-        throw new Error(`semaphore "${name}" is declared twice`);
-      }
-      this.max.set(name, max);
-    }
+    this.max = declarationMap(declarations);
+  }
+
+  /**
+   * Updates the pool's limits to a new declaration set, in place.
+   *
+   * The whole set is validated first, so a bad set throws before anything
+   * changes and the pool is left unchanged. Each declared name's max is
+   * then updated (adding names that were not declared before) and queued
+   * waiters are pumped, since a raised max may let some now fit. Where
+   * in-use counts sit above a lowered max, the existing `take` check
+   * (`held >= max`) blocks new grants until holders release down to it.
+   *
+   * Names no longer declared keep their last max rather than being
+   * dropped: their live holders still need to release against a known
+   * limit, and their queued waiters must be able to drain, instead of
+   * both being orphaned from a pool that no longer knows their name.
+   */
+  public retune(declarations: readonly SemaphoreDeclaration[]): void {
+    const next = declarationMap(declarations);
+    for (const [name, max] of next) this.max.set(name, max);
+    this.pump();
   }
 
   /** Counts currently held under `name`; zero for a name nobody holds. */
@@ -66,19 +138,33 @@ export class Semaphores {
    * reaches one semaphore through its step, subscription and harness still
    * takes a single count. An aborted `signal` drops a queued wait, rejecting
    * with `AcquireAborted`; a grant already made is the caller's to release.
+   *
+   * An optional `timeoutMs` bounds only the queued wait: an immediate take
+   * still short-circuits, but a waiter not granted within `timeoutMs` is
+   * dropped, rejecting with `AcquireTimeoutError` carrying a per-name
+   * held/max snapshot taken at expiry. Grant and abort both cancel the
+   * timer, so a settled waiter can never reject afterwards.
    */
   public acquire(
     names: readonly string[],
     signal?: AbortSignal,
+    timeoutMs?: number,
   ): Promise<Release> {
     const distinct = this.distinct(names);
     if (signal?.aborted) return Promise.reject(new AcquireAborted());
     const release = this.take(distinct);
     if (release !== undefined) return Promise.resolve(release);
     return new Promise((resolve, reject) => {
+      const clearTimer = (): void => {
+        if (waiter.timer !== undefined) {
+          clearTimeout(waiter.timer);
+          waiter.timer = undefined;
+        }
+      };
       const waiter: Waiter = {
         names: distinct,
         resolve: (granted) => {
+          clearTimer();
           signal?.removeEventListener("abort", onAbort);
           resolve(granted);
         },
@@ -87,10 +173,31 @@ export class Semaphores {
         const at = this.waiting.indexOf(waiter);
         if (at < 0) return;
         this.waiting.splice(at, 1);
+        clearTimer();
         reject(new AcquireAborted());
         this.pump();
       };
       signal?.addEventListener("abort", onAbort, { once: true });
+      if (timeoutMs !== undefined) {
+        waiter.timer = setTimeout(() => {
+          const at = this.waiting.indexOf(waiter);
+          if (at < 0) return;
+          this.waiting.splice(at, 1);
+          waiter.timer = undefined;
+          signal?.removeEventListener("abort", onAbort);
+          reject(
+            new AcquireTimeoutError(
+              timeoutMs,
+              distinct.map((name) => ({
+                name,
+                held: this.held(name),
+                max: this.max.get(name)!,
+              })),
+            ),
+          );
+          this.pump();
+        }, timeoutMs);
+      }
       this.waiting.push(waiter);
     });
   }

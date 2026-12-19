@@ -11,6 +11,7 @@ import type {
   ConfigLayer,
   MergedSemaphores,
   SemaphoreConflict,
+  SemaphoreMaximaSnapshot,
 } from "./semaphores-types.js";
 import type { ConfigBundle } from "./types.js";
 
@@ -118,9 +119,14 @@ const registries = new WeakMap<ConfigBundle, Semaphores>();
  * name wait for each other; a conflicting declaration is a config defect
  * pre-flight already refused, so reaching one here fails loudly.
  */
-export function semaphoresFor(configs: ConfigBundle): Semaphores {
-  const existing = registries.get(configs);
-  if (existing !== undefined) return existing;
+/**
+ * The merged declarations for a bundle, or a thrown error naming the first
+ * conflicting declaration: such a conflict is a config defect pre-flight
+ * already refused, so reaching one here fails loudly.
+ */
+export function declarationsOrThrow(
+  configs: ConfigBundle,
+): SemaphoreDeclaration[] {
   const { declarations, conflicts } = mergeSemaphoreDeclarations(configs);
   const conflict = conflicts[0];
   if (conflict !== undefined) {
@@ -128,9 +134,51 @@ export function semaphoresFor(configs: ConfigBundle): Semaphores {
       `semaphore "${conflict.name}" is declared with max ${conflict.max} in the ${conflict.layer} layer and max ${conflict.previousMax} elsewhere`,
     );
   }
+  return declarations;
+}
+
+export function semaphoresFor(configs: ConfigBundle): Semaphores {
+  const existing = registries.get(configs);
+  if (existing !== undefined) return existing;
+  const declarations = declarationsOrThrow(configs);
   const registry = new Semaphores(declarations);
   registries.set(configs, registry);
   return registry;
+}
+
+function maximaByName(
+  declarations: readonly SemaphoreDeclaration[],
+): Record<string, number> {
+  const maxima: Record<string, number> = {};
+  for (const declaration of declarations) {
+    maxima[declaration.name] = declaration.max;
+  }
+  return maxima;
+}
+
+/**
+ * Carry semaphore state across a config reload from one bundle to another.
+ *
+ * A reload must never mint a second pool while holders live in the first:
+ * if a pool already exists for `from`, it is retuned to `to`'s declarations
+ * in place and seeded under `to`, so live holders keep counting in the one
+ * pool. When no pool exists yet nothing is carried (the fresh pool mints
+ * with the new maxima on first use). Conflicting declarations in `to` throw
+ * (via `declarationsOrThrow`) before any pool or registry entry changes.
+ */
+export function carrySemaphoresAcrossReload(
+  from: ConfigBundle,
+  to: ConfigBundle,
+): SemaphoreMaximaSnapshot {
+  const before = maximaByName(mergeSemaphoreDeclarations(from).declarations);
+  const toDeclarations = declarationsOrThrow(to);
+  const after = maximaByName(toDeclarations);
+  const existing = registries.get(from);
+  if (existing !== undefined) {
+    existing.retune(toDeclarations);
+    registries.set(to, existing);
+  }
+  return { before, after };
 }
 
 /**

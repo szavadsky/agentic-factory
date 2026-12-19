@@ -13,6 +13,8 @@ interface TierHooks {
   ended(): boolean;
   /** Whether a tool call is still open in the transcript. */
   hasOpenToolCall(): boolean;
+  /** Display name/id of the currently open tool call, for timeout attribution; absent when the runner cannot name it. */
+  openToolCall?(): string | undefined;
   /** Ends the run on a fired tier. */
   timeout(tier: TimeoutTier): void;
   /** Whether a fired tier may still report its deadline to the kernel. */
@@ -30,6 +32,8 @@ export class AcpxTierBounds {
   private silentFires = 0;
   /** Stdout chunk count; a fire whose window saw progress is not silent. */
   private progressCount = 0;
+  /** When the last stdout chunk landed, for silence attribution. */
+  private lastProgressAtMs = Date.now();
   private abortDeadlineMs = 0;
 
   constructor(
@@ -63,6 +67,7 @@ export class AcpxTierBounds {
     this.responseTimer = undefined;
     this.progressCount += 1;
     this.silentFires = 0;
+    this.lastProgressAtMs = Date.now();
   }
 
   /** Clears the tier timers; the run's exit-settle timer is its own. */
@@ -104,8 +109,10 @@ export class AcpxTierBounds {
    * consecutive fires with no stdout at all end the turn at the no-progress
    * tier, so the kernel walks to its fallback instead of waiting out the
    * abort wall. Any stdout chunk restarts the count. While a tool call is
-   * still open the timer defers: it re-arms without counting a silent fire,
-   * since the abort tier bounds a hung tool.
+   * open, silent fires count against the same bound: a dead tool hands off
+   * at the no-progress tier in minutes instead of holding the seat until
+   * abort (any stdout chunk restarts the count, so a tool still streaming
+   * progress is undisturbed).
    */
   private onNoProgressTimer = async (): Promise<void> => {
     if (this.hooks.ended()) return;
@@ -127,8 +134,13 @@ export class AcpxTierBounds {
     this.probeEngagement ??=
       "unprobeable: no-progress silence, acpx never answers mid-turn";
     if (this.hooks.hasOpenToolCall()) {
-      // The abort tier bounds a hung tool; do not count a silent fire.
+      this.silentFires += 1;
+      this.probeEngagement = `unprobeable: no-progress silence, acpx never answers mid-turn; last stdout ${Math.round((Date.now() - this.lastProgressAtMs) / 1000)}s ago; open tool ${this.hooks.openToolCall?.() ?? "unknown"} silent ${this.silentFires} fire(s)`;
       this.reportDeadline();
+      if (this.silentFires >= UNPROBEABLE_SILENCE_FIRES) {
+        this.hooks.timeout("no-progress");
+        return;
+      }
       this.resetNoProgress(outcome.wait);
       return;
     }

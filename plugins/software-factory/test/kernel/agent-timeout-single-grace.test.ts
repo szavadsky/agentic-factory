@@ -4,8 +4,12 @@ import fs from "node:fs";
 import { makeTmp } from "../helpers/tmp.js";
 import { newSeamId } from "../../src/core/seam-marker.js";
 import { seamEnv } from "../helpers/process.js";
-import { FakeHarness } from "../../src/harness/fake/index.js";
-import type { Harness, TurnResult } from "../../src/harness/types.js";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import type {
+  Harness,
+  SessionRef,
+  TurnResult,
+} from "../../src/harness/types.js";
 import { turnWithTimeout } from "../../src/kernel/agent/turn-timeout.js";
 import { trackHarnessTimeouts } from "../../src/kernel/flow-timeouts.js";
 
@@ -46,12 +50,93 @@ describe("one settle grace per timed-out or cancelled turn", () => {
       expect(result.stop).toEqual({
         kind: "infra",
         cause: "timeout",
-        details: `abort timeout ${wallMs}ms exceeded`,
+        details: `abort timeout ${wallMs}ms exceeded (orphan unsettled after ${graceMs}ms grace; session dropped)`,
       });
       // Wall plus one grace, never wall plus two.
       expect(elapsed).toBeLessThan(wallMs + 2 * graceMs - 300);
       // The already-waited orphan draws no second grace sleep.
       expect(trackerSleeps).toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("drops the session of an orphan that never settles within the grace", async () => {
+    const root = makeTmp("timeout-drop-session-");
+    const graceMs = 80;
+    const wallMs = 50;
+    const session: SessionRef = {
+      harness: "hanging",
+      id: "sess-1",
+      cwd: root,
+      model: { id: "fake-architect" },
+      lastRequestStartedAt: new Date().toISOString(),
+      retentionTier: "auto",
+      compacted: false,
+    };
+    try {
+      const result = await turnWithTimeout(
+        hangingHarness,
+        {
+          model: { id: "fake-architect" },
+          cwd: root,
+          prompt: "hang",
+          session,
+          timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 50 },
+        },
+        { graceMs },
+      );
+      expect(result.orphanSettled).toBe(false);
+      expect(result.session).toBeUndefined();
+      expect(result.stop).toEqual({
+        kind: "infra",
+        cause: "timeout",
+        details:
+          "abort timeout 50ms exceeded (orphan unsettled after 80ms grace; session dropped)",
+      });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps the session when the orphan settles within the grace", async () => {
+    const root = makeTmp("timeout-keep-session-");
+    const graceMs = 500;
+    const cooperativeHarness: Harness = {
+      id: "cooperative",
+      caps: async () => ({}) as never,
+      turn: (req) =>
+        new Promise<TurnResult>((resolve) => {
+          req.signal?.addEventListener(
+            "abort",
+            () => resolve(fakeTurnResult(req)),
+            { once: true },
+          );
+        }),
+    };
+    const session: SessionRef = {
+      harness: "cooperative",
+      id: "sess-1",
+      cwd: root,
+      model: { id: "fake-architect" },
+      lastRequestStartedAt: new Date().toISOString(),
+      retentionTier: "auto",
+      compacted: false,
+    };
+    try {
+      const result = await turnWithTimeout(
+        cooperativeHarness,
+        {
+          model: { id: "fake-architect" },
+          cwd: root,
+          prompt: "hang",
+          session,
+          timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 50 },
+        },
+        { graceMs },
+      );
+      expect(result.orphanSettled).toBe(true);
+      expect(result.session).toEqual(session);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

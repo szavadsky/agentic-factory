@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { errorMessage } from "../core/text.js";
+import { fingerprintText } from "../core/fingerprint.js";
 import {
   isAdvisoryCheck,
   isCleanupUnresolved,
@@ -20,6 +21,7 @@ import type {
   FindingSource,
   GateArtifacts,
   GateCheckMeta,
+  GateInfra,
   GateReports,
   NormalisedGateReports,
 } from "./gates-types.js";
@@ -424,5 +426,28 @@ export function readGateReports(cwd: string, gate: GateConfig): GateReports {
     contents,
     ...(note ? { note } : {}),
     reportDecides: Boolean(paths.junit || paths.ctrf || paths.sarif),
+  };
+}
+
+/**
+ * Mirrors the baseline infra check: a gate that never started waiting on
+ * holders is infra evidence, never a red tree.
+ */
+export function gateWaitInfraCheck(
+  gate: GateConfig,
+  error: unknown,
+): CheckResult {
+  return {
+    name: gate.id,
+    ok: false,
+    summary: errorMessage(error),
+    output: capGateOutput("").output,
+    fingerprint: fingerprintText(`${gate.id}:false:${errorMessage(error)}`, {
+      lowercase: false,
+    }),
+    details: {
+      kind: "infra",
+      cause: errorMessage(error),
+    } satisfies GateInfra,
   };
 }

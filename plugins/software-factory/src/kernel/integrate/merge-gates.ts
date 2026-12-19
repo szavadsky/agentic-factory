@@ -71,6 +71,7 @@ async function settleMergeChecks(
   gateCwd: string,
   mergedTree: string,
   preexisting: ReadonlySet<string>,
+  scratchSlot: number,
 ): Promise<MergeChecksOutcome> {
   const meta = {
     iteration,
@@ -116,7 +117,7 @@ async function settleMergeChecks(
     throw err;
   }
   if (adjudicated.infra || adjudicated.cancelled) {
-    await removeMergeScratches(runtime);
+    await removeMergeScratches(runtime, scratchSlot);
     return {
       kind: "infra",
       ...(adjudicated.infra
@@ -137,6 +138,8 @@ async function settleMergeChecks(
       mergeRedCause(red),
       stampAttribution(ran, preexisting),
       record.seq,
+      undefined,
+      scratchSlot,
     );
     return { kind: "failed" };
   }
@@ -169,6 +172,10 @@ export async function mergeChecks(
         iteration,
         round,
         makeCause("setup", setup.error ?? "unknown"),
+        undefined,
+        undefined,
+        undefined,
+        landing.scratchSlot,
       );
       return { kind: "failed" };
     }
@@ -181,6 +188,7 @@ export async function mergeChecks(
     landing.gateCwd,
     mergedTree,
     preexisting,
+    landing.scratchSlot,
   );
 }
 
