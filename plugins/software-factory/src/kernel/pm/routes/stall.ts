@@ -23,12 +23,8 @@ import {
   runPmTurn,
   setupPmTurn,
 } from "../ladder.js";
-import {
-  concernsLadderNote,
-  openConcernBrief,
-  stallBrief,
-  stallLadderNote,
-} from "../prompts.js";
+import { openConcernBrief, stallBrief } from "../prompts-briefs.js";
+import { concernsLadderNote, stallLadderNote } from "../prompts.js";
 import { introducedFindings, readTasks } from "../reconcile.js";
 import { stallAttempt } from "../reject.js";
 import { GOAL_PM_SCOPE, pmScopeKey, steerScopeOf } from "../scope.js";

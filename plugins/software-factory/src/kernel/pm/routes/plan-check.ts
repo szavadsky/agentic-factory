@@ -22,7 +22,8 @@ import {
   setupPmTurn,
 } from "../ladder.js";
 import { openTaskTexts, refreshBulletRevisions } from "../plan-bullets.js";
-import { planCheckLadderNote, planCheckPmBrief } from "../prompts.js";
+import { planCheckPmBrief } from "../prompts-briefs.js";
+import { planCheckLadderNote } from "../prompts.js";
 import {
   introducedFindings,
   readTasks,
