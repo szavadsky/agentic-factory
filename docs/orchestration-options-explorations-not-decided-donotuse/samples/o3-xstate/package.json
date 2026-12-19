@@ -1,0 +1,14 @@
+{
+  "name": "o3-xstate-samples",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test"
+  },
+  "dependencies": {
+    "xstate": "^5.33.5"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0"
+  }
+}

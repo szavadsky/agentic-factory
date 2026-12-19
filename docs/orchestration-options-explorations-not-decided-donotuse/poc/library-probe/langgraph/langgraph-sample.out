@@ -1,0 +1,5 @@
+final: changes returns=3 implementRuns=3 reviewRuns=3
+node calls: implement=4 review=3
+checkpointer: next=[] checkpoints=9 step=7
+command probe: seen=["command:commanded"]
+send probe: seen=["send:a","send:b"]

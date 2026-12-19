@@ -1,0 +1,11 @@
+{
+  "name": "checker-statechart-poc",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test"
+  },
+  "dependencies": {
+    "xstate": "^5.33.5"
+  }
+}

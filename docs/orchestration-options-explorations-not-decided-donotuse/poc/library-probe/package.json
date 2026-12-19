@@ -1,0 +1,10 @@
+{
+  "name": "library-probe",
+  "private": true,
+  "scripts": {
+    "setup": "bun install --cwd xstate && bun install --cwd langgraph",
+    "xstate": "bun run --cwd xstate xstate-sample.ts",
+    "langgraph": "bun run --cwd langgraph langgraph-sample.ts",
+    "test": "bun run xstate && bun run langgraph"
+  }
+}

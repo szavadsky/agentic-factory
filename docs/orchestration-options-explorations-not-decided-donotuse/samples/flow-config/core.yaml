@@ -1,0 +1,122 @@
+# Core flows in the same vocabulary as task flows (process.yaml): steps,
+# `<step>.<outcome>` routes, budgets, rule-owned outcomes. Package defaults
+# that reproduce today's order and decisions; target shape for the
+# recommended design, not measured. A project may change rows not marked L
+# (locked) and the listed slots; the loader rejects edits to L rows.
+#
+# Targets: <step> | next | exit.<result>   (exit returns to the calling flow)
+# Bounded: { to, charge, max, spent }      Rule: { rule: <name>, ...params }
+# `when` on a step: the step runs only if the named fact holds.
+
+launch: # launch-goal.ts, launch-phases.ts
+  steps: [prepare, repair, front, boundary, waves, waveEnd, iterate]
+  routes:
+    prepare.unreadableArtifacts: repair # L resume repair only for unreadable task/hold files
+    prepare.frontDue: front # L
+    prepare.boundaryOwed: boundary # L latest checker verdict summons the architect
+    prepare.clean: waves
+    repair.repaired: prepare
+    repair.blocked: exit.blocked
+    front.trivial: exit.done
+    front.task: waves
+    front.bigger: boundary
+    boundary.dispatch: waves
+    boundary.done: exit.done
+    boundary.blocked: exit.blocked
+    boundary.infra: { rule: infraPolicy } # run.onInfra: stop | wait-and-retry
+    waves.quiet: waveEnd
+    waves.drained: iterate
+    waves.promote: exit.promote # L operator barrier
+    waves.infra: { rule: infraPolicy }
+    waveEnd.resumed: waves
+    waveEnd.settled: iterate
+    iterate.left: boundary
+    iterate.limit: exit.limit
+  interrupts: # L taken by the driver between steps, never inside a turn
+    stopFile: exit.stopped
+    urgentSteer: { rule: drain } # finish running work, start nothing, then boundary
+
+waveEnd: # dispatch-end.ts:379-489
+  steps: # L order
+    - { id: steward, when: notGatingIncident }
+    - stall
+    - { id: keptLand, when: notGatingIncident }
+    - { id: goalCheck, when: notGatingIncident }
+    - { id: epicChecks, when: notGatingIncident }
+    - epicConsults
+  slots:
+    afterEpicChecks: [] # project agent turns, e.g. { id: smoke, prompt: user-smoke-test, alias: qa }
+  routes:
+    "*.resumed": exit.resumed # a stage started work: back to waves
+    "*.settled": next
+    "*.drain": exit.settled # goal drain (parallel flows: red head, cross-epic conflict)
+    stall.urgentSteer: exit.settled # L
+    epicConsults.done: exit.settled
+
+boundary: # boundary.ts, boundary-checker.ts, boundary-gate.ts
+  steps:
+    - { id: checker, when: planExists }
+    - digest
+    - steers
+    - gate
+    - pack
+    - consult
+  routes:
+    checker.work: exit.dispatch
+    checker.baselineExit: exit.dispatch # with the PM ladder's cause
+    checker.infra: exit.blocked
+    checker.done: next
+    gate.skip: exit.dispatch
+    gate.consult: next
+    consult.continue: exit.dispatch
+    consult.done: exit.done
+    consult.blocked: exit.blocked
+  gate: # the first matching reason decides; order as boundary-gate.ts:129-218
+    consultWhen:
+      - relaunch # L
+      - drainedEpic # L
+      - urgentSteer # L
+      - checkerReferral # L
+      - noPlan # L
+      - architectSteer
+      - holdsUnreadable # L
+      - noDispatchableReady
+      - planExhausted # skipped when the checker budget is spent and ready work remains
+      - pendingBlockedOnArchitect
+
+checker: # per scope: active epics bottom-up, then the goal
+  forced: statusOnly # L relaunch, drained epic, urgent steer: one status check, no follow-ups
+  budget: { per: scopeSinceConsult, max: run.limits.planCheckRounds }
+  routes:
+    check.progressWithFollowUps: pmRoutes
+    check.progress: exit.clean
+    check.architect: exit.referral
+    pmRoutes.continued: exit.work
+    pmRoutes.mixed: exit.workAndReferral # work resumes, the referral is kept
+    pmRoutes.left: exit.referral
+    pmRoutes.cancelledOnly: exit.clean
+    pmRoutes.baselineExit: exit.baselineExit
+    pmRoutes.exhausted: exit.referral
+    pmRoutes.infra: exit.infra
+
+planreview: # boundary-tail.ts:266-337, per changed plan, epics first
+  routes:
+    read.technical: { rule: ownerReturn } # architecture.architectReturn: on-technical-concerns | never
+    read.notesOnly: next
+    answer.edited: { to: read, charge: rereads, max: 0, spent: next } # architecture.planReview.rereads
+    answer.considered: next
+
+pmLadder: # pm/ladder.ts:198, pm/routes/{steer,stall,plan-check}.ts
+  attempts: { perTier: 2, modes: {} } # over the aliases.*.escalateTo chain
+  routes:
+    attempt.accepted: exit.accepted
+    attempt.acceptedAtInfra: exit.acceptedThenStop # validated steer routes commit, then stop
+    attempt.rejected: { to: attempt, charge: attempts, spent: exit.exhausted } # rollback first
+    attempt.escalatedQuestion: exit.asked
+    attempt.infra: exit.infra
+  exhausted: # what each caller does with exit.exhausted today
+    derive: blocked
+    steer: architect
+    stall: leaveForChecker
+    concerns: deferBatch
+    checkerRoutes: referral
