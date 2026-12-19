@@ -8,9 +8,21 @@ import type {
   Usage,
 } from "../../harness/types.js";
 import { addUsage, zeroUsage } from "../../harness/usage.js";
-import { latchFailedTier, tierPoolKey } from "../flow-context.js";
+import {
+  latchFailedTier,
+  settleTierProbe,
+  takeTierCall,
+  tierLatchState,
+  tierPoolKey,
+  tierProbeOutcome,
+} from "../flow-context.js";
 import { hasStopFile } from "../launch-bounds.js";
-import { type PoolCall, takePoolCall } from "../quota-pools.js";
+import {
+  type PoolCall,
+  type PoolReset,
+  settlePoolProbe,
+  takePoolCall,
+} from "../quota-pools.js";
 import type { KernelRuntime } from "../types.js";
 import type { Timeouts } from "../types/flow.js";
 import {
@@ -180,8 +192,9 @@ async function retryRefusedResume(
   return retry;
 }
 
+/** tierProbe is the claimed recovery probe this leg must settle. */
 type LegGate =
-  | { kind: "run"; call: PoolCall }
+  | { kind: "run"; call: PoolCall; tierProbe?: PoolReset }
   | { kind: "skip" }
   | { kind: "stop" };
 
@@ -203,15 +216,38 @@ function legGate(
   );
   if (latched === "park") return { kind: "stop" };
   if (latched === "skip") return { kind: "skip" };
-  // A latch refuses the call; one whose interval passed yields this leg the
-  // pool's single probe, and the claim keeps every other leg off it.
+  const isLast = index + 1 >= spec.target.tiers.length;
+  const keepsSession =
+    current !== undefined && current.harness === tier.harness.id;
+  const state = tierLatchState(runtime, tier);
+  // Another turn's probe owns this leg; a session that keeps it still runs.
+  if (state === "probing" && !keepsSession)
+    return isLast ? { kind: "stop" } : { kind: "skip" };
+  // The quota pool decides before any tier claim, so a pool skip strands none.
   const call = takePoolCall(runtime.exhaustedPools, tierPoolKey(tier));
-  if (call.kind === "latched") {
-    return index + 1 >= spec.target.tiers.length
-      ? { kind: "stop" }
-      : { kind: "skip" };
+  if (call.kind === "latched")
+    return isLast ? { kind: "stop" } : { kind: "skip" };
+  let tierProbe: PoolReset | undefined;
+  if (state === "due") {
+    const tierCall = takeTierCall(runtime, tier);
+    if (tierCall.kind !== "probe") {
+      // Unreachable synchronously (due cannot change inside this gate); never strand the pool claim.
+      if (call.kind === "probe")
+        settlePoolProbe(
+          runtime.exhaustedPools,
+          tierPoolKey(tier),
+          call.claim,
+          false,
+        );
+      return isLast ? { kind: "stop" } : { kind: "skip" };
+    }
+    tierProbe = tierCall.claim;
   }
-  return { kind: "run", call };
+  return {
+    kind: "run",
+    call,
+    ...(tierProbe === undefined ? {} : { tierProbe }),
+  };
 }
 
 /** The fallback note, lazily cached per chain, or empty when nothing was edited. */
@@ -311,56 +347,91 @@ export async function callChain(
       index += 1;
       continue;
     }
-    const resumed = await legSession(
-      runtime,
-      spec,
-      tier,
-      current,
-      priorSession,
-      previousRefused,
-    );
-    const selected = askFor(
-      ask,
-      resumed !== undefined,
-      fallbackNoteFor(runtime, noteEdited, fallbackCache),
-    );
-    noteFirstDispatch(state, selected, selected.prompt);
-    result = await runTierCall(
-      runtime,
-      spec,
-      tier,
-      gate.call,
-      selected.prompt,
-      resumed,
-      outcomePath,
-      timeouts,
-    );
-    absorbChainCall(state, result, tier.harness.id);
-    previousRefused = result.stop.kind === "refusal";
-    result = await retryRefusedResume(
-      runtime,
-      spec,
-      tier,
-      ask,
-      resumed,
-      outcomePath,
-      timeouts,
-      state,
-      result,
-    );
-    priorSession = priorAfterRefusal(resumed, previousRefused, priorSession);
-    // An unsettled orphan may still write through the prior session, so no
-    // later leg offers it; the next leg starts fresh (the edited-work resume
-    // fragment still travels in its ask).
-    if (result.orphanSettled === false) priorSession = undefined;
-    // A content-triggered refusal can repeat when its session is resumed, so the next leg starts fresh; the fallback ask carries the resume fragment.
-    current = nextChainSession(result);
+    try {
+      const resumed = await legSession(
+        runtime,
+        spec,
+        tier,
+        current,
+        priorSession,
+        previousRefused,
+      );
+      const selected = askFor(
+        ask,
+        resumed !== undefined,
+        fallbackNoteFor(runtime, noteEdited, fallbackCache),
+      );
+      noteFirstDispatch(state, selected, selected.prompt);
+      result = await runTierCall(
+        runtime,
+        spec,
+        tier,
+        gate.call,
+        selected.prompt,
+        resumed,
+        outcomePath,
+        timeouts,
+      );
+      absorbChainCall(state, result, tier.harness.id);
+      previousRefused = result.stop.kind === "refusal";
+      result = await retryRefusedResume(
+        runtime,
+        spec,
+        tier,
+        ask,
+        resumed,
+        outcomePath,
+        timeouts,
+        state,
+        result,
+      );
+      settleClaimedTierProbe(runtime, tier, gate.tierProbe, result.stop);
+      priorSession = priorAfterRefusal(resumed, previousRefused, priorSession);
+      // An unsettled orphan may still write through the prior session, so no
+      // later leg offers it; the next leg starts fresh (the edited-work resume
+      // fragment still travels in its ask).
+      if (result.orphanSettled === false) priorSession = undefined;
+      // A content-triggered refusal can repeat when its session is resumed, so the next leg starts fresh; the fallback ask carries the resume fragment.
+      current = nextChainSession(result);
+    } catch (err) {
+      // A throw before or inside the call must not strand either probe claim;
+      // settling an already-settled claim is a no-op by identity.
+      releaseAbandonedProbes(runtime, tier, gate);
+      throw err;
+    }
     if (stopsChain(runtime, spec, result, index)) break;
     latchFailedStop(runtime, tier, result.stop);
     index += 1;
     noteEdited = await worktreeEdited(spec.cwd, spec.meta.base, startState);
   }
   return chainOutcome(runtime, spec, state, index, result);
+}
+
+/** Settles this leg's claimed tier probe from its final stop, if it claimed one. */
+function settleClaimedTierProbe(
+  runtime: KernelRuntime,
+  tier: Tier,
+  claim: PoolReset | undefined,
+  stop: Stop,
+): void {
+  if (claim !== undefined)
+    settleTierProbe(runtime, tier, claim, tierProbeOutcome(stop));
+}
+/** Releases both probe claims inconclusively after a throw; settled claims no-op by identity. */
+function releaseAbandonedProbes(
+  runtime: KernelRuntime,
+  tier: Tier,
+  gate: Extract<LegGate, { kind: "run" }>,
+): void {
+  if (gate.tierProbe !== undefined)
+    settleTierProbe(runtime, tier, gate.tierProbe, "inconclusive");
+  if (gate.call.kind === "probe")
+    settlePoolProbe(
+      runtime.exhaustedPools,
+      tierPoolKey(tier),
+      gate.call.claim,
+      false,
+    );
 }
 
 const HALTING_STOPS: ReadonlySet<Stop["kind"]> = new Set([

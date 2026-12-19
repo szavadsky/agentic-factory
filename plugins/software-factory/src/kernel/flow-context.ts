@@ -43,12 +43,18 @@ export {
   admittedTarget,
   architectureTarget,
   boundaryTarget,
-  latchFailedTier,
   noLiveTierCause,
   resolveTurn,
   subarchitectTarget,
-  tierFailed,
   tierIdentity,
   tierPoolKey,
 } from "./flow-context-targets.js";
+export {
+  latchFailedTier,
+  settleTierProbe,
+  takeTierCall,
+  tierFailed,
+  tierLatchState,
+  tierProbeOutcome,
+} from "./tier-latch.js";
 export { promptVars } from "./flow-context-vars.js";

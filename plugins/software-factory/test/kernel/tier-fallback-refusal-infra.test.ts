@@ -6,7 +6,7 @@ import {
 import type { SessionRef } from "../../src/harness/types.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
-import { latchFailedTier } from "../../src/kernel/flow-context-targets.js";
+import { latchFailedTier } from "../../src/kernel/tier-latch.js";
 import { cleanupFlowRepo } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 import { implementerVars, tierRuntime } from "./tier-fallback-helpers.js";

@@ -251,7 +251,7 @@ async function buildRuntime(
     }),
     limits: toLimits(configs),
     exhaustedPools: await loadPoolResets(paths),
-    failedTiers: new Set(),
+    failedTiers: new Map(),
     infraHandling: await loadInfraHandling(paths.recordsDir),
     priceSource: opts.priceSource,
     slowFastMode,

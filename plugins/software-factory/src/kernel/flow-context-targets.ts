@@ -8,6 +8,7 @@ import { reloadConfigsIfChanged } from "./config-reload.js";
 import type { ResolvedTier, TurnTarget } from "./flow-types.js";
 import { poolExhausted } from "./quota-pools.js";
 import { resolveRoleAlias } from "./role-alias.js";
+import { tierFailed, tierKey } from "./tier-latch.js";
 import type {
   AdmittedTier,
   BoundaryStep,
@@ -27,35 +28,6 @@ export function tierPoolKey(tier: {
     typeof tier.harness === "string" ? tier.harness : tier.harness.id;
   const modelId = typeof tier.model === "string" ? tier.model : tier.model.id;
   return `${harnessId}+${modelId}`;
-}
-
-/** Unique key for one tier leg (harness, model, effort), used for dedup and launch latching. */
-function tierKey(tier: {
-  harness: Harness | string;
-  model: ModelRef | string;
-  effort?: string;
-}): string {
-  const harnessId =
-    typeof tier.harness === "string" ? tier.harness : tier.harness.id;
-  const modelId = typeof tier.model === "string" ? tier.model : tier.model.id;
-  return `${harnessId}\u0000${modelId}\u0000${tier.effort ?? ""}`;
-}
-
-/** Whether a non-quota failure already latched this tier leg for the current launch. */
-export function tierFailed(
-  runtime: KernelRuntime,
-  tier: Pick<ResolvedTier, "harness" | "model" | "effort">,
-): boolean {
-  return runtime.failedTiers?.has(tierKey(tier)) ?? false;
-}
-
-/** Latches one failed tier leg in memory for the current launch only. */
-export function latchFailedTier(
-  runtime: KernelRuntime,
-  tier: Pick<ResolvedTier, "harness" | "model" | "effort">,
-): void {
-  if (!runtime.failedTiers) runtime.failedTiers = new Set();
-  runtime.failedTiers.add(tierKey(tier));
 }
 
 /** The identity admission stores for one resolved tier: its harness, model and pool. */
@@ -170,9 +142,10 @@ function findSessionTier(
 /**
  * Selects live tiers for a turn: drops quota-exhausted pools first, then skips
  * tiers latched by non-quota failures in this launch (keeping at least one live
- * tier), and on a resumed round starts on the tier whose harness owns `session`
- * — unless an earlier unlatched leg is live: a session recorded on a fallback
- * leg returns to it, so a transient failure never pins the session there.
+ * tier). A latch whose cooldown passed is live again here; its dispatch claims
+ * the single probe. And on a resumed round starts on the tier whose harness owns
+ * `session` — unless an earlier unlatched leg is live: a session recorded on a
+ * fallback leg returns to it, so a transient failure never pins the session there.
  */
 function selectChainTiers(
   runtime: KernelRuntime,

@@ -321,7 +321,7 @@ export async function makeRuntime(
     }),
     limits: toLimits(configs),
     exhaustedPools: new Map(),
-    failedTiers: new Set(),
+    failedTiers: new Map(),
     infraHandling: await loadInfraHandling(paths.recordsDir),
     // Hermetic prices: the repo-local cache, never the network.
     priceSource: {
