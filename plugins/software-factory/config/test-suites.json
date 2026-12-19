@@ -515,6 +515,7 @@
         "test/kernel/intent-change.test.ts",
         "test/kernel/intent-pointer-slugs.test.ts",
         "test/kernel/intent-slugs-turn-validate.test.ts",
+        "test/kernel/intent-source-containment.test.ts",
         "test/kernel/intent-source.test.ts",
         "test/kernel/interrupt-relaunch.test.ts",
         "test/kernel/kept-advance-carries.test.ts",
