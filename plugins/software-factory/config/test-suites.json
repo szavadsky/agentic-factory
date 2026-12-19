@@ -228,6 +228,7 @@
         "test/kernel/review-pushback-round-shift.test.ts",
         "test/kernel/dev-cicd-concern.test.ts",
         "test/kernel/dev-cicd-coalescing-admission.test.ts",
+        "test/kernel/dev-cicd-gate-name.test.ts",
         "test/kernel/dev-cicd-infra.test.ts",
         "test/kernel/dev-cicd-repeat-routing.test.ts",
         "test/kernel/digest-record-scope.test.ts",
