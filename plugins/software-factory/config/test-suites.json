@@ -271,6 +271,8 @@
         "test/kernel/gate-identity-reconcile-catalog.test.ts",
         "test/kernel/gate-identity-replay-comparisons.test.ts",
         "test/kernel/gate-identity-replay-guards.test.ts",
+        "test/kernel/gate-identity-replay-guards-provenance.test.ts",
+        "test/kernel/gate-identity-replay-guards-rechecks.test.ts",
         "test/kernel/gate-load.test.ts",
         "test/kernel/gate-mixed-drift.test.ts",
         "test/kernel/gate-scratch-dirs.test.ts",
