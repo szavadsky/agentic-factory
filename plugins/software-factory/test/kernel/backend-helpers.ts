@@ -99,6 +99,7 @@ export async function makeBackendGoal(
     storeRoot = opts.root ?? path.join(temp, "artifacts-store");
     execFileSync("git", ["init", "--bare", "-b", "main", bare], {
       stdio: "ignore",
+      windowsHide: true,
       env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
     });
   }
@@ -231,6 +232,7 @@ export function bareFiles(bare: string): string[] {
 export function bareGit(bare: string, args: string[]): string {
   return execFileSync("git", [`--git-dir=${bare}`, ...args], {
     encoding: "utf8",
+    windowsHide: true,
     env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
   }).trim();
 }
@@ -247,6 +249,7 @@ export function gitIn(dir: string, args: string[]): string {
   return execFileSync("git", args, {
     cwd: dir,
     encoding: "utf8",
+    windowsHide: true,
     env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
   }).trim();
 }

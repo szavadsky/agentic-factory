@@ -144,6 +144,7 @@ function makeGitRunner(dir: string): TmpRepo["git"] {
         env,
         stdio: ["ignore", "pipe", "pipe"],
         encoding: "utf8",
+        windowsHide: true,
       });
       return { stdout: stdout.trimEnd(), stderr: "", code: 0 };
     } catch (err: any) {

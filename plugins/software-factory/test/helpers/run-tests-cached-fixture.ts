@@ -128,6 +128,7 @@ export function cached(
   slotDir?: string,
 ): CachedRun {
   const result = spawnSync(process.execPath, wrapperArgs(suite), {
+    windowsHide: true,
     cwd: pkg,
     encoding: "utf8",
     env: wrapperEnv(cache, junit, conditions, slotDir),

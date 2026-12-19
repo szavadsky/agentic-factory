@@ -368,6 +368,7 @@ async function spawnHarness(opts: {
   try {
     return await new Promise<number>((resolve, reject) => {
       const child = spawn(opts.binary, opts.args, {
+        windowsHide: true,
         cwd: opts.wt,
         env: opts.env,
         stdio: ["ignore", stdoutFd, stderrFd],

@@ -96,6 +96,7 @@ describe("makeTmp", () => {
       encoding: "utf8",
       env: childEnv,
       timeout: 60_000,
+      windowsHide: true,
     });
 
     expect(run.status).toBe(0);

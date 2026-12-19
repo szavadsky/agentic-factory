@@ -77,6 +77,8 @@ function writeReport(report: WrapperReport): void {
 hideConsole();
 const spawnedAt = Date.now();
 let finished = false;
+// The harness inherits the hidden console allocated above rather than a
+// different hidden console, so windowsHide stays false.
 const child = spawn(executable, args, {
   stdio: "inherit",
   windowsHide: false,

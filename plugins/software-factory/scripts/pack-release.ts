@@ -51,7 +51,7 @@ function bundleEntry(pluginDir: string, entry: string, outFile: string): void {
   const result = spawnSync(
     process.execPath,
     ["build", entry, "--target", "bun", "--outfile", outFile],
-    { cwd: pluginDir, encoding: "utf8" },
+    { cwd: pluginDir, encoding: "utf8", windowsHide: true },
   );
   if (result.error) throw result.error;
   if (result.status !== 0) {

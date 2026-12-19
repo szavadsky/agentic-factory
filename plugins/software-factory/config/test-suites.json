@@ -59,6 +59,7 @@
         "test/core/checks/findings.test.ts",
         "test/core/checks/junit.test.ts",
         "test/core/console-report.test.ts",
+        "test/core/headless-spawn.test.ts",
         "test/core/os-darwin-sandbox.test.ts",
         "test/core/os-darwin-probe.test.ts",
         "test/core/os-windows-shell.test.ts",

@@ -9,7 +9,10 @@ export const RECORD_ID = "2f724ceb-2ba3-4919-b759-51defc091efb";
 
 /** A live child standing in for one process of the acpx chain. */
 export function hold(): { pid: number; stop(): void } {
-  const child = spawn(process.execPath, ["-e", HOLD], { stdio: "ignore" });
+  const child = spawn(process.execPath, ["-e", HOLD], {
+    stdio: "ignore",
+    windowsHide: true,
+  });
   const pid = child.pid;
   if (pid === undefined) throw new Error("the holder child did not start");
   return {

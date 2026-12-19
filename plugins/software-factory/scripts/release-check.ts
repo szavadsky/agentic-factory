@@ -86,6 +86,7 @@ function readPluginVersion(
 function gitTagList(root: string, problems: string[]): string[] {
   const run = spawnSync("git", ["-C", root, "tag", "--list", "v*"], {
     encoding: "utf8",
+    windowsHide: true,
   });
   if (run.error !== undefined) {
     problems.push(`could not list git tags: ${run.error.message}`);
@@ -178,6 +179,7 @@ function smokePacked(pack: PackResult, problems: string[]): void {
     const run = spawnSync(process.execPath, [cli, "--help"], {
       cwd,
       encoding: "utf8",
+      windowsHide: true,
     });
     if (run.error !== undefined) {
       problems.push(`packed CLI --help failed: ${run.error.message}`);

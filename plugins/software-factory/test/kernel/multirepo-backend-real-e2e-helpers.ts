@@ -63,6 +63,7 @@ export interface BackendFixture {
 function createBareRemote(barePath: string): void {
   fs.mkdirSync(path.dirname(barePath), { recursive: true });
   execFileSync("git", ["init", "--bare", "-b", "main", barePath], {
+    windowsHide: true,
     stdio: "ignore",
     env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" },
   });
