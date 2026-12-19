@@ -5,6 +5,7 @@ import { commitAll } from "../../src/core/git/commit.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { mergePlanStale } from "../../src/kernel/integrate/landing.js";
+import { mergeTask } from "../../src/kernel/integrate/merge-task.js";
 import type { MergePlan } from "../../src/kernel/integrate/types.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { scriptMeta } from "../../src/kernel/record.js";
@@ -20,6 +21,11 @@ import {
 } from "../../src/kernel/worktree.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { recordStart, task as taskFile } from "./helpers.js";
+import {
+  cleanupProbe,
+  makeGateProbe,
+  type GateProbe,
+} from "./multirepo-landing-helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
@@ -218,4 +224,158 @@ describe("merge plan staleness", () => {
       cleanupFlowRepo(repo);
     }
   }, 60_000);
+});
+
+function posixPath(...parts: string[]): string {
+  return path.join(...parts).replace(/\\/g, "/");
+}
+
+function moverGateCommand(probe: GateProbe, moves: number): string {
+  const counter = posixPath(probe.dir, "counter.txt");
+  const indexFile = posixPath(probe.dir, "mover-index");
+  const blobPrefix = posixPath(probe.dir, "mover-");
+  return [
+    `counter='${counter}'`,
+    `n=$(cat "$counter" 2>/dev/null || printf 0)`,
+    `n=$((n + 1))`,
+    `printf '%s' "$n" > "$counter"`,
+    `if [ "$n" -le ${moves} ]; then head=$(git rev-parse refs/heads/factory/demo)`,
+    `export GIT_INDEX_FILE='${indexFile}'`,
+    `rm -f "$GIT_INDEX_FILE"`,
+    `git read-tree "$head"`,
+    `printf 'mover-%s\n' "$n" > '${blobPrefix}'"$n"'.txt'`,
+    `blob=$(git hash-object -w '${blobPrefix}'"$n"'.txt')`,
+    `git update-index --add --cacheinfo 100644,"$blob","mover-$n.txt"`,
+    `tree=$(git write-tree)`,
+    `commit=$(GIT_AUTHOR_NAME='Gate Mover' GIT_AUTHOR_EMAIL='gate-mover@example.com' GIT_COMMITTER_NAME='Gate Mover' GIT_COMMITTER_EMAIL='gate-mover@example.com' git commit-tree "$tree" -p "$head" -m "mover $n")`,
+    `git update-ref refs/heads/factory/demo "$commit" "$head"`,
+    `rm -f "$GIT_INDEX_FILE"`,
+    `fi`,
+    `exit 0`,
+  ].join("; ");
+}
+
+function gateRuns(probe: GateProbe): number {
+  try {
+    const raw = fs
+      .readFileSync(posixPath(probe.dir, "counter.txt"), "utf8")
+      .trim();
+    const runs = Number.parseInt(raw, 10);
+    return Number.isFinite(runs) ? runs : 0;
+  } catch {
+    return 0;
+  }
+}
+
+async function taskState(runtime: KernelRuntime) {
+  const state = derive(
+    await runtime.store.listTasks(),
+    await runtime.store.listRecords(),
+    runtime.configs.process.flows,
+  );
+  return state.tasks.task!;
+}
+
+describe("merge stale re-preparation", () => {
+  it("re-prepares on the new head after a stale preparation and lands", async () => {
+    const probe = makeGateProbe("merge-stale-");
+    const { repo, goal } = setupFlowRepo({
+      gates: [{ id: "mover", command: moverGateCommand(probe, 1) }],
+    });
+    try {
+      const runtime = await makeRuntime(repo, goal, {
+        fake: new FakeHarness({ id: "fake" }),
+      });
+      const { branch, commit, task } = await prepareApprovedTask(runtime);
+
+      const result = await mergeTask(
+        runtime,
+        task,
+        1,
+        await taskState(runtime),
+      );
+      expect(result).toEqual({});
+      expect(gateRuns(probe)).toBe(2);
+
+      const records = await runtime.store.listRecords();
+      expect(
+        records.filter(
+          (r) =>
+            r.slug === "task" && r.step === "merge-checks" && r.ok === true,
+        ),
+      ).toHaveLength(2);
+      const merges = records.filter(
+        (r) => r.slug === "task" && r.step === "merge" && r.ok === true,
+      );
+      expect(merges).toHaveLength(1);
+
+      const landed = repo.git(["rev-parse", "factory/demo"]).stdout.trim();
+      const parent = repo.git(["rev-parse", "factory/demo^"]).stdout.trim();
+      expect(merges[0]?.refMoves).toHaveLength(1);
+      expect(merges[0]?.refMoves?.[0]?.from).toBe(parent);
+      expect(merges[0]?.refMoves?.[0]?.to).toBe(landed);
+
+      expect(repo.git(["show", "factory/demo:mover-1.txt"]).stdout).toContain(
+        "mover-1",
+      );
+      expect(repo.git(["show", "factory/demo:task.txt"]).stdout).toContain(
+        "task",
+      );
+      expect(repo.git(["rev-parse", branch]).stdout.trim()).toBe(commit);
+    } finally {
+      cleanupFlowRepo(repo);
+      cleanupProbe(probe);
+    }
+  }, 120_000);
+
+  it("goes infra after three preparations lose the integration head", async () => {
+    const probe = makeGateProbe("merge-stale-");
+    const { repo, goal } = setupFlowRepo({
+      gates: [{ id: "mover", command: moverGateCommand(probe, 3) }],
+    });
+    try {
+      const runtime = await makeRuntime(repo, goal, {
+        fake: new FakeHarness({ id: "fake" }),
+      });
+      const { branch, commit, task } = await prepareApprovedTask(runtime);
+
+      const result = await mergeTask(
+        runtime,
+        task,
+        1,
+        await taskState(runtime),
+      );
+      expect(result.infra?.kind).toBe("infra");
+      expect(result.infra?.cause).toBe("integration-moved");
+      expect(result.infra?.details).toContain(
+        "lost the integration head 3 times",
+      );
+      expect(gateRuns(probe)).toBe(3);
+
+      const records = await runtime.store.listRecords();
+      expect(
+        records.filter(
+          (r) =>
+            r.slug === "task" && r.step === "merge-checks" && r.ok === true,
+        ),
+      ).toHaveLength(3);
+      expect(
+        records.filter((r) => r.slug === "task" && r.step === "merge"),
+      ).toHaveLength(0);
+
+      expect(repo.git(["rev-parse", branch]).stdout.trim()).toBe(commit);
+      for (const n of [1, 2, 3]) {
+        expect(
+          repo.git(["show", `factory/demo:mover-${n}.txt`]).stdout,
+        ).toContain(`mover-${n}`);
+      }
+      const absent = repo.git(["show", "factory/demo:task.txt"], {
+        allowFail: true,
+      });
+      expect(absent.code).not.toBe(0);
+    } finally {
+      cleanupFlowRepo(repo);
+      cleanupProbe(probe);
+    }
+  }, 120_000);
 });
