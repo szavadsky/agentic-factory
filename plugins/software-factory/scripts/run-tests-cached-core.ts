@@ -1,8 +1,9 @@
 /**
  * The pure decisions behind `scripts/run-tests-cached.ts`: the turbo inputs
  * one suite keys on, the cache outcome and worker count parsed from runner
- * output, the suite resolution, and the slot-refusal record. Split out so
- * the tests pin them by direct call instead of a turbo round-trip each.
+ * output, the suite resolution, and the slot-refusal and settlement
+ * records. Split out so the tests pin them by direct call instead of a
+ * turbo round-trip each.
  */
 import type { RunCacheState } from "../src/kernel/run-conditions-types.js";
 import type { TestSuite } from "./test-suites.js";
@@ -102,6 +103,40 @@ export function slotRefusalHolders(text: string): string[] | undefined {
     return undefined;
   }
   return record.holders;
+}
+
+/** The record kind a sweep-settlement failure writes when it is unresolved. */
+export const SETTLEMENT_FAILURE_KIND = "sweep-settlement-unresolved";
+
+/**
+ * The failure message from a settlement record for this invocation, or
+ * undefined when the text is not a well-formed one for it: only a record
+ * naming this invocation's (non-empty) token and carrying a non-empty
+ * message may fail the run.
+ */
+export function settlementFailureMessage(
+  text: string,
+  token: string,
+): string | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== "object" || parsed === null) return undefined;
+  if (!token) return undefined;
+  const record = parsed as {
+    kind?: unknown;
+    token?: unknown;
+    message?: unknown;
+  };
+  if (record.kind !== SETTLEMENT_FAILURE_KIND) return undefined;
+  if (record.token !== token) return undefined;
+  if (typeof record.message !== "string" || record.message.length === 0) {
+    return undefined;
+  }
+  return record.message;
 }
 
 /**

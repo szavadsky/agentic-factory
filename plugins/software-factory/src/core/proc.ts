@@ -264,7 +264,9 @@ class ProcessRun {
 
   /** Resolves a launch that never started, so no process exists to account for. */
   private failStart(stderr: string): void {
-    this.resolve(this.result({ code: 1, stdout: "", stderr }));
+    this.resolve(
+      this.result({ code: 1, stdout: "", stderr, spawnFailed: stderr }),
+    );
   }
 
   /** Spawns the child and wires every event before it can finish. */
@@ -435,7 +437,14 @@ class ProcessRun {
     if (this.settled) return;
     this.settled = true;
     this.cleanup();
-    this.resolve(this.result({ code: 1, stderr: spawnErrorMessage(err) }));
+    const message = spawnErrorMessage(err);
+    this.resolve(
+      this.result({
+        code: 1,
+        stderr: message,
+        ...(this.leaderExited ? {} : { spawnFailed: message }),
+      }),
+    );
   }
 
   private cleanup(): void {

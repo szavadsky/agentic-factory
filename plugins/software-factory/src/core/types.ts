@@ -32,6 +32,8 @@ export interface ProcessResult {
    * Distinct unresolved infra evidence, set only after abort/timeout when termination was not verified: the start identity could not be proven so no group was signalled, or the leader had not exited when the run returned. Absent when the leader's exit was observed. Kept beside timedOut/aborted/code, never replacing them.
    */
   cleanupUnresolved?: string;
+  /** Distinct evidence that no process started (synchronous spawn throw or child error before exit), carrying the spawn error message; absent when a process ran, so callers can tell unspawnable from a real exit-1. Kept beside code/stderr, never replacing them. */
+  spawnFailed?: string;
   durationMs: number;
   suspendDetected?: boolean;
   suspendGapMs?: number;

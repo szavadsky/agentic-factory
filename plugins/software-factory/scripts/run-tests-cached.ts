@@ -19,6 +19,12 @@
  * run and read after it ahead of report delivery. The record is never a
  * turbo output, so a hit cannot replay a stale refusal.
  *
+ * An unresolved sweep settlement likewise rides its own token-stamped
+ * record, never a turbo output, read after the run whether or not a report
+ * exists; a fresh report is delivered first so any underlying red survives,
+ * then the run exits 126 as infra. A turbo that never spawned is infra from
+ * runProcess's spawnFailed evidence, never a missing-report red.
+ *
  * Initialization failures (imports, turbo resolution, suite selection
  * loading, scratch/config/cache setup) are infrastructure under the
  * exit-126 guard, so exit 1 is reserved for verdicts on executed cases.
@@ -32,6 +38,7 @@
  * task unhashed, so it never keys the cache; without a usable deadline the
  * environment is untouched and the runner's defaults apply.
  */
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
@@ -103,6 +110,7 @@ const {
   cacheState,
   reportedWorkers,
   resolveSuite,
+  settlementFailureMessage,
   slotRefusalHolders,
   suiteInputs,
   suiteTimeoutSecFromGateDeadline,
@@ -207,6 +215,8 @@ const {
   conditionsRel,
   slotRefusal,
   slotRefusalRel,
+  settlement,
+  settlementToken,
   declaredJunitPath,
   declaredConditionsPath,
   cache,
@@ -230,6 +240,14 @@ const {
   // output, so a cache hit or replay can never restore a stale one.
   const slotRefusalRel = `${WORK_DIR}/${suiteName}.slot-refusal.json`;
   const slotRefusal = path.join(packageDir, slotRefusalRel);
+  // The sweep-settlement record (see the header): deliberately not a turbo
+  // output, token-stamped per invocation so a foreign or stale record cannot
+  // pass for this run's.
+  const settlement = path.join(
+    packageDir,
+    `${WORK_DIR}/${suiteName}.settlement.json`,
+  );
+  const settlementToken = randomUUID();
   const taskConfig = {
     $schema: "https://turborepo.com/schema.json",
     tasks: {
@@ -241,11 +259,12 @@ const {
     },
   };
   fs.writeFileSync(config, JSON.stringify(taskConfig, null, 2));
-  // A report, conditions or slot-refusal record from an earlier run must not
-  // pass for this one's.
+  // A report, conditions, slot-refusal or settlement record from an earlier
+  // run must not pass for this one's.
   fs.rmSync(junit, { force: true });
   fs.rmSync(conditions, { force: true });
   fs.rmSync(slotRefusal, { force: true });
+  fs.rmSync(settlement, { force: true });
 
   const cache = cacheDir();
   fs.mkdirSync(cache, { recursive: true });
@@ -272,6 +291,8 @@ const {
     conditionsRel,
     slotRefusal,
     slotRefusalRel,
+    settlement,
+    settlementToken,
     declaredJunitPath,
     declaredConditionsPath,
     cache,
@@ -309,6 +330,8 @@ const run = await runProcess({
     FACTORY_JUNIT_PATH: junit,
     FACTORY_RUN_CONDITIONS_PATH: conditions,
     FACTORY_SLOT_REFUSAL_PATH: slotRefusal,
+    FACTORY_SETTLEMENT_PATH: settlement,
+    FACTORY_SETTLEMENT_TOKEN: settlementToken,
     ...(gateDeadlineSuiteTimeoutSec !== undefined
       ? {
           // Positive because the runner treats a non-positive budget as
@@ -330,6 +353,9 @@ const run = await runProcess({
 
 const output = `${run.stdout}${run.stderr}`;
 const cacheOutcome = cacheState(output);
+if (run.spawnFailed !== undefined) {
+  fail(`turbo could not be started (infra): ${run.spawnFailed}`);
+}
 // A fresh slot refusal rides its record, not turbo's rewritten exit code,
 // and is read ahead of report delivery: absent JUnit must not rewrite an
 // occupied pool as a red run. A fresh report proves admission passed, so a
@@ -350,6 +376,41 @@ if (run.code !== 0 && !fs.existsSync(junit) && fs.existsSync(slotRefusal)) {
     `tests gate: suite ${suiteName}: host test slot refusal (infra): ${holderText}`,
   );
   process.exit(126);
+}
+// An unresolved sweep settlement rides its own token-stamped record (see
+// the header) and is read whether or not a report exists. A fresh report is
+// delivered first so any underlying red survives; invalid, foreign or
+// unreadable records fall through to normal delivery.
+if (run.code !== 0 && fs.existsSync(settlement)) {
+  let settlementText: string | undefined;
+  try {
+    settlementText = fs.readFileSync(settlement, "utf8");
+  } catch {
+    settlementText = undefined;
+  }
+  if (settlementText !== undefined) {
+    const message = settlementFailureMessage(settlementText, settlementToken);
+    if (message) {
+      if (
+        declaredJunitPath &&
+        declaredJunitPath !== junit &&
+        fs.existsSync(junit)
+      ) {
+        try {
+          fs.mkdirSync(path.dirname(declaredJunitPath), { recursive: true });
+          fs.copyFileSync(junit, declaredJunitPath);
+        } catch (error) {
+          console.error(
+            `tests cache: could not copy JUnit report to declared path (infra): ${errorMessage(error)}`,
+          );
+        }
+      }
+      console.error(
+        `tests gate: suite ${suiteName}: sweep settlement unresolved (infra): ${message}`,
+      );
+      process.exit(126);
+    }
+  }
 }
 // The inner runner's 126/127 is host infra (it could not run or settle);
 // pass it through instead of reporting a missing report as a red test run.
