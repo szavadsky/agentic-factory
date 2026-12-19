@@ -34,7 +34,9 @@ import { outcome } from "./test-env.js";
 import { promptWithMap } from "./turn-map-helpers.js";
 import type { RecordedConcern } from "../../src/kernel/types.js";
 
-const OVERFLOW_CONCERNS = 240;
+// ~4x the preview capacity (18 lines under the 6KB section cap), so the
+// first pack and the pack after it both still overflow their preview.
+const OVERFLOW_CONCERNS = 80;
 const CROSS: RecordedConcern = {
   kind: "risk",
   calibration: "architect",
@@ -107,12 +109,39 @@ function omittedCue(omitted: number, total: number): string {
   return `- omitted ${omitted} of ${total} forwarded concerns from this preview`;
 }
 
+/**
+ * Fresh-repo shortcut for `prepareIntegrationCheckout: false` runtimes: one
+ * worktree spawn creates the integration branch and checkout the pack reads,
+ * skipping the prune/sweep/reset/clean/land/follow pass a fresh repo does
+ * not need. The fake turns never dispatch from the checkout.
+ */
+function addIntegrationWorktree(
+  repo: ReturnType<typeof setupFlowRepo>["repo"],
+  runtime: Awaited<ReturnType<typeof makeRuntime>>,
+): void {
+  repo.git([
+    "worktree",
+    "add",
+    "-b",
+    runtime.paths.integrationBranch,
+    runtime.paths.goalCheckout,
+  ]);
+}
+
 describe("bounded pack previews carry and retire exactly the exposed concerns", () => {
   it("retires only the overflow preview and leaves the rest for the next pack", async () => {
     const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      const runtime = await makeRuntime(
+        repo,
+        goal,
+        { fake: harness },
+        {
+          prepareIntegrationCheckout: false,
+        },
+      );
+      addIntegrationWorktree(repo, runtime);
       fs.writeFileSync(
         path.join(runtime.store.goalDir, "plan.md"),
         PLAN,
@@ -187,7 +216,15 @@ describe("bounded pack previews carry and retire exactly the exposed concerns", 
     const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      const runtime = await makeRuntime(
+        repo,
+        goal,
+        { fake: harness },
+        {
+          prepareIntegrationCheckout: false,
+        },
+      );
+      addIntegrationWorktree(repo, runtime);
       fs.writeFileSync(
         path.join(runtime.store.goalDir, "plan.md"),
         PLAN,
@@ -254,9 +291,13 @@ describe("bounded pack previews carry and retire exactly the exposed concerns", 
   it("bounds an epic pack and retires only its carried subset", async () => {
     const { repo, goal } = setupFlowRepo({});
     try {
-      const runtime = await makeRuntime(repo, goal, {
-        fake: new FakeHarness({ id: "fake" }),
-      });
+      const runtime = await makeRuntime(
+        repo,
+        goal,
+        { fake: new FakeHarness({ id: "fake" }) },
+        { prepareIntegrationCheckout: false },
+      );
+      addIntegrationWorktree(repo, runtime);
       const goalDir = runtime.store.goalDir;
       fs.mkdirSync(path.join(goalDir, "epics"), { recursive: true });
       fs.writeFileSync(path.join(goalDir, "epics/e1.md"), PLAN, "utf8");
@@ -329,7 +370,15 @@ describe("bounded pack previews carry and retire exactly the exposed concerns", 
     const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      const runtime = await makeRuntime(
+        repo,
+        goal,
+        { fake: harness },
+        {
+          prepareIntegrationCheckout: false,
+        },
+      );
+      addIntegrationWorktree(repo, runtime);
       fs.writeFileSync(
         path.join(runtime.store.goalDir, "plan.md"),
         PLAN,
