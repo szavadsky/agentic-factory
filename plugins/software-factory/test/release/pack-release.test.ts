@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "bun:test";
+import { beforeAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -13,6 +13,9 @@ import { validRunConfig } from "../helpers/validate.js";
 
 const BUN = process.execPath;
 const LINK = /!?\[[^\]]*\]\(([^)\s]+)(?:\s+["'][^"']*["'])?\)/g;
+// beforeAll packs via bun-build spawns; AV-host spawn latency exceeds Bun's 5s default.
+const TEST_TIMEOUT_MS = 180_000;
+if (process.platform === "win32") setDefaultTimeout(TEST_TIMEOUT_MS);
 
 function run(cmd: readonly string[], cwd: string) {
   const result = spawnSync(cmd[0] ?? "", cmd.slice(1), {
@@ -175,7 +178,7 @@ describe("packRelease", () => {
     );
     expect(missing.status).not.toBe(0);
     expect(missing.output).toContain("implementer");
-  }, 60_000);
+  }, 180_000);
 
   it("rejects a staged dangling link naming the file and target", () => {
     let error: Error | undefined;
