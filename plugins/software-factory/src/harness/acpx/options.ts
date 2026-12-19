@@ -4,6 +4,8 @@
  * before an adapter is constructed.
  */
 
+import path from "node:path";
+
 import type { AcpxOptionProblem } from "./types.js";
 
 export type { AcpxOptionProblem } from "./types.js";
@@ -69,4 +71,20 @@ export function acpxEnv(value: unknown): Record<string, string> | undefined {
   const problem = envProblem(value);
   if (problem) throw new Error(problem);
   return value as Record<string, string> | undefined;
+}
+
+/** Expand `{cwd}` tokens in `env` values to the absolute `cwd`; returns `env` itself when nothing changes. */
+export function expandAcpxEnv(
+  env: Record<string, string> | undefined,
+  cwd: string,
+): Record<string, string> | undefined {
+  if (!env) return env;
+  let expanded: Record<string, string> | undefined;
+  const absolute = path.resolve(cwd);
+  for (const [key, value] of Object.entries(env)) {
+    if (!value.includes("{cwd}")) continue;
+    expanded ??= { ...env };
+    expanded[key] = value.split("{cwd}").join(absolute);
+  }
+  return expanded ?? env;
 }

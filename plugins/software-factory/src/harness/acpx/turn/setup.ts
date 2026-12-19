@@ -7,6 +7,7 @@ import { exitWithDetails, lastNonBannerLine } from "../../details.js";
 import type { Stop, TurnRequest } from "../../types.js";
 import { classifyAcpxError, isNoSessionError } from "../classify.js";
 import { acpxCommandLine, resolveRawAgentCommand } from "../command.js";
+import { expandAcpxEnv } from "../options.js";
 import { acpxErrors } from "../transcript.js";
 import type { AcpxConfig, AcpxRunConfig, AcpxTurnOpaque } from "../config.js";
 import type { AcpxRuntime, SetupFailure } from "./types.js";
@@ -32,7 +33,8 @@ export function turnConfig(
   if (typeof config.agent !== "string" || !config.agent) {
     throw new Error(`acpx harness "${runtime.id}" has no agent configured`);
   }
-  return config;
+  const env = expandAcpxEnv(config.env, req.cwd);
+  return env === config.env ? config : { ...config, env };
 }
 
 /**

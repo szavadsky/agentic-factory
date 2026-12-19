@@ -1,7 +1,8 @@
 {
   "typescript-native": {
-    "command": "bunx",
+    "command": "bun",
     "args": [
+      "x",
       "--bun",
       "--package",
       "typescript@7.1.2",
@@ -21,8 +22,8 @@
     }
   },
   "yamlls": {
-    "command": "bunx",
-    "args": ["--bun", "yaml-language-server@2.0.0", "--stdio"],
+    "command": "bun",
+    "args": ["x", "--bun", "yaml-language-server@2.0.0", "--stdio"],
     "extensionToLanguage": {
       ".yaml": "yaml",
       ".yml": "yaml"
@@ -71,8 +72,9 @@
     }
   },
   "vscode-json-language-server": {
-    "command": "bunx",
+    "command": "bun",
     "args": [
+      "x",
       "--bun",
       "--package",
       "vscode-langservers-extracted@4.10.0",

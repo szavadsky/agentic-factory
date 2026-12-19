@@ -487,8 +487,9 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   latching in between still runs that leg, and a turn whose admitted leg itself
   latched moves to the next live leg after it.
 - `harnesses.<id>` binds an `acpx:` adapter or an executable and passes
-  `options` untouched: acpx reads `args`/`env` (pre-flight refuses an `args`
-  that is not a string array or an `env` that is not a string-to-string map),
+  `options` through: acpx reads `args`/`env` (pre-flight refuses an `args`
+  that is not a string array or an `env` that is not a string-to-string map;
+  `{cwd}` in an `env` value expands to the turn's absolute directory),
   and omp merges the keys into its launch overlay, where `sessions.retention`
   owns `providers.cacheRetention`. An acpx harness entry may omit `compaction`:
   it defaults to on when `acpx.compact: true`, and otherwise defaults to off

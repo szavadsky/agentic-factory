@@ -93,6 +93,7 @@
         "test/harness/acpx-classify.test.ts",
         "test/harness/acpx-compact.test.ts",
         "test/harness/acpx-config.test.ts",
+        "test/harness/acpx-env.test.ts",
         "test/harness/acpx-liveness.test.ts",
         "test/harness/acpx-prerequisites.test.ts",
         "test/harness/acpx-turn-liveness-handoff.test.ts",

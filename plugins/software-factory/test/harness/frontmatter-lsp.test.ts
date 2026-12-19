@@ -229,6 +229,7 @@ describe("task frontmatter LSP protocol", () => {
         stdin: "pipe",
         stdout: "pipe",
         stderr: "pipe",
+        windowsHide: true,
       });
       try {
         const scope1 = await answersInitializePublishesPart1(proc, dir);

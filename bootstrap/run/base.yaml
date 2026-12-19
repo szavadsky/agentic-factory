@@ -171,7 +171,10 @@ harnesses:
       stateDirs: [~/.claude]
       compact: true
       effort: { configId: effort }
-    options: { args: [--approve-all] }
+    options:
+      args: [--approve-all]
+      env:
+        CLAUDE_CODE_PLUGIN_DIRS: "{cwd}/.claude/skills/swarm-lsp"
 
 scouts:
   model: opencode-go/deepseek-v4.1-flash

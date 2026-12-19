@@ -11,14 +11,14 @@ The product is [plugins/software-factory](plugins/software-factory/README.md)
 
 ## Install
 
-Requires Bun (with `bunx`) and git:
+Requires Bun (with `bun x`) and git:
 
 ```bash
 bun install --frozen-lockfile --silent
 bun install --cwd plugins/software-factory --frozen-lockfile --silent
 ```
 
-The root install supplies the repo LSP servers and Biome; omp works from a fresh checkout through `bunx`.
+The root install supplies the repo LSP servers and Biome; omp works from a fresh checkout through `bun x`.
 
 Releases ship the plugin as a self-contained tarball (Bun only): download
 `software-factory-<version>.tar.gz` from

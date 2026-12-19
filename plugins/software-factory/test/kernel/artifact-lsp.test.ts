@@ -335,9 +335,13 @@ function artifactLSPPart2() {
     const cwd = path.join(root, "tracked-worktree");
     fs.mkdirSync(path.join(cwd, ".omp"), { recursive: true });
     fs.writeFileSync(path.join(cwd, ".omp", ".lsp.json"), "user config\n");
-    const init = Bun.spawnSync(["git", "init", "-q", cwd]);
+    const init = Bun.spawnSync(["git", "init", "-q", cwd], {
+      windowsHide: true,
+    });
     expect(init.exitCode).toBe(0);
-    const add = Bun.spawnSync(["git", "-C", cwd, "add", ".omp/.lsp.json"]);
+    const add = Bun.spawnSync(["git", "-C", cwd, "add", ".omp/.lsp.json"], {
+      windowsHide: true,
+    });
     expect(add.exitCode).toBe(0);
 
     await expect(installLspConfig(cwd, config)).rejects.toThrow(/is tracked/);
