@@ -36,18 +36,18 @@ import { windowsShellScratchApi } from "./windows-scratch.js";
 /** `taskkill` is a Windows process spawn too: loaded spawns measured ~10s, past the 5s exec default. */
 const TASKKILL_TIMEOUT_MS = 30_000;
 
-const POWERSHELL = "powershell.exe";
 /** The hidden-console wrapper script, run by the factory's own Bun. */
 const CONSOLE_WRAPPER = scriptPath(
   "src/core/os/console-wrapper.ts",
   "bin/console-wrapper.js",
 );
-/** The native table carries no boot token; this one query runs off the hot path. */
-const BOOT_QUERY =
-  "(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToString('o')";
 
 /** `SystemProcessInformation`: one entry per live process. */
 const SYSTEM_PROCESS_INFORMATION = 5;
+/** `SystemTimeOfDayInformation`: its first field is the kernel's per-boot FILETIME. */
+const SYSTEM_TIME_OF_DAY_INFORMATION = 3;
+/** Six 8-byte fields; the BootTime field at offset 0 is the only one read. */
+const TIME_OF_DAY_BYTES = 48;
 /** `STATUS_INFO_LENGTH_MISMATCH` (0xC0000004); the call then returns the needed length. */
 const STATUS_INFO_LENGTH_MISMATCH = -1073741820;
 /** ~450 processes fill ~800 KiB; a short buffer grows by the length the call reports. */
@@ -198,6 +198,24 @@ export function readProcessTable(
   }
 }
 
+/** The kernel's per-boot FILETIME (100 ns ticks), read without a spawn. */
+function nativeBootFiletime100ns(): bigint {
+  const buffer = new Uint8Array(TIME_OF_DAY_BYTES);
+  const needed = new Uint32Array(1);
+  const status = nativeQuery()(
+    SYSTEM_TIME_OF_DAY_INFORMATION,
+    buffer,
+    TIME_OF_DAY_BYTES,
+    needed,
+  );
+  if (status !== 0) {
+    throw new Error(
+      `NtQuerySystemInformation(SystemTimeOfDayInformation) failed with NTSTATUS ${ntstatusText(status)}`,
+    );
+  }
+  return new DataView(buffer.buffer).getBigUint64(0, true);
+}
+
 function pad2(value: number): string {
   return String(value).padStart(2, "0");
 }
@@ -219,6 +237,16 @@ export function cimStartToken(ticks: bigint, offsetMinutes: number): string {
     `T${pad2(wall.getUTCHours())}:${pad2(wall.getUTCMinutes())}:${pad2(wall.getUTCSeconds())}` +
     `.${fraction}${sign}${pad2(Math.floor(abs / 60))}:${pad2(abs % 60)}`
   );
+}
+
+/**
+ * The boot token: the kernel stores one boot time per boot, so separate
+ * processes agree exactly, unlike now-minus-tick whose clocks quantize apart.
+ */
+export function bootIdToken(bootFiletime100ns: bigint): string {
+  return new Date(
+    Number((bootFiletime100ns - FILETIME_UNIX_EPOCH) / TICKS_PER_MS),
+  ).toISOString();
 }
 
 /** The creation instant in epoch ms; 0 ticks means the source did not report one. */
@@ -337,6 +365,7 @@ export function windowsOs(
   readTable: WindowsProcessReader = readProcessTable,
   offsetMinutesAt: (epochMs: number) => number = windowsOffsetMinutes,
   jobSymbols?: WindowsJobSymbols,
+  readBootFiletime100ns: () => bigint = nativeBootFiletime100ns,
 ): Os {
   let boot: string | undefined;
   let bootRead = false;
@@ -403,15 +432,7 @@ export function windowsOs(
       if (bootRead) return boot;
       bootRead = true;
       try {
-        const id = primitives
-          .exec(POWERSHELL, [
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            BOOT_QUERY,
-          ])
-          .trim();
-        boot = id === "" ? undefined : id;
+        boot = bootIdToken(readBootFiletime100ns());
       } catch {
         boot = undefined;
       }
