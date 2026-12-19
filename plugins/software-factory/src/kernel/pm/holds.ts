@@ -1,13 +1,14 @@
 import yaml from "yaml";
-import { openConcerns } from "../context-pack/misc.js";
-import {
-  deriveConcerns,
-  type DerivedConcern,
-} from "../concern-dispositions.js";
-import type { ForwardedConcern } from "../context-pack/types.js";
-import { expireHold, selfHeldSlugs } from "../mailbox.js";
-import { partitionDebts, type OpenDebt } from "../derive.js";
 import { CICD_ESCALATION_STEP } from "../cicd-repair-types.js";
+import {
+  type DerivedConcern,
+  deriveConcerns,
+} from "../concern-dispositions.js";
+import { resolveConcernRef } from "../concern-identities.js";
+import { openConcerns } from "../context-pack/misc.js";
+import type { ForwardedConcern } from "../context-pack/types.js";
+import { type OpenDebt, partitionDebts } from "../derive.js";
+import { expireHold, selfHeldSlugs } from "../mailbox.js";
 import type {
   KernelRuntime,
   State,
@@ -16,7 +17,6 @@ import type {
   TaskFile,
 } from "../types.js";
 import type { ConcernBatch, ConcernHoldProblem } from "./types.js";
-import { resolveConcernRef } from "../concern-identities.js";
 
 type ParsedHold =
   | { status: "missing" }
@@ -252,8 +252,8 @@ export const CONCERN_TURN_BATCH = 25;
 /**
  * Whether a concern takes the fast path: an upscope always does, a
  * cicd-escalation (any raiser whose step is CICD_ESCALATION_STEP) always
- * does, and any other non-FYI concern does when one of its raisers is
- * blocking. This is also the batch ordering's blocking tier.
+ * does, and any other non-FYI concern does when one of its raisers blocks a
+ * pending dependent. This is also the batch ordering's blocking tier.
  */
 export function isFastPathConcern(
   concern: Pick<DerivedConcern, "kind" | "calibration" | "raisers">,
@@ -268,12 +268,34 @@ export function isFastPathConcern(
   );
 }
 
-/** Raiser slugs with a pending or ready dependent in the snapshot. */
+/**
+ * Raiser slugs that are blocking in the snapshot. Ready dependents keep
+ * their direct deps blocking (a ready task still depends on the raiser's
+ * landed work), so every dep of a ready task counts. Pending dependents
+ * count only a sole unresolved dep: merged and finished dependencies count
+ * as resolved, so a pending dependent whose every other dependency has
+ * merged or finished makes its sole remaining raiser blocking; a dependency
+ * with no task in the snapshot is still unresolved.
+ */
 export function blockingRaisers(snapshot: Pick<State, "tasks">): Set<string> {
   const out = new Set<string>();
   for (const task of Object.values(snapshot.tasks)) {
-    if (task.status !== "pending" && task.status !== "ready") continue;
-    for (const dep of task.deps ?? []) out.add(dep);
+    if (task.status === "ready") {
+      for (const dep of task.deps ?? []) out.add(dep);
+      continue;
+    }
+    if (task.status !== "pending") continue;
+    const unresolved = [
+      ...new Set(
+        (task.deps ?? []).filter(
+          (dep) =>
+            snapshot.tasks[dep]?.status !== "merged" &&
+            snapshot.tasks[dep]?.status !== "finished",
+        ),
+      ),
+    ];
+    const [only] = unresolved;
+    if (unresolved.length === 1 && only !== undefined) out.add(only);
   }
   return out;
 }

@@ -178,6 +178,48 @@ describe("capacity scheduling", () => {
       expect(pmCalls).toBe(1);
     });
   }, 60_000);
+
+  it("join dependent keeps ordinary concern off fast path until other deps land", async () => {
+    await withFlow({}, async ({ harness, runtime }) => {
+      writePlan(runtime);
+      await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
+      await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
+      await writeTask(
+        runtime,
+        task("join", { deps: ["alpha", "beta"], scope: ["join.txt"] }),
+      );
+      await recordConcern(runtime, "alpha");
+      let pmCalls = 0;
+      harness.script(
+        (req, ctx) => {
+          pmCalls += 1;
+          writeHold(runtime, CONCERN_ID, []);
+          ctx.writeOutcome(outcome({ summary: "forwarded" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "pm" }) },
+      );
+      const tasks = await runtime.store.listTasks();
+      const records = await runtime.store.listRecords();
+      const state = waveDispatchState(runtime);
+      const snapshot = derive(tasks, records, runtime.configs.process.flows);
+      // The join dependent still waits on beta, so ready work fills
+      // capacity and the ordinary concern keeps aggregating.
+      expect(
+        await pollConcernTurn(state, snapshot, tasks, records),
+      ).toMatchObject({ ran: false });
+      expect(pmCalls).toBe(0);
+      const beta = snapshot.tasks.beta;
+      if (!beta) throw new Error("beta task missing from snapshot");
+      beta.status = "merged";
+      // With beta landed the join no longer keeps the pool filled, so the
+      // concern runs.
+      expect(
+        await pollConcernTurn(state, snapshot, tasks, records),
+      ).toMatchObject({ ran: true });
+      expect(pmCalls).toBe(1);
+    });
+  }, 60_000);
 });
 
 describe("capacity scheduling: refusals that cannot fill capacity", () => {
