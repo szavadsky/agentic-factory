@@ -5,9 +5,13 @@
  */
 import { formatCause, makeCause } from "./cause.js";
 import { derive, hasArchitectDecision } from "./derive.js";
-import { recordEpicDrains, recordedEpicDrains } from "./epic-drain-roster.js";
 import { postLaunchDigest } from "./digest.js";
 import { runDispatch } from "./dispatch.js";
+import {
+  mergeEpicDrains,
+  recordEpicDrains,
+  recordedEpicDrains,
+} from "./epic-drain-roster.js";
 import { readFrontClass } from "./flow-context.js";
 import { type FrontResult, runFront } from "./front.js";
 import { InfraError, missingGateCause } from "./infra.js";
@@ -53,10 +57,9 @@ export async function prepareIteration(
       : "work";
   await run.store.sweepTasks(iteration);
   await sweepHolds(run.store, iteration, Object.keys(before.tasks));
-  // A front-phase resume re-enters an iteration that never dispatched, so the
-  // roster it owes its boundary pack is the previous iteration's. A work-phase
-  // resume and a fresh launch read the iteration before this pass, which for a
-  // work resume is the resumed iteration itself.
+  // A front resume reads the previous iteration's roster; a work resume reads its
+  // own because a summoned consult runs next iteration and ordinary dispatch
+  // carries it forward; a fresh launch reads the iteration before this pass.
   const drainIteration =
     resumePhase === "front" ? before.iteration - 1 : before.iteration;
   const previousDrainedEpics =
@@ -130,8 +133,9 @@ async function runResumeRepair(it: IterationRun): Promise<void> {
  * A resume of the decision phase has no front turn. A repair PM turn or a plan
  * check that summons the architect has already made the next step the boundary,
  * so that is the one case where dispatch must not be forced: the boundary runs
- * first in the same iteration. A pending steer routed to the architect waits
- * for the next boundary instead, keeping ready work dispatching.
+ * in the NEXT iteration (the transition seals the resumed iteration first). A
+ * pending steer routed to the architect waits for the next boundary instead,
+ * keeping ready work dispatching.
  */
 async function resumeFront(it: IterationRun): Promise<FrontResult> {
   const boundaryWaiting =
@@ -182,6 +186,22 @@ async function runFrontPhase(it: IterationRun): Promise<FrontResult> {
   return front;
 }
 
+/** True when a front-path dispatch escalated the class to bigger. */
+function frontEscalated(it: IterationRun): boolean {
+  if (
+    (it.resume && it.resumePhase === "work") ||
+    it.front.action !== "dispatch" ||
+    it.dispatched?.reason !== "boundary"
+  ) {
+    return false;
+  }
+  try {
+    return readFrontClass(it.run.runtime)?.class === "bigger";
+  } catch {
+    return false;
+  }
+}
+
 /** Dispatch, when the boundary did not decide and nothing stopped the launch. */
 async function runDispatchStage(it: IterationRun): Promise<void> {
   if (
@@ -230,7 +250,14 @@ async function runDispatchStage(it: IterationRun): Promise<void> {
     },
     sleep: it.run.sleep,
   });
-  const drained = it.dispatched.drainedEpics ?? [];
+  // Drains no boundary consumed this pass carry forward so the root consult
+  // presents them once in the next iteration, unless an escalated boundary consumed them.
+  const drained = mergeEpicDrains(
+    it.boundary === undefined && !frontEscalated(it)
+      ? it.previousDrainedEpics
+      : [],
+    it.dispatched.drainedEpics ?? [],
+  );
   it.run.lastDrainedEpics = drained;
   await recordEpicDrains(it.run.store, it.iteration, drained);
   it.dispatchCause = it.dispatched.cause;
@@ -308,13 +335,7 @@ async function finishFront(
   )
     return undefined;
   const { runtime, store } = it.run;
-  let escalated = false;
-  try {
-    escalated = readFrontClass(runtime)?.class === "bigger";
-  } catch {
-    escalated = false;
-  }
-  if (escalated) return "escalated";
+  if (frontEscalated(it)) return "escalated";
   const afterDispatch = derive(
     await store.listTasks(),
     await store.listRecords(),
@@ -413,7 +434,9 @@ async function settleIteration(
     it.humanInterventions,
     it.boundary?.cause
       ? makeCause("boundary", it.boundary.cause)
-      : (it.dispatchCause ?? stuckCause),
+      : (it.dispatchCause ??
+          (it.ended === "launch-bound" ? it.stopCause : undefined) ??
+          stuckCause),
   );
   it.run.lastSummary = it.lastSummary;
   it.run.ended = it.ended;
@@ -440,6 +463,11 @@ export async function runIteration(
   if (decisionPhase) await runResumeRepair(it);
   it.processedBefore = await processedSteers(it.run.store);
   it.front = decisionPhase ? await resumeFront(it) : await runFrontPhase(it);
+  if (decisionPhase && it.front.action === "boundary") {
+    // A work resume needing architecture transitions to a new iteration so
+    // the prior seals first; ordinary referral resumes keep the reused iteration.
+    it.iteration = it.before.iteration + 1;
+  }
   if (
     it.front.action === "blocked" ||
     it.front.action === "infra" ||

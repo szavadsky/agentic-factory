@@ -670,6 +670,7 @@
         "test/kernel/epic-consult-pm.test.ts",
         "test/kernel/epic-drain-checker-round.test.ts",
         "test/kernel/epic-drain-lift.test.ts",
+        "test/kernel/epic-drain-roster-carry.test.ts",
         "test/kernel/epic-drain-roster-resume.test.ts",
         "test/kernel/epic-drain-steer-answer.test.ts",
         "test/kernel/epic-drain-surfacing.test.ts",
