@@ -306,7 +306,7 @@ function threeConfigLayersPart30() {
       },
       {
         id: "resolve",
-        prompt: "steward",
+        prompt: "resolve",
         role: "steward",
         alias: "steward",
         review: false,
@@ -327,6 +327,57 @@ function threeConfigLayersPart30() {
   });
 }
 
+function legacyResolvePromptNormalization() {
+  it("normalizes only the legacy stock steward prompt on resolve steps", () => {
+    const root = tmpRepo();
+    try {
+      fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, ".factory/process.yaml"),
+        [
+          "flows:",
+          "  legacy:",
+          "    steps:",
+          "      - id: implement",
+          "        prompt: implementer",
+          "        alias: implementer",
+          "      - id: resolve",
+          "        prompt: steward",
+          "        role: resolver-role",
+          "        alias: implementer",
+          "  custom:",
+          "    steps:",
+          "      - id: implement",
+          "        prompt: implementer",
+          "        alias: implementer",
+          "      - id: resolve",
+          "        prompt: my-resolve",
+          "        alias: implementer",
+          "",
+        ].join("\n"),
+      );
+      const configs = loadConfigs(root);
+      expect(
+        configs.process.flows.legacy?.steps.find(
+          (step) => step.id === "resolve",
+        ),
+      ).toMatchObject({
+        prompt: "resolve",
+        role: "resolver-role",
+        alias: "implementer",
+      });
+      expect(
+        configs.process.flows.custom?.steps.find(
+          (step) => step.id === "resolve",
+        )?.prompt,
+      ).toBe("my-resolve");
+      expect(configs.process.boundary.steward?.prompt).toBe("steward");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
+
 describe("three config layers", () => {
   threeConfigLayersPart23();
 
@@ -341,4 +392,6 @@ describe("three config layers", () => {
   threeConfigLayersPart29();
 
   threeConfigLayersPart30();
+
+  legacyResolvePromptNormalization();
 });

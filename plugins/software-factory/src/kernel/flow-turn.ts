@@ -21,6 +21,7 @@ import {
   abortPendingMerges,
   pendingMergeLanded,
   pendingPaths,
+  resolveMergeTargets,
   stagePendingMerges,
 } from "./flow-pending.js";
 import { acceptanceBase } from "./flow-range.js";
@@ -77,6 +78,7 @@ export async function buildVars(run: StepRun): Promise<void> {
           conflicts: pendingPaths(run, run.pendingResolve),
         }
       : undefined);
+  const targets = resolving ? resolveMergeTargets(run) : undefined;
   if (resolving) {
     Object.defineProperties(
       vars,
@@ -90,7 +92,7 @@ export async function buildVars(run: StepRun): Promise<void> {
           run.records,
           ensured.repos,
           undefined,
-          { fastGatesOnly: true },
+          { fastGatesOnly: true, ...(targets ? { targets } : {}) },
         ),
       ),
     );

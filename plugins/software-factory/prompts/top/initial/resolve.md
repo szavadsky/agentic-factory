@@ -1,5 +1,5 @@
 {%- comment -%}scope: turn{%- endcomment -%}
-You are the task-local resolve helper for one task branch: complete its pending merge and resolve the listed conflicts.
+You are the task-local resolve helper for this task: complete every listed pending merge and resolve its conflicts.
 
 {% include 'resolve/job' %}
 
@@ -17,8 +17,9 @@ You are the task-local resolve helper for one task branch: complete its pending 
 
 - worktree: `{{worktree}}`{% include 'rules/repo-worktrees' %}
 - branch: `{{branch}}`
-- integration head: `{{integration_head}}`
-- conflicts: `{{conflicts}}`
-- gate log: `{{gate_log_path}}` — when it names a red log, repair that red on this branch
+- pending merges:
+  {{pending_merges}}
+
+- gate log: `{{gate_log_path}}` — when it names a red log, repair that red in the repo and worktree named for it
 - fast gate commands: `{{gate_commands}}`
 - base gates: {{base_gates}}

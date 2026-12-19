@@ -10,6 +10,7 @@ import { parkTask, recordBaseAdvance, taskMeta } from "./flow-meta.js";
 import type { StepRun } from "./flow-state.js";
 import type { PendingResolve, PendingTarget } from "./flow-types.js";
 import { abortMerge, mergeHeadSha, prepareResolve } from "./merge-conflict.js";
+import type { ResolveTarget } from "./merge-conflict-types.js";
 import { gateScratchDirs } from "./gate-command.js";
 import type { GoalPaths } from "./types.js";
 import { headSha, headTreeTuple, taskTreeTuple } from "./worktree.js";
@@ -56,6 +57,39 @@ export function pendingPaths(
   return pending.flatMap(({ repo, paths }) =>
     paths.map((file) => repoFile(run, repo, file)),
   );
+}
+
+/**
+ * The per-repo merges a resolve step must settle: the conflicted primary
+ * merge when present, then every conflicted sibling merge, each with its own
+ * worktree, branch, integration head and conflict paths.
+ */
+export function resolveMergeTargets(run: StepRun): ResolveTarget[] {
+  const targets: ResolveTarget[] = [];
+  if (run.resolve) {
+    const repo = path.basename(run.runtime.paths.repoRoot);
+    targets.push({
+      repo,
+      worktree: run.ensured.path,
+      branch: run.ensured.branch,
+      head: run.resolve.head,
+      conflicts: run.resolve.conflicts.map((file) => repoFile(run, repo, file)),
+    });
+  }
+  for (const pending of run.pendingResolve ?? []) {
+    const entry = run.ensured.repos.find(
+      (candidate) => path.basename(candidate.repoRoot) === pending.repo,
+    );
+    if (!entry) throw new Error(`no task worktree for repo ${pending.repo}`);
+    targets.push({
+      repo: pending.repo,
+      worktree: entry.path,
+      branch: entry.branch,
+      head: pending.head,
+      conflicts: pending.paths.map((file) => repoFile(run, pending.repo, file)),
+    });
+  }
+  return targets;
 }
 
 /** Stages every pending merge; true when none still carries markers. */

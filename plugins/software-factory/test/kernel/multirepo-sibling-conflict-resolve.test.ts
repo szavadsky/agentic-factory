@@ -11,6 +11,7 @@ import { task } from "./helpers.js";
 import {
   commitOnBranch,
   commitWorktree,
+  headOf,
   makeRepoSetRuntime,
   makeWorkspace,
   prepareApprovedTask,
@@ -194,7 +195,15 @@ describe("multi-repo sibling conflict resolution", () => {
       await runTaskSteps(runtime, file, ["resolve"]);
 
       expect(seen).toHaveLength(1);
-      expect(seen[0]).toContain(`${path.basename(sibling.dir)}/clash.txt`);
+      const prompt = seen[0]!;
+      const siblingRepo = path.basename(sibling.dir);
+      expect(prompt).toContain("task-local");
+      expect(prompt).toContain("pending merges:");
+      expect(prompt).toContain(`repo \`${siblingRepo}\``);
+      expect(prompt).toContain(siblingWt);
+      expect(prompt).toContain(ensured.repos[1]!.branch);
+      expect(prompt).toContain(goalHead);
+      expect(prompt).toContain(`${siblingRepo}/clash.txt`);
       expect(containsHead(sibling, siblingWt, goalHead)).toBe(true);
       expect(mergeInFlight(sibling, siblingWt)).toBe(false);
       expect(
@@ -204,6 +213,107 @@ describe("multi-repo sibling conflict resolution", () => {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
   }, 90_000);
+
+  it("renders both repo worktrees when primary and sibling merges both conflict", async () => {
+    const { projects, goal } = makeWorkspace(2, [
+      { id: "green", command: "true" },
+    ]);
+    const [app, sibling] = projects as [TmpRepo, TmpRepo];
+    const harness = new FakeHarness({ id: "fake" });
+    try {
+      const runtime = await makeRepoSetRuntime(projects, goal, {
+        fake: harness,
+      });
+      const { file, ensured } = await prepareApprovedTask(
+        runtime,
+        projects,
+        "theta",
+        true,
+      );
+      const primaryWt = ensured.repos[0]!.path;
+      const siblingWt = ensured.repos[1]!.path;
+      await commitWorktree(
+        runtime.repos[0]!,
+        app,
+        primaryWt,
+        "clash.txt",
+        "primary task\n",
+        "primary task clash",
+      );
+      await commitWorktree(
+        runtime.repos[1]!,
+        sibling,
+        siblingWt,
+        "clash.txt",
+        "sibling task\n",
+        "sibling task clash",
+      );
+      const branch = runtime.paths.integrationBranch;
+      fs.writeFileSync(
+        path.join(runtime.paths.goalCheckout, "clash.txt"),
+        "primary goal\n",
+        "utf8",
+      );
+      await commitAll(
+        runtime.repo,
+        runtime.paths.goalCheckout,
+        "primary goal clash",
+      );
+      const primaryHead = headOf(app, branch);
+      const siblingHead = commitOnBranch(
+        sibling,
+        branch,
+        "clash.txt",
+        "sibling goal\n",
+        "sibling goal clash",
+      );
+      await mergeTask(runtime, file, 1, await taskStateOf(runtime, "theta"));
+      const failed = (await runtime.store.listRecords()).find(
+        (record) => record.slug === "theta" && record.step === "merge",
+      );
+      expect(failed?.cause?.kind).toBe("conflict");
+
+      const seen: string[] = [];
+      harness.script((req, ctx) => {
+        seen.push(promptWithMap(req));
+        fs.writeFileSync(path.join(primaryWt, "clash.txt"), "both\n", "utf8");
+        fs.writeFileSync(path.join(siblingWt, "clash.txt"), "both\n", "utf8");
+        ctx.writeOutcome(outcome({ summary: "resolved both repos" }));
+        return fakeTurnResult(req);
+      });
+      await runTaskSteps(runtime, file, ["resolve"]);
+
+      expect(seen).toHaveLength(1);
+      const prompt = seen[0]!;
+      const primaryRepo = path.basename(app.dir);
+      const siblingRepo = path.basename(sibling.dir);
+      expect(prompt).toContain("task-local");
+      expect(prompt).toContain("pending merges:");
+      expect(prompt).toContain(`repo \`${primaryRepo}\``);
+      expect(prompt).toContain(primaryWt);
+      expect(prompt).toContain(ensured.repos[0]!.branch);
+      expect(prompt).toContain(primaryHead);
+      expect(prompt).toContain(`${primaryRepo}/clash.txt`);
+      expect(prompt).toContain(`repo \`${siblingRepo}\``);
+      expect(prompt).toContain(siblingWt);
+      expect(prompt).toContain(ensured.repos[1]!.branch);
+      expect(prompt).toContain(siblingHead);
+      expect(prompt).toContain(`${siblingRepo}/clash.txt`);
+      expect(containsHead(app, primaryWt, primaryHead)).toBe(true);
+      expect(containsHead(sibling, siblingWt, siblingHead)).toBe(true);
+      expect(mergeInFlight(app, primaryWt)).toBe(false);
+      expect(mergeInFlight(sibling, siblingWt)).toBe(false);
+      expect(await parkOf(runtime, "theta")).toBeUndefined();
+      expect(
+        app.git(["show", "HEAD:clash.txt"], { cwd: primaryWt }).stdout,
+      ).toBe("both");
+      expect(
+        sibling.git(["show", "HEAD:clash.txt"], { cwd: siblingWt }).stdout,
+      ).toBe("both");
+    } finally {
+      for (const repo of projects) cleanupFlowRepo(repo);
+    }
+  }, 240_000);
 
   it("resolves a primary-only conflict in a two-repo project as before", async () => {
     const { projects, goal } = makeWorkspace(2, [

@@ -64,6 +64,28 @@ export function loadProcessConfig(
   return process as ProcessConfig;
 }
 
+/**
+ * Legacy process overrides copied the old stock resolve step (`prompt:
+ * steward`). Normalize only that stock prompt on task steps whose id is
+ * `resolve`, preserving role, alias, intentional custom prompt names and the
+ * wave-end `boundary.steward` prompt.
+ */
+function normalizeLegacyResolvePrompts(process: ProcessConfig): ProcessConfig {
+  let any = false;
+  const flows: ProcessConfig["flows"] = {};
+  for (const [name, flow] of Object.entries(process.flows)) {
+    let changed = false;
+    const steps = flow.steps.map((step) => {
+      if (step.id !== "resolve" || step.prompt !== "steward") return step;
+      changed = true;
+      return { ...step, prompt: "resolve" };
+    });
+    flows[name] = changed ? { ...flow, steps } : flow;
+    any ||= changed;
+  }
+  return any ? { ...process, flows } : process;
+}
+
 function processLayer(
   files: ConfigFiles,
   findings: Finding[],
@@ -80,7 +102,7 @@ function processLayer(
     findings,
   );
   if (!processData) return undefined;
-  return processData as ProcessConfig;
+  return normalizeLegacyResolvePrompts(processData as ProcessConfig);
 }
 
 /**

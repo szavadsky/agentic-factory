@@ -191,6 +191,14 @@ export const TURN_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "dry-run pack_heading",
   },
   {
+    name: "pending_merges",
+    level: "turn",
+    meaning:
+      "One line per repo merge a task-local resolve turn must settle: repo, worktree, branch, integration head, and conflict paths.",
+    sample:
+      "- repo `demo`: worktree `/wt/demo`, branch `factory-task/demo`, merge head `0000000`, conflicts: `clash.txt`",
+  },
+  {
     name: "pending_signal",
     level: "turn",
     meaning:

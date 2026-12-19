@@ -381,6 +381,69 @@ function registerResolveSlowGate(): void {
   }, 120_000);
 }
 
+function registerLegacyResolveOverride(): void {
+  it("normalizes a legacy steward resolve override and dispatches the task-local prompt", async () => {
+    const { repo, goal } = setupFlowRepo({
+      aliases: stewardAliases,
+      process: {
+        flows: {
+          "implement-review": {
+            steps: [
+              {
+                id: "implement",
+                prompt: "implementer",
+                alias: "implementer",
+                schema: "implement",
+              },
+              {
+                id: "review",
+                prompt: "reviewer",
+                alias: "reviewer",
+                review: true,
+                changeRequests: 2,
+                deliverable: "verdict",
+              },
+              {
+                id: "resolve",
+                prompt: "steward",
+                role: "steward",
+                alias: "steward",
+              },
+            ],
+          },
+        },
+      },
+    });
+    const checkout = goalCheckout(repo, goal);
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      const capture = { prompt: "" };
+      await scriptInFlowResolve(harness, "resolved\n", capture);
+      const runtime = await conflictFlowRuntime(repo, goal, harness);
+      expect(
+        runtime.configs.process.flows["implement-review"]?.steps.find(
+          (step) => step.id === "resolve",
+        ),
+      ).toMatchObject({
+        prompt: "resolve",
+        role: "steward",
+        alias: "steward",
+      });
+      expect(runtime.configs.process.boundary.steward?.prompt).toBe("steward");
+      landIntegrationChange(repo, checkout);
+      expect(
+        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+      ).toBe("boundary");
+      expect(capture.prompt).toContain("task-local");
+      expect(capture.prompt).toContain("conflict.txt");
+      expect(capture.prompt).not.toContain("cross-task");
+      expect(capture.prompt).not.toContain("Run the gate commands");
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 120_000);
+}
+
 describe("merge conflicts", () => {
   registerMergeConflictsPart1();
 
@@ -389,6 +452,8 @@ describe("merge conflicts", () => {
   registerMergeConflictsPart3();
 
   registerResolveSlowGate();
+
+  registerLegacyResolveOverride();
 });
 
 describe("steward", () => {

@@ -1,5 +1,5 @@
 {%- comment -%}scope: turn{%- endcomment -%}
-Continue this task-local resolve session for the single branch and worktree below: resolve the listed conflicts and complete the pending merge.
+Continue this task-local resolve session for the listed repo worktrees and branches: resolve the listed conflicts and complete each pending merge.
 
 {% include 'resolve/job' %}
 
@@ -17,8 +17,9 @@ Continue this task-local resolve session for the single branch and worktree belo
 
 - worktree: `{{worktree}}`{% include 'rules/repo-worktrees' %}
 - branch: `{{branch}}`
-- integration head: `{{integration_head}}`
-- conflicts: `{{conflicts}}`
-- gate log: `{{gate_log_path}}` — when it names a red log, repair that red on this branch
+- pending merges:
+  {{pending_merges}}
+
+- gate log: `{{gate_log_path}}` — when it names a red log, repair that red in the repo and worktree named for it
 - fast gate commands: `{{gate_commands}}`
 - base gates: {{base_gates}}
