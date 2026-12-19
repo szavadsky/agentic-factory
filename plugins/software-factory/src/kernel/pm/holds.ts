@@ -372,12 +372,16 @@ export async function ownedDebts(
   return partitionDebts(recs, undefined, taskFiles).owned;
 }
 
-/** Drops this turn's marks of the listed concerns and debts. A rejected rung's marks are the marks of a decision the kernel did not take, so they must not hold any task or keep any item judged: the next rung marks the same items again. */
+/** Drops this turn's marks of the listed concerns and debts. A rejected rung's marks are the marks of a decision the kernel did not take, so they must not hold any task or keep any item judged: the next rung marks the same items again. Holds whose ids are in `presentBefore` predate this turn — another writer's marks — and are never expired by this turn's rollback. */
 export async function expireTurnHolds(
   runtime: KernelRuntime,
   ids: readonly string[],
+  presentBefore?: ReadonlySet<string>,
 ): Promise<void> {
-  for (const id of ids) await expireHold(runtime.store, id);
+  for (const id of ids) {
+    if (presentBefore?.has(id)) continue;
+    await expireHold(runtime.store, id);
+  }
 }
 
 export async function ensureSteerHold(

@@ -84,7 +84,9 @@ export async function restorePlans(
   const plans: string[] = [];
   for (const before of snapshot) {
     if (keep?.(before.plan)) continue;
+    const writerText = await runtime.store.plans.read(before.plan.scope);
     const textNow = await runtime.store.plans.read(before.plan.scope);
+    if (textNow !== writerText) continue;
     if (!before.exists) {
       if (textNow !== null) {
         await runtime.store.plans.remove(before.plan.scope);

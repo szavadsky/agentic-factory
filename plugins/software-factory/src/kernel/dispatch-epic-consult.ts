@@ -84,6 +84,8 @@ async function consultInLock(
   state: DispatchState,
   epic: string,
 ): Promise<{ failure?: { cause: string }; step: EpicFailureStep }> {
+  if (state.epicFlights === undefined) state.epicFlights = new Map();
+  state.epicFlights.set(epic, await state.runtime.store.tasks.texts());
   const { runtime, iteration } = state;
   const tasks = await runtime.store.listTasks();
   const records = await runtime.store.listRecords();
@@ -202,6 +204,7 @@ export function spawnEpicConsults(state: DispatchState): boolean {
         recordFailure(state, epic, EPIC_CONSULT_STEP, crashCause(epic, err)),
       )
       .finally(() => {
+        state.epicFlights?.delete(epic);
         state.running.delete(key);
       });
     state.running.set(key, { promise, agent: false });

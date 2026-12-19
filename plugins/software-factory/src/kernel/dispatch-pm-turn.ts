@@ -1,20 +1,27 @@
 /**
  * Single-flight tracking for the dispatch loop's background boundary PM
  * turns: a concern or steer route turn runs beside admission, never two at
- * once, and settles its holds before the loop sees it done.
+ * once, and settles its holds before the loop sees it done. The handle also
+ * carries the task texts committed at flight start: while the turn is in
+ * flight its writes are tentative, so admission dispatches only briefs that
+ * still equal that baseline.
  */
 import { errorMessage } from "../core/text.js";
 import type {
   DispatchState,
+  FlightFence,
   PmTurnHandle,
   PmTurnKind,
 } from "./dispatch-types.js";
+import { readHolds } from "./mailbox.js";
+import type { TaskFile } from "./types.js";
 
 /** Starts the single boundary PM turn and tracks it on the dispatch state. */
 export function startPmTurn(
   state: DispatchState,
   kind: PmTurnKind,
   work: () => Promise<string | undefined>,
+  committedTasks?: ReadonlyMap<string, string>,
 ): PmTurnHandle {
   if (state.pmTurn !== undefined)
     throw new Error(
@@ -24,6 +31,7 @@ export function startPmTurn(
     kind,
     done: Promise.resolve(),
     settled: false,
+    ...(committedTasks !== undefined ? { committedTasks } : {}),
   };
   state.pmTurn = handle;
   handle.done = (async () => {
@@ -75,4 +83,94 @@ export function takeSettledPmTurn(
   if (handle === undefined || !handle.settled) return undefined;
   if (state.pmTurn === handle) state.pmTurn = undefined;
   return handle.error !== undefined ? { error: handle.error } : {};
+}
+
+/** Whether a boundary PM turn is tracked and has not yet settled. */
+export function pmTurnInFlight(state: DispatchState): boolean {
+  return state.pmTurn !== undefined && !state.pmTurn.settled;
+}
+
+/**
+ * The committed-task baselines of every live writer flight: the tracked PM
+ * turn's while it is in flight (an empty baseline when none was captured,
+ * which fences every brief), plus each epic consult's. A brief may dispatch
+ * only while its live text equals every baseline's text for its slug.
+ */
+export function flightBaselines(
+  state: DispatchState,
+): readonly ReadonlyMap<string, string>[] {
+  const baselines: ReadonlyMap<string, string>[] = [];
+  if (pmTurnInFlight(state)) {
+    baselines.push(state.pmTurn?.committedTasks ?? new Map());
+  }
+  for (const texts of state.epicFlights?.values() ?? []) baselines.push(texts);
+  return baselines;
+}
+
+export async function startPmTurnWithBaseline(
+  state: DispatchState,
+  kind: PmTurnKind,
+  work: () => Promise<string | undefined>,
+): Promise<PmTurnHandle> {
+  const committedTasks = await state.runtime.store.tasks.texts();
+  return startPmTurn(state, kind, work, committedTasks);
+}
+
+export async function flightFence(
+  state: DispatchState,
+  candidateSlugs: readonly string[],
+): Promise<FlightFence> {
+  const baselines = flightBaselines(state);
+  if (baselines.length === 0) return { baselines, tentativeGoalGate: false };
+  const liveTexts = await state.runtime.store.tasks.texts();
+  try {
+    const { holds } = await readHolds(state.runtime.store);
+    const committedIds = new Set(state.holds.map((hold) => hold.steer));
+    const blocked = new Set<string>();
+    let tentativeGoalGate = false;
+    for (const hold of holds) {
+      for (const slug of hold.slugs) blocked.add(slug);
+      if (hold.goal === true && !committedIds.has(hold.steer)) {
+        tentativeGoalGate = true;
+      }
+    }
+    return {
+      baselines,
+      liveTexts,
+      tentativeBlocked: blocked,
+      tentativeGoalGate,
+    };
+  } catch {
+    return {
+      baselines,
+      liveTexts,
+      tentativeBlocked: new Set(candidateSlugs),
+      tentativeGoalGate: false,
+    };
+  }
+}
+
+export function fenceBlocks(
+  fence: FlightFence,
+  state: DispatchState,
+  slug: string,
+  tasks: readonly TaskFile[],
+): boolean {
+  if (
+    fence.liveTexts !== undefined &&
+    fence.baselines.some(
+      (baseline) => baseline.get(slug) !== fence.liveTexts?.get(slug),
+    )
+  ) {
+    return true;
+  }
+  if (fence.tentativeBlocked?.has(slug) && !state.started.has(slug))
+    return true;
+  if (
+    fence.tentativeGoalGate &&
+    tasks.find((task) => task.slug === slug)?.kind === "development"
+  ) {
+    return true;
+  }
+  return false;
 }

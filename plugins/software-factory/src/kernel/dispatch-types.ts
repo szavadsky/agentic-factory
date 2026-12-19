@@ -150,6 +150,8 @@ export interface DispatchState {
   epicDrains: Map<string, Cause>;
   /** Epics with a live parallel consult this iteration; a second trigger is dropped (single flight). */
   epicConsultsInFlight: Set<string>;
+  /** Epic consult baselines by epic. */
+  epicFlights?: Map<string, ReadonlyMap<string, string>>;
   /**
    * Steers an epic consult left unanswered. They stay in the inbox, but for
    * the rest of this dispatch they neither drain an epic again nor take a PM
@@ -198,12 +200,31 @@ export interface PmTurnHandle {
   done: Promise<void>;
   /** The poll or stop error to surface once settled. */
   error?: string;
+  /** Task texts at flight start; admission dispatches only briefs equal to it while the turn is in flight. */
+  committedTasks?: ReadonlyMap<string, string>;
   /** True once done has resolved and error is readable. */
   settled: boolean;
 }
 
 /** Which boundary trigger owns the tracked PM turn. */
 export type PmTurnKind = PmTurnHandle["kind"];
+
+/**
+ * The fence a flight in progress holds over admission: every live flight's
+ * committed task texts, the current on-disk texts beside them, and the slugs
+ * and goal-wide scope that live holds currently withhold as tentatively
+ * blocked until the flight settles.
+ */
+export interface FlightFence {
+  /** Committed task texts of every live flight; admission dispatches only briefs equal to them while a flight is in progress. */
+  baselines: readonly ReadonlyMap<string, string>[];
+  /** Current on-disk task texts, when the flight tracks them separately from the baselines. */
+  liveTexts?: ReadonlyMap<string, string>;
+  /** Slugs that live holds withhold, tentatively blocked. */
+  tentativeBlocked?: ReadonlySet<string>;
+  /** True while a tentative goal-wide hold stands. */
+  tentativeGoalGate: boolean;
+}
 
 /** An inbox claim result: the holds in force and its fault. */
 export interface SteerPoll {

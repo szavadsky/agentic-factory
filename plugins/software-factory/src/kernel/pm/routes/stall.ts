@@ -34,7 +34,7 @@ import {
   stallLadderNote,
 } from "../prompts.js";
 import { introducedFindings, readTasks } from "../reconcile.js";
-import { recordPmRejection } from "../reject.js";
+import { recordPmRejection, stallAttempt } from "../reject.js";
 import { STALL_ROUTES_STEP } from "../steps.js";
 import { storeTurnSnapshot } from "../turn-snapshot.js";
 import type { PmTurnMode, PmTurnSetup, RunningSlugs } from "../types.js";
@@ -149,72 +149,92 @@ export async function runStallPm(
   const ladderNote =
     opts.slugs.length > 0 ? stallLadderNote : concernsLadderNote;
   let failure: string[] = [];
+  const guard = { accepted: false, round: 1 };
+  const attempt = stallAttempt(
+    runtime,
+    opts,
+    setup,
+    concerns,
+    debts,
+    seen,
+    guard,
+  );
 
   for (const [index, rung] of rungSteps(runtime).entries()) {
     const round = index + 1;
+    guard.round = round;
     const target = boundaryTarget(runtime, "pm", rung.alias);
     const { tasks } = await readTasks(runtime);
-    const result = await runPmTurn(runtime, opts, target, {
-      round,
-      running: opts.running,
-      mode,
-      planList: setup.planList,
-      tasks,
-      repair:
-        round === 1 ? "" : ladderNote(runtime.prompts, rung, target, failure),
-      steers: "none",
-      stalls: brief,
-      planChecks: "none",
-      concerns: openConcernBrief(concerns, debts, batch.owned, batch.remainder),
-    });
-    await storeTurnSnapshot(runtime, result.record.seq, setup.taskSnapshot);
+    const result = await attempt(() =>
+      runPmTurn(runtime, opts, target, {
+        round,
+        running: opts.running,
+        mode,
+        planList: setup.planList,
+        tasks,
+        repair:
+          round === 1 ? "" : ladderNote(runtime.prompts, rung, target, failure),
+        steers: "none",
+        stalls: brief,
+        planChecks: "none",
+        concerns: openConcernBrief(
+          concerns,
+          debts,
+          batch.owned,
+          batch.remainder,
+        ),
+      }),
+    );
+    await attempt(() =>
+      storeTurnSnapshot(runtime, result.record.seq, setup.taskSnapshot),
+    );
     const outcome = result.outcome;
-    const validation = await validateStallTurn(
-      runtime,
-      { ...opts, round },
-      setup.plansBefore,
-      setup.taskSnapshot,
-      outcome,
-      concerns,
-      debts,
+    const validation = await attempt(() =>
+      validateStallTurn(
+        runtime,
+        { ...opts, round },
+        setup.plansBefore,
+        setup.taskSnapshot,
+        outcome,
+        concerns,
+        debts,
+      ),
     );
     const findings = introducedFindings(
       validation.findings,
       setup.baselineKeys,
     );
-    const deferred = validation.unjudged.filter(
-      (item) =>
-        introducedFindings([item.message], setup.baselineKeys).length > 0,
-    );
     if (outcome?.status === "done" && findings.length === 0) {
-      const accepted = await acceptStallRoutes(
-        runtime,
-        opts,
-        outcome.stallRoutes ?? [],
-        round,
-        validation.folded,
-      );
-      if (deferred.length > 0) {
-        await recordDeferredItems(
+      const accepted = await attempt(() =>
+        acceptStallRung(
           runtime,
-          opts.iteration,
+          opts,
+          outcome.stallRoutes ?? [],
           round,
-          deferred,
-          concerns.length + debts.length - deferred.length,
-        );
-      }
+          validation,
+          setup,
+          concerns,
+          debts,
+          () => {
+            guard.accepted = true;
+          },
+        ),
+      );
       return accepted;
     }
     const reasons = failureReasons(outcome, findings, result.record);
-    const settled = await rejectStallRung(
-      runtime,
-      opts,
-      round,
-      reasons,
-      setup,
-      result,
-      concerns,
-      debts,
+    const settled = await attempt(() =>
+      rejectStallRung(
+        runtime,
+        opts,
+        round,
+        reasons,
+        setup,
+        result,
+        concerns,
+        debts,
+        seen,
+      ),
     );
     if (settled.exit) return settled.exit;
     failure = settled.failure;
@@ -236,11 +256,16 @@ async function rejectStallRung(
   result: AgentTurnResult,
   concerns: readonly ForwardedConcern[],
   debts: readonly OpenDebt[],
+  judgedAtStart: ReadonlySet<string>,
 ): Promise<{ exit: StallResult | undefined; failure: string[] }> {
-  await expireTurnHolds(runtime, [
-    ...concerns.map((concern) => concern.id),
-    ...debts.flatMap((debt) => (debt.id ? [debt.id] : [])),
-  ]);
+  await expireTurnHolds(
+    runtime,
+    [
+      ...concerns.map((concern) => concern.id),
+      ...debts.flatMap((debt) => (debt.id ? [debt.id] : [])),
+    ],
+    judgedAtStart,
+  );
   const failure = await recordPmRejection(
     runtime,
     opts.iteration,
@@ -338,6 +363,44 @@ async function acceptStallRoutes(
       .filter((entry) => entry.action === "leave" || entry.action === "cancel")
       .map((entry) => entry.slug),
   };
+}
+
+/**
+ * Commits an accepted rung's routes, marks the route accepted, and records
+ * any deferred items so they surface on the next turn.
+ */
+async function acceptStallRung(
+  runtime: KernelRuntime,
+  opts: Parameters<typeof acceptStallRoutes>[1],
+  routes: readonly StallRouteEntry[],
+  round: number,
+  validation: Awaited<ReturnType<typeof validateStallTurn>>,
+  setup: PmTurnSetup,
+  concerns: readonly ForwardedConcern[],
+  debts: readonly OpenDebt[],
+  markAccepted: () => void,
+): Promise<StallResult> {
+  const accepted = await acceptStallRoutes(
+    runtime,
+    opts,
+    routes,
+    round,
+    validation.folded,
+  );
+  markAccepted();
+  const deferred = validation.unjudged.filter(
+    (item) => introducedFindings([item.message], setup.baselineKeys).length > 0,
+  );
+  if (deferred.length > 0) {
+    await recordDeferredItems(
+      runtime,
+      opts.iteration,
+      round,
+      deferred,
+      concerns.length + debts.length - deferred.length,
+    );
+  }
+  return accepted;
 }
 
 /**
