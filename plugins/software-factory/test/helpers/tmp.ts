@@ -60,6 +60,18 @@ export function makeTmp(prefix: string): string {
 }
 
 /**
+ * A temp path that does not exist yet; the caller creates it. Unstamped,
+ * because `git worktree add` rejects a stamped non-empty dir, and a stamp
+ * written after checkout would be an untracked file in the worktree.
+ */
+export function makeTmpPath(prefix: string): string {
+  const dir = fs.mkdtempSync(path.join(tmpBase(), prefix));
+  removeAtFileEnd(() => removeTree(dir));
+  fs.rmdirSync(dir);
+  return dir;
+}
+
+/**
  * Removes a temp tree whose child may still hold a handle. Windows can hold
  * a killed child's directory handle for several seconds after its exit, so a
  * cleanup racing that release retries instead of failing the test.
