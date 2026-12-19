@@ -139,7 +139,14 @@ export function removeTree(dir: string): void {
         } catch {
           // Ignore: fall through to throw the original error unchanged.
         }
-        if (!renamed) throw error;
+        if (!renamed) {
+          try {
+            if (fs.readdirSync(dir).length === 0) return;
+          } catch {
+            // Ignore: fall through to throw the original error unchanged.
+          }
+          throw error;
+        }
         try {
           fs.rmSync(staleDir, { recursive: true, force: true });
         } catch {
