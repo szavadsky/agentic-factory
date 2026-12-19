@@ -1,6 +1,5 @@
 {
   "src/core/proc.ts": "split-proc",
-  "src/harness/omp/rpc.ts": "split-omp-rpc",
   "src/kernel/pm/prompts.ts": "split-pm-prompts",
   "src/kernel/pm/plan-bullets.ts": "split-plan-bullets",
   "src/kernel/prompts.ts": "split-prompts",
