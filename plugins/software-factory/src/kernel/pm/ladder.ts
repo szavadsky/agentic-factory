@@ -1,3 +1,5 @@
+import { logger } from "../../core/logger.js";
+import { errorMessage } from "../../core/text.js";
 import type { LiveAgents, SessionRef } from "../../harness/types.js";
 import { type AgentTurnResult, runAgentTurn } from "../agent.js";
 import { escalateToCycle } from "../alias-tiers.js";
@@ -46,7 +48,16 @@ import {
 } from "./reconcile.js";
 import type { PmTaskBaseline } from "./plan-sessions-types.js";
 import { recordPmRejection } from "./reject.js";
-import { pmScopeKey, scopeEpic, scopePlanFile } from "./scope.js";
+import {
+  GOAL_PM_SCOPE,
+  pmScopeKey,
+  scopeEpic,
+  scopePlanFile,
+} from "./scope.js";
+import {
+  clearPendingTurnSnapshot,
+  storePendingTurnSnapshot,
+} from "./turn-snapshot.js";
 import type {
   PmMandate,
   PmRun,
@@ -257,6 +268,7 @@ async function rungTurnInput(
     planList: setup.planList,
     planDiff: setup.planDiff,
     tasks,
+    snapshot: setup.snapshot,
     repair:
       opts.round === 1
         ? ""
@@ -432,6 +444,11 @@ interface PmTurnInput {
   taskBaseline?: PmTaskBaseline;
   /** A derive rung compacts its ended session for the next derive to resume. */
   compact?: boolean;
+  /**
+   * The pre-turn snapshot, persisted durably before the turn runs so a
+   * mid-turn death can roll back at restart. Absent turns run unguarded.
+   */
+  snapshot?: TurnSnapshot;
   /** A steer turn only: the live session handle, for injecting a late steer. */
   onLive?: (agents: LiveAgents) => void;
 }
@@ -464,26 +481,49 @@ export async function runPmTurn(
   target: TurnTarget,
   input: PmTurnInput,
 ): Promise<AgentTurnResult> {
-  const epic = scopeEpic(opts.scope ?? { kind: "goal" });
-  return runAgentTurn(runtime, {
-    target,
-    cwd: opts.cwd,
-    meta: {
-      iteration: opts.iteration,
-      step: "pm",
-      round: input.round,
-      ...(epic ? { architect: epic } : {}),
-    },
-    vars: pmTurnVars(runtime, opts, input),
-    expectation: KERNEL_TURN_STEPS.pm,
-    outcomeSchema: kernelStepOutcomeSchema("pm"),
-    ...(input.session ? { session: input.session } : {}),
-    ...(input.onLive ? { onLive: input.onLive } : {}),
-    ...(input.compact
-      ? {
-          settle: (_record, outcome, live) =>
-            compactPmTurn(runtime, outcome, live),
-        }
-      : {}),
-  });
+  const epic = scopeEpic(opts.scope ?? GOAL_PM_SCOPE);
+  const pendingKey = input.snapshot
+    ? {
+        iteration: opts.iteration,
+        round: input.round,
+        scope: opts.scope ?? GOAL_PM_SCOPE,
+      }
+    : undefined;
+  if (pendingKey && input.snapshot) {
+    await storePendingTurnSnapshot(runtime, pendingKey, input.snapshot);
+  }
+  try {
+    return await runAgentTurn(runtime, {
+      target,
+      cwd: opts.cwd,
+      meta: {
+        iteration: opts.iteration,
+        step: "pm",
+        round: input.round,
+        ...(epic ? { architect: epic } : {}),
+      },
+      vars: pmTurnVars(runtime, opts, input),
+      expectation: KERNEL_TURN_STEPS.pm,
+      outcomeSchema: kernelStepOutcomeSchema("pm"),
+      ...(input.session ? { session: input.session } : {}),
+      ...(input.onLive ? { onLive: input.onLive } : {}),
+      ...(input.compact
+        ? {
+            settle: (_record, outcome, live) =>
+              compactPmTurn(runtime, outcome, live),
+          }
+        : {}),
+    });
+  } finally {
+    if (pendingKey) {
+      try {
+        await clearPendingTurnSnapshot(runtime, pendingKey);
+      } catch (error) {
+        logger.warn("failed to clear pending PM turn snapshot", {
+          stage: "clear-pending-turn-snapshot",
+          error: errorMessage(error),
+        });
+      }
+    }
+  }
 }

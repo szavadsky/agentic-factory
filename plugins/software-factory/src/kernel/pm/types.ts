@@ -125,6 +125,13 @@ export interface TurnSnapshot {
   tasks: Map<string, string>;
 }
 
+/** One PM turn's durable pre-turn snapshot key. */
+export interface PendingTurnKey {
+  iteration: number;
+  round: number;
+  scope: PmScope;
+}
+
 /** What a PM ladder takes once, before rung 1. */
 export interface PmTurnSetup {
   snapshot: TurnSnapshot;

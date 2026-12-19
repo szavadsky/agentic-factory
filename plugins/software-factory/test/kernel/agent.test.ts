@@ -1,6 +1,7 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { logger } from "../../src/core/logger.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import type { KillEvidence } from "../../src/harness/types.js";
 import {
@@ -339,6 +340,91 @@ function registerAgentTurnOutcomeDeliveryPart6(): void {
   });
 }
 
+function registerAgentTurnStatusFailureTest(): void {
+  it("does not fail the turn when the status projection fails", async () => {
+    const root = makeTmp("factory-agent-status-fail-");
+    const fake = new FakeHarness({ id: "fake" });
+    const runtime = runtimeFor(fake, root);
+    await runtime.store.ensureLayout();
+    fs.writeFileSync(
+      path.join(runtime.store.goalDir, "status.json"),
+      "prior\n",
+      "utf8",
+    );
+    const originalRename = fs.promises.rename.bind(fs.promises);
+    fs.promises.rename = (async (from: fs.PathLike, to: fs.PathLike) => {
+      if (String(to).endsWith("status.json")) {
+        const err = new Error("status rename blocked") as Error & {
+          code: string;
+        };
+        err.code = "ENOENT";
+        throw err;
+      }
+      return originalRename(from, to);
+    }) as typeof fs.promises.rename;
+    const loggerSpy = spyOn(logger, "warn").mockImplementation(() => {});
+    const planPath = path.join(root, "plan.md");
+    fs.writeFileSync(planPath, "# Plan\n", "utf8");
+    fake.script((req) => {
+      fs.writeFileSync(
+        req.outcomePath!,
+        "status: done\nsummary: no decision\n",
+      );
+      return fakeTurnResult(req, { usage: { in: 10 } });
+    });
+    fake.script((req, ctx) => {
+      fs.writeFileSync(planPath, "# Plan\n\n## edited on repair\n", "utf8");
+      ctx.writeOutcome({
+        status: "done",
+        summary: "made it",
+        decision: "continue",
+      });
+      return fakeTurnResult(req, { usage: { in: 3 } });
+    });
+    try {
+      const result = await runAgentTurn(runtime, {
+        target: boundaryTarget(runtime, "architect"),
+        cwd: root,
+        meta: { iteration: 1, step: "architect", round: 1 },
+        vars: { ...vars, plan_path: planPath },
+        expectation: "architect",
+      });
+
+      expect(result.outcome?.status).toBe("done");
+      expect(
+        fs.readFileSync(
+          path.join(runtime.store.goalDir, "status.json"),
+          "utf8",
+        ),
+      ).toBe("prior\n");
+      const callText = (call: unknown[]): string =>
+        call
+          .map((arg) => {
+            if (typeof arg === "string") return arg;
+            if (arg instanceof Error) return `${arg.name}: ${arg.message}`;
+            try {
+              return JSON.stringify(arg) ?? String(arg);
+            } catch {
+              return String(arg);
+            }
+          })
+          .join(" ");
+      expect(
+        loggerSpy.mock.calls.some(
+          (call) =>
+            callText(call as unknown[]).includes("status refresh failed") &&
+            callText(call as unknown[]).includes("status rename blocked") &&
+            callText(call as unknown[]).includes("turn-start"),
+        ),
+      ).toBe(true);
+    } finally {
+      loggerSpy.mockRestore();
+      fs.promises.rename = originalRename;
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
+
 describe("agent turn outcome delivery", () => {
   registerAgentTurnOutcomeDeliveryPart1();
 
@@ -351,4 +437,6 @@ describe("agent turn outcome delivery", () => {
   registerAgentTurnOutcomeDeliveryPart5();
 
   registerAgentTurnOutcomeDeliveryPart6();
+
+  registerAgentTurnStatusFailureTest();
 });

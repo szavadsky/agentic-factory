@@ -319,6 +319,7 @@ export async function runPlanCheckPm(
       mode: "plan-check",
       planList: setup.planList,
       tasks,
+      snapshot: setup.snapshot,
       repair:
         round === 1
           ? ""

@@ -290,6 +290,7 @@ async function runSteerTurn(
       round,
       mode: "steer",
       planList: setup.planList,
+      snapshot: setup.snapshot,
       tasks,
       repair:
         round === 1

@@ -215,6 +215,8 @@ export async function commitRecordEnd(
         logger.warn(
           `[factory] record ${dir}: minimal infra end write also failed (${errorMessage(fallbackErr)}); original error: ${message}`,
         );
+        if (fallbackErr instanceof Error && fallbackErr.cause === undefined)
+          fallbackErr.cause = primaryErr;
         throw fallbackErr;
       }
       return fallback;

@@ -206,24 +206,22 @@ export class FolderTaskStore extends FolderRecordStore {
 
   /**
    * Restores the task files a turn changed, byte for byte, and deletes the
-   * files it created. Only the writer's own changes roll back: a file
-   * another writer touched after the turn is left alone. Names the slugs
-   * it put back.
+   * files it created. Callers restore under the goal lock after the turn,
+   * so a file changed since the snapshot is restored unconditionally.
+   * Names the slugs it put back.
    */
   private async restoreTasks(before: Map<string, string>): Promise<string[]> {
-    const writer = await this.taskTexts();
     const changed = new Set<string>();
     for (const [slug, original] of before) {
-      if (writer.get(slug) === original) continue;
       const now = await this.readFile(`tasks/${slug}.md`);
-      if (now !== (writer.get(slug) ?? null)) continue;
+      if (now === original) continue;
       await this.writeTaskText(slug, original);
       changed.add(slug);
     }
-    for (const slug of writer.keys()) {
+    for (const name of await this.listDir("tasks")) {
+      if (!name.endsWith(".md")) continue;
+      const slug = name.slice(0, -".md".length);
       if (before.has(slug)) continue;
-      const now = await this.readFile(`tasks/${slug}.md`);
-      if (now !== writer.get(slug)) continue;
       await this.removeGoalFile(`tasks/${slug}.md`);
       changed.add(slug);
     }

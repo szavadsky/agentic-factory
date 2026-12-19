@@ -177,6 +177,7 @@ export async function runStallPm(
         round,
         mode,
         planList: setup.planList,
+        snapshot: setup.snapshot,
         tasks,
         repair:
           round === 1 ? "" : ladderNote(runtime.prompts, rung, target, failure),
@@ -231,6 +232,7 @@ async function runStallRung(
     stalls: string;
     concerns: string;
     claim: SteerClaim;
+    snapshot: PmTurnSetup["snapshot"];
   },
 ): Promise<AgentTurnResult> {
   try {
@@ -239,6 +241,7 @@ async function runStallRung(
       running: opts.running,
       mode: rung.mode,
       planList: rung.planList,
+      snapshot: rung.snapshot,
       tasks: rung.tasks,
       repair: rung.repair,
       steers:

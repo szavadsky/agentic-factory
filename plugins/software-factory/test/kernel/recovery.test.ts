@@ -5,6 +5,8 @@ import { commitAll } from "../../src/core/git/commit.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { recordOwnerIsLive, recoverLaunch } from "../../src/kernel/recovery.js";
 import type { OwnerLivenessOs } from "../../src/kernel/recovery-types.js";
+import { resolvePlan } from "../../src/kernel/plan-file.js";
+import { storePendingTurnSnapshot } from "../../src/kernel/pm/turn-snapshot.js";
 import { backfillSummaries } from "../../src/kernel/summary.js";
 import { ensureTaskWorktree, treeSha } from "../../src/kernel/worktree.js";
 import { recordStart, task } from "./helpers.js";
@@ -18,6 +20,9 @@ describe("script-step recovery", () => {
   recoverySealsDeclaredOutcomeTest();
   recoveryKeepsSealedCacheTest();
   summaryBackfillCheapCheckTest();
+  summaryBackfillHighSeqTest();
+  pendingPmSnapshotRecoveryTest();
+  malformedPendingPmSnapshotTest();
   ownerLivenessTest();
   liveOwnerRecoveryTest();
 });
@@ -329,6 +334,151 @@ function liveOwnerRecoveryTest(): void {
       });
       expect(await recoverLaunch(runtime, deadOs)).toBe(1);
       expect(fs.existsSync(path.join(turn.dir, "end.yaml"))).toBe(true);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+}
+
+function summaryBackfillHighSeqTest(): void {
+  it("skips the record scan when a high-iteration record dir exists and summaries 1..9 exist", async () => {
+    const { repo, goal } = setupFlowRepo();
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      fs.mkdirSync(
+        path.join(runtime.store.recordsDir, "04322-i9-plancheck-r1"),
+        { recursive: true },
+      );
+      for (let n = 1; n <= 9; n += 1) {
+        await runtime.store.iterations.write(n, "summary.md", `summary ${n}\n`);
+      }
+      expect(await runtime.store.records.maxIteration()).toBe(9);
+      const list = spyOn(runtime.store, "listRecords");
+      try {
+        await backfillSummaries(runtime);
+        expect(list).not.toHaveBeenCalled();
+      } finally {
+        list.mockRestore();
+      }
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+}
+
+function pendingPmSnapshotRecoveryTest(): void {
+  it("restores the pending PM snapshot for an unended pm record and discards it for an ended one", async () => {
+    const { repo, goal } = setupFlowRepo();
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      const goalPlan = resolvePlan(runtime.store.goalDir, { kind: "goal" });
+      await runtime.store.tasks.writeText("task-a", "before\n");
+      await runtime.store.plans.write({ kind: "goal" }, "plan before\n");
+      const snapshot = {
+        plans: [{ plan: goalPlan, exists: true, text: "plan before\n" }],
+        tasks: new Map([["task-a", "before\n"]]),
+      };
+      await runtime.store.startRecord(
+        recordStart({ step: "pm", iteration: 1, round: 1 }),
+      );
+      await storePendingTurnSnapshot(
+        runtime,
+        { iteration: 1, round: 1, scope: { kind: "goal" } },
+        snapshot,
+      );
+      await runtime.store.tasks.writeText("task-a", "tentative\n");
+      await runtime.store.tasks.writeText("task-b", "tentative\n");
+      await runtime.store.plans.write({ kind: "goal" }, "plan tentative\n");
+
+      expect(await recoverLaunch(runtime)).toBe(1);
+
+      expect(fs.readFileSync(runtime.store.tasks.path("task-a"), "utf8")).toBe(
+        "before\n",
+      );
+      expect(fs.existsSync(runtime.store.tasks.path("task-b"))).toBe(false);
+      expect(fs.readFileSync(goalPlan.path, "utf8")).toBe("plan before\n");
+      expect(
+        fs
+          .readdirSync(path.join(runtime.store.recordsDir, "pm-snapshots"))
+          .filter((name) => name.startsWith("pending-")),
+      ).toHaveLength(0);
+
+      const endedTurn = await runtime.store.startRecord(
+        recordStart({ step: "pm", iteration: 1, round: 2 }),
+      );
+      await endedTurn.finish({
+        ok: true,
+        outcome: outcome({ summary: "pm done" }),
+      });
+      await storePendingTurnSnapshot(
+        runtime,
+        { iteration: 1, round: 2, scope: { kind: "goal" } },
+        snapshot,
+      );
+      await runtime.store.tasks.writeText("task-a", "tentative2\n");
+
+      await recoverLaunch(runtime);
+
+      expect(fs.readFileSync(runtime.store.tasks.path("task-a"), "utf8")).toBe(
+        "tentative2\n",
+      );
+      expect(
+        fs
+          .readdirSync(path.join(runtime.store.recordsDir, "pm-snapshots"))
+          .filter((name) => name.startsWith("pending-")),
+      ).toHaveLength(0);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+}
+
+function malformedPendingPmSnapshotTest(): void {
+  it("clears unreadable and malformed pending PM snapshots without restoring or throwing", async () => {
+    const { repo, goal } = setupFlowRepo();
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      await runtime.store.tasks.writeText("task-a", "tentative\n");
+      const snapshotDir = path.join(runtime.store.recordsDir, "pm-snapshots");
+      fs.mkdirSync(snapshotDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(snapshotDir, "pending-i1-r1-goal.json"),
+        "{ torn",
+        "utf8",
+      );
+      fs.writeFileSync(
+        path.join(snapshotDir, "pending-i1-r2-goal.json"),
+        JSON.stringify({
+          iteration: 1,
+          round: 2,
+          scope: { kind: "goal" },
+          plans: [{ scope: { kind: "epic" }, exists: true, text: "x\n" }],
+          tasks: { "task-a": "before\n" },
+        }),
+        "utf8",
+      );
+      await runtime.store.startRecord(
+        recordStart({ step: "pm", iteration: 1, round: 2 }),
+      );
+
+      expect(await recoverLaunch(runtime)).toBe(1);
+
+      expect(fs.readFileSync(runtime.store.tasks.path("task-a"), "utf8")).toBe(
+        "tentative\n",
+      );
+      expect(
+        fs.existsSync(
+          path.join(runtime.store.goalDir, "epics", "undefined.md"),
+        ),
+      ).toBe(false);
+      expect(
+        fs
+          .readdirSync(path.join(runtime.store.recordsDir, "pm-snapshots"))
+          .filter((name) => name.startsWith("pending-")),
+      ).toHaveLength(0);
     } finally {
       cleanupFlowRepo(repo);
     }
