@@ -143,9 +143,12 @@ registry below remains for single cases.
 - containment approve settle multi-repo > decider approve merges both repos' branch switches on the repo-xml backend
 - containment approve settle multi-repo > kernel layout: decider approve merges a secondary-repo branch switch onto its task branch
 
-## test/kernel/containment.test.ts (2)
+## test/kernel/containment-decider.test.ts (1)
 
 - agent containment > a decider approve lands a branch-switching turn's work and does not re-raise the same finding
+
+## test/kernel/containment.test.ts (1)
+
 - agent containment > contains a turn that tries to rewrite a sealed record
 
 ## test/kernel/dev-cicd-concern-flaky-fallback.test.ts (2)

@@ -2,7 +2,6 @@
   "src/kernel/prompts.ts": "split-prompts",
   "src/kernel/flow-turn.ts": "split-flow-turn",
   "test/core/proc-windows-abort.test.ts": "split-proc-windows-abort-test",
-  "test/kernel/containment.test.ts": "split-containment-test",
   "test/kernel/seam-reap.test.ts": "split-seam-reap-test",
   "test/kernel/task-design.test.ts": "split-task-design-test",
   "src/kernel/dispatch-end.ts": "split-dispatch-end",
