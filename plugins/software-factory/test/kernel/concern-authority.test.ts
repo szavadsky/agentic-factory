@@ -8,7 +8,10 @@
 import { describe, expect, it } from "bun:test";
 import { recordedConcernId } from "../../src/core/concerns.js";
 import { deriveConcerns } from "../../src/kernel/concern-dispositions.js";
-import { forwardedLine } from "../../src/kernel/context-pack/bounds.js";
+import {
+  forwardedLine,
+  forwardedPreviewLine,
+} from "../../src/kernel/context-pack/bounds.js";
 import { funnelSections } from "../../src/kernel/context-pack/funnel.js";
 import { partitionConcerns } from "../../src/kernel/context-pack/misc.js";
 import type { ConcernScope } from "../../src/kernel/context-pack/types.js";
@@ -281,6 +284,9 @@ describe("explicit referrals reach the architect pack", () => {
       expect(forwardedLine(entry, [])).toContain(
         "decision: escalate the third seam",
       );
+      expect(
+        forwardedPreviewLine(entry, [], "/goal/iterations/2/context-data.json"),
+      ).toContain("decision: escalate the third seam");
     }
     // Re-deriving the pack (as on resume) does not consume or duplicate it.
     expect(forwardedIds(referred, tasks)).toEqual([idB]);
