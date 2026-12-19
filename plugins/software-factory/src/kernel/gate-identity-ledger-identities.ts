@@ -1,9 +1,9 @@
 import { findingFingerprint, type Finding } from "../core/checks/findings.js";
 import type { CheckResult } from "../core/checks/types.js";
 import { fingerprintText } from "../core/fingerprint.js";
-import {
-  type GateFailureIdentity,
-  type GateLedgerEntry,
+import type {
+  GateFailureIdentity,
+  GateLedgerEntry,
 } from "./gate-identity-ledger-types.js";
 import {
   findingDetails,

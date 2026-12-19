@@ -16,6 +16,7 @@ interface SignalCall {
 const STAT =
   "1 (init) S 0 1 1 0\n" +
   "42 (gate (x)) S 7 42 42 0\n" +
+  "55 (gone) Z 1 55 55 0\n" +
   "77 (other) S 1 77 77 0\n" +
   "99 (hidden) S 7 99 99 0\n";
 
@@ -182,7 +183,7 @@ describe("Linux OS driver", () => {
 });
 
 const PS_TABLE =
-  "\n  42     7    42\n  x y z\n  77     1     1\n  -5     1     1\n  99     1    99\n";
+  "\n  42     7    42\n  55     1    55 Z+\n  x y z\n  77     1     1\n  -5     1     1\n  99     1    99\n";
 const LSOF_TABLE = "p42\nn/Users/x/wt\np99\nn/private/var/folders/t\n";
 
 describe("macOS OS driver", () => {
@@ -204,7 +205,7 @@ describe("macOS OS driver", () => {
       { pid: 99, ppid: 1, pgid: 99, cwd: "/private/var/folders/t" },
     ]);
     expect(calls).toEqual([
-      ["/bin/ps", "-axo", "pid=,ppid=,pgid="],
+      ["/bin/ps", "-axo", "pid=,ppid=,pgid=,stat="],
       ["/usr/sbin/lsof", "-a", "-d", "cwd", "-Fpn"],
       ["/bin/ps", "eww", "-ax", "-o", "pid=,command="],
     ]);

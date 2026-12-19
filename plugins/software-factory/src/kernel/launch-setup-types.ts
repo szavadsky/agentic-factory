@@ -1,6 +1,6 @@
 /** What launch setup hands the goal loop after its one-shot work. */
 
-import { type DrainController } from "./signals.js";
+import type { DrainController } from "./signals.js";
 import type { KernelRuntime, LaunchTarget, SlowFastMode } from "./types.js";
 
 export interface LaunchSetup {

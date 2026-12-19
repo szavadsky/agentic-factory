@@ -69,9 +69,7 @@ export function pluginManifestPath(): string | undefined {
         ) {
           return candidate;
         }
-      } catch {
-        continue;
-      }
+      } catch {}
     }
   } catch {
     return undefined;

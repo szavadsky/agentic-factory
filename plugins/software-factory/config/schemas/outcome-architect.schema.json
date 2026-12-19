@@ -1,0 +1,242 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "done",
+        "blocked",
+        "failed",
+        "upscope"
+      ],
+      "description": "upscope on task steps only"
+    },
+    "summary": {
+      "type": "string",
+      "description": "what is achieved: what changed or what was found, with the evidence that shows it"
+    },
+    "concerns": {
+      "default": [],
+      "description": "what is of concern: each entry names one debt, risk, uncertainty or design choice and who must act",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "debt",
+              "risk",
+              "uncertainty",
+              "choice",
+              "upscope"
+            ]
+          },
+          "calibration": {
+            "type": "string",
+            "enum": [
+              "fyi",
+              "architect",
+              "owner"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "dismiss": {
+            "description": "review steps only: dismiss an author or QA concern, or a prior review concern the author disputed, as immaterial",
+            "type": "string",
+            "enum": [
+              "immaterial"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "calibration",
+          "text"
+        ]
+      }
+    },
+    "forward": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "debtClosed": {
+      "description": "close one open debt by the id in the pack's debt register; reason says what removed it",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ]
+      }
+    },
+    "steerAnswers": {
+      "description": "one {steer, answer} per pending steer, steer id from the steer list",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "steer": {
+            "type": "string",
+            "minLength": 1
+          },
+          "answer": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "steer",
+          "answer"
+        ]
+      }
+    },
+    "decision": {
+      "description": "architect step only",
+      "type": "string",
+      "enum": [
+        "continue",
+        "done",
+        "blocked"
+      ]
+    },
+    "decisions": {
+      "description": "architect step only: key decisions with the options weighed and rationale; the iteration summary and dashboard render them",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "options": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "decision",
+          "options",
+          "rationale"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "epicConsults": {
+      "description": "architect step only: the epics that get this iteration's top-down direction pass; absent consults every active epic",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "planReviewMarks": {
+      "description": "architect step only: one mark per plan-review finding",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "finding": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "mark": {
+            "type": "string",
+            "enum": [
+              "helpful",
+              "unhelpful"
+            ]
+          }
+        },
+        "required": [
+          "finding",
+          "mark"
+        ]
+      }
+    },
+    "statusReviewAnswers": {
+      "description": "architect step only: one adjudication per numbered finding of each adversarial review, keyed by review step id and finding number",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "review": {
+            "type": "string",
+            "enum": [
+              "statusreview",
+              "codebasereview"
+            ],
+            "description": "the review step that made the finding"
+          },
+          "finding": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "adjudication": {
+            "type": "string",
+            "enum": [
+              "upheld",
+              "dismissed"
+            ],
+            "description": "upheld: the claim was wrong; dismissed: the evidence refutes it"
+          },
+          "answer": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "review",
+          "finding",
+          "adjudication",
+          "answer"
+        ]
+      }
+    },
+    "tradeoffs": {
+      "description": "architect step only: tradeoff highlights for the operator; the iteration summary and dashboard render them beside the delivery status",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "required": [
+    "status",
+    "summary"
+  ],
+  "additionalProperties": false
+}

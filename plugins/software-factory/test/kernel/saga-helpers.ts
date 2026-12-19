@@ -17,7 +17,7 @@ import {
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
 import type { createFolderStore } from "../../src/kernel/store.js";
 import { holdsDir } from "../../src/kernel/mailbox.js";
-import { makeGoal, stateOf, storeOf } from "./e2e-helpers.js";
+import { type makeGoal, stateOf, storeOf } from "./e2e-helpers.js";
 import {
   epicOf,
   iterationOf,

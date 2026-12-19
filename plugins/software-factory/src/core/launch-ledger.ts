@@ -123,7 +123,9 @@ function entryOwnership(
   }
   if (entry.startTime !== undefined) {
     const startTime = os.processStartTime(entry.pgid);
-    if (startTime === undefined) return "unresolved";
+    if (startTime === undefined) {
+      return os.isProcessAlive(entry.pgid) ? "unresolved" : "gone";
+    }
     if (startTime !== entry.startTime) return "replaced";
     proved = true;
   }
@@ -185,6 +187,7 @@ function matchCapturedIdentity(
  * matches its captured pid and identity (the member anchor); a live group
  * whose members all report readable non-matching identities is a replacement
  * and is spared; a member with unreadable identity leaves it unresolved.
+ * Rows whose processes have vanished count as gone rather than replaced.
  */
 function memberOwnership(
   os: Os,
@@ -196,17 +199,27 @@ function memberOwnership(
   );
   if (members.length === 0) return "gone";
   let unreadable = false;
+  let live = false;
   for (const member of members) {
     const captured = target.identities.get(member.pid);
     if (captured === undefined) {
-      if (captureRowIdentity(os, member) === undefined) unreadable = true;
+      if (captureRowIdentity(os, member) === undefined) {
+        if (os.isProcessAlive(member.pid)) unreadable = true;
+        continue;
+      }
+      live = true;
       continue;
     }
     const proof = matchCapturedIdentity(os, captured, member);
     if (proof === "match") return "owned";
-    if (proof === "unreadable") unreadable = true;
+    if (proof === "unreadable") {
+      if (!os.isProcessAlive(member.pid)) continue;
+      unreadable = true;
+    }
+    live = true;
   }
-  return unreadable ? "unresolved" : "replaced";
+  if (unreadable) return "unresolved";
+  return live ? "replaced" : "gone";
 }
 
 /** A target's standing after a signal: a dead group is gone; a live one is judged on a fresh snapshot. */

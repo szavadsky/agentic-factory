@@ -6,7 +6,7 @@ import { usage } from "../helpers/usage.js";
 import yaml from "yaml";
 import { derive } from "../../src/kernel/derive.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
-import { type PriceTable } from "../../src/kernel/pricing.js";
+import type { PriceTable } from "../../src/kernel/pricing.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
 import { rec, script, task } from "./helpers.js";

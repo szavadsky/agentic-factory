@@ -22,12 +22,16 @@ import type { Os, OsPrimitives, OsProcess } from "./types.js";
 const DELETED_SUFFIX = " (deleted)";
 
 /** `stat` is `pid (comm) state ppid pgrp ...`; comm may hold spaces and parens. */
-function statFields(stat: string): { ppid: number; pgid: number } | undefined {
+function statFields(
+  stat: string,
+): { state: string; ppid: number; pgid: number } | undefined {
   const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+  const state = fields[0];
+  if (state === undefined) return undefined;
   const ppid = Number(fields[1]);
   const pgid = Number(fields[2]);
   if (!Number.isInteger(ppid) || !Number.isInteger(pgid)) return undefined;
-  return { ppid, pgid };
+  return { state, ppid, pgid };
 }
 
 /** Field 22 of `stat`: start time in clock ticks since boot. */
@@ -86,6 +90,7 @@ function linuxProcessTable(primitives: OsPrimitives): OsProcess[] | undefined {
     }
     const fields = statFields(stat);
     if (fields === undefined) continue;
+    if (fields.state === "Z" || fields.state === "X") continue;
     const process: OsProcess = { pid, ppid: fields.ppid, pgid: fields.pgid };
     const cwd = processCwd(primitives, pid);
     if (cwd !== undefined) process.cwd = cwd;

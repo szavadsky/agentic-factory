@@ -2,7 +2,10 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { git } from "../../src/core/git/exec.js";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import {
+  type FakeHarness,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
 import { formatCause } from "../../src/kernel/cause.js";
 import { depFindingsText } from "../../src/kernel/dep-findings.js";
 import {

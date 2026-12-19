@@ -202,7 +202,7 @@ export interface PmTurnHandle {
   settled: boolean;
 }
 
-/** The kind of boundary PM turn tracked on the dispatch state. */
+/** Which boundary trigger owns the tracked PM turn. */
 export type PmTurnKind = PmTurnHandle["kind"];
 
 /** An inbox claim result: the holds in force and its fault. */

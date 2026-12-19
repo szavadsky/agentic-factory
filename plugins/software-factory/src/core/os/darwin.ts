@@ -30,7 +30,7 @@ import type {
 } from "./types.js";
 
 const PS = "/bin/ps";
-const PS_ARGS = ["-axo", "pid=,ppid=,pgid="] as const;
+const PS_ARGS = ["-axo", "pid=,ppid=,pgid=,stat="] as const;
 const PS_START_ARGS = ["-o", "lstart=", "-p"] as const;
 const PS_STAT_ARGS = ["-o", "stat=", "-p"] as const;
 const PS_ENV_ARGS = ["eww", "-ax", "-o", "pid=,command="] as const;
@@ -46,6 +46,8 @@ function parsePs(text: string): OsProcess[] {
     const pid = Number(fields[0]);
     const ppid = Number(fields[1]);
     const pgid = Number(fields[2]);
+    const state = fields[3];
+    if (state?.startsWith("Z") || state?.startsWith("X")) continue;
     if (!Number.isInteger(pid) || !Number.isInteger(ppid)) continue;
     if (!Number.isInteger(pgid) || pid <= 0 || pgid <= 0) continue;
     processes.push({ pid, ppid, pgid });

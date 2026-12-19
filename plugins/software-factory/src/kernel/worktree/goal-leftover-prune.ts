@@ -59,9 +59,7 @@ async function listRegisteredWorktrees(
     try {
       for (const entry of await listWorktrees(paths.repoRoot))
         registered.add(canonicalPath(entry.path));
-    } catch {
-      continue;
-    }
+    } catch {}
   }
   return registered;
 }

@@ -42,9 +42,10 @@ async function architectVoidingEveryPendingTaskPart1(
     "s1",
     "Amend intent: drop both, new direction.",
   );
+  // The steer PM route turn runs beside admission, so the hold stands before dispatch reads the steer.
+  writeHold(runtime, "s1", ["alpha", "beta"]);
 
   harness.script((req, ctx) => {
-    writeHold(runtime, "s1", ["alpha", "beta"]);
     ctx.writeOutcome(
       outcome({
         summary: "s1 voids all",
@@ -119,9 +120,9 @@ async function architectAfterNextPlanPMDerivePart1(
     "s1",
     "Amend intent: drop alpha, rework beta.",
   );
+  writeHold(runtime, "s1", ["alpha", "beta"]);
 
   harness.script((req, ctx) => {
-    writeHold(runtime, "s1", ["alpha", "beta"]);
     ctx.writeOutcome(
       outcome({
         summary: "s1 voids both pending",

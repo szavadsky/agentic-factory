@@ -9,7 +9,7 @@ import {
 } from "../../harness/usage.js";
 import { isGlitchTurn } from "../glitch.js";
 import { qaReportOf } from "../qa.js";
-import { pricedRecord } from "../pricing.js";
+import type { pricedRecord } from "../pricing.js";
 import type {
   FlowDefinition,
   LaunchKind,

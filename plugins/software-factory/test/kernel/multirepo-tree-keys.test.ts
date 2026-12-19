@@ -22,7 +22,7 @@ import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { task } from "./helpers.js";
 import { cleanupFlowRepo } from "./s2-helpers.js";
 import {
-  Probe,
+  type Probe,
   cleanupProbe,
   commitWorktree,
   makeProbe,
