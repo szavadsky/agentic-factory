@@ -517,8 +517,9 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   server, because a YAML server would parse a task's Markdown body as a second
   document. Artifact schema fileMatch globs are canonical
   file-URI forward-slash paths (lower-case drive/UNC authority, `#`/`?`
-  percent-escaped), and a schema path containing `#` is emitted as a `file:`
-  URI; the frontmatter server decodes file URIs with the
+  percent-escaped, literal glob metacharacters escaped while intentional
+  `**`/`*` suffixes stay wildcards), and a schema path containing `#` is
+  emitted as a `file:` URI; the frontmatter server decodes file URIs with the
   platform API (including Windows drive and UNC paths). Artifact LSP remains omp-only: harnesses without an LSP surface
   (opencode, pi, codex) ignore the flag and keep the validation command.
 - `limits`: `iterations` (default 1; top-architect passes only), `epicConsults`

@@ -26,103 +26,219 @@ export function yamlLspLauncherScript(): string {
   return scriptPath("src/harness/lsp/yaml-server.ts", "bin/yaml-server.js");
 }
 
+/** One literal segment of a picomatch pattern, with its path separators and glob syntax. */
+interface LiteralGlobPart {
+  kind: "literal";
+  value: string;
+}
+
+/** One intentional wildcard operator (`*` or `**`) in a pattern segment. */
+interface WildcardGlobPart {
+  kind: "wildcard";
+  value: "*" | "**";
+}
+
+type GlobPart = LiteralGlobPart | WildcardGlobPart;
+type GlobSegment = readonly GlobPart[];
+
+/** One literal filesystem path rendered for the canonical and raw URI matcher forms. */
+interface LiteralGlobPair {
+  canonical: string;
+  raw: string;
+  drive?: string;
+}
+
+/** One path's literal components, split around any Windows drive or UNC authority. */
+interface LiteralPathShape {
+  kind: "drive" | "unc" | "posix" | "relative";
+  drive?: string;
+  authority?: string;
+  segments: string[];
+}
+
+const GLOBSTAR_SEGMENT: GlobSegment = [{ kind: "wildcard", value: "**" }];
+const GLOB_METACHARACTERS = /[\\*?[\](){}!+@|^$]/g;
+const RAW_URI_SAFE = /[A-Za-z0-9\-._!$&'()*+,;=:@]/;
+
+function literalPart(value: string): GlobPart {
+  return { kind: "literal", value };
+}
+
+function wildcardPart(value: "*" | "**"): GlobPart {
+  return { kind: "wildcard", value };
+}
+
+function exactSegment(value: string): GlobSegment {
+  return [literalPart(value)];
+}
+
+/** Escapes picomatch syntax so a literal path token names only itself. */
+function escapeGlobLiteral(value: string): string {
+  return value.replace(GLOB_METACHARACTERS, (char) => `\\${char}`);
+}
+
+/** Canonical URI path token: percent-escape `#`/`?`, then escape matcher syntax. */
+function canonicalLiteralSegment(segment: string): string {
+  return escapeGlobLiteral(
+    segment.replaceAll("#", "%23").replaceAll("?", "%3F"),
+  );
+}
+
 /**
- * Normalizes a glob path for use as an LSP fileMatch pattern: Windows
- * backslashes become forward slashes (POSIX-leading-slash paths are left
- * alone), a UNC authority is lower-cased, a drive letter is lower-cased, and
- * `#`/`?` -- which `file:` URIs treat specially -- are percent-escaped.
- * `*` wildcards are preserved.
+ * Raw path token as pathToFileURL serializes it: encode everything outside
+ * the URL path-safe set (including `~`, which pathToFileURL percent-encodes),
+ * then escape any matcher syntax that remains (`!`, parentheses, `+`, `@`,
+ * `*`, `$`, etc.).
  */
-export function lspGlobPath(globPath: string): string {
-  const isDrive = /^[A-Za-z]:/.test(globPath);
-  const isUnc = globPath.startsWith("\\\\") || globPath.startsWith("//");
-  const isWindowsStyle =
-    isDrive || isUnc || (!globPath.startsWith("/") && globPath.includes("\\"));
-  const normalized = isWindowsStyle ? globPath.replaceAll("\\", "/") : globPath;
-  const escapeFragment = (value: string): string =>
-    value.replaceAll("#", "%23").replaceAll("?", "%3F");
-  if (normalized.startsWith("//")) {
-    const rest = normalized.slice(2);
+function rawLiteralSegment(segment: string): string {
+  let encoded = "";
+  for (const char of segment) {
+    if (RAW_URI_SAFE.test(char)) encoded += char;
+    else if (char === "~") encoded += "%7E";
+    else encoded += encodeURIComponent(char);
+  }
+  return escapeGlobLiteral(encoded);
+}
+
+/** Splits a literal filesystem path into drive/UNC root and literal path segments. */
+function literalPathShape(value: string): LiteralPathShape {
+  const windowsStyle =
+    /^[A-Za-z]:/.test(value) ||
+    value.startsWith("\\\\") ||
+    value.startsWith("//") ||
+    (!value.startsWith("/") && value.includes("\\"));
+  const slashed = windowsStyle ? value.replaceAll("\\", "/") : value;
+  if (slashed.startsWith("//")) {
+    const rest = slashed.slice(2);
     const slash = rest.indexOf("/");
     const authority = slash === -1 ? rest : rest.slice(0, slash);
     const tail = slash === -1 ? "" : rest.slice(slash);
-    return `//${authority.toLowerCase()}${escapeFragment(tail)}`;
+    return {
+      kind: "unc",
+      authority,
+      segments: tail.split("/").filter(Boolean),
+    };
   }
-  if (/^[A-Za-z]:/.test(normalized)) {
-    return (
-      normalized.charAt(0).toLowerCase() + escapeFragment(normalized.slice(1))
-    );
+  if (/^[A-Za-z]:/.test(slashed)) {
+    return {
+      kind: "drive",
+      drive: slashed.charAt(0),
+      segments: slashed.slice(2).split("/").filter(Boolean),
+    };
   }
-  return escapeFragment(normalized);
+  if (slashed.startsWith("/")) {
+    return {
+      kind: "posix",
+      segments: slashed.slice(1).split("/").filter(Boolean),
+    };
+  }
+  return { kind: "relative", segments: slashed.split("/").filter(Boolean) };
 }
 
-/** Percent-encodes one path segment, keeping `*` wildcards intact. */
-function encodeRawSegment(segment: string): string {
+/** Renders a literal filesystem path for both canonical and raw URI matching. */
+function literalGlobPair(value: string): LiteralGlobPair {
+  const shape = literalPathShape(value);
+  const canonicalSegments = shape.segments.map(canonicalLiteralSegment);
+  const rawSegments = shape.segments.map(rawLiteralSegment);
+  if (shape.kind === "drive") {
+    const drive = shape.drive ?? "C";
+    return {
+      drive,
+      canonical: `${drive.charAt(0).toLowerCase()}:/${canonicalSegments.join("/")}`,
+      raw: `${drive}:/${rawSegments.join("/")}`,
+    };
+  }
+  if (shape.kind === "unc") {
+    const authority = escapeGlobLiteral((shape.authority ?? "").toLowerCase());
+    return {
+      canonical: `//${authority}/${canonicalSegments.join("/")}`,
+      raw: `//${authority}/${rawSegments.join("/")}`,
+    };
+  }
+  if (shape.kind === "posix") {
+    return {
+      canonical: `/${canonicalSegments.join("/")}`,
+      raw: `/${rawSegments.join("/")}`,
+    };
+  }
+  return {
+    canonical: canonicalSegments.join("/"),
+    raw: rawSegments.join("/"),
+  };
+}
+
+/**
+ * The canonical, URI-escaped, matcher-escaped form of a literal filesystem
+ * path. Wildcards are literal here; pattern builders add intentional `**` and
+ * `*` segments separately.
+ */
+export function lspGlobPath(literalPath: string): string {
+  return literalGlobPair(literalPath).canonical;
+}
+
+/** Renders one pattern segment, escaping literal tokens and preserving intentional wildcards. */
+function renderSegment(
+  segment: GlobSegment,
+  mode: "canonical" | "raw",
+): string {
   return segment
-    .split("*")
-    .map((part) => encodeURIComponent(part))
-    .join("*");
+    .map((part) => {
+      if (part.kind === "wildcard") return part.value;
+      return mode === "canonical"
+        ? canonicalLiteralSegment(part.value)
+        : rawLiteralSegment(part.value);
+    })
+    .join("");
 }
 
-/**
- * The fully percent-encoded form of a glob path: the same slash and UNC
- * authority normalization as `lspGlobPath`, each path segment encoded with
- * `encodeRawSegment`, and a drive colon kept literal.
- */
-function rawGlobPath(globPath: string): string {
-  const isDrive = /^[A-Za-z]:/.test(globPath);
-  const isUnc = globPath.startsWith("\\\\") || globPath.startsWith("//");
-  const isWindowsStyle =
-    isDrive || isUnc || (!globPath.startsWith("/") && globPath.includes("\\"));
-  const normalized = isWindowsStyle ? globPath.replaceAll("\\", "/") : globPath;
-  if (normalized.startsWith("//")) {
-    const rest = normalized.slice(2);
-    const slash = rest.indexOf("/");
-    const authority = slash === -1 ? rest : rest.slice(0, slash);
-    const tail = slash === -1 ? "" : rest.slice(slash);
-    const encodedTail = tail
-      .split("/")
-      .map((segment) => encodeRawSegment(segment))
-      .join("/");
-    return `//${authority.toLowerCase()}${encodedTail}`;
-  }
-  if (/^[A-Za-z]:/.test(normalized)) {
-    const encodedRest = normalized
-      .slice(2)
-      .split("/")
-      .map((segment) => encodeRawSegment(segment))
-      .join("/");
-    return `${normalized.slice(0, 2)}${encodedRest}`;
-  }
-  return normalized
-    .split("/")
-    .map((segment) => encodeRawSegment(segment))
+/** Appends intentional pattern segments to an already-rendered literal base path. */
+function joinPattern(
+  prefix: string,
+  segments: readonly GlobSegment[],
+  mode: "canonical" | "raw",
+): string {
+  if (segments.length === 0) return prefix;
+  const suffix = segments
+    .map((segment) => renderSegment(segment, mode))
     .join("/");
+  if (prefix === "") return suffix;
+  return prefix.endsWith("/") ? `${prefix}${suffix}` : `${prefix}/${suffix}`;
 }
 
 /**
- * The glob patterns for a path, canonical form first: `lspGlobPath`, then the
- * fully encoded `rawGlobPath`; for a Windows drive path also the opposite-case
- * raw variant and the `%3A` drive-colon variants of the raw forms, as clients
- * differ in which form they match.
+ * Builds all matcher forms for one literal base path plus intentional pattern
+ * segments: canonical form first, then raw URI form, and for drive paths the
+ * opposite drive case and `%3A`-colon variants used by other LSP clients.
  */
-function lspGlobPatterns(globPath: string): string[] {
-  const canonical = lspGlobPath(globPath);
-  const raw = rawGlobPath(globPath);
+function globPatterns(
+  base: LiteralGlobPair,
+  segments: readonly GlobSegment[],
+): string[] {
+  const canonical = joinPattern(base.canonical, segments, "canonical");
+  const raw = joinPattern(base.raw, segments, "raw");
   const patterns = [canonical, raw];
-  if (/^[A-Za-z]:/.test(raw)) {
-    const first = raw.charAt(0);
-    const opposite =
-      first === first.toLowerCase()
-        ? first.toUpperCase() + raw.slice(1)
-        : first.toLowerCase() + raw.slice(1);
+  if (base.drive) {
+    const upperRaw = raw.charAt(0).toUpperCase() + raw.slice(1);
+    const lowerRaw = raw.charAt(0).toLowerCase() + raw.slice(1);
     patterns.push(
-      opposite,
+      upperRaw,
+      lowerRaw,
+      canonical.replace(":", "%3A"),
       raw.replace(":", "%3A"),
-      opposite.replace(":", "%3A"),
+      upperRaw.replace(":", "%3A"),
+      lowerRaw.replace(":", "%3A"),
     );
   }
   return [...new Set(patterns)];
+}
+
+/** Splits a record-relative outcome path into literal pattern segments. */
+function relativeLiteralSegments(relativePath: string): GlobSegment[] {
+  const normalized = path.normalize(relativePath).replaceAll("\\", "/");
+  return normalized
+    .split("/")
+    .filter((segment) => segment.length > 0 && segment !== ".")
+    .map((segment) => exactSegment(segment));
 }
 
 /**
@@ -163,9 +279,38 @@ export function artifactLspConfig(
   goalDir: string,
   recordsDir: string,
   declaredOutcomes: string[] = [],
+  flowOutcomePaths: string[] = [],
 ): Record<string, unknown> {
   const dir = path.resolve(goalDir);
+  const records = path.resolve(recordsDir);
   const schemas = goalSchemasDir(dir);
+  const dirBase = literalGlobPair(dir);
+  const recordsBase = literalGlobPair(records);
+  const outcomePatterns = [
+    ...globPatterns(recordsBase, [
+      GLOBSTAR_SEGMENT,
+      exactSegment("outcome.yaml"),
+    ]),
+    ...globPatterns(recordsBase, [
+      GLOBSTAR_SEGMENT,
+      exactSegment("outcome"),
+      [wildcardPart("*"), literalPart(".yaml")],
+    ]),
+    ...declaredOutcomes.flatMap((outcome) => {
+      const resolved = path.isAbsolute(outcome)
+        ? outcome
+        : path.join(records, outcome);
+      return globPatterns(literalGlobPair(resolved), []);
+    }),
+    ...flowOutcomePaths
+      .filter((outcomePath) => outcomePath.length > 0)
+      .flatMap((outcomePath) =>
+        globPatterns(recordsBase, [
+          GLOBSTAR_SEGMENT,
+          ...relativeLiteralSegments(outcomePath),
+        ]),
+      ),
+  ];
   return {
     servers: {
       // omp's built-in yamlls would also run, with the schema store on and no
@@ -183,21 +328,20 @@ export function artifactLspConfig(
             schemaStore: { enable: false },
             schemas: {
               [schemaKey(path.join(schemas, "outcome.schema.json"))]: [
-                ...lspGlobPatterns(path.join(recordsDir, "**/outcome.yaml")),
-                ...lspGlobPatterns(path.join(recordsDir, "**/outcome/*.yaml")),
-                ...declaredOutcomes.flatMap((outcome) =>
-                  lspGlobPatterns(outcome),
-                ),
+                ...new Set(outcomePatterns),
               ],
-              [schemaKey(path.join(schemas, "hold.schema.json"))]: [
-                ...lspGlobPatterns(path.join(dir, "mailbox/holds/*.yaml")),
-              ],
-              [schemaKey(path.join(schemas, "class.schema.json"))]: [
-                ...lspGlobPatterns(path.join(dir, "class.yaml")),
-              ],
-              [schemaKey(path.join(schemas, "infra.schema.json"))]: [
-                ...lspGlobPatterns(path.join(dir, "infra.yaml")),
-              ],
+              [schemaKey(path.join(schemas, "hold.schema.json"))]: globPatterns(
+                dirBase,
+                [
+                  exactSegment("mailbox"),
+                  exactSegment("holds"),
+                  [wildcardPart("*"), literalPart(".yaml")],
+                ],
+              ),
+              [schemaKey(path.join(schemas, "class.schema.json"))]:
+                globPatterns(dirBase, [exactSegment("class.yaml")]),
+              [schemaKey(path.join(schemas, "infra.schema.json"))]:
+                globPatterns(dirBase, [exactSegment("infra.yaml")]),
             },
           },
         },
@@ -245,23 +389,20 @@ export async function writeArtifactLsp(
       } | null;
       if (typeof started?.outcomePath === "string")
         declared.push(
-          path.join(path.dirname(startedPath), started.outcomePath),
+          path.resolve(path.dirname(startedPath), started.outcomePath),
         );
     }
   } catch {
     // No records directory yet: the outcome/*.yaml globs still apply.
   }
-  const seen = new Set(declared);
-  for (const outcomePath of flowOutcomePaths) {
-    if (!outcomePath) continue;
-    const glob = path.join(path.resolve(recordsDir), "**", outcomePath);
-    if (!seen.has(glob)) {
-      seen.add(glob);
-      declared.push(glob);
-    }
-  }
+  const seen = new Set<string>();
+  const declaredUnique = declared.filter((outcomePath) => {
+    if (seen.has(outcomePath)) return false;
+    seen.add(outcomePath);
+    return true;
+  });
   const content = `${JSON.stringify(
-    artifactLspConfig(dir, recordsDir, declared),
+    artifactLspConfig(dir, recordsDir, declaredUnique, flowOutcomePaths),
     null,
     2,
   )}\n`;

@@ -1,4 +1,5 @@
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import type { Subprocess } from "bun";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -32,6 +33,46 @@ function executable(dir: string, name: string): string {
       : path.join(dir, name);
   fs.writeFileSync(file, "binary\n", { mode: 0o755 });
   return file;
+}
+
+function isolatedBunEnv(
+  home: string,
+  launchEnv: Record<string, string> | undefined,
+): Record<string, string> {
+  const env: Record<string, string> = {
+    HOME: home,
+    USERPROFILE: home,
+    XDG_CONFIG_HOME: path.join(home, ".config"),
+    XDG_DATA_HOME: path.join(home, ".local", "share"),
+    XDG_CACHE_HOME: path.join(home, ".cache"),
+  };
+  if (process.env.PATH !== undefined) {
+    env.PATH = process.env.PATH;
+  }
+  if (process.platform === "win32") {
+    const root = path.parse(home).root;
+    const drive = root.replace(/[\\/]+$/, "");
+    env.HOMEDRIVE = drive;
+    env.HOMEPATH = home.slice(drive.length);
+    env.APPDATA = path.join(home, "AppData", "Roaming");
+    env.LOCALAPPDATA = path.join(home, "AppData", "Local");
+    for (const key of [
+      "SystemRoot",
+      "windir",
+      "ComSpec",
+      "PATHEXT",
+      "SystemDrive",
+      "NUMBER_OF_PROCESSORS",
+      "PROCESSOR_ARCHITECTURE",
+      "OS",
+    ] as const) {
+      const value = process.env[key];
+      if (value !== undefined) {
+        env[key] = value;
+      }
+    }
+  }
+  return { ...env, ...(launchEnv ?? {}) };
 }
 
 function fallbackLaunch(
@@ -325,6 +366,9 @@ describe("portable YAML LSP launcher", () => {
       },
     });
     const root = makeTmp("yaml-launcher-registry-");
+    let proc: Subprocess<"pipe", "pipe", "pipe"> | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timedOut = false;
     try {
       const home = path.join(root, "home");
       const cwd = path.join(root, "cwd");
@@ -348,27 +392,26 @@ describe("portable YAML LSP launcher", () => {
       expect(launch.args).toEqual(["x", "--bun", SPEC, "--stdio"]);
       expect(launch.env).not.toHaveProperty("HOME");
       expect(launch.env).not.toHaveProperty("USERPROFILE");
-      const env: Record<string, string | undefined> = {
-        ...process.env,
-        HOME: home,
-        USERPROFILE: home,
-        ...launch.env,
-      };
-      delete env.NPM_CONFIG_REGISTRY;
-      delete env.npm_config_registry;
-      delete env.NPM_CONFIG_USERCONFIG;
-      const proc = Bun.spawn([launch.command, ...launch.args], {
+      const env = isolatedBunEnv(home, launch.env);
+      proc = Bun.spawn([launch.command, ...launch.args], {
         cwd,
         env,
         stdout: "pipe",
         stderr: "pipe",
         windowsHide: true,
       });
+      timer = setTimeout(() => {
+        timedOut = true;
+        proc?.kill();
+      }, 30_000);
       const [out, , code] = await Promise.all([
         new Response(proc.stdout).text(),
         new Response(proc.stderr).text(),
         proc.exited,
       ]);
+      clearTimeout(timer);
+      timer = undefined;
+      expect(timedOut).toBe(false);
       expect(code).toBe(0);
       const result = JSON.parse(out) as {
         marker: string;
@@ -389,6 +432,12 @@ describe("portable YAML LSP launcher", () => {
       const privateRoot = path.dirname(launch.env?.BUN_TMPDIR ?? "");
       assertPrivateDirectory(privateRoot);
     } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+      if (proc && proc.exitCode === null && proc.signalCode === null) {
+        proc.kill();
+      }
       server.stop(true);
       fs.rmSync(root, { recursive: true, force: true });
     }
