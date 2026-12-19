@@ -64,11 +64,12 @@ flows:
       #   adjudicate: all
       #   iterateAuthor: true
 
-      # Runs only after a merge-step conflict: one turn merges the head into
-      # the task branch and resolves it, then checks and re-merges. It is not
-      # part of the normal agent sequence.
+      # Runs only after a merge-step conflict: one task-local turn merges the
+      # head into the task branch and resolves it; the kernel's fast gates then
+      # judge the tree and the merge retries. It is not part of the normal
+      # agent sequence.
       - id: resolve
-        prompt: steward
+        prompt: resolve
         role: steward
         alias: steward
     # The decide turn's own bound: every decide call counts, so an approve
@@ -84,7 +85,7 @@ flows:
         alternates: [implementer-b]
         unfinishedPrompt: unfinished-turn
       - id: resolve
-        prompt: steward
+        prompt: resolve
         role: steward
         alias: steward
   # A spike delivers a report, not a merge: it runs on the researcher alias and
@@ -135,7 +136,7 @@ flows:
         changeRequests: 2
         deliverable: verdict
       - id: resolve
-        prompt: steward
+        prompt: resolve
         role: steward
         alias: steward
   # A PoC keeps the spike's two-agent acceptance but has no committed report
@@ -189,7 +190,7 @@ flows:
         changeRequests: 2
         deliverable: verdict
       - id: resolve
-        prompt: steward
+        prompt: resolve
         role: steward
         alias: steward
     decide: { changeRequests: 2 }
@@ -213,7 +214,7 @@ flows:
         changeRequests: 2
         deliverable: verdict
       - id: resolve
-        prompt: steward
+        prompt: resolve
         role: steward
         alias: steward
 # The goal-start ingestion sequence: `branch` first, then the `front`

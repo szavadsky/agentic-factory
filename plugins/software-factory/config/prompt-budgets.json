@@ -17,6 +17,7 @@
   "qa": 11550,
   "review-architect": 18179,
   "reviewer": 14527,
+  "resolve": 5746,
   "scout": 3426,
   "steward": 5364,
   "tester": 3175,
@@ -35,6 +36,7 @@
   "pm/resumed": 12631,
   "front-type/resumed": 4415,
   "steward/resumed": 5384,
+  "resolve/resumed": 5770,
   "assess-run": 3493,
   "codebase-review": 3117,
   "status-review": 2654

@@ -97,16 +97,20 @@ async function squashRepo(
   });
   if (squash.code !== 0) {
     const conflicts = await unmergedFiles(scratch);
-    return {
-      cause: makeCause(
-        "conflict",
-        repoDetail(
-          runtime,
-          paths,
-          conflicts.join(", ") ||
-            "squash merge conflicts with the integration head",
+    if (conflicts.length > 0) {
+      return {
+        cause: makeCause(
+          "conflict",
+          repoDetail(runtime, paths, conflicts.join(", ")),
         ),
-      ),
+      };
+    }
+    const detail =
+      squash.stderr.trim() ||
+      squash.stdout.trim() ||
+      `squash merge failed with exit code ${squash.code}`;
+    return {
+      cause: makeCause("merge-failed", repoDetail(runtime, paths, detail)),
     };
   }
   const staged = await git(scratch, ["diff", "--cached", "--quiet"], {

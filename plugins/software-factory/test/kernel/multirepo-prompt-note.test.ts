@@ -79,7 +79,7 @@ describe("multi-repo prompt note", () => {
         ["qa", "implement-review", "qa"],
         ["browser-qa", "computer-use", "browser"],
         ["reviewer", "implement-review", "review"],
-        ["steward", "implement-review", "resolve"],
+        ["resolve", "implement-review", "resolve"],
         ["decider", "implement-review", "decide"],
         ["adjudicator", "implement-review", "adjudicate"],
       ] as const;

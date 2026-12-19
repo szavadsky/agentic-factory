@@ -268,7 +268,7 @@ flows:
       - { id: implement, prompt: implementer, alias: implementer, alternates: [implementer-b] }
       - { id: qa, prompt: qa, alias: qa, qa: true, changeRequests: 2, deliverable: verdict }
       - { id: review, prompt: reviewer, role: codereviewer, alias: reviewer, review: true, changeRequests: 2, deliverable: verdict }
-      - { id: resolve, prompt: steward, alias: steward }   # merge-conflict turn only
+      - { id: resolve, prompt: resolve, alias: steward }   # merge-conflict turn only
     decide: { changeRequests: 2 }                        # rework budget for the flow's final decision
   # A step may name its own tier bounds, each overridable per alias and run limits:
   #   - { id: implement, prompt: implementer, alias: implementer, timeouts: { noProgressMs: 1800000 } }

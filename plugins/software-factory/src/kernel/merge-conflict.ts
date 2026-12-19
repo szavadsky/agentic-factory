@@ -72,8 +72,9 @@ export async function abortMerge(cwd: string): Promise<void> {
 }
 
 /**
- * The steward prompt's variables for the merge it resolves. Shared by the
- * wave-end steward and the flow's resolve step so one conflict ask serves both.
+ * The resolve prompt's variables for the merge it resolves. The wave-end
+ * steward lists every gate; the flow's task-local resolve step passes
+ * `fastGatesOnly` so it lists only the fast gates the kernel judges in-flow.
  */
 export function resolveVars(
   runtime: KernelRuntime,
@@ -84,6 +85,7 @@ export function resolveVars(
   records: StepRecord[],
   repos?: readonly Pick<TaskTreeRepo, "repoRoot" | "path">[],
   gateLogPath?: string,
+  options: { fastGatesOnly?: boolean } = {},
 ): Record<string, string> {
   const base = recordedBaseGates(records);
   const vars: Record<string, string> = {
@@ -99,7 +101,11 @@ export function resolveVars(
     gate_log_path: gateLogPath ?? "none",
   };
   defineLazyPromptVar(vars, "gate_commands", () =>
-    gateCommandsText(runtime.store.goalDir, runtime.configs.repo.gates),
+    gateCommandsText(
+      runtime.store.goalDir,
+      runtime.configs.repo.gates,
+      options.fastGatesOnly ? "fast" : undefined,
+    ),
   );
   defineLazyPromptVar(vars, "base_gates", () => formatBaseGates(base));
   return vars;

@@ -194,14 +194,17 @@ function statusFacts(gate: PackGate): string[] {
 
 /**
  * The gate list a prompt carries: one `- id: command` line per gate, with the
- * infra turn's status appended when it reported one. `none` when empty.
+ * infra turn's status appended when it reported one. When `tier` is given,
+ * only gates of that tier are listed. `none` when empty.
  */
 export function gateCommandsText(
   goalDir: string,
   configured: readonly GateConfig[],
+  tier?: PackGate["tier"],
 ): string {
   return (
     packGates(goalDir, configured)
+      .filter((gate) => tier === undefined || gate.tier === tier)
       .map((gate) => {
         const facts = statusFacts(gate);
         return `- ${gate.id}: ${gate.command}${

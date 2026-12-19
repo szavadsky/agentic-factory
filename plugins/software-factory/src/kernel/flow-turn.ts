@@ -67,7 +67,7 @@ export async function buildVars(run: StepRun): Promise<void> {
     step.id,
     ensured.repos,
   );
-  // A sibling-only resolve step has no primary conflict: the steward's vars
+  // A sibling-only resolve step has no primary conflict: the resolve vars
   // name the siblings' merges instead.
   const resolving =
     run.resolve ??
@@ -89,6 +89,8 @@ export async function buildVars(run: StepRun): Promise<void> {
           resolving.conflicts,
           run.records,
           ensured.repos,
+          undefined,
+          { fastGatesOnly: true },
         ),
       ),
     );

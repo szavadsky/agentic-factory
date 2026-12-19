@@ -16,6 +16,11 @@ import {
 } from "./merge-conflict-steward-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import {
+  cleanupProbe,
+  gateLines,
+  makeGateProbe,
+} from "./multirepo-landing-helpers.js";
+import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
@@ -26,6 +31,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 function registerMergeConflictsPart1(): void {
   it("defers a steward leg that stops on infra and names it at the stop", async () => {
@@ -218,12 +224,171 @@ function registerStewardPart1(): void {
   }, 120_000);
 }
 
+async function scriptInFlowResolve(
+  harness: FakeHarness,
+  resolvedContent: string,
+  capture: { prompt: string },
+): Promise<void> {
+  scriptConflict(harness);
+  harness.script(
+    (req, ctx) => {
+      capture.prompt = promptWithMap(req);
+      fs.writeFileSync(
+        path.join(req.cwd!, "conflict.txt"),
+        resolvedContent,
+        "utf8",
+      );
+      ctx.writeOutcome(outcome({ summary: "resolved the conflict" }));
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "resolve" }) },
+  );
+}
+
+async function conflictFlowRuntime(
+  repo: ReturnType<typeof setupFlowRepo>["repo"],
+  goal: string,
+  harness: FakeHarness,
+) {
+  const runtime = await makeRuntime(repo, goal, { fake: harness });
+  const file = task("task", { scope: ["conflict.txt"] });
+  await writeTask(runtime, file);
+  await ensureTaskWorktree(runtime, file);
+  await runTaskSteps(runtime, file, ["implement", "review"]);
+  return runtime;
+}
+
+function registerResolveSlowGate(): void {
+  it("keeps the slow suite out of the in-flow resolve while fast gates still guard publication", async () => {
+    const slow = makeGateProbe("factory-resolve-slow-");
+    const { repo, goal } = setupFlowRepo({
+      aliases: stewardAliases,
+      gates: [
+        { id: "content", command: "! grep -q broken conflict.txt" },
+        {
+          id: "slow-suite",
+          command: `echo run >> '${slow.count}'; exit 1`,
+          tier: "slow",
+          describe: "slow end-to-end suite",
+        },
+      ],
+    });
+    const checkout = goalCheckout(repo, goal);
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      const capture = { prompt: "" };
+      await scriptInFlowResolve(harness, "resolved\n", capture);
+      const runtime = await conflictFlowRuntime(repo, goal, harness);
+      landIntegrationChange(repo, checkout);
+      expect(
+        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+      ).toBe("boundary");
+
+      expect(capture.prompt).toContain("task-local");
+      expect(capture.prompt).toContain("conflict.txt");
+      expect(capture.prompt).not.toContain("slow-suite");
+      expect(capture.prompt).not.toContain(slow.count);
+      expect(gateLines(slow)).toEqual([]);
+
+      const records = await runtime.store.listRecords();
+      const state = derive(
+        await runtime.store.listTasks(),
+        records,
+        runtime.configs.process.flows,
+      );
+      expect(state.tasks.task!.status).toBe("merged");
+      const resolveTurn = records.find(
+        (r) => r.slug === "task" && r.step === "resolve" && r.actor === "agent",
+      )!;
+      expect(resolveTurn).toBeDefined();
+      const checked = records.find(
+        (r) =>
+          r.slug === "task" &&
+          r.step === "checks" &&
+          r.seq > resolveTurn.seq &&
+          r.ok === true,
+      );
+      expect(checked?.checks?.map((check) => check.name)).toEqual(["content"]);
+      const merge = records.find(
+        (r) => r.slug === "task" && r.step === "merge" && r.ok === true,
+      )!;
+      expect(merge.checks?.map((check) => check.name)).toEqual(["content"]);
+    } finally {
+      cleanupFlowRepo(repo);
+      cleanupProbe(slow);
+    }
+  }, 120_000);
+
+  it("parks a resolve whose fast gate stays red without merging or running the slow suite", async () => {
+    const slow = makeGateProbe("factory-resolve-slow-red-");
+    const { repo, goal } = setupFlowRepo({
+      aliases: stewardAliases,
+      gates: [
+        { id: "content", command: "! grep -q broken conflict.txt" },
+        {
+          id: "slow-suite",
+          command: `echo run >> '${slow.count}'; exit 1`,
+          tier: "slow",
+          describe: "slow end-to-end suite",
+        },
+      ],
+    });
+    const checkout = goalCheckout(repo, goal);
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      const capture = { prompt: "" };
+      await scriptInFlowResolve(harness, "broken\n", capture);
+      scriptStallLeave(harness, ["task"]);
+      const runtime = await conflictFlowRuntime(repo, goal, harness);
+      landIntegrationChange(repo, checkout);
+      expect(
+        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+      ).toBe("boundary");
+
+      expect(capture.prompt).not.toContain("slow-suite");
+      expect(capture.prompt).not.toContain(slow.count);
+      expect(gateLines(slow)).toEqual([]);
+
+      const records = await runtime.store.listRecords();
+      const state = derive(
+        await runtime.store.listTasks(),
+        records,
+        runtime.configs.process.flows,
+      );
+      expect(state.tasks.task!.status).toBe("parked");
+      expect(state.tasks.task!.cause).toEqual(cause("gates: content"));
+      expect(
+        records.some(
+          (r) => r.slug === "task" && r.step === "merge" && r.ok === true,
+        ),
+      ).toBe(false);
+      const resolveTurn = records.find(
+        (r) => r.slug === "task" && r.step === "resolve" && r.actor === "agent",
+      )!;
+      expect(resolveTurn).toBeDefined();
+      const red = records.find(
+        (r) =>
+          r.slug === "task" &&
+          r.step === "checks" &&
+          r.seq > resolveTurn.seq &&
+          r.ok === false,
+      )!;
+      expect(red.checks?.map((check) => check.name)).toEqual(["content"]);
+    } finally {
+      cleanupFlowRepo(repo);
+      cleanupProbe(slow);
+    }
+  }, 120_000);
+}
+
 describe("merge conflicts", () => {
   registerMergeConflictsPart1();
 
   registerMergeConflictsPart2();
 
   registerMergeConflictsPart3();
+
+  registerResolveSlowGate();
 });
 
 describe("steward", () => {

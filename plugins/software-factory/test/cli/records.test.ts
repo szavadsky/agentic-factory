@@ -129,9 +129,9 @@ describe("factory records", () => {
     const checks = await runRecords(["--role", "checks"]);
     expect(seqs(parsedYaml(checks.out))).toEqual([7]);
 
-    // Only the configured flow maps `resolve` to the steward prompt.
-    const steward = await runRecords(["--role", "steward"]);
-    expect(seqs(parsedYaml(steward.out))).toEqual([9]);
+    // The configured flow maps `resolve` to the task-local resolve prompt.
+    const resolve = await runRecords(["--role", "resolve"]);
+    expect(seqs(parsedYaml(resolve.out))).toEqual([9]);
   });
 
   it("filters by cause kind, normalizing a legacy cause text", async () => {
