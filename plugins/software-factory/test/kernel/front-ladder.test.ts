@@ -355,7 +355,7 @@ function registerFrontLadderPart9(): void {
 }
 
 function registerFrontLadderPart10(): void {
-  it("records an outside-change incident and parks no-progress when a trivial turn writes only the goal checkout", async () => {
+  it("records an outside-change incident and finishes approved no-change when a trivial turn writes only the goal checkout", async () => {
     const goal = makeGoal({ classYaml: null });
     try {
       const checkout = goalCheckout(goal.repo, "demo");
@@ -389,7 +389,7 @@ function registerFrontLadderPart10(): void {
       );
       scriptStallLeave(harness, ["tiny"]);
 
-      await expectLaunch(2, goal.repo, harness, 3);
+      await expectLaunch(0, goal.repo, harness, 3);
 
       const records = await recordsOf(goal);
       const incidents = records.filter(
@@ -399,17 +399,17 @@ function registerFrontLadderPart10(): void {
       expect(incidents[0]?.cause?.kind).toBe("outside-change");
       expect(incidents[0]?.cause?.detail).toContain(checkout);
       expect(incidents[0]?.cause?.detail).toContain("oops.txt");
-      const parks = records.filter(
-        (r) => r.slug === "tiny" && r.step === "park",
-      );
-      expect(parks).toHaveLength(1);
-      expect(causeText(parks[0]?.cause)).toContain("no-progress:");
+      // Approved evidenced no-change finishes without a merge per
+      // agentic-disposition-fulfillment, so there is no park record.
+      expect(
+        records.filter((r) => r.slug === "tiny" && r.step === "park"),
+      ).toEqual([]);
       expect(
         records.some(
           (r) => r.slug === "tiny" && r.step === "merge" && r.ok === true,
         ),
       ).toBe(false);
-      expect((await stateOf(goal.goalDir)).goal).toBe("blocked");
+      expect((await stateOf(goal.goalDir)).goal).toBe("done");
     } finally {
       cleanup(goal);
     }
