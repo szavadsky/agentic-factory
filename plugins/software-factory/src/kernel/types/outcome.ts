@@ -172,15 +172,17 @@ export type PlanCheckFollowUp = z.infer<typeof planCheckFollowUpSchema>;
 /**
  * What the checker decided about one brief-listed concern: it answered the
  * concern in its own check (`resolve`), a follow-up it emits does the work
- * (`task`, naming that follow-up's slug), or the PM's fold or close is wrong
- * (`reopen`). A concern the checker leaves out stays open for a later check or
- * the PM; a PM-handled one stays handled.
+ * (`task`, naming that follow-up's slug), the PM's fold or close is wrong
+ * (`reopen`), it closes the concern as not real / needs no work (`dismiss`),
+ * or it explicitly escalates the concern to the architect (`architect`,
+ * carrying its decision reason). A concern the checker leaves out stays open
+ * for a later check or the PM; a PM-handled one stays handled.
  */
 const planCheckConcernSchema = z.object({
   /** The concern's id from the checker's brief. */
   id: z.string().min(1),
-  action: z.enum(["resolve", "task", "reopen"]),
-  /** A `task` concern's follow-up slug; absent for `resolve` and `reopen`. */
+  action: z.enum(["resolve", "task", "reopen", "dismiss", "architect"]),
+  /** A `task` concern's follow-up slug; absent for `resolve`, `reopen`, `dismiss` and `architect`. */
   slug: optionalOutcomeSlugSchema,
   reason: z.string().min(1),
 });

@@ -126,18 +126,28 @@ export async function selfHoldProblem(
  * blocks nothing — so a judged concern is never asked again and its place in
  * the pack is unchanged. The alias closure includes forward incarnations:
  * judging a concern also counts its whole forward-by-id chain as judged.
+ * Concerns whose standing disposition is `plan-checker` are excluded: a
+ * chained upscope is the plan checker's to judge, so there is no PM
+ * follow-up or forward for it. A concern whose standing disposition is
+ * `architect` is also excluded: that kind here comes from an explicit
+ * checker escalation (PM forwards are hold files, already judged), so it
+ * must never re-enter the PM queue where a fold or close could preempt its
+ * once-delivery to the architect.
  */
 export function concernsToJudge(
   records: readonly StepRecord[],
   judged: ReadonlySet<string>,
   tasks?: readonly TaskFile[],
 ): ForwardedConcern[] {
-  const { aliases } = deriveConcerns(records);
+  const { aliases, dispositions } = deriveConcerns(records, { tasks });
   const resolved = new Set(judged);
   for (const name of judged)
     for (const id of resolveConcernRef(aliases, name)) resolved.add(id);
   return openConcerns(records, tasks).filter(
-    (concern) => !resolved.has(concern.id),
+    (concern) =>
+      !resolved.has(concern.id) &&
+      dispositions.get(concern.id)?.kind !== "plan-checker" &&
+      dispositions.get(concern.id)?.kind !== "architect",
   );
 }
 

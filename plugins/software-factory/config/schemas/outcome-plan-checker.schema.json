@@ -215,7 +215,9 @@
                 "enum": [
                   "resolve",
                   "task",
-                  "reopen"
+                  "reopen",
+                  "dismiss",
+                  "architect"
                 ]
               },
               "slug": {

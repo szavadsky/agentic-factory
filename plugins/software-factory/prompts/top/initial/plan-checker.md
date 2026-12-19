@@ -26,9 +26,9 @@ A task's status already accounts for its `deps`. A continuation is a task whose 
 
 ## Concerns
 
-The turn block lists one batch of undisposed concerns sent to this check, by id; judge each, name only listed ids. A count names held-back items a later check lists. An omitted one stays open below; folded, closed, addressed and dismissed concerns are disposed and not listed (records keep them). Debt in the same batch retires only through `debtClosed` or a `debt closed:` line; close debt your check shows gone, with id and reason.
+The turn block lists one batch of undisposed concerns, by id; judge each, name only listed ids. A count names held-back items a later check lists; an omitted one stays open below. Disposed concerns are not listed. Debt retires only through `debtClosed` or a `debt closed:` line; close gone debt with id and reason.
 
-A forwarded `cicd-escalation` concern (still open after repair closed unmerged): `task` a follow-up repair/quarantine within architect direction; `architect` only for direction change/harness redesign. A flaky/slow test alone never warrants architect.
+A forwarded `cicd-escalation` concern: `task` a repair/quarantine follow-up within architect direction; `architect` only for direction change or harness redesign. A flaky/slow test alone never warrants `architect`.
 
 ## Scrutiny
 
@@ -57,9 +57,10 @@ Telegraphic entries; prose only for rationale.
   - `architect` — no follow-up would make net positive progress, and the remainder is the architect's: a direction change, a pattern across tasks, a cross-layer or interface change, a conflict with intent, or the plan stands fully implemented with good quality. A rejected review or deterministic red is judged, not auto-escalated: an execution fault (wrong approach inside the task's direction, a fixable miss) is a follow-up; a direction problem is `architect`.
 - `planCheck.evidence`: one entry per plan item — the item, its standing (`done`, `missing`, `below-standard`, `unverifiable`), what you inspected and what you saw.
 - `planCheck.followUps`: the mechanical list, each with kind, slug and reason; empty on `architect`.
-- `planCheck.concerns`: one entry per concern you resolve or task; omit the rest:
+- `planCheck.concerns`: one entry per concern you judge; omit the rest:
   - `resolve` — your check answers it (a stale claim, work already on head): `{id, action: resolve, reason}`.
   - `task` — one of your follow-ups does the work: `{id, action: task, slug: <follow-up slug>, reason}`; the concern leaves the pack when that task merges. A `new` follow-up cites the keys it addresses.
+  - `dismiss` — close it, no work needed; `architect` — escalate it once with this reason; `reopen` — a disposed concern still valid: `{id, action: <one>, reason}`.
 
 ### Secondary — outcome
 

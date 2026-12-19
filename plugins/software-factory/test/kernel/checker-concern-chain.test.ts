@@ -114,7 +114,7 @@ describe("checker concern entries", () => {
   const plan = "# Plan\n\n- beta — Beta.\n";
   const check = (entry: {
     id?: string;
-    action: "resolve" | "task" | "reopen";
+    action: "resolve" | "task" | "reopen" | "dismiss" | "architect";
     slug?: string;
   }) =>
     outcome({
@@ -147,6 +147,32 @@ describe("checker concern entries", () => {
         known,
       ),
     ).toEqual([`concern ${A_ID} action reopen takes no slug; drop "beta"`]);
+  });
+
+  it("accepts a dismiss and refuses a slug-carrying dismiss", () => {
+    expect(
+      validatePlanCheck([plan], check({ action: "dismiss" }), known),
+    ).toEqual([]);
+    expect(
+      validatePlanCheck(
+        [plan],
+        check({ action: "dismiss", slug: "beta" }),
+        known,
+      ),
+    ).toEqual([`concern ${A_ID} action dismiss takes no slug; drop "beta"`]);
+  });
+
+  it("accepts an architect escalation and refuses a slug-carrying one", () => {
+    expect(
+      validatePlanCheck([plan], check({ action: "architect" }), known),
+    ).toEqual([]);
+    expect(
+      validatePlanCheck(
+        [plan],
+        check({ action: "architect", slug: "beta" }),
+        known,
+      ),
+    ).toEqual([`concern ${A_ID} action architect takes no slug; drop "beta"`]);
   });
 });
 

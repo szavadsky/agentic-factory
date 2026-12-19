@@ -9,21 +9,23 @@ import type { ConcernScope, ContextPackInput } from "./types.js";
 /**
  * What reaches the architect: explicitly referred concerns and the open
  * debt register. A referral is a standing disposition that sends the
- * concern upward past the PM: an `architect` disposition (the PM's forward
- * or block hold) or a `plan-checker` disposition (the kernel's send-on for
- * a second upscope in one chain). A subarchitect's report is the referral
- * for its own concerns: raised by a `subarchitect` turn and not judged
- * downward, they travel upward to the goal architect in the same boundary
- * the report pass re-renders the top pack, with no PM turn in between.
- * Every other open concern stays in the
- * queue below the architect — unjudged, assigned to a follow-up task, or a
- * duplicate of one — and is listed for the reviewer, PM or plan checker
- * that must judge it next; a failed judgment leaves it undisposed and
- * pending there. Whatever the funnel handled below (a concern or debt an
- * open task owns, a concern the PM closed as stale) is omitted from both
- * lists. A referred concern an architect turn of the same audience already
- * showed is omitted too, until a raise with a later seq than that turn
- * reopens it, so each evidence epoch is brought once. Debts are unaffected.
+ * concern upward past the PM: only an `architect` disposition (the PM's
+ * forward or block hold, or the plan checker's explicit `architect`
+ * entry) forwards. A `plan-checker` disposition does not forward: it
+ * stays below pending checker judgment, and a missing or failed judgment
+ * never delivers it. A subarchitect's report is the referral for its own
+ * concerns: raised by a `subarchitect` turn and not judged downward, they
+ * travel upward to the goal architect in the same boundary the report
+ * pass re-renders the top pack, with no PM turn in between. Every other
+ * open concern stays in the queue below the architect — unjudged,
+ * assigned to a follow-up task, a duplicate of one, or pending plan-checker
+ * judgment — and is listed for the reviewer, PM or plan checker that must
+ * judge it next; a failed judgment leaves it undisposed and pending there.
+ * Whatever the funnel handled below (a concern or debt an open task owns,
+ * a concern the PM closed as stale) is omitted from both lists. A referred
+ * concern an architect turn of the same audience already showed is omitted
+ * too, until a raise with a later seq than that turn reopens it, so each
+ * evidence epoch is brought once. Debts are unaffected.
  */
 export function funnelSections(input: {
   concernRecords: readonly StepRecord[];
@@ -46,12 +48,7 @@ export function funnelSections(input: {
         concerns.derived
           .get(concern.id)
           ?.raisers.some((raiser) => raiser.step === "subarchitect");
-      if (
-        disposition?.kind !== "architect" &&
-        disposition?.kind !== "plan-checker" &&
-        !reportedUpward
-      )
-        return false;
+      if (disposition?.kind !== "architect" && !reportedUpward) return false;
       const seen = shown.get(concern.id);
       return (
         seen === undefined ||

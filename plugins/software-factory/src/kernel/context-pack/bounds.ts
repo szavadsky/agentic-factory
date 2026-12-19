@@ -108,9 +108,10 @@ export function forwardedLine(
       : "";
   const holds =
     held.length > 0 ? ` · holds ${[...held].sort().join(", ")}` : "";
+  const decision = concern.reason ? ` · decision: ${concern.reason}` : "";
   return `- [${concern.calibration}/${concern.kind}]${repeats} ${concern.text}${
     concern.evidence ? ` (${concern.evidence})` : ""
-  }${holds} — ${concern.source}`;
+  }${holds}${decision} — ${concern.source}`;
 }
 
 /** One compact preview line: stable id, UTF-8-safe excerpt and exact-entry pointer when truncated. */
