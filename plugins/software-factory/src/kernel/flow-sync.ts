@@ -80,7 +80,8 @@ export async function branchSyncDue(
  * also records a base advance when the head is already contained: the creation
  * merge and a revision's first turn advance the branch without a turn, and the
  * next empty turn needs that tree as its baseline. A conflict names its repo in
- * every path. The primary repo's state decides `head`.
+ * every path, and so does a resolution merge that dropped a goal change: both
+ * block the sync the same way. The primary repo's state decides `head`.
  */
 export async function syncTaskBranch(
   runtime: KernelRuntime,
@@ -90,8 +91,10 @@ export async function syncTaskBranch(
 ): Promise<TaskSync> {
   const repos = await syncTaskRepos(runtime, meta.slug, target.path);
   const primary = repos[0]!.sync;
-  const conflicted = repos.find(({ sync }) => sync.kind === "conflict");
-  if (conflicted?.sync.kind === "conflict") {
+  const blocked = repos.find(
+    ({ sync }) => sync.kind === "conflict" || sync.kind === "dropped",
+  );
+  if (blocked) {
     return {
       kind: "conflict",
       head: primary.head,
@@ -116,7 +119,7 @@ export function conflictedRepos(
   repos: readonly RepoBranchSync[],
 ): PendingResolve[] {
   return repos.flatMap(({ repo, sync }) =>
-    sync.kind === "conflict"
+    sync.kind === "conflict" || sync.kind === "dropped"
       ? [{ repo, head: sync.head, paths: sync.paths }]
       : [],
   );
@@ -125,7 +128,7 @@ export function conflictedRepos(
 /** Conflicted paths of every repo; a multi-repo set prefixes each with its repo's name. */
 function conflictPaths(repos: readonly RepoBranchSync[]): string[] {
   return repos.flatMap(({ repo, sync }) =>
-    sync.kind === "conflict"
+    sync.kind === "conflict" || sync.kind === "dropped"
       ? sync.paths.map((file) => (repos.length > 1 ? `${repo}/${file}` : file))
       : [],
   );

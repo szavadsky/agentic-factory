@@ -216,6 +216,127 @@ export async function droppedImplementDiff(
 }
 
 /**
+ * Whether a sync resolution lost the goal change to one base path. The
+ * result entry is judged at the path the merge carries it under. A result
+ * equal to the goal entry keeps the change, as does a defined result equal
+ * to the current head entry, and a rename-only goal change keeps any entry
+ * at the carried path, dropping only a missing one. A missing result entry
+ * otherwise drops only when both the goal and head entries exist, so a
+ * missing goal entry (the goal deletion was kept) or a missing head entry
+ * keeps it. Otherwise the change is dropped only when the result entry
+ * equals the task or the base entry; a third version is presumed a blend
+ * of both sides.
+ */
+function syncBasePathDropped(
+  baseEntry: string | undefined,
+  goalEntry: string | undefined,
+  headEntry: string | undefined,
+  taskEntry: string | undefined,
+  resultEntry: string | undefined,
+  renameOnly: boolean,
+): boolean {
+  if (resultEntry === goalEntry) return false;
+  if (resultEntry !== undefined && resultEntry === headEntry) return false;
+  if (renameOnly) return resultEntry === undefined;
+  if (resultEntry === undefined)
+    return goalEntry !== undefined && headEntry !== undefined;
+  return resultEntry === taskEntry || resultEntry === baseEntry;
+}
+
+/**
+ * Whether a sync resolution lost a path the goal side added outside a
+ * rename. Only a goal entry at the path keeps it — including when the task
+ * side added the same entry — as does a defined result entry equal to the
+ * current head entry, while a missing entry or the task entry counts as
+ * dropped.
+ */
+function syncAddedPathDropped(
+  goalEntry: string | undefined,
+  headEntry: string | undefined,
+  taskEntry: string | undefined,
+  resultEntry: string | undefined,
+): boolean {
+  if (resultEntry === goalEntry) return false;
+  if (resultEntry !== undefined && resultEntry === headEntry) return false;
+  return resultEntry === undefined || resultEntry === taskEntry;
+}
+
+/**
+ * Paths the goal parent changed against the merge base of `taskParent` and
+ * `goalParent` whose change `result` lost. The landing check above stays
+ * strict because its result is the kernel's own clean merge, while a sync
+ * resolution is agent-authored, so a third version may blend both sides and
+ * only a verbatim task/base/missing entry proves the goal change never
+ * landed; a defined result entry equal to the current head entry counts as
+ * kept. `result` may be a later commit than the resolution merge.
+ */
+export async function droppedSyncDiff(
+  repoRoot: string,
+  taskParent: string,
+  goalParent: string,
+  head: string,
+  result: string,
+): Promise<string[]> {
+  const baseRes = await git(repoRoot, ["merge-base", taskParent, goalParent], {
+    allowFail: true,
+  });
+  const base = baseRes.stdout.trim();
+  if (!base) return [];
+  const entryMaps = await Promise.all(
+    [base, taskParent, goalParent, head, result].map((tree) =>
+      treeEntries(repoRoot, tree),
+    ),
+  );
+  const [baseEntries, taskEntries, goalEntries, headEntries, resultEntries] =
+    entryMaps as [
+      Map<string, string>,
+      Map<string, string>,
+      Map<string, string>,
+      Map<string, string>,
+      Map<string, string>,
+    ];
+  const [taskRenames, goalRenames] = await Promise.all([
+    renames(repoRoot, base, taskParent),
+    renames(repoRoot, base, goalParent),
+  ]);
+  const dropped: string[] = [];
+  for (const path of baseEntries.keys()) {
+    const baseEntry = baseEntries.get(path);
+    const goalPath = goalRenames.get(path) ?? path;
+    const goalEntry = goalEntries.get(goalPath);
+    if (goalEntry === baseEntry && goalPath === path) continue;
+    const taskPath = taskRenames.get(path) ?? path;
+    const carriedPath = taskPath !== path ? taskPath : goalPath;
+    const renameOnly = goalEntry === baseEntry && goalPath !== path;
+    if (
+      syncBasePathDropped(
+        baseEntry,
+        goalEntry,
+        headEntries.get(carriedPath),
+        taskEntries.get(taskPath),
+        resultEntries.get(carriedPath),
+        renameOnly,
+      )
+    )
+      dropped.push(goalPath);
+  }
+  const goalRenameTargets = new Set(goalRenames.values());
+  for (const path of goalEntries.keys()) {
+    if (baseEntries.has(path) || goalRenameTargets.has(path)) continue;
+    if (
+      syncAddedPathDropped(
+        goalEntries.get(path),
+        headEntries.get(path),
+        taskEntries.get(path),
+        resultEntries.get(path),
+      )
+    )
+      dropped.push(path);
+  }
+  return dropped.sort();
+}
+
+/**
  * Fail the merge when the squash outcome dropped changes from the implement `branch`.
  * Returns whether the merge was failed.
  */

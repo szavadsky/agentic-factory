@@ -4,6 +4,7 @@ import path from "node:path";
 import { ensureWorktreeSetup } from "../../src/core/checks/setup.js";
 import { GitError } from "../../src/core/git/exec.js";
 import { syncBranch } from "../../src/kernel/worktree/sync.js";
+import { syncBranchRuntime as runtimeFor } from "../helpers/sync-runtime.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
@@ -52,13 +53,6 @@ afterEach(() => {
   process.env.PATH = realPath;
   repo.cleanup();
 });
-
-function runtimeFor(integrationBranch: string, root: string) {
-  return {
-    paths: { repoRoot: root, integrationBranch },
-    repo: { identityEnv: () => ({}) },
-  } as unknown as Parameters<typeof syncBranch>[0];
-}
 
 describe("syncBranch reads HEAD and MERGE_HEAD in one rev-parse", () => {
   function taskWorktree(): {

@@ -129,4 +129,54 @@ describe("multi-repo goal-head sync", () => {
     },
     90_000,
   );
+
+  it.skipIf(process.platform === "win32")(
+    "flags a sibling resolution merge that dropped the goal change instead of reading it current",
+    async () => {
+      const { projects, goal } = makeWorkspace(3, [
+        { id: "green", command: "true" },
+      ]);
+      const [first] = projects as [TmpRepo, TmpRepo, TmpRepo];
+      try {
+        const runtime = await makeRepoSetRuntime(projects, goal);
+        const { ensured } = await prepareApprovedTask(
+          runtime,
+          projects,
+          "gamma",
+          true,
+        );
+        const branch = `factory/${goal}`;
+        const wts = ensured.repos.map((repo) => repo.path);
+        const firstName = path.basename(first.dir);
+
+        // Sibling one: task and goal both write clash.txt, and the merge
+        // resolution keeps the task side wholesale, dropping the goal change.
+        fs.writeFileSync(path.join(wts[1]!, "clash.txt"), "task\n");
+        await commitAll(runtime.repos[1]!, wts[1]!, "task clash");
+        commitOnBranch(first, branch, "clash.txt", "goal\n", "goal clash");
+        const merge = first.git(["merge", branch], {
+          cwd: wts[1]!,
+          allowFail: true,
+        });
+        expect(merge.code).not.toBe(0);
+        fs.writeFileSync(path.join(wts[1]!, "clash.txt"), "task\n");
+        first.git(["add", "clash.txt"], { cwd: wts[1]! });
+        first.git(["commit", "-m", "resolve keeping task"], { cwd: wts[1]! });
+
+        const synced = await syncTaskBranch(runtime, meta("gamma"), ensured);
+        expect(synced.kind).toBe("conflict");
+        if (synced.kind !== "conflict") return;
+        expect(synced.paths).toEqual([`${firstName}/clash.txt`]);
+        expect(synced.repos.map((entry) => entry.sync.kind)).toEqual([
+          "current",
+          "dropped",
+          "current",
+        ]);
+        expect(synced.repos[1]!.repo).toBe(firstName);
+      } finally {
+        for (const repo of projects) cleanupFlowRepo(repo);
+      }
+    },
+    90_000,
+  );
 });
