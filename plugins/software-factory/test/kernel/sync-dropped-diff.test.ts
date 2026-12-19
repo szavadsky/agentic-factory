@@ -6,6 +6,7 @@ import { droppedSyncDiff } from "../../src/kernel/integrate/preservation.js";
 import { recordSyncConflict } from "../../src/kernel/flow-sync.js";
 import { syncBranch } from "../../src/kernel/worktree/sync.js";
 import { syncBranchRuntime as runtimeFor } from "../helpers/sync-runtime.js";
+import { resolvedMerge as resolvedMergeIn } from "../helpers/resolved-merge.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
 let repo: TmpRepo;
@@ -18,33 +19,9 @@ afterEach(() => {
   repo.cleanup();
 });
 
-/**
- * Base `f.txt`, a task commit and a goal commit editing the same line, then a
- * merge in the task worktree resolved by keeping `resolved` as the whole file
- * content. Returns the worktree, the goal head and the resolution commit:
- * the resolution contains the goal head as its second parent either way.
- */
-function resolvedMerge(resolved: string): {
-  wt: string;
-  goalHead: string;
-  resolution: string;
-} {
-  repo.writeFile("f.txt", "base\n");
-  repo.commit("base");
-  repo.createBranch("task");
-  const wt = repo.createWorktree("task");
-  fs.writeFileSync(path.join(wt, "f.txt"), "task\n");
-  repo.git(["add", "f.txt"], { cwd: wt });
-  repo.git(["commit", "-m", "task change"], { cwd: wt });
-  repo.writeFile("f.txt", "goal\n");
-  const goalHead = repo.commit("goal change");
-  const merge = repo.git(["merge", "main"], { cwd: wt, allowFail: true });
-  expect(merge.code).not.toBe(0);
-  fs.writeFileSync(path.join(wt, "f.txt"), resolved);
-  repo.git(["add", "f.txt"], { cwd: wt });
-  repo.git(["commit", "-m", "resolve merge"], { cwd: wt });
-  const resolution = repo.git(["rev-parse", "HEAD"], { cwd: wt }).stdout.trim();
-  return { wt, goalHead, resolution };
+/** Shared resolution-merge builder (test/helpers/resolved-merge.ts) over this file's repo. */
+function resolvedMerge(resolved: string) {
+  return resolvedMergeIn(repo, resolved);
 }
 
 describe("syncBranch on a resolution merge that contains the goal head", () => {

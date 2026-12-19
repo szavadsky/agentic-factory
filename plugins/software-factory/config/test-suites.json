@@ -567,6 +567,7 @@
         "test/kernel/steward-on-red.test.ts",
         "test/kernel/stop-details.test.ts",
         "test/kernel/sync-dropped-diff.test.ts",
+        "test/kernel/sync-dropped-goal-bound.test.ts",
         "test/kernel/task-contract.test.ts",
         "test/kernel/task-read-pure.test.ts",
         "test/kernel/tier-admission-identity.test.ts",

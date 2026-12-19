@@ -9,8 +9,13 @@ import { gateScratchDirs } from "../gate-command.js";
 import {
   COMPLETE_GIT_OUTPUT_BYTES,
   IncompleteGitEvidenceError,
+  treeEntries,
 } from "../integrate/preservation-evidence.js";
-import { droppedSyncDiff } from "../integrate/preservation.js";
+import {
+  droppedSyncGoalChanges,
+  syncGoalChanges,
+} from "../integrate/preservation.js";
+import type { SyncGoalChange } from "../integrate/types.js";
 import type { GoalPaths, KernelRuntime } from "../types.js";
 import { integrationHead, mergeRef, repoFor } from "./checkout.js";
 import { taskRepoWorktrees } from "./trees.js";
@@ -64,6 +69,69 @@ async function inFlightPaths(cwd: string, head: string): Promise<string[]> {
 }
 
 /**
+ * Bounded LRU helpers — a hit refreshes recency via delete+set, storing
+ * evicts the oldest key past the cap; keys are commit-hash-derived so
+ * entries never go stale while their commits exist in the repo.
+ */
+function readBounded<V>(cache: Map<string, V>, key: string): V | undefined {
+  const hit = cache.get(key);
+  if (hit === undefined) return undefined;
+  cache.delete(key);
+  cache.set(key, hit);
+  return hit;
+}
+
+function storeBounded<V>(
+  cache: Map<string, V>,
+  cap: number,
+  key: string,
+  value: V,
+): void {
+  if (cap <= 0) return;
+  cache.delete(key);
+  while (cache.size >= cap) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+  }
+  cache.set(key, value);
+}
+
+/**
+ * Ancestry verdicts by (worktree, ancestor, descendant), unbounded for the
+ * same scan reason as merge inventories (a lineage scan touches two
+ * verdicts per merge, so any fixed cap thrashes cyclic scans over
+ * long-lived branches; verdicts are booleans bounded by merges processed
+ * in the run; only successful probes stored, failures throw uncached).
+ */
+const ancestorCache = new Map<string, boolean>();
+
+async function isAncestorCached(
+  cwd: string,
+  ancestor: string,
+  descendant: string,
+): Promise<boolean> {
+  const key = `${path.resolve(cwd)}\0${ancestor}\0${descendant}`;
+  const hit = ancestorCache.get(key);
+  if (hit !== undefined) return hit;
+  const result = await isAncestor(cwd, ancestor, descendant);
+  ancestorCache.set(key, result);
+  return result;
+}
+
+/**
+ * Judgments by (worktree, goal head, commit), capped LRU. Every key part is
+ * a commit hash or the worktree holding them, so a hit is exact: repeated
+ * checks over an unchanged head/commit spawn no judgment git at all, while
+ * a new commit or goal head misses and re-judges — a restored goal change
+ * reads current, a superseding goal head re-judges, and a newly dropped
+ * sync merge still flags. Failures are not cached, so unreadable evidence
+ * throws again on the next check instead of reading as a stored verdict.
+ */
+const droppedGoalCache = new Map<string, string[]>();
+const MAX_DROPPED_GOAL_ENTRIES = 128;
+
+/**
  * Goal changes a sync resolution lost, judged on its own parents: the
  * first parent is the task side the merge started from and the second is
  * the goal side it merged, so the check compares against the merge base of
@@ -78,9 +146,23 @@ async function inFlightPaths(cwd: string, head: string): Promise<string[]> {
  * neither hides a drop nor keeps flagging once the goal change is
  * restored. No such merge on the first-parent chain reports nothing.
  * Incomplete lineage evidence (dropped output or a failed `rev-list`)
- * throws instead of reading as no dropped change.
+ * throws instead of reading as no dropped change. The wrapper caches
+ * judgments by (cwd, head, commit).
  */
 async function droppedGoalChange(
+  cwd: string,
+  head: string,
+  commit: string,
+): Promise<string[]> {
+  const key = `${path.resolve(cwd)}\0${head}\0${commit}`;
+  const hit = readBounded(droppedGoalCache, key);
+  if (hit !== undefined) return [...hit];
+  const dropped = await computeDroppedGoalChange(cwd, head, commit);
+  storeBounded(droppedGoalCache, MAX_DROPPED_GOAL_ENTRIES, key, [...dropped]);
+  return dropped;
+}
+
+async function computeDroppedGoalChange(
   cwd: string,
   head: string,
   commit: string,
@@ -112,7 +194,7 @@ async function droppedGoalChange(
     const [id, ...parents] = parts;
     parentsByCommit.set(id, parents);
   }
-  const dropped = new Set<string>();
+  const merges: { taskParent: string; goalParent: string }[] = [];
   let current: string | undefined = commit;
   while (current) {
     const parents = parentsByCommit.get(current);
@@ -120,19 +202,32 @@ async function droppedGoalChange(
     const [taskParent = "", goalParent = ""] = parents;
     if (
       goalParent &&
-      (await isAncestor(cwd, goalParent, head)) &&
-      !(await isAncestor(cwd, head, taskParent))
+      (await isAncestorCached(cwd, goalParent, head)) &&
+      !(await isAncestorCached(cwd, head, taskParent))
     ) {
-      for (const path of await droppedSyncDiff(
-        cwd,
-        taskParent,
-        goalParent,
-        head,
-        commit,
-      ))
-        dropped.add(path);
+      merges.push({ taskParent, goalParent });
     }
     current = parents[0];
+  }
+  if (merges.length === 0) return [];
+  const inventories: SyncGoalChange[][] = [];
+  for (const merge of merges) {
+    inventories.push(
+      await syncGoalChanges(cwd, merge.taskParent, merge.goalParent),
+    );
+  }
+  const [headEntries, resultEntries] = await Promise.all([
+    treeEntries(cwd, head),
+    treeEntries(cwd, commit),
+  ]);
+  const dropped = new Set<string>();
+  for (const changes of inventories) {
+    for (const droppedPath of droppedSyncGoalChanges(
+      changes,
+      headEntries,
+      resultEntries,
+    ))
+      dropped.add(droppedPath);
   }
   return [...dropped].sort();
 }
@@ -165,7 +260,7 @@ export async function syncBranch(
       paths: await inFlightPaths(worktree, inFlight),
     };
   }
-  if (await isAncestor(worktree, head, commit)) {
+  if (await isAncestorCached(worktree, head, commit)) {
     let dropped: string[];
     try {
       dropped = await droppedGoalChange(worktree, head, commit);

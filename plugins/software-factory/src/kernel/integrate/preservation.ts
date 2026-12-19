@@ -6,7 +6,7 @@ import { git } from "../../core/git/exec.js";
 import { makeCause } from "../cause.js";
 import type { GoalPaths, KernelRuntime, TaskFile } from "../types.js";
 import { failMerge } from "./merge.js";
-import type { SquashOutcome } from "./types.js";
+import type { SquashOutcome, SyncGoalChange } from "./types.js";
 import {
   COMPLETE_GIT_OUTPUT_BYTES,
   IncompleteGitEvidenceError,
@@ -241,6 +241,152 @@ function syncAddedPathDropped(
 }
 
 /**
+ * Goal-side change inventories keyed by the sync merge's parents
+ * (commit hashes, hence immutable), unbounded by design because a
+ * branch's working set is every lineage-bringing merge on it, so any
+ * fixed cap thrashes cyclic scans of long-lived branches (every scan
+ * misses every merge); entries are diff-sized and a kernel run
+ * handles finite merges; only successful builds are stored, so
+ * failures rethrow uncached.
+ */
+const syncGoalChangesCache = new Map<string, SyncGoalChange[]>();
+
+/**
+ * Goal-side changes of the sync merge of `taskParent`/`goalParent`
+ * (see {@link SyncGoalChange}); empty with no merge base. Cached by
+ * parents, so repeated checks reuse the inventory.
+ */
+export async function syncGoalChanges(
+  repoRoot: string,
+  taskParent: string,
+  goalParent: string,
+): Promise<SyncGoalChange[]> {
+  const key = `${repoRoot}\0${taskParent}\0${goalParent}`;
+  const hit = syncGoalChangesCache.get(key);
+  if (hit !== undefined) return hit;
+  const changes = await buildSyncGoalChanges(repoRoot, taskParent, goalParent);
+  syncGoalChangesCache.set(key, changes);
+  return changes;
+}
+
+async function buildSyncGoalChanges(
+  repoRoot: string,
+  taskParent: string,
+  goalParent: string,
+): Promise<SyncGoalChange[]> {
+  const base = await commonAncestor(repoRoot, taskParent, goalParent);
+  if (base === null) return [];
+  const entryMaps = await Promise.all(
+    [base, taskParent, goalParent].map((tree) => treeEntries(repoRoot, tree)),
+  );
+  const [baseEntries, taskEntries, goalEntries] = entryMaps as [
+    Map<string, string>,
+    Map<string, string>,
+    Map<string, string>,
+  ];
+  const [taskRenames, goalRenames] = await Promise.all([
+    renames(repoRoot, base, taskParent),
+    renames(repoRoot, base, goalParent),
+  ]);
+  return [
+    ...baseSyncGoalChanges(
+      baseEntries,
+      taskEntries,
+      goalEntries,
+      taskRenames,
+      goalRenames,
+    ),
+    ...addedSyncGoalChanges(baseEntries, taskEntries, goalEntries, goalRenames),
+  ];
+}
+
+function baseSyncGoalChanges(
+  baseEntries: ReadonlyMap<string, string>,
+  taskEntries: ReadonlyMap<string, string>,
+  goalEntries: ReadonlyMap<string, string>,
+  taskRenames: ReadonlyMap<string, string>,
+  goalRenames: ReadonlyMap<string, string>,
+): SyncGoalChange[] {
+  const changes: SyncGoalChange[] = [];
+  for (const path of baseEntries.keys()) {
+    const baseEntry = baseEntries.get(path);
+    const goalPath = goalRenames.get(path) ?? path;
+    const goalEntry = goalEntries.get(goalPath);
+    if (goalEntry === baseEntry && goalPath === path) continue;
+    const taskPath = taskRenames.get(path) ?? path;
+    const carriedPath = taskPath !== path ? taskPath : goalPath;
+    const renameOnly = goalEntry === baseEntry && goalPath !== path;
+    changes.push({
+      kind: "base",
+      goalPath,
+      carriedPath,
+      baseEntry,
+      goalEntry,
+      taskEntry: taskEntries.get(taskPath),
+      renameOnly,
+    });
+  }
+  return changes;
+}
+
+function addedSyncGoalChanges(
+  baseEntries: ReadonlyMap<string, string>,
+  taskEntries: ReadonlyMap<string, string>,
+  goalEntries: ReadonlyMap<string, string>,
+  goalRenames: ReadonlyMap<string, string>,
+): SyncGoalChange[] {
+  const changes: SyncGoalChange[] = [];
+  const goalRenameTargets = new Set(goalRenames.values());
+  for (const path of goalEntries.keys()) {
+    if (baseEntries.has(path) || goalRenameTargets.has(path)) continue;
+    const goalEntry = goalEntries.get(path);
+    if (goalEntry === undefined) continue;
+    changes.push({
+      kind: "added",
+      goalPath: path,
+      goalEntry,
+      taskEntry: taskEntries.get(path),
+    });
+  }
+  return changes;
+}
+
+/**
+ * Paths among `changes` whose goal change `result` lost, judged
+ * against `head`. A sync resolution is agent-authored, so a
+ * third-version blend is kept; only a verbatim task/base/missing
+ * entry proves loss, and a defined result entry equal to `head`
+ * counts as kept. Pure evaluation: callers fetch the entries.
+ */
+export function droppedSyncGoalChanges(
+  changes: readonly SyncGoalChange[],
+  headEntries: ReadonlyMap<string, string>,
+  resultEntries: ReadonlyMap<string, string>,
+): string[] {
+  const dropped: string[] = [];
+  for (const change of changes) {
+    const lost =
+      change.kind === "base"
+        ? syncBasePathDropped(
+            change.baseEntry,
+            change.goalEntry,
+            headEntries.get(change.carriedPath),
+            change.taskEntry,
+            resultEntries.get(change.carriedPath),
+            change.renameOnly,
+          )
+        : syncAddedPathDropped(
+            change.goalEntry,
+            headEntries.get(change.goalPath),
+            change.taskEntry,
+            resultEntries.get(change.goalPath),
+          );
+    if (lost) dropped.push(change.goalPath);
+  }
+  return dropped.sort();
+}
+
+/**
  * Paths the goal parent changed against the merge base of `taskParent` and
  * `goalParent` whose change `result` lost. The landing check above stays
  * strict because its result is the kernel's own clean merge, while a sync
@@ -259,60 +405,12 @@ export async function droppedSyncDiff(
   head: string,
   result: string,
 ): Promise<string[]> {
-  const base = await commonAncestor(repoRoot, taskParent, goalParent);
-  if (base === null) return [];
-  const entryMaps = await Promise.all(
-    [base, taskParent, goalParent, head, result].map((tree) =>
-      treeEntries(repoRoot, tree),
-    ),
-  );
-  const [baseEntries, taskEntries, goalEntries, headEntries, resultEntries] =
-    entryMaps as [
-      Map<string, string>,
-      Map<string, string>,
-      Map<string, string>,
-      Map<string, string>,
-      Map<string, string>,
-    ];
-  const [taskRenames, goalRenames] = await Promise.all([
-    renames(repoRoot, base, taskParent),
-    renames(repoRoot, base, goalParent),
+  const changes = await syncGoalChanges(repoRoot, taskParent, goalParent);
+  const [headEntries, resultEntries] = await Promise.all([
+    treeEntries(repoRoot, head),
+    treeEntries(repoRoot, result),
   ]);
-  const dropped: string[] = [];
-  for (const path of baseEntries.keys()) {
-    const baseEntry = baseEntries.get(path);
-    const goalPath = goalRenames.get(path) ?? path;
-    const goalEntry = goalEntries.get(goalPath);
-    if (goalEntry === baseEntry && goalPath === path) continue;
-    const taskPath = taskRenames.get(path) ?? path;
-    const carriedPath = taskPath !== path ? taskPath : goalPath;
-    const renameOnly = goalEntry === baseEntry && goalPath !== path;
-    if (
-      syncBasePathDropped(
-        baseEntry,
-        goalEntry,
-        headEntries.get(carriedPath),
-        taskEntries.get(taskPath),
-        resultEntries.get(carriedPath),
-        renameOnly,
-      )
-    )
-      dropped.push(goalPath);
-  }
-  const goalRenameTargets = new Set(goalRenames.values());
-  for (const path of goalEntries.keys()) {
-    if (baseEntries.has(path) || goalRenameTargets.has(path)) continue;
-    if (
-      syncAddedPathDropped(
-        goalEntries.get(path),
-        headEntries.get(path),
-        taskEntries.get(path),
-        resultEntries.get(path),
-      )
-    )
-      dropped.push(path);
-  }
-  return dropped.sort();
+  return droppedSyncGoalChanges(changes, headEntries, resultEntries);
 }
 
 /**

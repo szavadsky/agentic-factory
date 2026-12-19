@@ -68,3 +68,27 @@ export type MergeChecksOutcome =
 
 /** What `squashRepo` returns: a squash commit, a conflict or failure cause, or null when the squash changed nothing. */
 export type SquashOutcome = { commit: string } | { cause: Cause } | null;
+
+/**
+ * One goal-side change inventoried from a sync merge's own parents: the
+ * merge-base, goal-parent and task-parent entries plus the carried path.
+ * Judged later against the current head/result entries, which may come
+ * from later commits. `added` has no base entry because the goal parent
+ * added it outside a rename.
+ */
+export type SyncGoalChange =
+  | {
+      kind: "base";
+      goalPath: string;
+      carriedPath: string;
+      baseEntry: string | undefined;
+      goalEntry: string | undefined;
+      taskEntry: string | undefined;
+      renameOnly: boolean;
+    }
+  | {
+      kind: "added";
+      goalPath: string;
+      goalEntry: string;
+      taskEntry: string | undefined;
+    };
