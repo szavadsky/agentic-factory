@@ -478,6 +478,8 @@
         "test/kernel/continuation-land.test.ts",
         "test/kernel/continuation.test.ts",
         "test/kernel/dispatch-admission.test.ts",
+        "test/kernel/pm-flight-admission.test.ts",
+        "test/kernel/pm-flight-settlement.test.ts",
         "test/kernel/dispatch-pass-signals-2.test.ts",
         "test/kernel/dispatch-pass-signals.test.ts",
         "test/kernel/dispatch.test.ts",

@@ -132,6 +132,7 @@ async function runAdmitPass(
     return "continue";
   }
   const settledInline = await admitWave(state, stage, read);
+  if (settledInline === "continue") return "continue";
   if (state.running.size > 0) {
     // The watch's wake breaks the wait when a steer has sat long enough:
     // the next pass claims it and runs its PM turn before these end.
@@ -366,7 +367,7 @@ async function admitWave(
   state: DispatchState,
   stage: PollStage,
   read: LoopRead,
-): Promise<boolean> {
+): Promise<boolean | "continue"> {
   const withheld = new Set(read.runningAtRead);
   const candidates = next(
     stage.snapshot,
@@ -380,6 +381,10 @@ async function admitWave(
   );
   let settledInline = false;
   for (const action of candidates) {
+    // A PM turn that settled after this pass's read rewrote holds/tasks;
+    // admit no more from the stale snapshot, the loop top accounts the
+    // flight once and re-reads.
+    if (state.pmTurn?.settled) return "continue";
     const ranTerminal = await admitAction(
       state,
       action,
