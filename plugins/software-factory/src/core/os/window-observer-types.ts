@@ -11,10 +11,7 @@ export type WindowPhase = "setup" | "before" | "run" | "after" | "done";
 
 /** What a sighting's window is: a console surface, a Terminal window, a tab's console surface inside a Terminal window, or any other top-level window. */
 export type WindowSightingKind =
-  | "console"
-  | "terminal-window"
-  | "tab"
-  | "window";
+  "console" | "terminal-window" | "tab" | "window";
 
 /** One control round: `before` spawn or `after` cleanup. */
 export type WindowControlRound = "before" | "after";
@@ -76,9 +73,7 @@ export interface WindowGap {
 
 /** How a window was lost before a visible snapshot of it could be taken. */
 export type WindowLossKind =
-  | "vanished-create"
-  | "vanished-show"
-  | "pending-disappeared";
+  "vanished-create" | "vanished-show" | "pending-disappeared";
 
 /**
  * A window whose snapshot was lost (it vanished before one could be taken).

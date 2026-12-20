@@ -11,9 +11,7 @@ export type TierLatchState = "free" | "cooling" | "due" | "probing";
 
 /** What one tier call may do with the leg's latch. */
 export type TierCall =
-  | { kind: "free" }
-  | { kind: "latched" }
-  | { kind: "probe"; claim: PoolReset };
+  { kind: "free" } | { kind: "latched" } | { kind: "probe"; claim: PoolReset };
 
 /** How a probe call ended, for settling its claim. */
 export type TierProbeOutcome = "served" | "failed" | "inconclusive";

@@ -194,8 +194,7 @@ export function reportFileSetProblem(
 }
 
 export type ReportRead =
-  | { ok: true; report: ParsedJunit }
-  | { ok: false; message: string };
+  { ok: true; report: ParsedJunit } | { ok: false; message: string };
 
 /** Reads and parses one invocation's report, naming missing or unreadable files. */
 export function readSuiteReport(
