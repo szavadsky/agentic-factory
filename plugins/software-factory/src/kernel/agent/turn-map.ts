@@ -224,7 +224,8 @@ function renderSections(
  * value before the real block may mimic a heading and index line, so each
  * candidate is re-rendered at its own line and accepted only when the
  * rendered block matches `renderSections` line for line; throws when none
- * verifies.
+ * verifies. CRLF overlays are tolerated here because prompt layers are
+ * read verbatim.
  */
 function renderVerifiedSections(
   renderContent: (sectionsText: string) => string,
@@ -232,14 +233,20 @@ function renderVerifiedSections(
 ): { content: string; sectionsText: string } {
   const probeLines = renderContent(renderSections(sections, 0)).split("\n");
   for (let i = 0; i + 1 < probeLines.length; i++) {
-    if (probeLines[i] !== "## Sections" || probeLines[i + 1] !== "") continue;
+    if (
+      probeLines[i]?.replace(/\r$/, "") !== "## Sections" ||
+      probeLines[i + 1]?.replace(/\r$/, "") !== ""
+    )
+      continue;
     const sectionsText = renderSections(sections, i);
     const content = renderContent(sectionsText);
     const expectedLines = sectionsText.split("\n");
     const renderedLines = content.split("\n");
     const matches =
       renderedLines.length >= i + expectedLines.length &&
-      expectedLines.every((line, index) => renderedLines[i + index] === line);
+      expectedLines.every(
+        (line, index) => renderedLines[i + index]?.replace(/\r$/, "") === line,
+      );
     if (matches) return { content, sectionsText };
   }
   throw new Error(

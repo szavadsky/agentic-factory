@@ -1,0 +1,1 @@
+- Turn-map section verification tolerates CRLF prompt overlays (autocrlf checkouts) instead of failing every mapped ask, and the kernel-exception infra tests are split across two files under the size limits.

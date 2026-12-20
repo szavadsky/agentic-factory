@@ -190,6 +190,7 @@
         "test/kernel/archive-budget-report.test.ts",
         "test/kernel/crash-retry-bound.test.ts",
         "test/kernel/kernel-exception-infra.test.ts",
+        "test/kernel/kernel-exception-infra-verdicts.test.ts",
         "test/kernel/crash-summary.test.ts",
         "test/kernel/cross-epic-conflict-paths.test.ts",
         "test/kernel/dag-late-step.test.ts",
