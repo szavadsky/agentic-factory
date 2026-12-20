@@ -1,4 +1,4 @@
-import type { AcpxStubOptions } from "./acpx-stub.js";
+import type { AcpxStubOptions } from "./acpx-stub-types.js";
 
 /** A stub option's JSON value, with its default when the option is absent. */
 function jsonOr(value: unknown, fallback: unknown): string {
