@@ -9,7 +9,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "bun:test";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { openCicdRepair } from "../../src/kernel/cicd-repair.js";
 import { postSteer, scanInbox } from "../../src/kernel/mailbox.js";
 import { runStallPm, runSteerPm } from "../../src/kernel/pm.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
@@ -23,8 +22,7 @@ import {
 } from "./s2-helpers.js";
 import { writePlan } from "./steer-holds-helpers.js";
 import { outcome } from "./test-env.js";
-
-const REPAIR = "cicd-repair-1";
+import { createConcurrentRepair, REPAIR } from "./writer-scope-helpers.js";
 
 /** A goal with two valid tasks and a plan, plus the beta fixture. */
 async function setupPmTurnFixture(): Promise<{
@@ -49,17 +47,6 @@ async function setupPmTurnFixture(): Promise<{
     "utf8",
   );
   return { repo, runtime, harness, betaBefore };
-}
-
-/** The kernel writer's concurrent creation: a repair task the PM never owns. */
-async function createConcurrentRepair(runtime: KernelRuntime): Promise<string> {
-  const slug = await openCicdRepair(runtime, {
-    concernSeq: 4159,
-    kind: "failing",
-    cause: "flaky identity",
-  });
-  expect(slug).toBe(REPAIR);
-  return (await runtime.store.tasks.texts()).get(slug) ?? "";
 }
 
 /** The claimed steer with the given id, scanned from the runtime inbox. */
