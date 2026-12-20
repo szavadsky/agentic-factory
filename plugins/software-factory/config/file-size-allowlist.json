@@ -2,7 +2,6 @@
   "src/kernel/flow-turn.ts": "split-flow-turn",
   "src/kernel/dispatch-end.ts": "split-dispatch-end",
   "src/kernel/baseline.ts": "split-baseline",
-  "src/kernel/concern-dispositions.ts": "split-concern-dispositions",
   "test/kernel/upscope-merge-follow-up.test.ts": "split-upscope-merge-follow-up-test",
   "test/kernel/base-sync-resolve.test.ts": "split-base-sync-resolve-test",
   "src/kernel/pm/ladder.ts": "split-pm-ladder"
