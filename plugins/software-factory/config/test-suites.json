@@ -424,6 +424,7 @@
         "test/no-run-archive.test.ts",
         "test/package-boundary.test.ts",
         "test/core/proc-windows-abort.test.ts",
+        "test/core/proc-windows-abort-fake-table.test.ts",
         "test/proc.test.ts",
         "test/prompts-config-and-defaults.test.ts",
         "test/prompts-library.test.ts",
