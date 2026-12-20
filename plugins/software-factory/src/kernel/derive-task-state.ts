@@ -21,6 +21,7 @@ import {
 } from "./review.js";
 import { launchKindOf } from "./metrics.js";
 import type { Cause, FlowStep, PendingSignal, StepRecord } from "./types.js";
+import { verdictEditEvidence } from "./verdict-edit.js";
 
 export function createReduceState(
   context: ReduceContext,
@@ -188,6 +189,30 @@ export function raiseContainmentSignal(
       kind: "past-step",
       index,
     },
+  );
+}
+
+/**
+ * Raises the verdict-edit signal for a verdict edit when the task is about to
+ * land: landing stays blocked on the decide turn until the edit is judged.
+ */
+export function raiseVerdictEditIfLanding(state: ReduceState): void {
+  if (
+    !state.verdictEdit ||
+    state.pendingSignal ||
+    state.park ||
+    state.terminal
+  ) {
+    return;
+  }
+  if (state.phase !== "merge" && state.phase !== "finish") return;
+  raisePendingSignal(
+    state,
+    {
+      kind: "verdict-edit",
+      evidence: verdictEditEvidence(state.verdictEdit),
+    },
+    { kind: state.phase === "finish" ? "finish" : "merge" },
   );
 }
 

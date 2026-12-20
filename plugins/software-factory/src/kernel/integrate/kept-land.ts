@@ -14,6 +14,7 @@ import type {
   TaskFile,
   TaskState,
 } from "../types.js";
+import { unresolvedVerdictEdit } from "../verdict-edit.js";
 import {
   branchExists,
   MERGE_SCRATCH_SLOTS,
@@ -123,6 +124,8 @@ async function qualifiesForKeptLand(
     DEFAULT_FLOWS[task.flow] ??
     DEFAULT_FLOWS["implement-review"]!;
   const ended = records.filter((r) => r.slug === task.slug && r.endedAt);
+  // A verdict turn's unjudged delta never qualifies its branch for landing.
+  if (unresolvedVerdictEdit(ended, flow)) return false;
   const reviewId = flow.steps.find((step) => step.review)?.id;
   if (reviewId) {
     const latest = ended

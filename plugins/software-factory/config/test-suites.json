@@ -685,6 +685,7 @@
         "test/kernel/blocked-resume.test.ts",
         "test/kernel/budget-drain.test.ts",
         "test/kernel/cleanliness.test.ts",
+        "test/kernel/verdict-edit-cleanliness.test.ts",
         "test/kernel/config-reload-non-flow.test.ts",
         "test/kernel/config-reload-per-turn.test.ts",
         "test/kernel/config-reload-step-selection.test.ts",

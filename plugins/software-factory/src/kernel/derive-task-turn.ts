@@ -21,6 +21,7 @@ import {
   clearEmptyFixStreak,
   raiseContainmentSignal,
   raisePendingSignal,
+  raiseVerdictEditIfLanding,
   routeResolve,
   setPark,
 } from "./derive-task-state.js";
@@ -34,6 +35,10 @@ import { DECIDE_STEP, isDecideStep } from "./pending-signal.js";
 import { stepFingerprint } from "./progress.js";
 import { isVerdictStep } from "./review.js";
 import type { StepRecord } from "./types.js";
+import {
+  isNonAuthoringVerdictStep,
+  transitionVerdictEdit,
+} from "./verdict-edit.js";
 
 interface AgentTurn {
   priorTree?: string;
@@ -73,6 +78,7 @@ export function applyAgentTurn(
   // resumable. An overflow its de-novo retry did not cure is the overflow
   // signal, never a park.
   if (isInfra && !hasOutcome) {
+    noteVerdictEdit(context, state, rec, state.countedTree);
     if (stop?.cause === "overflow") raiseOverflowSignal(state, rec, stop);
     else if (isTimeoutOrCrash && !isRecoverySealedCrash(rec)) {
       recordStepCrashRepeat(state, rec, stop);
@@ -89,8 +95,14 @@ export function applyAgentTurn(
   // Outcome repairs are harness turns on the same record; each one counts like
   // the turn that needed it.
   state.turns += 1 + countOutcomeRepairs(rec.attempts);
-  if (stop?.kind === "truncated") return;
-  if (stop?.kind === "cancelled" && !hasOutcome) return;
+  if (stop?.kind === "truncated") {
+    noteVerdictEdit(context, state, rec, state.countedTree);
+    return;
+  }
+  if (stop?.kind === "cancelled" && !hasOutcome) {
+    noteVerdictEdit(context, state, rec, state.countedTree);
+    return;
+  }
 
   const priorTree = state.countedTree;
   if (rec.tree !== undefined) state.countedTree = rec.tree;
@@ -111,7 +123,44 @@ export function applyAgentTurn(
     answeredReview,
     replyCount,
   });
+  noteVerdictEdit(context, state, rec, priorTree);
+  raiseVerdictEditIfLanding(state);
   raiseRepeatSignal(context, state, repeat);
+}
+
+/**
+ * Note whether this record's tree change lands during a verdict step: a
+ * non-authoring verdict (or the decide turn) must not change the tree, so an
+ * edit landing under one is tracked for the verdict-edit signal. A crash
+ * launch recovery sealed reported nothing, so it notes nothing.
+ */
+function noteVerdictEdit(
+  context: ReduceContext,
+  state: ReduceState,
+  rec: StepRecord,
+  priorTree: string | undefined,
+): void {
+  if (isRecoverySealedCrash(rec)) return;
+  const idx = context.flowIndex.get(rec.step);
+  const step = idx === undefined ? undefined : context.steps[idx];
+  const verdict = isNonAuthoringVerdictStep(step, rec.step);
+  const before = state.verdictEdit;
+  state.verdictEdit = transitionVerdictEdit(
+    state.verdictEdit,
+    rec,
+    priorTree,
+    verdict,
+  );
+  if (
+    !verdict &&
+    before !== undefined &&
+    rec.tree !== undefined &&
+    rec.tree === before.priorTree
+  ) {
+    state.verdictCorrectionTree = before.priorTree;
+  } else if (state.verdictEdit !== undefined && state.verdictEdit !== before) {
+    state.verdictCorrectionTree = undefined;
+  }
 }
 
 /** A step's turn overflowed without an outcome: the decider owns the next move. */
@@ -218,7 +267,8 @@ function takeCreationAdvance(
  * The repeated-tree fingerprint. A reply-only fix, the review judging it, a
  * zero-edit gate fix awaiting its reminder outcome, and a zero-edit on an
  * already-green tree all repeat a tree by design, so they skip it and the
- * round budget bounds the loop instead.
+ * round budget bounds the loop instead. A correction restoring the judged
+ * tree repeats the author's fingerprint by design.
  */
 function trackFingerprint(
   context: ReduceContext,
@@ -259,10 +309,19 @@ function trackFingerprint(
     rec.tree !== undefined &&
     rec.tree === state.lastChecksTree &&
     committedNothing(context.task, rec, priorTree);
+  const verdictCorrection =
+    (state.verdictEdit !== undefined ||
+      state.verdictCorrectionTree !== undefined) &&
+    rec.tree !== undefined &&
+    (rec.tree === state.verdictEdit?.priorTree ||
+      rec.tree === state.verdictCorrectionTree) &&
+    answeredStep !== undefined &&
+    !isNonAuthoringVerdictStep(answeredStep, rec.step);
   const fp =
     answeredReview ||
     empty.kind !== "none" ||
     greenExempt ||
+    verdictCorrection ||
     (isVerdictStep(answeredStep) && state.replyOnlyFix)
       ? null
       : stepFingerprint(context.task.kind, rec, state.lastTree);

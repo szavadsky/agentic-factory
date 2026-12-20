@@ -19,6 +19,7 @@ import { applyMerge } from "./derive-task-merge.js";
 import { settleDag } from "./derive-task-dag.js";
 import {
   createReduceState,
+  raiseVerdictEditIfLanding,
   recordLaunch,
   routeResolve,
   settleDecideBound,
@@ -187,6 +188,7 @@ export function reduceTask(
     settleDecideBound(context, state, rec);
   }
   settleDag(context, state, owned);
+  raiseVerdictEditIfLanding(state);
   raiseBudgetSignal(context, state);
   const lastEnded = [...owned].reverse().find((rec) => rec.endedAt);
   if (lastEnded) settleDecideBound(context, state, lastEnded);

@@ -28,6 +28,7 @@ export const causeKindSchema = z.enum([
   "setup",
   "containment",
   "outside-change",
+  "verdict-edit",
   "integration-moved",
   "budget",
   "steer",

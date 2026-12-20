@@ -13,6 +13,7 @@ import type {
   TaskPhase,
   TaskStatus,
 } from "./types.js";
+import type { VerdictEditDelta } from "./verdict-edit-types.js";
 
 export interface TerminalFact {
   status: TaskStatus;
@@ -114,6 +115,10 @@ export interface ReduceState {
   cleanlinessRedLines: string[];
   /** The cleanliness finding lines the author's reply accepted. */
   cleanlinessAccepted: string[];
+  /** A non-authoring verdict turn's unjudged tree delta awaiting correction or justification. */
+  verdictEdit?: VerdictEditDelta;
+  /** Judged tree a verdict-edit correction restored; its round repeats no fingerprint. */
+  verdictCorrectionTree?: string;
   /** The gate fix came from merged-result gates: green checks merge, skipping review. */
   mergeFix: boolean;
   /** The last review's `changes` still awaits its answer. */
