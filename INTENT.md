@@ -14,7 +14,7 @@
 - [Task flow](docs/intent/task-flow.md) — default task flow, task contract, review bounds, parking
 - [Schemas and plan](docs/intent/schemas-plan.md) — kernel schemas, plan-to-task reconciliation
 - [Configuration](docs/intent/configuration.md) — configurable flows and options in three layers
-- [Prompts](docs/intent/prompts.md) — templating engine, overlays, the prompt variable contract
+- [Prompts](docs/intent/prompts.md) — templating engine, overlays, no-hydration prompts, per-launch folders, schema files in the folder
 - [Context economy](docs/intent/context-economy.md) — same-context rule, compaction, the context pack
 - [Steering](docs/intent/steering.md) — steer mailbox, steer triage, intent-change steers
 - [Parallel execution](docs/intent/parallel.md) — maximum parallel, the DAG, stopping and debt
