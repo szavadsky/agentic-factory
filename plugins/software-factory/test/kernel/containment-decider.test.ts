@@ -42,10 +42,8 @@ function registerAgentContainmentPart1(): void {
         expect(state.tasks.task!.status).toBe("parked");
         const cause = causeText(state.tasks.task!.cause);
         expect(cause).toContain("containment:");
-        expect(cause).toContain('is on branch "rogue"');
-        expect(cause).toContain(
-          `expected the task branch "${TASK_BRANCH}" or a detached HEAD at its tip`,
-        );
+        expect(cause).toContain('is on "rogue"');
+        expect(cause).toContain(`not the task branch "${TASK_BRANCH}"`);
         expect(cause).not.toContain("files changed outside the worktree");
         const incident = records.find((r) => r.step === "containment")!;
         expect(incident.cause?.kind).toBe("outside-change");
@@ -106,10 +104,8 @@ function registerAgentContainmentPart10(): void {
         expect(state.tasks.task!.status).toBe("parked");
         const cause = causeText(state.tasks.task!.cause);
         expect(cause).toContain("containment:");
-        expect(cause).toContain('is on branch "rogue"');
-        expect(cause).toContain(
-          `expected the task branch "${TASK_BRANCH}" or a detached HEAD at its tip`,
-        );
+        expect(cause).toContain('is on "rogue"');
+        expect(cause).toContain(`not the task branch "${TASK_BRANCH}"`);
         expect(steps("decide")).toHaveLength(0);
         expect(steps("merge")).toHaveLength(0);
         expect(steps("park")).toHaveLength(1);
