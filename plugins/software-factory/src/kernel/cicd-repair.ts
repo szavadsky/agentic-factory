@@ -21,6 +21,7 @@ import {
   type CicdSkipEntry,
 } from "./cicd-repair-types.js";
 import { packageRoot } from "./config.js";
+import { KERNEL_TASK_WRITER } from "./task-writer.js";
 import { derive } from "./derive.js";
 import type {
   ArtifactStore,
@@ -113,18 +114,21 @@ export async function skipAndOpenRepair(
     { isOwnerClosed },
   );
   if (open) return slug;
-  await runtime.store.tasks.write({
-    slug,
-    title: `Repair the tests the CI/CD unblock turn skipped (${concern.kind})`,
-    type: CICD_REPAIR_TYPE,
-    kind: "development",
-    flow: "implement-review",
-    deps: [],
-    relatedIntentSlugs: [],
-    revision: 0,
-    source: `cicd-concern ${concern.concernSeq}`,
-    body: renderBody(runtime, tests, cause),
-  });
+  await runtime.store.tasks.write(
+    {
+      slug,
+      title: `Repair the tests the CI/CD unblock turn skipped (${concern.kind})`,
+      type: CICD_REPAIR_TYPE,
+      kind: "development",
+      flow: "implement-review",
+      deps: [],
+      relatedIntentSlugs: [],
+      revision: 0,
+      source: `cicd-concern ${concern.concernSeq}`,
+      body: renderBody(runtime, tests, cause),
+    },
+    { writer: KERNEL_TASK_WRITER },
+  );
   return slug;
 }
 
@@ -156,18 +160,21 @@ export async function openCicdRepair(
     tasks.filter((task) => task.type === CICD_REPAIR_TYPE).length + 1;
   while (usedSlugs.has(`cicd-repair-${suffix}`)) suffix += 1;
   const slug = `cicd-repair-${suffix}`;
-  await runtime.store.tasks.write({
-    slug,
-    title: `Repair or quarantine the CI/CD problem (${request.kind})`,
-    type: CICD_REPAIR_TYPE,
-    kind: "development",
-    flow: "implement-review",
-    deps: [],
-    relatedIntentSlugs: [],
-    revision: 0,
-    source: request.source ?? `cicd-concern ${request.concernSeq}`,
-    body: renderBody(runtime, request.tests ?? [], request.cause),
-  });
+  await runtime.store.tasks.write(
+    {
+      slug,
+      title: `Repair or quarantine the CI/CD problem (${request.kind})`,
+      type: CICD_REPAIR_TYPE,
+      kind: "development",
+      flow: "implement-review",
+      deps: [],
+      relatedIntentSlugs: [],
+      revision: 0,
+      source: request.source ?? `cicd-concern ${request.concernSeq}`,
+      body: renderBody(runtime, request.tests ?? [], request.cause),
+    },
+    { writer: KERNEL_TASK_WRITER },
+  );
   return slug;
 }
 

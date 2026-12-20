@@ -7,6 +7,7 @@ import { hasStopFile } from "../launch-bounds.js";
 import { formatPlanList } from "../plan-file.js";
 import { resumableRef } from "../sessions.js";
 import { parseTaskFile } from "../tasks.js";
+import { absorbOtherWrites, withPmWriter } from "../task-writer.js";
 import type {
   AliasConfig,
   KernelRuntime,
@@ -169,7 +170,14 @@ export async function setupPmTurn(
  * is kept — its valid writes apply and the plan's cancellations run — and the
  * ladder ends `architect` with the baseline findings for the next consult.
  */
-export async function runPm(
+export function runPm(
+  runtime: KernelRuntime,
+  opts: Parameters<typeof runPmLadder>[1],
+): Promise<PmRun> {
+  return withPmWriter(() => runPmLadder(runtime, opts));
+}
+
+async function runPmLadder(
   runtime: KernelRuntime,
   opts: {
     iteration: number;
@@ -345,6 +353,7 @@ async function acceptPmTurn(
   const taskBaseline = pmTaskBaseline(opts.state, parsed);
   // A turn that only rewrote a slug's deps applied a dependency-only update:
   // it advances that slug's baseline once, without a revision bump.
+  absorbOtherWrites(setup.taskSnapshot);
   const depsOnly = depsOnlySlugs(runtime, setup.taskSnapshot, texts);
   await storePlanBulletBaseline(
     runtime,

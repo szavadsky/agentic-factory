@@ -6,6 +6,7 @@
  * the baseline is stored only on acceptance.
  */
 import { planCancellations } from "../plan-file.js";
+import { absorbOtherWrites } from "../task-writer.js";
 import type { KernelRuntime, State } from "../types.js";
 import {
   advanceDepsOnlyBaselines,
@@ -55,6 +56,7 @@ export async function deriveRungFindings(
   setup: PmTurnSetup,
   round: number,
 ): Promise<string[]> {
+  absorbOtherWrites(setup.taskSnapshot);
   const graph = await graphFindings(
     runtime,
     { iteration: opts.iteration, state: opts.state, round },

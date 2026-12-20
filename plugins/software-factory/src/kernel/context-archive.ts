@@ -20,6 +20,7 @@ import type {
 } from "./context-archive-types.js";
 import { terminalFactFromRecords } from "./derive-task-facts.js";
 import { iterationPackBytesOf } from "./record.js";
+import { KERNEL_TASK_WRITER } from "./task-writer.js";
 import { TaskFileError } from "./tasks.js";
 import type {
   ArtifactStore,
@@ -101,7 +102,9 @@ export async function archiveTerminalTasks(
     if ((await store.readFile(archiveRel)) === null) {
       await store.writeFile(archiveRel, text);
     }
-    await store.writeTask(archiveSummaryStub(task, fact, iteration));
+    await store.writeTask(archiveSummaryStub(task, fact, iteration), {
+      writer: KERNEL_TASK_WRITER,
+    });
     archived.push({
       slug,
       status: fact.status,
