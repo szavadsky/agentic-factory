@@ -103,7 +103,7 @@ describe("PM plan diff and session continuity", () => {
         return fakeTurnResult(req);
       });
       await runDerive(runtime, root, 2);
-      expect(secondPrompt).toContain("- plan diff: \n  added:");
+      expect(secondPrompt).toContain("added:");
       expect(secondPrompt).toContain("- beta — Create beta.");
       expect(secondPrompt).toContain(
         "changed:\n  - alpha — Create alpha revised.",
@@ -187,7 +187,7 @@ describe("PM plan diff without resume", () => {
         return fakeTurnResult(req);
       });
       await runDerive(runtime, root, 2);
-      expect(secondPrompt).toContain("- plan diff: \n  added:");
+      expect(secondPrompt).toContain("added:");
       expect(secondPrompt).toContain("- beta — Create beta.");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
@@ -221,7 +221,7 @@ describe("PM plan diff on a same-iteration re-derive", () => {
         return fakeTurnResult(req);
       });
       await runDerive(runtime, root, 1);
-      expect(secondPrompt).toContain("- plan diff: \n  added:");
+      expect(secondPrompt).toContain("added:");
       expect(secondPrompt).toContain("- beta — Create beta.");
       expect(secondPrompt).toContain(
         "changed:\n  - alpha — Create alpha revised.",

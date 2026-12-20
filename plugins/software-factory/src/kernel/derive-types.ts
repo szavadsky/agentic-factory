@@ -13,6 +13,7 @@ import type {
   TaskPhase,
   TaskStatus,
 } from "./types.js";
+import type { VerdictEditDelta } from "./verdict-edit-types.js";
 
 export interface TerminalFact {
   status: TaskStatus;
@@ -39,6 +40,8 @@ export interface TaskReduction {
   emptyFixStreak?: number;
   cleanlinessRevision?: boolean;
   cleanlinessJustified?: boolean;
+  /** A non-authoring verdict turn's unjudged tree delta awaiting correction or justification. */
+  verdictEdit?: VerdictEditDelta;
   /** Decide calls this revision already ended. */
   decideCalls: number;
   pendingSignal?: PendingSignal;
@@ -114,6 +117,10 @@ export interface ReduceState {
   cleanlinessRedLines: string[];
   /** The cleanliness finding lines the author's reply accepted. */
   cleanlinessAccepted: string[];
+  /** A non-authoring verdict turn's unjudged tree delta awaiting correction or justification. */
+  verdictEdit?: VerdictEditDelta;
+  /** Judged tree a verdict-edit correction restored; its round repeats no fingerprint. */
+  verdictCorrectionTree?: string;
   /** The gate fix came from merged-result gates: green checks merge, skipping review. */
   mergeFix: boolean;
   /** The last review's `changes` still awaits its answer. */
@@ -129,6 +136,12 @@ export interface ReduceState {
   lastTree?: string;
   /** Tree of the last counted turn. */
   countedTree?: string;
+  /**
+   * Last settled tree for verdict-edit detection; kernel commits/resolves/syncs
+   * advance it without counting as turns (unlike countedTree, which empty-diff
+   * detection owns).
+   */
+  verdictTree?: string;
   creationAdvance: { tree: string; headTree: string } | null;
   seenCountedTurn: boolean;
   turns: number;

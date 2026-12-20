@@ -90,6 +90,7 @@ async function reloadConsultFacts(context: ConsultContext): Promise<void> {
     context.tasks,
     context.records,
     runtime.configs.process.flows,
+    runtime,
   );
 }
 

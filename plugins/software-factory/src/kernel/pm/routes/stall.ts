@@ -17,12 +17,8 @@ import {
   debtsToJudge,
   ownedDebts,
 } from "../holds.js";
-import {
-  failureReasons,
-  rungSteps,
-  runPmTurn,
-  setupPmTurn,
-} from "../ladder.js";
+import { failureReasons, rungSteps, setupPmTurn } from "../ladder.js";
+import { runPmTurn } from "../pm-turn.js";
 import { openConcernBrief, stallBrief } from "../prompts-briefs.js";
 import { concernsLadderNote, stallLadderNote } from "../prompts.js";
 import { introducedFindings, readTasks } from "../reconcile.js";

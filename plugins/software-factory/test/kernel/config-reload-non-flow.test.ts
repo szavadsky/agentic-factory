@@ -12,7 +12,7 @@ import {
 import { derive } from "../../src/kernel/derive.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import { generalOutcomeSchema } from "../../src/kernel/outcome-schemas.js";
-import { NO_TURN_INPUTS } from "../../src/kernel/pm/ladder.js";
+import { NO_TURN_INPUTS } from "../../src/kernel/pm/pm-turn.js";
 import { semaphoresFor } from "../../src/kernel/semaphores.js";
 import { pmTurnVars } from "../../src/kernel/pm/prompts.js";
 import {

@@ -120,6 +120,8 @@ export interface StepRecord {
   launchKind?: LaunchKind;
   /** Architect consults only: why this consult ran, from ARCHITECT_REASONS. Absent on records written before the trigger was stamped; status counts those as unknown. */
   launchReason?: ArchitectReason;
+  /** The pending-signal kind a decide turn answered, when recorded; old records carry none. */
+  signalKind?: string;
   /** Resumed turn: unsplit input is priced as the cached prefix. */
   cachedPrefix?: boolean;
   /** Task hash at dispatch, for the frozen-task check. */

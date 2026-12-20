@@ -116,6 +116,7 @@ async function qualifiesForKeptLand(
   task: TaskFile,
   records: StepRecord[],
   tip: string,
+  verdictEdit: TaskState["verdictEdit"],
 ): Promise<boolean> {
   const flows = runtime.configs.process.flows;
   const flow =
@@ -123,6 +124,8 @@ async function qualifiesForKeptLand(
     DEFAULT_FLOWS[task.flow] ??
     DEFAULT_FLOWS["implement-review"]!;
   const ended = records.filter((r) => r.slug === task.slug && r.endedAt);
+  // A verdict turn's unjudged delta never qualifies its branch for landing.
+  if (verdictEdit) return false;
   const reviewId = flow.steps.find((step) => step.review)?.id;
   if (reviewId) {
     const latest = ended
@@ -324,7 +327,12 @@ export async function runKeptLand(
   // landing records are re-read fresh inside `landKeptTask`/`mergeTask`
   // where they matter.
   const records = await runtime.store.listRecords();
-  const derived = derive(tasks, records, runtime.configs.process.flows).tasks;
+  const derived = derive(
+    tasks,
+    records,
+    runtime.configs.process.flows,
+    runtime,
+  ).tasks;
   const sorted = [...tasks].sort((a, b) => a.slug.localeCompare(b.slug));
   // Candidates in a batch prepare concurrently, bounded by the
   // merge-scratch slots their preparations claim; publication still
@@ -355,7 +363,15 @@ export async function runKeptLand(
         const tip = (
           await git(runtime.paths.repoRoot, ["rev-parse", branch])
         ).stdout.trim();
-        if (!(await qualifiesForKeptLand(runtime, task, records, tip))) {
+        if (
+          !(await qualifiesForKeptLand(
+            runtime,
+            task,
+            records,
+            tip,
+            taskState.verdictEdit,
+          ))
+        ) {
           return { attempted: false, landed: false };
         }
         if (deterministicRed(records, task.slug)) {

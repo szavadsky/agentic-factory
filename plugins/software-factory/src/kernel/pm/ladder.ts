@@ -1,17 +1,9 @@
-import { logger } from "../../core/logger.js";
-import { errorMessage } from "../../core/text.js";
-import type { LiveAgents, SessionRef } from "../../harness/types.js";
-import { type AgentTurnResult, runAgentTurn } from "../agent.js";
+import type { SessionRef } from "../../harness/types.js";
+import type { AgentTurnResult } from "../agent.js";
 import { escalateToCycle } from "../alias-tiers.js";
 import { formatStop } from "../cause.js";
-import {
-  boundaryTarget,
-  compactSession,
-  type TurnTarget,
-} from "../flow-context.js";
+import { boundaryTarget, type TurnTarget } from "../flow-context.js";
 import { hasStopFile } from "../launch-bounds.js";
-import { KERNEL_TURN_STEPS } from "../outcome.js";
-import { kernelStepOutcomeSchema } from "../outcome-schemas.js";
 import { formatPlanList } from "../plan-file.js";
 import { resumableRef } from "../sessions.js";
 import { parseTaskFile } from "../tasks.js";
@@ -30,12 +22,8 @@ import {
   storePlanBulletBaseline,
 } from "./plan-bullets.js";
 import { planDiffIgnoredSlugs } from "./plan-bullet-edits.js";
-import {
-  planDiffPrompt,
-  pmLadderNote,
-  pmTaskBaseline,
-  pmTurnVars,
-} from "./prompts.js";
+import { NO_TURN_INPUTS, runPmTurn } from "./pm-turn.js";
+import { planDiffPrompt, pmLadderNote, pmTaskBaseline } from "./prompts.js";
 import {
   cancelPlanNamed,
   findingKey,
@@ -46,27 +34,15 @@ import {
   snapshotTurn,
   unfixedBaseline,
 } from "./reconcile.js";
-import type { PmTaskBaseline } from "./plan-sessions-types.js";
 import { recordPmRejection } from "./reject.js";
-import {
-  GOAL_PM_SCOPE,
-  pmScopeKey,
-  scopeEpic,
-  scopePlanFile,
-} from "./scope.js";
-import {
-  clearPendingTurnSnapshot,
-  storePendingTurnSnapshot,
-} from "./turn-snapshot.js";
+import { pmScopeKey, scopeEpic, scopePlanFile } from "./scope.js";
 import type {
-  PmMandate,
   PmRun,
   PmRung,
   PmRungStep,
   PmScope,
-  PmTurnMode,
+  PmTurnInput,
   PmTurnSetup,
-  RunningSlugs,
   TurnSnapshot,
 } from "./types.js";
 
@@ -414,116 +390,4 @@ async function rejectPmRung(
     failure: detail.join("; "),
   });
   return detail;
-}
-
-/** A rung handles one kind of turn; every list it does not handle is `none`. */
-export const NO_TURN_INPUTS = {
-  steers: "none",
-  stalls: "none",
-  planChecks: "none",
-  concerns: "none",
-} as const;
-
-interface PmTurnInput {
-  round: number;
-  mode: PmTurnMode;
-  planList: string;
-  /** A derive rung's plan diff; every route that has no plan baseline passes none. */
-  planDiff?: string;
-  tasks: TaskFile[];
-  /** Slugs running right now, named in the brief so a fold-pending judgement is possible. */
-  running?: RunningSlugs;
-  repair: string;
-  steers: string;
-  stalls: string;
-  planChecks: string;
-  concerns: string;
-  /** The session this turn continues; a first derive turn resumes the last accepted one. */
-  session?: SessionRef;
-  /** The task baseline matching the resumed session, when one is continued. */
-  taskBaseline?: PmTaskBaseline;
-  /** A derive rung compacts its ended session for the next derive to resume. */
-  compact?: boolean;
-  /**
-   * The pre-turn snapshot, persisted durably before the turn runs so a
-   * mid-turn death can roll back at restart. Absent turns run unguarded.
-   */
-  snapshot?: TurnSnapshot;
-  /** A steer turn only: the live session handle, for injecting a late steer. */
-  onLive?: (agents: LiveAgents) => void;
-}
-
-/** A delivered derive turn compacts its session, usage included in its record. */
-async function compactPmTurn(
-  runtime: KernelRuntime,
-  outcome: Outcome | undefined,
-  live: SessionRef | undefined,
-) {
-  if (!live || outcome?.status !== "done") return {};
-  const compacted = await compactSession(runtime, live);
-  if (!compacted) return {};
-  return {
-    session: compacted.session,
-    ...(compacted.usage ? { compactUsage: compacted.usage } : {}),
-  };
-}
-
-/** Runs one PM rung on the shared prompt contract every route uses. */
-export async function runPmTurn(
-  runtime: KernelRuntime,
-  opts: {
-    iteration: number;
-    state: State;
-    cwd: string;
-    scope?: PmScope;
-    packPath?: string;
-  },
-  target: TurnTarget,
-  input: PmTurnInput,
-): Promise<AgentTurnResult> {
-  const epic = scopeEpic(opts.scope ?? GOAL_PM_SCOPE);
-  const pendingKey = input.snapshot
-    ? {
-        iteration: opts.iteration,
-        round: input.round,
-        scope: opts.scope ?? GOAL_PM_SCOPE,
-      }
-    : undefined;
-  if (pendingKey && input.snapshot) {
-    await storePendingTurnSnapshot(runtime, pendingKey, input.snapshot);
-  }
-  try {
-    return await runAgentTurn(runtime, {
-      target,
-      cwd: opts.cwd,
-      meta: {
-        iteration: opts.iteration,
-        step: "pm",
-        round: input.round,
-        ...(epic ? { architect: epic } : {}),
-      },
-      vars: pmTurnVars(runtime, opts, input),
-      expectation: KERNEL_TURN_STEPS.pm,
-      outcomeSchema: kernelStepOutcomeSchema("pm"),
-      ...(input.session ? { session: input.session } : {}),
-      ...(input.onLive ? { onLive: input.onLive } : {}),
-      ...(input.compact
-        ? {
-            settle: (_record, outcome, live) =>
-              compactPmTurn(runtime, outcome, live),
-          }
-        : {}),
-    });
-  } finally {
-    if (pendingKey) {
-      try {
-        await clearPendingTurnSnapshot(runtime, pendingKey);
-      } catch (error) {
-        logger.warn("failed to clear pending PM turn snapshot", {
-          stage: "clear-pending-turn-snapshot",
-          error: errorMessage(error),
-        });
-      }
-    }
-  }
 }

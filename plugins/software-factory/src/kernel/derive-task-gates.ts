@@ -27,6 +27,7 @@ import type {
 import {
   clearEmptyFixStreak,
   raisePendingSignal,
+  raiseVerdictEditIfLanding,
   setPark,
 } from "./derive-task-state.js";
 import { attributedFailures, isInfraCheck } from "./gates.js";
@@ -138,6 +139,7 @@ export function applyChecks(
   } else {
     advancePendingChecks(context, state, pending);
   }
+  raiseVerdictEditIfLanding(state);
   state.pendingChecks = null;
 }
 

@@ -79,7 +79,12 @@ export async function runEpicCheckStage(
   if (!(await runtime.store.plans.exists())) return;
   const tasks = await runtime.store.listTasks();
   const records = await runtime.store.listRecords();
-  const snapshot = derive(tasks, records, runtime.configs.process.flows);
+  const snapshot = derive(
+    tasks,
+    records,
+    runtime.configs.process.flows,
+    runtime,
+  );
   const bound = runtime.limits.planCheckRounds;
   for (const epic of openCheckerEpics(state, snapshot)) {
     if (hasStopFile(runtime) || state.opts.signals?.shouldStop()) return;

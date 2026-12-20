@@ -6,11 +6,13 @@
 
 import type {
   DevCicdGateCatalog,
+  DevCicdGateInput,
   DevCicdGateSource,
 } from "./dev-cicd-types.js";
+import { resolveDevCicdGateName } from "./gate-identity-ledger-identities.js";
 import { resolveGates } from "./infra.js";
 import { fastGates } from "./slow-fast.js";
-import type { GateConfig } from "./types.js";
+import type { GateConfig, OpenDevCicdConcern } from "./types.js";
 
 /** The gate id this repo uses for its suite, else its single JUnit owner. */
 export function testsGateFrom(
@@ -29,4 +31,20 @@ export function devCicdGateCatalog(
   const gates = resolveGates(source.store.goalDir, source.configs.repo.gates);
   const fallbackGate = testsGateFrom(fastGates(gates)) ?? testsGateFrom(gates);
   return { gates, ...(fallbackGate ? { fallbackGate } : {}) };
+}
+
+/** Resolve a gate catalog from either a source or an already-resolved catalog. */
+export function resolveDevCicdGateCatalog(
+  input: DevCicdGateInput,
+): DevCicdGateCatalog {
+  return "gates" in input ? input : devCicdGateCatalog(input);
+}
+
+/** Resolve one concern's target gate with the admission gate-name rule. */
+export function devCicdGateNameFor(
+  input: DevCicdGateInput,
+  concern: Pick<OpenDevCicdConcern, "summary" | "evidence">,
+): string {
+  const { gates, fallbackGate } = resolveDevCicdGateCatalog(input);
+  return resolveDevCicdGateName(gates, concern, fallbackGate);
 }

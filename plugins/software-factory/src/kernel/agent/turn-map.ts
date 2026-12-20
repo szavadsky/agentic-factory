@@ -3,27 +3,22 @@
  * carries a pointer instead.
  *
  * One mechanism in the shared renderer (`prepareTurn`): after a template
- * renders through its overlay layers exactly as before, every prompt
- * variable whose value is prepared evidence over the threshold — plans,
- * concerns, findings, gate records, diffs' summaries, the schema-derived
- * outcome example — is replaced in the instruction by a reference to its
- * section in a map file published beside the outcome, before any harness
- * call. Small variables (paths, ids, short asks) stay inline, so the
- * assignment, bounds, delivery and validation contracts the templates
- * already render are untouched; template conditionals still evaluated
- * against the real values during the render this extraction follows.
+ * renders through its overlay layers exactly as before, the complete rendered
+ * ask is published in a map file beside the outcome and the agent receives
+ * one short instruction rendered from the overlayable `turn-map-instruction`
+ * template plus the map path. The map itself is rendered from the overlayable
+ * `turn-map` template: assignment, bounds and delivery entry points first,
+ * then the complete rendered ask and every prepared input as sections
+ * referenced by §name. Evidence variables over the threshold or of evidence
+ * kind are published as §name references in the map when their exact value
+ * appears, and none of the rendered ask's prepared material reaches the wire
+ * even below `TURN_MAP_MIN_BYTES`.
  *
- * The extraction bounds each prepared input, not the ask as a whole; a
- * rendered ask still over `TURN_MAP_MAX_PROMPT_BYTES` after extraction — a
- * large static role, repeated small findings, or a value the render
- * transformed so its exact string never appears — is replaced as a whole
- * by a short envelope (map pointer, outcome and validation entry points,
- * assignment pointers) and the complete rendered ask rides in the map as
- * the `instruction` section, with its prepared inputs referenced by
- * §name rather than duplicated verbatim. No per-role escape: the shared
- * renderer already selected the initial/resumed template and its overlays,
- * and this envelope is the one bound every send (initial, resumed, repair,
- * hosted consult) passes through.
+ * Every ask — small, transformed or oversized, initial, resumed, repair,
+ * hosted consult — passes through this one path; no per-role escape. The
+ * shared renderer already selected the initial/resumed template and its
+ * overlays, and the instruction and map templates are overlayable through the
+ * same prompt layers.
  *
  * The map lives in the outcome directory: that directory is already the
  * one records-area path a sandboxed agent may read and write, so no
@@ -44,32 +39,90 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { shellQuote } from "../prompts.js";
+import { builtinPrompts, type PromptLibrary, shellQuote } from "../prompts.js";
 import type { MappedAsk, TurnMapFacts, TurnMapSection } from "./types.js";
 
-/** Prepared evidence over this many UTF-8 bytes rides in the map, not inline. */
+/** Non-evidence variables over this many UTF-8 bytes ride in the map, not inline. */
 export const TURN_MAP_MIN_BYTES = 512;
 
 /** The whole dispatched instruction, map pointer included, never exceeds this many UTF-8 bytes. */
 export const TURN_MAP_MAX_PROMPT_BYTES = 2048;
 
-/**
- * Variables that are evidence by kind, whatever their size: the filled
- * outcome example is derived from the schema for the agent to copy, and
- * copying it off the wire keeps every turn's instruction pointer-scale.
- */
-const ALWAYS_OFF_WIRE = new Set(["outcome_schema"]);
+/** The overlayable instruction and map templates rendered through the prompt library. */
+const INSTRUCTION_TEMPLATE = "turn-map-instruction";
+const MAP_TEMPLATE = "turn-map";
 
-/** Assignment pointers the map's entry point names again, by label. */
-const ASSIGNMENT_LABELS: Readonly<Record<string, string>> = {
-  task_path: "task file",
-  front_pack: "front pack",
-  pack_path: "context pack",
-  plan_path: "plan",
-  intent_path: "intent",
-  plans: "plans",
-  tasks_dir: "tasks dir",
-};
+/** Assignment pointers the instruction and map name again, by template label. */
+const ASSIGNMENT_KEYS = [
+  "task_path",
+  "front_pack",
+  "pack_path",
+  "plan_path",
+  "intent_path",
+  "plans",
+  "tasks_dir",
+] as const;
+
+/**
+ * Entry points tried on the bounded instruction while they fit: assignment
+ * first, then bounds, then the section index. The map always carries all of
+ * them, so a dropped line stays one pointer away.
+ */
+const FIT_KEYS = [
+  ...ASSIGNMENT_KEYS,
+  "context_map_cwd",
+  "context_map_step",
+  "context_map_section_names",
+] as const;
+
+/**
+ * Variables that are prepared evidence by kind, whatever their size: the
+ * filled outcome example, diffs, concerns, findings and gate records ride in
+ * the map as sections even when smaller than `TURN_MAP_MIN_BYTES`.
+ */
+const ALWAYS_OFF_WIRE = new Set([
+  "base_gates",
+  "checks_result",
+  "concerns",
+  "conflicts",
+  "current_infra",
+  "dep_findings",
+  "digest",
+  "env_notes",
+  "existing_tasks",
+  "findings",
+  "fix_dispositions",
+  "gate_results",
+  "incident_evidence",
+  "milestone_limits",
+  "open_concerns",
+  "outcome_schema",
+  "plan_checks",
+  "plan_diff",
+  "plan_notes",
+  "prior_concerns",
+  "prior_findings",
+  "repair",
+  "stalls",
+  "steer",
+  "steers",
+  "steers_index",
+  "task_frontmatter",
+  "technical_findings",
+]);
+
+/** Sentinel values that mean "nothing prepared" and must stay inline. */
+const PLACEHOLDER_VALUES = new Set([
+  "none",
+  "none recorded",
+  "not recorded",
+  "no checks run",
+  "no slow gate ran",
+  "pass",
+  "true",
+  "false",
+  "unknown",
+]);
 
 function utf8Length(text: string): number {
   return Buffer.byteLength(text, "utf8");
@@ -92,7 +145,7 @@ function valueLineCount(text: string): number {
 
 /**
  * The sections `prompt` carries inline: string variables over the
- * threshold (or always off-wire by kind) whose exact value the render
+ * threshold, or prepared evidence by kind, whose exact value the render
  * placed in the prompt. A variable the render transformed or never
  * referenced contributes no section and stays as rendered.
  */
@@ -105,10 +158,12 @@ export function turnMapSections(
   for (const name of Object.keys(values).sort()) {
     const value = values[name];
     if (typeof value !== "string" || value === "" || seen.has(value)) continue;
-    if (!ALWAYS_OFF_WIRE.has(name) && utf8Length(value) <= TURN_MAP_MIN_BYTES) {
+    if (!prompt.includes(value)) continue;
+    if (ALWAYS_OFF_WIRE.has(name)) {
+      if (PLACEHOLDER_VALUES.has(value.trim().toLowerCase())) continue;
+    } else if (utf8Length(value) <= TURN_MAP_MIN_BYTES) {
       continue;
     }
-    if (!prompt.includes(value)) continue;
     seen.add(value);
     sections.push({ name, value });
   }
@@ -121,65 +176,78 @@ function mapFileName(content: string): string {
   return `context-map-${hash}.md`;
 }
 
-/** The map document: entry points first, then one section per prepared input. */
-function renderMap(
-  sections: readonly TurnMapSection[],
-  facts: TurnMapFacts,
-  values: Readonly<Record<string, unknown>>,
+/** Replaces one prepared value with its section reference, keeping short values word-bounded. */
+function replaceSectionValue(
+  text: string,
+  value: string,
+  reference: string,
 ): string {
-  let lines = [
-    "# Turn context map",
-    "",
-    "Context map prepared for you; starting point in building context. " +
-      "Start with the Sections index, which gives the exact 1-based " +
-      "inclusive map line ranges and UTF-8 byte sizes for each section; " +
-      "read only the needed ranges, not the whole map. Trust the Sections " +
-      "index over payload Markdown headings when locating a section. " +
-      "The instruction carries the delivery " +
-      "contract; a follow-up that names no assignment finds it in the entry " +
-      "points below. Prepared evidence is below by reference.",
-    "",
-    `- step: \`${facts.step}\` — instruction template \`${facts.promptName}\``,
-    `- worktree: \`${facts.cwd}\``,
-    `- outcome: \`${facts.outcomePath}\``,
-    ...(facts.validateCmd
-      ? [
-          `- validate before ending the turn: ` +
-            `\`${facts.validateCmd} ${shellQuote(facts.outcomePath)}\``,
-        ]
-      : []),
-  ];
-  for (const [key, label] of Object.entries(ASSIGNMENT_LABELS)) {
-    const value = values[key];
-    if (typeof value === "string" && value !== "") {
-      lines.push(`- ${label}: \`${value}\``);
-    }
-  }
-  const instructionSection = sections.find(
-    (section) =>
-      section.name === "instruction" || section.name === "full_instruction",
+  if (value === "" || !text.includes(value)) return text;
+  if (utf8Length(value) >= 12) return text.split(value).join(reference);
+  const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const before = /^[A-Za-z0-9_]/.test(value) ? "(?<![A-Za-z0-9_])" : "";
+  const after = /[A-Za-z0-9_]$/.test(value) ? "(?![A-Za-z0-9_])" : "";
+  return text.replace(
+    new RegExp(`${before}${escaped}${after}`, "g"),
+    () => reference,
   );
-  if (instructionSection) {
-    lines.push(
-      `- full rendered ask: §${instructionSection.name} — read its indexed line range before acting`,
-    );
-  }
-  lines.push("", "## Sections", "");
-  let cursor = lines.length + sections.length + 1;
+}
+
+/**
+ * The sections index and bodies inserted into the map template. `headerLine`
+ * is the 0-based line of the `## Sections` heading in the rendered map, so
+ * each index entry carries the body's exact 1-based inclusive line range;
+ * `applyTurnMap` learns it from a first render, then re-renders.
+ */
+function renderSections(
+  sections: readonly TurnMapSection[],
+  headerLine: number,
+): string {
   const indexLines: string[] = [];
+  // 1-based first body line: heading, blank, one index line per section,
+  // then blank, heading and blank before the first value.
+  let cursor = headerLine + sections.length + 6;
   for (const section of sections) {
-    const start = cursor + 3;
+    const start = cursor;
     const end = start + valueLineCount(section.value) - 1;
-    cursor = end + 1;
+    cursor = end + 4;
     indexLines.push(
       `- §${section.name} — lines ${start}-${end} (1-based inclusive), ${utf8Length(section.value)} bytes`,
     );
   }
-  lines = [...lines, ...indexLines];
+  const lines = ["## Sections", "", ...indexLines];
   for (const section of sections) {
     lines.push("", `## ${section.name}`, "", section.value);
   }
-  return `${lines.join("\n")}\n`;
+  return lines.join("\n");
+}
+
+/**
+ * Finds the 0-based line of the sections block heading, or -1. A prepared value before
+ * the block may contain its own `## Sections` line, so the real block is the one carrying
+ * this map's first index line, with its exact byte length.
+ */
+function sectionsHeaderLine(
+  content: string,
+  sections: readonly TurnMapSection[],
+): number {
+  const first = sections[0];
+  if (!first) return -1;
+  const firstBytes = utf8Length(first.value);
+  const lines = content.split("\n");
+  for (let i = 0; i + 2 < lines.length; i++) {
+    const indexLine = lines[i + 2];
+    if (lines[i] !== "## Sections" || lines[i + 1] !== "" || !indexLine)
+      continue;
+    const match =
+      /^- §(.+) — lines (\d+)-(\d+) \(1-based inclusive\), (\d+) bytes$/.exec(
+        indexLine,
+      );
+    if (match && match[1] === first.name && Number(match[4]) === firstBytes) {
+      return i;
+    }
+  }
+  return -1;
 }
 
 function publishError(file: string, error: unknown): Error {
@@ -213,7 +281,7 @@ export function publishTurnMap(outcomePath: string, content: string): string {
     throw publishError(file, error);
   }
   if (fs.existsSync(file)) {
-    let held: string;
+    let held = "";
     try {
       held = fs.readFileSync(file, "utf8");
     } catch (error) {
@@ -233,66 +301,75 @@ export function publishTurnMap(outcomePath: string, content: string): string {
   return file;
 }
 
-/**
- * The short envelope replacing a whole rendered ask that is still over
- * `TURN_MAP_MAX_PROMPT_BYTES` after per-input extraction: the map pointer
- * and the direction to read the complete rendered ask there, plus the
- * outcome and validation entry points. Optional entry points (step and
- * template, worktree, assignment pointers, sections index) are added only
- * while they fit the bound; the core lines alone must fit, failing loudly
- * rather than dispatching an over-bound or clipped instruction.
- */
-function renderEnvelope(
-  mapPath: string,
-  instructionName: string,
-  sectionNames: readonly string[],
+function validateCommandOf(
   facts: TurnMapFacts,
   values: Readonly<Record<string, unknown>>,
 ): string {
-  const core = [
-    `Context map prepared for you: \`${mapPath}\` — starting point in ` +
-      `building context.`,
-    `Start with the map's Sections index for exact 1-based inclusive line ` +
-      `ranges and byte sizes; the complete rendered ask is ` +
-      `§${instructionName} — read its indexed line range before acting, ` +
-      `and fetch only the ranges you need (§name) instead of the whole map.`,
-    `- outcome: \`${facts.outcomePath}\``,
-    ...(facts.validateCmd
-      ? [
-          `- Validate before ending the turn: ` +
-            `\`${facts.validateCmd} ${shellQuote(facts.outcomePath)}\``,
-        ]
-      : []),
-  ];
-  const render = (lines: readonly string[]): string => `${lines.join("\n")}\n`;
-  if (utf8Length(render(core)) > TURN_MAP_MAX_PROMPT_BYTES) {
+  const fromValues = values.validate_cmd;
+  if (typeof fromValues === "string" && fromValues !== "") {
+    return fromValues;
+  }
+  return typeof facts.validateCmd === "string" && facts.validateCmd !== ""
+    ? facts.validateCmd
+    : "";
+}
+
+/**
+ * The variables both templates render with: the turn's values, the facts
+ * the map always names, and empty defaults for assignment pointers a role
+ * does not use so the templates never hit a missing variable.
+ */
+function templateVars(
+  values: Readonly<Record<string, unknown>>,
+  facts: TurnMapFacts,
+  validateInvocation: string,
+  extras: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  const vars: Record<string, unknown> = {
+    ...values,
+    outcome_path: facts.outcomePath,
+    validate_invocation: validateInvocation,
+    context_map_step: facts.step,
+    context_map_prompt: facts.promptName,
+    context_map_cwd: facts.cwd,
+    ...extras,
+  };
+  for (const key of ASSIGNMENT_KEYS) {
+    if (typeof vars[key] !== "string") vars[key] = "";
+  }
+  return vars;
+}
+
+/**
+ * Renders the bounded instruction from its overlayable template, adding
+ * entry points one at a time while they fit. The core lines (map pointer,
+ * complete ask pointer, outcome and applicable validation) must themselves
+ * fit; refusing loudly beats sending an over-bound or clipped instruction.
+ */
+function renderInstruction(
+  library: PromptLibrary,
+  mapPath: string,
+  fullVars: Record<string, unknown>,
+): string {
+  const renderVars: Record<string, unknown> = { ...fullVars };
+  for (const key of FIT_KEYS) renderVars[key] = "";
+  const render = (): string => library.render(INSTRUCTION_TEMPLATE, renderVars);
+  let current = render();
+  if (utf8Length(current) > TURN_MAP_MAX_PROMPT_BYTES) {
     throw new Error(
-      `turn context map envelope exceeds ${TURN_MAP_MAX_PROMPT_BYTES} bytes ` +
+      `turn context map instruction exceeds ${TURN_MAP_MAX_PROMPT_BYTES} bytes ` +
         `for map at ${mapPath}; refusing to send the ask inline or clipped`,
     );
   }
-  const lines = [...core];
-  const addIfFit = (line: string): void => {
-    if (utf8Length(render([...lines, line])) <= TURN_MAP_MAX_PROMPT_BYTES) {
-      lines.push(line);
-    }
-  };
-  addIfFit(
-    `- step: \`${facts.step}\` — instruction template \`${facts.promptName}\``,
-  );
-  addIfFit(`- worktree: \`${facts.cwd}\``);
-  for (const [key, label] of Object.entries(ASSIGNMENT_LABELS)) {
-    const value = values[key];
-    if (typeof value === "string" && value !== "") {
-      addIfFit(`- ${label}: \`${value}\``);
-    }
+  for (const key of FIT_KEYS) {
+    const value = fullVars[key];
+    if (typeof value !== "string" || value === "") continue;
+    renderVars[key] = value;
+    const candidate = render();
+    if (utf8Length(candidate) <= TURN_MAP_MAX_PROMPT_BYTES) current = candidate;
+    else renderVars[key] = "";
   }
-  if (sectionNames.length > 0) {
-    addIfFit(
-      `- sections: ${sectionNames.map((name) => `§${name}`).join(", ")}`,
-    );
-  }
-  return render(lines);
+  return current;
 }
 
 /**
@@ -313,80 +390,84 @@ function instructionSectionName(sections: readonly TurnMapSection[]): string {
 }
 
 /**
- * The instruction for one ask: `prompt` with each prepared input replaced
- * by its map reference, preceded by the map pointer. A prompt carrying no
- * prepared input over the threshold is returned unchanged and publishes
- * nothing. No dispatched instruction — extracted or unchanged — exceeds
- * `TURN_MAP_MAX_PROMPT_BYTES`: a rendered ask still over that whole-ask
- * bound after extraction is replaced by an envelope pointing at the map
- * carrying the complete rendered ask as its `instruction` section, with
- * each prepared input replaced by a bare §name reference into the same
- * map (not duplicated verbatim, and with no self-reference to the hashed
- * map path). `registerMap`, when given,
- * learns each published path so the turn can retire them together.
+ * The instruction for one ask: the rendered ask is published in a map beside
+ * the outcome, with each prepared input replaced by its §name reference, and
+ * the wire carries the overlayable short instruction pointing at the map.
+ * `registerMap`, when given, learns the published path so the turn can retire
+ * its maps together.
  */
 export function applyTurnMap(
   prompt: string,
   values: Readonly<Record<string, unknown>>,
   facts: TurnMapFacts,
   registerMap?: (mapPath: string) => void,
+  library: PromptLibrary = builtinPrompts(),
 ): MappedAsk {
   const sections = turnMapSections(prompt, values);
   const longestFirst = [...sections].sort(
     (a, b) =>
       utf8Length(b.value) - utf8Length(a.value) || a.name.localeCompare(b.name),
   );
-  if (sections.length > 0) {
-    const content = renderMap(sections, facts, values);
-    const mapPath = mapPathFor(facts.outcomePath, content);
-    let instruction = prompt;
-    for (const section of longestFirst) {
-      instruction = instruction
-        .split(section.value)
-        .join(`${mapPath} §${section.name}`);
-    }
-    const pointer =
-      `Context map prepared for you: \`${mapPath}\` — starting point in ` +
-      `building context. Start with the map's Sections index and read only ` +
-      `the line ranges you need (§name) instead of the whole map; prepared ` +
-      `inputs are there instead of inline below.\n\n`;
-    const candidate = `${pointer}${instruction}`;
-    if (utf8Length(candidate) <= TURN_MAP_MAX_PROMPT_BYTES) {
-      const publishedPath = publishTurnMap(facts.outcomePath, content);
-      registerMap?.(publishedPath);
-      return {
-        prompt: candidate,
-        mapPath: publishedPath,
-        mapBytes: utf8Length(content),
-      };
-    }
-  } else if (utf8Length(prompt) <= TURN_MAP_MAX_PROMPT_BYTES) {
-    return { prompt };
-  }
   const instructionName = instructionSectionName(sections);
   let instructionValue = prompt;
   for (const section of longestFirst) {
-    instructionValue = instructionValue
-      .split(section.value)
-      .join(`§${section.name}`);
+    const occursOnce = prompt.split(section.value).length - 1 === 1;
+    if (utf8Length(section.value) > TURN_MAP_MIN_BYTES || occursOnce) {
+      instructionValue = replaceSectionValue(
+        instructionValue,
+        section.value,
+        `§${section.name}`,
+      );
+    }
   }
   const mapSections: TurnMapSection[] = [
     { name: instructionName, value: instructionValue },
     ...sections,
   ];
-  const content = renderMap(mapSections, facts, values);
+  const validateCmd = validateCommandOf(facts, values);
+  const validateInvocation =
+    validateCmd === "" ? "" : `${validateCmd} ${shellQuote(facts.outcomePath)}`;
+  const sharedExtras = {
+    context_map_instruction_section: instructionName,
+    context_map_section_names: mapSections
+      .map((section) => `§${section.name}`)
+      .join(", "),
+  };
+  const renderContent = (sectionsText: string): string =>
+    library.render(
+      MAP_TEMPLATE,
+      templateVars(values, facts, validateInvocation, {
+        ...sharedExtras,
+        context_map_sections: sectionsText,
+      }),
+    );
+  // The index ranges depend on where the template places the sections
+  // block, which only the rendered map knows; the block's line count is
+  // range-independent, so a second render with the learned offset is exact.
+  // `sectionsHeaderLine` validates the candidate heading against the first
+  // index line, since a prepared value rendered before the block may itself
+  // contain a `## Sections` line.
+  let sectionsText = renderSections(mapSections, 0);
+  let content = renderContent(sectionsText);
+  const headerLine = sectionsHeaderLine(content, mapSections);
+  if (headerLine > 0) {
+    sectionsText = renderSections(mapSections, headerLine);
+    content = renderContent(sectionsText);
+  }
   const mapPath = mapPathFor(facts.outcomePath, content);
-  const envelope = renderEnvelope(
+  const instruction = renderInstruction(
+    library,
     mapPath,
-    instructionName,
-    mapSections.map((section) => section.name),
-    facts,
-    values,
+    templateVars(values, facts, validateInvocation, {
+      ...sharedExtras,
+      context_map_sections: sectionsText,
+      context_map_path: mapPath,
+    }),
   );
   const publishedPath = publishTurnMap(facts.outcomePath, content);
   registerMap?.(publishedPath);
   return {
-    prompt: envelope,
+    prompt: instruction,
     mapPath: publishedPath,
     mapBytes: utf8Length(content),
   };
@@ -409,20 +490,11 @@ export function mappedAskResult(
   values: Readonly<Record<string, unknown>>,
   facts: TurnMapFacts,
   register?: (mapPath: string) => void,
+  library: PromptLibrary = builtinPrompts(),
 ): MappedAsk {
-  const fromValues = values.validate_cmd;
-  const fromFacts = facts.validateCmd;
-  const validateCmd =
-    typeof fromValues === "string" && fromValues !== ""
-      ? fromValues
-      : typeof fromFacts === "string" && fromFacts !== ""
-        ? fromFacts
-        : undefined;
+  const command = validateCommandOf(facts, values);
   const nextFacts: TurnMapFacts = { ...facts };
-  if (validateCmd !== undefined) {
-    nextFacts.validateCmd = validateCmd;
-  } else {
-    delete nextFacts.validateCmd;
-  }
-  return applyTurnMap(prompt, values, nextFacts, register);
+  if (command !== "") nextFacts.validateCmd = command;
+  else delete nextFacts.validateCmd;
+  return applyTurnMap(prompt, values, nextFacts, register, library);
 }

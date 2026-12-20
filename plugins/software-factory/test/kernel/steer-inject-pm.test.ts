@@ -102,8 +102,10 @@ function injectedPmTurn(
         "the running PM turn was not steered",
       );
       if (holdMs > 0) await sleep(holdMs);
-      expect(message).toContain("s2");
-      expect(message).toContain("Add a beta note.");
+      // Live injections arrive as context-map pointers; expand before asserting.
+      const expandedMessage = promptWithMap({ prompt: message });
+      expect(expandedMessage).toContain("s2");
+      expect(expandedMessage).toContain("Add a beta note.");
       amendAlpha(runtime, "alpha stays small, beta note added");
       ctx.writeOutcome(
         outcome({

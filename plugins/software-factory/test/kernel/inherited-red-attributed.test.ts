@@ -358,11 +358,15 @@ function expectLandedRun(prompts: string[], records: StepRecord[]): void {
   const revision = prompts[1]!;
   expect(revision).toContain("## Cleanliness revision");
   // The base gates still name the inherited red; the fix ask must not.
-  const findingsLine = revision
-    .split("\n")
-    .find((line) => line.startsWith("- previous acceptance findings:"))!;
-  expect(findingsLine).toContain("### cleanliness");
-  expect(findingsLine).not.toContain("### package");
+  const findingsStart = revision.indexOf("## findings");
+  expect(findingsStart).toBeGreaterThanOrEqual(0);
+  const findingsEnd = revision.indexOf("\n## ", findingsStart + 1);
+  const findingsSection = revision.slice(
+    findingsStart,
+    findingsEnd === -1 ? undefined : findingsEnd,
+  );
+  expect(findingsSection).toContain("### cleanliness");
+  expect(findingsSection).not.toContain("### package");
 
   const taskRecords = records.filter((record) => record.slug === "task");
   const checks = taskRecords.filter((record) => record.step === "checks");

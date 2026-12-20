@@ -52,6 +52,7 @@ async function recoveryStop(
       await runtime.store.listTasks(),
       await runtime.store.listRecords(),
       runtime.configs.process.flows,
+      runtime,
     ),
     stop: "infra",
     cause,

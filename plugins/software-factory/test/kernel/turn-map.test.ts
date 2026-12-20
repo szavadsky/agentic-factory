@@ -3,8 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { SessionRef } from "../../src/harness/types.js";
-import { runAgentTurn } from "../../src/kernel/agent.js";
 import { applyTurnMap } from "../../src/kernel/agent/turn-map.js";
+import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import { outcomeExampleVar } from "../../src/kernel/outcome-example.js";
 import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
@@ -79,9 +79,16 @@ describe("turn context map", () => {
       expect(seen.mapText).toContain(concerns);
       expect(seen.mapText).toContain(plans);
       expect(seen.mapPath).toContain(path.dirname(seen.outcomePath!));
-      // Delivery stays in the instruction: the outcome file and its
-      // validation command are named there, not only in the map.
-      expect(prompt).toContain("Validate before ending the turn");
+      // Delivery stays in the instruction: the prompt carries the runtime
+      // validate command for the outcome file (its shell-quoted outcome
+      // path), and the map carries the outcome validation line quoting
+      // that same file, not only the prepared evidence.
+      expect(prompt).toContain(shellQuote(seen.outcomePath!));
+      expect(
+        seen
+          .mapText!.split("\n")
+          .some((line) => line.includes(shellQuote(seen.outcomePath!))),
+      ).toBe(true);
       // The recorded prompt size is the pointer prompt actually sent.
       expect(fake.calls[0]!.prompt.length).toBeGreaterThan(0);
       // The schema-derived example rides in the map, verbatim.
@@ -292,6 +299,10 @@ describe("turn context map", () => {
         builtinDir,
         overrides: {
           pm: "OVERLAID ASSIGNMENT\n{{concerns}}\n{{outcome_schema}}",
+          "top/messages/turn-map-instruction":
+            "OVERLAID INSTRUCTION MARKER\nContext map prepared for you: `{{context_map_path}}`\n§{{context_map_instruction_section}}\n{{outcome_path}} {{validate_invocation}}",
+          "top/messages/turn-map":
+            "OVERLAID MAP MARKER\n{{context_map_sections}}",
         },
         defaults: { validate_cmd: "factory validate" },
       });
@@ -309,9 +320,17 @@ describe("turn context map", () => {
         expectation: "any",
       });
       const prompt = fake.calls[0]!.prompt;
-      expect(prompt).toContain("OVERLAID ASSIGNMENT");
+      expect(prompt).toContain("OVERLAID INSTRUCTION MARKER");
+      expect(prompt).not.toContain("OVERLAID ASSIGNMENT");
       expect(prompt).not.toContain("OVERLAID line");
+      expect(seen.mapText).toContain("OVERLAID MAP MARKER");
       expect(seen.mapText).toContain(concerns);
+      // The overlaid role template lands in the map's instruction section.
+      const instructionAt = seen.mapText!.indexOf("## instruction");
+      expect(instructionAt).toBeGreaterThanOrEqual(0);
+      expect(seen.mapText!.slice(instructionAt)).toContain(
+        "OVERLAID ASSIGNMENT",
+      );
     } finally {
       await cleanup(root);
     }
@@ -386,6 +405,17 @@ describe("turn context map retirement", () => {
       fs.writeFileSync(
         path.join(builtinDir, "top", "resumed", "implementer.md"),
         "Resumed ask\n{{missing_resumed_var}}",
+      );
+      fs.mkdirSync(path.join(builtinDir, "top", "messages"), {
+        recursive: true,
+      });
+      fs.writeFileSync(
+        path.join(builtinDir, "top", "messages", "turn-map-instruction.md"),
+        "Context map prepared for you: `{{context_map_path}}`\nWorktree: `{{worktree}}`\nOutcome: {{outcome_path}} {{validate_invocation}}",
+      );
+      fs.writeFileSync(
+        path.join(builtinDir, "top", "messages", "turn-map.md"),
+        "# Turn context map\nWorktree: `{{worktree}}`\nOutcome: {{outcome_path}} {{validate_invocation}}\n{{context_map_sections}}",
       );
       runtime.prompts = loadPromptLibrary({
         builtinDir,

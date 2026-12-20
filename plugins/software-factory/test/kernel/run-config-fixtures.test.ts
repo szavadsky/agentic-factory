@@ -17,7 +17,8 @@ import { type PreflightInput, preflight } from "../../src/kernel/preflight.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
-import { createAcpxStub, type AcpxStub } from "../harness/acpx-stub.js";
+import { createAcpxStub } from "../harness/acpx-stub.js";
+import type { AcpxStub } from "../harness/acpx-stub-types.js";
 import { preflightRefusal } from "./preflight-helpers.js";
 
 const FIXTURE_DIR = path.resolve(import.meta.dir, "../fixtures/run-configs");

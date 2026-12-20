@@ -11,6 +11,7 @@ import {
 import { DELIVERY_STATUS_REL, parseDeliveryStatus } from "./delivery-status.js";
 import type { DeliveryRow } from "./delivery-status-types.js";
 import { derive } from "./derive.js";
+import { devCicdGateCatalog } from "./dev-cicd-gates.js";
 import { readHolds, type Hold } from "./mailbox.js";
 import { rolesByStep } from "./metrics.js";
 import { readCachedPriceTable } from "./openrouter.js";
@@ -218,7 +219,7 @@ export async function collectStatus(
 ): Promise<StatusDocument> {
   const tasks = await source.store.listTasks();
   const records = await source.store.listRecords();
-  const state = derive(tasks, records, source.flows);
+  const state = derive(tasks, records, source.flows, source.gateCatalog);
   const roleByStep = rolesByStep(source.flows);
   const running = inFlightSlugs(records, source.goalLock);
   return buildStatus({
@@ -313,6 +314,7 @@ export function statusSource(runtime: KernelRuntime): StatusSource {
   return {
     store: runtime.store,
     flows: runtime.configs.process.flows,
+    gateCatalog: devCicdGateCatalog(runtime),
     priceIds: runtime.configs.run.priceIds,
     effortLevels: aliasEffortLevels(runtime.configs.run),
     priceSource: runtime.priceSource,

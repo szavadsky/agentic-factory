@@ -6,7 +6,7 @@ import type { CauseKind } from "./types.js";
 
 /**
  * Every signal key with `include/decider/signal/<key>` and
- * `include/decider/verdict/<key>` fragments: the nine raised signals, with the
+ * `include/decider/verdict/<key>` fragments: the ten raised signals, with the
  * two `gates` evidence shapes split.
  */
 export const DECIDER_FRAGMENT_KEYS: readonly string[] = [
@@ -20,6 +20,7 @@ export const DECIDER_FRAGMENT_KEYS: readonly string[] = [
   "overflow",
   "invalid-outcome",
   "merge-failed",
+  "verdict-edit",
 ];
 
 /** The pending signal's key, or "" when the turn renders no signal fragments. */
@@ -41,6 +42,7 @@ export function deciderSignalKey(
     case "overflow":
     case "invalid-outcome":
     case "merge-failed":
+    case "verdict-edit":
       return kind;
     default:
       return "";
