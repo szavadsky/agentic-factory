@@ -223,31 +223,32 @@ function renderSections(
 }
 
 /**
- * Finds the 0-based line of the sections block heading, or -1. A prepared value before
- * the block may contain its own `## Sections` line, so the real block is the one carrying
- * this map's first index line, with its exact byte length.
+ * Renders the map through `renderContent`, probing every `## Sections`
+ * heading followed by a blank line in a zero-offset render. A prepared
+ * value before the real block may mimic a heading and index line, so each
+ * candidate is re-rendered at its own line and accepted only when the
+ * rendered block matches `renderSections` line for line; throws when none
+ * verifies.
  */
-function sectionsHeaderLine(
-  content: string,
+function renderVerifiedSections(
+  renderContent: (sectionsText: string) => string,
   sections: readonly TurnMapSection[],
-): number {
-  const first = sections[0];
-  if (!first) return -1;
-  const firstBytes = utf8Length(first.value);
-  const lines = content.split("\n");
-  for (let i = 0; i + 2 < lines.length; i++) {
-    const indexLine = lines[i + 2];
-    if (lines[i] !== "## Sections" || lines[i + 1] !== "" || !indexLine)
-      continue;
-    const match =
-      /^- §(.+) — lines (\d+)-(\d+) \(1-based inclusive\), (\d+) bytes$/.exec(
-        indexLine,
-      );
-    if (match && match[1] === first.name && Number(match[4]) === firstBytes) {
-      return i;
-    }
+): { content: string; sectionsText: string } {
+  const probeLines = renderContent(renderSections(sections, 0)).split("\n");
+  for (let i = 0; i + 1 < probeLines.length; i++) {
+    if (probeLines[i] !== "## Sections" || probeLines[i + 1] !== "") continue;
+    const sectionsText = renderSections(sections, i);
+    const content = renderContent(sectionsText);
+    const expectedLines = sectionsText.split("\n");
+    const renderedLines = content.split("\n");
+    const matches =
+      renderedLines.length >= i + expectedLines.length &&
+      expectedLines.every((line, index) => renderedLines[i + index] === line);
+    if (matches) return { content, sectionsText };
   }
-  return -1;
+  throw new Error(
+    "turn context map sections block unverifiable: no `## Sections` candidate reproduced the expected sections block",
+  );
 }
 
 function publishError(file: string, error: unknown): Error {
@@ -441,19 +442,12 @@ export function applyTurnMap(
         context_map_sections: sectionsText,
       }),
     );
-  // The index ranges depend on where the template places the sections
-  // block, which only the rendered map knows; the block's line count is
-  // range-independent, so a second render with the learned offset is exact.
-  // `sectionsHeaderLine` validates the candidate heading against the first
-  // index line, since a prepared value rendered before the block may itself
-  // contain a `## Sections` line.
-  let sectionsText = renderSections(mapSections, 0);
-  let content = renderContent(sectionsText);
-  const headerLine = sectionsHeaderLine(content, mapSections);
-  if (headerLine > 0) {
-    sectionsText = renderSections(mapSections, headerLine);
-    content = renderContent(sectionsText);
-  }
+  // The index ranges depend on where the template places the sections block,
+  // so candidates are re-rendered at their own offset until one verifies.
+  const { content, sectionsText } = renderVerifiedSections(
+    renderContent,
+    mapSections,
+  );
   const mapPath = mapPathFor(facts.outcomePath, content);
   const instruction = renderInstruction(
     library,

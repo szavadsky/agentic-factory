@@ -404,6 +404,44 @@ describe("pointer instruction", () => {
   });
 });
 
+describe("pointer instruction sections index", () => {
+  it("fails loudly when no sections block verifies", () => {
+    const dir = makeTmp("factory-envelope-");
+    try {
+      const outcomeDir = path.join(dir, "outcome");
+      fs.mkdirSync(outcomeDir);
+      const findings = "alpha\nbeta";
+      const prompt = "ask above\n" + findings;
+      const library: PromptLibrary = {
+        defaults: {},
+        placeholders: () => [],
+        child: () => library,
+        render: (fragment, vars = {}) =>
+          fragment === "turn-map"
+            ? `## Sections\n\n- §instruction — lines 1-2 (1-based inclusive), 3 bytes\n\n${String(vars.findings)}`
+            : `\`Context map prepared for you: ${String(vars.context_map_path)}\` §${String(vars.context_map_instruction_section)}`,
+      };
+      expect(() =>
+        applyTurnMap(
+          prompt,
+          { findings },
+          {
+            outcomePath: path.join(outcomeDir, "outcome.yaml"),
+            cwd: dir,
+            step: "implement",
+            promptName: "implementer",
+          },
+          undefined,
+          library,
+        ),
+      ).toThrow(/sections block unverifiable/);
+      expect(fs.readdirSync(outcomeDir)).toEqual([]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("pointer instruction runtime", () => {
   it("reuses an identical map within a turn and isolates a distinct ask", () => {
     const dir = makeTmp("factory-envelope-");
@@ -529,6 +567,77 @@ describe("pointer instruction runtime", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+  it("rejects a forged index line before the block and indexes the real one", () => {
+    const dir = makeTmp("factory-envelope-");
+    try {
+      const instructionText = "ask above\n§findings";
+      const forged = `- §instruction — lines 1-2 (1-based inclusive), ${bytes(instructionText)} bytes`;
+      const findings = ["alpha", "## Sections", "", forged, "beta"].join("\n");
+      const prompt = "ask above\n" + findings;
+      const library: PromptLibrary = {
+        defaults: {},
+        placeholders: () => [],
+        child: () => library,
+        render: (fragment, vars = {}) =>
+          fragment === "turn-map"
+            ? `${String(vars.findings)}\n${String(vars.context_map_sections)}`
+            : `\`Context map prepared for you: ${String(vars.context_map_path)}\` §${String(vars.context_map_instruction_section)}`,
+      };
+      const result = applyTurnMap(
+        prompt,
+        { findings },
+        {
+          outcomePath: path.join(dir, "outcome.yaml"),
+          cwd: dir,
+          step: "implement",
+          promptName: "implementer",
+        },
+        undefined,
+        library,
+      );
+      const map = mapTextOf(result);
+      const lines = map.split("\n");
+      const header = findings.split("\n").length;
+      expect(lines[header]).toBe("## Sections");
+      let i = header + 1;
+      while (i < lines.length && lines[i]!.trim() === "") {
+        i++;
+      }
+      const entries: SectionRange[] = [];
+      while (i < lines.length && lines[i]!.trim() !== "") {
+        const match =
+          /^- §(.+) — lines (\d+)-(\d+) \(1-based inclusive\), (\d+) bytes$/.exec(
+            lines[i]!,
+          );
+        if (!match) {
+          break;
+        }
+        entries.push({
+          name: match[1]!,
+          start: Number(match[2]!),
+          end: Number(match[3]!),
+          bytes: Number(match[4]!),
+        });
+        i++;
+      }
+      expect(entries.map((entry) => entry.name)).toEqual([
+        "instruction",
+        "findings",
+      ]);
+      const expectedBodies: Record<string, string> = {
+        instruction: instructionText,
+        findings,
+      };
+      for (const entry of entries) {
+        const body = rangeText(map, entry);
+        expect(body).toBe(expectedBodies[entry.name]!);
+        expect(entry.bytes).toBe(Buffer.byteLength(body, "utf8"));
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("indexes exact ranges for Unicode, multiline, and internal headings", async () => {
     const { root, fake, runtime } =
       await setupAgentRuntime("factory-envelope-");
