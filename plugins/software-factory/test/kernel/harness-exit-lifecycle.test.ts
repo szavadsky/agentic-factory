@@ -7,13 +7,17 @@ import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
 import { runPromptProcess } from "../../src/harness/acpx/turn/process.js";
 import type { AcpxRuntime } from "../../src/harness/acpx/turn/types.js";
 import {
+  HARNESS_KILL_GRACE_MS,
   HARNESS_LIVE_SETTLE_GRACE_MS,
+  HARNESS_STDIN_SETTLE_MS,
+  HARNESS_TERM_GRACE_MS,
   HARNESS_YIELD_GRACE_MS,
 } from "../../src/harness/exit.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget } from "../../src/kernel/flow-context.js";
+import { SPAWN_ALLOWANCE_MS } from "../helpers/host-latency.js";
 import { spawnLiveSeam, waitDead, waitForPid } from "../helpers/process.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -30,6 +34,18 @@ const agentVars = {
   steers_index: "none",
 };
 
+// Post-yield budget for the shared exit chain plus slack for load-delayed replies.
+const YIELD_EXIT_BOUND_MS =
+  HARNESS_YIELD_GRACE_MS +
+  HARNESS_STDIN_SETTLE_MS +
+  HARNESS_TERM_GRACE_MS +
+  HARNESS_KILL_GRACE_MS +
+  5_000;
+
+// Loaded Windows spawns take ~10s (helpers/host-latency.ts), so the omp
+// protocol ready handshake must outlast the spawn, not only the idle case.
+const READY_TIMEOUT_MS = 5_000 + SPAWN_ALLOWANCE_MS;
+
 function killGroupBestEffort(pgid: number | undefined): void {
   if (pgid !== undefined && pgid > 1) hostOs().killGroup(pgid, "SIGKILL");
 }
@@ -43,7 +59,7 @@ function quote(value: string): string {
  * FI-108 shape where stdin stays open and the record would idle until the
  * wall bound without the shared yield grace.
  */
-function yieldingOmpScript(strayFile: string): string {
+function yieldingOmpScript(strayFile: string, yieldFile: string): string {
   return `import fs from "node:fs";
 const sleeperMode = process.argv.includes("-e");
 import readline from "node:readline";
@@ -59,6 +75,7 @@ rl.on("line", (line) => {
   try { frame = JSON.parse(line); } catch { return; }
   if (frame.type === "prompt") {
     write({ type: "message_end", message: { role: "assistant", usage: { input: 5, output: 3 }, stopReason: "stop" } });
+    fs.writeFileSync(${JSON.stringify(yieldFile)}, String(Date.now()));
     write({ type: "agent_end", yielded: true, messages: [] });
     // No prompt_result: the harness yielded but never settles the prompt.
   } else if (frame.type === "get_session_stats") {
@@ -81,6 +98,7 @@ setInterval(() => {}, 1000);
 function sigtermIgnoringOmpScript(
   strayFile: string,
   leaderFile: string,
+  yieldFile: string,
 ): string {
   return `import fs from "node:fs";
 const sleeperMode = process.argv.includes("-e");
@@ -100,6 +118,7 @@ rl.on("line", (line) => {
   try { frame = JSON.parse(line); } catch { return; }
   if (frame.type === "prompt") {
     write({ type: "message_end", message: { role: "assistant", usage: { input: 5, output: 3 }, stopReason: "stop" } });
+    fs.writeFileSync(${JSON.stringify(yieldFile)}, String(Date.now()));
     write({ type: "agent_end", yielded: true, messages: [] });
   } else if (frame.type === "get_session_stats") {
     write({ id: frame.id, type: "response", command: frame.type, success: true, data: { sessionId: "s", tokens: { input: 5, output: 3 }, cost: 0 } });
@@ -157,12 +176,22 @@ describe("harness exit lifecycle", () => {
     const planPath = path.join(runtime.store.goalDir, "plan.md");
     fs.writeFileSync(planPath, "# Plan\n", "utf8");
     // Yields (turn returns done, no outcome) but never exits.
-    fake.isLive = () => true;
+    const liveChecks: number[] = [];
+    fake.isLive = () => {
+      liveChecks.push(Date.now());
+      return true;
+    };
     fake.waitExit = () => new Promise(() => {});
-    fake.script((req) => fakeTurnResult(req, { text: "yielded" }));
-    const wallMs = 15_000;
+    let yieldedAtMs = 0;
+    fake.script((req) => {
+      yieldedAtMs = Date.now();
+      return fakeTurnResult(req, { text: "yielded" });
+    });
+    // The wall runs from turn start, so pre-yield kernel setup under gate
+    // load must not eat the grace window and truncate it to the wall.
+    const wallMs = 15_000 + SPAWN_ALLOWANCE_MS;
     try {
-      const started = Date.now();
+      const startedMs = Date.now();
       const result = await runAgentTurn(runtime, {
         target: boundaryTarget(runtime, "architect"),
         cwd: dir,
@@ -171,16 +200,24 @@ describe("harness exit lifecycle", () => {
         expectation: "any",
         timeouts: { responseMs: 0, noProgressMs: 0, abortMs: wallMs },
       });
-      const elapsed = Date.now() - started;
+      const finishedMs = Date.now();
       expect(fake.calls).toHaveLength(1);
+      expect(yieldedAtMs).toBeGreaterThan(0);
+      expect(liveChecks.length).toBeGreaterThan(1);
+      // The live-settle grace decision is the wait loop's end: from the first
+      // liveness probe to the probe that ends the wait, before stray cleanup,
+      // record commit and status refresh.
+      const graceWaitMs = liveChecks[liveChecks.length - 1]! - liveChecks[0]!;
+      expect(liveChecks[0]!).toBeGreaterThanOrEqual(yieldedAtMs);
+      expect(graceWaitMs).toBeGreaterThanOrEqual(HARNESS_LIVE_SETTLE_GRACE_MS);
+      expect(graceWaitMs).toBeLessThan(HARNESS_LIVE_SETTLE_GRACE_MS + 5_000);
+      // Record and cleanup still fit the original per-test bound.
+      expect(finishedMs - startedMs).toBeLessThan(20_000);
       expect(result.record.stop).toEqual({
         kind: "infra",
         cause: "timeout",
         details: `harness live-settle grace ${HARNESS_LIVE_SETTLE_GRACE_MS}ms exceeded`,
       });
-      // Within the live-settle grace plus slack, far short of the wall.
-      expect(elapsed).toBeLessThan(HARNESS_LIVE_SETTLE_GRACE_MS + 5_000);
-      expect(elapsed).toBeLessThan(wallMs);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -191,30 +228,33 @@ describe("harness exit lifecycle", () => {
     const dir = path.join(tmp, "wt");
     fs.mkdirSync(dir, { recursive: true });
     const strayFile = path.join(dir, "omp-yield-stray.pid");
+    const yieldFile = path.join(dir, "omp-yield.at");
     const binary = writeStubExecutable(
       tmp,
       "fake-omp.js",
-      yieldingOmpScript(strayFile),
+      yieldingOmpScript(strayFile, yieldFile),
     );
     const harness = new OmpHarness({
       retention: "short",
       binary,
       sessionDir: path.join(tmp, "sessions"),
-      readyTimeoutMs: 5_000,
+      readyTimeoutMs: READY_TIMEOUT_MS,
     });
     const { pid: livePid, release: releaseLive } = spawnLiveSeam(dir);
     let strayPid: number | undefined;
     try {
-      const started = Date.now();
       const result = await harness.turn({
         model: { id: "provider/fixture" },
         cwd: dir,
         prompt: "go",
         timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 30_000 },
       });
-      const elapsed = Date.now() - started;
-      // Yield grace + abort grace + close: bounded, far short of the wall.
-      expect(elapsed).toBeLessThan(20_000);
+      // Grace is measured from the yield, not turn start, so setup cost is
+      // not grace and a wall ending (grace disabled) reports the abort tier
+      // and blows past the bound.
+      expect(
+        Date.now() - Number(fs.readFileSync(yieldFile, "utf8")),
+      ).toBeLessThan(YIELD_EXIT_BOUND_MS);
       expect(result.stop).toEqual({
         kind: "infra",
         cause: "timeout",
@@ -238,30 +278,34 @@ describe("harness exit lifecycle", () => {
     fs.mkdirSync(dir, { recursive: true });
     const strayFile = path.join(dir, "omp-kill-stray.pid");
     const leaderFile = path.join(dir, "omp-kill-leader.pid");
+    const yieldFile = path.join(dir, "omp-kill-yield.at");
     const binary = writeStubExecutable(
       tmp,
       "fake-omp.js",
-      sigtermIgnoringOmpScript(strayFile, leaderFile),
+      sigtermIgnoringOmpScript(strayFile, leaderFile, yieldFile),
     );
     const harness = new OmpHarness({
       retention: "short",
       binary,
       sessionDir: path.join(tmp, "sessions"),
-      readyTimeoutMs: 5_000,
+      readyTimeoutMs: READY_TIMEOUT_MS,
     });
     const { pid: livePid, release: releaseLive } = spawnLiveSeam(dir);
     let strayPid: number | undefined;
     let leaderPid: number | undefined;
     try {
-      const started = Date.now();
       const result = await harness.turn({
         model: { id: "provider/fixture" },
         cwd: dir,
         prompt: "go",
         timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 30_000 },
       });
-      const elapsed = Date.now() - started;
-      expect(elapsed).toBeLessThan(20_000);
+      // Grace is measured from the yield, not turn start, so setup cost is
+      // not grace and a wall ending (grace disabled) reports the abort tier
+      // and blows past the bound.
+      expect(
+        Date.now() - Number(fs.readFileSync(yieldFile, "utf8")),
+      ).toBeLessThan(YIELD_EXIT_BOUND_MS);
       expect(result.stop).toEqual({
         kind: "infra",
         cause: "timeout",
@@ -294,7 +338,7 @@ describe("harness exit lifecycle", () => {
       retention: "short",
       binary,
       sessionDir: path.join(tmp, "sessions"),
-      readyTimeoutMs: 5_000,
+      readyTimeoutMs: READY_TIMEOUT_MS,
     });
     try {
       const started = Date.now();
