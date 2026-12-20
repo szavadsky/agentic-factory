@@ -7,7 +7,6 @@ import { parseWorktreeEntries } from "../../core/git/status.js";
 import { repoTarget, resolveLayoutFile } from "../config/load.js";
 import { resolveRepoManifest } from "../config/manifest.js";
 import { repositoryId } from "../config/paths.js";
-import { reapGateProcesses } from "../gates.js";
 import type {
   GoalPaths,
   TaskFile,
@@ -22,7 +21,7 @@ import {
   taskWorktreesRoot,
 } from "../worktree/names.js";
 import { addWorktree, branchExistsAt } from "../worktree/add.js";
-import { pruneSweptWorktrees } from "../worktree/sweep.js";
+import { removeWorktree } from "../worktree/sweep.js";
 
 /** The primary repo's goal paths; the repo set contract keeps it first. */
 function primary(ctx: TaskTreeContext): GoalPaths {
@@ -76,16 +75,7 @@ async function removeTreeRepo(
   index: number,
   wt: string,
 ): Promise<void> {
-  const paths = ctx.repoPaths[index]!;
-  await reapGateProcesses(wt);
-  await ctx.repos[index]!.writeLock.runExclusive(async () => {
-    await git(paths.repoRoot, ["worktree", "remove", "--force", wt], {
-      allowFail: true,
-    });
-  });
-  if (fs.existsSync(wt)) fs.rmSync(wt, { recursive: true, force: true });
-  // Prune after the fs.rm fallback, which can orphan the registration.
-  await pruneSweptWorktrees(paths.repoRoot);
+  await removeWorktree(ctx.repos[index]!, ctx.repoPaths[index]!.repoRoot, wt);
 }
 
 /**

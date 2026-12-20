@@ -652,6 +652,7 @@
         "test/kernel/two-goal-checkout.test.ts",
         "test/kernel/worktree-sweep.test.ts",
         "test/kernel/reclaim.test.ts",
+        "test/kernel/worktree-reclaim-lock.test.ts",
         "test/kernel/reclaim-wiring.test.ts",
         "test/kernel/goal-worktree-cleanup.test.ts",
         "test/kernel/worktree-registration.test.ts",
