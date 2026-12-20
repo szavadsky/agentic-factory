@@ -516,6 +516,7 @@
         "test/kernel/flow-delivery-standalone-upscope-same-launch.test.ts",
         "test/kernel/flow-delivery-standalone-upscope.test.ts",
         "test/kernel/upscope-merge-follow-up.test.ts",
+        "test/kernel/upscope-chain-dispositions.test.ts",
         "test/kernel/upscope-fix-round-carry.test.ts",
         "test/kernel/upscope-landing-revision-scope.test.ts",
         "test/kernel/flow-delivery.test.ts",
