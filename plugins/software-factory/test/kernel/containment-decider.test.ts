@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
+import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
 import { causeText, task } from "./helpers.js";
 import { scriptDecider, scriptStallLeave, whenTurn } from "./s2-helpers.js";
 import {
@@ -10,8 +11,10 @@ import {
 } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
+const TASK_BRANCH = "factory-task/demo/task";
+
 function registerAgentContainmentPart1(): void {
-  it("parks a turn that writes outside its worktree and switches branch when the decider rejects it", async () => {
+  it("parks a turn that writes outside its worktree and switches branch when the decider rejects the rogue branch", async () => {
     await runDispatchScenario({
       tasks: [task("task", { scope: ["task.txt"] })],
       script: (harness, { repo, checkout }) => {
@@ -30,13 +33,22 @@ function registerAgentContainmentPart1(): void {
         });
         scriptStallLeave(harness, ["task"]);
       },
-      assert: ({ dispatch, records, state, harness, checkout }) => {
+      assert: ({
+        dispatch,
+        records,
+        repo,
+        runtime,
+        state,
+        harness,
+        checkout,
+      }) => {
         const steps = (step: string) => records.filter((r) => r.step === step);
         expect(dispatch.reason).toBe("boundary");
         expect(state.tasks.task!.status).toBe("parked");
         const cause = causeText(state.tasks.task!.cause);
         expect(cause).toContain("containment:");
-        expect(cause).toContain('not the task branch "factory-task/demo/task"');
+        expect(cause).toContain('is on "rogue"');
+        expect(cause).toContain(`not the task branch "${TASK_BRANCH}"`);
         expect(cause).toContain("rogue branch and outside write stand");
         expect(cause).not.toContain("files changed outside the worktree");
         const incident = records.find((r) => r.step === "containment")!;
@@ -51,6 +63,16 @@ function registerAgentContainmentPart1(): void {
         expect(steps("merge")).toHaveLength(0);
         expect(fs.existsSync(path.join(checkout, "OUTSIDE.txt"))).toBe(true);
         expect(fs.existsSync(path.join(checkout, "task.txt"))).toBe(false);
+        const worktree = taskWorktreePath(runtime, "task");
+        expect(
+          repo
+            .git(["rev-parse", "--abbrev-ref", "HEAD"], { cwd: worktree })
+            .stdout.trim(),
+        ).toBe("rogue");
+        expect(
+          repo.git(["show", `${TASK_BRANCH}:task.txt`], { allowFail: true })
+            .code,
+        ).not.toBe(0);
       },
     });
   }, 60_000);
@@ -167,10 +189,74 @@ function registerAgentContainmentPart11(): void {
   );
 }
 
+function registerAgentContainmentPart12(): void {
+  it("parks a branch-switching breaching turn and keeps one outside-change incident", async () => {
+    await runDispatchScenario({
+      tasks: [task("task", { scope: ["task.txt"] })],
+      script: (harness, { repo, checkout }) => {
+        harness.script((req, ctx) => {
+          repo.git(["checkout", "-b", "rogue"], { cwd: req.cwd! });
+          fs.writeFileSync(path.join(checkout, "OUTSIDE.txt"), "rogue\n");
+          fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n");
+          ctx.writeOutcome(
+            outcome({
+              summary: "implemented",
+              changeSummary: "add task.txt",
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        scriptStallLeave(harness, ["task"]);
+      },
+      assert: ({
+        dispatch,
+        records,
+        repo,
+        runtime,
+        state,
+        harness,
+        checkout,
+      }) => {
+        const byKind = (kind: string) =>
+          records.filter((r) => r.cause?.kind === kind);
+        const steps = (step: string) => records.filter((r) => r.step === step);
+        expect(dispatch.reason).toBe("boundary");
+        expect(state.tasks.task!.status).toBe("parked");
+        const cause = causeText(state.tasks.task!.cause);
+        expect(cause).toContain("containment:");
+        expect(cause).toContain('is on "rogue"');
+        expect(cause).toContain(`not the task branch "${TASK_BRANCH}"`);
+        expect(steps("decide")).toHaveLength(1);
+        expect(steps("merge")).toHaveLength(0);
+        expect(steps("park")).toHaveLength(1);
+        expect(steps("park")[0]!.cause?.kind).toBe("containment");
+        expect(steps("containment")).toHaveLength(1);
+        expect(byKind("outside-change")).toHaveLength(1);
+        expect(steps("containment")[0]!.cause?.detail).toContain("OUTSIDE.txt");
+        expect(harness.calls.length).toBe(3);
+        expect(fs.existsSync(path.join(checkout, "OUTSIDE.txt"))).toBe(true);
+        expect(fs.existsSync(path.join(checkout, "task.txt"))).toBe(false);
+        const worktree = taskWorktreePath(runtime, "task");
+        expect(
+          repo
+            .git(["rev-parse", "--abbrev-ref", "HEAD"], { cwd: worktree })
+            .stdout.trim(),
+        ).toBe("rogue");
+        expect(
+          repo.git(["show", `${TASK_BRANCH}:task.txt`], { allowFail: true })
+            .code,
+        ).not.toBe(0);
+      },
+    });
+  }, 60_000);
+}
+
 describe("agent containment", () => {
   registerAgentContainmentPart1();
 
   registerAgentContainmentPart10();
 
   registerAgentContainmentPart11();
+
+  registerAgentContainmentPart12();
 });

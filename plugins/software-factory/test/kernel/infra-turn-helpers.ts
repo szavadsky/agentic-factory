@@ -79,3 +79,21 @@ export function scriptInfraVerdict(
     { when: whenTurn({ step: "infra" }) },
   );
 }
+
+/** An implement turn that throws like a kernel exception in dispatch. */
+export function scriptThrowingImplement(
+  harness: FakeHarness,
+  capture: { calls: number },
+  opts: { fallback?: boolean } = {},
+): void {
+  harness.script(
+    () => {
+      capture.calls += 1;
+      throw new Error("simulated kernel throw");
+    },
+    {
+      when: whenTurn({ slug: "alpha", step: "implement" }),
+      fallback: opts.fallback ?? false,
+    },
+  );
+}
