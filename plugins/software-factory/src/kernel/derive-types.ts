@@ -117,8 +117,8 @@ export interface ReduceState {
   cleanlinessAccepted: string[];
   /** A non-authoring verdict turn's unjudged tree delta awaiting correction or justification. */
   verdictEdit?: VerdictEditDelta;
-  /** Judged tree a verdict-edit correction restored; its round repeats no fingerprint. */
-  verdictCorrectionTree?: string;
+  /** Judged tree a verdict-edit correction restored; the exemption from repeating its fingerprint is scoped to that round. */
+  verdictCorrection?: { tree: string; round: number };
   /** The gate fix came from merged-result gates: green checks merge, skipping review. */
   mergeFix: boolean;
   /** The last review's `changes` still awaits its answer. */

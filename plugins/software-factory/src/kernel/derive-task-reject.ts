@@ -22,6 +22,7 @@ export function startFixRound(
   state.cleanlinessRevision = false;
   state.cleanlinessJustified = false;
   state.mergeFix = false;
+  state.verdictCorrection = undefined;
   state.phase = context.firstStep;
   state.changesPending = true;
   state.pendingChecks = null;

@@ -157,9 +157,15 @@ function noteVerdictEdit(
     rec.tree !== undefined &&
     rec.tree === before.priorTree
   ) {
-    state.verdictCorrectionTree = before.priorTree;
+    state.verdictCorrection = { tree: before.priorTree, round: rec.round };
   } else if (state.verdictEdit !== undefined && state.verdictEdit !== before) {
-    state.verdictCorrectionTree = undefined;
+    state.verdictCorrection = undefined;
+  } else if (
+    state.verdictCorrection !== undefined &&
+    ((rec.tree !== undefined && rec.tree !== state.verdictCorrection.tree) ||
+      rec.round !== state.verdictCorrection.round)
+  ) {
+    state.verdictCorrection = undefined;
   }
 }
 
@@ -268,7 +274,8 @@ function takeCreationAdvance(
  * zero-edit gate fix awaiting its reminder outcome, and a zero-edit on an
  * already-green tree all repeat a tree by design, so they skip it and the
  * round budget bounds the loop instead. A correction restoring the judged
- * tree repeats the author's fingerprint by design.
+ * tree in the round recorded on the correction repeats the author's
+ * fingerprint by design; a later round landing on that tree does not.
  */
 function trackFingerprint(
   context: ReduceContext,
@@ -311,10 +318,11 @@ function trackFingerprint(
     committedNothing(context.task, rec, priorTree);
   const verdictCorrection =
     (state.verdictEdit !== undefined ||
-      state.verdictCorrectionTree !== undefined) &&
+      state.verdictCorrection !== undefined) &&
     rec.tree !== undefined &&
     (rec.tree === state.verdictEdit?.priorTree ||
-      rec.tree === state.verdictCorrectionTree) &&
+      (rec.tree === state.verdictCorrection?.tree &&
+        state.verdictCorrection?.round === rec.round)) &&
     answeredStep !== undefined &&
     !isNonAuthoringVerdictStep(answeredStep, rec.step);
   const fp =
