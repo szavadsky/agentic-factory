@@ -397,6 +397,7 @@
         "test/kernel/summary.test.ts",
         "test/kernel/task-deps.test.ts",
         "test/kernel/task-design.test.ts",
+        "test/kernel/task-design-pm.test.ts",
         "test/kernel/task-related-intent-slugs.test.ts",
         "test/kernel/tasks-unreadable.test.ts",
         "test/kernel/tasks.test.ts",
