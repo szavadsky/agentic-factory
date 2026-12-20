@@ -10,13 +10,8 @@ import { scriptMeta } from "../../record.js";
 import { pmRuleFinding } from "../rules.js";
 import type { LiveSteerSessions } from "../../sessions.js";
 import type { KernelRuntime, Outcome, State, TaskFile } from "../../types.js";
-import {
-  failureReasons,
-  NO_TURN_INPUTS,
-  rungSteps,
-  runPmTurn,
-  setupPmTurn,
-} from "../ladder.js";
+import { failureReasons, rungSteps, setupPmTurn } from "../ladder.js";
+import { NO_TURN_INPUTS, runPmTurn } from "../pm-turn.js";
 import { recordPmRejection } from "../reject.js";
 import { steerLadderNote } from "../prompts.js";
 import {

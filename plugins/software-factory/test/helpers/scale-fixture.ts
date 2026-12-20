@@ -42,7 +42,7 @@ import {
   formatPlanList,
   planBullets,
 } from "../../src/kernel/plan-file.js";
-import { NO_TURN_INPUTS } from "../../src/kernel/pm/ladder.js";
+import { NO_TURN_INPUTS } from "../../src/kernel/pm/pm-turn.js";
 import { openConcernBrief } from "../../src/kernel/pm/prompts-briefs.js";
 import { pmTurnVars } from "../../src/kernel/pm/prompts.js";
 import { concernTurnBatch, ownedDebts } from "../../src/kernel/pm/holds.js";
