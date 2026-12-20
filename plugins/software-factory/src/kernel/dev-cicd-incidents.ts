@@ -6,18 +6,19 @@
  * repeat of an owned incident is a pending raise carrying that disposition;
  * the pipeline admission coalesces it without running. A `cannot close`
  * verdict stays pending on its emergency repair task until it lands or a
- * cicd-escalation record owns the incident.
+ * cicd-escalation record owns the incident. A matching settled green on any
+ * record ends the incident's evidence lifetime after its verdict, so a fresh
+ * failure reopens instead of merging into a stale advisory/owned scope;
+ * pending incidents without a verdict keep pipeline adjudication.
  */
 
-import type { CheckResult } from "../core/checks/types.js";
 import { normalizeConcernText, recordedConcernId } from "../core/concerns.js";
-import { taskLandedMaps } from "./concern-identities.js";
+import { buildConcernAliases, taskLandedMaps } from "./concern-identities.js";
+import { stripTimestamps } from "./gate-identity-ledger-identities.js";
 import {
   DEV_PIPELINE_STEP,
   type DevCicdGateCatalog,
 } from "./dev-cicd-types.js";
-import { resolveDevCicdGateName } from "./gate-identity-ledger-identities.js";
-import { isCleanupUnresolved } from "./gates-normalise.js";
 import { CICD_ESCALATION_STEP } from "./cicd-repair-types.js";
 import type {
   CicdEscalationDue,
@@ -34,6 +35,12 @@ import {
   isGating,
   ownedDisposition,
 } from "./dev-cicd-incidents-pipeline.js";
+import {
+  applyMatchingGreen,
+  escalationConcernIds,
+  escalationSeqOf,
+  taskLinksConcernIds,
+} from "./dev-cicd-incidents-lifetime.js";
 
 const IGNORED_STEPS = new Set([
   "architect",
@@ -62,7 +69,7 @@ export function cicdIncidentIdentity(concern: RaisedConcern): string {
 }
 
 function concernEvidenceKey(value: string | undefined): string {
-  return normalizeConcernText(value ?? "");
+  return normalizeConcernText(stripTimestamps(value ?? ""));
 }
 
 function sourceLabel(rec: StepRecord): string {
@@ -92,54 +99,38 @@ function raisedConcern(
  * recurrence rather than a repeat. A repeat raised while the repair was still
  * pending keeps its `repeatOf` until the next raise or coalescing record, which
  * `dispositionLandedBefore` closes; ownership is judged when the raise lands.
+ * An escalated incident also closes when a task citing the escalation record's
+ * concern lands after it.
  */
-function applyRepairLanding(incidents: Incident[], rec: StepRecord): void {
+function applyRepairLanding(
+  incidents: Incident[],
+  rec: StepRecord,
+  tasksBySlug: ReadonlyMap<string, TaskFile>,
+  aliases: ReadonlyMap<string, readonly string[]>,
+  escalationIds: ReadonlyMap<number, readonly string[]>,
+): void {
   if (
     rec.slug === undefined ||
     rec.ok !== true ||
     (rec.step !== "merge" && rec.step !== "finish")
   )
     return;
+  const task = tasksBySlug.get(rec.slug);
   for (const inc of incidents) {
+    const escalationSeq = escalationSeqOf(inc);
+    const linkedEscalation =
+      escalationSeq !== undefined &&
+      escalationSeq < rec.seq &&
+      inc.state !== "addressed" &&
+      taskLinksConcernIds(
+        task,
+        aliases,
+        escalationIds.get(escalationSeq) ?? [],
+      );
     if (
       (inc.state === "owned" && inc.disposition?.slug === rec.slug) ||
-      (inc.state === "pending" && inc.repairSlug === rec.slug)
-    )
-      inc.state = "addressed";
-  }
-}
-
-function isSettledGreen(check: CheckResult): boolean {
-  return check.ok && !check.skipped && !isCleanupUnresolved(check);
-}
-
-/**
- * A matching settled green ends the evidence lifetime of an incident that
- * already has a pipeline verdict. A pending incident without a verdict keeps
- * pipeline adjudication, and a record omitting the named gate never ends it
- * on an unrelated green.
- */
-function applyMatchingGreen(
-  incidents: Incident[],
-  rec: StepRecord,
-  gateCatalog?: DevCicdGateCatalog,
-): void {
-  if (!gateCatalog || !rec.checks || rec.checks.length === 0) return;
-  for (const inc of incidents) {
-    if (inc.state === "addressed") continue;
-    if (inc.state === "pending" && inc.pipelineSeq === undefined) continue;
-    const gateName = resolveDevCicdGateName(
-      gateCatalog.gates,
-      {
-        summary: inc.summary,
-        ...(inc.evidence ? { evidence: inc.evidence } : {}),
-      },
-      gateCatalog.fallbackGate,
-    );
-    if (
-      rec.checks.some(
-        (check) => check.name === gateName && isSettledGreen(check),
-      )
+      (inc.state === "pending" && inc.repairSlug === rec.slug) ||
+      linkedEscalation
     )
       inc.state = "addressed";
   }
@@ -303,6 +294,8 @@ function applyDerivationRecord(
   tasksBySlug: ReadonlyMap<string, TaskFile>,
   landedAt: ReadonlyMap<string, number>,
   sequences: TaskSequenceMaps,
+  aliases: ReadonlyMap<string, readonly string[]>,
+  escalationIds: ReadonlyMap<number, readonly string[]>,
   gateCatalog?: DevCicdGateCatalog,
 ): void {
   if (rec.endedAt === undefined) return;
@@ -322,7 +315,7 @@ function applyDerivationRecord(
       sequences.terminalSeqBySlug,
     );
   else {
-    applyRepairLanding(incidents, rec);
+    applyRepairLanding(incidents, rec, tasksBySlug, aliases, escalationIds);
     applyMatchingGreen(incidents, rec, gateCatalog);
     applyEscalation(incidents, rec);
   }
@@ -391,6 +384,13 @@ export function deriveCicdIncidents(
   const coalesced: CoalescedCicdConcern[] = [];
   const { landedAt } = taskLandedMaps(records);
   const sequences = collectTaskSequenceMaps(records);
+  const aliases = buildConcernAliases(records);
+  const escalationIds = new Map<number, readonly string[]>();
+  for (const rec of records) {
+    if (rec.cicdEscalation === undefined) continue;
+    const ids = escalationConcernIds(rec, aliases);
+    if (ids.length > 0) escalationIds.set(rec.seq, ids);
+  }
   for (const rec of records)
     applyDerivationRecord(
       incidents,
@@ -400,6 +400,8 @@ export function deriveCicdIncidents(
       tasksBySlug,
       landedAt,
       sequences,
+      aliases,
+      escalationIds,
       gateCatalog,
     );
   const escalationsDue = escalationsDueFor(

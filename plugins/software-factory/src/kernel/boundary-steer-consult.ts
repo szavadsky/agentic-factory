@@ -2,7 +2,6 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import type { KernelRuntime } from "./types.js";
 import { applyTurnMap } from "./agent/turn-map.js";
 import { snapshotPlan } from "./architect-session.js";
 import { writeEpicPack } from "./boundary-consult.js";
@@ -15,6 +14,7 @@ import {
   outcomeSchemaPathForGoal,
 } from "./outcome-schemas.js";
 import { resolvePlan } from "./plan-file.js";
+import type { KernelRuntime } from "./types.js";
 
 /** The name the architect and the script address one epic's child by. */
 function subarchitectName(epic: string): string {
@@ -73,7 +73,8 @@ export async function steeredConsult(
       runtime.paths?.goalDir,
     ),
   };
-  const prompt = runtime.prompts.child(vars).render(target.prompt);
+  const prompts = runtime.prompts.child(vars);
+  const prompt = prompts.render(target.prompt);
   const validateCmd = runtime.prompts.defaults.validate_cmd;
   const mapped = applyTurnMap(
     prompt,
@@ -87,6 +88,8 @@ export async function steeredConsult(
         ? { validateCmd }
         : {}),
     },
+    undefined,
+    prompts,
   );
   return {
     epic,

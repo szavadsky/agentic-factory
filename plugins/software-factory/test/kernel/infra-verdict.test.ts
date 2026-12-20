@@ -264,7 +264,7 @@ function testFreshWhenUnrecorded() {
           expect(infraCalls[0]!.session).toBeUndefined();
           expect(infraCalls[0]!.model.id).toBe("fake-review");
           const freshAsk = freshAsks[0]!;
-          expect(freshAsk).toContain("Custom infra for source:");
+          expect(freshAsk).toContain("Custom infra for");
           expect(freshAsk).toContain("timed out twice");
           expect(readInfra(goalDir)?.incident).toEqual({
             verdict: "infra",

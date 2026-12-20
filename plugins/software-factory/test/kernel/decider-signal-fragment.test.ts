@@ -156,6 +156,13 @@ describe("decider signal fragments", () => {
       },
       key: "merge-failed",
     },
+    {
+      signal: {
+        kind: "verdict-edit",
+        evidence: "verdict turn review seq 3 changed the tree",
+      },
+      key: "verdict-edit",
+    },
   ];
 
   it("selects the pending signal's key, splitting the two gates evidence shapes", () => {

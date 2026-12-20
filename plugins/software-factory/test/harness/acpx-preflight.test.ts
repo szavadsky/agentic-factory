@@ -12,11 +12,8 @@ import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { type PreflightInput, preflight } from "../../src/kernel/preflight.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
-import {
-  createAcpxStub,
-  type AcpxStub,
-  type AcpxStubModel,
-} from "./acpx-stub.js";
+import { createAcpxStub } from "./acpx-stub.js";
+import type { AcpxStub, AcpxStubModel } from "./acpx-stub-types.js";
 import { preflightRefusal } from "../kernel/preflight-helpers.js";
 
 const LIVE_MODELS: AcpxStubModel[] = [

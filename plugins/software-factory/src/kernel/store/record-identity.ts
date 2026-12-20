@@ -24,6 +24,7 @@ export const RECORD_IDENTITY_KEYS = [
   "revision",
   "base",
   "repo",
+  "platform",
   "checkoutWrites",
   "shownConcerns",
   "outcomePath",

@@ -31,8 +31,9 @@ export type MergeAttempt = { ok: true } | { ok: false; paths: string[] };
 /**
  * What merging the goal head into a task branch found: the branch already
  * contains the head, a clean merge moved it, the merge conflicts and stays
- * in flight, or the resolution merge that brought the head in dropped a goal
- * change, flagged with the dropped paths.
+ * in flight, the resolution merge that brought the head in dropped a goal
+ * change, flagged with the dropped paths, or a broken worktree refused the
+ * merge, with `detail` naming the paths and cause.
  */
 export type BranchSync =
   | { kind: "current"; head: string; commit: string }
@@ -49,7 +50,12 @@ export type BranchSync =
        * sync with `paths` names the lost goal changes.
        */
       detail?: string;
-    };
+    }
+  /**
+   * A broken worktree refused the merge: `detail` names the paths and the
+   * cause, so the refusal can be reported without attempting the merge.
+   */
+  | { kind: "refused"; head: string; detail: string };
 
 /** What syncing the goal head found in one repo of a task's worktrees. */
 export interface RepoBranchSync {

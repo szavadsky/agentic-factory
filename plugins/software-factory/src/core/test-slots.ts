@@ -16,13 +16,24 @@
  * proof of exit or reuse, and an uncertain wait is bounded by the caller's
  * timeout naming the current holders. One hidden per-slot marker serializes
  * waiters reclaiming the same stale claim, so competing reclaimers cannot
- * displace a fresh winner.
+ * displace a fresh winner. A claimant that links while a reclaimer holds
+ * that marker yields and retries instead of proceeding, so a restore
+ * landing after its link cannot leave it believing it holds a slot another
+ * claim was restored over.
  */
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { SlotRelease, SlotRequest } from "./test-slots-types.js";
 import type { OsProcess } from "./os/types.js";
+import {
+  claimText,
+  claimTextAt,
+  currentHolders,
+  isStale,
+  processSnapshot,
+  readClaimState,
+} from "./test-slot-claims.js";
 
 /** Overrides the slot count. */
 const TEST_SLOTS_ENV = "FACTORY_TEST_SLOTS";
@@ -51,6 +62,8 @@ const DEFAULT_SLOTS = 2;
 const POLL_MS = 250;
 /** Attempts a waiter makes to take a slot's reclaim marker before backing off. */
 const EVICT_ATTEMPTS = 4;
+/** Rename codes where a sharing/permission hold is contention, not a cleared marker. */
+const RENAME_CONTENTION_CODES = new Set(["EPERM", "EACCES", "EBUSY"]);
 
 /**
  * Thrown by `acquireTestSlot` when `timeoutMs` expires with every slot held.
@@ -100,105 +113,6 @@ export function testSlotDir(env: NodeJS.ProcessEnv): string {
   const state =
     env.XDG_STATE_HOME || path.join(os.homedir(), ".local", "state");
   return path.join(state, "factory", "test-slots");
-}
-
-/** One snapshot indexed by pid; undefined when the host cannot read its table. */
-function processSnapshot(
-  request: SlotRequest,
-): Map<number, OsProcess> | undefined {
-  const table = request.hostOs.processes();
-  if (table === undefined) return undefined;
-  const byPid = new Map<number, OsProcess>();
-  for (const proc of table) byPid.set(proc.pid, proc);
-  return byPid;
-}
-
-/** The claim this invocation writes: `<pid> <legacy start token>`. */
-function claimText(request: SlotRequest, pid: number): string {
-  return `${pid} ${request.hostOs.processStartTime?.(pid) ?? "-"}`;
-}
-
-/** A parsed claim: the holder pid and everything after the first separator. */
-interface ParsedClaim {
-  pid: number;
-  token: string;
-}
-
-/**
- * Parses `pid token` (the token may hold spaces: darwin `ps lstart`), so
- * split at the first separator only. A trailing newline is not part of it.
- */
-function parseClaim(claim: string): ParsedClaim | undefined {
-  const separator = claim.indexOf(" ");
-  if (separator < 0) return undefined;
-  const pid = Number(claim.slice(0, separator));
-  const token = claim.slice(separator + 1).replace(/[\r\n]+$/, "");
-  if (!Number.isSafeInteger(pid) || pid <= 0 || token === "") return undefined;
-  return { pid, token };
-}
-
-/**
- * True only when the claim is proven dead or reused: the liveness probe says
- * its pid is gone, or a readable start token differs from the recorded one
- * (all-digit tokens are tokens, not epoch ms). Unparsable claims, tokenless
- * `-` claims, and claims whose start token cannot be read right now are never
- * stale: age and uncertainty keep the slot occupied until exit or reuse is
- * proven, bounded by the caller's timeout and holder evidence.
- */
-function isStale(claimTextValue: string, request: SlotRequest): boolean {
-  const claim = parseClaim(claimTextValue);
-  if (claim === undefined) return false;
-  if (
-    request.hostOs.isProcessAlive !== undefined &&
-    !request.hostOs.isProcessAlive(claim.pid)
-  ) {
-    return true;
-  }
-  if (claim.token === "-") return false;
-  const actual = request.hostOs.processStartTime?.(claim.pid);
-  return actual !== undefined && actual !== claim.token;
-}
-
-/** One claim-file read: absent, temporarily unreadable, or its text. */
-type ClaimRead =
-  { kind: "absent" } | { kind: "unreadable" } | { kind: "text"; text: string };
-
-function readClaimState(file: string): ClaimRead {
-  try {
-    return { kind: "text", text: fs.readFileSync(file, "utf8") };
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return { kind: "absent" };
-    }
-    return { kind: "unreadable" };
-  }
-}
-
-/** A readable claim's text; absent or unreadable claims read as undefined. */
-function claimTextAt(file: string): string | undefined {
-  const read = readClaimState(file);
-  return read.kind === "text" ? read.text : undefined;
-}
-
-/** Current holder lines for the timeout error, one per held slot. */
-function currentHolders(request: SlotRequest): string[] {
-  const holders: string[] = [];
-  for (let index = 0; index < request.slots; index++) {
-    const file = path.join(request.dir, `slot-${index}`);
-    const read = readClaimState(file);
-    if (read.kind === "absent") continue;
-    if (read.kind === "unreadable") {
-      holders.push(`${file} held by an unknown pid (unreadable claim)`);
-      continue;
-    }
-    const parsed = parseClaim(read.text);
-    holders.push(
-      parsed === undefined
-        ? `${file} held by an unknown pid`
-        : `${file} held by pid ${parsed.pid}`,
-    );
-  }
-  return holders;
 }
 
 /** Sweeps orphaned `.claim-*` pending files whose writer is absent from the
@@ -286,7 +200,9 @@ function clearStaleMarker(marker: string, staleText: string): boolean {
   try {
     fs.renameSync(marker, aside);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return true;
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") return true;
+    if (code !== undefined && RENAME_CONTENTION_CODES.has(code)) return false;
     throw error;
   }
   if (claimTextAt(aside) !== staleText) {
@@ -399,6 +315,66 @@ function findHeldSlot(request: SlotRequest, text: string): string | undefined {
   return undefined;
 }
 
+/**
+ * Confirms a just-linked claim holds only while the slot still names the
+ * pending inode and no reclaimer is mid-restore. A reclaimer holds the
+ * per-slot marker from before it renames the stale claim aside until after
+ * any restore of a fresh claim, so a live marker means this link may yet be
+ * restored over and the caller must yield. A proven-dead marker is cleared
+ * and the check repeats. False means the caller yields and retries.
+ */
+function confirmLinkedClaim(
+  request: SlotRequest,
+  pending: string,
+  file: string,
+): boolean {
+  const marker = evictMarkerPath(file);
+  for (let attempt = 0; attempt < EVICT_ATTEMPTS; attempt++) {
+    if (!isSameFile(file, pending)) return false;
+    const held = readClaimState(marker);
+    if (held.kind === "absent") return isSameFile(file, pending);
+    if (held.kind === "unreadable") return false;
+    if (!isStale(held.text, request)) return false;
+    if (!clearDeadMarker(marker, request)) return false;
+  }
+  return false;
+}
+
+/** Releases a just-linked claim only while the slot still names our inode
+ * with our text. */
+function releaseLinkedClaim(pending: string, file: string, text: string): void {
+  if (isSameFile(file, pending) && claimTextAt(file) === text)
+    fs.rmSync(file, { force: true });
+}
+
+/**
+ * Settles a just-linked claim: a confirmed link proceeds (deduped when
+ * shareClaim); an unconfirmed link is unlinked only while the slot still
+ * names our inode with our text, then yields undefined.
+ */
+function settleLinkedClaim(
+  request: SlotRequest,
+  index: number,
+  pending: string,
+  file: string,
+  text: string,
+): string | undefined {
+  let confirmed: boolean;
+  try {
+    confirmed = confirmLinkedClaim(request, pending, file);
+  } catch (error) {
+    releaseLinkedClaim(pending, file, text);
+    throw error;
+  }
+  if (confirmed) {
+    return request.shareClaim
+      ? deduplicateClaim(request, index, file, text)
+      : file;
+  }
+  releaseLinkedClaim(pending, file, text);
+  return undefined;
+}
+
 function claimOneSlot(
   request: SlotRequest,
   index: number,
@@ -409,9 +385,7 @@ function claimOneSlot(
   for (;;) {
     try {
       fs.linkSync(pending, file);
-      return request.shareClaim
-        ? deduplicateClaim(request, index, file, text)
-        : file;
+      return settleLinkedClaim(request, index, pending, file, text);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
     }

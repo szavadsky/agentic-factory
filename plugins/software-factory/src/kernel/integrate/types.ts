@@ -21,6 +21,12 @@ export interface MergePlan {
   commit: string;
 }
 
+/** Refs moved back by a rollback and refs a concurrent move left unrecognized. */
+export interface RollbackResult {
+  rolledBack: RefMovePlan[];
+  conflicts: RefMovePlan[];
+}
+
 /**
  * Outcome of squashing branches:
  * - plan = gated landing to run

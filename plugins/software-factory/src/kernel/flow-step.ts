@@ -34,12 +34,8 @@ import {
   recordSyncConflict,
   syncTaskBranch,
 } from "./flow-sync.js";
-import {
-  buildVars,
-  runTurn,
-  settleAfterTurn,
-  trackedTarget,
-} from "./flow-turn.js";
+import { runTurn, settleAfterTurn, trackedTarget } from "./flow-turn.js";
+import { buildVars } from "./flow-turn-vars.js";
 import type { AgentGate, AgentLease, TurnTarget } from "./flow-types.js";
 import { turnTimeouts } from "./flow-timeouts.js";
 import { openTaskWorktree } from "./flow-worktree.js";
@@ -169,6 +165,7 @@ async function syncTurn(run: StepRun): Promise<TaskActionResult | undefined> {
   const synced = await syncTaskBranch(run.runtime, meta, run.ensured, {
     recordCurrent: run.keptBranch && run.state.turns === 0,
   });
+  if (synced.kind === "refused") return {};
   if (synced.kind === "conflict") {
     if (isVerdictStep(run.step)) {
       await recordSyncConflict(run.runtime, meta, synced.paths, synced.detail);

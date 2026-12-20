@@ -4,6 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import type { CheckResult } from "../core/checks/types.js";
 import { git } from "../core/git/exec.js";
+import type { HostPlatform } from "../core/os/types.js";
+import { hostOs } from "../core/os/index.js";
 import { addWorktree } from "./worktree/add.js";
 import type { BaselineResult } from "./baseline-types.js";
 import { resolveGoalPaths } from "./config.js";
@@ -59,6 +61,19 @@ export async function resetBaselineWorktree(
     : { ok: false, error: added.stderr.trim() };
 }
 
+/** The platform a reuse verdict applies to: the explicit one, otherwise this host's. */
+export function effectivePlatform(platform?: HostPlatform): HostPlatform {
+  return platform ?? hostOs().platform;
+}
+
+/** Whether a judged record was produced on `platform` (this host by default). */
+export function judgedOnPlatform(
+  judged: StepRecord,
+  platform?: HostPlatform,
+): boolean {
+  return (judged.platform ?? hostOs().platform) === effectivePlatform(platform);
+}
+
 /** Records a base whose tree another run already judged, without running gates. */
 export async function recordJudgedBase(
   store: ArtifactStore,
@@ -67,6 +82,7 @@ export async function recordJudgedBase(
   judged: StepRecord,
   checks: CheckResult[],
   repo?: string,
+  platform?: HostPlatform,
 ): Promise<BaselineResult> {
   const ok = checks.every((check) => check.ok || isAdvisoryCheck(check));
   await store.appendRecord(
@@ -77,6 +93,7 @@ export async function recordJudgedBase(
       actor: "script",
       base: target,
       ...(repo === undefined ? {} : { repo }),
+      ...(platform === undefined ? {} : { platform }),
       startedAt: new Date().toISOString(),
     },
     { ok, checks, wallMs: 0, tree, reusedFrom: judged.seq },

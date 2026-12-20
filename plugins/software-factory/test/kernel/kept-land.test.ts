@@ -299,6 +299,84 @@ describe("kept-land", () => {
       cleanupFlowRepo(repo);
     }
   }, 180_000);
+
+  it("refuses a parked branch whose approving review moved the tree", async () => {
+    const { repo, goal } = setupFlowRepo();
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      harness.script(
+        (req, ctx) => {
+          fs.writeFileSync(
+            path.join(req.cwd!, "feature.txt"),
+            "feature\n",
+            "utf8",
+          );
+          ctx.writeOutcome(
+            outcome({
+              summary: "implemented",
+              changeSummary: "add feature.txt",
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ slug: "task", step: "implement" }) },
+      );
+      harness.script(
+        (req, ctx) => {
+          fs.writeFileSync(
+            path.join(req.cwd!, "comparison.yaml"),
+            "stray: true\n",
+            "utf8",
+          );
+          ctx.writeOutcome(
+            outcome({
+              summary: "approved with a stray comparison file",
+              verdict: "approve",
+              changeSummary: "add feature.txt",
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ slug: "task", step: "review" }) },
+      );
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      const file = task("task", { scope: ["feature.txt", "comparison.yaml"] });
+      await writeTask(runtime, file);
+      for (const step of ["implement", "review"]) {
+        const state = await stateOf(runtime);
+        await executeTaskAction(
+          runtime,
+          file,
+          { kind: "step", slug: "task", step, round: 1 },
+          1,
+          state.tasks.task!,
+        );
+      }
+      const tip = repo
+        .git(["rev-parse", "factory-task/demo/task"])
+        .stdout.trim();
+      expect(repo.git(["show", `${tip}:comparison.yaml`]).stdout).toContain(
+        "stray: true",
+      );
+      await parkAt(runtime, "task", tip, {
+        kind: "verdict-edit",
+        detail: "the review changed the tree",
+      });
+
+      const result = await runKeptLand(runtime, 1);
+      expect(result.attempted).not.toContain("task");
+      expect(result.landed).not.toContain("task");
+      const records = await runtime.store.listRecords();
+      expect(
+        records.filter((r) => r.slug === "task" && r.step === "kept-land"),
+      ).toHaveLength(0);
+      expect(
+        records.filter((r) => r.slug === "task" && r.step === "merge"),
+      ).toHaveLength(0);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 120_000);
 });
 
 /** The steward turn that resolves the shared file's conflict. */

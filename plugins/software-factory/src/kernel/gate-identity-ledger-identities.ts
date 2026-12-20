@@ -38,7 +38,7 @@ const DURATION_NUM =
 const EMPTY_BRACKETS = /\[\s*\]|\(\s*\)|<\s*>/g;
 
 /** Strips timestamps and volatile timing tokens from gate failure text. */
-function stripTimestamps(text: string): string {
+export function stripTimestamps(text: string): string {
   return text
     .replace(ISO_TIMESTAMP, "")
     .replace(RFC_DATE, "")
@@ -286,6 +286,14 @@ export function devCicdConcernFingerprint(
   );
 }
 
+/** Whether `gate` appears as a whole identifier token in `text`. */
+export function gateNamedInText(gate: string, text: string): boolean {
+  const escaped = gate.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|[^a-zA-Z0-9_-])${escaped}(?:$|[^a-zA-Z0-9_-])`).test(
+    text,
+  );
+}
+
 /** Resolves the gate id a dev CI/CD concern belongs to. */
 export function resolveDevCicdGateName(
   gates: readonly GateConfig[],
@@ -294,14 +302,7 @@ export function resolveDevCicdGateName(
 ): string {
   const text = `${concern.evidence ?? ""}\n${concern.summary}`;
   for (const gate of gates) {
-    const escaped = gate.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    if (
-      new RegExp(`(?:^|[^a-zA-Z0-9_-])${escaped}(?:$|[^a-zA-Z0-9_-])`).test(
-        text,
-      )
-    ) {
-      return gate.id;
-    }
+    if (gateNamedInText(gate.id, text)) return gate.id;
   }
   return fallbackGate?.id ?? "tests";
 }

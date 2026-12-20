@@ -16,6 +16,7 @@ import {
 } from "../../kernel/config.js";
 import { summaryRelPath } from "../../kernel/context-pack.js";
 import { derive } from "../../kernel/derive.js";
+import { devCicdGateCatalog } from "../../kernel/dev-cicd-gates.js";
 import { PREFLIGHT_WARNING_STEP } from "../../kernel/launch-setup.js";
 import { aliasEffortLevels } from "../../kernel/pricing.js";
 import { type GoalLockProbe, readGoalLock } from "../lock.js";
@@ -117,7 +118,12 @@ export async function statusGoal(
   const store = createArtifactStore(paths, taskTypes);
   const records = await store.listRecords();
   const goalLock = readGoalLock(target.root, goal, paths.worktreeRoot);
-  const state = derive(await store.listTasks(), records, configs.process.flows);
+  const state = derive(
+    await store.listTasks(),
+    records,
+    configs.process.flows,
+    { store, configs },
+  );
   for (const slug of inFlightSlugs(records, goalLock)) {
     const taskState = state.tasks[slug];
     if (
@@ -205,6 +211,7 @@ function deriveStatus(
   return collectStatus({
     store,
     flows: configs.process.flows,
+    gateCatalog: devCicdGateCatalog({ store, configs }),
     priceIds: configs.run.priceIds,
     effortLevels: aliasEffortLevels(configs.run),
     priceSource,

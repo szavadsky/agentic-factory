@@ -1,6 +1,7 @@
 /** Step records and the fields their start and end settle. */
 
 import type { CheckResult } from "../../core/checks/types.js";
+import type { HostPlatform } from "../../core/os/types.js";
 import type {
   ModelRef,
   ServedUsage,
@@ -119,6 +120,8 @@ export interface StepRecord {
   launchKind?: LaunchKind;
   /** Architect consults only: why this consult ran, from ARCHITECT_REASONS. Absent on records written before the trigger was stamped; status counts those as unknown. */
   launchReason?: ArchitectReason;
+  /** The pending-signal kind a decide turn answered, when recorded; old records carry none. */
+  signalKind?: string;
   /** Resumed turn: unsplit input is priced as the cached prefix. */
   cachedPrefix?: boolean;
   /** Task hash at dispatch, for the frozen-task check. */
@@ -133,6 +136,8 @@ export interface StepRecord {
   base?: string;
   /** The repository this step's work is keyed to; absent for a one-repo project and pre-repo-set records. */
   repo?: string;
+  /** The platform gates were judged on; absent means the host default, fixed per store. */
+  platform?: HostPlatform;
   stop?: Stop;
   usage?: Usage;
   /** Priced tokens of this turn's session-end compaction, when the harness reported them. */
@@ -249,6 +254,8 @@ export interface RecordStart {
   base?: string;
   /** The repository this step's work is keyed to; absent for a one-repo project and pre-repo-set records. */
   repo?: string;
+  /** Gate records only: the platform the gates run on; absent means the host default. */
+  platform?: HostPlatform;
   /** The session this turn resumes, written before the turn runs so a hard death keeps it. */
   session?: SessionRef;
   /** Merge steps: the planned squash commit, written before the ref moves. */

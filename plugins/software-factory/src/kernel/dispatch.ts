@@ -1,7 +1,7 @@
 /**
  * The dispatch facade: one iteration's loop (`next` proposes, admission
  * disposes) and the public result/options. The rule modules are
- * `dispatch-{state,holds,start,poll,admit,end}.ts`.
+ * `dispatch-{state,holds,start,poll,admit,boundary,end}.ts`.
  */
 
 import { logger } from "../core/logger.js";
@@ -17,7 +17,8 @@ import { settleCicdSkips } from "./cicd-repair.js";
 import { derive } from "./derive.js";
 import { admitAction, updateDrain } from "./dispatch-admit.js";
 import { runConcernAndAdmitPass } from "./dispatch-concerns.js";
-import { drainForPromote, waveEnd } from "./dispatch-end.js";
+import { drainForPromote } from "./dispatch-boundary.js";
+import { waveEnd } from "./dispatch-end.js";
 import {
   answerStoredTaskSteers,
   pollErrorResult,
@@ -74,6 +75,7 @@ async function prepareDispatch(
     initialTasks,
     initialRecords,
     runtime.configs.process.flows,
+    runtime,
   );
   const iteration = opts.iteration ?? Math.max(1, initial.iteration);
   const state: DispatchState = {
@@ -199,7 +201,12 @@ async function readLoop(state: DispatchState): Promise<LoopRead> {
     runningAtRead,
     tasks,
     recordsBefore,
-    snapshot: derive(tasks, recordsBefore, state.runtime.configs.process.flows),
+    snapshot: derive(
+      tasks,
+      recordsBefore,
+      state.runtime.configs.process.flows,
+      state.runtime,
+    ),
   };
 }
 

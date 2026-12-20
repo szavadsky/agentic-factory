@@ -4,8 +4,10 @@
  * turn instead of parking.
  */
 
+import path from "node:path";
+
 import { makeCause } from "./cause.js";
-import { recordBaseAdvance } from "./flow-meta.js";
+import { parkTask, recordBaseAdvance } from "./flow-meta.js";
 import type { PendingResolve, TaskMeta, TaskSync } from "./flow-types.js";
 import { taskBranchAhead } from "./integrate/landing.js";
 import { scriptMeta } from "./record.js";
@@ -91,6 +93,14 @@ export async function syncTaskBranch(
 ): Promise<TaskSync> {
   const repos = await syncTaskRepos(runtime, meta.slug, target.path);
   const primary = repos[0]!.sync;
+  const refused = repos.find(({ sync }) => sync.kind === "refused");
+  if (refused?.sync.kind === "refused") {
+    const detail = `${
+      repos.length > 1 ? `${path.basename(refused.repoRoot)}: ` : ""
+    }${refused.sync.detail}`;
+    await parkTask(runtime, meta, makeCause("conflict", detail));
+    return { kind: "refused", head: primary.head, detail, repos };
+  }
   const blocked = repos.find(
     ({ sync }) => sync.kind === "conflict" || sync.kind === "dropped",
   );

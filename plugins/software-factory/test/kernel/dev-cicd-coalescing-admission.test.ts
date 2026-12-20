@@ -1,100 +1,85 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { FakeHarness } from "../../src/harness/fake/index.js";
+import { recordedConcernId } from "../../src/core/concerns.js";
+import { CICD_ESCALATION_STEP } from "../../src/kernel/cicd-repair-types.js";
 import { runDevPipeline } from "../../src/kernel/dev-cicd.js";
-import { cicdIncidentIdentity } from "../../src/kernel/dev-cicd-incidents.js";
-import type {
-  CicdIncidentDisposition,
-  OpenDevCicdConcern,
-} from "../../src/kernel/types.js";
-import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
-import { task } from "./helpers.js";
+import type { CicdIncidentDisposition } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import {
-  cleanupFlowRepo,
-  makeRuntime,
-  setupFlowRepo,
-  writeTask,
-} from "./s2-helpers.js";
-import {
-  setDevPipeline,
-  writePipelineScript,
-} from "./dev-cicd-dispatch-helpers.js";
+  concern,
+  disposition,
+  ESCALATION_CONCERN,
+  runtimeFor,
+  setPipeline,
+} from "./dev-cicd-coalescing-helpers.js";
+import { task } from "./helpers.js";
+import { cleanupFlowRepo, setupFlowRepo, writeTask } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
-const SUMMARY = "tests gate wrapper cannot start on Windows";
-const EVIDENCE = "run-tests-cached.ts: turbo is not installed; exit 1";
+const reposToClean: ReturnType<typeof setupFlowRepo>["repo"][] = [];
+
+afterEach(() => {
+  while (reposToClean.length > 0) cleanupFlowRepo(reposToClean.pop()!);
+});
+
+function flowRepo() {
+  // Folder-backed: these cases read records and spawn only the configured
+  // pipeline command, so Git history would add host-latency spawns only.
+  const flow = setupFlowRepo({
+    git: false,
+    limits: {},
+    gates: [{ id: "tests", command: "true" }],
+  });
+  reposToClean.push(flow.repo);
+  return flow;
+}
+
+async function landedFunnelFix(links: {
+  concerns?: string[];
+  fixes?: string[];
+}) {
+  const { repo, goal } = flowRepo();
+  const log = path.join(repo.dir, ".factory", "pipeline-runs.log");
+  setPipeline(
+    repo,
+    `printf 'ran\\n' >> ${JSON.stringify(log)}\nprintf 'outcome: ok\\nsummary: fast gates green in raising worktree\\n' > "$FACTORY_CICD_OUTCOME_PATH"`,
+  );
+  const runtime = await runtimeFor(repo, goal);
+  const meta = (step: string, slug?: string) => ({
+    iteration: 1,
+    step,
+    round: 1,
+    actor: "script" as const,
+    ...(slug ? { slug } : {}),
+  });
+  await runtime.store.appendRecord(meta("merge"), { ok: true });
+  await runtime.store.appendRecord(meta(CICD_ESCALATION_STEP), {
+    ok: true,
+    cicdEscalation: {
+      concernSeq: 1,
+      repairSlug: "cicd-repair-1",
+      gating: false,
+    },
+    outcome: outcome({
+      summary: "filed into the concerns funnel",
+      concerns: [ESCALATION_CONCERN],
+    }),
+  });
+  await runtime.store.appendRecord(meta("merge", "fix-tests"), { ok: true });
+  const fixTask = task("fix-tests", links);
+  const tasks = [task("dev-1"), task("dev-2"), fixTask];
+  for (const entry of tasks) await writeTask(runtime, entry);
+  const repeat: CicdIncidentDisposition = {
+    ...disposition,
+    seq: 1,
+    resolvedSeq: 2,
+  };
+  const result = await runDevPipeline(runtime, 1, concern(repeat), tasks);
+  return { log, result };
+}
 
 describe("dev CI/CD coalescing admission", () => {
-  const reposToClean: ReturnType<typeof setupFlowRepo>["repo"][] = [];
-
-  afterEach(() => {
-    while (reposToClean.length > 0) cleanupFlowRepo(reposToClean.pop()!);
-  });
-
-  const disposition: CicdIncidentDisposition = {
-    identity: cicdIncidentIdentity({ kind: "failing", summary: SUMMARY }),
-    kind: "escalation",
-    seq: 2,
-    resolvedSeq: 3,
-    outcome: "cannot close",
-    couldNotStart: true,
-    source: "dev-1 implement r1",
-    worktree: "/tmp/wt/dev-1",
-  };
-
-  const concern = (
-    repeatOf: CicdIncidentDisposition | undefined,
-  ): OpenDevCicdConcern => ({
-    concernSeq: 4,
-    slug: "dev-2",
-    step: "implement",
-    kind: "failing",
-    summary: SUMMARY,
-    evidence: EVIDENCE,
-    ...(repeatOf ? { repeatOf } : {}),
-  });
-
-  function flowRepo() {
-    // Folder-backed: these cases read records and spawn only the configured
-    // pipeline command, so Git history would add host-latency spawns only.
-    const flow = setupFlowRepo({
-      git: false,
-      limits: {},
-      gates: [{ id: "tests", command: "true" }],
-    });
-    reposToClean.push(flow.repo);
-    return flow;
-  }
-
-  /** Writes the pipeline script and config on disk without committing either. */
-  function setPipeline(
-    repo: ReturnType<typeof setupFlowRepo>["repo"],
-    scriptBody: string,
-  ): void {
-    const cmd = writePipelineScript(repo, scriptBody, { commit: false });
-    setDevPipeline(repo, [cmd], { commit: false });
-  }
-
-  /**
-   * Runtime without Git setup: every executed pipeline command writes absolute
-   * paths from its raising task worktree, so an empty directory is enough and
-   * skips the integration checkout's host-latency git spawns.
-   */
-  async function runtimeFor(
-    repo: ReturnType<typeof setupFlowRepo>["repo"],
-    goal: string,
-  ) {
-    const runtime = await makeRuntime(
-      repo,
-      goal,
-      { fake: new FakeHarness({ id: "fake" }) },
-      { prepareIntegrationCheckout: false },
-    );
-    fs.mkdirSync(taskWorktreePath(runtime, "dev-2"), { recursive: true });
-    return runtime;
-  }
-
   it("coalesces an owned repeat before the custom pipeline: no command runs", async () => {
     const { repo, goal } = flowRepo();
     const log = path.join(repo.dir, ".factory", "pipeline-runs.log");
@@ -335,5 +320,139 @@ describe("dev CI/CD coalescing admission", () => {
     expect(result.outcome).toBe("cannot close");
     expect(result.record.cicdPipeline?.coalesced).toBeUndefined();
     expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual(["ran"]);
+  }, 60_000);
+
+  it("runs the custom pipeline after a matching green on a non-tester record", async () => {
+    const { repo, goal } = flowRepo();
+    const log = path.join(repo.dir, ".factory", "pipeline-runs.log");
+    setPipeline(
+      repo,
+      `printf 'ran\\n' >> ${JSON.stringify(log)}\nprintf 'outcome: ok\\nsummary: fast gates green in raising worktree\\n' > "$FACTORY_CICD_OUTCOME_PATH"`,
+    );
+    const runtime = await runtimeFor(repo, goal);
+    await writeTask(runtime, task("dev-1"));
+    await writeTask(runtime, task("dev-2"));
+    for (let i = 0; i < 3; i += 1) {
+      await runtime.store.appendRecord(
+        { iteration: 1, step: "merge", round: 1, actor: "script" },
+        { ok: true },
+      );
+    }
+    await runtime.store.appendRecord(
+      { iteration: 1, step: "merge-checks", round: 1, actor: "script" },
+      {
+        ok: true,
+        checks: [
+          {
+            name: "tests",
+            ok: true,
+            summary: "green",
+            output: "",
+            fingerprint: "tests:green",
+          },
+        ],
+      },
+    );
+
+    const result = await runDevPipeline(runtime, 1, concern(disposition), [
+      task("dev-1"),
+      task("dev-2"),
+    ]);
+
+    expect(result.ok).toBe(true);
+    expect(result.record.cicdPipeline?.coalesced).toBeUndefined();
+    expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual(["ran"]);
+  }, 60_000);
+
+  it("runs the custom pipeline after its repair task landed, without any green", async () => {
+    const { repo, goal } = flowRepo();
+    const log = path.join(repo.dir, ".factory", "pipeline-runs.log");
+    setPipeline(
+      repo,
+      `printf 'ran\\n' >> ${JSON.stringify(log)}\nprintf 'outcome: ok\\nsummary: fast gates green in raising worktree\\n' > "$FACTORY_CICD_OUTCOME_PATH"`,
+    );
+    const runtime = await runtimeFor(repo, goal);
+    await writeTask(runtime, task("dev-1"));
+    await writeTask(runtime, task("dev-2"));
+    const taskDisposition: CicdIncidentDisposition = {
+      ...disposition,
+      kind: "task",
+      slug: "cicd-repair-1",
+      resolvedSeq: undefined,
+    };
+    for (let i = 0; i < 2; i += 1) {
+      await runtime.store.appendRecord(
+        { iteration: 1, step: "merge", round: 1, actor: "script" },
+        { ok: true },
+      );
+    }
+    await runtime.store.appendRecord(
+      {
+        iteration: 1,
+        step: "merge",
+        round: 1,
+        actor: "script",
+        slug: "cicd-repair-1",
+      },
+      { ok: true },
+    );
+
+    const result = await runDevPipeline(runtime, 1, concern(taskDisposition), [
+      task("dev-1"),
+      task("dev-2"),
+    ]);
+
+    expect(result.ok).toBe(true);
+    expect(result.record.cicdPipeline?.coalesced).toBeUndefined();
+    expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual(["ran"]);
+  }, 60_000);
+
+  it("runs the custom pipeline for a repeat with no evidence (uncertain identity)", async () => {
+    const { repo, goal } = flowRepo();
+    const log = path.join(repo.dir, ".factory", "pipeline-runs.log");
+    setPipeline(
+      repo,
+      `printf 'ran\\n' >> ${JSON.stringify(log)}\nprintf 'outcome: ok\\nsummary: fast gates green in raising worktree\\n' > "$FACTORY_CICD_OUTCOME_PATH"`,
+    );
+    const runtime = await runtimeFor(repo, goal);
+    await writeTask(runtime, task("dev-1"));
+    await writeTask(runtime, task("dev-2"));
+    const uncertain = concern(disposition);
+    uncertain.evidence = undefined;
+
+    const result = await runDevPipeline(runtime, 1, uncertain, [
+      task("dev-1"),
+      task("dev-2"),
+    ]);
+
+    expect(result.ok).toBe(true);
+    expect(result.record.cicdPipeline?.coalesced).toBeUndefined();
+    expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual(["ran"]);
+  }, 60_000);
+});
+
+describe("dev CI/CD coalescing admission after escalation", () => {
+  it("runs the custom pipeline after a linked funnel fix task lands following escalation", async () => {
+    const { log, result } = await landedFunnelFix({
+      fixes: [recordedConcernId(ESCALATION_CONCERN)],
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.outcome).toBe("ok");
+    expect(result.record.cicdPipeline?.coalesced).toBeUndefined();
+    expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual(["ran"]);
+  }, 60_000);
+
+  it("coalesces a repeat after an unlinked funnel fix task lands following escalation", async () => {
+    const { log, result } = await landedFunnelFix({});
+
+    expect(result.ok).toBe(true);
+    expect(result.outcome).toBe("cannot close");
+    expect(result.record.cicdPipeline?.coalesced).toMatchObject({
+      kind: "escalation",
+      seq: 1,
+      resolvedSeq: 2,
+    });
+    expect(fs.existsSync(log)).toBe(false);
   }, 60_000);
 });

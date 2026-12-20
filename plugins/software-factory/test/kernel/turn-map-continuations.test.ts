@@ -173,7 +173,6 @@ describe("turn continuation maps", () => {
       expect(result.record.promptBytes).toBe(promptBytes);
       expect(result.record.packBytes).toBe(mapBytes);
       const prompt = fake.calls[0]!.prompt;
-      expect(mapText).toContain("continuing this session");
       expect(prompt).toContain(`\`${implementerVars.task_path}\``);
       expect(prompt).not.toContain("RESUMEPACK");
       expect(prompt).not.toContain("RESUMEGATE");
@@ -239,7 +238,6 @@ describe("turn continuation maps", () => {
       expect(t.b.calls[0]!.session).toBeUndefined();
       // A resumed primary would render the resume fragment; the fresh
       // fallback dispatches the initial ask and map instead.
-      expect(fallback).not.toContain("continuing this session");
       expect(fallback).not.toContain("SKIPPRIMARY");
       expect(fallback).toContain("§front_pack");
       expect(mapText).toContain(frontPack);

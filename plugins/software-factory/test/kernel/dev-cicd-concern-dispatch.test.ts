@@ -119,16 +119,23 @@ async function runAdvisoryDispatch(opts: {
 
   const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
   const records = await runtime.store.listRecords();
-  const state = derive(
-    await runtime.store.listTasks(),
-    records,
-    runtime.configs.process.flows,
-  );
+  const tasks = await runtime.store.listTasks();
+  const state = derive(tasks, records, runtime.configs.process.flows);
+  const pipeline = records.find((r) => r.step === DEV_PIPELINE_STEP);
+  const atPipeline =
+    pipeline === undefined
+      ? undefined
+      : derive(
+          tasks,
+          records.filter((r) => r.seq <= pipeline.seq),
+          runtime.configs.process.flows,
+        );
   return {
     res,
     records,
     state,
-    pipeline: records.find((r) => r.step === DEV_PIPELINE_STEP),
+    atPipeline,
+    pipeline,
     dev2Started,
   };
 }
@@ -422,15 +429,16 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
   }, 60_000);
 
   it("defers a failing concern as advisory when the configured devPipeline outlives the tests gate bound", async () => {
-    const { res, state, pipeline, dev2Started } = await runAdvisoryDispatch({
-      repos: reposToClean,
-      repoOpts: {
-        limits: {},
-        gates: [{ id: "tests", command: "true", timeoutSec: 1 }],
-      },
-      kind: "failing",
-      devPipeline: ["sleep 5"],
-    });
+    const { res, state, atPipeline, pipeline, dev2Started } =
+      await runAdvisoryDispatch({
+        repos: reposToClean,
+        repoOpts: {
+          limits: {},
+          gates: [{ id: "tests", command: "true", timeoutSec: 1 }],
+        },
+        kind: "failing",
+        devPipeline: ["sleep 5"],
+      });
 
     expect(res.reason).toBe("boundary");
     expect(dev2Started).toBe(true);
@@ -438,9 +446,12 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
     expect(pipeline?.cicdPipeline?.outcome).toBe("cannot close");
     expect(pipeline?.cicdPipeline?.couldNotStart).toBe(true);
     expect(pipeline?.cicdPipeline?.summary).toContain("timed out after 1s");
-    expect(state.cicdConcern?.blocking).toBe(false);
-    expect(state.cicdConcern?.repairSlug).toBeUndefined();
-    expect(state.cicdConcern?.pipelineSeq).toBe(pipeline?.seq);
+    expect(atPipeline?.cicdConcern?.blocking).toBe(false);
+    expect(atPipeline?.cicdConcern?.repairSlug).toBeUndefined();
+    expect(atPipeline?.cicdConcern?.pipelineSeq).toBe(pipeline?.seq);
+    // dev-1's settled tests green after the verdict ends the advisory
+    // incident's evidence lifetime; already-dispatched dev-2 still merges.
+    expect(state.cicdConcern).toBeUndefined();
     expect(state.tasks["dev-2"]?.status).toBe("merged");
   }, 120_000);
 

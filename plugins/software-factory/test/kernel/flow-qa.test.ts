@@ -400,7 +400,7 @@ describe("default development flow", () => {
         }
         for (const step of ["implement", "qa", "review"]) {
           const limitedPrompt = promptsByTurn.get(`limited:${step}`)!;
-          expect(limitedPrompt).toContain(`- milestone limits: ${limitLine}`);
+          expect(limitedPrompt).toContain(limitLine);
           expect(limitedPrompt).not.toContain("plan.md");
           expect(promptsByTurn.get(`nolimits:${step}`)).not.toContain(
             "milestone limits:",

@@ -1,6 +1,7 @@
 /** Shared turn-ask mapping: cached continuation variants and live-steer wrapping. */
 
 import type { LiveAgents } from "../../harness/types.js";
+import type { PromptLibrary } from "../prompts.js";
 import { withFallbackNote } from "./chain-resume.js";
 import { applyTurnMap, mappedAskResult } from "./turn-map.js";
 import type { AgentTurnSpec, ChainInstruction, TurnMapFacts } from "./types.js";
@@ -26,11 +27,14 @@ type TurnAskMapper = (
  * Maps rendered asks with the continuation note applied before the ≤2 KiB
  * mapping. Raw renders are cached per key and mapped results per key+applied
  * note, so legs reuse renders and a relaunch note is not mapped twice.
+ * `library`, when given, renders the overlayable instruction and map
+ * templates through the turn's prompt overlays.
  */
 export function turnAskMapper(
   values: () => Readonly<Record<string, unknown>>,
   facts: TurnMapFacts,
   register: (mapPath: string) => void,
+  library?: PromptLibrary,
 ): TurnAskMapper {
   const rendered = new Map<string, string>();
   const mappedAsks = new Map<string, ChainInstruction>();
@@ -44,7 +48,7 @@ export function turnAskMapper(
     const cached = mappedAsks.get(cacheKey);
     if (cached !== undefined) return cached;
     const instruction = instructionFrom(
-      mappedAskResult(prompt, values(), facts, register),
+      mappedAskResult(prompt, values(), facts, register, library),
     );
     mappedAsks.set(cacheKey, instruction);
     return instruction;
@@ -61,6 +65,7 @@ export function withMappedSteerSession(
   spec: AgentTurnSpec,
   outcomePath: string,
   turnMaps: string[],
+  library?: PromptLibrary,
 ): AgentTurnSpec {
   const live = spec.onLive;
   if (live === undefined) return spec;
@@ -82,9 +87,15 @@ export function withMappedSteerSession(
         list: () => agents.list(),
         steer: (id, message) => agents.steer(id, message),
         steerSession: async (message) => {
-          const ask = applyTurnMap(message, {}, facts, (mapPath) => {
-            turnMaps.push(mapPath);
-          });
+          const ask = applyTurnMap(
+            message,
+            {},
+            facts,
+            (mapPath) => {
+              turnMaps.push(mapPath);
+            },
+            library,
+          );
           await steerSession(ask.prompt);
         },
       };

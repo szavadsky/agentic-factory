@@ -18,6 +18,13 @@ export interface OsProcess {
   seam?: string;
 }
 
+/** One process holding a path open; identification for error reporting only, never kill authorization. */
+export interface LockingProcess {
+  pid: number;
+  appName?: string;
+  lockedPath: string;
+}
+
 /** What to spawn as a child process, with piped stdio. */
 export interface SpawnProcessRequest {
   executable: string;
@@ -200,6 +207,11 @@ export interface Os {
   bootId(): string | undefined;
   /** True when the group has a member; `EPERM` counts as alive. */
   isGroupAlive(pgid: number): boolean;
+  /**
+   * Processes holding any of `paths` open. Undefined when holders could not be
+   * determined, empty when no holder was found. Absent on drivers that cannot answer.
+   */
+  lockingProcesses?(paths: readonly string[]): LockingProcess[] | undefined;
   /** Best-effort signal to the group, falling back to its leader. */
   killGroup(pgid: number, signal: NodeJS.Signals): void;
   /**

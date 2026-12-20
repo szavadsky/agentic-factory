@@ -65,6 +65,11 @@ gates:
     # the fast suite measured 63 s alone; 900 is the kernel default and leaves
     # headroom for the shared tests-gate
     timeoutSec: 900
+    # on Windows the cold fast suite outruns the inner runner's 600 s default
+    # (measured gate wall 607.5 s, files unfinished at deadline); the larger
+    # Windows wall reaches the launcher as a gate deadline replacing that
+    # default, and the shared wall stays 900 s elsewhere
+    windowsTimeoutSec: 1800
     # at most two run at once across worktrees, and the CPU share follows that cap
     semaphores: [tests-gate]
     # the machine report the kernel reads to name failed cases on base too

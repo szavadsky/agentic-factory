@@ -70,13 +70,13 @@ export async function prepareBoundary(
 ): Promise<ConsultContext> {
   let tasks = await runtime.store.listTasks();
   let records = await runtime.store.listRecords();
-  let state = derive(tasks, records, runtime.configs.process.flows);
+  let state = derive(tasks, records, runtime.configs.process.flows, runtime);
   const iteration = opts.iteration ?? state.iteration + 1;
   // R10: kept green branches land before the pack renders unless CI/CD is broken.
   if (!state.cicdConcern) {
     await runKeptLand(runtime, iteration);
     records = await runtime.store.listRecords();
-    state = derive(tasks, records, runtime.configs.process.flows);
+    state = derive(tasks, records, runtime.configs.process.flows, runtime);
   }
   const archived = await archiveTerminalTasks(runtime.store, iteration);
   await runtime.store.writeFile(
@@ -85,7 +85,7 @@ export async function prepareBoundary(
   );
   if (archived.archived.length > 0) {
     tasks = await runtime.store.listTasks();
-    state = derive(tasks, records, runtime.configs.process.flows);
+    state = derive(tasks, records, runtime.configs.process.flows, runtime);
   }
   await releaseResolvedConcernHoldsAtBoundary(runtime, { records, tasks });
   // A steer's hold must never gate the task its own route created.
@@ -119,6 +119,7 @@ export async function refreshAfterChecker(
     context.tasks,
     context.records,
     context.runtime.configs.process.flows,
+    context.runtime,
   );
 }
 
@@ -177,6 +178,7 @@ export async function routeUnroutedSteers(
     context.tasks,
     context.records,
     context.runtime.configs.process.flows,
+    context.runtime,
   );
 }
 

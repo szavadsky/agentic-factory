@@ -219,9 +219,12 @@ async function settleCleanSnapshot(
 /**
  * Kills process groups of seams registered under `dir` (and descendant trees)
  * plus other marked strays, carrying each group's snapshot identity through
- * TERM and KILL. Untracked+unrecorded returns without a snapshot. On the
- * first verified snapshot, tracked entries' tree groups are anchored with
- * captured proofs (alongside any stored unresolved captured proofs), so
+ * TERM and KILL. Untracked+unrecorded returns without a snapshot unless
+ * `options.forceScan` is set; a forced scan still signals only anchored
+ * tracked groups and marked non-live strays proven from a verified snapshot.
+ * On the first verified snapshot, tracked entries' tree groups are
+ * anchored with captured proofs (alongside any stored unresolved captured
+ * proofs), so
  * recorded pgids are never re-walked fresh — a later snapshot may show a
  * replacement under them. Then settles on fresh snapshots for up to
  * `REAP_SETTLE_MS`: signals the anchored targets, always re-snapshots after
@@ -241,11 +244,15 @@ async function settleCleanSnapshot(
  * `SeamCleanupUnresolvedError`. Removal calls this before deleting the
  * directory; the factory's own group is never a target.
  */
-export async function reapGateProcesses(dir: string): Promise<void> {
+export async function reapGateProcesses(
+  dir: string,
+  options?: { forceScan?: boolean },
+): Promise<void> {
   const key = dirKey(dir);
   const unresolved = unresolvedForDir(key);
   const removed = takeTrackedUnder(key);
-  if (removed.length === 0 && unresolved.length === 0) return;
+  if (!options?.forceScan && removed.length === 0 && unresolved.length === 0)
+    return;
 
   const seamId = unresolved[0]?.[0] ?? removed[0]?.seamId ?? "unknown";
   const seamIds = [
@@ -261,6 +268,7 @@ export async function reapGateProcesses(dir: string): Promise<void> {
   for (;;) {
     const processes = hostOs().processes();
     if (processes === undefined) {
+      if (removed.length === 0 && unresolved.length === 0) return;
       throwUnresolvedRemoval(
         removed,
         key,
