@@ -93,12 +93,12 @@ Numbers are measured unless marked *estimate*; commands and file lists are in
 
 | Intent | Code | Where |
 |---|---|---|
-| [ConfigurableFlowsAndOptions](../../intent/configuration.md): "the flow maps each outcome to its next step" | Only step order, bounds and flags are config | rework sites above |
-| [AgenticParkAndKeptBranches](../../intent/task-flow.md): park is never a kernel counter | Decider calls spent → park | [derive-task-state.ts:170](../../plugins/software-factory/src/kernel/derive-task-state.ts#L170) |
+| [ConfigurableFlowsAndOptions](../intent/configuration.md): "the flow maps each outcome to its next step" | Only step order, bounds and flags are config | rework sites above |
+| [AgenticParkAndKeptBranches](../intent/task-flow.md): park is never a kernel counter | Decider calls spent → park | [derive-task-state.ts:170](../../plugins/software-factory/src/kernel/derive-task-state.ts#L170) |
 | Same: a failed turn is a signal, not a park | Output still invalid after repair asks → synthetic `failed` → park | [agent/price.ts:149](../../plugins/software-factory/src/kernel/agent/price.ts#L149), [flow-result.ts:157](../../plugins/software-factory/src/kernel/flow-result.ts#L157) |
 | Same | Merge no-progress, merge failed, integration moved → park | [derive-task-gates.ts:303](../../plugins/software-factory/src/kernel/derive-task-gates.ts#L303) |
 | Same | Decide turn crashing twice or overflowing → park | [derive-task-gates.ts:461](../../plugins/software-factory/src/kernel/derive-task-gates.ts#L461), [derive-task-turn.ts:123](../../plugins/software-factory/src/kernel/derive-task-turn.ts#L123) |
-| [AdvisoryPlanReview](../../intent/actors.md): "more than one architect turn when concerns are raised" | One owner return per plan | [boundary-tail.ts:314](../../plugins/software-factory/src/kernel/boundary-tail.ts#L314) |
+| [AdvisoryPlanReview](../intent/actors.md): "more than one architect turn when concerns are raised" | One owner return per plan | [boundary-tail.ts:314](../../plugins/software-factory/src/kernel/boundary-tail.ts#L314) |
 
 ### Change history behind the causes
 

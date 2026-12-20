@@ -23,9 +23,9 @@ export interface LinkedIntentSlugs {
   slugs: IntentSlug[];
   /**
    * Linked files in link order, excluding the source and missing
-   * targets. In a split layout, slugless `intent/` area files are
-   * included; slugless doc links outside `intent/` (e.g. `README.md`,
-   * `docs/*.md`) stay out.
+   * targets. In a split layout, slugless `intent/` and `docs/intent/`
+   * area files are included; slugless doc links elsewhere (e.g.
+   * `README.md`, `docs/*.md` outside `docs/intent/`) stay out.
    */
   files: IntentSourceFile[];
 }

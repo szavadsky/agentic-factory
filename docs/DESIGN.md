@@ -1,4 +1,4 @@
-# Mechanics
+# Design
 
 ## Mechanics
 
