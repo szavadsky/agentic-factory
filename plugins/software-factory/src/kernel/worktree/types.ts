@@ -83,12 +83,14 @@ export interface TaskWorktreeHeal {
 /**
  * What healing a task worktree found: the worktree is absent, it is already
  * on its task branch, it was detached and healed by reattaching that branch,
- * or it is detached in a way that cannot be healed.
+ * it is on a foreign branch (another branch entirely), or it is detached in
+ * a way that cannot be healed.
  */
 export type HealOutcome =
   | { kind: "absent" }
   | { kind: "already" }
   | { kind: "healed"; heal: TaskWorktreeHeal }
+  | { kind: "foreign"; branch: string }
   | {
       kind: "unhealable";
       slug: string;

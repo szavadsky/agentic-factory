@@ -358,6 +358,13 @@ function expectLandedRun(prompts: string[], records: StepRecord[]): void {
   const revision = prompts[1]!;
   expect(revision).toContain("## Cleanliness revision");
   // The base gates still name the inherited red; the fix ask must not.
+  const findingsLine = revision
+    .split("\n")
+    .find((line) => line.startsWith("- previous acceptance findings:"))!;
+  // Prepared findings ride in the turn map's `## findings` section,
+  // referenced as `§findings` in the instruction, so the fix ask is
+  // read from that section.
+  expect(findingsLine).toContain("§findings");
   const findingsStart = revision.indexOf("## findings");
   expect(findingsStart).toBeGreaterThanOrEqual(0);
   const findingsEnd = revision.indexOf("\n## ", findingsStart + 1);

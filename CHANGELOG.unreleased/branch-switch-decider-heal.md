@@ -1,0 +1,1 @@
+- Branch-switching turns reach the decide turn again: an attached foreign branch is left for the containment decider instead of parking on the worktree heal.

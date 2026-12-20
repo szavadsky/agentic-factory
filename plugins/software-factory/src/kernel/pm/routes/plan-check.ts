@@ -5,6 +5,7 @@ import { boundaryTarget } from "../../flow-context.js";
 import { planCheckProvenance } from "../../mailbox.js";
 import { classifyTurn, outageStopOf } from "../../outage-retry.js";
 import { scriptMeta } from "../../record.js";
+import { withPmWriter } from "../../task-writer.js";
 import type {
   KernelRuntime,
   Outcome,
@@ -287,7 +288,14 @@ function planCheckProvenanceFindings(
  * is kept — its valid routes and cancels apply — and the ladder ends
  * `architect` with the baseline findings for the next consult.
  */
-export async function runPlanCheckPm(
+export function runPlanCheckPm(
+  runtime: KernelRuntime,
+  opts: Parameters<typeof runPlanCheckLadder>[1],
+): Promise<PlanCheckPmResult> {
+  return withPmWriter(() => runPlanCheckLadder(runtime, opts));
+}
+
+async function runPlanCheckLadder(
   runtime: KernelRuntime,
   opts: {
     iteration: number;

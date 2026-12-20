@@ -5,6 +5,7 @@ import type { OpenDebt } from "../../derive.js";
 import { boundaryTarget } from "../../flow-context.js";
 import { formatSteerTurn, readHolds, type Steer } from "../../mailbox.js";
 import type { LiveSteerSessions } from "../../sessions.js";
+import { withPmWriter } from "../../task-writer.js";
 import type {
   KernelRuntime,
   State,
@@ -99,7 +100,14 @@ export async function unmarkedDebts(
  * rung do not fail a rung: deciding a park is independent of a plan the PM
  * cannot derive. A steer arriving while a rung is live joins this flight's claim through the shared live session when it is routable and this scope owns it: the same outcome carries its validated steer route, committed with the concern/stall routes in the one acceptance, so a steer routed here is validated and answered in this flight and no second PM starts; one the PM leaves unrouted queues for one later turn and never fails the rung. An urgent, boundary or foreign steer is refused by the claim and queues for one later turn; urgent drain therefore never waits on this turn's judgment.
  */
-export async function runStallPm(
+export function runStallPm(
+  runtime: KernelRuntime,
+  opts: Parameters<typeof runStallLadder>[1],
+): Promise<StallResult> {
+  return withPmWriter(() => runStallLadder(runtime, opts));
+}
+
+async function runStallLadder(
   runtime: KernelRuntime,
   opts: {
     iteration: number;

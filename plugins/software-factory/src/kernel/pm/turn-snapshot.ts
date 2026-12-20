@@ -4,6 +4,7 @@ import { logger } from "../../core/logger.js";
 import { writeTextAtomic } from "../../core/records/io.js";
 import { errorMessage } from "../../core/text.js";
 import { resolvePlan, type PlanScope } from "../plan-file.js";
+import { absorbOtherWrites } from "../task-writer.js";
 import type { KernelRuntime, StepRecord } from "../types.js";
 import { restoreTurn } from "./reconcile.js";
 import { pmScopeKey } from "./scope.js";
@@ -25,10 +26,11 @@ const SNAPSHOT_DIR = "pm-snapshots";
 export async function storeTurnSnapshot(
   runtime: KernelRuntime,
   seq: number,
-  texts: ReadonlyMap<string, string>,
+  texts: Map<string, string>,
 ): Promise<void> {
   const dir = path.join(runtime.store.recordsDir, SNAPSHOT_DIR);
   await fs.promises.mkdir(dir, { recursive: true });
+  absorbOtherWrites(texts);
   await writeTextAtomic(
     path.join(dir, `${seq}.json`),
     `${JSON.stringify(Object.fromEntries(texts), null, 2)}\n`,

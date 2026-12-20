@@ -3,8 +3,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isENOENT } from "../../core/fs.js";
+import { AsyncMutex } from "../../core/mutex.js";
 import { writeTextAtomic } from "../../core/records/io.js";
 import { makeCause } from "../cause.js";
+import {
+  absorbOtherWrites,
+  currentTaskWriter,
+  recordTaskWrite,
+} from "../task-writer.js";
 import { parseTaskFile, renderTaskFile, TaskFileError } from "../tasks.js";
 import type {
   StepRecord,
@@ -12,10 +18,13 @@ import type {
   TaskFileFinding,
   TaskStatus,
   TaskStore,
+  TaskWriteOptions,
 } from "../types.js";
 import { FolderRecordStore } from "./folder-records.js";
 
 export class FolderTaskStore extends FolderRecordStore {
+  private readonly taskWriteLock = new AsyncMutex();
+
   protected taskArea(): TaskStore {
     return {
       dir: this.tasksDir,
@@ -23,8 +32,8 @@ export class FolderTaskStore extends FolderRecordStore {
       texts: () => this.taskTexts(),
       list: () => this.listTasks(),
       read: (slug) => this.readTask(slug),
-      write: (task) => this.writeTask(task),
-      writeText: (slug, text) => this.writeTaskText(slug, text),
+      write: (task, opts) => this.writeTask(task, opts),
+      writeText: (slug, text, opts) => this.writeTaskText(slug, text, opts),
       restore: (before) => this.restoreTasks(before),
       findings: () => this.scanTaskFindings(),
       sweep: (iteration) => this.sweepTasks(iteration),
@@ -195,37 +204,55 @@ export class FolderTaskStore extends FolderRecordStore {
     return text === null ? null : parseTaskFile(text, slug, this.taskTypes);
   }
 
-  async writeTask(task: TaskFile): Promise<void> {
-    await this.writeTaskText(task.slug, renderTaskFile(task));
+  async writeTask(task: TaskFile, opts?: TaskWriteOptions): Promise<void> {
+    await this.writeTaskText(task.slug, renderTaskFile(task), opts);
   }
 
-  private async writeTaskText(slug: string, text: string): Promise<void> {
+  private async writeTaskText(
+    slug: string,
+    text: string,
+    opts?: TaskWriteOptions,
+  ): Promise<void> {
+    await this.taskWriteLock.runExclusive(async () => {
+      await this.writeTaskTextLocked(slug, text, opts?.writer);
+    });
+  }
+
+  private async writeTaskTextLocked(
+    slug: string,
+    text: string,
+    writer?: string,
+  ): Promise<void> {
     await writeTextAtomic(path.join(this.tasksDir, `${slug}.md`), text);
+    recordTaskWrite(this, slug, text, writer ?? currentTaskWriter());
     await this.persist();
   }
 
   /**
-   * Restores the task files a turn changed, byte for byte, and deletes the
-   * files it created. Callers restore under the goal lock after the turn,
-   * so a file changed since the snapshot is restored unconditionally.
+   * Restores the task files this writer changed, byte for byte, and deletes
+   * the files it created. Writes by other writers since the snapshot are
+   * absorbed first, so they survive the restore instead of being undone.
    * Names the slugs it put back.
    */
   private async restoreTasks(before: Map<string, string>): Promise<string[]> {
-    const changed = new Set<string>();
-    for (const [slug, original] of before) {
-      const now = await this.readFile(`tasks/${slug}.md`);
-      if (now === original) continue;
-      await this.writeTaskText(slug, original);
-      changed.add(slug);
-    }
-    for (const name of await this.listDir("tasks")) {
-      if (!name.endsWith(".md")) continue;
-      const slug = name.slice(0, -".md".length);
-      if (before.has(slug)) continue;
-      await this.removeGoalFile(`tasks/${slug}.md`);
-      changed.add(slug);
-    }
-    return [...changed].sort();
+    return this.taskWriteLock.runExclusive(async () => {
+      absorbOtherWrites(before);
+      const changed = new Set<string>();
+      for (const [slug, original] of before) {
+        const now = await this.readFile(`tasks/${slug}.md`);
+        if (now === original) continue;
+        await this.writeTaskTextLocked(slug, original);
+        changed.add(slug);
+      }
+      for (const name of await this.listDir("tasks")) {
+        if (!name.endsWith(".md")) continue;
+        const slug = name.slice(0, -".md".length);
+        if (before.has(slug)) continue;
+        await this.removeGoalFile(`tasks/${slug}.md`);
+        changed.add(slug);
+      }
+      return [...changed].sort();
+    });
   }
 
   /** Deletes a goal-relative file as a declared kernel write; absent is a no-op. */

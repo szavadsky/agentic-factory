@@ -25,6 +25,7 @@ import type {
   TaskTypeDefinition,
 } from "../types.js";
 import { reclaimTaskTree } from "../worktree.js";
+import * as taskWrites from "../task-writer.js";
 import { designTaskFiles } from "./design.js";
 import { pmRuleFinding } from "./rules.js";
 import type { PlanSnapshot, TurnSnapshot } from "./types.js";
@@ -52,9 +53,12 @@ export async function snapshotTurn(
   runtime: KernelRuntime,
   plans: readonly PlanFile[],
 ): Promise<TurnSnapshot> {
+  const mark = taskWrites.taskWriteMark(runtime.store);
+  const tasks = await snapshotTasks(runtime);
+  taskWrites.registerTaskBaseline(tasks, runtime.store, mark);
   return {
     plans: await snapshotPlans(runtime, plans),
-    tasks: await snapshotTasks(runtime),
+    tasks,
   };
 }
 
@@ -370,6 +374,7 @@ export async function graphFindings(
   plansBefore: readonly PlanSnapshot[],
   taskSnapshot: Map<string, string>,
 ): Promise<string[]> {
+  taskWrites.absorbOtherWrites(taskSnapshot);
   const findings = await reconcile(runtime, opts, plansBefore, taskSnapshot);
   const { tasks, findings: parseFindings } = parseTasks(
     await runtime.store.tasks.texts(),
@@ -479,6 +484,7 @@ export async function reconcileTurn(
   plansBefore: readonly PlanSnapshot[],
   taskSnapshot: Map<string, string>,
 ): Promise<ReconciledTurn> {
+  taskWrites.absorbOtherWrites(taskSnapshot);
   const findings = await reconcile(runtime, opts, plansBefore, taskSnapshot);
   const texts = await runtime.store.tasks.texts();
   const { tasks, findings: parseFindings } = parseTasks(

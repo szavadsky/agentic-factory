@@ -66,6 +66,11 @@ export interface RecordStore {
   seal(name: string): Promise<void>;
 }
 
+export interface TaskWriteOptions {
+  /** Writer the write belongs to; defaults to the active task-writer scope, else the kernel. */
+  writer?: string;
+}
+
 export interface TaskStore {
   /** Absolute directory holding the task files. */
   readonly dir: string;
@@ -75,9 +80,9 @@ export interface TaskStore {
   texts(): Promise<Map<string, string>>;
   list(): Promise<TaskFile[]>;
   read(slug: string): Promise<TaskFile | null>;
-  write(task: TaskFile): Promise<void>;
+  write(task: TaskFile, opts?: TaskWriteOptions): Promise<void>;
   /** Writes one file byte for byte: a kernel restore. */
-  writeText(slug: string, text: string): Promise<void>;
+  writeText(slug: string, text: string, opts?: TaskWriteOptions): Promise<void>;
   /** Restores what a turn changed or created; names the slugs it put back. */
   restore(before: Map<string, string>): Promise<string[]>;
   findings(): Promise<TaskFileFinding[]>;
@@ -189,7 +194,7 @@ export interface ArtifactStore {
   scanTaskFindings(): Promise<TaskFileFinding[]>;
   sweepTasks(iteration: number): Promise<void>;
   readTask(slug: string): Promise<TaskFile | null>;
-  writeTask(task: TaskFile): Promise<void>;
+  writeTask(task: TaskFile, opts?: TaskWriteOptions): Promise<void>;
   startRecord(meta: RecordStart): Promise<TurnRecord>;
   appendRecord(meta: RecordStart, end: RecordEnd): Promise<StepRecord>;
   /** Includes unfinished records (started, no end); sorted by seq. */

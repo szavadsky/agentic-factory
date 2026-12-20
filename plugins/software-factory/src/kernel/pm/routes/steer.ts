@@ -10,6 +10,7 @@ import { scriptMeta } from "../../record.js";
 import { pmRuleFinding } from "../rules.js";
 import type { LiveSteerSessions } from "../../sessions.js";
 import type { KernelRuntime, Outcome, State, TaskFile } from "../../types.js";
+import { absorbOtherWrites, withPmWriter } from "../../task-writer.js";
 import { failureReasons, rungSteps, setupPmTurn } from "../ladder.js";
 import { NO_TURN_INPUTS, runPmTurn } from "../pm-turn.js";
 import { recordPmRejection } from "../reject.js";
@@ -84,7 +85,14 @@ interface SteerPmOpts {
  * for its own PM turn. Without `steerSession`, or at the boundary's PM where
  * no watch runs, the steer stays queued for its next PM turn.
  */
-export async function runSteerPm(
+export function runSteerPm(
+  runtime: KernelRuntime,
+  opts: SteerPmOpts,
+): Promise<SteerPmRun> {
+  return withPmWriter(() => runSteerLadder(runtime, opts));
+}
+
+async function runSteerLadder(
   runtime: KernelRuntime,
   opts: SteerPmOpts,
 ): Promise<SteerPmRun> {
@@ -148,6 +156,7 @@ async function settleSteerRung(
       run: await steerWithoutRoutes(runtime, setup.snapshot, opts.iteration),
     };
   }
+  absorbOtherWrites(setup.taskSnapshot);
   const findings = await validateSteerTurn(
     runtime,
     { ...opts, round, claim: claim.all() },

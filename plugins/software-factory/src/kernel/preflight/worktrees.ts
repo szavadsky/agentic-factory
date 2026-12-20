@@ -1,12 +1,16 @@
 /**
  * Pre-dispatch task-worktree state: a worktree a crashed run left detached
- * at its task branch tip is healed onto the branch here, before dispatch,
- * and any state that cannot be proven to belong to the task branch is a
- * finding naming the slug, the state and the mismatch. The goal branch is
- * re-read live: a stale setup cause citing it missing does not persist
- * while it exists, and a genuinely absent one is a finding when the goal
- * was already launched (its checkout or a task worktree is present). On a
- * first launch neither exists yet and recovery creates the branch.
+ * at its task branch tip is healed onto the branch here, before dispatch.
+ * A detached state that cannot be proven to belong to the task branch is
+ * unhealable: it warns in the launch log (naming the slug, the state and
+ * the mismatch) rather than becoming a preflight finding, and the task
+ * parks on dispatch. A worktree attached to a branch — its task branch or
+ * a foreign one — is left untouched for the decide turn.
+ * The goal branch is re-read live: a stale setup cause citing it missing
+ * does not persist while it exists, and a genuinely absent one is a finding
+ * when the goal was already launched (its checkout or a task worktree is
+ * present). On a first launch neither exists yet and recovery creates the
+ * branch.
  */
 
 import fs from "node:fs";
@@ -78,9 +82,12 @@ async function settledSlugs(
 }
 
 /**
- * Heals every healable detached task worktree and findings every other
- * bad HEAD/branch state, per repo, before dispatch. Worktrees already on
- * their task branch, and trees a launch has not created yet, are untouched.
+ * Heals every healable detached task worktree, per repo, before dispatch:
+ * detached-at-tip trees heal onto the branch, while unhealable detached
+ * states warn in the launch log and park the task on dispatch rather than
+ * becoming preflight findings. Worktrees attached to a branch — their task
+ * branch or a foreign one — are left untouched for the decide turn, and
+ * trees a launch has not created yet are untouched.
  */
 export async function taskWorktreePreflight(args: {
   paths: GoalPaths;

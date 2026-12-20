@@ -144,6 +144,7 @@ export type {
   RecordDir,
   RecordStore,
   TaskStore,
+  TaskWriteOptions,
   TurnRecord,
 } from "./types/stores.js";
 export type {
