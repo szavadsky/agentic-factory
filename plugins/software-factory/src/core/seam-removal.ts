@@ -268,6 +268,7 @@ export async function reapGateProcesses(
   for (;;) {
     const processes = hostOs().processes();
     if (processes === undefined) {
+      if (removed.length === 0 && unresolved.length === 0) return;
       throwUnresolvedRemoval(
         removed,
         key,

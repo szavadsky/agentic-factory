@@ -3,6 +3,7 @@
 import { commitAll } from "../../core/git/commit.js";
 import { git } from "../../core/git/exec.js";
 import {
+  mergeConflictScanPaths,
   unmergedFiles,
   worktreeConflictDetail,
   worktreeConflicts,
@@ -147,7 +148,9 @@ async function prepareMerge(
   candidate: StewardCandidate,
 ): Promise<MergeAttempt> {
   const before = await headSha(wtPath);
-  const detail = worktreeConflictDetail(await worktreeConflicts(wtPath));
+  const detail = worktreeConflictDetail(
+    await worktreeConflicts(wtPath, await mergeConflictScanPaths(wtPath, head)),
+  );
   if (detail) {
     return {
       before,

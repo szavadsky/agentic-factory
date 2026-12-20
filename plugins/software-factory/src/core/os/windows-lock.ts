@@ -49,7 +49,6 @@ interface RmSymbols {
 
 let cached: RmSymbols | undefined;
 let warned = false;
-let rmSessionCounter = 0;
 
 function reportFailure(err: unknown): void {
   if (warned) return;
@@ -129,14 +128,9 @@ function rmLockers(
   if (paths.length === 0) return new Map();
   // On x64 a HANDLE is 8 bytes.
   const handleBuffer = new Uint8Array(8);
-  // `RmStartSession` takes a 32-WCHAR session key buffer.
-  const keyBuffer = new Uint8Array(64);
-  const sessionKey = `sf-lock-${process.pid}-${rmSessionCounter++}`;
-  for (let i = 0; i < sessionKey.length; i += 1) {
-    const code = sessionKey.charCodeAt(i);
-    keyBuffer[i * 2] = code & 0xff;
-    keyBuffer[i * 2 + 1] = code >> 8;
-  }
+  // `RmStartSession` writes CCH_RM_SESSION_KEY+1 WCHARs (32 hex chars + NUL = 66 bytes);
+  // the key is output-only, so no prefill is needed.
+  const keyBuffer = new Uint8Array(66);
   if (symbols.start(ptr(handleBuffer), 0, ptr(keyBuffer)) !== 0)
     return undefined;
   const handle = Number(

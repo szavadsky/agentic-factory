@@ -1,3 +1,4 @@
 {
-  "test/kernel/turn-map-envelope.test.ts": "split-turn-map-envelope-test"
+  "test/kernel/turn-map-envelope.test.ts": "split-turn-map-envelope-test",
+  "src/kernel/worktree/checkout.ts": "split-checkout"
 }

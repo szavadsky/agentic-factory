@@ -1356,11 +1356,6 @@
       "file": "test/harness/live/omp.live.test.ts",
       "reason": "live-only (every case runs only under FACTORY_LIVE=1 via an explicit probe); declared exclusion, never counted as executed",
       "owner": "suite-file-execution"
-    },
-    {
-      "file": "test/harness/sandbox-nested-state.test.ts",
-      "reason": "every case is it.skipIf(!BWRAP) (needs bwrap, absent on darwin and the no-bwrap Linux leg); declared exclusion, never counted as executed, still runnable as an explicit probe where bwrap exists",
-      "owner": "suite-file-execution"
     }
   ],
   "darwin": [
