@@ -26,6 +26,14 @@ import os from "node:os";
 import path from "node:path";
 import type { SlotRelease, SlotRequest } from "./test-slots-types.js";
 import type { OsProcess } from "./os/types.js";
+import {
+  claimText,
+  claimTextAt,
+  currentHolders,
+  isStale,
+  processSnapshot,
+  readClaimState,
+} from "./test-slot-claims.js";
 
 /** Overrides the slot count. */
 const TEST_SLOTS_ENV = "FACTORY_TEST_SLOTS";
@@ -103,107 +111,6 @@ export function testSlotDir(env: NodeJS.ProcessEnv): string {
   const state =
     env.XDG_STATE_HOME || path.join(os.homedir(), ".local", "state");
   return path.join(state, "factory", "test-slots");
-}
-
-/** One snapshot indexed by pid; undefined when the host cannot read its table. */
-function processSnapshot(
-  request: SlotRequest,
-): Map<number, OsProcess> | undefined {
-  const table = request.hostOs.processes();
-  if (table === undefined) return undefined;
-  const byPid = new Map<number, OsProcess>();
-  for (const proc of table) byPid.set(proc.pid, proc);
-  return byPid;
-}
-
-/** The claim this invocation writes: `<pid> <legacy start token>`. */
-function claimText(request: SlotRequest, pid: number): string {
-  return `${pid} ${request.hostOs.processStartTime?.(pid) ?? "-"}`;
-}
-
-/** A parsed claim: the holder pid and everything after the first separator. */
-interface ParsedClaim {
-  pid: number;
-  token: string;
-}
-
-/**
- * Parses `pid token` (the token may hold spaces: darwin `ps lstart`), so
- * split at the first separator only. A trailing newline is not part of it.
- */
-function parseClaim(claim: string): ParsedClaim | undefined {
-  const separator = claim.indexOf(" ");
-  if (separator < 0) return undefined;
-  const pid = Number(claim.slice(0, separator));
-  const token = claim.slice(separator + 1).replace(/[\r\n]+$/, "");
-  if (!Number.isSafeInteger(pid) || pid <= 0 || token === "") return undefined;
-  return { pid, token };
-}
-
-/**
- * True only when the claim is proven dead or reused: the liveness probe says
- * its pid is gone, or a readable start token differs from the recorded one
- * (all-digit tokens are tokens, not epoch ms). Unparsable claims, tokenless
- * `-` claims, and claims whose start token cannot be read right now are never
- * stale: age and uncertainty keep the slot occupied until exit or reuse is
- * proven, bounded by the caller's timeout and holder evidence.
- */
-function isStale(claimTextValue: string, request: SlotRequest): boolean {
-  const claim = parseClaim(claimTextValue);
-  if (claim === undefined) return false;
-  if (
-    request.hostOs.isProcessAlive !== undefined &&
-    !request.hostOs.isProcessAlive(claim.pid)
-  ) {
-    return true;
-  }
-  if (claim.token === "-") return false;
-  const actual = request.hostOs.processStartTime?.(claim.pid);
-  return actual !== undefined && actual !== claim.token;
-}
-
-/** One claim-file read: absent, temporarily unreadable, or its text. */
-type ClaimRead =
-  | { kind: "absent" }
-  | { kind: "unreadable" }
-  | { kind: "text"; text: string };
-
-function readClaimState(file: string): ClaimRead {
-  try {
-    return { kind: "text", text: fs.readFileSync(file, "utf8") };
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return { kind: "absent" };
-    }
-    return { kind: "unreadable" };
-  }
-}
-
-/** A readable claim's text; absent or unreadable claims read as undefined. */
-function claimTextAt(file: string): string | undefined {
-  const read = readClaimState(file);
-  return read.kind === "text" ? read.text : undefined;
-}
-
-/** Current holder lines for the timeout error, one per held slot. */
-function currentHolders(request: SlotRequest): string[] {
-  const holders: string[] = [];
-  for (let index = 0; index < request.slots; index++) {
-    const file = path.join(request.dir, `slot-${index}`);
-    const read = readClaimState(file);
-    if (read.kind === "absent") continue;
-    if (read.kind === "unreadable") {
-      holders.push(`${file} held by an unknown pid (unreadable claim)`);
-      continue;
-    }
-    const parsed = parseClaim(read.text);
-    holders.push(
-      parsed === undefined
-        ? `${file} held by an unknown pid`
-        : `${file} held by pid ${parsed.pid}`,
-    );
-  }
-  return holders;
 }
 
 /** Sweeps orphaned `.claim-*` pending files whose writer is absent from the
