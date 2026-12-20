@@ -34,12 +34,8 @@ import {
   recordSyncConflict,
   syncTaskBranch,
 } from "./flow-sync.js";
-import {
-  buildVars,
-  runTurn,
-  settleAfterTurn,
-  trackedTarget,
-} from "./flow-turn.js";
+import { runTurn, settleAfterTurn, trackedTarget } from "./flow-turn.js";
+import { buildVars } from "./flow-turn-vars.js";
 import type { AgentGate, AgentLease, TurnTarget } from "./flow-types.js";
 import { turnTimeouts } from "./flow-timeouts.js";
 import { openTaskWorktree } from "./flow-worktree.js";
