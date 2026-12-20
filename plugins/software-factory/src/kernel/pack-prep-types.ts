@@ -7,6 +7,4 @@ import type { PackSection } from "./context-pack/types.js";
 import type { OutageStop } from "./outage-retry.js";
 
 export type PackPreparerReport =
-  | { fullSections: PackSection[] }
-  | { failure: string }
-  | { infra: OutageStop };
+  { fullSections: PackSection[] } | { failure: string } | { infra: OutageStop };

@@ -9,22 +9,14 @@ import type { StoredBaseline } from "./plan-sessions-types.js";
 import type { PM_RULES } from "./rules.js";
 
 export type PmMandate =
-  | "first"
-  | "retry"
-  | "escalated-first"
-  | "escalated-retry";
+  "first" | "retry" | "escalated-first" | "escalated-retry";
 
 /**
  * Which mode section of the PM prompt one turn renders; a stall turn that
  * also judges open concerns renders both.
  */
 export type PmTurnMode =
-  | "derive"
-  | "steer"
-  | "stall"
-  | "concerns"
-  | "stall-concerns"
-  | "plan-check";
+  "derive" | "steer" | "stall" | "concerns" | "stall-concerns" | "plan-check";
 
 /** Slugs running right now; only membership is read, so live dispatch state can back it. */
 export type RunningSlugs = Pick<ReadonlySet<string>, "has">;
@@ -76,8 +68,7 @@ export type PmRun =
 
 /** The PM stage's result: the ladder's, or a config-only step's infra stop. */
 export type PmFlowRun =
-  | PmRun
-  | { status: "step-infra"; step: string; stop: PmInfraStop };
+  PmRun | { status: "step-infra"; step: string; stop: PmInfraStop };
 
 /** One entry of a steer turn's `steerRoutes`. */
 export type SteerRouteEntry = NonNullable<Outcome["steerRoutes"]>[number];

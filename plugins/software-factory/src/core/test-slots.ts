@@ -161,9 +161,7 @@ function isStale(claimTextValue: string, request: SlotRequest): boolean {
 
 /** One claim-file read: absent, temporarily unreadable, or its text. */
 type ClaimRead =
-  | { kind: "absent" }
-  | { kind: "unreadable" }
-  | { kind: "text"; text: string };
+  { kind: "absent" } | { kind: "unreadable" } | { kind: "text"; text: string };
 
 function readClaimState(file: string): ClaimRead {
   try {

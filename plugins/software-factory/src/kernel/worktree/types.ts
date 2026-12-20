@@ -16,8 +16,7 @@ import type {
 
 /** What a worktree checks out: a branch (cut when missing) or a detached commit. */
 export type WorktreeTarget =
-  | { branch: string; startPoint?: string }
-  | { detach: string };
+  { branch: string; startPoint?: string } | { detach: string };
 
 export interface AddWorktreeOptions {
   /** `git worktree add -q`: suppress the progress line. */

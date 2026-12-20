@@ -28,9 +28,7 @@ export interface MergePlan {
  * - failed = a merge failure record was already written
  */
 export type LandingOutcome =
-  | { kind: "plan"; plan: MergePlan }
-  | { kind: "finish" }
-  | { kind: "failed" };
+  { kind: "plan"; plan: MergePlan } | { kind: "finish" } | { kind: "failed" };
 
 export interface MergeResult {
   infra?: { kind: "infra"; cause: string; details?: string };
