@@ -60,6 +60,53 @@ export const TURN_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "none",
   },
   {
+    name: "context_map_cwd",
+    level: "turn",
+    meaning:
+      "Working directory this turn's tools run in, named as the map's worktree entry point.",
+    sample: "/goal/checkout",
+  },
+  {
+    name: "context_map_instruction_section",
+    level: "turn",
+    meaning:
+      "Section name carrying the complete rendered ask in the turn context map (`instruction`, or `full_instruction` when a prepared input already uses that name).",
+    sample: "instruction",
+  },
+  {
+    name: "context_map_path",
+    level: "turn",
+    meaning:
+      "Absolute path of the published turn context map the instruction points to.",
+    sample: "/goal/records/context-map-0123456789ab.md",
+  },
+  {
+    name: "context_map_prompt",
+    level: "turn",
+    meaning: "Bare prompt name the turn's ask rendered from.",
+    sample: "implementer",
+  },
+  {
+    name: "context_map_section_names",
+    level: "turn",
+    meaning:
+      "Comma-separated `§name` references to every section in the turn context map.",
+    sample: "§instruction",
+  },
+  {
+    name: "context_map_sections",
+    level: "turn",
+    meaning: "Rendered section index and bodies of the turn context map.",
+    sample:
+      "## Sections\n\n- §instruction — lines 1-3 (1-based inclusive), 18 bytes\n\n## instruction\n\nExample ask.",
+  },
+  {
+    name: "context_map_step",
+    level: "turn",
+    meaning: "Step name of the turn that rendered the context map.",
+    sample: "implement",
+  },
+  {
     name: "current_infra",
     level: "turn",
     meaning: "Contents of the existing `infra.yaml`, or `none` when absent.",
@@ -313,5 +360,12 @@ export const TURN_PROMPT_VARS: readonly PromptVarDef[] = [
     meaning:
       "The open upscope raise from an earlier round this fix round carries, as `round <n>: <summary>`, empty when none is open.",
     sample: "",
+  },
+  {
+    name: "validate_invocation",
+    level: "turn",
+    meaning:
+      "Applicable outcome validation command with the outcome path shell-quoted, empty when the turn has no validation.",
+    sample: "bun bin/factory.ts validate /goal/outcome.yaml",
   },
 ];

@@ -1,1 +1,3 @@
-{}
+{
+  "test/kernel/turn-map-envelope.test.ts": "split-turn-map-envelope-test"
+}

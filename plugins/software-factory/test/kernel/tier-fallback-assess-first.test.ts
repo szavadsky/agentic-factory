@@ -286,6 +286,16 @@ function registerEditedFallbackNearCapNote(): void {
         "- resume: assess status first, keep going\n",
         "utf8",
       );
+      fs.writeFileSync(
+        path.join(fixtureDir, "top", "messages", "turn-map-instruction.md"),
+        "Context map prepared for you: `{{context_map_path}}` Read §{{context_map_instruction_section}} in that map in full before acting.\n- worktree: `{{context_map_cwd}}`\n- outcome: `{{outcome_path}}`\n",
+        "utf8",
+      );
+      fs.writeFileSync(
+        path.join(fixtureDir, "top", "messages", "turn-map.md"),
+        "# Turn context map\n- worktree: `{{context_map_cwd}}`\n- outcome: `{{outcome_path}}`\n{{context_map_sections}}\n",
+        "utf8",
+      );
       const buildOverlay = (pad: number) =>
         loadPromptLibrary({
           builtinDir: fixtureDir,
@@ -312,9 +322,17 @@ function registerEditedFallbackNearCapNote(): void {
       ).toBe(targetBytes);
 
       const editedPath = path.join(t.repo.dir, "edited.txt");
+      const paddedAsk = t.runtime.prompts
+        .child(implementerVars)
+        .render("implementer")
+        .trim();
+      let primaryWire = "";
+      let primaryMap = "";
       let fallbackPrompt = "";
       let fallbackMap = "";
       t.a.script((req) => {
+        primaryWire = req.prompt;
+        primaryMap = fs.readFileSync(mapPathOf(req.prompt), "utf8");
         fs.writeFileSync(editedPath, "edit\n", "utf8");
         return fakeTurnResult(req, quota());
       });
@@ -330,10 +348,14 @@ function registerEditedFallbackNearCapNote(): void {
 
       expect(t.a.calls).toHaveLength(1);
       expect(t.b.calls).toHaveLength(1);
-      const primaryPrompt = promptWithMap(t.a.calls[0]!);
-      const primaryBytes = Buffer.byteLength(primaryPrompt, "utf8");
-      expect(primaryBytes).toBe(targetBytes);
-      expect(primaryBytes).toBeLessThanOrEqual(TURN_MAP_MAX_PROMPT_BYTES);
+      expect(Buffer.byteLength(primaryWire, "utf8")).toBeLessThanOrEqual(
+        TURN_MAP_MAX_PROMPT_BYTES,
+      );
+      expect(primaryWire).not.toContain("x".repeat(64));
+      expect(primaryMap).toContain("x".repeat(pad));
+      expect(primaryMap).toContain(`- worktree: \`${t.repo.dir}\``);
+      expect(primaryMap).toContain(paddedAsk);
+      expect(primaryMap).not.toContain(note);
       expect(Buffer.byteLength(fallbackPrompt, "utf8")).toBeLessThanOrEqual(
         TURN_MAP_MAX_PROMPT_BYTES,
       );
@@ -343,10 +365,18 @@ function registerEditedFallbackNearCapNote(): void {
       expect(fallbackMap).toContain("x".repeat(pad));
       expect(fallbackMap).toContain(`- worktree: \`${t.repo.dir}\``);
       expect(fs.readFileSync(editedPath, "utf8")).toBe("edit\n");
-      expect(result.record.promptBytes).toBe(primaryBytes);
-      expect(result.record.packBytes).toBeUndefined();
+      expect(result.record.promptBytes).toBe(
+        Buffer.byteLength(primaryWire, "utf8"),
+      );
+      expect(result.record.packBytes).toBe(
+        Buffer.byteLength(primaryMap, "utf8"),
+      );
+      const primaryMapPath = mapPathOf(primaryWire);
       const dispatchedMapPath = mapPathOf(fallbackPrompt);
+      expect(primaryMapPath).toBeDefined();
       expect(dispatchedMapPath).toBeDefined();
+      expect(primaryMapPath).not.toBe(dispatchedMapPath);
+      expect(fs.existsSync(primaryMapPath!)).toBe(false);
       expect(fs.existsSync(dispatchedMapPath!)).toBe(false);
     } finally {
       cleanupFlowRepo(t.repo);

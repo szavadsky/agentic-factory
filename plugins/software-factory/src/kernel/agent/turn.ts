@@ -104,6 +104,7 @@ async function prepareTurn(
       promptName: spec.target.prompt,
     },
     (mapPath) => turnMaps.push(mapPath),
+    prompts,
   );
   const promptFor = (resumes: boolean, note?: string): ChainInstruction => {
     const fragment =
@@ -152,6 +153,7 @@ export async function startTurnState(
     spec,
     started.outcomePath,
     prep.turnMaps,
+    runtime.prompts.child(spec.vars),
   );
   let first: ChainResult;
   try {
@@ -457,6 +459,7 @@ function renderRepairPrompt(
       promptName: template,
     },
     (mapPath) => state.turnMaps.push(mapPath),
+    scope,
   );
   return (_resumes: boolean, note?: string): ChainInstruction =>
     mapAsk("repair", () => prompt, note);

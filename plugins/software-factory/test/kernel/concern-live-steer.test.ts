@@ -7,6 +7,7 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import type { LiveAgents } from "../../src/harness/types.js";
+import { TURN_MAP_MAX_PROMPT_BYTES } from "../../src/kernel/agent/turn-map.js";
 import { derive } from "../../src/kernel/derive.js";
 import { postSteer, scanInbox } from "../../src/kernel/mailbox.js";
 import { runStallPm } from "../../src/kernel/pm.js";
@@ -25,6 +26,7 @@ import {
 import { inboxHas, outboxOf, writeHold } from "./steer-helpers.js";
 import { writePlan } from "./steer-holds-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 /** The wave-end fixture plus a live session the test steers through. */
 async function concernWithLive(
@@ -96,9 +98,11 @@ function amendGamma(runtime: KernelRuntime, note: string): void {
 describe("late steer in a running concern flight", () => {
   it("routes an injected steer in the concern turn that hosts it", async () => {
     const injected: string[] = [];
+    const injectedVisible: string[] = [];
     const { repo, runtime, harness, state, sessions } = await concernWithLive(
       async (message) => {
         injected.push(message);
+        injectedVisible.push(promptWithMap({ prompt: message }));
       },
     );
     try {
@@ -137,8 +141,13 @@ describe("late steer in a running concern flight", () => {
       expect(calls).toBe(1);
       expect(result.left).toEqual(["alpha"]);
       expect(injected).toHaveLength(1);
-      expect(injected[0]).toContain("s9");
-      expect(injected[0]).toContain("Keep gamma small.");
+      expect(Buffer.byteLength(injected[0] ?? "")).toBeLessThanOrEqual(
+        TURN_MAP_MAX_PROMPT_BYTES,
+      );
+      expect(injected[0]).toContain("Context map prepared for you");
+      expect(injectedVisible).toHaveLength(1);
+      expect(injectedVisible[0]).toContain("s9");
+      expect(injectedVisible[0]).toContain("Keep gamma small.");
       expect(claimed).toEqual(["s9"]);
       expect(inboxHas(runtime, "s9")).toBe(false);
       expect(outboxOf(runtime, "s9")).toContain("gamma kept small");
