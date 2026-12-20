@@ -8,7 +8,7 @@ import { reloadConfigsIfChanged } from "./config-reload.js";
 import type { ResolvedTier, TurnTarget } from "./flow-types.js";
 import { poolExhausted } from "./quota-pools.js";
 import { resolveRoleAlias } from "./role-alias.js";
-import { tierFailed, tierKey } from "./tier-latch.js";
+import { tierFailed, tierKey, tierLatchState } from "./tier-latch.js";
 import type {
   AdmittedTier,
   BoundaryStep,
@@ -106,6 +106,16 @@ export function noLiveTierCause(
   aliasName: string,
   chain: readonly ResolvedTier[],
 ): string {
+  const probing = chain.filter(
+    (tier) => tierLatchState(runtime, tier) === "probing",
+  );
+  const anyPoolExhausted = chain.some((tier) =>
+    runtime.exhaustedPools.has(tierPoolKey(tier)),
+  );
+  if (probing.length > 0 && !anyPoolExhausted) {
+    const tiers = probing.map((tier) => `${tier.harness.id}/${tier.model.id}`);
+    return `alias "${aliasName}" has no live tier: recovery probe in flight (${tiers.join(", ")})`;
+  }
   const pools = [...new Set(chain.map((tier) => tierPoolKey(tier)))].map(
     (pool) => {
       const stored = runtime.exhaustedPools.get(pool);

@@ -6,13 +6,14 @@
  * is needed). When none is provisioned it falls back to `bun x` for the pinned
  * package, with Bun's install cache redirected to a writable directory under
  * the OS temp root. That keeps the launcher working under a read-only home
- * sandbox (bwrap/sandbox-exec bind only turn/state dirs and temp) instead of
+ * sandbox (the sandbox wrapper binds only turn/state dirs and temp) instead of
  * trying to write into a read-only ~/.bun cache.
  */
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { YamlLspLaunch, YamlLspLaunchOptions } from "./types.js";
+import { hostOs } from "../../core/os/index.js";
 
 const BINARY = "yaml-language-server";
 
@@ -44,7 +45,7 @@ function yamlLspExecutableFile(file: string): boolean {
       if (!fs.statSync(file).isFile()) return false;
       fs.accessSync(
         file,
-        process.platform === "win32" ? fs.constants.F_OK : fs.constants.X_OK,
+        hostOs().platform === "windows" ? fs.constants.F_OK : fs.constants.X_OK,
       );
       return true;
     });
@@ -63,7 +64,7 @@ function yamlLspPlainFile(file: string): boolean {
 
 function pathExecutable(pathEnv: string): string | undefined {
   const names =
-    process.platform === "win32"
+    hostOs().platform === "windows"
       ? [`${BINARY}.exe`, `${BINARY}.cmd`, `${BINARY}.bat`, BINARY]
       : [BINARY];
   for (const rawDir of pathEnv.split(path.delimiter)) {
@@ -141,7 +142,7 @@ function privateCacheRoot(tmpDir: string): string {
         `yaml-server: private cache root ${dir} is not a directory`,
       );
     }
-    if (process.platform !== "win32") {
+    if (hostOs().platform !== "windows") {
       if (
         typeof process.getuid === "function" &&
         stat.uid !== process.getuid()
@@ -155,7 +156,7 @@ function privateCacheRoot(tmpDir: string): string {
     for (const subdir of ["tmp", "cache"] as const) {
       const subdirPath = path.join(dir, subdir);
       fs.mkdirSync(subdirPath, { mode: 0o700 });
-      if (process.platform !== "win32") {
+      if (hostOs().platform !== "windows") {
         fs.chmodSync(subdirPath, 0o700);
       }
     }

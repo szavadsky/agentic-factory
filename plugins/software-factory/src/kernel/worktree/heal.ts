@@ -176,10 +176,15 @@ export async function healExistingTaskWorktree(args: {
     healDetachedTaskWorktree(args),
   );
   if (outcome.kind === "healed") return { healed: outcome.heal };
-  if (outcome.kind === "unhealable")
+  if (outcome.kind === "unhealable") {
+    // An attached foreign branch is the branch-switch containment state
+    // settle owns (approve merges it onto the task branch, reject sends
+    // the turn back); the ensure seam must not pre-park an approved merge.
+    if (outcome.state.startsWith("on branch ")) return {};
     return {
       error: unhealableMessage(outcome),
       errorCauseKind: "containment",
     };
+  }
   return {};
 }
