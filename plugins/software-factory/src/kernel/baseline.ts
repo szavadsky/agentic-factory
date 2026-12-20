@@ -46,6 +46,7 @@ import { judgedTree } from "./gate-tree.js";
 import {
   baselineScratchPath,
   commitTree,
+  judgedOnPlatform,
   recordJudgedBase,
   resetBaselineWorktree,
 } from "./baseline-reuse.js";
@@ -278,6 +279,7 @@ async function recordInfraBase(
   infraChecks: CheckResult[],
   wall: BaselineWall,
   repo?: string,
+  platform?: HostPlatform,
 ): Promise<BaselineResult> {
   await store.appendRecord(
     {
@@ -287,6 +289,7 @@ async function recordInfraBase(
       actor: "script",
       base: target,
       ...(repo === undefined ? {} : { repo }),
+      ...(platform === undefined ? {} : { platform }),
       startedAt: wall.startedAt,
     },
     {
@@ -320,6 +323,7 @@ async function recordBaseResult(
   checks: CheckResult[],
   wall: BaselineWall,
   repo?: string,
+  platform?: HostPlatform,
 ): Promise<boolean> {
   const ok = checks.every((c) => c.ok || isAdvisoryCheck(c));
   const meta: RecordStart = {
@@ -329,6 +333,7 @@ async function recordBaseResult(
     actor: "script",
     base: target,
     ...(repo === undefined ? {} : { repo }),
+    ...(platform === undefined ? {} : { platform }),
     startedAt: wall.startedAt,
   };
   await store.appendRecord(meta, {
@@ -377,6 +382,7 @@ export async function checkBase(
       commit,
       repo,
       goalCheckout,
+      platform,
     ),
     () =>
       runCheckBase(
@@ -411,10 +417,11 @@ async function runCheckBase(
     integrationBranch,
   );
   const records = await store.listRecords();
-  const scoped =
+  const scoped = (
     repo === undefined
       ? records
-      : records.filter((r) => r.repo === undefined || r.repo === repo);
+      : records.filter((r) => r.repo === undefined || r.repo === repo)
+  ).filter((r) => judgedOnPlatform(r, platform));
   const existing = reusableBaseline(scoped, target, mergeFrom, repo);
   if (existing)
     return {
@@ -438,6 +445,7 @@ async function runCheckBase(
       judged.record,
       judged.checks,
       repo,
+      platform,
     );
   }
 
@@ -478,6 +486,7 @@ async function runCheckBase(
       infraChecks,
       wall,
       repo,
+      platform,
     );
   const ok = await recordBaseResult(
     store,
@@ -486,6 +495,7 @@ async function runCheckBase(
     checks,
     wall,
     repo,
+    platform,
   );
   await recordGoalGateRun(store, checks, {
     source: "baseline",

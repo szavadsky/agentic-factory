@@ -273,6 +273,7 @@ const rawStepRecordSchema = z
     revision: z.number().int().optional(),
     base: z.string().optional(),
     repo: z.string().optional(),
+    platform: z.enum(["linux", "darwin", "windows"]).optional(),
     stop: stopSchema.optional(),
     usage: usageSchema.optional(),
     compactUsage: usageSchema.optional(),
