@@ -5,6 +5,7 @@ import path from "node:path";
 import { isAncestor } from "../../core/git/commit.js";
 import { GitError, git } from "../../core/git/exec.js";
 import {
+  mergeConflictScanPaths,
   WorktreeConflictError,
   worktreeConflicts,
 } from "../../core/git/merge.js";
@@ -138,7 +139,10 @@ export async function mergeRef(
   env: Record<string, string> | undefined,
   opts?: { leaveConflict?: boolean },
 ): Promise<MergeAttempt> {
-  const conflicts = await worktreeConflicts(cwd);
+  const conflicts = await worktreeConflicts(
+    cwd,
+    await mergeConflictScanPaths(cwd, ref),
+  );
   if (conflicts.unmerged.length > 0 || conflicts.markers.length > 0) {
     throw new WorktreeConflictError("merge", conflicts);
   }
@@ -208,6 +212,27 @@ export async function mergeRef(
   return { ok: false, paths };
 }
 
+/**
+ * For callers that treat a guard refusal as an ordinary merge conflict
+ * attempt: a {@link WorktreeConflictError} from {@link mergeRef} becomes a
+ * failed {@link MergeAttempt}; anything else rethrows.
+ */
+export async function mergeRefOrConflict(
+  cwd: string,
+  ref: string,
+  env: Record<string, string> | undefined,
+): Promise<MergeAttempt> {
+  try {
+    return await mergeRef(cwd, ref, env);
+  } catch (error) {
+    if (!(error instanceof WorktreeConflictError)) throw error;
+    return {
+      ok: false,
+      paths: [...error.conflicts.unmerged, ...error.conflicts.markers].sort(),
+    };
+  }
+}
+
 async function isStoreConflictFollow(
   goalCheckout: string,
   head: string,
@@ -267,7 +292,11 @@ async function followBase(
       await git(goalCheckout, ["merge", "--ff-only", base]);
       return;
     }
-    const attempt = await mergeRef(goalCheckout, base, repo.identityEnv());
+    const attempt = await mergeRefOrConflict(
+      goalCheckout,
+      base,
+      repo.identityEnv(),
+    );
     if (!attempt.ok) {
       if (
         await isStoreConflictFollow(
