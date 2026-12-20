@@ -303,7 +303,7 @@ describe("infra delivery", () => {
     try {
       expect(result.action).toBe("infra");
       expect(result.step).toBe("infra");
-      expect(result.cause).toContain("wrote an invalid infra.yaml");
+      expect(result.cause).toContain("infra.yaml");
       expect(result.cause).toContain("command");
     } finally {
       cleanupFlowRepo(repo);

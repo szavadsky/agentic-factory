@@ -136,6 +136,12 @@ export interface ReduceState {
   lastTree?: string;
   /** Tree of the last counted turn. */
   countedTree?: string;
+  /**
+   * Last settled tree for verdict-edit detection; kernel commits/resolves/syncs
+   * advance it without counting as turns (unlike countedTree, which empty-diff
+   * detection owns).
+   */
+  verdictTree?: string;
   creationAdvance: { tree: string; headTree: string } | null;
   seenCountedTurn: boolean;
   turns: number;

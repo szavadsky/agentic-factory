@@ -43,6 +43,13 @@ const FREE_STEPS = new Set([
   DEV_PIPELINE_STEP,
 ]);
 
+/** Non-agent ok records carrying a tree move the settled tree without an agent turn. */
+function advanceVerdictTree(state: ReduceState, rec: StepRecord): void {
+  if (rec.actor !== "agent" && rec.ok && rec.tree !== undefined) {
+    state.verdictTree = rec.tree;
+  }
+}
+
 /** One record's rule: commit/base-advance facts, script phases, or an agent turn. */
 function applyRecord(
   context: ReduceContext,
@@ -54,7 +61,7 @@ function applyRecord(
     // Mechanical commits (settle merges, sync commits) move the tree without
     // an agent turn, so the next turn baselines against the committed tree,
     // not the last counted turn's.
-    if (rec.ok) state.countedTree = rec.tree ?? state.countedTree;
+    advanceVerdictTree(state, rec);
     return;
   }
   if (rec.step === "base-advance") {
@@ -63,6 +70,7 @@ function applyRecord(
     // turn's empty-diff baseline is the post-advance tree, not the last counted
     // turn's. Free: not a turn.
     state.countedTree = rec.tree ?? state.countedTree;
+    state.verdictTree = rec.tree ?? state.verdictTree;
     // Only an advance before the first counted turn carries. A repeated first
     // turn (an infra stop) records again: the latest advance wins, since the
     // head may have moved.
@@ -79,9 +87,7 @@ function applyRecord(
   // syncs, resolves) move the tree without an agent turn; the next verdict
   // turn must baseline against the last settled tree, or it inherits a false
   // delta from the kernel's own merge.
-  if (rec.actor !== "agent" && rec.ok && rec.tree !== undefined) {
-    state.countedTree = rec.tree;
-  }
+  advanceVerdictTree(state, rec);
   if (rec.step === "sync") {
     applySyncConflict(context, state, rec);
     return;

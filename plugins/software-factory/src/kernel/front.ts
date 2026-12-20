@@ -487,11 +487,9 @@ export async function runFront(
       ? await resumeClassified(runtime, opts, existing)
       : await classifyFront(runtime, opts);
   } catch (err) {
-    if (
-      err instanceof FrontError ||
-      err instanceof FrontClassError ||
-      err instanceof InfraError
-    ) {
+    if (err instanceof InfraError)
+      return { action: "infra", step: "infra", cause: err.message };
+    if (err instanceof FrontError || err instanceof FrontClassError) {
       return { action: "infra", cause: err.message };
     }
     throw err;
