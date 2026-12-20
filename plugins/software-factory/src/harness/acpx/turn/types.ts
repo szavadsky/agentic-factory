@@ -68,8 +68,7 @@ export interface PromptProcessResult {
 
 /** Whether one attempt finished the turn or must retry de novo. */
 export type AttemptOutcome =
-  | { retry: true }
-  | { retry: false; result: AdapterTurnResult };
+  { retry: true } | { retry: false; result: AdapterTurnResult };
 
 /** Per-turn values every phase reads: the adapter, config, request and names. */
 export interface AcpxTurnContext {

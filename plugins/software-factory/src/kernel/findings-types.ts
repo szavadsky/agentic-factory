@@ -26,8 +26,7 @@ export interface ParseRecordOptions extends ParseSchemaOptions {
 }
 
 export type YamlParseResult =
-  | { ok: true; value: unknown }
-  | { ok: false; kind: "yaml"; message: string };
+  { ok: true; value: unknown } | { ok: false; kind: "yaml"; message: string };
 
 export type SchemaParseResult<T> =
   | { ok: true; data: T }
@@ -39,5 +38,4 @@ export type SchemaParseResult<T> =
     };
 
 export type RecordParseResult<T> =
-  | SchemaParseResult<T>
-  | { ok: false; kind: "yaml"; message: string };
+  SchemaParseResult<T> | { ok: false; kind: "yaml"; message: string };

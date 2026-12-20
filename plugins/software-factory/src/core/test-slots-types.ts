@@ -36,9 +36,7 @@ export interface SlotRequest {
  * the file's contents when it was read successfully.
  */
 export type ClaimRead =
-  | { kind: "absent" }
-  | { kind: "unreadable" }
-  | { kind: "text"; text: string };
+  { kind: "absent" } | { kind: "unreadable" } | { kind: "text"; text: string };
 
 /** Releases the slot; idempotent and synchronous so an exit hook can call it. */
 export type SlotRelease = () => void;

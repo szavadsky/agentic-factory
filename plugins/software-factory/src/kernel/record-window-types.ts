@@ -7,8 +7,7 @@ import type { RecordedConcern, StepRecord } from "./types.js";
  * millis). The bound itself is included in the window.
  */
 export type SinceBound =
-  | { kind: "seq"; seq: number }
-  | { kind: "time"; at: number };
+  { kind: "seq"; seq: number } | { kind: "time"; at: number };
 
 /** One non-dismissed outcome concern with the record that raised it. */
 export interface RecordConcern {

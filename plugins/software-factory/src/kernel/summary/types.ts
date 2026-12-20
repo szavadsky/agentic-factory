@@ -17,10 +17,7 @@ import type {
 import type { summaryNamedRows } from "./facts.js";
 
 export type SummaryStatus =
-  | "goal-met"
-  | "in-progress"
-  | "blocked-by-user"
-  | "stopped-with-debt";
+  "goal-met" | "in-progress" | "blocked-by-user" | "stopped-with-debt";
 
 export interface SummaryInput {
   iteration: number;

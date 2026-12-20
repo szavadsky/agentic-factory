@@ -15,11 +15,7 @@ import type {
 } from "./types.js";
 
 export type LaunchEnded =
-  | "infra"
-  | "cancelled"
-  | "promote"
-  | "stop-file"
-  | "launch-bound";
+  "infra" | "cancelled" | "promote" | "stop-file" | "launch-bound";
 
 export interface GoalRun {
   runtime: KernelRuntime;
