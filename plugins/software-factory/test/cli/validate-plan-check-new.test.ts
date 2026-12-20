@@ -28,6 +28,8 @@ function stallPmRecord(root: string, actionYaml: string): () => string {
     );
 }
 
+const LEAVE = "    action: leave\n    reason: needs the architect\n";
+
 const newOutcome = (slug: string): string =>
   `status: done\nsummary: checked\nplanCheck:\n  verdict: progress\n  evidence: []\n  followUps:\n    - kind: new\n      slug: ${slug}\n      milestone: m1-shape\n      reason: a gap inside the milestone\n`;
 
@@ -239,6 +241,57 @@ describe("validate: PM decision rules", () => {
       expect(spent.code).toBe(1);
       expect(spent.err).toContain("[pm/amend-edits]");
       expect(spent.err).toContain("never edits");
+    }),
+  );
+  it(
+    "accepts a leave when snapshot-listed tasks carry this stall's source and an unrouted base",
+    withTmp(async (root) => {
+      goalWithTask(root);
+      const alpha = taskText("alpha", 1, "alpha exists");
+      const merged = taskText(
+        "gate-setup-cost-reconcile",
+        1,
+        "reconciles the kept work",
+        'base: gate-setup-cost\nsource: "stall: 1"',
+      );
+      writeFile(root, "artifacts/demo/tasks/alpha.md", alpha);
+      writeFile(
+        root,
+        "artifacts/demo/tasks/gate-setup-cost-reconcile.md",
+        merged,
+      );
+      writeSnapshot(root, 43, { alpha, "gate-setup-cost-reconcile": merged });
+      const route = stallPmRecord(root, LEAVE);
+      const fresh = await runValidate(route());
+      expect(fresh.code).toBe(0);
+      expect(fresh.out).toContain(": valid");
+    }),
+  );
+  it(
+    "rejects a genuinely new unrouted task continuing a base outside the stall, then accepts after a later snapshot omits it",
+    withTmp(async (root) => {
+      goalWithTask(root);
+      const alpha = taskText("alpha", 1, "alpha exists");
+      const beta = taskText("beta", 1, "beta exists");
+      writeFile(root, "artifacts/demo/tasks/alpha.md", alpha);
+      writeFile(root, "artifacts/demo/tasks/beta.md", beta);
+      writeSnapshot(root, 43, { alpha, beta });
+      writeFile(
+        root,
+        "artifacts/demo/tasks/gamma.md",
+        taskText("gamma", 1, "gamma exists", 'base: beta\nsource: "stall: 1"'),
+      );
+      const route = stallPmRecord(root, LEAVE);
+      const spent = await runValidate(route());
+      expect(spent.code).toBe(1);
+      expect(spent.err).toContain("[pm/new-task-claim]");
+      expect(spent.err).toContain(
+        'new task "gamma" continues "beta", which is not in this stall',
+      );
+      writeSnapshot(root, 50, { alpha, beta });
+      const fresh = await runValidate(route());
+      expect(fresh.code).toBe(0);
+      expect(fresh.out).toContain(": valid");
     }),
   );
 });
