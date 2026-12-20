@@ -13,6 +13,4 @@ export type PoolResets = Map<string, PoolReset>;
 
 /** What one tier call may do with its pool. */
 export type PoolCall =
-  | { kind: "free" }
-  | { kind: "latched" }
-  | { kind: "probe"; claim: PoolReset };
+  { kind: "free" } | { kind: "latched" } | { kind: "probe"; claim: PoolReset };

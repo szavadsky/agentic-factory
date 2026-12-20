@@ -18,12 +18,7 @@ export interface TurnRecord {
  * The directory a goal artifact lives in; `goal` owns the files no sub-store does.
  */
 type ArtifactArea =
-  | "goal"
-  | "records"
-  | "tasks"
-  | "plans"
-  | "mailbox"
-  | "iterations";
+  "goal" | "records" | "tasks" | "plans" | "mailbox" | "iterations";
 
 /** One goal artifact, addressed by the store that owns it. */
 export interface ArtifactRef {
@@ -129,11 +124,7 @@ export interface IterationStore {
 
 /** The mailbox queues a steer moves through. */
 export type MailboxQueue =
-  | "inbox"
-  | "processed"
-  | "outbox"
-  | "holds"
-  | "quarantine";
+  "inbox" | "processed" | "outbox" | "holds" | "quarantine";
 
 export interface MailboxStore {
   /** Absolute holds directory: where the PM writes one file per steer. */

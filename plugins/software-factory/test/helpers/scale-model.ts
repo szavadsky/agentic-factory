@@ -20,12 +20,7 @@ import type {
 export type Calibration = "fyi" | "architect" | "owner";
 export type ConcernKind = "debt" | "risk" | "uncertainty" | "choice";
 export type Group =
-  | "merged"
-  | "finished"
-  | "parked"
-  | "cancelled"
-  | "ready"
-  | "pending";
+  "merged" | "finished" | "parked" | "cancelled" | "ready" | "pending";
 export type Slot = "implement" | "review";
 
 export interface DraftOutcome {

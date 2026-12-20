@@ -26,8 +26,7 @@ interface ParsedSelector {
 }
 
 type DesignSelection =
-  | { ok: true; text: string }
-  | { ok: false; findings: string[] };
+  { ok: true; text: string } | { ok: false; findings: string[] };
 
 /** The heading text with its leading `#` marks removed, so both forms match. */
 function normalizeAnchor(text: string): string {
@@ -156,8 +155,7 @@ export function resolveDesign(
 }
 
 type CarryDesignResult =
-  | { ok: true; text: string }
-  | { ok: false; reason: string };
+  { ok: true; text: string } | { ok: false; reason: string };
 
 /** Canonical PM fold section heading (`## Concern <id> (folded by the PM; …)`, also filed/follow-up forms). */
 const FOLD_HEADING = /^##\s+(?:Concern|Debt|Debts)\s+\S+.*\([^)]*by the PM;/;
