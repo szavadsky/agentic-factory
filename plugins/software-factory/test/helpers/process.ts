@@ -61,6 +61,64 @@ export async function waitForOwnedPid(
   return { pid, start };
 }
 
+/**
+ * Polls for a JSON `{pid, start}` identity file written while the fixture was
+ * live; throws on timeout or when the identity is malformed.
+ */
+export async function waitForOwnedIdentity(
+  identityFile: string,
+  timeoutMs = 5_000,
+): Promise<OwnedProcess> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    let text: string | undefined;
+    try {
+      text = fs.readFileSync(identityFile, "utf8");
+    } catch {
+      text = undefined;
+    }
+    if (text !== undefined && text.trim().length > 0) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        throw new Error(
+          `seam fixture: malformed owned identity in ${identityFile}`,
+        );
+      }
+      if (
+        parsed === null ||
+        typeof parsed !== "object" ||
+        !("pid" in parsed) ||
+        !("start" in parsed)
+      ) {
+        throw new Error(
+          `seam fixture: malformed owned identity in ${identityFile}`,
+        );
+      }
+      const { pid, start } = parsed as { pid: unknown; start: unknown };
+      if (
+        typeof pid !== "number" ||
+        !Number.isInteger(pid) ||
+        pid <= 0 ||
+        typeof start !== "string" ||
+        start.length === 0
+      ) {
+        throw new Error(
+          `seam fixture: malformed owned identity in ${identityFile}`,
+        );
+      }
+      return { pid, start };
+    }
+    if (Date.now() >= deadline) {
+      throw new Error(
+        `seam fixture: timed out waiting for owned identity in ${identityFile}`,
+      );
+    }
+    await Bun.sleep(10);
+  }
+}
+
 /** Classifies a recorded target from a fresh host read; a reused pid is not owned. */
 export function ownedState(target: OwnedProcess): OwnedProcessState {
   const os = hostOs();
@@ -113,6 +171,59 @@ export function cleanupOwned(
   }
 }
 
+/** Options for a detached native sleeper spawned via `process.execPath`. */
+export interface NativeSleeperOptions {
+  cwd?: string;
+  env?: Record<string, string>;
+  lifetimeMs?: number;
+}
+
+/**
+ * Spawns a detached, unref'd native sleeper (`process.execPath -e`) and
+ * returns its pid, which is also its group id. A POSIX `sleep` via Git Bash
+ * reports an MSYS pid the Windows process table cannot observe, so this
+ * uses the native executable instead. The sleeper exits on its own after
+ * `lifetimeMs` (default 120_000).
+ */
+export function spawnNativeSleeper(options: NativeSleeperOptions = {}): number {
+  const lifetimeMs = options.lifetimeMs ?? 120_000;
+  const child = spawn(
+    process.execPath,
+    ["-e", `setTimeout(() => {}, ${Math.max(0, Math.floor(lifetimeMs))});`],
+    {
+      cwd: options.cwd,
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true,
+      env: options.env,
+    },
+  );
+  child.unref();
+  if (child.pid === undefined) throw new Error("sleeper did not spawn");
+  return child.pid;
+}
+
+/**
+ * Spawns a native sleeper and proves it by its native pid and host start
+ * token; on any failure the pid is killed and the error is rethrown.
+ */
+export async function spawnObservedSleeper(
+  options: NativeSleeperOptions = {},
+): Promise<OwnedProcess> {
+  const pid = spawnNativeSleeper(options);
+  try {
+    const start = await waitForStartToken(pid, 10_000);
+    const target: OwnedProcess = { pid, start };
+    if (ownedState(target) !== "owned") {
+      throw new Error(`seam fixture: sleeper pid ${pid} is not live`);
+    }
+    return target;
+  } catch (error) {
+    killPids([pid]);
+    throw error;
+  }
+}
+
 const DETACH = "perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV'";
 
 /**
@@ -148,18 +259,11 @@ export interface OwnedLiveSeam {
 /** A tracked live seam. */
 export async function spawnOwnedLiveSeam(dir: string): Promise<OwnedLiveSeam> {
   const seamId = newSeamId();
-  const child = spawn("sleep", ["120"], {
+  const pid = spawnNativeSleeper({
     cwd: dir,
-    detached: true,
-    stdio: "ignore",
-    windowsHide: true,
     env: seamEnv(seamId),
+    lifetimeMs: 120_000,
   });
-  const pid = child.pid;
-  if (pid === undefined) {
-    throw new Error("seam fixture: live seam worker did not spawn");
-  }
-  child.unref();
   const release = trackSeamGroup(dir, pid, seamId);
   let target: OwnedProcess | undefined;
   try {
@@ -173,6 +277,7 @@ export async function spawnOwnedLiveSeam(dir: string): Promise<OwnedLiveSeam> {
   } catch (error) {
     release();
     cleanupOwned([target]);
+    if (target === undefined) killPids([pid]);
     throw error;
   }
 }
@@ -262,26 +367,18 @@ export function seamEnv(seamId: string): Record<string, string> {
 }
 
 /**
- * A detached, unref'd `sleep 30`; returns its pid, which is also its group id.
+ * A detached, unref'd native sleeper; returns its pid, which is also its
+ * group id.
  */
 export function spawnSleepGroup(
   options: string | { cwd?: string; env?: Record<string, string> } = {},
 ): number {
   const cwd = typeof options === "string" ? options : options.cwd;
   const env = typeof options === "string" ? undefined : options.env;
-  const child = spawn("sleep", ["30"], {
-    cwd,
-    detached: true,
-    stdio: "ignore",
-    windowsHide: true,
-    env,
-  });
-  child.unref();
-  if (child.pid === undefined) throw new Error("sleep did not spawn");
-  return child.pid;
+  return spawnNativeSleeper({ cwd, env, lifetimeMs: 30_000 });
 }
 
-/** A tracked live `sleep` seam under `dir`; `release` ends its registration. */
+/** A tracked live native-sleeper seam under `dir`; `release` ends its registration. */
 export function spawnLiveSeam(dir: string): {
   pid: number;
   release: () => void;
@@ -289,16 +386,11 @@ export function spawnLiveSeam(dir: string): {
   const seamId = newSeamId();
   // 60s outlasts a Windows turn teardown measured at 14.7s in
   // harness-exit-lifecycle (the 10s sleeper expired before its live-seam assertion).
-  const child = spawn("sleep", ["60"], {
+  const pid = spawnNativeSleeper({
     cwd: dir,
-    detached: true,
-    stdio: "ignore",
-    windowsHide: true,
     env: seamEnv(seamId),
+    lifetimeMs: 60_000,
   });
-  child.unref();
-  const pid = child.pid;
-  if (pid === undefined) throw new Error("sleep did not spawn");
   return { pid, release: trackSeamGroup(dir, pid, seamId) };
 }
 

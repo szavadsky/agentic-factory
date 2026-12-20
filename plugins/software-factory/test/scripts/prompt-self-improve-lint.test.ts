@@ -23,11 +23,23 @@ function writeUnder(base: string, relative: string, text: string): void {
   fs.writeFileSync(file, text);
 }
 
-function layout(): { fac: string; sib: string } {
+function layout(withSharedPartials = true): { fac: string; sib: string } {
   const fac = path.join(root, "plugins", "software-factory");
   const sib = path.join(root, "plugins", "self-improve");
   writeUnder(fac, "prompts/top/initial/role.md", "Factory role.\n");
   writeUnder(fac, "src/x.ts", 'const role = "role";\n');
+  if (withSharedPartials) {
+    writeUnder(
+      sib,
+      "prompts/include/rules/goal-directory.md",
+      "Shared goal directory rule.\n",
+    );
+    writeUnder(
+      sib,
+      "prompts/include/review/output.md",
+      "Shared review output rule.\n",
+    );
+  }
   return { fac, sib };
 }
 
@@ -302,7 +314,7 @@ describe("prompt lint sibling self-improve coverage", () => {
   });
 
   it("fails when sibling prompts are missing", () => {
-    const { fac } = layout();
+    const { fac } = layout(false);
     expect(
       promptProblems(fac).some((problem) =>
         problem.includes("sibling prompts missing"),

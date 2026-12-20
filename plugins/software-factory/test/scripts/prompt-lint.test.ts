@@ -117,6 +117,32 @@ describe("prompt lint includes", () => {
     expect(promptProblems(root)).toEqual([]);
   });
 
+  it("flags a dead literal include in either turn-map layer", () => {
+    write(
+      "prompts/top/messages/turn-map-instruction.md",
+      "{% include 'missing-instruction-part' %}\n",
+    );
+    write(
+      "prompts/top/messages/turn-map.md",
+      "{% include 'missing-map-part' %}\n",
+    );
+
+    expect(promptProblems(root)).toEqual([
+      'prompt lint: top/messages/turn-map-instruction.md includes "include/missing-instruction-part" which names no fragment',
+      'prompt lint: top/messages/turn-map.md includes "include/missing-map-part" which names no fragment',
+    ]);
+  });
+
+  it("reports a dead include reached through another partial", () => {
+    write("prompts/top/initial/role.md", "{% include 'part' %}\n");
+    write("prompts/include/part.md", "{% include 'missing' %}\n");
+    reference("role");
+
+    expect(promptProblems(root)).toEqual([
+      'prompt lint: include/part.md includes "include/missing" which names no fragment',
+    ]);
+  });
+
   it("flags fragments only a narrowed computed pattern would keep alive", () => {
     write(
       "prompts/top/initial/architect.md",
@@ -171,11 +197,11 @@ describe("prompt lint liveness", () => {
 
   it("reports an orphan fragment and the helper it alone includes", () => {
     write("prompts/dead.md", "{% include 'helper' %}\n");
-    write("prompts/helper.md", "Only the dead fragment reads this.\n");
+    write("prompts/include/helper.md", "Only the dead fragment reads this.\n");
 
     expect(promptProblems(root)).toEqual([
       'prompt lint: orphan fragment "dead" is not referenced by any prompt, config, src, or test',
-      'prompt lint: orphan fragment "helper" is not referenced by any prompt, config, src, or test',
+      'prompt lint: orphan fragment "include/helper" is not referenced by any prompt, config, src, or test',
     ]);
   });
 });

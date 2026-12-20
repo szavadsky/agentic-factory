@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { LiveAgents, SessionRef, SubagentInfo } from "../harness/types.js";
-import { retireTurnMaps } from "./agent/turn-map.js";
+import { retireTurnMaps } from "./agent/turn-map-file.js";
 import { missingPlanFinding, snapshotPlan } from "./architect-session.js";
 import { epicJobDone, parseRegister } from "./boundary-context.js";
 import type {

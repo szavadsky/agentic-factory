@@ -143,12 +143,14 @@ function approveSignal(
     state.gateLastCall = false;
     state.mergeFix = false;
     state.changesPending = false;
+    state.verdictCorrection = undefined;
     state.pendingChecks = null;
     state.phase = resume.kind;
     return;
   }
   // The approval is the answer to the round the signal stopped: the acceptance
   // round after it judges the same tree by design.
+  if (resume?.kind === "past-step") state.verdictCorrection = undefined;
   applyAnswer(
     context,
     state,

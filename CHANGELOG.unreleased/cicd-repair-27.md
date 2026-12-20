@@ -1,0 +1,1 @@
+- Boundary containment reads the integration ref from the checkout's own status while it is on the integration branch, and the pack-overflow fixtures skip the unneeded config commit and use host-latency budgets.

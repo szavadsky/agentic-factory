@@ -92,6 +92,8 @@ const CONFIGURED_PROMPTS = [
   "subarchitect-agent",
   "subarchitect-host",
   "tester",
+  "turn-map",
+  "turn-map-instruction",
   "unfinished-turn",
 ];
 
@@ -162,6 +164,73 @@ describe("factory prompts --dry-run", () => {
     );
     expect(result.out).toContain(
       `prompts: ${CONFIGURED_PROMPTS.length + RESUMED_PROMPTS.length} render(s)`,
+    );
+  });
+
+  it("maps turn prompts and renders raw messages, partials and the subagent definition as-is", async () => {
+    const result = await runPrompts(["--dry-run", "--repo", root]);
+
+    expect(result.code).toBe(0);
+    for (const name of [
+      "delivery-repair",
+      "front-type",
+      "implementer",
+      "subarchitect-host",
+      "top/resumed/decider",
+      "top/resumed/implementer",
+    ]) {
+      const mapped = render(result.out, name);
+      expect(mapped).toContain("Context map prepared for you:");
+      expect(mapped).toContain("# Turn context map");
+    }
+    for (const name of [
+      "architect-subarchitects",
+      "bootstrap-assignment",
+      "digest-steer",
+      "gate-last-call",
+      "merge-conflict",
+      "pm-ladder",
+      "pm-steer-inject",
+      "resume",
+      "saga-reminder",
+      "standalone-upscope",
+      "subarchitect-agent",
+    ]) {
+      const raw = render(result.out, name);
+      expect(raw).not.toContain("Context map prepared for you:");
+      expect(raw).not.toContain("# Turn context map");
+    }
+    expect(render(result.out, "turn-map-instruction")).toContain(
+      "Context map prepared for you:",
+    );
+    const map = render(result.out, "turn-map");
+    expect(map).toContain("# Turn context map");
+    expect(map).toContain("## Sections");
+  });
+
+  it("honours overlays on both turn-map layers without writing a map", async () => {
+    write(
+      ".factory/prompts/top/messages/turn-map-instruction.md",
+      "CUSTOM-INSTRUCTION `{{context_map_path}}` §{{context_map_instruction_section}}\n",
+    );
+    write(
+      ".factory/prompts/top/messages/turn-map.md",
+      "CUSTOM-MAP-BODY\n{{context_map_sections}}\n",
+    );
+
+    const result = await runPrompts(["--dry-run", "--repo", root]);
+
+    expect(result.code).toBe(0);
+    const implementer = render(result.out, "implementer");
+    expect(implementer).toContain("CUSTOM-INSTRUCTION");
+    expect(implementer).toContain("CUSTOM-MAP-BODY");
+    expect(implementer).toContain("## instruction");
+    expect(render(result.out, "turn-map-instruction")).toContain(
+      "CUSTOM-INSTRUCTION",
+    );
+    expect(render(result.out, "turn-map")).toContain("CUSTOM-MAP-BODY");
+    expect(fs.existsSync(path.join(root, ".factory/artifacts/dry-run"))).toBe(
+      false,
     );
   });
 

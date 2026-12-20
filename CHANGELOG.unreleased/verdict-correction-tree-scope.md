@@ -1,0 +1,1 @@
+- Scope the verdict-edit correction no-progress exemption to the round that restored the judged tree.

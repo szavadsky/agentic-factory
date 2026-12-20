@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { hostOs } from "../../src/core/os/index.js";
 import { reapGateProcesses } from "../../src/core/seam-processes.js";
 import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
 import { runPromptProcess } from "../../src/harness/acpx/turn/process.js";
@@ -9,29 +8,71 @@ import { OmpHarness } from "../../src/harness/omp/harness.js";
 import { SPAWN_ALLOWANCE_MS } from "../helpers/host-latency.js";
 import {
   cleanupOwned,
-  detachedCommand,
   type OwnedProcess,
   ownedState,
-  seamWorkerCommand,
-  shellNativePidCommand,
-  spawnLiveSeam,
   spawnOwnedLiveSeam,
-  waitDead,
   waitForOwnedPid,
-  waitForPid,
   waitOwnedDead,
 } from "../helpers/process.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
 import {
   acpxRuntime,
-  DETACH,
   fakeOmpScript,
-  killGroupBestEffort,
-  quote,
   READY_TIMEOUT_MS,
   SETUP_ALLOWANCE_MS,
 } from "./turn-seam-reap-helpers.js";
+
+const SLEEPER_CODE =
+  "setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 120000);";
+
+function acpxTreeScript({
+  leaderFile,
+  childFile,
+  childCwd,
+  releaseFile,
+}: {
+  leaderFile?: string;
+  childFile: string;
+  childCwd?: string;
+  releaseFile?: string;
+}): string {
+  const lines = [
+    `import fs from "node:fs";`,
+    `import { spawn } from "node:child_process";`,
+    `if (process.argv.includes("-e")) { ${SLEEPER_CODE} } else {`,
+    `  const worker = spawn(process.execPath, ["-e", ${JSON.stringify(SLEEPER_CODE)}], {`,
+    `    cwd: ${JSON.stringify(childCwd)},`,
+    `    detached: true,`,
+    `    windowsHide: true,`,
+    `    stdio: "ignore",`,
+    `  });`,
+    `  if (worker.pid === undefined) process.exit(3);`,
+    `  worker.once("error", () => process.exit(3));`,
+    `  worker.unref();`,
+    `  fs.writeFileSync(${JSON.stringify(childFile)}, String(worker.pid));`,
+    ...(leaderFile
+      ? [
+          `  fs.writeFileSync(${JSON.stringify(leaderFile)}, String(process.pid));`,
+        ]
+      : []),
+    ...(releaseFile
+      ? [
+          `  const releaseTimer = setInterval(() => {`,
+          `    if (fs.existsSync(${JSON.stringify(releaseFile)})) {`,
+          `      clearInterval(releaseTimer);`,
+          `      process.exit(0);`,
+          `    }`,
+          `  }, 20);`,
+        ]
+      : [
+          `  process.on("SIGTERM", () => {});`,
+          `  setInterval(() => {}, 1000);`,
+        ]),
+    `}`,
+  ];
+  return lines.join("\n");
+}
 
 describe("turn seam reap — acpx and omp turns", () => {
   it("reaps an acpx prompt's detached sleep, sparing a live seam", async () => {
@@ -42,16 +83,16 @@ describe("turn seam reap — acpx and omp turns", () => {
     let stray: OwnedProcess | undefined;
     let running: ReturnType<typeof runPromptProcess> | undefined;
     try {
-      const runtime = acpxRuntime(dir);
-      const script = [
-        `${detachedCommand(seamWorkerCommand(strayFile))} </dev/null >/dev/null 2>&1 &`,
-        `while [ ! -s ${quote(strayFile)} ]; do sleep 0.02; done`,
-        `while [ ! -f ${quote(releaseFile)} ]; do sleep 0.02; done`,
-      ].join("\n");
+      const binary = writeStubExecutable(
+        dir,
+        "acpx-stub",
+        acpxTreeScript({ childFile: strayFile, releaseFile }),
+      );
+      const runtime = acpxRuntime(dir, binary);
       running = runPromptProcess(
         runtime,
         { agent: "test", env: {} },
-        ["-c", script],
+        [],
         dir,
         {
           responseMs: 0,
@@ -84,7 +125,7 @@ describe("turn seam reap — acpx and omp turns", () => {
       liveSeam.release();
       cleanupOwned([liveSeam.target, stray]);
       await reapGateProcesses(dir);
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTree(dir);
     }
   }, 60_000);
 
@@ -95,22 +136,21 @@ describe("turn seam reap — acpx and omp turns", () => {
     const childFile = path.join(outside, "child.json");
     let leader: OwnedProcess | undefined;
     let child: OwnedProcess | undefined;
+    const liveSeam = await spawnOwnedLiveSeam(dir);
     let running: ReturnType<typeof runPromptProcess> | undefined;
     try {
-      const runtime = acpxRuntime(dir);
       const abortMs = 300 + SETUP_ALLOWANCE_MS;
-      const script = [
-        `trap "" TERM`,
-        shellNativePidCommand(leaderFile),
-        `${detachedCommand(seamWorkerCommand(childFile, outside))} </dev/null >/dev/null 2>&1 &`,
-        `while [ ! -s ${quote(childFile)} ]; do sleep 0.02; done`,
-        "wait",
-      ].join("\n");
+      const binary = writeStubExecutable(
+        dir,
+        "acpx-stub",
+        acpxTreeScript({ leaderFile, childFile, childCwd: outside }),
+      );
+      const runtime = acpxRuntime(dir, binary);
       const started = Date.now();
       running = runPromptProcess(
         runtime,
         { agent: "test", env: {} },
-        ["-c", script],
+        [],
         dir,
         { responseMs: 0, noProgressMs: 0, abortMs },
         new AcpxTranscriptParser(),
@@ -131,12 +171,14 @@ describe("turn seam reap — acpx and omp turns", () => {
       running = undefined;
       expect(result.timedOut).toBe(true);
       expect(await waitOwnedDead([leader, child])).toEqual([]);
+      expect(ownedState(liveSeam.target)).toBe("owned");
     } finally {
-      cleanupOwned([leader, child]);
+      liveSeam.release();
+      cleanupOwned([liveSeam.target, leader, child]);
       await running?.catch(() => undefined);
       await reapGateProcesses(dir);
-      fs.rmSync(outside, { recursive: true, force: true });
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTree(outside);
+      removeTree(dir);
     }
   }, 60_000);
 
@@ -144,41 +186,47 @@ describe("turn seam reap — acpx and omp turns", () => {
     const dir = makeTmp("turn-seam-acpx-abort-");
     const leaderFile = path.join(dir, "leader.pid");
     const childFile = path.join(dir, "child.pid");
-    let leader: number | undefined;
-    let child: number | undefined;
+    let leader: OwnedProcess | undefined;
+    let child: OwnedProcess | undefined;
+    const liveSeam = await spawnOwnedLiveSeam(dir);
     const abort = new AbortController();
     let running: ReturnType<typeof runPromptProcess> | undefined;
     try {
-      const runtime = acpxRuntime(dir);
-      const inner = `echo $$ > ${quote(childFile)}; sleep 10 </dev/null >/dev/null 2>&1`;
-      const script = [
-        `trap "" TERM`,
-        `echo $$ > ${quote(leaderFile)}`,
-        `${DETACH} sh -c ${quote(inner)} </dev/null >/dev/null 2>&1 &`,
-        "wait",
-      ].join("\n");
+      const binary = writeStubExecutable(
+        dir,
+        "acpx-stub",
+        acpxTreeScript({ leaderFile, childFile }),
+      );
+      const runtime = acpxRuntime(dir, binary);
       running = runPromptProcess(
         runtime,
         { agent: "test", env: {} },
-        ["-c", script],
+        [],
         dir,
-        { responseMs: 0, noProgressMs: 0, abortMs: 10_000 },
+        {
+          responseMs: 0,
+          noProgressMs: 0,
+          abortMs: 10_000 + SPAWN_ALLOWANCE_MS,
+        },
         new AcpxTranscriptParser(),
         undefined,
         abort.signal,
       );
-      leader = await waitForPid(leaderFile);
-      child = await waitForPid(childFile);
+      leader = await waitForOwnedPid(leaderFile, READY_TIMEOUT_MS);
+      child = await waitForOwnedPid(childFile, READY_TIMEOUT_MS);
+      expect(ownedState(leader)).toBe("owned");
+      expect(ownedState(child)).toBe("owned");
       abort.abort();
       const result = await running;
       expect(result.aborted).toBe(true);
-      expect(await waitDead([leader, child])).toEqual([]);
+      expect(await waitOwnedDead([leader, child])).toEqual([]);
+      expect(ownedState(liveSeam.target)).toBe("owned");
     } finally {
-      killGroupBestEffort(leader);
-      killGroupBestEffort(child);
+      liveSeam.release();
+      cleanupOwned([liveSeam.target, leader, child]);
       await reapGateProcesses(dir);
       await running?.catch(() => undefined);
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTree(dir);
     }
   }, 30_000);
 
@@ -190,7 +238,7 @@ describe("turn seam reap — acpx and omp turns", () => {
     const binary = writeStubExecutable(
       tmp,
       "fake-omp.js",
-      fakeOmpScript(strayFile),
+      fakeOmpScript(strayFile, 5_000),
     );
     const harness = new OmpHarness({
       retention: "short",
@@ -198,25 +246,32 @@ describe("turn seam reap — acpx and omp turns", () => {
       sessionDir: path.join(tmp, "sessions"),
       readyTimeoutMs: 5_000,
     });
-    const { pid: livePid, release: releaseLive } = spawnLiveSeam(dir);
-    let strayPid: number | undefined;
+    const liveSeam = await spawnOwnedLiveSeam(dir);
+    let stray: OwnedProcess | undefined;
+    let running: ReturnType<typeof harness.turn> | undefined;
     try {
-      const result = await harness.turn({
+      running = harness.turn({
         model: { id: "provider/fixture" },
         cwd: dir,
         prompt: "go",
-        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 10_000 },
+        timeouts: {
+          responseMs: 0,
+          noProgressMs: 0,
+          abortMs: 10_000 + SPAWN_ALLOWANCE_MS,
+        },
       });
+      stray = await waitForOwnedPid(strayFile, READY_TIMEOUT_MS);
+      expect(ownedState(stray)).toBe("owned");
+      const result = await running;
       expect(result.stop.kind).toBe("done");
-      strayPid = await waitForPid(strayFile);
-      expect(await waitDead([strayPid])).toEqual([]);
-      expect(hostOs().isProcessAlive(livePid)).toBe(true);
+      expect(await waitOwnedDead([stray])).toEqual([]);
+      expect(ownedState(liveSeam.target)).toBe("owned");
     } finally {
-      releaseLive();
-      killGroupBestEffort(livePid);
-      killGroupBestEffort(strayPid);
+      await running?.catch(() => undefined);
+      liveSeam.release();
+      cleanupOwned([liveSeam.target, stray]);
       await reapGateProcesses(dir);
-      fs.rmSync(tmp, { recursive: true, force: true });
+      removeTree(tmp);
     }
   }, 30_000);
 
@@ -237,27 +292,35 @@ describe("turn seam reap — acpx and omp turns", () => {
       readyTimeoutMs: 5_000,
     });
     const abort = new AbortController();
-    let strayPid: number | undefined;
+    const liveSeam = await spawnOwnedLiveSeam(dir);
+    let stray: OwnedProcess | undefined;
     let running: ReturnType<typeof harness.turn> | undefined;
     try {
       running = harness.turn({
         model: { id: "provider/fixture" },
         cwd: dir,
         prompt: "go",
-        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 10_000 },
+        timeouts: {
+          responseMs: 0,
+          noProgressMs: 0,
+          abortMs: 10_000 + SPAWN_ALLOWANCE_MS,
+        },
         signal: abort.signal,
       });
-      strayPid = await waitForPid(strayFile);
+      stray = await waitForOwnedPid(strayFile, READY_TIMEOUT_MS);
+      expect(ownedState(stray)).toBe("owned");
       abort.abort();
       const result = await running;
       expect(result.stop.kind).toBe("cancelled");
-      expect(await waitDead([strayPid])).toEqual([]);
+      expect(await waitOwnedDead([stray])).toEqual([]);
+      expect(ownedState(liveSeam.target)).toBe("owned");
     } finally {
-      killGroupBestEffort(strayPid);
+      liveSeam.release();
+      cleanupOwned([liveSeam.target, stray]);
       await reapGateProcesses(dir);
       abort.abort();
       await running?.catch(() => undefined);
-      fs.rmSync(tmp, { recursive: true, force: true });
+      removeTree(tmp);
     }
   }, 30_000);
 });

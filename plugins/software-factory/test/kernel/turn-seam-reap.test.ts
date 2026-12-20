@@ -1,23 +1,28 @@
 import { describe, expect, it } from "bun:test";
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { hostOs } from "../../src/core/os/index.js";
 import { newSeamId } from "../../src/core/seam-marker.js";
 import { reapGateProcesses } from "../../src/core/seam-processes.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { Harness } from "../../src/harness/types.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget } from "../../src/kernel/flow-context.js";
-import { seamEnv, spawnLiveSeam, waitDead } from "../helpers/process.js";
+import {
+  cleanupOwned,
+  ownedState,
+  seamEnv,
+  spawnObservedSleeper,
+  spawnOwnedLiveSeam,
+  waitDead,
+  waitForOwnedIdentity,
+  waitOwnedDead,
+  type OwnedProcess,
+} from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor } from "./agent-runtime-fixtures.js";
-import {
-  agentVars,
-  killGroupBestEffort,
-  NoReapHarness,
-} from "./turn-seam-reap-helpers.js";
+import { agentVars, NoReapHarness } from "./turn-seam-reap-helpers.js";
 
+// These cases prove env-marker stray reap (FakeHarness reapSeamStrays matches FACTORY_SEAM markers); the Windows process table exposes no environment (src/core/os/windows.ts), so marker reap finds nothing there by design and Windows turn cleanup is covered by the acpx/omp stub cases instead.
 describe("turn seam reap", () => {
   it.skipIf(process.platform === "win32")(
     "reaps a fake turn's detached sleep before settle, sparing a live seam",
@@ -31,20 +36,19 @@ describe("turn seam reap", () => {
       const planPath = path.join(runtime.store.goalDir, "plan.md");
       fs.writeFileSync(planPath, "# Plan\n", "utf8");
 
-      const { pid: livePid, release: releaseLive } = spawnLiveSeam(dir);
+      const liveSeam = await spawnOwnedLiveSeam(dir);
 
-      let strayPid = 0;
+      let stray: OwnedProcess | undefined;
+      let strayObservedLive = false;
       let settleSawDead = false;
       let settleSawLive = false;
-      fake.script((req, ctx) => {
-        const child = spawn("sleep", ["10"], {
+      fake.script(async (req, ctx) => {
+        stray = await spawnObservedSleeper({
           cwd: req.cwd,
-          detached: true,
-          stdio: "ignore",
           env: seamEnv(newSeamId()),
+          lifetimeMs: 120_000,
         });
-        child.unref();
-        strayPid = child.pid!;
+        strayObservedLive = ownedState(stray) === "owned";
         ctx.writeOutcome({
           status: "done",
           summary: "ok",
@@ -60,21 +64,26 @@ describe("turn seam reap", () => {
           vars: { ...agentVars, plan_path: planPath },
           expectation: "any",
           settle: async () => {
-            settleSawDead = !(await waitDead([strayPid])).includes(strayPid);
-            settleSawLive = hostOs().isProcessAlive(livePid);
+            settleSawDead =
+              stray !== undefined && (await waitDead([stray.pid])).length === 0;
+            settleSawLive = ownedState(liveSeam.target) === "owned";
             return {};
           },
         });
         expect(result.outcome?.status).toBe("done");
-        expect(strayPid).toBeGreaterThan(1);
-        expect(await waitDead([strayPid])).toEqual([]);
+        expect(strayObservedLive).toBe(true);
+        if (stray === undefined) {
+          throw new Error(
+            "turn seam fixture: stray was not spawned and observed live",
+          );
+        }
+        expect(await waitOwnedDead([stray])).toEqual([]);
         expect(settleSawDead).toBe(true);
         expect(settleSawLive).toBe(true);
-        expect(hostOs().isProcessAlive(livePid)).toBe(true);
+        expect(ownedState(liveSeam.target)).toBe("owned");
       } finally {
-        releaseLive();
-        killGroupBestEffort(livePid);
-        killGroupBestEffort(strayPid);
+        liveSeam.release();
+        cleanupOwned([liveSeam.target, stray]);
         await reapGateProcesses(dir);
         fs.rmSync(root, { recursive: true, force: true });
       }
@@ -100,6 +109,9 @@ describe("turn seam reap", () => {
       const planPath = path.join(runtime.store.goalDir, "plan.md");
       fs.writeFileSync(planPath, "# Plan\n", "utf8");
 
+      const liveSeam = await spawnOwnedLiveSeam(dir);
+      let stray: OwnedProcess | undefined;
+
       try {
         const result = await runAgentTurn(runtime, {
           target: boundaryTarget(runtime, "architect"),
@@ -109,11 +121,13 @@ describe("turn seam reap", () => {
           expectation: "any",
         });
         expect(result.outcome?.status).toBe("done");
-        const strayPid = Number(
-          fs.readFileSync(path.join(dir, "noreap-stray.pid"), "utf8").trim(),
-        );
-        expect(await waitDead([strayPid])).toEqual([]);
+        stray = await waitForOwnedIdentity(path.join(dir, "noreap-stray.json"));
+        expect(stray.pid).not.toBe(liveSeam.target.pid);
+        expect(await waitOwnedDead([stray])).toEqual([]);
+        expect(ownedState(liveSeam.target)).toBe("owned");
       } finally {
+        liveSeam.release();
+        cleanupOwned([liveSeam.target, stray]);
         await reapGateProcesses(dir);
         fs.rmSync(root, { recursive: true, force: true });
       }
@@ -133,16 +147,16 @@ describe("turn seam reap", () => {
       const planPath = path.join(runtime.store.goalDir, "plan.md");
       fs.writeFileSync(planPath, "# Plan\n", "utf8");
 
-      let strayPid = 0;
-      fake.script((req) => {
-        const child = spawn("sleep", ["10"], {
+      let stray: OwnedProcess | undefined;
+      let strayObservedLive = false;
+      const liveSeam = await spawnOwnedLiveSeam(dir);
+      fake.script(async (req) => {
+        stray = await spawnObservedSleeper({
           cwd: req.cwd,
-          detached: true,
-          stdio: "ignore",
           env: seamEnv(newSeamId()),
+          lifetimeMs: 120_000,
         });
-        child.unref();
-        strayPid = child.pid!;
+        strayObservedLive = ownedState(stray) === "owned";
         return fakeTurnResult(req, {
           stop: { kind: "infra", cause: "crash" },
           usage: { in: 1 },
@@ -158,9 +172,17 @@ describe("turn seam reap", () => {
           expectation: "architect",
         });
         expect(result.record.stop?.kind).toBe("infra");
-        expect(await waitDead([strayPid])).toEqual([]);
+        expect(strayObservedLive).toBe(true);
+        if (stray === undefined) {
+          throw new Error(
+            "turn seam fixture: stray was not spawned and observed live",
+          );
+        }
+        expect(await waitOwnedDead([stray])).toEqual([]);
+        expect(ownedState(liveSeam.target)).toBe("owned");
       } finally {
-        killGroupBestEffort(strayPid);
+        liveSeam.release();
+        cleanupOwned([liveSeam.target, stray]);
         await reapGateProcesses(dir);
         fs.rmSync(root, { recursive: true, force: true });
       }

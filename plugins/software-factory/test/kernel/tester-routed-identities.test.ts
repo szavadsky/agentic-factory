@@ -454,7 +454,14 @@ describe("frozen tester routed identities", () => {
         expect(texts[1]).not.toContain(fpA);
         expect(texts[1]).not.toContain("case-a");
         const ledger = await readGateLedger(
-          (await makeRuntime(goal.repo, "demo", {})).store,
+          (
+            await makeRuntime(
+              goal.repo,
+              "demo",
+              {},
+              { prepareIntegrationCheckout: false },
+            )
+          ).store,
         );
         const entries = ledger.entries.filter((item) => item.gate === "e2e");
         const owners = new Map(

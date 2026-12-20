@@ -1,0 +1,1 @@
+- Windows flow-fixture tests skip unneeded Git setup spawns and give the Git-heavy recovery and CI/CD drain fixtures host-latency budgets, restoring the coalescing-admission and gate-concern tests to the fast suite.

@@ -101,6 +101,7 @@ function advancePastStep(
   state.cleanlinessJustified = false;
   state.mergeFix = false;
   state.changesPending = false;
+  state.verdictCorrection = undefined;
   state.pendingChecks = null;
   state.phase = phaseAfter(context.flow, state.stepIndex, context.task.kind);
 }

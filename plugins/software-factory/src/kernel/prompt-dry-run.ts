@@ -3,6 +3,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { asLaunchTarget, resolveArtifactRoot, resolveRoots } from "./config.js";
+import { renderTurnMap } from "./agent/turn-map.js";
+import {
+  DRY_RUN_RENDER_TARGETS,
+  KERNEL_TURN_PROMPTS,
+  RAW_PROMPTS,
+  RENDERED_TURN_PROMPTS,
+} from "./prompt-dry-run-names.js";
 import { FRONT_TYPE_PROMPT, frontClassTypesVar } from "./front-type.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import {
@@ -91,37 +98,25 @@ function eachPromptOwner(
   for (const step of process.pm?.steps ?? []) visit(step);
 }
 
-/** Render target for names whose prompt is a shared partial rather than a standalone file. */
-const DRY_RUN_RENDER_TARGETS: Record<string, string> = {
-  "architect-subarchitects": "include/architect/subarchitects",
-};
-
-/**
- * Every prompt the config can render: flows, boundary turns, the architecture
- * flow, the PM flow, the hierarchy consult, the process repair default, and the
- * blocks the flow renders directly.
- */
-function promptNamesForConfig(configs: ConfigBundle): string[] {
-  const names = new Set<string>();
+/** Adds every prompt name the config gives a step or turn, plus the process repair default. */
+function addConfiguredPrompts(names: Set<string>, configs: ConfigBundle): void {
   eachPromptOwner(configs, (owner) =>
     addPrompt(names, owner.prompt, owner.repairPrompt, owner.unfinishedPrompt),
   );
   names.add(configs.process.repairPrompt ?? "delivery-repair");
-  // The flow renders the front type ask and runtime fragments directly, not through a step's config key.
-  // Renders the shared include/architect/subarchitects partial that subarchitect-host includes.
-  names.add("architect-subarchitects");
-  names.add("subarchitect-agent");
-  names.add("subarchitect-host");
-  names.add("bootstrap-assignment");
-  names.add("digest-steer");
-  names.add("gate-last-call");
-  names.add("merge-conflict");
-  names.add("pm-ladder");
-  names.add("pm-steer-inject");
-  names.add("resume");
-  names.add("saga-reminder");
-  names.add("standalone-upscope");
-  names.add(FRONT_TYPE_PROMPT);
+}
+
+/** Bare prompt names whose runtime asks the turn map wraps. */
+function mappedPromptNames(configs: ConfigBundle): Set<string> {
+  const names = new Set<string>(KERNEL_TURN_PROMPTS);
+  addConfiguredPrompts(names, configs);
+  return names;
+}
+
+/** Every prompt the dry run renders: turn prompts, raw fragments and map layers. */
+function promptNamesForConfig(configs: ConfigBundle): string[] {
+  const names = new Set<string>([...RENDERED_TURN_PROMPTS, ...RAW_PROMPTS]);
+  addConfiguredPrompts(names, configs);
   return [...names].sort();
 }
 
@@ -130,6 +125,30 @@ function ownsPrompt(owner: PromptOwner, name: string): boolean {
   return [owner.prompt, owner.repairPrompt, owner.unfinishedPrompt].includes(
     name,
   );
+}
+
+/** The first step id that owns a prompt name, falling back to the name itself. */
+function promptStepOf(configs: ConfigBundle, name: string): string {
+  const { process } = configs;
+  const owners: [string, PromptOwner | undefined][] = [
+    ...Object.values(process.flows).flatMap((flow) =>
+      flow.steps.map((step) => [step.id, step] as [string, PromptOwner]),
+    ),
+    ...(process.architecture.flows ?? []).flatMap((flow) =>
+      flow.steps.map((step) => [step.id, step] as [string, PromptOwner]),
+    ),
+    ...Object.entries(process.boundary),
+    ["planreview", process.architecture.planReview],
+    ["planreturn", process.architecture.planReturn],
+    ["subarchitect", process.hierarchy?.subarchitect],
+    ...(process.pm?.steps ?? []).map(
+      (step) => [step.id, step] as [string, PromptOwner],
+    ),
+  ];
+  for (const [id, owner] of owners) {
+    if (owner && ownsPrompt(owner, name)) return id;
+  }
+  return name;
 }
 
 /** Every prompt a turn renders as its repair or no-outcome reminder ask. */
@@ -344,6 +363,34 @@ function sampleVars(
   };
 }
 
+/** Maps a rendered turn ask to its effective wire instruction and context map. */
+function mappedAskText(
+  configs: ConfigBundle,
+  library: ReturnType<typeof loadPrompts>,
+  bareName: string,
+  rendered: string,
+  promptVars: Record<string, string>,
+): string {
+  const values = { ...library.defaults, ...promptVars };
+  const validateCmd =
+    typeof values.validate_cmd === "string" && values.validate_cmd
+      ? values.validate_cmd
+      : undefined;
+  const mapped = renderTurnMap(
+    rendered,
+    values,
+    {
+      outcomePath: promptVars.outcome_path ?? "",
+      cwd: promptVars.worktree ?? "",
+      step: promptStepOf(configs, bareName),
+      promptName: bareName,
+      ...(validateCmd ? { validateCmd } : {}),
+    },
+    library,
+  );
+  return `${mapped.instruction}\n${mapped.map}`;
+}
+
 /** Renders every configured prompt with representative turn values. */
 export function dryRunPrompts(
   configs: ConfigBundle,
@@ -360,6 +407,7 @@ export function dryRunPrompts(
   });
   const vars = sampleVars(configs, target, library, goal);
   const repairAsks = repairPromptNames(configs);
+  const mappedPrompts = mappedPromptNames(configs);
   const renderOne = (
     renderName: string,
     bareName: string,
@@ -388,7 +436,13 @@ export function dryRunPrompts(
       contract?.schema ?? outcomeSchema,
       goalSchemasDir(goal),
     );
-    return { name: renderName, text: library.render(renderTarget, promptVars) };
+    const rendered = library.render(renderTarget, promptVars);
+    return {
+      name: renderName,
+      text: mappedPrompts.has(bareName)
+        ? mappedAskText(configs, library, bareName, rendered, promptVars)
+        : rendered,
+    };
   };
   return [
     ...promptNamesForConfig(configs).map((name) =>

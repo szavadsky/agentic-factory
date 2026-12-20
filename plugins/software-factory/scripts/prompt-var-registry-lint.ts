@@ -17,7 +17,7 @@ import {
 } from "../src/kernel/prompt-var-registry.js";
 import { projectTypesFromFragmentNames } from "../src/kernel/project-types.js";
 import { loadPromptLibrary } from "../src/kernel/prompts.js";
-import { readPromptInventory } from "./prompt-inventory.js";
+import { includedNames, readPromptInventory } from "./prompt-inventory.js";
 
 /** Registry-internal problems: a name registered twice, or an empty meaning. */
 export function registryProblems(
@@ -139,6 +139,29 @@ function variantAssignments(
   return assignments;
 }
 
+/** Whether every literal include and computed variant reachable from `fragment` exists. */
+function includesResolve(
+  fragment: PromptFragment,
+  byFragment: ReadonlyMap<string, PromptFragment>,
+): boolean {
+  const seen = new Set<string>();
+  const stack = [fragment];
+  for (
+    let current = stack.pop();
+    current !== undefined;
+    current = stack.pop()
+  ) {
+    if (seen.has(current.name)) continue;
+    seen.add(current.name);
+    for (const name of includedNames(current)) {
+      const target = byFragment.get(name);
+      if (target === undefined) return false;
+      stack.push(target);
+    }
+  }
+  return true;
+}
+
 /**
  * Per fragment of `promptsDir`, every placeholder it can reference: the union
  * of `library.placeholders()` over every assignment of its computed includes,
@@ -157,8 +180,15 @@ function placeholdersByFragment(
     candidateValues(fragments),
   );
   const library = loadPromptLibrary({ builtinDir: promptsDir });
+  const fragmentByName = new Map(
+    fragments.map((fragment) => [fragment.name, fragment]),
+  );
   const byFragment = new Map<string, Set<string>>();
   for (const fragment of fragments) {
+    // Prompt-lint reports dead includes; skip a fragment whose transitive
+    // include closure is incomplete (it cannot be rendered) rather than
+    // fail here.
+    if (!includesResolve(fragment, fragmentByName)) continue;
     const assignments: Record<string, string>[] = [
       {},
       ...variantAssignments(fragment, values, byName),
