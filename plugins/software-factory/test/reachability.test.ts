@@ -19,6 +19,8 @@ const ALLOWLIST: Record<string, string> = {
     "test double shapes: imported only by the fake harness, never by production code",
   "src/core/test-slots.ts":
     "host test-slot pool used by scripts/run-tests.ts, not imported by production",
+  "src/core/test-slot-claims.ts":
+    "test-slot claims: imported only by the slot pool, never by production code",
   "src/core/test-slots-types.ts":
     "slot pool shapes: imported only by the pool and its runner script, never by production code",
   "src/schema-check.ts":

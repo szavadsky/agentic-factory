@@ -3,7 +3,8 @@
  * Package gates as the promotion gate sees them: copy the package working tree
  * (including the uncommitted merge under test) to a bare temp dir with no
  * bootstrap/ sibling and no worktree parent, then install and run one gate or
- * all of them. Tests reaching outside the package fail here, not only at
+ * all of them.
+ * Tests reaching outside the package fail here, not only at
  * promote time.
  *
  * Usage: bun scripts/gates.ts [package-dir] [gate]

@@ -8,6 +8,7 @@ import {
   repoConfigSchema,
 } from "../../src/kernel/config.js";
 import { checkBase } from "../../src/kernel/baseline.js";
+import { baseCheckKey } from "../../src/kernel/baseline-recheck.js";
 import { recoverCicdConcern } from "../../src/kernel/dev-cicd-flaky.js";
 import {
   GATE_TIMEOUT_SEC,
@@ -362,22 +363,21 @@ describe("injected gate platform propagation", () => {
     }
   }, 120_000);
 
-  it("runs baseline gates and reports their timeout under the injected platform", async () => {
-    async function baseline(platform?: "windows" | "linux") {
-      const flowRepo = setupFlowRepo({
-        gates: [
-          {
-            id: "slow",
-            command: "sleep 1",
-            timeoutSec: 60,
-            windowsTimeoutSec: 0.2,
-          },
-        ],
-      });
-      try {
-        const runtime = await makeRuntime(flowRepo.repo, flowRepo.goal, {});
-        const commit = flowRepo.repo.git(["rev-parse", "HEAD"]).stdout.trim();
-        return await checkBase(
+  it("distinguishes injected platforms on one warm store for baseline and judged-tree reuse", async () => {
+    const flowRepo = setupFlowRepo({
+      gates: [
+        {
+          id: "slow",
+          command: "sleep 1",
+          timeoutSec: 60,
+          windowsTimeoutSec: 0.2,
+        },
+      ],
+    });
+    try {
+      const runtime = await makeRuntime(flowRepo.repo, flowRepo.goal, {});
+      const run = (commit: string, platform?: "windows" | "linux") =>
+        checkBase(
           runtime.configs,
           runtime.store,
           flowRepo.repo.dir,
@@ -387,25 +387,81 @@ describe("injected gate platform propagation", () => {
           undefined,
           platform,
         );
-      } finally {
-        cleanupFlowRepo(flowRepo.repo);
+      const first = flowRepo.repo.git(["rev-parse", "HEAD"]).stdout.trim();
+      const linux = await run(first, "linux");
+      expect(linux.fresh).toBe(true);
+      expect(linux.ok).toBe(true);
+      expect(linux.checks[0]?.ok).toBe(true);
+
+      const windows = await run(first, "windows");
+      expect(windows.infra).toBe(true);
+      expect(windows.checks[0]?.summary).toBe("timed out after 0.2s");
+
+      const linuxAgain = await run(first, "linux");
+      expect(linuxAgain.fresh).toBe(false);
+      expect(linuxAgain.ok).toBe(true);
+
+      // An empty commit carries the same tree: the judged-tree path must also
+      // separate platforms rather than hand over another platform's verdict.
+      flowRepo.repo.git(["commit", "--allow-empty", "-m", "empty"], {
+        cwd: flowRepo.repo.dir,
+      });
+      const second = flowRepo.repo.git(["rev-parse", "HEAD"]).stdout.trim();
+      const windowsTree = await run(second, "windows");
+      expect(windowsTree.infra).toBe(true);
+      expect(windowsTree.checks[0]?.summary).toBe("timed out after 0.2s");
+
+      const linuxTree = await run(second, "linux");
+      expect(linuxTree.fresh).toBe(false);
+      expect(linuxTree.ok).toBe(true);
+
+      const records = await runtime.store.listRecords();
+      const baselines = records
+        .filter((record) => record.step === "baseline")
+        .sort((a, b) => a.seq - b.seq);
+      expect(baselines).toHaveLength(2);
+      expect(baselines[0]?.platform).toBe("linux");
+      expect(baselines[1]?.platform).toBe("linux");
+      expect(baselines[1]?.reusedFrom).toBe(baselines[0]?.seq);
+      expect(
+        records
+          .filter((record) => record.step === "baseline-infra")
+          .map((record) => record.platform),
+      ).toEqual(["windows", "windows"]);
+
+      // Host-default reuse is unchanged: it matches the host platform only.
+      const host = await run(second);
+      if (hostOs().platform === "linux") {
+        expect(host.fresh).toBe(false);
+        expect(host.ok).toBe(true);
+      } else if (hostOs().platform === "windows") {
+        expect(host.infra).toBe(true);
+        expect(host.checks[0]?.summary).toBe("timed out after 0.2s");
+      } else {
+        expect(host.fresh).toBe(true);
+        expect(host.ok).toBe(true);
       }
-    }
-    const windows = await baseline("windows");
-    expect(windows.infra).toBe(true);
-    expect(windows.checks[0]?.summary).toBe("timed out after 0.2s");
-    expect(windows.checks[0]?.details).toMatchObject({
-      kind: "infra",
-      cause: "timed out after 0.2s",
-    });
-    const linux = await baseline("linux");
-    expect(linux.ok).toBe(true);
-    expect(linux.checks[0]?.ok).toBe(true);
-    const host = await baseline();
-    if (hostOs().platform === "windows") {
-      expect(host.checks[0]?.summary).toBe("timed out after 0.2s");
-    } else {
-      expect(host.checks[0]?.ok).toBe(true);
+    } finally {
+      cleanupFlowRepo(flowRepo.repo);
     }
   }, 120_000);
+
+  it("keys in-flight base checks by effective platform", () => {
+    const key = (platform?: "windows" | "linux" | "darwin") =>
+      baseCheckKey(
+        "/goal",
+        "/repo",
+        "main",
+        "abc",
+        undefined,
+        undefined,
+        platform,
+      );
+    expect(key("windows")).not.toBe(key("linux"));
+    expect(key(undefined)).toBe(key(hostOs().platform));
+    for (const platform of ["windows", "linux", "darwin"] as const) {
+      if (platform !== hostOs().platform)
+        expect(key(undefined)).not.toBe(key(platform));
+    }
+  });
 });

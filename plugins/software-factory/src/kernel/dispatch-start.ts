@@ -32,7 +32,8 @@ import type {
   TaskState,
 } from "./types.js";
 import { taskBranchNameIfKnown } from "./worktree.js";
-import { reseedWorktree, unrelatedHistoryOf } from "./worktree/checkout.js";
+import { reseedWorktree } from "./worktree/checkout.js";
+import { unrelatedHistoryOf } from "./worktree/unrelated-history.js";
 
 /**
  * Re-dispatch delays for a task whose tiers all ended on transient infra, in

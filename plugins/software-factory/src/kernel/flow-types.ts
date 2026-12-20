@@ -161,6 +161,12 @@ export type TaskSync =
       /** Why the evidence was incomplete, set when a sync stopped unresolved; `paths` then name no files. */
       detail?: string;
       repos: readonly RepoBranchSync[];
+    }
+  | {
+      kind: "refused";
+      head: string;
+      detail: string;
+      repos: readonly RepoBranchSync[];
     };
 
 export interface TaskActionResult {

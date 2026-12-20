@@ -1,0 +1,1 @@
+- Merge conflict guards now scan only the paths a merge can touch, so legitimate marker-like files elsewhere in a repo no longer block syncs and launches; the Windows locking-probe session buffer is correctly sized, and forced worktree reaping no longer fails on an unavailable process snapshot when nothing is tracked.

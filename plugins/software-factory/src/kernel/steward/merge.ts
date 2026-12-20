@@ -1,9 +1,13 @@
 /** The steward's merge attempt: worktree, turn and settle. */
 
-import path from "node:path";
 import { commitAll } from "../../core/git/commit.js";
 import { git } from "../../core/git/exec.js";
-import { unmergedFiles } from "../../core/git/merge.js";
+import {
+  mergeConflictScanPaths,
+  unmergedFiles,
+  worktreeConflictDetail,
+  worktreeConflicts,
+} from "../../core/git/merge.js";
 import { errorMessage } from "../../core/text.js";
 import type { SessionRef } from "../../harness/types.js";
 import { runAgentTurn } from "../agent.js";
@@ -31,8 +35,7 @@ import {
   headSha,
   integrationHead,
 } from "../worktree.js";
-import { syncBranch } from "../worktree/sync.js";
-import { taskRepoWorktrees } from "../worktree/trees.js";
+import { syncSiblingRepos } from "./sibling-sync.js";
 import type {
   MergeAttempt,
   StewardAttempt,
@@ -145,6 +148,22 @@ async function prepareMerge(
   candidate: StewardCandidate,
 ): Promise<MergeAttempt> {
   const before = await headSha(wtPath);
+  const detail = worktreeConflictDetail(
+    await worktreeConflicts(wtPath, await mergeConflictScanPaths(wtPath, head)),
+  );
+  if (detail) {
+    return {
+      before,
+      result: {
+        ok: false,
+        cause: makeCause(
+          "merge-failed",
+          `refusing to merge a worktree with ${detail}`,
+        ),
+        agentTurn: false,
+      },
+    };
+  }
   const merge = await git(wtPath, ["merge", "--no-ff", "--no-commit", head], {
     allowFail: true,
   });
@@ -194,43 +213,6 @@ async function prepareMerge(
     };
   }
   return { before, conflicts };
-}
-
-/**
- * Merges each sibling repo's own goal head into its task worktree, so a
- * multi-repo task tree follows base in every repo, not only the primary. The
- * primary is left to `prepareMerge`. A sibling conflict is aborted and ends the
- * attempt with `base-conflict` naming the repo. Siblings merged before it stay
- * merged, and a retry finds them current.
- */
-async function syncSiblingRepos(
-  runtime: KernelRuntime,
-  slug: string,
-  primaryWorktree: string,
-): Promise<StewardAttempt | undefined> {
-  const trees = await taskRepoWorktrees(runtime, slug, primaryWorktree);
-  for (const { paths, path: worktree } of trees.slice(1)) {
-    const sync = await syncBranch(runtime, worktree, paths);
-    if (sync.kind === "current" || sync.kind === "merged") continue;
-    const repo = path.basename(paths.repoRoot);
-    await abortMerge(worktree);
-    const shown = sync.paths.slice(0, 20);
-    const named = shown.length
-      ? `${shown.map((file) => `${repo}/${file}`).join(", ")}${
-          sync.paths.length > shown.length
-            ? `, +${sync.paths.length - shown.length} more`
-            : ""
-        }`
-      : sync.kind === "dropped" && sync.detail
-        ? `${repo}: ${sync.detail}`
-        : `${repo}: git reported no unmerged paths`;
-    return {
-      ok: false,
-      cause: makeCause("base-conflict", named),
-      agentTurn: false,
-    };
-  }
-  return undefined;
 }
 
 /** A finished turn that produced no merge commit. */

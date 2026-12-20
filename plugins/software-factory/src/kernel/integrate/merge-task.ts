@@ -24,13 +24,9 @@ import {
   removeMergeScratches,
 } from "../worktree.js";
 import { IntegrationMovedError, refMoveAndSync } from "./merge.js";
-import {
-  mergePlanStale,
-  recoverOpenMerge,
-  rollbackRefMoves,
-  squashTaskBranches,
-  taskBranchAhead,
-} from "./landing.js";
+import { mergePlanStale, rollbackRefMoves } from "./landing-journal.js";
+import { squashTaskBranches, taskBranchAhead } from "./landing.js";
+import { recoverOpenMerge } from "./landing-recovery.js";
 import { mergeChecks } from "./merge-gates.js";
 import { recordUpscopeRemainder } from "./upscope-concern.js";
 import type {

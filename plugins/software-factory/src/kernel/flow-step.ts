@@ -169,6 +169,7 @@ async function syncTurn(run: StepRun): Promise<TaskActionResult | undefined> {
   const synced = await syncTaskBranch(run.runtime, meta, run.ensured, {
     recordCurrent: run.keptBranch && run.state.turns === 0,
   });
+  if (synced.kind === "refused") return {};
   if (synced.kind === "conflict") {
     if (isVerdictStep(run.step)) {
       await recordSyncConflict(run.runtime, meta, synced.paths, synced.detail);

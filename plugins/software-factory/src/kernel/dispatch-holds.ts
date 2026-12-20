@@ -221,6 +221,18 @@ export function failedStallSeq(
   return seq;
 }
 
+/** The blocking failed stall seq this iteration: 0 when none or when the newest failure is at or before the launch watermark (pre-launch; resume re-enters the same iteration), else the failure seq. Applies to both stall branches in `stallStageNeeds`. */
+export function blockingStallSeq(
+  records: readonly StepRecord[],
+  iteration: number,
+  launchSeqAfter?: number,
+): number {
+  const failure = failedStallSeq(records, iteration);
+  return launchSeqAfter !== undefined && failure <= launchSeqAfter
+    ? 0
+    : failure;
+}
+
 /** Whether wave-end has parked tasks to route or unmarked concerns/debt waiting. Wave end is reached only when nothing runs and admission started nothing, so dispatch cannot fill capacity (exhaustion included) and unmarked concerns/debt reach the PM here, subject to the failed-batch guard below; the debounced trigger judges earlier mid-iteration under the same capacity rule. `launchSeqAfter` is the launch-start record watermark: a failed stall attempt at or before it predates this launch (resume re-enters the same iteration), so it does not suppress this launch's retry; failures after it keep the same-iteration guard. */
 export async function stallStageNeeds(
   runtime: KernelRuntime,
@@ -230,13 +242,10 @@ export async function stallStageNeeds(
   iteration: number,
   launchSeqAfter?: number,
 ): Promise<{ slugs: string[]; run: boolean }> {
+  const failure = blockingStallSeq(records, iteration, launchSeqAfter);
   const parkSeqs = undecidedParkSeqs(records, snapshot);
   const slugs = [...parkSeqs.keys()].sort();
   if (slugs.length > 0) {
-    let failure = failedStallSeq(records, iteration);
-    if (launchSeqAfter !== undefined && failure <= launchSeqAfter) {
-      failure = 0;
-    }
     const run =
       failure === 0 || [...parkSeqs.values()].some((seq) => seq > failure);
     return { slugs, run };
@@ -248,7 +257,6 @@ export async function stallStageNeeds(
   if (concerns.length === 0 && debts.length === 0) {
     return { slugs, run: false };
   }
-  const failure = failedStallSeq(records, iteration);
   if (failure > 0) {
     const derived = deriveConcerns(records, { tasks, holds }).concerns;
     const raisedAfter =

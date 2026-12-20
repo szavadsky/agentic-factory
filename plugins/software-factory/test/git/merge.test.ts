@@ -3,8 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { commitAll } from "../../src/core/git/commit.js";
 import { git } from "../../src/core/git/exec.js";
-import { hasConflictMarkers, unmergedFiles } from "../../src/core/git/merge.js";
+import {
+  hasConflictMarkers,
+  unmergedFiles,
+  WorktreeConflictError,
+} from "../../src/core/git/merge.js";
 import { Repo } from "../../src/core/git/repo.js";
+import { mergeRef } from "../../src/kernel/worktree.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
@@ -38,6 +43,90 @@ describe("Merge conflict detection (§7)", () => {
     const scope = await markerTaskPart1(repo, wtRoot);
     await markerTaskPart2(repo, scope);
   });
+
+  it("commitAll refuses a worktree with unmerged entries and names the paths", async () => {
+    const { child } = await conflictedChild(repo, wtRoot);
+    expect(await unmergedFiles(child.path)).toEqual(["conflict.txt"]);
+    const headBefore = (
+      await git(child.path, ["rev-parse", "HEAD"])
+    ).stdout.trim();
+
+    let caught: unknown;
+    try {
+      await commitAll(repo, child.path, "feat: should be refused");
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(WorktreeConflictError);
+    expect((caught as Error).message).toContain("unmerged index entries");
+    expect((caught as Error).message).toContain("conflict.txt");
+    const headAfter = (
+      await git(child.path, ["rev-parse", "HEAD"])
+    ).stdout.trim();
+    expect(headAfter).toBe(headBefore);
+    expect(await unmergedFiles(child.path)).toEqual(["conflict.txt"]);
+  }, 60_000);
+
+  it("commitAll refuses staged conflict markers and commits a clean resolution", async () => {
+    const { child } = await conflictedChild(repo, wtRoot);
+    fs.writeFileSync(
+      path.join(child.path, "conflict.txt"),
+      "<<<<<<< HEAD\nstaged line\n=======\nparent line\n>>>>>>> topic/conflict-task\n",
+      "utf8",
+    );
+    await git(child.path, ["add", "--", "conflict.txt"]);
+    const headBefore = (
+      await git(child.path, ["rev-parse", "HEAD"])
+    ).stdout.trim();
+
+    let caught: unknown;
+    try {
+      await commitAll(repo, child.path, "feat: should be refused");
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(WorktreeConflictError);
+    expect((caught as Error).message).toContain("files with conflict markers");
+    expect((caught as Error).message).toContain("conflict.txt");
+    const headAfterRefusal = (
+      await git(child.path, ["rev-parse", "HEAD"])
+    ).stdout.trim();
+    expect(headAfterRefusal).toBe(headBefore);
+
+    fs.writeFileSync(
+      path.join(child.path, "conflict.txt"),
+      "resolved line\n",
+      "utf8",
+    );
+    const sha = await commitAll(repo, child.path, "feat: resolve conflict");
+    expect(sha).not.toBeNull();
+    expect(await unmergedFiles(child.path)).toEqual([]);
+    expect(await hasConflictMarkers(child.path)).toEqual([]);
+  }, 60_000);
+
+  it("mergeRef refuses a conflicted worktree instead of merging", async () => {
+    const { parent, child } = await conflictedChild(repo, wtRoot);
+    const headBefore = (
+      await git(child.path, ["rev-parse", "HEAD"])
+    ).stdout.trim();
+
+    let caught: unknown;
+    try {
+      await mergeRef(child.path, parent.branch, undefined);
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(WorktreeConflictError);
+    expect((caught as Error).message).toContain("unmerged index entries");
+    expect((caught as Error).message).toContain("conflict.txt");
+    const headAfter = (
+      await git(child.path, ["rev-parse", "HEAD"])
+    ).stdout.trim();
+    expect(headAfter).toBe(headBefore);
+  }, 60_000);
 });
 
 async function addWorktree(
@@ -56,6 +145,51 @@ async function addWorktree(
     startPoint,
   ]);
   return { branch, path: wtPath };
+}
+
+async function conflictedChild(
+  repo: Repo,
+  wtRoot: string,
+): Promise<{
+  parent: Awaited<ReturnType<typeof addWorktree>>;
+  child: Awaited<ReturnType<typeof addWorktree>>;
+}> {
+  const parent = await addWorktree(repo, wtRoot, "topic/conflict-task");
+
+  fs.writeFileSync(
+    path.join(parent.path, "conflict.txt"),
+    "base line\n",
+    "utf8",
+  );
+  await commitAll(repo, parent.path, "feat: add base conflict file");
+
+  const child = await addWorktree(
+    repo,
+    wtRoot,
+    "topic/conflict-task--item-conflict",
+    parent.branch,
+  );
+
+  fs.writeFileSync(
+    path.join(parent.path, "conflict.txt"),
+    "parent line\n",
+    "utf8",
+  );
+  await commitAll(repo, parent.path, "feat: parent edit");
+
+  fs.writeFileSync(
+    path.join(child.path, "conflict.txt"),
+    "child line\n",
+    "utf8",
+  );
+  await commitAll(repo, child.path, "feat: child edit");
+
+  const merge = await git(child.path, ["merge", "--no-edit", parent.branch], {
+    allowFail: true,
+  });
+  expect(merge.code).not.toBe(0);
+
+  return { parent, child };
 }
 
 async function conflictLifecycle(repo: Repo, wtRoot: string): Promise<void> {

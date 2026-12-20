@@ -16,7 +16,7 @@ import {
   priorityApi,
   signalApi,
 } from "./shared.js";
-import type { Os, OsPrimitives, OsProcess } from "./types.js";
+import type { LockingProcess, Os, OsPrimitives, OsProcess } from "./types.js";
 
 /** The kernel marks a working directory that no longer exists this way. */
 const DELETED_SUFFIX = " (deleted)";
@@ -101,6 +101,77 @@ function linuxProcessTable(primitives: OsPrimitives): OsProcess[] | undefined {
   return processes;
 }
 
+/** The wanted paths a process holds open or sits in, deleted suffix stripped and deduplicated. */
+function matchedPathsForPid(
+  primitives: OsPrimitives,
+  pid: number,
+  wanted: ReadonlySet<string>,
+): string[] {
+  let fds: string[];
+  try {
+    fds = primitives.listDir(`/proc/${pid}/fd`);
+  } catch {
+    fds = [];
+  }
+  const matched: string[] = [];
+  const seen = new Set<string>();
+  for (const fd of fds) {
+    let target: string;
+    try {
+      target = primitives.readLink(`/proc/${pid}/fd/${fd}`);
+    } catch {
+      continue;
+    }
+    const stripped = target.endsWith(DELETED_SUFFIX)
+      ? target.slice(0, -DELETED_SUFFIX.length)
+      : target;
+    if (!wanted.has(stripped) || seen.has(stripped)) continue;
+    seen.add(stripped);
+    matched.push(stripped);
+  }
+  const cwd = processCwd(primitives, pid);
+  if (cwd !== undefined && wanted.has(cwd) && !seen.has(cwd)) {
+    seen.add(cwd);
+    matched.push(cwd);
+  }
+  return matched;
+}
+
+/**
+ * Processes holding any of `paths` open, by matching `/proc/<pid>/fd` symlink
+ * targets and the `/proc/<pid>/cwd` symlink target (both without the kernel's
+ * deleted marker) against them. Our own process is excluded. Undefined when
+ * /proc cannot be listed.
+ */
+function linuxLockingProcesses(
+  primitives: OsPrimitives,
+  paths: readonly string[],
+): LockingProcess[] | undefined {
+  let entries: string[];
+  try {
+    entries = primitives.listDir("/proc");
+  } catch {
+    return undefined;
+  }
+  const wanted = new Set(
+    paths.map((path) =>
+      path.endsWith(DELETED_SUFFIX)
+        ? path.slice(0, -DELETED_SUFFIX.length)
+        : path,
+    ),
+  );
+  const locking: LockingProcess[] = [];
+  for (const entry of entries) {
+    if (!/^\d+$/.test(entry)) continue;
+    const pid = Number(entry);
+    if (pid === process.pid) continue;
+    for (const lockedPath of matchedPathsForPid(primitives, pid, wanted)) {
+      locking.push({ pid, lockedPath });
+    }
+  }
+  return locking;
+}
+
 /** The bwrap wrapper: harness state dirs, a per-turn profile and a spawn spec. */
 function sandboxApi(): Pick<
   Os,
@@ -176,6 +247,7 @@ export function linuxOs(primitives: OsPrimitives): Os {
   return {
     platform: "linux",
     processes: () => linuxProcessTable(primitives),
+    lockingProcesses: (paths) => linuxLockingProcesses(primitives, paths),
     processStartTime: (pid) => {
       try {
         return statStartTime(primitives.readText(`/proc/${pid}/stat`));

@@ -3,6 +3,8 @@
 import fs from "node:fs";
 import { git } from "../core/git/exec.js";
 import { logger } from "../core/logger.js";
+import type { HostPlatform } from "../core/os/types.js";
+import { effectivePlatform } from "./baseline-reuse.js";
 import { BASELINE_INFRA_STEP, latestBaseRecord } from "./baseline-state.js";
 import type {
   BaselineRecheckRequest,
@@ -44,6 +46,7 @@ export function baseCheckKey(
   commit: string,
   repo?: string,
   goalCheckout?: string,
+  platform?: HostPlatform,
 ): string {
   return [
     goalDir,
@@ -52,6 +55,7 @@ export function baseCheckKey(
     baseBranch,
     commit,
     goalCheckout ?? "",
+    effectivePlatform(platform),
   ].join("\0");
 }
 

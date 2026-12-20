@@ -2,6 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { GitError, git } from "./exec.js";
 import {
+  conflictMarkerFiles,
+  unmergedFiles,
+  WorktreeConflictError,
+} from "./merge.js";
+import {
   PrivateArtifactError,
   isPrivateArtifact,
 } from "./private-artifacts.js";
@@ -16,12 +21,17 @@ import type { Repo } from "./repo.js";
 async function stagedDiff(
   wt: string,
   env: Record<string, string> | undefined,
-): Promise<{ dirty: boolean; privatePaths: string[] }> {
+): Promise<{
+  dirty: boolean;
+  privatePaths: string[];
+  changedPaths: string[];
+}> {
   const res = await git(wt, ["diff", "--cached", "--name-status", "-z"], {
     env,
   });
   const fields = res.stdout.split("\0");
   const privatePaths: string[] = [];
+  const changedPaths: string[] = [];
   let dirty = false;
 
   for (let i = 0; i + 1 < fields.length; ) {
@@ -34,13 +44,18 @@ async function stagedDiff(
     i += renameOrCopy ? 2 : 1;
 
     dirty = true;
+    if (status[0] !== "D") changedPaths.push(path);
     // Renames and copies are judged by their new name.
     if (status[0] !== "D" && isPrivateArtifact(path)) {
       privatePaths.push(path);
     }
   }
 
-  return { dirty, privatePaths: privatePaths.sort() };
+  return {
+    dirty,
+    privatePaths: privatePaths.sort(),
+    changedPaths: changedPaths.sort(),
+  };
 }
 
 function normalizeDir(dir: string): string {
@@ -158,6 +173,8 @@ export async function stageAll(
 
 /**
  * Commits changes in the given worktree.
+ * Refuses when there are unmerged entries, or when staged changes carry
+ * conflict markers.
  * opts.exclude lists worktree-relative scratch dirs left unstaged (via :(exclude) when unignored, or gitignore skip + reset when ignored).
  * All git writes are serialized through repo.writeLock (held only per commit).
  * Returns the new commit SHA, or null if there were no changes to commit
@@ -176,6 +193,10 @@ export async function commitAll(
 ): Promise<string | null> {
   return repo.writeLock.runExclusive(async () => {
     const env = repo.identityEnv();
+    const unmerged = await unmergedFiles(wt);
+    if (unmerged.length > 0) {
+      throw new WorktreeConflictError("commit", { unmerged, markers: [] });
+    }
 
     if (opts?.paths && opts.paths.length > 0) {
       const { add, updateTracked } = await stageablePaths(wt, opts.paths, env);
@@ -185,12 +206,13 @@ export async function commitAll(
     } else {
       await stageAll(wt, opts?.exclude, { env });
     }
-
-    // The commit would carry every staged path, not only the ones this call
-    // staged, so the refusal covers the whole index.
     const staged = await stagedDiff(wt, env);
     if (staged.privatePaths.length > 0) {
       throw new PrivateArtifactError(staged.privatePaths);
+    }
+    const markers = await conflictMarkerFiles(wt, staged.changedPaths);
+    if (markers.length > 0) {
+      throw new WorktreeConflictError("commit", { unmerged: [], markers });
     }
 
     // A merge in progress needs its merge commit even when the resolved tree
