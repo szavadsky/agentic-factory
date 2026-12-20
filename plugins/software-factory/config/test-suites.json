@@ -453,6 +453,7 @@
         "test/scripts/prompt-var-registry-lint.test.ts",
         "test/scripts/real-names-gate.test.ts",
         "test/scripts/run-tests-cached.test.ts",
+        "test/scripts/run-tests-cached-deadline.test.ts",
         "test/scripts/run-tests-slot-refusal.test.ts",
         "test/scripts/run-tests-slots.test.ts",
         "test/scripts/run-tests-slot-probes.test.ts",
