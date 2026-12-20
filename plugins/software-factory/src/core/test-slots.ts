@@ -62,6 +62,8 @@ const DEFAULT_SLOTS = 2;
 const POLL_MS = 250;
 /** Attempts a waiter makes to take a slot's reclaim marker before backing off. */
 const EVICT_ATTEMPTS = 4;
+/** Rename codes where a sharing/permission hold is contention, not a cleared marker. */
+const RENAME_CONTENTION_CODES = new Set(["EPERM", "EACCES", "EBUSY"]);
 
 /**
  * Thrown by `acquireTestSlot` when `timeoutMs` expires with every slot held.
@@ -198,7 +200,9 @@ function clearStaleMarker(marker: string, staleText: string): boolean {
   try {
     fs.renameSync(marker, aside);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return true;
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") return true;
+    if (code !== undefined && RENAME_CONTENTION_CODES.has(code)) return false;
     throw error;
   }
   if (claimTextAt(aside) !== staleText) {
@@ -336,6 +340,13 @@ function confirmLinkedClaim(
   return false;
 }
 
+/** Releases a just-linked claim only while the slot still names our inode
+ * with our text. */
+function releaseLinkedClaim(pending: string, file: string, text: string): void {
+  if (isSameFile(file, pending) && claimTextAt(file) === text)
+    fs.rmSync(file, { force: true });
+}
+
 /**
  * Settles a just-linked claim: a confirmed link proceeds (deduped when
  * shareClaim); an unconfirmed link is unlinked only while the slot still
@@ -348,13 +359,19 @@ function settleLinkedClaim(
   file: string,
   text: string,
 ): string | undefined {
-  if (confirmLinkedClaim(request, pending, file)) {
+  let confirmed: boolean;
+  try {
+    confirmed = confirmLinkedClaim(request, pending, file);
+  } catch (error) {
+    releaseLinkedClaim(pending, file, text);
+    throw error;
+  }
+  if (confirmed) {
     return request.shareClaim
       ? deduplicateClaim(request, index, file, text)
       : file;
   }
-  if (isSameFile(file, pending) && claimTextAt(file) === text)
-    fs.rmSync(file, { force: true });
+  releaseLinkedClaim(pending, file, text);
   return undefined;
 }
 
