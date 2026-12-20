@@ -202,6 +202,7 @@ function taskStateFor(
     cleanlinessRevision: terminal ? undefined : reduction.cleanlinessRevision,
     cleanlinessJustified: terminal ? undefined : reduction.cleanlinessJustified,
     pendingSignal: terminal ? undefined : reduction.pendingSignal,
+    verdictEdit: reduction.verdictEdit,
   };
 }
 

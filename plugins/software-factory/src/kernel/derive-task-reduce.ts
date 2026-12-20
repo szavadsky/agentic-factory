@@ -148,6 +148,7 @@ function finishReduction(
     cleanlinessJustified: terminal
       ? undefined
       : state.cleanlinessJustified || undefined,
+    verdictEdit: state.verdictEdit,
     pendingSignal:
       terminal || state.park ? undefined : (state.pendingSignal ?? undefined),
   };

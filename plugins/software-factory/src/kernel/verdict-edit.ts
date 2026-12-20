@@ -32,14 +32,15 @@ export function isNonAuthoringVerdictStep(
  * it. A verdict delta replaces any earlier one, but a later verdict edit
  * keeps the original judged tree as its correction target; an authoring turn
  * or a verdict turn restoring that exact tree clears it; a non-editing
- * decider approve clears it as the recorded justification. A record without
- * tree evidence changes nothing.
+ * decider approve that answers the verdict-edit signal clears it as the
+ * recorded justification. A record without tree evidence changes nothing.
  */
 export function transitionVerdictEdit(
   contested: VerdictEditDelta | undefined,
   rec: StepRecord,
   priorTree: string | undefined,
   verdict: boolean,
+  answeredSignalKind?: string,
 ): VerdictEditDelta | undefined {
   if (
     rec.actor !== "agent" ||
@@ -58,7 +59,11 @@ export function transitionVerdictEdit(
         tree: rec.tree,
         priorTree: contested?.priorTree ?? priorTree,
       };
-    if (rec.step === DECIDE_STEP && rec.outcome?.verdict === "approve")
+    if (
+      rec.step === DECIDE_STEP &&
+      rec.outcome?.verdict === "approve" &&
+      answeredSignalKind === "verdict-edit"
+    )
       return undefined;
     return contested;
   }
@@ -107,7 +112,10 @@ export function unresolvedVerdictEdit(
   const ordered = [...records].sort((a, b) => a.seq - b.seq);
   for (const rec of ordered) {
     if (!rec.endedAt) continue;
-    if (rec.step === "base-advance") {
+    if (
+      rec.step === "base-advance" ||
+      (rec.step === "resolve" && rec.ok === true)
+    ) {
       countedTree = rec.tree ?? countedTree;
       continue;
     }
@@ -119,6 +127,7 @@ export function unresolvedVerdictEdit(
       rec,
       priorTree,
       isNonAuthoringVerdictStep(steps.get(rec.step), rec.step),
+      rec.signalKind,
     );
   }
   return contested;

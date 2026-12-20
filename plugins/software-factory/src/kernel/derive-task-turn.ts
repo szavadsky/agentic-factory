@@ -70,6 +70,7 @@ export function applyAgentTurn(
   const hasOutcome = !!outcome && !!status;
   const isInfra = stop?.kind === "infra";
   const isTimeoutOrCrash = isTimeoutOrCrashStop(stop);
+  const answeredSignalKind = state.pendingSignal?.kind;
 
   // Infra without a valid outcome: a timeout/crash/kill a live launch reports
   // counts as a turn, and its second stop on one step raises the repeat
@@ -78,7 +79,7 @@ export function applyAgentTurn(
   // resumable. An overflow its de-novo retry did not cure is the overflow
   // signal, never a park.
   if (isInfra && !hasOutcome) {
-    noteVerdictEdit(context, state, rec, state.countedTree);
+    noteVerdictEdit(context, state, rec, state.countedTree, answeredSignalKind);
     if (stop?.cause === "overflow") raiseOverflowSignal(state, rec, stop);
     else if (isTimeoutOrCrash && !isRecoverySealedCrash(rec)) {
       recordStepCrashRepeat(state, rec, stop);
@@ -96,11 +97,11 @@ export function applyAgentTurn(
   // the turn that needed it.
   state.turns += 1 + countOutcomeRepairs(rec.attempts);
   if (stop?.kind === "truncated") {
-    noteVerdictEdit(context, state, rec, state.countedTree);
+    noteVerdictEdit(context, state, rec, state.countedTree, answeredSignalKind);
     return;
   }
   if (stop?.kind === "cancelled" && !hasOutcome) {
-    noteVerdictEdit(context, state, rec, state.countedTree);
+    noteVerdictEdit(context, state, rec, state.countedTree, answeredSignalKind);
     return;
   }
 
@@ -123,7 +124,7 @@ export function applyAgentTurn(
     answeredReview,
     replyCount,
   });
-  noteVerdictEdit(context, state, rec, priorTree);
+  noteVerdictEdit(context, state, rec, priorTree, answeredSignalKind);
   raiseVerdictEditIfLanding(state);
   raiseRepeatSignal(context, state, repeat);
 }
@@ -139,6 +140,9 @@ function noteVerdictEdit(
   state: ReduceState,
   rec: StepRecord,
   priorTree: string | undefined,
+  answeredSignalKind:
+    | NonNullable<ReduceState["pendingSignal"]>["kind"]
+    | undefined,
 ): void {
   if (isRecoverySealedCrash(rec)) return;
   const idx = context.flowIndex.get(rec.step);
@@ -150,6 +154,7 @@ function noteVerdictEdit(
     rec,
     priorTree,
     verdict,
+    answeredSignalKind,
   );
   if (
     !verdict &&

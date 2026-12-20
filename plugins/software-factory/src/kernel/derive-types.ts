@@ -40,6 +40,8 @@ export interface TaskReduction {
   emptyFixStreak?: number;
   cleanlinessRevision?: boolean;
   cleanlinessJustified?: boolean;
+  /** A non-authoring verdict turn's unjudged tree delta awaiting correction or justification. */
+  verdictEdit?: VerdictEditDelta;
   /** Decide calls this revision already ended. */
   decideCalls: number;
   pendingSignal?: PendingSignal;
