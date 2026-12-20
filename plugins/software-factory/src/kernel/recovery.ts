@@ -1,6 +1,11 @@
 import path from "node:path";
 import { logger } from "../core/logger.js";
+import {
+  worktreeConflictDetail,
+  worktreeConflicts,
+} from "../core/git/merge.js";
 import { BASELINE_INFRA_STEP } from "./baseline-state.js";
+import { formatCause } from "./cause.js";
 import { currentLaunchId } from "../core/seam-marker.js";
 import { commitStep } from "./flow-commit.js";
 import { deliveredIngestionComplete, ingestionStepIds } from "./ingestion.js";
@@ -241,6 +246,25 @@ async function closeUnendedRecords(
   return { closed, adopted: adoptedCount, closedRecords };
 }
 
+async function recoveredWorktreeConflict(
+  ensured: Awaited<ReturnType<typeof ensureTaskWorktree>>,
+): Promise<string[]> {
+  const conflictDetails: string[] = [];
+  for (const entry of ensured.repos) {
+    const conflictDetail = worktreeConflictDetail(
+      await worktreeConflicts(entry.path),
+    );
+    if (conflictDetail) {
+      conflictDetails.push(
+        ensured.repos.length > 1
+          ? `${path.basename(entry.repoRoot)}: ${conflictDetail}`
+          : conflictDetail,
+      );
+    }
+  }
+  return conflictDetails.sort();
+}
+
 /**
  * Commits the tree of every interrupted agent turn the dead launch left
  * behind, so dispatch relaunches from committed work instead of a dirty
@@ -275,6 +299,13 @@ async function commitInterruptedTrees(
       );
       continue;
     }
+    const conflictDetails = await recoveredWorktreeConflict(ensured);
+    if (conflictDetails.length > 0) {
+      logger.warn(
+        `[factory] could not commit recovered turn of ${slug}: refusing to commit a worktree with ${conflictDetails.join("; ")}`,
+      );
+      continue;
+    }
     const result = await commitStep(
       runtime,
       { iteration: record.iteration, slug, round: record.round },
@@ -283,7 +314,7 @@ async function commitInterruptedTrees(
     );
     if (result.cause !== undefined)
       logger.warn(
-        `[factory] could not commit recovered turn of ${slug}: ${String(result.cause)}`,
+        `[factory] could not commit recovered turn of ${slug}: ${formatCause(result.cause)}`,
       );
   }
 }

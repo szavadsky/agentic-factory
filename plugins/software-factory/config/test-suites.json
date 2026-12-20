@@ -341,6 +341,7 @@
         "test/kernel/record-end-identity.test.ts",
         "test/kernel/resume-normal-dispatch.test.ts",
         "test/kernel/records-split.test.ts",
+        "test/kernel/recovered-commit-conflict-guard.test.ts",
         "test/kernel/recovery.test.ts",
         "test/kernel/register-task-epic-repair.test.ts",
         "test/kernel/register-tolerance.test.ts",

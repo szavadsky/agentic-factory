@@ -4,6 +4,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { isAncestor } from "../../core/git/commit.js";
 import { GitError, git } from "../../core/git/exec.js";
+import {
+  WorktreeConflictError,
+  worktreeConflicts,
+} from "../../core/git/merge.js";
 import { canonicalPath } from "../../core/fs.js";
 import type { Repo } from "../../core/git/repo.js";
 import { parseWorktreeList } from "../../core/git/status.js";
@@ -29,6 +33,7 @@ import {
 } from "./names.js";
 import { ensureSiblingGoalCheckouts } from "./sibling-checkout.js";
 import { pruneSweptWorktrees, sweepWorktrees } from "./sweep.js";
+import { UnrelatedHistoriesError } from "./unrelated-history.js";
 import { pruneLandedAndLeftoverGoalWorktrees } from "./goal-leftover-prune.js";
 import type { MergeAttempt } from "./types.js";
 
@@ -97,33 +102,6 @@ export class BaseFollowConflictError extends Error {
   }
 }
 
-/** A merge refusal caused by two histories that share no ancestor. */
-export class UnrelatedHistoriesError extends GitError {
-  constructor(
-    command: string,
-    code: number,
-    stderr: string,
-    stdout: string,
-    readonly worktree: string,
-    readonly ref: string,
-  ) {
-    super(command, code, stderr, stdout);
-    this.name = "UnrelatedHistoriesError";
-  }
-}
-
-/** First unrelated-histories error in the cause chain, if any. */
-export function unrelatedHistoryOf(
-  err: unknown,
-): UnrelatedHistoriesError | undefined {
-  let current: unknown = err;
-  for (let depth = 0; depth < 10 && current instanceof Error; depth++) {
-    if (current instanceof UnrelatedHistoriesError) return current;
-    current = current.cause;
-  }
-  return undefined;
-}
-
 /** Clears a merge left in flight before it can block the next one; true when there was one. */
 export async function abortInFlightMerge(cwd: string): Promise<boolean> {
   const mergeHead = await git(
@@ -160,6 +138,10 @@ export async function mergeRef(
   env: Record<string, string> | undefined,
   opts?: { leaveConflict?: boolean },
 ): Promise<MergeAttempt> {
+  const conflicts = await worktreeConflicts(cwd);
+  if (conflicts.unmerged.length > 0 || conflicts.markers.length > 0) {
+    throw new WorktreeConflictError("merge", conflicts);
+  }
   const merge = await git(cwd, ["merge", "--no-edit", ref], {
     allowFail: true,
     env,

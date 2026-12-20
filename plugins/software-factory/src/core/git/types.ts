@@ -35,3 +35,11 @@ export interface GitResult {
   /** Bytes the bounded capture dropped from the middle of stdout/stderr accumulation; absent when complete. Callers consuming stdout as evidence must treat a present value as incomplete output, never as the full result. */
   outputDroppedBytes?: number;
 }
+
+/** Conflict state of a worktree, split by how each conflict surfaced. */
+export interface WorktreeConflicts {
+  /** Repo-relative paths with unmerged status entries. */
+  unmerged: string[];
+  /** Repo-relative paths whose contents contain conflict markers. */
+  markers: string[];
+}
