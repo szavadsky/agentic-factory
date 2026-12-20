@@ -4,6 +4,8 @@
  * that same derived state, and the goal facts a front path records. The goal
  * orchestration reads these; none of them turn a turn.
  */
+import { logger } from "../core/logger.js";
+import { errorMessage } from "../core/text.js";
 import { derive, FRONT_STOP_STEP } from "./derive.js";
 import { writeEpicSummaries } from "./epic-summary.js";
 import { rolesByStep, writeMetrics } from "./metrics.js";
@@ -147,7 +149,10 @@ export async function safeSummary(
       humanInterventions,
       cause,
     );
-  } catch {
-    // The launch error is the useful one; a broken store cannot report.
+  } catch (err) {
+    // The launch error stays primary; a broken store cannot report.
+    logger.error(
+      "[factory] iteration facts failed (stage: summary): " + errorMessage(err),
+    );
   }
 }

@@ -268,7 +268,7 @@ flows:
       - { id: implement, prompt: implementer, alias: implementer, alternates: [implementer-b] }
       - { id: qa, prompt: qa, alias: qa, qa: true, changeRequests: 2, deliverable: verdict }
       - { id: review, prompt: reviewer, role: codereviewer, alias: reviewer, review: true, changeRequests: 2, deliverable: verdict }
-      - { id: resolve, prompt: steward, alias: steward }   # merge-conflict turn only
+      - { id: resolve, prompt: resolve, alias: steward }   # merge-conflict turn only
     decide: { changeRequests: 2 }                        # rework budget for the flow's final decision
   # A step may name its own tier bounds, each overridable per alias and run limits:
   #   - { id: implement, prompt: implementer, alias: implementer, timeouts: { noProgressMs: 1800000 } }
@@ -331,7 +331,10 @@ hierarchy:
   `change-requests-exhausted`. There is no separate reject budget.
 - `qa: true` makes the step an acceptance turn with its own verdict schema;
   `review: true` makes it a review turn. A `resolve` step runs only after a
-  squash merge conflicts.
+  squash merge conflicts. A legacy override that still names `prompt: steward`
+  on a flow step whose id is `resolve` normalizes to the task-local `resolve`
+  prompt; a custom prompt name is kept, and the boundary `steward` override
+  remains the wave-end steward prompt.
 - `decide.changeRequests` (default 2) is the decide turn's own bound: it counts
   both `approve` and `changes` calls, and its last call refuses `changes`
   (approve with debt concerns or reject); `decide` is not a step id.
@@ -483,11 +486,7 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   chosen leg by identity rather than position, so a chain reordered by a pool
   latching in between still runs that leg, and a turn whose admitted leg itself
   latched moves to the next live leg after it.
-- `harnesses.<id>` binds an `acpx:` adapter or an executable and passes
-  `options` untouched: acpx reads `args`/`env` (pre-flight refuses an `args`
-  that is not a string array or an `env` that is not a string-to-string map),
-  and omp merges the keys into its launch overlay, where `sessions.retention`
-  owns `providers.cacheRetention`. An acpx harness entry may omit `compaction`:
+- `harnesses.<id>` binds an `acpx:` adapter or an executable and passes `options` through: acpx reads `args`/`env`/`envAppend`. Pre-flight refuses an `args` that is not a string array, an `env` that is not a string-to-string map, and an `envAppend` that is not a string-to-string-array map. `{cwd}` in `env` or `envAppend` values expands to the turn's absolute directory. `env` overwrites a variable; `envAppend` appends its resolved entries to the variable's inherited or `env`-configured value with the platform path delimiter and de-duplicates them; an appended path containing that delimiter is refused. On Windows variable names fold case-insensitively, so inherited, explicit and appended spellings of one name produce one effective child entry (explicit wins over inherited, then append applies). Scratch probes omit `{cwd}` entries from both maps. omp merges the keys into its launch overlay, where `sessions.retention` owns `providers.cacheRetention`. An acpx harness entry may omit `compaction`:
   it defaults to on when `acpx.compact: true`, and otherwise defaults to off
   with the refusal recorded. Its `enabled` flag overrides that default;
   disabling requires a `reason`, and enabling compaction for an unverified
@@ -504,15 +503,25 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
 - `lsp: true` enables artifact diagnostics where the harness supports them.
   Launch writes every kernel schema and one omp LSP config into the goal's
   artifact folder (`.factory/artifacts/<goal>/schemas/` and
-  `.factory/artifacts/<goal>/.omp/lsp.json`). On omp every turn installs that
-  config into its own cwd (`<cwd>/.omp/.lsp.json`, added to the clone's
-  `.git/info/exclude` and never committed) and omp runs without `--no-lsp`;
-  `yaml-language-server` must be on PATH, and pre-flight refuses the launch
-  when it is not. The config maps YAML artifacts (`outcome.yaml`, `outcome/*.yaml`, declared
+  `.factory/artifacts/<goal>/.omp/lsp.json`), using a portable
+  launcher script run by Bun: it prefers a provisioned
+  `yaml-language-server` (PATH or the pinned local package) and otherwise
+  runs `bun x --bun yaml-language-server@2.0.0 --stdio` with a freshly
+  allocated private writable temp cache, preserving the operator's home and
+  registry configuration; pre-flight refuses the launch when `bun` is not on PATH. On omp every turn installs
+  that config into its own cwd (`<cwd>/.omp/.lsp.json`, added to the clone's
+  `.git/info/exclude` and never committed) and omp runs without `--no-lsp`.
+  The root install supplies the local `tsc`, biome and server binaries used
+  for repo LSP. The config maps YAML artifacts (`outcome.yaml`, `outcome/*.yaml`, declared
   outcome paths, hold files, `class.yaml`) to their schemas and sends task files to a bundled frontmatter
   server, because a YAML server would parse a task's Markdown body as a second
-  document. Harnesses without an LSP surface (opencode, pi, codex) ignore the
-  flag and keep the validation command.
+  document. Artifact schema fileMatch globs are canonical
+  file-URI forward-slash paths (lower-case drive/UNC authority, `#`/`?`
+  percent-escaped, literal glob metacharacters escaped while intentional
+  `**`/`*` suffixes stay wildcards), and a schema path containing `#` is
+  emitted as a `file:` URI; the frontmatter server decodes file URIs with the
+  platform API (including Windows drive and UNC paths). Artifact LSP remains omp-only: harnesses without an LSP surface
+  (opencode, pi, codex) ignore the flag and keep the validation command.
 - `limits`: `iterations` (default 1; top-architect passes only), `epicConsults`
   (default 1; parallel epic consults per epic per top iteration, separately
   bounded so a consult never spends a top pass; 0 disables parallel consults),

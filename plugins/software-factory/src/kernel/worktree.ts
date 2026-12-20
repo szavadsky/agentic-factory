@@ -46,9 +46,11 @@ export {
 } from "./worktree/goal-cleanup.js";
 export { pruneLandedAndLeftoverGoalWorktrees } from "./worktree/goal-leftover-prune.js";
 export { syncTaskRepos } from "./worktree/sync.js";
-export { ensureTaskWorktree, headSha, headTreePair } from "./worktree/task.js";
+export { ensureTaskWorktree } from "./worktree/task.js";
 export {
   ensuredHeadTreeTuple,
+  headSha,
+  headTreePair,
   headTreeTuple,
   mergeTreeTuple,
   taskRepoWorktrees,

@@ -40,6 +40,7 @@ export function runInstallLines(
   for (const line of lines) {
     const shell = hostOs().shell(line);
     const result = spawnSync(shell.executable, shell.args, {
+      windowsHide: true,
       cwd: pluginDir,
       env: {
         ...process.env,

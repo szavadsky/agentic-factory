@@ -59,10 +59,6 @@ registry below remains for single cases.
 
 - spawn count > reads branch, head and status in one git spawn
 
-## test/harness/frontmatter-lsp.test.ts (1)
-
-- task frontmatter LSP protocol > answers initialize and publishes diagnostics on open and change
-
 ## test/harness/omp-timeout.test.ts (1)
 
 - OmpHarness fake process > an abort whose post-abort queries never answer closes stdin before SIGTERM
@@ -143,9 +139,12 @@ registry below remains for single cases.
 - containment approve settle multi-repo > decider approve merges both repos' branch switches on the repo-xml backend
 - containment approve settle multi-repo > kernel layout: decider approve merges a secondary-repo branch switch onto its task branch
 
-## test/kernel/containment.test.ts (2)
+## test/kernel/containment-decider.test.ts (1)
 
 - agent containment > a decider approve lands a branch-switching turn's work and does not re-raise the same finding
+
+## test/kernel/containment.test.ts (1)
+
 - agent containment > contains a turn that tries to rewrite a sealed record
 
 ## test/kernel/dev-cicd-concern-flaky-fallback.test.ts (2)
@@ -392,7 +391,7 @@ registry below remains for single cases.
 - seam reap at removal > reapGateProcesses takes no stray sweep when no seam is tracked under the dir
 - seam reap at removal > reaps a green gate's TERM-trap-spawned setsid child at seam end
 
-## test/kernel/seam-reap.test.ts (3)
+## test/kernel/seam-reap-non-trapping.test.ts (3)
 
 - seam reap rule — non-trapping leaders and concurrency > kills a cancelled non-trapping gate's re-grouped descendant outside the worktree
 - seam reap rule — non-trapping leaders and concurrency > never targets the factory's own process group in reapSeamStrays
@@ -516,7 +515,7 @@ compatibility so the leg can go required-green.
 - test/kernel/advisory-merge-checks.test.ts — advisory merge gates > lands an advisory task whose merge gates run on a moved head
 - test/kernel/boundary-serialize.test.ts — boundary turns hold the merge lock > holds a steer-PM turn until the merge releases the integration checkout
 - test/kernel/seam-reap.test.ts — seam reap rule > kills an aborted gate's whole tree including re-grouped descendants
-- test/kernel/seam-reap.test.ts — seam reap rule — non-trapping leaders and concurrency > kills an aborted non-trapping gate's re-grouped descendant outside the worktree
+- test/kernel/seam-reap-non-trapping.test.ts — seam reap rule — non-trapping leaders and concurrency > kills an aborted non-trapping gate's re-grouped descendant outside the worktree
 - test/kernel/gate-processes.test.ts — gate process tree lifecycle > kills a detached child group that ignores SIGTERM when the gate times out
 - test/kernel/turn-failures.test.ts — turn failures — outcome, crash and wall-clock handling > times out after the bound and commits the orphan's pre-bound writes
 

@@ -73,7 +73,11 @@ export function chainOutcome(
   };
 }
 
-/** What a leg another turn latched means here: skip it, park on the refusal, or call it. */
+/**
+ * What a leg another turn latched means here: skip it, park on the refusal, or call it.
+ * A due latch reads live here and legGate claims its probe; cooling/probing
+ * latches keep the existing skip/park/call behavior.
+ */
 export function latchedLegAction(
   runtime: KernelRuntime,
   tiers: readonly Tier[],

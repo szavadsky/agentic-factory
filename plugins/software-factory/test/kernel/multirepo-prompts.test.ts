@@ -66,7 +66,7 @@ async function makeRepoSetRuntime(
     }),
     limits: toLimits(configs),
     exhaustedPools: new Map(),
-    failedTiers: new Set(),
+    failedTiers: new Map(),
     infraHandling: await loadInfraHandling(paths.recordsDir),
   };
 }

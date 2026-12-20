@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { derive } from "../../src/kernel/derive.js";
+import { next } from "../../src/kernel/next.js";
 import { mergeTask } from "../../src/kernel/integrate/merge-task.js";
 import { mergeScratchRoot, taskBranchName } from "../../src/kernel/worktree.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
@@ -8,6 +9,7 @@ import {
   branchTips,
   cleanupProbe,
   commitOnBranch,
+  commitWorktree,
   countCwd,
   gateLines,
   headOf,
@@ -19,7 +21,13 @@ import {
   taskStateOf,
   treeOf,
 } from "./multirepo-landing-helpers.js";
-import { cleanupFlowRepo } from "./s2-helpers.js";
+import { landIntegrationChange } from "./merge-conflict-steward-helpers.js";
+import {
+  cleanupFlowRepo,
+  goalCheckout,
+  makeRuntime,
+  setupFlowRepo,
+} from "./s2-helpers.js";
 
 describe("multi-repo landing", () => {
   it.skipIf(process.platform === "win32")(
@@ -338,6 +346,123 @@ describe("multi-repo landing", () => {
       expect(state.pendingSignal?.kind).toBe("merge-failed");
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+});
+
+describe("squash failure classification", () => {
+  it("classifies a squash conflict with unmerged paths as conflict and proposes resolve", async () => {
+    const { repo, goal } = setupFlowRepo({
+      gates: [{ id: "green", command: "true" }],
+    });
+    const checkout = goalCheckout(repo, goal);
+    try {
+      const runtime = await makeRuntime(repo, goal, {});
+      const { file, ensured } = await prepareApprovedTask(
+        runtime,
+        [repo],
+        "clash",
+        true,
+      );
+      await commitWorktree(
+        runtime.repo,
+        repo,
+        ensured.repos[0]!.path,
+        "conflict.txt",
+        "task\n",
+        "task conflict",
+      );
+      await runChecksFor(runtime, file, ensured.path);
+      landIntegrationChange(repo, checkout);
+
+      await mergeTask(runtime, file, 1, await taskStateOf(runtime, "clash"));
+      const records = await runtime.store.listRecords();
+      const merge = records.find(
+        (record) =>
+          record.slug === "clash" &&
+          record.step === "merge" &&
+          record.ok === false,
+      )!;
+      expect(merge).toBeDefined();
+      expect(merge.cause?.kind).toBe("conflict");
+      expect(merge.cause?.detail).toContain("conflict.txt");
+      const state = derive(
+        await runtime.store.listTasks(),
+        records,
+        runtime.configs.process.flows,
+      );
+      expect(state.tasks.clash!.phase).toBe("resolve");
+      expect(
+        next(state, runtime.limits, new Set()).some(
+          (action) =>
+            action.kind === "step" &&
+            action.slug === "clash" &&
+            action.step === "resolve",
+        ),
+      ).toBe(true);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+
+  it("classifies a failed squash without unmerged paths as merge-failed and never dispatches resolve", async () => {
+    const { repo, goal } = setupFlowRepo({
+      gates: [{ id: "green", command: "true" }],
+    });
+    try {
+      const runtime = await makeRuntime(repo, goal, {});
+      const { file, ensured } = await prepareApprovedTask(
+        runtime,
+        [repo],
+        "orphan",
+        true,
+      );
+      await runChecksFor(runtime, file, ensured.path);
+
+      // A root commit with no shared history makes `git merge --squash` fail
+      // without touching the index, so no unmerged path exists.
+      const branch = taskBranchName(runtime, "orphan");
+      const head = headOf(repo, branch);
+      const root = repo
+        .git(["commit-tree", treeOf(repo, head), "-m", "unrelated root"])
+        .stdout.trim();
+      repo.git(["update-ref", `refs/heads/${branch}`, root]);
+
+      await mergeTask(runtime, file, 1, await taskStateOf(runtime, "orphan"));
+      const records = await runtime.store.listRecords();
+      const merge = records.find(
+        (record) =>
+          record.slug === "orphan" &&
+          record.step === "merge" &&
+          record.ok === false,
+      )!;
+      expect(merge).toBeDefined();
+      expect(merge.cause?.kind).toBe("merge-failed");
+      expect(merge.cause?.detail).toContain(
+        "refusing to merge unrelated histories",
+      );
+      expect(
+        records.some(
+          (record) => record.slug === "orphan" && record.step === "resolve",
+        ),
+      ).toBe(false);
+      const state = derive(
+        await runtime.store.listTasks(),
+        records,
+        runtime.configs.process.flows,
+      );
+      expect(state.tasks.orphan!.phase).toBe("decide");
+      expect(state.tasks.orphan!.pendingSignal?.kind).toBe("merge-failed");
+      expect(
+        next(state, runtime.limits, new Set()).some(
+          (action) =>
+            action.kind === "step" &&
+            action.slug === "orphan" &&
+            action.step === "resolve",
+        ),
+      ).toBe(false);
+    } finally {
+      cleanupFlowRepo(repo);
     }
   }, 90_000);
 });

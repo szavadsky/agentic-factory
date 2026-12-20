@@ -445,8 +445,8 @@ export function windowsOs(
     ...windowsSandboxApi(),
     ...windowsJobApi(jobSymbols),
     ...windowsSpawnApi(),
-    // The wrapper allocates the hidden console the harness tree inherits and
-    // reports the harness pid, spawn/exit times or start error once.
+    // The wrapper starts the harness on a hidden console and reports the
+    // harness pid, spawn/exit times or start error once.
     consoleSpec: (executable, args) => {
       const dir = fs.mkdtempSync(
         path.join(nodeOs.tmpdir(), "factory-console-"),

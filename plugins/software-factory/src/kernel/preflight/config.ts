@@ -5,7 +5,11 @@ import path from "node:path";
 import { resolveAcpxCommand } from "../../harness/acpx/command.js";
 import { acpxOptionProblems } from "../../harness/acpx/options.js";
 import { OMP_ID } from "../../harness/omp/types.js";
-import { YAML_LSP_BINARY, yamlLspBinary } from "../artifact-lsp.js";
+import {
+  YAML_LSP_COMMAND,
+  YAML_LSP_BINARY,
+  yamlLspLauncher,
+} from "../artifact-lsp.js";
 import { resolveBaseCommit } from "../baseline-recheck.js";
 import { processFilePath, type configFilePaths } from "../config.js";
 import type { Finding } from "../findings.js";
@@ -265,12 +269,12 @@ export function harnessBinaries(
   if (
     configs.run.lsp &&
     Object.hasOwn(binaries, OMP_ID) &&
-    !isExecutable(yamlLspBinary())
+    !isExecutable(yamlLspLauncher())
   ) {
     findings.push({
       file: files.run,
       key: "lsp",
-      message: `lsp is enabled but "${YAML_LSP_BINARY}" is not on PATH: omp does not ship the YAML language server`,
+      message: `lsp is enabled but "${YAML_LSP_COMMAND}" is not on PATH: omp needs Bun to run the portable "${YAML_LSP_BINARY}" server`,
     });
   }
   return { findings, unavailable };

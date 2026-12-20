@@ -42,7 +42,7 @@ const CREATE_SUSPENDED = 0x0000_0004;
 const CREATE_NEW_PROCESS_GROUP = 0x0000_0200;
 /** `CREATE_UNICODE_ENVIRONMENT`: the environment block is UTF-16. */
 const CREATE_UNICODE_ENVIRONMENT = 0x0000_0400;
-/** `CREATE_NO_WINDOW`: no console window for the child. */
+/** `CREATE_NO_WINDOW`: a hidden console the child's descendants inherit. */
 const CREATE_NO_WINDOW = 0x0800_0000;
 /** `EXTENDED_STARTUPINFO_PRESENT`: `STARTUPINFOEXW` carries attributes. */
 const EXTENDED_STARTUPINFO_PRESENT = 0x0008_0000;

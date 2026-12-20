@@ -273,6 +273,7 @@ export function spawnSleepGroup(
     cwd,
     detached: true,
     stdio: "ignore",
+    windowsHide: true,
     env,
   });
   child.unref();
@@ -292,6 +293,7 @@ export function spawnLiveSeam(dir: string): {
     cwd: dir,
     detached: true,
     stdio: "ignore",
+    windowsHide: true,
     env: seamEnv(seamId),
   });
   child.unref();

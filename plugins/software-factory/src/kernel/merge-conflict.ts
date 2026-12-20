@@ -12,6 +12,7 @@ import { gateCommandsText } from "./infra.js";
 import type {
   ConflictSnapshot,
   ResolvePreparation,
+  ResolveTarget,
 } from "./merge-conflict-types.js";
 import { repoWorktreesText } from "./prompt-worktrees.js";
 import { defineLazyPromptVar, type PromptLibrary } from "./prompts.js";
@@ -35,7 +36,10 @@ import {
   taskTreeTuple,
 } from "./worktree.js";
 
-export type { ConflictSnapshot } from "./merge-conflict-types.js";
+export type {
+  ConflictSnapshot,
+  ResolveTarget,
+} from "./merge-conflict-types.js";
 
 /**
  * The one resolve ask for a task branch that conflicts with the integration
@@ -71,9 +75,26 @@ export async function abortMerge(cwd: string): Promise<void> {
   await git(cwd, ["merge", "--abort"], { allowFail: true });
 }
 
+/** One line per merge a resolve turn settles, naming its repo, worktree, branch, head and conflicts. */
+function resolveTargetsText(targets: readonly ResolveTarget[]): string {
+  return targets
+    .map((target) => {
+      const conflicts =
+        target.conflicts.length > 0
+          ? target.conflicts.map((file) => `\`${file}\``).join(", ")
+          : "git reported no unmerged paths";
+      const repo = target.repo
+        ? `repo \`${target.repo}\` (repo root \`${target.repoRoot}\`): `
+        : "";
+      return `- ${repo}worktree \`${target.worktree}\`, branch \`${target.branch}\`, merge head \`${target.head}\`, conflicts: ${conflicts}`;
+    })
+    .join("\n");
+}
+
 /**
- * The steward prompt's variables for the merge it resolves. Shared by the
- * wave-end steward and the flow's resolve step so one conflict ask serves both.
+ * The resolve prompt's variables for the merge it resolves. The wave-end
+ * steward lists every gate; the flow's task-local resolve step passes
+ * `fastGatesOnly` so it lists only the fast gates the kernel judges in-flow.
  */
 export function resolveVars(
   runtime: KernelRuntime,
@@ -84,6 +105,10 @@ export function resolveVars(
   records: StepRecord[],
   repos?: readonly Pick<TaskTreeRepo, "repoRoot" | "path">[],
   gateLogPath?: string,
+  options: {
+    fastGatesOnly?: boolean;
+    targets?: readonly ResolveTarget[];
+  } = {},
 ): Record<string, string> {
   const base = recordedBaseGates(records);
   const vars: Record<string, string> = {
@@ -99,9 +124,20 @@ export function resolveVars(
     gate_log_path: gateLogPath ?? "none",
   };
   defineLazyPromptVar(vars, "gate_commands", () =>
-    gateCommandsText(runtime.store.goalDir, runtime.configs.repo.gates),
+    gateCommandsText(
+      runtime.store.goalDir,
+      runtime.configs.repo.gates,
+      options.fastGatesOnly ? "fast" : undefined,
+    ),
   );
   defineLazyPromptVar(vars, "base_gates", () => formatBaseGates(base));
+  defineLazyPromptVar(vars, "pending_merges", () => {
+    const targets =
+      options.targets !== undefined && options.targets.length > 0
+        ? options.targets
+        : [{ repo: "", repoRoot: "", worktree, branch, head, conflicts }];
+    return resolveTargetsText(targets);
+  });
   return vars;
 }
 

@@ -129,6 +129,31 @@ describe("console report parsing", () => {
 describe.skipIf(process.platform !== "win32")(
   "Windows hidden-console wrapper",
   () => {
+    const CONSOLE_PROBE = `
+const { dlopen, FFIType, ptr } = require("bun:ffi");
+const kernel32 = dlopen("kernel32.dll", {
+  GetConsoleWindow: { args: [], returns: FFIType.ptr },
+  GetConsoleProcessList: {
+    args: [FFIType.ptr, FFIType.u32],
+    returns: FFIType.u32,
+  },
+});
+const rawWindow = kernel32.symbols.GetConsoleWindow();
+const window =
+  rawWindow === null ||
+  rawWindow === undefined ||
+  rawWindow === 0 ||
+  rawWindow === 0n
+    ? null
+    : String(rawWindow);
+const buffer = new Uint32Array(64);
+const count = Number(
+  kernel32.symbols.GetConsoleProcessList(ptr(buffer), buffer.length),
+);
+const consolePids = Array.from(buffer.slice(0, count));
+console.log(JSON.stringify({ pid: process.pid, window, consolePids }));
+`;
+
     it("wraps the spawn in the factory bun with a one-shot report path", () => {
       const driver = windowsOs(primitives());
       const spec = driver.consoleSpec("omp.exe", ["--rpc"]);
@@ -232,6 +257,46 @@ describe.skipIf(process.platform !== "win32")(
         });
         expect(code).toBe(3);
         expect(stderr).not.toContain("ENOENT");
+      } finally {
+        if (spec.reportPath !== undefined) {
+          fs.rmSync(path.dirname(spec.reportPath), {
+            recursive: true,
+            force: true,
+          });
+        }
+      }
+    }, 120_000);
+
+    it("gives the harness its own hidden console without an allocated window", async () => {
+      const driver = windowsOs(primitives());
+      const spec = driver.consoleSpec(process.execPath, ["-e", CONSOLE_PROBE]);
+      try {
+        const child = spawn(spec.executable, spec.args, {
+          windowsHide: true,
+          stdio: "pipe",
+        });
+        let stdout = "";
+        child.stdout?.on("data", (chunk) => {
+          stdout += chunk.toString();
+        });
+        const code = await new Promise<number | null>((resolve) => {
+          child.on("close", (closed) => resolve(closed));
+        });
+        expect(code).toBe(0);
+        const line = stdout.trim().split(/\r?\n/).filter(Boolean).pop() ?? "{}";
+        const state = JSON.parse(line) as {
+          pid: number;
+          window: unknown;
+          consolePids: number[];
+        };
+        expect(state.pid).toBeGreaterThan(0);
+        const report = readConsoleReport(spec.reportPath ?? "");
+        expect(report?.pid).toBe(state.pid);
+        expect(report?.code).toBe(0);
+        expect(state.window).toBeNull();
+        expect(state.consolePids).toContain(state.pid);
+        expect(child.pid).toBeDefined();
+        expect(state.consolePids).toContain(child.pid as number);
       } finally {
         if (spec.reportPath !== undefined) {
           fs.rmSync(path.dirname(spec.reportPath), {

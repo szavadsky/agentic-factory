@@ -1,8 +1,10 @@
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import fs from "node:fs";
 import yaml from "yaml";
 import { z } from "zod";
 import { validateFile } from "../src/cli/commands.js";
 import { loadConfigs } from "../src/kernel/config.js";
+import { resolveVars } from "../src/kernel/merge-conflict.js";
 import {
   type OutcomeExpectation,
   parseOutcome,
@@ -20,8 +22,11 @@ import {
 } from "../src/kernel/prompt-schema.js";
 import { validatePlanCheck } from "../src/kernel/plan-check.js";
 import { qaOutcomeSchema } from "../src/kernel/qa.js";
+import { firstAskFragment, loadPrompts } from "../src/kernel/prompts.js";
 import { parseTaskFile, taskFrontmatterSchema } from "../src/kernel/tasks.js";
 import {
+  type GateConfig,
+  type KernelRuntime,
   concernSchema,
   outcomeSchema,
   planCheckEvidenceSchema,
@@ -389,6 +394,81 @@ describe("prompts: outcome examples", () => {
   promptsPlanCheckExampleNoConcerns();
   promptsOutcomeExamplesPart2();
 });
+describe("prompts: task-local resolve", () => {
+  it("stays task-local with fast gates only while the goal steward keeps its role", () => {
+    const root = makeTmp("factory-resolve-prompt-");
+    try {
+      const configs = loadConfigs(root);
+      const resolveStep = configs.process.flows["implement-review"]!.steps.find(
+        (step) => step.id === "resolve",
+      );
+      expect(resolveStep?.prompt).toBe("resolve");
+      expect(configs.process.boundary.steward.prompt).toBe("steward");
+      const gates: GateConfig[] = [
+        { id: "unit", command: "bun test" },
+        {
+          id: "e2e",
+          command: "bun run e2e",
+          tier: "slow",
+          describe: "full suite",
+        },
+      ];
+      const runtime = {
+        paths: { repoRoot: root },
+        store: { goalDir: root },
+        configs: { repo: { gates } },
+      } as unknown as KernelRuntime;
+      const prompts = loadPrompts(configs.process, root);
+      const taskVars = resolveVars(
+        runtime,
+        "/wt/demo/task",
+        "factory-task/demo/task",
+        "abcdef1234567890",
+        ["conflict.txt"],
+        [],
+        undefined,
+        undefined,
+        { fastGatesOnly: true },
+      );
+      const renderVars = {
+        ...taskVars,
+        outcome_path: "/wt/demo/task/outcome.yaml",
+      };
+      const initial = prompts.render("resolve", renderVars);
+      const resumedIdentity = firstAskFragment(prompts, "resolve", true);
+      expect(resumedIdentity).toBe("top/resumed/resolve");
+      const resumed = prompts.render(resumedIdentity, renderVars);
+      for (const text of [initial, resumed]) {
+        expect(text).toContain("task-local");
+        expect(text).not.toContain("cross-task");
+        expect(text).not.toContain("one owner");
+        expect(text).not.toContain("bun run e2e");
+        expect(text).not.toContain("full suite");
+        expect(text).not.toContain("Run the gate commands");
+        expect(text).toContain("bun test");
+        expect(text).toMatch(/do not run the full gate list or slow suites/i);
+      }
+      const stewardVars = resolveVars(
+        runtime,
+        "/wt/demo/task",
+        "factory-task/demo/task",
+        "abcdef1234567890",
+        ["conflict.txt"],
+        [],
+      );
+      const steward = prompts.render("steward", {
+        ...stewardVars,
+        outcome_path: "/wt/demo/task/outcome.yaml",
+      });
+      expect(steward).toContain("cross-task merge state");
+      expect(steward).toContain("bun run e2e");
+      expect(steward).toContain("Run the gate commands");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("prompts: schema skeletons", () => {
   promptsSchemaSkeletonsPart3();
   promptsSchemaSkeletonsPart4();

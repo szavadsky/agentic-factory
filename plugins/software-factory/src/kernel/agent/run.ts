@@ -57,7 +57,10 @@ async function runAgentTurnInner(
     model,
     ...(spec.session ? { session: spec.session } : {}),
   });
-  await refreshStatus(statusSource(runtime), `record ${started.dir}`);
+  await refreshStatus(
+    statusSource(runtime),
+    `turn-start record ${started.dir}`,
+  );
   // Every tier is exhausted: no call may run. The record names the cause so
   // dispatch defers the slug and the launch reports why, instead of probing a
   // tier already known dead.
@@ -69,7 +72,10 @@ async function runAgentTurnInner(
         details: spec.target.unavailable,
       },
     });
-    await refreshStatus(statusSource(runtime), `record ${started.dir}`);
+    await refreshStatus(
+      statusSource(runtime),
+      `turn-unavailable record ${started.dir}`,
+    );
     return { record, outcome: undefined, text: "" };
   }
   const state = await startTurnState(runtime, spec, started);

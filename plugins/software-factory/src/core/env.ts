@@ -24,7 +24,14 @@ export function childEnv(
     if (value === undefined) continue;
     env[name] = value;
   }
-  const merged = { ...env, ...options.set };
+  for (const [name, value] of Object.entries(options.set ?? {})) {
+    if (value === undefined) {
+      delete env[name];
+    } else {
+      env[name] = value;
+    }
+  }
+  const merged = env;
   if (options.seam !== undefined) {
     merged[SEAM_ENV] = seamMarker(options.seam);
   }

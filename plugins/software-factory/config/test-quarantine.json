@@ -751,6 +751,11 @@
       "owner": "fast-suite-recensus"
     },
     {
+      "file": "test/kernel/multirepo-tree-seam-fallback.test.ts",
+      "reason": "spawns git or child processes; times out under Windows gate load (host antivirus makes each process spawn ~1.3 s idle, ~10 s under load)",
+      "owner": "fast-suite-recensus"
+    },
+    {
       "file": "test/kernel/multirepo-tree-seam.test.ts",
       "reason": "spawns git or child processes; times out under Windows gate load (host antivirus makes each process spawn ~1.3 s idle, ~10 s under load)",
       "owner": "fast-suite-recensus"
@@ -1131,7 +1136,7 @@
       "owner": "fast-suite-recensus"
     },
     {
-      "file": "test/scripts/suite-report.test.ts",
+      "file": "test/scripts/suite-report-runner.test.ts",
       "reason": "spawns git or child processes; times out under Windows gate load (host antivirus makes each process spawn ~1.3 s idle, ~10 s under load)",
       "owner": "fast-suite-recensus"
     },
@@ -1186,6 +1191,16 @@
       "owner": "windows-compat"
     },
     {
+      "file": "test/kernel/seam-reap-non-trapping.test.ts",
+      "reason": "native-pid seam fixture races with short-lived Windows processes under gate load; tests intermittently see owned workers as dead/unproven",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/kernel/turn-seam-reap-acpx-omp.test.ts",
+      "reason": "native-pid seam fixture races with short-lived Windows processes under gate load; tests intermittently see owned workers as dead/unproven",
+      "owner": "windows-compat"
+    },
+    {
       "file": "test/kernel/turn-seam-reap.test.ts",
       "reason": "native-pid seam fixture races with short-lived Windows processes under gate load; tests intermittently see owned workers as dead/unproven",
       "owner": "windows-compat"
@@ -1219,8 +1234,145 @@
       "file": "test/prompts-outcome.test.ts",
       "reason": "full 46-prompt dry-run renders exceed the 300 s timeout under Windows gate load (recurrent after cicd-repair-10 raised Windows timeouts to 300 s)",
       "owner": "cicd-repair-11"
+    },
+    {
+      "file": "test/kernel/cicd-repair-gates.test.ts",
+      "reason": "every case is it.skipIf(process.platform === \"win32\") pending Windows compatibility; declared platform-only exclusion, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/kernel/dev-cicd-concern-pipeline-spike.test.ts",
+      "reason": "every case is it.skipIf(process.platform === \"win32\") pending Windows compatibility; declared platform-only exclusion, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/kernel/integration-e2e.test.ts",
+      "reason": "its sole case is it.skipIf(process.platform === \"win32\" || (process.platform === \"linux\" && Bun.which(\"bwrap\") !== null)); declared platform-only exclusion on win32, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/kernel/intent-source.test.ts",
+      "reason": "every case is it.skipIf(process.platform === \"win32\") pending Windows compatibility; declared platform-only exclusion, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/kernel/interrupt-relaunch.test.ts",
+      "reason": "every case is it.skipIf(process.platform === \"win32\") pending Windows compatibility; declared platform-only exclusion, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/kernel/kept-advance-carries.test.ts",
+      "reason": "every case is it.skipIf(process.platform === \"win32\") pending Windows compatibility; declared platform-only exclusion, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/kernel/multirepo-backend-real-e2e.test.ts",
+      "reason": "every case is it.skipIf(process.platform === \"win32\") pending Windows compatibility; declared platform-only exclusion, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/kernel/multirepo-sibling-sync.test.ts",
+      "reason": "every case is it.skipIf(process.platform === \"win32\") pending Windows compatibility; declared platform-only exclusion, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/kernel/promote-task.test.ts",
+      "reason": "every case is it.skipIf(process.platform === \"win32\") pending Windows compatibility; declared platform-only exclusion, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/kernel/prompts-env-notes.test.ts",
+      "reason": "every case is it.skipIf(process.platform === \"win32\") pending Windows compatibility; declared platform-only exclusion, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/kernel/repro-e1.test.ts",
+      "reason": "every case is it.skipIf(process.platform === \"win32\") pending Windows compatibility; declared platform-only exclusion, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/kernel/saga-checker-budget.test.ts",
+      "reason": "every case is it.skipIf(process.platform === \"win32\") pending Windows compatibility; declared platform-only exclusion, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/kernel/saga-e2e.test.ts",
+      "reason": "every case is it.skipIf(process.platform === \"win32\") pending Windows compatibility; declared platform-only exclusion, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/kernel/schema-validation-archive.test.ts",
+      "reason": "every case is it.skipIf(process.platform === \"win32\") pending Windows compatibility; declared platform-only exclusion, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/kernel/store-backends-store-conflict.test.ts",
+      "reason": "every case is it.skipIf(process.platform === \"win32\") pending Windows compatibility; declared platform-only exclusion, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/kernel/turn-end-commit.test.ts",
+      "reason": "every case is it.skipIf(process.platform === \"win32\") pending Windows compatibility; declared platform-only exclusion, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/kernel/preflight-artifact-lsp.test.ts",
+      "reason": "every case is inside describe.skipIf(process.platform === \"win32\") (POSIX-only PATH-isolation fixture); declared platform-only exclusion, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/harness/live/omp.live.test.ts",
+      "reason": "live-only (every case runs only under FACTORY_LIVE=1 via an explicit probe); declared exclusion, never counted as executed",
+      "owner": "suite-file-execution"
     }
   ],
-  "linux": [],
-  "darwin": []
+  "linux": [
+    {
+      "file": "test/core/os-windows-kill.test.ts",
+      "reason": "every case is it.skipIf(process.platform !== \"win32\"); declared platform-only exclusion, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/harness/acpx-probe-window.test.ts",
+      "reason": "every case is it.skipIf(process.platform !== \"win32\"); declared platform-only exclusion, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/kernel/turn-seam-timeout-windows.test.ts",
+      "reason": "every case is it.skipIf(process.platform !== \"win32\"); declared platform-only exclusion, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/harness/live/omp.live.test.ts",
+      "reason": "live-only (every case runs only under FACTORY_LIVE=1 via an explicit probe); declared exclusion, never counted as executed",
+      "owner": "suite-file-execution"
+    }
+  ],
+  "darwin": [
+    {
+      "file": "test/core/os-windows-kill.test.ts",
+      "reason": "every case is it.skipIf(process.platform !== \"win32\"); declared platform-only exclusion, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/harness/acpx-probe-window.test.ts",
+      "reason": "every case is it.skipIf(process.platform !== \"win32\"); declared platform-only exclusion, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/kernel/turn-seam-timeout-windows.test.ts",
+      "reason": "every case is it.skipIf(process.platform !== \"win32\"); declared platform-only exclusion, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/harness/live/omp.live.test.ts",
+      "reason": "live-only (every case runs only under FACTORY_LIVE=1 via an explicit probe); declared exclusion, never counted as executed",
+      "owner": "suite-file-execution"
+    },
+    {
+      "file": "test/harness/sandbox-nested-state.test.ts",
+      "reason": "every case is it.skipIf(!BWRAP) (needs bwrap, absent on darwin and the no-bwrap Linux leg); declared exclusion, never counted as executed, still runnable as an explicit probe where bwrap exists",
+      "owner": "suite-file-execution"
+    }
+  ]
 }

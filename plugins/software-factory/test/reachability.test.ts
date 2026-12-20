@@ -25,6 +25,8 @@ const ALLOWLIST: Record<string, string> = {
     "standalone schema-validation entrypoint invoked by bun, not imported by production",
   "src/harness/lsp/frontmatter.ts":
     "standalone LSP entrypoint omp spawns by path, not imported by production",
+  "src/harness/lsp/yaml-server.ts":
+    "standalone portable LSP launcher spawned by path, not imported by production",
   "src/harness/lsp/types.ts":
     "LSP protocol shapes: imported only by the frontmatter entrypoint, never by production code",
   "src/cli/commands/promote.ts":
@@ -50,7 +52,7 @@ const ALLOWLIST: Record<string, string> = {
   "src/core/os/windows-window-types.ts":
     "Windows window-observer platform source: exercised by tests; production wiring not yet landed",
   "src/core/os/console-wrapper.ts":
-    "Windows detached-console wrapper invoked by path from windows.ts, not imported statically",
+    "Windows hidden-console wrapper invoked by path from windows.ts, not imported statically",
 };
 
 /** Matches `import … from "x"`, `export … from "x"`, including `import type`. */

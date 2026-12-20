@@ -21,7 +21,7 @@ function preFlightArtifactLSPPart1() {
     "agent-x": process.execPath,
   };
 
-  /** A PATH with git only: the base check still runs, the YAML server does not. */
+  /** A PATH with git only: the base check still runs, the bun launcher check does not. */
   function toolPath(dir: string): void {
     const git = Bun.which("git");
     if (!git) throw new Error("git is not on PATH");
@@ -36,11 +36,11 @@ function preFlightArtifactLSPPart1() {
     });
   }
 
-  it("refuses omp with lsp enabled when the YAML server is not on PATH", async () => {
+  it("refuses omp with lsp enabled when the bun launcher is not on PATH", async () => {
     const f = await preflightFixture(
       SPLIT_HARNESSES.replace("limits:", "lsp: true\nlimits:"),
     );
-    const empty = makeTmp("no-yamlls-");
+    const empty = makeTmp("no-bun-");
     toolPath(empty);
     try {
       const err = await withPath(empty, () =>
@@ -50,12 +50,15 @@ function preFlightArtifactLSPPart1() {
           binaries,
         }),
       );
-      expect(err.findings).toContainEqual({
-        file: path.join(f.repo.dir, ".factory/run.yaml"),
-        key: "lsp",
-        message:
-          'lsp is enabled but "yaml-language-server" is not on PATH: omp does not ship the YAML language server',
-      });
+      expect(err.findings).toContainEqual(
+        expect.objectContaining({
+          file: path.join(f.repo.dir, ".factory/run.yaml"),
+          key: "lsp",
+          message: expect.stringContaining(
+            'lsp is enabled but "bun" is not on PATH',
+          ),
+        }),
+      );
     } finally {
       f.repo.cleanup();
       fs.rmSync(empty, { recursive: true, force: true });
@@ -69,13 +72,13 @@ function preFlightArtifactLSPPart2(
   scope: ReturnType<typeof preFlightArtifactLSPPart1>,
 ) {
   const { toolPath, withPath, binaries } = scope;
-  it("passes when the YAML server is on PATH", async () => {
+  it("passes when a fake `bun` executable is on PATH", async () => {
     const f = await preflightFixture(
       SPLIT_HARNESSES.replace("limits:", "lsp: true\nlimits:"),
     );
-    const bin = makeTmp("has-yamlls-");
+    const bin = makeTmp("has-bun-");
     toolPath(bin);
-    fs.writeFileSync(path.join(bin, "yaml-language-server"), "#!/bin/sh\n", {
+    fs.writeFileSync(path.join(bin, "bun"), "#!/bin/sh\n", {
       mode: 0o755,
     });
     try {
@@ -92,11 +95,11 @@ function preFlightArtifactLSPPart2(
     }
   });
 
-  it("does not check the YAML server for harnesses without an LSP surface", async () => {
+  it("does not check the bun launcher for harnesses without an LSP surface", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace("limits:", "lsp: true\nlimits:"),
     );
-    const empty = makeTmp("no-yamlls-fake-");
+    const empty = makeTmp("no-bun-fake-");
     toolPath(empty);
     try {
       await withPath(empty, () => preflight({ ...f.input, binaries }));

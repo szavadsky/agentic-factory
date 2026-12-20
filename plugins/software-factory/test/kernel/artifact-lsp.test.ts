@@ -10,6 +10,7 @@ import {
 import {
   artifactLspConfig,
   artifactLspConfigPath,
+  lspGlobPath,
   writeArtifactLsp,
 } from "../../src/kernel/artifact-lsp.js";
 import { runGoal } from "../../src/kernel/launch.js";
@@ -194,7 +195,7 @@ describe("launch provisioning", () => {
         "outcome.schema.json",
       );
       expect(schemas[outcomeSchema]).toContain(
-        path.join(path.resolve(goal.recordsDir), "**", "a/b/c/qa.yaml"),
+        `${lspGlobPath(path.resolve(goal.recordsDir))}/**/a/b/c/qa.yaml`,
       );
     } finally {
       cleanup(goal);
@@ -217,7 +218,16 @@ async function writesEveryKernelSchemaOneConfigPart1() {
   expect(config.yamlls).toEqual({ disabled: true });
   const yaml = config["factory-artifacts"]!;
   expect(yaml.fileTypes).toEqual([".yaml", ".yml"]);
-  expect(yaml.args).toEqual(["--stdio"]);
+  expect(yaml.command).toBe("bun");
+  expect(yaml.args).toHaveLength(3);
+  expect(yaml.args?.[0]).toEndWith(
+    path.join("src", "harness", "lsp", "yaml-server.ts"),
+  );
+  expect(fs.existsSync(yaml.args?.[0] ?? "")).toBe(true);
+  expect(yaml.args?.slice(1)).toEqual([
+    "yaml-language-server@2.0.0",
+    "--stdio",
+  ]);
   expect(yaml.rootMarkers).toEqual(["."]);
   expect(yaml.settings?.yaml?.validate).toBe(true);
   // No schema-store network fetches at agent time.
@@ -231,16 +241,17 @@ async function writesEveryKernelSchemaOneConfigPart1() {
     expect(fs.existsSync(schema)).toBe(true);
     expect(globs.length).toBeGreaterThan(0);
     expect(path.isAbsolute(globs[0]!)).toBe(true);
+    for (const glob of globs) expect(glob).not.toContain("\\");
   }
   const byName = Object.fromEntries(
     entries.map(([schema, globs]) => [path.basename(schema), globs[0]]),
   );
   expect(byName["outcome.schema.json"]).toBe(
-    path.join(recordsDir, "**/outcome.yaml"),
+    `${lspGlobPath(recordsDir)}/**/outcome.yaml`,
   );
   expect(
     schemas[path.join(goalDir, "schemas", "outcome.schema.json")],
-  ).toContain(path.join(recordsDir, "**/outcome/*.yaml"));
+  ).toContain(`${lspGlobPath(recordsDir)}/**/outcome/*.yaml`);
 
   return { config, yaml, byName };
 }
@@ -250,10 +261,14 @@ async function writesEveryKernelSchemaOneConfigPart2(
 ) {
   const { byName, yaml, config } = scope;
   expect(byName["hold.schema.json"]).toBe(
-    path.join(goalDir, "mailbox/holds/*.yaml"),
+    `${lspGlobPath(goalDir)}/mailbox/holds/*.yaml`,
   );
-  expect(byName["class.schema.json"]).toBe(path.join(goalDir, "class.yaml"));
-  expect(byName["infra.schema.json"]).toBe(path.join(goalDir, "infra.yaml"));
+  expect(byName["class.schema.json"]).toBe(
+    `${lspGlobPath(goalDir)}/class.yaml`,
+  );
+  expect(byName["infra.schema.json"]).toBe(
+    `${lspGlobPath(goalDir)}/infra.yaml`,
+  );
 
   // Markdown is the frontmatter server's job: yamlls would parse the body
   // as a second YAML document and false-report every task file.
@@ -285,7 +300,9 @@ function artifactLSPPart1() {
     const schema = path.join(goalDir, "schemas", "outcome.schema.json");
     const schemas =
       servers(goalDir)["factory-artifacts"]?.settings?.yaml?.schemas;
-    expect(schemas?.[schema]).toContain(path.join(record, "verdicts/qa.yaml"));
+    expect(schemas?.[schema]).toContain(
+      `${lspGlobPath(record)}/verdicts/qa.yaml`,
+    );
   });
 
   it("maps a flow-declared outcome path before any record exists", async () => {
@@ -294,8 +311,64 @@ function artifactLSPPart1() {
     const schemas =
       servers(goalDir)["factory-artifacts"]?.settings?.yaml?.schemas;
     expect(schemas?.[schema]).toContain(
-      path.join(path.resolve(recordsDir), "**", "a/b/c/qa.yaml"),
+      `${lspGlobPath(path.resolve(recordsDir))}/**/a/b/c/qa.yaml`,
     );
+  });
+
+  it("normalizes Windows artifact paths to slash-separated LSP globs", () => {
+    expect(lspGlobPath("C:\\goal\\records\\outcome.yaml")).toBe(
+      "c:/goal/records/outcome.yaml",
+    );
+    expect(lspGlobPath("D:\\records\\outcome.yaml")).toBe(
+      "d:/records/outcome.yaml",
+    );
+    expect(lspGlobPath("C:\\project (copy)\\outcome.yaml")).toBe(
+      "c:/project \\(copy\\)/outcome.yaml",
+    );
+    expect(lspGlobPath("C:\\brackets [x]\\star*name\\outcome.yaml")).toBe(
+      "c:/brackets \\[x\\]/star\\*name/outcome.yaml",
+    );
+    expect(lspGlobPath("C:\\Team #1\\outcome.yaml")).toBe(
+      "c:/Team %231/outcome.yaml",
+    );
+    expect(lspGlobPath("\\\\SERVER\\Share\\Team #1\\outcome.yaml")).toBe(
+      "//server/Share/Team %231/outcome.yaml",
+    );
+    expect(lspGlobPath("\\\\server\\share\\goal\\class.yaml")).toBe(
+      "//server/share/goal/class.yaml",
+    );
+    expect(lspGlobPath("/tmp/goal/class.yaml")).toBe("/tmp/goal/class.yaml");
+  });
+
+  it("writes canonical schema keys and URI paths for a hash directory", async () => {
+    const hashRoot = makeTmp("goal #1 (copy)-");
+    try {
+      const hashGoalDir = path.join(hashRoot, ".factory", "artifacts", "demo");
+      const hashRecordsDir = path.join(hashRoot, ".records", "demo");
+      fs.mkdirSync(hashGoalDir, { recursive: true });
+      fs.writeFileSync(path.join(hashGoalDir, "class.yaml"), "class: bigger\n");
+      await writeArtifactLsp(hashGoalDir, hashRecordsDir);
+      const schemas =
+        servers(hashGoalDir)["factory-artifacts"]?.settings?.yaml?.schemas ??
+        {};
+      expect(
+        Object.keys(schemas).some(
+          (key) => key.startsWith("file://") && key.includes("%23"),
+        ),
+      ).toBe(true);
+      expect(
+        Object.keys(schemas).some((key) => key.includes("outcome.schema.json")),
+      ).toBe(true);
+      for (const [schema, globs] of Object.entries(schemas)) {
+        if (!schema.includes("outcome.schema.json")) continue;
+        for (const glob of globs) {
+          expect(glob).toContain("%231");
+          expect(glob).toContain("\\(copy\\)");
+        }
+      }
+    } finally {
+      fs.rmSync(hashRoot, { recursive: true, force: true });
+    }
   });
 
   it("writes identical content when the launch repeats", async () => {
@@ -335,9 +408,13 @@ function artifactLSPPart2() {
     const cwd = path.join(root, "tracked-worktree");
     fs.mkdirSync(path.join(cwd, ".omp"), { recursive: true });
     fs.writeFileSync(path.join(cwd, ".omp", ".lsp.json"), "user config\n");
-    const init = Bun.spawnSync(["git", "init", "-q", cwd]);
+    const init = Bun.spawnSync(["git", "init", "-q", cwd], {
+      windowsHide: true,
+    });
     expect(init.exitCode).toBe(0);
-    const add = Bun.spawnSync(["git", "-C", cwd, "add", ".omp/.lsp.json"]);
+    const add = Bun.spawnSync(["git", "-C", cwd, "add", ".omp/.lsp.json"], {
+      windowsHide: true,
+    });
     expect(add.exitCode).toBe(0);
 
     await expect(installLspConfig(cwd, config)).rejects.toThrow(/is tracked/);

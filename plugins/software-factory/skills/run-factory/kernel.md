@@ -191,9 +191,12 @@ acceptance round, so a QA change request costs the same round budget as a
 review's. QA's own test and script edits are gated again before the reviewer
 reads the tree.
 
-The `resolve` step is outside the normal agent sequence: a squash merge that
-conflicts runs one turn that merges the head into the task branch and resolves
-it, then the task checks and the merge retries. A second conflict parks, the
+The `resolve` step is outside the normal agent sequence: it renders the
+task-local `resolve` prompt, and a squash merge that conflicts runs one turn
+with that prompt that settles one merge per affected repo — merging each
+listed head into that repo's task branch and resolving its conflicts — then
+validation after it is fast-gate only (no slow suites) and the merge retries.
+The wave-end steward keeps its own prompt. A second conflict parks, the
 wave-end steward remains the fallback, and a resolution that changed files
 outside the conflict set goes through QA and review before it lands. The
 wave-end steward runs when a merge conflicts or when the goal branch is red: a

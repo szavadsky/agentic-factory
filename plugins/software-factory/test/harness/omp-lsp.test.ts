@@ -132,6 +132,7 @@ class YamlLspClient {
       stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",
+      windowsHide: true,
     });
     this.frames = new FrameReader<LspFrame>(this.proc.stdout);
   }
@@ -288,47 +289,44 @@ async function runOmpTurnWithLsp(
 }
 
 function ompArtifactLSPSession() {
-  it.skipIf(!Bun.which("yaml-language-server"))(
-    "validates a broken outcome.yaml with the generated artifact LSP config through an omp session",
-    async () => {
-      const root = makeTmp("omp-lsp-session-");
-      const goalDir = path.join(root, "goal");
-      const recordDir = path.join(goalDir, "records", "r1");
-      fs.mkdirSync(recordDir, { recursive: true });
-      fs.writeFileSync(path.join(goalDir, "class.yaml"), "class: bigger\n");
-      const outcomePath = path.join(recordDir, "outcome.yaml");
-      fs.writeFileSync(outcomePath, "status: banana\nsummary: hi\n");
-      const { config } = await writeArtifactLsp(
-        goalDir,
-        path.join(goalDir, "records"),
+  it("validates a broken outcome.yaml with the generated artifact LSP config through an omp session from a directory containing '#' and parentheses", async () => {
+    const root = makeTmp("omp-lsp-session-");
+    const goalDir = path.join(root, "goal #1 (copy)");
+    const recordDir = path.join(goalDir, "records", "r1");
+    fs.mkdirSync(recordDir, { recursive: true });
+    fs.writeFileSync(path.join(goalDir, "class.yaml"), "class: bigger\n");
+    const outcomePath = path.join(recordDir, "outcome.yaml");
+    fs.writeFileSync(outcomePath, "status: banana\nsummary: hi\n");
+    const { config } = await writeArtifactLsp(
+      goalDir,
+      path.join(goalDir, "records"),
+    );
+    const f = fixture(config);
+    let client: YamlLspClient | undefined;
+    try {
+      const installed = await runOmpTurnWithLsp(f, config);
+      const server = lspServer(installed);
+      client = new YamlLspClient(
+        server.command,
+        server.args,
+        server.settings,
+        pathToFileURL(outcomePath).href,
+        pathToFileURL(goalDir).href,
       );
-      const f = fixture(config);
-      let client: YamlLspClient | undefined;
-      try {
-        const installed = await runOmpTurnWithLsp(f, config);
-        const server = lspServer(installed);
-        client = new YamlLspClient(
-          server.command,
-          server.args,
-          server.settings,
-          pathToFileURL(outcomePath).href,
-          pathToFileURL(goalDir).href,
-        );
-        await client.start();
-        const broken = await client.open("status: banana\nsummary: hi\n");
-        expect(broken.length).toBeGreaterThan(0);
-        expect(broken[0]?.message).toContain("done");
-        expect(broken[0]?.message).toContain("upscope");
-        const valid = await client.change("status: done\nsummary: ok\n");
-        expect(valid).toEqual([]);
-      } finally {
-        await client?.close();
-        f.cleanup();
-        fs.rmSync(root, { recursive: true, force: true });
-      }
-    },
-    300_000,
-  );
+      await client.start();
+      const broken = await client.open("status: banana\nsummary: hi\n");
+      expect(broken.length).toBeGreaterThan(0);
+      expect(broken[0]?.message).toContain("done");
+      expect(broken[0]?.message).toContain("Valid values");
+      expect(broken[0]?.message).toContain("upscope");
+      const valid = await client.change("status: done\nsummary: ok\n");
+      expect(valid).toEqual([]);
+    } finally {
+      await client?.close();
+      f.cleanup();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }, 300_000);
 }
 
 function ompArtifactLSPPart1() {

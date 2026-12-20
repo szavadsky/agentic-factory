@@ -36,6 +36,7 @@ const fs = require("node:fs");
 const survivor = spawn(process.execPath, [${JSON.stringify(survivorScript)}], {
   detached: true,
   stdio: "inherit",
+  windowsHide: true,
 });
 fs.writeFileSync(${JSON.stringify(survivorPidFile)}, String(survivor.pid));
 survivor.unref();

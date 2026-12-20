@@ -14,7 +14,7 @@ export interface AcpxHarnessOptions {
   acpx: AcpxConfig;
   /** Slash command that compacts a session (run-config `compaction.command`); absent is `/compact`. */
   compactCommand?: string;
-  /** Harness-entry `options`: `args`/`env`, validated then passed to the acpx child. */
+  /** Harness-entry `options`: `args`/`env`/`envAppend`, validated then passed to the acpx child. */
   options?: Record<string, unknown>;
   /** Base sandbox profile; wrapped per turn via `turnSandbox`. */
   sandbox?: SandboxCommand;
@@ -130,8 +130,18 @@ export interface AcpxCommandResult {
 
 /** One malformed harness-entry option and the message pre-flight reports for it. */
 export interface AcpxOptionProblem {
-  key: "args" | "env";
+  key: "args" | "env" | "envAppend";
   message: string;
+}
+
+/** Options for building the environment handed to an acpx child process. */
+export interface AcpxChildEnvOptions {
+  /** Whether this spawn is only probing the acpx binary, rather than running a turn. */
+  probe?: boolean;
+  /** Environment to derive the child's environment from; defaults to `process.env`. */
+  baseEnv?: Record<string, string | undefined>;
+  /** Fold env names case-insensitively (defaults to true on Windows). */
+  caseInsensitive?: boolean;
 }
 
 /** The facts one acpx turn's stop is classified from. */

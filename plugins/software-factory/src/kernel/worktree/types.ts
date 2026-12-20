@@ -1,10 +1,13 @@
 /** Worktree, merge-attempt and containment shapes. */
 
 import type { SetupResult } from "../../core/checks/setup.js";
+import type { Repo } from "../../core/git/repo.js";
 import type { StatusEntry } from "../../core/git/status.js";
 import type { BaseFallback } from "../record-types.js";
 import type {
+  CauseKind,
   GitBackEnd,
+  GoalPaths,
   KernelRuntime,
   State,
   StepRecord,
@@ -57,6 +60,59 @@ export interface RepoBranchSync {
   sync: BranchSync;
 }
 
+/**
+ * A task worktree found detached and healed by reattaching its task branch
+ * at the commit it was already on, so the turn resumes on its own branch
+ * without losing the detached HEAD's commits. `priorState` is the worktree
+ * state captured before the reattach, e.g. `detached at <commit>`.
+ */
+export interface TaskWorktreeHeal {
+  slug: string;
+  repoRoot: string;
+  path: string;
+  branch: string;
+  commit: string;
+  priorState: string;
+}
+
+/**
+ * What healing a task worktree found: the worktree is absent, it is already
+ * on its task branch, it was detached and healed by reattaching that branch,
+ * or it is detached in a way that cannot be healed.
+ */
+export type HealOutcome =
+  | { kind: "absent" }
+  | { kind: "already" }
+  | { kind: "healed"; heal: TaskWorktreeHeal }
+  | {
+      kind: "unhealable";
+      slug: string;
+      path: string;
+      state: string;
+      reason: string;
+    };
+
+/** A repo whose task start was resolved to its task file and goal paths. */
+export interface ResolvedRepoStart {
+  paths: GoalPaths;
+  slug: string;
+  repo: Repo;
+  branch: string;
+  startSha: string;
+  startPoint: string;
+  mergeGoal: boolean;
+  baseFallback?: Omit<BaseFallback, "repoRoot">;
+}
+
+/** A repo whose task start could not be resolved, with the reason why. */
+export interface UnresolvedRepoStart {
+  paths: GoalPaths;
+  slug: string;
+  branch: string;
+  branchPoint: string;
+  error: string;
+}
+
 /** One worktree as created or reused: its branch, base and setup outcome. */
 interface WorktreeOutcome {
   path: string;
@@ -65,6 +121,18 @@ interface WorktreeOutcome {
   startPoint: string;
   setup?: SetupResult;
   error?: string;
+  /**
+   * Set when a reused worktree was found detached and its branch was
+   * reattached at its current commit: this healed detached reattach is how
+   * the turn resumes on-branch without losing the detached commits.
+   */
+  healed?: TaskWorktreeHeal;
+  /**
+   * Kind of the cause behind `error` when the failure was a containment
+   * refusal; this containment refusal provenance distinguishes that refusal
+   * from an ordinary worktree or setup failure.
+   */
+  errorCauseKind?: CauseKind;
   /**
    * Creation merge conflicted and stays in progress (MERGE_HEAD) for the
    * first turn to resolve. `head` is the integration head the merge attempted.

@@ -38,9 +38,14 @@ export async function openTaskWorktree(
     );
   }
   if (ensured.error) {
-    await parkTask(runtime, meta, makeCause("setup", ensured.error), {
-      ...(state.commit ? { commit: state.commit } : {}),
-    });
+    await parkTask(
+      runtime,
+      meta,
+      makeCause(ensured.errorCauseKind ?? "setup", ensured.error),
+      {
+        ...(state.commit ? { commit: state.commit } : {}),
+      },
+    );
     return { result: {} };
   }
   if (ensured.setup && !ensured.setup.ok) {

@@ -41,3 +41,16 @@ export interface PromptLibrary {
    */
   placeholders(fragment: string, vars?: Record<string, unknown>): string[];
 }
+
+/** One overlay rank, most specific first: a mirrored prompts dir plus config text. */
+export interface PromptLayer {
+  dir?: string;
+  /** Config text by full identity, e.g. `include/rules/calibration`. */
+  texts?: Record<string, string>;
+  /** In-memory addendum texts by identity, in stacking order within the layer. */
+  addenda?: Record<string, readonly string[]>;
+  /** True for the config-overrides layer, whose texts outrank shipped templates. */
+  overrides?: boolean;
+  /** True for a bundled-prompt snapshot loaded once per process. */
+  frozen?: boolean;
+}

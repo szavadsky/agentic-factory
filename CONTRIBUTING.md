@@ -7,7 +7,7 @@ and `bootstrap/SELF-IMPROVE.md` for the operator runbook.
 
 ## Setup
 
-Requires Bun (with `bunx`) and git. Nothing machine-specific (subscriptions, harnesses,
+Requires Bun (with `bun x`) and git. Nothing machine-specific (subscriptions, harnesses,
 quota, paths outside the repo) is needed to build or test.
 
 ```bash
@@ -16,12 +16,13 @@ bun install --cwd plugins/software-factory --frozen-lockfile --silent
 ```
 
 The root install supplies the LSP servers referenced by `.claude/`, `.omp/`,
-`.zed/` and `.vscode/`. omp, Claude and Zed use the TypeScript 7.1.2
-native language server (`tsc --lsp --stdio`) through `bunx`; the product
-package also pins TypeScript ^7.1.2.
-omp works from a fresh checkout because its `.omp/lsp.json` invokes servers
-through `bunx` package specs; the root install supplies local copies for
-editors and Claude Code.
+`.zed/` and `.vscode/`. The root and plugin installs supply the local `tsc`
+and Biome binaries omp requires; omp's YAML/JSON servers, Claude and Zed use
+`bun x` package specs instead of the Windows `bunx` shim; the artifact YAML
+launcher prefers a provisioned server and falls back to a private writable temp
+cache. Headless Claude Code runs in untrusted checkouts skip project
+`.claude/skills` plugins unless `--plugin-dir` or `CLAUDE_CODE_PLUGIN_DIRS`
+names the plugin directory.
 
 ## Build / self-build
 

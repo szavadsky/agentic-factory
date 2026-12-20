@@ -37,7 +37,7 @@ import { readRecordEnd, reportDuplicateSeqs } from "./record-identity.js";
 export { sealRecord, unsealRecord };
 
 const RECORD_DIR = /^(\d{5})-/;
-const RECORD_DIR_ITERATION = /^(\d+)-i(\d+)-/;
+const RECORD_DIR_ITERATION = /^\d+-i(\d+)-/;
 
 /**
  * Agent-written object arrays may be truncated mid-stream (see readRecordDir):

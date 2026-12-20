@@ -5,6 +5,7 @@ import { currentLaunchId } from "../core/seam-marker.js";
 import { commitStep } from "./flow-commit.js";
 import { deliveredIngestionComplete, ingestionStepIds } from "./ingestion.js";
 import { OutcomeInvalidError, readDeliveredOutcome } from "./outcome.js";
+import { restorePendingTurnSnapshots } from "./pm/turn-snapshot.js";
 import type { OwnerLivenessOs } from "./recovery-types.js";
 import { backfillSummaries } from "./summary.js";
 import {
@@ -340,10 +341,32 @@ export async function recoverLaunch(
   runtime: KernelRuntime,
   os?: OwnerLivenessOs,
 ): Promise<number> {
+  let phaseStart = performance.now();
   const settled = await settleRecords(runtime, os);
+  const settleMs = performance.now() - phaseStart;
+  phaseStart = performance.now();
+  const restored = await restorePendingTurnSnapshots(
+    runtime,
+    settled.closedRecords,
+  );
+  if (restored.length > 0)
+    logger.warn(
+      `[factory] recovery restored tentative PM files: ${restored.join(", ")}`,
+      { stage: "pending-snapshot" },
+    );
+  const pmPendingMs = performance.now() - phaseStart;
+  phaseStart = performance.now();
   await commitInterruptedTrees(runtime, settled.closedRecords);
+  const treesMs = performance.now() - phaseStart;
+  phaseStart = performance.now();
   await prepareIntegrationCheckout(runtime);
+  const checkoutMs = performance.now() - phaseStart;
+  phaseStart = performance.now();
   await backfillSummaries(runtime);
+  const summariesMs = performance.now() - phaseStart;
+  logger.info(
+    `[factory] recovery phases: settle=${Math.round(settleMs)}ms pm-pending=${Math.round(pmPendingMs)}ms trees=${Math.round(treesMs)}ms checkout=${Math.round(checkoutMs)}ms summaries=${Math.round(summariesMs)}ms`,
+  );
   if (settled.closed > 0)
     logger.warn(
       `[factory] recovery closed ${settled.closed} interrupted record(s): ${settled.adopted} adopted from a delivered outcome, ${settled.closed - settled.adopted} as infra: crash`,

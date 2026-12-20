@@ -38,6 +38,7 @@ describe("finish minimal end via store writers", () => {
   registerConcurrentSerializationTest();
   registerAppendAndCloseTest();
   registerDoubleFailureTest();
+  registerDoubleFailureCauseTest();
 });
 
 function registerConcurrentSerializationTest(): void {
@@ -265,5 +266,57 @@ function registerDoubleFailureTest(): void {
     const recovered = records.find((r) => r.slug === "bad")!;
     expect(recovered.endedAt).toBeDefined();
     expect(recovered.stop).toEqual({ kind: "infra", cause: "crash" });
+  });
+}
+
+function registerDoubleFailureCauseTest(): void {
+  it("rejects with fallback failure whose cause is the primary failure on double finish failure", async () => {
+    const repo = createTmpRepo();
+    dirs.push(repo.dir);
+    repo.git(["branch", "factory/g"]);
+    const runtime = makeTestEnv(repo.dir, {
+      fake: new FakeHarness({ id: "fake" }),
+      aliases: implAliases(),
+    });
+    runtime.paths.goalCheckout = path.join(tmpDir(), "goal-wt");
+    await runtime.store.ensureLayout();
+
+    const badTurn = await runtime.store.startRecord(startMeta("bad"));
+    const endTmpPath = path.join(badTurn.dir, ".end.yaml.tmp.");
+
+    const origWriteFile = fs.promises.writeFile.bind(fs.promises);
+    let tmpWrites = 0;
+    const writeSpy = spyOn(fs.promises, "writeFile").mockImplementation((async (
+      file: Parameters<typeof fs.promises.writeFile>[0],
+      data: Parameters<typeof fs.promises.writeFile>[1],
+      options?: Parameters<typeof fs.promises.writeFile>[2],
+    ) => {
+      if (typeof file === "string" && file.startsWith(endTmpPath)) {
+        tmpWrites += 1;
+        throw new Error(
+          tmpWrites === 1 ? "primary disk full" : "fallback permission denied",
+        );
+      }
+      return origWriteFile(file, data, options);
+    }) as typeof fs.promises.writeFile);
+    const warnSpy = spyOn(logger, "warn").mockImplementation(() => {});
+    let caught: unknown;
+    try {
+      try {
+        await badTurn.finish({ stop: { kind: "done" }, ok: true });
+      } catch (err) {
+        caught = err;
+      }
+    } finally {
+      writeSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+
+    expect(caught).toBeInstanceOf(Error);
+    expect((caught as Error).message).toContain("fallback permission denied");
+    const cause = (caught as { cause?: unknown }).cause;
+    expect(cause).toBeInstanceOf(Error);
+    expect((cause as Error).message).toContain("primary disk full");
+    expect(fs.existsSync(path.join(badTurn.dir, "end.yaml"))).toBe(false);
   });
 }

@@ -2,18 +2,16 @@
 
 import fs from "node:fs";
 import { ensureWorktreeSetup } from "../../core/checks/setup.js";
-import type { SetupResult } from "../../core/checks/setup.js";
 import { git } from "../../core/git/exec.js";
 import { canonicalPath } from "../../core/fs.js";
 import type { Repo } from "../../core/git/repo.js";
-import { reapGateProcesses } from "../gates.js";
-import type { BaseFallback } from "../record-types.js";
 import type { GoalPaths, KernelRuntime, TaskFile } from "../types.js";
 import { taskTreeSeam } from "./backend.js";
-import type { TaskTreeSeam } from "./types.js";
 import type {
   EnsuredWorktree,
+  ResolvedRepoStart,
   TaskRepoWorktree,
+  UnresolvedRepoStart,
   WorktreeCreation,
 } from "./types.js";
 import {
@@ -22,7 +20,6 @@ import {
   integrationHead,
   mergeRef,
   registeredWorktrees,
-  treeSha,
 } from "./checkout.js";
 import {
   repoTaskWorktreePath,
@@ -30,6 +27,13 @@ import {
   taskWorktreesRoot,
 } from "./names.js";
 import { addWorktree } from "./add.js";
+import { healExistingTaskWorktree } from "./heal.js";
+import { discardCreatedWorktree } from "./sweep.js";
+import {
+  assembleEnsured,
+  ensureBackendTaskWorktree,
+  failedSetupWorktree,
+} from "./task-backend.js";
 
 /** Adds one repo's task worktree and, for a continuation, merges the head into it. */
 async function createRepoWorktree(
@@ -75,64 +79,6 @@ function missingBranchWorktree(
     startPoint: branchPoint,
     error,
   };
-}
-
-/** The result for a created worktree whose setup failed. */
-function failedSetupWorktree(
-  repoRoot: string,
-  wtPath: string,
-  branch: string,
-  created: boolean,
-  startPoint: string,
-  setup: SetupResult,
-  baseFallback?: Omit<BaseFallback, "repoRoot">,
-): TaskRepoWorktree {
-  return {
-    repoRoot,
-    path: wtPath,
-    branch,
-    created,
-    startPoint,
-    setup,
-    error: setup.error,
-    ...(baseFallback ? { baseFallback } : {}),
-  };
-}
-
-/** Removes a created worktree that is being abandoned. */
-async function discardCreatedWorktree(
-  repoRoot: string,
-  wtPath: string,
-): Promise<void> {
-  await reapGateProcesses(wtPath);
-  await git(repoRoot, ["worktree", "remove", "--force", wtPath], {
-    allowFail: true,
-  });
-  if (fs.existsSync(wtPath)) {
-    fs.rmSync(wtPath, { recursive: true, force: true });
-  }
-  await git(repoRoot, ["worktree", "prune"], { allowFail: true });
-}
-
-/** A repo whose task branch and start point are resolved by read-only checks. */
-interface ResolvedRepoStart {
-  paths: GoalPaths;
-  slug: string;
-  repo: Repo;
-  branch: string;
-  startSha: string;
-  startPoint: string;
-  mergeGoal: boolean;
-  baseFallback?: Omit<BaseFallback, "repoRoot">;
-}
-
-/** A repo whose task branch cannot start: a needed branch is missing. */
-interface UnresolvedRepoStart {
-  paths: GoalPaths;
-  slug: string;
-  branch: string;
-  branchPoint: string;
-  error: string;
 }
 
 /**
@@ -248,6 +194,30 @@ async function ensureRepoWorktree(
     created = true;
   }
 
+  const heal = created
+    ? {}
+    : await healExistingTaskWorktree({
+        writeLock: repo.writeLock,
+        repoRoot: paths.repoRoot,
+        wtPath,
+        branch,
+        slug: plan.slug,
+      });
+  if ("error" in heal && heal.error) {
+    return {
+      repoRoot: paths.repoRoot,
+      path: wtPath,
+      branch,
+      created,
+      startPoint,
+      error: heal.error,
+      ...(heal.errorCauseKind === undefined
+        ? {}
+        : { errorCauseKind: heal.errorCauseKind }),
+      ...(plan.baseFallback ? { baseFallback: plan.baseFallback } : {}),
+    };
+  }
+
   // The marker lives in the worktree's git dir (outside the tree, so it never
   // enters a commit) and is keyed by the commands and lockfile content: a
   // crash between `worktree add` and setup still runs it, and a lockfile the
@@ -276,122 +246,10 @@ async function ensureRepoWorktree(
     created,
     startPoint,
     setup,
+    ...("healed" in heal && heal.healed ? { healed: heal.healed } : {}),
     ...(plan.baseFallback ? { baseFallback: plan.baseFallback } : {}),
     ...(conflict ? { mergeConflict: conflict } : {}),
   };
-}
-
-/**
- * Creates the repo's task branch at the kernel's start point when missing.
- * The parked branch of a continuation is never rewritten; only the new task
- * branch moves.
- */
-async function createTaskBranch(
-  runtime: KernelRuntime,
-  plan: ResolvedRepoStart,
-): Promise<void> {
-  await plan.repo.writeLock.runExclusive(async () => {
-    if (!(await branchExists(runtime, plan.branch, plan.paths))) {
-      await git(plan.paths.repoRoot, ["branch", plan.branch, plan.startSha]);
-    }
-  });
-}
-
-/** A task's per-repo outcomes, the singular fields aliasing the primary repo. */
-function assembleEnsured(
-  repos: TaskRepoWorktree[],
-  combinedPath: string,
-): EnsuredWorktree {
-  const primary = repos[0]!;
-  const failedSetup = repos.find((entry) => entry.setup && !entry.setup.ok);
-  const errors = [
-    ...new Set(
-      repos.flatMap((entry) =>
-        entry.error === undefined ? [] : [entry.error],
-      ),
-    ),
-  ];
-  const error = errors.length > 0 ? errors.join("; ") : undefined;
-  return {
-    ...primary,
-    ...(error === undefined ? {} : { error }),
-    ...(failedSetup?.setup ? { setup: failedSetup.setup } : {}),
-    repos,
-    combinedPath,
-  };
-}
-
-/** Ensures one worktree per repo through the backend that owns the project's trees. */
-async function ensureBackendTaskWorktree(
-  runtime: KernelRuntime,
-  task: TaskFile,
-  seam: TaskTreeSeam,
-  plans: readonly ResolvedRepoStart[],
-): Promise<EnsuredWorktree> {
-  for (const plan of plans) await createTaskBranch(runtime, plan);
-  const tree = await seam.backend.createTaskTree(seam.ctx, task);
-  const repos: TaskRepoWorktree[] = [];
-  for (const plan of plans) {
-    const entry = tree.repos.find(
-      (candidate) =>
-        canonicalPath(candidate.repoRoot) ===
-        canonicalPath(plan.paths.repoRoot),
-    );
-    if (entry === undefined)
-      throw new Error(
-        `git backend "${seam.backend.name}" made no tree for ${plan.paths.repoRoot}`,
-      );
-    let startPoint = plan.startPoint;
-    let conflict: WorktreeCreation["conflict"];
-    if (plan.mergeGoal && entry.created === true) {
-      await plan.repo.writeLock.runExclusive(async () => {
-        // A continuation's creation merge re-reads the head it advances to,
-        // exactly as the one-repo path does inside its creation lock.
-        const current = await integrationHead(runtime, plan.paths);
-        startPoint = current;
-        const attempt = await mergeRef(
-          entry.path,
-          current,
-          plan.repo.identityEnv(),
-          { leaveConflict: true },
-        );
-        if (!attempt.ok) conflict = { paths: attempt.paths, head: current };
-      });
-    }
-    const created = entry.created === true;
-    const setup = await ensureWorktreeSetup({
-      commands: runtime.configs.repo.setup,
-      cwd: entry.path,
-    });
-    if (setup && !setup.ok) {
-      if (conflict) await abortInFlightMerge(entry.path);
-      if (created)
-        await discardCreatedWorktree(plan.paths.repoRoot, entry.path);
-      repos.push(
-        failedSetupWorktree(
-          plan.paths.repoRoot,
-          entry.path,
-          entry.branch,
-          created,
-          startPoint,
-          setup,
-          plan.baseFallback,
-        ),
-      );
-      continue;
-    }
-    repos.push({
-      repoRoot: plan.paths.repoRoot,
-      path: entry.path,
-      branch: entry.branch,
-      created,
-      startPoint,
-      setup,
-      ...(plan.baseFallback ? { baseFallback: plan.baseFallback } : {}),
-      ...(conflict ? { mergeConflict: conflict } : {}),
-    });
-  }
-  return assembleEnsured(repos, tree.root);
 }
 
 /**
@@ -445,37 +303,4 @@ export async function ensureTaskWorktree(
     repos.push(await ensureRepoWorktree(runtime, plan));
   }
   return assembleEnsured(repos, taskWorktreesRoot(runtime, task.slug));
-}
-
-/** Head of the task worktree; also used as the reviewer's diff head. */
-export async function headSha(cwd: string): Promise<string> {
-  return (await git(cwd, ["rev-parse", "HEAD"])).stdout.trim();
-}
-
-/**
- * Head and tree of one worktree. A head the caller already resolved costs one
- * rev-parse; otherwise both come from HEAD in one. A failure falls back to the
- * separate reads, keeping their original error text.
- */
-export async function headTreePair(
-  cwd: string,
-  knownHead?: string,
-): Promise<{ head: string; tree: string }> {
-  if (knownHead !== undefined) {
-    const res = await git(cwd, ["rev-parse", `${knownHead}^{tree}`], {
-      allowFail: true,
-    });
-    if (res.code === 0 && res.stdout !== "") {
-      return { head: knownHead, tree: res.stdout };
-    }
-  } else {
-    const res = await git(cwd, ["rev-parse", "HEAD", "HEAD^{tree}"], {
-      allowFail: true,
-    });
-    const [head, tree] = res.stdout.split("\n");
-    if (res.code === 0 && head !== undefined && tree !== undefined) {
-      return { head, tree };
-    }
-  }
-  return { head: await headSha(cwd), tree: await treeSha(cwd) };
 }

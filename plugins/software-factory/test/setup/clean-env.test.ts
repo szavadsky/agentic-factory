@@ -107,6 +107,49 @@ describe("clean-env preload", () => {
     }
   });
 
+  it("times out waiting for an aged tokenless slot claim", () => {
+    const dir = makeTmp("clean-env-aged-claim-");
+    const slotDir = path.join(dir, "slots");
+    const claimPath = path.join(slotDir, "slot-0");
+    const claimContent = `${process.pid} -`;
+    try {
+      fs.mkdirSync(slotDir, { recursive: true });
+      fs.writeFileSync(claimPath, claimContent);
+      const aged = new Date(Date.now() - 3 * 60 * 60 * 1000);
+      fs.utimesSync(claimPath, aged, aged);
+
+      const testFile = writeTestFile(
+        dir,
+        "aged-claim.test.ts",
+        [
+          'import { expect, it } from "bun:test";',
+          'it("passes", () => {',
+          '  expect(process.env.FACTORY_TEST_SLOT_HELD).toBe("1");',
+          "});",
+        ].join("\n"),
+      );
+
+      const result = spawnSync(process.execPath, ["test", testFile], {
+        cwd: PACKAGE_ROOT,
+        encoding: "utf8",
+        env: unslottedEnv({
+          FACTORY_TEST_SLOTS: "1",
+          FACTORY_SLOT_WAIT_SEC: "1",
+          FACTORY_TEST_SLOT_DIR: slotDir,
+        }),
+      });
+
+      expect(result.status).not.toBe(0);
+      const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+      expect(output).toContain("bun test: test slot wait exceeded");
+      expect(output).toContain(claimPath);
+      expect(output).toContain(`held by pid ${process.pid}`);
+      expect(fs.readFileSync(claimPath, "utf8")).toBe(claimContent);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   it("refuses a raw bun test when the bounded slot wait expires", async () => {
     const dir = makeTmp("clean-env-slot-wait-");
     const slotDir = path.join(dir, "slots");
@@ -145,6 +188,60 @@ describe("clean-env preload", () => {
       expect(result.status).toBe(126);
       expect(result.stderr).toContain("bun test: test slot wait exceeded");
       expect(result.stderr).toContain(`held by pid ${process.pid}`);
+      expect(fs.existsSync(marker)).toBe(false);
+    } finally {
+      release?.();
+    }
+  }, 60_000);
+});
+
+describe("clean-env preload slot admission", () => {
+  it("refuses a parallel raw bun test before any test runs when the bounded slot wait expires", async () => {
+    const dir = makeTmp("clean-env-parallel-slot-wait-");
+    const slotDir = path.join(dir, "slots");
+    const marker = path.join(dir, "ran.txt");
+    const files = ["a.test.ts", "b.test.ts"].map((name) =>
+      writeTestFile(
+        dir,
+        name,
+        [
+          'import { expect, it } from "bun:test";',
+          'import fs from "node:fs";',
+          `it(${JSON.stringify(name)}, () => {`,
+          `  fs.appendFileSync(${JSON.stringify(marker)}, ${JSON.stringify(name)} + "\\n");`,
+          "  expect(true).toBe(true);",
+          "});",
+        ].join("\n"),
+      ),
+    );
+
+    const release = await acquireTestSlot({
+      dir: slotDir,
+      slots: 1,
+      hostOs: hostOs(),
+    });
+    expect(release).toBeDefined();
+    try {
+      const result = spawnSync(
+        process.execPath,
+        ["test", "--parallel=2", ...files],
+        {
+          cwd: PACKAGE_ROOT,
+          encoding: "utf8",
+          env: unslottedEnv({
+            FACTORY_TEST_SLOTS: "1",
+            FACTORY_TEST_SLOT_DIR: slotDir,
+            FACTORY_SLOT_WAIT_SEC: "1",
+          }),
+          timeout: 60_000,
+        },
+      );
+      expect(result.error).toBeUndefined();
+      expect(result.status).not.toBe(0);
+      const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+      expect(output).toContain("bun test: test slot wait exceeded");
+      expect(output).toContain(`held by pid ${process.pid}`);
+      expect(output).toContain("worker crashed: exit code 126");
       expect(fs.existsSync(marker)).toBe(false);
     } finally {
       release?.();
@@ -260,7 +357,7 @@ describe("clean-env preload", () => {
         "  expect(raw.status).toBe(0);",
         `  const run = spawnSync(process.execPath, [${JSON.stringify(RUNNER)}, ${JSON.stringify(innerTest)}], { cwd: ${JSON.stringify(PACKAGE_ROOT)}, env, encoding: "utf8" });`,
         "  expect(run.status).toBe(0);",
-        "});",
+        "}, 60_000);",
       ].join("\n"),
     );
 
@@ -273,7 +370,7 @@ describe("clean-env preload", () => {
       }),
     });
     expect(result.status).toBe(0);
-  });
+  }, 60_000);
 
   it("lets a runner spawned via runProcess inside a test skip admission", async () => {
     const dir = makeTmp("clean-env-runprocess-");

@@ -10,9 +10,11 @@
  * turbo outputs, restored on a hit; this wrapper copies both to their declared
  * paths on hit and miss, and enforces this invocation's normalized JUnit
  * case-file set against the suite selection after declared skips. The
- * wrapper independently requires executed cases: an empty or wholly
- * disabled selection fails by suite name before turbo, and a skipped-only
- * report fails at delivery on a miss and on a cache replay alike.
+ * wrapper independently requires an executed case in every selected file
+ * (declared skip/quarantine exclusions removed first, never counted as
+ * execution), an empty or wholly disabled selection fails by suite name
+ * before turbo, and a report with a skipped-only file fails at delivery
+ * on a miss and on a cache replay alike.
  *
  * A slot-admission refusal is neither: turbo rewrites the inner runner's
  * exit code, so the refusal rides its own record file, deleted before the

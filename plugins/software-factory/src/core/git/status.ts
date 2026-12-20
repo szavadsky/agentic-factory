@@ -139,7 +139,7 @@ export function parseWorktreeEntries(stdout: string): WorktreeEntry[] {
     const line = block
       .split("\n")
       .find((candidate) => candidate.startsWith(prefix));
-    return line?.slice(prefix.length);
+    return line?.slice(prefix.length).replace(/\r$/, "");
   };
   const entries: WorktreeEntry[] = [];
   for (const block of stdout.split("\n\n")) {

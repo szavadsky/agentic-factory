@@ -1,15 +1,14 @@
 /**
  * Hidden-console wrapper for Windows harness spawns (plan item 28). Invoked
  * as `<bun> console-wrapper.ts <reportPath> <executable> [args...]`:
- * frees any inherited console, allocates a real console and hides it, spawns
- * the harness inheriting stdio and that console, and writes the harness pid,
- * spawn/exit times and exit facts — or its start error — to `reportPath`.
+ * spawns the harness on the hidden console it inherits, with stdio
+ * inherited, and writes the harness pid, spawn/exit times and exit
+ * facts — or its start error — to `reportPath`.
  * Exits with the harness's exit code; no factory imports.
  */
 
 import { spawn } from "node:child_process";
 import fs from "node:fs";
-import { dlopen, FFIType } from "bun:ffi";
 
 interface WrapperReport {
   pid?: number;
@@ -18,36 +17,6 @@ interface WrapperReport {
   code?: number | null;
   signal?: string | null;
   startError?: string;
-}
-
-interface Kernel32 {
-  FreeConsole(): number;
-  AllocConsole(): number;
-  GetConsoleWindow(): bigint | null;
-}
-
-interface User32 {
-  ShowWindow(hwnd: bigint, command: number): number;
-}
-
-/** `SW_HIDE`. */
-const SW_HIDE = 0;
-
-/** Allocates a hidden real console for the harness tree to inherit. */
-function hideConsole(): void {
-  if (process.platform !== "win32") return;
-  const kernel32 = dlopen("kernel32.dll", {
-    FreeConsole: { args: [], returns: FFIType.i32 },
-    AllocConsole: { args: [], returns: FFIType.i32 },
-    GetConsoleWindow: { args: [], returns: FFIType.ptr },
-  }).symbols as unknown as Kernel32;
-  const user32 = dlopen("user32.dll", {
-    ShowWindow: { args: [FFIType.ptr, FFIType.i32], returns: FFIType.i32 },
-  }).symbols as unknown as User32;
-  kernel32.FreeConsole();
-  kernel32.AllocConsole();
-  const hwnd = kernel32.GetConsoleWindow();
-  if (hwnd !== null && hwnd !== 0n) user32.ShowWindow(hwnd, SW_HIDE);
 }
 
 function usageFailure(): never {
@@ -74,9 +43,12 @@ function writeReport(report: WrapperReport): void {
   }
 }
 
-hideConsole();
 const spawnedAt = Date.now();
 let finished = false;
+// The spawner gives the wrapper a hidden console (CREATE_NO_WINDOW /
+// windowsHide). The harness inherits it instead of allocating a new
+// console: AllocConsole here would be handed off to Windows Terminal
+// as a visible window.
 const child = spawn(executable, args, {
   stdio: "inherit",
   windowsHide: false,

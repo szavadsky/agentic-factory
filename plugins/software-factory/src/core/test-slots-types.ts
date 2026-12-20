@@ -6,8 +6,9 @@ export interface SlotRequest {
   dir: string;
   slots: number;
   /**
-   * OS probes for liveness checks: one `processes` snapshot per poll;
-   * legacy probes only as fallback when a snapshot cannot speak.
+   * OS probes for slot claims: `processes` is one snapshot per poll for the
+   * orphan sweep; `isProcessAlive` proves exit and `processStartTime` proves
+   * pid reuse. An absent probe is uncertainty and never makes a claim stale.
    */
   hostOs: Pick<Os, "processes"> &
     Partial<Pick<Os, "isProcessAlive" | "processStartTime">>;

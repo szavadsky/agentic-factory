@@ -254,7 +254,12 @@ describe("gate scratch staging across all three staging sites", () => {
           repos: [{ repoRoot: tmpRepo.dir, path: tmpRepo.dir }],
         },
         pendingResolve: [
-          { repo: path.basename(tmpRepo.dir), head, paths: ["clash.txt"] },
+          {
+            repo: path.basename(tmpRepo.dir),
+            repoRoot: tmpRepo.dir,
+            head,
+            paths: ["clash.txt"],
+          },
         ],
       } as unknown as StepRun;
 

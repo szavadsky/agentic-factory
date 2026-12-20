@@ -23,12 +23,8 @@ import {
   runPmTurn,
   setupPmTurn,
 } from "../ladder.js";
-import {
-  concernsLadderNote,
-  openConcernBrief,
-  stallBrief,
-  stallLadderNote,
-} from "../prompts.js";
+import { openConcernBrief, stallBrief } from "../prompts-briefs.js";
+import { concernsLadderNote, stallLadderNote } from "../prompts.js";
 import { introducedFindings, readTasks } from "../reconcile.js";
 import { stallAttempt } from "../reject.js";
 import { GOAL_PM_SCOPE, pmScopeKey, steerScopeOf } from "../scope.js";
@@ -181,6 +177,7 @@ export async function runStallPm(
         round,
         mode,
         planList: setup.planList,
+        snapshot: setup.snapshot,
         tasks,
         repair:
           round === 1 ? "" : ladderNote(runtime.prompts, rung, target, failure),
@@ -235,6 +232,7 @@ async function runStallRung(
     stalls: string;
     concerns: string;
     claim: SteerClaim;
+    snapshot: PmTurnSetup["snapshot"];
   },
 ): Promise<AgentTurnResult> {
   try {
@@ -243,6 +241,7 @@ async function runStallRung(
       running: opts.running,
       mode: rung.mode,
       planList: rung.planList,
+      snapshot: rung.snapshot,
       tasks: rung.tasks,
       repair: rung.repair,
       steers:

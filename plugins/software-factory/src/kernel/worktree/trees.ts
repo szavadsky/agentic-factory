@@ -207,3 +207,34 @@ export async function mergeTreeTuple(
   }
   return formatTreeTuple(trees);
 }
+
+/**
+ * SHA of the commit `HEAD` points at in the repository at `cwd`.
+ */
+export async function headSha(cwd: string): Promise<string> {
+  const res = await git(cwd, ["rev-parse", "HEAD"]);
+  return res.stdout.trim();
+}
+
+/**
+ * `[head, tree]` pair for the repository at `cwd`: the SHA of `HEAD` and
+ * the SHA of that commit's tree. `knownHead` supplies the head when the
+ * caller has already resolved it, so only its tree is read.
+ */
+export async function headTreePair(
+  cwd: string,
+  knownHead?: string,
+): Promise<{ head: string; tree: string }> {
+  try {
+    if (knownHead !== undefined) {
+      const res = await git(cwd, ["rev-parse", `${knownHead}^{tree}`]);
+      return { head: knownHead, tree: res.stdout.trim() };
+    }
+    const res = await git(cwd, ["rev-parse", "HEAD", "HEAD^{tree}"]);
+    const [head, tree] = res.stdout.trim().split("\n");
+    if (!head || !tree) throw new Error("rev-parse HEAD HEAD^{tree} failed");
+    return { head, tree };
+  } catch {
+    return { head: await headSha(cwd), tree: await treeSha(cwd) };
+  }
+}

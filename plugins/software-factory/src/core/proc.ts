@@ -3,6 +3,7 @@ import { StringDecoder } from "node:string_decoder";
 import { createActiveTimer, detectSuspend, getClock } from "./clock.js";
 import { applySpecEnv, childEnv } from "./env.js";
 import { HeadTailBuffer, streamRingBytes } from "./head-tail-buffer.js";
+import { headlessSpawnOptions } from "./os/headless-spawn.js";
 import { hostOs, type Os, type SandboxCommand } from "./os/index.js";
 import { nodeSpawnedProcess } from "./os/spawned-process.js";
 import type { SpawnedProcess } from "./os/types.js";
@@ -81,7 +82,7 @@ function processEnv(options: RunProcessOptions): Record<string, string> {
   return env;
 }
 
-/** Spawns the child in its own process group, or reports the spawn error. */
+/** Spawns the child in its own POSIX process group on a hidden Windows console, or reports the spawn error. */
 function spawnChild(
   executable: string,
   args: string[],
@@ -92,8 +93,7 @@ function spawnChild(
     const raw = spawn(executable, args, {
       cwd,
       env,
-      detached: true, // creates new process group for clean group kills
-      windowsHide: true, // never surface a console window on Windows
+      ...headlessSpawnOptions(true),
       stdio: ["pipe", "pipe", "pipe"],
     });
     return { child: nodeSpawnedProcess(raw, executable) };

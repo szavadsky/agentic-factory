@@ -4,15 +4,8 @@
       "disabled": true
     },
     "typescript-native": {
-      "command": "bunx",
-      "args": [
-        "--bun",
-        "--package",
-        "typescript@7.1.2",
-        "tsc",
-        "--lsp",
-        "--stdio"
-      ],
+      "command": "tsc",
+      "args": ["--lsp", "--stdio"],
       "fileTypes": [
         ".ts",
         ".tsx",
@@ -26,8 +19,8 @@
       "rootMarkers": ["tsconfig.json", "jsconfig.json"]
     },
     "yamlls": {
-      "command": "bunx",
-      "args": ["--bun", "yaml-language-server@2.0.0", "--stdio"],
+      "command": "bun",
+      "args": ["x", "--bun", "yaml-language-server@2.0.0", "--stdio"],
       "fileTypes": [".yaml", ".yml"],
       "rootMarkers": [".git"],
       "settings": {
@@ -74,8 +67,9 @@
       }
     },
     "vscode-json-language-server": {
-      "command": "bunx",
+      "command": "bun",
       "args": [
+        "x",
         "--bun",
         "--package",
         "vscode-langservers-extracted@4.10.0",
@@ -96,8 +90,8 @@
       }
     },
     "biome": {
-      "command": "bunx",
-      "args": ["--bun", "@biomejs/biome@2.6.10", "lsp-proxy"],
+      "command": "biome",
+      "args": ["lsp-proxy"],
       "fileTypes": [
         ".ts",
         ".tsx",

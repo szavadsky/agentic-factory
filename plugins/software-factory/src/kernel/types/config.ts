@@ -471,11 +471,13 @@ export interface KernelRuntime {
   exhaustedPools: Map<string, PoolReset>;
   /**
    * Tier keys (`harness\0model\0effort`) latched by a non-quota infra failure
-   * during this launch. Per-launch only (never written to disk): later turns
-   * start on the fallback, while a resumed round still keeps the harness that
-   * owns its session.
+   * during this launch, with the epoch ms they may serve again and a probe in
+   * flight. A due latch admits one probe: a served probe clears it for every
+   * alias sharing the leg, while a failed probe re-cools it. Per-launch only
+   * (never written to disk): later turns start on the fallback, while a resumed
+   * round still keeps the harness that owns its session.
    */
-  failedTiers?: Set<string>;
+  failedTiers?: Map<string, PoolReset>;
   /**
    * Persisted goal-scoped infra decisions: spent incidents, advisory gates and
    * blocked task types; absent before a handling state exists.

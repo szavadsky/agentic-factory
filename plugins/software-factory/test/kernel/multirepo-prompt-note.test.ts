@@ -70,6 +70,8 @@ describe("multi-repo prompt note", () => {
         integration_head: "0000000",
         conflicts: "none",
         gate_log_path: "none",
+        pending_merges:
+          "- repo demo: worktree /wt/demo, branch factory-alpha, merge head 0000000, conflicts: none",
         outcome_path: path.join(worktrees[0]!, "outcome.yaml"),
       };
       // Every task prompt that already carried the repo-worktrees partial, plus
@@ -79,7 +81,7 @@ describe("multi-repo prompt note", () => {
         ["qa", "implement-review", "qa"],
         ["browser-qa", "computer-use", "browser"],
         ["reviewer", "implement-review", "review"],
-        ["steward", "implement-review", "resolve"],
+        ["resolve", "implement-review", "resolve"],
         ["decider", "implement-review", "decide"],
         ["adjudicator", "implement-review", "adjudicate"],
       ] as const;

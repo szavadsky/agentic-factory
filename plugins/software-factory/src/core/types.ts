@@ -8,8 +8,8 @@ import type { SandboxCommand } from "./os/types.js";
 
 /** Options one child environment is built from. */
 export interface ChildEnvOptions {
-  /** Values the caller sets explicitly; they always reach the child. */
-  set?: Record<string, string>;
+  /** Values the caller sets explicitly; an undefined value deletes an inherited name, and a defined one always reaches the child. */
+  set?: Record<string, string | undefined>;
   /** Parent environment; callers default to `process.env`, tests pass a fixture. */
   source?: NodeJS.ProcessEnv;
   /** Seam id this child belongs to; sets the `FACTORY_SEAM` marker. */

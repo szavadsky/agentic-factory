@@ -22,7 +22,7 @@ flows:
         deliverable: verdict
 
       - id: resolve
-        prompt: steward
+        prompt: resolve
         alias: steward
     decide: { changeRequests: 2 }
   just-implement:
@@ -34,7 +34,7 @@ flows:
         alternates: [implementer-b]
         unfinishedPrompt: unfinished-turn
       - id: resolve
-        prompt: steward
+        prompt: resolve
         alias: steward
   spike:
     steps:
@@ -99,7 +99,7 @@ flows:
         changeRequests: 2
         deliverable: verdict
       - id: resolve
-        prompt: steward
+        prompt: resolve
         alias: steward
     decide: { changeRequests: 2 }
 
@@ -118,7 +118,7 @@ flows:
         changeRequests: 2
         deliverable: verdict
       - id: resolve
-        prompt: steward
+        prompt: resolve
         alias: steward
 ingestion:
   - id: branch

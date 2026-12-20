@@ -10,6 +10,7 @@ import type { FakeHarness } from "../../src/harness/fake/index.js";
 import {
   loadConfigs,
   resolveGoalRepos,
+  resolveLaunchTarget,
   toLimits,
 } from "../../src/kernel/config.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -26,6 +27,7 @@ import { makeTmp, makeTmpPath } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { task } from "./helpers.js";
 import { setupFlowRepo } from "./s2-helpers.js";
+import { DEFAULT_RUN_YAML } from "./e2e-helpers.js";
 
 export interface Probe {
   dir: string;
@@ -128,14 +130,74 @@ export function makeWorkspace(
   return { projects, goal };
 }
 
+export interface NestedWorkspace {
+  root: string;
+  launchDir: string;
+  projects: TmpRepo[];
+}
+
+export function makeNestedWorkspace(
+  relativePaths: readonly string[],
+): NestedWorkspace {
+  const root = makeTmp("nested-ws-");
+  const launchDir = path.join(root, "ws");
+  const projects = relativePaths.map((rel) =>
+    createTmpRepo({ dir: path.join(launchDir, rel) }),
+  );
+  fs.mkdirSync(launchDir, { recursive: true });
+  const factoryDir = path.join(launchDir, ".factory");
+  fs.mkdirSync(factoryDir, { recursive: true });
+  const entries = relativePaths.map((rel, index) => {
+    return `  <project name="project-${index}" path="${rel}" />`;
+  });
+  fs.writeFileSync(
+    path.join(factoryDir, "repos.xml"),
+    `<?xml version="1.0" encoding="UTF-8"?>\n<manifest>\n  <default revision="main" />\n${entries.join("\n")}\n</manifest>\n`,
+    "utf8",
+  );
+  fs.writeFileSync(
+    path.join(factoryDir, "repo.yaml"),
+    yaml.stringify({
+      baseBranch: "main",
+      gitBackEnd: { name: "repo-xml", layout: ".factory/repos.xml" },
+      setup: [],
+      artifactRoot: ".factory/artifacts",
+      gates: [{ id: "green", command: "true" }],
+    }),
+    "utf8",
+  );
+  fs.writeFileSync(
+    path.join(factoryDir, "run.yaml"),
+    `${DEFAULT_RUN_YAML}worktreeRoot: ${JSON.stringify(path.join(root, "wt"))}\n` +
+      `sessions:\n  dir: ${JSON.stringify(path.join(root, "sessions"))}\n  keepRuns: 1\n  retention: short\n`,
+    "utf8",
+  );
+  return { root, launchDir, projects };
+}
+
 export async function makeRepoSetRuntime(
   projects: readonly TmpRepo[],
   goal: string,
   harnesses: Record<string, FakeHarness> = {},
 ): Promise<KernelRuntime> {
-  const app = projects[0]!;
-  const configs = loadConfigs(app.dir);
-  const { paths, repoPaths } = resolveGoalRepos(configs, app.dir, goal);
+  return runtimeAt(resolveLaunchTarget(projects[0]!.dir), goal, harnesses);
+}
+
+export async function makeWorkspaceRuntime(
+  launchDir: string,
+  goal: string,
+  harnesses: Record<string, FakeHarness> = {},
+): Promise<KernelRuntime> {
+  return runtimeAt(resolveLaunchTarget(launchDir), goal, harnesses);
+}
+
+async function runtimeAt(
+  target: ReturnType<typeof resolveLaunchTarget>,
+  goal: string,
+  harnesses: Record<string, FakeHarness>,
+): Promise<KernelRuntime> {
+  const configs = loadConfigs(target);
+  const { paths, repoPaths } = resolveGoalRepos(configs, target, goal);
   const store = createArtifactStore(paths, configs.process.taskTypes);
   await store.ensureLayout();
   const repos = repoPaths.map(
@@ -147,6 +209,7 @@ export async function makeRepoSetRuntime(
       }),
   );
   const runtime: KernelRuntime = {
+    target,
     paths,
     configs,
     repo: repos[0]!,
@@ -154,18 +217,18 @@ export async function makeRepoSetRuntime(
     repoPaths,
     store,
     harnesses: new Map(Object.entries(harnesses)),
-    prompts: loadPrompts(configs.process, app.dir, {
+    prompts: loadPrompts(configs.process, target.root, {
       aliases: configs.run.aliases,
       run: configs.run,
       repo: configs.repo,
     }),
     limits: toLimits(configs),
     exhaustedPools: new Map(),
-    failedTiers: new Set(),
+    failedTiers: new Map(),
     infraHandling: await loadInfraHandling(paths.recordsDir),
     // Hermetic prices: the repo-local cache, never the network.
     priceSource: {
-      cachePath: path.join(app.dir, ".factory/price-cache.json"),
+      cachePath: path.join(target.root, ".factory/price-cache.json"),
       fetchModels: async () => {
         throw new Error("price fetch disabled in tests");
       },

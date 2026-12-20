@@ -222,9 +222,9 @@ semaphores:
   - { name: opencode-go-free, max: 5 }
   - { name: openai-codex, max: 1 }
 
-# No yaml-language-server on this Windows machine; turns keep the
-# validation command instead of the LSP surface.
-lsp: false
+# Portable `bun x` YAML server needs no machine-local install;
+# other language servers come from the local worktree servers.
+lsp: true
 
 slowFastGate:
   # `separate` holds every task while a slow gate is red; on Windows the slow

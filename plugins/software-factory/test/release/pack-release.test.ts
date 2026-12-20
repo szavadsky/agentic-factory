@@ -98,6 +98,7 @@ describe("packRelease", () => {
     expect(files).toContain("bin/factory.js");
     expect(files).toContain("bin/console-wrapper.js");
     expect(files).toContain("bin/frontmatter.js");
+    expect(files).toContain("bin/yaml-server.js");
     expect(files).toContain(MANIFEST);
     expect(files).toContain("README.md");
     expect(files).toContain("LICENSE");

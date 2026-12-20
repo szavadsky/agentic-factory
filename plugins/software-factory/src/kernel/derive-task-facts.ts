@@ -50,7 +50,7 @@ export const DEFAULT_FLOWS: Record<string, FlowDefinition> = {
         review: true,
         changeRequests: DEFAULT_CHANGE_REQUESTS,
       },
-      { id: "resolve", prompt: "steward", alias: "steward" },
+      { id: "resolve", prompt: "resolve", alias: "steward" },
     ],
   },
   "just-implement": {
@@ -61,7 +61,7 @@ export const DEFAULT_FLOWS: Record<string, FlowDefinition> = {
         alias: "implementer",
         schema: "implement",
       },
-      { id: "resolve", prompt: "steward", alias: "steward" },
+      { id: "resolve", prompt: "resolve", alias: "steward" },
     ],
   },
   spike: {

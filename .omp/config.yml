@@ -1,3 +1,7 @@
 lsp:
+  # Headless: isolated per-session, process-local servers — no shared LSP
+  # server. Process-local servers avoid the detached shared broker path and
+  # keep windowsHide headless on every host.
+  shared: false
   formatOnWrite: true
   diagnosticsOnEdit: true

@@ -437,6 +437,7 @@ describe("writeStubExecutable bun shims", () => {
       );
       const child = spawn("bun", [], {
         cwd: dir,
+        windowsHide: true,
         env: {
           ...process.env,
           PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,

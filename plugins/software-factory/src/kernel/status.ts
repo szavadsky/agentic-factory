@@ -257,13 +257,25 @@ export async function writeStatus(
   return STATUS_REL_PATH;
 }
 
+/** The error and each `cause`, outermost first, capped at four links. */
+function errorChain(err: unknown): string {
+  const parts: string[] = [];
+  let current: unknown = err;
+  while (current !== undefined && current !== null && parts.length < 4) {
+    parts.push(errorMessage(current));
+    current = (current as { cause?: unknown }).cause;
+  }
+  return parts.join(" <- ");
+}
+
 /**
  * Refreshes status on a best-effort basis. Status is a regenerable projection
- * of records/tasks, so a failure is exposed with its stage (`where`) and cause
- * but never loses the committed record behind it; the next refresh rebuilds
- * from records, and the atomic write preserves the last complete snapshot on
- * failure. Callers may carry a stop badge (`stop`); it is forwarded to
- * `writeStatus` so the refreshed snapshot reflects why the run stopped.
+ * of records/tasks, so a failure is exposed with its stage (`where`) and full
+ * cause chain but never fails the caller or loses the committed record behind
+ * it; the prior snapshot is preserved (the write is atomic), and the next
+ * refresh rebuilds from records. Callers may carry a stop badge (`stop`); it
+ * is forwarded to `writeStatus` so the refreshed snapshot reflects why the
+ * run stopped.
  */
 export async function refreshStatus(
   source: StatusSource,
@@ -274,7 +286,7 @@ export async function refreshStatus(
     await writeStatus(source, stop);
   } catch (err) {
     logger.warn(
-      `[factory] ${where}: status refresh failed (${errorMessage(err)})`,
+      `[factory] ${where}: status refresh failed (${errorChain(err)})`,
     );
   }
 }

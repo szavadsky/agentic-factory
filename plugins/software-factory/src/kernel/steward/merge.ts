@@ -99,7 +99,7 @@ async function stewardWorktree(
     return {
       attempt: {
         ok: false,
-        cause: makeCause("setup", ensured.error),
+        cause: makeCause(ensured.errorCauseKind ?? "setup", ensured.error),
         agentTurn: false,
       },
     };

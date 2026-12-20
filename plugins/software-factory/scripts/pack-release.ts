@@ -31,6 +31,7 @@ const BUNDLED_ENTRIES: readonly (readonly [string, string])[] = [
   ["bin/factory.ts", "bin/factory.js"],
   ["src/core/os/console-wrapper.ts", "bin/console-wrapper.js"],
   ["src/harness/lsp/frontmatter.ts", "bin/frontmatter.js"],
+  ["src/harness/lsp/yaml-server.ts", "bin/yaml-server.js"],
 ];
 
 function readVersion(pluginDir: string): string {
@@ -51,7 +52,7 @@ function bundleEntry(pluginDir: string, entry: string, outFile: string): void {
   const result = spawnSync(
     process.execPath,
     ["build", entry, "--target", "bun", "--outfile", outFile],
-    { cwd: pluginDir, encoding: "utf8" },
+    { cwd: pluginDir, encoding: "utf8", windowsHide: true },
   );
   if (result.error) throw result.error;
   if (result.status !== 0) {

@@ -10,6 +10,7 @@ import { acpxCommandLine } from "./command.js";
 import type { AcpxRunConfig } from "./config.js";
 import { classifyErrorText } from "./classify.js";
 import { acpxModel } from "./model.js";
+import { acpxChildEnv } from "./options.js";
 import { acpxTurnSandbox } from "./sandbox.js";
 import {
   acpxAgentSelection,
@@ -42,7 +43,7 @@ async function runProbeCommand(
   const result = await runProcess({
     cmd: acpxCommandLine(runtime, args),
     cwd,
-    env: config.env,
+    env: acpxChildEnv(config.env, config.envAppend, cwd, { probe: true }),
     sandbox: acpxTurnSandbox(runtime, config, cwd),
     timeoutSec,
     maxOutputBytes: MAX_OUTPUT_BYTES,

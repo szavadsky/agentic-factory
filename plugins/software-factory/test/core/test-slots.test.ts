@@ -50,14 +50,13 @@ function setup(): { dir: string; slotDir: string } {
   return { dir, slotDir };
 }
 
-describe("host test slots (snapshot + token identity)", () => {
+describe("host test slots (proof identity and reclamation)", () => {
   it("bounds the slot wait from FACTORY_SLOT_WAIT_SEC (default 600 s)", () => {
     expect(testSlotWaitMs({})).toBe(600_000);
     expect(testSlotWaitMs({ FACTORY_SLOT_WAIT_SEC: "2" })).toBe(2_000);
     expect(testSlotWaitMs({ FACTORY_SLOT_WAIT_SEC: "0" })).toBe(600_000);
     expect(testSlotWaitMs({ FACTORY_SLOT_WAIT_SEC: "soon" })).toBe(600_000);
   });
-
   it("reclaims a slot whose holder pid was reused (token differs)", async () => {
     const { dir, slotDir } = setup();
     try {
@@ -205,8 +204,10 @@ describe("host test slots (snapshot + token identity)", () => {
       removeTree(dir);
     }
   });
+});
 
-  it("reclaims a legacy '-' claim older than two hours", async () => {
+describe("host test slot claim proofs", () => {
+  it("keeps an aged tokenless claim from a live holder and names it on timeout", async () => {
     const { dir, slotDir } = setup();
     try {
       const claim = path.join(slotDir, "slot-0");
@@ -214,6 +215,76 @@ describe("host test slots (snapshot + token identity)", () => {
       const aged = new Date(Date.now() - 3 * 60 * 60 * 1000);
       fs.utimesSync(claim, aged, aged);
       const fake = fakeOs([row(5150), row(process.pid)]);
+      let thrown: unknown;
+      try {
+        await acquireTestSlot({
+          dir: slotDir,
+          slots: 1,
+          hostOs: fake.hostOs,
+          timeoutMs: 30,
+        });
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(TestSlotTimeoutError);
+      expect((thrown as TestSlotTimeoutError).holders).toEqual([
+        `${claim} held by pid 5150`,
+      ]);
+      expect(fs.readFileSync(claim, "utf8")).toBe("5150 -");
+    } finally {
+      removeTree(dir);
+    }
+  });
+
+  it("keeps an aged claim with an unreadable token until reuse is proven", async () => {
+    const { dir, slotDir } = setup();
+    try {
+      const claim = path.join(slotDir, "slot-0");
+      fs.writeFileSync(claim, "5150 holder-token");
+      const aged = new Date(Date.now() - 3 * 60 * 60 * 1000);
+      fs.utimesSync(claim, aged, aged);
+      const unreadable = fakeOs([row(5150), row(process.pid)]);
+      let polls = 0;
+      const blocked = await acquireTestSlot({
+        dir: slotDir,
+        slots: 1,
+        hostOs: unreadable.hostOs,
+        cancelled: () => ++polls > 2,
+      });
+      expect(blocked).toBeUndefined();
+      expect(fs.readFileSync(claim, "utf8")).toBe("5150 holder-token");
+
+      const reused = fakeOs(
+        [row(5150), row(process.pid)],
+        new Map([
+          [5150, "new-token"],
+          [process.pid, "own-token"],
+        ]),
+      );
+      const release = await acquireTestSlot({
+        dir: slotDir,
+        slots: 1,
+        hostOs: reused.hostOs,
+      });
+      expect(release).toBeDefined();
+      release?.();
+      expect(fs.existsSync(claim)).toBe(false);
+    } finally {
+      removeTree(dir);
+    }
+  });
+
+  it("frees an aged tokenless claim once the holder is proven gone", async () => {
+    const { dir, slotDir } = setup();
+    try {
+      const claim = path.join(slotDir, "slot-0");
+      fs.writeFileSync(claim, "5150 -");
+      const aged = new Date(Date.now() - 3 * 60 * 60 * 1000);
+      fs.utimesSync(claim, aged, aged);
+      const fake = fakeOs(
+        [row(process.pid)],
+        new Map([[process.pid, "own-token"]]),
+      );
       const release = await acquireTestSlot({
         dir: slotDir,
         slots: 1,
@@ -221,6 +292,37 @@ describe("host test slots (snapshot + token identity)", () => {
       });
       expect(release).toBeDefined();
       release?.();
+      expect(fs.existsSync(claim)).toBe(false);
+    } finally {
+      removeTree(dir);
+    }
+  });
+
+  it("keeps an unparsable claim and reports it when the wait times out", async () => {
+    const { dir, slotDir } = setup();
+    try {
+      const claim = path.join(slotDir, "slot-0");
+      fs.writeFileSync(claim, "not-a-claim");
+      const fake = fakeOs(
+        [row(process.pid)],
+        new Map([[process.pid, "own-token"]]),
+      );
+      let thrown: unknown;
+      try {
+        await acquireTestSlot({
+          dir: slotDir,
+          slots: 1,
+          hostOs: fake.hostOs,
+          timeoutMs: 30,
+        });
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(TestSlotTimeoutError);
+      expect((thrown as TestSlotTimeoutError).holders).toEqual([
+        `${claim} held by an unknown pid`,
+      ]);
+      expect(fs.readFileSync(claim, "utf8")).toBe("not-a-claim");
     } finally {
       removeTree(dir);
     }

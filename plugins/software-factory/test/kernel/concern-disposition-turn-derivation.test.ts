@@ -19,16 +19,20 @@ import {
 import { forwardConcernId } from "../../src/kernel/concern-identities.js";
 import { partitionConcerns } from "../../src/kernel/context-pack/misc.js";
 import { derive, openDebts } from "../../src/kernel/derive.js";
-import { isFastPathConcern } from "../../src/kernel/pm/holds.js";
 import { stallStageNeeds } from "../../src/kernel/dispatch-holds.js";
-import { concernsToJudge, debtsToJudge } from "../../src/kernel/pm/holds.js";
+import {
+  blockingRaisers,
+  concernsToJudge,
+  debtsToJudge,
+  isFastPathConcern,
+} from "../../src/kernel/pm/holds.js";
 import { STALL_ROUTES_STEP } from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import {
   CONCERN_ID,
   CONCERN_TEXT,
-  recordConcern,
   raisedRecord,
+  recordConcern,
   reopenedRecord,
 } from "./concern-fixtures.js";
 import { rec, task } from "./helpers.js";
@@ -96,6 +100,55 @@ describe("fast-path predicate", () => {
       isFastPathConcern(derived({ calibration: "fyi" }), new Set(["alpha"])),
     ).toBe(false);
     expect(isFastPathConcern(derived(), new Set())).toBe(false);
+  });
+
+  it("takes a raiser as blocking only while it alone gates a pending dependent", () => {
+    const snapshot = (
+      betaStatus: string,
+      joinDeps: string[] = ["alpha", "beta"],
+    ) =>
+      ({
+        tasks: {
+          alpha: { status: "ready" },
+          beta: { status: betaStatus },
+          join: { status: "pending", deps: joinDeps },
+        },
+      }) as unknown as Parameters<typeof blockingRaisers>[0];
+
+    // join still waits on beta too: no sole gate.
+    const gatedByBoth = snapshot("ready");
+    expect(blockingRaisers(gatedByBoth).has("alpha")).toBe(false);
+    expect(blockingRaisers(gatedByBoth).has("beta")).toBe(false);
+    expect(isFastPathConcern(derived(), blockingRaisers(gatedByBoth))).toBe(
+      false,
+    );
+
+    // beta merged: alpha alone gates the pending join.
+    const gatedByAlphaAlone = snapshot("merged");
+    expect(blockingRaisers(gatedByAlphaAlone).has("alpha")).toBe(true);
+    expect(blockingRaisers(gatedByAlphaAlone).has("beta")).toBe(false);
+    expect(
+      isFastPathConcern(derived(), blockingRaisers(gatedByAlphaAlone)),
+    ).toBe(true);
+
+    // join depending only on the still-pending beta: alpha gates nothing.
+    const gatedByBetaAlone = snapshot("ready", ["beta"]);
+    expect(blockingRaisers(gatedByBetaAlone).has("alpha")).toBe(false);
+    expect(
+      isFastPathConcern(derived(), blockingRaisers(gatedByBetaAlone)),
+    ).toBe(false);
+
+    // separately, a ready dependent keeps its direct dep blocking.
+    const gatedByReadyDependent = {
+      tasks: {
+        alpha: { status: "ready" },
+        ready: { status: "ready", deps: ["alpha"] },
+      },
+    } as unknown as Parameters<typeof blockingRaisers>[0];
+    expect(blockingRaisers(gatedByReadyDependent).has("alpha")).toBe(true);
+    expect(
+      isFastPathConcern(derived(), blockingRaisers(gatedByReadyDependent)),
+    ).toBe(true);
   });
 });
 
