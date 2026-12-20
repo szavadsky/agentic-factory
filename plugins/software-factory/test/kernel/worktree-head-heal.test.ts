@@ -150,7 +150,7 @@ describe("task worktree HEAD heal", () => {
     });
   }, 60_000);
 
-  it("leaves a worktree on another branch untouched without refusing at setup", async () => {
+  it("leaves a worktree on another branch untouched at setup and preflight for the decide turn", async () => {
     await withFlow({}, async ({ repo, runtime }) => {
       const file = task("alpha");
       await writeTask(runtime, file);
@@ -159,12 +159,18 @@ describe("task worktree HEAD heal", () => {
       repo.git(["branch", "side-branch"], { cwd: ensured.path });
       repo.git(["checkout", "side-branch"], { cwd: ensured.path });
 
-      const refused = await ensureTaskWorktree(runtime, file);
+      const result = await ensureTaskWorktree(runtime, file);
 
       // An attached foreign branch is the branch-switch containment state
       // settle owns (approve merges it, reject sends the turn back), so the
       // ensure seam leaves it untouched instead of pre-parking.
-      expect(refused.error).toBeUndefined();
+      expect(result.error).toBeUndefined();
+      expect(result.healed).toBeUndefined();
+      expect(branchOf(repo, ensured.path)).toBe("side-branch");
+      expect(headOf(repo, ensured.path)).toBe(commit);
+
+      const preflight = await runPreflight(runtime);
+      expect(preflight.healed).toBeUndefined();
       expect(branchOf(repo, ensured.path)).toBe("side-branch");
       expect(headOf(repo, ensured.path)).toBe(commit);
     });

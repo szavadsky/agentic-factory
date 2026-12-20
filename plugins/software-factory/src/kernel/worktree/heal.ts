@@ -3,7 +3,8 @@
  * tip. Provenance is verified before anything moves: the path is the slug's
  * registered worktree, the detached commit is the task branch tip, no other
  * worktree holds the branch, and no merge or rebase is in flight. Anything
- * short of that proof leaves the worktree exactly as found.
+ * short of that proof leaves the worktree exactly as found. An attached
+ * foreign branch is likewise left as found for the decide turn.
  */
 
 import fs from "node:fs";
@@ -91,14 +92,10 @@ export async function healDetachedTaskWorktree(args: {
   if (currentRes.code !== 0 || current === "")
     return refuse("unreadable HEAD", "git cannot name the checked-out branch");
   if (current === branch) return { kind: "already" };
+  if (current !== "HEAD") return { kind: "foreign", branch: current };
   const head = await revParse(wtPath, "HEAD");
   if (head === undefined)
     return refuse("unreadable HEAD", "git cannot read the detached commit");
-  if (current !== "HEAD")
-    return refuse(
-      `on branch "${current}" at ${head}`,
-      `expected the task branch "${branch}" or a detached HEAD at its tip`,
-    );
   const state = `detached at ${head}`;
   const tip = await revParse(repoRoot, `refs/heads/${branch}`);
   if (tip === undefined)
@@ -159,7 +156,8 @@ export async function healDetachedTaskWorktree(args: {
 
 /**
  * The ensure seam's heal: the same probe under the repo write lock, shaped
- * for a worktree outcome. An absent or already-attached tree is a no-op.
+ * for a worktree outcome. An absent, already-attached, or attached
+ * foreign-branch tree is a no-op.
  */
 export async function healExistingTaskWorktree(args: {
   writeLock: AsyncMutex;
@@ -177,10 +175,6 @@ export async function healExistingTaskWorktree(args: {
   );
   if (outcome.kind === "healed") return { healed: outcome.heal };
   if (outcome.kind === "unhealable") {
-    // An attached foreign branch is the branch-switch containment state
-    // settle owns (approve merges it onto the task branch, reject sends
-    // the turn back); the ensure seam must not pre-park an approved merge.
-    if (outcome.state.startsWith("on branch ")) return {};
     return {
       error: unhealableMessage(outcome),
       errorCauseKind: "containment",

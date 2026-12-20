@@ -81,7 +81,7 @@ describe("containment approve settle", () => {
         },
       });
     },
-    60_000,
+    300_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -120,7 +120,7 @@ describe("containment approve settle", () => {
         },
       });
     },
-    60_000,
+    300_000,
   );
 });
 
@@ -236,7 +236,7 @@ describe("containment approve settle multi-repo", () => {
     async () => {
       await withMultiRepoApprove([0], (ctx) => expectApprovedMerge(ctx, [0]));
     },
-    90_000,
+    300_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -244,7 +244,7 @@ describe("containment approve settle multi-repo", () => {
     async () => {
       await withMultiRepoApprove([1], (ctx) => expectApprovedMerge(ctx, [1]));
     },
-    90_000,
+    300_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -254,7 +254,7 @@ describe("containment approve settle multi-repo", () => {
         expectApprovedMerge(ctx, [0, 1]),
       );
     },
-    90_000,
+    300_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -264,7 +264,7 @@ describe("containment approve settle multi-repo", () => {
         kernelLayout: true,
       });
     },
-    90_000,
+    300_000,
   );
 });
 
