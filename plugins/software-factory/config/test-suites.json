@@ -606,6 +606,7 @@
         "test/kernel/gate-cleanup-result.test.ts",
         "test/kernel/gate-command.test.ts",
         "test/kernel/gate-export.test.ts",
+        "test/kernel/gate-deps-isolation.test.ts",
         "test/kernel/gate-handoff.test.ts",
         "test/kernel/gate-parallel.test.ts",
         "test/kernel/gate-processes.test.ts",
