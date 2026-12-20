@@ -1,0 +1,1 @@
+- The four slow suite gates declare `windowsTimeoutSec: 1800` (shared `timeoutSec` still 900 s), so on Windows the suite runner's sweep-plus-retry budget follows the gate deadline instead of its 600 s default; `inherited-red-attributed` reads the cleanliness find ask from the turn map's `§findings` section.

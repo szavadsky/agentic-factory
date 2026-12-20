@@ -17,6 +17,7 @@ import { runFront } from "../../src/kernel/front.js";
 import { infraPath } from "../../src/kernel/infra.js";
 import { formatParkDefault } from "../../src/kernel/park-route.js";
 import { appendPark } from "../../src/kernel/record.js";
+import type { KernelRuntime } from "../../src/kernel/types.js";
 import {
   causeKindSchema,
   storedCauseKindSchema,
@@ -31,6 +32,7 @@ import {
 } from "./infra-turn-helpers.js";
 import { withFlow } from "./flow-harness.js";
 import {
+  type FlowRepoOptions,
   DEFAULT_ALIASES,
   scriptDecider,
   scriptStallLeave,
@@ -65,6 +67,60 @@ function scriptThrowingImplement(
   );
 }
 
+const RED_VERDICT_FLOW: FlowRepoOptions = {
+  process: INFRA_PROCESS,
+  aliases: {
+    ...DEFAULT_ALIASES,
+    implementer: {
+      harness: "fake",
+      model: "fake-impl",
+      fallbacks: [{ model: "fake-impl-b" }],
+    },
+  },
+};
+
+function scriptNetworkThenThrow(
+  harness: FakeHarness,
+  state: { calls: number; throwNext: boolean },
+): void {
+  harness.script(
+    (req) => {
+      state.calls += 1;
+      if (!state.throwNext) {
+        return fakeTurnResult(req, {
+          stop: {
+            kind: "infra",
+            cause: "network",
+            details: "socket reset",
+          },
+        });
+      }
+      throw new Error("simulated kernel throw");
+    },
+    {
+      when: whenTurn({ slug: "alpha", step: "implement" }),
+      fallback: true,
+    },
+  );
+}
+
+async function expectBlockedPark(
+  runtime: KernelRuntime,
+  slug: string,
+): Promise<void> {
+  const records = await runtime.store.listRecords();
+  const park = records.find((r) => r.slug === slug && r.step === "park");
+  expect(park?.cause?.kind).toBe("blocked");
+  expect(park?.cause?.detail).toContain("simulated kernel throw");
+  const state = derive(
+    await runtime.store.listTasks(),
+    records,
+    runtime.configs.process.flows,
+  );
+  expect(state.tasks[slug]?.status).toBe("parked");
+  expect(state.tasks[slug]?.cause?.kind).toBe("blocked");
+}
+
 describe("kernel exceptions reach the infra agent once", () => {
   it("a generic dispatch throw stops resumably on a stop verdict, with evidence and no park", async () => {
     await withFlow(
@@ -83,10 +139,7 @@ describe("kernel exceptions reach the infra agent once", () => {
         scriptStallLeave(harness, ["alpha"]);
         await writeTask(runtime, task("alpha"));
 
-        const result = await runDispatch(runtime, {
-          ...noBound,
-          iteration: 1,
-        });
+        const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
 
         expect(result.reason).toBe("infra");
         expect(infra.calls).toBe(1);
@@ -127,10 +180,7 @@ describe("kernel exceptions reach the infra agent once", () => {
       scriptStallLeave(harness, ["alpha"]);
       await writeTask(runtime, task("alpha"));
 
-      const result = await runDispatch(runtime, {
-        ...noBound,
-        iteration: 1,
-      });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       expect(result.reason).toBe("infra");
       expect(infra.calls).toBe(1);
@@ -153,10 +203,7 @@ describe("kernel exceptions reach the infra agent once", () => {
         });
         await writeTask(runtime, task("alpha"));
 
-        const result = await runDispatch(runtime, {
-          ...noBound,
-          iteration: 1,
-        });
+        const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
 
         // The resumed session was lost, but a kernel-exception consult is
         // never retried fresh: one incident call, on the recorded session,
@@ -216,165 +263,81 @@ describe("kernel exceptions reach the infra agent once", () => {
   }, 60_000);
 
   it("a red verdict parks the task blocked with the exception evidence", async () => {
-    await withFlow(
-      {
-        process: INFRA_PROCESS,
-        aliases: {
-          ...DEFAULT_ALIASES,
-          implementer: {
-            harness: "fake",
-            model: "fake-impl",
-            fallbacks: [{ model: "fake-impl-b" }],
-          },
+    await withFlow(RED_VERDICT_FLOW, async ({ goalDir, harness, runtime }) => {
+      const impl = { calls: 0, throwNext: false };
+      scriptNetworkThenThrow(harness, impl);
+      const infra = { calls: 0, prompt: "" };
+      scriptInfraVerdict(harness, goalDir, { verdict: "red" }, infra);
+      scriptDecider(harness, { summary: "leave it", verdict: "reject" });
+      scriptStallLeave(harness, ["alpha"]);
+      await writeTask(runtime, task("alpha"));
+
+      const sleeps: number[] = [];
+      const result = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 1,
+        sleep: async (ms) => {
+          sleeps.push(ms);
+          impl.throwNext = true;
         },
-      },
-      async ({ goalDir, harness, runtime }) => {
-        const impl = { calls: 0 };
-        let throwNext = false;
-        harness.script(
-          (req) => {
-            impl.calls += 1;
-            if (!throwNext) {
-              return fakeTurnResult(req, {
-                stop: {
-                  kind: "infra",
-                  cause: "network",
-                  details: "socket reset",
-                },
-              });
-            }
-            throw new Error("simulated kernel throw");
-          },
-          {
-            when: whenTurn({ slug: "alpha", step: "implement" }),
-            fallback: true,
-          },
-        );
-        const infra = { calls: 0, prompt: "" };
-        scriptInfraVerdict(harness, goalDir, { verdict: "red" }, infra);
-        scriptDecider(harness, { summary: "leave it", verdict: "reject" });
-        scriptStallLeave(harness, ["alpha"]);
-        await writeTask(runtime, task("alpha"));
+      });
 
-        const sleeps: number[] = [];
-        const result = await runDispatch(runtime, {
-          ...noBound,
-          iteration: 1,
-          sleep: async (ms) => {
-            sleeps.push(ms);
-            throwNext = true;
-          },
-        });
-
-        // Both tiers of the initial attempt end on the network; the retry
-        // after the dispatch backoff is the kernel throw that reaches the red
-        // verdict. The park answers alpha, so the wave ends at the boundary
-        // without waiting on or stopping for the cleared outage.
-        expect(impl.calls).toBe(3);
-        expect(sleeps).toHaveLength(1);
-        expect(sleeps[0]).toBe(INFRA_REDISPATCH_DELAYS_MS[0]);
-        expect(result.reason).toBe("boundary");
-        expect(result.infraOutage).toBeUndefined();
-        expect(infra.calls).toBe(1);
-        const records = await runtime.store.listRecords();
-        const park = records.find(
-          (r) => r.slug === "alpha" && r.step === "park",
-        );
-        expect(park?.cause?.kind).toBe("blocked");
-        expect(park?.cause?.detail).toContain("simulated kernel throw");
-        const state = derive(
-          await runtime.store.listTasks(),
-          records,
-          runtime.configs.process.flows,
-        );
-        expect(state.tasks.alpha?.status).toBe("parked");
-        expect(state.tasks.alpha?.cause?.kind).toBe("blocked");
-      },
-    );
+      // Both tiers of the initial attempt end on the network; the retry
+      // after the dispatch backoff is the kernel throw that reaches the red
+      // verdict. The park answers alpha, so the wave ends at the boundary
+      // without waiting on or stopping for the cleared outage.
+      expect(impl.calls).toBe(3);
+      expect(sleeps).toHaveLength(1);
+      expect(sleeps[0]).toBe(INFRA_REDISPATCH_DELAYS_MS[0]);
+      expect(result.reason).toBe("boundary");
+      expect(result.infraOutage).toBeUndefined();
+      expect(infra.calls).toBe(1);
+      await expectBlockedPark(runtime, "alpha");
+    });
   }, 60_000);
+});
 
+describe("kernel exception recovery honors the infra verdict", () => {
   it("a red verdict clears only its slug and leaves an unrelated fault as the stop cause", async () => {
-    await withFlow(
-      {
-        process: INFRA_PROCESS,
-        aliases: {
-          ...DEFAULT_ALIASES,
-          implementer: {
-            harness: "fake",
-            model: "fake-impl",
-            fallbacks: [{ model: "fake-impl-b" }],
-          },
+    await withFlow(RED_VERDICT_FLOW, async ({ goalDir, harness, runtime }) => {
+      const impl = { calls: 0, throwNext: false };
+      scriptNetworkThenThrow(harness, impl);
+      harness.script(
+        (req) =>
+          fakeTurnResult(req, {
+            stop: {
+              kind: "infra",
+              cause: "timeout",
+              details: "unrelated timeout",
+            },
+          }),
+        {
+          when: whenTurn({ slug: "beta", step: "implement" }),
+          fallback: true,
         },
-      },
-      async ({ goalDir, harness, runtime }) => {
-        let throwNext = false;
-        harness.script(
-          (req) => {
-            if (!throwNext) {
-              return fakeTurnResult(req, {
-                stop: {
-                  kind: "infra",
-                  cause: "network",
-                  details: "socket reset",
-                },
-              });
-            }
-            throw new Error("simulated kernel throw");
-          },
-          {
-            when: whenTurn({ slug: "alpha", step: "implement" }),
-            fallback: true,
-          },
-        );
-        harness.script(
-          (req) =>
-            fakeTurnResult(req, {
-              stop: {
-                kind: "infra",
-                cause: "timeout",
-                details: "unrelated timeout",
-              },
-            }),
-          {
-            when: whenTurn({ slug: "beta", step: "implement" }),
-            fallback: true,
-          },
-        );
-        const infra = { calls: 0, prompt: "" };
-        scriptInfraVerdict(harness, goalDir, { verdict: "red" }, infra);
-        scriptDecider(harness, { summary: "leave it", verdict: "reject" });
-        scriptStallLeave(harness, ["alpha"]);
-        await writeTask(runtime, task("alpha"));
-        await writeTask(runtime, task("beta"));
+      );
+      const infra = { calls: 0, prompt: "" };
+      scriptInfraVerdict(harness, goalDir, { verdict: "red" }, infra);
+      scriptDecider(harness, { summary: "leave it", verdict: "reject" });
+      scriptStallLeave(harness, ["alpha"]);
+      await writeTask(runtime, task("alpha"));
+      await writeTask(runtime, task("beta"));
 
-        const result = await runDispatch(runtime, {
-          ...noBound,
-          iteration: 1,
-          sleep: async (ms) => {
-            if (ms === INFRA_REDISPATCH_DELAYS_MS[0]) throwNext = true;
-          },
-        });
+      const result = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 1,
+        sleep: async (ms) => {
+          if (ms === INFRA_REDISPATCH_DELAYS_MS[0]) impl.throwNext = true;
+        },
+      });
 
-        expect(result.reason).toBe("infra");
-        expect(result.infraOutage).toBe(false);
-        const cause = causeText(result.cause);
-        expect(cause).toContain("beta: timeout: unrelated timeout");
-        expect(cause).not.toContain("alpha");
-        const records = await runtime.store.listRecords();
-        const park = records.find(
-          (r) => r.slug === "alpha" && r.step === "park",
-        );
-        expect(park?.cause?.kind).toBe("blocked");
-        expect(park?.cause?.detail).toContain("simulated kernel throw");
-        const state = derive(
-          await runtime.store.listTasks(),
-          records,
-          runtime.configs.process.flows,
-        );
-        expect(state.tasks.alpha?.status).toBe("parked");
-        expect(state.tasks.alpha?.cause?.kind).toBe("blocked");
-      },
-    );
+      expect(result.reason).toBe("infra");
+      expect(result.infraOutage).toBe(false);
+      const cause = causeText(result.cause);
+      expect(cause).toContain("beta: timeout: unrelated timeout");
+      expect(cause).not.toContain("alpha");
+      await expectBlockedPark(runtime, "alpha");
+    });
   }, 60_000);
 
   it("a prescribed retry runs the action once more, but a second throw never re-consults", async () => {
@@ -394,10 +357,7 @@ describe("kernel exceptions reach the infra agent once", () => {
         scriptStallLeave(harness, ["alpha"]);
         await writeTask(runtime, task("alpha"));
 
-        const result = await runDispatch(runtime, {
-          ...noBound,
-          iteration: 1,
-        });
+        const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
 
         expect(result.reason).toBe("infra");
         expect(infra.calls).toBe(1);
