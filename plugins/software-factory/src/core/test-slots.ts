@@ -16,7 +16,10 @@
  * proof of exit or reuse, and an uncertain wait is bounded by the caller's
  * timeout naming the current holders. One hidden per-slot marker serializes
  * waiters reclaiming the same stale claim, so competing reclaimers cannot
- * displace a fresh winner.
+ * displace a fresh winner. A claimant that links while a reclaimer holds
+ * that marker yields and retries instead of proceeding, so a restore
+ * landing after its link cannot leave it believing it holds a slot another
+ * claim was restored over.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -401,6 +404,53 @@ function findHeldSlot(request: SlotRequest, text: string): string | undefined {
   return undefined;
 }
 
+/**
+ * Confirms a just-linked claim holds only while the slot still names the
+ * pending inode and no reclaimer is mid-restore. A reclaimer holds the
+ * per-slot marker from before it renames the stale claim aside until after
+ * any restore of a fresh claim, so a live marker means this link may yet be
+ * restored over and the caller must yield. A proven-dead marker is cleared
+ * and the check repeats. False means the caller yields and retries.
+ */
+function confirmLinkedClaim(
+  request: SlotRequest,
+  pending: string,
+  file: string,
+): boolean {
+  const marker = evictMarkerPath(file);
+  for (let attempt = 0; attempt < EVICT_ATTEMPTS; attempt++) {
+    if (!isSameFile(file, pending)) return false;
+    const held = readClaimState(marker);
+    if (held.kind === "absent") return isSameFile(file, pending);
+    if (held.kind === "unreadable") return false;
+    if (!isStale(held.text, request)) return false;
+    if (!clearDeadMarker(marker, request)) return false;
+  }
+  return false;
+}
+
+/**
+ * Settles a just-linked claim: a confirmed link proceeds (deduped when
+ * shareClaim); an unconfirmed link is unlinked only while the slot still
+ * names our inode with our text, then yields undefined.
+ */
+function settleLinkedClaim(
+  request: SlotRequest,
+  index: number,
+  pending: string,
+  file: string,
+  text: string,
+): string | undefined {
+  if (confirmLinkedClaim(request, pending, file)) {
+    return request.shareClaim
+      ? deduplicateClaim(request, index, file, text)
+      : file;
+  }
+  if (isSameFile(file, pending) && claimTextAt(file) === text)
+    fs.rmSync(file, { force: true });
+  return undefined;
+}
+
 function claimOneSlot(
   request: SlotRequest,
   index: number,
@@ -411,9 +461,7 @@ function claimOneSlot(
   for (;;) {
     try {
       fs.linkSync(pending, file);
-      return request.shareClaim
-        ? deduplicateClaim(request, index, file, text)
-        : file;
+      return settleLinkedClaim(request, index, pending, file, text);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
     }
