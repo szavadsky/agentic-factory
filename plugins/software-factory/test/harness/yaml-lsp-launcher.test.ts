@@ -126,7 +126,7 @@ function fakeServerTarball(): Buffer {
     version: "2.0.0",
     bin: { "yaml-language-server": "bin/yaml-language-server.js" },
   });
-  const script = `console.log(JSON.stringify({ marker: "fallback-ok", argv: process.argv.slice(2), home: process.env.HOME ?? null }));\n`;
+  const script = `#!/usr/bin/env node\nconsole.log(JSON.stringify({ marker: "fallback-ok", argv: process.argv.slice(2), home: process.env.HOME ?? null }));\n`;
   const files: readonly (readonly [string, string])[] = [
     ["package/package.json", packageJson],
     ["package/bin/yaml-language-server.js", script],
@@ -419,7 +419,7 @@ describe("portable YAML LSP launcher", () => {
         timedOut = true;
         proc?.kill();
       }, 30_000);
-      const [out, , code] = await Promise.all([
+      const [out, err, code] = await Promise.all([
         new Response(proc.stdout).text(),
         new Response(proc.stderr).text(),
         proc.exited,
@@ -427,7 +427,7 @@ describe("portable YAML LSP launcher", () => {
       clearTimeout(timer);
       timer = undefined;
       expect(timedOut).toBe(false);
-      expect(code).toBe(0);
+      expect(code, err).toBe(0);
       const result = JSON.parse(out) as {
         marker: string;
         argv: string[];

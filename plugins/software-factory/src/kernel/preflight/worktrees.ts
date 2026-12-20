@@ -10,6 +10,7 @@
  */
 
 import fs from "node:fs";
+import { logger } from "../../core/logger.js";
 import { terminalFactFromRecords } from "../derive-task-facts.js";
 import { branchExistsAt } from "../worktree/add.js";
 import {
@@ -111,12 +112,15 @@ export async function taskWorktreePreflight(args: {
         slug: task.slug,
       });
       if (outcome.kind === "healed") healed.push(outcome.heal);
+      // An unhealable task worktree must not block every relaunch of the goal:
+      // preflight warns in the launch log rather than refusing the launch, and
+      // the ensure path parks that one task as containment when it is
+      // dispatched (a parked task is not terminal, so settledSlugs cannot
+      // exempt it).
       else if (outcome.kind === "unhealable")
-        findings.push({
-          file: files.repo,
-          key: "taskWorktrees",
-          message: `${unhealableMessage(outcome)} in repo ${repoPathsOfTask.repoRoot}`,
-        });
+        logger.warn(
+          `${unhealableMessage(outcome)} in repo ${repoPathsOfTask.repoRoot}; the task parks on dispatch`,
+        );
     }
   }
   findings.push(...(await goalBranchFindings(repoPaths, seenRepo, files.repo)));

@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import { ensureWorktreeSetup } from "../../core/checks/setup.js";
 import { git } from "../../core/git/exec.js";
+import { WorktreeConflictError } from "../../core/git/merge.js";
 import { canonicalPath } from "../../core/fs.js";
 import type { Repo } from "../../core/git/repo.js";
 import type { GoalPaths, KernelRuntime, TaskFile } from "../types.js";
@@ -55,10 +56,18 @@ async function createRepoWorktree(
     // A conflict stays in progress for the first turn to resolve instead of
     // parking before it; the caller decides (first turn resolves, later parks).
     current = await integrationHead(runtime, paths);
-    const attempt = await mergeRef(wtPath, current, repo.identityEnv(), {
-      leaveConflict: true,
-    });
-    if (!attempt.ok) conflict = { paths: attempt.paths, head: current };
+    try {
+      const attempt = await mergeRef(wtPath, current, repo.identityEnv(), {
+        leaveConflict: true,
+      });
+      if (!attempt.ok) conflict = { paths: attempt.paths, head: current };
+    } catch (error) {
+      if (!(error instanceof WorktreeConflictError)) throw error;
+      conflict = {
+        paths: [...error.conflicts.unmerged, ...error.conflicts.markers].sort(),
+        head: current,
+      };
+    }
   });
   return { startPoint: current, conflict };
 }

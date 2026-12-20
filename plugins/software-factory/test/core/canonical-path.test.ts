@@ -7,7 +7,7 @@ import { pinBuildOf } from "../../src/kernel/preflight/pin.js";
 import { linkDir } from "../helpers/dir-link.js";
 
 function withLink(fn: (real: string, link: string) => void): void {
-  const base = fs.realpathSync(
+  const base = fs.realpathSync.native(
     fs.mkdtempSync(path.join(os.tmpdir(), "factory-canonical-")),
   );
   try {

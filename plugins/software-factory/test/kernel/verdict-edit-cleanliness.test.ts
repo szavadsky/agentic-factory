@@ -305,7 +305,15 @@ describe("unresolvedVerdictEdit over records", () => {
     ).toBeUndefined();
     expect(
       unresolvedVerdictEdit(
-        [...records, { ...decide(4, "approve"), tree: "tree-2", commit: "c4" }],
+        [
+          ...records,
+          {
+            ...decide(4, "approve"),
+            tree: "tree-2",
+            commit: "c4",
+            signalKind: "verdict-edit",
+          },
+        ],
         flowDef,
       ),
     ).toBeUndefined();
@@ -338,13 +346,27 @@ describe("unresolvedVerdictEdit over records", () => {
     ).toBeUndefined();
     expect(
       unresolvedVerdictEdit(
-        [...records, { ...decide(5, "approve"), tree: "tree-3" }],
+        [
+          ...records,
+          {
+            ...decide(5, "approve"),
+            tree: "tree-3",
+            signalKind: "verdict-edit",
+          },
+        ],
         flowDef,
       ),
     ).toBeUndefined();
     expect(
       unresolvedVerdictEdit(
-        [...records, { ...decide(5, "approve"), tree: "tree-1" }],
+        [
+          ...records,
+          {
+            ...decide(5, "approve"),
+            tree: "tree-1",
+            signalKind: "verdict-edit",
+          },
+        ],
         flowDef,
       ),
     ).toBeUndefined();

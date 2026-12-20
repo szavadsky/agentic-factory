@@ -1,8 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
 import type { RouteSpec, ScenarioResult } from "./nested-state-scenario.js";
+import { acpxTurnSandbox } from "../../src/harness/acpx/sandbox.js";
+import type { AcpxRuntime } from "../../src/harness/acpx/turn/types.js";
 
 const BWRAP = Bun.which("bwrap");
 const SCENARIO = path.join(import.meta.dir, "nested-state-scenario.ts");
@@ -47,6 +50,40 @@ function runScenario(root: string, specs: RouteSpec[]): ScenarioResult {
 }
 
 describe("acpx nested agent state dirs", () => {
+  it.skipIf(process.platform !== "linux")(
+    "binds configured state dirs in the turn sandbox profile without spawning bwrap",
+    () => {
+      const root = makeTmp("sandbox-nested-state-profile-");
+      try {
+        const stateDir = path.join(root, "agent-state");
+        const cwd = path.join(root, "cwd");
+        fs.mkdirSync(cwd, { recursive: true });
+        const runtime = {
+          sandbox: { binary: "bwrap", args: [] },
+          sessionDir: path.join(root, "session"),
+        } as unknown as AcpxRuntime;
+        const profile = acpxTurnSandbox(
+          runtime,
+          { stateDirs: [stateDir] },
+          cwd,
+        );
+        expect(profile?.binary).toBe("bwrap");
+        const binds = new Set<string>();
+        const args = profile?.args ?? [];
+        for (let i = 0; i < args.length; i++) {
+          if (args[i] === "--bind" && i + 1 < args.length) {
+            binds.add(args[i + 1]!);
+          }
+        }
+        expect(binds.has(path.resolve(stateDir))).toBe(true);
+        expect(binds.has(path.join(os.homedir(), ".acpx"))).toBe(true);
+        expect(fs.existsSync(stateDir)).toBe(true);
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
+
   it.skipIf(!BWRAP)(
     "admits the configured state dirs for positional and raw routes, shares TMPDIR, and adds no bind for an unlisted agent",
     async () => {

@@ -14,7 +14,6 @@ import type {
   TaskFile,
   TaskState,
 } from "../types.js";
-import { unresolvedVerdictEdit } from "../verdict-edit.js";
 import {
   branchExists,
   MERGE_SCRATCH_SLOTS,
@@ -117,6 +116,7 @@ async function qualifiesForKeptLand(
   task: TaskFile,
   records: StepRecord[],
   tip: string,
+  verdictEdit: TaskState["verdictEdit"],
 ): Promise<boolean> {
   const flows = runtime.configs.process.flows;
   const flow =
@@ -125,7 +125,7 @@ async function qualifiesForKeptLand(
     DEFAULT_FLOWS["implement-review"]!;
   const ended = records.filter((r) => r.slug === task.slug && r.endedAt);
   // A verdict turn's unjudged delta never qualifies its branch for landing.
-  if (unresolvedVerdictEdit(ended, flow)) return false;
+  if (verdictEdit) return false;
   const reviewId = flow.steps.find((step) => step.review)?.id;
   if (reviewId) {
     const latest = ended
@@ -363,7 +363,15 @@ export async function runKeptLand(
         const tip = (
           await git(runtime.paths.repoRoot, ["rev-parse", branch])
         ).stdout.trim();
-        if (!(await qualifiesForKeptLand(runtime, task, records, tip))) {
+        if (
+          !(await qualifiesForKeptLand(
+            runtime,
+            task,
+            records,
+            tip,
+            taskState.verdictEdit,
+          ))
+        ) {
           return { attempted: false, landed: false };
         }
         if (deterministicRed(records, task.slug)) {

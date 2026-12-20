@@ -129,6 +129,11 @@ export function routeResolve(
 ): void {
   state.resolveRan = true;
   state.commit = rec.commit ?? state.commit;
+  // The script resolve merge moved the tree; the next decide turn must not
+  // read that merge as its own edit.
+  if (rec.ok && rec.tree !== undefined) {
+    state.verdictTree = rec.tree;
+  }
   const outside = rec.outside ?? [];
   const acceptanceIndex = context.steps.findIndex((step) =>
     isAcceptanceStep(step),

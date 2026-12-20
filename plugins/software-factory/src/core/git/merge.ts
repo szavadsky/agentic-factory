@@ -60,14 +60,68 @@ export async function conflictMarkerFiles(
 }
 
 /**
- * Unmerged index entries and tracked files carrying conflict markers across
- * the whole worktree, so markers committed by an earlier broken resolution
- * are caught even without a merge in flight.
+ * Paths a merge of `ref` can touch plus dirty paths; legitimate committed
+ * marker-like files outside this set must not block merges.
+ */
+export async function mergeConflictScanPaths(
+  wt: string,
+  ref: string,
+): Promise<string[]> {
+  const paths = new Set<string>();
+  const addLines = (stdout: string) => {
+    for (const f of stdout
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean)) {
+      paths.add(f);
+    }
+  };
+  const baseRes = await git(wt, ["merge-base", "HEAD", ref], {
+    allowFail: true,
+  });
+  if (baseRes.code === 0) {
+    const base = baseRes.stdout.trim();
+    if (base) {
+      for (const other of ["HEAD", ref]) {
+        const diffRes = await git(wt, ["diff", "--name-only", base, other], {
+          allowFail: true,
+        });
+        if (diffRes.code === 0) addLines(diffRes.stdout);
+      }
+    }
+  }
+  const dirtyRes = await git(wt, ["diff", "--name-only", "HEAD"], {
+    allowFail: true,
+  });
+  if (dirtyRes.code === 0) addLines(dirtyRes.stdout);
+  const untrackedRes = await git(
+    wt,
+    ["ls-files", "-o", "--exclude-standard", "-z"],
+    { allowFail: true },
+  );
+  if (untrackedRes.code === 0) {
+    for (const f of untrackedRes.stdout.split("\0")) {
+      if (f) paths.add(f);
+    }
+  }
+  return [...paths].sort();
+}
+
+/**
+ * Unmerged index entries across the whole worktree, plus files carrying
+ * conflict markers. The marker scan covers only `scanPaths` when given
+ * (default: every tracked file, for the recovered-turn whole-tree check),
+ * so markers committed by an earlier broken resolution are caught even
+ * without a merge in flight.
  */
 export async function worktreeConflicts(
   wt: string,
+  scanPaths?: Iterable<string>,
 ): Promise<WorktreeConflicts> {
-  const res = await git(wt, ["ls-files", "-s", "-z"], { allowFail: true });
+  const res = await git(wt, ["ls-files", "-s", "-z"], {
+    allowFail: true,
+    maxOutputBytes: Number.MAX_SAFE_INTEGER,
+  });
   if (res.code !== 0 || !res.stdout) return { unmerged: [], markers: [] };
   const unmerged = new Set<string>();
   const tracked = new Set<string>();
@@ -80,7 +134,10 @@ export async function worktreeConflicts(
     tracked.add(file);
     if (fields[2] !== "0") unmerged.add(file);
   }
-  const candidates = [...tracked].filter((file) => !unmerged.has(file));
+  const candidates =
+    scanPaths === undefined
+      ? [...tracked].filter((file) => !unmerged.has(file))
+      : [...scanPaths].filter((file) => !unmerged.has(file));
   const markers = await conflictMarkerFiles(wt, candidates);
   return { unmerged: [...unmerged].sort(), markers };
 }

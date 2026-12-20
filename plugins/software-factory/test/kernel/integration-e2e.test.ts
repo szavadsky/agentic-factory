@@ -389,4 +389,37 @@ function registerCrossSliceE2EInitSteerAndThreeLaunchesThroughS2S3S4Part1(): voi
     },
     90_000,
   );
+  it.skipIf(process.platform === "win32")(
+    "inits the goal scaffold a launch needs",
+    async () => {
+      const repo = createTmpRepo();
+      const goalDir = path.join(repo.dir, ".factory/artifacts/demo");
+      const ctx: E2ECtx = {
+        repo,
+        goalDir,
+        goal: {
+          repo,
+          goalDir,
+          recordsDir: path.join(goalDir, "records"),
+          planPath: path.join(goalDir, "plan.md"),
+          tasksDir: path.join(goalDir, "tasks"),
+        },
+        steerId: "",
+        betaTip: "",
+        integrationBefore: "",
+      };
+      try {
+        await e2eInit(ctx);
+        expect(
+          fs.readFileSync(path.join(ctx.goalDir, "class.yaml"), "utf8"),
+        ).toContain("class: bigger");
+        expect(
+          fs.existsSync(path.join(ctx.repo.dir, ".factory/repo.yaml")),
+        ).toBe(true);
+      } finally {
+        cleanup(ctx.goal);
+      }
+    },
+    90_000,
+  );
 }
