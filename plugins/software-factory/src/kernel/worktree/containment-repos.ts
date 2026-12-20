@@ -133,11 +133,13 @@ export async function repoCheckoutStates(
   return Promise.all(
     present.map((paths) =>
       // One section, so a landing's ref move and checkout reset never tear the pair.
+      // State first: when the checkout is on the integration branch, its head is the integration ref.
       repoFor(runtime, paths).writeLock.runExclusive(async () => {
-        const [state, integration] = await Promise.all([
-          stateOf(paths.goalCheckout),
-          repoIntegrationHead(runtime, paths),
-        ]);
+        const state = await stateOf(paths.goalCheckout);
+        const integration =
+          state.branch === paths.integrationBranch
+            ? state.head
+            : await repoIntegrationHead(runtime, paths);
         return {
           repoRoot: paths.repoRoot,
           path: paths.goalCheckout,
