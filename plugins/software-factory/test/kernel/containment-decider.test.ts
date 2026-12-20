@@ -14,7 +14,7 @@ import { outcome } from "./test-env.js";
 const TASK_BRANCH = "factory-task/demo/task";
 
 function registerAgentContainmentPart1(): void {
-  it("parks a turn that writes outside its worktree and switches branch when heal refuses the rogue branch", async () => {
+  it("parks a turn that writes outside its worktree and switches branch when the decider rejects the rogue branch", async () => {
     await runDispatchScenario({
       tasks: [task("task", { scope: ["task.txt"] })],
       script: (harness, { repo, checkout }) => {
@@ -49,8 +49,8 @@ function registerAgentContainmentPart1(): void {
         expect(incident.cause?.kind).toBe("outside-change");
         expect(incident.cause?.detail).toContain(checkout);
         expect(incident.cause?.detail).toContain("OUTSIDE.txt");
-        expect(harness.calls.length).toBe(2);
-        expect(records.filter((r) => r.step === "decide")).toHaveLength(0);
+        expect(harness.calls.length).toBe(3);
+        expect(records.filter((r) => r.step === "decide")).toHaveLength(1);
         expect(records.filter((r) => r.step === "merge")).toHaveLength(0);
         expect(fs.existsSync(path.join(checkout, "OUTSIDE.txt"))).toBe(true);
         expect(fs.existsSync(path.join(checkout, "task.txt"))).toBe(false);
@@ -70,7 +70,7 @@ function registerAgentContainmentPart1(): void {
 }
 
 function registerAgentContainmentPart10(): void {
-  it("parks a branch-switching breaching turn for healing and keeps one outside-change incident", async () => {
+  it("parks a branch-switching breaching turn and keeps one outside-change incident", async () => {
     await runDispatchScenario({
       tasks: [task("task", { scope: ["task.txt"] })],
       script: (harness, { repo, checkout }) => {
@@ -106,14 +106,14 @@ function registerAgentContainmentPart10(): void {
         expect(cause).toContain("containment:");
         expect(cause).toContain('is on "rogue"');
         expect(cause).toContain(`not the task branch "${TASK_BRANCH}"`);
-        expect(steps("decide")).toHaveLength(0);
+        expect(steps("decide")).toHaveLength(1);
         expect(steps("merge")).toHaveLength(0);
         expect(steps("park")).toHaveLength(1);
         expect(steps("park")[0]!.cause?.kind).toBe("containment");
         expect(steps("containment")).toHaveLength(1);
         expect(byKind("outside-change")).toHaveLength(1);
         expect(steps("containment")[0]!.cause?.detail).toContain("OUTSIDE.txt");
-        expect(harness.calls.length).toBe(2);
+        expect(harness.calls.length).toBe(3);
         expect(fs.existsSync(path.join(checkout, "OUTSIDE.txt"))).toBe(true);
         expect(fs.existsSync(path.join(checkout, "task.txt"))).toBe(false);
         const worktree = taskWorktreePath(runtime, "task");
