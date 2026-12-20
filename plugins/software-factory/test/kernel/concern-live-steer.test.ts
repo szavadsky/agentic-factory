@@ -32,14 +32,31 @@ import { promptWithMap } from "./turn-map-helpers.js";
 async function concernWithLive(
   steerSession: (message: string) => Promise<void>,
 ) {
-  const { repo, goal } = setupFlowRepo({});
+  // Keep the git repo: the stall brief reads the integration branch.
+  // Skip prepareIntegrationCheckout and add the integration worktree
+  // directly (one spawn), as the pack-overflow fixture does.
+  const { repo, goal } = setupFlowRepo({ commitConfig: false });
   const agents: LiveAgents = {
     list: async () => [],
     steer: async () => {},
     steerSession,
   };
   const harness = new FakeHarness({ id: "fake", live: () => agents });
-  const runtime = await makeRuntime(repo, goal, { fake: harness });
+  const runtime = await makeRuntime(
+    repo,
+    goal,
+    { fake: harness },
+    {
+      prepareIntegrationCheckout: false,
+    },
+  );
+  repo.git([
+    "worktree",
+    "add",
+    "-b",
+    runtime.paths.integrationBranch,
+    runtime.paths.goalCheckout,
+  ]);
   writePlan(runtime);
   for (const slug of ["alpha", "gamma"]) {
     await writeTask(

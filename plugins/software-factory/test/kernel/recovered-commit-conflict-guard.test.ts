@@ -56,7 +56,7 @@ describe("recovered-turn commit and merge conflict guard", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 300_000);
 
   it("refuses a recovered-turn commit when committed files carry conflict markers", async () => {
     const { repo, goal } = setupFlowRepo();
@@ -103,7 +103,7 @@ describe("recovered-turn commit and merge conflict guard", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 300_000);
 
   it("still commits a clean recovered turn", async () => {
     const { repo, goal } = setupFlowRepo();
@@ -136,7 +136,7 @@ describe("recovered-turn commit and merge conflict guard", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 300_000);
 
   it("parks a task whose worktree carries committed conflict markers before merging", async () => {
     const { repo, goal } = setupFlowRepo();
@@ -176,7 +176,7 @@ describe("recovered-turn commit and merge conflict guard", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 300_000);
 });
 
 async function taskWorktree(

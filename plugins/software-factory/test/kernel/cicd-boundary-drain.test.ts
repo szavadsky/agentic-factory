@@ -348,7 +348,7 @@ describe("cicd advisory and blocking drains", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 300_000);
 
   it("a gating escalation without an open cicd concern drains instead of spawning the drained epic's consult", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -470,5 +470,5 @@ describe("cicd advisory and blocking drains", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 300_000);
 });

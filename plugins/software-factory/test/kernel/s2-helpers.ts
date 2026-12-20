@@ -108,8 +108,9 @@ export interface FlowRepoOptions {
   goal?: string;
   /** `.factory/repo.yaml` identity for commits the engine authors. */
   identity?: { name: string; email: string };
-  /** Seed Git and commit the config; false skips host-latency Git spawns for folder-only fixtures. */
+  /** Seed Git and commit the config; false skips host-latency Git spawns for folder-only fixtures, and commitConfig=false keeps the template's initial commit only (requires git). */
   git?: boolean;
+  commitConfig?: boolean;
 }
 
 export interface FlowRepo {
@@ -267,7 +268,8 @@ export function setupFlowRepo(opts: FlowRepoOptions = {}): FlowRepo {
   if (opts.process) {
     repo.writeFile(".factory/process.yaml", yaml.stringify(opts.process));
   }
-  if (opts.git !== false) repo.commit("factory config");
+  if (opts.git !== false && opts.commitConfig !== false)
+    repo.commit("factory config");
   const goalDir = path.join(repo.dir, ".factory/artifacts", goal);
   fs.mkdirSync(goalDir, { recursive: true });
   fs.writeFileSync(
