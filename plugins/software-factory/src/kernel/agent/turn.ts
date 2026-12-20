@@ -31,7 +31,7 @@ import {
   overflowed,
 } from "./chain.js";
 import { turnAskMapper, withMappedSteerSession } from "./turn-asks.js";
-import { retireTurnMaps } from "./turn-map.js";
+import { retireTurnMaps } from "./turn-map-file.js";
 import { settleLiveProcess } from "./turn-settle.js";
 import type {
   AgentTurnSpec,

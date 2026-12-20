@@ -12,7 +12,7 @@ import {
   startTurnState,
 } from "./turn.js";
 import type { AgentTurnResult, AgentTurnSpec } from "./types.js";
-import { retireTurnMaps } from "./turn-map.js";
+import { retireTurnMaps } from "./turn-map-file.js";
 
 /** The record stop on the turn's end line. */
 function describeTurnStop(result: AgentTurnResult): string {

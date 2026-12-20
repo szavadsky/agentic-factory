@@ -76,9 +76,8 @@ describe("prompt fragment overrides", () => {
         ]),
       );
       for (const name of OVERRIDDEN_FRAGMENTS) {
-        expect(renders.get(name)).toContain(`custom-${name}-marker`);
+        expect(renders.get(name)?.trim()).toBe(`custom-${name}-marker`);
       }
-
       const prompts = loadPrompts(configs.process, root);
       const target: TurnTarget = {
         prompt: "pm",
@@ -116,6 +115,37 @@ describe("prompt fragment overrides", () => {
       expect(resumeNote(prompts, "relaunch", { branch: "feat/x" })).toBe(
         "\ncustom-resume-marker",
       );
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "honours repo overrides for both turn-map layers",
+    () => {
+      writeOverride(
+        "turn-map-instruction",
+        "custom-turn-map-instruction-marker `{{context_map_path}}`\n",
+      );
+      writeOverride(
+        "turn-map",
+        "custom-turn-map-marker\n{{context_map_sections}}\n",
+      );
+
+      const renders = new Map(
+        dryRunPrompts(
+          loadConfigs(root, { processDefaultPath: FIXTURE_PROCESS_DEFAULT }),
+          root,
+        ).map((render) => [render.name, render.text]),
+      );
+      expect(renders.get("turn-map-instruction")).toContain(
+        "custom-turn-map-instruction-marker",
+      );
+      expect(renders.get("turn-map")).toContain("custom-turn-map-marker");
+      expect(renders.get("implementer")).toContain(
+        "custom-turn-map-instruction-marker",
+      );
+      expect(renders.get("implementer")).toContain("custom-turn-map-marker");
+      expect(renders.get("implementer")).toContain("## instruction");
     },
     TEST_TIMEOUT_MS,
   );

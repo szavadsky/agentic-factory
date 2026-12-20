@@ -60,6 +60,34 @@ describe("promptVarRegistryProblems", () => {
     );
   });
 
+  it("flags dead variable references in both turn-map layers", () => {
+    const root = rootWithPrompts({
+      "top/messages/turn-map-instruction.md":
+        "{%- comment -%}scope: turn{%- endcomment -%}\n{{context_map_path}} {{instruction_typo}}\n",
+      "top/messages/turn-map.md":
+        "{%- comment -%}scope: turn{%- endcomment -%}\n{{context_map_sections}} {{map_typo}}\n",
+    });
+    const problems = promptVarRegistryProblems(root);
+    expect(problems).toContain(
+      `${PREFIX} "instruction_typo" is referenced by a template fragment but is not in the registry`,
+    );
+    expect(problems).toContain(
+      `${PREFIX} "map_typo" is referenced by a template fragment but is not in the registry`,
+    );
+  });
+
+  it("skips fragments whose transitive includes name a dead partial", () => {
+    const root = rootWithPrompts({
+      "top/initial/role.md": "{% include 'part' %} {{ role_var }}\n",
+      "include/part.md": "{% include 'missing' %}\n",
+      "top/initial/valid.md": "{{ intent_path }}\n",
+    });
+    const used = usedPromptVariables(path.join(root, "prompts"));
+    expect(used.has("intent_path")).toBe(true);
+    expect(used.has("role_var")).toBe(false);
+    expect(() => promptVarRegistryProblems(root)).not.toThrow();
+  });
+
   it("flags a registry entry no template references", () => {
     const root = rootWithPrompts({
       "top/initial/custom.md": "{{ intent_path }}\n",

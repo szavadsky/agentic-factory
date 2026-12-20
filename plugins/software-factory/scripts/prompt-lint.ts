@@ -282,12 +282,25 @@ function orphanProblems(
     ...referencedNames(roots, names),
   ]);
   const live = liveClosure(seeds, byName);
-  return inventory.fragments
-    .filter((fragment) => !live.has(fragment.name))
-    .map(
-      (fragment) =>
-        `prompt lint: orphan fragment "${fragment.name}" is not referenced by any prompt, config, src, or test`,
-    );
+  const deadIncludes: string[] = [];
+  for (const fragment of inventory.fragments) {
+    for (const include of fragment.includes) {
+      if (!byName.has(include)) {
+        deadIncludes.push(
+          `prompt lint: ${fragment.file} includes "${include}" which names no fragment`,
+        );
+      }
+    }
+  }
+  return [
+    ...deadIncludes,
+    ...inventory.fragments
+      .filter((fragment) => !live.has(fragment.name))
+      .map(
+        (fragment) =>
+          `prompt lint: orphan fragment "${fragment.name}" is not referenced by any prompt, config, src, or test`,
+      ),
+  ];
 }
 
 /** Sibling self-improve prompts beside this package's own. */

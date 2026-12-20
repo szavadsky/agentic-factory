@@ -36,11 +36,14 @@
  * beyond the map itself.
  */
 
-import { createHash } from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
+import { mapPathFor, publishTurnMap } from "./turn-map-file.js";
 import { builtinPrompts, type PromptLibrary, shellQuote } from "../prompts.js";
-import type { MappedAsk, TurnMapFacts, TurnMapSection } from "./types.js";
+import type {
+  MappedAsk,
+  RenderedTurnMap,
+  TurnMapFacts,
+  TurnMapSection,
+} from "./types.js";
 
 /** Non-evidence variables over this many UTF-8 bytes ride in the map, not inline. */
 export const TURN_MAP_MIN_BYTES = 512;
@@ -48,9 +51,8 @@ export const TURN_MAP_MIN_BYTES = 512;
 /** The whole dispatched instruction, map pointer included, never exceeds this many UTF-8 bytes. */
 export const TURN_MAP_MAX_PROMPT_BYTES = 2048;
 
-/** The overlayable instruction and map templates rendered through the prompt library. */
-const INSTRUCTION_TEMPLATE = "turn-map-instruction";
-const MAP_TEMPLATE = "turn-map";
+export const TURN_MAP_INSTRUCTION_TEMPLATE = "turn-map-instruction";
+export const TURN_MAP_TEMPLATE = "turn-map";
 
 /** Assignment pointers the instruction and map name again, by template label. */
 const ASSIGNMENT_KEYS = [
@@ -170,12 +172,6 @@ export function turnMapSections(
   return sections;
 }
 
-/** The map's file name: a hash of its rendered content, stable per distinct ask. */
-function mapFileName(content: string): string {
-  const hash = createHash("sha1").update(content).digest("hex").slice(0, 12);
-  return `context-map-${hash}.md`;
-}
-
 /** Replaces one prepared value with its section reference, keeping short values word-bounded. */
 function replaceSectionValue(
   text: string,
@@ -251,57 +247,6 @@ function renderVerifiedSections(
   );
 }
 
-function publishError(file: string, error: unknown): Error {
-  const detail = error instanceof Error ? error.message : String(error);
-  return new Error(
-    `turn context map publish failed at ${file}: ${detail} ` +
-      `(refusing to send prepared context inline or clipped)`,
-    { cause: error },
-  );
-}
-
-/** The absolute path of the map for `content` beside the resolved outcome. */
-function mapPathFor(outcomePath: string, content: string): string {
-  const dir = path.dirname(path.resolve(outcomePath));
-  return path.join(dir, mapFileName(content));
-}
-
-/**
- * Publishes the map beside the outcome and returns its absolute path.
- * An existing file with identical content is the same ask reused; one
- * with different content is never overwritten — that is another ask's
- * map (or a collision), and silently replacing it would corrupt the
- * pointer that ask's instruction already carries.
- */
-export function publishTurnMap(outcomePath: string, content: string): string {
-  const dir = path.dirname(path.resolve(outcomePath));
-  const file = mapPathFor(outcomePath, content);
-  try {
-    fs.mkdirSync(dir, { recursive: true });
-  } catch (error) {
-    throw publishError(file, error);
-  }
-  if (fs.existsSync(file)) {
-    let held = "";
-    try {
-      held = fs.readFileSync(file, "utf8");
-    } catch (error) {
-      throw publishError(file, error);
-    }
-    if (held === content) return file;
-    throw new Error(
-      `turn context map collision at ${file}: a different ask's map is ` +
-        `already published there; refusing to overwrite it`,
-    );
-  }
-  try {
-    fs.writeFileSync(file, content, { encoding: "utf8", flag: "wx" });
-  } catch (error) {
-    throw publishError(file, error);
-  }
-  return file;
-}
-
 function validateCommandOf(
   facts: TurnMapFacts,
   values: Readonly<Record<string, unknown>>,
@@ -352,9 +297,12 @@ function renderInstruction(
   mapPath: string,
   fullVars: Record<string, unknown>,
 ): string {
+  const full = library.render(TURN_MAP_INSTRUCTION_TEMPLATE, fullVars);
+  if (utf8Length(full) <= TURN_MAP_MAX_PROMPT_BYTES) return full;
   const renderVars: Record<string, unknown> = { ...fullVars };
   for (const key of FIT_KEYS) renderVars[key] = "";
-  const render = (): string => library.render(INSTRUCTION_TEMPLATE, renderVars);
+  const render = (): string =>
+    library.render(TURN_MAP_INSTRUCTION_TEMPLATE, renderVars);
   let current = render();
   if (utf8Length(current) > TURN_MAP_MAX_PROMPT_BYTES) {
     throw new Error(
@@ -391,19 +339,18 @@ function instructionSectionName(sections: readonly TurnMapSection[]): string {
 }
 
 /**
- * The instruction for one ask: the rendered ask is published in a map beside
- * the outcome, with each prepared input replaced by its §name reference, and
+ * Pure renderer for one ask, `renderTurnMap`: renders the map and the
+ * short instruction pointing at it without publishing anything, returning
+ * `{ instruction, map, mapPath, mapBytes }`. The rendered ask appears in
+ * the map with each prepared input replaced by its §name reference, and
  * the wire carries the overlayable short instruction pointing at the map.
- * `registerMap`, when given, learns the published path so the turn can retire
- * its maps together.
  */
-export function applyTurnMap(
+export function renderTurnMap(
   prompt: string,
   values: Readonly<Record<string, unknown>>,
   facts: TurnMapFacts,
-  registerMap?: (mapPath: string) => void,
   library: PromptLibrary = builtinPrompts(),
-): MappedAsk {
+): RenderedTurnMap {
   const sections = turnMapSections(prompt, values);
   const longestFirst = [...sections].sort(
     (a, b) =>
@@ -436,7 +383,7 @@ export function applyTurnMap(
   };
   const renderContent = (sectionsText: string): string =>
     library.render(
-      MAP_TEMPLATE,
+      TURN_MAP_TEMPLATE,
       templateVars(values, facts, validateInvocation, {
         ...sharedExtras,
         context_map_sections: sectionsText,
@@ -458,20 +405,29 @@ export function applyTurnMap(
       context_map_path: mapPath,
     }),
   );
-  const publishedPath = publishTurnMap(facts.outcomePath, content);
-  registerMap?.(publishedPath);
-  return {
-    prompt: instruction,
-    mapPath: publishedPath,
-    mapBytes: utf8Length(content),
-  };
+  return { instruction, map: content, mapPath, mapBytes: utf8Length(content) };
 }
 
-/** Retires a turn's maps once its last reader (the repair loop) is done. */
-export function retireTurnMaps(mapPaths: readonly string[]): void {
-  for (const mapPath of mapPaths) {
-    fs.rmSync(mapPath, { force: true });
-  }
+/**
+ * Publishes the map rendered by `renderTurnMap` beside the outcome and
+ * returns the instruction for the wire. `registerMap`, when given, learns
+ * the published path so the turn can retire its maps together.
+ */
+export function applyTurnMap(
+  prompt: string,
+  values: Readonly<Record<string, unknown>>,
+  facts: TurnMapFacts,
+  registerMap?: (mapPath: string) => void,
+  library: PromptLibrary = builtinPrompts(),
+): MappedAsk {
+  const rendered = renderTurnMap(prompt, values, facts, library);
+  const publishedPath = publishTurnMap(facts.outcomePath, rendered.map);
+  registerMap?.(publishedPath);
+  return {
+    prompt: rendered.instruction,
+    mapPath: publishedPath,
+    mapBytes: rendered.mapBytes,
+  };
 }
 
 /**

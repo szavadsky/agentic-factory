@@ -148,6 +148,14 @@ export interface MappedAsk {
   mapBytes?: number;
 }
 
+/** The pure render before publishing: the instruction and the map it points to, before the map file is published. */
+export interface RenderedTurnMap {
+  instruction: string;
+  map: string;
+  mapPath: string;
+  mapBytes: number;
+}
+
 /** The worktree's HEAD and porcelain status before the first tier call. */
 export interface GitTreeState {
   head: string;
