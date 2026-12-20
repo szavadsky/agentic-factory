@@ -1,27 +1,27 @@
 /**
  * The end of a dispatch wave: the drained stop, the steward, the stall PM,
  * kept-land and the plan checker. Only when every stage declines does the
- * iteration end at the boundary or as infra. The infra wait behind the stop
- * lives in `dispatch-infra-wait.ts`.
+ * iteration end at the boundary or as infra; `dispatch-boundary.ts` shapes
+ * the boundary result. The infra wait behind the stop lives in
+ * `dispatch-infra-wait.ts`.
  */
 import fs from "node:fs";
 import { errorMessage } from "../core/text.js";
 import { isOutageCause } from "../harness/fallback.js";
-import { formatCause, infraCause, makeCause } from "./cause.js";
-import { unresolvedConcernIds } from "./concern-unresolved.js";
+import { infraCause, makeCause } from "./cause.js";
 import { contextPackRelPath } from "./context-pack.js";
-import { openConcernIds } from "./context-pack/misc.js";
 import { deriveForRuntime } from "./derive.js";
-import { gatingCicdConcerns, hasGatingCicd } from "./dev-gating.js";
+import { hasGatingCicd } from "./dev-gating.js";
+import {
+  drainedResult,
+  promoteResult,
+  promoteTasks,
+  refreshedBoundaryView,
+  waveBoundaryResult,
+} from "./dispatch-boundary.js";
 import { runEpicCheckStage } from "./dispatch-epic-check.js";
 import { spawnEpicConsults } from "./dispatch-epic-consult.js";
-import {
-  activeHolds,
-  devGateCause,
-  gatingCicdDrainCause,
-  heldBoundaryCause,
-  stallStageNeeds,
-} from "./dispatch-holds.js";
+import { stallStageNeeds } from "./dispatch-holds.js";
 import {
   freshTurns,
   infraStopResult,
@@ -37,13 +37,8 @@ import {
 import { pollErrorResult, reloadHolds } from "./dispatch-poll.js";
 import { dispatchable, noteInfra } from "./dispatch-start.js";
 import { planCheckCause } from "./dispatch-state.js";
-import type {
-  ActiveHolds,
-  DispatchResult,
-  DispatchState,
-} from "./dispatch-types.js";
+import type { DispatchResult, DispatchState } from "./dispatch-types.js";
 import { applyUrgentDrain, urgentSteers } from "./dispatch-urgent.js";
-import { executeTaskAction } from "./flow.js";
 import { runKeptLand } from "./integrate.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile, stopFileCause } from "./launch-bounds.js";
@@ -58,8 +53,7 @@ import {
 } from "./plan-check.js";
 import { runStallPm } from "./pm.js";
 import { runSteward } from "./steward.js";
-import type { Cause, State, StepRecord } from "./types.js";
-import { headSha } from "./worktree.js";
+import type { State } from "./types.js";
 
 type Wave = DispatchResult | "continue";
 
@@ -238,131 +232,6 @@ async function runPlanCheckStage(
   return undefined;
 }
 
-/** Ready promote tasks, in slug order: their readiness stops the wave for the operator. */
-function promoteTasks(snapshot: State): string[] {
-  return Object.entries(snapshot.tasks)
-    .filter(([, task]) => task.status === "ready" && task.promote === true)
-    .map(([slug]) => slug)
-    .sort();
-}
-
-/**
- * A ready promote task drains the wave: no unstarted task begins, started turns
- * finish their flow, and the wave end stops the launch for the operator.
- */
-export function drainForPromote(state: DispatchState, snapshot: State): void {
-  if (state.drain !== undefined || state.cancelled) return;
-  const slugs = promoteTasks(snapshot);
-  if (slugs.length === 0) return;
-  state.drain = makeCause(
-    "boundary",
-    `promote task ${slugs.join(", ")} is ready: operator promotion pending`,
-  );
-}
-
-/**
- * Ends the wave at the operator barrier: each promote task is recorded finished
- * — the stop is its product — and the cause names the goal build to promote.
- */
-async function promoteResult(
-  state: DispatchState,
-  snapshot: State,
-  slugs: readonly string[],
-  turns: number,
-): Promise<DispatchResult> {
-  const tasks = await state.runtime.store.listTasks();
-  for (const slug of slugs) {
-    const task = tasks.find((candidate) => candidate.slug === slug);
-    if (!task) throw new Error(`promote task "${slug}" has no task file`);
-    await executeTaskAction(
-      state.runtime,
-      task,
-      { kind: "finish", slug },
-      state.iteration,
-      snapshot.tasks[slug]!,
-    );
-  }
-  const rev = (await headSha(state.runtime.paths.goalCheckout)).slice(0, 12);
-  return waveResult(state, "promote", turns, {
-    cause: makeCause(
-      "boundary",
-      `promote task ${slugs.join(", ")}: goal build ${rev} awaits promotion; promote it, then relaunch`,
-    ),
-  });
-}
-
-/** A drained iteration ends normally; the plan-check findings travel as its cause. */
-function drainedResult(state: DispatchState, turns: number): DispatchResult {
-  const checked = planCheckCause(state);
-  const drain = state.drain ?? makeCause("boundary", "drain requested");
-  const merged = checked && formatCause(checked) !== formatCause(drain);
-  return waveResult(state, "drained", turns, {
-    cause: merged
-      ? makeCause(
-          drain.kind === "budget" ? "budget" : "boundary",
-          `${formatCause(drain)}; ${formatCause(checked)}`,
-        )
-      : drain,
-  });
-}
-
-/** The boundary stop names remaining holds and plan-check findings. */
-function holdBoundaryResult(
-  state: DispatchState,
-  hold: ActiveHolds,
-  snapshot: State,
-  turns: number,
-): DispatchResult {
-  const heldCause = heldBoundaryCause(hold, snapshot);
-  const gateCause = devGateCause(hold);
-  const planCheckFinding = planCheckCause(state);
-  const cicdFinding = snapshot.cicdConcern
-    ? makeCause(
-        "boundary",
-        `open CI/CD concern (${snapshot.cicdConcern.kind}): ${snapshot.cicdConcern.summary}`,
-      )
-    : undefined;
-  const causes = [heldCause, gateCause, planCheckFinding, cicdFinding].filter(
-    (cause): cause is Cause => cause !== undefined,
-  );
-  const cause =
-    causes.length === 1
-      ? causes[0]
-      : causes.length > 1
-        ? makeCause("boundary", causes.map(formatCause).join("; "))
-        : undefined;
-  return waveResult(state, "boundary", turns, {
-    ...(cause ? { cause } : {}),
-    planCheck: state.planCheckVerdict,
-    allReadyHeld: heldCause !== undefined || gateCause !== undefined,
-  });
-}
-
-/** Re-derives snapshot and active holds after wave-end PM/checker mutations. */
-async function refreshedBoundaryView(
-  state: DispatchState,
-): Promise<{ hold: ActiveHolds; snapshot: State; records: StepRecord[] }> {
-  const tasks = await state.runtime.store.listTasks();
-  const records = await state.runtime.store.listRecords();
-  const snapshot = deriveForRuntime(state.runtime, tasks, records);
-  const pending = new Set(
-    (await scanInbox(state.runtime.store, { settleMs: 0 })).map(
-      (steer) => steer.id,
-    ),
-  );
-  return {
-    hold: activeHolds(
-      state.holds,
-      pending,
-      openConcernIds(records, tasks),
-      unresolvedConcernIds(records, tasks, state.holds),
-      gatingCicdConcerns(records),
-    ),
-    snapshot,
-    records,
-  };
-}
-
 /** Starts a drain and ends the wave if an urgent steer arrived during wave-end turns. */
 async function drainOnUrgent(
   state: DispatchState,
@@ -411,21 +280,6 @@ async function runRecoveryStages(
   const urgentAfterWave = await drainOnUrgent(state, await freshTurns(state));
   if (urgentAfterWave !== undefined) return urgentAfterWave;
   return undefined;
-}
-
-/** The wave's boundary end: a goal drain, a gating-CICD drain, or the holds result. */
-function waveBoundaryResult(
-  state: DispatchState,
-  end: Awaited<ReturnType<typeof refreshedBoundaryView>>,
-  gatingCicd: boolean,
-  turns: number,
-): DispatchResult {
-  if (state.drain !== undefined) return drainedResult(state, turns);
-  if (gatingCicd && parallelArchitectFlows(state.runtime)) {
-    state.drain = gatingCicdDrainCause(end.hold);
-    return drainedResult(state, turns);
-  }
-  return holdBoundaryResult(state, end.hold, end.snapshot, turns);
 }
 
 /**

@@ -1,4 +1,3 @@
 {
-  "src/kernel/dispatch-end.ts": "split-dispatch-end",
   "test/kernel/upscope-merge-follow-up.test.ts": "split-upscope-merge-follow-up-test"
 }
