@@ -1,11 +1,9 @@
 /**
  * Shared fixtures for the turn seam reap tests: the acpx runtime and
- * script builders, the non-reaping harness, and stray-process cleanup.
+ * script builders, and the non-reaping harness.
  */
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { hostOs } from "../../src/core/os/index.js";
 import { newSeamId } from "../../src/core/seam-marker.js";
 import type { AcpxRuntime } from "../../src/harness/acpx/turn/types.js";
 import { emptyUsage } from "../../src/harness/fake/index.js";
@@ -17,25 +15,16 @@ import type {
   TurnResult,
 } from "../../src/harness/types.js";
 import { SPAWN_ALLOWANCE_MS } from "../helpers/host-latency.js";
-import { seamEnv } from "../helpers/process.js";
+import { seamEnv, spawnObservedSleeper } from "../helpers/process.js";
 
-export const DETACH = "perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV'";
 // Spawn allowance plus room for test setup, so deadlines do not fire before setup completes.
 export const SETUP_ALLOWANCE_MS = SPAWN_ALLOWANCE_MS + 2_000;
 export const READY_TIMEOUT_MS = 5_000 + SPAWN_ALLOWANCE_MS;
 
-export function quote(value: string): string {
-  return `'${value.replaceAll("'", `'\\''`)}'`;
-}
-
-export function killGroupBestEffort(pgid: number | undefined): void {
-  if (pgid !== undefined && pgid > 1) hostOs().killGroup(pgid, "SIGKILL");
-}
-
-export function acpxRuntime(dir: string): AcpxRuntime {
+export function acpxRuntime(dir: string, binary: string): AcpxRuntime {
   return {
     id: "acpx-seam",
-    command: { binary: "bash", prefix: [] },
+    command: { binary, prefix: [] },
     acpx: { agent: "test", env: {} },
     retention: "short",
     sessionDir: dir,
@@ -71,15 +60,15 @@ export class NoReapHarness implements Harness {
   }
 
   async turn(req: TurnRequest): Promise<TurnResult> {
-    const child = spawn("sleep", ["10"], {
+    const stray = await spawnObservedSleeper({
       cwd: req.cwd,
-      detached: true,
-      stdio: "ignore",
       env: seamEnv(newSeamId()),
+      lifetimeMs: 120_000,
     });
-    child.unref();
-    const strayPid = child.pid!;
-    fs.writeFileSync(path.join(req.cwd, "noreap-stray.pid"), String(strayPid));
+    fs.writeFileSync(
+      path.join(req.cwd, "noreap-stray.json"),
+      JSON.stringify(stray),
+    );
     if (req.outcomePath) {
       fs.mkdirSync(path.dirname(req.outcomePath), { recursive: true });
       fs.writeFileSync(
@@ -107,12 +96,12 @@ export function fakeOmpScript(strayFile: string, promptDelayMs = 0): string {
   return `
 import fs from "node:fs";
 const sleeperMode = process.argv.includes("-e");
-if (sleeperMode) setInterval(() => {}, 1000);
+if (sleeperMode) { setTimeout(() => process.exit(0), 120_000); setInterval(() => {}, 1000); }
 import readline from "node:readline";
 import { spawn } from "node:child_process";
-const stray = sleeperMode ? { pid: process.pid, unref: () => {} } : spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { cwd: process.cwd(), detached: true, stdio: "ignore" });
+const stray = sleeperMode ? { pid: process.pid, unref: () => {} } : spawn(process.execPath, ["-e", "setTimeout(() => process.exit(0), 120_000); setInterval(() => {}, 1000)"], { cwd: process.cwd(), detached: true, stdio: "ignore", windowsHide: true });
 stray.unref();
-if (!sleeperMode) fs.writeFileSync(${JSON.stringify(strayFile)}, String(stray.pid));
+if (!sleeperMode) { if (stray.pid === undefined) process.exit(3); fs.writeFileSync(${JSON.stringify(strayFile)}, String(stray.pid)); }
 const write = (frame) => process.stdout.write(JSON.stringify(frame) + "\\n");
 write({ type: "ready", protocolVersion: 1 });
 let prompted = false;

@@ -1206,13 +1206,8 @@
       "owner": "windows-compat"
     },
     {
-      "file": "test/kernel/turn-seam-reap-acpx-omp.test.ts",
-      "reason": "native-pid seam fixture races with short-lived Windows processes under gate load; tests intermittently see owned workers as dead/unproven",
-      "owner": "windows-compat"
-    },
-    {
       "file": "test/kernel/turn-seam-reap.test.ts",
-      "reason": "native-pid seam fixture races with short-lived Windows processes under gate load; tests intermittently see owned workers as dead/unproven",
+      "reason": "every case is it.skipIf(process.platform === \"win32\") pending Windows compatibility; declared platform-only exclusion, never counted as executed",
       "owner": "windows-compat"
     },
     {
