@@ -134,8 +134,8 @@ describe("boundary steers held unprocessed until the next consult", () => {
       );
       expect(pmCalls).toHaveLength(2);
       for (const call of pmCalls) {
-        expect(call.prompt).not.toContain("s-wait");
-        expect(call.prompt).not.toContain("s-eval");
+        expect(promptWithMap(call)).not.toContain("s-wait");
+        expect(promptWithMap(call)).not.toContain("s-eval");
       }
     } finally {
       cleanupFlowRepo(repo);

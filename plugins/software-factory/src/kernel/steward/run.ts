@@ -244,7 +244,7 @@ async function stewardView(
 }> {
   const tasks = await runtime.store.listTasks();
   const records = await runtime.store.listRecords();
-  const state = derive(tasks, records, runtime.configs.process.flows);
+  const state = derive(tasks, records, runtime.configs.process.flows, runtime);
   const parked = await parkUnresolvedConflicts(
     runtime,
     tasks,
@@ -255,7 +255,7 @@ async function stewardView(
   const fresh = parked.size > 0 ? await runtime.store.listRecords() : records;
   const settled =
     parked.size > 0
-      ? derive(tasks, fresh, runtime.configs.process.flows)
+      ? derive(tasks, fresh, runtime.configs.process.flows, runtime)
       : state;
   return {
     tasks,

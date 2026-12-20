@@ -1,0 +1,1 @@
+- A decider now clears a verdict turn's unjudged edits only when it approves the verdict-edit signal itself, kernel script-resolve merges no longer masquerade as decider edits, and kept-branch landing reads the same verdict-edit state the reducer derives.

@@ -41,7 +41,7 @@ export async function collectGoalStats(
 ): Promise<GoalStats> {
   const tasks = await source.store.listTasks();
   const records = await source.store.listRecords();
-  const state = derive(tasks, records, source.flows);
+  const state = derive(tasks, records, source.flows, source.gateCatalog);
   const prices = source.prices ?? (await loadPriceTable(source.priceSource));
   return buildGoalStats({
     goal: path.basename(source.store.goalDir),

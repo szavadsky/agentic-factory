@@ -355,7 +355,12 @@ export async function syncSeparateHolds(
   }
   if (holding.length === 0) return changed;
   const holdingSet = new Set(holding);
-  const statuses = derive(tasks, records, runtime.configs.process.flows).tasks;
+  const statuses = derive(
+    tasks,
+    records,
+    runtime.configs.process.flows,
+    runtime,
+  ).tasks;
   for (const concernId of holding) {
     const file = existing.get(concernId);
     if (file === undefined && mode !== "separate") continue;

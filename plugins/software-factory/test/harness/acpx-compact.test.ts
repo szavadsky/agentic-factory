@@ -12,7 +12,8 @@ import { sessionCacheHot } from "../../src/kernel/sessions.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { installFakeClock } from "../helpers/fake-clock.js";
 import { request } from "./acpx-request.js";
-import { createAcpxStub, type AcpxStub } from "./acpx-stub.js";
+import { createAcpxStub } from "./acpx-stub.js";
+import type { AcpxStub } from "./acpx-stub-types.js";
 
 // Above the shared 30s wall: a stuck acpx command then fails on the harness's
 // own diagnostic instead of racing bun's 5s default under parallel load.

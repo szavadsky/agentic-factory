@@ -44,7 +44,6 @@ export {
   devCicdConcernFingerprint,
   devCicdFileFingerprint,
   ledgerCheckIdentities,
-  resolveDevCicdGateName,
 } from "./gate-identity-ledger-identities.js";
 export {
   FLIP_QUARANTINE_THRESHOLD,

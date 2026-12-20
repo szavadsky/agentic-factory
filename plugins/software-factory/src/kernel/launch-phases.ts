@@ -4,7 +4,7 @@
  * and the iteration facts that decide whether the launch continues.
  */
 import { formatCause, makeCause } from "./cause.js";
-import { derive, hasArchitectDecision } from "./derive.js";
+import { deriveForRuntime, hasArchitectDecision } from "./derive.js";
 import { postLaunchDigest } from "./digest.js";
 import { runDispatch } from "./dispatch.js";
 import {
@@ -117,11 +117,7 @@ async function runResumeRepair(it: IterationRun): Promise<void> {
     async () =>
       runSteerPm(runtime, {
         iteration: it.iteration,
-        state: derive(
-          tasks,
-          await store.listRecords(),
-          runtime.configs.process.flows,
-        ),
+        state: deriveForRuntime(runtime, tasks, await store.listRecords()),
         tasks,
         steers: [steer],
         cwd: runtime.paths.goalCheckout,
@@ -336,10 +332,10 @@ async function finishFront(
     return undefined;
   const { runtime, store } = it.run;
   if (frontEscalated(it)) return "escalated";
-  const afterDispatch = derive(
+  const afterDispatch = deriveForRuntime(
+    runtime,
     await store.listTasks(),
     await store.listRecords(),
-    runtime.configs.process.flows,
   );
   const unfinished = unfinishedTasks(afterDispatch);
   const landed =
@@ -403,11 +399,7 @@ async function settleIteration(
   ) {
     it.dispatchCause = it.dispatchCause ?? it.stopCause;
   }
-  const afterStop = derive(
-    await store.listTasks(),
-    records,
-    runtime.configs.process.flows,
-  );
+  const afterStop = deriveForRuntime(runtime, await store.listTasks(), records);
   const stopped = it.ended !== undefined;
   const status = statusForIteration({
     decision: it.decision,

@@ -11,7 +11,7 @@ import type { InfraIncident } from "./infra-types.js";
 import type { LaunchResult, RunGoalOptions } from "./launch-types.js";
 import { recoverLaunch } from "./recovery.js";
 import type { KernelRuntime } from "./types.js";
-import { unrelatedHistoryOf } from "./worktree/checkout.js";
+import { unrelatedHistoryOf } from "./worktree/unrelated-history.js";
 
 /** The evidence handed to the infra agent: where recovery failed and what it was. */
 function recoveryEvidence(goal: string, source: string, err: unknown): string {
@@ -52,6 +52,7 @@ async function recoveryStop(
       await runtime.store.listTasks(),
       await runtime.store.listRecords(),
       runtime.configs.process.flows,
+      runtime,
     ),
     stop: "infra",
     cause,

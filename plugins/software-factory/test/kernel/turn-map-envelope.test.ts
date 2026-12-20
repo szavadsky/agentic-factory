@@ -9,7 +9,11 @@ import {
 } from "../../src/kernel/agent/turn-map.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
-import { loadPromptLibrary } from "../../src/kernel/prompts.js";
+import {
+  loadPromptLibrary,
+  shellQuote,
+  type PromptLibrary,
+} from "../../src/kernel/prompts.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { setupAgentRuntime } from "./agent-runtime-fixtures.js";
 import {
@@ -74,7 +78,46 @@ function rangeText(map: string, range: SectionRange): string {
     .join("\n");
 }
 
-describe("pointer envelope", () => {
+describe("pointer instruction", () => {
+  it("gives a small ask a readable map and a bounded overlayable instruction", () => {
+    const dir = makeTmp("factory-envelope-");
+    try {
+      const outcomePath = path.join(dir, "outcome.yaml");
+      const facts = {
+        outcomePath,
+        cwd: dir,
+        step: "implement",
+        promptName: "implementer",
+        validateCmd: "factory validate",
+      };
+      const result = applyTurnMap(
+        "short instruction",
+        { task_path: "/g/tasks/a.md" },
+        facts,
+      );
+      expect(bytes(result.prompt)).toBeLessThanOrEqual(
+        TURN_MAP_MAX_PROMPT_BYTES,
+      );
+      expect(result.mapPath).toBeDefined();
+      expect(result.prompt).toContain(mapPathOf(result.prompt));
+      expect(result.prompt).toContain("§instruction");
+      expect(result.prompt).toContain(outcomePath);
+      expect(result.prompt).toContain("factory validate");
+      expect(result.prompt).toContain(shellQuote(outcomePath));
+      expect(result.prompt).toContain("`/g/tasks/a.md`");
+      expect(result.prompt).not.toContain("short instruction");
+      const map = mapTextOf(result);
+      expect(map).toContain("## instruction");
+      expect(map).toContain("short instruction");
+      expect(map).toContain("`/g/tasks/a.md`");
+      expect(map).toContain("factory validate");
+      expect(result.mapBytes).toBe(bytes(map));
+      expect(fs.existsSync(result.mapPath!)).toBe(true);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("envelopes a large static role, keeping entry points inline", async () => {
     const dir = makeTmp("factory-envelope-");
     try {
@@ -105,7 +148,51 @@ describe("pointer envelope", () => {
     }
   });
 
-  it("envelopes repeated small findings and transformed inputs", async () => {
+  it("keeps prepared material off the wire even below the extraction threshold", () => {
+    const dir = makeTmp("factory-envelope-");
+    try {
+      const facts = {
+        outcomePath: path.join(dir, "outcome.yaml"),
+        cwd: dir,
+        step: "implement",
+        promptName: "implementer",
+      };
+      const findings = "- small finding MARKER";
+      const concerns = "- small concern MARKER";
+      const diff = "small diff MARKER";
+      const example = "OUTCOME EXAMPLE MARKER";
+      const prompt = ["ROLE", findings, concerns, diff, example].join("\n");
+      const result = applyTurnMap(
+        prompt,
+        {
+          findings,
+          concerns,
+          plan_diff: diff,
+          outcome_schema: example,
+        },
+        facts,
+      );
+      expect(bytes(result.prompt)).toBeLessThanOrEqual(
+        TURN_MAP_MAX_PROMPT_BYTES,
+      );
+      for (const value of [findings, concerns, diff, example]) {
+        expect(result.prompt).not.toContain(value);
+      }
+      const map = mapTextOf(result);
+      expect(map).toContain("## findings");
+      expect(map).toContain("## concerns");
+      expect(map).toContain("## plan_diff");
+      expect(map).toContain("## outcome_schema");
+      for (const value of [findings, concerns, diff, example]) {
+        expect(map).toContain(value);
+      }
+      expect(map).toContain("§findings");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("envelopes repeated small findings and transformed inputs", () => {
     const dir = makeTmp("factory-envelope-");
     try {
       const repeated = Array.from(
@@ -127,7 +214,6 @@ describe("pointer envelope", () => {
         TURN_MAP_MAX_PROMPT_BYTES,
       );
       expect(first.prompt).not.toContain("small finding");
-      expect(first.prompt).toContain("Validate before ending the turn");
       expect(first.prompt).toContain("factory validate");
       expect(mapTextOf(first)).toContain(repeated);
 
@@ -151,11 +237,175 @@ describe("pointer envelope", () => {
       expect(map).toContain("## instruction");
       expect(map).toContain(transformedPrompt);
     } finally {
-      await cleanup(dir);
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  it("leaves a short ask unchanged and a fitting extraction inline", async () => {
+  it("selects initial, resumed and repair templates with controlled inputs", async () => {
+    const { root, fake, runtime } =
+      await setupAgentRuntime("factory-envelope-");
+    const builtinDir = makeTmp("factory-envelope-prompts-");
+    const promptDir = makeTmp("factory-envelope-prompt-overrides-");
+    try {
+      const taskPath = "/g/tasks/controlled.md";
+      const session: SessionRef = {
+        harness: "fake",
+        id: "s-1",
+        cwd: root,
+        model: { id: "fake-implementer" },
+        lastRequestStartedAt: new Date().toISOString(),
+        retentionTier: "short",
+        compacted: false,
+      };
+      const run = async (
+        round: number,
+        opts: {
+          session?: SessionRef;
+          validate?: () => string[];
+        } = {},
+      ) => {
+        const mapTexts: string[] = [];
+        const prompts: string[] = [];
+        if (opts.validate) {
+          fake.script((req, ctx) => {
+            prompts.push(req.prompt);
+            mapTexts.push(fs.readFileSync(mapPathOf(req.prompt), "utf8"));
+            ctx.writeOutcome({ status: "done", summary: "first" });
+            return fakeTurnResult(req);
+          });
+          fake.script((req, ctx) => {
+            prompts.push(req.prompt);
+            mapTexts.push(fs.readFileSync(mapPathOf(req.prompt), "utf8"));
+            ctx.writeOutcome({ status: "done", summary: "repaired" });
+            return fakeTurnResult(req);
+          });
+        } else {
+          fake.script((req, ctx) => {
+            prompts.push(req.prompt);
+            mapTexts.push(fs.readFileSync(mapPathOf(req.prompt), "utf8"));
+            ctx.writeOutcome({ status: "done", summary: "done" });
+            return fakeTurnResult(req);
+          });
+        }
+        const result = await runAgentTurn(runtime, {
+          target: resolveTurn(
+            runtime,
+            "implementer",
+            "implementer",
+            undefined,
+            opts.session,
+          ),
+          cwd: root,
+          meta: { iteration: 1, slug: "a", step: "implement", round },
+          vars: {
+            ...implementerVars,
+            task_path: taskPath,
+            findings: opts.validate ? "PREVIOUS-FINDINGS" : "",
+          },
+          expectation: "any",
+          ...(opts.session ? { session: opts.session } : {}),
+          ...(opts.validate ? { validate: opts.validate } : {}),
+        });
+        return { mapTexts, prompts, result };
+      };
+      const writePrompt = (relativePath: string, content: string) => {
+        const filePath = path.join(promptDir, relativePath);
+        fs.mkdirSync(path.dirname(filePath), { recursive: true });
+        fs.writeFileSync(filePath, content);
+      };
+      writePrompt(
+        "top/initial/implementer.md",
+        "INITIAL-ROLE-MARKER {{task_path}} {{findings}}",
+      );
+      writePrompt(
+        "top/resumed/implementer.md",
+        "RESUMED-ROLE-MARKER {{task_path}} {{findings}}",
+      );
+      writePrompt(
+        "top/messages/delivery-repair.md",
+        "REPAIR-ROLE-MARKER {{findings}} {{outcome_schema}}",
+      );
+      writePrompt(
+        "top/messages/turn-map-instruction.md",
+        "Context map prepared for you: `{{context_map_path}}` — " +
+          "CONTROLLED-INSTRUCTION-MARKER\n§{{context_map_instruction_section}}" +
+          "\n- task file: `{{task_path}}`\n- worktree: `{{context_map_cwd}}`" +
+          "\n- outcome: `{{outcome_path}}`\n{{validate_invocation}}",
+      );
+      writePrompt(
+        "top/messages/turn-map.md",
+        "CONTROLLED-MAP-MARKER\n" +
+          "- recovered task: `{{task_path}}`\n" +
+          "- recovered worktree: `{{context_map_cwd}}`\n" +
+          "{{context_map_sections}}",
+      );
+      const controlled = loadPromptLibrary({
+        builtinDir,
+        overrideDirs: [promptDir],
+        defaults: { ...runtime.prompts.defaults },
+      });
+      runtime.prompts = controlled;
+
+      const initial = await run(1);
+      expect(initial.mapTexts).toHaveLength(1);
+      expect(initial.prompts[0]).toContain("CONTROLLED-INSTRUCTION-MARKER");
+      expect(initial.prompts[0]).toContain(`- task file: \`${taskPath}\``);
+      expect(initial.prompts[0]).toContain(`- worktree: \`${root}\``);
+      expect(initial.mapTexts[0]).toContain("CONTROLLED-MAP-MARKER");
+      expect(initial.mapTexts[0]).toContain("INITIAL-ROLE-MARKER");
+      expect(initial.mapTexts[0]).not.toContain("RESUMED-ROLE-MARKER");
+      expect(initial.mapTexts[0]).toContain(
+        `- recovered task: \`${taskPath}\``,
+      );
+      expect(initial.mapTexts[0]).toContain(
+        `- recovered worktree: \`${root}\``,
+      );
+
+      const resumed = await run(2, { session });
+      expect(resumed.mapTexts).toHaveLength(1);
+      expect(resumed.mapTexts[0]).toContain("RESUMED-ROLE-MARKER");
+      expect(resumed.mapTexts[0]).not.toContain("INITIAL-ROLE-MARKER");
+      expect(resumed.prompts[0]).toContain("CONTROLLED-INSTRUCTION-MARKER");
+      expect(resumed.prompts[0]).toContain(`\`${taskPath}\``);
+      expect(resumed.mapTexts[0]).toContain(
+        `- recovered task: \`${taskPath}\``,
+      );
+      expect(resumed.mapTexts[0]).toContain(
+        `- recovered worktree: \`${root}\``,
+      );
+
+      let validations = 0;
+      const repaired = await run(1, {
+        validate: () => (++validations === 1 ? ["REPAIR-FINDING-X"] : []),
+      });
+      expect(repaired.prompts).toHaveLength(2);
+      expect(repaired.mapTexts).toHaveLength(2);
+      expect(repaired.mapTexts[1]).toContain("REPAIR-ROLE-MARKER");
+      expect(repaired.mapTexts[1]).toContain("REPAIR-FINDING-X");
+      expect(repaired.mapTexts[1]).not.toContain("INITIAL-ROLE-MARKER");
+      expect(repaired.prompts[1]).toContain("CONTROLLED-INSTRUCTION-MARKER");
+      expect(repaired.prompts[1]).not.toContain("REPAIR-FINDING-X");
+      // The repair path recovers the assignment from the controlled map
+      // entry points, not the shipped template's labels.
+      expect(repaired.mapTexts[1]).toContain(
+        `- recovered task: \`${taskPath}\``,
+      );
+      expect(repaired.mapTexts[1]).toContain(
+        `- recovered worktree: \`${root}\``,
+      );
+      expect(repaired.prompts[1]).toContain(`- task file: \`${taskPath}\``);
+      expect(repaired.prompts[1]).toContain(`- worktree: \`${root}\``);
+      expect(repaired.result.outcome?.summary).toBe("repaired");
+    } finally {
+      await cleanup(root);
+      fs.rmSync(builtinDir, { recursive: true, force: true });
+      fs.rmSync(promptDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("pointer instruction runtime", () => {
+  it("reuses an identical map within a turn and isolates a distinct ask", () => {
     const dir = makeTmp("factory-envelope-");
     try {
       const facts = {
@@ -163,15 +413,32 @@ describe("pointer envelope", () => {
         cwd: dir,
         step: "implement",
         promptName: "implementer",
+        validateCmd: "factory validate",
       };
-      const short = applyTurnMap("short instruction", {}, facts);
-      expect(short.prompt).toBe("short instruction");
-      expect(short.mapPath).toBeUndefined();
+      const prompt = "short instruction";
+      const values = { task_path: "/g/tasks/a.md" };
+      const first = applyTurnMap(prompt, values, facts);
+      const second = applyTurnMap(prompt, values, facts);
+      expect(first.mapPath).toBeDefined();
+      expect(second.mapPath).toBe(first.mapPath);
 
+      const distinct = applyTurnMap(
+        "different short instruction",
+        values,
+        facts,
+      );
+      expect(distinct.mapPath).toBeDefined();
+      expect(distinct.mapPath).not.toBe(first.mapPath);
+
+      // Every ask is mapped, however close to the bound it already is.
       const nearCap = "x".repeat(TURN_MAP_MAX_PROMPT_BYTES - 1);
       const nearCapResult = applyTurnMap(nearCap, {}, facts);
-      expect(nearCapResult.prompt).toBe(nearCap);
-      expect(nearCapResult.mapPath).toBeUndefined();
+      expect(nearCapResult.mapPath).toBeDefined();
+      expect(bytes(nearCapResult.prompt)).toBeLessThanOrEqual(
+        TURN_MAP_MAX_PROMPT_BYTES,
+      );
+      expect(nearCapResult.prompt).not.toBe(nearCap);
+      expect(mapTextOf(nearCapResult)).toContain(nearCap);
 
       const evidence = large("FITS");
       const fitted = applyTurnMap(
@@ -182,25 +449,86 @@ describe("pointer envelope", () => {
       expect(bytes(fitted.prompt)).toBeLessThanOrEqual(
         TURN_MAP_MAX_PROMPT_BYTES,
       );
-      expect(fitted.prompt).toContain("§evidence");
+      expect(fitted.prompt).toContain("§instruction");
       expect(fitted.prompt).toContain("Sections index");
-      expect(fitted.prompt).toContain("Do it");
-      expect(fitted.prompt).toContain("end");
       expect(fitted.prompt).not.toContain("FITS line");
+      expect(fitted.prompt).not.toContain("Do it");
       const map = mapTextOf(fitted);
       expect(map).toContain(evidence);
-      expect(map).not.toContain("## instruction");
+      expect(map).toContain("## instruction");
       const fittedRanges = sectionIndex(map);
-      expect(fittedRanges).toHaveLength(1);
-      const evidenceRange = fittedRanges[0]!;
-      expect(evidenceRange.name).toBe("evidence");
+      expect(fittedRanges.map((range) => range.name)).toEqual([
+        "instruction",
+        "evidence",
+      ]);
+      const evidenceRange = fittedRanges.find(
+        (range) => range.name === "evidence",
+      )!;
       expect(rangeText(map, evidenceRange)).toBe(evidence);
       expect(evidenceRange.bytes).toBe(bytes(evidence));
+      const fittedInstruction = fittedRanges.find(
+        (range) => range.name === "instruction",
+      )!;
+      expect(rangeText(map, fittedInstruction)).toBe("Do it\n§evidence\nend");
     } finally {
-      await cleanup(dir);
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 
+  it("indexes every section exactly when a value before the block contains a Sections heading", () => {
+    const dir = makeTmp("factory-envelope-");
+    try {
+      const findings = "alpha\n## Sections\nbeta";
+      const prompt = "ask above\n" + findings;
+      const library: PromptLibrary = {
+        defaults: {},
+        placeholders: () => [],
+        child: () => library,
+        render: (fragment, vars = {}) =>
+          fragment === "turn-map"
+            ? `${String(vars.findings)}\n${String(vars.context_map_sections)}`
+            : `\`Context map prepared for you: ${String(vars.context_map_path)}\` §${String(vars.context_map_instruction_section)}`,
+      };
+      const result = applyTurnMap(
+        prompt,
+        { findings },
+        {
+          outcomePath: path.join(dir, "outcome.yaml"),
+          cwd: dir,
+          step: "implement",
+          promptName: "implementer",
+        },
+        undefined,
+        library,
+      );
+      const map = mapTextOf(result);
+      const entries = [
+        ...map.matchAll(
+          /^- §(.+) — lines (\d+)-(\d+) \(1-based inclusive\), (\d+) bytes$/gm,
+        ),
+      ].map((match) => ({
+        name: match[1]!,
+        start: Number(match[2]!),
+        end: Number(match[3]!),
+        bytes: Number(match[4]!),
+      }));
+      expect(entries.map((entry) => entry.name)).toEqual([
+        "instruction",
+        "findings",
+      ]);
+      const expectedBodies: Record<string, string> = {
+        instruction: "ask above\n§findings",
+        findings,
+      };
+      for (const entry of entries) {
+        const body = rangeText(map, entry);
+        expect(body).toBe(expectedBodies[entry.name]!);
+        expect(entry.bytes).toBe(Buffer.byteLength(body, "utf8"));
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
   it("indexes exact ranges for Unicode, multiline, and internal headings", async () => {
     const { root, fake, runtime } =
       await setupAgentRuntime("factory-envelope-");
@@ -363,7 +691,6 @@ describe("pointer envelope live roles", () => {
       expect(sent).toContain("`/g/tasks/a.md`");
       expect(sent).toContain(sentOutcomePath);
       expect(mapText).toContain("## instruction");
-      expect(mapText).toContain("You implement one task");
       expect(result.record.promptBytes).toBe(bytes(sent));
       expect(result.record.packBytes).toBe(bytes(mapText));
     } finally {
@@ -408,7 +735,7 @@ describe("pointer envelope live roles", () => {
       });
       expect(bytes(sent)).toBeLessThanOrEqual(TURN_MAP_MAX_PROMPT_BYTES);
       expect(sent).toContain("`/g/tasks/a.md`");
-      expect(mapText).toContain("continuing this session");
+      expect(mapText).toContain("## instruction");
     } finally {
       await cleanup(root);
     }
@@ -428,6 +755,10 @@ describe("pointer envelope live roles", () => {
           "top/messages/delivery-repair":
             `${bigStatic}\n{{findings}}\n{{outcome_schema}}\n` +
             "Write the corrected outcome to {{outcome_path}}",
+          "top/messages/turn-map-instruction":
+            "Context map prepared for you: `{{context_map_path}}` " +
+            "§{{context_map_instruction_section}} {{validate_invocation}}",
+          "top/messages/turn-map": "{{context_map_sections}}",
         },
         defaults: { ...runtime.prompts.defaults },
       });

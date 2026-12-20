@@ -400,6 +400,7 @@ async function settleGates(
       await recordSyncConflict(runtime, meta, synced.paths, synced.detail);
       return {};
     }
+    if (synced.kind === "refused") return {};
   }
   // QA may accept the very tree the preceding checks judged. Its own edits
   // change the tree, so they still gate before the reviewer reads them.

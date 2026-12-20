@@ -80,7 +80,7 @@ async function marksMergedFinishedTasksFrozenReadPart2(
 
   fake.script((req, ctx) => {
     const line = (slug: string) =>
-      req.prompt
+      promptWithMap(req)
         .split("\n")
         .find((candidate) => candidate.includes(`- ${slug} |`)) ?? "";
     expect(line("alpha")).toBe("");

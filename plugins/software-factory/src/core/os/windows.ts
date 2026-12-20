@@ -22,6 +22,7 @@ import { scriptPath } from "../package-root.js";
 import { stampScratchOwner } from "../scratch-owner.js";
 import { normalizedDirs, pathApi, priorityApi, signalApi } from "./shared.js";
 import type {
+  LockingProcess,
   Os,
   OsPrimitives,
   OsProcess,
@@ -35,6 +36,7 @@ import { killProcessTree } from "./windows-kill.js";
 import type { WindowsKillSymbols } from "./windows-kill-types.js";
 import { windowsSpawnApi } from "./windows-create-process.js";
 import { windowsShellScratchApi } from "./windows-scratch.js";
+import { windowsLockingProcessesComposite } from "./windows-lock.js";
 
 /** The hidden-console wrapper script, run by the factory's own Bun. */
 const CONSOLE_WRAPPER = scriptPath(
@@ -417,6 +419,11 @@ export function windowsOs(
         return process;
       });
     },
+    lockingProcesses: (paths) =>
+      windowsLockingProcessesComposite(
+        paths,
+        table()?.map((row) => row.pid),
+      ),
     processStartTime: (pid) => {
       if (pid <= 0) return undefined;
       const row = table()?.find((entry) => entry.pid === pid);

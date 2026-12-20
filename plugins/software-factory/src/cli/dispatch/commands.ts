@@ -7,6 +7,7 @@ import { pluginManifestPath } from "../../core/package-root.js";
 import yaml from "yaml";
 import { formatCause } from "../../kernel/cause.js";
 import { cleanGoal } from "../../kernel/clean.js";
+import { devCicdGateCatalog } from "../../kernel/dev-cicd-gates.js";
 import {
   loadConfigs,
   resolveArtifactRoot,
@@ -268,6 +269,7 @@ async function statsCommand(
       await collectGoalStats({
         store,
         flows: configs.process.flows,
+        gateCatalog: devCicdGateCatalog({ store, configs }),
         priceIds: configs.run.priceIds,
         effortLevels: aliasEffortLevels(configs.run),
         prices,

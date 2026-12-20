@@ -37,7 +37,7 @@ export async function sinceGoal(
     bound,
     tasks,
     records,
-    state: derive(tasks, records, configs.process.flows),
+    state: derive(tasks, records, configs.process.flows, { store, configs }),
   });
   return { goal, report };
 }

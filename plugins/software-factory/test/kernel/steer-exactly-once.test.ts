@@ -330,8 +330,10 @@ function injectedSteerIsClaimedOnce(): void {
               10_000,
               "the running PM turn was not steered",
             );
-            expect(message).toContain("s2");
-            expect(message).toContain("Add a beta note.");
+            expect(promptWithMap({ prompt: message })).toContain("s2");
+            expect(promptWithMap({ prompt: message })).toContain(
+              "Add a beta note.",
+            );
             // A task route is accepted only when its answer is backed by a
             // task-file change; the amendment is the route's write.
             fs.appendFileSync(
@@ -414,8 +416,10 @@ function injectedSteerStaysSeenWithoutRoutes(): void {
             10_000,
             "the running PM turn was not steered",
           );
-          expect(message).toContain("s2");
-          expect(message).toContain("Add a beta note.");
+          expect(promptWithMap({ prompt: message })).toContain("s2");
+          expect(promptWithMap({ prompt: message })).toContain(
+            "Add a beta note.",
+          );
           ctx.writeOutcome(
             outcome({
               summary: "no routes committed",

@@ -19,7 +19,7 @@
 import { deriveConcerns } from "./concern-dispositions.js";
 import { devLaneAllows } from "./dev-gating.js";
 import { drainAllows, holdAllows, turnAllows } from "./dispatch-admit.js";
-import { failedStallSeq } from "./dispatch-holds.js";
+import { blockingStallSeq } from "./dispatch-holds.js";
 import {
   awaitHeldWindow,
   pollErrorResult,
@@ -218,7 +218,11 @@ function triggerStanding(
     tasks,
     holds: state.holds,
   }).concerns;
-  const failure = failedStallSeq(records, state.iteration);
+  const failure = blockingStallSeq(
+    records,
+    state.iteration,
+    state.launchSeqAfter,
+  );
   if (failure > 0) {
     const raisedAfter = [...ids].some(
       (id) => (derived.get(id)?.lastSeq ?? 0) > failure,
@@ -324,7 +328,8 @@ function concernWait(
  * later pass once no startable candidate remains (wave exhaustion included),
  * the window having kept the set's age. A recorded failed attempt owns its
  * raise batch: no new turn until a concern is raised again after it, so a
- * failed batch never busy-loops. A steer batch inside its debounce defers
+ * failed batch never busy-loops; a failure recorded before this launch does
+ * not own the batch on resume. A steer batch inside its debounce defers
  * the debounced concern turn either way: the steer turn claims first and may
  * judge the concerns it names. The fast path ignores both gates.
  */

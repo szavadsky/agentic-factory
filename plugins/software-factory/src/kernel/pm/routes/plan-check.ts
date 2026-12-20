@@ -14,14 +14,9 @@ import type {
   TaskFile,
 } from "../../types.js";
 import { concernTexts } from "../concern-fold.js";
-import {
-  failureReasons,
-  NO_TURN_INPUTS,
-  rungSteps,
-  runPmTurn,
-  setupPmTurn,
-} from "../ladder.js";
+import { failureReasons, rungSteps, setupPmTurn } from "../ladder.js";
 import { openTaskTexts, refreshBulletRevisions } from "../plan-bullets.js";
+import { NO_TURN_INPUTS, runPmTurn } from "../pm-turn.js";
 import { planCheckPmBrief } from "../prompts-briefs.js";
 import { planCheckLadderNote } from "../prompts.js";
 import {

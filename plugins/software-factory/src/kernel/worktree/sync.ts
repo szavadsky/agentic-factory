@@ -3,7 +3,7 @@
 import path from "node:path";
 import { commitAll, isAncestor } from "../../core/git/commit.js";
 import { GitError, git } from "../../core/git/exec.js";
-import { unmergedFiles } from "../../core/git/merge.js";
+import { WorktreeConflictError, unmergedFiles } from "../../core/git/merge.js";
 import { errorMessage } from "../../core/text.js";
 import { gateScratchDirs } from "../gate-command.js";
 import {
@@ -243,8 +243,10 @@ async function computeDroppedGoalChange(
  * dirty tree here is crash residue or an operator edit), then merged. A
  * clean merge is committed under the repo identity, which is how
  * containment reads it as the kernel's; a conflict stays in flight for the
- * caller's one extra turn to resolve. Unreadable preservation evidence
- * stops the sync as dropped/unresolved, never current.
+ * caller's one extra turn to resolve. A conflicted worktree refuses the
+ * merge, reported as `refused` with its paths/cause as the detail.
+ * Unreadable preservation evidence stops the sync as dropped/unresolved,
+ * never current.
  */
 export async function syncBranch(
   runtime: KernelRuntime,
@@ -279,22 +281,28 @@ export async function syncBranch(
       return { kind: "dropped", head, commit, paths: dropped };
     return { kind: "current", head, commit };
   }
-  await commitAll(
-    repoFor(runtime, paths),
-    worktree,
-    "factory: commit uncommitted work before sync",
-    { exclude: gateScratchDirs(runtime.configs.repo.gates) },
-  );
-  const attempt = await mergeRef(
-    worktree,
-    head,
-    repoFor(runtime, paths).identityEnv(),
-    {
-      leaveConflict: true,
-    },
-  );
-  if (!attempt.ok) return { kind: "conflict", head, paths: attempt.paths };
-  return { kind: "merged", head, commit: await headCommit(worktree) };
+  try {
+    await commitAll(
+      repoFor(runtime, paths),
+      worktree,
+      "factory: commit uncommitted work before sync",
+      { exclude: gateScratchDirs(runtime.configs.repo.gates) },
+    );
+    const attempt = await mergeRef(
+      worktree,
+      head,
+      repoFor(runtime, paths).identityEnv(),
+      {
+        leaveConflict: true,
+      },
+    );
+    if (!attempt.ok) return { kind: "conflict", head, paths: attempt.paths };
+    return { kind: "merged", head, commit: await headCommit(worktree) };
+  } catch (error) {
+    if (error instanceof WorktreeConflictError)
+      return { kind: "refused", head, detail: error.message };
+    throw error;
+  }
 }
 
 /**

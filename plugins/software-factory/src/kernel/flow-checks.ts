@@ -43,6 +43,7 @@ export async function runChecks(
       await recordSyncConflict(runtime, meta, synced.paths, synced.detail);
       return {};
     }
+    if (synced.kind === "refused") return {};
   }
   // Gate attribution never races an in-flight base check or recheck.
   await waitForInFlightBaseChecks(runtime.store.goalDir);

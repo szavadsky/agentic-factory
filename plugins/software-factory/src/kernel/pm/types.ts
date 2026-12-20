@@ -1,9 +1,9 @@
-import type { SessionRef, Stop } from "../../harness/types.js";
+import type { LiveAgents, SessionRef, Stop } from "../../harness/types.js";
 import type { ForwardedConcern } from "../context-pack/types.js";
 import type { OpenDebt } from "../derive.js";
 import type { Steer } from "../mailbox.js";
 import type { PlanFile } from "../plan-file.js";
-import type { Outcome } from "../types.js";
+import type { Outcome, TaskFile } from "../types.js";
 import type { PmTaskBaseline } from "./plan-sessions-types.js";
 import type { StoredBaseline } from "./plan-sessions-types.js";
 import type { PM_RULES } from "./rules.js";
@@ -153,6 +153,35 @@ export interface PmTurnSetup {
   baselineKeys: Set<string>;
   /** baseline this turn's plan diff was computed against; the write proof compares persisted files against it before the rung can be accepted or a new baseline stored. */
   bulletBaseline: StoredBaseline | null;
+}
+
+export interface PmTurnInput {
+  round: number;
+  mode: PmTurnMode;
+  planList: string;
+  /** A derive rung's plan diff; every route that has no plan baseline passes none. */
+  planDiff?: string;
+  tasks: TaskFile[];
+  /** Slugs running right now, named in the brief so a fold-pending judgement is possible. */
+  running?: RunningSlugs;
+  repair: string;
+  steers: string;
+  stalls: string;
+  planChecks: string;
+  concerns: string;
+  /** The session this turn continues; a first derive turn resumes the last accepted one. */
+  session?: SessionRef;
+  /** The task baseline matching the resumed session, when one is continued. */
+  taskBaseline?: PmTaskBaseline;
+  /** A derive rung compacts its ended session for the next derive to resume. */
+  compact?: boolean;
+  /**
+   * The pre-turn snapshot, persisted durably before the turn runs so a
+   * mid-turn death can roll back at restart. Absent turns run unguarded.
+   */
+  snapshot?: TurnSnapshot;
+  /** A steer turn only: the live session handle, for injecting a late steer. */
+  onLive?: (agents: LiveAgents) => void;
 }
 
 /** A steer batch grouped by the PM that routes it, goal first then epics in order. */

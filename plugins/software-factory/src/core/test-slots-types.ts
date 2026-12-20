@@ -30,5 +30,15 @@ export interface SlotRequest {
   onWait?: () => void;
 }
 
+/**
+ * Result of reading a claim file: `absent` when no claim file exists,
+ * `unreadable` when one exists but cannot be read, and `text` carrying
+ * the file's contents when it was read successfully.
+ */
+export type ClaimRead =
+  | { kind: "absent" }
+  | { kind: "unreadable" }
+  | { kind: "text"; text: string };
+
 /** Releases the slot; idempotent and synchronous so an exit hook can call it. */
 export type SlotRelease = () => void;

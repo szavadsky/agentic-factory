@@ -1,5 +1,6 @@
 /** Per-goal stats: spend, tokens, turns and waste derived from records. */
 
+import type { DevCicdGateCatalog } from "./dev-cicd-types.js";
 import type { PriceSource } from "./openrouter.js";
 import type { PriceTable } from "./pricing.js";
 import type {
@@ -53,6 +54,8 @@ export interface GoalStatsInput {
 export interface GoalStatsSource {
   store: ArtifactStore;
   flows: Record<string, FlowDefinition>;
+  /** Repo gates resolved for dev CI/CD incident green matching. */
+  gateCatalog?: DevCicdGateCatalog;
   priceIds?: Record<string, string>;
   /** Effort levels the run aliases name, for stripping an adapter-kept suffix. */
   effortLevels?: readonly string[];

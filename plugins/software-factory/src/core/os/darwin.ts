@@ -22,6 +22,7 @@ import {
   signalApi,
 } from "./shared.js";
 import type {
+  LockingProcess,
   Os,
   OsPrimitives,
   OsProcess,
@@ -77,6 +78,41 @@ function cwdTable(primitives: OsPrimitives): Map<number, string> {
   } catch {
     return new Map();
   }
+}
+
+/**
+ * Processes holding any of `paths` open, per `lsof -Fpn -- <paths>`:
+ * `p<pid>` opens a process, `n<path>` names an open file. Only entries
+ * naming a wanted path are kept; `undefined` when lsof cannot run.
+ */
+function darwinLockingProcesses(
+  primitives: OsPrimitives,
+  paths: readonly string[],
+): LockingProcess[] | undefined {
+  let text: string;
+  try {
+    text = primitives.exec(LSOF, ["-Fpn", "--", ...paths]);
+  } catch {
+    return undefined;
+  }
+  const wanted = new Set(paths);
+  const seen = new Set<string>();
+  const locking: LockingProcess[] = [];
+  let pid: number | undefined;
+  for (const line of text.split("\n")) {
+    if (line.startsWith("p")) {
+      const parsed = Number(line.slice(1));
+      pid = Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+    } else if (line.startsWith("n") && pid !== undefined) {
+      const filePath = line.slice(1);
+      if (!wanted.has(filePath)) continue;
+      const key = `${pid}\0${filePath}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      locking.push({ pid, lockedPath: filePath });
+    }
+  }
+  return locking;
 }
 
 /**
@@ -363,6 +399,7 @@ export function darwinOs(primitives: OsPrimitives): Os {
   return {
     platform: "darwin",
     processes: () => darwinProcessTable(primitives),
+    lockingProcesses: (paths) => darwinLockingProcesses(primitives, paths),
     processStartTime: (pid) => {
       try {
         const start = primitives

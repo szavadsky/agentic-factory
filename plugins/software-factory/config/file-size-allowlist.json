@@ -1,14 +1,4 @@
 {
-  "src/kernel/flow-turn.ts": "split-flow-turn",
-  "test/core/proc-windows-abort.test.ts": "split-proc-windows-abort-test",
-  "test/kernel/task-design.test.ts": "split-task-design-test",
-  "src/kernel/dispatch-end.ts": "split-dispatch-end",
-  "src/kernel/baseline.ts": "split-baseline",
-  "src/kernel/integrate/landing.ts": "split-landing",
-  "src/kernel/concern-dispositions.ts": "split-concern-dispositions",
-  "test/kernel/upscope-merge-follow-up.test.ts": "split-upscope-merge-follow-up-test",
-  "test/scripts/run-tests-cached.test.ts": "split-run-tests-cached-test",
-  "test/harness/acpx-stub.ts": "split-acpx-stub-test",
-  "src/kernel/pm/ladder.ts": "split-pm-ladder",
-  "test/kernel/base-sync-resolve.test.ts": "split-base-sync-resolve-test"
+  "test/kernel/turn-map-envelope.test.ts": "split-turn-map-envelope-test",
+  "src/kernel/worktree/checkout.ts": "split-checkout"
 }

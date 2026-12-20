@@ -92,6 +92,7 @@ export async function skipAndOpenRepair(
     tasks,
     await runtime.store.listRecords(),
     runtime.configs.process.flows,
+    runtime,
   );
   const open = openRepair(tasks, state);
   const slug =
@@ -146,6 +147,7 @@ export async function openCicdRepair(
     tasks,
     await runtime.store.listRecords(),
     runtime.configs.process.flows,
+    runtime,
   );
   const open = openRepair(tasks, state);
   if (open) return open.slug;

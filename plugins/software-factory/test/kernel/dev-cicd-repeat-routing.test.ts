@@ -1,9 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { appendInfra } from "../../src/kernel/context-pack/append.js";
 import { derive } from "../../src/kernel/derive.js";
-import { CICD_ESCALATION_STEP } from "../../src/kernel/cicd-repair-types.js";
 import { cicdIncidentIdentity } from "../../src/kernel/dev-cicd-incidents.js";
-import { DEV_PIPELINE_STEP } from "../../src/kernel/dev-cicd-types.js";
 import { DEFAULT_FLOWS } from "../../src/kernel/derive-task.js";
 import { next } from "../../src/kernel/next.js";
 import { buildStatus } from "../../src/kernel/status.js";
@@ -12,79 +10,16 @@ import type {
   CicdIncidentDisposition,
   CoalescedCicdConcern,
   Limits,
-  StepRecord,
 } from "../../src/kernel/types.js";
-import { rec, script, task } from "./helpers.js";
+import { script, task } from "./helpers.js";
+import {
+  EVIDENCE,
+  SUMMARY,
+  escalation,
+  pipeline,
+  raise,
+} from "./dev-cicd-raise-helpers.js";
 import { sectionPackInput } from "./context-pack-fixtures.js";
-import { outcome } from "./test-env.js";
-
-const SUMMARY = "tests gate wrapper cannot start on Windows";
-const EVIDENCE = "run-tests-cached.ts: turbo is not installed; exit 1";
-
-function raise(
-  seq: number,
-  slug: string,
-  patch: {
-    summary?: string;
-    evidence?: string | null;
-    kind?: "failing" | "too-slow" | "flaky";
-  } = {},
-): StepRecord {
-  const summary = patch.summary ?? SUMMARY;
-  const evidence =
-    patch.evidence === null ? undefined : (patch.evidence ?? EVIDENCE);
-  return rec(seq, {
-    slug,
-    step: "implement",
-    round: 1,
-    outcome: outcome({
-      summary: "development turn",
-      cicdConcern: {
-        kind: patch.kind ?? "failing",
-        summary,
-        ...(evidence ? { evidence } : {}),
-      },
-    }),
-  });
-}
-
-function pipeline(
-  seq: number,
-  concernSeq: number,
-  patch: Partial<NonNullable<StepRecord["cicdPipeline"]>> = {},
-): StepRecord {
-  return script(seq, {
-    slug: "dev-1",
-    step: DEV_PIPELINE_STEP,
-    ok: true,
-    cicdPipeline: {
-      concernSeq,
-      kind: "failing",
-      outcome: "cannot close",
-      summary: "dev-pipeline could not run: command timed out",
-      worktree: "/tmp/wt/dev-1",
-      couldNotStart: true,
-      ...patch,
-    },
-  });
-}
-
-function escalation(seq: number, concernSeq = 1): StepRecord {
-  return script(seq, {
-    slug: "dev-1",
-    step: CICD_ESCALATION_STEP,
-    ok: true,
-    cicdEscalation: {
-      concernSeq,
-      repairSlug: "plan:cicd-architect",
-      gating: false,
-    },
-    outcome: outcome({
-      status: "done",
-      summary: "filed into the concerns funnel",
-    }),
-  });
-}
 
 const TASKS = [task("dev-1"), task("dev-2")];
 const LIMITS: Limits = {

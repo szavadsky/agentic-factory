@@ -22,6 +22,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+import { promptWithMap } from "./turn-map-helpers.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -87,7 +88,7 @@ async function expectForcedStatusOnly(opts: {
     );
     harness.script(
       (req, ctx) => {
-        if ((req.prompt ?? "").includes("mechanical park")) {
+        if (promptWithMap(req).includes("mechanical park")) {
           fs.writeFileSync(
             path.join(runtime.store.tasksDir, "beta-2.md"),
             renderTaskFile(
@@ -146,7 +147,7 @@ async function expectForcedStatusOnly(opts: {
       harness.calls.filter(
         (call) =>
           fakeTurnIdentity(call).step === "pm" &&
-          (call.prompt ?? "").includes("mechanical park"),
+          promptWithMap(call).includes("mechanical park"),
       ),
     ).toHaveLength(0);
     expect(fs.existsSync(path.join(runtime.store.tasksDir, "beta-2.md"))).toBe(

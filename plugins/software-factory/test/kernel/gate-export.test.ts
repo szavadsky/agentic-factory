@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { CheckResult } from "../../src/core/checks/types.js";
 import { parseSarifLog, sarifFindings } from "../../src/core/checks/sarif.js";
+import { hostOs } from "../../src/core/os/index.js";
 import { preexistingRed } from "../../src/kernel/baseline.js";
 import { capGateOutput, newGateFailures } from "../../src/kernel/gates.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -13,6 +14,11 @@ import { createTmpRepo } from "../helpers/tmp-repo.js";
 const PACKAGE_ROOT = path.join(import.meta.dir, "..", "..");
 const GATES = path.join(PACKAGE_ROOT, "scripts", "gates.sh");
 const GATES_TS = path.join(PACKAGE_ROOT, "scripts", "gates.ts");
+// Bare `bash` on Windows is the WSL launcher, which strips backslashes from
+// the script path and exits 127; `hostOs().shell("")` resolves Git's sh
+// there, bash elsewhere. Spawn its executable with its spec env, script as
+// argv not `-c`.
+const GATE_SHELL = hostOs().shell("");
 
 interface Run {
   code: number;
@@ -37,7 +43,12 @@ function gate(
   id?: string,
   env?: NodeJS.ProcessEnv,
 ): Run {
-  return run(fixture.root, "bash", [GATES, "pkg", ...(id ? [id] : [])], env);
+  return run(
+    fixture.root,
+    GATE_SHELL.executable,
+    [GATES, "pkg", ...(id ? [id] : [])],
+    { ...process.env, ...GATE_SHELL.env, ...env },
+  );
 }
 
 interface Fixture {
@@ -180,18 +191,30 @@ function registerPackageOnlyExportGatePart3(): void {
       );
       const baseEnv = { ...process.env };
       delete baseEnv.FACTORY_REPO_ROOT;
-      const defaulted = spawnSync("bash", [GATES, pkg, "schema-validation"], {
-        cwd: root,
-        encoding: "utf8",
-        env: baseEnv,
-      });
+      const defaulted = spawnSync(
+        GATE_SHELL.executable,
+        [GATES, pkg, "schema-validation"],
+        {
+          cwd: root,
+          encoding: "utf8",
+          env: { ...baseEnv, ...GATE_SHELL.env },
+        },
+      );
       // Default: the invoking directory, which carries no marker.
       expect(defaulted.status).not.toBe(0);
-      const honored = spawnSync("bash", [GATES, pkg, "schema-validation"], {
-        cwd: root,
-        encoding: "utf8",
-        env: { ...baseEnv, FACTORY_REPO_ROOT: elsewhere },
-      });
+      const honored = spawnSync(
+        GATE_SHELL.executable,
+        [GATES, pkg, "schema-validation"],
+        {
+          cwd: root,
+          encoding: "utf8",
+          env: {
+            ...baseEnv,
+            ...GATE_SHELL.env,
+            FACTORY_REPO_ROOT: elsewhere,
+          },
+        },
+      );
       expect(honored.status).toBe(0);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
@@ -224,19 +247,31 @@ function registerPackageOnlyExportGatePart4(): void {
       // fixture: this case is the one where the invoking directory is not in
       // a repository.
       baseEnv.GIT_CEILING_DIRECTORIES = path.dirname(root);
-      const defaulted = spawnSync("bash", [GATES, pkg, "schema-validation"], {
-        cwd: root,
-        encoding: "utf8",
-        env: baseEnv,
-      });
+      const defaulted = spawnSync(
+        GATE_SHELL.executable,
+        [GATES, pkg, "schema-validation"],
+        {
+          cwd: root,
+          encoding: "utf8",
+          env: { ...baseEnv, ...GATE_SHELL.env },
+        },
+      );
       // Default outside a git checkout: the invoking directory.
       expect(defaulted.status).toBe(0);
       expect(defaulted.stdout).toContain(`tree-root:${root}`);
-      const honored = spawnSync("bash", [GATES, pkg, "schema-validation"], {
-        cwd: root,
-        encoding: "utf8",
-        env: { ...baseEnv, FACTORY_TREE_ROOT: elsewhere },
-      });
+      const honored = spawnSync(
+        GATE_SHELL.executable,
+        [GATES, pkg, "schema-validation"],
+        {
+          cwd: root,
+          encoding: "utf8",
+          env: {
+            ...baseEnv,
+            ...GATE_SHELL.env,
+            FACTORY_TREE_ROOT: elsewhere,
+          },
+        },
+      );
       expect(honored.status).toBe(0);
       expect(honored.stdout).toContain(`tree-root:${elsewhere}`);
     } finally {
@@ -267,11 +302,15 @@ function registerPackageOnlyExportGatePart5(): void {
         );
         const baseEnv = { ...process.env };
         delete baseEnv.FACTORY_TREE_ROOT;
-        const result = spawnSync("bash", [GATES, pkg, "schema-validation"], {
-          cwd: subdir,
-          encoding: "utf8",
-          env: baseEnv,
-        });
+        const result = spawnSync(
+          GATE_SHELL.executable,
+          [GATES, pkg, "schema-validation"],
+          {
+            cwd: subdir,
+            encoding: "utf8",
+            env: { ...baseEnv, ...GATE_SHELL.env },
+          },
+        );
         expect(result.status).toBe(0);
         expect(result.stdout).toContain(`tree-root:${repo.dir}`);
       } finally {

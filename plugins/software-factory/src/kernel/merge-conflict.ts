@@ -3,7 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { isAncestor, stageAll } from "../core/git/commit.js";
 import { git } from "../core/git/exec.js";
-import { hasConflictMarkers, unmergedFiles } from "../core/git/merge.js";
+import {
+  hasConflictMarkers,
+  unmergedFiles,
+  WorktreeConflictError,
+} from "../core/git/merge.js";
 import { porcelainStatus } from "../core/git/status.js";
 import { errorMessage } from "../core/text.js";
 import { formatBaseGates, recordedBaseGates } from "./baseline.js";
@@ -301,14 +305,21 @@ async function mergeFreshHead(
     };
   }
   const head = await integrationHead(runtime, paths);
-  const attempt = await mergeRef(
-    cwd,
-    head,
-    repoFor(runtime, paths).identityEnv(),
-    { leaveConflict: true },
-  );
-  if (attempt.ok) return { kind: "clean" };
-  return { kind: "pending", head, conflicts: attempt.paths };
+  try {
+    const attempt = await mergeRef(
+      cwd,
+      head,
+      repoFor(runtime, paths).identityEnv(),
+      { leaveConflict: true },
+    );
+    if (attempt.ok) return { kind: "clean" };
+    return { kind: "pending", head, conflicts: attempt.paths };
+  } catch (error) {
+    if (error instanceof WorktreeConflictError) {
+      return { kind: "error", cause: error.message };
+    }
+    throw error;
+  }
 }
 
 /**

@@ -7,6 +7,7 @@
 import { ensureWorktreeSetup } from "../../core/checks/setup.js";
 import type { SetupResult } from "../../core/checks/setup.js";
 import { git } from "../../core/git/exec.js";
+import { WorktreeConflictError } from "../../core/git/merge.js";
 import { canonicalPath } from "../../core/fs.js";
 import type { BaseFallback } from "../record-types.js";
 import type { KernelRuntime, TaskFile, TaskTreeRepo } from "../types.js";
@@ -81,13 +82,23 @@ async function mergeGoalOnCreation(
     // one-repo path does inside its creation lock.
     const current = await integrationHead(runtime, plan.paths);
     startPoint = current;
-    const attempt = await mergeRef(
-      entry.path,
-      current,
-      plan.repo.identityEnv(),
-      { leaveConflict: true },
-    );
-    if (!attempt.ok) conflict = { paths: attempt.paths, head: current };
+    try {
+      const attempt = await mergeRef(
+        entry.path,
+        current,
+        plan.repo.identityEnv(),
+        {
+          leaveConflict: true,
+        },
+      );
+      if (!attempt.ok) conflict = { paths: attempt.paths, head: current };
+    } catch (error) {
+      if (!(error instanceof WorktreeConflictError)) throw error;
+      conflict = {
+        paths: [...error.conflicts.unmerged, ...error.conflicts.markers].sort(),
+        head: current,
+      };
+    }
   });
   return { startPoint, ...(conflict ? { conflict } : {}) };
 }

@@ -11,6 +11,7 @@ import type {
   ReviewVerdict,
 } from "./outcome.js";
 import type { ParkEvidence } from "./records.js";
+import type { VerdictEditDelta } from "../verdict-edit-types.js";
 
 /**
  * A park or failure cause, closed by `kind`: the kernel switches on it and
@@ -28,6 +29,7 @@ export const causeKindSchema = z.enum([
   "setup",
   "containment",
   "outside-change",
+  "verdict-edit",
   "integration-moved",
   "budget",
   "steer",
@@ -140,6 +142,8 @@ export interface TaskState {
   cleanlinessJustified?: boolean;
   /** A mechanical signal awaiting its decide turn; the next action is `decide`. */
   pendingSignal?: PendingSignal;
+  /** The verdict-edit delta this task carries into its next decide turn. */
+  verdictEdit?: VerdictEditDelta;
 }
 
 export type GoalStatus = "active" | "done" | "blocked";

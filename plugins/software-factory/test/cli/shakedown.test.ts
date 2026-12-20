@@ -102,6 +102,8 @@ function seedRepo(): TmpRepo {
     "src/core/os/windows-create-process.ts",
     "src/core/os/windows-kill.ts",
     "src/core/os/windows-kill-types.ts",
+    "src/core/os/windows-lock.ts",
+    "src/core/os/windows-cwd.ts",
     "src/core/os/windows-spawn.ts",
     "src/core/os/windows-scratch.ts",
     "src/core/os/shell-scratch.ts",

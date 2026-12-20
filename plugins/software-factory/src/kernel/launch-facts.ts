@@ -99,7 +99,7 @@ export async function writeIterationFacts(
 ): Promise<string> {
   const records = await runtime.store.listRecords();
   const tasks = await runtime.store.listTasks();
-  const state = derive(tasks, records, runtime.configs.process.flows);
+  const state = derive(tasks, records, runtime.configs.process.flows, runtime);
   const roleByStep = rolesByStep(runtime.configs.process.flows);
   const prices = await loadPriceTable(runtime.priceSource);
   const priceIds = runtime.configs.run.priceIds;

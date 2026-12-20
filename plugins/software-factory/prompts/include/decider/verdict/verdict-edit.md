@@ -1,0 +1,1 @@
+- `approve`: keep the verdict turn's delta as the recorded justification and try the landing again.
