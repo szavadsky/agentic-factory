@@ -20,13 +20,18 @@ import {
   treeSha,
 } from "../../src/kernel/worktree.js";
 import { noBound } from "../helpers/consult-bound.js";
-import { recordStart, task as taskFile } from "./helpers.js";
+import { cause, causeText, recordStart, task as taskFile } from "./helpers.js";
 import {
   cleanupProbe,
   makeGateProbe,
   type GateProbe,
 } from "./multirepo-landing-helpers.js";
-import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
+import {
+  cleanupFlowRepo,
+  makeRuntime,
+  scriptStallLeave,
+  setupFlowRepo,
+} from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
 /** A task approved on its branch, with the integration head still untouched. */
@@ -373,6 +378,100 @@ describe("merge stale re-preparation", () => {
         allowFail: true,
       });
       expect(absent.code).not.toBe(0);
+    } finally {
+      cleanupFlowRepo(repo);
+      cleanupProbe(probe);
+    }
+  }, 120_000);
+
+  it("kept-land clears the steward's dead infra fault once the branch lands", async () => {
+    const probe = makeGateProbe("merge-stale-");
+    const { repo, goal } = setupFlowRepo({
+      gates: [{ id: "mover", command: moverGateCommand(probe, 3) }],
+    });
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      scriptStallLeave(harness, ["task"]);
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      const { branch } = await prepareApprovedTask(runtime);
+      const tip = repo.git(["rev-parse", branch]).stdout.trim();
+      // The approved branch already contains the head, and a conflict park
+      // hands it to the steward's no-agent path before kept-land retries it.
+      await runtime.store.appendRecord(
+        {
+          iteration: 1,
+          slug: "task",
+          round: 1,
+          step: "park",
+          actor: "script",
+          commit: tip,
+        },
+        { ok: true, cause: cause("conflict: task.txt") },
+      );
+
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+
+      expect(result.reason).toBe("boundary");
+      expect(result.infraOutage).toBeUndefined();
+      expect(gateRuns(probe)).toBe(4);
+      const records = await runtime.store.listRecords();
+      const state = derive(
+        await runtime.store.listTasks(),
+        records,
+        runtime.configs.process.flows,
+      );
+      expect(state.tasks.task?.status).toBe("merged");
+      expect(repo.git(["show", "factory/demo:task.txt"]).stdout).toContain(
+        "task",
+      );
+      expect(
+        records.filter(
+          (r) =>
+            r.slug === "task" &&
+            r.step === "kept-land" &&
+            r.ok === true &&
+            r.commit !== undefined,
+        ),
+      ).toHaveLength(1);
+    } finally {
+      cleanupFlowRepo(repo);
+      cleanupProbe(probe);
+    }
+  }, 120_000);
+
+  it("a direct-ready approved task goes infra after three preparations lose the integration head", async () => {
+    const probe = makeGateProbe("merge-stale-");
+    const { repo, goal } = setupFlowRepo({
+      gates: [{ id: "mover", command: moverGateCommand(probe, 3) }],
+    });
+    try {
+      const runtime = await makeRuntime(repo, goal, {
+        fake: new FakeHarness({ id: "fake" }),
+      });
+      await prepareApprovedTask(runtime);
+
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+
+      expect(result.reason).toBe("infra");
+      expect(result.infraOutage).toBe(false);
+      expect(causeText(result.cause)).toContain("task: integration-moved");
+      expect(gateRuns(probe)).toBe(3);
+      const records = await runtime.store.listRecords();
+      expect(
+        records.filter((r) => r.slug === "task" && r.step === "merge"),
+      ).toHaveLength(0);
+      expect(
+        records.some((r) => r.slug === "task" && r.step === "kept-land"),
+      ).toBe(false);
+      expect(
+        repo.git(["show", "factory/demo:task.txt"], { allowFail: true }).code,
+      ).not.toBe(0);
+      const state = derive(
+        await runtime.store.listTasks(),
+        records,
+        runtime.configs.process.flows,
+      );
+      expect(state.tasks.task?.status).not.toBe("merged");
     } finally {
       cleanupFlowRepo(repo);
       cleanupProbe(probe);

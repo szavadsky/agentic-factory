@@ -159,6 +159,10 @@ async function runKeptLandStage(
   state: DispatchState,
 ): Promise<Wave | undefined> {
   const kept = await runKeptLand(state.runtime, state.iteration);
+  // A landing answers any fault an earlier dead leg left on the slug; its
+  // merge/finish evidence is now on record, and a stale fault would stop the
+  // settled wave as infra naming a task already merged.
+  for (const slug of kept.landed) state.infra.delete(slug);
   if (kept.landed.length === 0 && kept.attempted.length === 0) return undefined;
   return "continue";
 }

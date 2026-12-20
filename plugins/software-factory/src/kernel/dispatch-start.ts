@@ -256,6 +256,9 @@ async function settleKernelException(
           taskState.commit,
         ),
       );
+      // The durable park answers the slug; an earlier outage fault must not
+      // wait for or stop the launch after it.
+      state.infra.delete(slug);
     } catch (parkErr) {
       logger.warn(
         `[factory] failed to park "${slug}" after a red kernel exception: ${errorMessage(parkErr)}`,
