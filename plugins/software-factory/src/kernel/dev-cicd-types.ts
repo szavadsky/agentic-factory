@@ -81,3 +81,6 @@ export interface ConfirmationDeadline {
   boundMs: number;
   expiresAtMs: number;
 }
+
+/** Either a resolved gate catalog or the repo config surface that resolves one. */
+export type DevCicdGateInput = DevCicdGateCatalog | DevCicdGateSource;

@@ -1,6 +1,7 @@
 /** The status snapshot the page and `factory status --json` read. */
 
 import type { ConcernScope } from "./context-pack/types.js";
+import type { DevCicdGateCatalog } from "./dev-cicd-types.js";
 import type { PriceSource } from "./openrouter.js";
 import type { PriceTable } from "./pricing.js";
 import type { GoalLockProbe } from "../cli/types.js";
@@ -191,6 +192,8 @@ export interface StatusInput {
 export interface StatusSource {
   store: ArtifactStore;
   flows: Record<string, FlowDefinition>;
+  /** Repo gates resolved for dev CI/CD incident green matching. */
+  gateCatalog?: DevCicdGateCatalog;
   priceIds?: Record<string, string>;
   effortLevels?: readonly string[];
   priceSource?: PriceSource;

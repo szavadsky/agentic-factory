@@ -6,7 +6,7 @@ export {
   openDebts,
   partitionDebts,
 } from "./derive/debt.js";
-export { derive } from "./derive/run.js";
+export { derive, deriveForRuntime } from "./derive/run.js";
 export {
   FRONT_STOP_STEP,
   openTask,

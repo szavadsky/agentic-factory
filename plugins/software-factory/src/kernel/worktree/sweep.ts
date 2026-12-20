@@ -471,6 +471,7 @@ export async function deriveSweepState(
       await runtime.store.listTasks(),
       records,
       runtime.configs.process.flows,
+      runtime,
     ),
     records,
   };

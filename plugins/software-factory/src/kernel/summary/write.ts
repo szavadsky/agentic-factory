@@ -162,7 +162,7 @@ export async function backfillSummaries(runtime: KernelRuntime): Promise<void> {
   const records = await runtime.store.listRecords();
   const tasks = await runtime.store.listTasks();
   const plans = await readPlanDocuments(runtime.store);
-  const state = derive(tasks, records, runtime.configs.process.flows);
+  const state = derive(tasks, records, runtime.configs.process.flows, runtime);
   const status =
     state.goal === "done"
       ? "goal-met"

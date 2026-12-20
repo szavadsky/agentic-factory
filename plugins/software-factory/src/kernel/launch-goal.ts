@@ -112,6 +112,7 @@ async function runIterations(run: GoalRun): Promise<void> {
       await run.store.listTasks(),
       await run.store.listRecords(),
       run.runtime.configs.process.flows,
+      run.runtime,
     );
     if (
       before.terminal &&
@@ -170,6 +171,7 @@ async function launchResult(
     await run.store.listTasks(),
     await run.store.listRecords(),
     run.runtime.configs.process.flows,
+    run.runtime,
   );
   return {
     goal: opts.goal,

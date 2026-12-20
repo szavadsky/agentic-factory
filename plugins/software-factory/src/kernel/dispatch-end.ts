@@ -11,7 +11,7 @@ import { formatCause, infraCause, makeCause } from "./cause.js";
 import { unresolvedConcernIds } from "./concern-unresolved.js";
 import { contextPackRelPath } from "./context-pack.js";
 import { openConcernIds } from "./context-pack/misc.js";
-import { derive } from "./derive.js";
+import { deriveForRuntime } from "./derive.js";
 import { gatingCicdConcerns, hasGatingCicd } from "./dev-gating.js";
 import { runEpicCheckStage } from "./dispatch-epic-check.js";
 import { spawnEpicConsults } from "./dispatch-epic-consult.js";
@@ -115,7 +115,7 @@ async function runStallStage(state: DispatchState): Promise<Wave | undefined> {
   if (state.opts.signals?.shouldStop()) return undefined;
   const tasks = await state.runtime.store.listTasks();
   const records = await state.runtime.store.listRecords();
-  const snapshot = derive(tasks, records, state.runtime.configs.process.flows);
+  const snapshot = deriveForRuntime(state.runtime, tasks, records);
   const { slugs, run } = await stallStageNeeds(
     state.runtime,
     snapshot,
@@ -195,7 +195,7 @@ async function runPlanCheckStage(
     return undefined;
   const tasks = await state.runtime.store.listTasks();
   const records = await state.runtime.store.listRecords();
-  const snapshot = derive(tasks, records, state.runtime.configs.process.flows);
+  const snapshot = deriveForRuntime(state.runtime, tasks, records);
   const checked = planChecksSinceConsult(records);
   if (
     openWork(snapshot).length > 0 &&
@@ -344,7 +344,7 @@ async function refreshedBoundaryView(
 ): Promise<{ hold: ActiveHolds; snapshot: State; records: StepRecord[] }> {
   const tasks = await state.runtime.store.listTasks();
   const records = await state.runtime.store.listRecords();
-  const snapshot = derive(tasks, records, state.runtime.configs.process.flows);
+  const snapshot = deriveForRuntime(state.runtime, tasks, records);
   const pending = new Set(
     (await scanInbox(state.runtime.store, { settleMs: 0 })).map(
       (steer) => steer.id,

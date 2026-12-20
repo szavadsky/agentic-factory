@@ -74,6 +74,7 @@ async function prepareDispatch(
     initialTasks,
     initialRecords,
     runtime.configs.process.flows,
+    runtime,
   );
   const iteration = opts.iteration ?? Math.max(1, initial.iteration);
   const state: DispatchState = {
@@ -199,7 +200,12 @@ async function readLoop(state: DispatchState): Promise<LoopRead> {
     runningAtRead,
     tasks,
     recordsBefore,
-    snapshot: derive(tasks, recordsBefore, state.runtime.configs.process.flows),
+    snapshot: derive(
+      tasks,
+      recordsBefore,
+      state.runtime.configs.process.flows,
+      state.runtime,
+    ),
   };
 }
 

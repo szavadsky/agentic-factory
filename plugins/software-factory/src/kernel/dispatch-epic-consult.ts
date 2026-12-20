@@ -51,7 +51,7 @@ async function deriveEpicTasks(
     runtime,
     {
       iteration,
-      state: derive(tasks, records, runtime.configs.process.flows),
+      state: derive(tasks, records, runtime.configs.process.flows, runtime),
       cwd: runtime.paths.goalCheckout,
     },
     [{ kind: "epic", epic }],
@@ -89,7 +89,12 @@ async function consultInLock(
   const { runtime, iteration } = state;
   const tasks = await runtime.store.listTasks();
   const records = await runtime.store.listRecords();
-  const snapshot = derive(tasks, records, runtime.configs.process.flows);
+  const snapshot = derive(
+    tasks,
+    records,
+    runtime.configs.process.flows,
+    runtime,
+  );
   // The pack gets this consult's steer snapshot: only steers the inbox holds
   // at pack time and `steerEpicOf` attributes to this epic, as the direction
   // pass scopes its epic's.

@@ -1,11 +1,13 @@
 /** The derive entry point. */
 
 import { DEFAULT_FLOWS } from "../derive-task.js";
+import { resolveDevCicdGateCatalog } from "../dev-cicd-gates.js";
+import type { DevCicdGateInput } from "../dev-cicd-types.js";
 import { deriveCicdIncidents } from "../dev-cicd-incidents.js";
-import type { DevCicdGateCatalog } from "../dev-cicd-types.js";
 import type {
   EpicState,
   FlowDefinition,
+  KernelRuntime,
   State,
   StepRecord,
   TaskFile,
@@ -34,12 +36,14 @@ import {
  *
  * `flows` is the configured flow catalog; without it the built-in
  * implement/review shape is assumed (callers that dispatch use their config).
+ * `gateInput` is the optional gate input: either an already-resolved catalog
+ * or a runtime gate source to resolve one from.
  */
 export function derive(
   tasks: TaskFile[],
   records: StepRecord[],
   flows: Record<string, FlowDefinition> = DEFAULT_FLOWS,
-  gateCatalog?: DevCicdGateCatalog,
+  gateInput?: DevCicdGateInput,
 ): State {
   const sorted = [...records].sort(bySeq);
   const iteration = latestIteration(sorted);
@@ -66,6 +70,8 @@ export function derive(
   closeEpics(epics, taskStates);
 
   const goal = settleGoal(sorted, epics);
+  const gateCatalog =
+    gateInput === undefined ? undefined : resolveDevCicdGateCatalog(gateInput);
   const {
     concern: cicdConcern,
     coalesced: cicdCoalesced,
@@ -99,4 +105,13 @@ export function derive(
     tasks: taskStates,
     epics,
   };
+}
+
+/** Derive with the runtime's configured flows and repo gate catalog. */
+export function deriveForRuntime(
+  runtime: KernelRuntime,
+  tasks: TaskFile[],
+  records: StepRecord[],
+): State {
+  return derive(tasks, records, runtime.configs.process.flows, runtime);
 }

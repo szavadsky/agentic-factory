@@ -17,7 +17,7 @@ import {
   deadlineExpiredError as expiredError,
   suiteBoundMs,
 } from "./dev-cicd-deadline.js";
-import { devCicdGateCatalog } from "./dev-cicd-gates.js";
+import { devCicdGateNameFor } from "./dev-cicd-gates.js";
 import { failureDetail, runnerInfrastructureError } from "./dev-cicd-infra.js";
 import {
   concernFallbackIdentity,
@@ -35,10 +35,7 @@ import type {
   ConcernRecovery,
   DevPipelineError,
 } from "./dev-cicd-types.js";
-import {
-  type GateFailureIdentity,
-  resolveDevCicdGateName,
-} from "./gate-identity-ledger.js";
+import type { GateFailureIdentity } from "./gate-identity-ledger.js";
 import type { GateConfig, KernelRuntime, OpenDevCicdConcern } from "./types.js";
 import type { CicdConcernKind } from "./types/outcome.js";
 
@@ -171,8 +168,7 @@ export function devCicdGateName(
   runtime: KernelRuntime,
   concern: Pick<OpenDevCicdConcern, "summary" | "evidence">,
 ): string {
-  const { gates, fallbackGate } = devCicdGateCatalog(runtime);
-  return resolveDevCicdGateName(gates, concern, fallbackGate);
+  return devCicdGateNameFor(runtime, concern);
 }
 
 /**
