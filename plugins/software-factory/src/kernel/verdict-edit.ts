@@ -114,9 +114,14 @@ export function unresolvedVerdictEdit(
     if (!rec.endedAt) continue;
     if (
       rec.step === "base-advance" ||
+      (rec.step === "commit" && rec.ok === true) ||
       (rec.step === "resolve" && rec.ok === true)
     ) {
       countedTree = rec.tree ?? countedTree;
+      continue;
+    }
+    if (rec.actor !== "agent" && rec.ok === true && rec.tree !== undefined) {
+      countedTree = rec.tree;
       continue;
     }
     if (rec.actor !== "agent" || isRecoverySealedCrash(rec)) continue;

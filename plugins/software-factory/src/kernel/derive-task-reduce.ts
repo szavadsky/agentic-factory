@@ -51,6 +51,10 @@ function applyRecord(
 ): void {
   if (rec.step === "commit") {
     state.lastTree = rec.tree ?? state.lastTree;
+    // Mechanical commits (settle merges, sync commits) move the tree without
+    // an agent turn, so the next turn baselines against the committed tree,
+    // not the last counted turn's.
+    if (rec.ok) state.countedTree = rec.tree ?? state.countedTree;
     return;
   }
   if (rec.step === "base-advance") {
@@ -70,6 +74,13 @@ function applyRecord(
       state.creationAdvance = { tree: rec.tree, headTree: rec.headTree };
     }
     return;
+  }
+  // Kernel script transitions (settle merges landing on checks records,
+  // syncs, resolves) move the tree without an agent turn; the next verdict
+  // turn must baseline against the last settled tree, or it inherits a false
+  // delta from the kernel's own merge.
+  if (rec.actor !== "agent" && rec.ok && rec.tree !== undefined) {
+    state.countedTree = rec.tree;
   }
   if (rec.step === "sync") {
     applySyncConflict(context, state, rec);

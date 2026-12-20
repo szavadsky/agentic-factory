@@ -402,7 +402,6 @@ export async function advancesReusedBaseWorktreeToIntegrationHeadPart2(
   let sawSince = false;
   harness.script((req, ctx) => {
     sawSince = fs.existsSync(path.join(req.cwd!, "merged-since.txt"));
-    fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta v2\n", "utf8");
     ctx.writeOutcome(
       outcome({ summary: "beta fixed", changeSummary: "update beta.txt" }),
     );
