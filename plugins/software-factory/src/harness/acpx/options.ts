@@ -6,6 +6,7 @@
 
 import path from "node:path";
 
+import { hostOs } from "../../core/os/index.js";
 import type { AcpxChildEnvOptions, AcpxOptionProblem } from "./types.js";
 
 export type { AcpxOptionProblem } from "./types.js";
@@ -306,7 +307,7 @@ export function acpxChildEnv(
   const probe = options.probe === true;
   const baseEnv = options.baseEnv ?? process.env;
   const caseInsensitive =
-    options.caseInsensitive ?? process.platform === "win32";
+    options.caseInsensitive ?? hostOs().platform === "windows";
   return caseInsensitive
     ? foldedChildEnv(env, append, cwd, probe, baseEnv)
     : exactChildEnv(env, append, cwd, probe, baseEnv);

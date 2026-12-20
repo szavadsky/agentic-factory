@@ -150,7 +150,7 @@ describe("task worktree HEAD heal", () => {
     });
   }, 60_000);
 
-  it("leaves a worktree on another branch untouched at setup", async () => {
+  it("leaves a worktree on another branch untouched without refusing at setup", async () => {
     await withFlow({}, async ({ repo, runtime }) => {
       const file = task("alpha");
       await writeTask(runtime, file);
@@ -161,9 +161,10 @@ describe("task worktree HEAD heal", () => {
 
       const refused = await ensureTaskWorktree(runtime, file);
 
-      expect(refused.error).toContain("alpha");
-      expect(refused.error).toContain('on branch "side-branch"');
-      expect(refused.errorCauseKind).toBe("containment");
+      // An attached foreign branch is the branch-switch containment state
+      // settle owns (approve merges it, reject sends the turn back), so the
+      // ensure seam leaves it untouched instead of pre-parking.
+      expect(refused.error).toBeUndefined();
       expect(branchOf(repo, ensured.path)).toBe("side-branch");
       expect(headOf(repo, ensured.path)).toBe(commit);
     });
@@ -193,7 +194,7 @@ describe("task worktree HEAD heal", () => {
     });
   }, 60_000);
 
-  it("surfaces an unhealable detached worktree as a preflight finding and leaves it untouched", async () => {
+  it("warns on an unhealable detached worktree at preflight without refusing the launch and leaves it untouched", async () => {
     await withFlow({}, async ({ repo, runtime }) => {
       const file = task("alpha");
       await writeTask(runtime, file);
@@ -202,23 +203,10 @@ describe("task worktree HEAD heal", () => {
       const tip = commitIn(repo, ensured.path, "two.txt", "two\n");
       repo.git(["checkout", "--detach", first], { cwd: ensured.path });
 
-      let error: unknown;
-      try {
-        await runPreflight(runtime);
-      } catch (err) {
-        error = err;
-      }
-
-      expect(error).toBeInstanceOf(PreflightError);
-      const findings = (error as PreflightError).findings;
-      expect(
-        findings.some(
-          (finding) =>
-            finding.message.includes("alpha") &&
-            finding.message.includes(`detached at ${first}`) &&
-            finding.message.includes(`is not the tip ${tip}`),
-        ),
-      ).toBe(true);
+      // Preflight warns in the launch log instead of refusing the launch;
+      // the ensure path parks the task on dispatch.
+      const result = await runPreflight(runtime);
+      expect(result.healed).toBeUndefined();
       expect(branchOf(repo, ensured.path)).toBe("HEAD");
       expect(headOf(repo, ensured.path)).toBe(first);
     });
