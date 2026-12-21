@@ -4,6 +4,7 @@ import { dispatch } from "../../src/cli/dispatch.js";
 import { stampScratchOwner } from "../../src/core/scratch-owner.js";
 import { BOUNDARY_STEPS } from "../../src/kernel/types.js";
 import { removeTree, tmpBase } from "./tmp.js";
+import { captureConsole } from "./console-capture.js";
 
 export function taskFile(slug: string, deps: string[]): string {
   return `---\nslug: ${slug}\ntitle: ${slug}\nkind: task\nflow: implement-review\ndeps: [${deps.join(", ")}]\nscope:\n  - "src/**"\n---\n\nDone when: ${slug} works\n`;
@@ -80,16 +81,7 @@ export async function runValidate(
   out: string;
   err: string;
 }> {
-  const logs: string[] = [];
-  const errors: string[] = [];
-  const origLog = console.log;
-  const origErr = console.error;
-  console.log = (...args: unknown[]) => {
-    logs.push(args.map(String).join(" "));
-  };
-  console.error = (...args: unknown[]) => {
-    errors.push(args.map(String).join(" "));
-  };
+  const capture = captureConsole(["log", "error"]);
   try {
     // Offline keeps run-file checks off the price table and the network.
     const args = ["validate", "--offline", ...extraArgs];
@@ -97,10 +89,9 @@ export async function runValidate(
       args.push(file);
     }
     const code = await dispatch(args);
-    return { code, out: logs.join("\n"), err: errors.join("\n") };
+    return { code, out: capture.text("log"), err: capture.text("error") };
   } finally {
-    console.log = origLog;
-    console.error = origErr;
+    capture.release();
   }
 }
 

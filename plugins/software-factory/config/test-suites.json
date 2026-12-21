@@ -787,6 +787,7 @@
         "test/harness/sandbox.test.ts",
         "test/harness/stated-wait.test.ts",
         "test/harness/yaml-lsp-launcher.test.ts",
+        "test/helpers/console-capture.test.ts",
         "test/helpers/stub-exe.test.ts",
         "test/helpers/tmp-repo.test.ts",
         "test/helpers/tmp.test.ts",

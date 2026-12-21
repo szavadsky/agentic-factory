@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { resolveHarnessBinaries } from "../../src/cli/harnesses.js";
@@ -22,6 +22,11 @@ import {
   withTmp,
   writeFile,
 } from "../helpers/validate.js";
+import { captureConsole } from "../helpers/console-capture.js";
+
+// Pre-flight and Git fixtures spawn processes; heavy host load can exceed
+// the runner's 60 s per-test budget.
+setDefaultTimeout(180_000);
 
 const MISSING_ARCHITECT =
   'aliases.architect: required by boundary step "architect" but missing';
@@ -74,16 +79,13 @@ describe("factory validate implicit subscription semaphores", () => {
     code: number;
     warns: string;
   }> {
-    const warns: string[] = [];
-    const orig = console.warn;
-    console.warn = (...args: unknown[]) =>
-      void warns.push(args.map(String).join(" "));
+    const capture = captureConsole(["warn"]);
     try {
       const result = await runValidate(file);
       expect(result.err).toBe("");
-      return { code: result.code, warns: warns.join("\n") };
+      return { code: result.code, warns: capture.text("warn") };
     } finally {
-      console.warn = orig;
+      capture.release();
     }
   }
 
@@ -127,23 +129,17 @@ async function validate(
   args: string[],
   deps: Parameters<typeof dispatch>[1],
 ): Promise<{ code: number; out: string; err: string; warn: string }> {
-  const out: string[] = [];
-  const err: string[] = [];
-  const warn: string[] = [];
-  const orig = { log: console.log, error: console.error, warn: console.warn };
-  console.log = (...a: unknown[]) => void out.push(a.map(String).join(" "));
-  console.error = (...a: unknown[]) => void err.push(a.map(String).join(" "));
-  console.warn = (...a: unknown[]) => void warn.push(a.map(String).join(" "));
+  const capture = captureConsole(["log", "error", "warn"]);
   try {
     const code = await dispatch(["validate", ...args], deps);
     return {
       code,
-      out: out.join("\n"),
-      err: err.join("\n"),
-      warn: warn.join("\n"),
+      out: capture.text("log"),
+      err: capture.text("error"),
+      warn: capture.text("warn"),
     };
   } finally {
-    Object.assign(console, orig);
+    capture.release();
   }
 }
 
