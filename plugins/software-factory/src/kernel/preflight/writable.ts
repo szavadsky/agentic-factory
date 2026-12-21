@@ -9,7 +9,13 @@ import { errorMessage } from "../../core/text.js";
 function missingPathComponents(dir: string): string[] {
   const missing: string[] = [];
   let current = path.resolve(dir);
-  while (!fs.existsSync(current)) {
+  while (true) {
+    try {
+      fs.lstatSync(current);
+      break;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") break;
+    }
     missing.push(current);
     const parent = path.dirname(current);
     if (parent === current) break;
@@ -35,8 +41,18 @@ async function removeCreatedDirs(dirs: readonly string[]): Promise<void> {
 
 /** Whether a root can be created and written; returns the failure message, if any. */
 export async function writableRoot(dir: string): Promise<string | undefined> {
-  const created = missingPathComponents(dir);
+  const created: string[] = [];
   try {
+    const missing = missingPathComponents(dir);
+    for (const component of [...missing].reverse()) {
+      try {
+        await fs.promises.mkdir(component);
+        created.push(component);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "EEXIST") continue;
+        throw err;
+      }
+    }
     await fs.promises.mkdir(dir, { recursive: true });
     const probe = await fs.promises.mkdtemp(path.join(dir, ".preflight-"));
     await fs.promises.rm(probe, { recursive: true, force: true });
@@ -44,6 +60,6 @@ export async function writableRoot(dir: string): Promise<string | undefined> {
   } catch (err) {
     return errorMessage(err);
   } finally {
-    await removeCreatedDirs(created);
+    await removeCreatedDirs([...created].reverse());
   }
 }

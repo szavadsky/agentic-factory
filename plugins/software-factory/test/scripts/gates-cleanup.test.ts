@@ -345,7 +345,7 @@ describe("gates direct run scratch ownership", () => {
 });
 
 describe("tests runner scratch reclamation", () => {
-  it("reclaims an aged dead-stamped abandoned-scratch dir under TMPDIR and passes the fixture", () => {
+  it("reclaims an aged dead-stamped abandoned-scratch dir under its temp root and passes the fixture", () => {
     const exited = spawnSync(process.execPath, ["-e", ""]);
     expect(exited.pid).toBeGreaterThan(1);
     const abandoned = plant("abandoned-scratch", 48, {
@@ -365,6 +365,8 @@ describe("tests runner scratch reclamation", () => {
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       TMPDIR: root,
+      TMP: root,
+      TEMP: root,
       FACTORY_TEST_SLOT_HELD: "1",
     };
     // Gate-report env vars set by a wrapping gates run must not leak
