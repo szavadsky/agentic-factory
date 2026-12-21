@@ -15,6 +15,7 @@ function fixturePackage(): string {
   for (const entry of [
     "scripts",
     "src",
+    "schemas",
     "config",
     "package.json",
     "bun.lock",
