@@ -228,7 +228,7 @@ describe("tests gate runner report integrity", () => {
     if (!fast) throw new Error("fixture manifest has no fast suite");
     const kept = [
       "test/cli/log-level.test.ts",
-      "test/core/console-report.test.ts",
+      "test/core/canonical-path.test.ts",
     ];
     const skip = path.join(dir, "skip.json");
     fs.writeFileSync(
@@ -249,12 +249,12 @@ describe("tests gate runner report integrity", () => {
       SHIM_EXIT: "0",
       SHIM_SWEEP_XML: report([
         ["test/cli/log-level.test.ts", "passes"],
-        ["test/core/console-report.test.ts", "skipped only", false, true],
+        ["test/core/canonical-path.test.ts", "skipped only", false, true],
       ]),
     });
     expect(result.code).toBe(1);
     expect(result.output).toContain("no executed cases for suite fast");
-    expect(result.output).toContain("test/core/console-report.test.ts");
+    expect(result.output).toContain("test/core/canonical-path.test.ts");
 
     const passing = runRunner(dir, ["--suite", "fast"], {
       FACTORY_JUNIT_PATH: reportPath,
@@ -262,7 +262,7 @@ describe("tests gate runner report integrity", () => {
       SHIM_EXIT: "0",
       SHIM_SWEEP_XML: report([
         ["test/cli/log-level.test.ts", "passes"],
-        ["test/core/console-report.test.ts", "passes"],
+        ["test/core/canonical-path.test.ts", "passes"],
       ]),
     });
     expect(passing.code).toBe(0);
