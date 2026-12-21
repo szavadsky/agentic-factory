@@ -44,7 +44,7 @@ import { ANSI } from "../src/kernel/gates-normalise.js";
  * (src/core/scratch-owner.ts); far above the longest gate wall, so a young dir
  * is never a candidate.
  */
-const STALE_TMP_MINUTES = 360;
+export const STALE_TMP_MINUTES = 360;
 
 /** Repo-config gate id to package script; `schema` is the short alias. */
 const GATE_SCRIPTS = new Map<string, string>([
