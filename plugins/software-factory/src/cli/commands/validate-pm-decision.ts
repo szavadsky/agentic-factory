@@ -7,7 +7,10 @@ import { planCheckProvenance, stallProvenance } from "../../kernel/mailbox.js";
 import { concernTexts } from "../../kernel/pm/concern-fold.js";
 import { concernWrites } from "../../kernel/pm/routes/concern-funnel.js";
 import type { ConcernWrites } from "../../kernel/pm/routes/concern-funnel-types.js";
-import { readTurnSnapshot } from "../../kernel/pm/turn-snapshot.js";
+import {
+  readNextTurnSnapshot,
+  readTurnSnapshot,
+} from "../../kernel/pm/turn-snapshot.js";
 import {
   amendsUsed,
   decisionFindings,
@@ -46,6 +49,8 @@ function latestFollowUps(records: readonly StepRecord[]): PlanCheckFollowUp[] {
 interface DecisionContext {
   iteration: number;
   before: ReadonlyMap<string, string> | undefined;
+  /** Slugs absent from the turn snapshot and the next later snapshot. */
+  createdLater: ReadonlySet<string>;
   parkAmends: number;
   state: State;
   texts: ReadonlyMap<string, string>;
@@ -151,7 +156,9 @@ function judgeStallRoutes(
   const created = ctx.tasks.filter(
     (task) =>
       stallProvenance(task.source) === String(ctx.iteration) &&
-      !decisionOf.has(task.slug),
+      !decisionOf.has(task.slug) &&
+      !ctx.before?.has(task.slug) &&
+      !ctx.createdLater.has(task.slug),
   );
   return [
     ...ctx.foldFindings,
@@ -262,7 +269,9 @@ function judgePlanCheckRoutes(
     (task) =>
       planCheckProvenance(task.source) === String(ctx.iteration) &&
       !fresh.has(task.slug) &&
-      !depRewrites.has(task.slug),
+      !depRewrites.has(task.slug) &&
+      !ctx.before?.has(task.slug) &&
+      !ctx.createdLater.has(task.slug),
   );
   return decisionFindings(
     decisionInput(
@@ -274,6 +283,28 @@ function judgePlanCheckRoutes(
       credits,
       depFixed,
     ),
+  );
+}
+
+/**
+ * Slugs created in a later turn of the same iteration: absent from both
+ * this turn's snapshot and the next stored snapshot, so they are not
+ * judged against this outcome. Without both snapshots there is no such
+ * later-turn evidence.
+ */
+async function createdAfterTurn(
+  recordsDir: string,
+  seq: number | undefined,
+  before: ReadonlyMap<string, string> | undefined,
+  tasks: readonly TaskFile[],
+): Promise<Set<string>> {
+  if (seq === undefined || before === undefined) return new Set<string>();
+  const after = await readNextTurnSnapshot(recordsDir, seq);
+  if (after === undefined) return new Set<string>();
+  return new Set<string>(
+    tasks
+      .filter((task) => !before.has(task.slug) && !after.has(task.slug))
+      .map((task) => task.slug),
   );
 }
 
@@ -316,6 +347,12 @@ export async function pmDecisionFindings(
     seq === undefined
       ? undefined
       : await readTurnSnapshot(location.recordsDir, seq);
+  const createdLater = await createdAfterTurn(
+    location.recordsDir,
+    seq,
+    before,
+    tree.tasks,
+  );
   // No routes and no snapshot: a derive turn, which stores none; nothing to judge.
   if (
     stallRoutes === undefined &&
@@ -335,13 +372,14 @@ export async function pmDecisionFindings(
           iteration: opts.iteration,
           state,
           before,
-          tasks: tree.tasks,
+          tasks: tree.tasks.filter((task) => !createdLater.has(task.slug)),
           records,
           taskTypes: process.taskTypes,
         });
   const ctx: DecisionContext = {
     iteration: opts.iteration,
     before,
+    createdLater,
     parkAmends,
     state,
     texts: await tree.store.tasks.texts(),

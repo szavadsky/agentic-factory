@@ -8,6 +8,9 @@ export const KERNEL_TASK_WRITER = "kernel";
 /** Writer id of the PM route ladders. */
 const PM_TASK_WRITER = "pm";
 
+/** Writer id of boundary plan-check, plan-review and plan-return turns. */
+const BOUNDARY_TASK_WRITER = "boundary";
+
 const activeWriter = new AsyncLocalStorage<string>();
 
 /** Runs `work` as one task writer; task-store writes inside carry that writer. */
@@ -18,6 +21,11 @@ function withTaskWriter<T>(writer: string, work: () => Promise<T>): Promise<T> {
 /** Runs a PM ladder turn: its task-store writes are the PM writer's. */
 export function withPmWriter<T>(work: () => Promise<T>): Promise<T> {
   return withTaskWriter(PM_TASK_WRITER, work);
+}
+
+/** Runs a boundary plan turn: its task-store writes are the boundary writer's. */
+export function withBoundaryWriter<T>(work: () => Promise<T>): Promise<T> {
+  return withTaskWriter(BOUNDARY_TASK_WRITER, work);
 }
 
 /** The writer a task-store write belongs to: the active scope, else the kernel. */

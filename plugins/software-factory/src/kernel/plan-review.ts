@@ -42,6 +42,7 @@ import {
   type TurnSnapshot,
 } from "./pm.js";
 import { scriptMeta } from "./record.js";
+import { withBoundaryWriter } from "./task-writer.js";
 import { MAIN_ARCHITECT } from "./tasks.js";
 import {
   ARCHITECTURE_STEPS,
@@ -243,7 +244,14 @@ async function runPlanReviewer(
  * infrastructure outage ends the round at once and is returned with the
  * findings delivered so far, so the caller can retry it.
  */
-export async function runPlanReview(
+export function runPlanReview(
+  runtime: KernelRuntime,
+  opts: PlanReviewOptions,
+): Promise<PlanReviewRound> {
+  return withBoundaryWriter(() => runPlanReviewRound(runtime, opts));
+}
+
+async function runPlanReviewRound(
   runtime: KernelRuntime,
   opts: PlanReviewOptions,
 ): Promise<PlanReviewRound> {
@@ -403,7 +411,14 @@ async function planReturnSession(
   );
 }
 
-export async function runArchitectReturn(
+export function runArchitectReturn(
+  runtime: KernelRuntime,
+  opts: PlanReturnOptions,
+): Promise<OutageStop | undefined> {
+  return withBoundaryWriter(() => runArchitectReturnTurn(runtime, opts));
+}
+
+async function runArchitectReturnTurn(
   runtime: KernelRuntime,
   opts: PlanReturnOptions,
 ): Promise<OutageStop | undefined> {

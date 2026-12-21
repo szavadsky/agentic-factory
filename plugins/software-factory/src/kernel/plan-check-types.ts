@@ -9,6 +9,7 @@ import type {
   PlanCheckEvidence,
   PlanCheckFollowUp,
   PlanCheckVerdict,
+  State,
 } from "./types.js";
 
 /** The concerns, debts and held-back count one checker brief lists for an audience. */
@@ -18,6 +19,14 @@ export interface CheckerConcernBatch {
   remainder: number;
   ids: Set<string>;
   lines: string;
+}
+
+export interface PlanCheckTurnOptions {
+  iteration: number;
+  round: number;
+  state: State;
+  epic?: string;
+  packPath?: string;
 }
 
 export interface PlanCheckTurn {
