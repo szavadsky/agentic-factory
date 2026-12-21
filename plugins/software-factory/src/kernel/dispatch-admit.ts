@@ -286,7 +286,7 @@ export async function admitAction(
   }
   const task = tasks.find((candidate) => candidate.slug === action.slug);
   if (!task) throw new Error(`action names unknown task "${action.slug}"`);
-  // A CI/CD concern or a gating concern hold preempts every development
+  // A gating CI/CD concern or a gating concern hold preempts every development
   // action, continuations included, admitting only resolution work and spikes.
   if (!devLaneAllows(task, snapshot, hold.gates)) return false;
   const taskState = snapshot.tasks[action.slug]!;

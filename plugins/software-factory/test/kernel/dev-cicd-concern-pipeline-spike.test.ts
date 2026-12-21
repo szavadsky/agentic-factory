@@ -45,7 +45,7 @@ describe("dev CI/CD concern pipeline and spike dispatch", () => {
     "temporary workaround",
   ] as const satisfies readonly DevPipelineOutcome[]) {
     it.skipIf(process.platform === "win32")(
-      `dispatches devPipeline in the raising worktree, starts the spike while the pipeline is open, keeps the in-flight turn, blocks waiting dev turns, and unblocks on "${closingOutcome}"`,
+      `dispatches devPipeline in the raising worktree, starts the spike and waiting dev turns while the pipeline is open, keeps the in-flight turn, and resolves on "${closingOutcome}"`,
       async () => {
         const flowRepo = setupFlowRepo({
           semaphores: [{ name: "overall", max: 2 }],
@@ -91,6 +91,8 @@ printf 'outcome: %s\\nsummary: resolved as %s\\n' ${JSON.stringify(closingOutcom
         const releaseInflight = deferred();
         let spikeSawOpenConcern = false;
         let spikeSawOpenPipeline = false;
+        let waitingSawOpenConcern = false;
+        let waitingSawOpenPipeline = false;
 
         harness.script(
           async (req, ctx) => {
@@ -102,14 +104,21 @@ printf 'outcome: %s\\nsummary: resolved as %s\\n' ${JSON.stringify(closingOutcom
             if (slug === "dev-raise" && step === "implement") {
               await inflightStarted.promise;
             }
-            if (slug === "dev-waiting") {
+            if (slug === "dev-waiting" && step === "implement") {
               const records = await runtime.store.listRecords();
               const state = derive(
                 await runtime.store.listTasks(),
                 records,
                 runtime.configs.process.flows,
               );
-              expect(state.cicdConcern).toBeUndefined();
+              waitingSawOpenConcern =
+                state.cicdConcern !== undefined &&
+                state.cicdConcern.pipelineSeq === undefined;
+              waitingSawOpenPipeline = records.some(
+                (record) =>
+                  record.step === DEV_PIPELINE_STEP &&
+                  record.endedAt === undefined,
+              );
             }
             if (slug === "spk" && step === "implement") {
               expect(promptWithMap(req)).not.toContain("cicdConcern");
@@ -195,6 +204,14 @@ printf 'outcome: %s\\nsummary: resolved as %s\\n' ${JSON.stringify(closingOutcom
         expect(
           spikeSawOpenPipeline,
           "spike should see a dev-pipeline record still in flight",
+        ).toBe(true);
+        expect(
+          waitingSawOpenConcern,
+          "a waiting dev turn should not be blocked by an advisory concern",
+        ).toBe(true);
+        expect(
+          waitingSawOpenPipeline,
+          "a waiting dev turn should start while the dev pipeline is open",
         ).toBe(true);
 
         const records = await runtime.store.listRecords();
