@@ -1,7 +1,4 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { depFindingsText } from "../../src/kernel/dep-findings.js";
 import { derive } from "../../src/kernel/derive.js";
 import { milestoneMembers } from "../../src/kernel/derive/shared.js";
@@ -13,6 +10,7 @@ import type {
   KernelRuntime,
   PlanCheckFollowUp,
 } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { cancelTask, implement, mergedTask } from "./derive-builders.js";
 import { rec, task } from "./helpers.js";
 
@@ -109,7 +107,7 @@ function depFindingsPart(): void {
         },
       }),
     ];
-    const goalDir = fs.mkdtempSync(path.join(os.tmpdir(), "milestone-deps-"));
+    const goalDir = makeTmp("milestone-deps-");
     const store = { goalDir } as ArtifactStore;
     await expect(
       depFindingsText(store, goalDir, records, tasks[2]!, tasks),

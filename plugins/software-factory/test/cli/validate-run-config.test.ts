@@ -415,13 +415,15 @@ describe("factory validate: non-model pre-flight checks", () => {
     "reports every non-model finding of a broken config",
     withTmp(async (root) => {
       writeBrokenFixture(root);
+      const paths = resolveGoalPaths(loadConfigs(root), root, "demo");
       const result = await runValidate(path.join(root, ".factory/repo.yaml"));
       expect(result.code).toBe(1);
       expect(result.out).toBe("");
       expect(result.err.split("\n").sort()).toEqual(
         brokenConfigFindings(root).sort(),
       );
-      fs.rmSync(brokenRecordsRoot(root), { recursive: true, force: true });
+      expect(fs.existsSync(paths.recordsRoot)).toBe(false);
+      expect(fs.existsSync(brokenRecordsRoot(root))).toBe(false);
     }),
   );
 
