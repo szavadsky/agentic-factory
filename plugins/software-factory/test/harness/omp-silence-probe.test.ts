@@ -3,8 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { SPAWN_ALLOWANCE_MS } from "../helpers/host-latency.js";
 import {
+  ABORT_FIRES_MS,
   ABORT_MS,
-  ABORT_SHORT_MS,
   concurrentSilentTurns,
   probeHarness,
   steerMessages,
@@ -13,18 +13,18 @@ import {
 } from "./omp-silence-probe-helpers.js";
 
 describe("OmpHarness silence probe", () => {
-  // Tiers are sized 3x (450/450/1800, tool done 2700) so the probe chain
-  // (baseline RPC, steer ack, fake reply timers) fits inside the abort budget
-  // even when CPU saturation inflates each round-trip several-fold; the
-  // abort tiers and tool-done delay additionally carry SPAWN_ALLOWANCE_MS
-  // because the abort timer runs from turn start and must outlast the
-  // fake's spawn under gate load. The ordering invariants (probe settles
-  // before abort, tool completes after abort) are unchanged. The response
-  // tier stays disabled (responseMs 0) in every adapter case below: the
-  // reply window is the same 450ms, carried by noProgressMs as the policy
-  // fallback, while time-to-first-frame is fake startup latency — a loaded
-  // fake emitting its first frame past a response tier must not read as a
-  // probe-protocol defect.
+  // Abort tiers and TOOL_DONE_MS carry SPAWN_ALLOWANCE_MS so the abort timer
+  // outlasts the fake's spawn under gate load, even when CPU saturation
+  // inflates each RPC round-trip several-fold. ABORT_MS stays below
+  // TOOL_DONE_MS so the tool completes after the abort wall, proving the
+  // declared wait extended it. The three-fire cases use ABORT_FIRES_MS so
+  // three 450ms no-progress rounds plus the probe's version spawn and RPC
+  // round-trips settle before the abort backstop. The response tier stays
+  // disabled (responseMs 0) in every adapter case below: the reply window is
+  // the same 450ms, carried by noProgressMs as the policy fallback, while
+  // time-to-first-frame is fake startup latency — a loaded fake emitting its
+  // first frame past a response tier must not read as a probe-protocol
+  // defect.
   it("a declared Silent wait survives past the abort tier", async () => {
     const { harness, dir, cleanup } = probeHarness();
     const log = path.join(dir, "steers.log");
@@ -183,7 +183,11 @@ describe("OmpHarness silence probe", () => {
             model: { id: "local-host/lamp-mini-free" },
             cwd: os.tmpdir(),
             prompt: "wait",
-            timeouts: { responseMs: 0, noProgressMs: 450, abortMs: ABORT_MS },
+            timeouts: {
+              responseMs: 0,
+              noProgressMs: 450,
+              abortMs: ABORT_FIRES_MS,
+            },
           });
           elapsed = Date.now() - started;
           expect(result.stop).toEqual({
@@ -217,7 +221,11 @@ describe("OmpHarness silence probe", () => {
             model: { id: "local-host/lamp-mini-free" },
             cwd: os.tmpdir(),
             prompt: "wait",
-            timeouts: { responseMs: 0, noProgressMs: 450, abortMs: ABORT_MS },
+            timeouts: {
+              responseMs: 0,
+              noProgressMs: 450,
+              abortMs: ABORT_FIRES_MS,
+            },
           });
           expect(result.stop).toEqual({
             kind: "infra",
@@ -248,7 +256,11 @@ describe("OmpHarness silence probe", () => {
             model: { id: "local-host/lamp-mini-free" },
             cwd: os.tmpdir(),
             prompt: "wait",
-            timeouts: { responseMs: 0, noProgressMs: 450, abortMs: ABORT_MS },
+            timeouts: {
+              responseMs: 0,
+              noProgressMs: 450,
+              abortMs: ABORT_FIRES_MS,
+            },
           });
           expect(result.stop).toEqual({
             kind: "infra",
@@ -322,7 +334,7 @@ describe("OmpHarness silence probe", () => {
             timeouts: {
               responseMs: 0,
               noProgressMs: 450,
-              abortMs: ABORT_SHORT_MS,
+              abortMs: ABORT_FIRES_MS,
             },
           });
           expect(result.stop).toEqual({
@@ -357,7 +369,7 @@ describe("OmpHarness silence probe", () => {
             timeouts: {
               responseMs: 0,
               noProgressMs: 450,
-              abortMs: ABORT_SHORT_MS,
+              abortMs: ABORT_FIRES_MS,
             },
           });
           expect(result.stop).toEqual({
