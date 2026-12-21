@@ -126,8 +126,11 @@ escape path, and disposition.
 - **Escape path:** an operator steer is the recorded way to require a review;
   an unresolvable review baseline runs the review (plan.md `Codereview skip
   rule`).
-- **Disposition:** parked to `codereview-skip-empty` (dogfeed, after
-  foundation-gates).
+- **Disposition:** fixed by `codereview-skip-empty`: a non-steer consult
+  with no task landing since the last successful codereview (goal start
+  when none) records a `codereview-skip` step instead of running the review;
+  a steer-triggered consult, a landing even when later reverted, and an
+  unresolvable baseline still run it.
 
 ## 5. Outcome-repair waste (44% of turns in builds i1–i5)
 

@@ -13,6 +13,8 @@ export const RECORD_IDENTITY_KEYS = [
   "iteration",
   "slug",
   "step",
+  "prompt",
+  "reviewedHeads",
   "round",
   "actor",
   "owner",
