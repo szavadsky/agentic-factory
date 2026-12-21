@@ -217,9 +217,6 @@ priceIds:
   opencode-zen/muse-ember-1.1-free: meta/muse-ember-1.1
 
 semaphores:
-  - { name: opencode-go, max: 5 }
-  - { name: claude, max: 1 }
-  - { name: opencode-go-free, max: 5 }
   - { name: openai-codex, max: 1 }
 
 # Portable `bun x` YAML server needs no machine-local install;

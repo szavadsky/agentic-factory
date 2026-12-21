@@ -62,6 +62,7 @@ export function validRunConfig(): string {
     "implementer-b",
     "researcher",
     "reviewer",
+    "codereviewer",
     "qa",
     "steward",
   ]);

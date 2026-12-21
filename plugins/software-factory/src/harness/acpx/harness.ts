@@ -173,7 +173,10 @@ function runtimeOf(opts: AcpxHarnessOptions): AcpxRuntime {
       ...opts.acpx,
       args: acpxArgs(opts.options?.args),
       env: acpxEnv(opts.options?.env),
-      envAppend: appendEnvPath(acpxEnvAppend(opts.options?.envAppend), packageBinDir()),
+      envAppend: appendEnvPath(
+        acpxEnvAppend(opts.options?.envAppend),
+        packageBinDir(),
+      ),
     },
   };
 }
