@@ -1,0 +1,1 @@
+- Self-run config routes implementer(+b) through the agy harness, architect through claude-code, and codex roles through the codex harness with omp fallbacks; QA keeps opencode free primary. A bare raw acpx agent resolves from PATH, then the plugin's installed adapter binaries.
