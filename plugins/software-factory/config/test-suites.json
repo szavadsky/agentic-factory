@@ -785,6 +785,7 @@
       "name": "plan-scenarios",
       "description": "Plan review and scenario behaviour: plan checks, PM reconciliation, delivery gates, long scenarios and incident repros.",
       "files": [
+        "test/kernel/advisory-cicd-dispatch.test.ts",
         "test/kernel/checker-brief-decide-now.test.ts",
         "test/kernel/checker-concern-chain.test.ts",
         "test/kernel/checker-prompt-paths.test.ts",
