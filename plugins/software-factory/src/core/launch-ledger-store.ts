@@ -47,6 +47,11 @@ export function setLaunchLedgerPath(ledgerFile: string | undefined): void {
   ledgerPath = ledgerFile;
 }
 
+/** Clears the active ledger path when it is `ledgerFile`. */
+export function detachLaunchLedger(ledgerFile: string): void {
+  if (ledgerPath === ledgerFile) ledgerPath = undefined;
+}
+
 /** One snapshot indexed by pid; undefined when the host cannot read its table. */
 export function snapshotByPid(
   table: readonly OsProcess[] | undefined,

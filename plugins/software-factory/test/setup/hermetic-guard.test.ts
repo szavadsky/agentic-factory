@@ -12,7 +12,9 @@ import http from "node:http";
 import https from "node:https";
 import net from "node:net";
 import os from "node:os";
+import path from "node:path";
 import { runProcess } from "../../src/core/proc.js";
+import { SCRATCH_OWNER_FILE } from "../../src/core/scratch-owner.js";
 import { loadPriceTable } from "../../src/kernel/openrouter.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -166,6 +168,9 @@ function allowancesPart4() {
       throw new Error("guard must point FACTORY_PRICE_CACHE at a missing file");
     }
     expect(fs.existsSync(cache)).toBe(false);
+    expect(
+      fs.existsSync(path.join(path.dirname(cache), SCRATCH_OWNER_FILE)),
+    ).toBe(true);
     // The refused fetch surfaces as unpriced, never as a network call.
     await expect(loadPriceTable()).resolves.toEqual({});
     expect(drainViolations().length).toBe(1);

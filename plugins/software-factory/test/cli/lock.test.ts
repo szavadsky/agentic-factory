@@ -10,6 +10,10 @@ import {
   isRunLockFree,
   type LockData,
 } from "../../src/cli/lock.js";
+import {
+  appendLaunchLedger,
+  launchLedgerPathForLock,
+} from "../../src/core/launch-ledger.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 function markerPathFor(lockPath: string, raw: string): string {
@@ -316,5 +320,23 @@ describe("Run lock edge cases", () => {
     } finally {
       warnSpy.mockRestore();
     }
+  });
+
+  it("stops appending to a launched ledger once its lock is released", () => {
+    const task = "launch-ledger-task";
+    const lockPath = getRunLockPath(root, task, { runtimeDir });
+
+    const handle = acquireRunLock(root, task, { runtimeDir });
+    expect(handle).not.toBeNull();
+
+    const ledgerPath = launchLedgerPathForLock(lockPath);
+    handle?.release();
+
+    // Ensure a clean slate so we can tell whether the append recreates it.
+    fs.rmSync(ledgerPath, { force: true });
+
+    appendLaunchLedger(424_242, "424242");
+
+    expect(fs.existsSync(ledgerPath)).toBe(false);
   });
 });
