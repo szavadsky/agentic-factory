@@ -333,7 +333,7 @@ export interface RunConfig {
     timeouts?: PartialTimeouts;
     /** Per-iteration wall bound in minutes; folds into `iterationWallMs`. */
     iterationMinutes?: number;
-    /** Seconds between retries in wait-and-retry infra mode. */
+    /** Seconds between retries in wait-and-retry infra mode; also sets non-quota tier recovery cooldowns. */
     infraRetrySeconds?: number;
     /** Stable-window an inbox steer waits before it interrupts a running turn, in seconds. */
     steerDebounceSeconds?: number;

@@ -52,7 +52,7 @@ function implementHandler(summary = "implemented") {
 
 async function onePrimaryAttemptAcrossNTurns(): Promise<void> {
   const { repo, goal } = setupFlowRepo({
-    limits: {},
+    limits: { infraRetrySeconds: 3600 },
     aliases: {
       ...BASE_ALIASES,
       implementer: {
@@ -110,7 +110,7 @@ async function onePrimaryAttemptAcrossNTurns(): Promise<void> {
 
 async function sameHarnessEffortLatch(): Promise<void> {
   const { repo, goal } = setupFlowRepo({
-    limits: {},
+    limits: { infraRetrySeconds: 3600 },
     aliases: {
       ...BASE_ALIASES,
       implementer: {
@@ -170,7 +170,7 @@ function perLaunchGoalConfig(): string {
     "  plan-reviewer: { harness: b, model: mb-plan-review }",
     "  pack-preparer: { harness: b, model: mb-pack-prep }",
     "semaphores: [{ name: overall, max: 1 }]",
-    "limits: { iterations: 1, overallSemaphore: overall }",
+    "limits: { iterations: 1, overallSemaphore: overall, infraRetrySeconds: 3600 }",
     "",
   ].join("\n");
 }
