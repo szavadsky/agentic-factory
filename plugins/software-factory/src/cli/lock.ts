@@ -15,6 +15,7 @@ import { generateLaunchId, setLaunchId } from "../core/seam-marker.js";
 import { errorMessage } from "../core/text.js";
 import {
   clearLaunchLedger,
+  detachLaunchLedger,
   launchLedgerPathForLock,
   reapLaunchLedger,
   setLaunchLedgerPath,
@@ -333,6 +334,7 @@ function createRunLockHandle(
       // ignore
     }
     clearLaunchLedger(ledgerPath);
+    detachLaunchLedger(ledgerPath);
   };
   const releasePreservingPrior = () => {
     if (released) return;
@@ -346,6 +348,7 @@ function createRunLockHandle(
         );
       }
     }
+    detachLaunchLedger(ledgerPath);
     const restored =
       prior.priorLockRaw !== undefined &&
       restoreHeldLock(lockPath, token, prior.priorLockRaw);

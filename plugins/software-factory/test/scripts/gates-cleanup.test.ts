@@ -343,3 +343,50 @@ describe("gates direct run scratch ownership", () => {
     expect(run.stderr).toContain("uncertain");
   }, 180_000);
 });
+
+describe("tests runner scratch reclamation", () => {
+  it("reclaims an aged dead-stamped abandoned-scratch dir under its temp root and passes the fixture", () => {
+    const exited = spawnSync(process.execPath, ["-e", ""]);
+    expect(exited.pid).toBeGreaterThan(1);
+    const abandoned = plant("abandoned-scratch", 48, {
+      pid: exited.pid as number,
+      start: "dead-token",
+    });
+
+    fs.writeFileSync(
+      path.join(root, "fixture.test.ts"),
+      'import { expect, it } from "bun:test";\nit("passes", () => expect(1).toBe(1));\n',
+    );
+
+    const runTestsScript = path.resolve(
+      import.meta.dir,
+      "../../scripts/run-tests.ts",
+    );
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      TMPDIR: root,
+      TMP: root,
+      TEMP: root,
+      FACTORY_TEST_SLOT_HELD: "1",
+    };
+    // Gate-report env vars set by a wrapping gates run must not leak
+    // into the child runner: its report would go to the outer sink.
+    delete env.FACTORY_JUNIT_PATH;
+    delete env.FACTORY_FLAKE_PATH;
+    delete env.FACTORY_GATE_CPUS;
+    delete env.FACTORY_SUITE_TIMEOUT_SEC;
+    const run = spawnSync(
+      process.execPath,
+      [runTestsScript, "fixture.test.ts"],
+      {
+        encoding: "utf8",
+        timeout: 60_000,
+        cwd: root,
+        env,
+      },
+    );
+
+    expect(run.status).toBe(0);
+    expect(fs.existsSync(abandoned)).toBe(false);
+  }, 180_000);
+});

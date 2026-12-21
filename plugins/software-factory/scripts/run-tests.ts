@@ -46,6 +46,7 @@
  * Extra argv forwards to `bun test`: a focused run names exact files.
  */
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import {
   failedFiles,
@@ -57,6 +58,7 @@ import { stampScratchOwner } from "../src/core/scratch-owner.js";
 import { SeamCleanupUnresolvedError } from "../src/core/seam-processes.js";
 import { skippedTestFiles } from "../src/kernel/cicd-skip.js";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
+import { evictStaleTmp, STALE_TMP_MINUTES } from "./gates.js";
 import { positiveSecEnv } from "./run-tests-env.js";
 import { type FlakeRecord, recoveredFlakes } from "./run-tests-flakes.js";
 import {
@@ -109,6 +111,13 @@ let retryJunitPath = "";
 /** Remove the scratch dir if it was created. */
 function removeScratch(): void {
   if (tmpDir !== undefined) fs.rmSync(tmpDir, { recursive: true, force: true });
+}
+
+/** Evict stale stamped scratch dirs left under either scratch root. */
+function sweepStaleScratch(): void {
+  for (const root of [...new Set([scratchRoot(), os.tmpdir()])]) {
+    evictStaleTmp(root, STALE_TMP_MINUTES);
+  }
 }
 /**
  * Where this run writes its JUnit report. A gate that declares
@@ -261,6 +270,7 @@ await acquireRunSlot({
   slotRefusalPath,
   cancelled: () => interrupted !== undefined,
 });
+sweepStaleScratch();
 tmpDir = fs.mkdtempSync(path.join(scratchRoot(), "factory-tests-"));
 stampScratchOwner(tmpDir);
 timingsPath = path.join(tmpDir, "timings.json");
