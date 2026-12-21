@@ -26,7 +26,7 @@
     - [[DescriptionInSchemaIsSourceOfTruth]] Descriptions in the YAML file representing the schema shall be sufficient and NEVER duplicated in prompt prose.
     - [[Zodv4IsSourceOfTruth]] For kernel "demarcation" structured output, the kernel's Zod v4 code is the source of truth. Descriptions (per field, however small) are separate templatable include files in `plugins/software-factory/prompts/include/fields/{schemaname}/{fieldname}.md`. No description/prose anywhere else.
 
-##### md is output
+##### md is output [[MarkdownOutputShape]]
 - When md is output (architect), the output shape/sections, with semantically compressed, minimum prose on what to put in the section.
 
 #### Prompt content

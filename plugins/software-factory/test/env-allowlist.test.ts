@@ -5,6 +5,7 @@ import { createRealModelCatalog } from "../src/cli/harnesses.js";
 import { childEnv } from "../src/core/env.js";
 import { runProcess } from "../src/core/proc.js";
 import { currentLaunchId } from "../src/core/seam-marker.js";
+import { packageBinDir } from "../src/harness/acpx/command.js";
 import type { AcpxConfig } from "../src/harness/acpx/config.js";
 import { AcpxHarness } from "../src/harness/acpx/harness.js";
 import { OmpRpc } from "../src/harness/omp/rpc.js";
@@ -237,7 +238,14 @@ function spawnedChildEnvironmentsPart4() {
       expect(result.stop).toEqual({ kind: "done" });
       const env = readEnvFile(envFile);
       expect(env[PLANTED]).toBe("s3cret");
-      expect(env.PATH).toBe(process.env.PATH);
+      const pathParts = [
+        ...new Set(
+          (process.env.PATH ?? "").split(path.delimiter).filter(Boolean),
+        ),
+      ];
+      const binDir = packageBinDir();
+      if (binDir && !pathParts.includes(binDir)) pathParts.push(binDir);
+      expect(env.PATH).toBe(pathParts.join(path.delimiter));
     } finally {
       delete process.env[PLANTED];
       stub.cleanup();

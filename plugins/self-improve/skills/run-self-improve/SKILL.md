@@ -15,7 +15,7 @@ The operator:
 
 1. Keeps `INTENT.md` the owner's consolidated intent: owner input only, latest wins, no history.
 2. Decides the current phase's requirements from the intent.
-3. Launches, lands and promotes: goal branch → integration branch → `main`.
+3. Launches and lands: goal branch → integration branch → `main`.
 4. Recovers from major issues.
 5. Reports bugs and incidents to the architect as steers: observations with evidence.
 6. Reports to the owner.
@@ -58,10 +58,10 @@ The stage is an owner decision, read from the intent. Do not widen it.
 
 Before anything: no launch live (`pgrep -af "factory.ts run"` prints nothing) and `git -C "$V3" status --short` empty.
 
-1. Promote the pinned build. The promote script records typecheck and suite verdicts in the pin's `gate.yaml`; a red build stays recorded, never linked as current; `run` refuses a recorded-red pin.
+1. Launch from the checkout's own factory code — dogfooding runs the live checkout (`bun run "$FACTORY/bin/factory.ts" run …`), not a promoted build. Pinning is for recovery only, rarely used: when the live code is broken and a known-good build is needed to recover, promote a commit (`bootstrap/promote.sh <rev>`) whose gate records typecheck and suite verdicts in the pin's `gate.yaml` (a red build stays recorded, never linked as current; `run` refuses a recorded-red pin) and launch from `$PIN/bin/factory.ts`.
 2. Launch one iteration in the background, no deadline. The result arrives on exit; never poll.
 3. On exit, triage the summary (§5) and land what merged: merge the goal branch into the integration branch, run the gates from a clean checkout, then merge into `main`.
-4. Journal the numbers and operator acts, drop steers recorded for the next launch, promote again, launch the next iteration.
+4. Journal the numbers and operator acts, drop steers recorded for the next launch, launch the next iteration.
 5. Report to the owner: merged, parked with cause, cost, and what is next.
 
 Exit codes: `0` done, `1` failure, `2` blocked, `3` normal bounded stop, `130`/`143` signal. A bounded launch stopping with `3` is continued by the same command; a promote stop first needs its build promoted.
@@ -69,10 +69,9 @@ Exit codes: `0` done, `1` failure, `2` blocked, `3` normal bounded stop, `130`/`
 ```bash self-improve-example
 V3=$HOME/src/agentic-swarm
 MAIN=$HOME/src/agentic-swarm-main
-PIN=$HOME/.local/share/factory/pins/current
-GOAL=delta
 FACTORY=$V3/plugins/software-factory
-bun run "$PIN/bin/factory.ts" run --repo "$V3" --goal "$GOAL" \
+GOAL=delta
+bun run "$FACTORY/bin/factory.ts" run --repo "$V3" --goal "$GOAL" \
   --run-config "$V3/.factory/run.yaml" --iterations 1
 ```
 
@@ -81,29 +80,29 @@ bun run "$PIN/bin/factory.ts" run --repo "$V3" --goal "$GOAL" \
 Rotate the machine's launch config between launches; `factory rotate list` renders the dimension table, never restated. The live policy sits alongside the run configs (repo example: `bootstrap/run/rotation-policy.yaml`; shipped: `plugins/self-improve/config/rotation-policy.yaml`), adapted to live model ids, paths and relative weights.
 
 ```bash self-improve-rotate-example
-PIN=$HOME/.local/share/factory/pins/current
+FACTORY=$V3/plugins/software-factory
 POLICY=$V3/bootstrap/run/rotation-policy.yaml
 RUN=$V3/bootstrap/run/self.yaml
 JOURNAL=$V3/bootstrap/LOG.md
-bun run $PIN/bin/factory.ts rotate list --policy $POLICY --run-config $RUN --repo $V3
-bun run $PIN/bin/factory.ts rotate propose --policy $POLICY --run-config $RUN --journal $JOURNAL
-bun run $PIN/bin/factory.ts rotate render --policy $POLICY --run-config $RUN --journal $JOURNAL --out $V3/bootstrap/run/self-next.yaml --probe
+bun run $FACTORY/bin/factory.ts rotate list --policy $POLICY --run-config $RUN --repo $V3
+bun run $FACTORY/bin/factory.ts rotate propose --policy $POLICY --run-config $RUN --journal $JOURNAL
+bun run $FACTORY/bin/factory.ts rotate render --policy $POLICY --run-config $RUN --journal $JOURNAL --out $V3/bootstrap/run/self-next.yaml --probe
 ```
 
 `list` resolves the `extends` chain, process/repo layers and quota state; prints each dimension's layer, location, value set and current value. `propose` names the next single dimension/value change from the last journal rotation entry, in policy order. `render --probe` writes the minimal `extends` child at `--out`, validates it and probes legs, writing nothing on failure. Launch that child with `--run-config`; writers (`render`, `record`) refuse a live goal lock, readers (`list`, `propose`) don't.
 
-For the umbrella repo switch, launch with `--repo <umbrella>`; build or fast-forward it with `bun run $PIN/bin/factory.ts rotate fixture multirepo --dir <path>` (a `--dir` inside a git worktree is refused). After a goal lands, bring it back by hand: `git fetch <umbrella>/self factory/<goal>`, merge, re-run the fixture.
+For the umbrella repo switch, launch with `--repo <umbrella>`; build or fast-forward it with `bun run $FACTORY/bin/factory.ts rotate fixture multirepo --dir <path>` (a `--dir` inside a git worktree is refused). After a goal lands, bring it back by hand: `git fetch <umbrella>/self factory/<goal>`, merge, re-run the fixture.
 
 Before a launch against the umbrella, validate it with the rendered child (the umbrella has no `run.yaml`, so `--run-config` names the file to validate):
 
 ```bash self-improve-validate-umbrella-example
-bun run $PIN/bin/factory.ts validate --repo <umbrella> --run-config $V3/bootstrap/run/self-next.yaml
+bun run $FACTORY/bin/factory.ts validate --repo <umbrella> --run-config $V3/bootstrap/run/self-next.yaml
 ```
 
 After the launch, record the yardsticks with the rendered child the launch ran with (`record` requires `--run-config`):
 
 ```bash self-improve-record-example
-bun run $PIN/bin/factory.ts rotate record --policy $POLICY --repo $V3 --goal "$GOAL" --launch <runId> --journal $JOURNAL --run-config $V3/bootstrap/run/self-next.yaml
+bun run $FACTORY/bin/factory.ts rotate record --policy $POLICY --repo $V3 --goal "$GOAL" --launch <runId> --journal $JOURNAL --run-config $V3/bootstrap/run/self-next.yaml
 ```
 
 `record` appends one fenced `rotation` YAML block to the journal and prints the yardstick delta against the previous entry. The verdict is that delta with the iteration summary; there is no verdict subcommand, and the next `propose` reads the recorded entry. If the price table is cold and the fetch fails, validate with `factory validate --offline`: it never fetches and downgrades the model-price coverage check to a warning naming the skipped check.
@@ -117,7 +116,7 @@ Read inside a checkpoint; give deep record or transcript reads to a scout. Keep 
 - exit code; merged/parked with cause/cancelled/pending counts; cost table; base gate state;
 - `forward` lines addressed to the operator;
 - an assumption in the summary that contradicts a line of the intent — quote both;
-- incidents: infrastructure failures, parks not caused by the task's own work, repair turns that repeat, turns that ended without delivering, anything that held dispatch, a flaky test at promote. One line each, with the record id.
+- incidents: infrastructure failures, parks not caused by the task's own work, repair turns that repeat, turns that ended without delivering, anything that held dispatch, a flaky test at the landing gates. One line each, with the record id.
 
 Do not evaluate the plan, the task split or the code; that is the architect's consult. What you drop needs no record.
 
@@ -145,8 +144,8 @@ Major issues only, each act journaled and reported as an incident:
 | Symptom | Act |
 |---|---|
 | Launch cannot start, or exits `1` before its first record | Read the log tail. Environment (lock, stale worktree, auth, quota): fix and relaunch. Kernel defect: smallest fix with a test on the factory branch; journal and report it. |
-| Promote fails | Rerun once. Again: no promote; incident report naming the failing tests; launch from the previous pin. |
-| Gates red after merging the goal branch | Rerun once. Still red: no land, no promote; incident report; launch from the previous pin. Still not fixed that iteration: stop and report. |
+| Live checkout code cannot launch (broken build at HEAD) | Recovery: promote the last green commit (`bootstrap/promote.sh <rev>`) and launch `$PIN/bin/factory.ts`; journal and report the break as an incident. |
+| Gates red after merging the goal branch | Rerun once. Still red: no land; incident report; keep launching from the checkout (a recovery pin of the last green build is the fallback only). Still not fixed that iteration: stop and report. |
 | Merge conflict | Abort; stop and report. |
 | Run must be stopped | One interrupt signal; wait for the exit; journal; incident report; relaunch. |
 
@@ -164,7 +163,7 @@ Stop and report to the owner, do not relaunch: two consecutive iterations with z
 ## 9. Pitfalls
 
 - While a run is live: no edits, commits, merges, checkouts or steers in any worktree of the repository. A commit parks a task; a steer holds dispatch.
-- Never print promote, test or run logs whole into the conversation; read tails.
+- Never print gate, test or run logs whole into the conversation; read tails.
 - The owner's checkout may hold untracked files: never clean or delete them.
 - The goal intent and its versioned copy must stay in step; the goal directory lives under the artifact root and is not committed by the run.
 - Model changes only on measured failure (a step failing twice on one alias); journal every run-config change.
