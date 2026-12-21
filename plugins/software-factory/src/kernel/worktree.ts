@@ -4,7 +4,6 @@ export {
   BaseFollowConflictError,
   branchExists,
   integrationHead,
-  mergeRef,
   prepareIntegrationCheckout,
   removeMergeScratch,
   removeMergeScratches,
@@ -12,6 +11,7 @@ export {
   resetMergeScratch,
   treeSha,
 } from "./worktree/checkout.js";
+export { mergeRef } from "./worktree/merge-ref.js";
 export {
   claimMergeScratchSlot,
   MERGE_SCRATCH_SLOTS,

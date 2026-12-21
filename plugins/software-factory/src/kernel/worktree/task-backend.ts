@@ -11,13 +11,9 @@ import { WorktreeConflictError } from "../../core/git/merge.js";
 import { canonicalPath } from "../../core/fs.js";
 import type { BaseFallback } from "../record-types.js";
 import type { KernelRuntime, TaskFile, TaskTreeRepo } from "../types.js";
-import {
-  abortInFlightMerge,
-  branchExists,
-  integrationHead,
-  mergeRef,
-} from "./checkout.js";
+import { branchExists, integrationHead } from "./checkout.js";
 import { healExistingTaskWorktree } from "./heal.js";
+import { abortInFlightMerge, mergeRef } from "./merge-ref.js";
 import { discardCreatedWorktree } from "./sweep.js";
 import type {
   EnsuredWorktree,
