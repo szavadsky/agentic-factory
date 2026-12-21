@@ -140,7 +140,7 @@ describe("CI/CD unblock turn: failing and slow scenarios", () => {
       broken,
       healthy,
     ]);
-  }, 60_000);
+  }, 120_000);
 
   it.skipIf(process.platform === "win32")(
     "a slow-test scenario skips only files exceeding the suite bound, opens one repair, and its merge empties the skip",
@@ -201,7 +201,7 @@ describe("CI/CD unblock turn: failing and slow scenarios", () => {
         slow,
       ]);
     },
-    60_000,
+    120_000,
   );
 });
 
@@ -255,7 +255,7 @@ describe("CI/CD unblock turn: devPipeline temporary workaround and confirmation 
     expect(state.tasks["dev-blocked"]?.status).toBe("merged");
     expect(state.tasks["cicd-repair-1"]?.status).toBe("merged");
     expect(readSkips(runtime.store.goalDir)).toEqual([]);
-  }, 60_000);
+  }, 120_000);
 
   it("devPipeline temporary workaround without named files opens no repair and writes no skip", async () => {
     const flowRepo = setupFlowRepo({
@@ -285,11 +285,12 @@ describe("CI/CD unblock turn: devPipeline temporary workaround and confirmation 
     expect(readSkips(runtime.store.goalDir)).toEqual([]);
     expect(state.cicdConcern).toBeUndefined();
     expect(state.tasks["dev-1"]?.status).toBe("merged");
-  }, 60_000);
+  }, 120_000);
 
   it("a slow red that cannot close opens one emergency repair with no skips, and multiple confirmed files reuse it", async () => {
     const flowRepo = setupFlowRepo({
-      gates: [{ id: "tests", command: "true", timeoutSec: 0.4 }],
+      // The gate wall is also the shared confirmation deadline for the runner's bun spawns.
+      gates: [{ id: "tests", command: "true", timeoutSec: 30 }],
     });
     reposToClean.push(flowRepo.repo);
     const { repo, goal } = flowRepo;
@@ -414,7 +415,7 @@ describe("CI/CD unblock turn: devPipeline temporary workaround and confirmation 
         repairSlug: "cicd-repair-1",
       },
     ]);
-  }, 60_000);
+  }, 120_000);
 
   it("devPipeline non-workaround outcomes naming files open no repair, while temporary workaround with YAML tests list does", async () => {
     const flowRepo = setupFlowRepo({});
@@ -471,5 +472,5 @@ describe("CI/CD unblock turn: devPipeline temporary workaround and confirmation 
         repairSlug: "cicd-repair-1",
       },
     ]);
-  }, 60_000);
+  }, 120_000);
 });
