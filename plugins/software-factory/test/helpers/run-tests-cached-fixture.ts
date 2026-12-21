@@ -15,7 +15,7 @@ const REAL = path.resolve(import.meta.dir, "..", "..");
  */
 export function miniPackage(options: { turbo?: boolean } = {}): string {
   const pkg = makeTmp("run-tests-cached-");
-  for (const dir of ["scripts", "src"]) {
+  for (const dir of ["scripts", "src", "schemas"]) {
     fs.cpSync(path.join(REAL, dir), path.join(pkg, dir), { recursive: true });
   }
   for (const file of ["package.json", "bun.lock"]) {

@@ -22,8 +22,11 @@ import type {
 
 export type { ProcessResult, RunProcessOptions, StdinPipe } from "./types.js";
 
-/** Grace period after process exit (or timeout kill) for stdio to flush. */
-const STREAM_GRACE_MS = 100;
+/**
+ * Grace period after process exit (or timeout kill) for stdio to flush.
+ * Also lets a signalled leader's exit be observed under load.
+ */
+const STREAM_GRACE_MS = 300;
 
 /** SIGKILL the child's process group; without a group, kill the child alone. */
 function killGroupNow(child: SpawnedProcess, os: Os): void {
@@ -157,6 +160,7 @@ class ProcessRun {
   private exitSignal: string | undefined;
   private activeTimer: { cancel: () => void } | undefined;
   private graceTimer: NodeJS.Timeout | undefined;
+  private graceImmediate: NodeJS.Immediate | undefined;
   private onAbort: (() => void) | undefined;
 
   constructor(
@@ -343,6 +347,7 @@ class ProcessRun {
 
   private finish(): void {
     if (this.settled) return;
+    this.settled = true;
     this.cleanup();
     this.resolve(this.result({}));
   }
@@ -376,21 +381,35 @@ class ProcessRun {
     // 'wireExit', and a replacement under a reused pid keeps its own claim.
     if (this.leaderExited) unregisterChildGroup(this.leaderStart);
     if (this.activeTimer) this.activeTimer.cancel();
-    if (this.graceTimer) clearTimeout(this.graceTimer);
+    if (this.graceTimer) {
+      clearTimeout(this.graceTimer);
+      this.graceTimer = undefined;
+    }
+    if (this.graceImmediate) {
+      clearImmediate(this.graceImmediate);
+      this.graceImmediate = undefined;
+    }
   }
 
   /** Destroys stdio after a short grace period and resolves, so grandchildren
    * that escaped the process group (setsid/daemonised) cannot hang us on `close`. */
   private scheduleGraceFinish(): void {
+    if (this.settled || this.graceImmediate) return;
     if (this.graceTimer) clearTimeout(this.graceTimer);
     this.graceTimer = setTimeout(() => {
+      this.graceTimer = undefined;
       try {
         this.child.stdout?.destroy();
       } catch {}
       try {
         this.child.stderr?.destroy();
       } catch {}
-      this.finish();
+      // Defer to the check phase so a child exit pending in the poll phase
+      // of this turn is observed before finish() returns the run.
+      this.graceImmediate = setImmediate(() => {
+        this.graceImmediate = undefined;
+        this.finish();
+      });
     }, STREAM_GRACE_MS);
   }
 

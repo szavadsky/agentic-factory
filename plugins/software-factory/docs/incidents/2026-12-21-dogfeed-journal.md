@@ -147,57 +147,153 @@ escape path, and disposition.
 - **Disposition:** parked to `outcome-repair-causes` (fact-finder) and
   `schema-source`; the waste-share yardstick is `[[WastedTurnTracking]]`.
 
-## 6. Flaky timing tests under full-suite load
+## 6. Full-suite flake: late SIGKILL vs observed leader exit under load
 
-- **Symptom:** the full test sweep (`bun scripts/run-tests.ts`) went red on 5
-  tests in 3 files under gate load: 5487 pass, 38 skip, 5 fail across 824
-  files (1578.32s). All 5 pass when re-run focused.
-- **Evidence:** record `00046-i1-gates-green-implement-r1` gate log:
-  - `test/core/proc-windows-abort-fake-table.test.ts` "the 500 ms late SIGKILL
-    never targets a pid whose leader exit was observed": `cleanupUnresolved`
-    set because the child had not exited within the 100 ms stream grace
-    (`STREAM_GRACE_MS`, `src/core/proc.ts:26`) under load.
-  - `test/kernel/probe-kernel-wall.test.ts` "an omp Silent wait survives past
-    abortMs and completes" and "an omp Silent wait past the cap ends at the cap
-    naming probe and cap": the 600 ms initial abort wall fired before the fake
-    omp emitted its probe, because `SPAWN_ALLOWANCE_MS` is 0 on non-Windows
-    (`test/helpers/host-latency.ts:11-17`).
-  - `test/kernel/store-push-bounded.test.ts` "bounds a hanging git push and
-    leaves the store usable" and "retries a failed push on the next store
-    write even when there is no new diff": the post-recovery push exceeded the
-    test's 0.3 s `pushTimeoutSec` budget under load.
-  The runner then logged `tests gate: run red; re-running 3 failed file(s)
-  once` and the focused retry passed 19/19 tests in 11.01s; the tests gate
-  finished green with wall 1589.6s.
-- **Class:** flaky (fixed sub-second timing budgets under full-suite load).
-- **Escape path:** `scripts/run-tests.ts` re-runs failed files once and merges
-  the passing retry report (19/19 green here); repeated failures on retry stay
-  red, and `config/test-quarantine.json` plus `flaky` gate adjudication cover
-  repeat offenders.
-- **Disposition:** parked with reason to the dogfeed milestone (`flaky`
-  baselines): self-healed by the built-in focused retry in this run; test
-  budget fixes (`STREAM_GRACE_MS`, spawn allowance, push test timeout) are
-  dogfeed work, not this verification task.
+- **Symptom:** `test/core/proc-windows-abort-fake-table.test.ts` "the 500 ms
+  late SIGKILL never targets a pid whose leader exit was observed" failed in
+  the full-suite sweep under load: the result carried `cleanupUnresolved`
+  "termination after abort unverified for pid ...: child had not exited when
+  the run returned" even though the forwarded SIGTERM killed the child. It
+  passed on the focused retry.
+- **Evidence:** record `00046-i1-gates-green-implement-r1` gate log (the full
+  sweep had 5 failures across 3 files; this case failed at
+  `test/core/proc-windows-abort-fake-table.test.ts:120`; the focused retry
+  passed 19/19 in 11.01s; tests gate wall 1589.6s). `scheduleGraceFinish` called
+  `finish()` directly from the grace timer (`src/core/proc.ts`), so under load a
+  child exit pending in the poll phase of the same loop turn lost to the timer
+  phase and returned unverified evidence; reproduced with 24 concurrent copies
+  (1 red with the same message).
+- **Class:** flaky (timer-phase grace finish raced a pending child exit under
+  load).
+- **Escape path:** an abort/timeout whose leader exit is unobserved at return
+  keeps the child-group claim and reports `cleanupUnresolved` as infra
+  evidence instead of silent success; `scripts/run-tests.ts` re-runs failed
+  files once, repeated failures stay red, and `config/test-quarantine.json`
+  plus `flaky` gate adjudication cover repeat offenders.
+- **Disposition:** fixed by `flaky-gate-repair`: `scheduleGraceFinish` destroys
+  stdio then defers `finish()` to the check phase (`setImmediate`), and the
+  grace is 300ms (was 100ms), so a poll-phase or delayed signalled leader
+  exit is observed under load while staying inside the 500ms
+  late-SIGKILL/retained-claim contract. `finish()` marks `settled = true`
+  and `cleanup()` cancels the queued `graceImmediate` handle so terminal
+  cleanup runs once if `close` and the deferred grace callback overlap.
+  Re-verified under load: 6/6 concurrent copies of the
+  late-SIGKILL/observed-exit cases and 4/4 full proc-file copies passed.
 
-## 7. Fast-suite flake: emergency-repair case under load
+## 7. Full-suite flake: omp Silent wait cancelled before the probe
 
-- **Symptom:** the fast-suite tests gate on this task's tree went red on one
-  case in `test/kernel/cicd-unblock-all-kinds.test.ts` during the sweep
-  (3530 pass, 28 skip, 1 fail across 467 files, 322.05s), then passed in the
-  runner's focused retry (6 pass, 0 fail, 48 expect() calls, 17.56s).
-- **Evidence:** record `00051-i1-gates-green-checks-r1/end.yaml:51-84` on
-  this task's tree: the sweep failed on
-  `test/kernel/cicd-unblock-all-kinds.test.ts > a slow red that cannot close
-  opens one emergency repair with no skips, and multiple confirmed files
-  reuse it`; the retry ran 6 tests across 1 file in 17.56s, `end.yaml:81-84`
-  records that case under `flaky`, and the tests gate finished green with
-  wall 339.9s (load 3.46 → 10.41; cold run, 0/1 cached).
-- **Class:** flaky (failed in the loaded sweep, passed on the focused retry;
-  host load rose from 3.46 to 10.41 during the run).
-- **Escape path:** `scripts/run-tests.ts` re-runs failed files once and merges
-  the passing retry report; repeated failures on retry stay red, and
-  `config/test-quarantine.json` plus `flaky` gate adjudication cover repeat
+- **Symptom:** `test/kernel/probe-kernel-wall.test.ts` "an omp Silent wait
+  survives past abortMs and completes" failed in the full-suite sweep: the
+  stop was `{kind: "infra", cause: "timeout", details: "abort timeout 600ms
+  exceeded (orphan unsettled after 50ms grace; session dropped)"}` instead of
+  `{kind: "done"}`.
+- **Evidence:** record `00046-i1-gates-green-implement-r1` gate log (the full
+  sweep had 5 failures across 3 files; this case failed at
+  `test/kernel/probe-kernel-wall.test.ts:167`; the focused retry passed 19/19
+  in 11.01s). `test/helpers/host-latency.ts:11-17` gave `SPAWN_ALLOWANCE_MS`
+  only on Windows (0 on POSIX), so the 600ms abort wall that starts at turn
+  start fired before the loaded fake omp emitted its probe; reproduced 24/24
+  with 24 concurrent copies.
+- **Class:** flaky (Windows-only spawn allowance; loaded POSIX spawn
+  overran the sub-second abort wall).
+- **Escape path:** a wall that fires before the probe ends the turn with
+  named infra evidence (`abort timeout ...; orphan unsettled ...; session
+  dropped`), never a silent success; `scripts/run-tests.ts` re-runs failed
+  files once, repeated failures stay red, and `config/test-quarantine.json`
+  plus `flaky` gate adjudication cover repeat offenders.
+- **Disposition:** fixed by `flaky-gate-repair`: `SPAWN_ALLOWANCE_MS`
+  defaults to 4000ms on non-Windows too (Windows 20s and the
+  `FACTORY_TEST_SPAWN_ALLOWANCE_MS` override unchanged), giving the abort
+  wall 4600ms; 4/4 concurrent loaded copies passed.
+
+## 8. Full-suite flake: omp Silent wait past the cap ends unprobed
+
+- **Symptom:** `test/kernel/probe-kernel-wall.test.ts` "an omp Silent wait
+  past the cap ends at the cap naming probe and cap" failed in the same
+  full-suite sweep with the same early `abort timeout 600ms exceeded
+  (orphan unsettled after 50ms grace; session dropped)` stop instead of the
+  capped wall naming `probe: reply Silent 60min` and `wall capped at 1200ms`.
+- **Evidence:** record `00046-i1-gates-green-implement-r1` gate log (case at
+  `test/kernel/probe-kernel-wall.test.ts:205`); same 0-on-POSIX
+  `SPAWN_ALLOWANCE_MS` as entry 7, so the probe never arrived to extend the
+  wall to its 2x cap; reproduced 24/24 under 24 concurrent copies.
+- **Class:** flaky (same Windows-only spawn allowance).
+- **Escape path:** same as entry 7: the wall names the abort tier and orphan
+  evidence, and `scripts/run-tests.ts` retry plus
+  `config/test-quarantine.json`/`flaky` gate adjudication catch repeat
   offenders.
-- **Disposition:** parked with reason to the dogfeed milestone (`flaky`
-  baselines): the final tests gate was green in record `00051`; this case is
-  distinct from the full-suite timing flakes in entry 6.
+- **Disposition:** fixed by `flaky-gate-repair` with the 4000ms non-Windows
+  spawn allowance; the wall now reaches the 2x cap (9200ms) and the stop
+  names the probe reply and cap. 4/4 concurrent loaded copies passed.
+
+## 9. Full-suite flake: hanging git push leaves the store usable
+
+- **Symptom:** `test/kernel/store-push-bounded.test.ts` "bounds a hanging git
+  push and leaves the store usable" failed in the full-suite sweep: after
+  disabling the hanging remote, `store.writeFile("recovered.txt", "ok\n")`
+  rejected with `GitError: git push origin HEAD failed with exit code 1: git
+  push timed out after 0.3s`.
+- **Evidence:** record `00046-i1-gates-green-implement-r1` gate log (case at
+  `test/kernel/store-push-bounded.test.ts:117`); the test configured
+  `pushTimeoutSec: 0.3`, smaller than a loaded local push; reproduced 16/16
+  with 16 concurrent copies of the file.
+- **Class:** flaky (0.3s push budget under load).
+- **Escape path:** a push that outlives its wall fails loudly with the
+  timeout while the local commit survives and the store retries on the next
+  write; `scripts/run-tests.ts` retry plus
+  `config/test-quarantine.json`/`flaky` gate adjudication cover repeat
+  offenders.
+- **Disposition:** fixed by `flaky-gate-repair`: the file's push-timeout
+  budget is `PUSH_TIMEOUT_SEC = 5` and the wait/elapsed assertions scale with
+  it; 16/16 loaded copies passed.
+
+## 10. Full-suite flake: failed-push retry with no new diff
+
+- **Symptom:** `test/kernel/store-push-bounded.test.ts` "retries a failed
+  push on the next store write even when there is no new diff" failed in the
+  full-suite sweep: after disabling the hanging remote, rewriting the same
+  content rejected with `git push timed out after 0.3s` instead of landing
+  the unpushed commit on origin.
+- **Evidence:** record `00046-i1-gates-green-implement-r1` gate log (case at
+  `test/kernel/store-push-bounded.test.ts:196`); same 0.3s push budget as
+  entry 9; reproduced 16/16 with 16 concurrent copies.
+- **Class:** flaky (0.3s push budget under load).
+- **Escape path:** the next write retries pending commits; an expired push
+  bound fails loudly and leaves the retry pending; `scripts/run-tests.ts`
+  retry plus `config/test-quarantine.json`/`flaky` gate adjudication cover
+  repeat offenders.
+- **Disposition:** fixed by `flaky-gate-repair` with the same 5s push
+  budget; the sibling `keeps the push timeout outside the checkout queue`
+  (0.5s) and `retries a failed push at launch` (0.3s) budgets were raised
+  with it and the launch case's test timeout to 120s. 16/16 loaded copies
+  passed.
+
+## 11. Fast-suite flake: slow-red emergency-repair confirmation
+
+- **Symptom:** the fast-suite tests gate went red on one case in
+  `test/kernel/cicd-unblock-all-kinds.test.ts` during the sweep (3530 pass,
+  28 skip, 1 fail across 467 files, 322.05s): "a slow red that cannot close
+  opens one emergency repair with no skips, and multiple confirmed files
+  reuse it"; it passed in the runner's focused retry (6 pass, 0 fail, 48
+  expect() calls, 17.56s).
+- **Evidence:** record `00051-i1-gates-green-checks-r1/end.yaml:51-84` on
+  this tree (the case is in the `flaky` list at lines 81-84; tests gate wall
+  339.9s, green; load 3.46 → 10.41). The test declared
+  `gates: [{ id: "tests", command: "true", timeoutSec: 0.4 }]`; the declared
+  tests gate timeout is also the shared confirmation deadline
+  (`src/kernel/dev-cicd-deadline.ts`), so a loaded focused-runner spawn
+  expired the 0.4s deadline and turned a confirmation into an advisory
+  `cannot close` (`src/kernel/dev-cicd-flaky.ts` `couldNotStart` →
+  `finishAdvisory`); reproduced with 24 concurrent copies (1 failed
+  `expect(twoRed.outcome).toBe("temporary workaround")` at line 376,
+  received "cannot close").
+- **Class:** flaky (0.4s gate timeout/confirmation deadline under load).
+- **Escape path:** an expired confirmation deadline records an advisory
+  `cannot close` (`couldNotStart`, non-blocking, no repair opened) instead
+  of deadlocking the launch; `scripts/run-tests.ts` re-runs failed files
+  once, repeated failures stay red, and `config/test-quarantine.json` plus
+  `flaky` gate adjudication cover repeat offenders.
+- **Disposition:** fixed by `flaky-gate-repair`: the test's tests gate
+  timeout is 30s (the confirmation deadline), keeping the red re-run within
+  the suite bound so it still routes to one emergency repair. 24/24 loaded
+  copies passed.
