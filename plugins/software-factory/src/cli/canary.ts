@@ -187,7 +187,6 @@ function canaryStage(root: string): CanaryStage {
   fs.mkdirSync(cwd, { recursive: true });
   fs.mkdirSync(taskDir, { recursive: true });
   fs.mkdirSync(outcomeDir, { recursive: true });
-  stampScratchOwner(cwd);
   const taskToken = randomBytes(6).toString("hex");
   const mapToken = randomBytes(6).toString("hex");
   const taskFile = path.join(taskDir, "canary.md");
@@ -275,6 +274,7 @@ export async function canaryCommand(
   });
   const bigger = canaryBigger(parsed);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-canary-"));
+  stampScratchOwner(root);
   let sessionDir: string | undefined;
   try {
     const stage = canaryStage(root);

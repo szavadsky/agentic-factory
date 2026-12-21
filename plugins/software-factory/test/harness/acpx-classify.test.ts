@@ -263,7 +263,6 @@ describe("acpx transcript tool errors", () => {
       "terminal/wait_for_exit",
       "terminal/kill",
       "terminal/release",
-      "terminal/cancel",
       "elicitation/create",
       "mcp/message",
     ]) {

@@ -61,9 +61,9 @@ aliases:
         model: opencode-go/deepseek-v4.1-flash
         effort: max
         subscription: opencode-go
-  # agy parked: acpx denies exec without --approve-all, agy exports its
-  # builtin skill into cwd, and agy's cwd+skills workspace scope denies reads of
-  # the task file and outcome/context map outside the worktree.
+  # agy parked: builtin skill export into cwd; its file tools and acpx client
+  # fs stay cwd-only, while shell fallback under --approve-all reaches the
+  # task/outcome paths (config/acpx-verify.md).
   implementer:
     harness: omp
     model: opencode-go/deepseek-v4.1-flash
@@ -189,9 +189,10 @@ harnesses:
     acpx:
       agent: antigravity
     # acpx defaults to approve-reads and denies exec without --approve-all.
-    # --approve-all still leaves agy's cwd+skills workspace scope, and acpx's
-    # own fs callbacks are rooted at cwd; ACP additionalDirectories is not
-    # forwarded, so the wire's task/outcome paths stay unreachable.
+    # acpx 0.27.1 roots its client fs callbacks at cwd and does not forward
+    # ACP additionalDirectories, so agy's view_file/client-fs stay cwd-only;
+    # shell reads/writes under --approve-all reach the wire paths
+    # (config/acpx-verify.md).
     options:
       args: [--approve-all]
       envAppend: { PATH: [/home/slava/.local/opt/agy-acp/current] }

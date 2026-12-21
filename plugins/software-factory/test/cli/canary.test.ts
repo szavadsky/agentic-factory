@@ -403,7 +403,10 @@ function registerCanaryCleanup(): void {
         (req) => {
           workspacePid = (
             JSON.parse(
-              fs.readFileSync(path.join(req.cwd, SCRATCH_OWNER_FILE), "utf8"),
+              fs.readFileSync(
+                path.join(path.dirname(req.cwd), SCRATCH_OWNER_FILE),
+                "utf8",
+              ),
             ) as { pid: number }
           ).pid;
           return fakeTurnResult(req, { text: stagedText(req) });

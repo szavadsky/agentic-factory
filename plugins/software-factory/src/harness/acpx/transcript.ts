@@ -236,6 +236,8 @@ export function openAcpxTranscript(path: string | undefined): {
 /**
  * Methods an agent sends to the client (permission asks, file access and
  * terminal control), as opposed to the client's `session/prompt` request.
+ * These are agent-to-client requests, except `mcp/message`, which is
+ * bidirectional; `terminal/cancel` is client-to-agent and excluded.
  */
 const CLIENT_REQUEST_METHODS = new Set([
   "session/request_permission",
@@ -246,7 +248,6 @@ const CLIENT_REQUEST_METHODS = new Set([
   "terminal/wait_for_exit",
   "terminal/kill",
   "terminal/release",
-  "terminal/cancel",
   "elicitation/create",
   "mcp/message",
 ]);
