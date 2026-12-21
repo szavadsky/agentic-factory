@@ -6,7 +6,7 @@
 ```mermaid
 flowchart TD
     launch(["launch"]) --> preflight["pre-flight: config schemas and consistency, alias and harness probes"]
-    preflight --> recover["recover: clean up merged and cancelled worktrees; relaunch agents stopped mid-flight with a resume prompt; PM repairs unreadable artifacts"]
+    preflight --> recover["recover: clean up merged and cancelled worktrees; relaunch agents stopped mid-flight with the resumed/resumed-denovo template and launch-folder reference; PM repairs unreadable artifacts"]
     recover --> goal{"goal state"}
     goal -- new --> ingest["ingestion flow: goal branch and worktree, front triage and context pack, infra commands, scouts and slug annotation (bigger), extra steps"]
     goal -- "stopped mid-iteration (interrupt, launch bound, stop file): resume, no architect" --> waves

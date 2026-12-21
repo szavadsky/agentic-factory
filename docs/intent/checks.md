@@ -2,7 +2,7 @@
 
 - [[ArchTest]] Tests: meaningful testing of observable behavior and of non-trivial internal behavior.
 
-- [[CiAntiDuplicateAndDeadPromptCheck]] Part of repo CI/CD runs a simple anti-duplicate check (find a reusable TypeScript lib/utility) to prevent duplicates. Deterministic checks prove no fragment or prompt is dead. Prefer existing tools.
+- [[CiAntiDuplicateAndDeadPromptCheck]] Part of repo CI/CD runs a simple anti-duplicate check (find a reusable TypeScript lib/utility) to prevent duplicates. Deterministic checks prove no fragment, prompt or include is dead: the include graph is identified and unused includes purged, every top-level template lists its valid variables and defaults, and an include variable is valid only if defined in at least one top-level inclusion chain (intersection and superset reported). Prefer existing tools.
 
 - [[TreeKeyedGateCache]] A tree is judged once: a gate result is keyed by the tree it ran on, and the result and log go to the agents that follow.
     - Gates use no API/model calls and are reasonably fast: the factory's full suite may take up to ~5 min run alone; slow gates run only case by case. Gates that cannot share the machine are limited with ConfigSemaphores rather than left to time out under load.

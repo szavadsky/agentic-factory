@@ -80,9 +80,10 @@ export function checkoutSourceFile(
  * must be a regular file inside `checkout`; the source itself, duplicates,
  * and unresolved targets are skipped.
  * Linked files are read only to parse their slugs. In a split layout, the
- * `intent/` area files are kept as intent files even before they carry
- * slugs, while slugless doc links outside `intent/` — `README.md`,
- * `docs/*.md` — stay out (see `LinkedIntentSlugs.files`).
+ * `intent/` and `docs/intent/` area files are kept as intent files even
+ * before they carry slugs, while slugless doc links elsewhere —
+ * `README.md`, `docs/*.md` outside `docs/intent/` — stay out (see
+ * `LinkedIntentSlugs.files`).
  */
 export function linkedIntentSlugs(
   sourceAbs: string,
@@ -116,12 +117,18 @@ export function linkedIntentSlugs(
     seenFiles.add(abs);
     const linked = parseIntentSlugs(fs.readFileSync(abs, "utf8"));
     // A linked file is kept as an intent file when it bears slugs or sits
-    // under `intent/`. Slug-bearing links contribute annotations wherever
-    // they live, and in a split layout the `intent/` area files are part
-    // of the intent tree even before they carry slugs; slugless doc links
-    // outside `intent/` — `README.md`, `docs/*.md` — stay out as mere
-    // references, not editable intent files.
-    if (linked.length === 0 && !target.startsWith("intent/")) continue;
+    // under `intent/` or `docs/intent/`. Slug-bearing links contribute
+    // annotations wherever they live, and in a split layout the `intent/`
+    // and `docs/intent/` area files are part of the intent tree even
+    // before they carry slugs; slugless doc links elsewhere — `README.md`,
+    // `docs/*.md` outside `docs/intent/` — stay out as mere references,
+    // not editable intent files.
+    if (
+      linked.length === 0 &&
+      !rel.startsWith("intent/") &&
+      !rel.startsWith("docs/intent/")
+    )
+      continue;
     files.push({ rel, abs });
     for (const item of linked) {
       if (seenSlugs.has(item.slug)) continue;

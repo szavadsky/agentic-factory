@@ -171,6 +171,39 @@ describe("parseIntentSlugs", () => {
   });
 });
 
+describe("linkedIntentSlugs", () => {
+  it("returns linked intent files and excludes linked files outside an intent directory", () => {
+    const root = makeTmp("linked-intent-slugs-");
+    try {
+      const slugless = "# Area\n\nProse with no slug annotation.\n";
+      for (const rel of [
+        "docs/intent/area.md",
+        "intent/area.md",
+        "docs/other.md",
+      ]) {
+        const abs = path.join(root, rel);
+        fs.mkdirSync(path.dirname(abs), { recursive: true });
+        fs.writeFileSync(abs, slugless);
+      }
+      const central = [
+        "# Title",
+        "",
+        "- [Docs intent area](docs/intent/area.md)",
+        "- [Intent area](intent/area.md)",
+        "- [Other](docs/other.md)",
+        "",
+      ].join("\n");
+      const intentAbs = path.join(root, "INTENT.md");
+      fs.writeFileSync(intentAbs, central);
+      expect(
+        linkedIntentSlugs(intentAbs, root, central).files.map((f) => f.rel),
+      ).toEqual(["docs/intent/area.md", "intent/area.md"]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("intentProse", () => {
   it("ignores annotation placement and whitespace, never wording", () => {
     expect(intentProse("# Goal\n\n- [[A]] One.\n")).toBe(

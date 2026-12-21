@@ -13,8 +13,8 @@ import type {
   TurnRequest,
   TurnResult,
 } from "../types.js";
-import { resolveAcpxCommand } from "./command.js";
-import { acpxArgs, acpxEnv, acpxEnvAppend } from "./options.js";
+import { packageBinDir, resolveAcpxCommand } from "./command.js";
+import { acpxArgs, acpxEnv, acpxEnvAppend, appendEnvPath } from "./options.js";
 import { probeAcpxAuth, probeAcpxModel } from "./probe.js";
 import {
   type AcpxRuntime,
@@ -173,7 +173,7 @@ function runtimeOf(opts: AcpxHarnessOptions): AcpxRuntime {
       ...opts.acpx,
       args: acpxArgs(opts.options?.args),
       env: acpxEnv(opts.options?.env),
-      envAppend: acpxEnvAppend(opts.options?.envAppend),
+      envAppend: appendEnvPath(acpxEnvAppend(opts.options?.envAppend), packageBinDir()),
     },
   };
 }

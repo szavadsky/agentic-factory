@@ -3,8 +3,8 @@
  * The doc-link gate: every relative Markdown link and image in the shipped
  * documentation resolves inside the tree, every image is a local file, and the
  * root README and the pitch (with its SVG) are present. The root surfaces are
- * `README.md`, `CONTRIBUTING.md`, `docs/`, `INTENT.md` and `intent/`; each
- * plugin contributes its README, `skills/` and `docs/`.
+ * `README.md`, `CONTRIBUTING.md`, `docs/` (including `docs/intent/`) and
+ * `INTENT.md`; each plugin contributes its README, `skills/` and `docs/`.
  *
  * The lint gate runs in an exported package, so `FACTORY_TREE_ROOT` names the
  * checkout that holds the root docs. A direct run walks up from the package to
@@ -20,7 +20,6 @@ const TREE_SURFACES = [
   "CONTRIBUTING.md",
   "docs",
   "INTENT.md",
-  "intent",
 ] as const;
 const PLUGIN_SURFACES = ["README.md", "skills", "docs"] as const;
 const REQUIRED_TREE_DOCS = [

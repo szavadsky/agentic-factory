@@ -1,3 +1,7 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+
+import { packageRoot } from "../../core/package-root.js";
 import type { AcpxCommand } from "./types.js";
 
 /**
@@ -10,6 +14,16 @@ export function resolveAcpxCommand(binary?: string): AcpxCommand {
   const onPath = Bun.which("acpx");
   if (onPath) return { binary: onPath, prefix: [] };
   return { binary: Bun.which("bunx") ?? "bunx", prefix: ["acpx"] };
+}
+
+/**
+ * The plugin's own installed binaries (optional agent adapters), appended
+ * to the acpx child PATH so configured built-in agents resolve from the
+ * plugin install.
+ */
+export function packageBinDir(): string | undefined {
+  const binDir = path.join(packageRoot, "node_modules", ".bin");
+  return existsSync(binDir) ? binDir : undefined;
 }
 
 /**

@@ -121,15 +121,15 @@ describe("doc links", () => {
     expect(linksOf(found)).toEqual(["missing.md"]);
   });
 
-  it("reports broken relative links in INTENT.md and intent/<area>.md", () => {
+  it("reports broken relative links in INTENT.md and docs/intent/<area>.md", () => {
     const found = problems({
       ...REQUIRED,
-      "INTENT.md": "[gone](intent/missing.md)\n",
-      "intent/area.md": "[gone](missing2.md)\n",
+      "INTENT.md": "[gone](docs/intent/missing.md)\n",
+      "docs/intent/area.md": "[gone](missing2.md)\n",
       "plugins/software-factory/README.md": "# Factory\n",
       "plugins/self-improve/README.md": "# Self improve\n",
     });
-    expect(linksOf(found)).toEqual(["intent/missing.md", "missing2.md"]);
+    expect(linksOf(found)).toEqual(["docs/intent/missing.md", "missing2.md"]);
     expect(found.every((problem) => problem.reason === "missing target")).toBe(
       true,
     );

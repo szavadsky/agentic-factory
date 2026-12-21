@@ -1,0 +1,1 @@
+- Self-run config rebinds roles to subscriptions: agy helium implementer, codex sol/astra via omp, paid-ember one-off roles, free-ember QA; parallel turns capped at 4.
