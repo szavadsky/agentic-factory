@@ -1,0 +1,1 @@
+- Run configs now use Claude Opus 5.6 and Sonnet 5.6, cap the Claude subscription at three parallel turns, and route implementer fallbacks agy → omp Sonnet 5.6 high → omp DeepSeek v4.1 Flash max.
