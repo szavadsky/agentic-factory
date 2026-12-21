@@ -16,12 +16,11 @@ import type {
   WorktreeCreation,
 } from "./types.js";
 import {
-  abortInFlightMerge,
   branchExists,
   integrationHead,
-  mergeRef,
   registeredWorktrees,
 } from "./checkout.js";
+import { abortInFlightMerge, mergeRef } from "./merge-ref.js";
 import {
   repoTaskWorktreePath,
   taskBranchName,
