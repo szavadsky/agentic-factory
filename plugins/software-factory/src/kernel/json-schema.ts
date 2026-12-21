@@ -2,6 +2,10 @@ import type { JsonNode } from "./json-schema-types.js";
 
 export type { JsonNode } from "./json-schema-types.js";
 
+export function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 /** A local `$ref` resolved against the schema's definitions. */
 export function resolveNode(
   node: JsonNode,

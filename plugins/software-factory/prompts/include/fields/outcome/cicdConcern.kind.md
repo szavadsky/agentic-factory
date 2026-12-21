@@ -1,0 +1,1 @@
+`failing` — still red idle on goal content, blocking work (tests will not launch or the build fails); `too-slow` — green but impractically slow; `flaky` — passes on retry, under load only, or on host-latency timeout

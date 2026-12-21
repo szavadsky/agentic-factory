@@ -1,0 +1,1 @@
+one of the configured task types; it supplies flow, kind and schema; every new task names one, and the front's file uses the development type its class takes — the one whose flow is `just-implement` for `trivial`, the only development type for a `task` with one; none means `bigger`

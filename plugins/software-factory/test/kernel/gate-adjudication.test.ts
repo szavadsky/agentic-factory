@@ -169,6 +169,7 @@ function fakeRuntime(records: StepRecord[], initial: TaskFile[] = [task("a")]) {
   const runtime = {
     store: {
       goalDir: "/gate-adjudication-goal",
+      recordsDir: "/gate-adjudication-records",
       listTasks: async () => [...all],
       listRecords: async () => [...records],
       tasks: {
@@ -364,6 +365,53 @@ describe("settleGateAdjudications", () => {
     const { runtime, written } = fakeRuntime(records);
     await settleGateAdjudications(runtime, derive([task("a")], records, FLOWS));
     expect(written).toHaveLength(0);
+  });
+
+  it("opens one repair covering every adjudicated gate in a multi-red review", async () => {
+    const secondAdjudication: GateAdjudication = {
+      gate: "unit",
+      test: "suite/b.test.ts",
+      disposition: "flaky",
+      evidence: "passed on retry too",
+    };
+    const multiRedCheck = script(2, {
+      step: "checks",
+      ok: false,
+      checks: [
+        {
+          name: "unit",
+          ok: false,
+          summary: "2 failing",
+          output: `${TEST_FILE}\nsuite/b.test.ts`,
+          fingerprint: "fp-unit",
+        },
+      ],
+    });
+    const reviewWith = (gateAdjudications: GateAdjudication[]) =>
+      rec(3, {
+        step: "review",
+        outcome: {
+          status: "done",
+          summary: "reviewed",
+          concerns: [],
+          forward: [],
+          verdict: "approve",
+          gateAdjudications,
+        },
+      });
+    const records = [
+      implement(1),
+      multiRedCheck,
+      reviewWith([flakyUnit, secondAdjudication]),
+    ];
+    const { runtime, written } = fakeRuntime(records);
+    await settleGateAdjudications(runtime, derive([task("a")], records, FLOWS));
+    expect(written).toHaveLength(1);
+    expect(written[0]!.body).toContain(TEST_FILE);
+    expect(written[0]!.body).toContain("passed on retry under no load");
+    expect(written[0]!.body).toContain("suite/b.test.ts");
+    expect(written[0]!.body).toContain("passed on retry too");
+    expect(written[0]!.body).toContain("/gate-adjudication-records");
   });
 });
 

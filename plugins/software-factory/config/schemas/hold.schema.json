@@ -6,23 +6,28 @@
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "description": "the task slugs the hold blocks"
     },
     "goal": {
-      "type": "boolean"
+      "type": "boolean",
+      "description": "`true` for the `stall` route (a goal drain) or a concern that gates development; `false` otherwise"
     },
     "closed": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "description": "why the PM closed the concern this hold names as stale; absent on every other hold"
     },
     "closedAt": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "description": "when the hold was closed, recorded by the kernel as an ISO timestamp; absent until closed"
     },
     "closedSeq": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 9007199254740991
+      "maximum": 9007199254740991,
+      "description": "legacy sequence number of the close; ignored by current reads"
     }
   },
   "required": [

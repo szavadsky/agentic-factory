@@ -18,6 +18,7 @@ import {
 import {
   CICD_ARCHITECT_OWNER,
   CICD_REPAIR_TYPE,
+  type CicdRepairEvidence,
   type CicdSkipEntry,
 } from "./cicd-repair-types.js";
 import { packageRoot } from "./config.js";
@@ -61,10 +62,41 @@ function openRepair(
   );
 }
 
+function evidenceBlock(
+  runtime: KernelRuntime,
+  evidence: CicdRepairEvidence,
+): string {
+  const lines: string[] = [];
+  const indent = (value: string): string => value.replace(/\r?\n/g, "\n  ");
+  if (runtime.store.recordsDir) {
+    lines.push(`- records root: \`${runtime.store.recordsDir}\``);
+  }
+  if (evidence.concern) {
+    lines.push(`- concern evidence: ${indent(evidence.concern)}`);
+  }
+  if (evidence.pipeline) {
+    lines.push(`- dev-pipeline verdict: ${indent(evidence.pipeline)}`);
+  }
+  if (evidence.pipelineRecord) {
+    lines.push(`- dev-pipeline record: \`${evidence.pipelineRecord}\``);
+  }
+  if (evidence.pipelineLog) {
+    lines.push(`- dev-pipeline log: \`${evidence.pipelineLog}\``);
+  }
+  for (const adjudication of evidence.adjudications ?? []) {
+    lines.push(`- confirmed adjudication: ${indent(adjudication)}`);
+  }
+  if (evidence.adjudicationRecord) {
+    lines.push(`- adjudicating record: \`${evidence.adjudicationRecord}\``);
+  }
+  return lines.length > 0 ? lines.join("\n") : "- (no extra evidence recorded)";
+}
+
 function renderBody(
   runtime: KernelRuntime,
   tests: readonly string[],
   cause: string,
+  evidence: CicdRepairEvidence = {},
 ): string {
   return fs
     .readFileSync(TEMPLATE, "utf8")
@@ -75,6 +107,7 @@ function renderBody(
         : "- (no tests were skipped for this repair)",
     )
     .replace("{{cause}}", cause)
+    .replace("{{evidence}}", evidenceBlock(runtime, evidence))
     .replace("{{skip_path}}", skipListPath(runtime.store.goalDir));
 }
 
@@ -87,6 +120,7 @@ export async function skipAndOpenRepair(
   concern: OpenDevCicdConcern,
   tests: readonly string[],
   cause: string,
+  evidence: CicdRepairEvidence = {},
 ): Promise<string> {
   const tasks = await runtime.store.listTasks();
   const state = derive(
@@ -125,7 +159,10 @@ export async function skipAndOpenRepair(
       relatedIntentSlugs: [],
       revision: 0,
       source: `cicd-concern ${concern.concernSeq}`,
-      body: renderBody(runtime, tests, cause),
+      body: renderBody(runtime, tests, cause, {
+        ...(concern.evidence ? { concern: concern.evidence } : {}),
+        ...evidence,
+      }),
     },
     { writer: KERNEL_TASK_WRITER },
   );
@@ -144,6 +181,7 @@ export async function openCicdRepair(
     cause: string;
     tests?: readonly string[];
     source?: string;
+    evidence?: CicdRepairEvidence;
   },
 ): Promise<string> {
   const tasks = await runtime.store.listTasks();
@@ -171,7 +209,12 @@ export async function openCicdRepair(
       relatedIntentSlugs: [],
       revision: 0,
       source: request.source ?? `cicd-concern ${request.concernSeq}`,
-      body: renderBody(runtime, request.tests ?? [], request.cause),
+      body: renderBody(
+        runtime,
+        request.tests ?? [],
+        request.cause,
+        request.evidence ?? {},
+      ),
     },
     { writer: KERNEL_TASK_WRITER },
   );

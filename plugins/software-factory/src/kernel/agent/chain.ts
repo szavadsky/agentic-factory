@@ -315,6 +315,7 @@ export async function callChain(
   ask: ChainAsk,
   chainSession: SessionRef | undefined,
   droppedSession?: SessionRef,
+  opts: { edited?: boolean } = {},
 ): Promise<ChainResult> {
   let index = fromIndex;
   let current = chainSession;
@@ -327,7 +328,7 @@ export async function callChain(
     chainSession,
     droppedSession,
   );
-  let noteEdited = openingEdited;
+  let noteEdited = openingEdited || opts.edited === true;
   const fallbackCache: { note?: string } = {};
   const state: ChainState = {
     attempts: [],

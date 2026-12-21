@@ -16,9 +16,3 @@
 ### Secondary — outcome
 
 {% include 'outcome/outcome' -%}
-{% include 'outcome/change-summary' -%}
-
-- `replies`: answer each prior finding/concern by position with a change, a reply, or both; a reply-only round is `done`.
-  {%- if delivery_shape == "development" or delivery_shape == "nogit-development" %}
-- `cicdConcern`: pre-existing goal-branch CI/CD broken/slow/flaky (dev task): `{kind: failing|too-slow|flaky, summary, evidence?}`, never free text. `failing` = still red idle on goal content, blocks work (tests won't launch/build fails); non-blocking pre-existing red = plain concern unless it stops gates. `flaky` = passes on retry/load-only/host-latency timeout. `too-slow` = green but impractically slow. `flaky`/`too-slow`: urgent, never block; `failing` blocks dev dispatch until emergency repair.
-  {%- endif %}

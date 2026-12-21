@@ -5,7 +5,7 @@
     "slug": {
       "type": "string",
       "minLength": 1,
-      "description": "namespaced kebab-case, matches the file name"
+      "description": "the task's namespaced kebab-case identifier, matching its file name; immutable, never reused, and unique across the goal including dropped tasks; a short kebab-case one when the architect's plan names none"
     },
     "title": {
       "type": "string",
@@ -13,121 +13,119 @@
       "description": "one line"
     },
     "type": {
-      "description": "one of the configured task types; it supplies flow, kind and schema",
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "description": "one of the configured task types; it supplies flow, kind and schema; every new task names one, and the front's file uses the development type its class takes — the one whose flow is `just-implement` for `trivial`, the only development type for a `task` with one; none means `bigger`"
     },
     "kind": {
-      "description": "legacy: the task type supplies it; development merges, spike finishes with findings",
       "type": "string",
       "enum": [
         "task",
         "spike",
         "development"
-      ]
+      ],
+      "description": "legacy: the task type supplies it; `development` merges, `spike` finishes with findings"
     },
     "flow": {
-      "description": "legacy: the task type supplies it",
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "description": "legacy: the task type supplies it; the plan bullet's flow, or the marked default when it names none"
     },
     "deps": {
       "default": [],
       "type": "array",
       "items": {
-        "type": "string",
-        "description": "a task slug or milestone slug that must land first"
-      }
+        "type": "string"
+      },
+      "description": "task slugs or milestone slugs that must land or merge first; a milestone slug waits on the whole milestone; order follows the plan, never bullet position"
     },
     "relatedIntentSlugs": {
       "default": [],
-      "description": "the goal intent's [[Slug]]s this task serves, without brackets, copied from the plan bullet's reqs; empty for foundational or exploratory work",
       "type": "array",
       "items": {
         "type": "string",
         "minLength": 1
-      }
+      },
+      "description": "the goal intent's `[[Slug]]`s this task serves, without brackets, copied from the plan bullet's `reqs`; empty `[]` for foundational or exploratory work; never add a slug the bullet does not name — a non-deliverable `[[Slug]]` of the goal intent is rejected"
     },
     "epic": {
-      "description": "the epic that owns this task; absent means goal-level work",
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "description": "the epic that owns this task when derived from an epic plan (its slug starts with `<epic>`); absent means goal-level work"
     },
     "tier": {
-      "description": "default, or a run-config alias",
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "description": "`default`, or a run-config alias; `default` unless the plan names one of the configured tiers"
     },
     "revision": {
-      "description": "one more than the parked revision when amending",
       "type": "integer",
       "minimum": 0,
-      "maximum": 9007199254740991
+      "maximum": 9007199254740991,
+      "description": "one more than the parked revision when amending; a plan edit to the bullet of an open task bumps it by one"
     },
     "base": {
-      "description": "the parked slug this continues",
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "description": "the parked slug this continues, when the plan names one"
     },
     "milestone": {
-      "description": "plan milestone slug",
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "description": "the plan milestone section's slug this task serves; it must exist in the plan; omit for a task a bare bullet yields"
     },
     "concerns": {
-      "description": "concern keys or debt ids this task owns; an owned item leaves the architect pack while the task is open",
       "type": "array",
       "items": {
         "type": "string",
         "minLength": 1
-      }
+      },
+      "description": "concern keys or debt ids this task owns; an owned item leaves the architect pack while the task is open; concerns turn only"
     },
     "source": {
       "default": "",
-      "description": "plan heading, front, steer, stall or plan-check turn",
-      "type": "string"
+      "type": "string",
+      "description": "where the task came from: `front`, a plan heading, a steer, a stall or a plan-check turn; `stall: <iteration>` or `plan-check: <iteration>` for a follow-up file; `concern: <iteration>` for a concern follow-up"
     },
     "design": {
       "default": [],
-      "description": "plan headings carried verbatim, optional `#Lstart-Lend`",
       "type": "array",
       "items": {
         "type": "string",
         "minLength": 1
-      }
+      },
+      "description": "selectors naming the plan headings this task carries verbatim, optional `#Lstart-Lend`; the kernel extracts them; a selector resolving to nothing fails validation; never paraphrase the design"
     },
     "envNotes": {
-      "description": "infra facts, known flakes and workarounds for this task's implementer turns",
       "type": "array",
       "items": {
         "type": "string",
-        "minLength": 1,
-        "description": "one environment fact, flake or workaround"
-      }
+        "minLength": 1
+      },
+      "description": "infra facts, known flakes and workarounds for this task's implementer turns; each entry is one environment fact, flake or workaround"
     },
     "repairTurns": {
-      "description": "outcome-repair turns for this task's turns",
       "type": "integer",
       "minimum": 0,
-      "maximum": 9007199254740991
+      "maximum": 9007199254740991,
+      "description": "the number of outcome-repair turns allowed for this task's turns"
     },
     "turnMinutes": {
-      "description": "per-turn wall bound in minutes",
       "type": "number",
-      "exclusiveMinimum": 0
+      "exclusiveMinimum": 0,
+      "description": "the per-turn wall bound in minutes"
     },
     "advisory": {
-      "description": "this task's checks are advisory: recorded and shown, never blocking",
-      "type": "boolean"
+      "type": "boolean",
+      "description": "this task's checks are advisory: recorded and shown, never blocking"
     },
     "fixes": {
-      "description": "concern ids this task fixes; a gating or tester hold skips it",
       "type": "array",
       "items": {
         "type": "string",
-        "minLength": 1,
-        "description": "one concern id"
-      }
+        "minLength": 1
+      },
+      "description": "concern ids this task fixes; a gating or tester hold skips it; each entry is one concern id"
     }
   },
   "required": [

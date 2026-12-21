@@ -17,6 +17,10 @@ export interface PromptLibrary {
    */
   has?(fragment: string): boolean;
   /**
+   * Every fragment identity the layers supply (base fragments, no addenda).
+   */
+  identities?(): string[];
+  /**
    * Resolves a resumed fragment's identity through the layer stack, where
    * later overlays take precedence over earlier ones. Used by dry runs to
    * report what would resume without rendering anything.

@@ -1,0 +1,206 @@
+import { describe, expect, it } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import { z } from "zod";
+import {
+  defaultFieldDescriptions,
+  FIELD_SCHEMA_FAMILIES,
+  fieldBijectionProblems,
+  fieldDescribedJsonSchema,
+  fieldDescriptionsFromDir,
+} from "../../src/kernel/field-descriptions.js";
+import type { FieldDescriptionSource } from "../../src/kernel/field-descriptions-types.js";
+import { taskFrontmatterVar } from "../../src/kernel/prompt-schema.js";
+import { writeKernelSchemas } from "../../src/kernel/schemas.js";
+import { makeTmp } from "../helpers/tmp.js";
+
+interface JsonSchema {
+  description?: string;
+  properties?: Record<string, JsonSchema>;
+  items?: JsonSchema;
+  anyOf?: JsonSchema[];
+  oneOf?: JsonSchema[];
+  allOf?: JsonSchema[];
+}
+
+/** A source that labels every field with its family and path, no files needed. */
+const markerSource: FieldDescriptionSource = {
+  entries: () => [],
+  render: (family, field) => `marker ${family}.${field}`,
+};
+
+/** Property paths whose schema node lacks a non-empty description. */
+function missingDescriptions(node: JsonSchema, prefix = ""): string[] {
+  const missing: string[] = [];
+  for (const [name, child] of Object.entries(node.properties ?? {})) {
+    const childPath = prefix ? `${prefix}.${name}` : name;
+    if (!child.description?.trim()) missing.push(childPath);
+    missing.push(...missingDescriptions(child, childPath));
+  }
+  if (node.items) missing.push(...missingDescriptions(node.items, prefix));
+  for (const key of ["anyOf", "oneOf", "allOf"] as const) {
+    for (const branch of node[key] ?? []) {
+      missing.push(...missingDescriptions(branch, prefix));
+    }
+  }
+  return missing;
+}
+
+function hasDescription(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(hasDescription);
+  if (value === null || typeof value !== "object") return false;
+  return Object.entries(value).some(
+    ([key, child]) => key === "description" || hasDescription(child),
+  );
+}
+
+function readSchema(out: string, file: string): JsonSchema {
+  return JSON.parse(
+    fs.readFileSync(path.join(out, file), "utf8"),
+  ) as JsonSchema;
+}
+
+function writeFixtureField(prompts: string, field: string, text: string): void {
+  const file = path.join(prompts, "include/fields", field);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text, "utf8");
+}
+
+describe("demarcation field descriptions", () => {
+  it("describes every property of the demarcation schemas", () => {
+    const out = makeTmp("factory-field-schemas-");
+    try {
+      writeKernelSchemas(out);
+      const files = [
+        "task.schema.json",
+        "outcome.schema.json",
+        "qa.schema.json",
+        "hold.schema.json",
+        "class.schema.json",
+        "infra.schema.json",
+        ...fs.readdirSync(out).filter((file) => file.startsWith("outcome-")),
+      ];
+      for (const file of files) {
+        expect(missingDescriptions(readSchema(out, file)), file).toEqual([]);
+      }
+    } finally {
+      fs.rmSync(out, { recursive: true, force: true });
+    }
+  });
+
+  it("attaches descriptions from a supplied source, including nested families", () => {
+    const out = makeTmp("factory-field-source-");
+    try {
+      writeKernelSchemas(out, markerSource);
+      expect(
+        readSchema(out, "task.schema.json").properties?.slug?.description,
+      ).toBe("marker task.slug");
+      expect(
+        readSchema(out, "outcome.schema.json").properties?.status?.description,
+      ).toBe("marker outcome.status");
+      expect(
+        readSchema(out, "outcome-review.schema.json").properties
+          ?.gateAdjudications?.items?.properties?.disposition?.description,
+      ).toBe("marker gate-adjudication.disposition");
+    } finally {
+      fs.rmSync(out, { recursive: true, force: true });
+    }
+  });
+
+  it("renders field files from a prompts fixture, dotted paths included", () => {
+    const root = makeTmp("factory-field-fixture-");
+    try {
+      const prompts = path.join(root, "prompts");
+      writeFixtureField(prompts, "task/slug.md", "Fixture slug \n");
+      writeFixtureField(prompts, "task/concerns.kind.md", "Fixture kind\n");
+      writeFixtureField(prompts, "task/concerns.md", "Fixture concerns\n");
+      const source = fieldDescriptionsFromDir(prompts);
+      expect(source.render("task", "slug")).toBe("Fixture slug \n");
+      const custom = z.object({
+        slug: z.string(),
+        concerns: z.array(z.object({ kind: z.string() })),
+      });
+      const described = fieldDescribedJsonSchema(custom, "task", source);
+      expect(
+        (described.properties as Record<string, { description?: string }>).slug
+          ?.description,
+      ).toBe("Fixture slug");
+      expect(
+        (
+          described.properties as Record<
+            string,
+            {
+              items?: { properties?: Record<string, { description?: string }> };
+            }
+          >
+        ).concerns?.items?.properties?.kind?.description,
+      ).toBe("Fixture kind");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("renders the task skeleton through the supplied source", () => {
+    expect(taskFrontmatterVar(markerSource)).toContain("marker task.slug");
+  });
+
+  it("keeps every raw demarcation Zod schema free of descriptions", () => {
+    for (const [family, schemas] of Object.entries(FIELD_SCHEMA_FAMILIES)) {
+      for (const schema of schemas) {
+        expect(
+          hasDescription(z.toJSONSchema(schema as z.ZodType)),
+          family,
+        ).toBe(false);
+      }
+    }
+  });
+
+  it("passes bijection on the shipped field files", () => {
+    expect(fieldBijectionProblems(defaultFieldDescriptions())).toEqual([]);
+  });
+
+  it("fails bijection on a missing field file", () => {
+    const shipped = defaultFieldDescriptions();
+    const source: FieldDescriptionSource = {
+      entries: () =>
+        shipped
+          .entries()
+          .filter(
+            (entry) => !(entry.family === "task" && entry.field === "slug"),
+          ),
+      render: (family, field) =>
+        family === "task" && field === "slug"
+          ? undefined
+          : shipped.render(family, field),
+    };
+    expect(fieldBijectionProblems(source)).toEqual([
+      "field bijection: missing field file include/fields/task/slug.md",
+    ]);
+    const out = makeTmp("factory-field-missing-");
+    try {
+      expect(() => writeKernelSchemas(out, source)).toThrow(
+        "missing field description include/fields/task/slug.md",
+      );
+    } finally {
+      fs.rmSync(out, { recursive: true, force: true });
+    }
+  });
+
+  it("fails bijection on an orphan field file", () => {
+    const shipped = defaultFieldDescriptions();
+    const source: FieldDescriptionSource = {
+      entries: () => [
+        ...shipped.entries(),
+        {
+          family: "outcome",
+          field: "notAField",
+          file: "include/fields/outcome/notAField.md",
+        },
+      ],
+      render: (family, field) => shipped.render(family, field),
+    };
+    expect(fieldBijectionProblems(source)).toEqual([
+      "field bijection: orphan field file include/fields/outcome/notAField.md",
+    ]);
+  });
+});

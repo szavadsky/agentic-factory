@@ -10,15 +10,14 @@
         "failed",
         "upscope"
       ],
-      "description": "upscope on task steps only"
+      "description": "`done` — requested work complete; `blocked` — an unobtainable input is missing: name it and the stage that owns it; `failed` — attempted, not completed: cite evidence; `upscope` on task steps only — the delivered part fits the seam and the remainder needs a separate follow-up"
     },
     "summary": {
       "type": "string",
-      "description": "what is achieved: what changed or what was found, with the evidence that shows it"
+      "description": "what is achieved: what changed or what was found, with the evidence that shows it; never intent, method or a restated assignment; for the architect, the goal's paragraph in the iteration summary; for a subarchitect, the parent's one-paragraph brief — epic status, decisions, what crosses the epic boundary"
     },
     "concerns": {
       "default": [],
-      "description": "what is of concern: each entry names one debt, risk, uncertainty or design choice and who must act",
       "type": "array",
       "items": {
         "type": "object",
@@ -31,7 +30,8 @@
               "uncertainty",
               "choice",
               "upscope"
-            ]
+            ],
+            "description": "the concern's kind: `debt`, `risk`, `uncertainty`, `choice` or `upscope`; `upscope` marks the remainder of a standalone task that the delivered part does not cover"
           },
           "calibration": {
             "type": "string",
@@ -39,21 +39,24 @@
               "fyi",
               "architect",
               "owner"
-            ]
+            ],
+            "description": "who must act: `fyi` (nothing blocked, no one acts), `architect` (a decision above the task is needed) or `owner` (only the human owner decides)"
           },
           "text": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "one debt, risk, uncertainty or design choice"
           },
           "evidence": {
-            "type": "string"
+            "type": "string",
+            "description": "the record, file, test or other evidence that shows the concern"
           },
           "dismiss": {
-            "description": "review steps only: dismiss an author or QA concern, or a prior review concern the author disputed, as immaterial",
             "type": "string",
             "enum": [
               "immaterial"
-            ]
+            ],
+            "description": "review steps only: dismiss an author or QA concern, or a prior review concern the author disputed, as immaterial"
           }
         },
         "required": [
@@ -61,89 +64,94 @@
           "calibration",
           "text"
         ]
-      }
+      },
+      "description": "what is of concern: each entry names one debt, risk, uncertainty or design choice and who must act; the subarchitect carries the detail, one per open issue the parent must act on, where `architect` means the parent and `owner` concerns still reach the goal summary"
     },
     "forward": {
       "default": [],
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "description": "parse-only: old records close debts and answer steers here; no prompt asks for a line; `debtClosed` and `steerAnswers` are the protocol"
     },
     "debtClosed": {
-      "description": "close one open debt by the id in the pack's debt register; reason says what removed it",
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "the debt's id in the pack's debt register"
           },
           "reason": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "what removed the debt"
           }
         },
         "required": [
           "id",
           "reason"
         ]
-      }
+      },
+      "description": "close one open debt by the id in the pack's debt register; reason says what removed it; one entry per done debt you close; debt retires only through this or a `debt closed:` line"
     },
     "steerAnswers": {
-      "description": "one {steer, answer} per pending steer, steer id from the steer list",
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
           "steer": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "the pending steer's id"
           },
           "answer": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "the architect's answer to the steer"
           }
         },
         "required": [
           "steer",
           "answer"
         ]
-      }
+      },
+      "description": "one `{steer, answer}` entry per pending steer, steer id from the steer list; silence is not an answer"
     },
     "verdict": {
-      "description": "review steps only",
       "type": "string",
       "enum": [
         "approve",
         "changes",
         "reject"
-      ]
+      ],
+      "description": "the step's verdict: `approve` (ship; the branch is sufficient and no finding survives — record accepted risk as a concern, never a discarded finding), `changes` (a fix round is needed; name the numbered ask in the summary; refused on the last call) or `reject` (a change request until the last call — fix round with tree kept — and on the last call it parks, branch kept); on the decider step the signal says what each verdict does; alongside `blocked` or `failed` status the task still parks, while `upscope` answers with a verdict"
     },
     "findings": {
-      "description": "review steps only: structured findings, one per entry, in the author's reply order",
       "type": "array",
       "items": {
         "type": "string",
         "minLength": 1
-      }
+      },
+      "description": "review and adjudication steps only: the numbered list the implementer answers, one actionable finding per entry — `file:line`, why it fails, what satisfies it; number from 1, in the author's reply order; no discarded finding repeated"
     },
     "upscope": {
-      "description": "standalone review escalation: answer with the verdict; yes records the remainder for a follow-up and still runs checks, review and merge for the delivered part",
       "type": "string",
       "enum": [
         "yes",
         "no"
-      ]
+      ],
+      "description": "standalone review escalation: answer with the verdict; `yes` records the remainder for a follow-up and still runs checks, review and merge for the delivered part, then escalates to bigger; `no` judges normally"
     },
     "changeSummary": {
-      "description": "development implement and review steps only: concise summary of the changes made for the commit message",
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "description": "development implement and review steps only: concise summary of the changes made for the commit message; required when `status: done`"
     },
     "gateAdjudications": {
-      "description": "review, adjudication and decider steps only: your confirmed judgement of each red gate on this task's tree; flaky, pre-existing or unrelated lets the task merge and opens one urgent repair task",
       "type": "array",
       "items": {
         "type": "object",
@@ -151,12 +159,12 @@
           "gate": {
             "type": "string",
             "minLength": 1,
-            "description": "gate id as the gate result names it, e.g. tests or lint"
+            "description": "gate id as the gate result names it, e.g. `tests` or `lint`"
           },
           "test": {
-            "description": "the failing test file or check this covers; absent covers the whole gate",
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "the failing test file or check this covers; absent covers the whole gate"
           },
           "disposition": {
             "type": "string",
@@ -166,7 +174,7 @@
               "unrelated",
               "broken-by-task"
             ],
-            "description": "flaky (passes on retry or fails only under load) | pre-existing (same failure on the base) | unrelated (fails outside anything the diff touches) | broken-by-task"
+            "description": "`flaky` (passes on retry or fails only under load) | `pre-existing` (same failure on the base gates) | `unrelated` (fails outside anything the diff touches) | `broken-by-task` (anything the diff can reach); in doubt, `broken-by-task`"
           },
           "evidence": {
             "type": "string",
@@ -180,7 +188,8 @@
           "evidence"
         ],
         "additionalProperties": false
-      }
+      },
+      "description": "review, adjudication and decider steps only: your confirmed judgement of each red gate on this task's tree; `flaky`, `pre-existing` or `unrelated` lets the task merge and opens one urgent repair task; in doubt, `broken-by-task`"
     }
   },
   "required": [

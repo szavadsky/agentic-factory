@@ -7,6 +7,4 @@
   {%- if upscope_ask != '' %}
 - standalone upscope: {{upscope_ask}}
   {%- endif %}
-- red gates: when the shown results are red, judge each in `gateAdjudications`:
-
-{% include 'rules/gate-adjudications' %}
+- red gates: when the shown results are red, judge each in `gateAdjudications`.

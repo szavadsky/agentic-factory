@@ -1,0 +1,1 @@
+the follow-up: `amend` a park whose direction is clear, `replace` a mechanical park under a new slug, `split` one with separable outcomes, `cancel` work no longer worth an attempt, `missing-dep` a missing dependency restoring dispatchability, `unmerged` done work left unmerged, or `new` a fresh task for a gap inside an existing milestone's direction

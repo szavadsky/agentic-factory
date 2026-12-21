@@ -19,6 +19,9 @@ import {
 /** Markdown files in `prompts/` that document the templates instead of being one. */
 const DOC_FILES = new Set(["README.md"]);
 
+/** Field description files are schema prose, not prompt templates. */
+const FIELD_FILES_PREFIX = "include/fields/";
+
 /** One computed include tag and the fragments its pattern can name. */
 export interface PromptVariants {
   include: ComputedPromptInclude;
@@ -61,7 +64,19 @@ interface PromptAddendum {
 
 export interface PromptInventory {
   fragments: readonly PromptFragment[];
+  /**
+   * Field description files: rendered schema prose, not top-level template
+   * roots.
+   */
+  fields?: readonly PromptFragment[];
   addenda?: readonly PromptAddendum[];
+}
+
+/** Every fragment in the inventory, including field files. */
+export function allFragmentsOf(
+  inventory: PromptInventory,
+): readonly PromptFragment[] {
+  return [...inventory.fragments, ...(inventory.fields ?? [])];
 }
 
 /** `name` without its leading `include/`. */
@@ -218,7 +233,7 @@ function walkAddenda(root: string): PromptAddendum[] {
  */
 export function readPromptInventory(promptsDir: string): PromptInventory {
   const root = path.resolve(promptsDir);
-  if (!fs.existsSync(root)) return { fragments: [], addenda: [] };
+  if (!fs.existsSync(root)) return { fragments: [], fields: [], addenda: [] };
   const engine = new Liquid({
     root: [root],
     extname: ".md",
@@ -228,14 +243,16 @@ export function readPromptInventory(promptsDir: string): PromptInventory {
   registerAddendumTag(engine);
   const files = walkMarkdown(root);
   const names = files.map((file) => fragmentName(root, file));
-  const fragments = files.map((file, index) => {
+  const isFieldFile = (file: string): boolean =>
+    hostOs().repoPath(path.relative(root, file)).startsWith(FIELD_FILES_PREFIX);
+  const toFragment = (file: string): PromptFragment => {
     const text = fs.readFileSync(file, "utf8");
     engine.parse(text, file);
     const raw = includeTagNames(text).map((name) =>
       name.endsWith(".md") ? name.slice(0, -".md".length) : name,
     );
     return {
-      name: names[index] ?? fragmentName(root, file),
+      name: fragmentName(root, file),
       file: hostOs().repoPath(path.relative(root, file)),
       text,
       includes: [...new Set(raw.filter(isLiteralInclude).map(includeIdentity))],
@@ -243,6 +260,12 @@ export function readPromptInventory(promptsDir: string): PromptInventory {
         project_type: validProjectTypes(root),
       }),
     };
-  });
-  return { fragments, addenda: walkAddenda(root) };
+  };
+  const fragments = files.filter((file) => !isFieldFile(file)).map(toFragment);
+  const fields = files.filter(isFieldFile).map(toFragment);
+  return {
+    fragments,
+    fields,
+    addenda: walkAddenda(root),
+  };
 }

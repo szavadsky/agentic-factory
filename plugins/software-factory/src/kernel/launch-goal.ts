@@ -11,6 +11,7 @@ import { errorMessage } from "../core/text.js";
 import { writeArtifactLsp } from "./artifact-lsp.js";
 import { formatCause, makeCause } from "./cause.js";
 import { isLaunchInfraOutage } from "./fault-class.js";
+import { fieldDescriptionsFromLibrary } from "./field-descriptions.js";
 import { derive } from "./derive.js";
 import {
   hasStopFile,
@@ -222,6 +223,7 @@ async function runPreparedLaunch(
       setup.paths.goalDir,
       setup.paths.recordsDir,
       flowOutcomePaths,
+      fieldDescriptionsFromLibrary(runtime.prompts),
     );
     // Under the goal lock every unended record is dead, and recovery closes
     // them all.

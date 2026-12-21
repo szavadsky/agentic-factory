@@ -227,6 +227,40 @@ export function defineLazyPromptVar(
   });
 }
 
+function isPromptTextIdentity(identity: string): boolean {
+  return (
+    !identity.endsWith(".addendum") &&
+    path.posix.basename(identity) !== "README"
+  );
+}
+
+function isPromptFileName(rel: string): boolean {
+  return (
+    !matchesPromptSuffix(rel, ".addendum.md") &&
+    path.posix.basename(rel) !== "README.md"
+  );
+}
+
+function layerIdentities(layers: readonly PromptLayer[]): string[] {
+  const found = new Set<string>();
+  for (const layer of layers) {
+    for (const identity of Object.keys(layer.texts ?? {})) {
+      if (isPromptTextIdentity(identity)) {
+        found.add(identity);
+      }
+    }
+    const dir = layerDir(layer);
+    if (dir === undefined || !fs.existsSync(dir)) continue;
+    for (const file of walkMarkdownFiles(dir)) {
+      const rel = path.relative(dir, file).split(path.sep).join("/");
+      if (isPromptFileName(rel)) {
+        found.add(rel.slice(0, -3));
+      }
+    }
+  }
+  return [...found].sort();
+}
+
 /**
  * Loads and renders prompt templates through LiquidJS over `layers`, most
  * specific first. `defaults` are launch-wide variables merged under every
@@ -276,6 +310,9 @@ export function libraryFromLayers(
           layerSupplies(layer, `top/messages/${name}`),
       );
     },
+    identities(): string[] {
+      return layerIdentities(layers);
+    },
     resumedIdentity(fragment: string): string | undefined {
       const name = normalizeIdentity(fragment);
       return name.includes("/") ? undefined : resumedIdentityOf(layers, name);
@@ -290,7 +327,8 @@ export function libraryFromLayers(
       return requiredVariables(fragment, mergedContext(scopeLayers, vars));
     },
     render(fragment: string, vars?: Record<string, unknown>): string {
-      const { identity } = loadFragment(layers, fragment);
+      const { identity, text } = loadFragment(layers, fragment);
+      if (!text.includes("{{") && !text.includes("{%")) return text;
       const merged = mergedContext(scopeLayers, vars);
       requireVars(identity, merged);
       try {

@@ -3,7 +3,7 @@
  * stopped on. Its outcome resumes the flow (approve), grants the next fix
  * budget (changes) or parks with the decider's cause (reject).
  */
-import { makeCause } from "./cause.js";
+import { makeCause, outcomeParkCause } from "./cause.js";
 import { advancePendingChecks } from "./derive-task-gates.js";
 import type { ReduceContext, ReduceState } from "./derive-types.js";
 import { applyAnswer } from "./derive-task-verdict.js";
@@ -28,7 +28,7 @@ export function checkTerminalStatus(
   const status = rec.outcome?.status;
   const summary = rec.outcome?.summary ?? "no summary";
   if (status === "blocked" || status === "failed") {
-    setPark(state, rec, makeCause(status, summary));
+    setPark(state, rec, outcomeParkCause(status, summary));
     return true;
   }
   return false;

@@ -6,8 +6,17 @@ import {
   repoConfigSchema,
   runConfigSchema,
 } from "./config.js";
+import {
+  defaultFieldDescriptions,
+  fieldDescribedJsonSchema,
+} from "./field-descriptions.js";
+import type {
+  FieldDescriptionSource,
+  FieldSchemaFamily,
+} from "./field-descriptions-types.js";
 import { classSchema } from "./flow-context.js";
 import { infraSchema } from "./infra.js";
+import { isJsonObject } from "./json-schema.js";
 import { holdFileSchema } from "./mailbox.js";
 import { NARROWED_OUTCOME_SCHEMAS } from "./outcome-schemas.js";
 import { pinGateSchema } from "./preflight/pin.js";
@@ -19,10 +28,6 @@ import { outcomeSchema } from "./types.js";
 
 /** A JSON Schema node, as `z.toJSONSchema` emits it. */
 type JsonNode = Record<string, unknown>;
-
-function isNode(value: unknown): value is JsonNode {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /**
  * The schema an editor validates an authored file against. Input mode: a
@@ -46,7 +51,7 @@ function deletable(node: JsonNode): JsonNode {
  */
 function authoredLayer(node: JsonNode): JsonNode {
   const layer: JsonNode = { ...node };
-  if (isNode(layer.properties)) {
+  if (isJsonObject(layer.properties)) {
     layer.properties = Object.fromEntries(
       Object.entries(layer.properties).map(([key, value]) => [
         key,
@@ -56,7 +61,7 @@ function authoredLayer(node: JsonNode): JsonNode {
     delete layer.required;
   }
   if (
-    isNode(layer.additionalProperties) &&
+    isJsonObject(layer.additionalProperties) &&
     Object.keys(layer.additionalProperties).length > 0
   ) {
     layer.additionalProperties = deletable(
@@ -89,20 +94,33 @@ function runLayerSchema(): JsonNode {
  * `gate` is the pin's own record, outside any repo, so it is validated only
  * when a launch reads it.
  */
+type KernelSchemaExport = (source: FieldDescriptionSource) => JsonNode;
+
+function demarcationSchema(
+  schema: z.ZodType,
+  family: FieldSchemaFamily,
+): KernelSchemaExport {
+  return (source) => fieldDescribedJsonSchema(schema, family, source, "input");
+}
+
+function plainSchema(schema: z.ZodType): KernelSchemaExport {
+  return () => inputSchema(schema);
+}
+
 const kernelSchemas = {
-  task: () => inputSchema(taskFrontmatterSchema),
-  outcome: () => inputSchema(outcomeSchema),
-  qa: () => inputSchema(qaOutcomeSchema),
-  hold: () => inputSchema(holdFileSchema),
-  class: () => inputSchema(classSchema),
-  infra: () => inputSchema(infraSchema),
-  gate: () => inputSchema(pinGateSchema), // the pin build's gate record; promote writes it, run reads it
-  repo: () => inputSchema(repoConfigSchema),
+  task: demarcationSchema(taskFrontmatterSchema, "task"),
+  outcome: demarcationSchema(outcomeSchema, "outcome"),
+  qa: demarcationSchema(qaOutcomeSchema, "outcome"),
+  hold: demarcationSchema(holdFileSchema, "hold"),
+  class: demarcationSchema(classSchema, "class"),
+  infra: demarcationSchema(infraSchema, "infra"),
+  gate: plainSchema(pinGateSchema), // the pin build's gate record; promote writes it, run reads it
+  repo: plainSchema(repoConfigSchema),
   run: runLayerSchema,
-  process: () => inputSchema(processOverrideSchema),
-  status: () => inputSchema(statusSchema), // the status.json snapshot
-  record: () => inputSchema(stepRecordSchema),
-} satisfies Record<string, () => JsonNode>;
+  process: plainSchema(processOverrideSchema),
+  status: plainSchema(statusSchema), // the status.json snapshot
+  record: plainSchema(stepRecordSchema),
+} satisfies Record<string, KernelSchemaExport>;
 
 /**
  * Every `<name>.schema.json` `writeKernelSchemas` emits, in write order: the
@@ -122,7 +140,10 @@ export function kernelSchemaFileNames(): string[] {
  * when missing), followed by one `outcome-<contract>.schema.json` per
  * narrowed outcome, and returns the written paths in that order.
  */
-export function writeKernelSchemas(outDir: string): string[] {
+export function writeKernelSchemas(
+  outDir: string,
+  source: FieldDescriptionSource = defaultFieldDescriptions(),
+): string[] {
   const dir = path.resolve(outDir);
   fs.mkdirSync(dir, { recursive: true });
   const write = (name: string, schema: JsonNode): string => {
@@ -133,10 +154,13 @@ export function writeKernelSchemas(outDir: string): string[] {
   };
   return [
     ...Object.entries(kernelSchemas).map(([name, exported]) =>
-      write(name, exported()),
+      write(name, exported(source)),
     ),
     ...Object.entries(NARROWED_OUTCOME_SCHEMAS).map(([contract, schema]) =>
-      write(`outcome-${contract}`, inputSchema(schema)),
+      write(
+        `outcome-${contract}`,
+        fieldDescribedJsonSchema(schema, "outcome", source, "input"),
+      ),
     ),
   ];
 }

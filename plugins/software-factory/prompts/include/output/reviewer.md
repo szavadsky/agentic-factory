@@ -6,11 +6,8 @@
 
 ### Gate adjudications
 
-When a shown gate result is red, fill `gateAdjudications`:
-
-{% include 'rules/gate-adjudications' %}
+When a shown gate result is red, judge it in `gateAdjudications`.
 
 ### Secondary — outcome
 
 {% include 'outcome/outcome' -%}
-{% include 'outcome/change-summary' %}

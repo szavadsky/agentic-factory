@@ -9,6 +9,7 @@
  * cannot double-file it.
  */
 
+import { formatCause } from "./cause.js";
 import { handOrphanedSkipsToArchitect } from "./cicd-repair.js";
 import { CICD_ESCALATION_STEP } from "./cicd-repair-types.js";
 import { scriptMeta } from "./record.js";
@@ -30,8 +31,15 @@ export async function writeDueCicdEscalations(
   for (const incident of due) {
     if (filed.has(incident.concernSeq)) continue;
     filed.add(incident.concernSeq);
-    const text = `${incident.kind} CI/CD concern still open after repair ${incident.repairSlug} closed ${incident.repairStatus}: ${incident.summary}`;
-    const evidence = [incident.pipelineSummary, `raised by ${incident.slug}`]
+    const repairCause = snapshot.tasks[incident.repairSlug]?.cause;
+    const causeText =
+      repairCause === undefined ? undefined : formatCause(repairCause);
+    const text = `${incident.kind} CI/CD concern still open after repair ${incident.repairSlug} closed ${incident.repairStatus}${causeText === undefined ? "" : ` (${causeText})`}: ${incident.summary}`;
+    const evidence = [
+      incident.pipelineSummary,
+      causeText === undefined ? undefined : `repair cause: ${causeText}`,
+      `raised by ${incident.slug}`,
+    ]
       .filter((part): part is string => part !== undefined)
       .join("; ");
     const concern: Concern = {

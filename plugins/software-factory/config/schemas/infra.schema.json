@@ -9,18 +9,21 @@
         "properties": {
           "name": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "the gate's unique id; copied exactly from the configured gates when any are configured"
           },
           "command": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "the non-interactive command, run from a task worktree root; wrap any invocation needing a flag, environment or subdirectory rather than relying on the goal checkout's state; copied exactly from the configured gates when any are configured"
           },
           "tier": {
             "type": "string",
             "enum": [
               "fast",
               "slow"
-            ]
+            ],
+            "description": "the gate's cost tier, never its importance: `fast` when a task turn can run it every round, `slow` for a full suite"
           },
           "status": {
             "type": "string",
@@ -28,14 +31,17 @@
               "green",
               "yellow",
               "red"
-            ]
+            ],
+            "description": "the status observed for the gate: `green` when it passes, `red` when it fails, `yellow` when the result cannot be judged — a missing tool, an environment-only failure, or neither a pass nor a fail"
           },
           "flaky": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "`true` when the same tree both failed and passed the gate; it stays recorded and still run, and the kernel's own re-run decides — the flag never fails a wave alone"
           },
           "notes": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "evidence for a flaky, yellow or otherwise unusual status, such as a timeout then passing on the same tree, or why a gate wrote files in a scratch copy"
           }
         },
         "required": [
@@ -45,7 +51,8 @@
           "status"
         ],
         "additionalProperties": false
-      }
+      },
+      "description": "the gate commands the kernel runs, discovered from the checkout or config; an empty list is honest when the project runs nothing"
     },
     "incident": {
       "type": "object",
@@ -55,7 +62,8 @@
           "enum": [
             "infra",
             "red"
-          ]
+          ],
+          "description": "`red` if the task's own change caused the incident; `infra` if the environment, runner, gate configuration or kernel is at fault"
         },
         "fix": {
           "type": "object",
@@ -66,15 +74,18 @@
                 "repo",
                 "factory",
                 "run"
-              ]
+              ],
+              "description": "the config layer to fix: `repo`, `factory` or `run`"
             },
             "path": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "the config or script path to fix"
             },
             "summary": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "a one-line summary of the fix"
             }
           },
           "required": [
@@ -82,7 +93,8 @@
             "path",
             "summary"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "description": "an optional fix for an `infra` incident: the config or script layer to change, its path and a one-line summary"
         },
         "handling": {
           "type": "string",
@@ -93,20 +105,23 @@
             "stop-task-types",
             "stop",
             "escalate"
-          ]
+          ],
+          "description": "required when `verdict` is `infra` (`retry | ignore | fallback | stop-task-types | stop | escalate`); omitted when `verdict` is `red`"
         },
         "taskTypes": {
           "type": "array",
           "items": {
             "type": "string",
             "minLength": 1
-          }
+          },
+          "description": "the task types to stop when `handling` is `stop-task-types`; each entry a task type name"
         }
       },
       "required": [
         "verdict"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "an incident block on an incident turn, after re-emitting the current gates; absent on a normal discovery turn"
     }
   },
   "required": [

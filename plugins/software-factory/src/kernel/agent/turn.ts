@@ -30,6 +30,7 @@ import {
   OUTCOME_SETTLE_MS,
   overflowed,
 } from "./chain.js";
+import { worktreeHasEdits } from "./chain-resume.js";
 import { turnAskMapper, withMappedSteerSession } from "./turn-asks.js";
 import { retireTurnMaps } from "./turn-map-file.js";
 import { settleLiveProcess } from "./turn-settle.js";
@@ -220,6 +221,18 @@ function absorbServed(
   if (!state.servedOpen) return;
   if (call.served) state.served = mergeServed(state.served, call.served);
   else if (reportsUsage(call.usage)) state.servedOpen = false;
+}
+
+function absorbChain(state: AgentTurnState, call: ChainResult): void {
+  absorbDispatch(state, call.firstDispatch);
+  state.lastResult = call.result;
+  state.attempts = [...state.attempts, ...call.attempts];
+  state.stop = call.result.stop;
+  state.usage = addUsage(state.usage, call.usage);
+  absorbServed(state, call);
+  state.session = call.result.session ?? state.session;
+  state.text = call.result.text;
+  state.tierIndex = call.endIndex;
 }
 
 /** A resumed session that overflowed retries once de novo. */
@@ -465,6 +478,17 @@ function renderRepairPrompt(
     mapAsk("repair", () => prompt, note);
 }
 
+function afterRepairMissingOutcome(state: AgentTurnState): boolean {
+  return (
+    state.outcomeAbsent &&
+    state.outcome === null &&
+    state.findings.length > 0 &&
+    !isHalted(state.stop) &&
+    !hasStopFile(state.runtime) &&
+    state.tierIndex + 1 < state.spec.target.tiers.length
+  );
+}
+
 /** Bounded reminders: each repair ask re-reads the outcome it produced. */
 export async function repairLoop(state: AgentTurnState): Promise<void> {
   while (
@@ -476,25 +500,37 @@ export async function repairLoop(state: AgentTurnState): Promise<void> {
     state.repairFindings.push(...state.findings);
     const { template, ask } = repairAsk(state);
     state.asks.push(ask);
+    const prompt = renderRepairPrompt(state, template, ask);
     const repair = await callChain(
       state.runtime,
       state.spec,
       state.outcomePath,
       state.timeouts,
       state.tierIndex,
-      renderRepairPrompt(state, template, ask),
+      prompt,
       state.session,
     );
-    absorbDispatch(state, repair.firstDispatch);
+    absorbChain(state, repair);
     state.repairs += 1;
-    state.lastResult = repair.result;
-    state.attempts = [...state.attempts, ...repair.attempts];
-    state.stop = repair.result.stop;
-    state.usage = addUsage(state.usage, repair.usage);
-    absorbServed(state, repair);
-    state.session = repair.result.session ?? state.session;
-    state.text = repair.result.text;
-    state.tierIndex = repair.endIndex;
     await assessTurn(state, true);
+    while (afterRepairMissingOutcome(state)) {
+      const edited = await worktreeHasEdits(
+        state.spec.cwd,
+        state.spec.meta.base,
+      );
+      const retry = await callChain(
+        state.runtime,
+        state.spec,
+        state.outcomePath,
+        state.timeouts,
+        state.tierIndex + 1,
+        prompt,
+        undefined,
+        undefined,
+        { edited },
+      );
+      absorbChain(state, retry);
+      await assessTurn(state, true);
+    }
   }
 }

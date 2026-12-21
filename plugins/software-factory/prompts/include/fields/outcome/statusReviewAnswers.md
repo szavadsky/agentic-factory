@@ -1,0 +1,1 @@
+architect step only: one adjudication per numbered finding of each adversarial review, keyed by `review` (step id) and `finding` (number); answer every numbered finding when the pack has a `## Status review` or `## Codebase review` section

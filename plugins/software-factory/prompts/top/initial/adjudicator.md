@@ -22,17 +22,11 @@ Do not add a finding the reviewer did not raise.
 
 ### Primary — verdict and surviving findings
 
-- `verdict`:
-  - `approve`: no finding survives; it ships. Record only risk accepted by shipping as a concern — never a discarded finding.
-  - `changes`: one or more survive.
-  - `reject`: {% include 'review/reject-merge' %}
-  - {% include 'review/no-manufactured-findings' -%}
-- `findings`: the numbered list the implementer answers — number from 1, each entry actionable, no discarded finding repeated.
+{% include 'review/no-manufactured-findings' %}
 
 ### Secondary — outcome
 
 {% include 'outcome/outcome' -%}
-{% include 'outcome/change-summary' %}
 
 ## This turn
 

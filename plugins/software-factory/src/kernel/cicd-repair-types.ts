@@ -14,3 +14,19 @@ export interface CicdSkipEntry {
   concernSeq: number;
   repairSlug: string;
 }
+
+/** Evidence a CI/CD repair task body carries beyond its cause and tests. */
+export interface CicdRepairEvidence {
+  /** The raising concern's evidence, verbatim. */
+  concern?: string;
+  /** The dev-pipeline verdict summary. */
+  pipeline?: string;
+  /** Absolute path of the dev-pipeline record directory. */
+  pipelineRecord?: string;
+  /** Absolute path of the dev-pipeline log file, when one exists. */
+  pipelineLog?: string;
+  /** Confirmed gate adjudications, one rendered line each. */
+  adjudications?: readonly string[];
+  /** Absolute path of the record that confirmed the adjudications. */
+  adjudicationRecord?: string;
+}

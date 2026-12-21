@@ -201,6 +201,45 @@ describe("launch provisioning", () => {
       cleanup(goal);
     }
   }, 60_000);
+
+  it("generates the task schema from the launch's effective field files", async () => {
+    const goal = makeGoal();
+    try {
+      const slugField = path.join(
+        goal.repo.dir,
+        ".factory/prompts/include/fields/task/slug.md",
+      );
+      fs.mkdirSync(path.dirname(slugField), { recursive: true });
+      fs.writeFileSync(slugField, "REPO SLUG OVERRIDE\n");
+
+      const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
+      harness.script(
+        (req) =>
+          fakeTurnResult(req, { stop: { kind: "infra", cause: "auth" } }),
+        { fallback: true },
+      );
+      const result = await runGoal({
+        repo: goal.repo.dir,
+        goal: "demo",
+        iterations: 1,
+        harnesses: { fake: harness },
+        priceSource: testPriceSource(goal.repo.dir),
+      });
+      expect(result.stop).toBe("infra");
+
+      const taskSchema = JSON.parse(
+        fs.readFileSync(
+          path.join(goal.goalDir, "schemas", "task.schema.json"),
+          "utf8",
+        ),
+      ) as { properties?: Record<string, { description?: string }> };
+      expect(taskSchema.properties?.slug?.description).toBe(
+        "REPO SLUG OVERRIDE",
+      );
+    } finally {
+      cleanup(goal);
+    }
+  }, 60_000);
 });
 
 async function writesEveryKernelSchemaOneConfigPart1() {

@@ -1,0 +1,1 @@
+review and adjudication steps only: the numbered list the implementer answers, one actionable finding per entry — `file:line`, why it fails, what satisfies it; number from 1, in the author's reply order; no discarded finding repeated

@@ -60,9 +60,7 @@ const adjudicationOutcomeSchema = baseOutcomeSchema
  */
 export const qaOutcomeSchema = baseOutcomeSchema
   .extend({
-    qa: qaReportSchema
-      .optional()
-      .describe("QA step only: accept, or changes with findings"),
+    qa: qaReportSchema.optional(),
     upscope: outcomeRoleFields.upscope,
   })
   .strict();

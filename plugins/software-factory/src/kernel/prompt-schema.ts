@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { oneLine } from "../core/text.js";
 import { MILESTONE_FIELDS } from "./plan-file.js";
+import {
+  defaultFieldDescriptions,
+  fieldDescribedJsonSchema,
+} from "./field-descriptions.js";
+import type { FieldDescriptionSource } from "./field-descriptions-types.js";
 import { type JsonNode, resolveNode } from "./json-schema.js";
 import { taskFrontmatterSchema } from "./tasks.js";
 import type { TaskTypeDefinition, TaskTypeGroup } from "./types.js";
@@ -139,6 +144,22 @@ function skeletonLine(
     : `${key}: ${rendered}`;
 }
 
+/** Render a skeleton from an already-converted JSON schema root. */
+function skeletonFromRoot(
+  root: JsonNode & { $defs?: Record<string, JsonNode> },
+  keep?: readonly string[],
+): string {
+  if (root.type !== "object" || !root.properties) {
+    throw new Error("schema skeleton needs a top-level object schema");
+  }
+  const defs = root.$defs ?? {};
+  const required = new Set(root.required ?? []);
+  return Object.entries(root.properties)
+    .filter(([key]) => keep === undefined || keep.includes(key))
+    .map(([key, value]) => skeletonLine(key, value, required, defs))
+    .join("\n");
+}
+
 /**
  * One renderer from a kernel object schema to the YAML skeleton prompts show:
  * one `key: value` line per field in declaration order, enums joined with
@@ -154,15 +175,7 @@ export function renderSkeleton(
   const root = z.toJSONSchema(schema) as unknown as JsonNode & {
     $defs?: Record<string, JsonNode>;
   };
-  if (root.type !== "object" || !root.properties) {
-    throw new Error("schema skeleton needs a top-level object schema");
-  }
-  const defs = root.$defs ?? {};
-  const required = new Set(root.required ?? []);
-  return Object.entries(root.properties)
-    .filter(([key]) => keep === undefined || keep.includes(key))
-    .map(([key, value]) => skeletonLine(key, value, required, defs))
-    .join("\n");
+  return skeletonFromRoot(root, keep);
 }
 
 /**
@@ -172,18 +185,22 @@ export function renderSkeleton(
  * lazily so a circular import from `tasks.ts` never hits `taskFrontmatterSchema`
  * before initialization.
  */
-export function taskFrontmatterVar(): string {
+export function taskFrontmatterVar(
+  source: FieldDescriptionSource = defaultFieldDescriptions(),
+): string {
   const authoredTaskFrontmatterSchema = taskFrontmatterSchema
-    .omit({ kind: true, flow: true })
-    .extend({
-      type: z
-        .string()
-        .min(1)
-        .describe(
-          "one of the configured task types; it supplies flow, kind and schema",
-        ),
-    });
-  return `\`\`\`yaml\n${renderSkeleton(authoredTaskFrontmatterSchema)}\n\`\`\``;
+    .omit({
+      kind: true,
+      flow: true,
+    })
+    .extend({ type: z.string().min(1) });
+  const root = fieldDescribedJsonSchema(
+    authoredTaskFrontmatterSchema,
+    "task",
+    source,
+    "output",
+  );
+  return `\`\`\`yaml\n${skeletonFromRoot(root)}\n\`\`\``;
 }
 
 /**

@@ -9,8 +9,3 @@ Deliver the outcome at `{{outcome_path}}` (YAML or JSON).
 ## Outcome
 
 {% include 'outcome/outcome' %}
-{% include 'outcome/change-summary' %}
-
-{% if done_allowed == "false" -%}
-{% include 'outcome/verdict' %}
-{% endif %}

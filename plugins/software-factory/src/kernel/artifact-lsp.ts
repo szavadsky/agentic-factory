@@ -6,6 +6,7 @@ import { scriptPath } from "../core/package-root.js";
 import { goalSchemasDir } from "./outcome-schemas.js";
 import { writeKernelSchemas } from "./schemas.js";
 import type { ArtifactLspFiles } from "./artifact-lsp-types.js";
+import type { FieldDescriptionSource } from "./field-descriptions-types.js";
 
 /**
  * The YAML language server omp's built-in `yamlls` entry names. omp does not
@@ -358,15 +359,20 @@ export function artifactLspConfig(
   };
 }
 
-/** Writes the schemas and the canonical config into the goal's artifact folder, scoping outcome validation to `recordsDir`. */
+/**
+ * Writes the schemas and the canonical config into the goal's artifact
+ * folder, scoping outcome validation to `recordsDir` and sourcing field
+ * descriptions from `fieldSource` when provided.
+ */
 // flow-declared record-relative paths mapped as `recordsDir/**/<path>` before any record exists.
 export async function writeArtifactLsp(
   goalDir: string,
   recordsDir: string,
   flowOutcomePaths: string[] = [],
+  fieldSource?: FieldDescriptionSource,
 ): Promise<ArtifactLspFiles> {
   const dir = path.resolve(goalDir);
-  const schemas = writeKernelSchemas(goalSchemasDir(dir));
+  const schemas = writeKernelSchemas(goalSchemasDir(dir), fieldSource);
   const config = artifactLspConfigPath(dir);
   // A declared outcome path is only knowable from its record's started.yaml;
   // scan the ones that exist at write time (a launch rewrites this config).

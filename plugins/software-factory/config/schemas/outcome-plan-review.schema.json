@@ -10,15 +10,14 @@
         "failed",
         "upscope"
       ],
-      "description": "upscope on task steps only"
+      "description": "`done` — requested work complete; `blocked` — an unobtainable input is missing: name it and the stage that owns it; `failed` — attempted, not completed: cite evidence; `upscope` on task steps only — the delivered part fits the seam and the remainder needs a separate follow-up"
     },
     "summary": {
       "type": "string",
-      "description": "what is achieved: what changed or what was found, with the evidence that shows it"
+      "description": "what is achieved: what changed or what was found, with the evidence that shows it; never intent, method or a restated assignment; for the architect, the goal's paragraph in the iteration summary; for a subarchitect, the parent's one-paragraph brief — epic status, decisions, what crosses the epic boundary"
     },
     "concerns": {
       "default": [],
-      "description": "what is of concern: each entry names one debt, risk, uncertainty or design choice and who must act",
       "type": "array",
       "items": {
         "type": "object",
@@ -31,7 +30,8 @@
               "uncertainty",
               "choice",
               "upscope"
-            ]
+            ],
+            "description": "the concern's kind: `debt`, `risk`, `uncertainty`, `choice` or `upscope`; `upscope` marks the remainder of a standalone task that the delivered part does not cover"
           },
           "calibration": {
             "type": "string",
@@ -39,21 +39,24 @@
               "fyi",
               "architect",
               "owner"
-            ]
+            ],
+            "description": "who must act: `fyi` (nothing blocked, no one acts), `architect` (a decision above the task is needed) or `owner` (only the human owner decides)"
           },
           "text": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "one debt, risk, uncertainty or design choice"
           },
           "evidence": {
-            "type": "string"
+            "type": "string",
+            "description": "the record, file, test or other evidence that shows the concern"
           },
           "dismiss": {
-            "description": "review steps only: dismiss an author or QA concern, or a prior review concern the author disputed, as immaterial",
             "type": "string",
             "enum": [
               "immaterial"
-            ]
+            ],
+            "description": "review steps only: dismiss an author or QA concern, or a prior review concern the author disputed, as immaterial"
           }
         },
         "required": [
@@ -61,64 +64,68 @@
           "calibration",
           "text"
         ]
-      }
+      },
+      "description": "what is of concern: each entry names one debt, risk, uncertainty or design choice and who must act; the subarchitect carries the detail, one per open issue the parent must act on, where `architect` means the parent and `owner` concerns still reach the goal summary"
     },
     "forward": {
       "default": [],
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "description": "parse-only: old records close debts and answer steers here; no prompt asks for a line; `debtClosed` and `steerAnswers` are the protocol"
     },
     "debtClosed": {
-      "description": "close one open debt by the id in the pack's debt register; reason says what removed it",
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "the debt's id in the pack's debt register"
           },
           "reason": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "what removed the debt"
           }
         },
         "required": [
           "id",
           "reason"
         ]
-      }
+      },
+      "description": "close one open debt by the id in the pack's debt register; reason says what removed it; one entry per done debt you close; debt retires only through this or a `debt closed:` line"
     },
     "steerAnswers": {
-      "description": "one {steer, answer} per pending steer, steer id from the steer list",
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
           "steer": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "the pending steer's id"
           },
           "answer": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "the architect's answer to the steer"
           }
         },
         "required": [
           "steer",
           "answer"
         ]
-      }
+      },
+      "description": "one `{steer, answer}` entry per pending steer, steer id from the steer list; silence is not an answer"
     },
     "planReview": {
-      "description": "plan-review turns only: technical findings and plan notes",
       "type": "object",
       "properties": {
         "technical": {
           "default": [],
-          "description": "technical concerns: impractical direction, a real bug, a foundation the plan assumes and the repo lacks",
           "type": "array",
           "items": {
             "type": "object",
@@ -138,11 +145,11 @@
               "planLine",
               "finding"
             ]
-          }
+          },
+          "description": "technical concerns the architect must answer: impractical direction, a real bug, a foundation the plan assumes and the repo lacks, or a done-when the code does not meet"
         },
         "planNotes": {
           "default": [],
-          "description": "plan and dependency notes: an unactionable bullet, missing coverage, ordering",
           "type": "array",
           "items": {
             "type": "object",
@@ -155,16 +162,18 @@
               "finding": {
                 "type": "string",
                 "minLength": 1,
-                "description": "what fails and what would satisfy it"
+                "description": "what is unclear or missing and what would satisfy it"
               }
             },
             "required": [
               "planLine",
               "finding"
             ]
-          }
+          },
+          "description": "plan and dependency notes the architect may improve the plan from: an unactionable bullet, unclear intent, missing coverage, ordering"
         }
-      }
+      },
+      "description": "plan-review turns only: technical findings and plan notes; findings are advisory, never a veto"
     }
   },
   "required": [

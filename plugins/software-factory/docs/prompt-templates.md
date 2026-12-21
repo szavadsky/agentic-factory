@@ -15,6 +15,14 @@ Shared assignments (the scope rule, calibration, the outcome contract, the
 code standard) are partials under `include/`, so a role renders them instead
 of restating them.
 
+Field descriptions for the kernel's demarcation schemas (task front matter,
+step outcomes, holds, class, infra, gate adjudication) live under
+`include/fields/{schema}/{field}.md`, where `{field}` is the dotted property
+path, with array item properties joined under the array field
+(for example `concerns.kind`); they overlay and take
+addenda like any include, and `factory schemas` attaches them as the JSON
+Schema descriptions, failing on a missing field file.
+
 Code and config name top prompts by their bare name (`render("resume")`,
 `prompt: implementer`); the loader resolves a bare name per layer at
 `top/initial/<name>.md`, then `top/messages/<name>.md`. Defining the same bare
