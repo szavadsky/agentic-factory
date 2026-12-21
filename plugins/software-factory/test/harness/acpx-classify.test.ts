@@ -1,10 +1,12 @@
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import path from "node:path";
 import {
+  classifyAcpxTurn,
   classifyErrorText,
   classifyZeroUsageTurn,
 } from "../../src/harness/acpx/classify.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
+import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
 import type { AcpxTurnSummary } from "../../src/harness/acpx/types.js";
 import type { PoolLatch, Stop } from "../../src/harness/types.js";
 import { zeroUsage } from "../../src/harness/usage.js";
@@ -178,4 +180,120 @@ describe("acpx classifyZeroUsageTurn D10", () => {
       }
     },
   );
+});
+
+describe("acpx transcript tool errors", () => {
+  function feed(lines: unknown[]): AcpxTurnSummary {
+    const parser = new AcpxTranscriptParser();
+    for (const line of lines) parser.feedLine(JSON.stringify(line));
+    return parser.result();
+  }
+
+  it("ignores an agent fs error and classifies the completed turn done", () => {
+    const summary = feed([
+      { jsonrpc: "2.0", id: 2, method: "session/prompt", params: {} },
+      {
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: {
+          sessionId: "s",
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "done text" },
+          },
+        },
+      },
+      {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "fs/read_text_file",
+        params: { sessionId: "s", path: "/missing/task.md" },
+      },
+      {
+        jsonrpc: "2.0",
+        id: 2,
+        error: {
+          code: -32002,
+          message: "Resource not found: file:///missing/task.md",
+          data: { uri: "file:///missing/task.md" },
+        },
+      },
+      { jsonrpc: "2.0", id: 2, result: { stopReason: "end_turn" } },
+    ]);
+    expect(summary.errors).toEqual([]);
+    expect(summary.stopReason).toBe("end_turn");
+    expect(summary.text).toBe("done text");
+    expect(
+      classifyAcpxTurn({ summary, code: 0, signal: null, timedOut: false }),
+    ).toEqual({ kind: "done" });
+  });
+
+  it("collects a later prompt error on the same id after the tool error", () => {
+    const summary = feed([
+      { jsonrpc: "2.0", id: 2, method: "session/prompt", params: {} },
+      {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "fs/read_text_file",
+        params: { sessionId: "s", path: "/missing/task.md" },
+      },
+      {
+        jsonrpc: "2.0",
+        id: 2,
+        error: { code: -32002, message: "tool exploded" },
+      },
+      {
+        jsonrpc: "2.0",
+        id: 2,
+        error: { code: -32000, message: "prompt exploded" },
+      },
+    ]);
+    expect(summary.errors).toEqual([
+      { code: -32000, message: "prompt exploded" },
+    ]);
+  });
+
+  it("ignores errors answering each client request method", () => {
+    for (const method of [
+      "session/request_permission",
+      "fs/read_text_file",
+      "fs/write_text_file",
+      "terminal/create",
+      "terminal/output",
+      "terminal/wait_for_exit",
+      "terminal/kill",
+      "terminal/release",
+      "terminal/cancel",
+      "elicitation/create",
+      "mcp/message",
+    ]) {
+      const summary = feed([
+        { jsonrpc: "2.0", id: 1, method: "session/prompt", params: {} },
+        { jsonrpc: "2.0", id: 1, method, params: {} },
+        {
+          jsonrpc: "2.0",
+          id: 1,
+          error: { code: -32603, message: `${method} failed` },
+        },
+        { jsonrpc: "2.0", id: 1, result: { stopReason: "end_turn" } },
+      ]);
+      expect(summary.errors).toEqual([]);
+      expect(summary.stopReason).toBe("end_turn");
+    }
+  });
+
+  it("still collects a top-level null-id acpx error", () => {
+    const summary = feed([
+      { jsonrpc: "2.0", id: 1, method: "session/prompt", params: {} },
+      { jsonrpc: "2.0", id: 1, result: { stopReason: "end_turn" } },
+      {
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32603, message: "acpx exploded" },
+      },
+    ]);
+    expect(summary.errors).toEqual([
+      { code: -32603, message: "acpx exploded" },
+    ]);
+  });
 });

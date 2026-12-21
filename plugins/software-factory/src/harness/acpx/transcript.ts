@@ -234,10 +234,33 @@ export function openAcpxTranscript(path: string | undefined): {
 }
 
 /**
+ * Methods an agent sends to the client (permission asks, file access and
+ * terminal control), as opposed to the client's `session/prompt` request.
+ */
+const CLIENT_REQUEST_METHODS = new Set([
+  "session/request_permission",
+  "fs/read_text_file",
+  "fs/write_text_file",
+  "terminal/create",
+  "terminal/output",
+  "terminal/wait_for_exit",
+  "terminal/kill",
+  "terminal/release",
+  "terminal/cancel",
+  "elicitation/create",
+  "mcp/message",
+]);
+
+/**
  * Parser for acpx's `--format json` stdout: a raw ACP JSON-RPC transcript, not
  * an acpx event stream. The two directions run independent id sequences in one
  * stream, so an agent-to-client answer can reuse the prompt id; the prompt
  * result is the id-matching `session/prompt` response carrying a `stopReason`.
+ *
+ * Client-to-agent traffic is the `session/prompt` request and its response.
+ * Agent-to-client traffic is the requests in `CLIENT_REQUEST_METHODS` and
+ * their answers: a pending request's id marks its answer as neither a turn
+ * error nor the prompt result, even when the id collides with the prompt's.
  *
  * Agent text arrives as `agent_message_chunk` notifications. Flush on every
  * other session update so a banner and the model reply are separate messages;
@@ -245,6 +268,7 @@ export function openAcpxTranscript(path: string | undefined): {
  */
 export class AcpxTranscriptParser {
   private promptId: string | number | undefined;
+  private readonly pendingClientRequests = new Set<string | number>();
   private promptResult?: Record<string, unknown>;
   private sessionId?: string;
   private readonly errors: AcpxError[] = [];
@@ -390,19 +414,56 @@ export class AcpxTranscriptParser {
     return true;
   }
 
+  /** Records an agent-to-client request id; true when the frame was one. */
+  private noteClientRequest(frame: Record<string, unknown>): boolean {
+    if (
+      typeof frame.method !== "string" ||
+      !CLIENT_REQUEST_METHODS.has(frame.method)
+    ) {
+      return false;
+    }
+    const id = frame.id;
+    if (typeof id !== "string" && typeof id !== "number") return false;
+    this.pendingClientRequests.add(id);
+    return true;
+  }
+
+  /** Pending agent-to-client request id this frame answers, if any. */
+  private pendingClientRequestId(
+    frame: Record<string, unknown>,
+  ): string | number | undefined {
+    const id = frame.id;
+    return (typeof id === "string" || typeof id === "number") &&
+      this.pendingClientRequests.has(id)
+      ? id
+      : undefined;
+  }
+
   private feed(frame: unknown): void {
     const rpc = objectValue(frame);
     if (!rpc) return;
     if (this.feedPromptRequest(rpc)) return;
+    if (this.noteClientRequest(rpc)) return;
     if (rpc.method === "session/update") {
       this.feedUpdate(rpc.params);
       return;
     }
+    const pendingId = this.pendingClientRequestId(rpc);
     if (rpc.error) {
+      // An error answer to an agent-to-client request (e.g. an unsupported
+      // permission ask) is not a turn error.
+      if (pendingId !== undefined) {
+        this.pendingClientRequests.delete(pendingId);
+        return;
+      }
       this.errors.push(rpc.error as AcpxError);
       return;
     }
     if (this.feedPromptResult(rpc)) return;
+    if (pendingId !== undefined) {
+      this.pendingClientRequests.delete(pendingId);
+      return;
+    }
     const sessionId = objectValue(rpc.result)?.sessionId;
     if (typeof sessionId === "string") this.sessionId = sessionId;
   }

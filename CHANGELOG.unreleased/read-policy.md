@@ -1,0 +1,1 @@
+- Canary's task leg stages a task file and context map outside the worktree, passes the turn's outcome path and records root, and fails unless the reply carries both staged tokens; acpx transcript parsing no longer treats an error answering an agent's file or terminal request as a turn crash.
