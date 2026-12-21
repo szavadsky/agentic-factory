@@ -4,7 +4,7 @@ The intent's `[[SagaDepthAndLiveProof]]` asks for one live multi-epic goal: one 
 
 Pass: one live launch where the top architect registers at least two epics `architect subarchitect`, each with its own `subarchitect` record and `iterations/<n>/epics/<epic>/summary.md`, and the goal reaches `done` or parks with a cause that is not the hierarchy. `architect main` epics are not depth-2 evidence; a depth-1 launch shows no `subarchitect` record.
 
-Paths: `$PIN` current pin; `$PLUGIN` this plugin's directory (`$V3/plugins/self-improve` or the installed copy); `$FACTORY` the software-factory checkout; `$REPO` the scratch proof repo; `$RUN` your live run layer (campaign run config, outside the proof repo). A pin carries only the software-factory package: copy the fixture from the plugin checkout, never from `$PIN`.
+Paths: `$FACTORY` the software-factory checkout; `$PLUGIN` this plugin's directory (`$V3/plugins/self-improve` or the installed copy); `$REPO` the scratch proof repo; `$RUN` your live run layer (campaign run config, outside the proof repo); `$PIN` a promoted pin (recovery only). The live checkout runs the proof; copy the fixture from the plugin checkout.
 
 ## 1. The fixture
 
@@ -30,7 +30,7 @@ The test prepares the scratch repo, validates both configs against a stand-in ru
 
 ## 3. Prepare the proof repo
 
-Start from `$PIN`, `$RUN` (e.g. `export RUN="$V3/.factory/run.yaml"`), and a scratch repository on `main`. The run layer stays outside the repo's history; every command passes it explicitly, so the proof repo needs no `.factory/run.yaml`. Bind the usual aliases with `architect` on a live harness; depth 2 needs no extra alias (a subarchitect turn runs on the architect alias). A campaign overlay merged with the depth-2 block and naming `assess` must resolve that alias too.
+Start from `$FACTORY`, `$RUN` (e.g. `export RUN="$V3/.factory/run.yaml"`), and a scratch repository on `main`. The run layer stays outside the repo's history; every command passes it explicitly, so the proof repo needs no `.factory/run.yaml`. Bind the usual aliases with `architect` on a live harness; depth 2 needs no extra alias (a subarchitect turn runs on the architect alias). A campaign overlay merged with the depth-2 block and naming `assess` must resolve that alias too.
 
 ```bash saga-live-proof-repo
 test -s "$RUN" || { echo "set RUN to your live run layer" >&2; exit 1; }
@@ -46,13 +46,13 @@ git -C "$REPO" commit -m "saga live proof: repo and process layers"
 Then init the goal and validate against the run layer:
 
 ```bash saga-live-proof-goal
-bun run "$PIN/bin/factory.ts" init --repo "$REPO" --goal bookmarks \
+bun run "$FACTORY/bin/factory.ts" init --repo "$REPO" --goal bookmarks \
   --intent "$PLUGIN/fixtures/saga/intent.md"
-bun run "$PIN/bin/factory.ts" validate --repo "$REPO" --run-config "$RUN" \
+bun run "$FACTORY/bin/factory.ts" validate --repo "$REPO" --run-config "$RUN" \
   "$REPO/.factory/repo.yaml"
-bun run "$PIN/bin/factory.ts" validate --repo "$REPO" --run-config "$RUN" \
+bun run "$FACTORY/bin/factory.ts" validate --repo "$REPO" --run-config "$RUN" \
   "$REPO/.factory/process.yaml"
-bun run "$PIN/bin/factory.ts" prompts --dry-run --repo "$REPO" \
+bun run "$FACTORY/bin/factory.ts" prompts --dry-run --repo "$REPO" \
   --run-config "$RUN" --out "$REPO/.factory/rendered"
 ```
 
@@ -63,7 +63,7 @@ All four must be clean before the launch: a missing alias or unresolved prompt i
 Launch in the background, no deadline; read the tail; never poll. Start with one iteration: it registers the epics and runs their written direction consults, making depth 2 visible before a second iteration.
 
 ```bash saga-live-proof-launch
-bun run "$PIN/bin/factory.ts" run --repo "$REPO" --goal bookmarks \
+bun run "$FACTORY/bin/factory.ts" run --repo "$REPO" --goal bookmarks \
   --run-config "$RUN" --iterations 1
 ```
 
