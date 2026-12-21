@@ -6,6 +6,7 @@ import yaml from "yaml";
 import { writeYamlAtomic } from "../../src/core/records/io.js";
 import { formatCause, makeCause, readCause } from "../../src/kernel/cause.js";
 import { derive } from "../../src/kernel/derive.js";
+import { parkCause } from "../../src/kernel/flow-commit.js";
 import { defaultParkRoute } from "../../src/kernel/park-route.js";
 import { iterationMetrics } from "../../src/kernel/metrics.js";
 import { appendPark } from "../../src/kernel/record.js";
@@ -114,6 +115,24 @@ const LEGACY: Array<[text: string, kind: StoredCauseKind, detail: string]> = [
 ];
 
 describe("typed causes", () => {
+  it("parks with a typed cause from the park kind and summary", () => {
+    expect(
+      parkCause("failed", "invalid outcome: no outcome after repair"),
+    ).toEqual({ kind: "invalid-outcome", detail: "no outcome after repair" });
+    expect(parkCause("failed", "tests red")).toEqual({
+      kind: "failed",
+      detail: "tests red",
+    });
+    expect(parkCause("blocked", "missing API")).toEqual({
+      kind: "blocked",
+      detail: "missing API",
+    });
+    expect(parkCause("failed", undefined)).toEqual({
+      kind: "failed",
+      detail: "no summary",
+    });
+  });
+
   typedCausesPart1();
   typedCausesPart2();
   typedCausesPart3();

@@ -73,7 +73,7 @@ describe("CI/CD failed repair files a concerns-funnel escalation", () => {
 
     const { repairSlug: first, concernSeq } =
       await parkedRepairIncident(runtime);
-    const escalationText = `flaky CI/CD concern still open after repair ${first} closed parked: flaky goal gates`;
+    const escalationText = `flaky CI/CD concern still open after repair ${first} closed parked (gates: still red): flaky goal gates`;
     const escalationId = recordedConcernId({
       kind: "risk",
       text: escalationText,

@@ -43,6 +43,20 @@ export async function worktreeEdited(
 }
 
 /**
+ * Whether the worktree currently carries edits: a non-empty status, or a
+ * head past the turn's base.
+ */
+export async function worktreeHasEdits(
+  cwd: string,
+  base: string | undefined,
+): Promise<boolean> {
+  const state = await gitTreeState(cwd);
+  if (state === undefined) return false;
+  if (state.status.trim() !== "") return true;
+  return base !== undefined && state.head !== base;
+}
+
+/**
  * The trimmed note a fallback that continues edited work carries before
  * mapping: it assesses the tree first, and is its own block so it never
  * fuses with the ask's opening line.
