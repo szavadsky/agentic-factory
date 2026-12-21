@@ -1,7 +1,4 @@
 {
   "test/kernel/turn-map-envelope.test.ts": "split-turn-map-envelope-test",
-  "src/kernel/worktree/checkout.ts": "split-checkout",
-  "src/kernel/agent/turn.ts": "split-turn",
-  "test/kernel/flaky-quarantine-devcicd.test.ts": "split-flaky-quarantine-devcicd-test",
-  "test/kernel/tier-fallback.test.ts": "split-tier-fallback-test"
+  "src/kernel/worktree/checkout.ts": "split-checkout"
 }
