@@ -63,7 +63,8 @@ bun bin/factory.ts status --repo "$REPO" --goal demo --json
   `130`/`143` signal. Exit `3` is normal: relaunch the same command (a promote
   stop needs the named build promoted first).
 - `canary <harness/model> [--bigger]` probes one combination through `run`'s
-  harness factory before configuring it: exit `0` pass, `1` fail.
+  harness factory before configuring it; the task leg reads a staged task file
+  and context map outside the worktree. Exit `0` pass, `1` fail.
 - Long launches: redirect output to a file.
 
 ## Release install

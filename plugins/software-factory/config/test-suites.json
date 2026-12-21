@@ -5,6 +5,7 @@
       "description": "Minimum suite: complex end-to-end tests covering the major functionality plus trivial fast smoke tests.",
       "files": [
         "test/cli/canary.test.ts",
+        "test/cli/canary-wire.test.ts",
         "test/cli/e2e.test.ts",
         "test/cli/launch-bounds-subscriptions.test.ts",
         "test/cli/launch-bounds.test.ts",

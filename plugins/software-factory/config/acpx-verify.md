@@ -5,6 +5,26 @@ source comments so the code carries no real harness names. Probe date
 2026-11-13; see `bootstrap/context/acpx-probe.md` §4–§5 and
 `bootstrap/context/compaction-probe.md` §0.
 
+- Agent filesystem and workspace (probe 2026-12-21, acpx 0.27.1):
+  - acpx's client fs callbacks (`FileSystemHandlers`) are rooted at the turn
+    cwd: `resolvePathWithinRoot` rejects `fs/read_text_file` and
+    `fs/write_text_file` paths outside it; a missing file becomes ACP `-32002
+    Resource not found` returned to the agent (a tool error, not a turn
+    failure).
+  - `session/new`, `session/resume` and `session/load` do not forward ACP
+    `additionalDirectories`: acpx sends only `cwd`, `mcpServers` and `_meta`
+    (it reads `additionalDirectories` only from `session/list` responses), and
+    has no CLI or config knob for them.
+  - agy's native `view_file` and client-fs tools stay cwd-only (its workspace
+    roots are cwd, gemini home and skills). With `--approve-all`, acpx
+    auto-approves permission asks and shell `run_command` reads task/context
+    files and writes the outcome outside cwd; a wire canary passes through that
+    shell fallback.
+  - Read/write reach therefore differs by path: client-fs
+    `read_text_file`/`write_text_file` stop at the cwd subtree, while shell
+    commands started in cwd can reference outside paths subject to the
+    permission mode and OS sandbox.
+
 - Usage totals: pi's prompt result carries no usage, so its configured
   `/session` slash command is the only source. The reply is human text
   (`Tokens: in 2403, out 87, cache read 1216, cache write 0, total 3706`),

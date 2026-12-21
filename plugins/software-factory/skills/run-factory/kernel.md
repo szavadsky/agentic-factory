@@ -33,7 +33,7 @@ bun bin/factory.ts prompts  --dry-run --repo <path> [--out <dir>]
 | --- | --- |
 | `init` | Writes `.factory/repo.yaml` when missing, creates the goal layout, copies `--intent` to `<goal>/intent.md` or writes a template. Never overwrites an existing intent. |
 | `run` | Loads the three config layers, pre-flights, takes the goal lock, recovers interrupted records and stale worktrees, then alternates boundary consults with task dispatch for the iteration budget. |
-| `canary` | Probes one harness/model combination through the same harness factory as `run` with the trivial and task prompts plus `--bigger`'s architect leg, in an isolated temp directory. Exit 0 pass, 1 fail. |
+| `canary` | Probes one harness/model combination through the same harness factory as `run` with the trivial, task (stages a task file and context map outside the worktree and checks the reply carries both tokens) and `--bigger` architect legs, in an isolated temp directory. Exit 0 pass, 1 fail. |
 | `status` | Derives goal state from task files and records, prints one line per task, every parked cause and the last summary path. `--run-config` names the run layer whose records root status reads. Launches nothing. |
 | `status --json` | Derives and prints fresh status in `status.json`'s shape from current tasks and records. Launches nothing. |
 | `status --yaml` | Prints the stored snapshot as YAML, deriving it when none exists; `status.schema.json` from `factory schemas` is its published schema. |

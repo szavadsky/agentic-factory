@@ -42,7 +42,9 @@ function canaryRepo(
 
 function passingHarness(id = "fake"): FakeHarness {
   const harness = new FakeHarness({ id });
-  harness.script((req) => fakeTurnResult(req), { fallback: true });
+  harness.script((req) => fakeTurnResult(req, { text: stagedText(req) }), {
+    fallback: true,
+  });
   return harness;
 }
 
@@ -67,8 +69,21 @@ async function capture(fn: () => Promise<number>): Promise<Captured> {
   }
 }
 
-function prompts(harness: FakeHarness): string[] {
-  return harness.calls.map((call) => call.prompt);
+function stagedText(req: { cwd: string; outcomePath?: string }): string {
+  if (req.outcomePath === undefined) return "";
+  const root = path.dirname(req.cwd);
+  return [
+    path.join(root, "artifacts", "tasks", "canary.md"),
+    path.join(root, "records", "canary", "outcome", "context-map.md"),
+  ]
+    .map((file) => fs.readFileSync(file, "utf8"))
+    .join("\n");
+}
+
+function promptKinds(harness: FakeHarness): string[] {
+  return harness.calls.map((call) =>
+    call.outcomePath !== undefined ? "canary task" : call.prompt,
+  );
 }
 
 describe("factory canary", () => {
@@ -99,7 +114,8 @@ function registerCanaryFactory(): void {
       );
       expect(result.code).toBe(0);
       expect(result.out).toContain("canary fake/fake-impl: pass");
-      expect(prompts(harness)).toEqual(["canary trivial", "canary task"]);
+      expect(promptKinds(harness)).toEqual(["canary trivial", "canary task"]);
+      expect(harness.calls[1]?.outcomePath).toBeDefined();
       expect(seen?.harnesses?.fake?.binary).toBe("/bin/true");
       expect(seen?.retention).toBe("short");
       const cwd = harness.calls[0]?.cwd;
@@ -195,7 +211,7 @@ function registerCanaryBigger(): void {
         }),
       );
       expect(substring.code).toBe(0);
-      expect(prompts(plain)).toEqual(["canary trivial", "canary task"]);
+      expect(promptKinds(plain)).toEqual(["canary trivial", "canary task"]);
 
       const bigger = passingHarness();
       const result = await capture(() =>
@@ -204,7 +220,7 @@ function registerCanaryBigger(): void {
         }),
       );
       expect(result.code).toBe(0);
-      expect(prompts(bigger)).toEqual([
+      expect(promptKinds(bigger)).toEqual([
         "canary trivial",
         "canary task",
         "canary bigger",
@@ -217,7 +233,7 @@ function registerCanaryBigger(): void {
         }),
       );
       expect(bareResult.code).toBe(0);
-      expect(prompts(bare)).toEqual([
+      expect(promptKinds(bare)).toEqual([
         "canary trivial",
         "canary task",
         "canary bigger",
@@ -387,10 +403,13 @@ function registerCanaryCleanup(): void {
         (req) => {
           workspacePid = (
             JSON.parse(
-              fs.readFileSync(path.join(req.cwd, SCRATCH_OWNER_FILE), "utf8"),
+              fs.readFileSync(
+                path.join(path.dirname(req.cwd), SCRATCH_OWNER_FILE),
+                "utf8",
+              ),
             ) as { pid: number }
           ).pid;
-          return fakeTurnResult(req);
+          return fakeTurnResult(req, { text: stagedText(req) });
         },
         { fallback: true },
       );
@@ -431,18 +450,18 @@ function registerCanaryCleanup(): void {
     const repo = canaryRepo();
     try {
       const harness = new FakeHarness({ id: "fake" });
-      let cwd: string | undefined;
+      let root: string | undefined;
       harness.script(
         (req) => {
-          if (!cwd) cwd = req.cwd;
-          return fakeTurnResult(req);
+          if (!root) root = path.dirname(req.cwd);
+          return fakeTurnResult(req, { text: stagedText(req) });
         },
         { fallback: true },
       );
       const originalRmSync = fs.rmSync.bind(fs);
       const spy = spyOn(fs, "rmSync").mockImplementation(
         (target: fs.PathLike, options?: fs.RmOptions) => {
-          if (cwd && target === cwd) {
+          if (root && target === root) {
             throw Object.assign(new Error("EBUSY: resource busy or locked"), {
               code: "EBUSY",
             });
@@ -457,13 +476,14 @@ function registerCanaryCleanup(): void {
           }),
         );
         expect(result.code).toBe(1);
-        expect(cwd).toBeDefined();
+        expect(root).toBeDefined();
         expect(result.err).toContain("canary could not remove");
-        expect(result.err).toContain(cwd!);
+        expect(result.err).toContain(root!);
         expect(result.err).not.toContain("canary left");
       } finally {
         spy.mockRestore();
-        if (cwd !== undefined) fs.rmSync(cwd, { recursive: true, force: true });
+        if (root !== undefined)
+          fs.rmSync(root, { recursive: true, force: true });
       }
     } finally {
       repo.cleanup();
