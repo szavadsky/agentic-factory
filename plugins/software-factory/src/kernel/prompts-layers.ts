@@ -19,7 +19,7 @@ import type { PromptLibrary, PromptLayer } from "./prompts-types.js";
  */
 
 function resolveWithExt(dir: string, file: string, ext: string): string {
-  return path.resolve(dir, path.extname(file) ? file : file + ext);
+  return path.resolve(dir, file.endsWith(ext) ? file : file + ext);
 }
 
 /** The placement marker an addendum stack replaces (first occurrence only). */

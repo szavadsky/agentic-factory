@@ -1,0 +1,1 @@
+what is achieved: what changed or what was found, with the evidence that shows it; never intent, method or a restated assignment; for the architect, the goal's paragraph in the iteration summary; for a subarchitect, the parent's one-paragraph brief — epic status, decisions, what crosses the epic boundary

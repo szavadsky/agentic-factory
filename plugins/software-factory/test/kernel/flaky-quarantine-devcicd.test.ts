@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { CICD_REPAIR_TYPE } from "../../src/kernel/cicd-repair-types.js";
 import { runDevPipeline } from "../../src/kernel/dev-cicd.js";
 import {
   concernFallbackIdentity,
@@ -437,6 +438,111 @@ describe("flaky-quarantine: dev-cicd debt ownership", () => {
       );
       expect(open).toContain(newId);
       expect(open).not.toContain(oldId);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+describe("settleDevPipelineLedger repair evidence", () => {
+  const repairTaskBody = async (runtime: ReturnType<typeof makeRuntime>) => {
+    const repairTask = (await runtime.store.listTasks()).find(
+      (t) => t.type === CICD_REPAIR_TYPE,
+    );
+    expect(repairTask).toBeDefined();
+    return repairTask!.body;
+  };
+
+  it("temporary workaround repair task carries concern evidence, summary, log, and record paths", async () => {
+    const root = makeTmp("factory-flaky-repair-skip-");
+    const goalDir = path.join(root, "goal");
+    const recordsDir = path.join(root, "records");
+    try {
+      const runtime = makeRuntime(root, goalDir, recordsDir);
+      await runtime.store.ensureLayout();
+      await runtime.store.writeTask(task("task-a"));
+      const concern: OpenDevCicdConcern = {
+        concernSeq: 1,
+        slug: "task-a",
+        step: "implement",
+        kind: "failing",
+        summary: "tests gate red: test/a.test.ts",
+        evidence: "record 00046 shows the red under load",
+      };
+      const recordDir = path.join(
+        recordsDir,
+        "00005-i1-task-a-dev-pipeline-r1",
+      );
+      const outcomePath = path.join(recordDir, "outcome", "dev-pipeline.yaml");
+      fs.mkdirSync(path.dirname(outcomePath), { recursive: true });
+      fs.writeFileSync(`${outcomePath}.log`, "skipped test/a.test.ts\n");
+      await settleDevPipelineLedger(
+        runtime,
+        1,
+        5,
+        concern,
+        {
+          outcome: "temporary workaround",
+          summary: "skipping test/a.test.ts until fixed",
+          skipTests: ["test/a.test.ts"],
+          routedIdentities: [],
+          resolvedIdentities: [],
+          flippedIdentities: [],
+        },
+        { recordDir, outcomePath },
+      );
+      const body = await repairTaskBody(runtime);
+      expect(body).toContain("record 00046 shows the red under load");
+      expect(body).toContain("skipping test/a.test.ts until fixed");
+      expect(body).toContain(`${outcomePath}.log`);
+      expect(body).toContain(recordDir);
+      expect(body).toContain(recordsDir);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("cannot-close repair task carries concern evidence, summary, and record paths", async () => {
+    const root = makeTmp("factory-flaky-repair-cannot-close-");
+    const goalDir = path.join(root, "goal");
+    const recordsDir = path.join(root, "records");
+    try {
+      const runtime = makeRuntime(root, goalDir, recordsDir);
+      await runtime.store.ensureLayout();
+      await runtime.store.writeTask(task("task-a"));
+      const concern: OpenDevCicdConcern = {
+        concernSeq: 1,
+        slug: "task-a",
+        step: "implement",
+        kind: "failing",
+        summary: "fast gates red; log /tmp/gates.log",
+        evidence: "raising evidence",
+      };
+      const recordDir = path.join(
+        recordsDir,
+        "00006-i1-task-a-dev-pipeline-r1",
+      );
+      const outcomePath = path.join(recordDir, "outcome", "dev-pipeline.yaml");
+      fs.mkdirSync(path.dirname(outcomePath), { recursive: true });
+      fs.writeFileSync(`${outcomePath}.log`, "fast gates red\n");
+      await settleDevPipelineLedger(
+        runtime,
+        1,
+        6,
+        concern,
+        {
+          outcome: "cannot close",
+          summary: "fast gates red; log /tmp/gates.log",
+          routedIdentities: [],
+          resolvedIdentities: [],
+          flippedIdentities: [],
+        },
+        { recordDir, outcomePath },
+      );
+      const body = await repairTaskBody(runtime);
+      expect(body).toContain("raising evidence");
+      expect(body).toContain("fast gates red; log /tmp/gates.log");
+      expect(body).toContain(recordDir);
+      expect(body).toContain(recordsDir);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

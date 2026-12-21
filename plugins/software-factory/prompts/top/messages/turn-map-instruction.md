@@ -12,7 +12,9 @@ Read §{{context_map_instruction_section}} in that map in full before acting —
 {% endif %}{% if tasks_dir != "" %}- tasks dir: `{{tasks_dir}}`
 {% endif %}{% if context_map_cwd != "" %}- worktree: `{{context_map_cwd}}`
 {% endif %}{% if context_map_step != "" %}- step: `{{context_map_step}}` — instruction template `{{context_map_prompt}}`
-{% endif %}- outcome: `{{outcome_path}}`{% if validate_invocation != "" %}
+{% endif %}- outcome: `{{outcome_path}}`
+
+- If the outcome file cannot be written, end the reply with one fenced YAML block holding the same outcome.{% if validate_invocation != "" %}
 
 - Validate before ending the turn: `{{validate_invocation}}`{% endif %}{% if context_map_section_names != "" %}
 - sections: {{context_map_section_names}}{% endif %}

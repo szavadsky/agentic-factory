@@ -98,7 +98,14 @@ async function renderImplementer(
   file: TaskFile,
 ): Promise<{ shape: string; prompt: string }> {
   const flow = {
-    steps: [{ id: "implement", prompt: "implementer", alias: "implementer" }],
+    steps: [
+      {
+        id: "implement",
+        prompt: "implementer",
+        alias: "implementer",
+        schema: "implement",
+      },
+    ],
   };
   const vars = promptVars(
     runtime,
@@ -138,7 +145,7 @@ describe("knowledge delivery shapes in the assignment", () => {
       "a report-only `nogit` spike delivers outside git with no commit",
     );
     expect(fact.prompt).not.toContain("commit the report at");
-    expect(fact.prompt).not.toContain("`cicdConcern`");
+    expect(fact.prompt).not.toContain("cicdConcern");
 
     const spike = await renderImplementer(
       runtime,
@@ -149,12 +156,12 @@ describe("knowledge delivery shapes in the assignment", () => {
       `commit the report at \`${spikeReportPath("probe-spike")}\``,
     );
     expect(spike.prompt).not.toContain("Report-only `nogit` spike");
-    expect(spike.prompt).not.toContain("`cicdConcern`");
+    expect(spike.prompt).not.toContain("cicdConcern");
 
     const dev = await renderImplementer(runtime, task("dev-task"));
     expect(dev.shape).toBe("development");
     expect(dev.prompt).toContain("Uncommitted edits that meet the done-when");
-    expect(dev.prompt).toContain("`cicdConcern`");
+    expect(dev.prompt).toContain("cicdConcern");
 
     const analysisTask = await renderImplementer(
       runtime,
@@ -164,7 +171,7 @@ describe("knowledge delivery shapes in the assignment", () => {
     expect(analysisTask.prompt).toContain(
       "`nogit` development: commit nothing",
     );
-    expect(analysisTask.prompt).toContain("`cicdConcern`");
+    expect(analysisTask.prompt).toContain("cicdConcern");
   }, 60_000);
 });
 

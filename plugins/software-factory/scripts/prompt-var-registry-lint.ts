@@ -173,6 +173,7 @@ function includesResolve(
 function placeholdersByFragment(
   promptsDir: string,
   fragments: readonly PromptFragment[],
+  fields: readonly PromptFragment[] = [],
 ): Map<string, Set<string>> {
   const byName = new Set(fragments.map((fragment) => fragment.name));
   const values = variantValues(
@@ -181,7 +182,7 @@ function placeholdersByFragment(
   );
   const library = loadPromptLibrary({ builtinDir: promptsDir });
   const fragmentByName = new Map(
-    fragments.map((fragment) => [fragment.name, fragment]),
+    [...fragments, ...fields].map((fragment) => [fragment.name, fragment]),
   );
   const byFragment = new Map<string, Set<string>>();
   for (const fragment of fragments) {
@@ -209,9 +210,9 @@ function placeholdersByFragment(
  * over `placeholdersByFragment`.
  */
 export function usedPromptVariables(promptsDir: string): Set<string> {
-  const { fragments } = readPromptInventory(promptsDir);
+  const { fragments, fields } = readPromptInventory(promptsDir);
   const used = new Set<string>();
-  const placeholders = placeholdersByFragment(promptsDir, fragments);
+  const placeholders = placeholdersByFragment(promptsDir, fragments, fields);
   for (const names of placeholders.values()) {
     for (const name of names) used.add(name);
   }
@@ -362,8 +363,8 @@ export function promptVarRegistryProblems(root: string): string[] {
     path.join(root, "src", "kernel", "prompt-var-registry.ts"),
   );
   if (!carriesRegistry || !fs.existsSync(promptsDir)) return [];
-  const { fragments } = readPromptInventory(promptsDir);
-  const byFragment = placeholdersByFragment(promptsDir, fragments);
+  const { fragments, fields } = readPromptInventory(promptsDir);
+  const byFragment = placeholdersByFragment(promptsDir, fragments, fields);
   const used = new Set([...byFragment.values()].flatMap((names) => [...names]));
   const registered = new Set(PROMPT_VARS.map((entry) => entry.name));
   const problems = registryProblems();

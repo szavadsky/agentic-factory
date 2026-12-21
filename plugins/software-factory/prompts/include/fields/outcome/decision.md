@@ -1,0 +1,1 @@
+architect and subarchitect steps only: `continue` names the next thing worth dispatching; `done` means the goal's scope, or this epic's plan, is complete; `blocked` means a decision only the parent or owner can make; a subarchitect's report pass is `done` only when the plan is complete and every task terminal, else `continue`

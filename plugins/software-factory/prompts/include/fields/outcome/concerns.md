@@ -1,0 +1,1 @@
+what is of concern: each entry names one debt, risk, uncertainty or design choice and who must act; the subarchitect carries the detail, one per open issue the parent must act on, where `architect` means the parent and `owner` concerns still reach the goal summary

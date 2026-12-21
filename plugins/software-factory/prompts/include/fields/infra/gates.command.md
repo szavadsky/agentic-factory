@@ -1,0 +1,1 @@
+the non-interactive command, run from a task worktree root; wrap any invocation needing a flag, environment or subdirectory rather than relying on the goal checkout's state; copied exactly from the configured gates when any are configured

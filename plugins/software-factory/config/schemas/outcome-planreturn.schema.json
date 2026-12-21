@@ -10,15 +10,14 @@
         "failed",
         "upscope"
       ],
-      "description": "upscope on task steps only"
+      "description": "`done` — requested work complete; `blocked` — an unobtainable input is missing: name it and the stage that owns it; `failed` — attempted, not completed: cite evidence; `upscope` on task steps only — the delivered part fits the seam and the remainder needs a separate follow-up"
     },
     "summary": {
       "type": "string",
-      "description": "what is achieved: what changed or what was found, with the evidence that shows it"
+      "description": "what is achieved: what changed or what was found, with the evidence that shows it; never intent, method or a restated assignment; for the architect, the goal's paragraph in the iteration summary; for a subarchitect, the parent's one-paragraph brief — epic status, decisions, what crosses the epic boundary"
     },
     "concerns": {
       "default": [],
-      "description": "what is of concern: each entry names one debt, risk, uncertainty or design choice and who must act",
       "type": "array",
       "items": {
         "type": "object",
@@ -31,7 +30,8 @@
               "uncertainty",
               "choice",
               "upscope"
-            ]
+            ],
+            "description": "the concern's kind: `debt`, `risk`, `uncertainty`, `choice` or `upscope`; `upscope` marks the remainder of a standalone task that the delivered part does not cover"
           },
           "calibration": {
             "type": "string",
@@ -39,21 +39,24 @@
               "fyi",
               "architect",
               "owner"
-            ]
+            ],
+            "description": "who must act: `fyi` (nothing blocked, no one acts), `architect` (a decision above the task is needed) or `owner` (only the human owner decides)"
           },
           "text": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "one debt, risk, uncertainty or design choice"
           },
           "evidence": {
-            "type": "string"
+            "type": "string",
+            "description": "the record, file, test or other evidence that shows the concern"
           },
           "dismiss": {
-            "description": "review steps only: dismiss an author or QA concern, or a prior review concern the author disputed, as immaterial",
             "type": "string",
             "enum": [
               "immaterial"
-            ]
+            ],
+            "description": "review steps only: dismiss an author or QA concern, or a prior review concern the author disputed, as immaterial"
           }
         },
         "required": [
@@ -61,59 +64,64 @@
           "calibration",
           "text"
         ]
-      }
+      },
+      "description": "what is of concern: each entry names one debt, risk, uncertainty or design choice and who must act; the subarchitect carries the detail, one per open issue the parent must act on, where `architect` means the parent and `owner` concerns still reach the goal summary"
     },
     "forward": {
       "default": [],
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "description": "parse-only: old records close debts and answer steers here; no prompt asks for a line; `debtClosed` and `steerAnswers` are the protocol"
     },
     "debtClosed": {
-      "description": "close one open debt by the id in the pack's debt register; reason says what removed it",
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "the debt's id in the pack's debt register"
           },
           "reason": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "what removed the debt"
           }
         },
         "required": [
           "id",
           "reason"
         ]
-      }
+      },
+      "description": "close one open debt by the id in the pack's debt register; reason says what removed it; one entry per done debt you close; debt retires only through this or a `debt closed:` line"
     },
     "steerAnswers": {
-      "description": "one {steer, answer} per pending steer, steer id from the steer list",
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
           "steer": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "the pending steer's id"
           },
           "answer": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "the architect's answer to the steer"
           }
         },
         "required": [
           "steer",
           "answer"
         ]
-      }
+      },
+      "description": "one `{steer, answer}` entry per pending steer, steer id from the steer list; silence is not an answer"
     },
     "planReviewMarks": {
-      "description": "architect step only: one mark per plan-review finding",
       "type": "array",
       "items": {
         "type": "object",
@@ -121,21 +129,24 @@
           "finding": {
             "type": "integer",
             "exclusiveMinimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "the plan-review finding's 1-based number"
           },
           "mark": {
             "type": "string",
             "enum": [
               "helpful",
               "unhelpful"
-            ]
+            ],
+            "description": "`helpful` when the finding changed or clarified the plan or caught a real issue, `unhelpful` when it was wrong, stale or noise; findings are advisory and you decide — the mark records whether it helped, not whether you obeyed it"
           }
         },
         "required": [
           "finding",
           "mark"
         ]
-      }
+      },
+      "description": "architect step only: one `{finding, mark}` entry per numbered plan-review finding"
     }
   },
   "required": [

@@ -9,11 +9,11 @@ The configured gates below are authoritative: copy each name and command exactly
 
 With `none` configured, discover commands from manifests, CI config, task runner and scripts: the per-round checks (format, lint, unit) and the slow suites (integration, end to end). Prefer one command per concern, needing no arguments to reproduce a red.
 
-`tier` says cost, never importance: `fast` when a task turn can run it every round, `slow` for a full suite. `command` runs from a task worktree root; wrap any invocation needing a flag, environment or subdirectory rather than relying on the goal checkout's state.
-
 ## Status
 
-Run each gate once in the checkout when safe, without changing it: a gate that writes files runs in a scratch copy or reports status from a recorded run, said in `notes`. Report `green` when it passes, `red` when it fails, and `yellow` when the result cannot be judged — a missing tool, an environment-only failure, or neither a pass nor a fail. Report `flaky: true` when the same tree both failed and passed a gate, naming the evidence in `notes`: it is still recorded and still run, the kernel's own re-run decides, so the flag never fails a wave alone.
+Run each gate once in the checkout when safe, without changing it: a gate that writes files runs in a scratch copy or reports status from a recorded run, said in `notes`.
+
+- Gate tiers: {{gate_tiers}}.
 
 ## Incident
 
@@ -42,12 +42,6 @@ gates:
     flaky: true
     notes: one case hit a timeout, then passed on the same tree
 ```
-
-- `name` is unique; `tier` is `{{gate_tiers}}`; `status` is `green | yellow | red`. An empty list is honest when the project runs nothing.
-- `incident` (incident turns only):
-  - `verdict`: `red` if the task's own change caused it; `infra` if the environment, runner, gate configuration or kernel is at fault.
-  - `handling`: required when `verdict` is `infra` (`retry | ignore | fallback | stop-task-types | stop | escalate`), omitted when `verdict` is `red`; add `taskTypes` with `stop-task-types`.
-  - `fix` (optional, for `infra` fixes): `{ layer: repo | factory | run, path, summary }`.
 
 ### Secondary — outcome
 

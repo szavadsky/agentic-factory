@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
+  allFragmentsOf,
   includedNames,
   type PromptFragment,
   type PromptInventory,
@@ -272,18 +273,19 @@ function orphanProblems(
   roots: readonly string[],
   inventory: PromptInventory,
 ): string[] {
-  const names = inventory.fragments.map((fragment) => fragment.name);
-  const byName = new Map<string, PromptFragment>();
-  for (const fragment of inventory.fragments) {
-    byName.set(fragment.name, fragment);
-  }
+  const allFragments = allFragmentsOf(inventory);
+  const names = allFragments.map((fragment) => fragment.name);
+  const byName = new Map(
+    allFragments.map((fragment) => [fragment.name, fragment] as const),
+  );
   const seeds = new Set([
     ...topLiveSeeds(names),
     ...referencedNames(roots, names),
+    ...(inventory.fields ?? []).map((fragment) => fragment.name),
   ]);
   const live = liveClosure(seeds, byName);
   const deadIncludes: string[] = [];
-  for (const fragment of inventory.fragments) {
+  for (const fragment of allFragments) {
     for (const include of fragment.includes) {
       if (!byName.has(include)) {
         deadIncludes.push(
@@ -332,9 +334,9 @@ function missingSiblingProblem(
  * identifier, and its pattern must name at least one fragment.
  */
 function computedIncludeProblems(inventory: PromptInventory): string[] {
-  const names = inventory.fragments.map((fragment) => fragment.name);
+  const names = allFragmentsOf(inventory).map((fragment) => fragment.name);
   const problems: string[] = [];
-  for (const fragment of inventory.fragments) {
+  for (const fragment of allFragmentsOf(inventory)) {
     for (const name of includeTagNames(fragment.text)) {
       if (!name.includes("{{")) continue;
       const computed = parseComputedInclude(name);
@@ -422,7 +424,7 @@ function duplicateTopProblems(inventory: PromptInventory): string[] {
 function addendumProblems(sources: readonly PromptInventorySource[]): string[] {
   const bases = new Set<string>();
   for (const { inventory } of sources) {
-    for (const fragment of inventory.fragments) bases.add(fragment.name);
+    for (const fragment of allFragmentsOf(inventory)) bases.add(fragment.name);
   }
   const problems: string[] = [];
   for (const { label, inventory } of sources) {
@@ -433,7 +435,7 @@ function addendumProblems(sources: readonly PromptInventorySource[]): string[] {
         );
       }
     }
-    for (const fragment of inventory.fragments) {
+    for (const fragment of allFragmentsOf(inventory)) {
       const markers =
         fragment.text.match(/\{%-?\s*addendum\s*-?%\}/g)?.length ?? 0;
       if (markers > 1) {
@@ -460,8 +462,8 @@ export function promptProblems(
   if (!hasFactory && !hasSib) {
     return missingProblem === undefined ? [] : [missingProblem];
   }
-  let factoryInventory: PromptInventory = { fragments: [] };
-  let sibInventory: PromptInventory = { fragments: [] };
+  let factoryInventory: PromptInventory = { fragments: [], fields: [] };
+  let sibInventory: PromptInventory = { fragments: [], fields: [] };
   try {
     if (hasFactory) factoryInventory = readPromptInventory(promptsDir);
     if (hasSib) sibInventory = readPromptInventory(sibDir);
@@ -471,6 +473,7 @@ export function promptProblems(
   const roots = hasSib ? [root, path.dirname(sibDir)] : [root];
   const merged: PromptInventory = {
     fragments: [...factoryInventory.fragments, ...sibInventory.fragments],
+    fields: (factoryInventory.fields ?? []).concat(sibInventory.fields ?? []),
   };
   const provenance: PromptInventorySource[] = [
     { label: "prompts", inventory: factoryInventory },

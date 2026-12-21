@@ -8,11 +8,11 @@
 # is tracked and shared by every run, so a checkout location there would be a
 # second, silently overridden source.
 #
-# Model policy (owner order): agy helium xhigh, agy-only, pool 2; opencode
+# Model policy (owner order): agy helium xhigh parked, pool 2; opencode
 # free ember-free max, opencode-only, pool 2 (qa primary); opencode-go paid
 # ember + deepseek max on opencode/omp, pool 5 (omp always a fallback leg);
 # claude opus xhigh, pool 5; codex sol/astra via omp only, pool 5 (codex harness removed: acpx codex-acp spawn blocked on slow resolution; optional deps kept). Roles:
-# architect opus, implementer(+b) helium→deepseek, escalation sol high,
+# architect opus, implementer(+b) deepseek max, escalation sol high,
 # codereviewer sol max, plan-reviewer astra high, reviewer deepseek max,
 # plan-checker deepseek max, qa free ember→paid ember fallbacks,
 # pm/digest/intent/steward/pack-preparer/researcher paid ember on omp;
@@ -57,25 +57,17 @@ aliases:
         model: opencode-go/deepseek-v4.1-flash
         effort: max
         subscription: opencode-go
-  # the agy agent advertises effort-less ids; helium xhigh is selected via the model id the agent accepts (`gemini-helium`), no effort option exists
+  # agy parked: acpx denies exec without --approve-all and agy exports its builtin skill into cwd.
   implementer:
-    harness: agy
-    model: gemini-helium
-    subscription: agy
-    fallbacks:
-      - harness: omp
-        model: opencode-go/deepseek-v4.1-flash
-        effort: max
-        subscription: opencode-go
+    harness: omp
+    model: opencode-go/deepseek-v4.1-flash
+    effort: max
+    subscription: opencode-go
   implementer-b:
-    harness: agy
-    model: gemini-helium
-    subscription: agy
-    fallbacks:
-      - harness: omp
-        model: opencode-go/deepseek-v4.1-flash
-        effort: max
-        subscription: opencode-go
+    harness: omp
+    model: opencode-go/deepseek-v4.1-flash
+    effort: max
+    subscription: opencode-go
   researcher:
     harness: omp
     model: opencode-go/muse-ember-1.1
@@ -190,7 +182,10 @@ harnesses:
       reason: "agy forwards /compact to the model and compacts nothing (acpx-verify.md)"
     acpx:
       agent: antigravity
-    options: { envAppend: { PATH: [/home/slava/.local/opt/agy-acp/current] } }
+    # acpx defaults to approve-reads and denies exec without --approve-all.
+    options:
+      args: [--approve-all]
+      envAppend: { PATH: [/home/slava/.local/opt/agy-acp/current] }
 
 scouts:
   model: opencode-go/deepseek-v4.1-flash

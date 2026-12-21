@@ -1,0 +1,1 @@
+goal PM steer turns at hierarchy depth 2 only, the active epics that own the steer; each must be an active register epic, unwritten plans count; the kernel runs each epic's PM and queues the steer for its architect

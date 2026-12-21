@@ -403,6 +403,7 @@ export async function runDevPipeline(
       turn.meta.seq,
       concern,
       body,
+      { recordDir: turn.dir, outcomePath: turn.outcomePath },
     );
     const record = await turn.finish({
       ok: true,

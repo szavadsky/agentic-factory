@@ -155,7 +155,7 @@ describe("Windows gate wall override", () => {
     }
   }, 120_000);
 
-  it("exports a gate deadline only for a valid Windows override", () => {
+  it("exports a gate deadline for the effective wall on each platform", () => {
     const now = 1_700_000_000_000;
     expect(
       gateDeadlineEnv(
@@ -175,10 +175,17 @@ describe("Windows gate wall override", () => {
           now,
         ),
       ).toStrictEqual({ [GATE_DEADLINE_ENV]: undefined });
+      expect(
+        gateDeadlineEnv(
+          declaredGate({ timeoutSec: 900, windowsTimeoutSec: 1800 }),
+          platform,
+          now,
+        ),
+      ).toEqual({ [GATE_DEADLINE_ENV]: String(now + 900_000) });
     }
     expect(
       gateDeadlineEnv(declaredGate({ timeoutSec: 1800 }), "windows", now),
-    ).toStrictEqual({ [GATE_DEADLINE_ENV]: undefined });
+    ).toEqual({ [GATE_DEADLINE_ENV]: String(now + 1_800_000) });
     expect(gateDeadlineEnv(declaredGate(), "windows", now)).toStrictEqual({
       [GATE_DEADLINE_ENV]: undefined,
     });
@@ -191,10 +198,17 @@ describe("Windows gate wall override", () => {
       expect(
         gateDeadlineEnv(declaredGate({ windowsTimeoutSec }), "windows", now),
       ).toStrictEqual({ [GATE_DEADLINE_ENV]: undefined });
+      expect(
+        gateDeadlineEnv(
+          declaredGate({ timeoutSec: 1200, windowsTimeoutSec }),
+          "windows",
+          now,
+        ),
+      ).toEqual({ [GATE_DEADLINE_ENV]: String(now + 1_200_000) });
     }
   });
 
-  it("passes the Windows gate deadline to the gate command and nothing elsewhere", async () => {
+  it("passes the effective gate deadline to the gate command on each platform", async () => {
     const root = makeTmp("gate-windows-deadline-");
     const priorDeadlineEnv = process.env[GATE_DEADLINE_ENV];
     process.env[GATE_DEADLINE_ENV] = "12345";
@@ -226,6 +240,7 @@ describe("Windows gate wall override", () => {
       const deadline = Number(match?.[1]);
       expect(deadline).toBeGreaterThanOrEqual(before + 1_800_000);
       expect(deadline).toBeLessThanOrEqual(after + 1_800_000);
+      const linuxBefore = Date.now();
       const linux = await runDeclaredGate(
         root,
         gate,
@@ -234,16 +249,25 @@ describe("Windows gate wall override", () => {
         undefined,
         fakeOs("linux"),
       );
-      expect(linux.res.stdout.trim()).toBe("deadline=unset");
-      const noOverride = await runDeclaredGate(
-        root,
-        declaredGate({ id: "deadline", command, timeoutSec: 60 }),
-        undefined,
-        undefined,
-        undefined,
-        fakeOs("windows"),
-      );
-      expect(noOverride.res.stdout.trim()).toBe("deadline=unset");
+      const linuxAfter = Date.now();
+      expect(linux.res.code).toBe(0);
+      const linuxMatch = /^deadline=(\d+)$/.exec(linux.res.stdout.trim());
+      expect(linuxMatch).not.toBeNull();
+      const linuxDeadline = Number(linuxMatch?.[1]);
+      expect(linuxDeadline).toBeGreaterThanOrEqual(linuxBefore + 60_000);
+      expect(linuxDeadline).toBeLessThanOrEqual(linuxAfter + 60_000);
+      const noTimeout = declaredGate({ id: "deadline", command });
+      for (const platform of ["windows", "linux"] as const) {
+        const noTimeoutResult = await runDeclaredGate(
+          root,
+          noTimeout,
+          undefined,
+          undefined,
+          undefined,
+          fakeOs(platform),
+        );
+        expect(noTimeoutResult.res.stdout.trim()).toBe("deadline=unset");
+      }
     } finally {
       if (priorDeadlineEnv === undefined) {
         delete process.env[GATE_DEADLINE_ENV];

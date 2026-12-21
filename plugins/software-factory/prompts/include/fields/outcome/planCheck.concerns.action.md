@@ -1,0 +1,1 @@
+`resolve` — the checker's own check answers the concern; `task` — a follow-up does the work, naming its slug; `reopen` — the PM's fold or close is wrong; `dismiss` — the concern is not real or needs no work; `architect` — escalate the concern to the architect with its decision reason

@@ -1,12 +1,16 @@
+import fs from "node:fs";
+import path from "node:path";
 import type { CheckResult } from "../core/checks/types.js";
 import type { HostPlatform } from "../core/os/types.js";
 import { openCicdRepair, skipAndOpenRepair } from "./cicd-repair.js";
+import type { CicdRepairEvidence } from "./cicd-repair-types.js";
 import { namedTestFiles, worktreeTestFiles } from "./dev-cicd-flaky.js";
 import { devCicdGateCatalog, testsGateFrom } from "./dev-cicd-gates.js";
-import type {
-  ConcernRecovery,
-  DevPipelineBodyResult,
-  DevPipelineError,
+import {
+  DEV_PIPELINE_STEP,
+  type ConcernRecovery,
+  type DevPipelineBodyResult,
+  type DevPipelineError,
 } from "./dev-cicd-types.js";
 import { gateCleanupCause } from "./gate-evidence.js";
 import { ledgerEntryKey } from "./gate-identity-ledger-identities.js";
@@ -29,7 +33,9 @@ import {
   UNIDENTIFIED_GATE_FAILURE,
 } from "./gates.js";
 import { resolveGates } from "./infra.js";
+import { scriptMeta } from "./record.js";
 import { fastGates } from "./slow-fast.js";
+import { recordDirName } from "./store.js";
 import { GATE_WALL_MS_DETAIL } from "./test-runtimes-types.js";
 import type {
   DevPipelineOutcome,
@@ -178,12 +184,48 @@ export function customPipelineBody(
   return result;
 }
 
+function pipelineRepairEvidence(
+  runtime: KernelRuntime,
+  iteration: number,
+  seq: number,
+  concern: OpenDevCicdConcern,
+  summary: string,
+  opts: { recordDir?: string; outcomePath?: string } = {},
+): CicdRepairEvidence {
+  const recordsDir = runtime.store.recordsDir;
+  const recordDir = opts.recordDir
+    ? opts.recordDir
+    : typeof recordsDir === "string" && recordsDir.length > 0
+      ? path.join(
+          recordsDir,
+          recordDirName(
+            seq,
+            scriptMeta(iteration, DEV_PIPELINE_STEP, { slug: concern.slug }),
+          ),
+        )
+      : undefined;
+  const logPath = opts.outcomePath
+    ? `${opts.outcomePath}.log`
+    : recordDir
+      ? path.join(recordDir, "outcome", "dev-pipeline.yaml.log")
+      : undefined;
+  return {
+    ...(concern.evidence !== undefined ? { concern: concern.evidence } : {}),
+    pipeline: summary,
+    ...(recordDir !== undefined ? { pipelineRecord: recordDir } : {}),
+    ...(logPath !== undefined && fs.existsSync(logPath)
+      ? { pipelineLog: logPath }
+      : {}),
+  };
+}
+
 export async function settleDevPipelineLedger(
   runtime: KernelRuntime,
   iteration: number,
   seq: number,
   concern: OpenDevCicdConcern,
   body: DevPipelineBodyResult,
+  opts: { recordDir?: string; outcomePath?: string } = {},
 ): Promise<string> {
   const { quarantined } =
     body.flippedIdentities.length > 0
@@ -209,12 +251,21 @@ export async function settleDevPipelineLedger(
           : `; quarantined ${quarantined.length} flaky identities as debt`;
     }
   }
+  const evidence = pipelineRepairEvidence(
+    runtime,
+    iteration,
+    seq,
+    concern,
+    body.summary,
+    opts,
+  );
   if (body.skipTests && body.skipTests.length > 0) {
     const repair = await skipAndOpenRepair(
       runtime,
       concern,
       body.skipTests,
       concern.summary,
+      evidence,
     );
     if (body.routedIdentities.length > 0) {
       await commitGateLedgerRoutes(
@@ -235,6 +286,7 @@ export async function settleDevPipelineLedger(
       concernSeq: concern.concernSeq,
       kind: concern.kind,
       cause: concern.summary,
+      evidence,
     });
     if (body.routedIdentities.length > 0) {
       await commitGateLedgerRoutes(

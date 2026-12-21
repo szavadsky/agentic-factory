@@ -16,6 +16,24 @@ export function makeCause(kind: CauseKind, detail: string): Cause {
   return { kind, detail };
 }
 
+/**
+ * The park cause for a terminal outcome: a failed outcome whose summary
+ * starts with `invalid outcome:` is an `invalid-outcome`, otherwise the
+ * given status kind with the summary (or `no summary`).
+ */
+export function outcomeParkCause(
+  status: "blocked" | "failed",
+  summary: string | undefined,
+): Cause {
+  if (status === "failed" && summary?.startsWith("invalid outcome:")) {
+    return makeCause(
+      "invalid-outcome",
+      summary.slice("invalid outcome:".length).trim(),
+    );
+  }
+  return makeCause(status, summary ?? "no summary");
+}
+
 /** A stop's diagnostic text: `no stop`, `kind: cause`, or the kind alone. */
 export function formatStop(stop: StepRecord["stop"]): string {
   if (!stop) return "no stop";

@@ -10,15 +10,14 @@
         "failed",
         "upscope"
       ],
-      "description": "upscope on task steps only"
+      "description": "`done` — requested work complete; `blocked` — an unobtainable input is missing: name it and the stage that owns it; `failed` — attempted, not completed: cite evidence; `upscope` on task steps only — the delivered part fits the seam and the remainder needs a separate follow-up"
     },
     "summary": {
       "type": "string",
-      "description": "what is achieved: what changed or what was found, with the evidence that shows it"
+      "description": "what is achieved: what changed or what was found, with the evidence that shows it; never intent, method or a restated assignment; for the architect, the goal's paragraph in the iteration summary; for a subarchitect, the parent's one-paragraph brief — epic status, decisions, what crosses the epic boundary"
     },
     "concerns": {
       "default": [],
-      "description": "what is of concern: each entry names one debt, risk, uncertainty or design choice and who must act",
       "type": "array",
       "items": {
         "type": "object",
@@ -31,7 +30,8 @@
               "uncertainty",
               "choice",
               "upscope"
-            ]
+            ],
+            "description": "the concern's kind: `debt`, `risk`, `uncertainty`, `choice` or `upscope`; `upscope` marks the remainder of a standalone task that the delivered part does not cover"
           },
           "calibration": {
             "type": "string",
@@ -39,21 +39,24 @@
               "fyi",
               "architect",
               "owner"
-            ]
+            ],
+            "description": "who must act: `fyi` (nothing blocked, no one acts), `architect` (a decision above the task is needed) or `owner` (only the human owner decides)"
           },
           "text": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "one debt, risk, uncertainty or design choice"
           },
           "evidence": {
-            "type": "string"
+            "type": "string",
+            "description": "the record, file, test or other evidence that shows the concern"
           },
           "dismiss": {
-            "description": "review steps only: dismiss an author or QA concern, or a prior review concern the author disputed, as immaterial",
             "type": "string",
             "enum": [
               "immaterial"
-            ]
+            ],
+            "description": "review steps only: dismiss an author or QA concern, or a prior review concern the author disputed, as immaterial"
           }
         },
         "required": [
@@ -61,59 +64,64 @@
           "calibration",
           "text"
         ]
-      }
+      },
+      "description": "what is of concern: each entry names one debt, risk, uncertainty or design choice and who must act; the subarchitect carries the detail, one per open issue the parent must act on, where `architect` means the parent and `owner` concerns still reach the goal summary"
     },
     "forward": {
       "default": [],
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "description": "parse-only: old records close debts and answer steers here; no prompt asks for a line; `debtClosed` and `steerAnswers` are the protocol"
     },
     "debtClosed": {
-      "description": "close one open debt by the id in the pack's debt register; reason says what removed it",
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "the debt's id in the pack's debt register"
           },
           "reason": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "what removed the debt"
           }
         },
         "required": [
           "id",
           "reason"
         ]
-      }
+      },
+      "description": "close one open debt by the id in the pack's debt register; reason says what removed it; one entry per done debt you close; debt retires only through this or a `debt closed:` line"
     },
     "steerAnswers": {
-      "description": "one {steer, answer} per pending steer, steer id from the steer list",
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
           "steer": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "the pending steer's id"
           },
           "answer": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "the architect's answer to the steer"
           }
         },
         "required": [
           "steer",
           "answer"
         ]
-      }
+      },
+      "description": "one `{steer, answer}` entry per pending steer, steer id from the steer list; silence is not an answer"
     },
     "replies": {
-      "description": "fix turns only: one {finding, reply} per numbered prior finding or concern; finding is its 1-based position",
       "type": "array",
       "items": {
         "type": "object",
@@ -121,70 +129,73 @@
           "finding": {
             "type": "integer",
             "exclusiveMinimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "the prior finding or concern's 1-based position"
           },
           "reply": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "what changed in response, or why the finding or concern does not stand"
           }
         },
         "required": [
           "finding",
           "reply"
         ]
-      }
+      },
+      "description": "fix turns only: one `{finding, reply}` per numbered prior finding or concern; finding is its 1-based position; answer each by change, reply or both — a reply-only round is `done`"
     },
     "verdict": {
-      "description": "review steps only",
       "type": "string",
       "enum": [
         "approve",
         "changes",
         "reject"
-      ]
+      ],
+      "description": "the step's verdict: `approve` (ship; the branch is sufficient and no finding survives — record accepted risk as a concern, never a discarded finding), `changes` (a fix round is needed; name the numbered ask in the summary; refused on the last call) or `reject` (a change request until the last call — fix round with tree kept — and on the last call it parks, branch kept); on the decider step the signal says what each verdict does; alongside `blocked` or `failed` status the task still parks, while `upscope` answers with a verdict"
     },
     "findings": {
-      "description": "review steps only: structured findings, one per entry, in the author's reply order",
       "type": "array",
       "items": {
         "type": "string",
         "minLength": 1
-      }
+      },
+      "description": "review and adjudication steps only: the numbered list the implementer answers, one actionable finding per entry — `file:line`, why it fails, what satisfies it; number from 1, in the author's reply order; no discarded finding repeated"
     },
     "decision": {
-      "description": "architect step only",
       "type": "string",
       "enum": [
         "continue",
         "done",
         "blocked"
-      ]
+      ],
+      "description": "architect and subarchitect steps only: `continue` names the next thing worth dispatching; `done` means the goal's scope, or this epic's plan, is complete; `blocked` means a decision only the parent or owner can make; a subarchitect's report pass is `done` only when the plan is complete and every task terminal, else `continue`"
     },
     "epicConsults": {
-      "description": "architect step only: the epics that get this iteration's top-down direction pass; absent consults every active epic",
       "type": "array",
       "items": {
         "type": "string",
         "minLength": 1
-      }
+      },
+      "description": "architect step only: the subarchitect-owned epics needing new direction in the top-down pass after your turn; an epic left out keeps its plan; omit the field to consult all active epics"
     },
     "upscope": {
-      "description": "standalone review escalation: answer with the verdict; yes records the remainder for a follow-up and still runs checks, review and merge for the delivered part",
       "type": "string",
       "enum": [
         "yes",
         "no"
-      ]
+      ],
+      "description": "standalone review escalation: answer with the verdict; `yes` records the remainder for a follow-up and still runs checks, review and merge for the delivered part, then escalates to bigger; `no` judges normally"
     },
     "steerRoutes": {
-      "description": "PM steer turns only: one route per claimed steer",
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
           "steer": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "the pending steer's id"
           },
           "route": {
             "anyOf": [
@@ -203,45 +214,48 @@
                 "properties": {
                   "architect": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "description": "one architect's scope: `main` or an epic id"
                   }
                 },
                 "required": [
                   "architect"
                 ],
-                "additionalProperties": false,
-                "description": "one architect's scope: `main` or an epic id"
+                "additionalProperties": false
               }
-            ]
+            ],
+            "description": "where the steer goes: `task` (a new task; name the kept branch in `base:` when one is kept and answer now in `answer`), `spike` (a small task or finding; no `answer` now), `intent` (amend the goal's intent through the intent agent; list the pending tasks the amendment precludes), `architect` (an architecture decision; `{architect: id}` names the goal architect `main` or one epic's architect; list the pending tasks the amendment voids) or `stall` (no pending task keeps its value, or an unplanned priority is named; no `answer` now)"
           },
           "answer": {
-            "type": "string"
+            "type": "string",
+            "description": "the PM's answer for a `task` steer; absent for every other route"
           },
           "epics": {
-            "description": "goal PM steer turns at hierarchy depth 2 only, the active epics that own the steer; the kernel runs each epic's PM and queues the steer for its architect",
             "minItems": 1,
             "type": "array",
             "items": {
               "type": "string",
               "minLength": 1
-            }
+            },
+            "description": "goal PM steer turns at hierarchy depth 2 only, the active epics that own the steer; each must be an active register epic, unwritten plans count; the kernel runs each epic's PM and queues the steer for its architect"
           }
         },
         "required": [
           "steer",
           "route"
         ]
-      }
+      },
+      "description": "PM steer turns only: one route entry per claimed steer; no extras; a steer injected mid-turn is routed here too"
     },
     "stallRoutes": {
-      "description": "PM stall turns only: one entry per parked slug",
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
           "slug": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "the parked slug this decision acts on"
           },
           "action": {
             "type": "string",
@@ -251,11 +265,13 @@
               "replace",
               "split",
               "leave"
-            ]
+            ],
+            "description": "`amend` keeps the slug and rewrites the task — say what must be preserved and how a conflict with a moved head is judged; a wrong done-when is restated here and the reason recorded in the brief; `cancel` means nothing about the park is worth another attempt; `replace` is a different approach to the same park under a new slug, with the reason in the brief, and may set `turnMinutes` and `repairTurns` (a different seam is `replace`/`split`, a direction problem is `leave`); `split` divides the park into its separable outcomes; `leave` sends the park to the architect — a rejected premise or an approach that cannot work is usually direction"
           },
           "reason": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "why this action is right"
           }
         },
         "required": [
@@ -263,10 +279,10 @@
           "action",
           "reason"
         ]
-      }
+      },
+      "description": "PM stall turns only: one entry per listed parked slug"
     },
     "planCheck": {
-      "description": "plan-checker turns only",
       "type": "object",
       "properties": {
         "verdict": {
@@ -274,7 +290,8 @@
           "enum": [
             "progress",
             "architect"
-          ]
+          ],
+          "description": "`progress` — mechanical follow-ups whose landed value outweighs their task-tier cost; `architect` — no follow-up would make net positive progress and the remainder is the architect's (a direction change, a pattern across tasks, a cross-layer or interface change, a conflict with intent, or the plan stands fully implemented); an execution fault is a follow-up, a direction problem is `architect`"
         },
         "evidence": {
           "type": "array",
@@ -283,7 +300,8 @@
             "properties": {
               "item": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "description": "the plan item's slug or heading"
               },
               "status": {
                 "type": "string",
@@ -292,11 +310,13 @@
                   "missing",
                   "below-standard",
                   "unverifiable"
-                ]
+                ],
+                "description": "the item's standing: `done`, `missing`, `below-standard` or `unverifiable`"
               },
               "evidence": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "description": "what you inspected and what you saw"
               }
             },
             "required": [
@@ -304,7 +324,8 @@
               "status",
               "evidence"
             ]
-          }
+          },
+          "description": "one entry per plan item — the item, its standing and what was inspected"
         },
         "followUps": {
           "type": "array",
@@ -321,30 +342,36 @@
                   "missing-dep",
                   "unmerged",
                   "new"
-                ]
+                ],
+                "description": "the follow-up: `amend` a park whose direction is clear, `replace` a mechanical park under a new slug, `split` one with separable outcomes, `cancel` work no longer worth an attempt, `missing-dep` a missing dependency restoring dispatchability, `unmerged` done work left unmerged, or `new` a fresh task for a gap inside an existing milestone's direction"
               },
               "slug": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "description": "the slug the follow-up acts on: a parked task, the pending task a dead dependency blocks, or for `new` the fresh slug it asks for"
               },
               "dep": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "description": "a `missing-dep` follow-up's dead dependency; absent for every other kind"
               },
               "milestone": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "description": "a `new` follow-up's plan milestone slug; absent for every other kind"
               },
               "concerns": {
                 "type": "array",
                 "items": {
                   "type": "string",
                   "minLength": 1
-                }
+                },
+                "description": "a `new` follow-up's cited concern keys from the checker's brief; absent for every other kind"
               },
               "reason": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "description": "why the follow-up is needed"
               }
             },
             "required": [
@@ -352,7 +379,8 @@
               "slug",
               "reason"
             ]
-          }
+          },
+          "description": "the mechanical follow-up list, each with kind, slug and reason; empty on `architect`"
         },
         "concerns": {
           "type": "array",
@@ -361,7 +389,8 @@
             "properties": {
               "id": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "description": "the concern's id from the checker's brief"
               },
               "action": {
                 "type": "string",
@@ -371,15 +400,18 @@
                   "reopen",
                   "dismiss",
                   "architect"
-                ]
+                ],
+                "description": "`resolve` — the checker's own check answers the concern; `task` — a follow-up does the work, naming its slug; `reopen` — the PM's fold or close is wrong; `dismiss` — the concern is not real or needs no work; `architect` — escalate the concern to the architect with its decision reason"
               },
               "slug": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "description": "a `task` concern's follow-up slug; absent for `resolve`, `reopen`, `dismiss` and `architect`"
               },
               "reason": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "description": "why this action answers the concern"
               }
             },
             "required": [
@@ -387,20 +419,20 @@
               "action",
               "reason"
             ]
-          }
+          },
+          "description": "one entry per listed concern the checker judges; omit the rest — a listed item left out stays open for a later check or the PM"
         }
       },
       "required": [
         "verdict"
-      ]
+      ],
+      "description": "plan-checker turns only: the checker's report; the kernel resumes dispatch on `progress` and consults the architect on `architect`"
     },
     "planReview": {
-      "description": "plan-review turns only: technical findings and plan notes",
       "type": "object",
       "properties": {
         "technical": {
           "default": [],
-          "description": "technical concerns: impractical direction, a real bug, a foundation the plan assumes and the repo lacks",
           "type": "array",
           "items": {
             "type": "object",
@@ -420,11 +452,11 @@
               "planLine",
               "finding"
             ]
-          }
+          },
+          "description": "technical concerns the architect must answer: impractical direction, a real bug, a foundation the plan assumes and the repo lacks, or a done-when the code does not meet"
         },
         "planNotes": {
           "default": [],
-          "description": "plan and dependency notes: an unactionable bullet, missing coverage, ordering",
           "type": "array",
           "items": {
             "type": "object",
@@ -437,37 +469,41 @@
               "finding": {
                 "type": "string",
                 "minLength": 1,
-                "description": "what fails and what would satisfy it"
+                "description": "what is unclear or missing and what would satisfy it"
               }
             },
             "required": [
               "planLine",
               "finding"
             ]
-          }
+          },
+          "description": "plan and dependency notes the architect may improve the plan from: an unactionable bullet, unclear intent, missing coverage, ordering"
         }
-      }
+      },
+      "description": "plan-review turns only: technical findings and plan notes; findings are advisory, never a veto"
     },
     "planCheckRoutes": {
-      "description": "plan-check PM turns only: one entry per checker follow-up",
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
           "slug": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "the follow-up's slug"
           },
           "action": {
             "type": "string",
             "enum": [
               "continue",
               "leave"
-            ]
+            ],
+            "description": "`continue` carries the checker's kind out now; `leave` keeps the follow-up for the architect"
           },
           "reason": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "why to continue or leave the follow-up"
           }
         },
         "required": [
@@ -475,10 +511,10 @@
           "action",
           "reason"
         ]
-      }
+      },
+      "description": "plan-check PM turns only: one entry per checker follow-up"
     },
     "planReviewMarks": {
-      "description": "architect step only: one mark per plan-review finding",
       "type": "array",
       "items": {
         "type": "object",
@@ -486,24 +522,26 @@
           "finding": {
             "type": "integer",
             "exclusiveMinimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "the plan-review finding's 1-based number"
           },
           "mark": {
             "type": "string",
             "enum": [
               "helpful",
               "unhelpful"
-            ]
+            ],
+            "description": "`helpful` when the finding changed or clarified the plan or caught a real issue, `unhelpful` when it was wrong, stale or noise; findings are advisory and you decide — the mark records whether it helped, not whether you obeyed it"
           }
         },
         "required": [
           "finding",
           "mark"
         ]
-      }
+      },
+      "description": "architect step only: one `{finding, mark}` entry per numbered plan-review finding"
     },
     "statusReviewAnswers": {
-      "description": "architect step only: one adjudication per numbered finding of each adversarial review, keyed by review step id and finding number",
       "type": "array",
       "items": {
         "type": "object",
@@ -514,12 +552,13 @@
               "statusreview",
               "codebasereview"
             ],
-            "description": "the review step that made the finding"
+            "description": "the review step that made the finding: `statusreview` or `codebasereview`"
           },
           "finding": {
             "type": "integer",
             "exclusiveMinimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "the finding's 1-based number within that review"
           },
           "adjudication": {
             "type": "string",
@@ -527,11 +566,12 @@
               "upheld",
               "dismissed"
             ],
-            "description": "upheld: the claim was wrong; dismissed: the evidence refutes it"
+            "description": "`upheld` when the claim stands — correct the plan or status; `dismissed` when the evidence refutes it"
           },
           "answer": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "the answer or the evidence that upholds or dismisses the finding"
           }
         },
         "required": [
@@ -540,17 +580,18 @@
           "adjudication",
           "answer"
         ]
-      }
+      },
+      "description": "architect step only: one adjudication per numbered finding of each adversarial review, keyed by `review` (step id) and `finding` (number); answer every numbered finding when the pack has a `## Status review` or `## Codebase review` section"
     },
     "decisions": {
-      "description": "architect step only: key decisions with the options weighed and rationale; the iteration summary and dashboard render them",
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
           "decision": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "the choice made"
           },
           "options": {
             "minItems": 1,
@@ -558,11 +599,13 @@
             "items": {
               "type": "string",
               "minLength": 1
-            }
+            },
+            "description": "the options weighed"
           },
           "rationale": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "why the choice won"
           }
         },
         "required": [
@@ -571,28 +614,28 @@
           "rationale"
         ],
         "additionalProperties": false
-      }
+      },
+      "description": "architect step only: key decisions with the options weighed and rationale; the iteration summary and dashboard render them"
     },
     "tradeoffs": {
-      "description": "architect step only: tradeoff highlights for the operator; the iteration summary and dashboard render them beside the delivery status",
       "type": "array",
       "items": {
         "type": "string",
         "minLength": 1
-      }
+      },
+      "description": "architect step only: tradeoff highlights for the operator; the iteration summary and dashboard render them beside the delivery status"
     },
     "cicdConcern": {
-      "description": "dev turns only: structured goal-branch CI/CD concern (failing, too-slow or flaky)",
       "type": "object",
       "properties": {
         "kind": {
-          "description": "failing | too-slow | flaky",
           "type": "string",
           "enum": [
             "failing",
             "too-slow",
             "flaky"
-          ]
+          ],
+          "description": "`failing` — still red idle on goal content, blocking work (tests will not launch or the build fails); `too-slow` — green but impractically slow; `flaky` — passes on retry, under load only, or on host-latency timeout"
         },
         "summary": {
           "type": "string",
@@ -600,19 +643,19 @@
           "description": "what goal-branch CI/CD failure, slowness or flake was observed"
         },
         "evidence": {
-          "description": "gate, command or log evidence showing the goal-branch issue",
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "gate, command or log evidence showing the goal-branch issue"
         }
       },
       "required": [
         "kind",
         "summary"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "dev turns only: pre-existing goal-branch CI/CD broken, slow or flaky concern, never free text; `flaky` and `too-slow` are urgent but never block; `failing` blocks dev dispatch until emergency repair; non-blocking pre-existing red is a plain concern unless it stops gates"
     },
     "gateAdjudications": {
-      "description": "review, adjudication and decider steps only: your confirmed judgement of each red gate on this task's tree; flaky, pre-existing or unrelated lets the task merge and opens one urgent repair task",
       "type": "array",
       "items": {
         "type": "object",
@@ -620,12 +663,12 @@
           "gate": {
             "type": "string",
             "minLength": 1,
-            "description": "gate id as the gate result names it, e.g. tests or lint"
+            "description": "gate id as the gate result names it, e.g. `tests` or `lint`"
           },
           "test": {
-            "description": "the failing test file or check this covers; absent covers the whole gate",
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "the failing test file or check this covers; absent covers the whole gate"
           },
           "disposition": {
             "type": "string",
@@ -635,7 +678,7 @@
               "unrelated",
               "broken-by-task"
             ],
-            "description": "flaky (passes on retry or fails only under load) | pre-existing (same failure on the base) | unrelated (fails outside anything the diff touches) | broken-by-task"
+            "description": "`flaky` (passes on retry or fails only under load) | `pre-existing` (same failure on the base gates) | `unrelated` (fails outside anything the diff touches) | `broken-by-task` (anything the diff can reach); in doubt, `broken-by-task`"
           },
           "evidence": {
             "type": "string",
@@ -649,12 +692,13 @@
           "evidence"
         ],
         "additionalProperties": false
-      }
+      },
+      "description": "review, adjudication and decider steps only: your confirmed judgement of each red gate on this task's tree; `flaky`, `pre-existing` or `unrelated` lets the task merge and opens one urgent repair task; in doubt, `broken-by-task`"
     },
     "changeSummary": {
-      "description": "development implement and review steps only: concise summary of the changes made for the commit message",
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "description": "development implement and review steps only: concise summary of the changes made for the commit message; required when `status: done`"
     }
   },
   "required": [

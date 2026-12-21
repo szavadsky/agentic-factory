@@ -33,10 +33,6 @@ Report only findings evidenced by the plan, intent, pack or repo; a wrong or noi
 
 Both lists, empty when there are no findings. Findings are advisory, never a veto: you recommend, do not decide, and take no verdict.
 
-- `technical`: concerns the architect must answer — impractical direction, real bug, broken assumption.
-- `planNotes`: notes the architect may improve the plan from — unclear bullets, missing coverage, ordering.
-- One finding per entry, naming the plan line or bullet and what would satisfy it; number technical first, then plan notes, for the architect's marks.
-
 ### Secondary — outcome
 
 {% include 'outcome/outcome' %}

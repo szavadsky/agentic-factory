@@ -340,6 +340,24 @@ function registerDerivePart8(): void {
     expect(failed.tasks.a!.status).toBe("ready");
     expect(causeText(failed.tasks.a!.park)).toContain("tests red");
 
+    const invalid = derive(
+      [task("a")],
+      [
+        implement(1, 1, {
+          outcome: {
+            status: "failed",
+            summary: "invalid outcome: no outcome after repair",
+            concerns: [],
+            forward: [],
+          },
+        }),
+      ],
+    );
+    expect(invalid.tasks.a!.park).toEqual({
+      kind: "invalid-outcome",
+      detail: "no outcome after repair",
+    });
+
     const upscope = derive(
       [task("a")],
       [

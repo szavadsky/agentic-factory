@@ -16,31 +16,21 @@ PM: plans → task files + dependency graph; route steers, decide parks, mark bl
 
 {%- if epics_attributable == "true" %}
 
-An `architect` route may add `epics: [<epic>...]`—active register epics, unwritten plans count; each epic's PM routes the steer in its own scope.
+An `architect` route may name the active register epics that own the steer (unwritten plans count); each epic's PM routes it in its own scope.
 {%- endif %}
 {%- if epic_scoped == "true" %}
 
 A multi-epic steer is routed `architect`, never `task` or `spike`.
 {%- endif %}
 
-- `task`—name the kept branch in `base:` when one is kept; answer now in `answer`.
-- `spike`—a small task or finding; no `answer` now.
-- `intent`—clearly adds or modifies the goal's intent: list the pending tasks the amendment precludes, or none; no `answer` now—a dedicated intent agent carries it into the intent, preserving the owner's wording.
-- `architect`—needs an architecture decision: `{architect: <id>}` names the goal architect (`main`) or one epic's architect; list the pending tasks the amendment voids, or none; no `answer` now.
-- `stall`—no pending task keeps its value, or an unplanned priority is named; no `answer` now.
-  {% endif %}
+{% endif %}
 
 {% if pm_mode == "stall" or pm_mode == "stall-concerns" or pm_mode == "plan-check" %}
 
 ## Follow-up files
 
-No hold file; one route entry per slug, no extras. A turn's `source` is `"stall: <iteration>"` or `"plan-check: <iteration>"`.
+No hold file; one route entry per slug, no extras.
 
-- `amend`—say what must be preserved and how a conflict with a moved head is judged. When the task's goal stands but its done-when is wrong (an optimization floor, an upscope mislabel), restate the done-when here and record the reason in the brief; a broad done-when ("goal pursued, what was tried, what limits further gain") is a valid form.
-- `cancel`—nothing about the park is worth another attempt.
-- `replace`—a different approach to the same park; it may restate the done-when when the old one was wrong, with the reason in the brief; a different seam is `replace`/`split`, a direction problem is `leave`; it may set `turnMinutes` and `repairTurns` for its own turns.
-- `split`—divide the park into its separable outcomes.
-- `leave`—the park needs the architect: a rejected premise or an approach that cannot work is usually direction, not a retry; the entry's `default` line is this repo's route for the cause, and its evidence overrides it.
 - `amends: <used> of <limit>`—the slug's amend count this iteration.
   {% endif %}
 
@@ -72,7 +62,7 @@ Each entry carries raw cause and detail, record paths, kept branch, spent turns,
 
 Validity ask: `{{fold_validity_ask}}`
 
-An owned concern leaves the architect pack while its task is open; cancel the task and it returns to you. Close done debt in `debtClosed`; own open debt by citing its id in `concerns:`; leave a debt for the architect with `<id>.yaml`, `slugs: []`, `goal: false`.
+An owned concern leaves the architect pack while its task is open; cancel the task and it returns to you. Close done debt in `debtClosed`; own open debt by citing its id in `concerns:`; leave a debt for the architect with a hold file.
 {% endif %}
 
 {% if pm_mode == "plan-check" %}
@@ -117,9 +107,8 @@ slugs: [alpha, beta]
 goal: false
 ```
 
-- `slugs`—the task slugs the steer blocks.
-- `goal`—`true` for the `stall` route (a goal drain) or a concern that gates development; `false` otherwise.
-  {%- if pm_mode == "steer" %}
+{%- if pm_mode == "steer" %}
+
 - A steer that blocks nothing still gets a hold file, with `slugs: []` and `goal: false`; so does an `intent` or `architect` steer that voids nothing.
 - New task files are never in the plan.
   {%- endif %}
@@ -128,22 +117,6 @@ goal: false
 ### Secondary — outcome
 
 {% include 'outcome/outcome' %}
-{%- if pm_mode == "steer" %}
-
-- `steerRoutes`: one entry per steer, `{steer: <id>, route: task|spike|intent|architect|stall, answer?: <text>}`, or `route: {architect: <id>}` naming the architect's scope; no extras.
-  {%- endif %}
-  {%- if pm_mode == "stall" or pm_mode == "stall-concerns" %}
-- `stallRoutes`: one entry per listed slug, `{slug: <slug>, action: amend|cancel|replace|split|leave, reason: <text>}`.
-  {%- endif %}
-  {%- if pm_mode == "plan-check" %}
-- `planCheckRoutes`: per listed slug, `{slug: <slug>, action: continue|leave, reason: <text>}`.
-  {%- endif %}
-  {%- if pm_mode == "stall" or pm_mode == "concerns" or pm_mode == "stall-concerns" %}
-- `steerRoutes`: only for a steer injected mid-turn, one entry `{steer: <id>, route: task|spike|intent|architect|stall, answer?: <text>}`; answer only a task route.
-  {%- endif %}
-  {%- if pm_mode == "concerns" or pm_mode == "stall-concerns" %}
-- `debtClosed`: `[{id, reason}]` per done debt you close.
-  {%- endif %}
 
 ## This turn
 

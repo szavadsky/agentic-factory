@@ -1,0 +1,1 @@
+standalone review escalation: answer with the verdict; `yes` records the remainder for a follow-up and still runs checks, review and merge for the delivered part, then escalates to bigger; `no` judges normally

@@ -8,12 +8,7 @@ export const concernSchema = z.object({
   calibration: z.enum(["fyi", "architect", "owner"]),
   text: z.string().min(1),
   evidence: z.string().optional(),
-  dismiss: z
-    .enum(["immaterial"])
-    .optional()
-    .describe(
-      "review steps only: dismiss an author or QA concern, or a prior review concern the author disputed, as immaterial",
-    ),
+  dismiss: z.enum(["immaterial"]).optional(),
 });
 
 /** One ingested concern's kernel-assigned id: `<recordId>#<n>`, 1-based in the record's outcome. */
@@ -46,10 +41,7 @@ export const replySchema = z.object({
  */
 export const steerRouteSchema = z.union([
   z.enum(["task", "spike", "intent", "architect", "stall"]),
-  z
-    .object({ architect: z.string().min(1) })
-    .strict()
-    .describe("one architect's scope: `main` or an epic id"),
+  z.object({ architect: z.string().min(1) }).strict(),
 ]);
 export type SteerRoute = z.infer<typeof steerRouteSchema>;
 
@@ -58,13 +50,7 @@ export const steerRouteEntrySchema = z.object({
   route: steerRouteSchema,
   /** The PM's answer for a `task` steer; absent for every other route. */
   answer: z.string().optional(),
-  epics: z
-    .array(z.string().min(1))
-    .min(1)
-    .optional()
-    .describe(
-      "goal PM steer turns at hierarchy depth 2 only, the active epics that own the steer; the kernel runs each epic's PM and queues the steer for its architect",
-    ),
+  epics: z.array(z.string().min(1)).min(1).optional(),
 });
 
 /**
@@ -239,18 +225,9 @@ export type CicdConcernKind = z.infer<typeof cicdConcernKindSchema>;
 /** Structured goal-branch CI/CD concern raised by a development turn. */
 const cicdConcernSchema = z
   .object({
-    kind: cicdConcernKindSchema.describe("failing | too-slow | flaky"),
-    summary: z
-      .string()
-      .min(1)
-      .describe(
-        "what goal-branch CI/CD failure, slowness or flake was observed",
-      ),
-    evidence: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("gate, command or log evidence showing the goal-branch issue"),
+    kind: cicdConcernKindSchema,
+    summary: z.string().min(1),
+    evidence: z.string().min(1).optional(),
   })
   .strict();
 
@@ -279,22 +256,16 @@ export type DevPipelineOutcome = (typeof DEV_PIPELINE_OUTCOMES)[number];
  * stands, and the evidence that decides it.
  */
 const statusReviewAnswerSchema = z.object({
-  review: z
-    .enum(REVIEW_STEP_IDS)
-    .describe("the review step that made the finding"),
+  review: z.enum(REVIEW_STEP_IDS),
   finding: z.number().int().positive(),
-  adjudication: z
-    .enum(["upheld", "dismissed"])
-    .describe(
-      "upheld: the claim was wrong; dismissed: the evidence refutes it",
-    ),
+  adjudication: z.enum(["upheld", "dismissed"]),
   answer: z.string().min(1),
 });
 
 /** One plan-review finding: the plan line it concerns and what would satisfy it. */
 export const planReviewFindingSchema = z.object({
-  planLine: z.string().min(1).describe("the plan line or bullet it concerns"),
-  finding: z.string().min(1).describe("what fails and what would satisfy it"),
+  planLine: z.string().min(1),
+  finding: z.string().min(1),
 });
 export type PlanReviewFinding = z.infer<typeof planReviewFindingSchema> & {
   /** The architect-flow step that raised it; set by the kernel, never by the agent. */
@@ -307,18 +278,8 @@ export type PlanReviewFinding = z.infer<typeof planReviewFindingSchema> & {
  * The kernel numbers them in this order for the architect's marks.
  */
 export const planReviewOutcomeSchema = z.object({
-  technical: z
-    .array(planReviewFindingSchema)
-    .default([])
-    .describe(
-      "technical concerns: impractical direction, a real bug, a foundation the plan assumes and the repo lacks",
-    ),
-  planNotes: z
-    .array(planReviewFindingSchema)
-    .default([])
-    .describe(
-      "plan and dependency notes: an unactionable bullet, missing coverage, ordering",
-    ),
+  technical: z.array(planReviewFindingSchema).default([]),
+  planNotes: z.array(planReviewFindingSchema).default([]),
 });
 export type PlanReviewOutcome = z.infer<typeof planReviewOutcomeSchema>;
 
@@ -334,149 +295,58 @@ export type ArchitectDecision = z.infer<typeof architectDecisionSchema>;
 
 /**
  * Shared base outcome fields present on every step's outcome schema. Field
- * descriptions render into the outcome prompt skeleton, so they are the
- * prompt-facing wording; comments below keep kernel-only behavior.
+ * descriptions live in prompt include field files; comments below keep
+ * kernel-only behavior.
  */
 export const baseOutcomeSchema = z.object({
-  status: z
-    .enum(["done", "blocked", "failed", "upscope"])
-    .describe("upscope on task steps only"),
-  summary: z
-    .string()
-    .describe(
-      "what is achieved: what changed or what was found, with the evidence that shows it",
-    ),
-  concerns: z
-    .array(concernSchema)
-    .default([])
-    .describe(
-      "what is of concern: each entry names one debt, risk, uncertainty or design choice and who must act",
-    ),
+  status: z.enum(["done", "blocked", "failed", "upscope"]),
+  summary: z.string(),
+  concerns: z.array(concernSchema).default([]),
   // Parse-only: old records close debts and answer steers here, and no prompt
   // asks for a line; `debtClosed` and `steerAnswers` are the protocol. Kept
   // required because every delivery defaults it empty.
   forward: z.array(z.string()).default([]),
   // Kernel-recorded debts are closed by the id the record ingest assigned, not
   // by quoting the debt text.
-  debtClosed: z
-    .array(debtClosedEntrySchema)
-    .optional()
-    .describe(
-      "close one open debt by the id in the pack's debt register; reason says what removed it",
-    ),
+  debtClosed: z.array(debtClosedEntrySchema).optional(),
   // The architect answers every pending steer from its pack's steer list.
-  steerAnswers: z
-    .array(steerAnswerSchema)
-    .optional()
-    .describe(
-      "one {steer, answer} per pending steer, steer id from the steer list",
-    ),
+  steerAnswers: z.array(steerAnswerSchema).optional(),
 });
 
 /** Role-specific outcome fields, shared across `outcomeSchema` and strict per-role schemas. */
 export const outcomeRoleFields = {
   // A fix turn answers its prior review with one entry per numbered finding or concern; the summary stays free text. Derive parks an empty fix with no replies.
-  replies: z
-    .array(replySchema)
-    .optional()
-    .describe(
-      "fix turns only: one {finding, reply} per numbered prior finding or concern; finding is its 1-based position",
-    ),
-  verdict: z
-    .enum(["approve", "changes", "reject"])
-    .optional()
-    .describe("review steps only"),
-  findings: z
-    .array(z.string().trim().min(1))
-    .optional()
-    .describe(
-      "review steps only: structured findings, one per entry, in the author's reply order",
-    ),
-  decision: z
-    .enum(["continue", "done", "blocked"])
-    .optional()
-    .describe("architect step only"),
+  replies: z.array(replySchema).optional(),
+  verdict: z.enum(["approve", "changes", "reject"]).optional(),
+  findings: z.array(z.string().trim().min(1)).optional(),
+  decision: z.enum(["continue", "done", "blocked"]).optional(),
   // The top's per-iteration direction choice at hierarchy depth 2: only these
   // epics get the top-down direction pass (written or steered) after its turn;
   // absent keeps every active epic.
-  epicConsults: z
-    .array(z.string().min(1))
-    .optional()
-    .describe(
-      "architect step only: the epics that get this iteration's top-down direction pass; absent consults every active epic",
-    ),
+  epicConsults: z.array(z.string().min(1)).optional(),
   // `yes` records the remainder for a follow-up and (standalone only) rewrites
   // the front class to bigger; the delivered part still runs checks, review and
   // merge; `no` and absent keep the normal path.
-  upscope: z
-    .enum(["yes", "no"])
-    .optional()
-    .describe(
-      "standalone review escalation: answer with the verdict; yes records the remainder for a follow-up and still runs checks, review and merge for the delivered part",
-    ),
+  upscope: z.enum(["yes", "no"]).optional(),
   // Absent on a legacy steer turn means every steer goes to the architect.
-  steerRoutes: z
-    .array(steerRouteEntrySchema)
-    .optional()
-    .describe("PM steer turns only: one route per claimed steer"),
+  steerRoutes: z.array(steerRouteEntrySchema).optional(),
   // The kernel resumes amend/replace/split slugs, cancels `cancel` slugs and
   // records `leave` reasons for the next boundary.
-  stallRoutes: z
-    .array(stallRouteEntrySchema)
-    .optional()
-    .describe("PM stall turns only: one entry per parked slug"),
+  stallRoutes: z.array(stallRouteEntrySchema).optional(),
   // The kernel branches on the verdict.
-  planCheck: planCheckSchema.optional().describe("plan-checker turns only"),
+  planCheck: planCheckSchema.optional(),
   // Findings reach the architect before the PM; no verdict is taken here.
-  planReview: planReviewOutcomeSchema
-    .optional()
-    .describe("plan-review turns only: technical findings and plan notes"),
+  planReview: planReviewOutcomeSchema.optional(),
   // The kernel resumes amended/continued follow-ups, cancels a cancel
   // follow-up and records `leave` reasons for the next boundary.
-  planCheckRoutes: z
-    .array(planCheckRouteEntrySchema)
-    .optional()
-    .describe("plan-check PM turns only: one entry per checker follow-up"),
-  planReviewMarks: z
-    .array(planReviewMarkSchema)
-    .optional()
-    .describe("architect step only: one mark per plan-review finding"),
-  statusReviewAnswers: z
-    .array(statusReviewAnswerSchema)
-    .optional()
-    .describe(
-      "architect step only: one adjudication per numbered finding of each adversarial review, keyed by review step id and finding number",
-    ),
-  decisions: z
-    .array(architectDecisionSchema)
-    .optional()
-    .describe(
-      "architect step only: key decisions with the options weighed and rationale; the iteration summary and dashboard render them",
-    ),
-  tradeoffs: z
-    .array(z.string().min(1))
-    .optional()
-    .describe(
-      "architect step only: tradeoff highlights for the operator; the iteration summary and dashboard render them beside the delivery status",
-    ),
-  cicdConcern: cicdConcernSchema
-    .optional()
-    .describe(
-      "dev turns only: structured goal-branch CI/CD concern (failing, too-slow or flaky)",
-    ),
-  gateAdjudications: z
-    .array(gateAdjudicationSchema)
-    .optional()
-    .describe(
-      "review, adjudication and decider steps only: your confirmed judgement of each red gate on this task's tree; flaky, pre-existing or unrelated lets the task merge and opens one urgent repair task",
-    ),
-  changeSummary: z
-    .string()
-    .min(1)
-    .optional()
-    .describe(
-      "development implement and review steps only: concise summary of the changes made for the commit message",
-    ),
+  planCheckRoutes: z.array(planCheckRouteEntrySchema).optional(),
+  planReviewMarks: z.array(planReviewMarkSchema).optional(),
+  statusReviewAnswers: z.array(statusReviewAnswerSchema).optional(),
+  decisions: z.array(architectDecisionSchema).optional(),
+  tradeoffs: z.array(z.string().min(1)).optional(),
+  cicdConcern: cicdConcernSchema.optional(),
+  gateAdjudications: z.array(gateAdjudicationSchema).optional(),
+  changeSummary: z.string().min(1).optional(),
 } as const;
 
 /**

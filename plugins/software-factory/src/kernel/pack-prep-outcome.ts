@@ -9,11 +9,6 @@ import { baseOutcomeSchema } from "./types.js";
  */
 export const packPreparerOutcomeSchema = baseOutcomeSchema
   .extend({
-    packFullSections: z
-      .array(packSectionSchema)
-      .optional()
-      .describe(
-        "sections to paste in full this iteration; every section you omit renders as a one-line summary plus a pointer to the data file",
-      ),
+    packFullSections: z.array(packSectionSchema).optional(),
   })
   .strict();

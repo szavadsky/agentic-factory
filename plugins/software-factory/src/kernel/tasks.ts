@@ -31,112 +31,29 @@ export function taskArchitect(task: Pick<TaskFile, "epic">): string {
  * Task frontmatter shape: the one schema that validates task files and
  * renders the prompt skeleton. Unknown keys are refused, so an undeclared
  * alias such as the old `after` is a finding, never a silent override.
- * Field descriptions are the prompt-facing wording, as on `outcomeSchema`.
+ * Field descriptions live in `prompts/include/fields/task/`.
  */
 export const taskFrontmatterSchema = z
   .object({
-    slug: z
-      .string()
-      .min(1)
-      .describe("namespaced kebab-case, matches the file name"),
-    title: z.string().trim().min(1).describe("one line"),
-    type: z
-      .string()
-      .min(1)
-      .optional()
-      .describe(
-        "one of the configured task types; it supplies flow, kind and schema",
-      ),
-    kind: z
-      .enum(["task", "spike", "development"])
-      .optional()
-      .describe(
-        "legacy: the task type supplies it; development merges, spike finishes with findings",
-      ),
-    flow: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("legacy: the task type supplies it"),
-    deps: z
-      .array(
-        z
-          .string()
-          .describe("a task slug or milestone slug that must land first"),
-      )
-      .default([]),
-    relatedIntentSlugs: z
-      .array(z.string().trim().min(1))
-      .default([])
-      .describe(
-        "the goal intent's [[Slug]]s this task serves, without brackets, copied from the plan bullet's reqs; empty for foundational or exploratory work",
-      ),
-    epic: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("the epic that owns this task; absent means goal-level work"),
-    tier: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("default, or a run-config alias"),
-    revision: z
-      .number()
-      .int()
-      .nonnegative()
-      .optional()
-      .describe("one more than the parked revision when amending"),
-    base: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("the parked slug this continues"),
-    milestone: z.string().min(1).optional().describe("plan milestone slug"),
-    concerns: z
-      .array(z.string().trim().min(1))
-      .optional()
-      .describe(
-        "concern keys or debt ids this task owns; an owned item leaves the architect pack while the task is open",
-      ),
-    source: z
-      .string()
-      .default("")
-      .describe("plan heading, front, steer, stall or plan-check turn"),
-    design: z
-      .array(z.string().trim().min(1))
-      .default([])
-      .describe("plan headings carried verbatim, optional `#Lstart-Lend`"),
-    envNotes: z
-      .array(
-        z
-          .string()
-          .trim()
-          .min(1)
-          .describe("one environment fact, flake or workaround"),
-      )
-      .optional()
-      .describe(
-        "infra facts, known flakes and workarounds for this task's implementer turns",
-      ),
-    repairTurns: z
-      .number()
-      .int()
-      .nonnegative()
-      .optional()
-      .describe("outcome-repair turns for this task's turns"),
-    turnMinutes: z
-      .number()
-      .finite()
-      .positive()
-      .optional()
-      .describe("per-turn wall bound in minutes"),
-    advisory: z
-      .boolean()
-      .optional()
-      .describe(
-        "this task's checks are advisory: recorded and shown, never blocking",
-      ),
+    slug: z.string().min(1),
+    title: z.string().trim().min(1),
+    type: z.string().min(1).optional(),
+    kind: z.enum(["task", "spike", "development"]).optional(),
+    flow: z.string().min(1).optional(),
+    deps: z.array(z.string()).default([]),
+    relatedIntentSlugs: z.array(z.string().trim().min(1)).default([]),
+    epic: z.string().min(1).optional(),
+    tier: z.string().min(1).optional(),
+    revision: z.number().int().nonnegative().optional(),
+    base: z.string().min(1).optional(),
+    milestone: z.string().min(1).optional(),
+    concerns: z.array(z.string().trim().min(1)).optional(),
+    source: z.string().default(""),
+    design: z.array(z.string().trim().min(1)).default([]),
+    envNotes: z.array(z.string().trim().min(1)).optional(),
+    repairTurns: z.number().int().nonnegative().optional(),
+    turnMinutes: z.number().finite().positive().optional(),
+    advisory: z.boolean().optional(),
     fixes: fixesSchema,
   })
   .strict();

@@ -1,6 +1,7 @@
 /**
- * The gate deadline one gate exports to its command: on Windows, a gate's
- * declared `windowsTimeoutSec` wall as an absolute epoch-millisecond
+ * The gate deadline one gate exports to its command: the gate's effective
+ * wall on every platform — the Windows override on Windows when present,
+ * else the declared `timeoutSec` — as an absolute epoch-millisecond
  * deadline. The kernel stays runner-agnostic — it exports only the
  * deadline its own timeout already enforces; a command that wants a
  * budget of its own translates the remaining time itself.
@@ -29,18 +30,20 @@ export function windowsOverrideSec(
 }
 
 /**
- * The deadline env one gate exports: its Windows override as an absolute
- * deadline from `nowMs`, or an explicit undefined when no valid override
- * applies — so runProcess deletes an inherited deadline instead of letting
- * a stale deadline leak into this gate.
+ * The deadline env one gate exports: its effective wall (the Windows
+ * override on Windows when present, else the declared `timeoutSec`) as an
+ * absolute deadline from `nowMs`, or an explicit undefined when no valid
+ * wall applies — so runProcess deletes an inherited deadline instead of
+ * letting a stale deadline leak into this gate.
  */
 export function gateDeadlineEnv(
-  gate: Pick<GateConfig, "windowsTimeoutSec">,
+  gate: Pick<GateConfig, "windowsTimeoutSec" | "timeoutSec">,
   platform: HostPlatform,
   nowMs: number = Date.now(),
 ): Record<string, string | undefined> {
-  const override = windowsOverrideSec(gate, platform);
-  return override === undefined
+  const wall =
+    windowsOverrideSec(gate, platform) ?? validWallSec(gate.timeoutSec);
+  return wall === undefined
     ? { [GATE_DEADLINE_ENV]: undefined }
-    : { [GATE_DEADLINE_ENV]: String(nowMs + override * 1000) };
+    : { [GATE_DEADLINE_ENV]: String(nowMs + wall * 1000) };
 }

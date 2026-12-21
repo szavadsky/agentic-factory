@@ -1,0 +1,1 @@
+the goal intent's `[[Slug]]`s this task serves, without brackets, copied from the plan bullet's `reqs`; empty `[]` for foundational or exploratory work; never add a slug the bullet does not name — a non-deliverable `[[Slug]]` of the goal intent is rejected

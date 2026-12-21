@@ -232,3 +232,8 @@ __marimo__/
 
 # Node.js (root only)
 /node_modules/
+
+# agy CLI exports its builtin run-workflow system skill into cwd; mechanical
+# commits must not carry it (INTENT WorkspaceCleanlinessHeuristic hard floor).
+/skills/system/
+

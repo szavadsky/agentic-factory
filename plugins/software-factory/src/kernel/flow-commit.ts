@@ -3,7 +3,7 @@ import path from "node:path";
 import { commitAll } from "../core/git/commit.js";
 import { errorMessage } from "../core/text.js";
 import { gateScratchDirs } from "./gate-command.js";
-import { makeCause } from "./cause.js";
+import { makeCause, outcomeParkCause } from "./cause.js";
 import { commitEdits, scriptMeta } from "./record.js";
 import type { Cause, KernelRuntime, RecordEnd } from "./types.js";
 import type { WorkEdits } from "./types/records.js";
@@ -120,5 +120,5 @@ export function parkCause(
   status: "blocked" | "failed",
   summary: string | undefined,
 ): Cause {
-  return makeCause(status, summary ?? "no summary");
+  return outcomeParkCause(status, summary);
 }

@@ -1,0 +1,1 @@
+- CI/CD unblock tests size their confirmation deadline and per-test budgets for loaded hosts, keeping the slow-red case green under gate load.

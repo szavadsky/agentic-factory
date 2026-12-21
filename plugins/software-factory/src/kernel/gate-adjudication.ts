@@ -6,12 +6,14 @@
  * one urgent CI/CD repair task for each confirming record, once. Entries the
  * strict schema rejects confirm nothing.
  */
+import path from "node:path";
 import type { CheckResult, Finding } from "../core/checks/types.js";
 import { openCicdRepair } from "./cicd-repair.js";
 import type { ReduceContext } from "./derive-types.js";
 import type { GateAdjudicationCoverage } from "./gate-adjudication-types.js";
 import { attributedFailures, isInfraCheck } from "./gates.js";
 import { isDecideStep } from "./pending-signal.js";
+import { recordDirName } from "./store.js";
 import {
   gateAdjudicationSchema,
   type GateAdjudication,
@@ -311,6 +313,50 @@ function redAbsentFromLandedTree(
   );
 }
 
+function adjudicationRecordDir(
+  runtime: KernelRuntime,
+  rec: StepRecord,
+): string | undefined {
+  const recordsDir = runtime.store.recordsDir;
+  if (typeof recordsDir !== "string" || recordsDir.length === 0) {
+    return undefined;
+  }
+  return path.join(recordsDir, recordDirName(rec.seq, rec));
+}
+
+function adjudicationTask(
+  runtime: KernelRuntime,
+  rec: StepRecord,
+  slug: string,
+  confirmed: readonly GateAdjudication[],
+) {
+  const first = confirmed[0]!;
+  const adjudications = confirmed.map((adjudication) => {
+    const label = adjudication.test
+      ? `${adjudication.gate}/${adjudication.test}`
+      : adjudication.gate;
+    return `${label}: ${adjudication.disposition} — ${adjudication.evidence}`;
+  });
+  const adjudicationRecord = adjudicationRecordDir(runtime, rec);
+  const named = first.test ? `${first.gate}/${first.test}` : first.gate;
+  return {
+    kind:
+      first.disposition === "flaky" ? ("flaky" as const) : ("failing" as const),
+    cause: `${named}: ${first.disposition} — ${first.evidence} (confirmed by ${rec.step} on ${slug})`,
+    tests: [
+      ...new Set(
+        confirmed.flatMap((adjudication) =>
+          adjudication.test ? [adjudication.test] : [],
+        ),
+      ),
+    ],
+    evidence: {
+      adjudications,
+      ...(adjudicationRecord !== undefined ? { adjudicationRecord } : {}),
+    },
+  };
+}
+
 /**
  * Opens one urgent repair task per record whose confirmed adjudications let
  * its task past a red gate. Idempotent per record: a task already carrying
@@ -339,31 +385,18 @@ export async function settleGateAdjudications(
     if (Object.keys(known).length > 0 && !(slug in known)) continue;
     const source = `gate-adjudication ${rec.seq}`;
     if (opened.has(source)) continue;
-    const adjudications = parseGateAdjudications(rec);
-    if (adjudications.length === 0) continue;
+    const parsedAdjudications = parseGateAdjudications(rec);
+    if (parsedAdjudications.length === 0) continue;
     const confirmed = confirmedAdjudications(
       runtime,
       bySlug.get(slug),
       records,
       rec,
-      adjudications,
+      parsedAdjudications,
     );
     if (!confirmed || confirmed.length === 0) continue;
-    const first = confirmed[0]!;
-    const named = first.test ? `${first.gate}/${first.test}` : first.gate;
-    await openCicdRepair(runtime, {
-      concernSeq: rec.seq,
-      kind: first.disposition === "flaky" ? "flaky" : "failing",
-      cause: `${named}: ${first.disposition} — ${first.evidence} (confirmed by ${rec.step} on ${slug})`,
-      tests: [
-        ...new Set(
-          confirmed.flatMap((adjudication) =>
-            adjudication.test ? [adjudication.test] : [],
-          ),
-        ),
-      ],
-      source,
-    });
+    const task = adjudicationTask(runtime, rec, slug, confirmed);
+    await openCicdRepair(runtime, { concernSeq: rec.seq, ...task, source });
     opened.add(source);
   }
 }
