@@ -1,0 +1,1 @@
+- The fast test suite keeps end-to-end coverage and smoke checks; exhaustive unit checks moved to the new slow suites `kernel-contracts`, `runtime-harness` and `cli-tooling`.
