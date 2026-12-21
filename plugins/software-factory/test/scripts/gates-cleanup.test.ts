@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { evictStaleTmp } from "../../scripts/gates.js";
+import { evictStaleTmp } from "../../scripts/stale-tmp.js";
 import {
   SCRATCH_OWNER_FILE,
   scratchVerdict,
