@@ -110,7 +110,7 @@ gates:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
   - id: agent-flow # a slow suite: skipped by task checks, merge checks and baseline
     tier: slow
-    describe: "Agent flow behaviour: flow execution, delivery, dispatch, agent turns, repair, rescue, timeouts, resume, relaunch and sagas."
+    describe: "Agent flow behaviour: flow execution, delivery, dispatch, agent turns, review, repair, rescue, timeouts, resume, relaunch, escalation and sagas."
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite agent-flow
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
@@ -126,7 +126,7 @@ gates:
       noise: *testNoise
   - id: merge-landing # a slow suite: skipped by task checks, merge checks and baseline
     tier: slow
-    describe: "Merge and landing behaviour: base sync, merge conflicts, steward merges, landing, multirepo workspaces, gate runs and preflight."
+    describe: "Merge and landing behaviour: base sync, merge conflicts, steward merges, landing, multirepo workspaces, gate runs, baseline, preflight and pack handling."
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite merge-landing
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
@@ -142,7 +142,7 @@ gates:
       noise: *testNoise
   - id: state-steering # a slow suite: skipped by task checks, merge checks and baseline
     tier: slow
-    describe: "Kernel state and steering behaviour: records, store backends, boundaries, containment, metrics, steers, holds and routing."
+    describe: "Kernel state and steering behaviour: records, store backends, boundaries, containment, metrics, digest, status, waste, pricing, steers, holds, routing and session lifecycle."
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite state-steering
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
@@ -158,7 +158,7 @@ gates:
       noise: *testNoise
   - id: plan-scenarios # a slow suite: skipped by task checks, merge checks and baseline
     tier: slow
-    describe: "Plan review and scenario behaviour: plan checks, PM reconciliation, delivery gates, long scenarios and incident repros."
+    describe: "Plan review and scenario behaviour: plan checks, PM reconciliation, concerns, delivery gates, CI/CD repair, task derivation, scenarios and incident repros."
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite plan-scenarios
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
@@ -170,6 +170,54 @@ gates:
     semaphores: [tests-gate]
     format:
       junit: .cache/gate/junit-plan-scenarios.xml
+      regex: *shortFileSet
+      noise: *testNoise
+  - id: kernel-contracts # a slow suite: skipped by task checks, merge checks and baseline
+    tier: slow
+    describe: "Kernel contracts and inputs: config layers, prompt rendering, schemas and outcomes, context packs, task registration, derivation and validation units."
+    command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite kernel-contracts
+    env:
+      TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
+    timeoutSec: 900
+    # on Windows the suite outruns the inner runner's 600 s default under
+    # host load; the larger wall reaches the launcher as a gate deadline,
+    # replacing that default, while the shared wall stays 900 s elsewhere
+    windowsTimeoutSec: 1800
+    semaphores: [tests-gate]
+    format:
+      junit: .cache/gate/junit-kernel-contracts.xml
+      regex: *shortFileSet
+      noise: *testNoise
+  - id: runtime-harness # a slow suite: skipped by task checks, merge checks and baseline
+    tier: slow
+    describe: "Runtime and harness behaviour: OS, process and git seams, test slots, harness adapters, sandboxing, LSP launchers, shutdown and shared fixtures."
+    command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite runtime-harness
+    env:
+      TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
+    timeoutSec: 900
+    # on Windows the suite outruns the inner runner's 600 s default under
+    # host load; the larger wall reaches the launcher as a gate deadline,
+    # replacing that default, while the shared wall stays 900 s elsewhere
+    windowsTimeoutSec: 1800
+    semaphores: [tests-gate]
+    format:
+      junit: .cache/gate/junit-runtime-harness.xml
+      regex: *shortFileSet
+      noise: *testNoise
+  - id: cli-tooling # a slow suite: skipped by task checks, merge checks and baseline
+    tier: slow
+    describe: "CLI and repository tooling behaviour: validation, rotation, records and telemetry, lint and prompt gates, packaging and test-runner mechanics."
+    command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite cli-tooling
+    env:
+      TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
+    timeoutSec: 900
+    # on Windows the suite outruns the inner runner's 600 s default under
+    # host load; the larger wall reaches the launcher as a gate deadline,
+    # replacing that default, while the shared wall stays 900 s elsewhere
+    windowsTimeoutSec: 1800
+    semaphores: [tests-gate]
+    format:
+      junit: .cache/gate/junit-cli-tooling.xml
       regex: *shortFileSet
       noise: *testNoise
 # task checks, merge checks and baselines all hold it while their tests run

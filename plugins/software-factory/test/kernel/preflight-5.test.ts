@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { aliasTiers, escalateToCycle } from "../../src/kernel/alias-tiers.js";
@@ -8,6 +8,8 @@ import {
   preflight,
 } from "../../src/kernel/preflight.js";
 import { escalationFindings } from "../../src/kernel/preflight/checks.js";
+import { writableRoot } from "../../src/kernel/preflight/writable.js";
+import { makeTmp } from "../helpers/tmp.js";
 import {
   RUN_HEAD_NO_HIGHEST,
   preflightFixture,
@@ -388,4 +390,45 @@ describe("pre-flight", () => {
   registerPreFlightPart44();
 
   registerPreFlightPart45();
+});
+
+describe("preflight writable root", () => {
+  it("reports an error for a regular-file parent and removes nothing", async () => {
+    const root = makeTmp("preflight-writable-");
+    const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const file = path.join(root, "file");
+      fs.writeFileSync(file, "keep me\n");
+      const child = path.join(file, "child");
+      const error = await writableRoot(child);
+      expect(error).toBeDefined();
+      expect(fs.readFileSync(file, "utf8")).toBe("keep me\n");
+      expect(fs.existsSync(child)).toBe(false);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "reports an error for a dangling symlink parent and removes nothing",
+    async () => {
+      const root = makeTmp("preflight-writable-");
+      const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+      try {
+        const target = path.join(root, "missing-target");
+        const link = path.join(root, "dangling");
+        fs.symlinkSync(target, link);
+        const child = path.join(link, "child");
+        const error = await writableRoot(child);
+        expect(error).toBeDefined();
+        expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
+        expect(fs.readlinkSync(link)).toBe(target);
+        expect(fs.existsSync(target)).toBe(false);
+        expect(warn).not.toHaveBeenCalled();
+      } finally {
+        warn.mockRestore();
+      }
+    },
+  );
 });

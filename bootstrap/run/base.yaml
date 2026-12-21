@@ -10,8 +10,12 @@
 #
 # Model policy (owner order): agy helium xhigh parked, pool 2; opencode
 # free ember-free max, opencode-only, pool 2 (qa primary); opencode-go paid
-# ember + deepseek max on opencode/omp, pool 5 (omp always a fallback leg);
-# claude opus xhigh, pool 5; codex sol/astra via omp only, pool 5 (codex harness removed: acpx codex-acp spawn blocked on slow resolution; optional deps kept). Roles:
+# ember + deepseek max on omp, pool 5; the opencode harness reaches its own
+# OpenCode Go workspace key, pool 2, so the CLI key answering quota falls
+# through to the omp leg (omp rotates its keys and stays available);
+# claude opus xhigh, pool 5; codex sol/astra via omp only, pool 5 (codex
+# harness removed: acpx codex-acp spawn blocked on slow resolution; optional
+# deps kept). Roles:
 # architect opus, implementer(+b) deepseek max, escalation sol high,
 # codereviewer sol max, plan-reviewer astra high, reviewer deepseek max,
 # plan-checker deepseek max, qa free ember→paid ember fallbacks,
@@ -89,7 +93,7 @@ aliases:
       - harness: opencode
         model: opencode-go/deepseek-v4.1-flash
         effort: max
-        subscription: opencode-go
+        subscription: opencode-harness-go
   qa:
     harness: opencode
     model: opencode/muse-ember-1.1-free
@@ -99,7 +103,7 @@ aliases:
       - harness: opencode
         model: opencode-go/muse-ember-1.1
         effort: max
-        subscription: opencode-go
+        subscription: opencode-harness-go
       - harness: omp
         model: opencode-go/muse-ember-1.1
         effort: max
@@ -133,7 +137,7 @@ aliases:
       - harness: opencode
         model: opencode-go/deepseek-v4.1-flash
         effort: max
-        subscription: opencode-go
+        subscription: opencode-harness-go
   pack-preparer:
     harness: omp
     model: opencode-go/muse-ember-1.1
@@ -211,6 +215,7 @@ semaphores:
   - { name: agy, max: 2 }
   - { name: opencode-go-free, max: 2 }
   - { name: opencode-go, max: 5 }
+  - { name: opencode-harness-go, max: 2 }
   - { name: claude, max: 5 }
   - { name: codex, max: 5 }
 

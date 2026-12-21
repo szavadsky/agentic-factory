@@ -37,6 +37,7 @@ import { errorMessage } from "./text.js";
 export {
   appendLaunchLedger,
   clearLaunchLedger,
+  detachLaunchLedger,
   LaunchLedgerUnresolvedError,
   launchLedgerPathForLock,
   removeLaunchLedgerEntry,
