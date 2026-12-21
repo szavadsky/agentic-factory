@@ -35,3 +35,4 @@ matching in code; the run config declares `compact`, `usage.command`,
   found a loaded session that refuses a model switch, so no entry sets it
   `false`; set it `false` on the first agent that does, and a switch there
   logs a de-novo start.
+- Adapter binaries: acpx's built-in claude and codex agents resolve their adapter packages only beside acpx itself and otherwise spawn `npm exec` (slow, probe 2026-12-21); the run config binds the plugin-installed adapters through the raw `--agent` route, and a bare raw agent name resolves on PATH then in the plugin's `node_modules/.bin`.
