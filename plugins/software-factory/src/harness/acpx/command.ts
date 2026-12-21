@@ -1,4 +1,4 @@
-import { accessSync, constants, existsSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 
 import { packageRoot } from "../../core/package-root.js";
@@ -17,9 +17,9 @@ export function resolveAcpxCommand(binary?: string): AcpxCommand {
 }
 
 /**
- * The plugin's own installed binaries (optional agent adapters), appended
- * to the acpx child PATH so configured built-in agents resolve from the
- * plugin install.
+ * The plugin's own installed binaries (optional agent adapters): raw acpx
+ * agent commands resolve through PATH then this directory, and the acpx child
+ * PATH also carries it.
  */
 export function packageBinDir(): string | undefined {
   const binDir = path.join(packageRoot, "node_modules", ".bin");
@@ -35,13 +35,8 @@ function resolveCommandHead(head: string, binDir: string | undefined): string {
   const onPath = Bun.which(head);
   if (onPath) return onPath;
   if (binDir !== undefined) {
-    const candidate = path.join(binDir, head);
-    try {
-      accessSync(candidate, constants.X_OK);
-      return candidate;
-    } catch {
-      // Not an executable plugin binary; fall through to the bare name.
-    }
+    const installed = Bun.which(head, { PATH: binDir });
+    if (installed) return installed;
   }
   return head;
 }

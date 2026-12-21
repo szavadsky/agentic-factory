@@ -204,6 +204,7 @@ harnesses:
     compaction: { enabled: true }
     acpx:
       agent: claude
+      raw: false
       stateDirs: [~/.claude]
       compact: true
       effort: { configId: effort }

@@ -204,6 +204,7 @@ function harnessBinaryResolutionPart5() {
     const pluginDir = tmpDir();
     try {
       const onPath = executable(onPathDir, "agent-on-path");
+      executable(pluginDir, "agent-on-path");
       const plugin = executable(pluginDir, "agent-plugin");
       const out = probe(
         onPathDir,
