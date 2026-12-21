@@ -19,7 +19,11 @@ import {
   concernFindings,
 } from "./plan-check-concerns.js";
 import { newFollowUpFindings } from "./plan-check-new-findings.js";
-import type { PlanCheckRound, PlanCheckTurn } from "./plan-check-types.js";
+import type {
+  PlanCheckRound,
+  PlanCheckTurn,
+  PlanCheckTurnOptions,
+} from "./plan-check-types.js";
 import { formatPlanList, planBullets } from "./plan-file.js";
 import {
   existingTasks,
@@ -30,6 +34,7 @@ import {
 import { scriptMeta } from "./record.js";
 import { reportView } from "./report-view.js";
 import { recordPath } from "./store/folder-records.js";
+import { withBoundaryWriter } from "./task-writer.js";
 import {
   type ArtifactStore,
   type KernelRuntime,
@@ -342,15 +347,16 @@ function scopedPlans(
  * An outage waits and reruns this turn; an exhausted outage returns `infra` for
  * the caller to stop on.
  */
-export async function runPlanCheck(
+export function runPlanCheck(
   runtime: KernelRuntime,
-  opts: {
-    iteration: number;
-    round: number;
-    state: State;
-    epic?: string;
-    packPath?: string;
-  },
+  opts: PlanCheckTurnOptions,
+): Promise<PlanCheckTurn> {
+  return withBoundaryWriter(() => runPlanCheckTurn(runtime, opts));
+}
+
+async function runPlanCheckTurn(
+  runtime: KernelRuntime,
+  opts: PlanCheckTurnOptions,
 ): Promise<PlanCheckTurn> {
   const allPlans = runtime.store.plans.registered();
   const plans = scopedPlans(runtime.store.plans.existing(), opts.epic);
@@ -414,13 +420,7 @@ export async function runPlanCheck(
  */
 export async function runPlanCheckRound(
   runtime: KernelRuntime,
-  opts: {
-    iteration: number;
-    round: number;
-    state: State;
-    epic?: string;
-    packPath?: string;
-  },
+  opts: PlanCheckTurnOptions,
 ): Promise<PlanCheckRound> {
   const turn = await runPlanCheck(runtime, opts);
   if (turn.infra)

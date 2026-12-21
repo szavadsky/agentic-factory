@@ -61,6 +61,34 @@ export async function readTurnSnapshot(
   );
 }
 
+/**
+ * The start-of-turn task texts stored for the smallest record seq greater
+ * than `seq`, or undefined when the snapshot directory or a later snapshot
+ * is absent.
+ */
+export async function readNextTurnSnapshot(
+  recordsDir: string,
+  seq: number,
+): Promise<Map<string, string> | undefined> {
+  const dir = path.join(recordsDir, SNAPSHOT_DIR);
+  let names: string[];
+  try {
+    names = await fs.promises.readdir(dir);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw err;
+  }
+  let next: number | undefined;
+  for (const name of names) {
+    if (!/^\d+\.json$/.test(name)) continue;
+    const candidate = Number(name.slice(0, -".json".length));
+    if (candidate <= seq) continue;
+    if (next === undefined || candidate < next) next = candidate;
+  }
+  if (next === undefined) return undefined;
+  return readTurnSnapshot(recordsDir, next);
+}
+
 interface PendingTurnFile {
   iteration: number;
   round: number;

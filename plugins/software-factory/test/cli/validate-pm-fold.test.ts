@@ -264,6 +264,37 @@ describe("validate: PM fold preview", () => {
     }),
   );
   it(
+    "ignores a follow-up task created by a later turn of the same iteration",
+    withTmp(async (root) => {
+      foldGoal(root);
+      const laterText = "a later risk surfaces after this turn";
+      const laterId = recordedConcernId({ kind: "risk", text: laterText });
+      endedRecord(
+        root,
+        ".records/demo/00049-i1-alpha-implement-r2",
+        "seq: 49\niteration: 1\nslug: alpha\nstep: implement\nround: 2\nactor: agent\n",
+        `  status: done\n  summary: shipped with a later risk\n  concerns:\n    - kind: risk\n      calibration: architect\n      text: ${laterText}\n  forward: []\n`,
+      );
+      writeSnapshot(root, 50, {
+        alpha: taskText("alpha", 1, "alpha exists"),
+        gamma: gammaText(),
+      });
+      writeFile(
+        root,
+        "artifacts/demo/tasks/delta.md",
+        taskText(
+          "delta",
+          1,
+          `delta follows up on the later concern. ${laterText}. ${FOLD_VALIDITY_ASK}.`,
+          `milestone: m1-shape\nsource: "concern: 1"\nconcerns:\n  - ${laterId}`,
+        ),
+      );
+      const res = await runValidate(pmProposal(root, CONCERN_ONLY));
+      expect(res.code).toBe(0);
+      expect(res.out).toContain(": valid");
+    }),
+  );
+  it(
     "rejects a mixed leave whose fold misses the concern text",
     withTmp(async (root) => {
       foldGoal(root);
