@@ -1,0 +1,1 @@
+- acpx built-in agent adapters (codex-acp, claude-agent-acp) are now optional plugin dependencies resolved from the plugin install.

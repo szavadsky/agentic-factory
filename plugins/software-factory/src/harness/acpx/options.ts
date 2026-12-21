@@ -107,6 +107,19 @@ export function acpxEnvAppend(
   return value as Record<string, string[]> | undefined;
 }
 
+/** `envAppend` with `dir` appended to its `PATH` list, de-duplicated; `envAppend` itself when `dir` is absent. */
+export function appendEnvPath(
+  envAppend: Record<string, string[]> | undefined,
+  dir: string | undefined,
+): Record<string, string[]> | undefined {
+  if (dir === undefined) return envAppend;
+  const pathList = envAppend?.PATH ?? [];
+  return {
+    ...envAppend,
+    PATH: pathList.includes(dir) ? [...pathList] : [...pathList, dir],
+  };
+}
+
 /** Token replaced with the absolute working directory in `env`/`envAppend` values. */
 export const CWD_TOKEN = "{cwd}";
 

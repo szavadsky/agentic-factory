@@ -1,10 +1,12 @@
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { packageRoot } from "../../src/core/package-root.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import {
   acpxChildEnv,
   acpxOptionProblems,
+  appendEnvPath,
   expandAcpxEnv,
 } from "../../src/harness/acpx/options.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -331,4 +333,49 @@ describe("acpx env expansion", () => {
       }
     },
   );
+
+  it("appendEnvPath appends to PATH deduped and passes through without a dir", () => {
+    expect(appendEnvPath(undefined, "/plugin/bin")).toEqual({
+      PATH: ["/plugin/bin"],
+    });
+    expect(appendEnvPath({ PATH: ["/a"] }, "/plugin/bin")).toEqual({
+      PATH: ["/a", "/plugin/bin"],
+    });
+    expect(
+      appendEnvPath({ PATH: ["/a", "/plugin/bin"] }, "/plugin/bin"),
+    ).toEqual({ PATH: ["/a", "/plugin/bin"] });
+    const existing = { PATH: ["/a"] };
+    expect(appendEnvPath(existing, undefined)).toBe(existing);
+  });
+
+  it("puts the plugin bin dir on the child PATH", async () => {
+    const cwd = makeTmp("acpx-env-path-");
+    const envFile = path.join(cwd, "env.json");
+    const stub = createAcpxStub({ envFile });
+    const harness = new AcpxHarness({
+      retention: "short",
+      id: "agent-a",
+      binary: stub.binary,
+      sessionDir: path.dirname(stub.binary),
+      acpx: { agent: "agent-a", compact: true },
+    });
+    try {
+      const first = await harness.turn(request(cwd, "first"));
+      expect(first.stop).toEqual({ kind: "done" });
+      const binDir = path.join(packageRoot, "node_modules", ".bin");
+      if (fs.existsSync(binDir)) {
+        const childEnv = JSON.parse(fs.readFileSync(envFile, "utf8")) as Record<
+          string,
+          string
+        >;
+        const pathValue = Object.entries(childEnv).find(
+          ([key]) => key.toLowerCase() === "path",
+        )?.[1];
+        expect(pathValue?.split(path.delimiter)).toContain(binDir);
+      }
+    } finally {
+      stub.cleanup();
+      fs.rmSync(cwd, { recursive: true, force: true });
+    }
+  });
 });
