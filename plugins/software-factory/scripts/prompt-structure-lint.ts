@@ -53,7 +53,12 @@ const ROLE_BYTE_BUDGETS: Readonly<Record<string, number>> = JSON.parse(
 function fragmentsByName(
   inventory: PromptInventory,
 ): Map<string, PromptFragment> {
-  return new Map(inventory.fragments.map((f) => [f.name, f]));
+  return new Map(
+    [...inventory.fragments, ...(inventory.fields ?? [])].map((fragment) => [
+      fragment.name,
+      fragment,
+    ]),
+  );
 }
 
 /** Templates no other template includes: the roles and step prompts. */

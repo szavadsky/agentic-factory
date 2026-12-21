@@ -204,6 +204,57 @@ describe("prompt lint liveness", () => {
       'prompt lint: orphan fragment "include/helper" is not referenced by any prompt, config, src, or test',
     ]);
   });
+
+  it("reports a prompt include naming no field file", () => {
+    write(
+      "prompts/top/initial/role.md",
+      "{% include 'fields/outcome/notAField' %}\n",
+    );
+
+    expect(promptProblems(root)).toContain(
+      'prompt lint: top/initial/role.md includes "include/fields/outcome/notAField" which names no fragment',
+    );
+  });
+
+  it("keeps a helper included only by a field file alive", () => {
+    write("prompts/top/initial/role.md", "A role prompt with its own prose.\n");
+    write(
+      "prompts/include/fields/outcome/concerns.md",
+      "{% include 'rules/field-helper' %}\n",
+    );
+    write(
+      "prompts/include/rules/field-helper.md",
+      "Helper prose used only by a field description.\n",
+    );
+
+    expect(promptProblems(root)).toEqual([]);
+  });
+
+  it("reports a field addendum with no base field file", () => {
+    write("prompts/include/fields/task/ghost.addendum.md", "No base field.\n");
+
+    expect(promptProblems(root)).toContain(
+      'prompt lint: orphan addendum "prompts/include/fields/task/ghost.addendum.md" has no base template "include/fields/task/ghost" in any layer',
+    );
+  });
+
+  it("accepts a field addendum without a prompt caller", () => {
+    write("prompts/include/fields/task/slug.md", "Field description.\n");
+    write("prompts/include/fields/task/slug.addendum.md", "Field addendum.\n");
+
+    expect(promptProblems(root)).toEqual([]);
+  });
+
+  it("reports a field template with more than one addendum marker", () => {
+    write(
+      "prompts/include/fields/task/slug.md",
+      "First {% addendum %} then {%- addendum -%} again.\n",
+    );
+
+    expect(promptProblems(root)).toContain(
+      "prompt lint: prompts/include/fields/task/slug.md has 2 {% addendum %} markers; a template may place its addenda at most once",
+    );
+  });
 });
 
 describe("prompt lint similarity", () => {

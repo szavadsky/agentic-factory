@@ -143,4 +143,19 @@ describe("prompt overlay layers", () => {
       "run-calibration-file\n\nrun-preset-calibration",
     );
   });
+
+  it("renders the effective calibration field file in the calibration prompt", () => {
+    write(
+      ".factory/prompts/include/fields/outcome/concerns.calibration.md",
+      "who must act: `owner` (field override)\n",
+    );
+
+    const rendered = library().render("include/rules/calibration", {});
+    expect(rendered).toContain("who must act: `owner` (field override)");
+    expect(rendered).not.toContain("nothing blocked, no one acts");
+    expect(rendered).toContain("Record only a real limitation worth keeping");
+    expect(rendered).toContain(
+      "Filter: raise a concern only when acting without it would be wrong.",
+    );
+  });
 });

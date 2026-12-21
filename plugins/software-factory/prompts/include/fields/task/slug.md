@@ -1,0 +1,1 @@
+the task's namespaced kebab-case identifier, matching its file name; immutable, never reused, and unique across the goal including dropped tasks; a short kebab-case one when the architect's plan names none

@@ -20,7 +20,7 @@ The intent and plan are the architect's: point at them; quote only an exact rule
 
 ### Primary — `packFullSections` in the outcome
 
-The outcome is the one file you create: no pack, no other artifact. A section renders as heading, summary and pointer into `{{context_data_path}}`; `packFullSections` names sections to paste whole; an omitted one keeps summary and pointer.
+The outcome is the one file you create: no pack, no other artifact.
 
 - Name only sections whose full text could change the architect's work now: failed plan-check evidence, a forwarded concern with its hold, an open debt, a pending steer, a red gate, code-map areas this iteration touches.
 - Collapse a section whose detail is unchanged, stale or obvious. A hidden finding that changes the plan fails; a long section beside its pointer is waste.

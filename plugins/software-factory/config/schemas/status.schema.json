@@ -999,8 +999,7 @@
                 "required": [
                   "architect"
                 ],
-                "additionalProperties": false,
-                "description": "one architect's scope: `main` or an epic id"
+                "additionalProperties": false
               }
             ]
           },

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { promptProblems } from "../../scripts/prompt-lint.js";
+import { fieldDescriptionsFromLibrary } from "../../src/kernel/field-descriptions.js";
 import { loadPromptLibrary, loadPrompts } from "../../src/kernel/prompts.js";
 import type { ProcessConfig, RunConfig } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -39,6 +40,22 @@ describe("prompt addenda", () => {
     expect(lib.render("include/rules/widget", {})).toBe(
       "Base rules.\n\nRepo rules.\n",
     );
+  });
+
+  it("renders a field addendum without a prompt caller", () => {
+    writeUnder(root, "builtin/include/fields/task/slug.md", "Base field.\n");
+    writeUnder(
+      root,
+      "repo/include/fields/task/slug.addendum.md",
+      "Field addendum.\n",
+    );
+
+    expect(
+      fieldDescriptionsFromLibrary(library([path.join(root, "repo")])).render(
+        "task",
+        "slug",
+      ),
+    ).toBe("Base field.\n\nField addendum.\n");
   });
 
   it("inserts the addenda at the addendum marker", () => {

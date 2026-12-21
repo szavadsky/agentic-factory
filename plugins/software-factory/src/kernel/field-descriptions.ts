@@ -1,0 +1,376 @@
+/** Field descriptions for the kernel's demarcation schemas. */
+
+import path from "node:path";
+import { z } from "zod";
+import { packageRoot } from "../core/package-root.js";
+import type {
+  FieldDescriptionSource,
+  FieldFileEntry,
+  FieldSchemaFamily,
+} from "./field-descriptions-types.js";
+import { classSchema } from "./flow-types.js";
+import { infraSchema } from "./infra.js";
+import { isJsonObject } from "./json-schema.js";
+import { holdFileSchema } from "./mailbox/steer.js";
+import {
+  NARROWED_OUTCOME_SCHEMAS,
+  OUTCOME_SCHEMAS,
+} from "./outcome-schemas.js";
+import { loadPromptLibrary } from "./prompts-library.js";
+import type { PromptLibrary } from "./prompts-types.js";
+import { taskFrontmatterSchema } from "./tasks.js";
+import { gateAdjudicationSchema } from "./types/gate-adjudication.js";
+
+type JsonNode = Record<string, unknown>;
+
+/**
+ * The kernel schema families whose field prose lives in prompt include files,
+ * one `prompts/include/fields/{family}/{dotted.path}.md` per field. Role
+ * variants of the outcome hierarchy share one `outcome` folder.
+ */
+export const FIELD_SCHEMA_FAMILIES = {
+  get task() {
+    return [taskFrontmatterSchema];
+  },
+  get outcome() {
+    return [
+      ...new Set([
+        ...Object.values(OUTCOME_SCHEMAS),
+        ...Object.values(NARROWED_OUTCOME_SCHEMAS),
+      ]),
+    ];
+  },
+  get hold() {
+    return [holdFileSchema];
+  },
+  get class() {
+    return [classSchema];
+  },
+  get infra() {
+    return [infraSchema];
+  },
+  get "gate-adjudication"() {
+    return [gateAdjudicationSchema];
+  },
+} as const satisfies Record<string, readonly z.ZodType[]>;
+
+function unionBranches(node: JsonNode): JsonNode[] {
+  const branches: JsonNode[] = [];
+  for (const key of ["anyOf", "oneOf", "allOf"]) {
+    const list = node[key];
+    if (!Array.isArray(list)) continue;
+    for (const branch of list) if (isJsonObject(branch)) branches.push(branch);
+  }
+  return branches;
+}
+
+function toJsonSchema(schema: z.ZodType, io: "input" | "output"): JsonNode {
+  const raw =
+    io === "input"
+      ? z.toJSONSchema(schema, { io: "input" })
+      : z.toJSONSchema(schema);
+  return raw as unknown as JsonNode;
+}
+
+/** A node's shape without prose or the root's `$schema`, for nested-family matching. */
+function structureSignature(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(structureSignature).join(",")}]`;
+  }
+  if (isJsonObject(value)) {
+    const entries = Object.entries(value)
+      .filter(([key]) => key !== "description" && key !== "$schema")
+      .sort(([a], [b]) => a.localeCompare(b));
+    return `{${entries
+      .map(
+        ([key, child]) => `${JSON.stringify(key)}:${structureSignature(child)}`,
+      )
+      .join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+interface FamilyIndex {
+  /** Dotted field paths by family, sorted. */
+  fields: ReadonlyMap<FieldSchemaFamily, readonly string[]>;
+  /** Structure signature of each family root schema, mapped to its family. */
+  roots: ReadonlyMap<string, FieldSchemaFamily>;
+}
+
+let familyIndexCache: FamilyIndex | undefined;
+
+function familyIndex(): FamilyIndex {
+  if (familyIndexCache !== undefined) return familyIndexCache;
+  const entries = Object.entries(FIELD_SCHEMA_FAMILIES) as [
+    FieldSchemaFamily,
+    readonly z.ZodType[],
+  ][];
+  const roots = new Map<string, FieldSchemaFamily>();
+  const rawBySchema = new Map<z.ZodType, JsonNode>();
+  for (const [family, schemas] of entries) {
+    for (const schema of schemas) {
+      const raw = toJsonSchema(schema, "input");
+      rawBySchema.set(schema, raw);
+      const signature = structureSignature(raw);
+      if (!roots.has(signature)) roots.set(signature, family);
+    }
+  }
+  const fields = new Map<FieldSchemaFamily, Set<string>>(
+    entries.map(([family]) => [family, new Set<string>()]),
+  );
+  const collect = (
+    node: JsonNode,
+    family: FieldSchemaFamily,
+    prefix: string,
+  ): void => {
+    const properties = isJsonObject(node.properties)
+      ? node.properties
+      : undefined;
+    if (properties !== undefined) {
+      const set = fields.get(family);
+      for (const [key, child] of Object.entries(properties)) {
+        if (!isJsonObject(child)) continue;
+        const field = prefix ? `${prefix}.${key}` : key;
+        set?.add(field);
+        collectChild(child, family, field);
+      }
+    }
+    for (const branch of unionBranches(node)) {
+      collectChild(branch, family, prefix);
+    }
+    if (isJsonObject(node.items)) collectChild(node.items, family, prefix);
+  };
+  const collectChild = (
+    node: JsonNode,
+    family: FieldSchemaFamily,
+    prefix: string,
+  ): void => {
+    const nested = nestedFamilyOf(node, family, roots);
+    if (nested !== undefined) collect(node, nested, "");
+    else collect(node, family, prefix);
+  };
+  for (const [family, schemas] of entries) {
+    for (const schema of schemas) {
+      const raw = rawBySchema.get(schema);
+      if (raw !== undefined) collect(raw, family, "");
+    }
+  }
+  familyIndexCache = {
+    fields: new Map(
+      [...fields.entries()].map(([family, set]) => [family, [...set].sort()]),
+    ),
+    roots,
+  };
+  return familyIndexCache;
+}
+
+/** The family whose root schema a nested node structurally matches, if any. */
+function nestedFamilyOf(
+  node: JsonNode,
+  current: FieldSchemaFamily,
+  roots: ReadonlyMap<string, FieldSchemaFamily>,
+): FieldSchemaFamily | undefined {
+  if (node.type !== "object" && node.properties === undefined) return undefined;
+  const family = roots.get(structureSignature(node));
+  return family !== undefined && family !== current ? family : undefined;
+}
+
+function joinField(prefix: string, key: string): string {
+  return prefix ? `${prefix}.${key}` : key;
+}
+
+function addFieldDescription(
+  child: JsonNode,
+  owner: FieldSchemaFamily,
+  field: string,
+  source: FieldDescriptionSource,
+): void {
+  const description = source.render(owner, field);
+  if (description === undefined || description.trim() === "") {
+    throw new Error(
+      `missing field description include/fields/${owner}/${field}.md`,
+    );
+  }
+  child.description = description.trim();
+}
+
+function attachChild(
+  child: JsonNode,
+  owner: FieldSchemaFamily,
+  prefix: string,
+  source: FieldDescriptionSource,
+  roots: ReadonlyMap<string, FieldSchemaFamily>,
+): void {
+  const nested = nestedFamilyOf(child, owner, roots);
+  if (nested !== undefined) attachNode(child, nested, "", source, roots);
+  else attachNode(child, owner, prefix, source, roots);
+}
+
+function attachNode(
+  node: JsonNode,
+  owner: FieldSchemaFamily,
+  prefix: string,
+  source: FieldDescriptionSource,
+  roots: ReadonlyMap<string, FieldSchemaFamily>,
+): void {
+  const properties = isJsonObject(node.properties)
+    ? node.properties
+    : undefined;
+  if (properties !== undefined) {
+    for (const [key, child] of Object.entries(properties)) {
+      if (!isJsonObject(child)) continue;
+      const field = joinField(prefix, key);
+      addFieldDescription(child, owner, field, source);
+      attachChild(child, owner, field, source, roots);
+    }
+  }
+  for (const branch of unionBranches(node)) {
+    attachChild(branch, owner, prefix, source, roots);
+  }
+  if (isJsonObject(node.items))
+    attachChild(node.items, owner, prefix, source, roots);
+}
+
+/**
+ * Attaches each field's rendered description from `source` to its JSON Schema
+ * property node, switching families for a nested node that is another
+ * family's root schema (for example gate adjudication inside an outcome).
+ * Mutates and returns `node`; throws on a missing or empty field description.
+ */
+function attachFieldDescriptions(
+  node: JsonNode,
+  family: FieldSchemaFamily,
+  source: FieldDescriptionSource,
+): JsonNode {
+  const { roots } = familyIndex();
+  attachNode(node, family, "", source, roots);
+  return node;
+}
+
+/** Converts a demarcation Zod schema to JSON Schema with field descriptions. */
+export function fieldDescribedJsonSchema(
+  schema: z.ZodType,
+  family: FieldSchemaFamily,
+  source: FieldDescriptionSource = defaultFieldDescriptions(),
+  io: "input" | "output" = "input",
+): JsonNode {
+  return attachFieldDescriptions(toJsonSchema(schema, io), family, source);
+}
+
+function fieldEntriesOf(identities: readonly string[]): FieldFileEntry[] {
+  const prefix = "include/fields/";
+  const entries: FieldFileEntry[] = [];
+  for (const identity of identities) {
+    if (!identity.startsWith(prefix)) continue;
+    const rest = identity.slice(prefix.length);
+    const slash = rest.indexOf("/");
+    const family = slash < 0 ? "" : rest.slice(0, slash);
+    const field = slash < 0 ? rest : rest.slice(slash + 1);
+    entries.push({ family, field, file: `${identity}.md` });
+  }
+  return entries.sort((a, b) => a.file.localeCompare(b.file));
+}
+
+/** Field descriptions rendered through an existing prompt library's layers. */
+export function fieldDescriptionsFromLibrary(
+  library: PromptLibrary,
+): FieldDescriptionSource {
+  let cachedEntries: FieldFileEntry[] | undefined;
+  let present: Set<string> | undefined;
+  const getEntries = (): FieldFileEntry[] => {
+    if (cachedEntries !== undefined) return cachedEntries;
+    const identities = library.identities?.();
+    if (identities === undefined) {
+      throw new Error("prompt library does not enumerate its fragments");
+    }
+    cachedEntries = fieldEntriesOf(identities);
+    present = new Set(
+      cachedEntries.map((entry) => `${entry.family}/${entry.field}`),
+    );
+    return cachedEntries;
+  };
+  const cache = new Map<string, string | undefined>();
+  return {
+    entries: () => getEntries(),
+    render(family, field) {
+      const key = `${family}/${field}`;
+      const cached = cache.get(key);
+      if (cached !== undefined || cache.has(key)) return cached;
+      const identity = `include/fields/${family}/${field}`;
+      let rendered: string | undefined;
+      let isPresent: boolean;
+      if (library.has !== undefined) {
+        isPresent = library.has(identity);
+      } else {
+        getEntries();
+        isPresent = present?.has(key) ?? false;
+      }
+      if (isPresent) {
+        rendered = library.render(identity);
+      }
+      cache.set(key, rendered);
+      return rendered;
+    },
+  };
+}
+
+/** Field descriptions from a prompts directory, rendered through LiquidJS. */
+export function fieldDescriptionsFromDir(
+  promptsDir: string,
+): FieldDescriptionSource {
+  return fieldDescriptionsFromLibrary(
+    loadPromptLibrary({ builtinDir: promptsDir }),
+  );
+}
+
+let defaultSource: FieldDescriptionSource | undefined;
+
+/** The shipped field description files, the default for schema exports. */
+export function defaultFieldDescriptions(): FieldDescriptionSource {
+  defaultSource ??= fieldDescriptionsFromDir(path.join(packageRoot, "prompts"));
+  return defaultSource;
+}
+
+/**
+ * The bijection problems between schema fields and field files: one file per
+ * field of every family, no file naming no field, and each renders non-empty.
+ */
+export function fieldBijectionProblems(
+  source: FieldDescriptionSource,
+): string[] {
+  const { fields } = familyIndex();
+  const entries = source.entries();
+  const present = new Map(
+    entries.map((entry) => [`${entry.family}/${entry.field}`, entry]),
+  );
+  const problems: string[] = [];
+  for (const family of Object.keys(
+    FIELD_SCHEMA_FAMILIES,
+  ) as FieldSchemaFamily[]) {
+    for (const field of fields.get(family) ?? []) {
+      const entry = present.get(`${family}/${field}`);
+      if (entry === undefined) {
+        problems.push(
+          `field bijection: missing field file include/fields/${family}/${field}.md`,
+        );
+        continue;
+      }
+      try {
+        const rendered = source.render(family, field);
+        if (rendered === undefined || rendered.trim() === "") {
+          problems.push(`field bijection: empty field file ${entry.file}`);
+        }
+      } catch (error) {
+        problems.push(
+          `field bijection: ${entry.file}: ${(error as Error).message}`,
+        );
+      }
+    }
+  }
+  for (const entry of entries) {
+    const known = fields.get(entry.family as FieldSchemaFamily);
+    if (known !== undefined && known.includes(entry.field)) continue;
+    problems.push(`field bijection: orphan field file ${entry.file}`);
+  }
+  return problems;
+}

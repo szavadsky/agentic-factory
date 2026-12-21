@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
-import { z } from "zod";
 import {
   expectationForStep,
   fencedOutcome,
@@ -368,16 +367,6 @@ function registerOutcomeDeliveryPart9(): void {
 }
 
 describe("outcome schema asks", () => {
-  it("states what is achieved and what is of concern on every outcome", () => {
-    const json = z.toJSONSchema(outcomeSchema) as {
-      properties: Record<string, { description?: string }>;
-    };
-    expect(json.properties.summary?.description).toContain("what is achieved");
-    expect(json.properties.concerns?.description).toContain(
-      "what is of concern",
-    );
-  });
-
   it("models a calibrated concern in every level's example, never the fyi default", () => {
     for (const [prompt, expectation] of [
       ["implementer", "any"],

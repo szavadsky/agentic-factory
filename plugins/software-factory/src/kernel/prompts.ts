@@ -4,6 +4,7 @@ import { cliEntryPath } from "../core/package-root.js";
 import { BASE_GATES_NOT_RECORDED } from "./baseline.js";
 import { asLaunchTarget, packageRoot } from "./config.js";
 import { expandHome } from "./config/paths.js";
+import { fieldDescriptionsFromLibrary } from "./field-descriptions.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import { goalSchemasDir, outcomeSchemaPathForGoal } from "./outcome-schemas.js";
 import {
@@ -14,6 +15,7 @@ import {
 } from "./prompt-schema.js";
 import { multirepoNote } from "./prompt-worktrees.js";
 import {
+  defineLazyPromptVar,
   frozenBundledLayer,
   libraryFromLayers,
   loadPromptLibrary,
@@ -210,56 +212,66 @@ export function loadPrompts(
     runConfigPath !== undefined && fs.existsSync(runConfigPath)
       ? runConfigPath
       : undefined;
-  return libraryFromLayers([runLayer, repoLayer, processLayer, builtinLayer], {
-    // An explicit env wins, including an empty object.
-    env: env ?? promptEnv(),
-    // Round 1 has no fix to judge; promptVars overrides this with the current
-    // fix round's dispositions wherever they exist.
-    // A reviewer includes its author's body partial; the diff
-    // reviewer's author is the implementer unless the turn names another.
-    defaults: {
-      validate_cmd: validateCmd(undefined, undefined, runConfigFile),
-      schemas_dir: schemasDir ?? "",
-      outcome_schema_path: outcomeSchemaPathForGoal(outcomeSchema, goalDir),
-      author: DEFAULT_PROMPT_AUTHOR,
-      cleanliness_revision: "false",
-      // A one-repo project has no second worktree line; promptVars supplies the set.
-      worktrees: "",
-      // The multirepo cwd note; empty on a one-repo project.
-      multirepo_note: multirepoNote(repo?.gitBackEnd),
-      // A task with no environment notes renders none; promptVars supplies them per task.
-      env_notes: "",
-      prior_concerns: "",
-      // A task with no open earlier raise renders no carry; promptVars supplies one per fix round.
-      upscope_raise: "",
-      // A task with no finished knowledge deps renders no findings; promptVars supplies them.
-      dep_findings: "",
-      // A task without a milestone or with a limit-free milestone renders no limits;
-      // buildVars supplies the milestone's limits line per task.
-      milestone_limits: "",
-      // A render that knows no task asks no shape; promptVars supplies it per task.
-      delivery_shape: "",
-      // No launch mode or no slow gate renders no QA slow-suite overlay.
-      slow_gates: "",
-      fix_dispositions: "",
-      // A render that knows no flow step asks no standalone escalation.
-      upscope_ask: "",
-      outcome_schema: outcomeExampleVar(DEFAULT_PROMPT_AUTHOR, "any"),
-      task_frontmatter: taskFrontmatterVar(),
-      task_types: taskTypesVar(process.taskTypes, process.taskTypeGroups),
-      tiers: tierNamesVar(aliases),
-      milestone_fields: milestoneFieldsVar(),
-      ...CHECK_HANDOFF_DEFAULTS,
-      // A render with no base record must never read as a clean base: the
-      // reviewer treats a "pre-existing" claim without a record as a finding.
-      base_gates: BASE_GATES_NOT_RECORDED,
-      ...HIERARCHY_DEFAULTS,
-      // Renderer default for the project type; empty when the process config
-      // does not declare one.
-      project_type: process.projectType ?? "",
-      // A render that knows no harness gets the generic launch text; the
-      // steered hierarchy supplies `steer` for its own block and definition.
-      subagents: "none",
-    },
+  // Round 1 has no fix to judge; promptVars overrides this with the current
+  // fix round's dispositions wherever they exist.
+  // A reviewer includes its author's body partial; the diff
+  // reviewer's author is the implementer unless the turn names another.
+  const defaults: Record<string, string> = {
+    validate_cmd: validateCmd(undefined, undefined, runConfigFile),
+    schemas_dir: schemasDir ?? "",
+    outcome_schema_path: outcomeSchemaPathForGoal(outcomeSchema, goalDir),
+    author: DEFAULT_PROMPT_AUTHOR,
+    cleanliness_revision: "false",
+    // A one-repo project has no second worktree line; promptVars supplies the set.
+    worktrees: "",
+    // The multirepo cwd note; empty on a one-repo project.
+    multirepo_note: multirepoNote(repo?.gitBackEnd),
+    // A task with no environment notes renders none; promptVars supplies them per task.
+    env_notes: "",
+    prior_concerns: "",
+    // A task with no open earlier raise renders no carry; promptVars supplies one per fix round.
+    upscope_raise: "",
+    // A task with no finished knowledge deps renders no findings; promptVars supplies them.
+    dep_findings: "",
+    // A task without a milestone or with a limit-free milestone renders no limits;
+    // buildVars supplies the milestone's limits line per task.
+    milestone_limits: "",
+    // A render that knows no task asks no shape; promptVars supplies it per task.
+    delivery_shape: "",
+    // No launch mode or no slow gate renders no QA slow-suite overlay.
+    slow_gates: "",
+    fix_dispositions: "",
+    // A render that knows no flow step asks no standalone escalation.
+    upscope_ask: "",
+    outcome_schema: outcomeExampleVar(DEFAULT_PROMPT_AUTHOR, "any"),
+    task_types: taskTypesVar(process.taskTypes, process.taskTypeGroups),
+    tiers: tierNamesVar(aliases),
+    milestone_fields: milestoneFieldsVar(),
+    ...CHECK_HANDOFF_DEFAULTS,
+    // A render with no base record must never read as a clean base: the
+    // reviewer treats a "pre-existing" claim without a record as a finding.
+    base_gates: BASE_GATES_NOT_RECORDED,
+    ...HIERARCHY_DEFAULTS,
+    // Renderer default for the project type; empty when the process config
+    // does not declare one.
+    project_type: process.projectType ?? "",
+    // A render that knows no harness gets the generic launch text; the
+    // steered hierarchy supplies `steer` for its own block and definition.
+    subagents: "none",
+  };
+  let library: PromptLibrary | undefined;
+  defineLazyPromptVar(defaults, "task_frontmatter", () => {
+    if (library === undefined)
+      throw new Error("prompt defaults read before the library was built");
+    return taskFrontmatterVar(fieldDescriptionsFromLibrary(library));
   });
+  library = libraryFromLayers(
+    [runLayer, repoLayer, processLayer, builtinLayer],
+    {
+      // An explicit env wins, including an empty object.
+      env: env ?? promptEnv(),
+      defaults,
+    },
+  );
+  return library;
 }

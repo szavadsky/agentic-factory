@@ -1,0 +1,1 @@
+dev turns only: pre-existing goal-branch CI/CD broken, slow or flaky concern, never free text; `flaky` and `too-slow` are urgent but never block; `failing` blocks dev dispatch until emergency repair; non-blocking pre-existing red is a plain concern unless it stops gates

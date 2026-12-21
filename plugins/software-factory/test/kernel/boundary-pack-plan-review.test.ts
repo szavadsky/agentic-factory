@@ -46,9 +46,6 @@ async function runsFreshPlanReviewAfterArchitectPart1(
 
   const probe = { reviewPrompt: "" };
   harness.script((req, ctx) => {
-    expect(promptWithMap(req)).toContain("planReviewMarks");
-    expect(promptWithMap(req)).toContain("helpful");
-    expect(promptWithMap(req)).toContain("unhelpful");
     fs.appendFileSync(planPath, "\n## alpha\n", "utf8");
     ctx.writeOutcome(
       outcome({ summary: "planned alpha", decision: "continue" }),

@@ -3,7 +3,4 @@
 
 {{outcome_schema}}
 
-- `status`: `done` — requested work complete; `blocked` — an unobtainable input is missing: name it and the stage that owns it; `failed` — attempted, not completed: cite evidence.
-- `summary`: what is achieved — what changed or was found, with evidence; never intent, method or a restated assignment.
-- `concerns`: one debt, risk, uncertainty or design choice per entry, with its calibration.
 - Verified facts only; mark inference `[INFERENCE]` or drop it. No files beyond the step's ask; no narration.

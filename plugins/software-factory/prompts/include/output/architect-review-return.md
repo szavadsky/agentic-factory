@@ -8,5 +8,6 @@ Edited in place for the findings you accept.
 
 {% include 'outcome/outcome' -%}
 
-- `planReviewMarks`: mark every finding, 1..{{finding_count}}. {% include 'architect/plan-review-marks' -%}
+- Mark all {{finding_count}} findings in `planReviewMarks`.
+
 - No `decision` and no `verdict` this turn.

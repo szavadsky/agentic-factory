@@ -1,0 +1,1 @@
+the goal's triage class: `trivial` — one task-sized change, well understood, with no design decision and no review; `task` — one task-sized deliverable that needs implementation and review, but no plan or ordering; `bigger` — anything needing a plan, several tasks, design decisions or ordering; when in doubt, choose `bigger`; a class changes only by escalation

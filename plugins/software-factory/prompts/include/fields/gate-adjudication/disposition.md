@@ -1,0 +1,1 @@
+`flaky` (passes on retry or fails only under load) | `pre-existing` (same failure on the base gates) | `unrelated` (fails outside anything the diff touches) | `broken-by-task` (anything the diff can reach); in doubt, `broken-by-task`

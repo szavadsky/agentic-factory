@@ -34,13 +34,8 @@ export interface QaCatches {
  * each finding by its position.
  */
 export const qaReportSchema = z.object({
-  verdict: z
-    .enum(["accept", "changes"])
-    .describe("accept the work, or send it back with findings"),
-  findings: z
-    .array(z.string().trim().min(1))
-    .default([])
-    .describe("one finding per change request, in the author's reply order"),
+  verdict: z.enum(["accept", "changes"]),
+  findings: z.array(z.string().trim().min(1)).default([]),
 });
 
 export type QaReport = z.infer<typeof qaReportSchema>;

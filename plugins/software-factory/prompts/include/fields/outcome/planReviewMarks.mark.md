@@ -1,0 +1,1 @@
+`helpful` when the finding changed or clarified the plan or caught a real issue, `unhelpful` when it was wrong, stale or noise; findings are advisory and you decide — the mark records whether it helped, not whether you obeyed it

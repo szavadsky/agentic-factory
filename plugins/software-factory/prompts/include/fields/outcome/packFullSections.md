@@ -1,0 +1,1 @@
+sections to paste in full this iteration; every section you omit renders as a one-line summary plus a pointer to the data file; name only sections whose full text could change the architect's work now, and return `[]` when nothing needs full detail

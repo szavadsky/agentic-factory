@@ -1,1 +1,0 @@
-- `verdict` on review steps, `decision` on the architect step.
