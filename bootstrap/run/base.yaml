@@ -13,9 +13,9 @@
 # primary); opencode-go paid ember + deepseek max on omp, pool 5; the opencode
 # harness reaches its own OpenCode Go workspace key, pool 2, so the CLI key
 # answering quota falls through to the omp leg (omp rotates its keys and stays
-# available); claude opus xhigh on claude-code, pool 5; codex sol/astra on
+# available); claude opus xhigh on claude-code, pool 3; codex sol/astra on
 # codex, pool 5. Roles: architect opus (claude-code→omp), implementer(+b)
-# helium→deepseek, escalation sol high, codereviewer sol max, plan-reviewer
+# helium→sonnet→deepseek, escalation sol high, codereviewer sol max, plan-reviewer
 # astra high, reviewer deepseek max, plan-checker deepseek max, qa free
 # ember→paid ember fallbacks, pm/digest/intent/steward/pack-preparer/researcher
 # paid ember on omp; overall parallel max 4.
@@ -27,7 +27,7 @@ aliases:
     subscription: claude
     fallbacks:
       - harness: omp
-        model: anthropic/claude-opus-5-5
+        model: anthropic/claude-opus-5-6
         effort: xhigh
         subscription: claude
   pm:
@@ -73,6 +73,10 @@ aliases:
     subscription: agy
     fallbacks:
       - harness: omp
+        model: anthropic/claude-sonnet-5-6
+        effort: high
+        subscription: claude
+      - harness: omp
         model: opencode-go/deepseek-v4.1-flash
         effort: max
         subscription: opencode-go
@@ -81,6 +85,10 @@ aliases:
     model: gemini-helium
     subscription: agy
     fallbacks:
+      - harness: omp
+        model: anthropic/claude-sonnet-5-6
+        effort: high
+        subscription: claude
       - harness: omp
         model: opencode-go/deepseek-v4.1-flash
         effort: max
@@ -252,16 +260,16 @@ harnesses:
 scouts:
   model: opencode-go/deepseek-v4.1-flash
 # Prices come from the harness or OpenRouter's model list (cached locally);
-# nothing is hardcoded here. OpenRouter spells point releases with a dot (5.5)
-# while the short alias and the omp ids use a dash (5-5), so they map explicitly
+# nothing is hardcoded here. OpenRouter spells point releases with a dot (5.6)
+# while the short alias and the omp ids use a dash (5-6), so they map explicitly
 # to the dotted row. The free ember id maps to the paid-equivalent
 # meta/muse-ember-1.1 row while free-tier turns stay $0 in both columns.
 # opencode-go/deepseek-v4.1-flash is mapped to DeepSeek's canonical
 # deepseek/deepseek-v4.1-flash-1214 row rather than OpenRouter's bare alias.
 priceIds:
-  opus: anthropic/claude-opus-5.5
-  anthropic/claude-opus-5-5: anthropic/claude-opus-5.5
-  anthropic/claude-sonnet-5-5: anthropic/claude-sonnet-5.5
+  opus: anthropic/claude-opus-5.6
+  anthropic/claude-opus-5-6: anthropic/claude-opus-5.6
+  anthropic/claude-sonnet-5-6: anthropic/claude-sonnet-5.6
   opencode/muse-ember-1.1-free: meta/muse-ember-1.1
   opencode-go/deepseek-v4.1-flash: deepseek/deepseek-v4.1-flash-1214
   opencode-go/muse-ember-1.1: meta/muse-ember-1.1
@@ -275,7 +283,7 @@ semaphores:
   - { name: opencode-go-free, max: 2 }
   - { name: opencode-go, max: 5 }
   - { name: opencode-harness-go, max: 2 }
-  - { name: claude, max: 5 }
+  - { name: claude, max: 3 }
   - { name: codex, max: 5 }
 
 limits:
