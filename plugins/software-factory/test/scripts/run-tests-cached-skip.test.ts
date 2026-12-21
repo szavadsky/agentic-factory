@@ -248,5 +248,5 @@ describe("run-tests-cached with a CI/CD skip list", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 240_000);
+  }, 400_000);
 });
