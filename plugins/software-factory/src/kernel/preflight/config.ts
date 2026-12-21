@@ -1,6 +1,5 @@
 /** Config checks: acpx options, binaries, aliases and tiers. */
 
-import fs from "node:fs";
 import path from "node:path";
 import { resolveAcpxCommand } from "../../harness/acpx/command.js";
 import { acpxOptionProblems } from "../../harness/acpx/options.js";
@@ -34,6 +33,7 @@ import {
   trivialFollowUpFindings,
 } from "./checks.js";
 import { requiredAliases, roleAliasFindings } from "./required-aliases.js";
+import { writableRoot } from "./writable.js";
 
 /**
  * The acpx adapter reads `options.args` and `options.env`; every other option
@@ -93,17 +93,6 @@ function binaryFinding(
       ? `acpx is not on PATH and the on-demand \`bunx acpx\` route cannot run: binary "bunx" is not executable or not on PATH`
       : `binary "${binary ?? harness}" is not executable or not on PATH`;
   findings.push({ file, key, message });
-}
-
-async function writable(dir: string): Promise<string | undefined> {
-  try {
-    await fs.promises.mkdir(dir, { recursive: true });
-    const probe = await fs.promises.mkdtemp(path.join(dir, ".preflight-"));
-    await fs.promises.rm(probe, { recursive: true, force: true });
-    return undefined;
-  } catch (err) {
-    return (err as Error).message;
-  }
 }
 
 function rootFinding(
@@ -288,7 +277,7 @@ export async function rootFindings(
   const findings: Finding[] = [];
   const worktreeProblem = inside(roots.worktreeRoot, roots.repoRoot)
     ? undefined
-    : await writable(roots.worktreeRoot);
+    : await writableRoot(roots.worktreeRoot);
   rootFinding(
     findings,
     files.run,
@@ -299,7 +288,7 @@ export async function rootFindings(
   );
   const sessionsProblem = inside(roots.sessionsDir, roots.repoRoot)
     ? undefined
-    : await writable(roots.sessionsDir);
+    : await writableRoot(roots.sessionsDir);
   rootFinding(
     findings,
     files.run,
@@ -310,7 +299,7 @@ export async function rootFindings(
   );
   const recordsProblem = inside(roots.recordsRoot, roots.repoRoot)
     ? undefined
-    : await writable(roots.recordsRoot);
+    : await writableRoot(roots.recordsRoot);
   rootFinding(
     findings,
     files.run,
