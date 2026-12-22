@@ -2,7 +2,6 @@
 
 import { z } from "zod";
 import { acpxConfigSchema } from "../../harness/acpx/config.js";
-import { CACHE_TTLS } from "../../harness/types.js";
 import { DEFAULT_POOL_RESET_MINUTES } from "../quota-pools.js";
 import { DEFAULT_HIERARCHY_DEPTH } from "../types.js";
 import {
@@ -20,6 +19,7 @@ import {
   timeoutsSchema,
 } from "./flow-schema.js";
 import { DEFAULT_PM_FLOW, pmSchema } from "./pm-schema.js";
+import { sessionsConfigSchema } from "./sessions-schema.js";
 import { projectTypeSchema } from "../project-types.js";
 import { slowFastModeSchema } from "../slow-fast-mode.js";
 import { semaphoreDeclarationsSchema } from "./semaphore-schema.js";
@@ -401,19 +401,7 @@ export const runConfigSchema = z
      */
     priceIds: z.record(z.string(), z.string().min(1)).default({}),
     limits: limitsSchema,
-    sessions: z
-      .object({
-        /** Empty resolves to <worktreeRoot>/.sessions, outside the repo. */
-        dir: z.string().default(""),
-        keepRuns: z.number().int().nonnegative().default(5),
-        /**
-         * Provider cache TTL from omp's enum. A declared sessions block must
-         * state it; an absent block keeps the factory's short window.
-         */
-        retention: z.enum(CACHE_TTLS),
-      })
-      .strict()
-      .default(() => ({ dir: "", keepRuns: 5, retention: "short" as const })),
+    sessions: sessionsConfigSchema,
     records: z
       .object({
         /** Empty resolves to <worktreeRoot>/.records, outside the repo. */

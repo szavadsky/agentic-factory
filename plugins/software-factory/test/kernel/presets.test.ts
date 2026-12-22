@@ -32,7 +32,12 @@ function presetsPart1() {
     const run: RunConfig = {
       aliases: {},
       limits: { iterations: 1, planCheckRounds: 2 },
-      sessions: { dir: "", keepRuns: 5, retention: "short" },
+      sessions: {
+        dir: "",
+        keepRuns: 5,
+        retention: "short",
+        acpxRetentionHours: 48,
+      },
       preset: "custom",
     } as RunConfig;
 
@@ -70,7 +75,12 @@ function presetsPart2() {
     const run: RunConfig = {
       aliases: {},
       limits: { iterations: 1, planCheckRounds: 2 },
-      sessions: { dir: "", keepRuns: 5, retention: "short" },
+      sessions: {
+        dir: "",
+        keepRuns: 5,
+        retention: "short",
+        acpxRetentionHours: 48,
+      },
       preset: "other",
     } as RunConfig;
 
@@ -103,7 +113,12 @@ function presetsPart3() {
       const run: RunConfig = {
         aliases: {},
         limits: { iterations: 1, planCheckRounds: 2 },
-        sessions: { dir: "", keepRuns: 5, retention: "short" },
+        sessions: {
+          dir: "",
+          keepRuns: 5,
+          retention: "short",
+          acpxRetentionHours: 48,
+        },
         preset,
       } as RunConfig;
       const lib = loadPrompts(process, os.tmpdir(), { run });
@@ -131,7 +146,12 @@ function presetsPart4() {
       const run: RunConfig = {
         aliases: {},
         limits: { iterations: 1, planCheckRounds: 2 },
-        sessions: { dir: "", keepRuns: 5, retention: "short" },
+        sessions: {
+          dir: "",
+          keepRuns: 5,
+          retention: "short",
+          acpxRetentionHours: 48,
+        },
         preset: "any",
       } as RunConfig;
       const lib = loadPrompts(process, os.tmpdir(), { run });
@@ -172,7 +192,12 @@ function presetsPart4() {
       const run = {
         aliases: {},
         limits: { iterations: 1, planCheckRounds: 2 },
-        sessions: { dir: "", keepRuns: 5, retention: "short" },
+        sessions: {
+          dir: "",
+          keepRuns: 5,
+          retention: "short",
+          acpxRetentionHours: 48,
+        },
         preset: "bare",
       } as RunConfig;
       const lib = loadPrompts(process, os.tmpdir(), { run });

@@ -960,7 +960,8 @@
           "default": {
             "dir": "",
             "keepRuns": 5,
-            "retention": "short"
+            "retention": "short",
+            "acpxRetentionHours": 48
           },
           "type": "object",
           "properties": {
@@ -998,6 +999,18 @@
                     "long",
                     "none"
                   ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "acpxRetentionHours": {
+              "anyOf": [
+                {
+                  "default": 48,
+                  "type": "number",
+                  "exclusiveMinimum": 0
                 },
                 {
                   "type": "null"

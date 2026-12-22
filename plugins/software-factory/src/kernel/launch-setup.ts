@@ -60,7 +60,7 @@ import {
   openRunLog,
   startRunLogHeartbeat,
 } from "./run-log.js";
-import { createLaunchSessions } from "./sessions.js";
+import { createLaunchSessions, reapAcpxSessions } from "./sessions.js";
 import { createDrainController, type DrainController } from "./signals.js";
 import { recordSlowFastMode } from "./slow-fast.js";
 import { createArtifactStore } from "./store-backend.js";
@@ -449,6 +449,7 @@ async function prepareRun(
     teardown.push(installRunLogTee(runLog));
     teardown.push(startRunLogHeartbeat(runLog, opts.runLogHeartbeatMs));
     logger.info(`[factory] run log: ${runLog.path}`);
+    await reapAcpxSessions(setup.configs.run.sessions, opts);
     if (refusal !== undefined && override !== undefined)
       await recordPinOverride(store, refusal, override);
     const slowFastMode = await recordSlowFastMode(store, setup.configs.run);

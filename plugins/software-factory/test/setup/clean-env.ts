@@ -11,7 +11,9 @@ delete process.env.FACTORY_RUN_CONFIG;
 // so every test path is already real.
 import fs from "node:fs";
 import os from "node:os";
+import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
+import { removeAtFileEnd } from "./tmp-cleanup.js";
 import {
   acquireTestSlot,
   TEST_SLOT_HELD_ENV,
@@ -23,6 +25,16 @@ import {
 } from "../../src/core/test-slots.js";
 
 process.env.TMPDIR = fs.realpathSync(os.tmpdir());
+
+// Keep launch-time ~/.acpx cleanup away from the operator's real store.
+const testHome = fs.mkdtempSync(
+  path.join(process.env.TMPDIR, "factory-test-home-"),
+);
+process.env.HOME = testHome;
+process.env.USERPROFILE = testHome;
+removeAtFileEnd(() => {
+  fs.rmSync(testHome, { recursive: true, force: true });
+});
 
 const workerId = process.env.BUN_TEST_WORKER_ID;
 delete process.env.BUN_TEST_WORKER_ID;

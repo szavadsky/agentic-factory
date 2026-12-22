@@ -1,0 +1,1 @@
+- Launch now prunes acpx session records and companion stream/lock files older than 48 hours from the global acpx store, configurable with `sessions.acpxRetentionHours`; live or recently used sessions and unrelated acpx state are kept.
