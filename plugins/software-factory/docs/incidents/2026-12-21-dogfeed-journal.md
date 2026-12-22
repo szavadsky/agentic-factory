@@ -398,3 +398,120 @@ escape path, and disposition.
   Loaded runs on a 20-core host, all passing: 3 sequential focused runs (wall
   30s, 27s, 47s; load 21-30), then 16 concurrent copies with the host test
   slot bypassed (wall 98-112s; load 25 → 59).
+
+## 15. `state-steering` gate budget below loaded suite wall
+
+- **Symptom:** the `state-steering` slow suite hit both a 600s and a 900s
+  deadline on a busy host even when the named case passed (`c-8cc4f74f9d`).
+- **Evidence:** `c-8cc4f74f9d` recorded `state-steering` green in 695.7s at
+  load 5-9, timing out at 600s and 900s at load 33-35, and green in 1405s with
+  `FACTORY_SUITE_TIMEOUT_SEC=3600`. `config/test-suites.json` puts 184 files in
+  `state-steering` (largest suite, including multi-launch store-backend tests).
+  After `gate-retry-headroom` (`33a20b448`), a 900s gate timeout reserves 120s
+  for retry and leaves only 780s for the initial sweep.
+- **Class:** misconfigured (`.factory/repo.yaml` `state-steering` `timeoutSec:
+  900` left 780s sweep headroom for a suite measured at 1405s under load).
+- **Escape path:** `scripts/run-tests-budget.ts` still enforces the outer gate
+  deadline (`1800s`) with 120s reserved for the single focused retry (1680s
+  sweep budget) and reports sweep vs retry deadline exhaustion separately.
+  `config/test-quarantine.json` and `flaky` gate adjudication cover repeat
+  offenders.
+- **Disposition:** fixed by `timing-sensitive-budgets-repair`: raised
+  `.factory/repo.yaml` `state-steering` `timeoutSec` from `900` to `1800`
+  (matching `windowsTimeoutSec: 1800`) and updated the comment explaining why
+  Linux uses 1800s. Splitting the 184-file suite remains outside this budget
+  repair.
+
+## 16. Named timing-sensitive test budgets audit and repair
+
+- **Symptom:** debts `00678-i3-gate-retry-headroom-implement-r1#2`,
+  `00858-i3-gate-retry-headroom-implement-r1#2`, and
+  `00707-i3-store-conflict-timeout-repair-implement-r1#3` tracked
+  timing-sensitive test budgets left outside `gate-retry-headroom` and
+  `store-conflict-timeout-repair`.
+- **Evidence:** measured on a 20-core host at load 16.6-29.4 after the
+  sequenced deps landed (`store-conflict-timeout-repair` `71e99d7bb`,
+  `turn-end-commit-load-repair` `f1e738666`, `gate-retry-headroom` `33a20b448`,
+  and `cicd-repair-8` `3e49c2449`):
+  - Already repaired by sequenced deps / prior commits:
+    - `test/kernel/store-backends-store-conflict.test.ts` and
+      `test/kernel/store-backends-operator-edit.test.ts`: `300_000` bound plus
+      `commit.gpgsign=false` in `test/helpers/tmp-repo.ts` (`71e99d7bb`, entry
+      12).
+    - `test/kernel/turn-end-commit.test.ts`: deterministic orphan-wait fix
+      (`f1e738666`, entry 14).
+    - `test/kernel/record-index.test.ts` test body only: `180_000`
+      (`3e49c2449`); its `beforeEach`/`afterEach` hooks stayed at Bun's
+      default timeout (5s standalone, 60s under runner `--timeout`) — fixed in
+      `timing-sensitive-budgets-repair` below.
+    - `test/kernel/status-write-cheap.test.ts`: hang guard `120_000` and test
+      timeout `180_000` (`3e49c2449`); measured 7.63s at load 21.99 (2 pass).
+    - `test/kernel/boundary-serialize.test.ts` merge-gate test: `300_000`
+      bound, `seq 1 6000`, `120_000` waits/deadline (`3e49c2449`).
+    - `test/kernel/store-backends-landing.test.ts` launch test 1: `180_000`
+      (`3e49c2449`).
+  - Repaired in `timing-sensitive-budgets-repair`:
+    - `test/kernel/record-index.test.ts`: added file-scoped
+      `setDefaultTimeout(180_000)` (dropping the redundant per-test `180_000`
+      argument), matching `validate-run-config.test.ts` and
+      `self-improve-saga.test.ts`. The prior `3e49c2449` change only widened
+      the `it(...)` body budget, leaving `afterEach`'s synchronous
+      `fs.rmSync(goalDir, { recursive: true, force: true })` over ~15,003
+      seeded files under Bun's default hook timeout (QA r1 reproduced 2 fails
+      in 4 runs at load 17-22: `a beforeEach/afterEach hook timed out for this
+      test` with all 20 expects executed). Empirically verified on Bun 1.4.5
+      that `setDefaultTimeout` covers both async and synchronous `afterEach`
+      hooks with and without `--timeout` (overriding a tighter CLI
+      `--timeout`). Verified 5/5 consecutive isolated runs without `--timeout` (17.81s, 9.91s, 10.31s, 8.93s, 6.63s at load 10.87-12.86) and 8/8 concurrent copies (16.61s-17.03s at load 9.57->11.56).
+    - `test/kernel/seam-marker-reap.test.ts`: `sleep 10` -> `sleep 300` (three
+      sites, matching `seam-reap-non-trapping.test.ts` in `3e49c2449`),
+      `timeoutSec: 0.3` -> `2` so `sh` installs its `TERM` trap before timeout
+      under load, and per-test timeouts `30_000` -> `180_000` (30s was shorter
+      than `waitForPid`'s `30_000 + SPAWN_ALLOWANCE_MS` = 34s POSIX / 50s
+      Windows default). Verified 4/4 pass in 4.61s at load 21.50 (baseline
+      11.39s at load 29.40; 20/20 concurrent pass before edit at load
+      16.56->19.96).
+    - `test/kernel/store-backends-landing.test.ts` test 2 (`aborts a mid-batch
+      conflict and replays per sha with the same report`): `60_000` ->
+      `180_000`. Whole file passed 3/3 in 34.02s at load 20.98 (baseline 97.70s
+      at load 18.83).
+    - `test/kernel/store-backends-merge.test.ts` test 1 (`merges alpha and
+      persists its artifacts through same-repo`): `60_000` -> `180_000`. Whole
+      file passed 3/3 in 23.64s at load 19.06 (baseline 22.26s at load 20.54).
+    - `test/kernel/steer-held-note.test.ts` (6 multi-launch tests): `60_000` ->
+      `180_000`. Whole file passed 6/6 in 60.55s at load 18.70 (baseline 36.76s
+      at load 22.28).
+    - `test/kernel/epic-drain-lift.test.ts` (8 flow-repo tests): `60_000` ->
+      `180_000`. Whole file passed 8/8 in 45.97s at load 19.89 (baseline 62.02s
+      at load 18.89).
+    - `test/kernel/boundary-serialize.test.ts` (2 remaining single-launch
+      containment tests): `60_000` -> `180_000`, matching `3e49c2449`. Whole
+      file passed 3/3 in 22.70s at load 21.61 (baseline 18.84s at load 24.47).
+  - Verified healthy without code changes (10x-26x per-test headroom, no
+    internal wall-clock race):
+    - `test/harness/acpx-compact.test.ts`: `setDefaultTimeout(60_000)` with no
+      wall-clock assertions (cache test freezes `Date` via fake clock). Passed
+      34.16s sequential at load 27.04 and 32.72s/33.76s in 6-way concurrent
+      load (load 19.72->20.90; ~4.2s/test avg).
+    - `test/cli/bootstrap-dispatch-slot.test.ts`: queued test checks
+      state-at-release (`ranBeforeRelease === false`) and timeout test checks
+      exit `124` against `AGENTD_HANGS`. Passed 23.66s sequential at load 25.29
+      and 11.31s/11.36s in 6-way concurrent load (~2.3s/spawn test avg).
+    - `test/harness/crash-details.test.ts`: 9 spawn tests at `60_000` with 30s
+      internal abort/ready timeouts. Passed 40.85s sequential at load 23.16 and
+      42.31s/51.73s in 6-way concurrent load (~4.5-5.7s/spawn test avg).
+    - `test/kernel/steer-held-note-drain.test.ts`: pure filesystem, passed
+      2.45s at load 20.54 (3 pass).
+- **Class:** misconfigured (per-test bounds of 30s-60s too tight for loaded
+  multi-launch, git-heavy, and seam-reap tests; `seam-marker-reap` also had a
+  0.3s `TERM`-trap startup margin and 10s sleepers); flaky-under-load risk
+  already resolved on the four verified-healthy files after `gpgsign=false`
+  (`71e99d7bb`) and `MAX_TEST_WORKERS=6` (`gate-load-budget`).
+- **Escape path:** widened timeouts still terminate hangs at `180_000` (or
+  `300_000` for multi-launch store-conflict/boundary tests); `finally` blocks
+  kill raised `sleep 300` helpers; `scripts/run-tests.ts` retries failed files
+  once with reserved headroom (`33a20b448`), and `config/test-quarantine.json`
+  plus `flaky` gate adjudication cover repeat offenders.
+- **Disposition:** closed across `store-conflict-timeout-repair` (`71e99d7bb`),
+  `turn-end-commit-load-repair` (`f1e738666`), `cicd-repair-8` (`3e49c2449`),
+  and `timing-sensitive-budgets-repair`. No cases needed quarantine.

@@ -182,7 +182,8 @@ describe("KERNEL0 scenario over every artifact backend", () => {
           repo.cleanup();
         }
       },
-      60_000,
+      // Two landing passes with batch abort and per-sha replay exceed 60 s under load.
+      180_000,
     );
 
     it.skipIf(process.platform === "win32")(
