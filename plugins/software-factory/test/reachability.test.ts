@@ -25,6 +25,8 @@ const ALLOWLIST: Record<string, string> = {
     "slot pool shapes: imported only by the pool and its runner script, never by production code",
   "src/schema-check.ts":
     "standalone schema-validation entrypoint invoked by bun, not imported by production",
+  "src/kernel/gate-roots.ts":
+    "shared gate root resolution for the schema-check entrypoint and gate scripts, not imported by production",
   "src/harness/lsp/frontmatter.ts":
     "standalone LSP entrypoint omp spawns by path, not imported by production",
   "src/harness/lsp/yaml-server.ts":

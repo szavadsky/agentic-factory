@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { resolveSchemaRoots, schemaCheck } from "../../src/schema-check.js";
+import { createTmpRepo } from "../helpers/tmp-repo.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runSchemaCheck, type SchemaRun } from "../helpers/schema-run.js";
 
@@ -184,3 +186,68 @@ function registerTreeUnderTestPart2(): void {
     }
   });
 }
+
+describe("direct schema-validation run", () => {
+  it("resolves the tree under test and the base artifact checkout", async () => {
+    const repo = createTmpRepo();
+    try {
+      repo.writeFile(".gitignore", ".factory/artifacts\n");
+      repo.writeFile(".factory/repo.yaml", "baseBranch: main\n");
+      repo.writeFile(".factory/run.yaml", "aliases: {}\n");
+      repo.writeFile(
+        ".factory/artifacts/demo/class.yaml",
+        "class: task\nslug: demo.task\n",
+      );
+      repo.commit("base checkout with artifacts");
+      const worktree = repo.createWorktree("task-branch");
+      fs.writeFileSync(
+        path.join(worktree, ".factory", "run.yaml"),
+        "aliases: {}\ndroppedKey: 1\n",
+      );
+      const pkg = path.join(worktree, "plugins", "software-factory");
+      fs.mkdirSync(pkg, { recursive: true });
+      const realWorktree = fs.realpathSync.native(worktree);
+      const realRepoDir = fs.realpathSync.native(repo.dir);
+      const roots = resolveSchemaRoots(pkg, {});
+      expect(fs.realpathSync.native(roots.treeRoot)).toBe(realWorktree);
+      expect(fs.realpathSync.native(roots.artifactRoot)).toBe(realRepoDir);
+      // With only FACTORY_REPO_ROOT set, the tree still resolves to the
+      // worktree under test and artifacts to the base checkout.
+      const repoOnlyRoots = resolveSchemaRoots(pkg, {
+        FACTORY_REPO_ROOT: repo.dir,
+      });
+      expect(fs.realpathSync.native(repoOnlyRoots.treeRoot)).toBe(realWorktree);
+      expect(fs.realpathSync.native(repoOnlyRoots.artifactRoot)).toBe(
+        realRepoDir,
+      );
+      // Empty env vars behave like unset vars.
+      const emptyEnvRoots = resolveSchemaRoots(pkg, {
+        FACTORY_REPO_ROOT: "",
+        FACTORY_TREE_ROOT: "",
+      });
+      expect(fs.realpathSync.native(emptyEnvRoots.treeRoot)).toBe(
+        fs.realpathSync.native(roots.treeRoot),
+      );
+      expect(fs.realpathSync.native(emptyEnvRoots.artifactRoot)).toBe(
+        fs.realpathSync.native(roots.artifactRoot),
+      );
+      expect(fs.realpathSync.native(emptyEnvRoots.treeRoot)).toBe(realWorktree);
+      expect(fs.realpathSync.native(emptyEnvRoots.artifactRoot)).toBe(
+        realRepoDir,
+      );
+      const result = await schemaCheck({
+        packageRoot: pkg,
+        artifactRoot: repoOnlyRoots.artifactRoot,
+        treeRoot: repoOnlyRoots.treeRoot,
+        runConfig: undefined,
+      });
+      const output = [...result.out, ...result.err].join("\n");
+      expect(result.code).toBe(1);
+      expect(output).toContain(
+        fs.realpathSync.native(path.join(worktree, ".factory", "run.yaml")),
+      );
+    } finally {
+      repo.cleanup();
+    }
+  }, 300_000);
+});

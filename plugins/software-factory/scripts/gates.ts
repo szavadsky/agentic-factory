@@ -8,22 +8,23 @@
  * promote time.
  *
  * Usage: bun scripts/gates.ts [package-dir] [gate]
- *   gate: typecheck | tests | format | lint | schema | schema-validation (default: all)
+ *   gate: typecheck | tests | format | lint | schema | schema-validation | fast (default: all)
  * `scripts/gates.sh` is the shell face of this file: one exec, no logic.
  *
  * The schema-validation gate also validates the repo's schema-enforced files.
  * The export carries only the package, so both roots arrive in the
  * environment: FACTORY_REPO_ROOT carries the artifact checkout (tasks, class,
  * outcomes) and FACTORY_TREE_ROOT the git toplevel of the tree under test
- * (its repo/run config and process override for schema-validation). A caller
- * may point FACTORY_REPO_ROOT at another checkout carrying the artifact tree
- * (e.g. the ops checkout).
+ * (its repo/run config and process override for schema-validation). Both
+ * roots are resolved via the shared `src/kernel/gate-roots.ts`, and direct
+ * schema-validation shares it. A caller may point FACTORY_REPO_ROOT at
+ * another checkout carrying the artifact tree (e.g. the ops checkout).
  * Otherwise the invoking directory wins when it carries the artifact tree; a
  * bare checkout (task worktree, merge scratch) falls back to the worktree on
  * the repo's base branch, where the operator runs, and finally to the
  * invoking directory.
  */
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -31,24 +32,35 @@ import type { Readable } from "node:stream";
 import { isWindowsPath } from "../src/core/checks/paths.js";
 import { stampScratchOwner } from "../src/core/scratch-owner.js";
 import { errorMessage, escapeRegExp } from "../src/core/text.js";
+import { gateArtifactRoot, gateTreeRoot } from "../src/kernel/gate-roots.js";
 import { ANSI } from "../src/kernel/gates-normalise.js";
 import { evictStaleTmp, STALE_TMP_MINUTES } from "./stale-tmp.js";
 
-/** Repo-config gate id to package script; `schema` is the short alias. */
-const GATE_SCRIPTS = new Map<string, string>([
-  ["typecheck", "typecheck"],
-  ["tests", "test:gate"],
-  ["format", "format"],
-  ["lint", "lint"],
-  ["schema", "schema-validation"],
-  ["schema-validation", "schema-validation"],
+/** Repo-config gate id to commands (`bun` args); `schema` is the short alias. */
+const GATE_COMMANDS = new Map<string, readonly (readonly string[])[]>([
+  ["typecheck", [["run", "typecheck"]]],
+  ["tests", [["run", "test:gate"]]],
+  ["format", [["run", "format"]]],
+  ["lint", [["run", "lint"]]],
+  ["schema", [["run", "schema-validation"]]],
+  ["schema-validation", [["run", "schema-validation"]]],
+  [
+    "fast",
+    [
+      ["run", "typecheck"],
+      ["scripts/run-tests.ts", "--suite", "fast"],
+      ["run", "format"],
+      ["run", "lint"],
+      ["run", "schema-validation"],
+    ],
+  ],
 ]);
 
 /** `all` runs these; the separate schema-validation id would only repeat one. */
 const ALL_GATES = ["typecheck", "tests", "format", "lint", "schema"] as const;
 
 const EXPECTED_GATES =
-  "typecheck, tests, format, lint, schema, schema-validation or all";
+  "typecheck, tests, format, lint, schema, schema-validation, fast or all";
 
 /** The export never carries dependencies or VCS data. */
 const EXCLUDED_ENTRIES = new Set(["node_modules", ".git"]);
@@ -58,88 +70,17 @@ function failUnknownGate(gate: string): never {
   process.exit(2);
 }
 
-/** The package script for one gate id; an unknown id stops before the export. */
-function scriptFor(gate: string): string {
-  const script = GATE_SCRIPTS.get(gate);
-  if (script === undefined) failUnknownGate(gate);
-  return script;
+/** The commands for one gate id; an unknown id stops before the export. */
+function commandsFor(gate: string): readonly (readonly string[])[] {
+  const commands = GATE_COMMANDS.get(gate);
+  if (commands === undefined) failUnknownGate(gate);
+  return commands;
 }
 
-/** Package scripts to run for one gate id; `all` expands to every gate. */
-function gateScripts(gate: string): string[] {
-  if (gate === "all") return ALL_GATES.map(scriptFor);
-  return [scriptFor(gate)];
-}
-
-/** True for an existing directory; also the shell's `[ -d ]` test. */
-function isExistingDir(target: string): boolean {
-  return fs.statSync(target, { throwIfNoEntry: false })?.isDirectory() ?? false;
-}
-
-/** The worktree on `base`, by its exact `branch refs/heads/<base>` line. */
-function worktreeForBranch(
-  porcelain: string,
-  base: string,
-): string | undefined {
-  const want = `branch refs/heads/${base}`;
-  let current: string | undefined;
-  for (const line of porcelain.split("\n")) {
-    if (line.startsWith("worktree ")) current = line.slice("worktree ".length);
-    else if (line === want) return current;
-  }
-  return undefined;
-}
-
-/**
- * The checkout carrying the artifact tree. The kernel spawns gates from a task
- * worktree or merge scratch, where .factory/artifacts is gitignored, so the
- * base-branch worktree is the schema gate's tree.
- */
-function artifactCheckout(): string | undefined {
-  let config: string;
-  try {
-    config = fs.readFileSync(".factory/repo.yaml", "utf8");
-  } catch {
-    // No repo config here: a package-only export or an outside fixture.
-    return undefined;
-  }
-  const base = /^baseBranch:.*$/m
-    .exec(config)?.[0]
-    .replace(/^baseBranch:[ \t]*/, "")
-    .replace(/["'\s]/g, "");
-  if (!base) return undefined;
-  const listed = spawnSync("git", ["worktree", "list", "--porcelain"], {
-    windowsHide: true,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"],
-  });
-  if (listed.status !== 0) return undefined;
-  const worktree = worktreeForBranch(listed.stdout, base);
-  if (!worktree) return undefined;
-  const artifacts = path.join(worktree, ".factory/artifacts");
-  return isExistingDir(artifacts) ? worktree : undefined;
-}
-
-/** The artifact checkout, defaulted when the caller exported no root. */
-function repoRoot(): string {
-  const configured = process.env.FACTORY_REPO_ROOT;
-  if (configured) return configured;
-  const cwd = process.cwd();
-  if (isExistingDir(path.join(cwd, ".factory/artifacts"))) return cwd;
-  return artifactCheckout() ?? cwd;
-}
-
-/** The git toplevel of the tree under test, or the invoking directory. */
-function treeRoot(): string {
-  const configured = process.env.FACTORY_TREE_ROOT;
-  if (configured) return configured;
-  const toplevel = spawnSync("git", ["rev-parse", "--show-toplevel"], {
-    windowsHide: true,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"],
-  });
-  const found = toplevel.status === 0 ? toplevel.stdout.trim() : "";
-  return found || process.cwd();
+/** Commands to run for one gate id; `all` expands to every gate. */
+function gateCommands(gate: string): (readonly string[])[] {
+  if (gate === "all") return ALL_GATES.flatMap(commandsFor);
+  return [...commandsFor(gate)];
 }
 
 /** Copies the package tree without node_modules/.git, as tar's excludes did. */
@@ -305,9 +246,10 @@ async function runScript(
 async function main(): Promise<number> {
   const [packageArg, gateArg] = process.argv.slice(2);
   const pkg = path.resolve(packageArg || path.resolve(import.meta.dir, ".."));
-  const scripts = gateScripts(gateArg || "all");
-  process.env.FACTORY_REPO_ROOT = repoRoot();
-  process.env.FACTORY_TREE_ROOT = treeRoot();
+  const commands = gateCommands(gateArg || "all");
+  const cwd = process.cwd();
+  process.env.FACTORY_REPO_ROOT = gateArtifactRoot(cwd);
+  process.env.FACTORY_TREE_ROOT = gateTreeRoot(cwd);
 
   const tmpRoot = (process.env.TMPDIR || os.tmpdir()).replace(/\/+$/, "");
   const tmp = fs.mkdtempSync(`${tmpRoot}/factory-gates.`);
@@ -337,8 +279,8 @@ async function main(): Promise<number> {
       rewrite,
     );
     if (installed !== 0) return installed;
-    for (const script of scripts) {
-      const code = await runScript("bun", ["run", script], tmp, rewrite);
+    for (const command of commands) {
+      const code = await runScript("bun", command, tmp, rewrite);
       rewriteGateReport(rewrite);
       if (code !== 0) return code;
     }
