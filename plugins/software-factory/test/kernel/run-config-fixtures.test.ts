@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
@@ -20,6 +20,11 @@ import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { createAcpxStub } from "../harness/acpx-stub.js";
 import type { AcpxStub } from "../harness/acpx-stub-types.js";
 import { preflightRefusal } from "./preflight-helpers.js";
+
+// Each preflight case creates a temp git repo and probes two fake-acpx models
+// (three stub spawns each, under PROBE_TIMEOUT_SEC=120); match the 180s budget
+// so multi-worktree load does not trip the runner's 60s cap.
+setDefaultTimeout(180_000);
 
 const FIXTURE_DIR = path.resolve(import.meta.dir, "../fixtures/run-configs");
 const REPO_YAML =

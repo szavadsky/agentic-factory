@@ -440,5 +440,5 @@ function registerExhaustedPoolPersistencePart3(): void {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  }, 180_000);
 }
