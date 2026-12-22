@@ -344,7 +344,15 @@ function registerGateAdmission(): void {
     expect(gateCpusEnv([TESTS_GATE, "lint-gate"], semaphores)).toEqual({
       [GATE_CPUS_ENV]: expectedCpus(4),
     });
-    expect(gateCpusEnv([], semaphores)).toBeUndefined();
+    expect(gateCpusEnv([], semaphores)).toEqual({
+      [GATE_CPUS_ENV]: undefined,
+    });
+    expect(gateCpusEnv([TESTS_GATE], undefined)).toEqual({
+      [GATE_CPUS_ENV]: undefined,
+    });
+    expect(gateCpusEnv(["unknown"], semaphores)).toEqual({
+      [GATE_CPUS_ENV]: undefined,
+    });
   });
 
   it("runs three task gates two at a time under max 2, each with its CPU share", async () => {
@@ -418,19 +426,35 @@ function registerGateAdmission(): void {
     }
   });
 
-  it("exports no CPU share to a gate that holds no semaphore", async () => {
+  it("clears an inherited CPU share for a gate that holds no semaphore and overrides it for one that does", async () => {
     const dir = makeTmp("gate-no-share-");
+    const saved = process.env[GATE_CPUS_ENV];
+    process.env[GATE_CPUS_ENV] = "3";
     try {
-      const { res } = await runDeclaredGate(
+      const semaphores = new Semaphores([{ name: TESTS_GATE, max: 2 }]);
+      const plain = await runDeclaredGate(
         dir,
         {
           id: "plain",
           command: "printf '%s' \"${FACTORY_GATE_CPUS-unset}\"",
         },
-        new Semaphores([{ name: TESTS_GATE, max: 2 }]),
+        semaphores,
       );
-      expect(res.stdout).toBe("unset");
+      expect(plain.res.stdout).toBe("unset");
+
+      const held = await runDeclaredGate(
+        dir,
+        {
+          id: "held",
+          command: "printf '%s' \"${FACTORY_GATE_CPUS-unset}\"",
+          semaphores: [TESTS_GATE],
+        },
+        semaphores,
+      );
+      expect(held.res.stdout).toBe(expectedCpus(2));
     } finally {
+      if (saved === undefined) delete process.env[GATE_CPUS_ENV];
+      else process.env[GATE_CPUS_ENV] = saved;
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });

@@ -204,7 +204,7 @@ function readFlakes(flakePath: string | undefined): {
 async function runGateUnheld(
   cwd: string,
   gate: GateConfig,
-  extraEnv?: Record<string, string>,
+  extraEnv?: Record<string, string | undefined>,
   signal?: AbortSignal,
   os?: GateOs,
 ): Promise<DeclaredGateRun> {
@@ -215,7 +215,7 @@ async function runGateUnheld(
   }
   const flakePath = gateFlakePath(gate, cwd);
   if (flakePath) fs.rmSync(flakePath, { force: true });
-  const commandEnv: Record<string, string> = {
+  const commandEnv: Record<string, string | undefined> = {
     ...(extraEnv ?? {}),
     ...(paths.junit ? { FACTORY_JUNIT_PATH: paths.junit } : {}),
     ...(paths.sarif ? { FACTORY_SARIF_PATH: paths.sarif } : {}),

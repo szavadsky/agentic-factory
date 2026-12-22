@@ -535,8 +535,8 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   dispatch admits a turn whose fallback-chain tier has every semaphore free and
   falls back to the next tier when one is taken. `limits.overallSemaphore` names the semaphore every dispatch-admitted agent turn holds around its harness calls; `limits.scriptSemaphore` names the semaphore script-only turns hold, defaulting to an implicit `script` semaphore (max 8) when unset and undeclared, so existing configs keep working. Script-only turns—gates/checks, merges, commits, sync/base-advance/cut-gates and settlement—hold only the script semaphore and never the agentic step, harness, subscription or overall counts. A reference to an undeclared explicit name, or two layers declaring one name with different maxes, is a pre-flight finding. A gate holding a semaphore exports `FACTORY_GATE_CPUS`
   (host cores divided by the largest `max` it holds, floored at one), the tests
-  runner caps it at 12 for its sweep and retry, and a gate holding none exports
-  nothing.
+  runner caps it at 12 for its sweep and retry, and a gate holding none clears any
+  inherited value.
 - `quota`: a quota stop's pool is latched until the provider-stated reset
   (capped by `maxResetMinutes`), or for the pool's `perSubscription` interval
   when the stop states none, else `resetMinutes` (default 300). The latches
