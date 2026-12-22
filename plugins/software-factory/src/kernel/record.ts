@@ -116,6 +116,7 @@ export async function finishChecks(
     preexisting?: ReadonlySet<string>;
     tree?: string;
     reusedFrom?: StepRecord;
+    cause?: Cause;
   } = {},
 ): Promise<StepRecord> {
   const started = Date.parse(turn.meta.startedAt);
@@ -131,6 +132,7 @@ export async function finishChecks(
     wallMs: reused ? 0 : wallMs,
     ...(reused ? { reusedFrom: reused.seq } : {}),
     ...(opts.tree !== undefined ? { tree: opts.tree } : {}),
+    ...(opts.cause !== undefined ? { cause: opts.cause } : {}),
   });
 }
 
