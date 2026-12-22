@@ -45,6 +45,7 @@ describe("harness binary resolution", () => {
   harnessBinaryResolutionPart2();
   harnessBinaryResolutionPart3();
   harnessBinaryResolutionPart4();
+  harnessBinaryResolutionPart5();
 });
 
 function harnessBinaryResolutionPart1() {
@@ -193,6 +194,39 @@ function harnessBinaryResolutionPart4() {
       }
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
+
+function harnessBinaryResolutionPart5() {
+  it("resolves a bare raw agent from PATH, then the plugin bin dir", () => {
+    const onPathDir = tmpDir();
+    const pluginDir = tmpDir();
+    try {
+      const onPath = executable(onPathDir, "agent-on-path");
+      executable(pluginDir, "agent-on-path");
+      const plugin = executable(pluginDir, "agent-plugin");
+      const out = probe(
+        onPathDir,
+        `import { resolveRawAgentBinary, resolveRawAgentCommand } from ${JSON.stringify(ACPX_COMMAND)};
+console.log(JSON.stringify({
+  onPath: resolveRawAgentCommand("agent-on-path acp", ${JSON.stringify(pluginDir)}),
+  pluginCommand: resolveRawAgentCommand("agent-plugin acp", ${JSON.stringify(pluginDir)}),
+  pluginBinary: resolveRawAgentBinary("agent-plugin", ${JSON.stringify(pluginDir)}),
+  missing: resolveRawAgentBinary("agent-missing", ${JSON.stringify(pluginDir)}),
+  explicit: resolveRawAgentCommand("/opt/agent/bin/agent-x acp", ${JSON.stringify(pluginDir)}),
+}));`,
+      );
+      expect(JSON.parse(out)).toEqual({
+        onPath: `${onPath} acp`,
+        pluginCommand: `${plugin} acp`,
+        pluginBinary: plugin,
+        missing: "agent-missing",
+        explicit: "/opt/agent/bin/agent-x acp",
+      });
+    } finally {
+      fs.rmSync(onPathDir, { recursive: true, force: true });
+      fs.rmSync(pluginDir, { recursive: true, force: true });
     }
   });
 }

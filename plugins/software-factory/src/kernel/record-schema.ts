@@ -24,7 +24,12 @@ import {
   devPipelineOutcomeSchema,
   outcomeSchema,
 } from "./types/outcome.js";
-import type { ParkEvidence, StepRecord, WorkEdits } from "./types/records.js";
+import type {
+  ParkEvidence,
+  ReviewedHead,
+  StepRecord,
+  WorkEdits,
+} from "./types/records.js";
 import { causeSchema } from "./types/state.js";
 
 /** Evaluates to `true` only when `Inferred` covers every key of `Target` (including optional) and admits no unretired extra keys. */
@@ -166,6 +171,11 @@ const refMoveSchema = z.object({
   to: z.string(),
 });
 
+const reviewedHeadSchema = z.object({
+  repoRoot: z.string().min(1),
+  commit: z.string().min(1),
+});
+
 const baseFallbackSchema = z.object({
   repoRoot: z.string().min(1),
   predecessorBranch: z.string().min(1),
@@ -253,6 +263,8 @@ const rawStepRecordSchema = z
     iteration: z.number().int(),
     slug: z.string().optional(),
     step: z.string().min(1),
+    prompt: z.string().min(1).optional(),
+    reviewedHeads: z.array(reviewedHeadSchema).optional(),
     round: z.number().int(),
     actor: z.enum(["agent", "script"]),
     owner: recordOwnerSchema.optional(),
@@ -346,4 +358,7 @@ type _ExactStepRecord = AssertTrue<
 >;
 type _ExactParkEvidence = AssertTrue<
   ExactKeys<ParkEvidence, z.infer<typeof parkEvidenceSchema>>
+>;
+type _ExactReviewedHead = AssertTrue<
+  ExactKeys<ReviewedHead, z.infer<typeof reviewedHeadSchema>>
 >;

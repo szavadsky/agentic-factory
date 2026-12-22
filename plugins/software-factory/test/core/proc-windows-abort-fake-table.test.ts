@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import { describe, expect, it } from "bun:test";
 import { hostOs } from "../../src/core/os/index.js";
 import type { WindowsProcessRow } from "../../src/core/os/types.js";
@@ -192,7 +193,7 @@ describe("runProcess late kill vs pid reuse (fake Windows table)", () => {
             // Anchor the abort to onSpawn: begin() arms the 2 s timeout in
             // the same synchronous step, so spawn and ready-file lag under
             // load cannot eat the window between the abort kill, the
-            // timeout kill and the 100 ms grace finish.
+            // timeout kill and the stream grace finish.
             abortTimer = setTimeout(() => controller.abort(), 1950);
           },
           // The first kill that proves identity signals, then the token
@@ -265,7 +266,7 @@ describe("runProcess unverified identity (fake Windows table)", () => {
       fakeWindowsOs(rows, kills),
     );
     // Wait for the registered spawn, not a fixed sleep: under load the spawn
-    // outlasts 100 ms, and aborting before registration is never wired.
+    // outlasts a short fixed sleep, and aborting before registration is never wired.
     await spawned;
     if (row === "mismatched") {
       const recorded = rows[0];
@@ -393,6 +394,61 @@ describe("runProcess unverified identity (fake Windows table)", () => {
       expect(res.code).toBe(0);
       expect(reads).toBeGreaterThanOrEqual(1);
       expect(kills).toEqual([]);
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
+describe("runProcess single-shot finalization", () => {
+  it(
+    "runs terminal cleanup once when close and deferred grace finish overlap",
+    async () => {
+      const controller = new AbortController();
+      let removeCount = 0;
+      const origRemove = controller.signal.removeEventListener.bind(
+        controller.signal,
+      );
+      controller.signal.removeEventListener = (...args) => {
+        removeCount += 1;
+        return origRemove(...args);
+      };
+
+      let decoderEndCount = 0;
+      const origEnd = StringDecoder.prototype.end;
+      StringDecoder.prototype.end = function (...args) {
+        decoderEndCount += 1;
+        return origEnd.apply(this, args);
+      };
+
+      let grandchildPid = 0;
+      try {
+        const res = await runProcess({
+          cmd: [
+            process.execPath,
+            "-e",
+            `const { spawn } = require('node:child_process'); ` +
+              `const g = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 5000)'], ` +
+              `{ detached: true, stdio: 'inherit', windowsHide: true }); ` +
+              `console.log(g.pid); process.exit(0);`,
+          ],
+          cwd: process.cwd(),
+          signal: controller.signal,
+        });
+        grandchildPid = Number(res.stdout.trim());
+        // Let any queued deferred grace setImmediate run after close.
+        await sleep(50);
+        expect(res.code).toBe(0);
+        expect(removeCount).toBe(1);
+        expect(decoderEndCount).toBe(2);
+      } finally {
+        StringDecoder.prototype.end = origEnd;
+        controller.signal.removeEventListener = origRemove;
+        if (grandchildPid > 0) {
+          try {
+            process.kill(grandchildPid, "SIGKILL");
+          } catch {}
+        }
+      }
     },
     TEST_TIMEOUT_MS,
   );

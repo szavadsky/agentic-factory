@@ -19,6 +19,30 @@
       "type": "string",
       "minLength": 1
     },
+    "prompt": {
+      "type": "string",
+      "minLength": 1
+    },
+    "reviewedHeads": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "repoRoot": {
+            "type": "string",
+            "minLength": 1
+          },
+          "commit": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "repoRoot",
+          "commit"
+        ]
+      }
+    },
     "round": {
       "type": "integer",
       "minimum": -9007199254740991,

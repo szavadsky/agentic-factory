@@ -17,6 +17,7 @@ function fixturePackage(): string {
     "src",
     "schemas",
     "config",
+    "schemas",
     "package.json",
     "bun.lock",
     "tsconfig.json",
