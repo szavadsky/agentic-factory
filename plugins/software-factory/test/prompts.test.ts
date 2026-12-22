@@ -325,7 +325,7 @@ function promptsSchemaSkeletonsPart3() {
 function promptsSchemaSkeletonsPart4() {
   it("renders the fields a prompt author writes", () => {
     expect(skeletonKeys(taskFrontmatterVar())).toEqual(
-      "slug title type deps relatedIntentSlugs epic tier revision base milestone concerns source design envNotes repairTurns turnMinutes advisory fixes".split(
+      "slug title type deps relatedIntentSlugs epic tier revision base replaces milestone concerns source design envNotes repairTurns turnMinutes advisory fixes".split(
         " ",
       ),
     );
@@ -345,6 +345,7 @@ function promptsSchemaSkeletonsPart6() {
       "tier: escalation",
       "revision: 1",
       "base: auth.probe",
+      "replaces: [beta]",
       "milestone: auth-refresh",
       "concerns: [c-0123456789]",
       "source: Milestone auth / refresh",
