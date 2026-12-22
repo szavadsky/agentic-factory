@@ -1,7 +1,10 @@
 import fs from "node:fs";
-import { fakeVisibleAsk } from "../../src/harness/fake/index.js";
+import {
+  fakeVisibleAsk,
+  visibleAskText,
+} from "../../src/harness/fake/index.js";
 
-/** The task-turn variables the turn-map fixtures share. */
+/** The task-turn variables the launch-folder fixtures share. */
 export const implementerVars = {
   task_path: "/g/tasks/a.md",
   report_path: "",
@@ -22,24 +25,18 @@ export function large(label: string): string {
   ).join("\n");
 }
 
-/** The map path the instruction's opening pointer names. */
-export function mapPathOf(prompt: string): string {
-  const match = /Context map prepared for you: `([^`]+)`/.exec(prompt);
-  if (!match) throw new Error(`no context map pointer in prompt:\n${prompt}`);
+/** The launch folder the instruction's opening folder block names. */
+export function folderOf(prompt: string): string {
+  const match = /Prepared for this turn: `([^`]+)`/.exec(prompt);
+  if (!match) throw new Error(`no launch folder pointer in prompt:\n${prompt}`);
   return match[1]!;
 }
 
-/** The instruction plus its turn-map contents: what the agent can read. */
-export function promptWithMap(req: { prompt: string }): string {
+/** The instruction plus its launch-folder contents: what the agent can read. */
+export function promptWithFolder(req: { prompt: string }): string {
   const captured = fakeVisibleAsk(req);
   if (captured !== undefined) return captured;
-  const pointer = /Context map prepared for you: `([^`]+)`/.exec(req.prompt);
-  if (!pointer) return req.prompt;
-  try {
-    return `${req.prompt}\n${fs.readFileSync(pointer[1]!, "utf8")}`;
-  } catch {
-    return req.prompt;
-  }
+  return visibleAskText(req.prompt);
 }
 
 /** Remove a temp dir, retrying on Windows EBUSY file-lock flakes. */

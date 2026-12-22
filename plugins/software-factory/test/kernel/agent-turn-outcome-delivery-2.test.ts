@@ -7,7 +7,7 @@ import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor, setupAgentRuntime } from "./agent-runtime-fixtures.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const vars = {
   turn: "boundary",
@@ -110,7 +110,7 @@ async function resolvesDebtClosedIdAgainstRecordsPart2(
   });
   let repairAsk = "";
   fake.script((req, ctx) => {
-    repairAsk = promptWithMap(req);
+    repairAsk = promptWithFolder(req);
     ctx.writeOutcome({ status: "done", summary: "repaired" });
     return fakeTurnResult(req);
   });
@@ -196,7 +196,7 @@ function registerDeliveryGuardPart1(): void {
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
-        repair = promptWithMap(req);
+        repair = promptWithFolder(req);
         ctx.writeOutcome({ status: "done", summary: "still no verdict" });
         return fakeTurnResult(req);
       });
@@ -237,7 +237,7 @@ function registerDeliveryGuardPart2(): void {
       let repairAsk = "";
       for (let attempt = 0; attempt < 2; attempt += 1) {
         fake.script((req, ctx) => {
-          if (attempt === 1) repairAsk = promptWithMap(req);
+          if (attempt === 1) repairAsk = promptWithFolder(req);
           ctx.writeOutcome({
             status: "done",
             summary: "more work remains",
@@ -315,7 +315,7 @@ function registerDeliveryGuardPart4(): void {
       });
       let repairAsk = "";
       fake.script((req, ctx) => {
-        repairAsk = promptWithMap(req);
+        repairAsk = promptWithFolder(req);
         ctx.writeOutcome({ status: "done", summary: "repaired" });
         return fakeTurnResult(req);
       });

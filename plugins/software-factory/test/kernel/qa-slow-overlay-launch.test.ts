@@ -17,7 +17,7 @@ import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
 import { approver } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
 import { gatesYaml, launchWith, runYaml } from "./tester-helpers.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const SLOW_GATES = [
   "{ id: fast, command: 'true' }",
@@ -59,7 +59,7 @@ async function qaPromptUnder(mode: string): Promise<string> {
     );
     const first = qa[0];
     if (!first) throw new Error("the launch ran no QA turn");
-    return promptWithMap(first);
+    return promptWithFolder(first);
   } finally {
     cleanup(goal);
   }

@@ -22,7 +22,7 @@ import {
 } from "./e2e-helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 const ANNOTATED = "# Goal\n\n[[TestGoal]] Test goal.\n";
 function intentPath(goalDir: string): string {
   return path.join(goalDir, "intent.md");
@@ -73,8 +73,8 @@ describe("front slug triage", () => {
       harness.script((req, ctx) => {
         expect(fakeTurnIdentity(req).step).toBe("intent");
         expect(req.model.id).toBe("fake-intent");
-        expect(promptWithMap(req)).toContain("## Annotate");
-        expect(promptWithMap(req)).toContain(
+        expect(promptWithFolder(req)).toContain("## Annotate");
+        expect(promptWithFolder(req)).toContain(
           "the goal intent carries no [[Slug]] annotations",
         );
         fs.writeFileSync(
@@ -131,10 +131,10 @@ describe("front slug triage", () => {
       harness.script(classifyBigger(goal));
       harness.script((req, ctx) => {
         expect(fakeTurnIdentity(req).step).toBe("intent");
-        expect(promptWithMap(req)).toContain(
+        expect(promptWithFolder(req)).toContain(
           'without a [[Slug]] annotation: "Docs"',
         );
-        expect(promptWithMap(req)).not.toContain('"Build"');
+        expect(promptWithFolder(req)).not.toContain('"Build"');
         fs.writeFileSync(
           intentPath(goal.goalDir),
           "# Build\n\n[[BuildDemo]] Build the demo.\n\n# Docs\n\n[[ShipDocs]] Ship the docs.\n",
@@ -267,7 +267,7 @@ describe("slug triage turn", () => {
       harness.script((req, ctx) => {
         expect(fakeTurnIdentity(req).step).toBe("intent");
         expect(req.model.id).toBe("fake-intent");
-        expect(promptWithMap(req)).toContain("## Annotate");
+        expect(promptWithFolder(req)).toContain("## Annotate");
         fs.writeFileSync(intentPath(goalDir), ANNOTATED, "utf8");
         ctx.writeOutcome(outcome({ summary: "annotated" }));
         return fakeTurnResult(req);
@@ -411,7 +411,7 @@ describe("slug triage turn", () => {
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        expect(promptWithMap(req)).toContain(
+        expect(promptWithFolder(req)).toContain(
           "changed beyond its slug annotations",
         );
         fs.writeFileSync(
@@ -471,7 +471,7 @@ describe("slug triage turn", () => {
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        expect(promptWithMap(req)).toContain(
+        expect(promptWithFolder(req)).toContain(
           "changed beyond its slug annotations",
         );
         fs.writeFileSync(intentPath(goalDir), ANNOTATED, "utf8");

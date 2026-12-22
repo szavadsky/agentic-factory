@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { cleanup, expectLaunch, makeGoal } from "./e2e-helpers.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const WIDGET_REPAIR = [
   "Ask for the {{ DELIVERABLE }} at {{ OUTCOME_PATH }}.",
@@ -42,7 +42,7 @@ function repairConfigPart1() {
       await expectLaunch(1, goal.repo, harness);
 
       expect(harness.calls).toHaveLength(2);
-      expect(promptWithMap(harness.calls[1]!)).toContain(
+      expect(promptWithFolder(harness.calls[1]!)).toContain(
         "Ask for the widgets at",
       );
       const summary = fs.readFileSync(
@@ -74,7 +74,7 @@ function repairConfigPart2() {
       await expectLaunch(1, goal.repo, harness);
 
       expect(harness.calls).toHaveLength(2);
-      expect(promptWithMap(harness.calls[1]!)).toContain(
+      expect(promptWithFolder(harness.calls[1]!)).toContain(
         "Ask for the class, task, and pack at",
       );
     } finally {

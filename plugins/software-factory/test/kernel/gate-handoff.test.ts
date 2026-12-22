@@ -6,7 +6,7 @@ import { task } from "./helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 describe("gate-handoff-log", () => {
   it("passes the checks result, tree and log to the reviewer", async () => {
@@ -52,7 +52,7 @@ describe("gate-handoff-log", () => {
         });
         // Review turn.
         harness.script((req, ctx) => {
-          prompts.push(promptWithMap(req));
+          prompts.push(promptWithFolder(req));
           ctx.writeOutcome(
             outcome({
               summary: "approved",

@@ -29,8 +29,7 @@ is relative to that parent.
   task worktree per project under `<worktreeRoot>/<goal>-tasks/<slug>/`,
   mirrored to the project's workspace-relative path (`app`, `a/b/app`,
   `lib`, …) — not a per-repo id segment.
-- Goal artifacts, sessions and kernel records live under `<worktreeRoot>`
-  (`artifacts/<goal>`, `.records`, `.sessions`), outside every checkout.
+- Goal artifacts, sessions, agent launch folders and kernel records live under `<worktreeRoot>` (`artifacts/<goal>`, `.records`, `.sessions`, `.folders`), outside every checkout.
 - Task gates run once in the combined parent; pre-flight checks every
   project's roots and base branch, and records base gates per project.
 

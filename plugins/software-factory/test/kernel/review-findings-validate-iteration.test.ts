@@ -11,7 +11,7 @@ import { task } from "./helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 function validateFlow(iterateAuthor: boolean): Record<string, FlowDefinition> {
   return {
@@ -97,7 +97,7 @@ describe("review findings validate: aggregation", () => {
         harness.script(
           (req, ctx) => {
             adjudications += 1;
-            adjudicatorPrompt = promptWithMap(req);
+            adjudicatorPrompt = promptWithFolder(req);
             ctx.writeOutcome(
               outcome({
                 summary: "merged",
@@ -131,7 +131,7 @@ describe("review findings validate: author iteration", () => {
       tasks: [task("task", { scope: ["task.txt"] })],
       script: (harness) => {
         const implement: FakeTurnHandler = (req, ctx) => {
-          implementPrompts.push(promptWithMap(req));
+          implementPrompts.push(promptWithFolder(req));
           const version = implementPrompts.length;
           fs.writeFileSync(
             path.join(req.cwd!, "task.txt"),

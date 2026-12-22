@@ -103,7 +103,12 @@ async function runChainTier(
   outcomePath: string,
   timeouts: Timeouts,
 ): Promise<TurnResult> {
-  const addDirs = goalCheckoutAddDirs(runtime, spec.cwd);
+  const addDirs = [
+    ...(goalCheckoutAddDirs(runtime, spec.cwd) ?? []),
+    ...(spec.launchFolder !== undefined ? [spec.launchFolder] : []),
+    ...(spec.extraDirs ?? []),
+  ];
+  const trustedDirs = addDirs.length > 0 ? [...new Set(addDirs)] : undefined;
   try {
     return await turnWithTimeout(
       tier.harness,
@@ -114,7 +119,7 @@ async function runChainTier(
         prompt: ask,
         ...(current ? { session: current } : {}),
         outcomePath,
-        ...(addDirs ? { addDirs } : {}),
+        ...(trustedDirs ? { addDirs: trustedDirs } : {}),
         records: {
           root: runtime.paths.recordsRoot,
           grant:

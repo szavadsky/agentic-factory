@@ -1,0 +1,59 @@
+/** Identity, paths and prepared content shapes of a turn's launch folder. */
+
+import type { PromptLibrary } from "../prompts.js";
+import type { KernelRuntime, RecordStart } from "../types.js";
+
+/** What a launch folder belongs to: one session owner, or one task step. */
+export type LaunchFolderIdentity =
+  | {
+      kind: "architect";
+      goal: string;
+      /** `main` or the epic id whose subarchitect session the step shares. */
+      owner: string;
+    }
+  | {
+      kind: "task";
+      goal: string;
+      slug: string;
+      step: string;
+    }
+  | {
+      kind: "step";
+      goal: string;
+      step: string;
+      /** `main` or the epic whose goal-level turn this is. */
+      scope: string;
+    };
+
+/** One rendered ask with the prepared context files it needs. */
+export interface PreparedFolderAsk {
+  instruction: string;
+  /** Step-relative files: `validate.ts` and `context/<name>.md`. */
+  files: Record<string, string>;
+}
+
+/** Metadata a turn contributes to its launch folder's manifest. */
+export type LaunchFolderMeta = Pick<
+  RecordStart,
+  "iteration" | "slug" | "round" | "revision" | "architect" | "base"
+>;
+
+/** Identity, path and content of one prepared turn folder. */
+export interface LaunchFolderSessionOptions {
+  runtime: KernelRuntime;
+  identity: LaunchFolderIdentity;
+  step: string;
+  promptName: string;
+  outcomePath: string;
+  cwd: string;
+  meta: LaunchFolderMeta;
+  /** Git HEAD of the working directory at prepare time, when readable. */
+  head?: string;
+  library: PromptLibrary;
+}
+
+/** The pinned CLI invocation a launch folder's validation script forwards to. */
+export interface ValidationArgv {
+  execPath: string;
+  args: string[];
+}

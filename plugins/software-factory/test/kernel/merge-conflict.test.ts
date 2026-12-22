@@ -31,7 +31,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 function registerMergeConflictsPart1(): void {
   it("defers a steward leg that stops on infra and names it at the stop", async () => {
@@ -232,7 +232,7 @@ async function scriptInFlowResolve(
   scriptConflict(harness);
   harness.script(
     (req, ctx) => {
-      capture.prompt = promptWithMap(req);
+      capture.prompt = promptWithFolder(req);
       fs.writeFileSync(
         path.join(req.cwd!, "conflict.txt"),
         resolvedContent,

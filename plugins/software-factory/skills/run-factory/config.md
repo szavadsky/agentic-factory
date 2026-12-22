@@ -595,13 +595,12 @@ Every layer mirrors the prompts tree: top prompts live at
 `include/`. Config names top prompts bare (`implementer`), and a name in both
 `top/initial/` and `top/messages/` of one layer is an error.
 
-Every turn ask has two overlayable layers: `top/messages/turn-map-instruction.md`
-carries the bounded wire instruction and its contents, and
-`top/messages/turn-map.md` carries the context map — a `## Sections` index
-followed by the section bodies, with the role render as its `instruction`
-section and prepared evidence values as their own sections. Both are overlaid
-per file like any other template, so either layer can be shadowed on its own
-without replacing the other.
+Every turn ask is assembled as a launch folder: the role render is the
+instruction (its prepared evidence values written as files under the folder
+and referenced by absolute path), and the overlayable
+`top/messages/launch-folder.md` block appended after it names the folder,
+manifest, outcome and validation command. The instruction templates overlay
+per file like any other template.
 
 A prompt fragment resolves per file, most specific first:
 
@@ -643,13 +642,13 @@ default.
 
 `factory prompts --dry-run` renders every prompt the loaded config names with
 representative turn values — flows, boundary turns, the architecture flow, the
-hierarchy consult, repair asks and follow-ups — and launches nothing. Turn
-prompts (step/turn-owned prompts, their repair and unfinished asks, the process
-repair default and top/resumed variants) render as the agent-visible ask: the
-wire instruction from `turn-map-instruction` followed by the mapped contents
-from `turn-map`, with no map file written. Message templates, partials and the
-subagent definition render as their effective raw template. `turn-map-instruction`
-and `turn-map` also render on their own, so shadows of either are inspectable.
+hierarchy consult, repair asks and follow-ups — and launches nothing. Turn prompts (step/turn-owned prompts, their repair and unfinished asks, the
+process repair default and top/resumed variants) render as the agent-visible
+ask: the role instruction with prepared file path references plus the
+launch-folder block and its prepared file bodies, with no launch folder
+written to disk. Message templates, partials and the subagent definition
+render as their effective raw template. The launch-folder block also renders
+on its own, so overlays of it are inspectable.
 Without `--out` it prints each render to stdout; with `--out` it writes one
 `<name>.md` per render under that directory. The dry run loads the three config
 layers, so `--run-config` selects the aliases and preset its renders use. Run it

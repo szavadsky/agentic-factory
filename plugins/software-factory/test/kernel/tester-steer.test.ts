@@ -20,7 +20,7 @@ import {
   writePlan,
 } from "./steer-helpers.js";
 import { outcome as goalOutcome, outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   gatesYaml,
   harnessHolding,
@@ -101,7 +101,7 @@ describe("tester concerns routed as a steer", () => {
       let pmPrompt = "";
       next.script(
         (req, ctx) => {
-          pmPrompt = promptWithMap(req);
+          pmPrompt = promptWithFolder(req);
           writeHold(runtime, steerId, []);
           ctx.writeOutcome(
             outcome({
@@ -111,7 +111,7 @@ describe("tester concerns routed as a steer", () => {
           );
           return fakeTurnResult(req);
         },
-        { when: (req) => promptWithMap(req).includes(steerId) },
+        { when: (req) => promptWithFolder(req).includes(steerId) },
       );
       // The mid-iteration concern turn judges what the steer named, in
       // concerns mode; scope the flow scripts so PM turns cannot take them.

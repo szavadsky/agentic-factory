@@ -31,7 +31,7 @@ import {
 import { writeHold } from "./steer-helpers.js";
 import { PLAN } from "./steer-holds-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import type { RecordedConcern } from "../../src/kernel/types.js";
 
 // ~4x the preview capacity (18 lines under the 6KB section cap), so the
@@ -246,7 +246,7 @@ describe("bounded pack previews carry and retire exactly the exposed concerns", 
       let preparerPack = "";
       harness.script(
         (req, ctx) => {
-          preparerPrompt = promptWithMap(req);
+          preparerPrompt = promptWithFolder(req);
           preparerPack = fs.readFileSync(packPath, "utf8");
           ctx.writeOutcome(
             outcome({ status: "failed", summary: "cannot judge" }),

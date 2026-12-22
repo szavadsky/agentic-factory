@@ -37,7 +37,7 @@ import {
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 function check(
   name: string,
@@ -316,7 +316,7 @@ describe("the fix ask reads the close-time attribution", () => {
 function scriptImplementTurns(harness: FakeHarness, prompts: string[]): void {
   harness.script(
     (req, ctx) => {
-      prompts.push(promptWithMap(req));
+      prompts.push(promptWithFolder(req));
       fs.writeFileSync(
         path.join(req.cwd!, "big.ts"),
         Buffer.alloc(1024 * 1024 + 16, "x"),
@@ -333,7 +333,7 @@ function scriptImplementTurns(harness: FakeHarness, prompts: string[]): void {
   );
   harness.script(
     (req, ctx) => {
-      prompts.push(promptWithMap(req));
+      prompts.push(promptWithFolder(req));
       ctx.writeOutcome(
         outcome({
           summary: "kept big.ts: it is the benchmark fixture",
@@ -361,11 +361,12 @@ function expectLandedRun(prompts: string[], records: StepRecord[]): void {
   const findingsLine = revision
     .split("\n")
     .find((line) => line.startsWith("- previous acceptance findings:"))!;
-  // Prepared findings ride in the turn map's `## findings` section,
-  // referenced as `§findings` in the instruction, so the fix ask is
-  // read from that section.
-  expect(findingsLine).toContain("§findings");
-  const findingsStart = revision.indexOf("## findings");
+  // Prepared findings ride in the launch folder's findings file, referenced
+  // by path in the instruction, so the fix ask is read from that file.
+  expect(findingsLine).toContain("steps/implement/context/findings.md");
+  const findingsStart = revision.indexOf(
+    "## steps/implement/context/findings.md",
+  );
   expect(findingsStart).toBeGreaterThanOrEqual(0);
   const findingsEnd = revision.indexOf("\n## ", findingsStart + 1);
   const findingsSection = revision.slice(

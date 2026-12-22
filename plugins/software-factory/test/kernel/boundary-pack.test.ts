@@ -26,7 +26,7 @@ import {
   writeTask,
 } from "./e2e-helpers.js";
 import { cause, causeText, task } from "./helpers.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -282,7 +282,7 @@ async function hasPreparerReturnFullSectionsPart1(
   const state = { prepPrompt: "" };
   harness.script(
     (req, ctx) => {
-      state.prepPrompt = promptWithMap(req);
+      state.prepPrompt = promptWithFolder(req);
       const data = JSON.parse(
         fs.readFileSync(path.join(runtime.store.goalDir, dataRel), "utf8"),
       );

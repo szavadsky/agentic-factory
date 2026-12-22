@@ -14,7 +14,7 @@ import {
   whenTurn,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const INTENT = "# Goal\n\n- [[KernelCore]] The kernel works.\n";
 
@@ -189,7 +189,7 @@ describe("architect and subarchitect turn validate callbacks", () => {
       harness.script(
         (req, ctx) => {
           archCalls += 1;
-          prompts.push(promptWithMap(req));
+          prompts.push(promptWithFolder(req));
           if (archCalls === 1) {
             fs.writeFileSync(
               runtime.store.plans.path,

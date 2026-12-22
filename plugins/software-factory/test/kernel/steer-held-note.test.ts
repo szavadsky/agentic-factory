@@ -19,7 +19,7 @@ import {
 } from "./e2e-helpers.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const OUTBOX = "mailbox/outbox/steer-s1.md";
 const INBOX = "mailbox/inbox/s1.md";
@@ -130,7 +130,9 @@ function scriptSteerToArchitect(harness: FakeHarness): void {
       const claimed = [
         ...new Set(
           [
-            ...promptWithMap(req).matchAll(/-\s+(\S+)\s+\(mailbox\/inbox\//g),
+            ...promptWithFolder(req).matchAll(
+              /-\s+(\S+)\s+\(mailbox\/inbox\//g,
+            ),
           ].map((m) => m[1]!),
         ),
       ];
@@ -150,7 +152,9 @@ function scriptSteerToArchitect(harness: FakeHarness): void {
       const claimed = [
         ...new Set(
           [
-            ...promptWithMap(req).matchAll(/-\s+(\S+)\s+\(mailbox\/inbox\//g),
+            ...promptWithFolder(req).matchAll(
+              /-\s+(\S+)\s+\(mailbox\/inbox\//g,
+            ),
           ].map((m) => m[1]!),
         ),
       ];

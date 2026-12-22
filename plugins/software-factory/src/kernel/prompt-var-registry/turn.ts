@@ -60,51 +60,17 @@ export const TURN_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "none",
   },
   {
-    name: "context_map_cwd",
+    name: "launch_folder",
     level: "turn",
     meaning:
-      "Working directory this turn's tools run in, named as the map's worktree entry point.",
-    sample: "/goal/checkout",
+      "Absolute path of this turn's prepared launch folder (manifest, step files and validation command).",
+    sample: "/goal/.folders/demo/0123456789ab",
   },
   {
-    name: "context_map_instruction_section",
+    name: "launch_manifest",
     level: "turn",
-    meaning:
-      "Section name carrying the complete rendered ask in the turn context map (`instruction`, or `full_instruction` when a prepared input already uses that name).",
-    sample: "instruction",
-  },
-  {
-    name: "context_map_path",
-    level: "turn",
-    meaning:
-      "Absolute path of the published turn context map the instruction points to.",
-    sample: "/goal/records/context-map-0123456789ab.md",
-  },
-  {
-    name: "context_map_prompt",
-    level: "turn",
-    meaning: "Bare prompt name the turn's ask rendered from.",
-    sample: "implementer",
-  },
-  {
-    name: "context_map_section_names",
-    level: "turn",
-    meaning:
-      "Comma-separated `§name` references to every section in the turn context map.",
-    sample: "§instruction",
-  },
-  {
-    name: "context_map_sections",
-    level: "turn",
-    meaning: "Rendered section index and bodies of the turn context map.",
-    sample:
-      "## Sections\n\n- §instruction — lines 1-3 (1-based inclusive), 18 bytes\n\n## instruction\n\nExample ask.",
-  },
-  {
-    name: "context_map_step",
-    level: "turn",
-    meaning: "Step name of the turn that rendered the context map.",
-    sample: "implement",
+    meaning: "Absolute path of the turn's launch-folder manifest.",
+    sample: "/goal/.folders/demo/0123456789ab/manifest.yaml",
   },
   {
     name: "current_infra",

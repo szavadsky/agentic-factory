@@ -11,7 +11,7 @@ import { parseTaskFile } from "../../src/kernel/tasks.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { simpleTask } from "./e2e-helpers.js";
 import { cause, causeText } from "./helpers.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { pmSetup } from "./pm-reconciliation-helpers.js";
 
 async function marksMergedFinishedTasksFrozenReadPart1(
@@ -80,7 +80,7 @@ async function marksMergedFinishedTasksFrozenReadPart2(
 
   fake.script((req, ctx) => {
     const line = (slug: string) =>
-      promptWithMap(req)
+      promptWithFolder(req)
         .split("\n")
         .find((candidate) => candidate.includes(`- ${slug} |`)) ?? "";
     expect(line("alpha")).toBe("");
@@ -180,7 +180,7 @@ async function restoresMergedTaskFinishedSpikePMPart2(
 ) {
   const { before } = scope;
   fake.script((req, ctx) => {
-    expect(promptWithMap(req)).toContain(
+    expect(promptWithFolder(req)).toContain(
       "[pm/frozen-readonly] A task whose status is",
     );
     for (const slug of ["alpha", "probe"]) {
@@ -199,10 +199,10 @@ async function restoresMergedTaskFinishedSpikePMPart2(
     return fakeTurnResult(req);
   });
   fake.script((req, ctx) => {
-    expect(promptWithMap(req)).toContain(
+    expect(promptWithFolder(req)).toContain(
       '[pm/frozen-readonly] frozen task "alpha" was edited; restored',
     );
-    expect(promptWithMap(req)).toContain(
+    expect(promptWithFolder(req)).toContain(
       '[pm/frozen-readonly] frozen task "probe" was edited; restored',
     );
     for (const slug of ["alpha", "probe"]) {
@@ -271,7 +271,7 @@ function registerPMTurnReconciliationPart1(): void {
       });
       let secondAsk = "";
       fake.script((req, ctx) => {
-        secondAsk = promptWithMap(req);
+        secondAsk = promptWithFolder(req);
         fs.writeFileSync(
           path.join(runtime.store.tasksDir, "c.md"),
           simpleTask("c", "c.txt", { deps: ["c"] }),
@@ -364,7 +364,7 @@ function registerPMTurnReconciliationPart19(): void {
       let lastAsk = "";
       for (let i = 0; i < 2; i++) {
         fake.script((req, ctx) => {
-          lastAsk = promptWithMap(req);
+          lastAsk = promptWithFolder(req);
           fs.writeFileSync(
             path.join(runtime.store.tasksDir, "beta.md"),
             simpleTask("beta", "beta.txt", { deps: ["alpha"] }),

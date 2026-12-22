@@ -16,7 +16,7 @@ import type { KernelRuntime, State } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { fakeSession, scriptBiggerFront } from "./infra-turn-helpers.js";
 import {
   cleanupFlowRepo,
@@ -116,7 +116,7 @@ async function setupIngestedInfra(opts: {
   harness.script(
     (req, ctx) => {
       // The agent-visible ask is the instruction plus its context map; the map file exists only during the turn, so capture it here.
-      infraAsks.push(promptWithMap(req));
+      infraAsks.push(promptWithFolder(req));
       writeInfraYaml(goalDir, {
         verdict: "infra",
         handling: "stop",
@@ -244,7 +244,7 @@ function testFreshWhenUnrecorded() {
           scriptSimpleImplement(harness);
           harness.script(
             (req, ctx) => {
-              freshAsks.push(promptWithMap(req));
+              freshAsks.push(promptWithFolder(req));
               writeInfraYaml(goalDir, {
                 verdict: "infra",
                 handling: "escalate",

@@ -21,7 +21,7 @@ import {
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /**
  * Two parallel productive steps joining into one reviewer. Step ids are single
@@ -218,7 +218,7 @@ function runExplorationChainTest(): void {
           (req, ctx) => {
             const { slug, step } = fakeTurnIdentity(req);
             if (step === "implement" && slug === "build") {
-              prompts.push(promptWithMap(req));
+              prompts.push(promptWithFolder(req));
               fs.writeFileSync(path.join(req.cwd!, "built.txt"), "built\n");
             }
             ctx.writeOutcome(

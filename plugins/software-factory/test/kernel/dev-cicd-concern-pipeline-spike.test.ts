@@ -28,7 +28,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 describe("dev CI/CD concern pipeline and spike dispatch", () => {
   const reposToClean: ReturnType<typeof setupFlowRepo>["repo"][] = [];
@@ -121,7 +121,7 @@ printf 'outcome: %s\\nsummary: resolved as %s\\n' ${JSON.stringify(closingOutcom
               );
             }
             if (slug === "spk" && step === "implement") {
-              expect(promptWithMap(req)).not.toContain("cicdConcern");
+              expect(promptWithFolder(req)).not.toContain("cicdConcern");
               const spikeDeadline = Date.now() + 5_000;
               while (
                 !fs.existsSync(pipelineStarted) &&
@@ -151,7 +151,7 @@ printf 'outcome: %s\\nsummary: resolved as %s\\n' ${JSON.stringify(closingOutcom
               return fakeTurnResult(req);
             }
             if (slug === "dev-raise" && step === "implement") {
-              expect(promptWithMap(req)).toContain("cicdConcern:");
+              expect(promptWithFolder(req)).toContain("cicdConcern:");
               fs.writeFileSync(
                 path.join(req.cwd!, `${slug}.txt`),
                 `${slug}\n`,

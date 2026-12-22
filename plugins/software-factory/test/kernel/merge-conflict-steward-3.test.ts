@@ -29,7 +29,7 @@ import {
 } from "./s2-helpers.js";
 import { approver } from "./saga-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /** Alpha merges clean; beta conflicts with work that landed while it waited. */
 function scriptAlphaAndBeta(harness: FakeHarness): void {
@@ -129,7 +129,7 @@ function registerStewardPart5(): void {
       scriptConflict(harness);
       scriptResolveLeavesConflict(harness);
       harness.script((req, ctx) => {
-        expect(promptWithMap(req)).toContain("conflict.txt");
+        expect(promptWithFolder(req)).toContain("conflict.txt");
         fs.writeFileSync(
           path.join(req.cwd!, "conflict.txt"),
           "steward-resolved\n",

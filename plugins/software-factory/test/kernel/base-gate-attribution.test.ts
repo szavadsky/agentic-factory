@@ -18,7 +18,7 @@ import { task } from "./helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 describe("base gate status", () => {
   it("distinguishes no record from a green base", () => {
@@ -89,7 +89,7 @@ describe("base gate attribution", () => {
       script: (harness) => {
         // The gate stays red: the implementer adds work, not the fix.
         harness.script((req, ctx) => {
-          prompts.push(promptWithMap(req));
+          prompts.push(promptWithFolder(req));
           fs.writeFileSync(
             path.join(req.cwd!, "feature.txt"),
             "feature\n",
@@ -104,7 +104,7 @@ describe("base gate attribution", () => {
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
-          prompts.push(promptWithMap(req));
+          prompts.push(promptWithFolder(req));
           ctx.writeOutcome(
             outcome({
               summary: "approved",

@@ -106,18 +106,9 @@ export function missingOutcomeFinding(
 }
 
 /** Records the first leg that actually dispatches, not a skipped one. */
-function noteFirstDispatch(
-  state: ChainState,
-  selected: ChainInstruction,
-  legAsk: string,
-): void {
+function noteFirstDispatch(state: ChainState, legAsk: string): void {
   if (state.firstDispatch !== undefined) return;
-  state.firstDispatch = {
-    promptBytes: Buffer.byteLength(legAsk, "utf8"),
-    ...(selected.mapBytes !== undefined
-      ? { packBytes: selected.mapBytes }
-      : {}),
-  };
+  state.firstDispatch = { promptBytes: Buffer.byteLength(legAsk, "utf8") };
 }
 
 /** Resolves a chain ask: a plain string stands, a function decides on resume. */
@@ -239,8 +230,8 @@ function latchFailedStop(runtime: KernelRuntime, tier: Tier, stop: Stop): void {
  * the next leg, even when the refusal's fresh retry then ends infra without a
  * session. A tier whose pool is latched makes no call; every attempt is
  * stamped with the harness that ran it. A fallback that continues edited work
- * gets the resume fragment inside its mapped ask before dispatch, unless the ask
- * already carries it.
+ * gets the resume fragment inside its launch-folder ask before dispatch, unless
+ * the ask already carries it.
  */
 export async function callChain(
   runtime: KernelRuntime,
@@ -320,7 +311,7 @@ export async function callChain(
         if (stopped === "abort") result = cancelledTurnResult(spec);
         break;
       }
-      noteFirstDispatch(state, selected, selected.prompt);
+      noteFirstDispatch(state, selected.prompt);
       result = await runTierCall(
         runtime,
         spec,

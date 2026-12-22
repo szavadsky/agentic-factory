@@ -11,7 +11,7 @@ import {
 } from "./s2-helpers.js";
 import { outboxOf } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   LINKED_INTENT,
   POINTER,
@@ -38,7 +38,7 @@ async function carriesSteerIntoRepoIntent(): Promise<void> {
     const source = repoIntentPath(runtime);
     harness.script(
       (req, ctx) => {
-        expect(promptWithMap(req)).toContain(source);
+        expect(promptWithFolder(req)).toContain(source);
         fs.writeFileSync(source, REPO_EXPORT, "utf8");
         ctx.writeOutcome(
           outcome({ summary: "the repo intent now covers export" }),
@@ -85,7 +85,7 @@ async function carriesSteerIntoLinkedRepoIntent(): Promise<void> {
     const linked = path.join(runtime.paths.goalCheckout, "intent", "core.md");
     harness.script(
       (req, ctx) => {
-        expect(promptWithMap(req)).toContain(central);
+        expect(promptWithFolder(req)).toContain(central);
         fs.writeFileSync(linked, REPO_EXPORT, "utf8");
         ctx.writeOutcome(
           outcome({ summary: "the linked repo intent now covers export" }),

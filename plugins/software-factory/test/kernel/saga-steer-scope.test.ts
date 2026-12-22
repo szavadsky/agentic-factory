@@ -42,7 +42,7 @@ import {
   implementer,
 } from "./saga-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const WATCH_TICK_MS = 20;
 const DEBOUNCE_SECONDS = 0.02;
@@ -113,14 +113,14 @@ function scriptAlphaPm(ctx: ScopeCtx): void {
   ctx.harness.script(
     async (req, turnedCtx) => {
       expect(pmScopeOf(req)).toBe("alpha");
-      expect(promptWithMap(req)).toContain(S1_TEXT);
-      expect(promptWithMap(req)).not.toContain(S2_TEXT);
+      expect(promptWithFolder(req)).toContain(S1_TEXT);
+      expect(promptWithFolder(req)).not.toContain(S2_TEXT);
       await ctx.runtime.store.mailbox.publish(`${S2}.md`, S2_STEER);
       // Longer than the watch tick plus debounce: a scope-blind sink would have
       // injected s2 by now and its text would be in this turn's claim.
       await sleep(WATCH_TICK_MS * 10);
       expect(ctx.injected).toEqual([]);
-      expect(promptWithMap(req)).not.toContain(S2_TEXT);
+      expect(promptWithFolder(req)).not.toContain(S2_TEXT);
       turnedCtx.writeOutcome(
         outcome({
           summary: "alpha holds its interface",
@@ -131,7 +131,7 @@ function scriptAlphaPm(ctx: ScopeCtx): void {
     },
     {
       when: (req) =>
-        pmScopeOf(req) === "alpha" && promptWithMap(req).includes(S1_TEXT),
+        pmScopeOf(req) === "alpha" && promptWithFolder(req).includes(S1_TEXT),
     },
   );
 }
@@ -141,8 +141,8 @@ function scriptBetaPm(ctx: ScopeCtx): void {
   ctx.harness.script(
     (req, turnedCtx) => {
       expect(pmScopeOf(req)).toBe("beta");
-      expect(promptWithMap(req)).not.toContain(S1_TEXT);
-      expect(promptWithMap(req)).toContain(S2_TEXT);
+      expect(promptWithFolder(req)).not.toContain(S1_TEXT);
+      expect(promptWithFolder(req)).toContain(S2_TEXT);
       turnedCtx.writeOutcome(
         outcome({
           summary: "beta sees its own steer",
@@ -153,7 +153,7 @@ function scriptBetaPm(ctx: ScopeCtx): void {
     },
     {
       when: (req) =>
-        pmScopeOf(req) === "beta" && promptWithMap(req).includes(S2_TEXT),
+        pmScopeOf(req) === "beta" && promptWithFolder(req).includes(S2_TEXT),
     },
   );
 }
@@ -219,7 +219,7 @@ async function steerFrom(runtime: KernelRuntime, id: string) {
 
 /** A PM that routes the foreign steer; bound once per ladder rung. */
 const refusingPm: FakeTurnHandler = (req, turnedCtx) => {
-  expect(promptWithMap(req)).toContain(S2_TEXT);
+  expect(promptWithFolder(req)).toContain(S2_TEXT);
   turnedCtx.writeOutcome(
     outcome({
       summary: "alpha would route beta's steer",
@@ -282,7 +282,7 @@ function registerSteerAttribution(): void {
       ctx.harness.script(
         (req, turnedCtx) => {
           expect(pmScopeOf(req)).toBe("goal");
-          expect(promptWithMap(req)).toContain(S3_TEXT);
+          expect(promptWithFolder(req)).toContain(S3_TEXT);
           turnedCtx.writeOutcome(
             outcome({
               summary: "goal attributes the shared steer",
@@ -295,14 +295,15 @@ function registerSteerAttribution(): void {
         },
         {
           when: (req) =>
-            pmScopeOf(req) === "goal" && promptWithMap(req).includes(S3_TEXT),
+            pmScopeOf(req) === "goal" &&
+            promptWithFolder(req).includes(S3_TEXT),
         },
       );
       for (const epic of ["alpha", "beta"]) {
         ctx.harness.script(
           (req, turnedCtx) => {
             expect(pmScopeOf(req)).toBe(epic);
-            expect(promptWithMap(req)).toContain(S3_TEXT);
+            expect(promptWithFolder(req)).toContain(S3_TEXT);
             epicPmCalls.push(epic);
             turnedCtx.writeOutcome(
               outcome({
@@ -314,7 +315,8 @@ function registerSteerAttribution(): void {
           },
           {
             when: (req) =>
-              pmScopeOf(req) === epic && promptWithMap(req).includes(S3_TEXT),
+              pmScopeOf(req) === epic &&
+              promptWithFolder(req).includes(S3_TEXT),
           },
         );
       }
@@ -368,7 +370,7 @@ function registerSteerAttribution(): void {
       let goalPmCalls = 0;
       const badAttribution: FakeTurnHandler = (req, turnedCtx) => {
         expect(pmScopeOf(req)).toBe("goal");
-        expect(promptWithMap(req)).toContain(S3_TEXT);
+        expect(promptWithFolder(req)).toContain(S3_TEXT);
         goalPmCalls++;
         turnedCtx.writeOutcome(
           outcome({
@@ -420,7 +422,7 @@ function registerSteerAttribution(): void {
       );
       const epicAttribution: FakeTurnHandler = (req, turnedCtx) => {
         expect(pmScopeOf(req)).toBe("alpha");
-        expect(promptWithMap(req)).toContain(S3_TEXT);
+        expect(promptWithFolder(req)).toContain(S3_TEXT);
         turnedCtx.writeOutcome(
           outcome({
             summary: "alpha tries to attribute the steer",

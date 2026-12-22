@@ -27,7 +27,7 @@ import {
   turnRecord,
 } from "./saga-turns.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 export const SAGA_PROCESS = "hierarchy:\n  depth: 2\n";
 
@@ -219,7 +219,8 @@ function isAlphaI2Report(req: Parameters<FakeTurnHandler>[0]): boolean {
 /** The epic steer's only PM and architect are alpha's; the top and beta never see it. */
 export function expectSteerIsolated(ctx: SagaPassCtx): void {
   const steerTurns = ctx.harness.calls.filter(
-    (call) => stepOf(call) === "pm" && promptWithMap(call).includes(STEER_TEXT),
+    (call) =>
+      stepOf(call) === "pm" && promptWithFolder(call).includes(STEER_TEXT),
   );
   expect(steerTurns.length).toBeGreaterThan(0);
   for (const call of steerTurns) expect(epicOf(call)).toBe("alpha");
@@ -240,7 +241,7 @@ export function expectSteerIsolated(ctx: SagaPassCtx): void {
     if (!["pm", "subarchitect", "architect"].includes(stepOf(call))) continue;
     if (iterationOf(call).includes("-i1-")) continue;
     if (isAlphaI2Report(call)) continue;
-    expect(promptWithMap(call)).not.toContain(STEER_TEXT);
+    expect(promptWithFolder(call)).not.toContain(STEER_TEXT);
   }
 }
 

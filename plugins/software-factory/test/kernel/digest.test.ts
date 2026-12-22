@@ -23,7 +23,7 @@ import type {
 import { usage } from "../helpers/usage.js";
 import { digestCostRows, runtimeFor } from "./digest-fixtures.js";
 import { TEST_ARCHITECTURE, TEST_BOUNDARY } from "./helpers.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 // Per-test budget scaled to this host's spawn latency (~1.3 s idle, ~10 s
 // loaded under antivirus): the agent-turn scenarios below took 6.9-7.9 s alone
@@ -91,7 +91,7 @@ async function writesScriptFactsThenScoutAddsPart2(
   const records = await runtime.store.listRecords();
 
   fake.script((req, ctx) => {
-    expect(promptWithMap(req)).toContain(path.join(root, "sessions"));
+    expect(promptWithFolder(req)).toContain(path.join(root, "sessions"));
     fs.appendFileSync(
       path.join(runtime.store.goalDir, "iterations/2/digest.md"),
       "\n## Loops\n- a implement repeated 2 rounds\n",

@@ -35,7 +35,7 @@ import {
 import { oneChangeReviewFlows } from "./last-call-flows.js";
 import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 describe("cross-slice E2E — init, steer and three launches through S2/S3/S4", () => {
   registerCrossSliceE2EInitSteerAndThreeLaunchesThroughS2S3S4Part1();
@@ -187,8 +187,8 @@ function scriptLaunch2Planning(second: FakeHarness, ctx: E2ECtx): void {
   scriptDigest(second, ctx.goalDir, 2);
   scriptSteerRoutes(second, [ctx.steerId]);
   second.script((req, turnedCtx) => {
-    expect(promptWithMap(req)).toContain(ctx.steerId);
-    expect(promptWithMap(req)).toContain("Keep the parked beta branch");
+    expect(promptWithFolder(req)).toContain(ctx.steerId);
+    expect(promptWithFolder(req)).toContain("Keep the parked beta branch");
     write(ctx.goalDir, "plan.md", PLAN_2);
     turnedCtx.writeOutcome(
       outcome({
@@ -200,7 +200,7 @@ function scriptLaunch2Planning(second: FakeHarness, ctx: E2ECtx): void {
     return fakeTurnResult(req);
   });
   second.script((req, turnedCtx) => {
-    expect(promptWithMap(req)).toContain("beta | parked");
+    expect(promptWithFolder(req)).toContain("beta | parked");
     writeTask(ctx.goalDir, "beta2", BETA_2);
     writeTask(ctx.goalDir, "gamma", GAMMA_2);
     turnedCtx.writeOutcome(

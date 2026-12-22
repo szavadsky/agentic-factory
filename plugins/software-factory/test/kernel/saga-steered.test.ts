@@ -41,7 +41,7 @@ import {
   scriptSteeredI3Reports,
 } from "./saga-steered-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 describe("subarchitect delivery strategy", () => {
   registerSubarchitectDeliveryStrategyPart1();
@@ -203,8 +203,8 @@ function scriptSteered(ctx: SteeredCtx): void {
   // Iteration 1: the top registers both epics without live children.
   harness.script(
     (req, turnedCtx) => {
-      expect(promptWithMap(req)).toContain("## Architect register");
-      expect(promptWithMap(req)).not.toContain(
+      expect(promptWithFolder(req)).toContain("## Architect register");
+      expect(promptWithFolder(req)).not.toContain(
         "## Subarchitects in this session",
       );
       expect(req.onLive).toBeUndefined();
@@ -221,9 +221,11 @@ function scriptSteered(ctx: SteeredCtx): void {
   harness.script(
     (req, turnedCtx) => {
       expect(req.session?.id).toBeDefined();
-      expect(promptWithMap(req)).toContain("## Subarchitects in this session");
-      expect(promptWithMap(req)).toContain("- epic `alpha`");
-      expect(promptWithMap(req)).toContain("- epic `beta`");
+      expect(promptWithFolder(req)).toContain(
+        "## Subarchitects in this session",
+      );
+      expect(promptWithFolder(req)).toContain("- epic `alpha`");
+      expect(promptWithFolder(req)).toContain("- epic `beta`");
       expect(req.onLive).toBeDefined();
       const agents = (
         req.opaque as { agents?: Array<{ name: string }> } | undefined
@@ -259,7 +261,7 @@ function scriptSteered(ctx: SteeredCtx): void {
         when: (req) =>
           pmScope(req) === epic &&
           recordOf(req).includes("-i1-") &&
-          !promptWithMap(req).includes(STEER_TEXT),
+          !promptWithFolder(req).includes(STEER_TEXT),
       },
     );
     harness.script(
@@ -295,8 +297,8 @@ function scriptSteered(ctx: SteeredCtx): void {
   harness.script(
     (req, turnedCtx) => {
       expect(pmScope(req)).toBe("beta");
-      expect(promptWithMap(req)).not.toContain("- goal:");
-      expect(promptWithMap(req)).toContain(STEER_TEXT);
+      expect(promptWithFolder(req)).not.toContain("- goal:");
+      expect(promptWithFolder(req)).toContain(STEER_TEXT);
       turnedCtx.writeOutcome(
         outcome({
           summary: "beta owns the steer",
@@ -307,7 +309,7 @@ function scriptSteered(ctx: SteeredCtx): void {
     },
     {
       when: (req) =>
-        pmScope(req) === "beta" && promptWithMap(req).includes(STEER_TEXT),
+        pmScope(req) === "beta" && promptWithFolder(req).includes(STEER_TEXT),
     },
   );
   // Iteration 2's bottom-up reports: both open epics report before the top turn.
@@ -336,7 +338,7 @@ function scriptSteered(ctx: SteeredCtx): void {
   // chooses only beta.
   harness.script(
     (req, turnedCtx) => {
-      expect(promptWithMap(req)).not.toContain(
+      expect(promptWithFolder(req)).not.toContain(
         "## Subarchitects in this session",
       );
       expect(req.onLive).toBeUndefined();
@@ -373,10 +375,12 @@ function scriptSteered(ctx: SteeredCtx): void {
   harness.script(
     (req, turnedCtx) => {
       expect(req.session?.id).toBeDefined();
-      expect(promptWithMap(req)).toContain("## Subarchitects in this session");
-      expect(promptWithMap(req)).toContain("- epic `beta`");
-      expect(promptWithMap(req)).not.toContain("alpha");
-      expect(promptWithMap(req)).not.toContain("gamma");
+      expect(promptWithFolder(req)).toContain(
+        "## Subarchitects in this session",
+      );
+      expect(promptWithFolder(req)).toContain("- epic `beta`");
+      expect(promptWithFolder(req)).not.toContain("alpha");
+      expect(promptWithFolder(req)).not.toContain("gamma");
       expect(req.onLive).toBeDefined();
       const agents = (
         req.opaque as { agents?: Array<{ name: string }> } | undefined
@@ -454,9 +458,9 @@ function scriptSteered(ctx: SteeredCtx): void {
   );
   harness.script(
     (req, turnedCtx) => {
-      expect(promptWithMap(req)).toContain("- epic `alpha`");
-      expect(promptWithMap(req)).toContain("- epic `beta`");
-      expect(promptWithMap(req)).not.toContain("gamma");
+      expect(promptWithFolder(req)).toContain("- epic `alpha`");
+      expect(promptWithFolder(req)).toContain("- epic `beta`");
+      expect(promptWithFolder(req)).not.toContain("gamma");
       live.childLive = true;
       turnedCtx.writeOutcome(outcome({ summary: "hosted" }));
       return fakeTurnResult(req);

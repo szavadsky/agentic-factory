@@ -30,7 +30,7 @@ import {
 } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 async function stallDrainsGoalThenArchitectPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -68,7 +68,7 @@ async function stallDrainsGoalThenArchitectPart1(
   expect(inboxHas(runtime, "s1")).toBe(true);
 
   harness.script((req, ctx) => {
-    expect(promptWithMap(req)).toContain("s1 (mailbox/inbox/s1.md)");
+    expect(promptWithFolder(req)).toContain("s1 (mailbox/inbox/s1.md)");
     editPlan(runtime);
     ctx.writeOutcome(
       outcome({
@@ -163,7 +163,7 @@ async function architectIntentAmendmentHoldsPart2(
   expect(inboxHas(runtime, "s1")).toBe(true);
 
   harness.script((req, ctx) => {
-    expect(promptWithMap(req)).toContain("s1 (mailbox/inbox/s1.md)");
+    expect(promptWithFolder(req)).toContain("s1 (mailbox/inbox/s1.md)");
     editPlan(runtime);
     ctx.writeOutcome(
       outcome({

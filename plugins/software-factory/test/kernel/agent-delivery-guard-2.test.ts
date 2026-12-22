@@ -7,7 +7,7 @@ import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor, setupAgentRuntime } from "./agent-runtime-fixtures.js";
-import { cleanup, mapPathOf, promptWithMap } from "./turn-map-helpers.js";
+import { cleanup, promptWithFolder } from "./launch-folder-helpers.js";
 
 const vars = {
   turn: "boundary",
@@ -58,7 +58,7 @@ async function repairsArchitectContinueOverPart1(
     return fakeTurnResult(req);
   });
   fake.script((req, ctx) => {
-    captured.repair = promptWithMap(req);
+    captured.repair = promptWithFolder(req);
     ctx.writeOutcome({
       status: "done",
       summary: "still going",
@@ -95,7 +95,7 @@ async function repairsArchitectContinueOverPart2(
   const result = await turn();
 
   expect(fake.calls).toHaveLength(4);
-  const repair = scope.captured.repair ?? promptWithMap(fake.calls[1]!);
+  const repair = scope.captured.repair ?? promptWithFolder(fake.calls[1]!);
   expect(repair).toContain(`${planPath} is unchanged since the turn started`);
   expect(result.outcome?.status).toBe("failed");
   expect(result.outcome?.summary).toContain(
@@ -109,12 +109,7 @@ function agentTurnPromptSizePart1() {
     const fake = new FakeHarness({ id: "fake" });
     const runtime = runtimeFor(fake, root);
     await runtime.store.ensureLayout();
-    let mapBytes = 0;
     fake.script((req, ctx) => {
-      mapBytes = Buffer.byteLength(
-        fs.readFileSync(mapPathOf(req.prompt), "utf8"),
-        "utf8",
-      );
       ctx.writeOutcome({ status: "done", summary: "ok" });
       return fakeTurnResult(req);
     });
@@ -131,7 +126,6 @@ function agentTurnPromptSizePart1() {
       Buffer.byteLength(fake.calls[0]!.prompt, "utf8"),
     );
     expect(result.record.promptBytes).toBeGreaterThan(0);
-    expect(result.record.packBytes).toBe(mapBytes);
     expect(result.record.iterationPackBytes).toBeNull();
     await cleanup(root);
   });

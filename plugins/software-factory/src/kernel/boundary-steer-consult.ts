@@ -2,7 +2,11 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { applyTurnMap } from "./agent/turn-map.js";
+import {
+  currentHeadCommit,
+  LaunchFolderSession,
+  launchIdentityFor,
+} from "./agent/launch-folder.js";
 import { snapshotPlan } from "./architect-session.js";
 import { writeEpicPack } from "./boundary-consult.js";
 import { epicTurnKind } from "./boundary-context.js";
@@ -21,7 +25,7 @@ function subarchitectName(epic: string): string {
   return `epic-${epic.replace(/[^a-zA-Z0-9_-]+/g, "-")}`;
 }
 
-/** Builds one epic child's consult, mapped prompt and plan snapshot before hosting. */
+/** Builds one epic child's consult, launch-folder ask and plan snapshot before hosting. */
 export async function steeredConsult(
   runtime: KernelRuntime,
   opts: SteeredConsultOpts,
@@ -73,23 +77,28 @@ export async function steeredConsult(
       runtime.paths?.goalDir,
     ),
   };
-  const prompts = runtime.prompts.child(vars);
-  const prompt = prompts.render(target.prompt);
-  const validateCmd = runtime.prompts.defaults.validate_cmd;
-  const mapped = applyTurnMap(
-    prompt,
-    { ...runtime.prompts.defaults, ...vars },
-    {
-      outcomePath,
-      cwd: runtime.paths.goalCheckout,
+  const folder = new LaunchFolderSession({
+    runtime,
+    identity: launchIdentityFor(runtime, {
       step: "subarchitect",
-      promptName: target.prompt,
-      ...(typeof validateCmd === "string" && validateCmd !== ""
-        ? { validateCmd }
-        : {}),
-    },
-    undefined,
-    prompts,
+      architect: epic,
+    }),
+    step: "subarchitect",
+    promptName: target.prompt,
+    outcomePath,
+    cwd: runtime.paths.goalCheckout,
+    meta: { iteration: opts.iteration, round: 1, architect: epic },
+    head: await currentHeadCommit(runtime.paths.goalCheckout),
+    library: runtime.prompts,
+  });
+  vars.validate_cmd = folder.validationCommand;
+  const prompts = runtime.prompts.child(vars);
+  const raw = prompts.render(target.prompt);
+  const values = { ...runtime.prompts.defaults, ...vars };
+  const prompt = folder.render(
+    raw,
+    values,
+    prompts.placeholders(target.prompt),
   );
   return {
     epic,
@@ -97,10 +106,9 @@ export async function steeredConsult(
     planBefore: snapshotPlan(plan.path),
     name: subarchitectName(epic),
     outcomePath,
-    prompt: mapped.prompt,
-    promptBytes: Buffer.byteLength(mapped.prompt, "utf8"),
-    ...(mapped.mapBytes !== undefined ? { packBytes: mapped.mapBytes } : {}),
-    ...(mapped.mapPath ? { mapPath: mapped.mapPath } : {}),
+    prompt,
+    promptBytes: Buffer.byteLength(prompt, "utf8"),
+    folderPath: folder.folderPath,
     shownConcerns: pack.shownConcerns,
   };
 }

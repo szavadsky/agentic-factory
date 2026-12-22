@@ -22,7 +22,7 @@ import {
   writePlan,
 } from "./steer-holds-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 async function answersSteerFileNamedSpacesOrColonPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -43,7 +43,7 @@ async function answersSteerFileNamedSpacesOrColonPart1(
 
   harness.script(routesSteers([{ steer: "my steer:1", route: "architect" }]));
   harness.script((req, ctx) => {
-    expect(promptWithMap(req)).toContain(
+    expect(promptWithFolder(req)).toContain(
       "- my steer:1 (mailbox/inbox/my steer:1.md): Hold alpha until I answer.",
     );
     editPlan(runtime);
@@ -111,7 +111,7 @@ async function expiresUnansweredSteerWhoseIdPart1(
   writeHold(runtime, 'we"ird', ["alpha"], true);
 
   const ignoreSteer: FakeTurnHandler = (req, ctx) => {
-    expect(promptWithMap(req)).toContain(
+    expect(promptWithFolder(req)).toContain(
       '- we"ird (mailbox/inbox/we"ird.md): Hold alpha until I answer.',
     );
     editPlan(runtime);
@@ -185,7 +185,7 @@ async function rePresentsUnansweredSteerThenPart1(
   writeHold(runtime, "s1", ["alpha"], true);
 
   const ignoreSteer: FakeTurnHandler = (req, ctx) => {
-    expect(promptWithMap(req)).toContain(
+    expect(promptWithFolder(req)).toContain(
       "- s1 (mailbox/inbox/s1.md): Hold alpha until I answer.",
     );
     editPlan(runtime);
@@ -261,7 +261,7 @@ async function rePresentsUnansweredSteerThenPart2(
 
   // Third boundary: the architect finally answers the still-pending steer.
   harness.script((req, ctx) => {
-    expect(promptWithMap(req)).toContain(
+    expect(promptWithFolder(req)).toContain(
       "- s1 (mailbox/inbox/s1.md): Hold alpha until I answer.",
     );
     editPlan(runtime);
@@ -370,7 +370,7 @@ function registerMidRunSteerHoldsPart4(): void {
       );
 
       harness.script((req, ctx) => {
-        expect(promptWithMap(req)).toContain(
+        expect(promptWithFolder(req)).toContain(
           "- s1 (mailbox/inbox/s1.md): Hold alpha until I answer.",
         );
         editPlan(runtime);

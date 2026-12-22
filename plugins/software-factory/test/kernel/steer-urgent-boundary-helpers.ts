@@ -15,7 +15,7 @@ import {
 } from "./s2-helpers.js";
 import { approver, editPlan, implementer, writePlan } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 export const WATCH_TICK_MS = 20;
 const DEBOUNCE_SECONDS = 0.03;
@@ -92,7 +92,7 @@ export function scriptUrgentPm(
 ): void {
   harness.script(
     async (req, ctx) => {
-      expect(promptWithMap(req)).toContain("s1");
+      expect(promptWithFolder(req)).toContain("s1");
       await postSteer(runtime.store, "s2", `---\nurgent: true\n---\n${text}`);
       if (wait) {
         await sleep(SETTLE_WAIT_MS);
@@ -125,10 +125,10 @@ export function scriptConsultAnswers(
 ): void {
   harness.script(
     (req, ctx) => {
-      expect(promptWithMap(req)).toContain(
+      expect(promptWithFolder(req)).toContain(
         `- ${steerId} (mailbox/inbox/${steerId}.md)`,
       );
-      expect(promptWithMap(req)).toContain(expectedText);
+      expect(promptWithFolder(req)).toContain(expectedText);
       editPlan(runtime);
       ctx.writeOutcome(
         outcome({

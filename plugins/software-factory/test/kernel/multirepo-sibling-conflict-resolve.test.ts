@@ -21,7 +21,7 @@ import {
 } from "./multirepo-landing-helpers.js";
 import { cleanupFlowRepo, runTaskSteps } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const MARKERS = "<<<<<<< ours\ntask\n=======\ngoal\n>>>>>>> theirs\n";
 
@@ -46,7 +46,7 @@ function scriptWrite(
   content: string | null,
 ): void {
   harness.script((req, ctx) => {
-    seen.push(promptWithMap(req));
+    seen.push(promptWithFolder(req));
     if (content !== null)
       fs.writeFileSync(path.join(worktree, file), content, "utf8");
     ctx.writeOutcome(
@@ -196,7 +196,7 @@ describe("multi-repo sibling resolve prompts", () => {
 
       const seen: string[] = [];
       harness.script((req, ctx) => {
-        seen.push(promptWithMap(req));
+        seen.push(promptWithFolder(req));
         expect(mergeInFlight(sibling, siblingWt)).toBe(true);
         fs.writeFileSync(path.join(siblingWt, "clash.txt"), "both\n", "utf8");
         ctx.writeOutcome(outcome({ summary: "resolved" }));
@@ -288,7 +288,7 @@ describe("multi-repo sibling resolve prompts", () => {
 
       const seen: string[] = [];
       harness.script((req, ctx) => {
-        seen.push(promptWithMap(req));
+        seen.push(promptWithFolder(req));
         fs.writeFileSync(path.join(primaryWt, "clash.txt"), "both\n", "utf8");
         fs.writeFileSync(path.join(siblingWt, "clash.txt"), "both\n", "utf8");
         ctx.writeOutcome(outcome({ summary: "resolved both repos" }));
@@ -406,7 +406,7 @@ describe("multi-repo nested resolve prompts", () => {
 
       const seen: string[] = [];
       harness.script((req, ctx) => {
-        seen.push(promptWithMap(req));
+        seen.push(promptWithFolder(req));
         fs.writeFileSync(path.join(primaryWt, "clash.txt"), "both\n", "utf8");
         fs.writeFileSync(path.join(siblingWt, "clash.txt"), "both\n", "utf8");
         ctx.writeOutcome(outcome({ summary: "resolved both repos" }));

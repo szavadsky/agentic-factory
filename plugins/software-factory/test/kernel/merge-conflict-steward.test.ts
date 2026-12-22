@@ -36,7 +36,7 @@ import {
 import { lastCallReviewFlows } from "./last-call-flows.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 async function parksRedGateAfterFlowResolvePart1(
   repo: TmpRepo,
@@ -224,7 +224,7 @@ async function baseConflictRun(
   const prompts: string[] = [];
   harness.script(
     (req, ctx) => {
-      prompts.push(promptWithMap(req));
+      prompts.push(promptWithFolder(req));
       fs.writeFileSync(
         path.join(req.cwd!, "clash.txt"),
         "steward-resolved\n",
@@ -340,7 +340,7 @@ function registerStewardPart2(): void {
         }
         harness.script(
           (req, ctx) => {
-            expect(promptWithMap(req)).toContain("conflict.txt");
+            expect(promptWithFolder(req)).toContain("conflict.txt");
             fs.writeFileSync(
               path.join(req.cwd!, "conflict.txt"),
               "in-flow-resolved\n",

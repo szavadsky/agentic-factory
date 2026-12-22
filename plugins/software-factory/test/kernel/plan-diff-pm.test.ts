@@ -11,7 +11,7 @@ import { simpleTask } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { pmWriteTaskText } from "./pm-reconciliation-helpers.js";
 import { makeTestEnv, outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /** A persisted task file; `revision` marks the rewrite a changed bullet requires. */
 function taskFile(slug: string, revision = 0): string {
@@ -73,7 +73,7 @@ describe("PM plan diff and session continuity", () => {
       pmWriteTaskText(runtime, taskFile("gamma"));
       let firstPrompt = "";
       fake.script((req, ctx) => {
-        firstPrompt = promptWithMap(req);
+        firstPrompt = promptWithFolder(req);
         ctx.writeOutcome(outcome({ summary: "first derive" }));
         return fakeTurnResult(req);
       });
@@ -96,7 +96,7 @@ describe("PM plan diff and session continuity", () => {
       pmWriteTaskText(runtime, taskFile("beta"));
       let secondPrompt = "";
       fake.script((req, ctx) => {
-        secondPrompt = promptWithMap(req);
+        secondPrompt = promptWithFolder(req);
         expect(req.session?.id).toBe(first?.session?.id);
         expect(req.session?.compacted).toBe(true);
         ctx.writeOutcome(outcome({ summary: "second derive" }));
@@ -181,7 +181,7 @@ describe("PM plan diff without resume", () => {
       pmWriteTaskText(runtime, taskFile("beta"));
       let secondPrompt = "";
       fake.script((req, ctx) => {
-        secondPrompt = promptWithMap(req);
+        secondPrompt = promptWithFolder(req);
         expect(req.session).toBeUndefined();
         ctx.writeOutcome(outcome({ summary: "second derive" }));
         return fakeTurnResult(req);
@@ -216,7 +216,7 @@ describe("PM plan diff on a same-iteration re-derive", () => {
       pmWriteTaskText(runtime, taskFile("beta"));
       let secondPrompt = "";
       fake.script((req, ctx) => {
-        secondPrompt = promptWithMap(req);
+        secondPrompt = promptWithFolder(req);
         ctx.writeOutcome(outcome({ summary: "second derive" }));
         return fakeTurnResult(req);
       });

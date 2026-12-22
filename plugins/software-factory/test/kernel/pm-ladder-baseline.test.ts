@@ -23,7 +23,7 @@ import {
 } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { task } from "./helpers.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   pmBaselineFinding,
   pmWriteTaskText,
@@ -141,7 +141,7 @@ function scriptStallReplace(
 ): void {
   harness.script(
     (req, ctx) => {
-      onPrompt(promptWithMap(req));
+      onPrompt(promptWithFolder(req));
       fs.writeFileSync(
         path.join(runtime.store.tasksDir, "alpha-2.md"),
         renderTaskFile(

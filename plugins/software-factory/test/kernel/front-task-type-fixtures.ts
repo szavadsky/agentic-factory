@@ -9,7 +9,7 @@ import {
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { type E2EGoal, makeGoal, writeTask } from "./e2e-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /** The package types retyped as spikes, so `feature` is the only development type. */
 export const SPIKE_ONLY_DEFAULTS = [
@@ -107,7 +107,9 @@ export function typedTask(slug: string, file: string, type: string): string {
 /** The front classifies a task but leaves the task file for a follow-up. */
 export function classifyOnlyFront(goal: E2EGoal): FakeTurnHandler {
   return (req, ctx) => {
-    expect(promptWithMap(req)).not.toContain("`feature` or `quick` for task");
+    expect(promptWithFolder(req)).not.toContain(
+      "`feature` or `quick` for task",
+    );
     writePack(goal);
     writeClass(goal, "class: task\nslug: feat\n");
     ctx.writeOutcome(outcome({ summary: "classified task" }));
@@ -122,7 +124,7 @@ export function typedFollowUpFront(
 ): FakeTurnHandler {
   return (req, ctx) => {
     expect(req.session).toBeDefined();
-    expect(promptWithMap(req)).toContain("`feature` or `quick` for task");
+    expect(promptWithFolder(req)).toContain("`feature` or `quick` for task");
     writeTask(goal.goalDir, typedTask("feat", "feat.txt", type));
     ctx.writeOutcome(outcome({ summary: "typed the task" }));
     return fakeTurnResult(req);

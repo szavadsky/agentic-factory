@@ -120,15 +120,11 @@ describe("prompt fragment overrides", () => {
   );
 
   it(
-    "honours repo overrides for both turn-map layers",
+    "honours repo overrides for the launch-folder block",
     () => {
       writeOverride(
-        "turn-map-instruction",
-        "custom-turn-map-instruction-marker `{{context_map_path}}`\n",
-      );
-      writeOverride(
-        "turn-map",
-        "custom-turn-map-marker\n{{context_map_sections}}\n",
+        "launch-folder",
+        "Prepared for this turn: `{{launch_folder}}`\ncustom-launch-folder-marker\n",
       );
 
       const renders = new Map(
@@ -137,15 +133,13 @@ describe("prompt fragment overrides", () => {
           root,
         ).map((render) => [render.name, render.text]),
       );
-      expect(renders.get("turn-map-instruction")).toContain(
-        "custom-turn-map-instruction-marker",
+      expect(renders.get("launch-folder")).toContain(
+        "custom-launch-folder-marker",
       );
-      expect(renders.get("turn-map")).toContain("custom-turn-map-marker");
       expect(renders.get("implementer")).toContain(
-        "custom-turn-map-instruction-marker",
+        "custom-launch-folder-marker",
       );
-      expect(renders.get("implementer")).toContain("custom-turn-map-marker");
-      expect(renders.get("implementer")).toContain("## instruction");
+      expect(renders.get("implementer")).toContain("Prepared for this turn:");
     },
     TEST_TIMEOUT_MS,
   );

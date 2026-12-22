@@ -9,7 +9,7 @@ import type { FlowDefinition } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor } from "./agent-runtime-fixtures.js";
 import { task } from "./helpers.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const vars = {
   turn: "boundary",
@@ -100,7 +100,7 @@ async function retriesOnceDeNovoFullPromptChargesPart2(
   );
   const asks: string[] = [];
   fake.script((req) => {
-    asks.push(promptWithMap(req));
+    asks.push(promptWithFolder(req));
     expect(req.session?.id).toBe("prior-session");
     return fakeTurnResult(req, {
       stop: { kind: "infra", cause: "overflow" },
@@ -108,7 +108,7 @@ async function retriesOnceDeNovoFullPromptChargesPart2(
     });
   });
   fake.script((req, ctx) => {
-    asks.push(promptWithMap(req));
+    asks.push(promptWithFolder(req));
     ctx.writeOutcome({ status: "done", summary: "implemented" });
     return fakeTurnResult(req, { usage: { in: 2 } });
   });

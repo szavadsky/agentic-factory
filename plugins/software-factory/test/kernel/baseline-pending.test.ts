@@ -10,7 +10,7 @@ import {
 } from "../../src/kernel/baseline-recheck.js";
 import { preflight } from "../../src/kernel/preflight.js";
 import { task } from "./helpers.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
@@ -75,7 +75,7 @@ describe("pending base checks", () => {
         script: (harness) => {
           harness.script((req, ctx) => {
             // The agent-visible ask is the instruction plus its context map (req.prompt alone is only the map pointer).
-            prompts.push(promptWithMap(req));
+            prompts.push(promptWithFolder(req));
             fs.writeFileSync(
               path.join(req.cwd!, "feature.txt"),
               "feature\n",
@@ -90,7 +90,7 @@ describe("pending base checks", () => {
             return fakeTurnResult(req);
           });
           harness.script((req, ctx) => {
-            prompts.push(promptWithMap(req));
+            prompts.push(promptWithFolder(req));
             ctx.writeOutcome(
               outcome({
                 summary: "approved",

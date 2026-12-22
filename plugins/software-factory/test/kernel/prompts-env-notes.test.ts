@@ -10,7 +10,7 @@ import { task } from "./helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const SLUGS = ["alpha", "beta", "gamma"] as const;
 
@@ -52,7 +52,7 @@ function scriptTurns(harness: FakeHarness): void {
 function promptsFor(harness: FakeHarness, step: string): string[] {
   return harness.calls
     .filter((call) => fakeTurnIdentity(call).step === step)
-    .map((call) => promptWithMap(call));
+    .map((call) => promptWithFolder(call));
 }
 
 /** The prompt whose turn block names the task's file. */

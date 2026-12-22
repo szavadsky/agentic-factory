@@ -34,9 +34,9 @@ export function bySeq(a: StepRecord, b: StepRecord): number {
 
 /**
  * UTF-8 bytes of the iteration context pack a record measured. Accounting-aware
- * records keep it separate from the immediate turn map in `iterationPackBytes`
+ * records keep it separate from legacy map bytes in `iterationPackBytes`
  * (null when none was measured); legacy records used `packBytes` for the same
- * iteration-pack measurement before turn maps took that field.
+ * iteration-pack measurement.
  */
 export function iterationPackBytesOf(
   record: Pick<StepRecord, "packBytes" | "iterationPackBytes">,

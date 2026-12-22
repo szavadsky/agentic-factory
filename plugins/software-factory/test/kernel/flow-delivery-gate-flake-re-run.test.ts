@@ -18,7 +18,7 @@ import {
   writePlan,
 } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupProbe,
   type GateProbe,
@@ -228,7 +228,7 @@ function registerGateFlakeReRunPart3(): void {
       );
       let fixPrompt = "";
       harness.script((req, ctx) => {
-        fixPrompt = promptWithMap(req);
+        fixPrompt = promptWithFolder(req);
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
         ctx.writeOutcome(
           outcome({ summary: "v2", changeSummary: "update task.txt" }),

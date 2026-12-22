@@ -29,7 +29,7 @@ import {
 } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 async function architectRoutesIntentAmendmentNextPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -93,7 +93,7 @@ async function architectRoutesIntentAmendmentNextPart2(
   ).toContain(steerText);
 
   harness.script((req, ctx) => {
-    expect(promptWithMap(req)).toContain(
+    expect(promptWithFolder(req)).toContain(
       "- s1 (mailbox/inbox/s1.md): Amend intent: the goal now covers export.",
     );
     editPlan(runtime);

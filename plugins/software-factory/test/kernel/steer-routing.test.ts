@@ -33,7 +33,7 @@ import {
   writePlan,
 } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 
 async function taskAmendsPendingTaskFileAnswersPart1(
@@ -96,7 +96,7 @@ async function taskAmendsPendingTaskFileAnswersPart2(
 
   // The next boundary never sees the answered steer, but its pack names the answer.
   harness.script((req, ctx) => {
-    expect(promptWithMap(req)).not.toContain("s1 (mailbox/inbox/s1.md)");
+    expect(promptWithFolder(req)).not.toContain("s1 (mailbox/inbox/s1.md)");
     editPlan(runtime);
     ctx.writeOutcome(outcome({ summary: "no steers", decision: "continue" }));
     return fakeTurnResult(req);

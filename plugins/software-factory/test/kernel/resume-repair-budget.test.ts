@@ -24,7 +24,7 @@ import {
   interruptedAfterAlpha,
   queueTask,
 } from "./resume-repair-helpers.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { outcome } from "./test-env.js";
 
 /** A repair turn that changes nothing and routes nothing. */
@@ -36,7 +36,7 @@ const idleRepair: FakeTurnHandler = (req, ctx) => {
 /** An idle repair turn that records its prompt. */
 function recordingRepair(prompts: string[]): FakeTurnHandler {
   return (req, ctx) => {
-    prompts.push(promptWithMap(req));
+    prompts.push(promptWithFolder(req));
     return idleRepair(req, ctx);
   };
 }
@@ -82,7 +82,7 @@ function filingRepair(
 ): FakeTurnHandler {
   return (req, ctx) => {
     const id = digestSteerId(req);
-    prompts.push(promptWithMap(req));
+    prompts.push(promptWithFolder(req));
     fs.writeFileSync(
       path.join(taskDir, `${slug}.md`),
       [

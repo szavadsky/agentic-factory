@@ -14,7 +14,7 @@ import {
   runDispatchScenario,
 } from "./scenario-helpers.js";
 import { makeTestEnv, outcome } from "./test-env.js";
-import { mapPathOf, promptWithMap } from "./turn-map-helpers.js";
+import { folderOf, promptWithFolder } from "./launch-folder-helpers.js";
 
 const implementerVars = {
   task_path: "/g/tasks/a.md",
@@ -85,7 +85,7 @@ function asksNoOutcomeNoEditToFinish(): void {
       let askText = "";
       fake.script((req) => fakeTurnResult(req, { text: "planned only" }));
       fake.script((req, ctx) => {
-        askText = promptWithMap(req);
+        askText = promptWithFolder(req);
         ctx.writeOutcome({ status: "done", summary: "finished" });
         return fakeTurnResult(req);
       });
@@ -145,7 +145,7 @@ function keepsOutcomeAskForMalformedOutcome(): void {
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
-        askText = promptWithMap(req);
+        askText = promptWithFolder(req);
         ctx.writeOutcome({ status: "done", summary: "recovered" });
         return fakeTurnResult(req);
       });
@@ -175,7 +175,7 @@ function keepsOutcomeAskWhenExpectationFails(): void {
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
-        askText = promptWithMap(req);
+        askText = promptWithFolder(req);
         ctx.writeOutcome({
           status: "done",
           summary: "recovered",
@@ -206,19 +206,17 @@ function keepsOutcomeAskWhenExpectationFails(): void {
 }
 
 function rendersTodaysAskWithoutUnfinishedPrompt(): void {
-  it("renders today's repair ask with its outcome example in the map", async () => {
+  it("renders today's repair ask with its outcome example in the folder", async () => {
     const { root, fake, runtime } = await setupDirect();
     try {
       let outcomePath = "";
-      let mapText = "";
       let askText = "";
       fake.script((req) => {
         outcomePath = req.outcomePath!;
         return fakeTurnResult(req, { text: "nothing" });
       });
       fake.script((req, ctx) => {
-        askText = promptWithMap(req);
-        mapText = fs.readFileSync(mapPathOf(req.prompt), "utf8");
+        askText = promptWithFolder(req);
         ctx.writeOutcome({ status: "done", summary: "recovered" });
         return fakeTurnResult(req);
       });
@@ -227,13 +225,13 @@ function rendersTodaysAskWithoutUnfinishedPrompt(): void {
 
       expect(result.record.asks).toEqual(["outcome"]);
       const ask = fake.calls[1]!.prompt;
-      const mapPath = mapPathOf(ask);
-      expect(ask).toContain(mapPath);
+      const folder = folderOf(ask);
+      expect(ask).toContain(`Prepared for this turn: \`${folder}\``);
+      expect(ask).not.toContain("A complete outcome for this step:");
       expect(askText).toContain(outcomePath);
-      expect(mapText).toContain(outcomeExampleVar("implementer", "any"));
-      // A lost session recovers the assignment from the map's entry point.
-      expect(mapText).toContain(implementerVars.task_path);
-      expect(mapText).toContain(root);
+      expect(askText).toContain(outcomeExampleVar("implementer", "any"));
+      expect(askText).toContain(implementerVars.task_path);
+      expect(askText).toContain(root);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -244,10 +242,10 @@ function showsTheSameOutcomeExampleInTheRepairAsk(): void {
   it("shows the outcome example in the first ask's map and the repair ask's map", async () => {
     const { root, fake, runtime } = await setupDirect();
     try {
-      let secondMap = "";
+      let secondVisible = "";
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
       fake.script((req, ctx) => {
-        secondMap = fs.readFileSync(mapPathOf(req.prompt), "utf8");
+        secondVisible = promptWithFolder(req);
         ctx.writeOutcome({ status: "done", summary: "recovered" });
         return fakeTurnResult(req);
       });
@@ -261,11 +259,27 @@ function showsTheSameOutcomeExampleInTheRepairAsk(): void {
           .filter((block) => /^status:/m.test(block));
       const first = fake.calls[0]!.prompt;
       expect(examples(first)).toHaveLength(0);
-      expect(first).toContain("§outcome_schema");
+      expect(first).toContain(
+        path.join(
+          folderOf(first),
+          "steps",
+          "implement",
+          "context",
+          "outcome_schema.md",
+        ),
+      );
       const second = fake.calls[1]!.prompt;
       expect(examples(second)).toHaveLength(0);
-      expect(second).toContain("§outcome_schema");
-      expect(examples(secondMap)).toEqual(
+      expect(second).toContain(
+        path.join(
+          folderOf(second),
+          "steps",
+          "implement",
+          "context",
+          "outcome_schema.md",
+        ),
+      );
+      expect(examples(secondVisible)).toEqual(
         examples(outcomeExampleVar("implementer", "any")),
       );
     } finally {
@@ -345,7 +359,7 @@ function landsEditsInShippedFlow(): void {
           fakeTurnResult(req, { text: "read the task and planned" }),
         );
         harness.script((req, ctx) => {
-          finishAsk = promptWithMap(req);
+          finishAsk = promptWithFolder(req);
           return implementerTurn("task.txt")(req, ctx);
         });
         harness.script((req, ctx) => {

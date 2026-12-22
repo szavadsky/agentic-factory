@@ -32,7 +32,7 @@ import {
   writePlan,
 } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 /** Where the steer lands relative to the run it interrupts. */
 type Arrival = "before-plan" | "architect" | "in-flight";
 /** The turns a scenario drove and the state they left, for its own assertions. */
@@ -144,7 +144,7 @@ function architectDropsSteer(
   steer: string,
 ): FakeTurnHandler {
   return async (req, ctx) => {
-    expect(promptWithMap(req)).not.toContain(steer);
+    expect(promptWithFolder(req)).not.toContain(steer);
     await postSteer(runtime.store, "s1", steer);
     editPlan(runtime);
     ctx.writeOutcome(
@@ -160,7 +160,7 @@ function architectAnswers(
   scenario: SteerScenario,
 ): FakeTurnHandler {
   return (req, ctx) => {
-    expect(promptWithMap(req)).toContain("- s1 (mailbox/inbox/s1.md)");
+    expect(promptWithFolder(req)).toContain("- s1 (mailbox/inbox/s1.md)");
     if (scenario.arrival === "before-plan") writePlan(runtime);
     else editPlan(runtime);
     ctx.writeOutcome(
@@ -275,7 +275,7 @@ function scriptArrival(
 /** The PM steer turn for `steer`: its prompt carries the text; a plan PM turn does not. */
 function steerPm(steer: string): (req: TurnRequest) => boolean {
   return (req) =>
-    whenTurn({ step: "pm" })(req) && promptWithMap(req).includes(steer);
+    whenTurn({ step: "pm" })(req) && promptWithFolder(req).includes(steer);
 }
 
 /**
@@ -393,7 +393,7 @@ const SCENARIOS: SteerScenario[] = [
         (call) => fakeTurnIdentity(call).step === "architect",
       );
       const steerTurn = harness.calls.findIndex((call) =>
-        promptWithMap(call).includes(scenario.steer),
+        promptWithFolder(call).includes(scenario.steer),
       );
       expect(architect).toBeGreaterThanOrEqual(0);
       expect(steerTurn).toBeGreaterThan(architect);

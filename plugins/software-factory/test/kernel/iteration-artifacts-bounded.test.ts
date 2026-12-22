@@ -177,7 +177,7 @@ describe("status packBytes and the undisposed panel", () => {
     expect("packBytes" in noPack).toBe(false);
   });
 
-  it("keeps turn-map bytes apart from the iteration pack measurement", () => {
+  it("keeps legacy map bytes apart from the iteration pack measurement", () => {
     const records = [
       rec(1, {
         step: "architect",

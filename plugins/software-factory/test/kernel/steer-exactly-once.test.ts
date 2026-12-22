@@ -38,7 +38,7 @@ import {
 } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const DISPATCH = { ...noBound, iteration: 1 };
 
@@ -322,16 +322,16 @@ function injectedSteerIsClaimedOnce(): void {
               );
               return fakeTurnResult(req);
             }
-            expect(promptWithMap(req)).toContain("s1");
-            expect(promptWithMap(req)).not.toContain("Add a beta note.");
+            expect(promptWithFolder(req)).toContain("s1");
+            expect(promptWithFolder(req)).not.toContain("Add a beta note.");
             await postSteer(runtime.store, "s2", "Add a beta note.");
             const message = await within(
               injectedOnce.promise,
               10_000,
               "the running PM turn was not steered",
             );
-            expect(promptWithMap({ prompt: message })).toContain("s2");
-            expect(promptWithMap({ prompt: message })).toContain(
+            expect(promptWithFolder({ prompt: message })).toContain("s2");
+            expect(promptWithFolder({ prompt: message })).toContain(
               "Add a beta note.",
             );
             // A task route is accepted only when its answer is backed by a
@@ -416,8 +416,8 @@ function injectedSteerStaysSeenWithoutRoutes(): void {
             10_000,
             "the running PM turn was not steered",
           );
-          expect(promptWithMap({ prompt: message })).toContain("s2");
-          expect(promptWithMap({ prompt: message })).toContain(
+          expect(promptWithFolder({ prompt: message })).toContain("s2");
+          expect(promptWithFolder({ prompt: message })).toContain(
             "Add a beta note.",
           );
           ctx.writeOutcome(
