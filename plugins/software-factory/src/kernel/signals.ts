@@ -28,6 +28,7 @@ export function createDrainController(
   let interruptedBy: DrainSignal | undefined;
   let count = 0;
   let uninstall: (() => void) | undefined;
+  const abort = new AbortController();
 
   const handleSignal = (signal: DrainSignal): void => {
     count += 1;
@@ -45,6 +46,7 @@ export function createDrainController(
       logger.warn(
         "[factory] second signal: aborting in-flight turns; their partial work commits and the step relaunches",
       );
+      abort.abort();
       void terminate(500);
       return;
     }
@@ -61,6 +63,9 @@ export function createDrainController(
     },
     get interruptedBy() {
       return interruptedBy;
+    },
+    get signal() {
+      return abort.signal;
     },
     shouldStop() {
       return draining;

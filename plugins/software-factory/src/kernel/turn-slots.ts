@@ -169,7 +169,10 @@ function agentSlotLease(
     return true;
   };
 
-  const useTier = async (tier: ResolvedTier): Promise<void> => {
+  const useTier = async (
+    tier: ResolvedTier,
+    signal?: AbortSignal,
+  ): Promise<void> => {
     if (released) return;
     const { next, missing } = prepare(tier);
     if (missing.length === 0) return;
@@ -181,7 +184,7 @@ function agentSlotLease(
     }
     const candidates = tierSemaphoreCandidates(runtime.configs);
     if ([...held].every((name) => !candidates.has(name))) {
-      const hold = await semaphores.acquireHold(missing);
+      const hold = await semaphores.acquireHold(missing, signal);
       if (released) {
         hold.release();
         return;
@@ -191,7 +194,7 @@ function agentSlotLease(
       return;
     }
     releaseAll(true);
-    const hold = await semaphores.acquireHold(next);
+    const hold = await semaphores.acquireHold(next, signal);
     if (released) {
       hold.release();
       return;

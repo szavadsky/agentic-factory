@@ -194,9 +194,9 @@ export function perCallTierSlots(
       held = hold;
       return true;
     },
-    useTier: async (tier) => {
+    useTier: async (tier, signal) => {
       release();
-      held = await semaphores.acquire(namesFor(tier));
+      held = await semaphores.acquire(namesFor(tier), signal);
     },
     releaseAfterCall: release,
   };

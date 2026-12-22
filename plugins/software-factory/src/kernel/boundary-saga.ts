@@ -64,6 +64,10 @@ async function consultEpic(
     turn: epicTurn,
     pass,
   });
+  if (hasStopFile(runtime))
+    return {
+      result: boundaryResult(context, "continue", { stoppedByFile: true }),
+    };
   if (consult.failure)
     return { result: consultFailureResult(context, consult.failure) };
   await answerEpicSteers(context, epic, consult.consult?.outcome);

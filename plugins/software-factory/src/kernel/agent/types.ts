@@ -86,6 +86,8 @@ export interface AgentTurnSpec {
   opaque?: unknown;
   /** Aborts the turn: the harness child is killed and the turn ends `cancelled`. */
   signal?: AbortSignal;
+  /** Aborts a queued semaphore wait without killing an in-flight harness call. */
+  waitSignal?: AbortSignal;
   /**
    * Steerable harnesses only: the live children handle is passed through.
    * Live `steerSession` messages are mapped to the turn's context map
@@ -192,6 +194,7 @@ export type RunLegGate = Extract<LegGate, { kind: "run" }>;
 
 export type PickedLeg =
   | { kind: "run"; index: number; tier: Tier; gate: RunLegGate }
+  | { kind: "aborted"; index: number }
   | { kind: "stop"; index: number };
 
 /** One ask rendered for dispatch and the immediate map bytes it points to. */

@@ -72,8 +72,8 @@ export interface ResolvedTier {
 export interface TierSlotUse {
   /** Aligns the held tier-specific counts to `tier` without waiting; false when its set is busy. */
   tryUseTier(tier: ResolvedTier): boolean;
-  /** Aligns the held tier-specific counts to `tier`, waiting until they are free. */
-  useTier(tier: ResolvedTier): Promise<void>;
+  /** Aligns the held tier-specific counts to `tier`, waiting until they are free; aborting `signal` aborts the wait. */
+  useTier(tier: ResolvedTier, signal?: AbortSignal): Promise<void>;
   /** Releases a per-call slot once a call settles; absent when slots stay held until swapped. */
   releaseAfterCall?: () => void;
 }

@@ -293,6 +293,7 @@ async function runCustomStep(
   if (stop?.kind === "infra" && !result.outcome) {
     return customStepInfraBlocked(context, fresh, stop);
   }
+  if (hasStopFile(runtime)) return earlyFlowResult(context);
   collectStepFindings(context, fresh, result.outcome);
   if (preparesPack && result.outcome?.status === "done") {
     context.packFullSections = packFullSectionsOf(result.outcome);
@@ -325,6 +326,8 @@ async function runArchitectAndTail(
   if (hasStopFile(context.runtime)) return undefined;
   const architect = await runArchitectStage(context, steps);
   if (architect) return architect;
+  const stopped = earlyFlowResult(context);
+  if (stopped) return stopped;
   const settled = await settleArchitectStage(context);
   if (settled) return settled;
   if (!passPlan.direction || hasStopFile(context.runtime)) return undefined;

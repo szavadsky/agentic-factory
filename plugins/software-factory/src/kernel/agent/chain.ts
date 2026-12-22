@@ -18,8 +18,12 @@ import { hasStopFile } from "../launch-bounds.js";
 import { type PoolReset, takePoolCall } from "../quota-pools.js";
 import type { KernelRuntime } from "../types.js";
 import type { Timeouts } from "../types/flow.js";
-import { absorbChainCall, chainOutcome } from "./chain-result.js";
-import { pickLeg, releaseAbandonedProbes } from "./chain-leg.js";
+import {
+  absorbChainCall,
+  cancelledTurnResult,
+  chainOutcome,
+} from "./chain-result.js";
+import { chainStop, pickLeg, releaseAbandonedProbes } from "./chain-leg.js";
 import {
   fallbackNote,
   legSession,
@@ -282,6 +286,11 @@ export async function callChain(
       current,
       previousRefused,
     );
+    if (picked.kind === "aborted") {
+      index = picked.index;
+      result = cancelledTurnResult(spec);
+      break;
+    }
     if (picked.kind === "stop") {
       index = picked.index;
       break;
@@ -302,9 +311,11 @@ export async function callChain(
         resumed !== undefined,
         fallbackNoteFor(runtime, noteEdited, fallbackCache),
       );
-      if (hasStopFile(runtime)) {
+      const stopped = chainStop(runtime, spec);
+      if (stopped !== undefined) {
         releaseAbandonedProbes(runtime, tier, gate);
         slots.releaseAfterCall?.();
+        if (stopped === "abort") result = cancelledTurnResult(spec);
         break;
       }
       noteFirstDispatch(state, selected, selected.prompt);

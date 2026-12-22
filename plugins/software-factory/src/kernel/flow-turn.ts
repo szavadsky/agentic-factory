@@ -181,6 +181,7 @@ export async function runTurn(
     },
     vars: run.vars!,
     semaphores: step.semaphores,
+    ...(run.signals ? { waitSignal: run.signals.signal } : {}),
     ...(tierSlots !== undefined ? { tierSlots } : {}),
     expectation: contract.expectation,
     outcomeSchema: contract.schema,

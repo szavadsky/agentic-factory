@@ -317,6 +317,8 @@ export async function runSteeredHost(
         },
       }),
   );
+  if (hasStopFile(runtime))
+    return boundaryResult(context, "continue", { stoppedByFile: true });
   await recordSteerFailures(runtime, context.iteration, await steered.stop());
   const collected = await collectSteered(runtime, steered, {
     iteration: context.iteration,

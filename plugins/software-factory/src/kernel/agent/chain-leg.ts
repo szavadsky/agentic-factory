@@ -1,6 +1,7 @@
 /** Fallback leg selection: gate decisions, semaphore slots and post-wait revalidation. */
 
 import type { SessionRef } from "../../harness/types.js";
+import { AcquireAborted } from "../../core/semaphores.js";
 import {
   settleTierProbe,
   takeTierCall,
@@ -146,6 +147,7 @@ function scanLegs(
   spec: AgentTurnSpec,
   slots: TierSlotUse,
   start: number,
+  fromIndex: number,
   current: SessionRef | undefined,
   previousRefused: boolean,
 ): ScanResult {
@@ -164,12 +166,34 @@ function scanLegs(
         releaseAbandonedProbes(runtime, busy.tier, busy.gate);
       return { kind: "run", index, tier, gate };
     }
+    if (
+      index === fromIndex &&
+      current !== undefined &&
+      current.harness === tier.harness.id
+    ) {
+      busy = { index, tier, gate };
+      break;
+    }
     if (busy === undefined) busy = { index, tier, gate };
     else releaseAbandonedProbes(runtime, tier, gate);
   }
   return busy === undefined
     ? { kind: "stop", index: tiers.length }
     : { kind: "busy", busy };
+}
+
+function waitSignalOf(spec: AgentTurnSpec): AbortSignal | undefined {
+  return spec.waitSignal ?? spec.signal;
+}
+
+/** Signals an in-progress chain must stop before starting its next call. */
+export function chainStop(
+  runtime: KernelRuntime,
+  spec: AgentTurnSpec,
+): "stop" | "abort" | undefined {
+  if (waitSignalOf(spec)?.aborted) return "abort";
+  if (hasStopFile(runtime)) return "stop";
+  return undefined;
 }
 
 /**
@@ -190,17 +214,31 @@ export async function pickLeg(
   for (;;) {
     if (start >= spec.target.tiers.length)
       return { kind: "stop", index: start };
+    if (waitSignalOf(spec)?.aborted) return { kind: "aborted", index: start };
     const scan = scanLegs(
       runtime,
       spec,
       slots,
       start,
+      fromIndex,
       current,
       previousRefused,
     );
     if (scan.kind !== "busy") return scan;
     const { busy } = scan;
-    await slots.useTier(busy.tier);
+    try {
+      await slots.useTier(busy.tier, waitSignalOf(spec));
+    } catch (err) {
+      if (!(err instanceof AcquireAborted)) throw err;
+      releaseAbandonedProbes(runtime, busy.tier, busy.gate);
+      slots.releaseAfterCall?.();
+      return { kind: "aborted", index: busy.index };
+    }
+    if (waitSignalOf(spec)?.aborted) {
+      releaseAbandonedProbes(runtime, busy.tier, busy.gate);
+      slots.releaseAfterCall?.();
+      return { kind: "aborted", index: busy.index };
+    }
     if (hasStopFile(runtime)) {
       releaseAbandonedProbes(runtime, busy.tier, busy.gate);
       slots.releaseAfterCall?.();

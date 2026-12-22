@@ -399,6 +399,8 @@ export async function runPmStage(
         [...epicPmScopes(runtime), GOAL_PM_SCOPE],
       ),
   );
+  if (hasStopFile(runtime))
+    return boundaryResult(context, "continue", { stoppedByFile: true });
   return pmResult(context, pm);
 }
 

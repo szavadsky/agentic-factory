@@ -307,7 +307,12 @@ async function executeAndRecord(
       holds,
     );
     if ("deferred" in result && result.deferred) return true;
-    settleEnded(state, action.slug, agentStop(result));
+    const ended = agentStop(result);
+    if (ended?.reason === "cancelled" && hasStopFile(state.runtime)) {
+      state.infra.delete(action.slug);
+    } else {
+      settleEnded(state, action.slug, ended);
+    }
     return false;
   } catch (err) {
     const cause = await recordCrash(state, action, taskState, err);
