@@ -300,3 +300,28 @@ escape path, and disposition.
   timeout is 30s (the confirmation deadline), keeping the red re-run within
   the suite bound so it still routes to one emergency repair. 24/24 loaded
   copies passed.
+
+## 12. Store-conflict case hits its 60s per-test bound
+
+- **Symptom:** `test/kernel/store-backends-store-conflict.test.ts` "starts
+  two consecutive launches when a store commit conflicts and keeps it for
+  repair" hit its 60s bound in the state-steering sweep, the runner retry and
+  an isolated rerun at load 21-45.
+- **Evidence:** reproduced in isolation at load 6-14 (four of five runs
+  of the unchanged case red at 60.0-60.7s). No hang: each of the three
+  launches progressed, about 20s apiece. A `GIT_TRACE2_EVENT` run counted 896
+  git processes taking 36s of a 68s file wall, 98 of them signed store
+  commits: fixture repos inherited the host `commit.gpgsign=true`. Turning
+  signing off alone did not turn the case green (60.0s at load 11).
+- **Class:** misconfigured (a 60s bound on a case running three full
+  launches; fixture repos inheriting host commit signing).
+- **Escape path:** a real hang still ends at the case's 300s bound and
+  reddens the file; `scripts/run-tests.ts` re-runs failed files once, and
+  `config/test-quarantine.json` plus `flaky` gate adjudication cover repeat
+  offenders.
+- **Disposition:** fixed by `store-conflict-timeout-repair`: the case bound is
+  300s and `test/helpers/tmp-repo.ts` pins `commit.gpgsign=false`. Six
+  concurrent copies passed 6/6 at load 21-40 (220-236s file wall each); with
+  a 180s bound, 3 of 6 failed at load 19-29. The sibling two-launch case in
+  `store-backends-operator-edit.test.ts`, which hit the same 60s bound in
+  the state-steering sweep at load 28-45, got the same bound.

@@ -1,0 +1,1 @@
+- A resume with an unreadable task or hold file now gets up to `limits.resumeRepairTurns` (default 2) PM repair turns, each told what is still broken; an artifact still broken at that bound stops the launch `launch-bound` with the artifact and cause instead of dispatching past it.

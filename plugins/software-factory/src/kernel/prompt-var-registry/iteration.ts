@@ -13,6 +13,14 @@ export const ITERATION_PROMPT_VARS: readonly PromptVarDef[] = [
       "/home/slava/aiexp/agentic-swarm/.factory/artifacts/dry-run/iterations/1/assessment.md",
   },
   {
+    name: "broken_artifacts",
+    level: "iteration",
+    meaning:
+      "Quarantined artifacts a resume repair turn must still make readable, one `- ` line each; empty when none is broken.",
+    sample:
+      '- task file "beta.md" quarantined at tasks/quarantine/beta.md: missing frontmatter',
+  },
+  {
     name: "concerns",
     level: "iteration",
     meaning:
@@ -135,6 +143,19 @@ export const ITERATION_PROMPT_VARS: readonly PromptVarDef[] = [
     meaning:
       "Which PM mode section this turn renders: `derive`, `steer`, `stall`, `concerns`, `stall-concerns`, or `plan-check`.",
     sample: "derive",
+  },
+  {
+    name: "repair_turn",
+    level: "iteration",
+    meaning: "1-based number of this resume repair turn.",
+    sample: "1",
+  },
+  {
+    name: "repair_turns",
+    level: "iteration",
+    meaning:
+      "Resume repair turns the launch allows (`limits.resumeRepairTurns`).",
+    sample: "2",
   },
   {
     name: "reviewers",
