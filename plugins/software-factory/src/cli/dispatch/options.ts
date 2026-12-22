@@ -216,7 +216,8 @@ export const pinGateOverride: ValueOptionSpec = {
   type: "string",
   flag: "--pin-gate-override",
   value: "<reason>",
-  description: "Launch from a missing or red pin and record the reason",
+  description:
+    "Launch from a missing or red pin, settle prompt-contract preflight findings, and record the reason",
   apply: (result, value) => {
     if (!value.trim()) throw new Error("--pin-gate-override requires a reason");
     result.pinGateOverride = value.trim();
@@ -289,6 +290,17 @@ export const out: ValueOptionSpec = {
   apply: (result, value) => {
     if (!value) throw new Error("--out requires a path");
     result.out = value;
+  },
+};
+
+export const values: ValueOptionSpec = {
+  type: "string",
+  flag: "--values",
+  value: "<file>",
+  description: "YAML/JSON map of prompt variable values (for `prompts`)",
+  apply: (result, value) => {
+    if (!value) throw new Error("--values requires a file");
+    result.values = value;
   },
 };
 
@@ -432,6 +444,7 @@ export const OPTIONS: readonly OptionSpec[] = [
   cause,
   since,
   out,
+  values,
   yaml,
   logLevel,
   json,

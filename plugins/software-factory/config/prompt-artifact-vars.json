@@ -1,0 +1,21 @@
+{
+  "concerns": "the undisposed concern list",
+  "context_map_sections": "the turn context map sections",
+  "current_infra": "infra.yaml",
+  "dep_findings": "dependency findings",
+  "digest": "digest.md",
+  "existing_tasks": "the open task file summary",
+  "findings": "acceptance findings",
+  "fold_validity_ask": "a folded task's validity ask",
+  "open_concerns": "the open concern batch",
+  "outcome_schema": "the filled outcome example",
+  "plan_diff": "the plan diff",
+  "prior_concerns": "prior task concerns",
+  "prior_findings": "the prior acceptance or review findings",
+  "repair": "the validator repair findings",
+  "slow_prompt": "the configured slow prompt text",
+  "steer": "a pending steer",
+  "steers": "pending steers",
+  "task_changes": "the open task change list",
+  "technical_findings": "the technical findings list"
+}

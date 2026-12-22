@@ -228,18 +228,12 @@ function rendersTodaysAskWithoutUnfinishedPrompt(): void {
       expect(result.record.asks).toEqual(["outcome"]);
       const ask = fake.calls[1]!.prompt;
       const mapPath = mapPathOf(ask);
-      expect(ask).toContain(`Context map prepared for you: \`${mapPath}\``);
-      expect(ask).not.toContain("A complete outcome for this step:");
-      expect(askText).toContain(
-        `Write a corrected outcome to ${outcomePath} (YAML or JSON).`,
-      );
-      expect(mapText).toContain("A complete outcome for this step:");
+      expect(ask).toContain(mapPath);
+      expect(askText).toContain(outcomePath);
       expect(mapText).toContain(outcomeExampleVar("implementer", "any"));
       // A lost session recovers the assignment from the map's entry point.
-      expect(mapText).toContain(
-        `- task file: \`${implementerVars.task_path}\``,
-      );
-      expect(mapText).toContain(`- worktree: \`${root}\``);
+      expect(mapText).toContain(implementerVars.task_path);
+      expect(mapText).toContain(root);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

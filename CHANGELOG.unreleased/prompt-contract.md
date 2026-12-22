@@ -1,0 +1,2 @@
+- Replaced the separate prompt lints with one prompt contract check run in the lint gate over shipped layers and in launch preflight over effective layers, with rendered prompt budgets rebased to current sizes and `factory prompts --dry-run` printing variable inventories and include intersection/superset summaries.
+- `--pin-gate-override <reason>` now also settles prompt-contract preflight findings, recording the finding and reason as a preflight warning visible in status.

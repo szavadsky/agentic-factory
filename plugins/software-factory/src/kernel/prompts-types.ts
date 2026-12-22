@@ -49,6 +49,8 @@ export interface PromptLibrary {
 /** One overlay rank, most specific first: a mirrored prompts dir plus config text. */
 export interface PromptLayer {
   dir?: string;
+  /** File the layer was loaded from, when it comes from a single file. */
+  sourceFile?: string;
   /** Config text by full identity, e.g. `include/rules/calibration`. */
   texts?: Record<string, string>;
   /** In-memory addendum texts by identity, in stacking order within the layer. */
@@ -57,4 +59,29 @@ export interface PromptLayer {
   overrides?: boolean;
   /** True for a bundled-prompt snapshot loaded once per process. */
   frozen?: boolean;
+}
+
+/** One addendum as resolved through the layer stack. */
+export interface EffectiveAddendum {
+  /** Fragment identity the addendum applies to. */
+  identity: string;
+  text: string;
+  /** File the addendum text came from, when known. */
+  sourceFile?: string;
+  /** Index of the layer that supplied the addendum, when known. */
+  layerIndex?: number;
+}
+
+/** A fragment as resolved through the layer stack, with its effective addenda. */
+export interface EffectiveFragment {
+  /** The fragment's full identity. */
+  identity: string;
+  /** The winning layer's text for the fragment, when any layer supplies one. */
+  text?: string;
+  /** File the fragment text came from, when known. */
+  sourceFile?: string;
+  /** Index of the layer that supplied the fragment text, when known. */
+  layerIndex?: number;
+  /** Addenda resolved through the layer stack, in stacking order. */
+  addenda: EffectiveAddendum[];
 }

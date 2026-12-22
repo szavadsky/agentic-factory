@@ -2,11 +2,20 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Liquid } from "liquidjs";
 import {
+  parseDefinitions,
+  stripCodeTicks,
+} from "./prompt-contract-definitions.js";
+import { normalizeDefinedGuards } from "./prompt-guards.js";
+import {
+  includeTagNames,
+  parseComputedInclude,
+  promptAnalyzer,
+} from "./prompts-analyze.js";
+import {
   createEngine,
   dedupeLayerDirs,
   layerDir,
   layerSupplies,
-  loadByIdentity,
   loadFragment,
   missingFragmentIdentity,
   normalizeIdentity,
@@ -20,11 +29,9 @@ import {
   matchesPromptSuffix,
   walkMarkdownFiles,
 } from "./prompts-layout.js";
-import type {
-  ComputedPromptInclude,
-  PromptLibrary,
-  PromptLayer,
-} from "./prompts-types.js";
+import type { PromptLayer, PromptLibrary } from "./prompts-types.js";
+
+export { includeTagNames, parseComputedInclude };
 
 /** Rejects non-string override bodies before the engine sees them. */
 function checkOverrides(overrides: Record<string, string>): void {
@@ -33,124 +40,6 @@ function checkOverrides(overrides: Record<string, string>): void {
       throw new TypeError(`prompt override "${name}" must be a string`);
     }
   }
-}
-
-/** Every quoted include tag name in `text`: literal and computed, in document order. */
-const INCLUDE_TAG = /\{%-?\s*include\s+(?:"([^"]*)"|'([^']*)')[^%]*%\}/g;
-
-export function includeTagNames(text: string): string[] {
-  const names: string[] = [];
-  for (const match of text.matchAll(INCLUDE_TAG)) {
-    const name = match[1] ?? match[2];
-    if (name !== undefined) names.push(name);
-  }
-  return names;
-}
-
-/**
- * Parses a computed include name: exactly one `{{ name }}` with a plain
- * identifier and literal prefix and suffix. Filters, expressions, two
- * variables or another brace pair are undefined; the prompt lint reports them.
- */
-export function parseComputedInclude(
-  name: string,
-): ComputedPromptInclude | undefined {
-  if (!name.includes("{{")) return undefined;
-  const match = /^([^{}|]*)\{\{\s*([A-Za-z_]\w*)\s*\}\}([^{}|]*)$/.exec(name);
-  if (match === null) return undefined;
-  const [, prefix, variable, suffix] = match;
-  if (prefix === undefined || variable === undefined || suffix === undefined) {
-    return undefined;
-  }
-  return { name, prefix, variable, suffix };
-}
-
-/** The analyzer closures a prompt library renders and validates with. */
-function promptAnalyzer(
-  engine: Liquid,
-  layers: readonly PromptLayer[],
-): {
-  requiredVariables: (
-    fragment: string,
-    vars: Record<string, unknown>,
-  ) => string[];
-  requireVars: (fragment: string, vars: Record<string, unknown>) => void;
-} {
-  function requiredVariables(
-    fragment: string,
-    vars: Record<string, unknown>,
-    seen = new Set<string>(),
-  ): string[] {
-    const { text, filepath, identity } = loadFragment(layers, fragment);
-    if (seen.has(identity)) return [];
-    seen.add(identity);
-    let analysis: ReturnType<typeof engine.parseAndAnalyzeSync>;
-    try {
-      analysis = engine.parseAndAnalyzeSync(text, filepath);
-    } catch (error) {
-      const missing = missingFragmentIdentity((error as Error).message ?? "");
-      if (missing !== undefined) {
-        throw new Error(`Prompt fragment "${missing}" not found`);
-      }
-      throw withSourceContext(layers, identity, error);
-    }
-    const names = new Set(Object.keys(analysis.globals));
-    for (const computed of computedInLiteralGraph(identity, text)) {
-      names.add(computed.variable);
-      const raw = vars[computed.variable];
-      // A computed include the turn guards on an empty value renders no
-      // fragment; the analyzer cannot see the branch, so it skips that case.
-      if (raw === undefined || raw === "") continue;
-      const value = typeof raw === "string" ? raw : String(raw);
-      const concrete = normalizeIdentity(
-        `${computed.prefix}${value}${computed.suffix}`,
-      );
-      for (const name of requiredVariables(`include/${concrete}`, vars, seen)) {
-        names.add(name);
-      }
-    }
-    return [...names];
-  }
-
-  function computedInLiteralGraph(
-    identity: string,
-    text: string,
-  ): ComputedPromptInclude[] {
-    const seen = new Set<string>([identity]);
-    const tagNames = new Set<string>();
-    const computed: ComputedPromptInclude[] = [];
-    function visit(current: string): void {
-      for (const included of includeTagNames(current)) {
-        if (tagNames.has(included)) continue;
-        tagNames.add(included);
-        const parsed = parseComputedInclude(included);
-        if (parsed !== undefined) {
-          computed.push(parsed);
-          continue;
-        }
-        if (included.includes("{{") || included.includes("/../")) continue;
-        const child = `include/${normalizeIdentity(included)}`;
-        if (seen.has(child)) continue;
-        seen.add(child);
-        visit(loadByIdentity(layers, child).text);
-      }
-    }
-    visit(text);
-    return computed;
-  }
-  const requireVars = (fragment: string, vars: Record<string, unknown>) => {
-    const missing = requiredVariables(fragment, vars).filter(
-      (v) => !(v in vars),
-    );
-    if (missing.length > 0) {
-      throw new Error(
-        `Missing required prompt variables for "${fragment}": ${missing.join(
-          ", ",
-        )}`,
-      );
-    }
-  };
-  return { requiredVariables, requireVars };
 }
 
 function mergedContext(
@@ -225,6 +114,28 @@ export function defineLazyPromptVar(
       initialized = true;
     },
   });
+}
+
+/** Applies declared defaults from a fragment's text to `vars` when absent. */
+function applyDeclarations(
+  engine: Liquid,
+  text: string,
+  vars: Record<string, unknown>,
+): void {
+  for (const declaration of parseDefinitions(text).declarations) {
+    if (declaration.name in vars) continue;
+    const clean = stripCodeTicks(declaration.expression);
+    if (clean === "") continue;
+    try {
+      vars[declaration.name] =
+        !clean.includes("{{") && !clean.includes("{%")
+          ? clean
+          : engine.parseAndRenderSync(normalizeDefinedGuards(clean), vars);
+    } catch {
+      if (declaration.default !== undefined)
+        vars[declaration.name] = declaration.default;
+    }
+  }
 }
 
 function isPromptTextIdentity(identity: string): boolean {
@@ -330,6 +241,7 @@ export function libraryFromLayers(
       const { identity, text } = loadFragment(layers, fragment);
       if (!text.includes("{{") && !text.includes("{%")) return text;
       const merged = mergedContext(scopeLayers, vars);
+      applyDeclarations(engine, text, merged);
       requireVars(identity, merged);
       try {
         return engine.renderFileSync(identity, merged);

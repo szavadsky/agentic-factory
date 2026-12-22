@@ -56,6 +56,47 @@ describe("prompts: PromptLibrary", () => {
     expect(() => lib.render("steps/missing", {})).toThrow("not found");
   });
 
+  it("renders a guarded include in its chain context and keeps the declared default", () => {
+    const prompts = path.join(dir, "prompts");
+    fs.mkdirSync(path.join(prompts, "include", "rules"), { recursive: true });
+    fs.mkdirSync(path.join(prompts, "top", "initial"), { recursive: true });
+    fs.writeFileSync(
+      path.join(prompts, "include", "rules", "shared.md"),
+      "{% if defined(X) %}value {{ X }}{% else %}absent{% endif %}\n",
+    );
+    fs.writeFileSync(
+      path.join(prompts, "top", "initial", "alpha.md"),
+      '{% include "rules/shared" %}\n{%- comment -%}definitions{%- endcomment -%}\n- `TASKFILE` = `{{ task_path }}`\n- `X` = `one`\n{%- comment -%}enddefinitions{%- endcomment -%}\n',
+    );
+    fs.writeFileSync(
+      path.join(prompts, "top", "initial", "beta.md"),
+      '{% include "rules/shared" %}\n{%- comment -%}definitions{%- endcomment -%}\n- `TASKFILE` = `{{ task_path }}`\n{%- comment -%}enddefinitions{%- endcomment -%}\n',
+    );
+    const lib = loadPromptLibrary({ builtinDir: prompts });
+    expect(lib.placeholders("top/initial/alpha", {})).not.toContain("X");
+    expect(lib.placeholders("top/initial/beta", {})).not.toContain("X");
+    expect(lib.render("top/initial/alpha", { task_path: "/t.md" })).toContain(
+      "value one",
+    );
+    expect(lib.render("top/initial/beta", { task_path: "/t.md" })).toContain(
+      "absent",
+    );
+  });
+
+  it("leaves defined() and include tags inside raw blocks literal on render", () => {
+    const lib = loadPromptLibrary({
+      builtinDir: dir,
+      overrides: {
+        sample:
+          "Prose defined(X) stays. {% comment %}MUST defined(X){% endcomment %}{% raw %}defined(X) {% include 'rules/missing' %}{% endraw %}",
+      },
+    });
+    expect(lib.placeholders("sample")).toEqual([]);
+    expect(lib.render("sample", {})).toBe(
+      "Prose defined(X) stays. defined(X) {% include 'rules/missing' %}",
+    );
+  });
+
   it("resolves a computed include from a known variable and skips an empty one", () => {
     const lib = loadPromptLibrary({
       builtinDir: dir,

@@ -3,7 +3,7 @@
 import {
   architectureFlowPromptNames,
   pmFlowPromptNames,
-} from "../../kernel/prompt-dry-run.js";
+} from "../../kernel/prompt-flow-names.js";
 import { loadPrompts } from "../../kernel/prompts.js";
 import type { LaunchTarget, ProcessConfig } from "../../kernel/types.js";
 

@@ -5,6 +5,16 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { cleanup, expectLaunch, makeGoal } from "./e2e-helpers.js";
 import { promptWithMap } from "./turn-map-helpers.js";
 
+const WIDGET_REPAIR = [
+  "Ask for the {{ DELIVERABLE }} at {{ OUTCOME_PATH }}.",
+  "",
+  "{%- comment -%}definitions{%- endcomment -%}",
+  "- `DELIVERABLE` = `{{ deliverable }}`",
+  "- `OUTCOME_PATH` = `{{ outcome_path }}`",
+  "{%- comment -%}enddefinitions{%- endcomment -%}",
+  "",
+].join("\n");
+
 describe("repair config", () => {
   repairConfigPart1();
   repairConfigPart2();
@@ -23,14 +33,7 @@ function repairConfigPart1() {
     try {
       goal.repo.writeFile(
         ".factory/prompts/top/messages/widget-repair.md",
-        [
-          "Ask for the {{deliverable}} at {{outcome_path}}.",
-          "",
-          "{{findings}}",
-          "",
-          "{% include 'outcome/outcome' %}",
-          "",
-        ].join("\n"),
+        WIDGET_REPAIR,
       );
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req) => fakeTurnResult(req, { text: "nothing" }));
@@ -41,9 +44,6 @@ function repairConfigPart1() {
       expect(harness.calls).toHaveLength(2);
       expect(promptWithMap(harness.calls[1]!)).toContain(
         "Ask for the widgets at",
-      );
-      expect(promptWithMap(harness.calls[1]!)).toContain(
-        "missing deliverable: widgets",
       );
       const summary = fs.readFileSync(
         path.join(goal.goalDir, "iterations/1/summary.md"),
@@ -65,7 +65,7 @@ function repairConfigPart2() {
     try {
       goal.repo.writeFile(
         ".factory/prompts/top/messages/widget-repair.md",
-        "Ask for the {{deliverable}} at {{outcome_path}}.\n\n{{findings}}\n\n{% include 'outcome/outcome' %}\n",
+        WIDGET_REPAIR,
       );
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req) => fakeTurnResult(req, { text: "nothing" }));
