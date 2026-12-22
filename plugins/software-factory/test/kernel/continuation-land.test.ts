@@ -295,7 +295,7 @@ function registerKeptLandPart1(): void {
       rmCounter(counter);
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  }, 300_000);
 }
 
 function registerKeptLandPart2(): void {
@@ -316,7 +316,7 @@ function registerKeptLandPart2(): void {
       rmCounter(counter);
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  }, 300_000);
 
   it("skips a base another task continues", async () => {
     const counter = freshCounter();

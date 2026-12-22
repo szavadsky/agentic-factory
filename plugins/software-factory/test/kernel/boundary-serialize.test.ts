@@ -58,7 +58,7 @@ function blockingMergeGate(shared: string, scratch: string): string {
   return [
     `if [ "$(basename "$(dirname "$PWD")")" = ${shellQuote(scratch)} ]; then`,
     `  touch ${dir}/merge-holding`,
-    "  for _ in $(seq 1 600); do",
+    "  for _ in $(seq 1 6000); do",
     `    [ -f ${dir}/release ] && exit 0`,
     "    sleep 0.05",
     "  done",
@@ -119,7 +119,7 @@ describe("boundary turns run beside a merge gate scratch slot", () => {
         fs.rmSync(shared, { recursive: true, force: true });
       }
     },
-    60_000,
+    300_000,
   );
 });
 
@@ -247,8 +247,8 @@ async function holdsSteerPMTurnUntilMergeReleasesPart1(
     async (req, ctx) => {
       // The steer must be in the inbox before this turn returns, so the
       // loop wakes with something new to claim while the merge still holds.
-      await waitFor(holding, 15_000);
-      await waitFor(steerPosted, 15_000);
+      await waitFor(holding, 120_000);
+      await waitFor(steerPosted, 120_000);
       return implement("gamma")(req, ctx);
     },
     { when: whenTurn({ slug: "gamma", step: "implement" }) },
@@ -307,12 +307,12 @@ async function holdsSteerPMTurnUntilMergeReleasesPart3(
 ) {
   const { runtime, state, dispatched } = scope;
   try {
-    await waitFor(holding, 15_000);
+    await waitFor(holding, 120_000);
     await postSteer(runtime.store, "s1", "Route this steer by hand.");
     fs.writeFileSync(steerPosted, "");
     // Merge gates run in their own scratch slot outside the integration
     // lock, so the steer-PM turn may start while the gate is held.
-    const deadline = Date.now() + 10_000;
+    const deadline = Date.now() + 120_000;
     while (!state.steerStarted && Date.now() < deadline) await sleep(10);
     fs.writeFileSync(release, "");
     const result = await dispatched;

@@ -170,7 +170,8 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
       const greenStrayFile = path.join(dir, "green-stray.pid");
       const timedStrayFile = path.join(dir, "timed-stray.pid");
 
-      const liveInner = `echo $$ > ${quote(detachedFile)}; sleep 10 & echo $! > ${quote(grandchildFile)}; wait`;
+      // The live group outlasts both gates on a loaded host; reap and finally end it.
+      const liveInner = `echo $$ > ${quote(detachedFile)}; sleep 300 & echo $! > ${quote(grandchildFile)}; wait`;
       const liveSeamId = newSeamId();
       const liveSeam = spawn(
         "sh",
@@ -225,7 +226,7 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
-    30_000,
+    180_000,
   );
 
   it.skipIf(!BWRAP)(
@@ -235,7 +236,7 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
       const readyFile = path.join(dir, "bwrap-setsid.ready");
       const gateStrayFile = path.join(dir, "gate-stray.pid");
       const base = bwrapBase(["--bind", dir, dir]);
-      const script = `${DETACH} sh -c ${quote(`touch ${quote(readyFile)}; sleep 10`)} & wait`;
+      const script = `${DETACH} sh -c ${quote(`touch ${quote(readyFile)}; sleep 300`)} & wait`;
       const bwrapSeamId = newSeamId();
       const cp = spawn(base.binary, [...base.args, "--", "sh", "-c", script], {
         cwd: dir,
@@ -286,7 +287,7 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
-    30_000,
+    180_000,
   );
 
   it.skipIf(process.platform === "win32")(

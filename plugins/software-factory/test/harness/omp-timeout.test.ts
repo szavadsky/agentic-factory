@@ -139,13 +139,14 @@ function ompHarnessFakeProcessPart1() {
         model: { id: "local-host/lamp-mini-free" },
         cwd: os.tmpdir(),
         prompt: "hang",
-        timeouts: { responseMs: 0, noProgressMs: 150, abortMs: 10_000 },
+        // The idle clock starts before the prompt is sent: outlast a slow baseline query, or the probe precedes the prompt.
+        timeouts: { responseMs: 0, noProgressMs: 2_000, abortMs: 30_000 },
       });
       expect(result.stop).toEqual({
         kind: "infra",
         cause: "timeout",
         details:
-          "no-progress timeout 150ms exceeded (probe: probe delivered, no reply within 150ms)",
+          "no-progress timeout 2000ms exceeded (probe: probe delivered, no reply within 2000ms)",
       });
       expect(result.usage.in).toBe(10);
       expect(result.usage.out).toBe(3);
@@ -156,7 +157,7 @@ function ompHarnessFakeProcessPart1() {
     } finally {
       cleanup();
     }
-  }, 20_000);
+  }, 60_000);
 
   it("abort timeout is distinct from no-progress and still reports usage", async () => {
     const { harness, cleanup } = fakeHarness();
