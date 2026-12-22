@@ -132,6 +132,25 @@ function changedDirectory(line: string): string | undefined {
   return match?.[1] === undefined ? undefined : packageDir(match[1]);
 }
 
+/**
+ * Handle one run-script segment: a script gate call, a `cd` directory
+ * change, or a direct package gate, in that order.
+ */
+function segmentGateCall(
+  segment: string,
+  dir: string | undefined,
+): { call: GateCall | undefined; dir: string | undefined } {
+  const scriptCall = scriptGateCall(segment);
+  if (scriptCall) return { call: scriptCall, dir };
+  const changed = changedDirectory(segment);
+  if (changed !== undefined) return { call: undefined, dir: changed };
+  if (dir === PACKAGE_DIR) {
+    const gate = directGate(segment);
+    if (gate !== undefined) return { call: { gate }, dir };
+  }
+  return { call: undefined, dir };
+}
+
 function gateCallsInRun(script: string, workingDirectory?: string): GateCall[] {
   const calls: GateCall[] = [];
   let dir = packageDir(workingDirectory);
@@ -141,20 +160,9 @@ function gateCallsInRun(script: string, workingDirectory?: string): GateCall[] {
     for (const part of line.split(/\s*(?:&&|;)\s*/)) {
       const segment = part.trim();
       if (!segment) continue;
-      const scriptCall = scriptGateCall(segment);
-      if (scriptCall) {
-        calls.push(scriptCall);
-        continue;
-      }
-      const changed = changedDirectory(segment);
-      if (changed !== undefined) {
-        dir = changed;
-        continue;
-      }
-      if (dir === PACKAGE_DIR) {
-        const gate = directGate(segment);
-        if (gate !== undefined) calls.push({ gate });
-      }
+      const { call, dir: nextDir } = segmentGateCall(segment, dir);
+      dir = nextDir;
+      if (call) calls.push(call);
     }
   }
   return calls;
