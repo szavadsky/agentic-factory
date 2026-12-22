@@ -226,6 +226,7 @@ export class FakeHarness implements Harness {
     handler: FakeTurnHandler;
     when?: (req: TurnRequest) => boolean;
     fallback: boolean;
+    undelivered: boolean;
   }[] = [];
   private readonly sessions = new Map<string, SessionRef>();
   private readonly live?: (
@@ -263,6 +264,7 @@ export class FakeHarness implements Harness {
       handler,
       when: opts.when,
       fallback: opts.fallback ?? false,
+      undelivered: opts.undelivered ?? false,
     });
     return this;
   }
@@ -350,6 +352,7 @@ export class FakeHarness implements Harness {
     if (req.onLive && this.live) req.onLive(await this.live(req));
     const n = this.calls.length;
     const entry = this.takeHandler(req, n);
+    if (!entry.undelivered) req.onPromptDelivered?.();
     // An aborted request ends the turn even when the script never settles,
     // so the `finally` seam reap runs on abort like a real harness whose
     // child was signalled. The late script result is dropped by the caller.

@@ -1,6 +1,7 @@
 /** Reclaiming retired launch folders alongside worktree reclaim and sweep. */
 
 import { canonicalPath } from "../../core/fs.js";
+import { reclaimRetiredBaselines } from "../agent/launch-baseline.js";
 import {
   launchIdentityFor,
   launchIdentityKey,
@@ -62,14 +63,25 @@ function tryRemoveLaunchFolder(
 /**
  * Reclaims launch folders whose owner has retired according to `state`.
  * When `slug` is given, only that task's folders are considered; otherwise
- * every retired task folder and (once the goal is done) retired goal-level
- * role folder is considered. Parked, unmerged and open-turn owners survive.
+ * every retired task baseline, task folder and (once the goal is done) retired
+ * goal-level role folder is considered. Parked, unmerged and open-turn owners
+ * survive.
  */
 export function reclaimLaunchFolders(
   runtime: SweepRuntime,
   state: SweepState,
   slug?: string,
 ): { removed: string[]; failed: boolean } {
+  if (slug === undefined) {
+    reclaimRetiredBaselines(runtime.paths.recordsDir, (taskSlug) => {
+      const status = state.tasks[taskSlug]?.status;
+      return (
+        status !== undefined &&
+        TERMINAL.has(status) &&
+        !hasOpenTaskRecord(state, taskSlug)
+      );
+    });
+  }
   const removed: string[] = [];
   let failed = false;
   for (const { folderPath, identity } of listGoalLaunchFolders(runtime.paths)) {

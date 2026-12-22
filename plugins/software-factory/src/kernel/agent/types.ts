@@ -12,11 +12,11 @@ import type {
   Usage,
 } from "../../harness/types.js";
 import type { TurnTarget } from "../flow-context.js";
-import type { Timeouts } from "../types/flow.js";
 import type { TierSlotUse } from "../flow-types.js";
 import type { OutcomeExpectation } from "../outcome.js";
 import type { pricedServed } from "../pricing.js";
 import type { PoolCall, PoolReset } from "../quota-pools-types.js";
+import type { Timeouts } from "../types/flow.js";
 import type {
   KernelRuntime,
   Outcome,
@@ -28,6 +28,7 @@ import type {
   TurnRecord,
 } from "../types.js";
 import type { measurePack } from "./chain.js";
+import type { LaunchBaseline } from "./launch-baseline.js";
 import type { LaunchFolderSession } from "./launch-folder.js";
 
 export interface AgentTurnSpec {
@@ -169,6 +170,8 @@ export type PickedLeg =
 /** One ask rendered for dispatch and the immediate map bytes it points to. */
 export interface ChainInstruction {
   prompt: string;
+  /** Called once the harness delivered this ask to the model. */
+  onDelivered?: () => void;
 }
 
 /** Actual first dispatched payload of a turn: UTF-8 bytes of the instruction and its map. */
@@ -193,6 +196,7 @@ export interface AgentTurnState {
   spec: AgentTurnSpec;
   started: TurnRecord;
   launchFolder: LaunchFolderSession;
+  baseline: LaunchBaseline;
   outcomePath: string;
   promptFor: (resumes: boolean, note?: string) => ChainInstruction;
   /** First actually dispatched leg, once one ran; absent when every leg skipped. */
@@ -227,6 +231,7 @@ export interface AgentTurnState {
 export interface TurnPreparation {
   promptFor: (resumes: boolean, note?: string) => ChainInstruction;
   launchFolder: LaunchFolderSession;
+  baseline: LaunchBaseline;
   pack: Awaited<ReturnType<typeof measurePack>>;
   timeouts: Timeouts;
   planWho: string;

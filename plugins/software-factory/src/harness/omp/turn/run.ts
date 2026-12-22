@@ -238,6 +238,16 @@ class OmpTurnRun {
     this.silence.noteFrame(frame);
     if (this.silence.awaitingReply) this.silence.accumulateReply(frame);
     else this.resetNoProgress();
+    // The model's first answer to the prompt proves it arrived; a request that
+    // failed or was aborted before answering does not.
+    if (
+      (frame.type === "message_update" || frame.type === "message_end") &&
+      frame.message?.role === "assistant" &&
+      frame.message.stopReason !== "error" &&
+      frame.message.stopReason !== "aborted"
+    ) {
+      this.req.onPromptDelivered?.();
+    }
     if (frame.type !== "message_end") return;
     const message = frame.message ?? {};
     if (message.role === "assistant" && message.usage) {

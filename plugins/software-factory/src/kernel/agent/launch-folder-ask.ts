@@ -12,7 +12,10 @@
 
 import path from "node:path";
 import { type PromptLibrary, shellQuote } from "../prompts.js";
-import type { PreparedFolderAsk } from "./launch-folder-types.js";
+import type {
+  PreparedFolderAsk,
+  ReferencedChange,
+} from "./launch-folder-types.js";
 
 /** Non-evidence variables over this many UTF-8 bytes become context files. */
 const PREPARED_FILE_MIN_BYTES = 512;
@@ -138,6 +141,8 @@ export function renderPreparedAsk(
     hasExtraDeliverables?: boolean;
     library: PromptLibrary;
     variables?: readonly string[];
+    /** Referenced files changed since the owner's last delivered launch. */
+    changes?: readonly ReferencedChange[];
   },
 ): PreparedFolderAsk {
   const sections = preparedSections(
@@ -184,12 +189,28 @@ export function renderPreparedAsk(
       : options.hasExtraDeliverables
         ? options.validationCommand
         : `${options.validationCommand} ${shellQuote(options.outcomePath)}`;
+  const changedRefs = (options.changes ?? []).map((change, index) => {
+    const relative = path.posix.join(
+      "context",
+      "changes",
+      `${index + 1}-${path.basename(change.path)}.diff`,
+    );
+    files[relative] = change.diff;
+    const diffFile = path.join(
+      options.folderPath,
+      "steps",
+      options.step,
+      relative,
+    );
+    return `- \`${change.path}\`: \`${diffFile}\``;
+  });
   const folderVars: Record<string, unknown> = {
     ...values,
     launch_folder: options.folderPath,
     launch_manifest: options.manifestPath,
     outcome_path: options.outcomePath,
     validate_invocation: validateInvocation,
+    changed_refs: changedRefs.join("\n"),
   };
   const block = options.library
     .render(LAUNCH_FOLDER_TEMPLATE, folderVars)

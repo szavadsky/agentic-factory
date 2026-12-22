@@ -20,6 +20,7 @@ import { taskTreeSeam } from "./backend.js";
 import { reclaimLaunchFolders } from "./folder-reclaim.js";
 import { repoTaskWorktreePath, taskBranchPrefix } from "./names.js";
 import type { SweepRuntime, SweepState, TaskTreeSeam } from "./types.js";
+import { reclaimTaskBaseline } from "../agent/launch-baseline.js";
 
 /** Reclaims one slug's trees and launch folders when its derived status is terminal and no record of the slug is open. */
 async function reclaimSlug(
@@ -33,6 +34,7 @@ async function reclaimSlug(
     return [];
   }
   if (state.records.some((r) => r.slug === slug && !r.endedAt)) return [];
+  reclaimTaskBaseline(runtime.paths.recordsDir, slug);
   const seam = taskTreeSeam(runtime);
   const removed = seam
     ? await reclaimBackendTree(runtime, seam, slug)

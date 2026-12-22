@@ -29,9 +29,9 @@ import {
 import { type PromptLibrary, shellQuote } from "../prompts.js";
 import { MAIN_ARCHITECT } from "../tasks.js";
 import {
-  outcomeSchema,
   type GoalPaths,
   type KernelRuntime,
+  outcomeSchema,
   type RecordStart,
 } from "../types.js";
 import { renderPreparedAsk } from "./launch-folder-ask.js";
@@ -41,6 +41,7 @@ import type {
   LaunchFolderMeta,
   LaunchFolderSessionOptions,
   PreparedFolderAsk,
+  ReferencedChange,
 } from "./launch-folder-types.js";
 import {
   validationArgv,
@@ -458,6 +459,7 @@ export class LaunchFolderSession {
     prompt: string,
     values: Readonly<Record<string, unknown>>,
     variables?: readonly string[],
+    changes?: readonly ReferencedChange[],
   ): string {
     const rendered: PreparedFolderAsk = renderPreparedAsk(prompt, values, {
       folderPath: this.folderPath,
@@ -468,6 +470,7 @@ export class LaunchFolderSession {
       hasExtraDeliverables: this.deliverableTargets.length > 0,
       library: this.library,
       ...(variables !== undefined ? { variables } : {}),
+      ...(changes !== undefined ? { changes } : {}),
     });
     if (!this.prepared || !fs.existsSync(this.stepDir)) {
       this.contextFiles = new Map(Object.entries(rendered.files));

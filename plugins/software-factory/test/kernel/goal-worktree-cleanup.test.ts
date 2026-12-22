@@ -17,6 +17,7 @@ import {
   makeRuntime,
   setupFlowRepo,
 } from "./s2-helpers.js";
+import { LaunchBaseline } from "../../src/kernel/agent/launch-baseline.js";
 
 function commitIn(
   repo: TmpRepo,
@@ -187,6 +188,24 @@ describe("landed goals drop their worktrees", () => {
         repo.createWorktree("factory-task/landed/alpha", landedTask);
         // Startup before landing: nothing is landed, nothing goes.
         const runtime = await makeRuntime(repo, "live", {});
+        // One goal-level owner's baseline per goal.
+        const baselineOf = (goal: string) => {
+          const recordsDir = path.join(runtime.paths.recordsRoot, goal);
+          new LaunchBaseline({
+            recordsDir,
+            identity: { kind: "architect", goal, owner: "main" },
+            key: "architect",
+            vars: { plan_path: path.join(repo.dir, "README.md") },
+          }).onDelivered();
+          return path.join(
+            recordsDir,
+            "launch-baselines",
+            "goal",
+            "architect.json",
+          );
+        };
+        const liveBaseline = baselineOf("live");
+        const landedBaseline = baselineOf("landed");
         expect(fs.existsSync(landedCheckout)).toBe(true);
 
         commitIn(repo, liveCheckout, "live.txt", "live\n", "live work");
@@ -198,12 +217,15 @@ describe("landed goals drop their worktrees", () => {
           kept: [],
         });
         expect(fs.existsSync(liveCheckout)).toBe(true);
+        expect(fs.existsSync(liveBaseline)).toBe(true);
         expect(fs.existsSync(liveTask)).toBe(true);
         const landed = await removeLandedGoalWorktrees(runtime, "landed");
         for (const wt of [landedCheckout, landedTask].map(canonicalPath)) {
           expect(fs.existsSync(wt)).toBe(false);
           expect(landed.removed).toContain(wt);
         }
+        expect(fs.existsSync(landedBaseline)).toBe(false);
+        expect(fs.existsSync(liveBaseline)).toBe(true);
       } finally {
         cleanupFlowRepo(repo);
       }

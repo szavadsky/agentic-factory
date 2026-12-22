@@ -8,10 +8,12 @@ import { defineLazyPromptVar, firstAskFragment } from "../prompts.js";
 import type { KernelRuntime, TurnRecord } from "../types.js";
 import { outcomeSchema, resolveTurnTimeouts } from "../types.js";
 import { callChain, deliverableOf, measurePack } from "./chain.js";
+import { LaunchBaseline } from "./launch-baseline.js";
 import {
   currentHeadCommit,
   LaunchFolderSession,
   launchIdentityFor,
+  launchIdentityKey,
 } from "./launch-folder.js";
 import { deliverableTargetsFor } from "./launch-folder-validation.js";
 import { turnAskMapper } from "./turn-asks.js";
@@ -56,9 +58,10 @@ async function prepareTurn(
   // legs render the bare initial/messages template. A foreign session never
   // resumes. Both variants are memoized so each leg reuses its render.
   const prompts = runtime.prompts.child(spec.vars);
+  const identity = launchIdentityFor(runtime, spec.meta);
   const launchFolder = new LaunchFolderSession({
     runtime,
-    identity: launchIdentityFor(runtime, spec.meta),
+    identity,
     step: spec.meta.step,
     promptName: spec.target.prompt,
     outcomePath: started.outcomePath,
@@ -106,18 +109,26 @@ async function prepareTurn(
   };
   const resumedEligible =
     spec.session !== undefined && spec.foreignSession !== true;
+  const baseline = new LaunchBaseline({
+    recordsDir: runtime.paths.recordsDir,
+    identity,
+    key: launchIdentityKey(identity),
+    vars: spec.vars,
+  });
   const mapAsk = turnAskMapper(turnValues, launchFolder);
   const promptFor = (resumes: boolean, note?: string): ChainInstruction => {
-    const fragment =
-      resumes && resumedEligible
-        ? firstAskFragment(runtime.prompts, spec.target.prompt, true)
-        : spec.target.prompt;
-    return mapAsk(
+    const resumed = resumes && resumedEligible;
+    const fragment = resumed
+      ? firstAskFragment(runtime.prompts, spec.target.prompt, true)
+      : spec.target.prompt;
+    const ask = mapAsk(
       fragment,
       () => prompts.render(fragment, renderVars),
       note,
       prompts.placeholders(fragment, renderVars),
+      resumed ? baseline.changes() : [],
     );
+    return { ...ask, onDelivered: baseline.onDelivered };
   };
   const pack = await measurePack(runtime, spec);
   const timeouts = resolveTurnTimeouts([aliasTimeouts, spec.timeouts]);
@@ -130,6 +141,7 @@ async function prepareTurn(
   return {
     promptFor,
     launchFolder,
+    baseline,
     pack,
     timeouts,
     planWho,

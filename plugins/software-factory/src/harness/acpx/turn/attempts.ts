@@ -274,6 +274,7 @@ export async function runPromptPhase(
       if (resumed) delete usage.costUsd;
       if (reportsUsage(usage)) context.req.onUsage?.(usage, context.model);
     },
+    context.req.onPromptDelivered,
   );
   const processResult = await runPromptProcess(
     context.runtime,

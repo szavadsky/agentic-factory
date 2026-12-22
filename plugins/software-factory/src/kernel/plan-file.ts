@@ -182,6 +182,14 @@ export function formatPlanList(plans: readonly PlanFile[]): string {
     .join("\n  ");
 }
 
+/** The plan paths a `formatPlanList` value names, continuation lines included. */
+export function planListPaths(list: string): string[] {
+  return Array.from(
+    list.matchAll(/^(?: {2})?- (?:goal|epic .+?): (.+)$/gm),
+    (match) => match[1]!,
+  );
+}
+
 interface PlanDiffBullet {
   slug?: string;
   heading?: string;

@@ -1,8 +1,6 @@
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
-import {
-  AcpxTranscriptParser,
-  usageFromAcpxResult,
-} from "../../src/harness/acpx/transcript.js";
+import { usageFromAcpxResult } from "../../src/harness/acpx/result-usage.js";
+import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
 import {
   turnUsageFromTotals,
   usageFromAcpxSessionText,
@@ -432,3 +430,47 @@ function acpxTranscriptPart10() {
     expect(summary.usage.out).toBe(5);
   });
 }
+
+describe("acpx prompt delivery", () => {
+  const update = (sessionUpdate: string) =>
+    JSON.stringify({
+      jsonrpc: "2.0",
+      method: "session/update",
+      params: {
+        sessionId: "s",
+        update: { sessionUpdate, content: { type: "text", text: "x" } },
+      },
+    });
+  const prompt = JSON.stringify({
+    jsonrpc: "2.0",
+    id: 7,
+    method: "session/prompt",
+    params: {},
+  });
+  const result = (stopReason: string) =>
+    JSON.stringify({ jsonrpc: "2.0", id: 7, result: { stopReason } });
+  const deliveries = (lines: string[]): number => {
+    let count = 0;
+    const parser = new AcpxTranscriptParser(undefined, undefined, () => {
+      count += 1;
+    });
+    for (const line of lines) parser.feedLine(line);
+    return count;
+  };
+
+  it("ignores replayed history and a prompt cancelled unanswered", () => {
+    expect(
+      deliveries([
+        update("agent_message_chunk"),
+        prompt,
+        update("available_commands_update"),
+        result("cancelled"),
+      ]),
+    ).toBe(0);
+  });
+
+  it("reports delivery on the model's first output after the prompt", () => {
+    expect(deliveries([prompt, update("agent_thought_chunk")])).toBe(1);
+    expect(deliveries([prompt, result("end_turn")])).toBe(1);
+  });
+});

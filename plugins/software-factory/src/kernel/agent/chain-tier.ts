@@ -1,9 +1,9 @@
 /** One tier call: its quota pool, semaphore, harness dispatch and probe/quota settling. */
 
 import path from "node:path";
-import type { PoolLatch, SessionRef, TurnResult } from "../../harness/types.js";
 import { reapSeamStrays } from "../../core/seam-processes.js";
 import type { Release } from "../../core/semaphores-types.js";
+import type { PoolLatch, SessionRef, TurnResult } from "../../harness/types.js";
 import { tierPoolKey } from "../flow-context.js";
 import type { TierSlotUse } from "../flow-types.js";
 import {
@@ -17,10 +17,10 @@ import {
   writePoolResets,
 } from "../quota-pools.js";
 import { semaphoresFor, turnSemaphoreNames } from "../semaphores.js";
-import type { KernelRuntime } from "../types.js";
 import type { Timeouts } from "../types/flow.js";
+import type { KernelRuntime } from "../types.js";
 import { turnWithTimeout } from "./turn-timeout.js";
-import type { AgentTurnSpec, Tier } from "./types.js";
+import type { AgentTurnSpec, ChainInstruction, Tier } from "./types.js";
 
 /**
  * The tier's opaque options plus this turn's own. Objects merge, so a steered
@@ -98,7 +98,7 @@ async function runChainTier(
   spec: AgentTurnSpec,
   tier: Tier,
   call: PoolCall,
-  ask: string,
+  ask: ChainInstruction,
   current: SessionRef | undefined,
   outcomePath: string,
   timeouts: Timeouts,
@@ -116,7 +116,8 @@ async function runChainTier(
         model: tier.model,
         ...(tier.effort ? { effort: tier.effort } : {}),
         cwd: spec.cwd,
-        prompt: ask,
+        prompt: ask.prompt,
+        ...(ask.onDelivered ? { onPromptDelivered: ask.onDelivered } : {}),
         ...(current ? { session: current } : {}),
         outcomePath,
         ...(trustedDirs ? { addDirs: trustedDirs } : {}),
@@ -217,7 +218,7 @@ export async function runTierCall(
   spec: AgentTurnSpec,
   tier: Tier,
   call: PoolCall,
-  tierAsk: string,
+  tierAsk: ChainInstruction,
   current: SessionRef | undefined,
   outcomePath: string,
   timeouts: Timeouts,

@@ -16,14 +16,14 @@ import {
 } from "../flow-context.js";
 import { hasStopFile } from "../launch-bounds.js";
 import { type PoolReset, takePoolCall } from "../quota-pools.js";
-import type { KernelRuntime } from "../types.js";
 import type { Timeouts } from "../types/flow.js";
+import type { KernelRuntime } from "../types.js";
+import { chainStop, pickLeg, releaseAbandonedProbes } from "./chain-leg.js";
 import {
   absorbChainCall,
   cancelledTurnResult,
   chainOutcome,
 } from "./chain-result.js";
-import { chainStop, pickLeg, releaseAbandonedProbes } from "./chain-leg.js";
 import {
   fallbackNote,
   legSession,
@@ -168,7 +168,7 @@ async function retryRefusedResume(
     spec,
     tier,
     call,
-    askFor(ask, false, fallbackNote(runtime.prompts)).prompt,
+    askFor(ask, false, fallbackNote(runtime.prompts)),
     undefined,
     outcomePath,
     timeouts,
@@ -317,7 +317,7 @@ export async function callChain(
         spec,
         tier,
         gate.call,
-        selected.prompt,
+        selected,
         resumed,
         outcomePath,
         timeouts,

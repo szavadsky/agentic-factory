@@ -54,6 +54,7 @@
         "test/kernel/agent-turn-outcome-delivery-2.test.ts",
         "test/kernel/agent-turn-outcome-delivery.test.ts",
         "test/kernel/agent-turn-prompt-size.test.ts",
+        "test/kernel/launch-diffs.test.ts",
         "test/kernel/launch-folder.test.ts",
         "test/kernel/launch-folder-sequence.test.ts",
         "test/kernel/launch-folder-validate.test.ts",

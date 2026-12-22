@@ -21,6 +21,7 @@ import {
   removeWorktree,
 } from "./sweep.js";
 import { touchedBlobsLanded } from "./landed-blobs.js";
+import { reclaimGoalBaselines } from "../agent/launch-baseline.js";
 
 /**
  * Why a worktree is kept instead of removed: it has uncommitted work, or its
@@ -461,6 +462,8 @@ export async function removeLandedGoalWorktrees(
     !(await goalLanded(runtime, goal, goalRef, taskPrefix, scratchNames, known))
   )
     return { removed: [], kept: [] };
+  // A landed goal retires its goal-level owners.
+  reclaimGoalBaselines(path.join(runtime.paths.recordsRoot, goal));
   const removed: string[] = [];
   const kept: KeptWorktree[] = [];
   const tasks = new Map<string, TaskWorktree[]>();

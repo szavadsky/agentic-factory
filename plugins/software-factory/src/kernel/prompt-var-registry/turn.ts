@@ -25,6 +25,14 @@ export const TURN_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "not recorded",
   },
   {
+    name: "changed_refs",
+    level: "turn",
+    meaning:
+      "Referenced files changed since the owner's last delivered launch, one `path: diff file` line each; empty on a fresh session or when nothing changed.",
+    sample:
+      "- `/goal/plan.md`: `/goal/.folders/demo/0123456789ab/steps/architect/context/changes/1-plan.md.diff`",
+  },
+  {
     name: "checks_log",
     level: "turn",
     meaning:

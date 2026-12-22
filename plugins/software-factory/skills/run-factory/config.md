@@ -604,6 +604,13 @@ and referenced by absolute path), and the overlayable
 manifest, outcome and validation command. The instruction templates overlay
 per file like any other template.
 
+A resumed turn's block also links a diff file for each file the agent reads by
+path (intent, plans, task file) that changed since the last launch delivered to
+the same owner. The kernel records that baseline under the goal's records
+directory once the harness reports the prompt delivered, so a deleted launch
+folder or an interrupted launch loses no change. An overlay of
+`launch-folder.md` renders the links from `changed_refs`.
+
 A prompt fragment resolves per file, most specific first:
 
 1. The run layer's `promptsDir`, resolved from the repo root. An active run

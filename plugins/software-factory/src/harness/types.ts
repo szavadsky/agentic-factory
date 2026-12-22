@@ -304,6 +304,12 @@ export interface TurnRequest {
    */
   onLive?: (agents: LiveAgents) => void;
   /**
+   * Called once the harness knows the model received this turn's prompt: its
+   * first output answering it. A turn that ends before that never calls it.
+   * May be called again by a retry inside the same turn.
+   */
+  onPromptDelivered?: () => void;
+  /**
    * Streamed usage from the active attempt while the turn is running. Each
    * call reports the active attempt's cumulative usage so far; a completed
    * attempt reported through `onAttempt` resets it for the next attempt.

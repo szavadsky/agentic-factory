@@ -63,6 +63,8 @@ export interface FakeScriptOptions {
    * positional script.
    */
   fallback?: boolean;
+  /** The turn ends before its prompt reaches the model: no delivery report. */
+  undelivered?: boolean;
 }
 
 /** A scripted turn's identity, recovered from the request's record path. */
