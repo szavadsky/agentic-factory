@@ -29,22 +29,10 @@ import os from "node:os";
 import path from "node:path";
 import type { Readable } from "node:stream";
 import { isWindowsPath } from "../src/core/checks/paths.js";
-import {
-  scratchVerdict,
-  stampScratchOwner,
-  type ScratchLiveness,
-} from "../src/core/scratch-owner.js";
+import { stampScratchOwner } from "../src/core/scratch-owner.js";
 import { errorMessage, escapeRegExp } from "../src/core/text.js";
 import { ANSI } from "../src/kernel/gates-normalise.js";
-
-/**
- * Temp dirs of this factory older than
- * this many minutes are eviction candidates; age alone proves nothing,
- * reclaim also requires a scratch ownership stamp whose owner is proven gone
- * (src/core/scratch-owner.ts); far above the longest gate wall, so a young dir
- * is never a candidate.
- */
-export const STALE_TMP_MINUTES = 360;
+import { evictStaleTmp, STALE_TMP_MINUTES } from "./stale-tmp.js";
 
 /** Repo-config gate id to package script; `schema` is the short alias. */
 const GATE_SCRIPTS = new Map<string, string>([
@@ -81,59 +69,6 @@ function scriptFor(gate: string): string {
 function gateScripts(gate: string): string[] {
   if (gate === "all") return ALL_GATES.map(scriptFor);
   return [scriptFor(gate)];
-}
-
-function warnStaleTmp(dir: string): void {
-  console.error(`gates: could not evict every stale temp dir under ${dir}`);
-}
-
-/**
- * Removes directories directly under `dir` whose mtime is more than
- * `minutes` old, except `keep`. Any basename may carry a stamp; age and
- * basename alone prove nothing — reclaim requires stamp-proven abandonment
- * (a scratch ownership stamp whose owner is proven gone). Active or foreign
- * dirs are spared silently and uncertain ones warn and are spared. A failed
- * removal warns and does not fail the gate.
- */
-export function evictStaleTmp(
-  dir: string,
-  minutes: number,
-  keep = "",
-  liveness?: ScratchLiveness,
-): void {
-  let entries: fs.Dirent[];
-  try {
-    entries = fs.readdirSync(dir, { withFileTypes: true });
-  } catch {
-    // An unwritable or vanished scratch root is a warning, never a gate verdict.
-    warnStaleTmp(dir);
-    return;
-  }
-  const now = Date.now();
-  let failed = false;
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    if (entry.name === keep) continue;
-    const full = path.join(dir, entry.name);
-    // `find -ignore_readdir_race`: an entry a concurrent run removed is not work.
-    const stats = fs.lstatSync(full, { throwIfNoEntry: false });
-    if (!stats) continue;
-    if (now - stats.mtimeMs <= minutes * 60_000) continue;
-    const verdict = scratchVerdict(full, liveness);
-    if (verdict.verdict === "uncertain") {
-      console.error(
-        `gates: sparing stale temp dir ${full}: scratch ownership uncertain (${verdict.reason})`,
-      );
-      continue;
-    }
-    if (verdict.verdict !== "abandoned") continue;
-    try {
-      fs.rmSync(full, { recursive: true, force: true });
-    } catch {
-      failed = true;
-    }
-  }
-  if (failed) warnStaleTmp(dir);
 }
 
 /** True for an existing directory; also the shell's `[ -d ]` test. */

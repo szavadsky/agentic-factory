@@ -1,1 +1,1 @@
-- acpx built-in agent adapters (codex-acp, claude-agent-acp) are now optional plugin dependencies resolved from the plugin install.
+- acpx agent adapters (codex-acp, claude-agent-acp) are optional plugin dependencies; a raw acpx agent command resolves them through PATH, then the plugin's `node_modules/.bin`.

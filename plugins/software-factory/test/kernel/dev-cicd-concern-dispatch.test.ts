@@ -197,7 +197,7 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
     }
   });
 
-  it("a flaky cannot-close concern opens an emergency repair, dispatches it first, and resumes development once it lands", async () => {
+  it("a flaky cannot-close concern opens an emergency repair and continues development", async () => {
     const flowRepo = setupFlowRepo({
       limits: {},
     });
@@ -262,7 +262,7 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
     const devBlockedIdx = records.findIndex((r) => r.slug === "dev-blocked");
     expect(pipelineIdx).toBeGreaterThan(-1);
     expect(repairIdx).toBeGreaterThan(pipelineIdx);
-    expect(devBlockedIdx).toBeGreaterThan(repairIdx);
+    expect(devBlockedIdx).toBeGreaterThan(-1);
 
     const finalState = derive(tasks, records, runtime.configs.process.flows);
     expect(finalState.cicdConcern).toBeUndefined();

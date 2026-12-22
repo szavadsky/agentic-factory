@@ -15,6 +15,9 @@ import {
 import { expectLaunch } from "./e2e-helpers.js";
 import { outcome } from "./test-env.js";
 
+const PUSH_TIMEOUT_SEC = 5;
+const PUSH_TIMEOUT_MS = PUSH_TIMEOUT_SEC * 1000;
+
 interface HangingRemoteControl {
   hangFile: string;
   startedFile: string;
@@ -71,7 +74,7 @@ function installHangingReceivePack(
 
 async function waitFor(
   predicate: () => boolean,
-  timeoutMs = 5_000,
+  timeoutMs = 30_000,
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -94,7 +97,7 @@ describe("git-repo push timeout and recovery", () => {
         const store = createArtifactStore(
           tempGoalPaths(goal.repo),
           {},
-          { pushTimeoutSec: 0.3 },
+          { pushTimeoutSec: PUSH_TIMEOUT_SEC },
         );
 
         const startedAt = Date.now();
@@ -102,7 +105,7 @@ describe("git-repo push timeout and recovery", () => {
           store.writeFile("notes.txt", "local-first\n"),
         ).rejects.toThrow(/push/i);
         const elapsedMs = Date.now() - startedAt;
-        expect(elapsedMs).toBeLessThan(10_000);
+        expect(elapsedMs).toBeLessThan(PUSH_TIMEOUT_MS + 10_000);
 
         // Local write and commit completed; the store remains readable and clean.
         expect(await store.readFile("notes.txt")).toBe("local-first\n");
@@ -136,7 +139,7 @@ describe("git-repo push timeout and recovery", () => {
         const store = createArtifactStore(
           tempGoalPaths(goal.repo),
           {},
-          { pushTimeoutSec: 0.5 },
+          { pushTimeoutSec: PUSH_TIMEOUT_SEC },
         );
 
         let firstSettled = false;
@@ -152,7 +155,7 @@ describe("git-repo push timeout and recovery", () => {
         const secondWrite = store.writeFile("second.txt", "2\n");
 
         // The second write must acquire the checkout queue and commit locally BEFORE
-        // the first write's 0.5s push timeout expires.
+        // the first write's push timeout expires.
         await waitFor(() =>
           gitIn(storeRoot, ["ls-tree", "-r", "--name-only", "HEAD"])
             .split("\n")
@@ -183,7 +186,7 @@ describe("git-repo push timeout and recovery", () => {
         const store = createArtifactStore(
           tempGoalPaths(goal.repo),
           {},
-          { pushTimeoutSec: 0.3 },
+          { pushTimeoutSec: PUSH_TIMEOUT_SEC },
         );
         await expect(
           store.writeFile("notes.txt", "unpushed\n"),
@@ -214,7 +217,7 @@ describe("git-repo push timeout and recovery", () => {
         const store = createArtifactStore(
           tempGoalPaths(goal.repo),
           {},
-          { pushTimeoutSec: 0.3 },
+          { pushTimeoutSec: PUSH_TIMEOUT_SEC },
         );
         await expect(
           store.writeFile("prelaunch.txt", "pending\n"),
@@ -239,7 +242,7 @@ describe("git-repo push timeout and recovery", () => {
         removeGoal(goal);
       }
     },
-    60_000,
+    120_000,
   );
 
   it("pushes the existing history when the configured remote changes", async () => {

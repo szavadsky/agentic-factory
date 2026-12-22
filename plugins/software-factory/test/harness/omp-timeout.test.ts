@@ -116,6 +116,10 @@ function expectDead(pid: number): void {
   expect(() => process.kill(pid, 0)).toThrow();
 }
 
+// The abort timer starts before the baseline round-trip and prompt send,
+// while usage rides the prompt's `message_end`; leave room under load.
+const ABORT_USAGE_MS = 3_000;
+
 describe("OmpHarness fake process", () => {
   ompHarnessFakeProcessPart1();
   ompHarnessFakeProcessPart2();
@@ -161,12 +165,12 @@ function ompHarnessFakeProcessPart1() {
         model: { id: "local-host/lamp-mini-free" },
         cwd: os.tmpdir(),
         prompt: "hang",
-        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 150 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: ABORT_USAGE_MS },
       });
       expect(result.stop).toEqual({
         kind: "infra",
         cause: "timeout",
-        details: "abort timeout 150ms exceeded",
+        details: `abort timeout ${ABORT_USAGE_MS}ms exceeded`,
       });
       expect(result.usage.in).toBe(10);
       expect(result.usage.out).toBe(3);

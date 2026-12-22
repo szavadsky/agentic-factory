@@ -131,6 +131,11 @@ aliases:
         model: opencode-go/muse-ember-1.1
         effort: max
         subscription: opencode-go
+  codereviewer:
+    harness: omp
+    model: openai-codex/gpt-6.2-sol
+    effort: max
+    subscription: openai-codex
   escalation:
     harness: omp
     model: opencode-go/deepseek-v4.1-flash
@@ -199,6 +204,7 @@ harnesses:
     compaction: { enabled: true }
     acpx:
       agent: claude
+      raw: false
       stateDirs: [~/.claude]
       compact: true
       effort: { configId: effort }

@@ -58,7 +58,7 @@ import { stampScratchOwner } from "../src/core/scratch-owner.js";
 import { SeamCleanupUnresolvedError } from "../src/core/seam-processes.js";
 import { skippedTestFiles } from "../src/kernel/cicd-skip.js";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
-import { evictStaleTmp, STALE_TMP_MINUTES } from "./gates.js";
+import { evictStaleTmp, STALE_TMP_MINUTES } from "./stale-tmp.js";
 import { positiveSecEnv } from "./run-tests-env.js";
 import { type FlakeRecord, recoveredFlakes } from "./run-tests-flakes.js";
 import {

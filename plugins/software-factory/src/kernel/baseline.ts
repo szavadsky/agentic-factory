@@ -12,6 +12,7 @@ export {
   preexistingRed,
   recordedBaseGates,
   recordedGoalStart,
+  recordedGoalStartRecord,
 } from "./baseline-state.js";
 import { BASELINE_INFRA_STEP } from "./baseline-state.js";
 import {
