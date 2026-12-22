@@ -8,8 +8,6 @@ import { executeTaskAction } from "../../src/kernel/flow.js";
 import { recoverLaunch } from "../../src/kernel/recovery.js";
 import { taskTreeSeam } from "../../src/kernel/worktree/backend.js";
 import {
-  containmentSnapshot,
-  containmentViolation,
   ensureTaskWorktree,
   mergeScratchRoot,
   taskWorktreesRoot,
@@ -136,39 +134,6 @@ export async function verifyNestedWorkspace(
       .at(-1);
     expect(checks?.ok).toBe(true);
     expect(gateLines(fixture.probe)).toContain(path.join(combined, "a/b/app"));
-
-    // An operator edit in the nested repo's main checkout is an incident
-    // on the task, not on a slug taken from the nested directory name.
-    const snapshot = await containmentSnapshot(runtime, ensured.path);
-    // A normal write inside the task's own nested worktree is not a
-    // containment breach; a write beside the worktrees still breaches.
-    fs.writeFileSync(path.join(ensured.repos[0]!.path, "made.txt"), "made\n");
-    expect(
-      await containmentViolation(
-        runtime,
-        ensured.path,
-        ensured.branch,
-        snapshot,
-      ),
-    ).toBeUndefined();
-    fs.writeFileSync(path.join(combined, "beside.txt"), "beside\n");
-    const besideBreach = await containmentViolation(
-      runtime,
-      ensured.path,
-      ensured.branch,
-      snapshot,
-    );
-    expect(besideBreach).toContain("created beside.txt");
-    expect(besideBreach).not.toContain("made.txt");
-    fs.rmSync(path.join(combined, "beside.txt"));
-    fs.rmSync(path.join(ensured.repos[0]!.path, "made.txt"));
-    fs.writeFileSync(path.join(fixture.app.dir, "stray.txt"), "operator\n");
-    await containmentViolation(runtime, ensured.path, ensured.branch, snapshot);
-    const incidents = (await runtime.store.listRecords()).filter(
-      (r) => r.step === "containment",
-    );
-    expect(incidents.map((r) => r.slug)).toEqual(["alpha"]);
-    fs.rmSync(path.join(fixture.app.dir, "stray.txt"));
 
     fixture.harness.script((req, ctx) => {
       ctx.writeOutcome(

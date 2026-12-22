@@ -226,12 +226,6 @@ function summarizeCodeMap(input: ContextPackInput, view: ReportView): string {
   return `${entries}; ${formatScope(input.scope, view.groups.open.length)}`;
 }
 
-/** Deterministic one-line summary for collapsed outside-changes section. */
-function summarizeOutsideChanges(input: ContextPackInput): string {
-  const count = input.outsideChanges?.length ?? 0;
-  return plural(count, "outside change", "outside changes");
-}
-
 /** Deterministic one-line summary for any pack section when collapsed to a link. */
 export function sectionSummary(
   section: PackSection,
@@ -268,8 +262,6 @@ export function sectionSummary(
       return input.debts.length === 0
         ? "none open"
         : `${input.debts.length} open ${input.debts.length === 1 ? "debt" : "debts"}`;
-    case "outsideChanges":
-      return summarizeOutsideChanges(input);
     case "openRecords": {
       const count = input.openRecords?.length ?? 0;
       return count === 0

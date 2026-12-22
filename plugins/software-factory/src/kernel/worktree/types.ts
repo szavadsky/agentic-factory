@@ -1,8 +1,7 @@
-/** Worktree, merge-attempt and containment shapes. */
+/** Worktree, merge-attempt and heal shapes. */
 
 import type { SetupResult } from "../../core/checks/setup.js";
 import type { Repo } from "../../core/git/repo.js";
-import type { StatusEntry } from "../../core/git/status.js";
 import type { BaseFallback } from "../record-types.js";
 import type {
   CauseKind,
@@ -135,9 +134,7 @@ interface WorktreeOutcome {
    */
   healed?: TaskWorktreeHeal;
   /**
-   * Kind of the cause behind `error` when the failure was a containment
-   * refusal; this containment refusal provenance distinguishes that refusal
-   * from an ordinary worktree or setup failure.
+   * Kind of the cause behind `error` when the failure was an unhealable-worktree refusal.
    */
   errorCauseKind?: CauseKind;
   /**
@@ -178,83 +175,6 @@ export interface EnsuredWorktree extends WorktreeOutcome {
 export interface WorktreeCreation {
   startPoint: string;
   conflict?: { paths: string[]; head: string };
-}
-
-export interface WorktreeState {
-  branch: string;
-  head: string;
-  /** Unquoted porcelain entries; `-z` keeps unusual paths intact. */
-  entries: readonly StatusEntry[];
-}
-
-/** One repo's task worktree state; the path names the worktree the turn can write. */
-export interface RepoWorktreeState extends WorktreeState {
-  repoRoot: string;
-  path: string;
-}
-
-/** One repo's integration checkout and integration ref at the snapshot. */
-export interface RepoCheckoutState {
-  repoRoot: string;
-  path: string;
-  state: WorktreeState;
-  integration: string;
-}
-
-/** Combined-parent containment ignore configuration in `.factory/repo.yaml`. */
-export interface ContainmentConfig {
-  /** Glob patterns matched against combined-parent-relative paths. */
-  ignore?: string[];
-  /** When `false`, drops `DEFAULT_CONTAINMENT_IGNORE` instead of extending it. */
-  ignoreDefaults?: boolean;
-}
-
-/**
- * What a containment check found. `signals` are file writes or branch switches
- * recorded as incidents or boundary breaches; `moves` are unexplained ref or
- * HEAD moves, noted once and never charged.
- */
-export interface SurfaceChanges {
-  signals: string[];
-  moves: string[];
-}
-
-export interface ContainmentOptions {
-  /**
-   * Task turns (default) park only on task branch identity and combined-parent
-   * writes; unexplained shared-surface file writes become `outside-change`
-   * incidents charged to the turn, and unexplained ref moves are noted once and
-   * never charged. Boundary turns fail only on integration-checkout file writes
-   * or branch switches; ref moves are noted once, never a `boundary-write`.
-   */
-  mode?: "task" | "boundary";
-}
-
-/** True when a head move is the store's landing or a merge already on file. */
-export type MoveExplained = (commit: string) => Promise<boolean>;
-
-export interface ContainmentSnapshot {
-  branch: string;
-  /** Wall-clock start; stamps the snapshot for concurrent kernel writes. */
-  at: string;
-  /** The integration branch ref; the merge queue advances it after a merge record. */
-  integration: string;
-  /**
-   * The main checkout: the operator owns it. Ref moves are noted once, file
-   * writes are incidents, and the whole check is skipped when a sandbox is
-   * configured.
-   */
-  root: WorktreeState;
-  /** The integration checkout; the merge queue moves its HEAD legitimately. */
-  checkout: WorktreeState;
-  /** Every repo's task worktree, the turn's own first; absent on pre-repo-set snapshots. */
-  worktrees?: readonly RepoWorktreeState[];
-  /** Every repo's main checkout, manifest repo first. */
-  roots?: readonly RepoWorktreeState[];
-  /** Every repo's existing integration checkout and ref, manifest repo first. */
-  checkouts?: readonly RepoCheckoutState[];
-  /** The combined parent outside its repo worktrees, when the project has several. */
-  combined?: { path: string; outside: ReadonlyMap<string, string> };
 }
 
 /** The backend owning a project's task trees plus the context its methods read. */

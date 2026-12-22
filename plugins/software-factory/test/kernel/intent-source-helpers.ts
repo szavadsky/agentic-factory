@@ -5,10 +5,7 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import {
-  containmentSnapshot,
-  ensureTaskWorktree,
-} from "../../src/kernel/worktree.js";
+import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { noBound } from "../helpers/consult-bound.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { task } from "./helpers.js";
@@ -154,37 +151,4 @@ export async function expectRepoIntentCarried(
       (entry) => entry.step === "containment",
     ),
   ).toBe(false);
-}
-
-/** A clean goal checkout with INTENT.md, a task worktree and its snapshot. */
-export async function concurrentIntentCheckout() {
-  const { repo, goal } = setupFlowRepo();
-  repo.writeFile("INTENT.md", REPO_BEFORE);
-  repo.commit("add the repo intent", ["INTENT.md"]);
-  const harness = new FakeHarness({ id: "fake" });
-  const runtime = await makeRuntime(repo, goal, { fake: harness });
-  const file = task("task", { scope: ["task.txt"] });
-  await writeTask(runtime, file);
-  const ensured = await ensureTaskWorktree(runtime, file);
-  const snapshot = await containmentSnapshot(runtime, ensured.path);
-  return {
-    repo,
-    runtime,
-    source: repoIntentPath(runtime),
-    worktree: ensured.path,
-    branch: ensured.branch,
-    snapshot,
-  };
-}
-
-/** The intent record an intent turn opens before it touches its source. */
-export function startIntentTurn(runtime: KernelRuntime) {
-  return runtime.store.startRecord({
-    iteration: 1,
-    slug: "s1",
-    step: "intent",
-    round: 1,
-    actor: "agent",
-    checkoutWrites: ["INTENT.md"],
-  });
 }

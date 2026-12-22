@@ -13,7 +13,6 @@ import {
   type ContextPackInput,
   funnelSections,
   goalDebtRecords,
-  outsideChanges,
   type PlanReviewPack,
   upscopeEscalation,
 } from "./context-pack.js";
@@ -37,7 +36,6 @@ type PackGovernance = Pick<
   | "forwarded"
   | "repoConfigPath"
   | "debts"
-  | "outsideChanges"
   | "openRecords"
   | "planReview"
   | "runConfigPath"
@@ -70,7 +68,6 @@ export async function packGovernance(
     ...(orphans.length > 0 ? { cicdOrphanedSkips: orphans } : {}),
     ...(testRuntimes ? { testRuntimes } : {}),
     ...turnBudgetFunnel(context, holds, planText),
-    outsideChanges: outsideChanges(context.records),
     runConfigPath: context.opts.runConfigPath,
     repoConfigPath: gateConfigPointer(runtime, gates),
     escalation: upscopeEscalation(context),

@@ -355,7 +355,7 @@ function registerFrontLadderPart9(): void {
 }
 
 function registerFrontLadderPart10(): void {
-  it("records an outside-change incident and finishes approved no-change when a trivial turn writes only the goal checkout", async () => {
+  it("finishes approved no-change with no incident record when a trivial turn writes only the goal checkout", async () => {
     const goal = makeGoal({ classYaml: null });
     try {
       const checkout = goalCheckout(goal.repo, "demo");
@@ -395,10 +395,7 @@ function registerFrontLadderPart10(): void {
       const incidents = records.filter(
         (r) => r.slug === "tiny" && r.step === "containment",
       );
-      expect(incidents).toHaveLength(1);
-      expect(incidents[0]?.cause?.kind).toBe("outside-change");
-      expect(incidents[0]?.cause?.detail).toContain(checkout);
-      expect(incidents[0]?.cause?.detail).toContain("oops.txt");
+      expect(incidents).toHaveLength(0);
       // Approved evidenced no-change finishes without a merge per
       // agentic-disposition-fulfillment, so there is no park record.
       expect(

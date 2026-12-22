@@ -157,7 +157,6 @@ export type {
   ConfigBundle,
   ConfigFiles,
   ConfigHashes,
-  ContainmentConfig,
   FallbackModelConfig,
   GateConfig,
   GitBackEndConfig,

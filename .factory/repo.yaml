@@ -162,7 +162,7 @@ gates:
       noise: *testNoise
   - id: state-steering # a slow suite: skipped by task checks, merge checks and baseline
     tier: slow
-    describe: "Kernel state and steering behaviour: records, store backends, boundaries, containment, metrics, digest, status, waste, pricing, steers, holds, routing and session lifecycle."
+    describe: "Kernel state and steering behaviour: records, store backends, boundaries, metrics, digest, status, waste, pricing, steers, holds, routing and session lifecycle."
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite state-steering
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
@@ -269,11 +269,6 @@ parkRoutes:
     action: amend
     reason: the first turn merges the head into the kept branch and resolves the conflict in-turn
     exception: the conflict is semantic, in intent rather than files
-  # the kept work stands once the turn stops writing outside its worktree
-  containment:
-    action: amend
-    reason: the kept work stands once the turn stops writing outside its worktree
-    exception: kernel containment is still broken
   # a red gate is fixed on the branch, not by a new task
   gates:
     action: amend

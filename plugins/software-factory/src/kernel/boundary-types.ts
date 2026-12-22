@@ -227,6 +227,6 @@ export interface SteeredHosting {
 
 export interface BoundaryTurnMeta {
   iteration: number;
-  /** The boundary step a containment incident names, e.g. `architect`. */
+  /** The boundary step the turn runs as, e.g. `architect`. */
   step: string;
 }

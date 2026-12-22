@@ -352,22 +352,6 @@
       },
       "additionalProperties": false
     },
-    "containment": {
-      "type": "object",
-      "properties": {
-        "ignore": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "ignoreDefaults": {
-          "type": "boolean"
-        }
-      },
-      "additionalProperties": false
-    },
     "commitMessageTemplate": {
       "description": "Template for landing squash commit messages; absent keeps `factory: merge {{taskSlug}}`. Supported params: {{taskSlug}}, {{taskShortDescription}}, {{shortAgenticDescriptionOfChanges}}, {{relatedIntentSlugs}} (comma-separated); \\n escapes become newlines. Only the manifest repo's repo.yaml is read.",
       "type": "string",

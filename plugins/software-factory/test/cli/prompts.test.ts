@@ -56,7 +56,6 @@ const CONFIGURED_PROMPTS = [
   "merge-conflict",
   "pack-code-map",
   "pack-debt-register",
-  "pack-outside-changes",
   "pack-parked-by-cause",
   "pack-plan-review",
   "pack-spike-proposals",

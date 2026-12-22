@@ -13,8 +13,6 @@ import { recoverLaunch } from "../../src/kernel/recovery.js";
 import type { TaskFile } from "../../src/kernel/types.js";
 import { taskTreeSeam } from "../../src/kernel/worktree/backend.js";
 import {
-  containmentSnapshot,
-  containmentViolation,
   ensureTaskWorktree,
   mergeScratchRoot,
   resetMergeScratch,
@@ -448,7 +446,7 @@ describe("real backend end-to-end across git and repo-xml", () => {
 
 describe("nested workspace layout in repo-xml task trees", () => {
   it.skipIf(process.platform === "win32")(
-    "mirrors a nested primary beside a sibling, lands through a workspace-relative gate and attributes containment",
+    "mirrors a nested primary beside a sibling and lands through a workspace-relative gate",
     async () => {
       const fixture = buildNestedWorkspaceFixture();
       try {
