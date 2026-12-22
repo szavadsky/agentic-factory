@@ -1,24 +1,120 @@
-# Zero-cost shakedown: every role through opencode, fallbacks through paid
-# plans. base.yaml's omp binding, escalation alias and scout pin are unused
-# here and removed.
+# Zero-cost shakedown: every role through opencode on a free-tier primary,
+# fallbacks through opencode's OpenCode Go workspace key (opencode-harness-go).
+# base.yaml's omp binding, escalation alias and scout pin are unused here and
+# removed.
 extends: base.yaml
 aliases:
   architect:
     harness: opencode
     model: opencode/minimax-m3.1-flash-free
+    effort: null
+    subscription: opencode-go-free
     fallbacks:
       - model: opencode-go/deepseek-v4.1-flash
+        subscription: opencode-harness-go
   pm:
+    harness: opencode
     model: opencode/beam-free
     effort: null
+    subscription: opencode-go-free
     escalateTo: null
     fallbacks:
       - model: opencode-go/deepseek-v4.1-flash
+        subscription: opencode-harness-go
   digest:
+    harness: opencode
     model: opencode/beam-free
     effort: null
+    subscription: opencode-go-free
     fallbacks:
       - model: opencode-go/deepseek-v4.1-flash
+        subscription: opencode-harness-go
+  intent:
+    harness: opencode
+    model: opencode/beam-free
+    effort: null
+    subscription: opencode-go-free
+    fallbacks:
+      - model: opencode-go/deepseek-v4.1-flash
+        subscription: opencode-harness-go
+  implementer:
+    harness: opencode
+    model: opencode/deepseek-v4.1-flash-free
+    effort: null
+    subscription: opencode-go-free
+    fallbacks:
+      - model: opencode-go/deepseek-v4.1-flash
+        subscription: opencode-harness-go
+  # The retry alternate is a different free model, so this shakedown keeps
+  # every role on opencode and at zero cost.
+  implementer-b:
+    harness: opencode
+    model: opencode/minimax-m3.1-flash-free
+    effort: null
+    subscription: opencode-go-free
+    fallbacks: null
+  researcher:
+    harness: opencode
+    model: opencode/deepseek-v4.1-flash-free
+    effort: null
+    subscription: opencode-go-free
+    fallbacks:
+      - model: opencode-go/deepseek-v4.1-flash
+        subscription: opencode-harness-go
+  reviewer:
+    harness: opencode
+    model: opencode/minimax-m3.1-flash-free
+    effort: null
+    subscription: opencode-go-free
+    fallbacks:
+      - model: opencode-go/deepseek-v4.1-flash
+        subscription: opencode-harness-go
+  qa:
+    fallbacks:
+      - harness: opencode
+        model: opencode-go/muse-ember-1.1
+        effort: max
+        subscription: opencode-harness-go
+  codereviewer:
+    harness: opencode
+    model: opencode/minimax-m3.1-flash-free
+    effort: null
+    subscription: opencode-go-free
+    fallbacks:
+      - model: opencode-go/deepseek-v4.1-flash
+        subscription: opencode-harness-go
+  plan-reviewer:
+    harness: opencode
+    model: opencode/minimax-m3.1-flash-free
+    effort: null
+    subscription: opencode-go-free
+    fallbacks:
+      - model: opencode-go/deepseek-v4.1-flash
+        subscription: opencode-harness-go
+  steward:
+    harness: opencode
+    model: opencode/beam-free
+    effort: null
+    subscription: opencode-go-free
+    fallbacks:
+      - model: opencode-go/deepseek-v4.1-flash
+        subscription: opencode-harness-go
+  plan-checker:
+    harness: opencode
+    model: opencode/minimax-m3.1-flash-free
+    effort: null
+    subscription: opencode-go-free
+    fallbacks:
+      - model: opencode-go/deepseek-v4.1-flash
+        subscription: opencode-harness-go
+  pack-preparer:
+    harness: opencode
+    model: opencode/beam-free
+    effort: null
+    subscription: opencode-go-free
+    fallbacks:
+      - model: opencode-go/deepseek-v4.1-flash
+        subscription: opencode-harness-go
   assess:
     harness: opencode
     model: opencode/beam-free
@@ -26,20 +122,7 @@ aliases:
     subscription: opencode-go-free
     fallbacks:
       - model: opencode-go/deepseek-v4.1-flash
-        subscription: opencode-go
-  # The retry alternate is a different free model, so this shakedown keeps
-  # every role on opencode and at zero cost.
-  implementer-b:
-    harness: opencode
-    model: opencode/minimax-m3.1-flash-free
-    effort: null
-    fallbacks: null
-  researcher:
-    harness: opencode
-    model: opencode/deepseek-v4.1-flash-free
-    effort: null
-    fallbacks:
-      - model: opencode-go/deepseek-v4.1-flash
+        subscription: opencode-harness-go
   escalation: null
 harnesses:
   omp: null
