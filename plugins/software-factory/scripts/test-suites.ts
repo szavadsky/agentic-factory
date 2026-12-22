@@ -12,7 +12,7 @@ import { walkFiles } from "../src/core/files.js";
 import { hostOs } from "../src/core/os/index.js";
 
 /** The suite that holds the risk-covering tests inside the minimum budget. */
-const FAST_SUITE = "fast";
+export const FAST_SUITE = "fast";
 
 export interface TestSuite {
   name: string;

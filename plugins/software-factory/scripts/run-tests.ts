@@ -67,7 +67,11 @@ import {
   slowestFiles,
 } from "./run-tests-run.js";
 import type { BunRunContext, BunRunResult } from "./run-tests-run-types.js";
-import { acquireRunSlot, testWorkers } from "./run-tests-slot-admission.js";
+import {
+  acquireRunSlot,
+  remainingSuiteTimeoutSec,
+  testWorkers,
+} from "./run-tests-slot-admission.js";
 import { declaredSlotRefusalPath } from "./run-tests-slot-refusal.js";
 import {
   declaredSettlementPath,
@@ -82,6 +86,7 @@ import {
 } from "./suite-report.js";
 import { loadQuarantine, quarantinedFiles } from "./test-quarantine.js";
 import {
+  FAST_SUITE,
   listTestFiles,
   loadSuites,
   omitSkipped,
@@ -269,6 +274,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 await acquireRunSlot({
   slotRefusalPath,
   cancelled: () => interrupted !== undefined,
+  isSlowSuite: suiteName !== undefined && suiteName !== FAST_SUITE,
 });
 sweepStaleScratch();
 tmpDir = fs.mkdtempSync(path.join(scratchRoot(), "factory-tests-"));
@@ -284,10 +290,13 @@ const started = performance.now();
  * one budget. Overridable with `FACTORY_SUITE_TIMEOUT_SEC` (the cached launcher
  * exports the remaining gate deadline there on a larger Windows wall); defaults
  * to 600 only for `--suite` runs, while unfocused runs are unbounded unless set.
+ * Clamped to any remaining `FACTORY_GATE_DEADLINE_AT_MS` after slot wait.
  */
-const suiteTimeoutSec = positiveSecEnv(
-  "FACTORY_SUITE_TIMEOUT_SEC",
-  suiteName !== undefined ? 600 : Number.POSITIVE_INFINITY,
+const suiteTimeoutSec = remainingSuiteTimeoutSec(
+  positiveSecEnv(
+    "FACTORY_SUITE_TIMEOUT_SEC",
+    suiteName !== undefined ? 600 : Number.POSITIVE_INFINITY,
+  ),
 );
 const suiteDeadlineAt = started + suiteTimeoutSec * 1000;
 const runContext: BunRunContext = {
