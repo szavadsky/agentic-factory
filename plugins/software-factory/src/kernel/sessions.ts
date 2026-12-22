@@ -10,6 +10,8 @@ import {
   type SessionRef,
 } from "../harness/types.js";
 import { logger } from "../core/logger.js";
+import { errorMessage } from "../core/text.js";
+import { pruneAcpxSessions } from "../harness/acpx/retention.js";
 import { writeYamlAtomic } from "../core/records/io.js";
 import type { Steer } from "./mailbox.js";
 import type { KernelRuntime } from "./types.js";
@@ -139,6 +141,27 @@ async function directories(dir: string): Promise<string[]> {
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw err;
+  }
+}
+
+/**
+ * Reaps stale global acpx sessions at launch. Best effort: cleanup failures
+ * are logged and swallowed so retention can never block a launch.
+ */
+export async function reapAcpxSessions(
+  sessions: { acpxRetentionHours: number },
+  options: { acpxSessionsDir?: string; now?: () => number } = {},
+): Promise<void> {
+  try {
+    await pruneAcpxSessions({
+      ...(options.acpxSessionsDir !== undefined
+        ? { sessionsDir: options.acpxSessionsDir }
+        : {}),
+      retentionHours: sessions.acpxRetentionHours,
+      now: (options.now ?? Date.now)(),
+    });
+  } catch (err) {
+    logger.warn(`[factory] acpx session cleanup failed: ${errorMessage(err)}`);
   }
 }
 

@@ -406,7 +406,7 @@ limits:
   overallSemaphore: all-turns
   iterations: 1
   iterationUsd: 5
-sessions: { dir: ~/.local/share/factory/sessions, keepRuns: 5, retention: short }
+sessions: { dir: ~/.local/share/factory/sessions, keepRuns: 5, retention: short, acpxRetentionHours: 48 }
 records: { dir: ~/.local/share/factory/records }
 quota: { resetMinutes: 300, maxResetMinutes: 1440, perSubscription: { opencode-go: 60 } }
 worktreeRoot: ~/.local/share/factory/worktrees
@@ -458,8 +458,10 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   must declare `compaction` with `enabled`. `sessions.retention` is the provider cache TTL
   (`auto|short|long|none`, required in a declared `sessions` block); only
   `short`/`long` give a hot window, so `auto` and `none` do not
-  compact. Complete run-config examples live in the factory repository's own
-  run configs.
+  compact. `sessions.acpxRetentionHours` (default 48) prunes global
+  `~/.acpx/sessions` artifacts older than that many hours when a launch
+  starts, keeping live or recently touched sessions. Complete run-config
+  examples live in the factory repository's own run configs.
 - `lsp: true` enables artifact diagnostics where the harness supports them.
   Launch writes every kernel schema and one omp LSP config into the goal's
   artifact folder (`.factory/artifacts/<goal>/schemas/` and

@@ -52,6 +52,8 @@ export interface RunGoalOptions {
   runConfigPath?: string;
   /** Inject ready harnesses (fake harness in tests); skips the factory. */
   harnesses?: Record<string, Harness>;
+  /** Test seam for the global acpx sessions store; defaults to ~/.acpx/sessions. */
+  acpxSessionsDir?: string;
   harnessFactory?: HarnessFactory;
   modelCatalog?: ModelCatalog;
   binaries?: Record<string, string | undefined>;

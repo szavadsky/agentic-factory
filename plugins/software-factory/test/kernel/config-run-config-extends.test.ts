@@ -74,6 +74,7 @@ function mergesBaseChainLetsOverlayChangePart2(
     dir: "~/sessions",
     keepRuns: 7,
     retention: "long",
+    acpxRetentionHours: 48,
   });
   expect(configs.run.worktreeRoot).toBe("../wt");
   expect(resolveGoalPaths(configs, root, "demo").worktreeRoot).toContain(
