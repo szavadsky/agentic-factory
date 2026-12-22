@@ -11,7 +11,6 @@
  */
 
 import path from "node:path";
-import { hostOs } from "../../core/os/index.js";
 import { type PromptLibrary, shellQuote } from "../prompts.js";
 import type { PreparedFolderAsk } from "./launch-folder-types.js";
 
@@ -161,7 +160,7 @@ export function renderPreparedAsk(
       relative,
     );
     files[relative] = section.value;
-    byName.set(section.name, hostOs().repoPath(absolute));
+    byName.set(section.name, absolute);
   }
   let instruction = prompt;
   for (const section of longestFirst) {
@@ -187,9 +186,9 @@ export function renderPreparedAsk(
         : `${options.validationCommand} ${shellQuote(options.outcomePath)}`;
   const folderVars: Record<string, unknown> = {
     ...values,
-    launch_folder: hostOs().repoPath(options.folderPath),
-    launch_manifest: hostOs().repoPath(options.manifestPath),
-    outcome_path: hostOs().repoPath(options.outcomePath),
+    launch_folder: options.folderPath,
+    launch_manifest: options.manifestPath,
+    outcome_path: options.outcomePath,
     validate_invocation: validateInvocation,
   };
   const block = options.library
