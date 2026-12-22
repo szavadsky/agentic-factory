@@ -68,6 +68,16 @@ export interface ResolvedTier {
   opaque?: unknown;
 }
 
+/** Semaphore slots one turn holds for its tier calls. */
+export interface TierSlotUse {
+  /** Aligns the held tier-specific counts to `tier` without waiting; false when its set is busy. */
+  tryUseTier(tier: ResolvedTier): boolean;
+  /** Aligns the held tier-specific counts to `tier`, waiting until they are free; aborting `signal` aborts the wait. */
+  useTier(tier: ResolvedTier, signal?: AbortSignal): Promise<void>;
+  /** Releases a per-call slot once a call settles; absent when slots stay held until swapped. */
+  releaseAfterCall?: () => void;
+}
+
 /** Everything one turn needs to run: the resolved prompt, alias, harness, model and its own limits. */
 export interface TurnTarget {
   /** Prompt template the turn renders; the role the agent acts as. */
@@ -105,12 +115,19 @@ export interface TurnTarget {
 export interface AgentGate {
   open: boolean;
   nextTicket: number;
-  pending: number[];
+  /** Ticket of the step action that was admitted and has not yet taken its agent slot. */
+  pending?: number;
 }
 
 export interface AgentLease {
   release?: Release;
   acquired?: boolean;
+}
+
+/** One agent turn's held semaphores, its tier-specific slot and the narrowed target. */
+export interface AgentSlotLease extends TierSlotUse {
+  target: TurnTarget;
+  release: Release;
 }
 
 /** The script slot dispatch admission took for an action's initial phase, and the wake callback a mid-action release uses. */

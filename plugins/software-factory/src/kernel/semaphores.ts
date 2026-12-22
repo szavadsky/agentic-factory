@@ -39,6 +39,17 @@ function subscriptionNames(configs: ConfigBundle): string[] {
   return [...names];
 }
 
+/** Every harness or subscription semaphore name a tier call can hold. */
+export function tierSemaphoreCandidates(
+  configs: ConfigBundle,
+): ReadonlySet<string> {
+  const names = new Set(subscriptionNames(configs));
+  for (const harness of Object.values(configs.run?.harnesses ?? {})) {
+    if (harness.semaphore !== undefined) names.add(harness.semaphore);
+  }
+  return names;
+}
+
 /**
  * One implicit max-1 semaphore per named subscription without an explicit declaration. An explicit declaration with the same name is the only override; there is no subscriptions table.
  */
@@ -181,18 +192,31 @@ export function carrySemaphoresAcrossReload(
   return { before, after };
 }
 
-/**
- * The names a dispatch-admitted task turn holds: the run's overall semaphore
- * cap plus the step, harness and subscription names for the turn.
- */
-export function admittedTurnSemaphoreNames(
+/** The turn-wide bounds a dispatch-admitted task turn holds: overall plus its step semaphores. */
+export function turnBoundSemaphoreNames(
   configs: ConfigBundle,
   step: readonly string[] | undefined,
-  tier: { harness: { id: string }; subscription?: string },
 ): string[] {
-  const names = turnSemaphoreNames(configs, step, tier);
+  const names = [...(step ?? [])];
   const overall = configs.run?.limits?.overallSemaphore;
   if (overall !== undefined) names.unshift(overall);
+  return names;
+}
+
+/** The harness and subscription semaphore names one tier call holds. */
+export function tierSemaphoreNames(
+  configs: ConfigBundle,
+  tier: { harness: { id: string }; subscription?: string },
+): string[] {
+  const names: string[] = [];
+  const harness = configs.run?.harnesses?.[tier.harness.id]?.semaphore;
+  if (harness !== undefined) names.push(harness);
+  if (
+    tier.subscription !== undefined &&
+    isDeclared(configs, tier.subscription)
+  ) {
+    names.push(tier.subscription);
+  }
   return names;
 }
 
@@ -207,17 +231,7 @@ export function turnSemaphoreNames(
   step: readonly string[] | undefined,
   tier: { harness: { id: string }; subscription?: string },
 ): string[] {
-  const names: string[] = [];
-  for (const name of step ?? []) names.push(name);
-  const harness = configs.run?.harnesses?.[tier.harness.id]?.semaphore;
-  if (harness !== undefined) names.push(harness);
-  if (
-    tier.subscription !== undefined &&
-    isDeclared(configs, tier.subscription)
-  ) {
-    names.push(tier.subscription);
-  }
-  return names;
+  return [...(step ?? []), ...tierSemaphoreNames(configs, tier)];
 }
 
 function isDeclared(configs: ConfigBundle, name: string): boolean {

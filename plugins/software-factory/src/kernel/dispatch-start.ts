@@ -14,6 +14,7 @@ import type { DispatchState, InfraFault } from "./dispatch-types.js";
 import type { ActionSlotHolds, AgentLease } from "./flow-types.js";
 import type { TaskActionResult } from "./flow.js";
 import { executeTaskAction } from "./flow.js";
+import type { InfraIncident } from "./infra-types.js";
 import { adjudicateKernelException } from "./infra-verdict.js";
 import type { MergeResult } from "./integrate.js";
 import { hasStopFile } from "./launch-bounds.js";
@@ -21,8 +22,8 @@ import { appendPark, scriptMeta } from "./record.js";
 import { taskArchitect } from "./tasks.js";
 import {
   invalidateAgentGate,
-  releaseAgentTicket,
-  reserveAgentTicket,
+  releaseAgentGate,
+  reserveAgentGate,
 } from "./turn-slots.js";
 import type {
   Action,
@@ -220,6 +221,10 @@ async function settleKernelException(
     return;
   }
   if (adjudication.cancelled) {
+    if (hasStopFile(state.runtime)) {
+      noteInfra(state, slug, cause);
+      return;
+    }
     state.cancelled = true;
     return;
   }
@@ -230,7 +235,29 @@ async function settleKernelException(
     noteInfra(state, slug, cause);
     return;
   }
-  const incident = adjudication.incident;
+  await settleKernelIncident(
+    state,
+    action,
+    taskState,
+    task,
+    err,
+    cause,
+    evidence,
+    adjudication.incident,
+  );
+}
+
+async function settleKernelIncident(
+  state: DispatchState,
+  action: Action & { slug: string },
+  taskState: TaskState,
+  task: TaskFile,
+  err: unknown,
+  cause: string,
+  evidence: string,
+  incident: InfraIncident | undefined,
+): Promise<void> {
+  const slug = action.slug;
   const fix = incident?.fix
     ? `${incident.fix.layer} ${incident.fix.path}: ${incident.fix.summary}`
     : undefined;
@@ -307,7 +334,12 @@ async function executeAndRecord(
       holds,
     );
     if ("deferred" in result && result.deferred) return true;
-    settleEnded(state, action.slug, agentStop(result));
+    const ended = agentStop(result);
+    if (ended?.reason === "cancelled" && hasStopFile(state.runtime)) {
+      state.infra.delete(action.slug);
+    } else {
+      settleEnded(state, action.slug, ended);
+    }
     return false;
   } catch (err) {
     const cause = await recordCrash(state, action, taskState, err);
@@ -325,17 +357,15 @@ export function startAction(
   agent: boolean,
   script?: Release,
 ): void {
-  const ticket =
-    state.agentGate !== undefined && agent && action.kind === "step"
-      ? reserveAgentTicket(state.agentGate)
-      : undefined;
+  const stepAgent = agent && action.kind === "step";
+  const ticket = stepAgent ? reserveAgentGate(state.agentGate) : undefined;
   const agentLease: AgentLease = {};
   const holds: ActionSlotHolds = {
     ...(script !== undefined ? { script } : {}),
     ...(state.slotWake !== undefined
       ? { notify: () => state.slotWake?.notify() }
       : {}),
-    ...(state.agentGate !== undefined
+    ...(state.agentGate !== undefined && stepAgent
       ? {
           agentGate: state.agentGate,
           agentLease,
@@ -350,9 +380,7 @@ export function startAction(
       if (deferred && countedTurn) state.taskTurnsStarted -= 1;
     })
     .finally(() => {
-      if (ticket !== undefined && state.agentGate !== undefined) {
-        releaseAgentTicket(state.agentGate, ticket);
-      }
+      if (stepAgent) releaseAgentGate(state.agentGate, ticket);
       state.running.delete(action.slug);
       script?.();
       if (agentLease.release !== undefined) {

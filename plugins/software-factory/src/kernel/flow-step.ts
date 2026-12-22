@@ -36,7 +36,13 @@ import {
 } from "./flow-sync.js";
 import { runTurn, settleAfterTurn, trackedTarget } from "./flow-turn.js";
 import { buildVars } from "./flow-turn-vars.js";
-import type { AgentGate, AgentLease, TurnTarget } from "./flow-types.js";
+import type {
+  AgentGate,
+  AgentLease,
+  AgentSlotLease,
+  ResolvedTier,
+  TurnTarget,
+} from "./flow-types.js";
 import { turnTimeouts } from "./flow-timeouts.js";
 import { openTaskWorktree } from "./flow-worktree.js";
 import { abortMerge, prepareResolve } from "./merge-conflict.js";
@@ -47,7 +53,7 @@ import {
   acquireAgentSlot,
   acquireScriptSlot,
   invalidateAgentGate,
-  releaseAgentTicket,
+  releaseAgentGate,
   releaseSlot,
 } from "./turn-slots.js";
 import type {
@@ -75,9 +81,9 @@ interface StepDeps {
   scriptRelease?: Release;
   /** Wakes dispatch when a mid-action slot release lets another task start. */
   notifySlot?: () => void;
-  /** Admission gate for the agent slot; closed or stale-token gates defer. */
+  /** Admission gate for the agent slot; a closed or pending gate defers. */
   agentGate?: AgentGate;
-  /** Ticket identifying this launch's queued admission against `agentGate`. */
+  /** Ticket identifying this launch's pending admission against `agentGate`. */
   agentTicket?: number;
   agentLease?: AgentLease;
 }
@@ -325,7 +331,7 @@ async function chooseSession(
 
 export class StepSlots {
   private script?: Release;
-  private agent?: Release;
+  private lease?: AgentSlotLease;
   private readonly agentGate?: AgentGate;
   private agentTicket?: number;
   private readonly agentLease?: AgentLease;
@@ -360,21 +366,27 @@ export class StepSlots {
       this.runtime,
       target,
       this.stepSemaphores,
+      this.notify,
     );
     if (lease === undefined) return false;
-    if (this.agentTicket !== undefined) {
-      releaseAgentTicket(this.agentGate, this.agentTicket);
-    }
+    releaseAgentGate(this.agentGate, this.agentTicket);
     this.agentTicket = undefined;
+    this.lease = lease;
     if (this.agentLease !== undefined) {
       this.agentLease.release = lease.release;
       this.agentLease.acquired = true;
-    } else {
-      this.agent = lease.release;
     }
     admitted(lease.target);
     this.notify?.();
     return true;
+  }
+
+  tryUseTier(tier: ResolvedTier): boolean {
+    return this.lease === undefined || this.lease.tryUseTier(tier);
+  }
+
+  async useTier(tier: ResolvedTier, signal?: AbortSignal): Promise<void> {
+    await this.lease?.useTier(tier, signal);
   }
 
   async enterScript(): Promise<void> {
@@ -383,18 +395,13 @@ export class StepSlots {
   }
 
   releaseAgent(): void {
-    if (this.agentLease?.release !== undefined) {
-      const release = this.agentLease.release;
-      this.agentLease.release = undefined;
-      invalidateAgentGate(this.agentGate);
-      release();
-      this.notify?.();
-      return;
-    }
-    if (this.agent !== undefined) {
-      invalidateAgentGate(this.agentGate);
-      this.agent = releaseSlot(this.agent, this.notify);
-    }
+    const lease = this.lease;
+    if (lease === undefined) return;
+    this.lease = undefined;
+    if (this.agentLease !== undefined) this.agentLease.release = undefined;
+    invalidateAgentGate(this.agentGate);
+    lease.release();
+    this.notify?.();
   }
 
   releaseScript(): void {
@@ -403,10 +410,8 @@ export class StepSlots {
 
   dispose(): void {
     this.releaseAgent();
-    if (this.agentTicket !== undefined) {
-      releaseAgentTicket(this.agentGate, this.agentTicket);
-      this.agentTicket = undefined;
-    }
+    releaseAgentGate(this.agentGate, this.agentTicket);
+    this.agentTicket = undefined;
     this.script = releaseSlot(this.script, undefined);
   }
 }
@@ -454,7 +459,7 @@ export async function runStep(deps: StepDeps): Promise<TaskActionResult> {
     let result: Awaited<ReturnType<typeof runTurn>>;
     let failed = false;
     try {
-      result = await runTurn(run, target, () => slots.enterScript());
+      result = await runTurn(run, target, () => slots.enterScript(), slots);
     } catch (error) {
       failed = true;
       throw error;
