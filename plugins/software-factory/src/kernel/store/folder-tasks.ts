@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { isENOENT } from "../../core/fs.js";
 import { AsyncMutex } from "../../core/mutex.js";
+import { hostOs } from "../../core/os/index.js";
 import { writeTextAtomic } from "../../core/records/io.js";
 import { makeCause } from "../cause.js";
 import {
@@ -153,7 +154,7 @@ export class FolderTaskStore extends FolderRecordStore {
         ok: false,
         cause: makeCause(
           "quarantine",
-          `task file "${name}" quarantined at ${destination}: ${reason}`,
+          `task file "${name}" quarantined at ${hostOs().repoPath(destination)}: ${reason}`,
         ),
       },
     );
