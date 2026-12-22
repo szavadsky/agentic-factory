@@ -1,1 +1,1 @@
-- A turn that falls back to another harness or subscription now releases the previous tier's harness and subscription slot and holds the fallback's slot while it waits or calls, so the configured concurrency caps bound the calls actually made.
+- A turn that falls back now holds the called tier's harness and subscription slots, releases the previous tier's slot, tries later live fallbacks when an earlier one is capped, and rechecks pool exhaustion and the operator stop before a queued fallback starts, so the configured concurrency caps bound the calls actually made.

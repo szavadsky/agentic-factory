@@ -5,6 +5,7 @@ import type { PoolLatch, SessionRef, TurnResult } from "../../harness/types.js";
 import { reapSeamStrays } from "../../core/seam-processes.js";
 import type { Release } from "../../core/semaphores-types.js";
 import { tierPoolKey } from "../flow-context.js";
+import type { TierSlotUse } from "../flow-types.js";
 import {
   latchPool,
   markPoolExhausted,
@@ -172,6 +173,35 @@ async function settleProbe(
     await writePoolResets(runtime.paths, runtime.exhaustedPools);
 }
 
+/** Per-call tier semaphores for turns without a caller-held lease. */
+export function perCallTierSlots(
+  runtime: KernelRuntime,
+  stepSemaphores: readonly string[] | undefined,
+): TierSlotUse {
+  const semaphores = semaphoresFor(runtime.configs);
+  let held: Release | undefined;
+  const release = (): void => {
+    held?.();
+    held = undefined;
+  };
+  const namesFor = (tier: Tier): readonly string[] =>
+    turnSemaphoreNames(runtime.configs, stepSemaphores, tier);
+  return {
+    tryUseTier: (tier) => {
+      release();
+      const hold = semaphores.tryAcquire(namesFor(tier));
+      if (hold === undefined) return false;
+      held = hold;
+      return true;
+    },
+    useTier: async (tier) => {
+      release();
+      held = await semaphores.acquire(namesFor(tier));
+    },
+    releaseAfterCall: release,
+  };
+}
+
 /**
  * One tier call with its pool decision: a latched pool makes no call, and a
  * probe is settled before the chain reads the next tier. A quota answer has
@@ -188,14 +218,6 @@ export async function runTierCall(
   timeouts: Timeouts,
 ): Promise<TurnResult> {
   const pool = tierPoolKey(tier);
-  let release: Release | undefined;
-  if (spec.tierSlots === undefined) {
-    release = await semaphoresFor(runtime.configs).acquire(
-      turnSemaphoreNames(runtime.configs, spec.semaphores, tier),
-    );
-  } else {
-    await spec.tierSlots.useTier(tier);
-  }
   let result: TurnResult;
   try {
     result = await runChainTier(
@@ -212,8 +234,6 @@ export async function runTierCall(
     if (call.kind === "probe")
       await settleProbe(runtime, pool, call.claim, false);
     throw err;
-  } finally {
-    release?.();
   }
   await markTierQuota(runtime, tier, result);
   if (call.kind === "probe")

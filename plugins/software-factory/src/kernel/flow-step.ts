@@ -381,6 +381,10 @@ export class StepSlots {
     return true;
   }
 
+  tryUseTier(tier: ResolvedTier): boolean {
+    return this.lease === undefined || this.lease.tryUseTier(tier);
+  }
+
   async useTier(tier: ResolvedTier): Promise<void> {
     await this.lease?.useTier(tier);
   }

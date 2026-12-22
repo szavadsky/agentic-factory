@@ -39,6 +39,17 @@ function subscriptionNames(configs: ConfigBundle): string[] {
   return [...names];
 }
 
+/** Every harness or subscription semaphore name a tier call can hold. */
+export function tierSemaphoreCandidates(
+  configs: ConfigBundle,
+): ReadonlySet<string> {
+  const names = new Set(subscriptionNames(configs));
+  for (const harness of Object.values(configs.run?.harnesses ?? {})) {
+    if (harness.semaphore !== undefined) names.add(harness.semaphore);
+  }
+  return names;
+}
+
 /**
  * One implicit max-1 semaphore per named subscription without an explicit declaration. An explicit declaration with the same name is the only override; there is no subscriptions table.
  */
@@ -179,21 +190,6 @@ export function carrySemaphoresAcrossReload(
     registries.set(to, existing);
   }
   return { before, after };
-}
-
-/**
- * The names a dispatch-admitted task turn holds: the run's overall semaphore
- * cap plus the step, harness and subscription names for the turn.
- */
-export function admittedTurnSemaphoreNames(
-  configs: ConfigBundle,
-  step: readonly string[] | undefined,
-  tier: { harness: { id: string }; subscription?: string },
-): string[] {
-  return [
-    ...turnBoundSemaphoreNames(configs, step),
-    ...tierSemaphoreNames(configs, tier),
-  ];
 }
 
 /** The turn-wide bounds a dispatch-admitted task turn holds: overall plus its step semaphores. */

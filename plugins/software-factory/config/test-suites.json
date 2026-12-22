@@ -83,6 +83,7 @@
         "test/kernel/dispatch-watch.test.ts",
         "test/kernel/dispatch.test.ts",
         "test/kernel/fallback-leg-resume.test.ts",
+        "test/kernel/fallback-slot-select.test.ts",
         "test/kernel/flow-adjudicate-2.test.ts",
         "test/kernel/flow-adjudicate.test.ts",
         "test/kernel/flow-commit-failure.test.ts",

@@ -11,25 +11,15 @@ import { addUsage, zeroUsage } from "../../harness/usage.js";
 import {
   latchFailedTier,
   settleTierProbe,
-  takeTierCall,
-  tierLatchState,
   tierPoolKey,
   tierProbeOutcome,
 } from "../flow-context.js";
 import { hasStopFile } from "../launch-bounds.js";
-import {
-  type PoolCall,
-  type PoolReset,
-  settlePoolProbe,
-  takePoolCall,
-} from "../quota-pools.js";
+import { type PoolReset, takePoolCall } from "../quota-pools.js";
 import type { KernelRuntime } from "../types.js";
 import type { Timeouts } from "../types/flow.js";
-import {
-  absorbChainCall,
-  chainOutcome,
-  latchedLegAction,
-} from "./chain-result.js";
+import { absorbChainCall, chainOutcome } from "./chain-result.js";
+import { pickLeg, releaseAbandonedProbes } from "./chain-leg.js";
 import {
   fallbackNote,
   legSession,
@@ -38,7 +28,7 @@ import {
   withFallbackNote,
   worktreeEdited,
 } from "./chain-resume.js";
-import { runTierCall } from "./chain-tier.js";
+import { perCallTierSlots, runTierCall } from "./chain-tier.js";
 import type {
   AgentTurnSpec,
   ChainAsk,
@@ -192,64 +182,6 @@ async function retryRefusedResume(
   return retry;
 }
 
-/** tierProbe is the claimed recovery probe this leg must settle. */
-type LegGate =
-  | { kind: "run"; call: PoolCall; tierProbe?: PoolReset }
-  | { kind: "skip" }
-  | { kind: "stop" };
-
-/** Decides whether a leg runs, is skipped, or ends the chain. */
-function legGate(
-  runtime: KernelRuntime,
-  spec: AgentTurnSpec,
-  tier: Tier,
-  index: number,
-  current: SessionRef | undefined,
-  previousRefused: boolean,
-): LegGate {
-  const latched = latchedLegAction(
-    runtime,
-    spec.target.tiers,
-    index,
-    current,
-    previousRefused,
-  );
-  if (latched === "park") return { kind: "stop" };
-  if (latched === "skip") return { kind: "skip" };
-  const isLast = index + 1 >= spec.target.tiers.length;
-  const keepsSession =
-    current !== undefined && current.harness === tier.harness.id;
-  const state = tierLatchState(runtime, tier);
-  // Another turn's probe owns this leg; a session that keeps it still runs.
-  if (state === "probing" && !keepsSession)
-    return isLast ? { kind: "stop" } : { kind: "skip" };
-  // The quota pool decides before any tier claim, so a pool skip strands none.
-  const call = takePoolCall(runtime.exhaustedPools, tierPoolKey(tier));
-  if (call.kind === "latched")
-    return isLast ? { kind: "stop" } : { kind: "skip" };
-  let tierProbe: PoolReset | undefined;
-  if (state === "due") {
-    const tierCall = takeTierCall(runtime, tier);
-    if (tierCall.kind !== "probe") {
-      // Unreachable synchronously (due cannot change inside this gate); never strand the pool claim.
-      if (call.kind === "probe")
-        settlePoolProbe(
-          runtime.exhaustedPools,
-          tierPoolKey(tier),
-          call.claim,
-          false,
-        );
-      return isLast ? { kind: "stop" } : { kind: "skip" };
-    }
-    tierProbe = tierCall.claim;
-  }
-  return {
-    kind: "run",
-    call,
-    ...(tierProbe === undefined ? {} : { tierProbe }),
-  };
-}
-
 /** The fallback note, lazily cached per chain, or empty when nothing was edited. */
 function fallbackNoteFor(
   runtime: KernelRuntime,
@@ -337,17 +269,25 @@ export async function callChain(
     usage: undefined,
   };
   let result: TurnResult | undefined;
+  const slots = spec.tierSlots ?? perCallTierSlots(runtime, spec.semaphores);
   // A leg's refusal outlives its fresh retry: the next leg must never fall
   // back to the session this leg refused.
   let previousRefused = false;
   for (;;) {
-    const tier = spec.target.tiers[index]!;
-    const gate = legGate(runtime, spec, tier, index, current, previousRefused);
-    if (gate.kind === "stop") break;
-    if (gate.kind === "skip") {
-      index += 1;
-      continue;
+    const picked = await pickLeg(
+      runtime,
+      spec,
+      slots,
+      index,
+      current,
+      previousRefused,
+    );
+    if (picked.kind === "stop") {
+      index = picked.index;
+      break;
     }
+    index = picked.index;
+    const { tier, gate } = picked;
     try {
       const resumed = await legSession(
         runtime,
@@ -362,6 +302,11 @@ export async function callChain(
         resumed !== undefined,
         fallbackNoteFor(runtime, noteEdited, fallbackCache),
       );
+      if (hasStopFile(runtime)) {
+        releaseAbandonedProbes(runtime, tier, gate);
+        slots.releaseAfterCall?.();
+        break;
+      }
       noteFirstDispatch(state, selected, selected.prompt);
       result = await runTierCall(
         runtime,
@@ -386,6 +331,7 @@ export async function callChain(
         state,
         result,
       );
+      slots.releaseAfterCall?.();
       settleClaimedTierProbe(runtime, tier, gate.tierProbe, result.stop);
       priorSession = priorAfterRefusal(resumed, previousRefused, priorSession);
       // An unsettled orphan may still write through the prior session, so no
@@ -395,6 +341,7 @@ export async function callChain(
       // A content-triggered refusal can repeat when its session is resumed, so the next leg starts fresh; the fallback ask carries the resume fragment.
       current = nextChainSession(result);
     } catch (err) {
+      slots.releaseAfterCall?.();
       // A throw before or inside the call must not strand either probe claim;
       // settling an already-settled claim is a no-op by identity.
       releaseAbandonedProbes(runtime, tier, gate);
@@ -417,22 +364,6 @@ function settleClaimedTierProbe(
 ): void {
   if (claim !== undefined)
     settleTierProbe(runtime, tier, claim, tierProbeOutcome(stop));
-}
-/** Releases both probe claims inconclusively after a throw; settled claims no-op by identity. */
-function releaseAbandonedProbes(
-  runtime: KernelRuntime,
-  tier: Tier,
-  gate: Extract<LegGate, { kind: "run" }>,
-): void {
-  if (gate.tierProbe !== undefined)
-    settleTierProbe(runtime, tier, gate.tierProbe, "inconclusive");
-  if (gate.call.kind === "probe")
-    settlePoolProbe(
-      runtime.exhaustedPools,
-      tierPoolKey(tier),
-      gate.call.claim,
-      false,
-    );
 }
 
 const HALTING_STOPS: ReadonlySet<Stop["kind"]> = new Set([

@@ -24,7 +24,7 @@ import type {
   SteerPoll,
 } from "./dispatch-types.js";
 import { applyUrgentDrain } from "./dispatch-urgent.js";
-import { findStep, flowOf, stepTarget, tierIdentity } from "./flow-context.js";
+import { findStep, flowOf, stepTarget } from "./flow-context.js";
 import {
   hasStopFile,
   launchBoundCause,
@@ -189,18 +189,11 @@ function admitStep(
     return;
   }
   const step = findStep(flowOf(state.runtime, task), action.step);
-  const tier = availableAgentTier(state.runtime, target, step.semaphores);
-  if (tier === undefined) return;
+  if (availableAgentTier(state.runtime, target, step.semaphores) === undefined)
+    return;
   const script = tryAcquireScriptSlot(state.runtime);
   if (script === undefined) return;
-  startAction(
-    state,
-    { ...action, tier: tierIdentity(tier) },
-    taskState,
-    task,
-    true,
-    script,
-  );
+  startAction(state, action, taskState, task, true, script);
 }
 
 /** Checks and merges run while draining once the task itself has started. */

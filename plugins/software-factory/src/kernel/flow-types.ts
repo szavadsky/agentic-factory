@@ -68,9 +68,14 @@ export interface ResolvedTier {
   opaque?: unknown;
 }
 
-/** Aligns a task turn's held tier-specific semaphores to the tier about to be called. */
+/** Semaphore slots one turn holds for its tier calls. */
 export interface TierSlotUse {
+  /** Aligns the held tier-specific counts to `tier` without waiting; false when its set is busy. */
+  tryUseTier(tier: ResolvedTier): boolean;
+  /** Aligns the held tier-specific counts to `tier`, waiting until they are free. */
   useTier(tier: ResolvedTier): Promise<void>;
+  /** Releases a per-call slot once a call settles; absent when slots stay held until swapped. */
+  releaseAfterCall?: () => void;
 }
 
 /** Everything one turn needs to run: the resolved prompt, alias, harness, model and its own limits. */

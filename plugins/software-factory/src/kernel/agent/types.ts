@@ -16,6 +16,7 @@ import type { Timeouts } from "../types/flow.js";
 import type { TierSlotUse } from "../flow-types.js";
 import type { OutcomeExpectation } from "../outcome.js";
 import type { pricedServed } from "../pricing.js";
+import type { PoolCall, PoolReset } from "../quota-pools-types.js";
 import type {
   KernelRuntime,
   Outcome,
@@ -180,6 +181,18 @@ export interface ChainResult {
   served?: ServedUsage[];
   firstDispatch?: ChainDispatch;
 }
+
+/** tierProbe is the claimed recovery probe this leg must settle. */
+export type LegGate =
+  | { kind: "run"; call: PoolCall; tierProbe?: PoolReset }
+  | { kind: "skip" }
+  | { kind: "stop" };
+
+export type RunLegGate = Extract<LegGate, { kind: "run" }>;
+
+export type PickedLeg =
+  | { kind: "run"; index: number; tier: Tier; gate: RunLegGate }
+  | { kind: "stop"; index: number };
 
 /** One ask rendered for dispatch and the immediate map bytes it points to. */
 export interface ChainInstruction {
