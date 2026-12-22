@@ -393,7 +393,7 @@ export function droppedSyncGoalChanges(
  * resolution is agent-authored, so a third version may blend both sides and
  * only a verbatim task/base/missing entry proves the goal change never
  * landed; a defined result entry equal to the current head entry counts as
- * kept. `result` may be a later commit than the resolution merge.
+ * kept. `result` is the resolution merge or a later commit.
  * Incomplete or broken evidence throws IncompleteGitEvidenceError instead
  * of reporting nothing, so a sync resolution is never read as current on
  * unreadable evidence.

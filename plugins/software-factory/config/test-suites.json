@@ -182,6 +182,7 @@
         "test/kernel/steward-on-red.test.ts",
         "test/kernel/stop-details.test.ts",
         "test/kernel/stop-settlement.test.ts",
+        "test/kernel/sync-dropped-after-merge.test.ts",
         "test/kernel/sync-dropped-diff.test.ts",
         "test/kernel/sync-dropped-goal-bound.test.ts",
         "test/kernel/task-contract.test.ts",

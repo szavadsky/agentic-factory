@@ -28,6 +28,12 @@ export interface AddWorktreeOptions {
 
 export type MergeAttempt = { ok: true } | { ok: false; paths: string[] };
 
+/** Optional per-call controls for `syncBranch`. */
+export interface SyncBranchOptions {
+  /** Operator-accepted dropped sync changes, keyed by merge commit SHA -> path set. */
+  acceptedDrops?: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
 /**
  * What merging the goal head into a task branch found: the branch already
  * contains the head, a clean merge moved it, the merge conflicts and stays

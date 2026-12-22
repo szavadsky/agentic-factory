@@ -1010,6 +1010,37 @@
         "type": "string"
       }
     },
+    "acceptedSyncDrop": {
+      "type": "object",
+      "properties": {
+        "merge": {
+          "type": "string",
+          "minLength": 1
+        },
+        "paths": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "repo": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "merge",
+        "paths",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
     "edits": {
       "type": "object",
       "properties": {

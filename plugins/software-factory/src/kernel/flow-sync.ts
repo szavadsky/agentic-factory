@@ -11,6 +11,7 @@ import { parkTask, recordBaseAdvance } from "./flow-meta.js";
 import type { PendingResolve, TaskMeta, TaskSync } from "./flow-types.js";
 import { taskBranchAhead } from "./integrate/landing.js";
 import { scriptMeta } from "./record.js";
+import { acceptedSyncDropsForTask } from "./sync-drop-acceptance.js";
 import type { KernelRuntime, TaskFile } from "./types.js";
 import {
   type BranchSync,
@@ -20,8 +21,10 @@ import {
   headTreeTuple,
   type RepoBranchSync,
   syncTaskRepos,
+  taskRepoWorktrees,
   taskTreeTuple,
 } from "./worktree.js";
+import { syncBranch } from "./worktree/sync.js";
 
 /**
  * A worktree to sync; `repos` and `startPoint` let a creation advance record
@@ -91,7 +94,12 @@ export async function syncTaskBranch(
   target: SyncTarget,
   opts: { recordCurrent?: boolean } = {},
 ): Promise<TaskSync> {
-  const repos = await syncTaskRepos(runtime, meta.slug, target.path);
+  const initial = await syncTaskRepos(runtime, meta.slug, target.path);
+  const repos = initial.some(
+    ({ sync }) => sync.kind === "dropped" && sync.paths.length > 0,
+  )
+    ? await recheckAcceptedDrops(runtime, meta.slug, target.path, initial)
+    : initial;
   const primary = repos[0]!.sync;
   const refused = repos.find(({ sync }) => sync.kind === "refused");
   if (refused?.sync.kind === "refused") {
@@ -125,6 +133,42 @@ export async function syncTaskBranch(
       repos.slice(1).some(({ sync }) => sync.kind === "merged"),
     );
   return { kind: "ready", head: primary.head, merged, repos };
+}
+
+async function recheckAcceptedDrops(
+  runtime: KernelRuntime,
+  slug: string,
+  primaryWorktree: string,
+  repos: readonly RepoBranchSync[],
+): Promise<RepoBranchSync[]> {
+  const records = await runtime.store.listRecords();
+  const multiRepo = repos.length > 1;
+  const worktrees = await taskRepoWorktrees(runtime, slug, primaryWorktree);
+  const byRoot = new Map(
+    worktrees.map((entry) => [path.resolve(entry.paths.repoRoot), entry]),
+  );
+  const updated: RepoBranchSync[] = [];
+  for (const item of repos) {
+    if (item.sync.kind !== "dropped" || item.sync.paths.length === 0) {
+      updated.push(item);
+      continue;
+    }
+    const acceptedDrops = acceptedSyncDropsForTask(
+      records,
+      slug,
+      multiRepo ? item.repo : undefined,
+    );
+    const wt = byRoot.get(path.resolve(item.repoRoot));
+    if (acceptedDrops.size === 0 || wt === undefined) {
+      updated.push(item);
+      continue;
+    }
+    updated.push({
+      ...item,
+      sync: await syncBranch(runtime, wt.path, wt.paths, { acceptedDrops }),
+    });
+  }
+  return updated;
 }
 
 /** Every conflicted repo's merge, each with its own goal head and unprefixed paths. */
