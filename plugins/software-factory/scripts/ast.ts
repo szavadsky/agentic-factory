@@ -79,12 +79,3 @@ export function ancestors(parsed: ParsedSource, node: Node): Node[] {
   }
   return out;
 }
-
-/** The name of an object-literal `Property`, however its key is written. */
-export function propertyName(node: Node): string | undefined {
-  if (node.type !== "Property") return undefined;
-  const key = node.key;
-  if (key.type === "Identifier") return key.name;
-  if (key.type === "Literal" && typeof key.value === "string") return key.value;
-  return undefined;
-}

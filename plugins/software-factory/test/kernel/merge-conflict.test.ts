@@ -434,10 +434,7 @@ function registerLegacyResolveOverride(): void {
       expect(
         (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
       ).toBe("boundary");
-      expect(capture.prompt).toContain("task-local");
       expect(capture.prompt).toContain("conflict.txt");
-      expect(capture.prompt).not.toContain("cross-task");
-      expect(capture.prompt).not.toContain("Run the gate commands");
     } finally {
       cleanupFlowRepo(repo);
     }

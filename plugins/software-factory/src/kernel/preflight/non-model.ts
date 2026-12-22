@@ -3,6 +3,12 @@
  * them and `factory validate` reports them without building a harness.
  */
 
+import type { AliasConfig } from "../types.js";
+import {
+  harnessRegistrationFindings,
+  portabilityFindings,
+  sandboxFindings,
+} from "./checks.js";
 import {
   configFindings,
   harnessBinaries,
@@ -11,12 +17,6 @@ import {
   uniqueFindings,
   usedHarnesses,
 } from "./config.js";
-import {
-  harnessRegistrationFindings,
-  portabilityFindings,
-  sandboxFindings,
-} from "./checks.js";
-import type { AliasConfig } from "../types.js";
 import type { NonModelInput, NonModelResult } from "./types.js";
 
 interface NonModelCheck {
@@ -52,6 +52,23 @@ const NON_MODEL_CHECKS: readonly NonModelCheck[] = [
     async run(input, result) {
       result.findings.push(
         ...(await configFindings(input.configs, input.files, input.store)),
+      );
+    },
+  },
+  {
+    id: "prompts",
+    async run(input, result) {
+      if (!input.target) return;
+      const { configPromptContractFindings } = await import(
+        "../prompt-contract.js"
+      );
+      result.findings.push(
+        ...configPromptContractFindings(
+          input.configs,
+          input.target,
+          input.files,
+          input.goalDir !== undefined ? { goalDir: input.goalDir } : undefined,
+        ),
       );
     },
   },

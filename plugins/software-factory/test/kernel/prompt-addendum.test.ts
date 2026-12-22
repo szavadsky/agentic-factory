@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { promptProblems } from "../../scripts/prompt-lint.js";
+import { promptContractProblems } from "../../src/kernel/prompt-contract.js";
 import { fieldDescriptionsFromLibrary } from "../../src/kernel/field-descriptions.js";
 import { loadPromptLibrary, loadPrompts } from "../../src/kernel/prompts.js";
 import type { ProcessConfig, RunConfig } from "../../src/kernel/types.js";
@@ -155,9 +155,14 @@ describe("prompt addenda", () => {
       "Nowhere to attach.\n",
     );
 
-    expect(promptProblems(root)).toContain(
-      'prompt lint: orphan addendum "prompts/include/rules/ghost.addendum.md" has no base template "include/rules/ghost" in any layer',
-    );
+    expect(
+      promptContractProblems(root).some(
+        (p) =>
+          p.includes("orphan addendum") &&
+          p.includes("include/rules/ghost") &&
+          p.includes("ghost.addendum.md"),
+      ),
+    ).toBe(true);
   });
 
   it.skipIf(process.platform === "win32")(
@@ -229,8 +234,10 @@ describe("prompt addenda", () => {
       "First {% addendum %} then {%- addendum -%} again.\n",
     );
 
-    expect(promptProblems(root)).toContain(
-      "prompt lint: prompts/top/initial/role.md has 2 {% addendum %} markers; a template may place its addenda at most once",
-    );
+    expect(
+      promptContractProblems(root).some((p) =>
+        p.includes("top/initial/role has 2 {% addendum %} markers"),
+      ),
+    ).toBe(true);
   });
 });

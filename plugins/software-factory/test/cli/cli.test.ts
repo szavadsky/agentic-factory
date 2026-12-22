@@ -112,6 +112,8 @@ function registerCliDispatchPart1(): void {
       expect(lines.join("\n")).toContain(
         "factory run --repo <path> --goal <name>",
       );
+      expect(lines.join("\n")).toContain("missing or red pin");
+      expect(lines.join("\n")).toContain("prompt-contract preflight findings");
     } finally {
       console.log = original;
     }

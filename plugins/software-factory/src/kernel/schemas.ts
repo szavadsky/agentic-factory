@@ -21,8 +21,8 @@ import { holdFileSchema } from "./mailbox.js";
 import { NARROWED_OUTCOME_SCHEMAS } from "./outcome-schemas.js";
 import { pinGateSchema } from "./preflight/pin.js";
 import { qaOutcomeSchema } from "./qa.js";
-import { statusSchema } from "./status-schema.js";
 import { stepRecordSchema } from "./record-schema.js";
+import { statusSchema } from "./status-schema.js";
 import { taskFrontmatterSchema } from "./tasks.js";
 import { outcomeSchema } from "./types.js";
 
@@ -122,10 +122,6 @@ const kernelSchemas = {
   record: plainSchema(stepRecordSchema),
 } satisfies Record<string, KernelSchemaExport>;
 
-/**
- * Every `<name>.schema.json` `writeKernelSchemas` emits, in write order: the
- * generic kernel schemas, then one file per narrowed outcome contract.
- */
 export function kernelSchemaFileNames(): string[] {
   return [
     ...Object.keys(kernelSchemas).map((name) => `${name}.schema.json`),

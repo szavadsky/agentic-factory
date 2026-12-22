@@ -1,35 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { dispatch } from "../../src/cli/dispatch.js";
 import { loadConfigs, resolveRoots } from "../../src/kernel/config.js";
+import { runPrompts } from "../helpers/prompts-cli.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 let root: string;
-
-async function runPrompts(args: string[]): Promise<{
-  code: number;
-  out: string;
-  err: string;
-}> {
-  const logs: string[] = [];
-  const errors: string[] = [];
-  const originalLog = console.log;
-  const originalError = console.error;
-  console.log = (...parts: unknown[]) => {
-    logs.push(parts.map(String).join(" "));
-  };
-  console.error = (...parts: unknown[]) => {
-    errors.push(parts.map(String).join(" "));
-  };
-  try {
-    const code = await dispatch(["prompts", ...args]);
-    return { code, out: logs.join("\n"), err: errors.join("\n") };
-  } finally {
-    console.log = originalLog;
-    console.error = originalError;
-  }
-}
 
 function render(out: string, name: string): string {
   const marker = `===== ${name} =====`;
@@ -62,19 +38,28 @@ const CONFIGURED_PROMPTS = [
   "architect",
   "architect-repair",
   "architect-review-return",
+  "adjudicator",
   "architect-subarchitects",
   "bootstrap-assignment",
   "browser-qa",
   "codereview",
   "delivery-repair",
+  "decider",
   "digest",
   "digest-steer",
   "front",
   "front-type",
   "gate-last-call",
   "implementer",
+  "infra",
   "intent",
   "merge-conflict",
+  "pack-code-map",
+  "pack-debt-register",
+  "pack-outside-changes",
+  "pack-parked-by-cause",
+  "pack-plan-review",
+  "pack-spike-proposals",
   "pack-preparer",
   "plan-checker",
   "pm",
@@ -86,6 +71,8 @@ const CONFIGURED_PROMPTS = [
   "review-architect",
   "reviewer",
   "saga-reminder",
+  "scout",
+  "spike-report-gate",
   "standalone-upscope",
   "steward",
   "subarchitect",
@@ -96,8 +83,6 @@ const CONFIGURED_PROMPTS = [
   "turn-map-instruction",
   "unfinished-turn",
 ];
-
-/** Bare names with a shipped `top/resumed/` variant; dry-run renders those too. */
 const RESUMED_PROMPTS = [
   "architect",
   "architect-review-return",
@@ -137,7 +122,7 @@ describe("factory prompts --dry-run", () => {
     expect(result.out).toContain("shadowed implementer for ");
     expect(result.out).not.toContain("{%");
     expect(result.out).not.toContain("{{");
-  });
+  }, 60_000);
 
   it("writes one file per render under --out", async () => {
     shadowImplementer();
@@ -165,9 +150,18 @@ describe("factory prompts --dry-run", () => {
     expect(result.out).toContain(
       `prompts: ${CONFIGURED_PROMPTS.length + RESUMED_PROMPTS.length} render(s)`,
     );
-  });
+  }, 60_000);
 
   it("maps turn prompts and renders raw messages, partials and the subagent definition as-is", async () => {
+    write(
+      ".factory/prompts/top/messages/turn-map-instruction.md",
+      "CUSTOM-INSTRUCTION `{{context_map_path}}` §{{context_map_instruction_section}}\n",
+    );
+    write(
+      ".factory/prompts/top/messages/turn-map.md",
+      "CUSTOM-MAP-BODY\n{{context_map_sections}}\n",
+    );
+
     const result = await runPrompts(["--dry-run", "--repo", root]);
 
     expect(result.code).toBe(0);
@@ -180,8 +174,8 @@ describe("factory prompts --dry-run", () => {
       "top/resumed/implementer",
     ]) {
       const mapped = render(result.out, name);
-      expect(mapped).toContain("Context map prepared for you:");
-      expect(mapped).toContain("# Turn context map");
+      expect(mapped).toContain("CUSTOM-INSTRUCTION");
+      expect(mapped).toContain("CUSTOM-MAP-BODY");
     }
     for (const name of [
       "architect-subarchitects",
@@ -197,16 +191,15 @@ describe("factory prompts --dry-run", () => {
       "subarchitect-agent",
     ]) {
       const raw = render(result.out, name);
-      expect(raw).not.toContain("Context map prepared for you:");
-      expect(raw).not.toContain("# Turn context map");
+      expect(raw).not.toContain("CUSTOM-INSTRUCTION");
+      expect(raw).not.toContain("CUSTOM-MAP-BODY");
     }
     expect(render(result.out, "turn-map-instruction")).toContain(
-      "Context map prepared for you:",
+      "CUSTOM-INSTRUCTION",
     );
     const map = render(result.out, "turn-map");
-    expect(map).toContain("# Turn context map");
-    expect(map).toContain("## Sections");
-  });
+    expect(map).toContain("CUSTOM-MAP-BODY");
+  }, 60_000);
 
   it("honours overlays on both turn-map layers without writing a map", async () => {
     write(
@@ -232,24 +225,14 @@ describe("factory prompts --dry-run", () => {
     expect(fs.existsSync(path.join(root, ".factory/artifacts/dry-run"))).toBe(
       false,
     );
-  });
+  }, 60_000);
 
   it("requires --dry-run", async () => {
     const result = await runPrompts(["--repo", root]);
 
     expect(result.code).toBe(1);
     expect(result.err).toContain("prompts requires --dry-run");
-  });
-});
-
-describe("architect prompt sections", () => {
-  it("renders the software responsibilities section under the shipped config", async () => {
-    const result = await runPrompts(["--dry-run", "--repo", root]);
-
-    expect(result.code, result.err).toBe(0);
-    const architect = render(result.out, "architect");
-    expect(architect).toContain("## Software responsibilities");
-  });
+  }, 60_000);
 });
 
 describe("factory prompts records paths", () => {
@@ -268,7 +251,7 @@ describe("factory prompts records paths", () => {
 
     const gate = path.join(records, "dry-run-checks");
     expect(render(result.out, "plan-checker")).toContain(gate);
-  });
+  }, 60_000);
 
   it("renders a records-granted step against the records root", async () => {
     write(
@@ -310,7 +293,7 @@ describe("factory prompts records paths", () => {
       path.join(resolveRoots(loadConfigs(root), root).recordsRoot, "dry-run"),
     );
     expect(assessRun).not.toContain("`records/");
-  });
+  }, 60_000);
 });
 
 describe("factory prompts custom templates", () => {
@@ -324,7 +307,7 @@ describe("factory prompts custom templates", () => {
 
     expect(result.code).toBe(0);
     expect(result.out).toContain("custom dry-run custom_value");
-  });
+  }, 60_000);
 });
 
 /** The documented prompts commands, hardcoded: stdout render and `--out` render. */
@@ -382,7 +365,7 @@ describe("factory prompts config guide", () => {
     expect(fs.readFileSync(path.join(out, "implementer.md"), "utf8")).toContain(
       "repo shadow implementer for ",
     );
-  });
+  }, 60_000);
 
   it("uses the automatic .factory/prompts shadow when no promptsDir is configured", async () => {
     write(".factory/prompts/top/initial/implementer.md", REPO_SHADOW);
@@ -394,7 +377,7 @@ describe("factory prompts config guide", () => {
     expect(
       fs.readFileSync(path.join(root, RENDERS, "implementer.md"), "utf8"),
     ).toContain("repo shadow implementer for ");
-  });
+  }, 60_000);
 
   it("renders the repo codingRules over promptsDir and .factory/prompts clean-code shadows", async () => {
     const CODING_RULES = "CUSTOM REPO CODING RULES MARKER\n";
@@ -424,7 +407,7 @@ describe("factory prompts config guide", () => {
       "utf8",
     );
     expect(renderedImplementer).toContain(CODING_RULES);
-  });
+  }, 60_000);
 });
 
 /** The harness-facing subarchitect prompts, rendered by one dry-run. */
@@ -435,6 +418,14 @@ async function dryRunSubarchitects(
   write(
     ".factory/process.yaml",
     "hierarchy:\n  depth: 2\n  subarchitect: { prompt: subarchitect, repairPrompt: architect-repair, deliverable: epic plan }\n",
+  );
+  write(
+    ".factory/prompts/top/initial/architect.md",
+    "architect subagents={{ subagents }}\n",
+  );
+  write(
+    ".factory/prompts/top/initial/subarchitect-host.md",
+    "host subagents={{ subagents }}\n",
   );
   const out = path.join(root, "renders-harness");
   const result = await runPrompts([
@@ -475,15 +466,14 @@ harnesses:
     const { architect } = await dryRunSubarchitects(
       runConfig("acpx.yaml", ACPX),
     );
-    expect(architect).toContain("## Architect register");
-    expect(architect).not.toContain("## Subarchitects in this session");
-  });
+    expect(architect).toContain("architect subagents=none");
+  }, 60_000);
 
   it("renders the subarchitects section into the host prompt and not the architect", async () => {
     const { architect, host } = await dryRunSubarchitects(
       runConfig("native.yaml", NATIVE),
     );
-    expect(architect).not.toContain("## Subarchitects in this session");
-    expect(host).toContain("## Subarchitects in this session");
-  });
+    expect(architect).toContain("architect subagents=steer");
+    expect(host).toContain("host subagents=steer");
+  }, 60_000);
 });

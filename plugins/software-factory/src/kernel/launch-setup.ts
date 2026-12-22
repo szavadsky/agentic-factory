@@ -10,6 +10,7 @@ import path from "node:path";
 import { acquireRunLock, type RunLockHandle } from "../cli/lock.js";
 import { Repo } from "../core/git/repo.js";
 import { logger } from "../core/logger.js";
+import { reapLaunchProcesses } from "../core/seam-processes.js";
 import { errorMessage } from "../core/text.js";
 import type { Harness } from "../harness/types.js";
 import { artifactLspConfigPath } from "./artifact-lsp.js";
@@ -24,8 +25,14 @@ import {
   resolveStopFile,
   toLimits,
 } from "./config.js";
+import type { Finding } from "./findings.js";
 import { loadInfraHandling } from "./infra-handling.js";
 import { adjudicateRecoveryFailure } from "./launch-recovery-infra.js";
+import {
+  createLaunchScratchRoot,
+  removeLaunchScratchRoot,
+} from "./launch-scratch.js";
+import type { LaunchSetup, PreparedLaunch } from "./launch-setup-types.js";
 import {
   LaunchError,
   type LaunchResult,
@@ -36,19 +43,15 @@ import {
   acpxOptionFindings,
   DEFAULT_MIN_TMP_FREE_BYTES,
   PreflightError,
-  preflight,
+  type PreflightResult,
   pinBuildOf,
   pinRefusal,
-  type PreflightResult,
+  preflight,
   sameRepoMultiRepoFindings,
   sandboxFindings,
   tmpHeadroom,
 } from "./preflight.js";
 import { loadPrompts } from "./prompts.js";
-import {
-  createLaunchScratchRoot,
-  removeLaunchScratchRoot,
-} from "./launch-scratch.js";
 import { loadPoolResets } from "./quota-pools.js";
 import { scriptMeta } from "./record.js";
 import { recoverLaunch } from "./recovery.js";
@@ -58,12 +61,11 @@ import {
   startRunLogHeartbeat,
 } from "./run-log.js";
 import { createLaunchSessions } from "./sessions.js";
-import { recordSlowFastMode } from "./slow-fast.js";
 import { createDrainController, type DrainController } from "./signals.js";
+import { recordSlowFastMode } from "./slow-fast.js";
 import { createArtifactStore } from "./store-backend.js";
 import type { KernelRuntime, RepoConfig, SlowFastMode } from "./types.js";
-import { reapLaunchProcesses } from "../core/seam-processes.js";
-import type { LaunchSetup, PreparedLaunch } from "./launch-setup-types.js";
+
 export type { PreparedLaunch } from "./launch-setup-types.js";
 
 /** The pin gate this launch runs under: the named build, or the running package when it is a pin. */
@@ -103,6 +105,22 @@ async function reportWarnings(
   for (const w of warnings) {
     const text = warningText(w);
     logger.warn(`[factory] preflight warning: ${text}`);
+    await store.appendRecord(scriptMeta(0, PREFLIGHT_WARNING_STEP), {
+      ok: true,
+      cause: makeCause("note", text),
+    });
+  }
+}
+
+/** Reports prompt contract findings waived by a launch override, so `factory status` lists each one. */
+async function reportLaunchOverrides(
+  store: KernelRuntime["store"],
+  findings: Finding[],
+  reason: string,
+): Promise<void> {
+  for (const finding of findings) {
+    const text = `prompt contract override: ${finding.file}: ${finding.key}: ${finding.message} — override reason: ${reason}`;
+    logger.warn(`[factory] ${text}`);
     await store.appendRecord(scriptMeta(0, PREFLIGHT_WARNING_STEP), {
       ok: true,
       cause: makeCause("note", text),
@@ -445,11 +463,14 @@ async function prepareRun(
       binaries: opts.binaries,
       catalog: opts.modelCatalog,
       baseGates: opts.baseGates,
+      ...(override !== undefined ? { launchOverride: override } : {}),
     });
     if (checked.base) basePromises.push(checked.base);
     if (checked.bases) basePromises.push(checked.bases);
     await reportWarnings(store, checked.warnings);
     await reportHeals(store, checked.healed ?? []);
+    if (checked.overridden?.length)
+      await reportLaunchOverrides(store, checked.overridden, override ?? "");
     const runtime = await buildRuntime(
       opts,
       setup,

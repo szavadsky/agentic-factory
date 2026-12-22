@@ -105,6 +105,9 @@ describe("packRelease", () => {
     expect(files).toContain("docs/prompt-templates.md");
     expect(files).toContain("config/process.yaml");
     expect(files).toContain("config/cicd-repair-task.md");
+    expect(files).toContain("config/prompt-budgets.json");
+    expect(files).toContain("config/prompt-unmigrated-tops.json");
+    expect(files).toContain("config/prompt-artifact-vars.json");
     expect(files).toContain("skills/run-factory/SKILL.md");
     expect(files).toContain("skills/prepare-goal/SKILL.md");
     expect(files).toContain("prompts/top/initial/implementer.md");
@@ -123,9 +126,6 @@ describe("packRelease", () => {
       "duplicate-helpers-allowlist.json",
       "test-suites.json",
       "test-quarantine.json",
-      "prompt-budgets.json",
-      "prompt-prose-allowlist.json",
-      "prompt-provenance-allowlist.json",
       "real-names.json",
       "biome.json",
       "tsconfig.json",

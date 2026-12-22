@@ -42,6 +42,8 @@ export interface PreflightInput {
   catalog?: ModelCatalog;
   /** Tests may skip the scratch-worktree gate run. */
   baseGates?: boolean;
+  /** Operator override reason for prompt-contract findings (the launch override). */
+  launchOverride?: string;
 }
 
 export interface PreflightResult {
@@ -64,6 +66,8 @@ export interface PreflightResult {
   launchShape?: LaunchShape;
   /** Task worktrees found detached at their branch tip and reattached before dispatch. */
   healed?: TaskWorktreeHeal[];
+  /** Prompt-contract findings settled by the launch override. */
+  overridden?: Finding[];
 }
 
 /** Findings and healed worktrees from a task-worktree preflight check. */
@@ -80,6 +84,10 @@ export interface TaskWorktreePreflight {
 export interface NonModelInput {
   configs: ConfigBundle;
   files: ConfigFiles;
+  /** Effective prompt layers are checked when target is supplied. */
+  target?: LaunchTarget;
+  /** Goal directory for launch prompt defaults when prompt layers are checked. */
+  goalDir?: string;
   /**
    * Harnesses a launch must find an executable for, mapped to the resolved
    * executable. The map's keys are the check's harness list: both callers name

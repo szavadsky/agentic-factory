@@ -19,10 +19,6 @@ import type { LaunchResult } from "../../kernel/launch.js";
 import { runGoal } from "../../kernel/launch.js";
 import { loadPriceTable } from "../../kernel/openrouter.js";
 import { aliasEffortLevels } from "../../kernel/pricing.js";
-import {
-  dryRunPrompts,
-  writePromptRenders,
-} from "../../kernel/prompt-dry-run.js";
 import { writeKernelSchemas } from "../../kernel/schemas.js";
 import { renderSince } from "../../kernel/since-render.js";
 import { collectGoalStats } from "../../kernel/stats.js";
@@ -387,25 +383,49 @@ function schemasCommand(parsed: ParsedArgs): number {
 }
 
 /** `prompts`: render every prompt for the loaded config, printing or writing them to a dir. */
-function promptsCommand(parsed: ParsedArgs): number {
+async function promptsCommand(parsed: ParsedArgs): Promise<number> {
   if (!parsed.dryRun) throw new Error("prompts requires --dry-run");
   const target = resolveLaunchTarget(parsed.repo);
   const config = loadConfigs(target, {
     runConfigPath: parsed.runConfig,
   });
-  const renders = dryRunPrompts(config, target);
+  let values: Record<string, unknown> = {};
+  if (parsed.values) {
+    const valuesPath = path.resolve(parsed.values);
+    let loaded: unknown;
+    try {
+      loaded = yaml.parse(fs.readFileSync(valuesPath, "utf8"));
+    } catch (err) {
+      throw new Error(
+        `prompts --values requires a mapping: cannot read or parse ${valuesPath}: ${(err as Error).message}`,
+      );
+    }
+    if (
+      loaded === null ||
+      typeof loaded !== "object" ||
+      Array.isArray(loaded)
+    ) {
+      throw new Error("prompts --values requires a mapping");
+    }
+    values = loaded as Record<string, unknown>;
+  }
+  const { dryRunPromptsReport, writePromptRenders } = await import(
+    "../../kernel/prompt-dry-run.js"
+  );
+  const report = dryRunPromptsReport(config, target, values);
   if (parsed.out) {
-    const written = writePromptRenders(renders, parsed.out);
+    const written = writePromptRenders(report.renders, parsed.out);
     for (const file of written) logger.info(file);
     logger.info(
       `prompts: ${written.length} render(s) written to ${path.resolve(parsed.out)}`,
     );
   } else {
-    for (const render of renders) {
+    for (const render of report.renders) {
       logger.info(`===== ${render.name} =====`);
       logger.info(render.text);
     }
   }
+  for (const line of report.inventory) logger.info(line);
   return 0;
 }
 
