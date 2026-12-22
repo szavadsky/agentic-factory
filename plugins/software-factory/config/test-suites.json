@@ -877,6 +877,7 @@
         "test/scripts/real-names-gate.test.ts",
         "test/scripts/run-tests-cached-deadline.test.ts",
         "test/scripts/run-tests-quarantine.test.ts",
+        "test/scripts/run-tests-retry-headroom.test.ts",
         "test/scripts/run-tests-settlement.test.ts",
         "test/scripts/run-tests-slot-admission.test.ts",
         "test/scripts/run-tests-slot-probes.test.ts",

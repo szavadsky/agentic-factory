@@ -73,8 +73,10 @@ export function reportSuiteDeadline(
   timingsPath: string,
   timeoutSec: number,
   candidates: readonly string[],
+  budgetNote?: string,
 ): void {
-  console.error(`tests gate: suite deadline ${timeoutSec}s exceeded`);
+  const suffix = budgetNote ? ` (${budgetNote})` : "";
+  console.error(`tests gate: suite deadline ${timeoutSec}s exceeded${suffix}`);
   const slowest = slowestFiles(timingsPath, 5);
   const finished = new Set(timingFiles(timingsPath).map(normalizeTimingPath));
   const unfinished = candidates.filter(
