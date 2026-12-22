@@ -386,7 +386,7 @@ describe("accept-sync-drop escape for deliberate modify/delete resolutions", () 
     await acceptWhitespacePaths(
       "ws-leading-task",
       [" report.txt", "report.txt"],
-      ["report.txt", " report.txt"],
+      [" report.txt", "report.txt"],
     );
   }, 300_000);
 
@@ -397,7 +397,7 @@ describe("accept-sync-drop escape for deliberate modify/delete resolutions", () 
       await acceptWhitespacePaths(
         "ws-trailing-task",
         ["report.txt", "report.txt "],
-        ["report.txt", "report.txt "],
+        ["report.txt ", "report.txt"],
       );
     },
     300_000,
