@@ -274,7 +274,7 @@ function registerReviewSessionResumePart1(): void {
       console.warn = originalWarn;
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 180_000);
 }
 
 function registerReviewSessionResumePart2(): void {
@@ -342,7 +342,7 @@ function registerReviewSessionResumePart2(): void {
       console.warn = originalWarn;
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 180_000);
 }
 
 function registerReviewSessionResumePart3(): void {
@@ -372,12 +372,12 @@ function registerReviewSessionResumePart3(): void {
       console.warn = originalWarn;
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 180_000);
 
   it("resumes reviews while an implement different-model follow-up starts de novo", async () => {
     const scope1 = await resumesReviewsWhileImplementPart1();
     await resumesReviewsWhileImplementPart2(scope1);
-  }, 60_000);
+  }, 180_000);
 }
 
 function registerReviewSessionResumePart4(): void {
@@ -400,7 +400,7 @@ function registerReviewSessionResumePart4(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 180_000);
 }
 
 describe("compaction timing and cost", () => {
@@ -421,7 +421,7 @@ describe("compaction timing and cost", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 180_000);
 
   it("compacts a cold-resumed session on its next end", async () => {
     const harness = new FakeHarness({ id: "fake" });

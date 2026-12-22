@@ -178,7 +178,7 @@ function registerApproveShips(): void {
         ).toBe(true);
       },
     });
-  }, 60_000);
+  }, 180_000);
 }
 
 function registerChangesContinues(): void {
@@ -209,7 +209,7 @@ function registerChangesContinues(): void {
         expect(state.tasks.task!.status).toBe("merged");
       },
     });
-  }, 60_000);
+  }, 180_000);
 }
 
 function registerRejectParks(): void {
@@ -228,7 +228,7 @@ function registerRejectParks(): void {
         );
       },
     });
-  }, 60_000);
+  }, 180_000);
 }
 
 function registerNoOutcomeStops(): void {
@@ -255,7 +255,7 @@ function registerNoOutcomeStops(): void {
         expect(state.tasks.task!.status).toBe("parked");
       },
     });
-  }, 60_000);
+  }, 180_000);
 }
 
 const FLOW = DEFAULT_FLOWS["implement-review"]!;

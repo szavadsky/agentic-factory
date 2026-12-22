@@ -227,7 +227,7 @@ describe("resume is normal dispatch — the relaunch runs the next step", () => 
     } finally {
       repo.cleanup();
     }
-  }, 120_000);
+  }, 180_000);
 
   it("a resumed iteration whose ready work is held drains to the boundary", async () => {
     const { repo, goalDir } = await drainedAfterAlpha();
@@ -268,7 +268,7 @@ describe("resume is normal dispatch — the relaunch runs the next step", () => 
     } finally {
       repo.cleanup();
     }
-  }, 120_000);
+  }, 180_000);
 
   it("a steer routed to the architect before the interrupt waits for the next boundary; ready work dispatches first", async () => {
     const { repo, goalDir } = await drainedAfterAlpha();
@@ -458,7 +458,7 @@ describe("resume is normal dispatch — the relaunch runs the next step", () => 
     } finally {
       repo.cleanup();
     }
-  }, 120_000);
+  }, 180_000);
 });
 
 describe("resume is normal dispatch — legacy records", () => {
@@ -492,5 +492,5 @@ describe("resume is normal dispatch — legacy records", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 180_000);
 });

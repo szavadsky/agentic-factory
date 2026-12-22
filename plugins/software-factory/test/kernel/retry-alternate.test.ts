@@ -41,7 +41,7 @@ describe("alternate position", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 180_000);
 
   it("counts only failure-kind launches: infra, fallback hops and delivered reminders stay put", async () => {
     const { repo, goal } = setupFlowRepo({ aliases, process });
@@ -52,7 +52,7 @@ describe("alternate position", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 180_000);
 
   it("counts exhausted fix rounds on red gates for the productive step", async () => {
     const { repo, goal } = setupFlowRepo({ aliases, process });
@@ -61,7 +61,7 @@ describe("alternate position", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 180_000);
 });
 
 describe("alternates switch the alias on retry", () => {
@@ -73,7 +73,7 @@ describe("alternates switch the alias on retry", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 180_000);
 
   it("stays on the step alias when the reminder delivered", async () => {
     const { repo, goal } = setupFlowRepo({ aliases, process });
@@ -84,7 +84,7 @@ describe("alternates switch the alias on retry", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 180_000);
 });
 
 async function countsOnlyFailureKindLaunchesInfraPart1(

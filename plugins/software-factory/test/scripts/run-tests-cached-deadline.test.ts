@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { suiteTimeoutSecFromGateDeadline } from "../../scripts/run-tests-cached-core.js";
+import { DEFAULT_SUITE_TIMEOUT_SEC } from "../../scripts/run-tests-budget.js";
 import { GATE_DEADLINE_ENV } from "../../src/kernel/gates-deadline.js";
 import {
   HIT,
@@ -18,7 +19,7 @@ describe("suiteTimeoutSecFromGateDeadline", () => {
   const at = (offsetMs: number) => String(now + offsetMs);
   const translate = suiteTimeoutSecFromGateDeadline;
 
-  it("translates remaining gate-deadline time instead of the 600s default", () => {
+  it("translates remaining gate-deadline time instead of the runner default", () => {
     expect(translate(at(1_800_000), undefined, now)).toBe(1800);
   });
 
@@ -83,16 +84,16 @@ describe("run-tests-cached gate deadline", () => {
     return Number(fs.readFileSync(file, "utf8").trim());
   }
 
-  it("admits work beyond 600s inside a larger gate deadline on a forced miss", () => {
+  it("admits work beyond the default suite timeout inside a larger gate deadline on a forced miss", () => {
     const pkg = observerPackage();
     const cache = makeTmp("turbo-cache-");
     const junit = path.join(makeTmp("junit-"), "junit.xml");
-    const run = runWithDeadline(pkg, cache, junit, deadlineEnv(700_000));
+    const run = runWithDeadline(pkg, cache, junit, deadlineEnv(2_400_000));
     expect(run.code).toBe(0);
     expect(run.output).toMatch(MISS);
-    expect(observedTimeout(pkg)).toBeGreaterThan(600);
-    expect(observedTimeout(pkg)).toBeLessThanOrEqual(700);
-    const hit = runWithDeadline(pkg, cache, junit, deadlineEnv(800_000));
+    expect(observedTimeout(pkg)).toBeGreaterThan(DEFAULT_SUITE_TIMEOUT_SEC);
+    expect(observedTimeout(pkg)).toBeLessThanOrEqual(2400);
+    const hit = runWithDeadline(pkg, cache, junit, deadlineEnv(2_500_000));
     expect(hit.code).toBe(0);
     expect(hit.output).toMatch(HIT);
   }, 300_000);
@@ -110,7 +111,7 @@ describe("run-tests-cached gate deadline", () => {
     expect(observedTimeout(pkg)).toBeLessThanOrEqual(500);
   }, 300_000);
 
-  it("expires at once on an already-passed gate deadline instead of the 600s default", () => {
+  it("expires at once on an already-passed gate deadline instead of the runner default", () => {
     const pkg = observerPackage();
     const cache = makeTmp("turbo-cache-");
     const junit = path.join(makeTmp("junit-"), "junit.xml");

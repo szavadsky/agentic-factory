@@ -234,6 +234,6 @@ describe("merge-first dispatch", () => {
   it(
     "serves a ready merge and a park continuation before fresh implement turns with one slot",
     servesMergeSideWorkBeforeFreshTurns,
-    60_000,
+    180_000,
   );
 });

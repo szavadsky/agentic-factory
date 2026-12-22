@@ -492,6 +492,6 @@ function registerSagaBoundaryAtDepth2Part1(): void {
         cleanup(goal);
       }
     },
-    process.platform === "win32" ? 300_000 : 120_000,
+    process.platform === "win32" ? 300_000 : 300_000,
   );
 }

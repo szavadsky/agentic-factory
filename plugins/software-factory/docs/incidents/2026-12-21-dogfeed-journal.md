@@ -538,3 +538,22 @@ escape path, and disposition.
   deletes from the child environment. A semaphore-holding gate still sets its
   own derived `FACTORY_GATE_CPUS`, overriding any inherited value.
 - **Disposition:** fixed by `gate-cpu-share-clear`.
+
+## 18. Loaded `agent-flow` and `merge-landing` outrun suite and test bounds
+
+- **Symptom:** on a host at load 20-30, `agent-flow` and `merge-landing` hit
+  `tests gate: suite deadline 600s exceeded`, and a few tests hit their 30s or
+  60s bounds; the same tests passed alone.
+- **Evidence:** measured on a 20-core host at load 25-33: `agent-flow` green in
+  1015s and `merge-landing` green in 561s. Three concurrent copies of the 37
+  tightest files (load up to 70) timed out cases in `merge-first-dispatch`,
+  `flow-qa`, `merge-gate-retry`, `upscope-merge-follow-up` (60s),
+  `gate-processes` (30s), `saga-boundary` and `saga-e2e` (120s).
+- **Class:** misconfigured (the 600s direct-run default and the 900s gate walls
+  sat below the loaded suite wall; per-case hang bounds sat at two to three
+  times the idle duration).
+- **Escape path:** `DEFAULT_SUITE_TIMEOUT_SEC` and the `agent-flow` and
+  `merge-landing` gate walls are 1800s; the per-case bounds in those 37 files
+  are at least 180s (300s for the three slowest files). The single focused
+  retry keeps its 120s headroom, so a red heavy file can still exhaust it.
+- **Disposition:** fixed by `cicd-repair-9`. No cases needed quarantine.

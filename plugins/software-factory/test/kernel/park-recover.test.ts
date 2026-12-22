@@ -325,7 +325,7 @@ function registerParkRecoveryInsideTheRunningIterationPart1(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 180_000);
 }
 
 /** Seeds a park with one amend already spent for alpha. */
@@ -456,7 +456,7 @@ function registerParkRecoveryInsideTheRunningIterationPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 180_000);
 }
 
 /** Scripts beta's failed turn and its amended turn that settles the moved head. */

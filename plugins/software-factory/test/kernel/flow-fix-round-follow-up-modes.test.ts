@@ -85,7 +85,7 @@ function registerFixRoundFollowUpModesPart4(): void {
         ]);
       },
     });
-  }, 60_000);
+  }, 180_000);
 
   it("different-model keepSession starts de novo with a record when the harness cannot switch models", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -118,7 +118,7 @@ function registerFixRoundFollowUpModesPart4(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 180_000);
 
   it("different-model keepSession starts de novo with a record when the capability probe throws", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -149,7 +149,7 @@ function registerFixRoundFollowUpModesPart4(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 180_000);
 }
 
 function registerFixRoundFollowUpModesPart5(): void {
@@ -189,7 +189,7 @@ function registerFixRoundFollowUpModesPart5(): void {
         expect(harness.calls[3]!.session?.compacted).toBe(true);
       },
     });
-  }, 60_000);
+  }, 180_000);
 }
 
 function registerWorktreeSetupPart1(): void {
@@ -234,7 +234,7 @@ function registerWorktreeSetupPart1(): void {
         );
       },
     });
-  }, 60_000);
+  }, 180_000);
 }
 
 function registerWorktreeSetupPart2(): void {
@@ -251,7 +251,7 @@ function registerWorktreeSetupPart2(): void {
         expect(park?.architect).toBe("auth");
       },
     });
-  }, 60_000);
+  }, 180_000);
 }
 
 describe("fix-round follow-up modes", () => {
@@ -340,5 +340,5 @@ describe("checks step bound and last call", () => {
         expect(prompts[2]).toContain(lastCallText);
       },
     });
-  }, 60_000);
+  }, 180_000);
 });

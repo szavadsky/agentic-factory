@@ -199,7 +199,7 @@ describe("default development flow", () => {
         ).toEqual([]);
       },
     });
-  }, 60_000);
+  }, 180_000);
 
   it("repairs a QA turn that delivers no qa verdict", async () => {
     await runDispatchScenario({
@@ -247,7 +247,7 @@ describe("default development flow", () => {
         ).toEqual([]);
       },
     });
-  }, 60_000);
+  }, 180_000);
 
   it("routes QA changes back to the implementer and gates the fix before QA reads it", async () => {
     await runDispatchScenario({
@@ -284,7 +284,7 @@ describe("default development flow", () => {
         );
       },
     });
-  }, 60_000);
+  }, 180_000);
 
   it("gates QA's own test edits before the reviewer reads the tree", async () => {
     await runDispatchScenario({
@@ -313,7 +313,7 @@ describe("default development flow", () => {
         );
       },
     });
-  }, 60_000);
+  }, 180_000);
 
   it("keeps the QA step in the fallback flow catalog", () => {
     const steps = DEFAULT_FLOWS["implement-review"]!.steps;
@@ -411,7 +411,7 @@ describe("default development flow", () => {
         }
       },
     });
-  }, 60_000);
+  }, 180_000);
 });
 
 describe("QA contract breaches", () => {

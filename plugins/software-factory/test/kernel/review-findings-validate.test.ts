@@ -136,7 +136,7 @@ describe("review findings validate: dispatch", () => {
         ).toBe(false);
       },
     });
-  }, 60_000);
+  }, 180_000);
 
   it("launches the adjudicator once with both outcomes when both report findings", async () => {
     let adjudications = 0;
@@ -207,7 +207,7 @@ describe("review findings validate: dispatch", () => {
         expect(adjudicatorPrompt).toContain("task.txt:1 second wants a test");
       },
     });
-  }, 60_000);
+  }, 180_000);
 });
 
 describe("review findings validate: reduce", () => {

@@ -140,7 +140,7 @@ describe("continuation carry", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 180_000);
 });
 
 describe("review last call", () => {
@@ -277,7 +277,7 @@ describe("review last call", () => {
         ).not.toBe(0);
       },
     });
-  }, 60_000);
+  }, 180_000);
 
   it("returns a reply-only fix to review and consumes a change request", async () => {
     await runDispatchScenario({
@@ -348,5 +348,5 @@ describe("review last call", () => {
         expect(state.tasks.task!.round).toBe(3);
       },
     });
-  }, 60_000);
+  }, 180_000);
 });

@@ -145,7 +145,7 @@ export function settlementFailureMessage(
  * deadline, capped by a tighter positive `FACTORY_SUITE_TIMEOUT_SEC` when
  * one is set. Undefined when the deadline is absent or unusable, so the
  * caller leaves the environment untouched and the runner's own defaults
- * apply (600s for `--suite` runs). An already-passed deadline stays less
+ * apply (`DEFAULT_SUITE_TIMEOUT_SEC` for `--suite` runs). An already-passed deadline stays less
  * than or equal to zero.
  */
 export function suiteTimeoutSecFromGateDeadline(
