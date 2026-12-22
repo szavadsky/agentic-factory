@@ -35,11 +35,10 @@ import {
 import { scriptMeta } from "./record.js";
 import type { Outcome, StepRecord } from "./types.js";
 
-/** The architect's post-turn checks: ownership, steer answers, task files, decision, plan. */
-export async function settleArchitectStage(
+/** Reconciles foreign plans touched during the architect turn. */
+export async function reconcileArchitectPlans(
   context: ConsultContext,
-): Promise<BoundaryResult | undefined> {
-  const result = context.architect!;
+): Promise<void> {
   await reconcileForeignPlans(
     context.runtime,
     context.plansBefore ?? [],
@@ -55,6 +54,14 @@ export async function settleArchitectStage(
     undefined,
     1,
   );
+}
+
+/** The architect's post-turn checks: ownership, steer answers, task files, decision, plan. */
+export async function settleArchitectStage(
+  context: ConsultContext,
+): Promise<BoundaryResult | undefined> {
+  const result = context.architect!;
+  await reconcileArchitectPlans(context);
   await answerSteers(context);
   const touched = snapshotDiff(
     context.tasksBefore ?? new Map(),

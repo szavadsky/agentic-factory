@@ -75,6 +75,9 @@ export function chainOutcome(
       : noLiveTierResult(runtime, spec);
     absorbChainCall(state, result, spec.target.harness.id);
   }
+  if (state.usage === undefined) {
+    absorbChainCall(state, result, spec.target.harness.id);
+  }
   return {
     result,
     endIndex: index,

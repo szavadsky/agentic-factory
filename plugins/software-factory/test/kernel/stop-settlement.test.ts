@@ -8,10 +8,15 @@ import {
 } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
+import { makeCause } from "../../src/kernel/cause.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import type { TierSlotUse } from "../../src/kernel/flow-types.js";
+import { holdsDir, postSteer } from "../../src/kernel/mailbox.js";
+import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { semaphoresFor } from "../../src/kernel/semaphores.js";
+import { scriptMeta } from "../../src/kernel/record.js";
+import { createDrainController } from "../../src/kernel/signals.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { boundaryFixture } from "./boundary-gate-helpers.js";
 import { task } from "./helpers.js";
@@ -26,6 +31,7 @@ import {
 } from "./s2-helpers.js";
 import { ALPHA_PLAN } from "./saga-helpers.js";
 import { steeredOutcome } from "./saga-turns.js";
+import { writeHold } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
 import { implementerVars, tierRuntime } from "./tier-fallback-helpers.js";
 
@@ -353,6 +359,112 @@ async function stopDuringExceptionAdjudicatorWait(): Promise<void> {
     cleanupFlowRepo(repo);
   }
 }
+async function abortedArchitectTurnLeavesPendingSteers(): Promise<void> {
+  const { repo, goal, goalDir } = setupFlowRepo({
+    semaphores: [{ name: "harness-fake", max: 1 }],
+    harnessSemaphores: { fake: "harness-fake" },
+  });
+  try {
+    const harness = new FakeHarness({ id: "fake" });
+    const runtime = await makeRuntime(repo, goal, { fake: harness });
+    await runtime.store.appendRecord(
+      { iteration: 1, step: PLAN_CHECK_STEP, round: 1, actor: "agent" },
+      {
+        ok: true,
+        outcome: outcome({
+          planCheck: {
+            verdict: "architect",
+            evidence: [],
+            followUps: [],
+            concerns: [],
+          },
+        }),
+      },
+    );
+    fs.writeFileSync(
+      runtime.store.plans.path,
+      "# Plan\n\n- alpha — Alpha.\n",
+      "utf8",
+    );
+    await postSteer(runtime.store, "s1", "Hold beta until answered.");
+    await postSteer(
+      runtime.store,
+      "s2",
+      "---\nat: boundary\n---\nKeep gamma steady.",
+    );
+    writeHold(runtime, "s1", []);
+    writeHold(runtime, "s2", []);
+    await runtime.store.appendRecord(
+      scriptMeta(1, "steer-presented", { slug: "s1" }),
+      { ok: false, cause: makeCause("steer", "seeded presentation") },
+    );
+    const controller = createDrainController(() => Promise.resolve());
+    runtime.signals = controller;
+    const semaphores = semaphoresFor(runtime.configs);
+    const held = semaphores.tryAcquire(["harness-fake"]);
+    expect(held).toBeDefined();
+    let enteredWait!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      enteredWait = resolve;
+    });
+    const originalAcquire = semaphores.acquire;
+    let sawWait = false;
+    semaphores.acquire = (names, signal, timeoutMs) => {
+      const pending = originalAcquire.call(
+        semaphores,
+        names,
+        signal,
+        timeoutMs,
+      );
+      if (!sawWait && names.includes("harness-fake")) {
+        sawWait = true;
+        enteredWait();
+      }
+      return pending;
+    };
+    try {
+      const running = runBoundary(runtime, {
+        iteration: 1,
+        relaunch: false,
+        digest: false,
+      });
+      await waiting;
+      controller.handleSignal("SIGINT");
+      controller.handleSignal("SIGINT");
+      const boundary = await running;
+      expect(boundary.decision).toBe("blocked");
+      expect(boundary.cause).toContain("cancelled");
+      const records = await runtime.store.listRecords();
+      const architect = records.find((record) => record.step === "architect");
+      expect(architect?.stop).toEqual({ kind: "cancelled" });
+      expect(architect?.outcome).toBeUndefined();
+      expect(
+        records.filter((record) => record.step === "steer-unanswered"),
+      ).toEqual([]);
+      expect(
+        records.filter(
+          (record) => record.step === "steer-presented" && record.slug === "s2",
+        ),
+      ).toEqual([]);
+      expect(
+        records.filter(
+          (record) => record.step === "steer-presented" && record.slug === "s1",
+        ),
+      ).toHaveLength(1);
+      expect(
+        fs.existsSync(path.join(goalDir, "mailbox/outbox/steer-s1.md")),
+      ).toBe(false);
+      expect(fs.existsSync(path.join(holdsDir(runtime.store), "s1.yaml"))).toBe(
+        true,
+      );
+    } finally {
+      semaphores.acquire = originalAcquire;
+      held?.();
+    }
+  } finally {
+    cleanupFlowRepo(repo);
+  }
+}
 
 describe("STOP settlement and fallback slot waits", () => {
   it(
@@ -378,6 +490,11 @@ describe("STOP settlement and fallback slot waits", () => {
   it(
     "ends as stop-file when STOP appears while an exception adjudicator waits for a slot",
     stopDuringExceptionAdjudicatorWait,
+    60_000,
+  );
+  it(
+    "leaves pending steers untouched when an architect turn is aborted",
+    abortedArchitectTurnLeavesPendingSteers,
     60_000,
   );
 });

@@ -23,6 +23,7 @@ import { boundaryResult } from "./boundary-state.js";
 import { writePack } from "./boundary-stage.js";
 import type { BoundaryResult, ConsultContext } from "./boundary-types.js";
 import {
+  reconcileArchitectPlans,
   reviewChangedPlans,
   returnStepFindings,
   runPmStage,
@@ -333,8 +334,12 @@ async function runArchitectAndTail(
     context.architect?.record.stop?.kind === "cancelled" &&
     !context.architect.outcome;
   if (cancelled) {
+    await reconcileArchitectPlans(context);
     const stopped = earlyFlowResult(context);
     if (stopped) return stopped;
+    return boundaryResult(context, "blocked", {
+      cause: "architect turn was cancelled before an outcome",
+    });
   }
   const settled = await settleArchitectStage(context);
   if (settled) return settled;
