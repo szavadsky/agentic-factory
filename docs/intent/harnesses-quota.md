@@ -9,7 +9,13 @@
     - A direct layer for an acpx harness (e.g. for native structured output in Claude Code and Codex) is built only on measured evidence that ACP loses something needed.
 - [[OmpRpcAndAddressableSubarchitects]] omp RPC (JSONL) is far more capable than ACP: compact, fork, subagent steering/IRC, host tools. Special-case it; with omp as the architecture harness, subarchitects can be subagents reachable through IRC — one strategy of the harness abstraction, which knows each harness's capabilities and orchestrates the chain of architects accordingly; the script still owns it.
     - A subarchitect on omp must be an explicitly defined agent, not an anonymous subagent call — a transient plugin whose prompt is rendered by the templating engine, carrying the tools to spawn scouts and tasks. Being defined makes it addressable: the script reaches it over IRC by agent name, steers it, and records its turns and spawns like any other step. Anonymous one-shot subagents give no handle, no steering, no record.
-- [[QuotaPoolExhaustion]] The factory is quota aware: a task bound to a subscription falls back to other providers per config, or is postponed. If the retry time can be extracted deterministically from the harness, it is used; if not, the pool stays exhausted for the retry interval set per subscription in the local config (e.g. 6h), then one probe.
+- [[InfraRetry]] An infrastructure fault is retried before anything else happens. That covers any fault the task's change did not cause: provider, harness crash, spawn, setup or install, git lock or network, a probe, a gate that timed out, could not start or was killed by the host.
+    - Same leg first, then the next leg, with growing pauses (config). The fault is never charged to the task: no turn count, no park, no freeze for the rest of the launch.
+    - Only the failed step waits. Other work keeps dispatching. A status or review step that cannot run is skipped and shown as not run.
+    - Waiting for a semaphore, a slot or a lock is queueing, not a fault.
+    - The same fault three times in a row with unchanged evidence goes to the infra agent (see InfraAgent). If it has no fix, that leg, gate or step is marked down with one message to the operator, and the rest continues.
+    - Waiting out an outage is bounded by a configurable limit on total infra waiting per launch; past it the launch ends resumable with one operator message — never an unbounded silent sleep.
+- [[QuotaPoolExhaustion]] The factory is quota aware: a task bound to a subscription falls back to other providers per config, or is postponed. If the retry time can be extracted deterministically from the harness, it is used; if not, the next turn that wants the pool probes it at growing intervals, minutes first, up to the retry interval set per subscription in the local config (e.g. 6h). Validation warns when every leg of an alias draws on one pool.
     - Quota is a state of the subscription pool, not of an alias: once a pool answers "quota", every alias drawing on it treats it as exhausted until the configured retry. Subscriptions are named in the run configs; the exhausted state is kept per pool, across aliases and across launches.
 - [[KernelRoutingAndAlternation]] Subscriptions and harness/model pairs (aliases included) are many-to-many. Kernel routing covers alternates (model diversity, switch on retry), fallbacks (quota, outage) and escalation; rotation across launches is operator work, by run config. Model switch on retry is tested both inside one harness and across harnesses.
     - Outage: when a subscription or provider is down the kernel falls back; the fallback agent is launched in the same worktree with a minimal extra prompt (keep implementing, assess status first).
@@ -21,7 +27,7 @@
            - no reponse timeoutResponse: abort the task, retry up to limits
            - unparsed response: wait timeOutNoProgress keeping task runtime under AbortTimeout
            - N extracted: wait N min, allow to go over AbortTimeout
-           - agent inside a running tool call (build, test) cannot reply: the timeoutResponse clock starts when the tool call returns
+           - agent inside a running tool call (build, test) cannot reply: while the call has a live process, only AbortTimeout ends the turn; the timeoutResponse clock starts when the call returns
     - timeouts shall be individually configurable per agent in a flow
 - [[CtrfSarifNormalizedFindings]] A gate reports its process result. Structured findings are optional and come from standard reports, never from a runner's console text:
     - tests: CTRF JSON (validated with the `ctrf` reference implementation); any JUnit XML producer is covered by the `junit-to-ctrf` converter, so the kernel has one test model;
