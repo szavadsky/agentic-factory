@@ -2,8 +2,7 @@
 
 ### Sandbox and OS
 
-- [[ProcessSandbox]] The sandbox is one predefined process-level wrapper for the whole run (e.g. bwrap, sandbox-exec), shipped as config. A configured sandbox must be present on the machine. Configurations with and without sandbox are both tested. bwrap is used during bootstrap.
-    - Per-flow or per-agent overrides only on evidence: each harness may need extra ro/rw folders configured separately, which is not trivial.
+- [[ProcessSandbox]] A sandbox is optional isolation the operator configures: one opaque process wrapper for the whole run (e.g. bwrap, sandbox-exec), off by default, self-build included. No kernel feature depends on it, and the kernel adds no containment of its own. When configured, its binary must be present.
 - [[MultiOS]] Linux, macOS and native Windows are supported. OS-specific calls (process tree and liveness, sandbox wrapper, shell) live behind one small interface with one implementation per OS; nothing else checks the platform. The suite runs on Linux with and without bwrap, on macOS (sandbox-exec) when a Mac is available, and on native Windows.
 - [[ProcessSeamCleanup]] After each process seam (harness turn, gate or test run), the kernel cleans up remaining processes it started — no strays accumulate across turns or launches.
 
