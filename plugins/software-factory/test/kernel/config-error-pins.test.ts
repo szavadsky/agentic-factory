@@ -146,7 +146,8 @@ describe("findLaunchRoot GIT_CEILING_DIRECTORIES", () => {
         expect(path.dirname(root)).toBe(nestedTmp);
         expect(findLaunchRoot(root)).toBeNull();
         const file = writeFile(root, "run.yaml", validRunConfig());
-        const result = await runValidate(file);
+        // Pin --repo so the fixture does not load the checkout's process.yaml.
+        const result = await runValidate(file, ["--repo", root]);
         expect(result.code).toBe(0);
         expect(result.err).toBe("");
         expect(result.out).toContain(": valid");
