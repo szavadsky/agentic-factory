@@ -43,8 +43,9 @@ export async function awaitPrompt(
   rpc: OmpRpc,
   abortSignal: Promise<void>,
   req: TurnRequest,
+  prompt: string = req.prompt,
 ): Promise<PromptExchange> {
-  const promptId = rpc.send("prompt", { message: req.prompt });
+  const promptId = rpc.send("prompt", { message: prompt });
   const promptPromise = rpc.awaitFrame(
     (frame) => frame.type === "prompt_result" && frame.id === promptId,
     0,

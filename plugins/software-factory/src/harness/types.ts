@@ -260,6 +260,11 @@ export interface TurnRequest {
   cwd: string;
   system?: string;
   prompt: string;
+  /**
+   * De-novo ask sent when a resumed launch cannot load its session and
+   * retries fresh inside the same harness call.
+   */
+  denovoPrompt?: string;
   session?: SessionRef;
   /** Same-harness fallback chain, tried in order after the primary. */
   fallbacks?: ModelRef[];

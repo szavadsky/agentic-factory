@@ -30,7 +30,7 @@ import {
 } from "./types.js";
 import type { PromptLibrary, PromptLayer } from "./prompts-types.js";
 
-export type { PromptLibrary } from "./prompts-types.js";
+export type { PromptLibrary, PromptVariant } from "./prompts-types.js";
 export { firstAskFragment } from "./prompts-layers.js";
 export { defineLazyPromptVar } from "./prompts-library.js";
 export { loadPromptLibrary };
@@ -299,7 +299,8 @@ export function promptLibraryForLayers(
 
 /**
  * Templates live in the package `prompts/` dir in a mirrored tree: top
- * prompts under `top/initial/`, `top/resumed/` and `top/messages/` (named
+ * prompts under `top/initial/`, `top/resumed/`, `top/resumed-denovo/` and
+ * `top/messages/` (named
  * everywhere in code and config by their bare name), partials under
  * `include/`. Every template
  * can be overlaid per file; the most specific layer wins: the run config's

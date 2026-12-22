@@ -3,7 +3,7 @@ import { runAgentTurn } from "./agent.js";
 import {
   lastOwnerSession,
   planOwnerSelector,
-  resumableSession,
+  resolveResumableSession,
 } from "./architect-session.js";
 import { makeCause } from "./cause.js";
 import { reloadConfigsIfChanged } from "./config-reload.js";
@@ -401,8 +401,8 @@ async function planReturnSession(
   architect: string,
   flow: ArchitectureFlow | undefined,
   target: ReturnType<typeof architectureTarget>,
-): Promise<SessionRef | undefined> {
-  return resumableSession(
+): Promise<{ session?: SessionRef; dropped?: SessionRef }> {
+  return resolveResumableSession(
     runtime,
     records,
     planOwnerSelector(flow, architect),
@@ -438,7 +438,7 @@ async function runArchitectReturnTurn(
     priorSession,
   );
   const numbered = numberedPlanFindings(opts.findings);
-  const session = await planReturnSession(
+  const { session, dropped } = await planReturnSession(
     runtime,
     plan,
     records,
@@ -461,6 +461,7 @@ async function runArchitectReturnTurn(
       expectation: KERNEL_TURN_STEPS[PLAN_RETURN_STEP],
       outcomeSchema: planReturnOutcomeSchema,
       session,
+      ...(dropped !== undefined ? { priorSessionDropped: true } : {}),
       validate: (outcome) => validatePlanReturnDelivery(opts.findings, outcome),
     }),
   );

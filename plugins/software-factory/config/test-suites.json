@@ -689,6 +689,7 @@
         "test/kernel/prompt-contract.test.ts",
         "test/kernel/prompt-fragment-overrides.test.ts",
         "test/kernel/prompt-overlay-layers.test.ts",
+        "test/kernel/template-variants.test.ts",
         "test/kernel/repair-config.test.ts",
         "test/kernel/role-alias.test.ts",
         "test/kernel/run-conditions.test.ts",

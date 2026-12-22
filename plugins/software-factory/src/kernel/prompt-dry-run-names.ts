@@ -25,6 +25,7 @@ export const RENDERED_TURN_PROMPTS: readonly string[] = [
 export const RAW_PROMPTS: readonly string[] = [
   "architect-subarchitects",
   "bootstrap-assignment",
+  "cleanliness-revision",
   "digest-steer",
   "gate-last-call",
   "merge-conflict",

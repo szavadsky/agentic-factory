@@ -19,6 +19,7 @@ import {
   stepTarget,
   trivialResumeSession,
 } from "./flow-context.js";
+import { resumePriors } from "./flow-context-history.js";
 import { finishCleanResolve } from "./flow-gates.js";
 import { parkTask, taskMeta } from "./flow-meta.js";
 import {
@@ -292,10 +293,18 @@ async function chooseSession(
     // session may be what the harness could not carry (an overgrown tree), and
     // the worktree plus the resume note hold the work. A trivial turn keeps the
     // front's; a recovery-sealed crash keeps its intact session.
-    !relaunchesDeNovo(run.records, task.slug, step.id, task.revision) &&
-    (isAcceptanceStep(step) ||
-      (run.relaunch && !run.trivial) ||
-      (run.fix && !run.trivial))
+    relaunchesDeNovo(run.records, task.slug, step.id, task.revision)
+  ) {
+    if (
+      !run.trivial &&
+      resumePriors(run.records, task.slug, step.id).some((r) => r.session)
+    ) {
+      run.priorSessionDropped = true;
+    }
+  } else if (
+    isAcceptanceStep(step) ||
+    (run.relaunch && !run.trivial) ||
+    (run.fix && !run.trivial)
   ) {
     ({ session: run.session, dropped: run.droppedSession } =
       await followUpResume(

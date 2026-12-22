@@ -54,13 +54,6 @@ export const TURN_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "unknown",
   },
   {
-    name: "cleanliness_revision",
-    level: "turn",
-    meaning:
-      "`true` when this turn is a cleanliness revision turn, selecting the cleanliness-revision fragment.",
-    sample: "false",
-  },
-  {
     name: "conflicts",
     level: "turn",
     meaning:

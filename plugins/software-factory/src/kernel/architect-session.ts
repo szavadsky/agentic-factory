@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import type { SessionRef } from "../harness/types.js";
 import type { TurnTarget } from "./flow-context.js";
-import { resumableRef } from "./sessions.js";
+import { resolveResumableRef } from "./sessions.js";
 import { MAIN_ARCHITECT } from "./tasks.js";
 import type {
   ArchitectureFlow,
@@ -110,6 +110,23 @@ export function lastOwnerSession(
  * model-bound, and only when the harness says it can and the run config's
  * portability graph admits the recorded harness's session.
  */
+/**
+ * Re-derives the last owner session and reports whether `target` can resume
+ * it, returning the declined ref as `dropped` so fresh turns select
+ * `resumed-denovo` instead of `initial`.
+ */
+export async function resolveResumableSession(
+  runtime: KernelRuntime,
+  records: readonly StepRecord[],
+  select: (record: StepRecord) => boolean,
+  target: Pick<TurnTarget, "harness" | "model">,
+  who: string,
+): Promise<{ session?: SessionRef; dropped?: SessionRef }> {
+  const session = lastOwnerSession(records, select);
+  if (!session) return {};
+  return resolveResumableRef(runtime, session, target, who);
+}
+
 export async function resumableSession(
   runtime: KernelRuntime,
   records: readonly StepRecord[],
@@ -117,7 +134,6 @@ export async function resumableSession(
   target: Pick<TurnTarget, "harness" | "model">,
   who: string,
 ): Promise<SessionRef | undefined> {
-  const session = lastOwnerSession(records, select);
-  if (!session) return undefined;
-  return resumableRef(runtime, session, target, who);
+  return (await resolveResumableSession(runtime, records, select, target, who))
+    .session;
 }

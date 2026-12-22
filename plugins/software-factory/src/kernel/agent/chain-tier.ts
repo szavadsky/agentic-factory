@@ -118,6 +118,9 @@ async function runChainTier(
         cwd: spec.cwd,
         prompt: ask.prompt,
         ...(ask.onDelivered ? { onPromptDelivered: ask.onDelivered } : {}),
+        ...(current && ask.denovoPrompt !== undefined
+          ? { denovoPrompt: ask.denovoPrompt }
+          : {}),
         ...(current ? { session: current } : {}),
         outcomePath,
         ...(trustedDirs ? { addDirs: trustedDirs } : {}),

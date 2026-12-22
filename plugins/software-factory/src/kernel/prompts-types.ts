@@ -7,6 +7,9 @@ export interface ComputedPromptInclude {
   suffix: string;
 }
 
+/** Variant folder selected for a role top template. */
+export type PromptVariant = "initial" | "resumed" | "resumed-denovo";
+
 /** The prompt library a launch renders through. */
 
 export interface PromptLibrary {
@@ -26,6 +29,13 @@ export interface PromptLibrary {
    * report what would resume without rendering anything.
    */
   resumedIdentity?(name: string): string | undefined;
+  /**
+   * Resolves a role top variant (`initial`, `resumed`, or `resumed-denovo`)
+   * through the layer stack, falling back to `undefined` when a more specific
+   * layer supplies `top/initial/<name>` or its addendum without supplying this
+   * variant or its addendum.
+   */
+  variantIdentity?(name: string, variant: PromptVariant): string | undefined;
   /**
    * Lists the names available to resume, in overlay order so later layers
    * take precedence over earlier ones. Used by dry runs to report what would

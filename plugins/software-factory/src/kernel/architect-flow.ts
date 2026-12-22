@@ -12,7 +12,7 @@ import {
   ARCHITECT_COMPACT_STEP,
   lastOwnerSession,
   planOwnerSelector,
-  resumableSession,
+  resolveResumableSession,
 } from "./architect-session.js";
 import { runArchitectStage } from "./boundary-architect.js";
 import { boundaryPassPlan } from "./boundary-context.js";
@@ -144,7 +144,11 @@ function customStepInfraBlocked(
 async function sharedSession(
   context: ConsultContext,
   step: ArchitectureFlowStep,
-): Promise<{ target: TurnTarget; session?: SessionRef }> {
+): Promise<{
+  target: TurnTarget;
+  session?: SessionRef;
+  priorSessionDropped?: boolean;
+}> {
   const { runtime } = context;
   const select = planOwnerSelector(context.flow, MAIN_ARCHITECT);
   const records = step.session ? await runtime.store.listRecords() : [];
@@ -158,16 +162,20 @@ async function sharedSession(
     ),
     ...repairFields(step),
   };
-  const session = step.session
-    ? await resumableSession(
+  const resolved = step.session
+    ? await resolveResumableSession(
         runtime,
         records,
         select,
         target,
         `the ${step.id} step`,
       )
-    : undefined;
-  return { target, ...(session ? { session } : {}) };
+    : {};
+  return {
+    target,
+    ...(resolved.session ? { session: resolved.session } : {}),
+    ...(resolved.dropped !== undefined ? { priorSessionDropped: true } : {}),
+  };
 }
 
 /** The step's numbered findings, each tagged with the step that raised it. */
@@ -251,7 +259,10 @@ async function runCustomStep(
     ? await integrationHeads(runtime)
     : undefined;
   const preparesPack = fresh.preparesPack === true;
-  const { target, session } = await sharedSession(context, fresh);
+  const { target, session, priorSessionDropped } = await sharedSession(
+    context,
+    fresh,
+  );
   const result = await runBoundaryTurn(
     runtime,
     { iteration: context.iteration, step: fresh.id },
@@ -259,6 +270,7 @@ async function runCustomStep(
       runAgentTurn(runtime, {
         target,
         session,
+        ...(priorSessionDropped ? { priorSessionDropped: true } : {}),
         ...(compactsSharedSession
           ? {
               settle: async (_record, _outcome, live) => {

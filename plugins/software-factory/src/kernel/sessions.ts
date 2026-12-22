@@ -112,6 +112,30 @@ export async function resumeBlocker(
 }
 
 /**
+ * Whether this target can resume `session`, returning the kept ref or the
+ * declined ref as `dropped` after logging the blocker. The shared predicate
+ * decides every resume path.
+ */
+export async function resolveResumableRef(
+  runtime: KernelRuntime,
+  session: SessionRef,
+  target: { harness: Harness; model: ModelRef },
+  who: string,
+): Promise<{ session?: SessionRef; dropped?: SessionRef }> {
+  const blocker = await resumeBlocker(
+    runtime,
+    target,
+    session,
+    runtime.paths.goalCheckout,
+  );
+  if (blocker !== undefined) {
+    logger.warn(`[factory] ${who} starts de novo: ${blocker}`);
+    return { dropped: session };
+  }
+  return { session };
+}
+
+/**
  * The ref when this target can resume it, or undefined with the blocker
  * logged. The shared predicate decides every resume path.
  */
@@ -121,17 +145,7 @@ export async function resumableRef(
   target: { harness: Harness; model: ModelRef },
   who: string,
 ): Promise<SessionRef | undefined> {
-  const blocker = await resumeBlocker(
-    runtime,
-    target,
-    session,
-    runtime.paths.goalCheckout,
-  );
-  if (blocker !== undefined) {
-    logger.warn(`[factory] ${who} starts de novo: ${blocker}`);
-    return undefined;
-  }
-  return session;
+  return (await resolveResumableRef(runtime, session, target, who)).session;
 }
 
 async function directories(dir: string): Promise<string[]> {

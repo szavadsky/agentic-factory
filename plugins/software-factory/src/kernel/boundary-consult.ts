@@ -11,7 +11,7 @@ import {
   lastOwnerSession,
   missingPlanFinding,
   planOwnerSelector,
-  resumableSession,
+  resolveResumableSession,
   snapshotPlan,
 } from "./architect-session.js";
 import { recordedBaseGates } from "./baseline.js";
@@ -159,6 +159,7 @@ interface ConsultSetup {
   plansBefore: PlanSnapshot[];
   tasksBefore: Map<string, string>;
   session?: SessionRef;
+  priorSessionDropped?: boolean;
 }
 
 async function prepareConsult(
@@ -167,7 +168,7 @@ async function prepareConsult(
   plan: PlanFile,
   target: ReturnType<typeof subarchitectTarget>,
 ): Promise<ConsultSetup> {
-  const session = await resumableSession(
+  const { session, dropped } = await resolveResumableSession(
     runtime,
     opts.records,
     planOwnerSelector(undefined, opts.epic),
@@ -182,6 +183,7 @@ async function prepareConsult(
     ),
     tasksBefore: await taskSnapshot(runtime.store),
     session,
+    ...(dropped !== undefined ? { priorSessionDropped: true } : {}),
   };
 }
 
@@ -205,6 +207,7 @@ async function runSubarchitectTurn(
   opts: EpicConsultOptions,
   plan: PlanFile,
   session: SessionRef | undefined,
+  priorSessionDropped = false,
 ) {
   const target = subarchitectTarget(runtime, session);
   const turn = () =>
@@ -237,6 +240,7 @@ async function runSubarchitectTurn(
       validate: (outcome) =>
         epicDeliveryFindings(runtime.store, opts.epic, outcome),
       session,
+      ...(priorSessionDropped ? { priorSessionDropped: true } : {}),
       settle: (_record, outcome, live) =>
         compactDecidedConsult(runtime, outcome, live),
     });
@@ -340,7 +344,13 @@ export async function runEpicConsult(
     lastOwnerSession(opts.records, planOwnerSelector(undefined, opts.epic)),
   );
   const setup = await prepareConsult(runtime, opts, plan, target);
-  const result = await runSubarchitectTurn(runtime, opts, plan, setup.session);
+  const result = await runSubarchitectTurn(
+    runtime,
+    opts,
+    plan,
+    setup.session,
+    setup.priorSessionDropped === true,
+  );
   await reconcileForeignPlans(
     runtime,
     setup.plansBefore,

@@ -276,6 +276,10 @@ export async function runPromptPhase(
     },
     context.req.onPromptDelivered,
   );
+  const prompt =
+    !resumed && context.resume !== undefined
+      ? (context.req.denovoPrompt ?? context.req.prompt)
+      : context.req.prompt;
   const processResult = await runPromptProcess(
     context.runtime,
     context.config,
@@ -292,7 +296,7 @@ export async function runPromptPhase(
     context.name,
     context.sandbox,
     context.req.onDeadline,
-    context.req.prompt,
+    prompt,
     seam,
   );
   if (processResult.transcriptError) {

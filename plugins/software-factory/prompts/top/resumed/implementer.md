@@ -1,8 +1,5 @@
 {%- comment -%}scope: turn{%- endcomment -%}
-{%- if cleanliness_revision == "true" -%}
-{% include 'turn/cleanliness-revision' %}
-
-{% endif -%}You implement one task, continuing this session: assess status first, keep going. The task file below is the assignment; if your earlier context was compacted, re-read it and your worktree diff — they are authoritative.
+You implement one task, continuing this session: assess status first, keep going. The task file below is the assignment; if your earlier context was compacted, re-read it and your worktree diff — they are authoritative.
 
 Treat the task as a seasoned engineer would: reach its goal inside the architect's solution space, fix attached concerns and small defects in code you change (larger things go up as concerns, never silenced), and unblock yourself where you can. For a broad done-when (optimization, exploration), done means the goal was pursued and the outcome says what was tried and what caps further gain. Review judges the goal, not the letter of the done-when.
 

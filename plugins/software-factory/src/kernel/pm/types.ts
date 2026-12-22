@@ -162,6 +162,8 @@ export interface PmTurnInput {
   concerns: string;
   /** The session this turn continues; a first derive turn resumes the last accepted one. */
   session?: SessionRef;
+  /** True when a prior session existed but was declined before dispatch. */
+  priorSessionDropped?: boolean;
   /** The task baseline matching the resumed session, when one is continued. */
   taskBaseline?: PmTaskBaseline;
   /** A derive rung compacts its ended session for the next derive to resume. */

@@ -78,6 +78,17 @@ export interface AgentTurnSpec {
   /** A prior session the turn could not resume, so it starts fresh and its ask carries the resume fragment. */
   droppedSession?: SessionRef;
   /**
+   * A prior session existed for this turn but must not be offered to any leg
+   * (declined `resumableRef`, crash relaunch); fresh legs select
+   * `resumed-denovo` (falling back to `initial`).
+   */
+  priorSessionDropped?: boolean;
+  /**
+   * Launch-cause messages appended after the rendered template ask rather than
+   * folded into template prose (e.g. cleanliness-revision guidance).
+   */
+  appendMessages?: readonly string[];
+  /**
    * The session was started by another prompt and this turn's resumed
    * template is not written for it, so every leg sends the initial variant.
    * Producers mark known foreign reuse (trivial first implement on the front
@@ -170,6 +181,8 @@ export type PickedLeg =
 /** One ask rendered for dispatch and the immediate map bytes it points to. */
 export interface ChainInstruction {
   prompt: string;
+  /** De-novo ask prepared at the same launch folder for in-launch lost-resume retries. */
+  denovoPrompt?: string;
   /** Called once the harness delivered this ask to the model. */
   onDelivered?: () => void;
 }
@@ -189,7 +202,11 @@ export interface ChainDispatch {
 export type ChainAsk =
   | string
   | ChainInstruction
-  | ((resumes: boolean, note?: string) => string | ChainInstruction);
+  | ((
+      resumes: boolean,
+      note?: string,
+      hadPrior?: boolean,
+    ) => string | ChainInstruction);
 
 export interface AgentTurnState {
   runtime: KernelRuntime;
@@ -198,7 +215,11 @@ export interface AgentTurnState {
   launchFolder: LaunchFolderSession;
   baseline: LaunchBaseline;
   outcomePath: string;
-  promptFor: (resumes: boolean, note?: string) => ChainInstruction;
+  promptFor: (
+    resumes: boolean,
+    note?: string,
+    hadPrior?: boolean,
+  ) => ChainInstruction;
   /** First actually dispatched leg, once one ran; absent when every leg skipped. */
   dispatch?: ChainDispatch;
   pack: Awaited<ReturnType<typeof measurePack>>;
@@ -229,7 +250,11 @@ export interface AgentTurnState {
 }
 
 export interface TurnPreparation {
-  promptFor: (resumes: boolean, note?: string) => ChainInstruction;
+  promptFor: (
+    resumes: boolean,
+    note?: string,
+    hadPrior?: boolean,
+  ) => ChainInstruction;
   launchFolder: LaunchFolderSession;
   baseline: LaunchBaseline;
   pack: Awaited<ReturnType<typeof measurePack>>;

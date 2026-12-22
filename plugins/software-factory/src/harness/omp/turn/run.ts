@@ -99,10 +99,14 @@ class OmpTurnRun {
     // cache while it streams.
     const startedAtMs = Date.now();
     this.startResponseTimer();
+    const prompt = state.lostResume
+      ? (this.req.denovoPrompt ?? this.req.prompt)
+      : this.req.prompt;
     const { promptResult, promptFailed } = await awaitPrompt(
       live,
       this.abortSignal,
       this.req,
+      prompt,
     );
     this.finished = true;
     this.clearTimers();
@@ -129,6 +133,7 @@ class OmpTurnRun {
       resumeDir: launch.resumeDir,
       attempts: launch.attempts,
       failure: undefined,
+      lostResume: launch.lostResume === true,
     };
     if (!launch.rpc) {
       this.clearTimers();

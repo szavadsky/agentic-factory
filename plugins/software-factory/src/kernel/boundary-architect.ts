@@ -9,7 +9,7 @@ import { architectureReason } from "./architect-reason.js";
 import {
   lastOwnerSession,
   planOwnerSelector,
-  resumableSession,
+  resolveResumableSession,
   snapshotPlan,
 } from "./architect-session.js";
 import { reconcileForeignPlans } from "./boundary-consult.js";
@@ -53,6 +53,7 @@ async function architectTurn(
   steps: readonly ArchitectureFlowStep[],
   session: SessionRef | undefined,
   turn: string,
+  priorSessionDropped = false,
 ) {
   return runBoundaryTurn(
     context.runtime,
@@ -124,6 +125,7 @@ async function architectTurn(
             : []),
         ],
         session,
+        ...(priorSessionDropped ? { priorSessionDropped: true } : {}),
         settle: async (_record, outcome, live) => {
           if (
             !live ||
@@ -166,15 +168,28 @@ function overflowOnResume(
 async function architectTurnWithRetry(
   context: ConsultContext,
   steps: readonly ArchitectureFlowStep[],
-  session: Awaited<ReturnType<typeof resumableSession>>,
+  session: SessionRef | undefined,
   turn: ReturnType<typeof architectTurnKind>,
+  priorSessionDropped: boolean,
 ): Promise<Awaited<ReturnType<typeof architectTurn>>> {
-  let result = await architectTurn(context, steps, session, turn);
+  let result = await architectTurn(
+    context,
+    steps,
+    session,
+    turn,
+    priorSessionDropped,
+  );
   const stop = result.record.stop;
   const overflowTerminal = overflowOnResume(session, stop);
   const infraDied = stop?.kind === "infra" && !result.outcome?.decision;
   if (!overflowTerminal && infraDied && !hasStopFile(context.runtime))
-    result = await architectTurn(context, steps, undefined, turn);
+    result = await architectTurn(
+      context,
+      steps,
+      undefined,
+      turn,
+      priorSessionDropped || session !== undefined,
+    );
   return result;
 }
 
@@ -218,7 +233,7 @@ export async function runArchitectStage(
     runtime.store.plans.filesOnDisk(),
   );
   context.planBefore = snapshotPlan(context.plan.path);
-  const session = await resumableSession(
+  const { session, dropped } = await resolveResumableSession(
     runtime,
     context.records,
     planOwnerSelector(context.flow, MAIN_ARCHITECT),
@@ -226,7 +241,13 @@ export async function runArchitectStage(
     "the architect turn",
   );
   const turn = architectTurnKind(context.records, context.opts.relaunch);
-  const result = await architectTurnWithRetry(context, steps, session, turn);
+  const result = await architectTurnWithRetry(
+    context,
+    steps,
+    session,
+    turn,
+    dropped !== undefined,
+  );
   context.architect = result;
   return architectInfraBlocked(context, result);
 }
@@ -276,7 +297,7 @@ export async function runSteeredHost(
     deliverable: "hosted subarchitects",
   };
   const records = await runtime.store.listRecords();
-  const session = await resumableSession(
+  const { session, dropped } = await resolveResumableSession(
     runtime,
     records,
     planOwnerSelector(context.flow, MAIN_ARCHITECT),
@@ -306,6 +327,7 @@ export async function runSteeredHost(
         expectation: KERNEL_TURN_STEPS.subarchitecthost,
         outcomeSchema: kernelStepOutcomeSchema("subarchitecthost"),
         session,
+        ...(dropped !== undefined ? { priorSessionDropped: true } : {}),
         opaque: { agents: steered.agents },
         onLive: (agents: LiveAgents) => steered.start(agents),
         settle: async (_record, _outcome, live) => {

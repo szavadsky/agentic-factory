@@ -182,9 +182,14 @@ export async function launchTurnRpc(
         extraArgs,
         runtime.sandboxFor(req.cwd, outcomeDir, retryDirs, req.records),
       );
-      return { rpc, attempts, resumeDir: retryResumeDir };
+      return { rpc, attempts, resumeDir: retryResumeDir, lostResume };
     } catch (retryError) {
-      return { error: retryError, attempts, resumeDir: retryResumeDir };
+      return {
+        error: retryError,
+        attempts,
+        resumeDir: retryResumeDir,
+        lostResume,
+      };
     }
   }
 }

@@ -7,7 +7,7 @@
 import type { CheckResult } from "../core/checks/types.js";
 import type { InfraCause, SessionRef } from "../harness/types.js";
 import { runAgentTurn } from "./agent.js";
-import { resumableSession } from "./architect-session.js";
+import { resolveResumableSession } from "./architect-session.js";
 import { formatStop } from "./cause.js";
 import { reloadConfigsIfChanged } from "./config-reload.js";
 import { resolveTurn } from "./flow-context-targets.js";
@@ -73,8 +73,8 @@ async function infraResumableSession(
   runtime: KernelRuntime,
   records: readonly StepRecord[],
   target: TurnTarget,
-): Promise<SessionRef | undefined> {
-  return resumableSession(
+): Promise<{ session?: SessionRef; dropped?: SessionRef }> {
+  return resolveResumableSession(
     runtime,
     records,
     (record) => record.step === "infra" && record.actor === "agent",
@@ -93,7 +93,11 @@ async function runInfraIncidentTurn(
   const run = async () => {
     const target = infraTurnTarget(runtime);
     const records = await runtime.store.listRecords();
-    const session = await infraResumableSession(runtime, records, target);
+    const { session, dropped } = await infraResumableSession(
+      runtime,
+      records,
+      target,
+    );
     const baseRound =
       records.filter(
         (r) =>
@@ -102,7 +106,11 @@ async function runInfraIncidentTurn(
           r.actor === "agent",
       ).length + 1;
     const vars = infraTurnVars(runtime, iteration, evidence);
-    const call = (resumed: SessionRef | undefined, round: number) =>
+    const call = (
+      resumed: SessionRef | undefined,
+      round: number,
+      priorSessionDropped: boolean,
+    ) =>
       runAgentTurn(runtime, {
         target,
         cwd: runtime.paths.goalCheckout,
@@ -111,9 +119,10 @@ async function runInfraIncidentTurn(
         expectation: "any",
         outcomeSchema: generalOutcomeSchema,
         session: resumed,
+        ...(priorSessionDropped ? { priorSessionDropped: true } : {}),
         validate: validateInfraIncident(runtime),
       });
-    let result = await call(session, baseRound);
+    let result = await call(session, baseRound, dropped !== undefined);
     const stop = result.record.stop;
     const lostResume =
       session !== undefined &&
@@ -121,7 +130,7 @@ async function runInfraIncidentTurn(
       stop?.kind === "infra" &&
       stop.cause !== "overflow";
     if (lostResume && opts.retryLostResume !== false) {
-      result = await call(undefined, baseRound + 1);
+      result = await call(undefined, baseRound + 1, true);
     }
     return result;
   };

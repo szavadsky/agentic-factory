@@ -22,6 +22,7 @@ import {
   overrideIdentity,
   resumedIdentityOf,
   resumedNamesOf,
+  variantIdentityOf,
   withSourceContext,
 } from "./prompts-layers.js";
 import {
@@ -29,7 +30,11 @@ import {
   matchesPromptSuffix,
   walkMarkdownFiles,
 } from "./prompts-layout.js";
-import type { PromptLayer, PromptLibrary } from "./prompts-types.js";
+import type {
+  PromptLayer,
+  PromptLibrary,
+  PromptVariant,
+} from "./prompts-types.js";
 
 export { includeTagNames, parseComputedInclude };
 
@@ -227,6 +232,20 @@ export function libraryFromLayers(
     resumedIdentity(fragment: string): string | undefined {
       const name = normalizeIdentity(fragment);
       return name.includes("/") ? undefined : resumedIdentityOf(layers, name);
+    },
+    variantIdentity(
+      fragment: string,
+      variant: PromptVariant,
+    ): string | undefined {
+      const name = normalizeIdentity(fragment);
+      if (name.includes("/")) return undefined;
+      if (variant === "initial") {
+        const identity = `top/initial/${name}`;
+        return layers.some((layer) => layerSupplies(layer, identity))
+          ? identity
+          : undefined;
+      }
+      return variantIdentityOf(layers, name, variant);
     },
     resumedNames(): string[] {
       return resumedNamesOf(layers);
