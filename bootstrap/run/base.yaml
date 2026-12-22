@@ -8,28 +8,26 @@
 # is tracked and shared by every run, so a checkout location there would be a
 # second, silently overridden source.
 #
-# Model policy (owner order): agy helium xhigh, pool 2 (implementer
-# primaries); opencode free ember-free max, opencode-only, pool 2 (qa
-# primary); opencode-go paid ember + deepseek max on omp, pool 5; the opencode
-# harness reaches its own OpenCode Go workspace key, pool 2, so the CLI key
-# answering quota falls through to the omp leg (omp rotates its keys and stays
-# available); claude opus xhigh on claude-code, pool 3; codex sol/astra on
-# codex, pool 5. Roles: architect opus (claude-code→omp), implementer(+b)
-# helium→sonnet→deepseek, escalation sol high, codereviewer sol max, plan-reviewer
-# astra high, reviewer deepseek max, plan-checker deepseek max, qa free
-# ember→paid ember fallbacks, pm/digest/intent/steward/pack-preparer/researcher
-# paid ember on omp; overall parallel max 4.
+# Model policy (owner order): agy helium primaries, pool 2; opencode free
+# ember-free max, opencode-only, pool 2 (qa primary); opencode-go paid ember
+# + deepseek max on omp, pool 5, with opencode-harness-go pool 2 fallthrough
+# to the omp leg: the opencode harness reaches its own OpenCode Go workspace
+# key, so the CLI key answering quota falls through to the omp leg (omp rotates
+# its keys and stays available); claude opus 5.6 xhigh on omp only, pool 2
+# (claude-code via acpx hangs at session creation, canary-verified 2026-12-20);
+# codex sol/astra via omp only, pool 5 (codex harness removed: acpx codex-acp
+# spawn blocked on slow resolution; optional deps kept). Roles: architect opus
+# on omp, implementer(+b) helium→sonnet→deepseek, escalation sol high,
+# codereviewer sol max, plan-reviewer astra high, reviewer deepseek max,
+# plan-checker deepseek max, qa free ember→paid ember fallbacks,
+# pm/digest/intent/steward/pack-preparer/researcher paid ember on omp;
+# overall parallel max 4.
 aliases:
   architect:
-    harness: claude-code
-    model: opus
+    harness: omp
+    model: anthropic/claude-opus-5-6
     effort: xhigh
     subscription: claude
-    fallbacks:
-      - harness: omp
-        model: anthropic/claude-opus-5-6
-        effort: xhigh
-        subscription: claude
   pm:
     harness: omp
     model: opencode-go/muse-ember-1.1
@@ -267,7 +265,6 @@ scouts:
 # opencode-go/deepseek-v4.1-flash is mapped to DeepSeek's canonical
 # deepseek/deepseek-v4.1-flash-1214 row rather than OpenRouter's bare alias.
 priceIds:
-  opus: anthropic/claude-opus-5.6
   anthropic/claude-opus-5-6: anthropic/claude-opus-5.6
   anthropic/claude-sonnet-5-6: anthropic/claude-sonnet-5.6
   opencode/muse-ember-1.1-free: meta/muse-ember-1.1
@@ -283,7 +280,7 @@ semaphores:
   - { name: opencode-go-free, max: 2 }
   - { name: opencode-go, max: 5 }
   - { name: opencode-harness-go, max: 2 }
-  - { name: claude, max: 3 }
+  - { name: claude, max: 2 }
   - { name: codex, max: 5 }
 
 limits:

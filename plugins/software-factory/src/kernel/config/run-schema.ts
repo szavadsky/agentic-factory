@@ -358,8 +358,15 @@ export const limitsSchema = z
     /** Run-wide tier bounds; override step and alias bounds per tier. */
     timeouts: timeoutsSchema.optional(),
     iterationMinutes: z.number().positive().optional(),
-    /** Seconds between retries in wait-and-retry infra mode. */
-    infraRetrySeconds: z.number().positive().optional(),
+    /**
+     * Seconds between retries in wait-and-retry infra mode, and the non-quota
+     * tier recovery cooldown; bounded to stay positive and finite in ms.
+     */
+    infraRetrySeconds: z
+      .number()
+      .min(0.001)
+      .max(Number.MAX_SAFE_INTEGER / 1000)
+      .optional(),
     /**
      * How long a stable inbox steer waits before it interrupts a running turn,
      * in seconds; defaults to 60. The inbox is watched every few seconds, so a

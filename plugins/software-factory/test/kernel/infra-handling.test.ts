@@ -155,6 +155,7 @@ function testFallback(): void {
         repo: {
           gates: [{ id: "broken", command: "test -f fixed.txt || exit 126" }],
           aliases: ALIASES,
+          limits: { infraRetrySeconds: 86_400 },
         },
         tasks: [task("a", { flow: "just-implement" })],
         script: (harness, { goalDir }) => {
@@ -195,6 +196,7 @@ function testFallbackOnRole(): void {
       await runDispatchScenario({
         repo: {
           gates: [{ id: "broken", command: "test -f fixed.txt || exit 126" }],
+          limits: { infraRetrySeconds: 86_400 },
           aliases: {
             ...ALIASES,
             reviewer: {

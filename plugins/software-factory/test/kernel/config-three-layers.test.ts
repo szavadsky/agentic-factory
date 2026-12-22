@@ -364,6 +364,30 @@ function threeConfigLayersPart22() {
   });
 }
 
+function threeConfigLayersPart23() {
+  it("accepts only retry intervals that stay a positive finite millisecond cooldown", () => {
+    const root = tmpRepo();
+    fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
+    const runYaml = path.join(root, ".factory/run.yaml");
+    const loadRetry = (seconds: string) => {
+      fs.writeFileSync(
+        runYaml,
+        `limits: { iterations: 1, infraRetrySeconds: ${seconds} }\n`,
+      );
+      return toLimits(loadConfigs(root)).infraRetryMs;
+    };
+    expect(loadRetry("0.001")).toBe(1);
+    const largest = loadRetry(String(Number.MAX_SAFE_INTEGER / 1000))!;
+    expect(Number.isFinite(largest)).toBe(true);
+    expect(largest).toBeGreaterThan(0);
+    // Rounds to 0 ms, overflows to Infinity, or is outside the bounds.
+    for (const refused of ["0.0001", "0", "1.0e+306", "1.0e+13", ".inf"]) {
+      expect(() => loadRetry(refused)).toThrow(/infraRetrySeconds/);
+    }
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+}
+
 describe("three config layers", () => {
   threeConfigLayersPart12();
 
@@ -384,4 +408,6 @@ describe("three config layers", () => {
   threeConfigLayersPart21();
 
   threeConfigLayersPart22();
+
+  threeConfigLayersPart23();
 });
