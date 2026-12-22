@@ -147,6 +147,7 @@
         "test/kernel/script-turn-slots.test.ts",
         "test/kernel/resume-guards.test.ts",
         "test/kernel/resume-iteration.test.ts",
+        "test/kernel/resume-repair-budget.test.ts",
         "test/kernel/resume-repair-damaged-task.test.ts",
         "test/kernel/resume-repair-still-stuck.test.ts",
         "test/kernel/retry-alternate.test.ts",

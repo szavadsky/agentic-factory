@@ -3,7 +3,7 @@ import { PLAN_CHECK_STEP } from "./plan-check.js";
 import type { StepRecord } from "./types.js";
 
 /** Script records whose finding leaves the resumed iteration's state unreachable to the script. */
-const UNREADABLE_STEPS: ReadonlySet<string> = new Set([
+export const UNREADABLE_STEPS: ReadonlySet<string> = new Set([
   "task-quarantine",
   "hold-quarantine",
 ]);

@@ -157,7 +157,7 @@ export function scriptInterruptedFirstLaunch(
 }
 
 /** First line of the digest steer a repair resume posts. */
-const DIGEST_STEER_HEADER = "# Launch digest before iteration";
+export const DIGEST_STEER_HEADER = "# Launch digest before iteration";
 
 /** A marker only the digest scout writes, so tests can prove the PM read it. */
 const DIGEST_SCOUT_MARKER = "## Loops\n- digest-scout-marker";

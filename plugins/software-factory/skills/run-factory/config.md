@@ -525,7 +525,7 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
 - `limits`: `iterations` (default 1; top-architect passes only), `epicConsults`
   (default 1; parallel epic consults per epic per top iteration, separately
   bounded so a consult never spends a top pass; 0 disables parallel consults),
-  `overallSemaphore`, `scriptSemaphore`, `planCheckRounds` (default 2),
+  `overallSemaphore`, `scriptSemaphore`, `planCheckRounds` (default 2), `resumeRepairTurns` (default 2; PM repair turns a resume with an unreadable artifact may spend before the launch stops `launch-bound`),
   `parkAmends`, `turns`, `wallMinutes`, `usd`,
   `iterationUsd`, `subscriptionUse`, `turnMinutes`, `iterationMinutes`,
   `infraRetrySeconds` (at least 0.001; also sets the non-quota tier recovery cooldown), `steerDebounceSeconds` (also times the PM's mid-iteration concern-disposition turns), `minTmpFreeBytes`. One PM concern-disposition turn lists one batch of unmarked concerns and debts (blocking first, then oldest) with the count left for later turns; a listed item left unjudged stays open for the next turn, and the turn's validated marks and stall routes stand. `onInfra`
