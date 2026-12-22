@@ -3,21 +3,22 @@
  * semaphore, while the agentic step, harness, subscription and overall counts
  * are held only while an agent turn actually runs.
  */
-import type { Release } from "../core/semaphores-types.js";
+import type { Release, SlotHold } from "../core/semaphores-types.js";
 import { admittedTarget, tierIdentity } from "./flow-context-targets.js";
-import type { AgentGate, TurnTarget } from "./flow-types.js";
+import type {
+  AgentGate,
+  AgentSlotLease,
+  ResolvedTier,
+  TurnTarget,
+} from "./flow-types.js";
 import type { KernelRuntime } from "./types.js";
 import {
   admittedTurnSemaphoreNames,
   semaphoresFor,
   scriptSemaphoreNames,
+  tierSemaphoreNames,
+  turnBoundSemaphoreNames,
 } from "./semaphores.js";
-
-/** One agent turn's held semaphores and the target narrowed to that tier. */
-interface AgentSlotLease {
-  target: TurnTarget;
-  release: Release;
-}
 
 /**
  * Takes one script slot without waiting, or undefined when the script limit
@@ -51,28 +52,122 @@ export function acquireScriptSlot(runtime: KernelRuntime): Promise<Release> {
   );
 }
 
-/**
- * Whether an agent slot is available for some tier: true when the target has
- * no tiers, or when some tier's admission counts are below their caps. Any
- * hold taken while probing is immediately released.
- */
-export function agentSlotAvailable(
+function sameNames(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((name, index) => name === b[index]);
+}
+
+/** The tier-specific names a lease owns beyond the turn's step/overall bounds. */
+function tierSlotNames(
+  runtime: KernelRuntime,
+  stepSemaphores: readonly string[] | undefined,
+  tier: ResolvedTier,
+): readonly string[] {
+  const bounds = new Set(
+    turnBoundSemaphoreNames(runtime.configs, stepSemaphores),
+  );
+  return [
+    ...new Set(
+      tierSemaphoreNames(runtime.configs, tier).filter(
+        (name) => !bounds.has(name),
+      ),
+    ),
+  ].sort();
+}
+
+interface FittedTier {
+  tier: ResolvedTier;
+  hold: SlotHold;
+}
+
+/** The first tier whose full turn name set is free, with its hold taken. */
+function fittingTier(
   runtime: KernelRuntime,
   target: TurnTarget,
   stepSemaphores: readonly string[] | undefined,
-): boolean {
-  if (target.tiers.length === 0) return true;
+): FittedTier | undefined {
   const semaphores = semaphoresFor(runtime.configs);
   for (const tier of target.tiers) {
-    const hold = semaphores.tryAcquire(
+    const hold = semaphores.tryAcquireHold(
       admittedTurnSemaphoreNames(runtime.configs, stepSemaphores, tier),
     );
-    if (hold !== undefined) {
-      hold();
-      return true;
-    }
+    if (hold !== undefined) return { tier, hold };
   }
-  return false;
+  return undefined;
+}
+
+/**
+ * Builds a lease over an acquired full name set: its bounds stay held for
+ * the turn while `useTier` swaps the tier-specific harness/subscription slot
+ * to the tier actually called, blocking while that slot is full.
+ */
+function agentSlotLease(
+  runtime: KernelRuntime,
+  target: TurnTarget,
+  stepSemaphores: readonly string[] | undefined,
+  fitted: FittedTier,
+  notify?: () => void,
+): AgentSlotLease {
+  const semaphores = semaphoresFor(runtime.configs);
+  const combined = fitted.hold;
+  let tierHold: SlotHold | undefined;
+  let currentNames = tierSlotNames(runtime, stepSemaphores, fitted.tier);
+  let split = false;
+  let released = false;
+
+  const release = (): void => {
+    if (released) return;
+    released = true;
+    combined.release();
+    tierHold?.release();
+    tierHold = undefined;
+  };
+
+  const useTier = async (tier: ResolvedTier): Promise<void> => {
+    if (released) return;
+    const nextNames = tierSlotNames(runtime, stepSemaphores, tier);
+    if (sameNames(currentNames, nextNames)) return;
+    const hadTier = currentNames.length > 0;
+    if (!split) {
+      combined.releaseNames(currentNames);
+      split = true;
+    }
+    if (tierHold !== undefined) {
+      tierHold.release();
+      tierHold = undefined;
+    }
+    currentNames = [];
+    if (hadTier) notify?.();
+    if (nextNames.length === 0 || released) return;
+    const hold = await semaphores.acquireHold(nextNames);
+    if (released) {
+      hold.release();
+      return;
+    }
+    tierHold = hold;
+    currentNames = nextNames;
+  };
+
+  return {
+    target: admittedTarget(runtime, target, tierIdentity(fitted.tier)),
+    release,
+    useTier,
+  };
+}
+
+/**
+ * The first tier whose admission counts are below their caps without waiting,
+ * or undefined when every tier in the chain is at its cap. Any hold taken
+ * while probing is released.
+ */
+export function availableAgentTier(
+  runtime: KernelRuntime,
+  target: TurnTarget,
+  stepSemaphores: readonly string[] | undefined,
+): ResolvedTier | undefined {
+  const fitted = fittingTier(runtime, target, stepSemaphores);
+  if (fitted === undefined) return undefined;
+  fitted.hold.release();
+  return fitted.tier;
 }
 
 /**
@@ -86,20 +181,12 @@ export function tryAcquireAgentSlot(
   runtime: KernelRuntime,
   target: TurnTarget,
   stepSemaphores: readonly string[] | undefined,
+  notify?: () => void,
 ): AgentSlotLease | undefined {
-  const semaphores = semaphoresFor(runtime.configs);
-  for (const tier of target.tiers) {
-    const hold = semaphores.tryAcquire(
-      admittedTurnSemaphoreNames(runtime.configs, stepSemaphores, tier),
-    );
-    if (hold !== undefined) {
-      return {
-        target: admittedTarget(runtime, target, tierIdentity(tier)),
-        release: hold,
-      };
-    }
-  }
-  return undefined;
+  if (target.tiers.length === 0) return undefined;
+  const fitted = fittingTier(runtime, target, stepSemaphores);
+  if (fitted === undefined) return undefined;
+  return agentSlotLease(runtime, target, stepSemaphores, fitted, notify);
 }
 
 /**
@@ -112,19 +199,28 @@ export async function acquireAgentSlot(
   runtime: KernelRuntime,
   target: TurnTarget,
   stepSemaphores: readonly string[] | undefined,
+  notify?: () => void,
 ): Promise<AgentSlotLease | undefined> {
   if (target.tiers.length === 0) return undefined;
-  const lease = tryAcquireAgentSlot(runtime, target, stepSemaphores);
-  if (lease !== undefined) return lease;
+  const immediate = tryAcquireAgentSlot(
+    runtime,
+    target,
+    stepSemaphores,
+    notify,
+  );
+  if (immediate !== undefined) return immediate;
   const semaphores = semaphoresFor(runtime.configs);
   const first = target.tiers[0]!;
-  const hold = await semaphores.acquire(
+  const hold = await semaphores.acquireHold(
     admittedTurnSemaphoreNames(runtime.configs, stepSemaphores, first),
   );
-  return {
-    target: admittedTarget(runtime, target, tierIdentity(first)),
-    release: hold,
-  };
+  return agentSlotLease(
+    runtime,
+    target,
+    stepSemaphores,
+    { tier: first, hold },
+    notify,
+  );
 }
 
 /** Releases a slot hold, waking dispatch only when one was actually held. */
@@ -138,28 +234,26 @@ export function releaseSlot(
   return undefined;
 }
 
-/** Reserves the next ticket on an agent gate, queuing it behind earlier tickets. */
-export function reserveAgentTicket(
+/** Reserves the pending agent gate for one admitted step action. */
+export function reserveAgentGate(
   gate: AgentGate | undefined,
 ): number | undefined {
   if (gate === undefined) return undefined;
   const ticket = gate.nextTicket++;
-  gate.pending.push(ticket);
+  gate.pending = ticket;
   return ticket;
 }
 
-/** Drops a reserved ticket from an agent gate when it is still pending. */
-export function releaseAgentTicket(
+/** Clears the pending marker when the ticket's step took or abandoned its agent slot. */
+export function releaseAgentGate(
   gate: AgentGate | undefined,
   ticket: number | undefined,
 ): void {
   if (gate === undefined || ticket === undefined) return;
-  const index = gate.pending.indexOf(ticket);
-  if (index !== -1) gate.pending.splice(index, 1);
+  if (gate.pending === ticket) gate.pending = undefined;
 }
 
-/** Invalidates an agent gate by bumping its token and dropping pending tickets. */
+/** Closes the agent gate until the settling action completes. */
 export function invalidateAgentGate(gate: AgentGate | undefined): void {
-  if (gate === undefined) return;
-  gate.open = false;
+  if (gate !== undefined) gate.open = false;
 }

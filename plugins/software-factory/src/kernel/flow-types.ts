@@ -68,6 +68,11 @@ export interface ResolvedTier {
   opaque?: unknown;
 }
 
+/** Aligns a task turn's held tier-specific semaphores to the tier about to be called. */
+export interface TierSlotUse {
+  useTier(tier: ResolvedTier): Promise<void>;
+}
+
 /** Everything one turn needs to run: the resolved prompt, alias, harness, model and its own limits. */
 export interface TurnTarget {
   /** Prompt template the turn renders; the role the agent acts as. */
@@ -105,12 +110,19 @@ export interface TurnTarget {
 export interface AgentGate {
   open: boolean;
   nextTicket: number;
-  pending: number[];
+  /** Ticket of the step action that was admitted and has not yet taken its agent slot. */
+  pending?: number;
 }
 
 export interface AgentLease {
   release?: Release;
   acquired?: boolean;
+}
+
+/** One agent turn's held semaphores, its tier-specific slot and the narrowed target. */
+export interface AgentSlotLease extends TierSlotUse {
+  target: TurnTarget;
+  release: Release;
 }
 
 /** The script slot dispatch admission took for an action's initial phase, and the wake callback a mid-action release uses. */

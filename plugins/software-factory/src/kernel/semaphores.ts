@@ -190,9 +190,37 @@ export function admittedTurnSemaphoreNames(
   step: readonly string[] | undefined,
   tier: { harness: { id: string }; subscription?: string },
 ): string[] {
-  const names = turnSemaphoreNames(configs, step, tier);
+  return [
+    ...turnBoundSemaphoreNames(configs, step),
+    ...tierSemaphoreNames(configs, tier),
+  ];
+}
+
+/** The turn-wide bounds a dispatch-admitted task turn holds: overall plus its step semaphores. */
+export function turnBoundSemaphoreNames(
+  configs: ConfigBundle,
+  step: readonly string[] | undefined,
+): string[] {
+  const names = [...(step ?? [])];
   const overall = configs.run?.limits?.overallSemaphore;
   if (overall !== undefined) names.unshift(overall);
+  return names;
+}
+
+/** The harness and subscription semaphore names one tier call holds. */
+export function tierSemaphoreNames(
+  configs: ConfigBundle,
+  tier: { harness: { id: string }; subscription?: string },
+): string[] {
+  const names: string[] = [];
+  const harness = configs.run?.harnesses?.[tier.harness.id]?.semaphore;
+  if (harness !== undefined) names.push(harness);
+  if (
+    tier.subscription !== undefined &&
+    isDeclared(configs, tier.subscription)
+  ) {
+    names.push(tier.subscription);
+  }
   return names;
 }
 
@@ -207,17 +235,7 @@ export function turnSemaphoreNames(
   step: readonly string[] | undefined,
   tier: { harness: { id: string }; subscription?: string },
 ): string[] {
-  const names: string[] = [];
-  for (const name of step ?? []) names.push(name);
-  const harness = configs.run?.harnesses?.[tier.harness.id]?.semaphore;
-  if (harness !== undefined) names.push(harness);
-  if (
-    tier.subscription !== undefined &&
-    isDeclared(configs, tier.subscription)
-  ) {
-    names.push(tier.subscription);
-  }
-  return names;
+  return [...(step ?? []), ...tierSemaphoreNames(configs, tier)];
 }
 
 function isDeclared(configs: ConfigBundle, name: string): boolean {

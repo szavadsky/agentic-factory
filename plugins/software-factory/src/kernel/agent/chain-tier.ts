@@ -3,6 +3,7 @@
 import path from "node:path";
 import type { PoolLatch, SessionRef, TurnResult } from "../../harness/types.js";
 import { reapSeamStrays } from "../../core/seam-processes.js";
+import type { Release } from "../../core/semaphores-types.js";
 import { tierPoolKey } from "../flow-context.js";
 import {
   latchPool,
@@ -187,12 +188,14 @@ export async function runTierCall(
   timeouts: Timeouts,
 ): Promise<TurnResult> {
   const pool = tierPoolKey(tier);
-  const release =
-    spec.semaphoresHeld === true
-      ? undefined
-      : await semaphoresFor(runtime.configs).acquire(
-          turnSemaphoreNames(runtime.configs, spec.semaphores, tier),
-        );
+  let release: Release | undefined;
+  if (spec.tierSlots === undefined) {
+    release = await semaphoresFor(runtime.configs).acquire(
+      turnSemaphoreNames(runtime.configs, spec.semaphores, tier),
+    );
+  } else {
+    await spec.tierSlots.useTier(tier);
+  }
   let result: TurnResult;
   try {
     result = await runChainTier(

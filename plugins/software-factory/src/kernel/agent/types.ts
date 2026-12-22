@@ -13,6 +13,7 @@ import type {
 } from "../../harness/types.js";
 import type { TurnTarget } from "../flow-context.js";
 import type { Timeouts } from "../types/flow.js";
+import type { TierSlotUse } from "../flow-types.js";
 import type { OutcomeExpectation } from "../outcome.js";
 import type { pricedServed } from "../pricing.js";
 import type {
@@ -34,8 +35,8 @@ export interface AgentTurnSpec {
   vars: Record<string, string>;
   /** Semaphores the step names; the turn holds them around each harness call. */
   semaphores?: readonly string[];
-  /** The caller already holds this turn's counts. */
-  semaphoresHeld?: boolean;
+  /** Caller holds the turn's bounds and swaps its tier-specific slot before each tier call. */
+  tierSlots?: TierSlotUse;
   /** Runs after the harness calls settle and before the `settle` hook, so the caller can swap semaphore slots. */
   beforeSettle?: () => void | Promise<void>;
   expectation: OutcomeExpectation;

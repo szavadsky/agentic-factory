@@ -21,8 +21,8 @@ import { appendPark, scriptMeta } from "./record.js";
 import { taskArchitect } from "./tasks.js";
 import {
   invalidateAgentGate,
-  releaseAgentTicket,
-  reserveAgentTicket,
+  releaseAgentGate,
+  reserveAgentGate,
 } from "./turn-slots.js";
 import type {
   Action,
@@ -325,17 +325,15 @@ export function startAction(
   agent: boolean,
   script?: Release,
 ): void {
-  const ticket =
-    state.agentGate !== undefined && agent && action.kind === "step"
-      ? reserveAgentTicket(state.agentGate)
-      : undefined;
+  const stepAgent = agent && action.kind === "step";
+  const ticket = stepAgent ? reserveAgentGate(state.agentGate) : undefined;
   const agentLease: AgentLease = {};
   const holds: ActionSlotHolds = {
     ...(script !== undefined ? { script } : {}),
     ...(state.slotWake !== undefined
       ? { notify: () => state.slotWake?.notify() }
       : {}),
-    ...(state.agentGate !== undefined
+    ...(state.agentGate !== undefined && stepAgent
       ? {
           agentGate: state.agentGate,
           agentLease,
@@ -350,9 +348,7 @@ export function startAction(
       if (deferred && countedTurn) state.taskTurnsStarted -= 1;
     })
     .finally(() => {
-      if (ticket !== undefined && state.agentGate !== undefined) {
-        releaseAgentTicket(state.agentGate, ticket);
-      }
+      if (stepAgent) releaseAgentGate(state.agentGate, ticket);
       state.running.delete(action.slug);
       script?.();
       if (agentLease.release !== undefined) {
