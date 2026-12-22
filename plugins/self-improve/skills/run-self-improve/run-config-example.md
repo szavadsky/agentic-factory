@@ -6,7 +6,7 @@ the live run config is the operator's own file and wins over this page.
 
 | Subscription | Only use with models | Supported harnesses | Roles | Notes |
 |---|---|---|---|---|
-| Claude Code | Opus 5.5 xhigh / Sonnet 5.5 high | omp, Claude Code | architect, escalation implementer | |
+| Claude Code | Opus 5.6 xhigh / Sonnet 5.6 high | omp, Claude Code | architect, escalation implementer | |
 | OpenCode Go paid tier ×2 | opencode-go/deepseek-v4.1-flash :max, opencode-go/muse-spark-1.3-contributor :max (xhigh at most in the opencode harness) | omp (2 keys); one key: opencode, pi, codex | implementer, plan reviewer | |
 | OpenCode Go free tier (stays on when the Go quota is over) | opencode-go/hy4-flash-free xhigh | omp, opencode, pi, codex | OK implementer, simple tasks, context prep | |
 | OpenRouter free tier | openrouter/baidu/ernie-5.5-flash-preview:free | omp | OK implementer, simple tasks | |

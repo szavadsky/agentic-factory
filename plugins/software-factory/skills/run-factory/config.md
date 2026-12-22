@@ -427,7 +427,7 @@ launch. `--run-config <file>` and `FACTORY_RUN_CONFIG` override the default
 ```yaml
 extends: base.yaml                                   # paths resolve from this file
 aliases:
-  architect: { harness: omp, model: anthropic/claude-opus-5-5, effort: xhigh, fallbacks: [{ model: anthropic/claude-sonnet-5-5, effort: high }] }
+  architect: { harness: omp, model: anthropic/claude-opus-5-6, effort: xhigh, fallbacks: [{ model: anthropic/claude-sonnet-5-6, effort: high }] }
   implementer: { harness: opencode, model: opencode/deepseek-v4.1-flash-free }
   implementer-b: { harness: omp, model: opencode-go/deepseek-v4.1-flash, effort: max }
 harnesses:

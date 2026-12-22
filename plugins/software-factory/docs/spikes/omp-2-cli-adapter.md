@@ -169,7 +169,7 @@ A standalone YAML overlay loaded via `--config` configures custom roles, thinkin
 modelRoles:
   workhorse: opencode-go/deepseek-v4.1-flash:max
   alt-workhorse: opencode-go/muse-spark-1.3-contributor:max
-  architect: anthropic/claude-opus-5-5:max
+  architect: anthropic/claude-opus-5-6:max
   simpler: google-antigravity/gemini-3.8-flash:high
   fallback-test: invalid-provider/nonexistent-model:max
 
