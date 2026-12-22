@@ -71,6 +71,7 @@ beforeAll(() => {
   const pkg = path.join(root, "pkg");
   const marker = `outside-${path.basename(root)}.txt`;
   fs.mkdirSync(path.join(pkg, "test"), { recursive: true });
+  fs.mkdirSync(path.join(pkg, "scripts"), { recursive: true });
   fs.writeFileSync(path.join(root, marker), "present\n");
   fs.writeFileSync(
     path.join(pkg, "package.json"),
@@ -98,6 +99,20 @@ beforeAll(() => {
       `  const outside = path.join(import.meta.dir, "..", "..", ${JSON.stringify(marker)});`,
       '  expect(fs.readFileSync(outside, "utf8")).toBe("present\\n");',
       "});",
+      "",
+    ].join("\n"),
+  );
+  fs.writeFileSync(
+    path.join(pkg, "scripts", "run-tests.ts"),
+    [
+      'import fs from "node:fs";',
+      'import path from "node:path";',
+      "",
+      `const outside = path.join(import.meta.dir, "..", "..", ${JSON.stringify(marker)});`,
+      "if (fs.existsSync(outside)) {",
+      '  console.error("sibling marker present: " + outside);',
+      "  process.exit(1);",
+      "}",
       "",
     ].join("\n"),
   );
@@ -157,6 +172,13 @@ function registerPackageOnlyExportGatePart1(): void {
   it("accepts the schema gate as alias of schema-validation", () => {
     expect(gate(fixture, "schema").code).toBe(0);
   });
+
+  it("runs the fast gate green in the export and red in place", () => {
+    expect(
+      run(fixture.pkg, "bun", ["scripts/run-tests.ts", "--suite", "fast"]).code,
+    ).not.toBe(0);
+    expect(gate(fixture, "fast").code).toBe(0);
+  }, 120_000);
 }
 
 function registerPackageOnlyExportGatePart2(): void {

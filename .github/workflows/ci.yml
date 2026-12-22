@@ -33,11 +33,12 @@ jobs:
         run: bun install --cwd plugins/software-factory --frozen-lockfile --silent
 
       - name: Run static gates
+        working-directory: plugins/software-factory
         run: |
-          plugins/software-factory/scripts/gates.sh plugins/software-factory typecheck
-          plugins/software-factory/scripts/gates.sh plugins/software-factory format
-          plugins/software-factory/scripts/gates.sh plugins/software-factory lint
-          plugins/software-factory/scripts/gates.sh plugins/software-factory schema-validation
+          bun run typecheck
+          bun run format
+          bun run lint
+          bun run schema-validation
 
   release-check:
     name: Release check
@@ -126,5 +127,6 @@ jobs:
         run: bun install --cwd plugins/software-factory --frozen-lockfile --silent
 
       - name: Run test suite gate
+        working-directory: plugins/software-factory
         shell: bash
-        run: plugins/software-factory/scripts/gates.sh plugins/software-factory tests
+        run: bun run test:gate

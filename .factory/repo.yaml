@@ -41,12 +41,15 @@ devPipeline:
   - >-
     sh -c 'cd plugins/software-factory || exit 126; cache="$(mktemp -d)" || exit 126; (bun run typecheck && bun run lint && TURBO_CACHE_DIR="$cache" bun scripts/run-tests-cached.ts --suite fast) > "$FACTORY_CICD_OUTCOME_PATH".log 2>&1; rc=$?; rm -rf "$cache"; if [ "$rc" -eq 126 ] || [ "$rc" -eq 127 ]; then printf "fast gates could not start (exit %s); log %s.log\n" "$rc" "$FACTORY_CICD_OUTCOME_PATH" >&2; exit "$rc"; fi; if [ $rc -eq 0 ] && [ "$FACTORY_CICD_CONCERN_KIND" = failing ]; then printf "outcome: ok\nsummary: fast gates green in raising worktree; failing concern stale or transient\n"; elif [ $rc -eq 0 ]; then printf "outcome: cannot close\nsummary: fast gates green on this run; a %s concern is not refuted by one green run\n" "$FACTORY_CICD_CONCERN_KIND"; else printf "outcome: cannot close\nsummary: fast gates red in raising worktree (exit %s); log %s.log\n" "$rc" "$FACTORY_CICD_OUTCOME_PATH"; fi > "$FACTORY_CICD_OUTCOME_PATH"'
 # the checks every task branch and the base run in this order; a base red is warned once, not fatal
+# fast gates run directly in the dirty task worktree using its installed
+# plugins/software-factory/node_modules; the slow tier also includes the
+# package-only fast-gate parity check and the slow test suites
 # run the fast gates on each task's cut tree (keyed by tree) so reds already there are recorded as pre-existing and bypass that task's verdict (CiCdFailureAdjudication option)
 gateBaseline: true
 gates:
   - id: typecheck # the compiler gate's name in reds and reruns; a type error anywhere fails the task
-    # the exact command a gate run executes, from the worktree root
-    command: plugins/software-factory/scripts/gates.sh plugins/software-factory typecheck
+    # runs the package script directly in the dirty worktree using its installed dependencies
+    command: cd plugins/software-factory && bun run typecheck
     # environment exported to the command: a relative directory is created per worktree and exported absolute; an absolute value passes as written
     env:
       TMPDIR: .cache/gate # this gate's scratch root, off shared /tmp so concurrent runs never collide
@@ -58,6 +61,7 @@ gates:
   - id: tests # the fast suite is the gate every task check, merge check and baseline runs; the slow suites below run elsewhere
     # the fast suite alone, measured at 63 s alone against the 150 s budget; run-tests.ts
     # hands bun test package-relative files, so the command runs from the package dir
+    # runs directly in the dirty worktree using its installed dependencies
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite fast
     # environment exported to the command, with each directory created per worktree
     env:
@@ -89,29 +93,42 @@ gates:
         - '^\d+ expect\(\) calls$'
         - '^Ran \d+ tests? across '
   - id: format # the formatter gate's name in reds and reruns; any reformat diff is a red
-    # the same entry point, with the gate id as its argument
-    command: plugins/software-factory/scripts/gates.sh plugins/software-factory format
+    # runs the package script directly in the dirty worktree; format-gate reads
+    # FACTORY_SARIF_PATH for the kernel's SARIF report and prints diffs otherwise
+    command: cd plugins/software-factory && bun run format
     # environment exported to the command, with each directory created per worktree
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
     # biome SARIF report names offending files before console output is capped; kernel reads it as the deciding report
     format: { sarif: .cache/gate/format.sarif.json }
   - id: lint # the lint gate's name in reds and reruns; its own script decides what is an error
-    # the same entry point, with the gate id as its argument
-    command: plugins/software-factory/scripts/gates.sh plugins/software-factory lint
+    # runs the package script directly in the dirty worktree using its installed dependencies
+    command: cd plugins/software-factory && bun run lint
     # environment exported to the command, with each directory created per worktree
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
-    # export+install plus lint's passes measured 746 s on this Windows host;
-    # the 900 s default wall timed it out twice under load (infra r4, task
-    # tier-retry-interval), so the Windows wall matches the tests gate's
-    windowsTimeoutSec: 1800
   - id: schema-validation # the schema gate's name in reds and reruns; it validates this file too
-    # the same entry point, with the gate id as its argument
-    command: plugins/software-factory/scripts/gates.sh plugins/software-factory schema-validation
+    # runs the package script directly in the dirty worktree; schema-check resolves
+    # the tree under test and the real artifact checkout (FACTORY_REPO_ROOT/FACTORY_TREE_ROOT win when set)
+    command: cd plugins/software-factory && bun run schema-validation
     # environment exported to the command, with each directory created per worktree
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
+  - id: package-gates # package-only fast-gate parity: skipped by task checks, merge checks and baseline
+    tier: slow
+    describe: "Fast-gate package-only parity: clean export, fresh install, typecheck, fast suite, format, lint and schema-validation."
+    command: plugins/software-factory/scripts/gates.sh plugins/software-factory fast
+    env:
+      TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
+    timeoutSec: 900
+    # Windows pays the export, fresh install and fast gates serially; 30 min wall
+    windowsTimeoutSec: 1800
+    semaphores: [tests-gate]
+    format:
+      junit: .cache/gate/junit-package-gates.xml
+      sarif: .cache/gate/package-gates.sarif.json
+      regex: *shortFileSet
+      noise: *testNoise
   - id: agent-flow # a slow suite: skipped by task checks, merge checks and baseline
     tier: slow
     describe: "Agent flow behaviour: flow execution, delivery, dispatch, agent turns, review, repair, rescue, timeouts, resume, relaunch, escalation and sagas."
