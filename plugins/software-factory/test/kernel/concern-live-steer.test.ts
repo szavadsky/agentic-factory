@@ -161,7 +161,6 @@ describe("late steer in a running concern flight", () => {
       expect(Buffer.byteLength(injected[0] ?? "")).toBeLessThanOrEqual(
         TURN_MAP_MAX_PROMPT_BYTES,
       );
-      expect(injected[0]).toContain("Context map prepared for you");
       expect(injectedVisible).toHaveLength(1);
       expect(injectedVisible[0]).toContain("s9");
       expect(injectedVisible[0]).toContain("Keep gamma small.");

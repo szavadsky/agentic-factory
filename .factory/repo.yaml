@@ -56,19 +56,18 @@ gates:
         - '^\d+ errors?\b'
         - '^Found \d+ errors?(?: in \d+ files?)?\.$'
   - id: tests # the fast suite is the gate every task check, merge check and baseline runs; the slow suites below run elsewhere
-    # the fast suite alone, measured at 63 s alone against the 150 s budget; run-tests.ts
+    # the 31-file fast suite, measured at ~51 s alone (cap 6 workers/slot); run-tests.ts
     # hands bun test package-relative files, so the command runs from the package dir
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite fast
     # environment exported to the command, with each directory created per worktree
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
-    # the fast suite measured 63 s alone; 900 is the kernel default and leaves
-    # headroom for the shared tests-gate
+    # ~51 s alone / ~86 s paired at 6 workers/slot (peak load 21.0 vs 38.4 at 10);
+    # 900 is the kernel default and leaves headroom for retries and the shared tests-gate
     timeoutSec: 900
-    # on Windows the cold fast suite outruns the inner runner's 600 s default
-    # (measured gate wall 607.5 s, files unfinished at deadline); the larger
-    # Windows wall reaches the launcher as a gate deadline replacing that
-    # default, and the shared wall stays 900 s elsewhere
+    # on Windows the cold fast suite outruns 900 s under load (measured 607.5 s
+    # pre-rebalance); the effective wall reaches the launcher as a gate deadline
+    # on every platform, keeping 900 s elsewhere and 1800 s on Windows
     windowsTimeoutSec: 1800
     # at most two run at once across worktrees, and the CPU share follows that cap
     semaphores: [tests-gate]

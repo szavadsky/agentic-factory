@@ -7,6 +7,7 @@ import { parseJunit } from "../../src/core/checks/junit.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { acquireTestSlot } from "../../src/core/test-slots.js";
 import { writeBunShim } from "../helpers/bun-shim.js";
+import { MAX_TEST_WORKERS } from "../../scripts/run-tests-slot-admission.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const RUNNER = path.resolve(import.meta.dir, "../../scripts/run-tests.ts");
@@ -419,7 +420,7 @@ describe("tests gate worker share", () => {
     return env;
   };
 
-  it("spawns the sweep and the retry with the exported worker count, capped at 12", () => {
+  it("spawns the sweep and the retry with the exported worker count, capped at MAX_TEST_WORKERS", () => {
     const dir = makeTmp("run-tests-shim-");
     try {
       writeBunShim(dir);
@@ -439,7 +440,9 @@ describe("tests gate worker share", () => {
       const cappedCalls = fs.readFileSync(capped, "utf8").trim().split("\n");
       expect(cappedCalls).toHaveLength(2);
       for (const call of cappedCalls)
-        expect(call).toContain(`--parallel=${Math.min(12, cores)}`);
+        expect(call).toContain(
+          `--parallel=${Math.min(MAX_TEST_WORKERS, cores)}`,
+        );
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -465,7 +468,7 @@ describe("tests gate worker share", () => {
 
   it("falls back to the CPU-bound worker share for missing or invalid exports", () => {
     const dir = makeTmp("run-tests-shim-");
-    const parallel = Math.min(12, os.cpus().length);
+    const parallel = Math.min(MAX_TEST_WORKERS, os.cpus().length);
     try {
       writeBunShim(dir);
       for (const [index, cpus] of [undefined, "0", "abc"].entries()) {

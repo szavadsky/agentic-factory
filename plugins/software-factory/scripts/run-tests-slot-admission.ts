@@ -30,6 +30,16 @@ import { recordSlotRefusal } from "./run-tests-slot-refusal.js";
 const SLOT_WAIT_ANNOUNCE_MS = 10_000;
 
 /**
+ * Hard cap on parallel test workers per slot. Two concurrent slots at 10
+ * workers each oversubscribed this 20-thread (10-core) host (peak load 38.4,
+ * paired fast wall 106.4-113.6s); capping at 6 keeps two slots at 12 workers
+ * total (peak load 21.0, paired fast wall 85.5-85.6s, single idle 50.9s vs
+ * 51.2s at 10), leaving headroom for other gates, agent turns, and each
+ * worker's temp repo in tmpfs.
+ */
+export const MAX_TEST_WORKERS = 6;
+
+/**
  * The CPU budget exported by an outer gate, when it is a positive integer.
  */
 function exportedWorkers(env: NodeJS.ProcessEnv): number | undefined {
@@ -42,15 +52,16 @@ function exportedWorkers(env: NodeJS.ProcessEnv): number | undefined {
 /**
  * Parallel test workers. The cap is one slot's share of the cores, so a full
  * pool never oversubscribes the host; the gate's exported CPU budget can lower
- * it but never raise it. Also caps at 12: each worker holds a test repo in
- * tmp, so more workers than that exhausts small tmpfs.
+ * it but never raise it. Also caps at `MAX_TEST_WORKERS` to prevent
+ * concurrent slots and subprocess-heavy tests from oversubscribing the host
+ * or exhausting small tmpfs.
  */
 export function testWorkers(
   env: NodeJS.ProcessEnv = process.env,
   cpuCount: number = os.cpus().length,
 ): number {
   return Math.min(
-    12,
+    MAX_TEST_WORKERS,
     workersPerSlot(cpuCount, testSlotCount(env)),
     exportedWorkers(env) ?? Number.POSITIVE_INFINITY,
   );

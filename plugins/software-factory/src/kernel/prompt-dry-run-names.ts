@@ -18,7 +18,7 @@ export const KERNEL_TURN_PROMPTS: readonly string[] = [
   FRONT_TYPE_PROMPT,
 ];
 
-/** Kernel turn prompts the dry run renders as bare names. */
+/** Kernel turn prompts the legacy dry-run renders as bare names. */
 export const RENDERED_TURN_PROMPTS: readonly string[] = [
   "subarchitect-host",
   FRONT_TYPE_PROMPT,

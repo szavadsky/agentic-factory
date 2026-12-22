@@ -2,15 +2,16 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { asLaunchTarget, resolveArtifactRoot, resolveRoots } from "./config.js";
+import { asLaunchTarget, resolveArtifactRoot } from "./config.js";
 import { renderTurnMap } from "./agent/turn-map.js";
+import { KERNEL_TURN_PROMPTS } from "./prompt-dry-run-names.js";
 import {
-  DRY_RUN_RENDER_TARGETS,
-  KERNEL_TURN_PROMPTS,
-  RAW_PROMPTS,
-  RENDERED_TURN_PROMPTS,
-} from "./prompt-dry-run-names.js";
-import { FRONT_TYPE_PROMPT, frontClassTypesVar } from "./front-type.js";
+  dryRunInventoryLines,
+  dryRunRenderEntries,
+} from "./prompt-dry-run-inventory.js";
+import { sampleVars } from "./prompt-dry-run-samples.js";
+import { addPrompt } from "./prompt-flow-names.js";
+import { FRONT_TYPE_PROMPT } from "./front-type.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import {
   architectStepOutcomeSchema,
@@ -20,53 +21,12 @@ import {
   type StepOutcomeContract,
 } from "./outcome.js";
 import { goalSchemasDir, outcomeSchemaPathFor } from "./outcome-schemas.js";
-
-import { loadPrompts } from "./prompts.js";
-import { PROMPT_VARS } from "./prompt-var-registry.js";
-import { resolveRoleAlias } from "./role-alias.js";
-import { sagaReminderVar } from "./saga-reminder.js";
-import { DEFAULT_HIERARCHY_DEPTH, outcomeSchema } from "./types.js";
-import type {
-  ArchitectureFlow,
-  ConfigBundle,
-  LaunchTarget,
-  PmFlowStep,
-} from "./types.js";
+import { packageUnmigratedTops } from "./prompt-contract-config.js";
+import { buildPromptContractModel } from "./prompt-contract-graph.js";
+import { loadPrompts, promptLayersFor } from "./prompts.js";
+import { outcomeSchema } from "./types.js";
+import type { ConfigBundle, LaunchTarget } from "./types.js";
 import type { PromptRender } from "./prompt-types.js";
-
-/** Adds a step's prompt, repair ask and unfinished-turn ask; script-only steps name none. */
-function addPrompt(
-  names: Set<string>,
-  prompt: string | undefined,
-  repairPrompt: string | undefined,
-  unfinishedPrompt?: string,
-): void {
-  if (prompt !== undefined) names.add(prompt);
-  if (repairPrompt !== undefined) names.add(repairPrompt);
-  if (unfinishedPrompt !== undefined) names.add(unfinishedPrompt);
-}
-
-/** Every prompt an architecture flow's steps can render. */
-export function architectureFlowPromptNames(
-  flows: ArchitectureFlow[],
-): Set<string> {
-  const names = new Set<string>();
-  for (const flow of flows) {
-    for (const step of flow.steps) {
-      addPrompt(names, step.prompt, step.repairPrompt, step.unfinishedPrompt);
-    }
-  }
-  return names;
-}
-
-/** Every prompt a PM flow's custom steps can render. */
-export function pmFlowPromptNames(steps: readonly PmFlowStep[]): Set<string> {
-  const names = new Set<string>();
-  for (const step of steps) {
-    addPrompt(names, step.prompt, step.repairPrompt, step.unfinishedPrompt);
-  }
-  return names;
-}
 
 /** A step or turn's three prompt names: first ask, repair ask, unfinished ask. */
 interface PromptOwner {
@@ -111,13 +71,6 @@ function mappedPromptNames(configs: ConfigBundle): Set<string> {
   const names = new Set<string>(KERNEL_TURN_PROMPTS);
   addConfiguredPrompts(names, configs);
   return names;
-}
-
-/** Every prompt the dry run renders: turn prompts, raw fragments and map layers. */
-function promptNamesForConfig(configs: ConfigBundle): string[] {
-  const names = new Set<string>([...RENDERED_TURN_PROMPTS, ...RAW_PROMPTS]);
-  addConfiguredPrompts(names, configs);
-  return [...names].sort();
 }
 
 /** Whether this owner's first, repair or unfinished ask is the named render. */
@@ -268,100 +221,8 @@ function promptOutcome(
   );
 }
 
-/**
- * Non-path samples live in prompt-var-registry.ts (PROMPT_VARS); this keeps
- * only values computed from the launch target's artifacts/roots.
- */
-function pathVars(
-  goal: string,
-  worktree: string,
-  recordsRoot: string,
-): Record<string, string> {
-  const recordsDir = path.join(recordsRoot, path.basename(goal));
-  return {
-    intent_path: path.join(goal, "intent.md"),
-    plan_path: path.join(goal, "plan.md"),
-    checkout: path.join(goal, "checkout"),
-    pack_path: path.join(goal, "pack.md"),
-    assessment_path: path.join(goal, "iterations", "1", "assessment.md"),
-    outcome_path: path.join(goal, "outcome.yaml"),
-    task_path: path.join(goal, "tasks", "dry-run.md"),
-    worktree,
-    session_cwd: worktree,
-    goal_dir: goal,
-    records_dir: recordsDir,
-    schemas_dir: goalSchemasDir(goal),
-    transcripts_dir: path.join(goal, "transcripts"),
-    tasks_dir: path.join(goal, "tasks"),
-    class_path: path.join(goal, "class.yaml"),
-    plans: `- goal: ${path.join(goal, "plan.md")}`,
-    gate_record_path: path.join(recordsDir, "dry-run-checks"),
-    holds_dir: path.join(goal, "mailbox", "holds"),
-    parent_plan_path: path.join(goal, "plan.md"),
-    context_data_path: path.join(goal, "status.json"),
-  };
-}
-
-/**
- * The `subagents` sample for the architect alias's harness: an acpx-bound
- * harness advertises no subagent surface, so it renders the generic launch
- * text; the native adapter carries its own named subagents, so the sample
- * renders the steering variant it can reach. A config without the alias is
- * the harness-agnostic default `none`. The samples cannot probe a binary, so
- * they never claim `spawn`.
- */
-function sampledSubagents(configs: ConfigBundle): string {
-  const step = configs.process.boundary.architect;
-  const resolved = resolveRoleAlias(step, configs.run.aliases) ?? "pm";
-  const alias = configs.run.aliases[resolved];
-  if (!alias) return "none";
-  return configs.run.harnesses?.[alias.harness]?.acpx ? "none" : "steer";
-}
-
 const SAMPLE_OUTCOME_FINDING =
   "- sample outcome finding from the failed attempt";
-
-/**
- * The dry-run's task count: past the package default `sagaTaskCount`, so the
- * sample architect render exercises the reminder.
- */
-const SAGA_SAMPLE_TASKS = 24;
-
-function sampleVars(
-  configs: ConfigBundle,
-  target: LaunchTarget,
-  library: ReturnType<typeof loadPrompts>,
-  goal = path.join(resolveArtifactRoot(configs, target), "dry-run"),
-): Record<string, string> {
-  const roots = resolveRoots(configs, target);
-  const worktree = path.join(target.configDir, "worktrees", "dry-run");
-  // Samples live in prompt-var-registry.ts; a variable with a launch default
-  // keeps that config-derived default instead of the registry sample.
-  const samples: Record<string, string> = {};
-  for (const variable of PROMPT_VARS) {
-    if (!(variable.name in library.defaults))
-      samples[variable.name] = variable.sample;
-  }
-  return {
-    ...samples,
-    ...pathVars(goal, worktree, roots.recordsRoot),
-    setup_command: configs.repo.setup.join(" && ") || "none",
-    gate_commands:
-      configs.repo.gates
-        .map((gate) => `- ${gate.id}: ${gate.command}`)
-        .join("\n") || "none",
-    reviewers: configs.process.architecture.reviewers.join(", "),
-    class_types: frontClassTypesVar(configs.process.taskTypes),
-    threshold: String(configs.process.sagaTaskCount ?? 20),
-    depth: String(configs.process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH),
-    subagents: sampledSubagents(configs),
-    saga_reminder: sagaReminderVar(
-      library,
-      SAGA_SAMPLE_TASKS,
-      configs.process.sagaTaskCount,
-    ),
-  };
-}
 
 /** Maps a rendered turn ask to its effective wire instruction and context map. */
 function mappedAskText(
@@ -369,19 +230,23 @@ function mappedAskText(
   library: ReturnType<typeof loadPrompts>,
   bareName: string,
   rendered: string,
-  promptVars: Record<string, string>,
+  promptVars: Record<string, unknown>,
 ): string {
   const values = { ...library.defaults, ...promptVars };
   const validateCmd =
     typeof values.validate_cmd === "string" && values.validate_cmd
       ? values.validate_cmd
       : undefined;
+  const outcomePath =
+    typeof promptVars.outcome_path === "string" ? promptVars.outcome_path : "";
+  const cwd =
+    typeof promptVars.worktree === "string" ? promptVars.worktree : "";
   const mapped = renderTurnMap(
     rendered,
     values,
     {
-      outcomePath: promptVars.outcome_path ?? "",
-      cwd: promptVars.worktree ?? "",
+      outcomePath,
+      cwd,
       step: promptStepOf(configs, bareName),
       promptName: bareName,
       ...(validateCmd ? { validateCmd } : {}),
@@ -391,11 +256,13 @@ function mappedAskText(
   return `${mapped.instruction}\n${mapped.map}`;
 }
 
-/** Renders every configured prompt with representative turn values. */
-export function dryRunPrompts(
+/** Builds the prompt library and layers and renders every entry, without the contract inventory. */
+function dryRunCore(
   configs: ConfigBundle,
   targetOrRoot: LaunchTarget | string,
-): PromptRender[] {
+  values: Readonly<Record<string, unknown>> = {},
+  all: boolean = false,
+) {
   const target = asLaunchTarget(targetOrRoot);
   const goal = path.join(resolveArtifactRoot(configs, target), "dry-run");
   const library = loadPrompts(configs.process, target, {
@@ -404,18 +271,34 @@ export function dryRunPrompts(
     runConfigPath: configs.files?.run,
     repo: configs.repo,
     goalDir: goal,
+    files: configs.files,
+  });
+  const layers = promptLayersFor(configs.process, target, {
+    run: configs.run,
+    repo: configs.repo,
+    ...(configs.files?.run !== undefined
+      ? { runConfigPath: configs.files.run }
+      : {}),
+    files: configs.files,
   });
   const vars = sampleVars(configs, target, library, goal);
   const repairAsks = repairPromptNames(configs);
   const mappedPrompts = mappedPromptNames(configs);
-  const renderOne = (
-    renderName: string,
-    bareName: string,
-    renderTarget: string,
-  ): PromptRender => {
-    const promptVars: Record<string, string> = { ...vars };
+  const configured = new Set<string>();
+  addConfiguredPrompts(configured, configs);
+  const renderOne = (entry: {
+    renderName: string;
+    bareName: string;
+    renderTarget: string;
+  }): PromptRender => {
+    const { renderName, bareName, renderTarget } = entry;
+    const promptVars: Record<string, unknown> = { ...vars };
     for (const placeholder of library.placeholders(renderTarget)) {
-      if (!(placeholder in promptVars) && !(placeholder in library.defaults))
+      if (
+        !(placeholder in promptVars) &&
+        !(placeholder in library.defaults) &&
+        !(placeholder in values)
+      )
         promptVars[placeholder] = `dry-run ${placeholder}`;
     }
     if (repairAsks.has(bareName)) promptVars.findings = SAMPLE_OUTCOME_FINDING;
@@ -436,6 +319,7 @@ export function dryRunPrompts(
       contract?.schema ?? outcomeSchema,
       goalSchemasDir(goal),
     );
+    Object.assign(promptVars, values);
     const rendered = library.render(renderTarget, promptVars);
     return {
       name: renderName,
@@ -444,14 +328,38 @@ export function dryRunPrompts(
         : rendered,
     };
   };
-  return [
-    ...promptNamesForConfig(configs).map((name) =>
-      renderOne(name, name, DRY_RUN_RENDER_TARGETS[name] ?? name),
-    ),
-    ...(library.resumedNames?.() ?? []).map((name) =>
-      renderOne("top/resumed/" + name, name, "top/resumed/" + name),
-    ),
-  ];
+  const renders = dryRunRenderEntries(library, configured, all).map(renderOne);
+  return { renders, library, layers, vars };
+}
+
+/** Renders every variant and message plus the top/include contract inventory. */
+export function dryRunPromptsReport(
+  configs: ConfigBundle,
+  targetOrRoot: LaunchTarget | string,
+  values: Readonly<Record<string, unknown>> = {},
+): { renders: PromptRender[]; inventory: string[] } {
+  const { renders, library, layers, vars } = dryRunCore(
+    configs,
+    targetOrRoot,
+    values,
+    true,
+  );
+  const model = buildPromptContractModel({
+    layers,
+    library,
+    unmigrated: packageUnmigratedTops(),
+  });
+  const inventory = dryRunInventoryLines(model, library, layers, vars, values);
+  return { renders, inventory };
+}
+
+/** Renders every prompt for the loaded config with representative turn values. */
+export function dryRunPrompts(
+  configs: ConfigBundle,
+  targetOrRoot: LaunchTarget | string,
+  values?: Readonly<Record<string, unknown>>,
+): PromptRender[] {
+  return dryRunCore(configs, targetOrRoot, values, false).renders;
 }
 
 /** Writes one `<name>.md` per render under `outDir`; returns the file paths. */

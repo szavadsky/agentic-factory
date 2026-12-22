@@ -124,6 +124,7 @@ export async function crossLayerFindings(
   const nonModel = await nonModelFindings({
     configs: bundle.configs,
     files: bundle.files,
+    target: bundle.target,
     binaries: launchBinaries(
       bundle.configs.run.aliases,
       registered,

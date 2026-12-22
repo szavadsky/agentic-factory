@@ -1,0 +1,1 @@
+- A test-suite run now uses at most 6 parallel workers (previously up to 12), so two test gates running side by side load the host less; a suite running alone on a many-core host, slow suites in particular, can take longer.

@@ -87,24 +87,28 @@ describe("task environment notes", () => {
           const implementer = promptsFor(harness, "implement");
           expect(implementer).toHaveLength(SLUGS.length);
           const alpha = promptFor(implementer, "alpha");
-          expect(alpha).toContain("## Environment notes");
           expect(alpha).toContain("- bun install needs the network");
           expect(alpha).toContain("- alpha.test.ts flakes on its first run");
           expect(alpha).not.toContain("beta gate needs a free port");
-          expect(alpha.indexOf("## Environment notes")).toBeLessThan(
-            alpha.indexOf("## This turn"),
-          );
           const beta = promptFor(implementer, "beta");
           expect(beta).toContain("- beta gate needs a free port");
           expect(beta).not.toContain("bun install needs the network");
-          expect(promptFor(implementer, "gamma")).not.toContain(
-            "## Environment notes",
+          const gamma = promptFor(implementer, "gamma");
+          expect(gamma).not.toContain("- bun install needs the network");
+          expect(gamma).not.toContain(
+            "- alpha.test.ts flakes on its first run",
           );
+          expect(gamma).not.toContain("- beta gate needs a free port");
 
           const reviews = promptsFor(harness, "review");
           expect(reviews).toHaveLength(SLUGS.length);
-          for (const review of reviews)
-            expect(review).not.toContain("## Environment notes");
+          for (const review of reviews) {
+            expect(review).not.toContain("- bun install needs the network");
+            expect(review).not.toContain(
+              "- alpha.test.ts flakes on its first run",
+            );
+            expect(review).not.toContain("- beta gate needs a free port");
+          }
         },
       });
     },

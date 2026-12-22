@@ -5,6 +5,14 @@ import type { PromptVarDef } from "../prompt-var-types.js";
 export const ITERATION_PROMPT_VARS: readonly PromptVarDef[] = [
   // iteration
   {
+    name: "assessment_path",
+    level: "iteration",
+    meaning:
+      "Path to the previous-run assessment file the assess step writes and the architect reads.",
+    sample:
+      "/home/slava/aiexp/agentic-swarm/.factory/artifacts/dry-run/iterations/1/assessment.md",
+  },
+  {
     name: "concerns",
     level: "iteration",
     meaning:

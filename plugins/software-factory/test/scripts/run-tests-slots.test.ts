@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
+import { MAX_TEST_WORKERS } from "../../scripts/run-tests-slot-admission.js";
 import { acquireTestSlot } from "../../src/core/test-slots.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -115,17 +116,21 @@ describe("host test slots", () => {
     ).toEqual([]);
   }, 120_000);
 
-  it("caps each holder at floor(cpus / slots) and lets the gate budget only lower it", async () => {
+  it("caps each holder at MAX_TEST_WORKERS and floor(cpus / slots), letting the gate budget only lower it", async () => {
+    // Pin: 6 is the measured per-slot budget (two slots peaked at load 21.0
+    // vs 38.4 at 10); raising it must update this pin deliberately.
+    expect(MAX_TEST_WORKERS).toBe(6);
     const env = setup();
     const cores = os.cpus().length;
     const expectedFor = (slots: number, gate?: number): number =>
       Math.min(
-        12,
+        MAX_TEST_WORKERS,
         Math.max(1, Math.floor(cores / slots)),
         gate ?? Number.POSITIVE_INFINITY,
       );
     const cases: Array<[string, string | undefined, number]> = [
       ["2", undefined, expectedFor(2)],
+      ["2", "10", expectedFor(2, 10)],
       ["4", "99", expectedFor(4)],
       ["1", "1", 1],
     ];
