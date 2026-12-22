@@ -147,8 +147,8 @@ async function stopOnBrokenArtifacts(
  * The resumed iteration's quarantined artifacts still broken, one line each
  * with the artifact and the cause. A quarantined task is repaired once its
  * file reads again, or once no open task names it and a digest `task` route
- * filed a replacement task for that slug (its own slug extended by `-` or
- * `.`, with that steer's provenance). A quarantined hold leaves nothing
+ * filed a replacement task naming that slug in `replaces` (with that steer's
+ * provenance). A quarantined hold leaves nothing
  * broken while the holds read cleanly.
  */
 async function brokenArtifacts(
@@ -160,13 +160,6 @@ async function brokenArtifacts(
     (record) =>
       record.iteration === iteration && UNREADABLE_STEPS.has(record.step),
   );
-  const quarantinedSlugs = [
-    ...new Set(
-      quarantines
-        .map((record) => record.slug)
-        .filter((slug): slug is string => slug !== undefined),
-    ),
-  ];
   const tasks = await runtime.store.listTasks();
   const states = deriveForRuntime(runtime, tasks, [...records]).tasks;
   const open = tasks.filter((task) => !isSettled(states[task.slug]?.status));
@@ -185,14 +178,7 @@ async function brokenArtifacts(
       .map((task) => task.slug);
     if (
       dependents.length === 0 &&
-      replacedByDigestTask(
-        tasks,
-        slug,
-        quarantinedSlugs,
-        records,
-        iteration,
-        record.seq,
-      )
+      replacedByDigestTask(tasks, slug, records, iteration, record.seq)
     )
       continue;
     const needed =
@@ -209,14 +195,11 @@ async function brokenArtifacts(
 
 /**
  * Whether a readable task filed through a digest `task` route committed after
- * `after` replaces `slug`. When multiple quarantined slugs prefix the new
- * task's slug, only the longest prefix matches so one replacement cannot clear
- * a shorter unrelated quarantine.
+ * `after` explicitly names `slug` in `replaces`.
  */
 function replacedByDigestTask(
   tasks: readonly TaskFile[],
   slug: string,
-  quarantinedSlugs: readonly string[],
   records: readonly StepRecord[],
   iteration: number,
   after: number,
@@ -226,21 +209,8 @@ function replacedByDigestTask(
   return tasks.some((task) => {
     const provenance = steerProvenance(task.source);
     if (!provenance || !steerIds.has(provenance)) return false;
-    return longestQuarantinedPrefix(task.slug, quarantinedSlugs) === slug;
+    return task.replaces?.includes(slug) ?? false;
   });
-}
-
-function longestQuarantinedPrefix(
-  candidate: string,
-  quarantinedSlugs: readonly string[],
-): string | undefined {
-  let best: string | undefined;
-  for (const slug of quarantinedSlugs) {
-    if (candidate.startsWith(`${slug}-`) || candidate.startsWith(`${slug}.`)) {
-      if (best === undefined || slug.length > best.length) best = slug;
-    }
-  }
-  return best;
 }
 
 /** Digest `task` steer ids committed for `iteration` strictly after `after`. */

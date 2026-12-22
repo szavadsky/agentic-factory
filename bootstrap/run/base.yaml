@@ -18,7 +18,8 @@
 # codex sol/astra via omp only, pool 5 (codex harness removed: acpx codex-acp
 # spawn blocked on slow resolution; optional deps kept). Roles: architect opus
 # on omp, implementer(+b) helium→sonnet→deepseek, escalation sol high,
-# codereviewer sol max, plan-reviewer astra high, reviewer deepseek max,
+# codereviewer deepseek max on omp with opencode fallback, plan-reviewer
+# astra high (fallback omp opus 5.6 xhigh), reviewer deepseek max,
 # plan-checker deepseek max, qa free ember→paid ember fallbacks,
 # pm/digest/intent/steward/pack-preparer/researcher paid ember on omp;
 # overall parallel max 4.
@@ -128,15 +129,15 @@ aliases:
         effort: max
         subscription: opencode-go
   codereviewer:
-    harness: codex
-    model: gpt-6.2-sol
+    harness: omp
+    model: opencode-go/deepseek-v4.1-flash
     effort: max
-    subscription: codex
+    subscription: opencode-go
     fallbacks:
-      - harness: omp
-        model: openai-codex/gpt-6.2-sol
+      - harness: opencode
+        model: opencode-go/deepseek-v4.1-flash
         effort: max
-        subscription: codex
+        subscription: opencode-harness-go
   plan-reviewer:
     harness: codex
     model: gpt-6.3-astra
@@ -144,9 +145,9 @@ aliases:
     subscription: codex
     fallbacks:
       - harness: omp
-        model: openai-codex/gpt-6.3-astra
-        effort: high
-        subscription: codex
+        model: anthropic/claude-opus-5-6
+        effort: xhigh
+        subscription: claude
   steward:
     harness: omp
     model: opencode-go/muse-ember-1.1

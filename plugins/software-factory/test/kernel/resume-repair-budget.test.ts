@@ -78,6 +78,7 @@ function filingRepair(
   slug: string,
   deps: string[],
   prompts: string[],
+  replaces?: string[],
 ): FakeTurnHandler {
   return (req, ctx) => {
     const id = digestSteerId(req);
@@ -91,6 +92,7 @@ function filingRepair(
         "kind: task",
         "flow: implement-review",
         `deps: [${deps.join(", ")}]`,
+        ...(replaces ? [`replaces: [${replaces.join(", ")}]`] : []),
         `scope: [${slug}.txt]`,
         `source: "steer: ${id}"`,
         "---",
@@ -214,7 +216,10 @@ describe("resume repair budget", () => {
       damage(taskDir, "gamma");
       const prompts: string[] = [];
       const harness = new FakeHarness({ id: "fake" });
-      queueDigestSteer(harness, filingRepair(taskDir, "delta-2", [], []));
+      queueDigestSteer(
+        harness,
+        filingRepair(taskDir, "refiled-delta", [], [], ["delta"]),
+      );
       queueDigestSteer(harness, recordingRepair(prompts));
       scoutFallback(harness);
 
@@ -227,6 +232,34 @@ describe("resume repair budget", () => {
       const cause = await stopCause(goalDir);
       expect(cause).toContain("tasks/quarantine/gamma.md");
       expect(cause).not.toContain("tasks/quarantine/delta.md");
+    } finally {
+      restoreWarn();
+      repo.cleanup();
+    }
+  }, 120_000);
+
+  it("leaves a quarantined task broken when a prefix-named replacement omits replaces", async () => {
+    const { repo, goalDir, taskDir } = await interruptedAfterAlpha();
+    const restoreWarn = silenceWarn();
+    try {
+      overlayRepairMessage(repo);
+      damage(taskDir, "delta");
+      damage(taskDir, "gamma");
+      const prompts: string[] = [];
+      const harness = new FakeHarness({ id: "fake" });
+      queueDigestSteer(harness, filingRepair(taskDir, "delta-2", [], []));
+      queueDigestSteer(harness, recordingRepair(prompts));
+      scoutFallback(harness);
+
+      await run(repo.dir, harness, 3);
+
+      expect(prompts).toHaveLength(1);
+      const { broken } = repairInputs(prompts[0]!);
+      expect(broken).toContain("tasks/quarantine/delta.md");
+      expect(broken).toContain("tasks/quarantine/gamma.md");
+      const cause = await stopCause(goalDir);
+      expect(cause).toContain("tasks/quarantine/delta.md");
+      expect(cause).toContain("tasks/quarantine/gamma.md");
     } finally {
       restoreWarn();
       repo.cleanup();
@@ -326,7 +359,10 @@ describe("resume repair budget", () => {
       const controller = createDrainController();
       const first = new FakeHarness({ id: "fake" });
       const prompts: string[] = [];
-      queueDigestSteer(first, filingRepair(taskDir, "delta-2", [], prompts));
+      queueDigestSteer(
+        first,
+        filingRepair(taskDir, "delta-2", [], prompts, ["delta"]),
+      );
       scoutFallback(first);
       queueTask(first, "beta", "beta.txt", () =>
         controller.handleSignal("SIGINT"),
