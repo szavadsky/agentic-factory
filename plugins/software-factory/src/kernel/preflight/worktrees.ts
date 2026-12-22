@@ -121,7 +121,7 @@ export async function taskWorktreePreflight(args: {
       if (outcome.kind === "healed") healed.push(outcome.heal);
       // An unhealable task worktree must not block every relaunch of the goal:
       // preflight warns in the launch log rather than refusing the launch, and
-      // the ensure path parks that one task as containment when it is
+      // the ensure path parks that one task as a setup failure when it is
       // dispatched (a parked task is not terminal, so settledSlugs cannot
       // exempt it).
       else if (outcome.kind === "unhealable")

@@ -64,7 +64,6 @@ import type {
   TaskFile,
   TaskState,
 } from "./types.js";
-import { containmentSnapshot } from "./worktree.js";
 
 interface StepDeps {
   runtime: KernelRuntime;
@@ -161,7 +160,7 @@ async function initialConflict(
  * merge is committed and recorded as the turn's baseline. A conflict on a
  * productive (dev) step stays in flight for this turn to resolve; a verdict
  * turn cannot edit the tree it judges, so the flow gets one extra dev turn
- * instead. An already-contained head merges nothing, a dirty tree is committed
+ * instead. An already-up-to-date head merges nothing, a dirty tree is committed
  * by the sync first.
  */
 async function syncTurn(run: StepRun): Promise<TaskActionResult | undefined> {
@@ -444,7 +443,6 @@ export async function runStep(deps: StepDeps): Promise<TaskActionResult> {
     const session = await chooseSession(run);
     if (session) return session;
     await buildVars(run);
-    run.contained = await containmentSnapshot(run.runtime, run.ensured.path);
     run.timeouts = turnTimeouts(run);
     const turnTarget = run.target;
     if (

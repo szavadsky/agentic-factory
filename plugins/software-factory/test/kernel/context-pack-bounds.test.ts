@@ -198,10 +198,6 @@ describe("bounded context pack", () => {
         })),
         planNotes: [],
       },
-      outsideChanges: Array.from({ length: 60 }, (_, i) => ({
-        detail: `outside change ${i} ${"o".repeat(50)}`,
-        records: [`rec-${i}`],
-      })),
       steers: Array.from({ length: 60 }, (_, i) => ({
         id: `s-${i}`,
         file: `s-${i}.md`,
@@ -274,12 +270,10 @@ describe("bounded context pack", () => {
 
     const data = JSON.parse(renderContextData(input)) as {
       tasks: unknown[];
-      outsideChanges: unknown[];
       planReview: { technical: unknown[] };
       forwarded: { text: string }[];
     };
     expect(data.tasks).toHaveLength(tasks.length);
-    expect(data.outsideChanges).toHaveLength(60);
     expect(data.planReview.technical).toHaveLength(60);
     expect(data.forwarded[0]!.text).toBe("short risk");
   });

@@ -314,10 +314,10 @@ async function computeDroppedGoalChange(
  * change, which is flagged instead of read as current. An uncommitted tree
  * is committed under the repo identity first (every turn end commits, so a
  * dirty tree here is crash residue or an operator edit), then merged. A
- * clean merge is committed under the repo identity, which is how
- * containment reads it as the kernel's; a conflict stays in flight for the
- * caller's one extra turn to resolve. A conflicted worktree refuses the
- * merge, reported as `refused` with its paths/cause as the detail.
+ * clean merge is committed under the repo identity; a conflict stays in
+ * flight for the caller's one extra turn to resolve. A conflicted worktree
+ * refuses the merge, reported as `refused` with its paths/cause as the
+ * detail.
  * Unreadable preservation evidence stops the sync as dropped/unresolved,
  * never current.
  */

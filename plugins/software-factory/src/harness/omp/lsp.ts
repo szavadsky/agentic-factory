@@ -14,7 +14,7 @@ export function turnLspConfigPath(cwd: string): string {
 
 /**
  * Locally ignores the installed config. It is harness plumbing, not repository
- * content: keeping it ignored leaves `git status` clean for containment and
+ * content: keeping it ignored leaves `git status` clean and
  * lets the merge queue's `clean -fd` preserve it. One line in the clone's
  * `.git/info/exclude` (worktrees share it), written once.
  */

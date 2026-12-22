@@ -52,10 +52,7 @@ import type {
   KernelExceptionAdjudication,
 } from "./infra-types.js";
 import { hasStopFile } from "./launch-bounds.js";
-import {
-  integrationExclusive,
-  runContainedBoundaryTurn,
-} from "./integration-lock.js";
+import { integrationExclusive } from "./integration-lock.js";
 import type { KernelRuntime, StepRecord } from "./types.js";
 
 function infraTurnTarget(runtime: KernelRuntime): TurnTarget {
@@ -106,21 +103,16 @@ async function runInfraIncidentTurn(
       ).length + 1;
     const vars = infraTurnVars(runtime, iteration, evidence);
     const call = (resumed: SessionRef | undefined, round: number) =>
-      runContainedBoundaryTurn(
-        runtime,
-        { iteration, step: "infra" as const },
-        () =>
-          runAgentTurn(runtime, {
-            target,
-            cwd: runtime.paths.goalCheckout,
-            meta: { iteration, step: "infra", round },
-            vars,
-            expectation: "any",
-            outcomeSchema: generalOutcomeSchema,
-            session: resumed,
-            validate: validateInfraIncident(runtime),
-          }),
-      );
+      runAgentTurn(runtime, {
+        target,
+        cwd: runtime.paths.goalCheckout,
+        meta: { iteration, step: "infra", round },
+        vars,
+        expectation: "any",
+        outcomeSchema: generalOutcomeSchema,
+        session: resumed,
+        validate: validateInfraIncident(runtime),
+      });
     let result = await call(session, baseRound);
     const stop = result.record.stop;
     const lostResume =
