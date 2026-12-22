@@ -1,6 +1,7 @@
 /** The preflight entry point. */
 
 import { logger } from "../../core/logger.js";
+import { reportSlow } from "../../core/progress.js";
 import { checkBase } from "../baseline.js";
 import {
   beginPendingBaseCheck,
@@ -80,6 +81,11 @@ async function checkRepoBase(
         repo.goalCheckout,
       )
     : undefined;
+}
+
+/** One named preflight step, timed in the run log so a slow one names itself. */
+function step<T>(name: string, run: () => Promise<T>): Promise<T> {
+  return reportSlow(`[factory] preflight: ${name}`, run);
 }
 
 /**
@@ -172,53 +178,64 @@ export async function preflight(
 
   const binaries = input.binaries;
   const registered: ReadonlySet<string> = new Set(input.harnesses.keys());
-  const nonModel = await nonModelFindings({
-    configs,
-    files,
-    target,
-    // A launch builds only the harnesses it registers, so an unregistered bare
-    // alias is the registration finding; it has no executable to check.
-    binaries: binaries
-      ? launchBinaries(configs.run.aliases, registered, binaries)
-      : undefined,
-    roots: target.kind === "workspace" ? resolveRoots(configs, target) : paths,
-    repoRoots:
-      target.kind === "workspace"
-        ? repoPaths
-        : multi
-          ? repoPaths.slice(1)
-          : undefined,
-    store,
-    harnesses: registered,
-    goalDir: paths.goalDir,
-  });
+  const nonModel = await step("static checks", () =>
+    nonModelFindings({
+      configs,
+      files,
+      target,
+      // A launch builds only the harnesses it registers, so an unregistered bare
+      // alias is the registration finding; it has no executable to check.
+      binaries: binaries
+        ? launchBinaries(configs.run.aliases, registered, binaries)
+        : undefined,
+      roots:
+        target.kind === "workspace" ? resolveRoots(configs, target) : paths,
+      repoRoots:
+        target.kind === "workspace"
+          ? repoPaths
+          : multi
+            ? repoPaths.slice(1)
+            : undefined,
+      store,
+      harnesses: registered,
+      goalDir: paths.goalDir,
+    }),
+  );
   const findings = [...nonModel.findings];
 
-  const legs = await probeLegs({
-    configs,
-    files,
-    harnesses: input.harnesses,
-    ...(input.catalog ? { catalog: input.catalog } : {}),
-    unavailable: nonModel.unavailable,
-  });
+  const legs = await step("model and auth probes", () =>
+    probeLegs({
+      configs,
+      files,
+      harnesses: input.harnesses,
+      ...(input.catalog ? { catalog: input.catalog } : {}),
+      unavailable: nonModel.unavailable,
+    }),
+  );
   findings.push(...legs.findings);
   const warnings = legs.warnings;
 
-  const branchChecks = await repoBranchChecks(
-    repoPaths,
-    configs,
-    files,
-    findings,
-    multi || target.kind === "workspace",
+  const branchChecks = await step("base branches", () =>
+    repoBranchChecks(
+      repoPaths,
+      configs,
+      files,
+      findings,
+      multi || target.kind === "workspace",
+    ),
   );
 
-  const { findings: worktreeFindings, healed } = await taskWorktreePreflight({
-    paths,
-    repoPaths,
-    target,
-    store,
-    files,
-  });
+  const { findings: worktreeFindings, healed } = await step(
+    "task worktrees",
+    () =>
+      taskWorktreePreflight({
+        paths,
+        repoPaths,
+        target,
+        store,
+        files,
+      }),
+  );
   findings.push(...worktreeFindings);
 
   const all = uniqueFindings(findings);
@@ -233,7 +250,9 @@ export async function preflight(
 
   // The sibling base gates run against each sibling's `factory/<goal>`, so the
   // refs exist before they do, on a first launch and after a deleted ref.
-  await ensureSiblingGoalCheckouts(repoPaths, configs.repo.baseBranch);
+  await step("sibling checkouts", () =>
+    ensureSiblingGoalCheckouts(repoPaths, configs.repo.baseBranch),
+  );
 
   const result: PreflightResult = {
     warnings,
