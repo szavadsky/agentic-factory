@@ -32,7 +32,7 @@ import {
 } from "./launch-bounds.js";
 import { loadPriceTable } from "./openrouter.js";
 import {
-  agentSlotAvailable,
+  availableAgentTier,
   releaseSlot,
   tryAcquireScriptSlot,
 } from "./turn-slots.js";
@@ -172,8 +172,10 @@ function admitStep(
   if (!drainAllows(state, task)) return;
   if (!holdAllows(state, action.slug, hold)) return;
   if (!turnAllows(state, turnsUsed)) return;
-  if (state.agentGate !== undefined && !state.agentGate.open) return;
-  if (state.agentGate !== undefined && state.agentGate.pending.length > 0)
+  if (
+    state.agentGate !== undefined &&
+    (!state.agentGate.open || state.agentGate.pending !== undefined)
+  )
     return;
   const target = stepTarget(
     state.runtime,
@@ -187,7 +189,8 @@ function admitStep(
     return;
   }
   const step = findStep(flowOf(state.runtime, task), action.step);
-  if (!agentSlotAvailable(state.runtime, target, step.semaphores)) return;
+  if (availableAgentTier(state.runtime, target, step.semaphores) === undefined)
+    return;
   const script = tryAcquireScriptSlot(state.runtime);
   if (script === undefined) return;
   startAction(state, action, taskState, task, true, script);

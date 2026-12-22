@@ -387,9 +387,9 @@ export async function triageIntentSlugs(
  * is repaired without a second edit.
  *
  * A steer whose latest record delivered an outcome is left alone. A record
- * that ended in an outage stop carries no outcome, so its turn is retried;
- * the first outage stop is returned so the caller reports infrastructure
- * instead of treating the steer as carried.
+ * that ended in an outage stop or a cancelled turn carries no outcome, so
+ * its turn is retried; the first outage stop is returned so the caller
+ * reports infrastructure instead of treating the steer as carried.
  */
 export async function carryIntentSteers(
   runtime: KernelRuntime,
@@ -404,14 +404,14 @@ export async function carryIntentSteers(
     if (opts.routes.get(steer.id)?.route !== INTENT_STEP) continue;
     const latest = latestIntentRecord(opts.records, steer.id);
     // One attempt per steer: an attempt that delivered an outcome is reported
-    // to the architect, never retried blindly. An outage stop carries no
-    // outcome, so that steer's turn is retried.
+    // to the architect, never retried blindly. An outage stop or a cancelled
+    // turn carries no outcome, so that steer's turn is retried.
     if (latest?.outcome !== undefined) continue;
-    if (
-      latest !== undefined &&
-      !(latest.stop?.kind === "infra" && isOutageCause(latest.stop.cause))
-    )
-      continue;
+    const retry =
+      latest === undefined ||
+      (latest.stop?.kind === "infra" && isOutageCause(latest.stop.cause)) ||
+      latest.stop?.kind === "cancelled";
+    if (!retry) continue;
     const result = await runIntentTurn(runtime, opts.iteration, {
       slug: steer.id,
       steer: formatSteerTurn([steer]),

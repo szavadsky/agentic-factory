@@ -13,8 +13,10 @@ import type {
 } from "../../harness/types.js";
 import type { TurnTarget } from "../flow-context.js";
 import type { Timeouts } from "../types/flow.js";
+import type { TierSlotUse } from "../flow-types.js";
 import type { OutcomeExpectation } from "../outcome.js";
 import type { pricedServed } from "../pricing.js";
+import type { PoolCall, PoolReset } from "../quota-pools-types.js";
 import type {
   KernelRuntime,
   Outcome,
@@ -34,8 +36,8 @@ export interface AgentTurnSpec {
   vars: Record<string, string>;
   /** Semaphores the step names; the turn holds them around each harness call. */
   semaphores?: readonly string[];
-  /** The caller already holds this turn's counts. */
-  semaphoresHeld?: boolean;
+  /** Caller holds the turn's bounds and swaps its tier-specific slot before each tier call. */
+  tierSlots?: TierSlotUse;
   /** Runs after the harness calls settle and before the `settle` hook, so the caller can swap semaphore slots. */
   beforeSettle?: () => void | Promise<void>;
   expectation: OutcomeExpectation;
@@ -84,6 +86,8 @@ export interface AgentTurnSpec {
   opaque?: unknown;
   /** Aborts the turn: the harness child is killed and the turn ends `cancelled`. */
   signal?: AbortSignal;
+  /** Aborts a queued semaphore wait without killing an in-flight harness call. */
+  waitSignal?: AbortSignal;
   /**
    * Steerable harnesses only: the live children handle is passed through.
    * Live `steerSession` messages are mapped to the turn's context map
@@ -179,6 +183,19 @@ export interface ChainResult {
   served?: ServedUsage[];
   firstDispatch?: ChainDispatch;
 }
+
+/** tierProbe is the claimed recovery probe this leg must settle. */
+export type LegGate =
+  | { kind: "run"; call: PoolCall; tierProbe?: PoolReset }
+  | { kind: "skip" }
+  | { kind: "stop" };
+
+export type RunLegGate = Extract<LegGate, { kind: "run" }>;
+
+export type PickedLeg =
+  | { kind: "run"; index: number; tier: Tier; gate: RunLegGate }
+  | { kind: "aborted"; index: number }
+  | { kind: "stop"; index: number };
 
 /** One ask rendered for dispatch and the immediate map bytes it points to. */
 export interface ChainInstruction {

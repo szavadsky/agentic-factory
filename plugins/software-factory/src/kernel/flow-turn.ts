@@ -18,6 +18,7 @@ import {
 } from "./flow-pending.js";
 import type { StepRun, TaskActionResult } from "./flow-state.js";
 import { trackHarnessTimeouts } from "./flow-timeouts.js";
+import type { TierSlotUse } from "./flow-types.js";
 import {
   abortMerge,
   outsideConflictChanges,
@@ -152,6 +153,7 @@ export async function runTurn(
   run: StepRun,
   target: ReturnType<typeof trackedTarget>,
   beforeSettle?: () => void | Promise<void>,
+  tierSlots?: TierSlotUse,
 ) {
   const { runtime, task, state, step, iteration } = run;
   const contract = flowStepOutcomeContract(
@@ -179,7 +181,8 @@ export async function runTurn(
     },
     vars: run.vars!,
     semaphores: step.semaphores,
-    semaphoresHeld: true,
+    ...(run.signals ? { waitSignal: run.signals.signal } : {}),
+    ...(tierSlots !== undefined ? { tierSlots } : {}),
     expectation: contract.expectation,
     outcomeSchema: contract.schema,
     ...(contract.requireChangeSummary ? { requireChangeSummary: true } : {}),
