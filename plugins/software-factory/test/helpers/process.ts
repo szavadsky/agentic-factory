@@ -8,7 +8,7 @@ import { newSeamId } from "../../src/core/seam-marker.js";
 import { trackSeamGroup } from "../../src/core/seam-processes.js";
 import { SPAWN_ALLOWANCE_MS } from "./host-latency.js";
 
-/** Base wait scaled by the host spawn allowance on loaded Windows hosts. */
+/** Base wait scaled by the host spawn allowance on loaded hosts. */
 const PROCESS_WAIT_MS = 5_000 + SPAWN_ALLOWANCE_MS;
 
 /** Single-quotes `value` as one shell word. */

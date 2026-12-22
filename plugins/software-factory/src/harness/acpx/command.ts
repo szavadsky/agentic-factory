@@ -17,9 +17,9 @@ export function resolveAcpxCommand(binary?: string): AcpxCommand {
 }
 
 /**
- * The plugin's own installed binaries (optional agent adapters), appended
- * to the acpx child PATH so configured built-in agents resolve from the
- * plugin install.
+ * The plugin's own installed binaries (optional agent adapters): raw acpx
+ * agent commands resolve through PATH then this directory, and the acpx child
+ * PATH also carries it.
  */
 export function packageBinDir(): string | undefined {
   const binDir = path.join(packageRoot, "node_modules", ".bin");
@@ -27,23 +27,43 @@ export function packageBinDir(): string | undefined {
 }
 
 /**
+ * A raw command's head: an explicit path stays as is; a bare name resolves
+ * through PATH, then the plugin's installed binaries, else stays as is.
+ */
+function resolveCommandHead(head: string, binDir: string | undefined): string {
+  if (!head || head.includes("/")) return head;
+  const onPath = Bun.which(head);
+  if (onPath) return onPath;
+  if (binDir !== undefined) {
+    const installed = Bun.which(head, { PATH: binDir });
+    if (installed) return installed;
+  }
+  return head;
+}
+
+/**
  * The raw `--agent` command is what acpx spawns, so the adapter resolves its
  * binary itself; a pre-flight-only lookup would let the two diverge. A slash
- * stays as is (an explicit path from config); a bare name resolves via PATH.
+ * stays as is (an explicit path from config); a bare name resolves via PATH,
+ * then the plugin's installed binaries.
  */
-export function resolveRawAgentCommand(agent: string): string {
+export function resolveRawAgentCommand(
+  agent: string,
+  binDir: string | undefined = packageBinDir(),
+): string {
   const parts = agent.split(/\s+/).filter(Boolean);
   const head = parts[0];
   if (!head) return agent;
-  if (head.includes("/")) return [head, ...parts.slice(1)].join(" ");
-  return [Bun.which(head) ?? head, ...parts.slice(1)].join(" ");
+  return [resolveCommandHead(head, binDir), ...parts.slice(1)].join(" ");
 }
 
 /** Binary pre-flight probes for a raw `--agent` command: its resolved head. */
-export function resolveRawAgentBinary(agent: string): string {
+export function resolveRawAgentBinary(
+  agent: string,
+  binDir: string | undefined = packageBinDir(),
+): string {
   const head = agent.split(/\s+/).filter(Boolean)[0] ?? agent;
-  if (head.includes("/")) return head;
-  return Bun.which(head) ?? head;
+  return resolveCommandHead(head, binDir);
 }
 
 /** The argv an acpx process runs: its binary, the configured prefix, then args. */

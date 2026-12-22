@@ -103,12 +103,13 @@ export function latestBaseRecord(
 }
 
 /**
- * The base the earliest pre-flight run recorded, the commit the goal started from.
- * Later launches record their own heads, so only the earliest run is the goal start.
+ * The earliest pre-flight record that set the goal start: the commit the goal
+ * started from. Later launches record their own heads, so only the earliest
+ * run is the goal start.
  */
-export function recordedGoalStart(
+export function recordedGoalStartRecord(
   records: readonly StepRecord[],
-): string | undefined {
+): StepRecord | undefined {
   return records
     .filter(
       (r) =>
@@ -117,7 +118,13 @@ export function recordedGoalStart(
         r.endedAt &&
         r.base,
     )
-    .sort((a, b) => a.seq - b.seq)[0]?.base;
+    .sort((a, b) => a.seq - b.seq)[0];
+}
+
+export function recordedGoalStart(
+  records: readonly StepRecord[],
+): string | undefined {
+  return recordedGoalStartRecord(records)?.base;
 }
 
 /** What a prompt says when pre-flight recorded no trustworthy base run. */

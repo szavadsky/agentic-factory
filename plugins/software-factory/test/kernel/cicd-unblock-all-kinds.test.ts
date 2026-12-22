@@ -289,7 +289,9 @@ describe("CI/CD unblock turn: devPipeline temporary workaround and confirmation 
 
   it("a slow red that cannot close opens one emergency repair with no skips, and multiple confirmed files reuse it", async () => {
     const flowRepo = setupFlowRepo({
-      // The gate wall is also the shared confirmation deadline for the runner's bun spawns.
+      // The gate timeout is also the shared confirmation deadline for the
+      // runner's bun spawns, so it must be generous for the confirmation runs
+      // rather than a tight slow-test bound.
       gates: [{ id: "tests", command: "true", timeoutSec: 30 }],
     });
     reposToClean.push(flowRepo.repo);

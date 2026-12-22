@@ -37,18 +37,22 @@ export function allowedWhileGated(
 
 /**
  * Admission predicate combining the CI/CD priority path and concern gates.
- * A blocking CI/CD concern still admits only the repair task and spikes.
+ * A gating CI/CD concern admits only the repair task and spikes. An advisory
+ * (`blocking: false`) concern never holds other development dispatch, but
+ * holds its raising task until its dev pipeline finishes (the pipeline runs
+ * in that task's worktree).
  */
 export function devLaneAllows(
-  task: Pick<TaskFile, "kind" | "type" | "concerns" | "fixes">,
+  task: Pick<TaskFile, "slug" | "kind" | "type" | "concerns" | "fixes">,
   state: Pick<State, "cicdConcern">,
   gates: ReadonlySet<string> = NO_DEV_GATES,
 ): boolean {
   if (task.kind === "spike" || task.type === CICD_REPAIR_TYPE) return true;
+  if (state.cicdConcern && state.cicdConcern.blocking !== false) return false;
   if (
     state.cicdConcern &&
-    (state.cicdConcern.blocking !== false ||
-      state.cicdConcern.pipelineSeq === undefined)
+    state.cicdConcern.pipelineSeq === undefined &&
+    state.cicdConcern.slug === task.slug
   )
     return false;
   return allowedWhileGated(task, gates);

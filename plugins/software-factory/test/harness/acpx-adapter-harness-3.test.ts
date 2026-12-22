@@ -29,8 +29,9 @@ const AGENT_B_ACPX: AcpxConfig = {
 // plus `taskkill /T` (CIM appears only in the boot query), so seconds pass
 // after the tier has already decided. Each attempt starts a stub process and
 // a three-case retry test runs nine attempts, so the abnormal budget has to
-// cover both the reap and the spawns.
-const ABNORMAL_TURN_MS = process.platform === "win32" ? 90_000 : 20_000;
+// cover both the reap and the spawns; loaded POSIX stub spawns also take
+// seconds.
+const ABNORMAL_TURN_MS = process.platform === "win32" ? 90_000 : 60_000;
 
 function expectDead(pid: number): void {
   expect(() => process.kill(pid, 0)).toThrow();

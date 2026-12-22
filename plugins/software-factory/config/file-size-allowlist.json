@@ -1,6 +1,3 @@
 {
-  "test/kernel/turn-map-envelope.test.ts": "split-turn-map-envelope-test",
-  "src/kernel/agent/turn.ts": "split-turn",
-  "test/kernel/flaky-quarantine-devcicd.test.ts": "split-flaky-quarantine-devcicd-test",
-  "test/kernel/tier-fallback.test.ts": "split-tier-fallback-test"
+  "test/kernel/turn-map-envelope.test.ts": "split-turn-map-envelope-test"
 }

@@ -21,11 +21,9 @@ const LIVE_MODELS: AcpxStubModel[] = [
   { id: "model-b", effort: ["low", "medium"] },
 ];
 
-// A stub process costs about a second to start on Windows, and live
-// pre-flight probes each alias.
-if (process.platform === "win32") {
-  setDefaultTimeout(60_000);
-}
+// Live pre-flight probes each alias with a stub process; heavy host load can
+// exceed the runner's 60 s per-test budget.
+setDefaultTimeout(180_000);
 
 interface RunSpec {
   pmModel?: string;

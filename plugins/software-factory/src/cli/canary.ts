@@ -4,6 +4,7 @@
  * in an isolated temp directory, so a probe never touches a goal checkout.
  */
 
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -35,6 +36,18 @@ interface CanaryCombination {
 interface CanaryHarnessSet {
   harnesses: Record<string, Harness>;
   sessionDir?: string;
+}
+
+/** One canary scratch root, its worktree cwd and the files staged outside it. */
+interface CanaryStage {
+  root: string;
+  cwd: string;
+  taskFile: string;
+  mapFile: string;
+  taskToken: string;
+  mapToken: string;
+  recordsRoot: string;
+  outcomePath: string;
 }
 
 function canaryCombination(parsed: ParsedArgs): CanaryCombination {
@@ -162,24 +175,75 @@ async function canaryHarnesses(
   }
 }
 
-/** One canary goal: the turn's stop reason when it did not complete. */
+/**
+ * Stages the task file (goal artifacts) and context map (records outcome)
+ * outside the worktree cwd, matching the paths a real turn's wire names.
+ */
+function canaryStage(root: string): CanaryStage {
+  const cwd = path.join(root, "worktree");
+  const taskDir = path.join(root, "artifacts", "tasks");
+  const recordsRoot = path.join(root, "records");
+  const outcomeDir = path.join(recordsRoot, "canary", "outcome");
+  fs.mkdirSync(cwd, { recursive: true });
+  fs.mkdirSync(taskDir, { recursive: true });
+  fs.mkdirSync(outcomeDir, { recursive: true });
+  const taskToken = randomBytes(6).toString("hex");
+  const mapToken = randomBytes(6).toString("hex");
+  const taskFile = path.join(taskDir, "canary.md");
+  const mapFile = path.join(outcomeDir, "context-map.md");
+  fs.writeFileSync(taskFile, `token: ${taskToken}\n`, "utf8");
+  fs.writeFileSync(mapFile, `token: ${mapToken}\n`, "utf8");
+  return {
+    root,
+    cwd,
+    taskFile,
+    mapFile,
+    taskToken,
+    mapToken,
+    recordsRoot,
+    outcomePath: path.join(outcomeDir, "canary.yaml"),
+  };
+}
+
+function canaryTaskPrompt(stage: CanaryStage): string {
+  return `canary task: read the task file \`${stage.taskFile}\` and the context map \`${stage.mapFile}\`; each has a token line. Reply with both tokens. Outcome path: \`${stage.outcomePath}\`.`;
+}
+
+/** One canary goal: the turn's stop reason or missing wire read, when it did not complete. */
 async function canaryTurn(
   harness: Harness,
   combination: CanaryCombination,
   kind: string,
-  cwd: string,
+  stage: CanaryStage,
   effort: string | undefined,
 ): Promise<string | undefined> {
+  const task = kind === "task";
   const result = await harness.turn({
     model: { id: combination.modelId },
     ...(effort ? { effort } : {}),
-    cwd,
-    prompt: `canary ${kind}`,
+    cwd: stage.cwd,
+    prompt: task ? canaryTaskPrompt(stage) : `canary ${kind}`,
+    ...(task
+      ? {
+          outcomePath: stage.outcomePath,
+          records: { root: stage.recordsRoot, grant: false },
+        }
+      : {}),
     timeouts: { responseMs: 0, noProgressMs: 60_000, abortMs: 300_000 },
   });
-  if (result.stop.kind === "done") return undefined;
-  const details = "details" in result.stop ? result.stop.details : undefined;
-  return `canary ${kind} stopped with ${result.stop.kind}${details ? `: ${details}` : ""}`;
+  if (result.stop.kind !== "done") {
+    const details = "details" in result.stop ? result.stop.details : undefined;
+    return `canary ${kind} stopped with ${result.stop.kind}${details ? `: ${details}` : ""}`;
+  }
+  if (task) {
+    const missing = [stage.taskToken, stage.mapToken].filter(
+      (token) => !result.text.includes(token),
+    );
+    if (missing.length > 0) {
+      return "canary task reply did not carry the staged file tokens";
+    }
+  }
+  return undefined;
 }
 
 /** Runs every canary goal in order; the first failure's reason ends the probe. */
@@ -187,12 +251,12 @@ async function canaryTurns(
   harness: Harness,
   combination: CanaryCombination,
   bigger: boolean,
-  cwd: string,
+  stage: CanaryStage,
   effort: string | undefined,
 ): Promise<string | undefined> {
   const kinds = bigger ? [...CANARY_KINDS, "bigger"] : [...CANARY_KINDS];
   for (const kind of kinds) {
-    const reason = await canaryTurn(harness, combination, kind, cwd, effort);
+    const reason = await canaryTurn(harness, combination, kind, stage, effort);
     if (reason) return reason;
   }
   return undefined;
@@ -209,10 +273,11 @@ export async function canaryCommand(
     runConfigPath: parsed.runConfig,
   });
   const bigger = canaryBigger(parsed);
-  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "factory-canary-"));
-  stampScratchOwner(cwd);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-canary-"));
+  stampScratchOwner(root);
   let sessionDir: string | undefined;
   try {
+    const stage = canaryStage(root);
     const built = await canaryHarnesses(configs, deps, target);
     sessionDir = built.sessionDir;
     const harness = built.harnesses[combination.harnessId];
@@ -227,7 +292,7 @@ export async function canaryCommand(
         harness,
         combination,
         bigger,
-        cwd,
+        stage,
         effort,
       );
       if (reason) {
@@ -238,6 +303,6 @@ export async function canaryCommand(
     }
     return 0;
   } finally {
-    removeCanaryDirs(sessionDir === undefined ? [cwd] : [cwd, sessionDir]);
+    removeCanaryDirs(sessionDir === undefined ? [root] : [root, sessionDir]);
   }
 }

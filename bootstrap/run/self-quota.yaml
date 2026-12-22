@@ -2,8 +2,8 @@
 # claude-code is the architect's leg only (omp fallback carries the same
 # opus model); every other role runs opencode-go/muse-ember-1.1-free at max
 # (opencode-go-free pool) with opencode-go/deepseek-v4.1-flash at max as the
-# omp fallback. Harnesses are omp, claude-code and opencode only.
-# base.yaml supplies the omp/opencode bindings, limits, session store and
+# omp fallback. Harnesses are omp, claude-code, codex and opencode only.
+# base.yaml supplies the harness bindings, limits, session store and
 # worktree root.
 extends: base.yaml
 aliases:
@@ -142,19 +142,6 @@ aliases:
         model: opencode-go/deepseek-v4.1-flash
         effort: max
         subscription: opencode-go
-
-harnesses:
-  # `/compact` is an adapter command here: the record carries a `Compact
-  # conversation` tool call, 16512 -> 3492 tokens at $0.00 reported
-  # (compaction-probe.md §1).
-  claude-code:
-    compaction: { enabled: true }
-    acpx:
-      agent: claude
-      stateDirs: [~/.claude]
-      compact: true
-      effort: { configId: effort }
-    options: { args: [--approve-all] }
 
 scouts:
   model: opencode-go/deepseek-v4.1-flash

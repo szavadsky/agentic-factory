@@ -1,0 +1,1 @@
+- Skip the codereview consult when no task landed since the last successful review.

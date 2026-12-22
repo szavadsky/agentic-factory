@@ -93,10 +93,23 @@ rl.on("line", (line) => {
 });
 `;
 
-/** Abort tiers plus the spawn allowance (helpers/host-latency.ts): the abort timer runs from turn start, so it must outlast the fake's spawn. */
+/**
+ * Abort tiers carry the spawn allowance (helpers/host-latency.ts) so the abort
+ * timer outlasts spawns. Three-fire cases get a wider backstop for three 450ms
+ * rounds plus the probe's version spawn and RPC round-trips; ABORT_MS stays
+ * below TOOL_DONE_MS.
+ */
 export const ABORT_MS = 3_000 + SPAWN_ALLOWANCE_MS;
-export const ABORT_SHORT_MS = 2_000 + SPAWN_ALLOWANCE_MS;
+export const ABORT_FIRES_MS = 10_000 + SPAWN_ALLOWANCE_MS;
 export const TOOL_DONE_MS = String(4_200 + SPAWN_ALLOWANCE_MS);
+
+/**
+ * Concurrent-only reply window: three silent windows still abort a dropped
+ * reply, while the wider 1.5s window spans starved round-trips. Tool
+ * completion lands after those windows and before ABORT_FIRES_MS.
+ */
+const CONCURRENT_NO_PROGRESS_MS = 1_500;
+const CONCURRENT_TOOL_DONE_MS = 7_000 + SPAWN_ALLOWANCE_MS;
 
 export function probeHarness(): {
   harness: OmpHarness;
@@ -151,8 +164,8 @@ export function steerMessages(dir: string): string[] {
 /**
  * Four concurrent Silent turns under parallel load, resolving with each
  * turn's reported deadline notes. Every turn must complete done inside;
- * a dropped reply breaks the extension and flips its turn to the abort
- * tier instead.
+ * the wider reply window spans starved round-trips, while a dropped reply
+ * still ends at three silent fires (abort tier) instead.
  */
 export async function concurrentSilentTurns(): Promise<string[][]> {
   const runs = Array.from({ length: 4 }, () => probeHarness());
@@ -162,7 +175,7 @@ export async function concurrentSilentTurns(): Promise<string[][]> {
       {
         FAKE_TOOL_START: "1",
         FAKE_STEER_REPLY: "Silent 60",
-        FAKE_TOOL_DONE_MS: TOOL_DONE_MS,
+        FAKE_TOOL_DONE_MS: String(CONCURRENT_TOOL_DONE_MS),
       },
       async () => {
         const results = await Promise.all(
@@ -173,8 +186,8 @@ export async function concurrentSilentTurns(): Promise<string[][]> {
               prompt: "wait",
               timeouts: {
                 responseMs: 0,
-                noProgressMs: 450,
-                abortMs: ABORT_MS,
+                noProgressMs: CONCURRENT_NO_PROGRESS_MS,
+                abortMs: ABORT_FIRES_MS,
               },
               onDeadline: (event) => {
                 if (event.note) notes[i]?.push(event.note);

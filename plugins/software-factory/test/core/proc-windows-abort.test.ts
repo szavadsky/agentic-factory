@@ -39,7 +39,7 @@ describe("runProcess abort immediacy (Windows)", () => {
         expect(res.aborted).toBe(true);
         expect(pids).toHaveLength(1);
         // No single sample: a runProcess abort may resolve on its stream
-        // grace (100 ms) before the terminated child's exit is observed on
+        // grace before the terminated child's exit is observed on
         // a loaded host. Poll for death; a kill that never landed still
         // fails here by surviving the whole wait.
         expect(await waitDead(pids, DEATH_WAIT_MS)).toEqual([]);
