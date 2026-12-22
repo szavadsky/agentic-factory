@@ -331,7 +331,11 @@ function consultFailure(
 export async function runEpicConsult(
   runtime: KernelRuntime,
   opts: EpicConsultOptions,
-): Promise<{ consult?: EpicConsult; failure?: ConsultFailure }> {
+): Promise<{
+  consult?: EpicConsult;
+  failure?: ConsultFailure;
+  cancelled?: boolean;
+}> {
   const plan = epicPlan(runtime.store.goalDir, opts.epic);
   const target = subarchitectTarget(
     runtime,
@@ -353,7 +357,9 @@ export async function runEpicConsult(
     await taskSnapshot(runtime.store),
   );
   const failure = consultFailure(opts, plan, setup.planBefore, result, touched);
-  if (failure) return { failure };
+  const cancelled =
+    result.record.stop?.kind === "cancelled" && !result.outcome && !touched;
+  if (failure) return { failure, ...(cancelled ? { cancelled: true } : {}) };
   return {
     consult: {
       epic: opts.epic,
@@ -361,5 +367,6 @@ export async function runEpicConsult(
       changed: snapshotPlan(plan.path) !== setup.planBefore,
       ...(result.outcome ? { outcome: result.outcome } : {}),
     },
+    ...(cancelled ? { cancelled: true } : {}),
   };
 }

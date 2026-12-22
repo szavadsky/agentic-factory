@@ -14,6 +14,7 @@ import type { DispatchState, InfraFault } from "./dispatch-types.js";
 import type { ActionSlotHolds, AgentLease } from "./flow-types.js";
 import type { TaskActionResult } from "./flow.js";
 import { executeTaskAction } from "./flow.js";
+import type { InfraIncident } from "./infra-types.js";
 import { adjudicateKernelException } from "./infra-verdict.js";
 import type { MergeResult } from "./integrate.js";
 import { hasStopFile } from "./launch-bounds.js";
@@ -220,6 +221,10 @@ async function settleKernelException(
     return;
   }
   if (adjudication.cancelled) {
+    if (hasStopFile(state.runtime)) {
+      noteInfra(state, slug, cause);
+      return;
+    }
     state.cancelled = true;
     return;
   }
@@ -230,7 +235,29 @@ async function settleKernelException(
     noteInfra(state, slug, cause);
     return;
   }
-  const incident = adjudication.incident;
+  await settleKernelIncident(
+    state,
+    action,
+    taskState,
+    task,
+    err,
+    cause,
+    evidence,
+    adjudication.incident,
+  );
+}
+
+async function settleKernelIncident(
+  state: DispatchState,
+  action: Action & { slug: string },
+  taskState: TaskState,
+  task: TaskFile,
+  err: unknown,
+  cause: string,
+  evidence: string,
+  incident: InfraIncident | undefined,
+): Promise<void> {
+  const slug = action.slug;
   const fix = incident?.fix
     ? `${incident.fix.layer} ${incident.fix.path}: ${incident.fix.summary}`
     : undefined;

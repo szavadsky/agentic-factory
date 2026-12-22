@@ -147,7 +147,8 @@ function scanLegs(
   spec: AgentTurnSpec,
   slots: TierSlotUse,
   start: number,
-  fromIndex: number,
+  entryIndex: number,
+  entrySession: SessionRef | undefined,
   current: SessionRef | undefined,
   previousRefused: boolean,
 ): ScanResult {
@@ -167,9 +168,9 @@ function scanLegs(
       return { kind: "run", index, tier, gate };
     }
     if (
-      index === fromIndex &&
-      current !== undefined &&
-      current.harness === tier.harness.id
+      index === entryIndex &&
+      entrySession !== undefined &&
+      entrySession.harness === tier.harness.id
     ) {
       busy = { index, tier, gate };
       break;
@@ -198,15 +199,18 @@ export function chainStop(
 
 /**
  * Picks the next runnable leg in chain order: tried tiers whose semaphore set
- * is busy are skipped for later live legs, and only when none fits does it
- * wait on the first busy leg's slot. After waiting it rechecks STOP, pool and
- * tier latches so a stale decision never starts a call.
+ * is busy are skipped for later live legs; waiting is limited to the entry leg
+ * whose session it owns, and only when no later leg fits does it wait on that
+ * leg's slot. After waiting it rechecks STOP, pool and tier latches so a
+ * stale decision never starts a call.
  */
 export async function pickLeg(
   runtime: KernelRuntime,
   spec: AgentTurnSpec,
   slots: TierSlotUse,
   fromIndex: number,
+  entryIndex: number,
+  entrySession: SessionRef | undefined,
   current: SessionRef | undefined,
   previousRefused: boolean,
 ): Promise<PickedLeg> {
@@ -220,7 +224,8 @@ export async function pickLeg(
       spec,
       slots,
       start,
-      fromIndex,
+      entryIndex,
+      entrySession,
       current,
       previousRefused,
     );

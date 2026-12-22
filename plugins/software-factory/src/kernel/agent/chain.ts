@@ -283,6 +283,8 @@ export async function callChain(
       spec,
       slots,
       index,
+      fromIndex,
+      chainSession,
       current,
       previousRefused,
     );

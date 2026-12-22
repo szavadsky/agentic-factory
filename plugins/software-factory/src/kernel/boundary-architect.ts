@@ -25,6 +25,7 @@ import {
   recordSteerFailures,
   steeredHosting,
 } from "./boundary-steer.js";
+import { answerEpicSteers } from "./boundary-tail.js";
 import type { ConsultContext } from "./boundary-types.js";
 import {
   boundaryTarget,
@@ -317,8 +318,6 @@ export async function runSteeredHost(
         },
       }),
   );
-  if (hasStopFile(runtime))
-    return boundaryResult(context, "continue", { stoppedByFile: true });
   await recordSteerFailures(runtime, context.iteration, await steered.stop());
   const collected = await collectSteered(runtime, steered, {
     iteration: context.iteration,
@@ -350,5 +349,10 @@ export async function runSteeredHost(
     });
   }
   context.steeredDone = collected.delivered;
+  if (hasStopFile(runtime)) {
+    for (const delivered of collected.delivered.values())
+      await answerEpicSteers(context, delivered.epic, delivered.outcome);
+    return boundaryResult(context, "continue", { stoppedByFile: true });
+  }
   return undefined;
 }

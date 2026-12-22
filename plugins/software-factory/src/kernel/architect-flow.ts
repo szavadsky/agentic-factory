@@ -293,7 +293,10 @@ async function runCustomStep(
   if (stop?.kind === "infra" && !result.outcome) {
     return customStepInfraBlocked(context, fresh, stop);
   }
-  if (hasStopFile(runtime)) return earlyFlowResult(context);
+  if (stop?.kind === "cancelled" && !result.outcome) {
+    const stopped = earlyFlowResult(context);
+    if (stopped) return stopped;
+  }
   collectStepFindings(context, fresh, result.outcome);
   if (preparesPack && result.outcome?.status === "done") {
     context.packFullSections = packFullSectionsOf(result.outcome);
@@ -326,10 +329,17 @@ async function runArchitectAndTail(
   if (hasStopFile(context.runtime)) return undefined;
   const architect = await runArchitectStage(context, steps);
   if (architect) return architect;
-  const stopped = earlyFlowResult(context);
-  if (stopped) return stopped;
+  const cancelled =
+    context.architect?.record.stop?.kind === "cancelled" &&
+    !context.architect.outcome;
+  if (cancelled) {
+    const stopped = earlyFlowResult(context);
+    if (stopped) return stopped;
+  }
   const settled = await settleArchitectStage(context);
   if (settled) return settled;
+  const stopped = earlyFlowResult(context);
+  if (stopped) return stopped;
   if (!passPlan.direction || hasStopFile(context.runtime)) return undefined;
   return runConsults(context);
 }

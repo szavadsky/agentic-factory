@@ -64,7 +64,7 @@ async function consultEpic(
     turn: epicTurn,
     pass,
   });
-  if (hasStopFile(runtime))
+  if (consult.cancelled && hasStopFile(runtime))
     return {
       result: boundaryResult(context, "continue", { stoppedByFile: true }),
     };
