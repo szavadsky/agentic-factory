@@ -7,7 +7,6 @@ import {
   latchFailedTier,
   settleTierProbe,
   takeTierCall,
-  TIER_RECOVERY_COOLDOWN_MS,
   tierFailed,
   tierLatchState,
   tierProbeOutcome,
@@ -36,6 +35,10 @@ const OTHER_EFFORT = {
   fallbacks: [{ harness: "b", model: "mb" }],
 };
 
+// A non-default configured interval (1 h, not the 5 s default or the old fixed 5 min).
+const INFRA_RETRY_SECONDS = 3600;
+const INFRA_RETRY_MS = INFRA_RETRY_SECONDS * 1_000;
+
 function succeeds(summary: string) {
   return (req: TurnRequest, ctx: { writeOutcome(v: unknown): void }) => {
     ctx.writeOutcome(outcome({ summary, changeSummary: summary }));
@@ -50,10 +53,14 @@ function infraFailure(cause: "network" | "rate") {
 }
 
 async function recoveryRuntime() {
-  return tierRuntime(PRIMARY, {
-    "implementer-b": SAME_LEG_B,
-    qa: OTHER_EFFORT,
-  });
+  return tierRuntime(
+    PRIMARY,
+    {
+      "implementer-b": SAME_LEG_B,
+      qa: OTHER_EFFORT,
+    },
+    { infraRetrySeconds: INFRA_RETRY_SECONDS },
+  );
 }
 
 function specFor(
@@ -92,12 +99,14 @@ function registerLatchMechanics(): void {
         .tiers[0]!;
       latchFailedTier(t.runtime, primary, now);
       expect(tierLatchState(t.runtime, primary, now)).toBe("cooling");
-      expect(tierFailed(t.runtime, primary, now + 1_000)).toBe(true);
-      expect(takeTierCall(t.runtime, primary, now + 1_000).kind).toBe(
-        "latched",
+      expect(tierFailed(t.runtime, primary, now + INFRA_RETRY_MS - 1)).toBe(
+        true,
       );
+      expect(
+        takeTierCall(t.runtime, primary, now + INFRA_RETRY_MS - 1).kind,
+      ).toBe("latched");
 
-      const dueAt = now + TIER_RECOVERY_COOLDOWN_MS + 1;
+      const dueAt = now + INFRA_RETRY_MS;
       expect(tierLatchState(t.runtime, primary, dueAt)).toBe("due");
       const probe = takeTierCall(t.runtime, primary, dueAt);
       expect(probe.kind).toBe("probe");
@@ -131,16 +140,24 @@ function registerLatchMechanics(): void {
       const primary = resolveTurn(t.runtime, "implementer", "implementer")
         .tiers[0]!;
       latchFailedTier(t.runtime, primary, now);
-      const dueAt = now + TIER_RECOVERY_COOLDOWN_MS + 1;
+      const dueAt = now + INFRA_RETRY_MS;
       const failedProbe = takeTierCall(t.runtime, primary, dueAt);
       if (failedProbe.kind !== "probe") throw new Error("expected a probe");
+      // A concurrent claim sees the probe in flight, never a second probe.
+      expect(takeTierCall(t.runtime, primary, dueAt).kind).toBe("latched");
       settleTierProbe(t.runtime, primary, failedProbe.claim, "failed", dueAt);
-      expect(tierLatchState(t.runtime, primary, dueAt + 1)).toBe("cooling");
-      expect(takeTierCall(t.runtime, primary, dueAt + 1).kind).toBe("latched");
+      expect(
+        tierLatchState(t.runtime, primary, dueAt + INFRA_RETRY_MS - 1),
+      ).toBe("cooling");
+      expect(
+        takeTierCall(t.runtime, primary, dueAt + INFRA_RETRY_MS - 1).kind,
+      ).toBe("latched");
 
-      const retryAt = dueAt + TIER_RECOVERY_COOLDOWN_MS + 2;
+      const retryAt = dueAt + INFRA_RETRY_MS;
       const cancelledProbe = takeTierCall(t.runtime, primary, retryAt);
       if (cancelledProbe.kind !== "probe") throw new Error("expected a probe");
+      // Exactly one claimant gets the probe at retryAt.
+      expect(takeTierCall(t.runtime, primary, retryAt).kind).toBe("latched");
       settleTierProbe(
         t.runtime,
         primary,
@@ -175,7 +192,7 @@ function registerLatchMechanics(): void {
       const primary = resolveTurn(t.runtime, "implementer", "implementer")
         .tiers[0]!;
       latchFailedTier(t.runtime, primary, now);
-      const dueAt = now + TIER_RECOVERY_COOLDOWN_MS + 1;
+      const dueAt = now + INFRA_RETRY_MS;
       const probe = takeTierCall(t.runtime, primary, dueAt);
       if (probe.kind !== "probe") throw new Error("expected a probe");
       latchFailedTier(t.runtime, primary, dueAt);
@@ -196,8 +213,8 @@ function registerLatchMechanics(): void {
         .tiers[0]!;
       const dim = resolveTurn(t.runtime, "qa", "qa").tiers[0]!;
       latchFailedTier(t.runtime, deep, now);
-      latchFailedTier(t.runtime, dim, now + 60_000);
-      const dueAt = now + TIER_RECOVERY_COOLDOWN_MS + 1;
+      latchFailedTier(t.runtime, dim, now + 1_000);
+      const dueAt = now + INFRA_RETRY_MS + 1;
       const probe = takeTierCall(t.runtime, deep, dueAt);
       if (probe.kind !== "probe") throw new Error("expected a probe");
       settleTierProbe(t.runtime, deep, probe.claim, "served", dueAt);
@@ -360,6 +377,32 @@ function registerTurnRecovery(): void {
       t.a.script(succeeds("recovered once pool is free"));
       const recovered = await runAgentTurn(t.runtime, specFor(t, 3));
       expect(recovered.record.model?.id).toBe("ma");
+      expect(t.runtime.failedTiers?.size ?? 0).toBe(0);
+    } finally {
+      cleanupFlowRepo(t.repo);
+    }
+  });
+
+  it("keeps a subscription quota deadline on the quota window, not the infra retry interval", async () => {
+    const t = await recoveryRuntime();
+    try {
+      t.runtime.configs.run.quota = { resetMinutes: 360 };
+      t.a.scriptResult({
+        stop: { kind: "infra", cause: "quota", details: "quota down" },
+      });
+      t.b.script(succeeds("fallback after quota"));
+      const before = Date.now();
+      const first = await runAgentTurn(t.runtime, specFor(t, 1));
+      expect(first.record.model).toEqual({ id: "mb" });
+      expect(t.a.calls).toHaveLength(1);
+
+      const pool = t.runtime.exhaustedPools.get("a+ma");
+      expect(pool).toBeDefined();
+      const resetAfterMs = pool!.resetAt - before;
+      // 6h from quota.resetMinutes, not INFRA_RETRY_MS (1 h).
+      expect(resetAfterMs).toBeGreaterThan(INFRA_RETRY_MS);
+      expect(resetAfterMs).toBeGreaterThanOrEqual(360 * 60_000);
+      expect(resetAfterMs).toBeLessThan(360 * 60_000 + 60_000);
       expect(t.runtime.failedTiers?.size ?? 0).toBe(0);
     } finally {
       cleanupFlowRepo(t.repo);

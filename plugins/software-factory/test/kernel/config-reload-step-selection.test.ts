@@ -176,6 +176,7 @@ describe("config reload before infra step selection", () => {
   it("runs the fallback fix on a fix-step alias edited during the infra turn", async () => {
     const { repo, goal, goalDir } = setupFlowRepo({
       gates: [{ id: "broken", command: "test -f fixed.txt || exit 126" }],
+      limits: { infraRetrySeconds: 3600 },
       aliases: {
         architect: { harness: "fake", model: "fake-architect" },
         pm: { harness: "fake", model: "fake-pm" },

@@ -101,6 +101,10 @@ gates:
     # environment exported to the command, with each directory created per worktree
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
+    # export+install plus lint's passes measured 746 s on this Windows host;
+    # the 900 s default wall timed it out twice under load (infra r4, task
+    # tier-retry-interval), so the Windows wall matches the tests gate's
+    windowsTimeoutSec: 1800
   - id: schema-validation # the schema gate's name in reds and reruns; it validates this file too
     # the same entry point, with the gate id as its argument
     command: plugins/software-factory/scripts/gates.sh plugins/software-factory schema-validation
