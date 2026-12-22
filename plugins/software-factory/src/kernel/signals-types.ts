@@ -10,6 +10,8 @@ export interface DrainController {
   /** Second signal: kill child process groups; interrupted task turns stay in flight for the relaunch. */
   readonly aborted: boolean;
   readonly interruptedBy?: DrainSignal;
+  /** Aborted on the second signal to cancel in-flight slots and calls. */
+  readonly signal: AbortSignal;
   shouldStop(): boolean;
   /** Signal entrypoint, public so the drain contract is testable without OS signals. */
   handleSignal(signal: DrainSignal): void;

@@ -8,11 +8,12 @@ import type {
   AcquireTimeoutEntry,
   Release,
   SemaphoreDeclaration,
+  SlotHold,
 } from "./semaphores-types.js";
 
 interface Waiter {
   names: readonly string[];
-  resolve: (release: Release) => void;
+  resolve: (release: SlotHold) => void;
   timer?: ReturnType<typeof setTimeout>;
 }
 
@@ -129,6 +130,11 @@ export class Semaphores {
 
   /** Takes every distinct name's count without waiting, or nothing at all. */
   public tryAcquire(names: readonly string[]): Release | undefined {
+    return this.tryAcquireHold(names)?.release;
+  }
+
+  /** Takes every distinct name's count without waiting, with per-name release. */
+  public tryAcquireHold(names: readonly string[]): SlotHold | undefined {
     return this.take(this.distinct(names));
   }
 
@@ -150,10 +156,21 @@ export class Semaphores {
     signal?: AbortSignal,
     timeoutMs?: number,
   ): Promise<Release> {
+    return this.acquireHold(names, signal, timeoutMs).then(
+      (hold) => hold.release,
+    );
+  }
+
+  /** Waits for every distinct name's count together, returning a hold that can release names individually. */
+  public acquireHold(
+    names: readonly string[],
+    signal?: AbortSignal,
+    timeoutMs?: number,
+  ): Promise<SlotHold> {
     const distinct = this.distinct(names);
     if (signal?.aborted) return Promise.reject(new AcquireAborted());
-    const release = this.take(distinct);
-    if (release !== undefined) return Promise.resolve(release);
+    const hold = this.take(distinct);
+    if (hold !== undefined) return Promise.resolve(hold);
     return new Promise((resolve, reject) => {
       const clearTimer = (): void => {
         if (waiter.timer !== undefined) {
@@ -163,10 +180,10 @@ export class Semaphores {
       };
       const waiter: Waiter = {
         names: distinct,
-        resolve: (granted) => {
+        resolve: (hold) => {
           clearTimer();
           signal?.removeEventListener("abort", onAbort);
-          resolve(granted);
+          resolve(hold);
         },
       };
       const onAbort = (): void => {
@@ -213,17 +230,26 @@ export class Semaphores {
     return distinct;
   }
 
-  private take(names: readonly string[]): Release | undefined {
+  private take(names: readonly string[]): SlotHold | undefined {
     for (const name of names) {
       if (this.held(name) >= this.max.get(name)!) return undefined;
     }
     for (const name of names) this.inUse.set(name, this.held(name) + 1);
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      for (const name of names) this.inUse.set(name, this.held(name) - 1);
-      this.pump();
+    const held = new Set(names);
+    const releaseNames = (subset: Iterable<string>): void => {
+      let released = false;
+      for (const name of subset) {
+        if (!held.delete(name)) continue;
+        this.inUse.set(name, this.held(name) - 1);
+        released = true;
+      }
+      if (released) this.pump();
+    };
+    return {
+      release: () => {
+        if (held.size > 0) releaseNames([...held]);
+      },
+      releaseNames,
     };
   }
 
@@ -232,13 +258,13 @@ export class Semaphores {
     let at = 0;
     while (at < this.waiting.length) {
       const waiter = this.waiting[at]!;
-      const release = this.take(waiter.names);
-      if (release === undefined) {
+      const hold = this.take(waiter.names);
+      if (hold === undefined) {
         at += 1;
         continue;
       }
       this.waiting.splice(at, 1);
-      waiter.resolve(release);
+      waiter.resolve(hold);
       at = 0;
     }
   }

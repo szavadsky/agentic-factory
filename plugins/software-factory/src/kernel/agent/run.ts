@@ -25,15 +25,19 @@ export async function runAgentTurn(
   runtime: KernelRuntime,
   spec: AgentTurnSpec,
 ): Promise<AgentTurnResult> {
+  const effective =
+    spec.waitSignal === undefined && runtime.signals !== undefined
+      ? { ...spec, waitSignal: runtime.signals.signal }
+      : spec;
   // The launch log's turn boundaries: the start line before dispatch, the end
   // line once the turn settles, errors included, so a silent log means a dead
   // launch and never a quiet turn.
-  logTurnStart(spec.meta);
+  logTurnStart(effective.meta);
   let stop = "error";
   try {
-    const result = await runAgentTurnInner(runtime, spec);
+    const result = await runAgentTurnInner(runtime, effective);
     stop = describeTurnStop(result);
-    logFailedAttempts(spec.meta, result.record.attempts);
+    logFailedAttempts(effective.meta, result.record.attempts);
     return result;
   } finally {
     logTurnEnd(spec.meta, stop);

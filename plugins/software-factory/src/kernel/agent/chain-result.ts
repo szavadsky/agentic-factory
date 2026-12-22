@@ -3,6 +3,7 @@
 import type { SessionRef, TurnResult } from "../../harness/types.js";
 import { addUsage, reportsUsage, zeroUsage } from "../../harness/usage.js";
 import { noLiveTierCause, tierFailed } from "../flow-context.js";
+import { hasStopFile } from "../launch-bounds.js";
 import type { KernelRuntime } from "../types.js";
 import type { AgentTurnSpec, ChainResult, ChainState, Tier } from "./types.js";
 
@@ -49,6 +50,17 @@ function noLiveTierResult(
   };
 }
 
+/** A turn ended by STOP or abort before any tier call ran. */
+export function cancelledTurnResult(spec: AgentTurnSpec): TurnResult {
+  return {
+    stop: { kind: "cancelled" },
+    text: "",
+    usage: zeroUsage(),
+    model: spec.target.model,
+    attempts: [],
+  };
+}
+
 /** The chain's result, with the no-live-tier cause when no tier ran. */
 export function chainOutcome(
   runtime: KernelRuntime,
@@ -58,7 +70,12 @@ export function chainOutcome(
   result: TurnResult | undefined,
 ): ChainResult {
   if (result === undefined) {
-    result = noLiveTierResult(runtime, spec);
+    result = hasStopFile(runtime)
+      ? cancelledTurnResult(spec)
+      : noLiveTierResult(runtime, spec);
+    absorbChainCall(state, result, spec.target.harness.id);
+  }
+  if (state.usage === undefined) {
     absorbChainCall(state, result, spec.target.harness.id);
   }
   return {

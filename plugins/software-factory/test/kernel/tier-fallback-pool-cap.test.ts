@@ -8,9 +8,11 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
+import { semaphoresFor } from "../../src/kernel/semaphores.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
+import { waitForCondition } from "../helpers/process.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -21,6 +23,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { approver } from "./saga-helpers.js";
+import { oneStepFlow } from "./semaphores-helpers.js";
 import { outcome } from "./test-env.js";
 
 const BASE_ALIASES = {
@@ -226,6 +229,238 @@ describe("pool-cap fallback tiers", () => {
   it(
     "waits while every pool in the chain is at its concurrency cap",
     waitsWhileEveryPoolIsCapped,
+    60_000,
+  );
+});
+
+const CHAIN_ALIASES = {
+  architect: { harness: "a", model: "ma-arch" },
+  pm: { harness: "a", model: "ma-pm" },
+  reviewer: { harness: "b", model: "mb-review" },
+  steward: { harness: "a", model: "ma-steward" },
+};
+
+function subscriptionChainRepo(
+  fallbacks: { harness: string; model: string; subscription: string }[],
+  semaphores: { name: string; max: number }[],
+  harnesses: string[],
+) {
+  return setupFlowRepo({
+    semaphores: [
+      { name: "overall", max: 2 },
+      { name: "step", max: 1 },
+      ...semaphores,
+    ],
+    limits: { overallSemaphore: "overall" },
+    process: oneStepFlow(["step"]),
+    aliases: {
+      ...CHAIN_ALIASES,
+      researcher: {
+        harness: "a",
+        model: "ma",
+        subscription: "pool-a",
+        fallbacks,
+      },
+    },
+    harnessSemaphores: Object.fromEntries(
+      harnesses.map((id) => [id, `harness-${id}`]),
+    ),
+    gates: [],
+  });
+}
+
+const CHAIN_HARNESS_SEMAPHORES = [
+  { name: "harness-a", max: 1 },
+  { name: "harness-b", max: 1 },
+  { name: "harness-c", max: 1 },
+];
+
+const CHAIN_POOL_SEMAPHORES = [
+  { name: "pool-a", max: 1 },
+  { name: "pool-b", max: 1 },
+  { name: "pool-c", max: 1 },
+];
+
+async function fallbackTierAcquiresItsOwnSubscriptionSlot(): Promise<void> {
+  const { repo, goal } = subscriptionChainRepo(
+    [{ harness: "b", model: "mb", subscription: "pool-b" }],
+    [
+      ...CHAIN_POOL_SEMAPHORES.slice(0, 2),
+      ...CHAIN_HARNESS_SEMAPHORES.slice(0, 2),
+    ],
+    ["a", "b"],
+  );
+  const held: (() => void)[] = [];
+  const releaseHeld = () => {
+    for (const release of held.splice(0)) release();
+  };
+  let dispatch: ReturnType<typeof runDispatch> | undefined;
+  try {
+    const a = new FakeHarness({ id: "a" });
+    const b = new FakeHarness({ id: "b" });
+    let primaryCalled!: () => void;
+    const primary = new Promise<void>((resolve) => {
+      primaryCalled = resolve;
+    });
+    a.script(
+      (req) => {
+        primaryCalled();
+        return fakeTurnResult(req, {
+          stop: { kind: "infra", cause: "timeout" },
+        });
+      },
+      { when: whenTurn({ step: "implement" }) },
+    );
+    b.script(
+      (req, ctx) => {
+        ctx.writeOutcome(outcome({ summary: "served by fallback" }));
+        return fakeTurnResult(req);
+      },
+      { when: whenTurn({ step: "implement" }) },
+    );
+    const runtime = await makeRuntime(repo, goal, { a, b });
+    const semaphores = semaphoresFor(runtime.configs);
+    const heldFallback = semaphores.tryAcquire(["pool-b"]);
+    expect(heldFallback).toBeDefined();
+    if (heldFallback === undefined) throw new Error("pool-b was busy");
+    held.push(heldFallback);
+    await writeTask(runtime, task("probe", { type: "fact-finder" }));
+    dispatch = runDispatch(runtime, { ...noBound, iteration: 1 });
+    await primary;
+    await waitForCondition(
+      () => semaphores.held("pool-a") === 0 || b.calls.length > 0,
+      "primary tier slot release",
+    );
+    expect(b.calls).toHaveLength(0);
+    expect(semaphores.held("pool-a")).toBe(0);
+    expect(semaphores.held("harness-a")).toBe(0);
+    expect(semaphores.held("pool-b")).toBe(1);
+    expect(semaphores.held("harness-b")).toBe(0);
+    expect(semaphores.held("overall")).toBe(1);
+    expect(semaphores.held("step")).toBe(1);
+    releaseHeld();
+    const result = await dispatch;
+    dispatch = undefined;
+    expect(result.reason).toBe("boundary");
+    expect(a.calls).toHaveLength(1);
+    expect(b.calls).toHaveLength(1);
+    for (const name of [
+      "overall",
+      "step",
+      "pool-a",
+      "pool-b",
+      "harness-a",
+      "harness-b",
+    ]) {
+      expect(semaphores.held(name)).toBe(0);
+    }
+  } finally {
+    releaseHeld();
+    await dispatch?.catch(() => undefined);
+    cleanupFlowRepo(repo);
+  }
+}
+
+async function admittedFallbackTierAcquiresNextTierSlot(): Promise<void> {
+  const { repo, goal } = subscriptionChainRepo(
+    [
+      { harness: "b", model: "mb", subscription: "pool-b" },
+      { harness: "c", model: "mc", subscription: "pool-c" },
+    ],
+    [...CHAIN_POOL_SEMAPHORES, ...CHAIN_HARNESS_SEMAPHORES],
+    ["a", "b", "c"],
+  );
+  const held: (() => void)[] = [];
+  const releaseHeld = () => {
+    for (const release of held.splice(0)) release();
+  };
+  let dispatch: ReturnType<typeof runDispatch> | undefined;
+  try {
+    const a = new FakeHarness({ id: "a" });
+    const b = new FakeHarness({ id: "b" });
+    const c = new FakeHarness({ id: "c" });
+    let fallbackCalled!: () => void;
+    const fallback = new Promise<void>((resolve) => {
+      fallbackCalled = resolve;
+    });
+    a.script(
+      (req) =>
+        fakeTurnResult(req, { stop: { kind: "infra", cause: "timeout" } }),
+      { when: whenTurn({ step: "implement" }) },
+    );
+    b.script(
+      (req) => {
+        fallbackCalled();
+        return fakeTurnResult(req, {
+          stop: { kind: "infra", cause: "timeout" },
+        });
+      },
+      { when: whenTurn({ step: "implement" }) },
+    );
+    c.script(
+      (req, ctx) => {
+        ctx.writeOutcome(outcome({ summary: "served by next tier" }));
+        return fakeTurnResult(req);
+      },
+      { when: whenTurn({ step: "implement" }) },
+    );
+    const runtime = await makeRuntime(repo, goal, { a, b, c });
+    const semaphores = semaphoresFor(runtime.configs);
+    const heldPrimary = semaphores.tryAcquire(["pool-a"]);
+    const heldNext = semaphores.tryAcquire(["pool-c"]);
+    expect(heldPrimary).toBeDefined();
+    expect(heldNext).toBeDefined();
+    if (heldPrimary === undefined || heldNext === undefined)
+      throw new Error("pool slot was busy");
+    held.push(heldPrimary, heldNext);
+    await writeTask(runtime, task("probe", { type: "fact-finder" }));
+    dispatch = runDispatch(runtime, { ...noBound, iteration: 1 });
+    await fallback;
+    await waitForCondition(
+      () => semaphores.held("pool-b") === 0 || c.calls.length > 0,
+      "admitted fallback tier slot release",
+    );
+    expect(a.calls).toHaveLength(0);
+    expect(c.calls).toHaveLength(0);
+    expect(semaphores.held("pool-b")).toBe(0);
+    expect(semaphores.held("harness-b")).toBe(0);
+    expect(semaphores.held("pool-c")).toBe(1);
+    expect(semaphores.held("harness-c")).toBe(0);
+    expect(semaphores.held("overall")).toBe(1);
+    expect(semaphores.held("step")).toBe(1);
+    releaseHeld();
+    const result = await dispatch;
+    dispatch = undefined;
+    expect(result.reason).toBe("boundary");
+    expect(b.calls).toHaveLength(1);
+    expect(c.calls).toHaveLength(1);
+    for (const name of [
+      "overall",
+      "step",
+      "pool-b",
+      "pool-c",
+      "harness-b",
+      "harness-c",
+    ]) {
+      expect(semaphores.held(name)).toBe(0);
+    }
+  } finally {
+    releaseHeld();
+    await dispatch?.catch(() => undefined);
+    cleanupFlowRepo(repo);
+  }
+}
+
+describe("fallback subscription semaphores", () => {
+  it(
+    "releases the primary tier slot and acquires the fallback tier's slot, waiting while it is capped",
+    fallbackTierAcquiresItsOwnSubscriptionSlot,
+    60_000,
+  );
+
+  it(
+    "releases an admitted fallback tier's slot and acquires the next tier's slot, waiting while it is capped",
+    admittedFallbackTierAcquiresNextTierSlot,
     60_000,
   );
 });

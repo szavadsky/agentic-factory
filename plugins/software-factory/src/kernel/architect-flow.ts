@@ -23,6 +23,7 @@ import { boundaryResult } from "./boundary-state.js";
 import { writePack } from "./boundary-stage.js";
 import type { BoundaryResult, ConsultContext } from "./boundary-types.js";
 import {
+  reconcileArchitectPlans,
   reviewChangedPlans,
   returnStepFindings,
   runPmStage,
@@ -293,6 +294,10 @@ async function runCustomStep(
   if (stop?.kind === "infra" && !result.outcome) {
     return customStepInfraBlocked(context, fresh, stop);
   }
+  if (stop?.kind === "cancelled" && !result.outcome) {
+    const stopped = earlyFlowResult(context);
+    if (stopped) return stopped;
+  }
   collectStepFindings(context, fresh, result.outcome);
   if (preparesPack && result.outcome?.status === "done") {
     context.packFullSections = packFullSectionsOf(result.outcome);
@@ -325,8 +330,21 @@ async function runArchitectAndTail(
   if (hasStopFile(context.runtime)) return undefined;
   const architect = await runArchitectStage(context, steps);
   if (architect) return architect;
+  const cancelled =
+    context.architect?.record.stop?.kind === "cancelled" &&
+    !context.architect.outcome;
+  if (cancelled) {
+    await reconcileArchitectPlans(context);
+    const stopped = earlyFlowResult(context);
+    if (stopped) return stopped;
+    return boundaryResult(context, "blocked", {
+      cause: "architect turn was cancelled before an outcome",
+    });
+  }
   const settled = await settleArchitectStage(context);
   if (settled) return settled;
+  const stopped = earlyFlowResult(context);
+  if (stopped) return stopped;
   if (!passPlan.direction || hasStopFile(context.runtime)) return undefined;
   return runConsults(context);
 }
