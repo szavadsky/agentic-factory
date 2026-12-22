@@ -6,9 +6,9 @@
  * `README.md`, `CONTRIBUTING.md`, `docs/` (including `docs/intent/`) and
  * `INTENT.md`; each plugin contributes its README, `skills/` and `docs/`.
  *
- * The lint gate runs in an exported package, so `FACTORY_TREE_ROOT` names the
- * checkout that holds the root docs. A direct run walks up from the package to
- * the repository root.
+ * The lint gate runs directly in the dirty worktree, walking up from the
+ * package to the repository root; a package-only export (gates.sh) names the
+ * checkout holding the root docs in `FACTORY_TREE_ROOT`.
  */
 import fs from "node:fs";
 import path from "node:path";

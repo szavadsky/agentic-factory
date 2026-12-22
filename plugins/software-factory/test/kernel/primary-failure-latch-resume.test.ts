@@ -54,7 +54,7 @@ function writeSlugFile(
 
 async function resumedRoundSameLaunchKeepsSessionHarness(): Promise<void> {
   const { repo, goal } = setupFlowRepo({
-    limits: {},
+    limits: { infraRetrySeconds: 3600 },
     aliases: ALIASES,
   });
   try {
@@ -168,7 +168,7 @@ async function resumedRoundSameLaunchKeepsSessionHarness(): Promise<void> {
 
 async function resumedRoundAcrossFreshLaunch(): Promise<void> {
   const { repo, goal } = setupFlowRepo({
-    limits: {},
+    limits: { infraRetrySeconds: 3600 },
     aliases: ALIASES,
   });
   try {
@@ -252,7 +252,7 @@ async function resumedRoundAcrossFreshLaunch(): Promise<void> {
 async function preResolvedTargetKeepsSessionAfterConcurrentLatch(): Promise<void> {
   const { repo, goal } = setupFlowRepo({
     semaphores: [{ name: "overall", max: 2 }],
-    limits: { overallSemaphore: "overall" },
+    limits: { overallSemaphore: "overall", infraRetrySeconds: 3600 },
     aliases: ALIASES,
   });
   try {

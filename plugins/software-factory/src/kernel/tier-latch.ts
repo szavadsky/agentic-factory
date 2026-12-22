@@ -1,6 +1,7 @@
 /** Non-quota tier failure latch: cooldown, one due probe, and probe settling. */
 
 import type { Harness, ModelRef, Stop } from "../harness/types.js";
+import { effectiveInfraRetryMs } from "./launch-bounds.js";
 import type { PoolReset } from "./quota-pools-types.js";
 import type {
   TierCall,
@@ -21,9 +22,6 @@ export function tierKey(tier: {
   const modelId = typeof tier.model === "string" ? tier.model : tier.model.id;
   return `${harnessId}\u0000${modelId}\u0000${tier.effort ?? ""}`;
 }
-
-/** How long a non-quota tier failure stays cooling before one probe may test the leg again. */
-export const TIER_RECOVERY_COOLDOWN_MS = 5 * 60_000;
 
 function tierNow(runtime: KernelRuntime, now?: number): number {
   return now ?? runtime.now?.() ?? Date.now();
@@ -63,7 +61,7 @@ export function latchFailedTier(
   if (!runtime.failedTiers) runtime.failedTiers = new Map();
   const key = tierKey(tier);
   const stored = runtime.failedTiers.get(key);
-  const resetAt = tierNow(runtime, now) + TIER_RECOVERY_COOLDOWN_MS;
+  const resetAt = tierNow(runtime, now) + effectiveInfraRetryMs(runtime);
   runtime.failedTiers.set(key, {
     resetAt:
       stored === undefined || stored.probing === true
@@ -112,7 +110,7 @@ export function settleTierProbe(
   if (outcome === "served") pools.delete(key);
   else if (outcome === "failed")
     pools.set(key, {
-      resetAt: tierNow(runtime, now) + TIER_RECOVERY_COOLDOWN_MS,
+      resetAt: tierNow(runtime, now) + effectiveInfraRetryMs(runtime),
     });
   else pools.set(key, { resetAt: claim.resetAt });
   return true;
