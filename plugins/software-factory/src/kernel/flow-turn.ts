@@ -1,9 +1,8 @@
 /**
  * The turn's timeouts, tracked harnesses and post-turn settlement:
- * containment, the resolve or pending merge, and the commit.
+ * the resolve or pending merge, the commit, and settling a turn that ended on another branch.
  * The prompt vars live in `flow-turn-vars.ts`.
  */
-import path from "node:path";
 import type { SessionRef } from "../harness/types.js";
 import { unmergedFiles } from "../core/git/merge.js";
 import { runAgentTurn } from "./agent.js";
@@ -27,10 +26,9 @@ import {
 } from "./merge-conflict.js";
 import { flowStepOutcomeContract } from "./outcome.js";
 import { taskOutcomeSchema } from "./outcome-schemas.js";
-import { isDecideStep } from "./pending-signal.js";
 import { materialHash } from "./task-material.js";
 import type { StepRecord } from "./types.js";
-import { containmentViolation, settleApprovedBranch } from "./worktree.js";
+import { headTreePair, settleTaskBranches } from "./worktree.js";
 
 /** Every tier harness is wrapped in one shared orphan account for the turn. */
 export function trackedTarget(run: StepRun) {
@@ -51,21 +49,30 @@ export function trackedTarget(run: StepRun) {
   };
 }
 
-/** Containment: a turn may change its own worktree, never a shared checkout. */
-async function containmentBreach(run: StepRun): Promise<string | undefined> {
-  const { runtime, ensured } = run;
-  const branches = new Map(
-    ensured.repos.map((repo) => [path.resolve(repo.path), repo.branch]),
-  );
-  run.breach = await containmentViolation(
-    runtime,
-    ensured.path,
-    isDecideStep(run.step)
-      ? (start) => start.branch
-      : (start) => branches.get(path.resolve(start.path)) ?? ensured.branch,
-    run.contained!,
-  );
-  return run.breach;
+function withBranchFailure<T extends { ok?: boolean; cause?: unknown }>(
+  settled: T,
+  failure: string | undefined,
+): T {
+  return failure === undefined || settled.cause !== undefined
+    ? settled
+    : ({
+        ...settled,
+        ok: false,
+        cause: makeCause("merge-failed", failure),
+      } as T);
+}
+
+/** Settles every repo's branch, then re-reads the primary head/tree when the settle moved HEAD past the commit commitTurn captured. */
+async function settleAndRefresh<
+  T extends { commit?: string; cause?: unknown; tree?: string },
+>(run: StepRun, settled: T): Promise<T> {
+  const failure = await settleTaskBranches(run.ensured.repos);
+  if (failure !== undefined) return withBranchFailure(settled, failure);
+  if (settled.commit === undefined) return settled;
+  const pair = await headTreePair(run.ensured.path);
+  return pair.head === settled.commit
+    ? settled
+    : { ...settled, commit: pair.head, tree: pair.tree };
 }
 
 /** The resolve turn's merge: its settle hook records the commit and its outside files. */
@@ -115,10 +122,10 @@ async function commitTurn(
 }
 
 /**
- * The settle hook: reap a timed-out orphan, containment, the merge or commit,
- * and session compaction. Every outcome commits its worktree files — success,
- * failure, abort, breach, timeout — so the next turn starts from the committed
- * tree.
+ * The settle hook: reap a timed-out orphan, the merge or commit, session
+ * compaction, and settling a branch-switching turn onto its task branch.
+ * Every outcome commits its worktree files — success, failure, abort,
+ * timeout — so the next turn starts from the committed tree.
  */
 function settleTurn(run: StepRun) {
   return async (
@@ -127,10 +134,7 @@ function settleTurn(run: StepRun) {
     live: SessionRef | undefined,
   ) => {
     if (run.tracked!.timedOut()) await run.tracked!.waitSettled();
-    const breach = await containmentBreach(run);
-    const cause = breach ? makeCause("containment", breach) : undefined;
     if (run.resolve) {
-      if (cause) return { ok: false, cause };
       if (
         run.tracked!.timedOut() &&
         (await unmergedFiles(run.ensured.path)).length > 0
@@ -138,14 +142,12 @@ function settleTurn(run: StepRun) {
         // An unfinished resolution stays in flight for the retry turn.
         return {};
       }
-      return finishResolveMerge(run);
+      return settleAndRefresh(run, await finishResolveMerge(run));
     }
     const staged = !run.pendingResolve || (await stagePendingMerges(run));
     if (!staged) return {};
     const settled = await commitTurn(run, outcome, live);
-    return cause
-      ? { ...settled, ok: false, cause: settled.cause ?? cause }
-      : settled;
+    return settleAndRefresh(run, settled);
   };
 }
 
@@ -261,71 +263,16 @@ async function settlePendingTurn(
   return (await pendingMergeLanded(run)) ? undefined : {};
 }
 
-/**
- * Settles a decider-approved branch onto the task branch. Returns false when
- * the guard does not apply or the branch settles; returns true after parking
- * the task when the branch cannot settle.
- */
-async function parkUnsettledApprove(
-  run: StepRun,
-  result: Awaited<ReturnType<typeof runTurn>>,
-): Promise<boolean> {
-  if (
-    run.breach ||
-    !isDecideStep(run.step) ||
-    run.state.pendingSignal?.kind !== "containment" ||
-    result.record.outcome?.status === undefined ||
-    result.record.outcome.verdict !== "approve"
-  )
-    return false;
-  for (const repo of run.ensured.repos) {
-    const failure = await settleApprovedBranch(repo.path, repo.branch);
-    if (failure === undefined) continue;
-    await parkTask(
-      run.runtime,
-      taskMeta(run.task, run.state, run.iteration),
-      makeCause(
-        "containment",
-        `decider-approved branch does not settle onto the task branch in ${repo.path}: ${failure}`,
-      ),
-      turnParkEvidence(run, "approve"),
-    );
-    return true;
-  }
-  return false;
-}
-
 /** The outcome's verdict when it carries one, otherwise its status. */
 function outcomeVerdict(outcome: StepRecord["outcome"]): string | undefined {
   return outcome?.verdict ?? outcome?.status;
 }
 
-/** Post-turn: containment breach, then the merge states the turn may have settled. */
+/** Post-turn: a failed turn parks with its cause; the merge states the turn may have settled are handled by the caller. */
 export async function settleAfterTurn(
   run: StepRun,
   result: Awaited<ReturnType<typeof runTurn>>,
 ): Promise<TaskActionResult | undefined> {
-  if (await parkUnsettledApprove(run, result)) return {};
-  if (run.breach) {
-    // A plain flow step's breach is recorded on the turn: the decider owns the
-    // approve/changes/reject call. A resolve or pending-resolve turn parks now.
-    if (
-      run.flow.steps.some((step) => step.id === run.step.id) &&
-      !run.resolve &&
-      !run.resolveStep &&
-      !run.pendingResolve
-    )
-      return {};
-    if (run.pendingResolve || run.resolve) await abortMerge(run.ensured.path);
-    await abortPendingMerges(run);
-    await parkTask(
-      run.runtime,
-      taskMeta(run.task, run.state, run.iteration),
-      makeCause("containment", run.breach),
-      turnParkEvidence(run, outcomeVerdict(result.outcome)),
-    );
-    return {};
-  }
   const infra = result.record.stop?.kind === "infra";
   const failure =
     result.record.ok === false && !infra ? result.record.cause : undefined;

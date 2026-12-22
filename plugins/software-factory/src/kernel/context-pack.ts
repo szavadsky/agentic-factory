@@ -20,7 +20,6 @@ export {
   openConcerns,
   partitionConcerns,
 } from "./context-pack/misc.js";
-export { outsideChanges } from "./context-pack/outside-changes.js";
 export {
   formatOpenConcern,
   formatPlanFinding,
@@ -44,7 +43,6 @@ export type {
   ContextPackInput,
   EpicSummaryRef,
   IntentChange,
-  OutsideChange,
   PlanCheckPack,
   PlanReviewPack,
   SpikeFinding,

@@ -1,4 +1,4 @@
-/** The worktree and containment public surface; the implementation is split under `worktree/`. */
+/** The worktree public surface; the implementation is split under `worktree/`. */
 
 export {
   BaseFollowConflictError,
@@ -18,15 +18,7 @@ export {
   releaseMergeScratchSlot,
 } from "./worktree/merge-slots.js";
 export { addWorktree } from "./worktree/add.js";
-export {
-  containmentSnapshot,
-  containmentViolation,
-  settleApprovedBranch,
-} from "./worktree/containment-checks.js";
-export {
-  DEFAULT_CONTAINMENT_IGNORE,
-  resolveContainmentIgnore,
-} from "./worktree/containment-ignore.js";
+export { settleTaskBranches } from "./worktree/heal.js";
 export {
   cutScratchPath,
   cutScratchRoot,

@@ -1,0 +1,1 @@
+- Containment snapshot checks are removed: agents are no longer policed for writes outside their worktree, the `repo.containment` config key is gone (a repo.yaml still naming it now fails strict validation), and a turn that ends on another branch is settled mechanically onto its task branch at turn end instead of going to the decider.

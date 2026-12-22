@@ -22,8 +22,6 @@ import { loadPrompts } from "../../src/kernel/prompts.js";
 import { createArtifactStore } from "../../src/kernel/store-backend.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import {
-  containmentSnapshot,
-  containmentViolation,
   ensureTaskWorktree,
   repoTaskWorktreePath,
   taskWorktreesRoot,
@@ -129,113 +127,6 @@ describe("multi-repo prompts", () => {
           repositoryId(runtime.repoPaths[index]!.repoRoot),
         );
       }
-    } finally {
-      cleanupWorkspace(workspace);
-    }
-  }, 60_000);
-});
-
-describe("multi-repo containment", () => {
-  it("allows every repo's worktree and refuses a combined-parent write or a branch switch", async () => {
-    const workspace = makeWorkspace(2, [
-      { id: "readme", command: "test -f README.md" },
-    ]);
-    try {
-      const runtime = await makeRepoSetRuntime(
-        workspace.projects[0]!,
-        workspace.goal,
-      );
-      for (const repo of workspace.projects)
-        repo.createBranch(runtime.paths.integrationBranch);
-      const file = task("alpha");
-      const ensured = await ensureTaskWorktree(runtime, file);
-      expect(ensured.error).toBeUndefined();
-      const combined = taskWorktreesRoot(runtime, file.slug);
-      expect(ensured.combinedPath).toBe(combined);
-      expect(ensured.repos).toHaveLength(2);
-
-      const siblingPaths = runtime.repoPaths[1]!;
-      workspace.projects[1]!.git([
-        "worktree",
-        "add",
-        siblingPaths.goalCheckout,
-        runtime.paths.integrationBranch,
-      ]);
-
-      const snapshot = await containmentSnapshot(runtime, ensured.path);
-      expect(snapshot.worktrees).toHaveLength(2);
-      expect(snapshot.checkouts?.map((entry) => entry.path)).toContain(
-        siblingPaths.goalCheckout,
-      );
-
-      const sibling = ensured.repos[1]!.path;
-      fs.writeFileSync(path.join(sibling, "sibling.txt"), "task work\n");
-      expect(
-        await containmentViolation(
-          runtime,
-          ensured.path,
-          ensured.branch,
-          snapshot,
-        ),
-      ).toBeUndefined();
-
-      const checkoutStray = path.join(siblingPaths.goalCheckout, "stray.txt");
-      fs.writeFileSync(checkoutStray, "outside\n");
-      const checkout = await containmentViolation(
-        runtime,
-        ensured.path,
-        ensured.branch,
-        snapshot,
-      );
-      expect(checkout).toBeUndefined();
-      const checkoutIncidents = (await runtime.store.listRecords()).filter(
-        (r) => r.step === "containment",
-      );
-      expect(checkoutIncidents).toHaveLength(1);
-      expect(checkoutIncidents[0]!.cause?.kind).toBe("outside-change");
-      expect(checkoutIncidents[0]!.cause?.detail).toContain(
-        siblingPaths.goalCheckout,
-      );
-      expect(checkoutIncidents[0]!.cause?.detail).toContain(
-        "files changed outside the worktree",
-      );
-      expect(checkoutIncidents[0]!.cause?.detail).toContain("stray.txt");
-      fs.rmSync(checkoutStray);
-
-      const stray = path.join(combined, "stray.txt");
-      fs.writeFileSync(stray, "outside\n");
-      const outside = await containmentViolation(
-        runtime,
-        ensured.path,
-        ensured.branch,
-        snapshot,
-      );
-      expect(outside).toContain("outside the repo worktrees");
-      expect(outside).toContain("stray.txt");
-      fs.rmSync(stray);
-
-      const strayDir = path.join(combined, "stray-dir");
-      fs.mkdirSync(strayDir);
-      const directory = await containmentViolation(
-        runtime,
-        ensured.path,
-        ensured.branch,
-        snapshot,
-      );
-      expect(directory).toContain("stray-dir");
-      fs.rmdirSync(strayDir);
-
-      workspace.projects[1]!.git(["checkout", "-b", "rogue"], { cwd: sibling });
-      const branch = await containmentViolation(
-        runtime,
-        ensured.path,
-        ensured.branch,
-        snapshot,
-      );
-      expect(branch).toContain(
-        'not the task branch "factory-task/multi/alpha"',
-      );
-      expect(branch).toContain(sibling);
     } finally {
       cleanupWorkspace(workspace);
     }

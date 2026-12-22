@@ -12,7 +12,6 @@ import {
   DEFAULT_ALIASES,
   cleanupFlowRepo,
   makeRuntime,
-  scriptDecider,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
@@ -196,7 +195,7 @@ describe("every turn end commits its worktree", () => {
   );
 
   it.skipIf(process.platform === "win32")(
-    "a breaching turn commits its worktree files before the decider rejects it",
+    "a branch-switching turn commits its files and settles onto its task branch with no decider",
     async () => {
       let worktree = "";
       await runDispatchScenario({
@@ -215,17 +214,24 @@ describe("every turn end commits its worktree", () => {
             );
             return fakeTurnResult(req);
           });
-          scriptDecider(harness, {
-            verdict: "reject",
-            summary: "rogue branch stands",
-          });
           scriptStallLeave(harness, ["task"]);
         },
         assert: ({ records, state, repo }) => {
-          expect(state.tasks.task!.status).toBe("parked");
-          expect(causeText(state.tasks.task!.cause)).toContain("containment:");
+          expect(state.tasks.task!.status).not.toBe("parked");
+          expect(
+            records.some((entry) => entry.cause?.kind === "containment"),
+          ).toBe(false);
           const record = implementRecord(records, "task");
-          expect(record.ok).toBe(false);
+          expect(record.cause?.kind).not.toBe("containment");
+          const branch = repo
+            .git(["rev-parse", "--abbrev-ref", "HEAD"], { cwd: worktree })
+            .stdout.trim();
+          expect(branch).toContain("factory-task/");
+          expect(
+            repo
+              .git(["show", `${branch}:task.txt`], { cwd: worktree })
+              .stdout.trim(),
+          ).toBe("task");
           expect(record.commit).toBeDefined();
           expect(
             repo
@@ -235,6 +241,175 @@ describe("every turn end commits its worktree", () => {
           expect(
             repo.git(["status", "--porcelain"], { cwd: worktree }).stdout,
           ).toBe("");
+        },
+      });
+    },
+    60_000,
+  );
+});
+
+describe("branch-switch settle at turn end", () => {
+  it.skipIf(process.platform === "win32")(
+    "a diverged branch-switching turn merges onto its task branch at turn end",
+    async () => {
+      let worktree = "";
+      let taskBranch = "";
+      await runDispatchScenario({
+        tasks: [
+          task("task", {
+            scope: ["task.txt", "rogue.txt", "rogue2.txt"],
+          }),
+        ],
+        script: (harness, { repo }) => {
+          harness.script((req, ctx) => {
+            worktree = req.cwd!;
+            taskBranch = repo
+              .git(["rev-parse", "--abbrev-ref", "HEAD"], { cwd: req.cwd! })
+              .stdout.trim();
+            fs.writeFileSync(
+              path.join(req.cwd!, "task.txt"),
+              "task base\n",
+              "utf8",
+            );
+            repo.git(["add", "task.txt"], { cwd: req.cwd! });
+            repo.git(["commit", "-m", "base"], { cwd: req.cwd! });
+            repo.git(["checkout", "-b", "rogue"], { cwd: req.cwd! });
+            fs.writeFileSync(
+              path.join(req.cwd!, "rogue.txt"),
+              "rogue\n",
+              "utf8",
+            );
+            repo.git(["add", "rogue.txt"], { cwd: req.cwd! });
+            repo.git(["commit", "-m", "rogue"], { cwd: req.cwd! });
+            repo.git(["checkout", taskBranch], { cwd: req.cwd! });
+            fs.writeFileSync(
+              path.join(req.cwd!, "task.txt"),
+              "task v2\n",
+              "utf8",
+            );
+            repo.git(["add", "task.txt"], { cwd: req.cwd! });
+            repo.git(["commit", "-m", "task v2"], { cwd: req.cwd! });
+            repo.git(["checkout", "rogue"], { cwd: req.cwd! });
+            fs.writeFileSync(
+              path.join(req.cwd!, "rogue2.txt"),
+              "rogue2\n",
+              "utf8",
+            );
+            ctx.writeOutcome(
+              outcome({
+                summary: "implemented",
+                changeSummary: "add rogue2.txt",
+              }),
+            );
+            return fakeTurnResult(req);
+          });
+          scriptStallLeave(harness, ["task"]);
+        },
+        assert: ({ state, repo }) => {
+          expect(state.tasks.task!.status).not.toBe("parked");
+          expect(
+            repo
+              .git(["show", `${taskBranch}:task.txt`], { cwd: worktree })
+              .stdout.trim(),
+          ).toBe("task v2");
+          expect(
+            repo
+              .git(["show", `${taskBranch}:rogue.txt`], { cwd: worktree })
+              .stdout.trim(),
+          ).toBe("rogue");
+          expect(
+            repo
+              .git(["show", `${taskBranch}:rogue2.txt`], { cwd: worktree })
+              .stdout.trim(),
+          ).toBe("rogue2");
+        },
+      });
+    },
+    60_000,
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "a branch-switching turn whose settle conflicts parks merge-failed, keeps its commits on the foreign branch, and is not landed by the steward",
+    async () => {
+      let worktree = "";
+      let taskBranch = "";
+      await runDispatchScenario({
+        tasks: [
+          task("task", {
+            scope: ["task.txt", "rogue.txt", "rogue2.txt"],
+          }),
+        ],
+        script: (harness, { repo }) => {
+          harness.script((req, ctx) => {
+            worktree = req.cwd!;
+            taskBranch = repo
+              .git(["rev-parse", "--abbrev-ref", "HEAD"], { cwd: req.cwd! })
+              .stdout.trim();
+            fs.writeFileSync(
+              path.join(req.cwd!, "task.txt"),
+              "task base\n",
+              "utf8",
+            );
+            repo.git(["add", "task.txt"], { cwd: req.cwd! });
+            repo.git(["commit", "-m", "base"], { cwd: req.cwd! });
+            repo.git(["checkout", "-b", "rogue"], { cwd: req.cwd! });
+            fs.writeFileSync(
+              path.join(req.cwd!, "task.txt"),
+              "rogue\n",
+              "utf8",
+            );
+            repo.git(["add", "task.txt"], { cwd: req.cwd! });
+            repo.git(["commit", "-m", "rogue"], { cwd: req.cwd! });
+            repo.git(["checkout", taskBranch], { cwd: req.cwd! });
+            fs.writeFileSync(
+              path.join(req.cwd!, "task.txt"),
+              "task v2\n",
+              "utf8",
+            );
+            repo.git(["add", "task.txt"], { cwd: req.cwd! });
+            repo.git(["commit", "-m", "task v2"], { cwd: req.cwd! });
+            repo.git(["checkout", "rogue"], { cwd: req.cwd! });
+            fs.writeFileSync(
+              path.join(req.cwd!, "rogue2.txt"),
+              "rogue2\n",
+              "utf8",
+            );
+            ctx.writeOutcome(
+              outcome({
+                summary: "implemented",
+                changeSummary: "add rogue2.txt",
+              }),
+            );
+            return fakeTurnResult(req);
+          });
+          scriptStallLeave(harness, ["task"]);
+        },
+        assert: ({ records, state, repo }) => {
+          expect(state.tasks.task!.status).toBe("parked");
+          expect(implementRecord(records, "task").cause?.kind).toBe(
+            "merge-failed",
+          );
+          expect(
+            records.some(
+              (entry) =>
+                entry.slug === "task" && entry.step === "merge" && entry.ok,
+            ),
+          ).toBe(false);
+          expect(
+            repo
+              .git(["show", `${taskBranch}:task.txt`], { cwd: worktree })
+              .stdout.trim(),
+          ).toBe("task v2");
+          expect(
+            repo
+              .git(["show", "rogue:task.txt"], { cwd: worktree })
+              .stdout.trim(),
+          ).toBe("rogue");
+          expect(
+            repo
+              .git(["show", "rogue:rogue2.txt"], { cwd: worktree })
+              .stdout.trim(),
+          ).toBe("rogue2");
         },
       });
     },

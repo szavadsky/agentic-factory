@@ -37,10 +37,7 @@ export const SECTION_HEADINGS = {
   spikeFindings: "## Spike findings",
   taskFiles: "## Task files",
 } as const satisfies Record<
-  Exclude<
-    PackSection,
-    "planReview" | "codeMap" | "parked" | "debts" | "outsideChanges"
-  >,
+  Exclude<PackSection, "planReview" | "codeMap" | "parked" | "debts">,
   string
 >;
 
@@ -58,8 +55,6 @@ export function sectionHeading(
       return prompts.render("pack-parked-by-cause", {}).trimEnd();
     case "debts":
       return prompts.render("pack-debt-register", {}).trimEnd();
-    case "outsideChanges":
-      return prompts.render("pack-outside-changes", {}).trimEnd();
     default:
       return SECTION_HEADINGS[section];
   }

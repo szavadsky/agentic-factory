@@ -17,6 +17,7 @@ import type { VerdictEditDelta } from "../verdict-edit-types.js";
  * A park or failure cause, closed by `kind`: the kernel switches on it and
  * never on `detail`. `detail` is free text for prompts, summaries and records.
  */
+// "containment" and "outside-change" are legacy kinds: accepted on stored records (old goals still parse and their waste/metrics still count), but never produced — snapshot containment enforcement was removed; see NoRestrictionWithoutIntent.
 export const causeKindSchema = z.enum([
   "gates",
   "conflict",
