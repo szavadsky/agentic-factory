@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { runProcess } from "../../core/proc.js";
+import { logger } from "../../core/logger.js";
 import { hostOs, type SandboxCommand } from "../../core/os/index.js";
 import { installLspConfig } from "./lsp.js";
 import type { ModelRef } from "../types.js";
@@ -68,21 +69,34 @@ export class OmpRuntime {
 
   models(): Promise<any[]> {
     if (!this.modelsCache) {
-      this.modelsCache = (async () => {
+      const catalog = async (): Promise<any[]> => {
         const result = await runProcess({
           cmd: [this.binary, "models", "--json"],
           cwd: process.cwd(),
           sandbox: this.sandboxFor(process.cwd()),
-          timeoutSec: 60,
+          timeoutSec: 120,
           maxOutputBytes: 4 * 1024 * 1024,
         });
         if (result.code !== 0 || result.cleanupUnresolved) {
+          const why = result.timedOut ? "timed out" : `exit ${result.code}`;
           throw new Error(
-            `omp models --json failed (exit ${result.code}): ${result.stderr.slice(0, 500)}${result.cleanupUnresolved ? `; ${result.cleanupUnresolved}` : ""}`,
+            `omp models --json failed (${why}): ${result.stderr.slice(0, 500)}${result.cleanupUnresolved ? `; ${result.cleanupUnresolved}` : ""}`,
           );
         }
         const parsed = JSON.parse(result.stdout);
         return Array.isArray(parsed.models) ? parsed.models : [];
+      };
+      this.modelsCache = (async () => {
+        try {
+          return await catalog();
+        } catch (err) {
+          // A saturated host stretches this ~20s catalog past its timeout;
+          // one retry keeps host noise from refusing the launch.
+          logger.warn(
+            `[factory] omp models probe failed, retrying once: ${err instanceof Error ? err.message : String(err)}`,
+          );
+          return await catalog();
+        }
       })();
       this.modelsCache.catch(() => {
         this.modelsCache = undefined;
