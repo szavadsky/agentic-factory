@@ -316,6 +316,8 @@
         "test/kernel/reclaim.test.ts",
         "test/kernel/worktree-reclaim-lock.test.ts",
         "test/kernel/reclaim-wiring.test.ts",
+        "test/kernel/folder-reclaim.test.ts",
+        "test/kernel/folder-reclaim-e2e.test.ts",
         "test/kernel/goal-worktree-cleanup.test.ts",
         "test/kernel/worktree-registration.test.ts",
         "test/kernel/worktree-head-heal.test.ts"

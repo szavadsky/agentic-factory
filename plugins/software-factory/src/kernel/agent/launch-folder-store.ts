@@ -1,4 +1,4 @@
-/** Atomic full-folder preparation and its exclusive prepare lock. */
+/** Atomic full-folder preparation, removal, and their exclusive prepare lock. */
 
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -11,6 +11,7 @@ import {
   processIdentity,
   releaseLock,
 } from "@osdlc/file-lock";
+import { isENOENT } from "../../core/fs.js";
 import { hostOs } from "../../core/os/index.js";
 
 const PREPARE_LOCK = ".prepare.lock";
@@ -70,6 +71,30 @@ function prepareStaleRule(): (held: HeldLock<PrepareLock>) => boolean {
   };
 }
 
+function claimPrepareLock(folderPath: string): {
+  lockPath: string;
+  token: string;
+} {
+  const lockPath = path.join(folderPath, PREPARE_LOCK);
+  const startedAt = processIdentity(process.pid);
+  const lockContent: PrepareLock = {
+    pid: process.pid,
+    host: os.hostname(),
+    ...(startedAt !== null ? { startedAt } : {}),
+  };
+  const claim = claimLock<PrepareLock>(lockPath, lockContent, {
+    isStale: prepareStaleRule(),
+  });
+  if (!claim.ok) {
+    const holder = claim.holder?.content?.pid;
+    throw new Error(
+      `launch folder prepare already in progress for ${folderPath}` +
+        (holder !== undefined ? ` (pid ${holder})` : ""),
+    );
+  }
+  return { lockPath, token: claim.token };
+}
+
 function renameSyncRetry(from: string, to: string): void {
   const transient = new Set(["EPERM", "EBUSY", "EACCES"]);
   for (let attempt = 1; ; attempt++) {
@@ -115,23 +140,7 @@ export function prepareFolderSync(
   manifestText: string,
 ): void {
   fs.mkdirSync(folderPath, { recursive: true });
-  const lockPath = path.join(folderPath, PREPARE_LOCK);
-  const startedAt = processIdentity(process.pid);
-  const lockContent: PrepareLock = {
-    pid: process.pid,
-    host: os.hostname(),
-    ...(startedAt !== null ? { startedAt } : {}),
-  };
-  const claim = claimLock<PrepareLock>(lockPath, lockContent, {
-    isStale: prepareStaleRule(),
-  });
-  if (!claim.ok) {
-    const holder = claim.holder?.content?.pid;
-    throw new Error(
-      `launch folder prepare already in progress for ${folderPath}` +
-        (holder !== undefined ? ` (pid ${holder})` : ""),
-    );
-  }
+  const lock = claimPrepareLock(folderPath);
   try {
     const stepsDir = path.join(folderPath, "steps");
     fs.mkdirSync(stepsDir, { recursive: true });
@@ -162,6 +171,55 @@ export function prepareFolderSync(
     }
     writeTextSync(path.join(folderPath, "manifest.yaml"), manifestText);
   } finally {
-    releaseLock(lockPath, claim.token);
+    releaseLock(lock.lockPath, lock.token);
   }
+}
+
+/**
+ * Removes one retired launch folder under the same exclusive prepare lock.
+ * Returns `false` if the folder is already gone; throws loudly if a live
+ * prepare holds the lock or deletion fails. `manifest.yaml` is deleted last
+ * so a partial failure still leaves owner identity readable for retry.
+ */
+export function removeFolderSync(folderPath: string): boolean {
+  if (!fs.existsSync(folderPath)) return false;
+  let lock: { lockPath: string; token: string };
+  try {
+    lock = claimPrepareLock(folderPath);
+  } catch (error) {
+    if (isENOENT(error)) return false;
+    throw error;
+  }
+  try {
+    const entries = fs
+      .readdirSync(folderPath)
+      .filter((entry) => entry !== PREPARE_LOCK)
+      .sort((a, b) =>
+        a === "manifest.yaml"
+          ? 1
+          : b === "manifest.yaml"
+            ? -1
+            : a.localeCompare(b),
+      );
+    for (const entry of entries) {
+      fs.rmSync(path.join(folderPath, entry), {
+        recursive: true,
+        force: true,
+        maxRetries: 8,
+        retryDelay: 50,
+      });
+    }
+  } finally {
+    releaseLock(lock.lockPath, lock.token);
+  }
+  try {
+    fs.rmdirSync(folderPath);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTEMPTY" || code === "EEXIST") {
+      return true;
+    }
+    throw error;
+  }
+  return true;
 }

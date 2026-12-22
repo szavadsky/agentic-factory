@@ -58,8 +58,12 @@ const SHARED_ARCHITECT_STEPS = new Set([
 ]);
 
 /** Goal name used as the folder's first path segment. */
-function goalNameOf(goalDir: string): string {
+export function goalNameOf(goalDir: string): string {
   return path.basename(path.resolve(goalDir));
+}
+
+export function goalSegmentOf(goal: string): string {
+  return goal.replace(/[^A-Za-z0-9._-]+/g, "-") || "goal";
 }
 
 /** Root every goal's launch folders live under (beside `.records`/`.sessions`). */
@@ -70,7 +74,7 @@ export function launchFoldersRoot(
 }
 
 function sharedArchitectOwner(
-  runtime: KernelRuntime,
+  runtime: Pick<KernelRuntime, "configs">,
   step: string,
 ): string | undefined {
   if (SHARED_ARCHITECT_STEPS.has(step)) return MAIN_ARCHITECT;
@@ -91,7 +95,7 @@ function sharedArchitectOwner(
  * otherwise task + step, or step + scope for goal-level turns with no task.
  */
 export function launchIdentityFor(
-  runtime: KernelRuntime,
+  runtime: Pick<KernelRuntime, "paths" | "configs">,
   meta: Pick<RecordStart, "step" | "slug" | "architect">,
 ): LaunchFolderIdentity {
   const goal = goalNameOf(runtime.paths.goalDir);
@@ -129,10 +133,9 @@ export function launchFolderPath(
   paths: Pick<GoalPaths, "worktreeRoot">,
   identity: LaunchFolderIdentity,
 ): string {
-  const segment = identity.goal.replace(/[^A-Za-z0-9._-]+/g, "-") || "goal";
   return path.join(
     launchFoldersRoot(paths),
-    segment,
+    goalSegmentOf(identity.goal),
     launchIdentityKey(identity),
   );
 }
