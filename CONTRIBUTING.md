@@ -55,37 +55,39 @@ the reason in the run's records (see `bootstrap/RUN-SELF.md`).
 
 ## Gates
 
-Run from the repository root; the wrapper copies the package to a bare temp
-dir, installs, and runs the named gate, so what passes here passes at promote
-(promote runs the same declared gates):
+Fast gates run directly in the dirty worktree using the installed
+dependencies from setup; they do not export the package or reinstall. From
+`plugins/software-factory`:
 
 ```bash
-plugins/software-factory/scripts/gates.sh plugins/software-factory all
-# or one gate at a time:
-plugins/software-factory/scripts/gates.sh plugins/software-factory typecheck
-plugins/software-factory/scripts/gates.sh plugins/software-factory tests
-plugins/software-factory/scripts/gates.sh plugins/software-factory format
-plugins/software-factory/scripts/gates.sh plugins/software-factory lint
-plugins/software-factory/scripts/gates.sh plugins/software-factory schema-validation
-```
-
-Equivalents inside `plugins/software-factory/`:
-
-```bash
-cd plugins/software-factory
-bun run typecheck        # tsc --noEmit
-bun run test:gate        # bun scripts/run-tests.ts
-bun run format           # biome format .
-bun run lint             # bun scripts/lint.ts && bun scripts/check-file-size.ts
+bun run typecheck          # tsc --noEmit
+bun run format             # biome format .
+bun run lint               # bun scripts/lint.ts && bun scripts/check-file-size.ts ...
 bun run schema-validation  # bun src/schema-check.ts
+bun scripts/run-tests-cached.ts --suite fast
 ```
 
+`bun run test:gate` runs the full no-model suite (`bun scripts/run-tests.ts`);
 `bun test` runs the whole suite directly.
 
-Lint also runs the repository checks: the plugin manifest, prompt fragments and
-prose, duplicate helpers, the interface lint, file size, and the doc-link check
-over the root README, `CONTRIBUTING.md`, `docs/` and every plugin's README,
-`skills/` and `docs/`.
+The package-only fast-gate check is the slow-tier `package-gates` gate: from
+the repository root, the wrapper exports the package to a bare temp dir,
+installs from the lockfile, and runs the fast declared package scripts:
+
+```bash
+plugins/software-factory/scripts/gates.sh plugins/software-factory fast
+```
+
+`gates.sh all` matches promotion's full declared package scripts (the
+same scripts promote runs on its clean export).
+
+`gates.sh` takes an optional gate id (`typecheck`, `tests`, `format`, `lint`,
+`schema-validation`, `fast` or `all`) for a package-only single-gate check.
+
+Lint also runs the repository checks: the plugin manifest, prompt fragments
+and prose, duplicate helpers, the interface lint, file size, and the doc-link
+check over the root README, `CONTRIBUTING.md`, `docs/` and every plugin's
+README, `skills/` and `docs/`.
 
 Typecheck, tests, format, lint and schema-validation all run green at head.
 Lint gates only on errors: warnings do not gate until `lint-warnings` raises
@@ -105,7 +107,8 @@ Repository conventions win over generic guidance. In this repo:
   weight (delete, don't comment out), no TODOs, stubs, placeholders or fake
   success.
 - Errors fail loudly at the boundary; never swallow (`catch {}` is forbidden).
-- Gates are the repo's own: `gates.sh` above, plus the `.factory/repo.yaml`
+- Gates are the repo's own: the fast package scripts above, the `gates.sh`
+  package-only fast-gate check (`package-gates`), plus the `.factory/repo.yaml`
   gate list. Document existing commands; do not invent new gates.
 - Do not edit inside a running factory launch (`bootstrap/RUN-SELF.md`).
 - No real harness, model or subscription names in `src/` or `test/`:

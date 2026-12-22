@@ -41,16 +41,26 @@ visible before a run. Prompt files are overlaid per file, the run-layer
 
 ## Gates
 
-From the repository root:
+Fast gates run directly in the dirty worktree using the installed package
+dependencies; from `plugins/software-factory`:
 
 ```bash
-plugins/software-factory/scripts/gates.sh plugins/software-factory all
+bun run typecheck
+bun run format
+bun run lint
+bun run schema-validation
+bun scripts/run-tests-cached.ts --suite fast
 ```
 
-The wrapper exports the package to a temp dir and runs typecheck, the no-model
-suite, format, lint (including the doc-link check) and schema-validation.
-`bun test` runs the suite directly. The plugin manifest is
-`.claude-plugin/plugin.json`.
+The slow `package-gates` gate exports the package to a temp dir, installs
+from the lockfile, and runs typecheck, the fast suite, format, lint
+(including the doc-link check), and schema-validation via
+`plugins/software-factory/scripts/gates.sh plugins/software-factory fast`.
+Note `gates.sh all` runs full promotion parity (all declared package scripts,
+including the full no-model suite).
+
+`bun run test:gate` runs the full suite; `bun test` runs it directly. The
+plugin manifest is `.claude-plugin/plugin.json`.
 
 ## Layout
 

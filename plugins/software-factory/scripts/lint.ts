@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../src/core/os/index.js";
+import { gateTreeRoot } from "../src/kernel/gate-roots.js";
 import { siblingPromptsDir } from "../src/kernel/prompt-contract-config.js";
 import { promptContractProblems } from "../src/kernel/prompt-contract.js";
 import { bootstrapRunProblems } from "./bootstrap-run-lint.js";
@@ -12,19 +13,6 @@ import { interfaceLintProblems } from "./interface-lint.js";
 import { pluginManifestProblems } from "./plugin-manifest.js";
 import { shellLintProblems } from "./shell-lint.js";
 import { testPolicyProblems } from "./test-policy-lint.js";
-
-function resolveShellTreeRoot(pkgRoot: string): string {
-  const configured = process.env.FACTORY_TREE_ROOT;
-  if (configured) return path.resolve(configured);
-  const res = spawnSync("git", ["rev-parse", "--show-toplevel"], {
-    windowsHide: true,
-    cwd: pkgRoot,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"],
-  });
-  if (res.status === 0 && res.stdout.trim()) return res.stdout.trim();
-  return pkgRoot;
-}
 
 /**
  * The tree-relative prompts dir for a bare gate export: the beside-package
@@ -43,7 +31,7 @@ function bareExportSiblingDir(
 
 /** Every problem the gate's own passes name for `root`. */
 export function lintGateProblems(root: string): string[] {
-  const treeRoot = resolveShellTreeRoot(root);
+  const treeRoot = gateTreeRoot(root);
   return [
     ...promptContractProblems(root, bareExportSiblingDir(root, treeRoot)),
     ...duplicateHelperProblems(root),

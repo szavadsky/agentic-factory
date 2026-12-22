@@ -32,6 +32,7 @@ type AliasSpec = NonNullable<FlowRepoOptions["aliases"]>[string];
 export async function tierRuntime(
   implementer: AliasSpec,
   extraAliases: Record<string, AliasSpec> = {},
+  limits: Record<string, unknown> = {},
 ): Promise<{
   repo: TmpRepo;
   runtime: KernelRuntime;
@@ -40,7 +41,12 @@ export async function tierRuntime(
 }> {
   const { repo, goal } = setupFlowRepo({
     semaphores: [{ name: "overall", max: 2 }],
-    limits: { overallSemaphore: "overall" },
+    limits: {
+      overallSemaphore: "overall",
+      // latch-persistence tests must not depend on wall-clock speed; interval tests configure their own.
+      infraRetrySeconds: 3600,
+      ...limits,
+    },
     aliases: { ...BASE_ALIASES, ...extraAliases, implementer },
   });
   const a = new FakeHarness({ id: "a" });

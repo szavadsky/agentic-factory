@@ -6,8 +6,9 @@
  * bars a launch from it.
  *
  * The gate is every gate the repo declares: typecheck, the suite, format,
- * lint and schema-validation. They are the package scripts `gates.sh all`
- * runs, so a branch that passes its task gate passes promote.
+ * lint and schema-validation. The package scripts the fast gates run
+ * directly are exercised by `package-gates` at the package-only fast-gate
+ * boundary, and `gates.sh all` mirrors this full promotion gate.
  *
  * Runtime imports add no dependency beyond the logger's loglevel sink: a
  * promotion whose install failed must still record its red gate, before zod

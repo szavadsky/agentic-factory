@@ -28,6 +28,7 @@ import {
   repoConfigSchema,
   rotationPolicySchema,
 } from "./kernel/config.js";
+import { gateArtifactRoot, gateTreeRoot } from "./kernel/gate-roots.js";
 import type { ProcessConfig } from "./kernel/types.js";
 
 interface GateState {
@@ -84,12 +85,13 @@ function validatePackage(gate: GateState, packageRoot: string): void {
 }
 
 /**
- * Repository-level schema-enforced files. gates.sh exports the package alone,
- * so both roots arrive in the environment: FACTORY_REPO_ROOT carries the
- * artifact checkout (tasks, class, outcomes) while FACTORY_TREE_ROOT carries
- * the git toplevel of the tree under test (repo/run config, process override).
- * A branch that changes a schema and migrates the tree-owned files stays
- * green; the base checkout's unmigrated copies are not the tree's.
+ * Repository-level schema-enforced files. A direct run resolves the tree
+ * under test from the package checkout; package-only callers export the
+ * package alone, so gates.sh sets both FACTORY_TREE_ROOT (tree under test)
+ * and FACTORY_REPO_ROOT (artifact checkout), and promote sets
+ * FACTORY_TREE_ROOT to its clean export. A branch that changes a schema and
+ * migrates the tree-owned files stays green; the base checkout's unmigrated
+ * copies are not the tree's.
  */
 function validateTree(gate: GateState, treeRoot: string): void {
   const shippedPolicy = path.join(
@@ -291,16 +293,37 @@ export async function schemaCheck(roots: {
   return { code: gate.findings.length > 0 ? 1 : 0, out, err: gate.findings };
 }
 
-/** The package script's entrypoint: cwd is the package, roots come from env. */
+/**
+ * The roots a direct schema-validation run validates: the tree under test
+ * from the package checkout and the real artifact checkout from that tree
+ * (task worktrees lack .factory/artifacts). An explicit tree without an
+ * artifact root keeps the old default above the package (the clean export's
+ * checkout); an artifact root without a tree still leaves the tree resolved
+ * from the package checkout. Empty env vars count as unset.
+ */
+export function resolveSchemaRoots(
+  packageRoot: string,
+  env: NodeJS.ProcessEnv = process.env,
+): { artifactRoot: string; treeRoot: string } {
+  const treeEnv = env.FACTORY_TREE_ROOT || undefined;
+  const repoEnv = env.FACTORY_REPO_ROOT || undefined;
+  const treeRoot = treeEnv ?? gateTreeRoot(packageRoot, env);
+  const artifactRoot =
+    repoEnv ??
+    (treeEnv
+      ? path.resolve(packageRoot, "..", "..")
+      : gateArtifactRoot(treeRoot, env));
+  return { artifactRoot, treeRoot };
+}
+
+/** The package script's entrypoint: cwd is the package. */
 async function main(): Promise<number> {
+  const packageRoot = process.cwd();
+  const { artifactRoot, treeRoot } = resolveSchemaRoots(packageRoot);
   const result = await schemaCheck({
-    packageRoot: process.cwd(),
-    ...(process.env.FACTORY_REPO_ROOT
-      ? { artifactRoot: process.env.FACTORY_REPO_ROOT }
-      : {}),
-    ...(process.env.FACTORY_TREE_ROOT
-      ? { treeRoot: process.env.FACTORY_TREE_ROOT }
-      : {}),
+    packageRoot,
+    artifactRoot,
+    treeRoot,
     ...(process.env.FACTORY_RUN_CONFIG
       ? { runConfig: process.env.FACTORY_RUN_CONFIG }
       : {}),

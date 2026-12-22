@@ -23,8 +23,18 @@ import type {
   StepRecord,
 } from "./types.js";
 
-/** Default pause between retries in `wait-and-retry` infra mode. */
+/**
+ * Default pause between retries in `wait-and-retry` infra mode, and the
+ * default cooldown before recovering a non-quota tier.
+ */
 export const DEFAULT_INFRA_RETRY_MS = 5_000;
+
+/** Effective infra retry interval: the configured override, or the default. */
+export function effectiveInfraRetryMs(
+  runtime: Pick<KernelRuntime, "limits">,
+): number {
+  return runtime.limits.infraRetryMs ?? DEFAULT_INFRA_RETRY_MS;
+}
 
 /** Chunk size when sleeping on real timers so a stop file or signal wakes promptly. */
 const REAL_WAIT_CHUNK_MS = 1_000;
@@ -192,7 +202,7 @@ export async function launchStopOrBound(opts: {
 
 /** Remaining ms until the earliest future pool reset, or the configured retry interval. */
 function infraWaitMs(runtime: KernelRuntime, now = Date.now()): number {
-  const fallback = runtime.limits.infraRetryMs ?? DEFAULT_INFRA_RETRY_MS;
+  const fallback = effectiveInfraRetryMs(runtime);
   let earliestReset: number | undefined;
   for (const latch of runtime.exhaustedPools.values()) {
     if (latch.probing === true || latch.resetAt <= now) continue;

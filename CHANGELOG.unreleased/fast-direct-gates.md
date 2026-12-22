@@ -1,0 +1,1 @@
+- Fast gates now run directly in the dirty task worktree using its installed package dependencies, without a per-gate package export or fresh install; the package-only export and promotion-parity check moved to the slow `package-gates` gate.

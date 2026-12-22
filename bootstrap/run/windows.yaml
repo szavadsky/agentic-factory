@@ -53,24 +53,24 @@ aliases:
         subscription: opencode-go
   implementer:
     harness: omp
-    model: opencode-go/deepseek-v4.1-flash
-    effort: max
-    subscription: opencode-go
+    model: anthropic/claude-sonnet-5-6
+    effort: high
+    subscription: claude
     timeouts:
       abortMs: 14400000 # 4h: cap suite-heavy turns below the 6h default
     fallbacks:
       - harness: omp
-        model: opencode-go/muse-ember-1.1
+        model: opencode-go/deepseek-v4.1-flash
         effort: max
         subscription: opencode-go
   implementer-b:
     harness: omp
-    model: opencode-go/deepseek-v4.1-flash
-    effort: max
-    subscription: opencode-go
+    model: anthropic/claude-sonnet-5-6
+    effort: high
+    subscription: claude
     fallbacks:
       - harness: omp
-        model: opencode-go/muse-ember-1.1
+        model: opencode-go/deepseek-v4.1-flash
         effort: max
         subscription: opencode-go
   researcher:
