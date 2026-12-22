@@ -66,6 +66,7 @@ export function validRunConfig(): string {
     "codereviewer",
     "qa",
     "steward",
+    "assess",
   ]);
   const lines = [...names].map(
     (name) => `  ${name}: { harness: omp, model: ${name}-model }`,
