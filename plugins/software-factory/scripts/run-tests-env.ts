@@ -15,8 +15,12 @@ import { SKIP_EXCEPT_ENV, SKIP_TESTS_ENV } from "../src/kernel/cicd-skip.js";
  * Read a positive timeout in seconds from an env var: the parsed value when
  * finite and > 0, otherwise the fallback (unset, blank, or invalid).
  */
-export function positiveSecEnv(name: string, fallback: number): number {
-  const raw = process.env[name];
+export function positiveSecEnv(
+  name: string,
+  fallback: number,
+  env: NodeJS.ProcessEnv = process.env,
+): number {
+  const raw = env[name];
   if (raw === undefined || raw.trim() === "") return fallback;
   const parsed = Number(raw);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;

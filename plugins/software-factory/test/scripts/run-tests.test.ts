@@ -163,13 +163,15 @@ describe("tests gate runner", () => {
     expect(hanging.stderr).toContain("tests gate: suite deadline 1s exceeded");
   }, 60_000);
 
-  it("shares one suite deadline with the retry instead of resetting it", () => {
+  it("gives the retry reserved headroom bounded within the suite timeout", () => {
     fs.writeFileSync(path.join(root, "slow-flaky-once.marker"), "once\n");
     const result = run(root, ["slow-flake.test.ts"], {
       FACTORY_SUITE_TIMEOUT_SEC: "4",
     });
     expect(result.code).not.toBe(0);
-    expect(result.stderr).toContain("tests gate: suite deadline 4s exceeded");
+    expect(result.stderr).toMatch(
+      /tests gate: (?:retry deadline \d+(?:\.\d+)?s exceeded \(suite timeout 4s;|suite deadline 4s exceeded)/,
+    );
   }, 60_000);
 
   it("exits 126 naming the holder when the slot wait times out", async () => {

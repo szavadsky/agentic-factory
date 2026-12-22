@@ -326,7 +326,53 @@ escape path, and disposition.
   `store-backends-operator-edit.test.ts`, which hit the same 60s bound in
   the state-steering sweep at load 28-45, got the same bound.
 
-## 13. Agent-flow flake: timed-out turn accepted its orphan's late outcome
+## 13. Shared sweep/retry deadline starving retry under load
+
+- **Symptom:** `scripts/run-tests.ts` previously applied one shared wall
+  deadline (`suiteDeadlineAt`, 600s default for `--suite` runs or the
+  remaining gate deadline exported as `FACTORY_SUITE_TIMEOUT_SEC`) to both
+  the initial sweep and `rerunRed`. A long sweep under concurrent gate load
+  could leave too little time for the single focused retry to distinguish a
+  transient flake from a persistent failure, killing retry with the shared
+  `tests gate: suite deadline ...s exceeded` message.
+- **Evidence:** attached concerns `c-74c9360580` (load 24.15 → 31.62 with
+  two gates running), `c-fd42016d43`, `c-30a28d2d62`, `c-b1217fa168`,
+  `c-1e86700568`, and `c-631bc3c77d` (note: `fast` is now 31 files after
+  rebalance, `MAX_TEST_WORKERS` is capped at 6 by `gate-load-budget`, and
+  `src/kernel/gates-deadline.ts` now exports `FACTORY_GATE_DEADLINE_AT_MS`
+  on Linux as well as Windows, so production gates run under a 900s Linux /
+  1800s Windows external timeout). Verified on the repaired runner with
+  `bun test --timeout=60000 test/scripts/run-tests.test.ts test/scripts/run-tests-retry-headroom.test.ts`
+  (30 pass, 0 fail) and a 9-way concurrent loaded stress run (load average
+  16.47 → 17.70, 15m 20.81): 3/3 late flakes (9.5–9.6s sweep inside 12s sweep
+  budget + 3.0s retry exceeding leftover ~2.4–2.5s sweep time) recovered green
+  within the 4s reserved headroom (gate walls 13.1–13.6s); 3/3 hanging retries
+  inside an 8s timeout (6s sweep + 2s retry) exited 1 at 2.6–2.8s reporting
+  `tests gate: retry deadline 2s exceeded (suite timeout 8s; ...)`; 3/3
+  persistent reds exited 1 on the merits (0.4–0.5s) with no deadline error.
+- **Class:** buggy (runner shared one wall deadline across sweep and retry,
+  so sweep consumption starved retry and misattributed retry timeouts to the
+  sweep).
+- **Escape path:** `scripts/run-tests-budget.ts` reserves bounded retry
+  headroom (`DEFAULT_RETRY_HEADROOM_SEC = 120`, capped at
+  `MAX_RETRY_SHARE = 0.25` for smaller external timeouts). Default
+  `--suite` runs without `FACTORY_SUITE_TIMEOUT_SEC` keep their 600s green
+  sweep bound unchanged and add 120s retry headroom (720s total, inside the
+  900s gate timeout). Externally imposed timeouts reserve headroom inside the
+  caller timeout so total wall never exceeds it, and retry exhaustion reports
+  `tests gate: retry deadline ...s exceeded` separately from sweep timeouts.
+  The single-retry rule is unchanged.
+- **Disposition:** fixed by `gate-retry-headroom`. Residual trade-off noted:
+  under an externally imposed hard timeout (such as the 900s Linux gate
+  deadline exported via `FACTORY_GATE_DEADLINE_AT_MS`), reserving 120s for
+  retry reduces the sweep bound to 780s (still above the old 600s default),
+  because an unbounded green sweep cannot be distinguished from a red sweep
+  until it finishes. Unrelated per-test timeouts cited in `c-1e86700568`
+  (beyond `store-push-bounded.test.ts` and the two store-backend cases fixed
+  by `store-conflict-timeout-repair` in entry 12) and `c-631bc3c77d` (beyond
+  the three files widened by `cicd-repair-7`) remain outside this runner fix.
+
+## 14. Agent-flow flake: timed-out turn accepted its orphan's late outcome
 
 - **Symptom:** `test/kernel/turn-end-commit.test.ts` "a timed-out turn commits
   once its orphan is reaped; the retry sees its files" failed under load on
