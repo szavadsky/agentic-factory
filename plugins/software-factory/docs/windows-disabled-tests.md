@@ -490,15 +490,21 @@ registry below remains for single cases.
 
 - source reachability from bin/factory.ts > finds every source file outside the reachable set or an allowlist
 
-## test/scripts/run-tests-cached.test.ts (8)
+## test/scripts/run-tests-cached-failures.test.ts (2)
 
 - run-tests-cached > fails a suite whose JUnit report covers fewer files than its manifest
+- run-tests-cached > never caches a red run and still delivers its report
+
+## test/scripts/run-tests-cached-suites.test.ts (3)
+
 - run-tests-cached > keys different suites apart through inputs alone, with no env discrimination
 - run-tests-cached > lets two exports write one hash concurrently and leaves one readable entry
-- run-tests-cached > misses after an edit to a test helper no suite imports
-- run-tests-cached > never caches a red run and still delivers its report
-- run-tests-cached > replays an unchanged suite from the cache on another export and records hit and miss conditions
 - run-tests-cached > replays only its own suite's log on a cache hit
+
+## test/scripts/run-tests-cached.test.ts (3)
+
+- run-tests-cached > misses after an edit to a test helper no suite imports
+- run-tests-cached > replays an unchanged suite from the cache on another export and records hit and miss conditions
 - run-tests-cached > takes no host test slot for a cache hit but takes one for a miss
 
 ## test/scripts/shell-lint.test.ts (1)
