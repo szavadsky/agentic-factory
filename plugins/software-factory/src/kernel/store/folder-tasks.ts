@@ -2,6 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { FILE_READ_CONCURRENCY, mapBounded } from "../../core/concurrency.js";
 import { isENOENT } from "../../core/fs.js";
 import { AsyncMutex } from "../../core/mutex.js";
 import { writeTextAtomic } from "../../core/records/io.js";
@@ -53,11 +54,21 @@ export class FolderTaskStore extends FolderRecordStore {
   }
 
   private async taskTexts(): Promise<Map<string, string>> {
+    const names = (await this.listDir("tasks")).filter((name) =>
+      name.endsWith(".md"),
+    );
+    const read = await mapBounded(
+      names,
+      FILE_READ_CONCURRENCY,
+      async (name) =>
+        [
+          name.slice(0, -".md".length),
+          await this.readFile(`tasks/${name}`),
+        ] as const,
+    );
     const texts = new Map<string, string>();
-    for (const name of await this.listDir("tasks")) {
-      if (!name.endsWith(".md")) continue;
-      const text = await this.readFile(`tasks/${name}`);
-      if (text !== null) texts.set(name.slice(0, -".md".length), text);
+    for (const [slug, text] of read) {
+      if (text !== null) texts.set(slug, text);
     }
     return texts;
   }
