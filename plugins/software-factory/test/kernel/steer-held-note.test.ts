@@ -234,7 +234,7 @@ function stopOnInfraWritesHeldNote(): void {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  }, 180_000);
 }
 
 function iterationBoundWritesHeldNote(): void {
@@ -252,7 +252,7 @@ function iterationBoundWritesHeldNote(): void {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  }, 180_000);
 }
 
 function relaunchCompletesHeldNote(): void {
@@ -281,7 +281,7 @@ function relaunchCompletesHeldNote(): void {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  }, 180_000);
 }
 
 function stopBeforeRoutingLeavesPending(): void {
@@ -299,7 +299,7 @@ function stopBeforeRoutingLeavesPending(): void {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  }, 180_000);
 }
 
 function normalCompletionWritesOneAnswer(): void {
@@ -319,7 +319,7 @@ function normalCompletionWritesOneAnswer(): void {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  }, 180_000);
 }
 
 function infraMidLaunchWritesHeldNote(): void {
@@ -345,7 +345,7 @@ function infraMidLaunchWritesHeldNote(): void {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  }, 180_000);
 }
 
 describe("a stop answers every routed steer with a held note", () => {

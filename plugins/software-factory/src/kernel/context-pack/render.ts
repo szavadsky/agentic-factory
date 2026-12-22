@@ -52,7 +52,6 @@ import {
 } from "./bounds.js";
 import { heldByConcern } from "./misc.js";
 import { appendEscalation } from "./escalation.js";
-import { appendOutsideChanges } from "./outside-changes.js";
 import { appendPlanCheck } from "./plan-check.js";
 import { PACK_SECTIONS } from "./sections.js";
 import { sectionSummary } from "./summaries.js";
@@ -157,9 +156,6 @@ function fullSection(
       break;
     case "debts":
       appendDebts(lines, input, prompts);
-      break;
-    case "outsideChanges":
-      appendOutsideChanges(lines, input, prompts);
       break;
     case "openRecords":
       appendOpenRecords(lines, input);
@@ -310,16 +306,6 @@ function contextPaths(input: ContextPackInput) {
   };
 }
 
-/** Deduplicated outside-change incidents, sorted for the status data. */
-function contextOutsideChanges(input: ContextPackInput) {
-  return [...(input.outsideChanges ?? [])]
-    .sort((a, b) => a.detail.localeCompare(b.detail))
-    .map((entry) => ({
-      detail: entry.detail,
-      records: [...entry.records].sort(),
-    }));
-}
-
 /** One check's verdict only; its output and details stay in the record. */
 function contextCheckVerdict(check: CheckResult) {
   return {
@@ -449,7 +435,6 @@ export function renderContextData(input: ContextPackInput): string {
     spikeProposals: input.spikeProposals ?? [],
     forwarded: input.forwarded,
     debts: input.debts,
-    outsideChanges: contextOutsideChanges(input),
     openRecords: input.openRecords ?? [],
     codeMap: input.codeMap ?? [],
     scope: input.scope ?? null,

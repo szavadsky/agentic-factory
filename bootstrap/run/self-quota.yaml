@@ -40,6 +40,16 @@ aliases:
         model: opencode-go/deepseek-v4.1-flash
         effort: max
         subscription: opencode-go
+  assess:
+    harness: opencode
+    model: opencode-go/muse-ember-1.1-free
+    effort: max
+    subscription: opencode-go-free
+    fallbacks:
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
+        subscription: opencode-go
   implementer:
     harness: omp
     model: opencode-go/muse-ember-1.1-free

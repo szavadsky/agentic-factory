@@ -16,6 +16,7 @@ export function renderTaskFile(task: TaskFile): string {
   if (task.tier) front.tier = task.tier;
   if (task.revision > 0) front.revision = task.revision;
   if (task.base) front.base = task.base;
+  if (task.replaces?.length) front.replaces = task.replaces;
   if (task.milestone !== undefined) front.milestone = task.milestone;
   if (task.concerns?.length) front.concerns = task.concerns;
   if (task.source) front.source = task.source;

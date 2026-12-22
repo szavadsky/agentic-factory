@@ -22,35 +22,7 @@ export function isMultiRepoBackEnd(
   return selection !== undefined && selection !== "git";
 }
 
-/** True when `dir` holds at least one `.factory/{repo,process,run}.yaml` config layer. */
-export function hasFactoryConfig(dir: string): boolean {
-  return (
-    fs.existsSync(path.join(dir, ".factory", "repo.yaml")) ||
-    fs.existsSync(path.join(dir, ".factory", "process.yaml")) ||
-    fs.existsSync(path.join(dir, ".factory", "run.yaml"))
-  );
-}
-
-/**
- * Nearest launch root above `fromDir`: prefers the nearest `.factory/` config
- * directory (so a checked-out repo inside a workspace resolves to the workspace
- * holding `.factory/`), falling back to the nearest `.git` root.
- */
-export function findLaunchRoot(fromDir: string): string | null {
-  const start = path.resolve(fromDir);
-  for (let dir = start; ; ) {
-    if (hasFactoryConfig(dir)) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
-  }
-  for (let dir = start; ; ) {
-    if (fs.existsSync(path.join(dir, ".git"))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
-}
+export { findLaunchRoot, hasFactoryConfig } from "./launch-root.js";
 
 /** Builds a `repo`-kind launch target for a repository root. */
 export function repoTarget(root: string): LaunchTarget {

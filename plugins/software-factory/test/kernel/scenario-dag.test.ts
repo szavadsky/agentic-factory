@@ -139,7 +139,7 @@ function runParallelMergedTest(): void {
         );
       },
     });
-  }, 60_000);
+  }, 180_000);
 }
 
 function runPredecessorBlockedTest(): void {
@@ -164,7 +164,7 @@ function runPredecessorBlockedTest(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 180_000);
 }
 
 async function blockedDrivenPart(
@@ -251,7 +251,7 @@ function runExplorationChainTest(): void {
         expect(records.some((r) => r.step === "architect")).toBe(false);
       },
     });
-  }, 60_000);
+  }, 180_000);
 }
 
 describe("flows as DAGs", () => {

@@ -19,6 +19,14 @@ aliases:
     effort: null
     fallbacks:
       - model: opencode-go/deepseek-v4.1-flash
+  assess:
+    harness: opencode
+    model: opencode/beam-free
+    effort: null
+    subscription: opencode-go-free
+    fallbacks:
+      - model: opencode-go/deepseek-v4.1-flash
+        subscription: opencode-go
   # The retry alternate is a different free model, so this shakedown keeps
   # every role on opencode and at zero cost.
   implementer-b:

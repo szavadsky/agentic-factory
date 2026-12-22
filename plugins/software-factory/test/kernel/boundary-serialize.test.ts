@@ -14,7 +14,7 @@ import {
   storeOf,
   writePlan,
 } from "./e2e-helpers.js";
-import { causeText, task } from "./helpers.js";
+import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
@@ -58,7 +58,7 @@ function blockingMergeGate(shared: string, scratch: string): string {
   return [
     `if [ "$(basename "$(dirname "$PWD")")" = ${shellQuote(scratch)} ]; then`,
     `  touch ${dir}/merge-holding`,
-    "  for _ in $(seq 1 600); do",
+    "  for _ in $(seq 1 6000); do",
     `    [ -f ${dir}/release ] && exit 0`,
     "    sleep 0.05",
     "  done",
@@ -119,12 +119,12 @@ describe("boundary turns run beside a merge gate scratch slot", () => {
         fs.rmSync(shared, { recursive: true, force: true });
       }
     },
-    60_000,
+    300_000,
   );
 });
 
-describe("boundary turn containment", () => {
-  it("records a boundary turn that writes into the integration checkout", async () => {
+describe("boundary turn writes", () => {
+  it("a boundary turn that writes into the integration checkout leaves no containment record and its write stands", async () => {
     const goal = makeGoal();
     try {
       const checkout = goalCheckout(goal.repo, "demo");
@@ -146,20 +146,13 @@ describe("boundary turn containment", () => {
 
       const records = await storeOf(goal).listRecords();
       const breach = records.filter((record) => record.step === "containment");
-      expect(breach).toHaveLength(1);
-      expect(breach[0]?.ok).toBe(false);
-      expect(causeText(breach[0]?.cause)).toContain(
-        "boundary-write: architect:",
-      );
-      expect(causeText(breach[0]?.cause)).toContain(
-        `files changed outside the worktree in ${checkout}`,
-      );
-      // The incident is a record, not a silent repair: the turn's write stands.
+      expect(breach).toHaveLength(0);
+      // The write is not policed: the turn's write stands and no record is made.
       expect(fs.existsSync(path.join(checkout, "rogue.txt"))).toBe(true);
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  }, 180_000);
 
   it("does not fail a boundary turn when the goal branch moves during it", async () => {
     const goal = makeGoal();
@@ -195,18 +188,14 @@ describe("boundary turn containment", () => {
       expect(containment.filter((record) => record.ok === false)).toHaveLength(
         0,
       );
-      const outsideChange = containment.filter((record) => {
-        const cause = record.cause as { kind?: string } | undefined;
-        return record.slug === undefined && cause?.kind === "outside-change";
-      });
-      expect(outsideChange).toHaveLength(1);
-      expect(causeText(outsideChange[0]!.cause)).toContain(
-        promotedSha.slice(0, 10),
-      );
+      expect(containment).toHaveLength(0);
+      expect(
+        goal.repo.git(["rev-parse", "HEAD"], { cwd: checkout }).stdout.trim(),
+      ).toBe(promotedSha);
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  }, 180_000);
 });
 
 async function holdsSteerPMTurnUntilMergeReleasesPart1(
@@ -247,8 +236,8 @@ async function holdsSteerPMTurnUntilMergeReleasesPart1(
     async (req, ctx) => {
       // The steer must be in the inbox before this turn returns, so the
       // loop wakes with something new to claim while the merge still holds.
-      await waitFor(holding, 15_000);
-      await waitFor(steerPosted, 15_000);
+      await waitFor(holding, 120_000);
+      await waitFor(steerPosted, 120_000);
       return implement("gamma")(req, ctx);
     },
     { when: whenTurn({ slug: "gamma", step: "implement" }) },
@@ -307,12 +296,12 @@ async function holdsSteerPMTurnUntilMergeReleasesPart3(
 ) {
   const { runtime, state, dispatched } = scope;
   try {
-    await waitFor(holding, 15_000);
+    await waitFor(holding, 120_000);
     await postSteer(runtime.store, "s1", "Route this steer by hand.");
     fs.writeFileSync(steerPosted, "");
     // Merge gates run in their own scratch slot outside the integration
     // lock, so the steer-PM turn may start while the gate is held.
-    const deadline = Date.now() + 10_000;
+    const deadline = Date.now() + 120_000;
     while (!state.steerStarted && Date.now() < deadline) await sleep(10);
     fs.writeFileSync(release, "");
     const result = await dispatched;

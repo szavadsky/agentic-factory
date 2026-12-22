@@ -11,6 +11,7 @@
     - During self-improvement the architect is concerned with both mechanical solidity and agentic behavior — e.g. how useful review feedback was — and may plan spikes that investigate previous sessions' behavior.
 - [[BootstrapPreviousRunAssessor]] A separate configured agent in the architect flow, before the top architect, assesses the previous run — including kernel records and logs, read-only (see KernelRecordsSeparation) — for friction and waste, and prepares the context pack. Extra to operator steers, which the PM handles. Self-build config only (other projects add their own steps, ConfigurableFlowsAndOptions).
 - [[BootstrapPinnedPromotion]] Always execute from a pinned last-good version, never from the tree being edited; promote after the no-model E2E suite ~passes. The operator promotes after each launch. In self-build mode the architect or PM may insert a `promote` task: the launch stops; the operator promotes, repairs, steers the issues.
+    - A red pin record warns and the launch proceeds with the reason recorded; it never refuses a launch by itself. A missing pin is a config error, not a red pin.
 - [[SelfBuildTaskFlowPresets]] Task flows configured during self-build. `nogit` — the task MIGHT be specified to produce files outside of git. `*` — escalation of the implementer is supported.
     - "fact finder" (`nogit`) → delivers md, documents behavior, researches libraries and best practices; single agent.
     - "PoC"\* (`nogit`) — develop something without production intent (one of many options); implementer → reviewer.

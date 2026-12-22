@@ -106,20 +106,6 @@ export async function runDispatchScenario(opts: {
   }
 }
 
-/** Scripts one review turn that approves, adding `task.txt`. */
-export function scriptReviewApprove(harness: FakeHarness): void {
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(
-      outcome({
-        summary: "approved",
-        verdict: "approve",
-        changeSummary: "add task.txt",
-      }),
-    );
-    return fakeTurnResult(req);
-  });
-}
-
 /** Scripts one PM turn that notes a concern. */
 export function scriptPmNote(harness: FakeHarness): void {
   harness.script(

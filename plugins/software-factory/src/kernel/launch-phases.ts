@@ -5,7 +5,6 @@
  */
 import { formatCause, makeCause } from "./cause.js";
 import { deriveForRuntime, hasArchitectDecision } from "./derive.js";
-import { postLaunchDigest } from "./digest.js";
 import { runDispatch } from "./dispatch.js";
 import {
   mergeEpicDrains,
@@ -15,7 +14,6 @@ import {
 import { readFrontClass } from "./flow-context.js";
 import { type FrontResult, runFront } from "./front.js";
 import { InfraError, missingGateCause } from "./infra.js";
-import { runBoundaryTurn } from "./integration-lock.js";
 import {
   admitBoundary,
   runBoundaryStage,
@@ -31,14 +29,13 @@ import {
 } from "./launch-facts.js";
 import {
   carryMissingIntentSteersOnResume,
-  interruptedRelaunch,
   processedSteers,
   resumeHolds,
 } from "./launch-resume.js";
 import type { GoalRun, IterationRun } from "./launch-run.js";
 import { collectSteerRoutes, scanInbox, sweepHolds } from "./mailbox.js";
-import { runSteerPm } from "./pm.js";
-import { hasUnreadableArtifact, planCheckSummonsArchitect } from "./resume.js";
+import { planCheckSummonsArchitect } from "./resume.js";
+import { runResumeRepair } from "./resume-repair.js";
 import type { State } from "./types.js";
 
 export async function prepareIteration(
@@ -81,48 +78,6 @@ export async function prepareIteration(
     humanInterventions: 0,
     frontFinished: false,
   };
-}
-
-/**
- * A clean resume is script-only: dispatch reads the records and starts work
- * with no digest and no PM turn first. A problematic resume — an unreadable
- * quarantined task or hold artifact — leaves work unreachable unless an agent
- * repairs it, so that state gets the digest and exactly one PM repair turn
- * before dispatch. Readable graph findings (e.g. a stale base edge) never
- * preempt dispatch globally: independent ready work dispatches first, and
- * `next` refuses only the continuation whose base edge is stale until the
- * boundary PM repairs it. Unsettled work reaches the boundary through the
- * normal settled-resume accounting.
- * A relaunch that recovered an interrupted turn continues that turn instead.
- * A resume into an unfinished front phase has no iteration work to repair:
- * the ingestion sequence finishes first and the boundary runs its own digest.
- */
-async function runResumeRepair(it: IterationRun): Promise<void> {
-  if (interruptedRelaunch(it.run)) return;
-  const { runtime, store } = it.run;
-  const records = await store.listRecords();
-  const tasks = await store.listTasks();
-  const problematic = hasUnreadableArtifact(records, it.iteration);
-  if (!problematic) return;
-  it.digestSteer = await runBoundaryTurn(
-    runtime,
-    { iteration: it.iteration, step: "digest" },
-    async () => postLaunchDigest(runtime, it.iteration, records),
-  );
-  if (!it.digestSteer) return;
-  const steer = it.digestSteer;
-  it.resumeSteerPm = await runBoundaryTurn(
-    runtime,
-    { iteration: it.iteration, step: "pm" },
-    async () =>
-      runSteerPm(runtime, {
-        iteration: it.iteration,
-        state: deriveForRuntime(runtime, tasks, await store.listRecords()),
-        tasks,
-        steers: [steer],
-        cwd: runtime.paths.goalCheckout,
-      }),
-  );
 }
 
 /**
@@ -453,6 +408,7 @@ export async function runIteration(
   // owes its ingestion sequence and its boundary, so it re-enters the front.
   const decisionPhase = it.resume && it.resumePhase === "work";
   if (decisionPhase) await runResumeRepair(it);
+  if (it.ended !== undefined) return stopIteration(it);
   it.processedBefore = await processedSteers(it.run.store);
   it.front = decisionPhase ? await resumeFront(it) : await runFrontPhase(it);
   if (decisionPhase && it.front.action === "boundary") {

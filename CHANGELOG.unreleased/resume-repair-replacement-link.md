@@ -1,0 +1,1 @@
+- A resume-repair replacement task now names the quarantined slug(s) it supersedes via `replaces: [<slug>]` (with `source: "steer: <id>"`); slug-prefix matching no longer clears quarantined tasks, so refiling one of multiple quarantined files leaves the others broken until explicitly replaced.

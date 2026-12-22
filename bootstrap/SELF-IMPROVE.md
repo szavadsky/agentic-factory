@@ -127,7 +127,6 @@ Every section of `INTENT.md` is built, tested and documented, with evidence the 
 Then drop an intent-change steer.
 
 ## Pitfalls
-- While a run is live: no edits, commits, merges, checkouts or steers in any worktree of this repository (`$V3`, `$MAIN`, the factory worktrees). Iteration 16: an operator commit parked a task, an operator steer held dispatch. Stage edits outside the repository and apply them at landing.
 - Never print promote, test or run logs whole into the conversation; read tails.
 - `$MAIN` has untracked owner files (`skills/`, `.omp/`, `.factory/tasks/`): never clean or delete them.
 - The goal intent and the mailbox live under `.factory/artifacts` (gitignored): keep the versioned copy `bootstrap/goal-self/intent.md` in step.

@@ -29,7 +29,7 @@ const FOLDER_IGNORE_MARKER = "# Factory goal records live here";
 const ADD_BATCH = 200;
 
 /**
- * The trailer the store puts in every commit it authors. Containment reads it
+ * The trailer the store puts in every commit it authors. Landing checks read it
  * to tell a store write apart from an operator commit stacked with one.
  */
 export const STORE_COMMIT_TRAILER = "Factory-Store-Commit";

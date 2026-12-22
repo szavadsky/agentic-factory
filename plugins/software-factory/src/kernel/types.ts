@@ -124,6 +124,8 @@ export type {
 } from "./types/flow.js";
 export type { SpawnRef } from "./record-types.js";
 export type {
+  AcceptSyncDropInput,
+  AcceptedSyncDrop,
   ParkEvidence,
   RecordEnd,
   RecordOrphanEvidence,
@@ -157,7 +159,6 @@ export type {
   ConfigBundle,
   ConfigFiles,
   ConfigHashes,
-  ContainmentConfig,
   FallbackModelConfig,
   GateConfig,
   GitBackEndConfig,

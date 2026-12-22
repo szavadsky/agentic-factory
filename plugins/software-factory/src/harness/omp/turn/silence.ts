@@ -60,6 +60,12 @@ export class OmpTurnSilence {
   private openToolKey: string | undefined;
   private probedKey: string | undefined;
   private pendingReply: PendingReply | undefined;
+  /** Frames dispatched since the in-flight probe steer was sent, with the open tool after each; undefined when none is. */
+  private framesSinceSteer:
+    | Array<{ frame: any; openToolKey: string | undefined }>
+    | undefined;
+  /** Tool open at steer delivery (updated to the ack's position when ack was dispatched via noteFrame). */
+  private toolKeyAtAck: string | undefined;
   private probeInFlight = false;
   private lastDelivery: "delivered" | "unprobeable" | undefined;
   private replyNote: string | undefined;
@@ -88,8 +94,8 @@ export class OmpTurnSilence {
     return this.replyTimeoutMs;
   }
 
-  /** Tracks the in-flight tool: a start opens one, any end closes it. */
-  noteToolFrame(frame: any): void {
+  /** Sees every frame first: tracks the open tool and keeps a probe's early frames. */
+  noteFrame(frame: any): void {
     if (frame?.type === "tool_execution_start") {
       this.openToolSilentFires = 0;
       this.toolSeq += 1;
@@ -103,6 +109,7 @@ export class OmpTurnSilence {
       this.openToolSilentFires = 0;
       this.openToolKey = undefined;
     }
+    this.framesSinceSteer?.push({ frame, openToolKey: this.openToolKey });
   }
 
   /**
@@ -187,8 +194,21 @@ export class OmpTurnSilence {
     const rpc = this.host.rpc();
     if (!rpc) return "unprobeable";
     try {
-      const frame = await rpc.request("steer", { message: text }, 10_000);
-      return frame?.success ? "delivered" : "unprobeable";
+      this.framesSinceSteer = [];
+      this.toolKeyAtAck = this.openToolKey;
+      const ack = await rpc.request("steer", { message: text }, 10_000);
+      if (!ack?.success) return "unprobeable";
+      // The reply or a tool close can share the ack's stdout chunk, dispatched
+      // before this continuation and before the reply wait opens: keep the open
+      // tool as of the ack and replay only what follows it.
+      const ackIndex = this.framesSinceSteer.findIndex(
+        (entry) => entry.frame === ack,
+      );
+      if (ackIndex >= 0) {
+        this.toolKeyAtAck = this.framesSinceSteer[ackIndex]?.openToolKey;
+      }
+      this.framesSinceSteer.splice(0, ackIndex + 1);
+      return "delivered";
     } catch {
       return "unprobeable";
     }
@@ -235,6 +255,8 @@ export class OmpTurnSilence {
       this.applyOutcome(outcome);
     } finally {
       this.probeInFlight = false;
+      this.framesSinceSteer = undefined;
+      this.toolKeyAtAck = undefined;
     }
   }
 
@@ -248,23 +270,27 @@ export class OmpTurnSilence {
       this.host.abort("no-progress");
       return;
     }
-    if (this.lastDelivery !== undefined) {
-      this.probedKey = this.openToolKey ?? NO_TOOL_KEY;
-    }
     if (this.lastDelivery === "delivered") {
+      this.probedKey = this.toolKeyAtAck ?? NO_TOOL_KEY;
       if (!this.droppedByYield) {
         this.pendingReply = {
           boundMs: outcome.wait,
           text: "",
           live: "",
           frames: 0,
-          toolKey: this.openToolKey,
+          toolKey: this.toolKeyAtAck,
         };
       }
       this.replyNote = "probe delivered, awaiting reply";
       this.host.reportDeadline(this.replyNote);
       this.host.resetNoProgress(outcome.wait);
+      for (const entry of this.framesSinceSteer ?? []) {
+        this.accumulateReply(entry.frame);
+      }
       return;
+    }
+    if (this.lastDelivery !== undefined) {
+      this.probedKey = this.openToolKey ?? NO_TOOL_KEY;
     }
     if (this.lastDelivery === "unprobeable") {
       this.replyNote ??= "unprobeable: steer not acknowledged";

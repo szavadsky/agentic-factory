@@ -1,0 +1,1 @@
+- INTENT now forbids kernel restrictions it does not explicitly approve (containment, env scrubbing, infra parks); the sandbox is opt-in and off by default, infra faults retry by default under a configurable wait limit, and a red pin warns instead of refusing the launch.

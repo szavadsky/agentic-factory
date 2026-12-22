@@ -39,7 +39,6 @@ import {
   epicContextDataRelPath,
   epicContextPackRelPath,
   funnelSections,
-  outsideChanges,
   recordsForAudience,
   renderContextData,
   renderContextPack,
@@ -114,7 +113,6 @@ async function epicPackInput(
       scope: { audience, holds: (await readHolds(runtime.store)).holds },
       planText: opts.planText,
     }),
-    outsideChanges: outsideChanges([...opts.records]),
     openRecords: [...openForEpic],
     ...(opts.runConfigPath ? { runConfigPath: opts.runConfigPath } : {}),
   };

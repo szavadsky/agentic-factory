@@ -33,9 +33,6 @@ gateBaseline: false                            # optional; true also runs fast g
 cleanliness:                                   # optional
   maxFileSizeBytes: 1048576
   allowedExtensions: [ts, json, md]
-containment:                                   # optional; combined-parent walk ignores
-  ignore: [reports, "*.local"]                 # extends defaults unless ignoreDefaults: false
-  ignoreDefaults: true                         # false replaces defaults with ignore list only
 codingRules: .factory/prompts/coding-rules.md  # optional; replaces the factory default include/rules/clean-code partial
 parkRoutes:                                    # optional; the PM stall turn's per-cause default
   gates:                                       # keyed by the kernel's closed cause vocabulary
@@ -88,39 +85,6 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
   add them to `.gitignore`, or list them under `cleanliness.allowedFiles`. The
   follow-up is never repeated; a kept file's reason goes to the reviewer, and
   `cleanliness.maxFileSizeBytes`/`allowedExtensions` tighten the thresholds.
-- `containment` (`ignore?: string[]`, `ignoreDefaults?: boolean`) configures
-  which entries are ignored during the multi-repo combined-parent containment
-  walk (repo worktrees keep git-status semantics and honour `.gitignore`). By
-  default (`ignoreDefaults` omitted or `true`), the walk ignores dot-prefixed
-  entries (`.*`, such as `.cache`, `.ruff_cache`, `.pytest_cache`, `.venv`,
-  `.DS_Store`) and common ecosystem cache/build outputs (`node_modules`,
-  `dist`, `build`, `coverage`, `out`, `*.tsbuildinfo`, `__pycache__`, `*.pyc`,
-  `*.pyo`, `*.pyd`, `*.egg-info`, `venv`, `htmlcov`, `target`, `bin`, `obj`,
-  `cmake-build-*`, `CMakeFiles`, `CMakeCache.txt`, `TestResults`, `zig-out`,
-  `bazel-*`, `Thumbs.db`). `ignore` extends the defaults (an empty list still
-  keeps defaults); set `ignoreDefaults: false` to replace the built-in list
-  with `ignore` alone. Matching uses reduced glob semantics with no gitignore
-  negation (`!`): a pattern without `/` matches any single path segment (and
-  prunes matching directories), a pattern with `/` matches the
-  combined-parent-relative path, and `*`, `?`, `**` follow `Bun.Glob`. Any
-  stray file or directory matching no pattern still breaches containment. Task
-  and steward turns park `containment` only on their own surfaces (task branch
-  identity and the combined parent outside repo worktrees); goal artifacts are
-  not snapshotted, and unexplained file writes on shared surfaces (integration
-  checkouts and main checkouts) are recorded as `outside-change` incidents
-  charged to the turn instead of parking it, while unexplained ref moves on
-  those surfaces (integration refs, integration-checkout HEADs, main-checkout
-  HEADs) are noted once — one record per move, charged to no task — and never
-  park or fail a turn. An `outside-change` incident is recorded once per task
-  per surface, however many turns observe the write. A breaching turn (branch
-  switch or combined-parent write) does not park on its own: it raises a
-  `containment` signal the decider answers — approve proceeds past the step,
-  changes retries it, reject parks `containment` with the decider's recorded
-  reason — and the signal and its evidence stay visible in the task's status
-  while pending. Boundary turns keep recording `boundary-write`
-  containment incidents for integration-checkout file writes and branch
-  switches, not for ref moves. With a `sandbox` configured in run.yaml, the
-  main-checkout check is skipped.
 - `codingRules` names a repo-relative Markdown file that replaces the factory
   default `include/rules/clean-code` partial in the implementer, QA, reviewer,
   steward and adjudicator prompts. Absent renders the default; present replaces
@@ -184,11 +148,7 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
   most) names the primary, default the first project. A task gets one
   worktree per project under `<worktreeRoot>/<goal>-tasks/<slug>/`, mirrored
   to each project's workspace-relative path, and its gates run once in that
-  combined parent. Prompts name every project's worktree, and containment
-  parks on task branch switches or combined-parent writes outside them while
-  recording unexplained shared-surface file writes as `outside-change`
-  incidents charged to the turn and noting unexplained shared-surface ref moves
-  once, charged to no task. Pre-flight checks every project's roots and
+  combined parent. Prompts name every project's worktree. Pre-flight checks every project's roots and
   base branch, and its base gates run once per project against that project's
   `factory/<goal>` branch. A one-project layout keeps the single worktree and
   today's prompt, unchanged. Elements and attributes outside the subset are
@@ -525,7 +485,7 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
 - `limits`: `iterations` (default 1; top-architect passes only), `epicConsults`
   (default 1; parallel epic consults per epic per top iteration, separately
   bounded so a consult never spends a top pass; 0 disables parallel consults),
-  `overallSemaphore`, `scriptSemaphore`, `planCheckRounds` (default 2),
+  `overallSemaphore`, `scriptSemaphore`, `planCheckRounds` (default 2), `resumeRepairTurns` (default 2; PM repair turns a resume with an unreadable artifact may spend before the launch stops `launch-bound`),
   `parkAmends`, `turns`, `wallMinutes`, `usd`,
   `iterationUsd`, `subscriptionUse`, `turnMinutes`, `iterationMinutes`,
   `infraRetrySeconds` (at least 0.001; also sets the non-quota tier recovery cooldown), `steerDebounceSeconds` (also times the PM's mid-iteration concern-disposition turns), `minTmpFreeBytes`. One PM concern-disposition turn lists one batch of unmarked concerns and debts (blocking first, then oldest) with the count left for later turns; a listed item left unjudged stays open for the next turn, and the turn's validated marks and stall routes stand. `onInfra`

@@ -69,6 +69,15 @@
       "minLength": 1,
       "description": "the parked slug this continues, when the plan names one"
     },
+    "replaces": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      },
+      "description": "quarantined task slugs this replacement supersedes on resume repair"
+    },
     "milestone": {
       "type": "string",
       "minLength": 1,

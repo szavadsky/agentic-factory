@@ -5,6 +5,7 @@ import path from "node:path";
 import { FILE_READ_CONCURRENCY, mapBounded } from "../../core/concurrency.js";
 import { isENOENT } from "../../core/fs.js";
 import { AsyncMutex } from "../../core/mutex.js";
+import { hostOs } from "../../core/os/index.js";
 import { writeTextAtomic } from "../../core/records/io.js";
 import { makeCause } from "../cause.js";
 import {
@@ -151,7 +152,7 @@ export class FolderTaskStore extends FolderRecordStore {
       if (isENOENT(err)) return;
       throw err;
     }
-    const destination = path.relative(this.goalDir, target);
+    const destination = hostOs().repoPath(path.relative(this.goalDir, target));
     await this.appendRecord(
       {
         iteration,

@@ -323,6 +323,7 @@ const sandboxSchema = z
 /** Amends one parked slug may receive per iteration when the run config says nothing. */
 export const DEFAULT_PARK_AMENDS = 1;
 export const DEFAULT_EPIC_CONSULTS = 1;
+export const DEFAULT_RESUME_REPAIR_TURNS = 2;
 
 export const limitsSchema = z
   .object({
@@ -340,6 +341,8 @@ export const limitsSchema = z
     iterations: z.number().int().positive().default(1),
     /** Plan-checker rounds one consult owns; exhausted rounds consult the architect. */
     planCheckRounds: z.number().int().positive().default(2),
+    /** PM repair turns a problematic resume may spend before a still-broken artifact stops the launch; absent uses DEFAULT_RESUME_REPAIR_TURNS. */
+    resumeRepairTurns: z.number().int().positive().optional(),
     /** Amends one parked slug may receive per iteration; a further amend is refused. */
     parkAmends: z.number().int().nonnegative().optional(),
     /** Parallel epic consults per epic per top iteration; 0 disables; absent uses DEFAULT_EPIC_CONSULTS. */

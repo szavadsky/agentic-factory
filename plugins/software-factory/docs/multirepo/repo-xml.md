@@ -33,9 +33,6 @@ is relative to that parent.
   (`artifacts/<goal>`, `.records`, `.sessions`), outside every checkout.
 - Task gates run once in the combined parent; pre-flight checks every
   project's roots and base branch, and records base gates per project.
-- Containment parks on a task branch switch or a combined-parent write outside
-  the listed worktrees, and records unexplained shared-surface moves as
-  `outside-change` incidents.
 
 ## Manifest subset
 

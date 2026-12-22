@@ -1,0 +1,1 @@
+- The `self-improve` previous-run assessment now attributes each turn that ended without an outcome to containment, infrastructure or agent failure. This repository's own runs include that assessment before the architect on every consult after a goal's first.

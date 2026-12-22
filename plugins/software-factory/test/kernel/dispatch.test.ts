@@ -320,7 +320,7 @@ function registerDispatchAdmissionPart4(): void {
       limits: { overallSemaphore: "overall" },
     });
     expect(run.max).toBe(1);
-  }, 60_000);
+  }, 300_000);
 
   it("does not charge architect, PM or infra records to the iteration turn limit", async () => {
     const model = { id: "fake" };

@@ -203,13 +203,6 @@ export const repoConfigSchema = z
       })
       .strict()
       .optional(),
-    containment: z
-      .object({
-        ignore: z.array(z.string().min(1)).optional(),
-        ignoreDefaults: z.boolean().optional(),
-      })
-      .strict()
-      .optional(),
     /**
      * Landing squash commit message template; absent keeps `factory: merge {{taskSlug}}`.
      * Only the manifest repo's `repo.yaml` is read; sibling `repo.yaml` files are ignored.

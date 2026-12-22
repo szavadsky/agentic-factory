@@ -397,6 +397,9 @@ export const configOnly: BooleanOptionSpec = {
   },
 };
 
+export { merge, reason, repoName, task } from "./sync-drop-options.js";
+import { merge, reason, repoName, task } from "./sync-drop-options.js";
+
 export const help: BooleanOptionSpec = {
   type: "boolean",
   flag: "--help",
@@ -438,6 +441,10 @@ export const OPTIONS: readonly OptionSpec[] = [
   launch,
   dir,
   pinGateOverride,
+  task,
+  merge,
+  reason,
+  repoName,
   intent,
   step,
   role,

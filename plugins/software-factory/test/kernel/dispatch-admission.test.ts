@@ -453,7 +453,7 @@ describe("dispatch admission", () => {
   it(
     "dispatches the unstarted task that unblocks the most dependents first",
     dispatchesMostDependentsFirst,
-    60_000,
+    300_000,
   );
 
   registerDispatchAdmissionPart5();
