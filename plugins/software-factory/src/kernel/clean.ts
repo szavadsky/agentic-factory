@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { acquireRunLock } from "../cli/lock.js";
 import { isENOENT } from "../core/fs.js";
+import { isTempArtifactName } from "../core/git/private-artifacts.js";
 import { Repo } from "../core/git/repo.js";
 import type { CleanResult } from "./clean-types.js";
 import {
@@ -17,15 +18,6 @@ import { createArtifactStore } from "./store-backend.js";
 import { removeMergeScratches } from "./worktree/checkout.js";
 import { sweepWorktrees } from "./worktree/sweep.js";
 import { removeLandedGoalWorktrees } from "./worktree/goal-cleanup.js";
-
-/** The names the kernel's atomic writers leave behind; the store never commits them. */
-function isTempName(name: string): boolean {
-  return (
-    name === ".tmp" ||
-    name.endsWith(".tmp") ||
-    /\.tmp\.\d+(?:\.\d+)?\.[a-z0-9]+$/i.test(name)
-  );
-}
 
 /** Removes temp files and temp directories below the goal, relative names returned. */
 async function removeTempArtifacts(
@@ -44,7 +36,7 @@ async function removeTempArtifacts(
   for (const entry of entries) {
     const child = rel ? `${rel}/${entry.name}` : entry.name;
     const full = path.join(dir, entry.name);
-    if (isTempName(entry.name)) {
+    if (isTempArtifactName(entry.name)) {
       await fs.promises.rm(full, { recursive: true, force: true });
       removed.push(child);
     } else if (entry.isDirectory()) {

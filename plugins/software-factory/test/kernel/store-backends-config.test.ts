@@ -156,6 +156,9 @@ describe("artifact backend writes", () => {
       "iterations/1/transcript.jsonl",
       "iterations/1/stream.ndjson",
       "tasks/.tmp/partial",
+      ".gate-identity-ledger.json.tmp.1091558.1797889882416.3313017a0e9d",
+      "demo/.plan.md.tmp.123.1700000000000.abcdef012345",
+      "demo/plan.md.tmp.123.abc",
       "STOP",
     ]) {
       expect(isPrivateArtifact(rel)).toBe(true);
@@ -164,6 +167,8 @@ describe("artifact backend writes", () => {
       "tasks/alpha.md",
       "records/00001-i1-alpha-implement-r1/outcome.yaml",
       "iterations/1/summary.md",
+      "notes.tmp.md",
+      "demo/notes.tmp.123",
     ]) {
       expect(isPrivateArtifact(rel)).toBe(false);
     }

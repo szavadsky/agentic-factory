@@ -20,6 +20,7 @@ const GIT_REPO_IGNORE = [
   "*.ndjson",
   "*.log",
   "*.tmp",
+  "*.tmp.[0-9]*.*",
   "",
 ].join("\n");
 
