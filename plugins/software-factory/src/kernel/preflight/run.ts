@@ -175,6 +175,7 @@ export async function preflight(
   const nonModel = await nonModelFindings({
     configs,
     files,
+    target,
     // A launch builds only the harnesses it registers, so an unregistered bare
     // alias is the registration finding; it has no executable to check.
     binaries: binaries
@@ -189,6 +190,7 @@ export async function preflight(
           : undefined,
     store,
     harnesses: registered,
+    goalDir: paths.goalDir,
   });
   const findings = [...nonModel.findings];
 
@@ -220,7 +222,14 @@ export async function preflight(
   findings.push(...worktreeFindings);
 
   const all = uniqueFindings(findings);
-  if (all.length > 0) throw new PreflightError(all);
+  const override = input.launchOverride?.trim();
+  const overridden = override
+    ? all.filter((finding) => finding.scope === "prompt-contract")
+    : [];
+  const blocking = override
+    ? all.filter((finding) => finding.scope !== "prompt-contract")
+    : all;
+  if (blocking.length > 0) throw new PreflightError(blocking);
 
   // The sibling base gates run against each sibling's `factory/<goal>`, so the
   // refs exist before they do, on a first launch and after a deleted ref.
@@ -229,6 +238,7 @@ export async function preflight(
   const result: PreflightResult = {
     warnings,
     launchShape,
+    ...(overridden.length > 0 ? { overridden } : {}),
     ...(healed.length > 0 ? { healed } : {}),
   };
   if (input.baseGates !== false) {

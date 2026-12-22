@@ -31,6 +31,7 @@ import {
   stopFile,
   subscriptionUse,
   usd,
+  values,
   wallMinutes,
   yaml,
 } from "./options.js";
@@ -74,7 +75,8 @@ Launch bounds (--iterations, --plan-check-rounds, --wall-minutes, --usd,
 stop file (default <goal>/STOP) halts new agentic launches gracefully.
 Launching from a pin requires its gate.yaml to record an all-pass gate;
 --pin-gate-override <reason> launches a missing or red pin and records the
-reason in the run's records.
+reason in the run's records. It also settles prompt-contract preflight
+findings, recording the finding and the reason.
 State is derived from <artifactRoot>/<goal>/tasks and <recordsRoot>/<goal> (default <worktreeRoot>/.records/<goal>); there is no state
 file. Exit: 0 done, 1 failure, 2 blocked, 3 launch bound / stop file / promote, 130/143 signal.`,
   },
@@ -222,10 +224,13 @@ Exit: 0 written, 1 error.`,
       { option: dryRun, required: true },
       { option: repo },
       { option: runConfig },
+      { option: values, value: "<file>" },
       { option: out, value: "<dir>" },
     ],
     description: `Renders every prompt the loaded config names, one \`<name>.md\` file per
-render under --out; without --out the renders go to stdout. Exit: 0 written,
+render under --out using the caller-supplied values file (--values); without
+--out the renders go to stdout, which also prints each top's variable
+inventory and each include's chains/intersection/superset. Exit: 0 written,
 1 error.`,
   },
   {

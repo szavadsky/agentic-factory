@@ -101,6 +101,49 @@ in no layer is a load error instead, as is a flat `*.md` file directly in an
 overlay layer dir. Addendum files are not templates themselves: the
 inventory, budgets and orphan checks ignore them.
 
+## Prompt contract
+
+One contract check (`src/kernel/prompt-contract.ts`) runs in the lint gate
+over the shipped prompt trees and in launch preflight / validate over a
+config's effective layers; findings name the layer file responsible.
+
+Every top template (`top/initial`, `top/resumed`, `top/resumed-denovo`,
+`top/messages`) ends with a final definitions block:
+
+```liquid
+{%- comment -%}definitions{%- endcomment -%}
+- `TASKFILE` = `{{ task_path }}`
+- `FINDINGS` = `{{ findings | default: "none" }}`
+{%- comment -%}enddefinitions{%- endcomment -%}
+```
+
+Each line declares one valid variable name with its value expression or
+literal default; static prose uses short names literally and comes before
+the definitions; the addendum marker comes before the definitions.
+
+`defined(X)` guards (also X is defined) work in conditions; include
+variables must be declared by every chain reaching the include, or only
+guarded by `defined(X)` when at least one chain declares them (superset vs
+intersection): the intersection is the set declared on every chain, the
+superset is the set declared on at least one chain.
+
+- Prefix rule (initial/resumed-denovo): no launch-level dynamic variable in
+  output/condition before addendum/definitions; config-static values
+  allowed; checked by static analysis and two sample renders.
+- Tone rule: no ALL-CAPS prose words, `must`, `critical`; code spans and
+  declared names exempt.
+- Hydration rule: variables listed in `config/prompt-artifact-vars.json`
+  carry artifact bodies and are rejected.
+- Rendered variant budget rule: `config/prompt-budgets.json`, rendered bytes
+  per variant, resumed-denovo never above initial.
+- Field bijection: every schema field has exactly one field file and every
+  field file names exactly one schema field.
+- Schema links: a template that names `{{ schemas_dir }}/<name>.schema.json` must name a file `factory schemas --out` writes; lint rejects any other schema filename.
+
+The temporary unmigrated list `config/prompt-unmigrated-tops.json` skips
+shape rules for shipped tops whose base text is unchanged; an overlay
+replacing a top must satisfy them.
+
 ## Migrating from the flat layout
 
 Older prompt trees kept every template as a flat file at the root of
@@ -138,9 +181,10 @@ renders the turn's values:
 {{gate_commands}}
 ```
 
-Variables are defined once in `src/kernel/prompt-var-registry.ts`, each with
-its name, level, meaning and sample. The lint gate fails a template that
-references an unregistered variable, and a registry entry no template
+Each top's definitions block declares its valid names, while
+`src/kernel/prompt-var-registry.ts` keeps each variable's level and sample
+(and its meaning). The lint gate fails a template that references an
+undeclared or unregistered variable, and a registry entry no template
 references (`bun scripts/lint.ts`).
 
 Two variables point at the JSON Schemas the kernel writes into
@@ -155,26 +199,29 @@ template that names a file under `{{ schemas_dir }}/` must name one
 
 ```bash
 cd plugins/software-factory
-bun bin/factory.ts prompts --dry-run --repo <path> --out /tmp/prompts
+bun bin/factory.ts prompts --dry-run --repo <path> --out /tmp/prompts --values <file>
 ```
 
-The command loads the repo, process and run layers and renders every prompt
-the config names (flows, boundary turns, the architecture flow, the hierarchy
-consult, the process repair default, and the runtime follow-up messages, blocks
-and subagent definition). Turn-mapped prompts — step/turn-owned prompts, their
-repair and unfinished asks, the process repair default and top/resumed
-variants — render as the agent-visible ask: the wire instruction plus the
-mapped contents, rather than as the bare role template. Message templates,
-partials and the subagent definition render as their effective raw template.
-Both wrapper templates (`top/messages/turn-map-instruction.md` and
+`--values <file>` takes a YAML/JSON variable map supplying the turn values
+the renders need. The command loads the repo, process and run layers and
+renders every prompt the config names (flows, boundary turns, the
+architecture flow, the hierarchy consult, the process repair default, and
+the runtime follow-up messages, blocks and subagent definition): every
+variant (initial, resumed, resumed-denovo) and message is rendered.
+Turn-mapped prompts — step/turn-owned prompts, their repair and unfinished
+asks, the process repair default and top/resumed variants — render as the
+agent-visible ask: the wire instruction plus the mapped contents, rather
+than as the bare role template. Message templates, partials and the
+subagent definition render as their effective raw template. Both wrapper
+templates (`top/messages/turn-map-instruction.md` and
 `top/messages/turn-map.md`) also render on their own and no map file is
 written. It writes one `<name>.md` per render. Without `--out` the same
-renders go to stdout. A shadow in any layer, an addendum, or a
-calibration/`codingRules` change is visible here without launching a turn.
+renders go to stdout, and stdout also prints each top's variable inventory
+with defaults and each include's chains, intersection and superset. A
+shadow in any layer, an addendum, or a calibration/`codingRules` change is
+visible here without launching a turn.
 
-The lint gate parses the same fragment inventory. It fails a fragment
-unreachable from any template a config, source or test names, and a paragraph
-duplicated or reworded across two fragments (`bun scripts/lint.ts`).
+The lint gate runs the same prompt contract check over the shipped prompt trees (`bun scripts/lint.ts`): dead or missing includes, undeclared include variables, definitions blocks, prefix/tone/hydration rules, field bijection, schema file links and rendered budgets all fail there before launch. Launch preflight prompt-contract findings can be settled scoped with `--pin-gate-override <reason>`, recorded as a status preflight warning with the finding and reason.
 The same gate also fails a helper body copied into two files, and a helper
 name two files both define, under `src/` or `scripts/`; a script's `main` is
 its entry point, not a helper.

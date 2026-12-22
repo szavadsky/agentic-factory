@@ -99,16 +99,7 @@ describe("multi-repo prompt note", () => {
         );
         expect(vars.multirepo_note).toBe(note);
         const rendered = runtime.prompts.render(prompt, { ...vars, ...extra });
-        const lines = rendered.split("\n");
-        const worktreesAt = lines.findIndex((line) =>
-          line.startsWith("- repo worktrees"),
-        );
-        const noteAt = lines.findIndex((line) => line.includes(note));
-        expect(worktreesAt).toBeGreaterThanOrEqual(0);
-        expect(noteAt).toBe(worktreesAt + 2);
-        expect(lines[noteAt]).toBe(`- ${note}`);
-        for (const worktree of worktrees)
-          expect(lines[worktreesAt]).toContain(worktree);
+        expect(rendered).toContain(note);
       }
 
       // The architects and the PM have no worktrees line; their turn blocks
@@ -119,7 +110,7 @@ describe("multi-repo prompt note", () => {
         ),
       );
       for (const name of ["architect", "subarchitect", "pm"])
-        expect(renders.get(name)).toContain(`- ${note}`);
+        expect(renders.get(name)).toContain(note);
 
       const scout = runtime.prompts.render("scout", {
         iteration: "1",
@@ -135,7 +126,7 @@ describe("multi-repo prompt note", () => {
         multirepo_note: note,
         outcome_path: path.join(worktrees[0]!, "outcome.yaml"),
       });
-      expect(scout).not.toContain("multirepo checkout");
+      expect(scout).not.toContain(note);
 
       // Spike, research and PoC turns deliver knowledge, not a cross-repo
       // change, so their prompts never carry the note.
@@ -182,7 +173,7 @@ describe("multi-repo prompt note", () => {
             ...vars,
             ...extra,
           });
-          expect(rendered).not.toContain("multirepo checkout");
+          expect(rendered).not.toContain(note);
         }
       }
 
@@ -191,7 +182,7 @@ describe("multi-repo prompt note", () => {
       // render directly with the empty note.
       const gitConfigs = loadConfigs(git.repo.dir);
       for (const render of dryRunPrompts(gitConfigs, git.repo.dir))
-        expect(render.text).not.toContain("multirepo checkout");
+        expect(render.text).not.toContain(note);
       const gitRuntime = await makeRepoSetRuntime([git.repo], git.goal);
       const gitWorktree = repoTaskWorktreePath(
         gitRuntime,
@@ -216,7 +207,7 @@ describe("multi-repo prompt note", () => {
           ...extra,
           outcome_path: path.join(gitWorktree, "outcome.yaml"),
         });
-        expect(rendered).not.toContain("multirepo checkout");
+        expect(rendered).not.toContain(note);
       }
       const gitScout = gitRuntime.prompts.render("scout", {
         iteration: "1",
@@ -229,7 +220,7 @@ describe("multi-repo prompt note", () => {
         multirepo_note: note,
         outcome_path: path.join(gitWorktree, "outcome.yaml"),
       });
-      expect(gitScout).not.toContain("multirepo checkout");
+      expect(gitScout).not.toContain(note);
     } finally {
       cleanupWorkspace(workspace);
       cleanupFlowRepo(git.repo);

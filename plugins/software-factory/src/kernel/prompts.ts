@@ -22,6 +22,7 @@ import {
 } from "./prompts-library.js";
 import {
   outcomeSchema,
+  type ConfigFiles,
   type LaunchTarget,
   type ProcessConfig,
   type RepoConfig,
@@ -29,13 +30,9 @@ import {
 } from "./types.js";
 import type { PromptLibrary, PromptLayer } from "./prompts-types.js";
 
-export type { ComputedPromptInclude, PromptLibrary } from "./prompts-types.js";
-export { firstAskFragment, registerAddendumTag } from "./prompts-layers.js";
-export {
-  defineLazyPromptVar,
-  includeTagNames,
-  parseComputedInclude,
-} from "./prompts-library.js";
+export type { PromptLibrary } from "./prompts-types.js";
+export { firstAskFragment } from "./prompts-layers.js";
+export { defineLazyPromptVar } from "./prompts-library.js";
 export { loadPromptLibrary };
 
 /** A configured overlay directory; `~` and relative paths follow run-config paths. */
@@ -132,44 +129,27 @@ function promptEnv(
 frozenBundledLayer(path.join(packageRoot, "prompts"));
 
 /**
- * Templates live in the package `prompts/` dir in a mirrored tree: top
- * prompts under `top/initial/`, `top/resumed/` and `top/messages/` (named
- * everywhere in code and config by their bare name), partials under
- * `include/`. Every template
- * can be overlaid per file; the most specific layer wins: the run config's
- * `promptsDir`, the repo's `.factory/prompts/`, the process config's
- * `promptsDir`, then the shipped templates. Process calibration and the
- * repo's `codingRules` are config text for their fragment within their own
- * layer (`include/rules/calibration`, `include/rules/clean-code`), so a
- * higher layer's file beats them; an active preset's calibration criteria
- * are an in-memory addendum of the calibration partial at the run layer.
- * `<template>.addendum.md` files in any layer stack onto the resolved base
- * as described at the top of this module. Schema and config names render as
- * launch-wide defaults so turn code never passes them: the outcome and
- * task-frontmatter skeletons from the kernel schemas, the goal schema
- * directory and default outcome schema path when a goal dir is given, task
- * type names from the process config, tier names from the run-config aliases,
- * and the checks and base-gate handoffs for renders whose turn carries no
- * record. The validate command names the launch's run config file when it
- * exists, so a PM outcome is checked against the launch's own limits.
+ * The four prompt layers for a launch, most specific first: the run layer,
+ * the repo layer, the process layer, then the shipped (frozen bundled)
+ * templates. Each layer carries a `sourceFile` hint naming the config file
+ * it came from when known: the run config path for the run layer, the repo
+ * config path (or the coding-rules file, when the repo names one) for the
+ * repo layer, and the process config path for the process layer.
  */
-export function loadPrompts(
+export function promptLayersFor(
   process: ProcessConfig,
   targetOrRoot: LaunchTarget | string,
   options?: {
-    aliases?: Record<string, unknown>;
     run?: RunConfig;
     repo?: RepoConfig;
-    env?: Record<string, string>;
-    goalDir?: string;
-    /** The launch's run config file, read by `factory validate`. */
+    /** The launch's run config file; used as the run layer's source hint. */
     runConfigPath?: string;
+    /** The config files the launch was read from, for layer source hints. */
+    files?: ConfigFiles;
   },
-): PromptLibrary {
+): PromptLayer[] {
   const target = asLaunchTarget(targetOrRoot);
-  const { aliases, run, repo, env, goalDir, runConfigPath } = options ?? {};
-  const schemasDir =
-    goalDir === undefined ? undefined : goalSchemasDir(goalDir);
+  const { run, repo, runConfigPath, files } = options ?? {};
   const builtinDir = path.join(packageRoot, "prompts");
   const builtinLayer = frozenBundledLayer(builtinDir);
   const preset = run?.preset;
@@ -188,15 +168,30 @@ export function loadPrompts(
         }
       : {}),
   };
+  const runSourceFile = runConfigPath ?? files?.run;
+  if (runSourceFile !== undefined) {
+    runLayer.sourceFile = runSourceFile;
+  }
   const repoLayer: PromptLayer = {
     dir: path.join(target.configDir, "prompts"),
   };
+  if (files?.repo !== undefined) {
+    repoLayer.sourceFile = files.repo;
+  }
   const processLayer: PromptLayer = {
     dir: overlayDir(target.root, process.promptsDir),
     ...(process.calibration === undefined
       ? {}
       : { texts: { "include/rules/calibration": process.calibration } }),
   };
+  const processSourceFile = files
+    ? fs.existsSync(files.processOverride)
+      ? files.processOverride
+      : files.processDefault
+    : undefined;
+  if (processSourceFile !== undefined) {
+    processLayer.sourceFile = processSourceFile;
+  }
   if (repo?.codingRules !== undefined) {
     const codingRulesPath = path.resolve(target.root, repo.codingRules);
     if (!fs.existsSync(codingRulesPath)) {
@@ -207,10 +202,39 @@ export function loadPrompts(
     repoLayer.texts = {
       "include/rules/clean-code": fs.readFileSync(codingRulesPath, "utf8"),
     };
+    repoLayer.sourceFile = codingRulesPath;
   }
+  return [runLayer, repoLayer, processLayer, builtinLayer];
+}
+
+/**
+ * Builds a prompt library from already-constructed `layers` and the launch's
+ * process config, supplying the launch-wide render defaults (schema and
+ * config names, handoffs, and the lazy `task_frontmatter`) exactly as
+ * {@link loadPrompts} did.
+ */
+export function promptLibraryForLayers(
+  layers: PromptLayer[],
+  process: ProcessConfig,
+  options?: {
+    aliases?: Record<string, unknown>;
+    run?: RunConfig;
+    repo?: RepoConfig;
+    env?: Record<string, string>;
+    goalDir?: string;
+    /** The launch's run config file, read by `factory validate`. */
+    runConfigPath?: string;
+    /** The config files the launch was read from. */
+    files?: ConfigFiles;
+  },
+): PromptLibrary {
+  const { aliases, repo, env, goalDir, runConfigPath, files } = options ?? {};
+  const schemasDir =
+    goalDir === undefined ? undefined : goalSchemasDir(goalDir);
+  const resolvedRunConfigPath = runConfigPath ?? files?.run;
   const runConfigFile =
-    runConfigPath !== undefined && fs.existsSync(runConfigPath)
-      ? runConfigPath
+    resolvedRunConfigPath !== undefined && fs.existsSync(resolvedRunConfigPath)
+      ? resolvedRunConfigPath
       : undefined;
   // Round 1 has no fix to judge; promptVars overrides this with the current
   // fix round's dispositions wherever they exist.
@@ -265,13 +289,66 @@ export function loadPrompts(
       throw new Error("prompt defaults read before the library was built");
     return taskFrontmatterVar(fieldDescriptionsFromLibrary(library));
   });
-  library = libraryFromLayers(
-    [runLayer, repoLayer, processLayer, builtinLayer],
-    {
-      // An explicit env wins, including an empty object.
-      env: env ?? promptEnv(),
-      defaults,
-    },
-  );
+  library = libraryFromLayers(layers, {
+    // An explicit env wins, including an empty object.
+    env: env ?? promptEnv(),
+    defaults,
+  });
   return library;
+}
+
+/**
+ * Templates live in the package `prompts/` dir in a mirrored tree: top
+ * prompts under `top/initial/`, `top/resumed/` and `top/messages/` (named
+ * everywhere in code and config by their bare name), partials under
+ * `include/`. Every template
+ * can be overlaid per file; the most specific layer wins: the run config's
+ * `promptsDir`, the repo's `.factory/prompts/`, the process config's
+ * `promptsDir`, then the shipped templates. Process calibration and the
+ * repo's `codingRules` are config text for their fragment within their own
+ * layer (`include/rules/calibration`, `include/rules/clean-code`), so a
+ * higher layer's file beats them; an active preset's calibration criteria
+ * are an in-memory addendum of the calibration partial at the run layer.
+ * `<template>.addendum.md` files in any layer stack onto the resolved base
+ * as described at the top of this module. Schema and config names render as
+ * launch-wide defaults so turn code never passes them: the outcome and
+ * task-frontmatter skeletons from the kernel schemas, the goal schema
+ * directory and default outcome schema path when a goal dir is given, task
+ * type names from the process config, tier names from the run-config aliases,
+ * and the checks and base-gate handoffs for renders whose turn carries no
+ * record. The validate command names the launch's run config file when it
+ * exists, so a PM outcome is checked against the launch's own limits.
+ */
+export function loadPrompts(
+  process: ProcessConfig,
+  targetOrRoot: LaunchTarget | string,
+  options?: {
+    aliases?: Record<string, unknown>;
+    run?: RunConfig;
+    repo?: RepoConfig;
+    env?: Record<string, string>;
+    goalDir?: string;
+    /** The launch's run config file, read by `factory validate`. */
+    runConfigPath?: string;
+    /** The config files the launch was read from, for layer source hints. */
+    files?: ConfigFiles;
+  },
+): PromptLibrary {
+  const { aliases, run, repo, env, goalDir, runConfigPath, files } =
+    options ?? {};
+  const layers = promptLayersFor(process, targetOrRoot, {
+    run,
+    repo,
+    runConfigPath,
+    files,
+  });
+  return promptLibraryForLayers(layers, process, {
+    aliases,
+    run,
+    repo,
+    env,
+    goalDir,
+    runConfigPath,
+    files,
+  });
 }

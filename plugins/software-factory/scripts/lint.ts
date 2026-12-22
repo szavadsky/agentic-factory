@@ -3,15 +3,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../src/core/os/index.js";
 import { gateTreeRoot } from "../src/kernel/gate-roots.js";
+import { siblingPromptsDir } from "../src/kernel/prompt-contract-config.js";
+import { promptContractProblems } from "../src/kernel/prompt-contract.js";
 import { bootstrapRunProblems } from "./bootstrap-run-lint.js";
 import { ciWorkflowProblems } from "./ci-workflow-lint.js";
 import { checkDocLinks } from "./doc-links.js";
 import { duplicateHelperProblems } from "./duplicate-helpers.js";
 import { interfaceLintProblems } from "./interface-lint.js";
 import { pluginManifestProblems } from "./plugin-manifest.js";
-import { promptProblems, siblingPromptsDir } from "./prompt-lint.js";
-import { promptProseProblems } from "./prompt-prose-lint.js";
-import { promptVarRegistryProblems } from "./prompt-var-registry-lint.js";
 import { shellLintProblems } from "./shell-lint.js";
 import { testPolicyProblems } from "./test-policy-lint.js";
 
@@ -34,9 +33,7 @@ function bareExportSiblingDir(
 export function lintGateProblems(root: string): string[] {
   const treeRoot = gateTreeRoot(root);
   return [
-    ...promptProblems(root, bareExportSiblingDir(root, treeRoot)),
-    ...promptProseProblems(root),
-    ...promptVarRegistryProblems(root),
+    ...promptContractProblems(root, bareExportSiblingDir(root, treeRoot)),
     ...duplicateHelperProblems(root),
     ...interfaceLintProblems(root),
     ...pluginManifestProblems(root),

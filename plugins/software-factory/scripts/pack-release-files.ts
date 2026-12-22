@@ -11,7 +11,13 @@ import path from "node:path";
 const SHIPPED_SKILLS = ["run-factory", "prepare-goal"] as const;
 
 /** The config files the runtime reads from disk; the rest are lint and test inputs. */
-const RUNTIME_CONFIG = ["process.yaml", "cicd-repair-task.md"] as const;
+const RUNTIME_CONFIG = [
+  "process.yaml",
+  "cicd-repair-task.md",
+  "prompt-budgets.json",
+  "prompt-unmigrated-tops.json",
+  "prompt-artifact-vars.json",
+] as const;
 
 const MARKDOWN_LINK = /!?\[[^\]]*\]\(([^)\s]+)(?:\s+["'][^"']*["'])?\)/g;
 const EXTERNAL_TARGET = /^[a-z][a-z0-9+.-]*:/i;

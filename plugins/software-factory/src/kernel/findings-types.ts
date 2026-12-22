@@ -7,6 +7,7 @@ export interface Finding {
   /** Dotted config path; `(root)`, `(file)` and `(yaml)` for non-key failures. */
   key: string;
   message: string;
+  scope?: "prompt-contract";
 }
 
 export interface ParseSchemaOptions {
