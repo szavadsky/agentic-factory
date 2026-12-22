@@ -182,6 +182,57 @@ function modifyDeleteConflict(files: string[]): {
   return { wt, mergeCommit, baseCommit };
 }
 
+/** Accepts each path in `acceptOrder` via the CLI, checking remaining conflicts and that records/status preserve every accepted path verbatim. */
+async function acceptWhitespacePaths(
+  slug: string,
+  files: string[],
+  acceptOrder: string[],
+): Promise<void> {
+  const { store, runtime } = await initGoalWithTask(slug);
+  const { wt, mergeCommit } = modifyDeleteConflict(files);
+  const meta = { iteration: 1, slug, round: 1, revision: 0 };
+  const accept = (p: string) =>
+    dispatch([
+      "accept-sync-drop",
+      "--repo",
+      repo.dir,
+      "--goal",
+      "demo",
+      "--task",
+      slug,
+      "--merge",
+      mergeCommit,
+      "--reason",
+      `accepted ${JSON.stringify(p)}`,
+      p,
+    ]);
+
+  const sortedFiles = [...files].sort();
+  expect(await accept("")).toBe(1);
+  expect(await syncTaskBranch(runtime, meta, { path: wt })).toMatchObject({
+    kind: "conflict",
+    paths: sortedFiles,
+  });
+  for (const [index, p] of acceptOrder.entries()) {
+    expect(await accept(p)).toBe(0);
+    const accepted = new Set(acceptOrder.slice(0, index + 1));
+    const remaining = sortedFiles.filter((file) => !accepted.has(file));
+    expect(await syncTaskBranch(runtime, meta, { path: wt })).toMatchObject(
+      remaining.length === 0
+        ? { kind: "ready" }
+        : { kind: "conflict", paths: remaining },
+    );
+  }
+
+  const acceptedPaths = acceptOrder.map((p) => [p]);
+  const records = (await store.listRecords()).filter(
+    (r) => r.step === "sync-drop-accepted",
+  );
+  expect(records.map((r) => r.acceptedSyncDrop?.paths)).toEqual(acceptedPaths);
+  const status = await statusGoal(repo.dir, "demo", { json: true });
+  expect(status.acceptedSyncDrops?.map((e) => e.paths)).toEqual(acceptedPaths);
+}
+
 describe("accept-sync-drop escape for deliberate modify/delete resolutions", () => {
   it("flags an unaccepted modify/delete resolution, then clears only the accepted merge and path while recording the reason in status", async () => {
     const { store, runtime } = await initGoalWithTask("del-task");
@@ -331,58 +382,26 @@ describe("accept-sync-drop escape for deliberate modify/delete resolutions", () 
     ).toBe(true);
   }, 300_000);
 
-  it("preserves exact leading and trailing whitespace in accepted paths", async () => {
-    const { store, runtime } = await initGoalWithTask("ws-task");
-    const files = [" report.txt", "report.txt", "report.txt "];
-    const { wt, mergeCommit } = modifyDeleteConflict(files);
-    const meta = { iteration: 1, slug: "ws-task", round: 1, revision: 0 };
-    const accept = (p: string) =>
-      dispatch([
-        "accept-sync-drop",
-        "--repo",
-        repo.dir,
-        "--goal",
-        "demo",
-        "--task",
-        "ws-task",
-        "--merge",
-        mergeCommit,
-        "--reason",
-        `accepted ${JSON.stringify(p)}`,
-        p,
-      ]);
-
-    expect(await accept("")).toBe(1);
-    expect(await accept("report.txt ")).toBe(0);
-    expect(await syncTaskBranch(runtime, meta, { path: wt })).toMatchObject({
-      kind: "conflict",
-      paths: [" report.txt", "report.txt"],
-    });
-    expect(await accept(" report.txt")).toBe(0);
-    expect(await syncTaskBranch(runtime, meta, { path: wt })).toMatchObject({
-      kind: "conflict",
-      paths: ["report.txt"],
-    });
-    expect(await accept("report.txt")).toBe(0);
-    expect(await syncTaskBranch(runtime, meta, { path: wt })).toMatchObject({
-      kind: "ready",
-    });
-
-    const records = (await store.listRecords()).filter(
-      (r) => r.step === "sync-drop-accepted",
+  it("preserves exact leading whitespace in accepted paths", async () => {
+    await acceptWhitespacePaths(
+      "ws-leading-task",
+      [" report.txt", "report.txt"],
+      ["report.txt", " report.txt"],
     );
-    expect(records.map((r) => r.acceptedSyncDrop?.paths)).toEqual([
-      ["report.txt "],
-      [" report.txt"],
-      ["report.txt"],
-    ]);
-    const status = await statusGoal(repo.dir, "demo", { json: true });
-    expect(status.acceptedSyncDrops?.map((e) => e.paths)).toEqual([
-      ["report.txt "],
-      [" report.txt"],
-      ["report.txt"],
-    ]);
   }, 300_000);
+
+  // Windows cannot create filenames ending in a space.
+  it.skipIf(process.platform === "win32")(
+    "preserves exact trailing whitespace in accepted paths",
+    async () => {
+      await acceptWhitespacePaths(
+        "ws-trailing-task",
+        ["report.txt", "report.txt "],
+        ["report.txt", "report.txt "],
+      );
+    },
+    300_000,
+  );
 });
 
 describe("multi-repo sibling sync-drop acceptance", () => {
