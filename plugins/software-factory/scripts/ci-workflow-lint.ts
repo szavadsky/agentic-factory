@@ -133,28 +133,22 @@ function changedDirectory(line: string): string | undefined {
 }
 
 /**
- * Visit one run segment: record a repo script call, update the directory on
- * `cd`, or record a direct package gate. Returns the current directory.
+ * Handle one run-script segment: a script gate call, a `cd` directory
+ * change, or a direct package gate, in that order.
  */
-function visitSegment(
+function segmentGateCall(
   segment: string,
   dir: string | undefined,
-  calls: GateCall[],
-): string | undefined {
+): { call: GateCall | undefined; dir: string | undefined } {
   const scriptCall = scriptGateCall(segment);
-  if (scriptCall) {
-    calls.push(scriptCall);
-    return dir;
-  }
+  if (scriptCall) return { call: scriptCall, dir };
   const changed = changedDirectory(segment);
-  if (changed !== undefined) {
-    return changed;
-  }
+  if (changed !== undefined) return { call: undefined, dir: changed };
   if (dir === PACKAGE_DIR) {
     const gate = directGate(segment);
-    if (gate !== undefined) calls.push({ gate });
+    if (gate !== undefined) return { call: { gate }, dir };
   }
-  return dir;
+  return { call: undefined, dir };
 }
 
 function gateCallsInRun(script: string, workingDirectory?: string): GateCall[] {
@@ -166,7 +160,9 @@ function gateCallsInRun(script: string, workingDirectory?: string): GateCall[] {
     for (const part of line.split(/\s*(?:&&|;)\s*/)) {
       const segment = part.trim();
       if (!segment) continue;
-      dir = visitSegment(segment, dir, calls);
+      const { call, dir: nextDir } = segmentGateCall(segment, dir);
+      dir = nextDir;
+      if (call) calls.push(call);
     }
   }
   return calls;
