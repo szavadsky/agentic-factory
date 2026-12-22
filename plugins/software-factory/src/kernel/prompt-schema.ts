@@ -179,6 +179,20 @@ export function renderSkeleton(
 }
 
 /**
+ * The task frontmatter schema agents author: `type` is required and owns
+ * flow/kind, so legacy `kind` and `flow` are omitted. Shared between the
+ * prompt skeleton and the per-invocation `task.schema.yaml`.
+ */
+export function authoredTaskFrontmatterSchema() {
+  return taskFrontmatterSchema
+    .omit({
+      kind: true,
+      flow: true,
+    })
+    .extend({ type: z.string().min(1) });
+}
+
+/**
  * The `task_frontmatter` prompt variable: the fenced frontmatter skeleton. A
  * type is required and owns flow/kind, so the legacy fields stay out of the
  * skeleton even though the parser still reads them from old files. Computed
@@ -188,14 +202,8 @@ export function renderSkeleton(
 export function taskFrontmatterVar(
   source: FieldDescriptionSource = defaultFieldDescriptions(),
 ): string {
-  const authoredTaskFrontmatterSchema = taskFrontmatterSchema
-    .omit({
-      kind: true,
-      flow: true,
-    })
-    .extend({ type: z.string().min(1) });
   const root = fieldDescribedJsonSchema(
-    authoredTaskFrontmatterSchema,
+    authoredTaskFrontmatterSchema(),
     "task",
     source,
     "output",

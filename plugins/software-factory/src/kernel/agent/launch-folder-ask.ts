@@ -134,6 +134,8 @@ export function renderPreparedAsk(
     step: string;
     outcomePath: string;
     validationCommand: string;
+    /** When true, the validation script checks outcome plus all step deliverables with no trailing arg. */
+    hasExtraDeliverables?: boolean;
     library: PromptLibrary;
     variables?: readonly string[];
   },
@@ -179,7 +181,9 @@ export function renderPreparedAsk(
   const validateInvocation =
     options.validationCommand === ""
       ? ""
-      : `${options.validationCommand} ${shellQuote(options.outcomePath)}`;
+      : options.hasExtraDeliverables
+        ? options.validationCommand
+        : `${options.validationCommand} ${shellQuote(options.outcomePath)}`;
   const folderVars: Record<string, unknown> = {
     ...values,
     launch_folder: options.folderPath,

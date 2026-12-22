@@ -2,8 +2,8 @@
 
 import { reportsUsage } from "../../harness/usage.js";
 import { snapshotPlan } from "../architect-session.js";
+import { deliverablesForStep } from "../invocation-schema.js";
 import { outcomeExampleVar } from "../outcome-example.js";
-import { outcomeSchemaPathForGoal } from "../outcome-schemas.js";
 import { defineLazyPromptVar, firstAskFragment } from "../prompts.js";
 import type { KernelRuntime, TurnRecord } from "../types.js";
 import { outcomeSchema, resolveTurnTimeouts } from "../types.js";
@@ -13,6 +13,7 @@ import {
   LaunchFolderSession,
   launchIdentityFor,
 } from "./launch-folder.js";
+import { deliverableTargetsFor } from "./launch-folder-validation.js";
 import { turnAskMapper } from "./turn-asks.js";
 import type {
   AgentTurnSpec,
@@ -50,12 +51,6 @@ async function prepareTurn(
       turnExtraOutcomeFields(spec),
     ),
   );
-  defineLazyPromptVar(renderVars, "outcome_schema_path", () =>
-    outcomeSchemaPathForGoal(
-      spec.outcomeSchema ?? outcomeSchema,
-      runtime.paths?.goalDir,
-    ),
-  );
   // The ask is selected per leg: a resumed session renders the role's
   // top/resumed template when one exists, while fresh and dropped-session
   // legs render the bare initial/messages template. A foreign session never
@@ -71,7 +66,34 @@ async function prepareTurn(
     meta: spec.meta,
     head: await currentHeadCommit(spec.cwd),
     library: prompts,
+    invocationContract: {
+      step: spec.meta.step,
+      prompt: spec.target.prompt,
+      expectation: spec.expectation,
+      outcomeSchema: spec.outcomeSchema ?? outcomeSchema,
+      isTaskStep: Boolean(spec.meta.slug),
+      ...(spec.taskKind !== undefined ? { taskKind: spec.taskKind } : {}),
+      ...(spec.lastCall !== undefined ? { lastCall: spec.lastCall } : {}),
+      ...(spec.requireChangeSummary !== undefined
+        ? { requireChangeSummary: spec.requireChangeSummary }
+        : {}),
+      extraFields: turnExtraOutcomeFields(spec),
+      ...(spec.vars.epics_attributable === undefined
+        ? {}
+        : { epicsAttributable: spec.vars.epics_attributable === "true" }),
+      deliverables: deliverablesForStep(spec.meta.step, spec.target.prompt),
+    },
+    deliverableTargets: deliverableTargetsFor(
+      spec.meta.step,
+      spec.target.prompt,
+      spec.vars,
+    ),
   });
+  defineLazyPromptVar(
+    renderVars,
+    "outcome_schema_path",
+    () => launchFolder.outcomeSchemaPath,
+  );
   renderVars.validate_cmd = launchFolder.validationCommand;
   let cachedValues: Record<string, unknown> | undefined;
   const turnValues = (): Record<string, unknown> => {

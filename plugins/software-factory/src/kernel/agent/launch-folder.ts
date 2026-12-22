@@ -10,9 +10,30 @@ import fs from "node:fs";
 import path from "node:path";
 import { stringify as stringifyYaml } from "yaml";
 import { git } from "../../core/git/exec.js";
+import { fieldDescriptionsFromLibrary } from "../field-descriptions.js";
+import {
+  deliverablesForStep,
+  invocationSchemaFile,
+  invocationSchemas,
+} from "../invocation-schema.js";
+import type {
+  DeliverableTarget,
+  InvocationSchemaContract,
+  InvocationSchemaEntry,
+} from "../invocation-schema-types.js";
+import {
+  KERNEL_TURN_STEPS,
+  kernelStepOutcomeContract,
+  processStepOutcomeContract,
+} from "../outcome.js";
 import { type PromptLibrary, shellQuote } from "../prompts.js";
 import { MAIN_ARCHITECT } from "../tasks.js";
-import type { GoalPaths, KernelRuntime, RecordStart } from "../types.js";
+import {
+  outcomeSchema,
+  type GoalPaths,
+  type KernelRuntime,
+  type RecordStart,
+} from "../types.js";
 import { renderPreparedAsk } from "./launch-folder-ask.js";
 import { prepareFolderSync, writeTextSync } from "./launch-folder-store.js";
 import type {
@@ -131,14 +152,50 @@ export async function currentHeadCommit(
   }
 }
 
+function defaultInvocationContract(
+  options: LaunchFolderSessionOptions,
+): InvocationSchemaContract {
+  const isTaskStep = options.identity.kind === "task";
+  let resolved: ReturnType<typeof kernelStepOutcomeContract> | undefined;
+  if (Object.hasOwn(KERNEL_TURN_STEPS, options.step)) {
+    resolved = kernelStepOutcomeContract(
+      options.step as keyof typeof KERNEL_TURN_STEPS,
+    );
+  } else {
+    try {
+      resolved = processStepOutcomeContract(
+        options.step,
+        options.runtime.configs.process,
+      );
+    } catch {
+      resolved = undefined;
+    }
+  }
+  return {
+    step: options.step,
+    prompt: options.promptName,
+    expectation: resolved?.expectation ?? "any",
+    outcomeSchema: resolved?.schema ?? outcomeSchema,
+    isTaskStep,
+    requireChangeSummary: resolved?.requireChangeSummary ?? false,
+    extraFields: resolved?.extraFields ?? [],
+    deliverables: deliverablesForStep(options.step, options.promptName),
+  };
+}
+
 /** One turn's prepared launch folder handle and content writer. */
 export class LaunchFolderSession {
   readonly folderPath: string;
   readonly manifestPath: string;
   readonly stepDir: string;
+  readonly schemasDir: string;
+  readonly outcomeSchemaPath: string;
+  readonly schemas: readonly InvocationSchemaEntry[];
   readonly validationScriptPath: string;
   readonly validationCommand: string;
+  private readonly deliverableTargets: readonly DeliverableTarget[];
   private readonly validationScript: string;
+  private readonly schemaFiles: Readonly<Record<string, string>>;
   private readonly runtime: KernelRuntime;
   private readonly identity: LaunchFolderIdentity;
   private readonly step: string;
@@ -165,10 +222,30 @@ export class LaunchFolderSession {
     this.folderPath = launchFolderPath(options.runtime.paths, options.identity);
     this.manifestPath = path.join(this.folderPath, "manifest.yaml");
     this.stepDir = path.join(this.folderPath, "steps", options.step);
+    this.schemasDir = path.join(this.stepDir, "schemas");
+    this.outcomeSchemaPath = path.join(
+      this.stepDir,
+      invocationSchemaFile("outcome"),
+    );
+    const contract =
+      options.invocationContract ?? defaultInvocationContract(options);
+    this.schemas = invocationSchemas(
+      contract,
+      fieldDescriptionsFromLibrary(options.library),
+    );
+    this.schemaFiles = Object.fromEntries(
+      this.schemas.map((entry) => [entry.file, entry.yaml]),
+    );
+    this.deliverableTargets = options.deliverableTargets ?? [];
     this.validationScriptPath = path.join(this.stepDir, "validate.ts");
     this.validationCommand = `${shellQuote(process.execPath)} ${shellQuote(this.validationScriptPath)}`;
     this.validationScript = validationScriptSource(
       validationArgv(options.runtime),
+      {
+        step: this.step,
+        outcomePath: this.outcomePath,
+        deliverables: this.deliverableTargets,
+      },
     );
   }
 
@@ -266,6 +343,18 @@ export class LaunchFolderSession {
     return Object.keys(commits).length > 0 ? commits : undefined;
   }
 
+  private schemasSection(): Record<string, unknown> | undefined {
+    if (this.schemas.length === 0) return undefined;
+    const section: Record<string, unknown> = {};
+    for (const entry of this.schemas) {
+      section[entry.kind] = {
+        path: ["steps", this.step, entry.file].join("/"),
+        bytes: Buffer.byteLength(entry.yaml, "utf8"),
+      };
+    }
+    return section;
+  }
+
   private filesSection(): Record<string, unknown> {
     const files: Record<string, unknown> = {};
     for (const relative of [...this.contextFiles.keys()].sort()) {
@@ -286,6 +375,7 @@ export class LaunchFolderSession {
     const plan = this.planSection(values);
     const pack = this.packSection(values);
     const commits = this.commitsSection(values);
+    const schemas = this.schemasSection();
     const manifest: Record<string, unknown> = {
       version: 1,
       identity: this.identity,
@@ -303,7 +393,11 @@ export class LaunchFolderSession {
         command: this.validationCommand,
         script: ["steps", this.step, "validate.ts"].join("/"),
         outcome: this.outcomePath,
+        ...(this.deliverableTargets.length > 0
+          ? { deliverables: this.deliverableTargets }
+          : {}),
       },
+      ...(schemas !== undefined ? { schemas } : {}),
       files: this.filesSection(),
     };
     if (this.meta.architect !== undefined)
@@ -336,6 +430,12 @@ export class LaunchFolderSession {
     files: Readonly<Record<string, string>>,
   ): void {
     let changed = false;
+    for (const [relative, content] of Object.entries(this.schemaFiles)) {
+      const file = path.join(this.stepDir, relative);
+      if (fs.existsSync(file)) continue;
+      writeTextSync(file, content);
+      changed = true;
+    }
     for (const relative of Object.keys(files).sort()) {
       const content = files[relative]!;
       const file = path.join(this.stepDir, relative);
@@ -362,6 +462,7 @@ export class LaunchFolderSession {
       step: this.step,
       outcomePath: this.outcomePath,
       validationCommand: this.validationCommand,
+      hasExtraDeliverables: this.deliverableTargets.length > 0,
       library: this.library,
       ...(variables !== undefined ? { variables } : {}),
     });
@@ -369,6 +470,7 @@ export class LaunchFolderSession {
       this.contextFiles = new Map(Object.entries(rendered.files));
       const manifest = this.manifestText(values);
       const content: Record<string, string> = {
+        ...this.schemaFiles,
         ...rendered.files,
         "validate.ts": this.validationScript,
       };

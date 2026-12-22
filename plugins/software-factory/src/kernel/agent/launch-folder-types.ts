@@ -1,5 +1,9 @@
 /** Identity, paths and prepared content shapes of a turn's launch folder. */
 
+import type {
+  DeliverableTarget,
+  InvocationSchemaContract,
+} from "../invocation-schema-types.js";
 import type { PromptLibrary } from "../prompts.js";
 import type { KernelRuntime, RecordStart } from "../types.js";
 
@@ -50,10 +54,21 @@ export interface LaunchFolderSessionOptions {
   /** Git HEAD of the working directory at prepare time, when readable. */
   head?: string;
   library: PromptLibrary;
+  /** Resolved invocation contract governing the per-invocation YAML schemas. */
+  invocationContract?: InvocationSchemaContract;
+  /** Non-outcome deliverable paths/directories `validate.ts` checks when run without args. */
+  deliverableTargets?: readonly DeliverableTarget[];
 }
 
 /** The pinned CLI invocation a launch folder's validation script forwards to. */
 export interface ValidationArgv {
   execPath: string;
   args: string[];
+}
+
+/** Optional step outcome and deliverable targets checked by `validate.ts` without args. */
+export interface ValidationScriptOptions {
+  step?: string;
+  outcomePath?: string;
+  deliverables?: readonly DeliverableTarget[];
 }

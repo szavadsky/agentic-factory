@@ -24,6 +24,7 @@ import type {
   RecordStart,
   RepairAsk,
   StepRecord,
+  TaskKind,
   TurnRecord,
 } from "../types.js";
 import type { measurePack } from "./chain.js";
@@ -57,6 +58,8 @@ export interface AgentTurnSpec {
    * example (e.g. `cicdConcern` on development implementer turns).
    */
   extraOutcomeFields?: readonly string[];
+  /** Task kind when this turn executes a task-flow step. */
+  taskKind?: TaskKind;
   /**
    * The task type's output schema; defaults to the kernel outcome schema for
    * kernel turns and legacy tasks.

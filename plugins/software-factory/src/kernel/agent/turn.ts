@@ -16,7 +16,6 @@ import {
   validateExpectation,
 } from "../outcome.js";
 import { outcomeExampleVar } from "../outcome-example.js";
-import { outcomeSchemaPathForGoal } from "../outcome-schemas.js";
 import { defineLazyPromptVar } from "../prompts.js";
 import type { RepairAsk } from "../types.js";
 import { outcomeSchema } from "../types.js";
@@ -278,11 +277,10 @@ function renderRepairPrompt(
       turnExtraOutcomeFields(state.spec),
     ),
   );
-  defineLazyPromptVar(vars, "outcome_schema_path", () =>
-    outcomeSchemaPathForGoal(
-      state.spec.outcomeSchema ?? outcomeSchema,
-      state.runtime.paths?.goalDir,
-    ),
+  defineLazyPromptVar(
+    vars,
+    "outcome_schema_path",
+    () => state.launchFolder.outcomeSchemaPath,
   );
   // The unfinished ask stands alone in a session that may not have survived:
   // it names the task path and worktree the turn must work on.

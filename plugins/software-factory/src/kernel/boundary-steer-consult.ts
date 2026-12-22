@@ -13,10 +13,7 @@ import { epicTurnKind } from "./boundary-context.js";
 import type { SteeredConsult, SteeredConsultOpts } from "./boundary-types.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { outcomeExampleVar } from "./outcome-example.js";
-import {
-  kernelStepOutcomeSchema,
-  outcomeSchemaPathForGoal,
-} from "./outcome-schemas.js";
+import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
 import { resolvePlan } from "./plan-file.js";
 import type { KernelRuntime } from "./types.js";
 
@@ -72,10 +69,6 @@ export async function steeredConsult(
       KERNEL_TURN_STEPS.subarchitect,
       outcomeSchema,
     ),
-    outcome_schema_path: outcomeSchemaPathForGoal(
-      outcomeSchema,
-      runtime.paths?.goalDir,
-    ),
   };
   const folder = new LaunchFolderSession({
     runtime,
@@ -90,7 +83,16 @@ export async function steeredConsult(
     meta: { iteration: opts.iteration, round: 1, architect: epic },
     head: await currentHeadCommit(runtime.paths.goalCheckout),
     library: runtime.prompts,
+    invocationContract: {
+      step: "subarchitect",
+      prompt: target.prompt,
+      expectation: KERNEL_TURN_STEPS.subarchitect,
+      outcomeSchema,
+      isTaskStep: false,
+      deliverables: ["outcome"],
+    },
   });
+  vars.outcome_schema_path = folder.outcomeSchemaPath;
   vars.validate_cmd = folder.validationCommand;
   const prompts = runtime.prompts.child(vars);
   const raw = prompts.render(target.prompt);

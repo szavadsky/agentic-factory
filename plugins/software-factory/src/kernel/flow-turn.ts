@@ -187,6 +187,7 @@ export async function runTurn(
     ...(tierSlots !== undefined ? { tierSlots } : {}),
     expectation: contract.expectation,
     outcomeSchema: contract.schema,
+    taskKind: task.kind,
     ...(contract.requireChangeSummary ? { requireChangeSummary: true } : {}),
     ...(contract.requireFindingsForChanges
       ? { requireFindingsForChanges: true }
