@@ -32,7 +32,9 @@
         "test/mutex.test.ts",
         "test/no-run-archive.test.ts",
         "test/scripts/omit-skipped.test.ts",
+        "test/scripts/run-tests-cached-failures.test.ts",
         "test/scripts/run-tests-cached-skip.test.ts",
+        "test/scripts/run-tests-cached-suites.test.ts",
         "test/scripts/run-tests-cached.test.ts",
         "test/semaphores.test.ts"
       ]
@@ -180,6 +182,7 @@
         "test/kernel/steward-on-red.test.ts",
         "test/kernel/stop-details.test.ts",
         "test/kernel/stop-settlement.test.ts",
+        "test/kernel/sync-dropped-after-merge.test.ts",
         "test/kernel/sync-dropped-diff.test.ts",
         "test/kernel/sync-dropped-goal-bound.test.ts",
         "test/kernel/task-contract.test.ts",
@@ -875,6 +878,7 @@
         "test/scripts/run-tests-cached-deadline.test.ts",
         "test/scripts/run-tests-quarantine.test.ts",
         "test/scripts/run-tests-settlement.test.ts",
+        "test/scripts/run-tests-slot-admission.test.ts",
         "test/scripts/run-tests-slot-probes.test.ts",
         "test/scripts/run-tests-slot-refusal.test.ts",
         "test/scripts/run-tests-slot-restore-gap.test.ts",

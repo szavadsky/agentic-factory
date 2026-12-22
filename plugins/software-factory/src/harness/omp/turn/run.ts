@@ -235,7 +235,7 @@ class OmpTurnRun {
       // clock.
       this.startYieldGrace();
     }
-    this.silence.noteToolFrame(frame);
+    this.silence.noteFrame(frame);
     if (this.silence.awaitingReply) this.silence.accumulateReply(frame);
     else this.resetNoProgress();
     if (frame.type !== "message_end") return;

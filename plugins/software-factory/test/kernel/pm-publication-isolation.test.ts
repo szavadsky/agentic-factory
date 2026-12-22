@@ -310,6 +310,21 @@ describe("PM publication isolation", () => {
         // Freeing the pool beside the failed rung's tentative brief must
         // not start beta on it.
         alphaGate.release();
+        // A task turn ending between the rung-1 rollback and the repair write
+        // runs an admission pass that may rightly start beta on its committed
+        // brief. Alpha's merge waits for the flight, so its review is the last.
+        expect(
+          await waitUntilAsync(
+            async () =>
+              (await runtime.store.listRecords()).some(
+                (record) =>
+                  record.slug === "alpha" &&
+                  record.step === "review" &&
+                  record.outcome?.status === "done",
+              ),
+            60_000,
+          ),
+        ).toBe(true);
         await sleep(2_000);
         expect(calls).not.toContain("beta");
         gate1.release();

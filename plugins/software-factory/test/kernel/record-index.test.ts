@@ -209,7 +209,7 @@ function registerRecordIndexPart1(): void {
     } finally {
       reads.restore();
     }
-  }, 60_000);
+  }, 180_000);
 }
 
 function registerRecordIndexPart2(): void {

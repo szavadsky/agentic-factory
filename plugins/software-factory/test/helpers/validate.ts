@@ -101,9 +101,23 @@ export function withTmp(
   return async () => {
     const root = fs.mkdtempSync(path.join(tmpBase(), "factory-validate-"));
     stampScratchOwner(root);
+    // Stop `.git` discovery at the temp base so a stray `.git` in TMPDIR's
+    // ancestors (such as `/tmp/.git`) never turns standalone fixtures into repos.
+    const parent = path.dirname(root);
+    const priorCeiling = process.env.GIT_CEILING_DIRECTORIES;
+    const ceilings = priorCeiling
+      ? priorCeiling.split(path.delimiter).filter(Boolean)
+      : [];
+    if (!ceilings.includes(parent)) ceilings.push(parent);
+    process.env.GIT_CEILING_DIRECTORIES = ceilings.join(path.delimiter);
     try {
       await fn(root);
     } finally {
+      if (priorCeiling === undefined) {
+        delete process.env.GIT_CEILING_DIRECTORIES;
+      } else {
+        process.env.GIT_CEILING_DIRECTORIES = priorCeiling;
+      }
       removeTree(root);
     }
   };

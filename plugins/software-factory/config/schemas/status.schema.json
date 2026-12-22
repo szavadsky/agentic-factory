@@ -959,6 +959,56 @@
         "additionalProperties": false
       }
     },
+    "acceptedSyncDrops": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "slug": {
+            "type": "string",
+            "minLength": 1
+          },
+          "merge": {
+            "type": "string",
+            "minLength": 1
+          },
+          "paths": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "repo": {
+            "type": "string",
+            "minLength": 1
+          },
+          "record": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "seq",
+          "slug",
+          "merge",
+          "paths",
+          "reason",
+          "record"
+        ],
+        "additionalProperties": false
+      }
+    },
     "steers": {
       "type": "array",
       "items": {

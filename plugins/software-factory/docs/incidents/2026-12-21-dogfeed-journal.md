@@ -325,3 +325,30 @@ escape path, and disposition.
   a 180s bound, 3 of 6 failed at load 19-29. The sibling two-launch case in
   `store-backends-operator-edit.test.ts`, which hit the same 60s bound in
   the state-steering sweep at load 28-45, got the same bound.
+
+## 13. Agent-flow flake: timed-out turn accepted its orphan's late outcome
+
+- **Symptom:** `test/kernel/turn-end-commit.test.ts` "a timed-out turn commits
+  once its orphan is reaped; the retry sees its files" failed under load on
+  `expect(seen.retrySaw).toBe("timeout-work\n")` with `undefined`: no retry
+  ran.
+- **Evidence:** record `00626-i3-agent-flow-slow-verify-implement-r1` concern
+  1 (3 failures, 1 pass); reproduced focused before the fix (3 of 3 runs, case
+  18.5-25.3s, load 16-30). The timed-out record carried the infra timeout stop
+  and the orphan's outcome, and the next dispatch ran `checks` and `qa`. The
+  fake harness ends a turn on abort, so nothing waited for the script: its
+  1200ms sleep before writing the outcome only raced the kernel's outcome read
+  after the 600ms abort.
+- **Class:** flaky (a wall-clock sleep raced the kernel). The kernel is right:
+  a delivered outcome counts despite a timeout
+  (`src/kernel/derive-task-turn.ts`).
+- **Escape path:** `scripts/run-tests.ts` re-runs failed files once; repeated
+  failures stay red, and `config/test-quarantine.json` plus `flaky` gate
+  adjudication cover repeat offenders.
+- **Disposition:** fixed by `turn-end-commit-load-repair`, not quarantined.
+  The first implement turn now outlives its abort, writes its file late and
+  delivers no outcome, so the commit has to wait for the orphan (with
+  `TIMEOUT_SETTLE_GRACE_MS` set to 0 the case fails on the missing file).
+  Loaded runs on a 20-core host, all passing: 3 sequential focused runs (wall
+  30s, 27s, 47s; load 21-30), then 16 concurrent copies with the host test
+  slot bypassed (wall 98-112s; load 25 → 59).

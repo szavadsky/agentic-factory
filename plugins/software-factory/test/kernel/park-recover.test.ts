@@ -494,5 +494,5 @@ function registerParkRecoveryInsideTheRunningIterationPart3(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 300_000);
 }

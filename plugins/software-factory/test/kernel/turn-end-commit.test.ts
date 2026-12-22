@@ -70,29 +70,9 @@ describe("every turn end commits its worktree", () => {
       try {
         const harness = new FakeHarness({ id: "fake" });
         const seen: { worktree?: string; retrySaw?: string } = {};
-        let implementCalls = 0;
+        const isImplement = whenTurn({ slug: "task", step: "implement" });
         harness.script(
-          async (req, ctx) => {
-            seen.worktree = req.cwd;
-            implementCalls += 1;
-            if (implementCalls === 1) {
-              fs.writeFileSync(
-                path.join(req.cwd!, "timed.txt"),
-                "timeout-work\n",
-                "utf8",
-              );
-              // The orphan ignores the abort and finishes late; the settle
-              // reaps it (bounded grace) before committing its files. The sleep
-              // leaves margin for suite-parallel load.
-              await sleep(1200);
-              ctx.writeOutcome(
-                outcome({
-                  summary: "late",
-                  changeSummary: "add timed.txt",
-                }),
-              );
-              return fakeTurnResult(req);
-            }
+          (req, ctx) => {
             seen.retrySaw = fs.readFileSync(
               path.join(req.cwd!, "timed.txt"),
               "utf8",
@@ -105,11 +85,29 @@ describe("every turn end commits its worktree", () => {
             );
             return fakeTurnResult(req);
           },
-          {
-            when: whenTurn({ slug: "task", step: "implement" }),
-            fallback: true,
-          },
+          { when: isImplement, fallback: true },
         );
+        // The first implement turn is an orphan: it runs on past its abort,
+        // writes late and never delivers an outcome (a delivered one is
+        // accepted despite the timeout, so no retry would run). The fake's own
+        // turns end on abort, so this one is served outside it. The settle
+        // grace timer outlasts the sleep under any load.
+        const fakeTurn = harness.turn.bind(harness);
+        harness.turn = async (req) => {
+          if (seen.worktree !== undefined || !isImplement(req))
+            return fakeTurn(req);
+          seen.worktree = req.cwd!;
+          await new Promise((resolve) =>
+            req.signal!.addEventListener("abort", resolve, { once: true }),
+          );
+          await sleep(1200);
+          fs.writeFileSync(
+            path.join(req.cwd!, "timed.txt"),
+            "timeout-work\n",
+            "utf8",
+          );
+          return fakeTurnResult(req);
+        };
         harness.script(
           (req, ctx) => {
             ctx.writeOutcome(

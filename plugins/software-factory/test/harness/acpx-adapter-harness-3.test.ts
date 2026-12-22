@@ -4,6 +4,7 @@ import path from "node:path";
 import type { AcpxConfig } from "../../src/harness/acpx/config.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import type { KillEvidence } from "../../src/harness/types.js";
+import { SPAWN_ALLOWANCE_MS } from "../helpers/host-latency.js";
 import { waitForPid } from "../helpers/process.js";
 import { request } from "./acpx-request.js";
 import { createAcpxStub } from "./acpx-stub.js";
@@ -245,23 +246,21 @@ function acpxHarnessPromptResultPrecedencePart3(
     async () => {
       const stub = createAcpxStub({});
       try {
+        // Three fires must outlast the stub's spawn, or the kill beats its record.
+        const noProgressMs = SPAWN_ALLOWANCE_MS / 2;
         const started = Date.now();
         const result = await turnOn(stub, "Say [[mode:hang]]", {
-          timeouts: { responseMs: 0, noProgressMs: 150, abortMs: 600 },
+          timeouts: { responseMs: 0, noProgressMs, abortMs: 60_000 },
         });
         const elapsed = Date.now() - started;
         // Several no-progress rounds pass silently, then the third fire ends the
         // turn naming the unprobeable silence.
-        expect(elapsed).toBeGreaterThanOrEqual(400);
-        // Windows pays NtQuery process-table reads plus `taskkill /T` (CIM
-        // only in the boot query) to reap the killed tree.
-        const ceilingMs = process.platform === "win32" ? 45_000 : 15_000;
-        expect(elapsed).toBeLessThan(ceilingMs);
+        expect(elapsed).toBeGreaterThanOrEqual(2 * noProgressMs);
+        expect(elapsed).toBeLessThan(45_000);
         expect(result.stop).toEqual({
           kind: "infra",
           cause: "timeout",
-          details:
-            "no-progress timeout 150ms exceeded (probe: unprobeable: no-progress silence, acpx never answers mid-turn)",
+          details: `no-progress timeout ${noProgressMs}ms exceeded (probe: unprobeable: no-progress silence, acpx never answers mid-turn)`,
         });
         // No probe prompt ever reached the fake: one setup plus the one prompt.
         expect(stub.invocations()).toHaveLength(2);
@@ -282,31 +281,35 @@ function acpxHarnessPromptResultPrecedencePart4(
   scope: ReturnType<typeof acpxHarnessPromptResultPrecedencePart1>,
 ) {
   const { turnOn } = scope;
-  it("keeps refusal and truncation kinds under exit 5", async () => {
-    const cases = [
-      { stopReason: "refusal", stop: { kind: "refusal" } },
-      {
-        stopReason: "max_tokens",
-        stop: { kind: "truncated", cause: "max-tokens" },
-      },
-      {
-        stopReason: "max_turns",
-        stop: { kind: "truncated", cause: "turn-limit" },
-      },
-    ] as const;
-    for (const testCase of cases) {
-      const stub = createAcpxStub({
-        stopReason: testCase.stopReason,
-        promptExitCode: 5,
-      });
-      try {
-        const result = await turnOn(stub, "Say [[text:CUT]]");
-        expect(result.stop).toEqual(testCase.stop);
-      } finally {
-        stub.cleanup();
+  it(
+    "keeps refusal and truncation kinds under exit 5",
+    async () => {
+      const cases = [
+        { stopReason: "refusal", stop: { kind: "refusal" } },
+        {
+          stopReason: "max_tokens",
+          stop: { kind: "truncated", cause: "max-tokens" },
+        },
+        {
+          stopReason: "max_turns",
+          stop: { kind: "truncated", cause: "turn-limit" },
+        },
+      ] as const;
+      for (const testCase of cases) {
+        const stub = createAcpxStub({
+          stopReason: testCase.stopReason,
+          promptExitCode: 5,
+        });
+        try {
+          const result = await turnOn(stub, "Say [[text:CUT]]");
+          expect(result.stop).toEqual(testCase.stop);
+        } finally {
+          stub.cleanup();
+        }
       }
-    }
-  }, 20_000);
+    },
+    ABNORMAL_TURN_MS,
+  );
 }
 
 function registerAcpxHarnessPart22(): void {

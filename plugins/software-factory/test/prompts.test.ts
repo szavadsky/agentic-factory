@@ -345,7 +345,7 @@ function promptsSchemaSkeletonsPart6() {
       "tier: escalation",
       "revision: 1",
       "base: auth.probe",
-      "replaces: [beta]",
+      "replaces: [auth.old]",
       "milestone: auth-refresh",
       "concerns: [c-0123456789]",
       "source: Milestone auth / refresh",

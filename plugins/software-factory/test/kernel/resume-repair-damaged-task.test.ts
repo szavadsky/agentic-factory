@@ -176,5 +176,5 @@ describe("resume repair — nothing dispatchable", () => {
     } finally {
       repo.cleanup();
     }
-  }, 120_000);
+  }, 300_000);
 });

@@ -396,15 +396,18 @@ describe("clean-env preload slot admission", () => {
       const res = await runProcess({
         cmd: [process.execPath, RUNNER, innerTest],
         cwd: PACKAGE_ROOT,
-        timeoutSec: 5,
+        // Only a hang backstop: the one-second slot wait is the admission
+        // verdict, so a loaded host's slow start cannot null the exit code.
+        timeoutSec: 45,
         env: {
           FACTORY_TEST_SLOTS: "1",
           FACTORY_TEST_SLOT_DIR: slotDir,
+          FACTORY_SLOT_WAIT_SEC: "1",
         },
       });
-      expect(res.code).toBe(0);
+      expect(res).toMatchObject({ timedOut: false, code: 0 });
     } finally {
       release?.();
     }
-  });
+  }, 60_000);
 });

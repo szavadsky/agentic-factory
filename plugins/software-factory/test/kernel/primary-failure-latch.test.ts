@@ -343,21 +343,21 @@ describe("primary failure latch", () => {
   it(
     "makes one primary attempt across N turns and stays on fallback",
     onePrimaryAttemptAcrossNTurns,
-    60_000,
+    180_000,
   );
   it(
     "latches a failing primary effort separately from its fallback effort",
     sameHarnessEffortLatch,
-    60_000,
+    180_000,
   );
   it(
     "latches per launch without persisting across launches",
     latchIsPerLaunchNotPersisted,
-    60_000,
+    180_000,
   );
   it(
     "covers non-quota failures only and leaves quota to pool latches",
     quotaDoesNotUsePrimaryFailureLatch,
-    60_000,
+    180_000,
   );
 });

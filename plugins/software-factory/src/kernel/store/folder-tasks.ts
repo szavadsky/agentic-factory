@@ -141,7 +141,7 @@ export class FolderTaskStore extends FolderRecordStore {
       if (isENOENT(err)) return;
       throw err;
     }
-    const destination = path.relative(this.goalDir, target);
+    const destination = hostOs().repoPath(path.relative(this.goalDir, target));
     await this.appendRecord(
       {
         iteration,
@@ -154,7 +154,7 @@ export class FolderTaskStore extends FolderRecordStore {
         ok: false,
         cause: makeCause(
           "quarantine",
-          `task file "${name}" quarantined at ${hostOs().repoPath(destination)}: ${reason}`,
+          `task file "${name}" quarantined at ${destination}: ${reason}`,
         ),
       },
     );

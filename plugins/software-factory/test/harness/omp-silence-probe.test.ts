@@ -183,9 +183,10 @@ describe("OmpHarness silence probe", () => {
             model: { id: "local-host/lamp-mini-free" },
             cwd: os.tmpdir(),
             prompt: "wait",
+            // The window outlasts a slow fake start, so no toolless probe precedes the tool.
             timeouts: {
               responseMs: 0,
-              noProgressMs: 450,
+              noProgressMs: 1_500,
               abortMs: ABORT_FIRES_MS,
             },
           });
@@ -194,11 +195,11 @@ describe("OmpHarness silence probe", () => {
             kind: "infra",
             cause: "timeout",
             details:
-              "no-progress timeout 450ms exceeded (probe: probe delivered, no reply within 450ms; open tool tool:t1#1 silent 3 fire(s))",
+              "no-progress timeout 1500ms exceeded (probe: probe delivered, no reply within 1500ms; open tool tool:t1#1 silent 3 fire(s))",
           });
         },
       );
-      expect(elapsed).toBeGreaterThanOrEqual(1600);
+      expect(elapsed).toBeGreaterThanOrEqual(5_500);
       expect(elapsed).toBeLessThan(15_000 + SPAWN_ALLOWANCE_MS);
       expect(steerMessages(dir)).toHaveLength(1);
     } finally {
@@ -381,6 +382,33 @@ describe("OmpHarness silence probe", () => {
         },
       );
       expect(steerMessages(dir)).toHaveLength(0);
+    } finally {
+      cleanup();
+    }
+  }, 180_000);
+});
+
+describe("OmpHarness silence probe reply timing", () => {
+  it("a reply arriving with the steer ack still extends the turn", async () => {
+    const { harness, cleanup } = probeHarness();
+    try {
+      await withProbeEnv(
+        {
+          FAKE_TOOL_START: "1",
+          FAKE_STEER_REPLY: "Silent 60",
+          FAKE_STEER_REPLY_WITH_ACK: "1",
+          FAKE_TOOL_DONE_MS: TOOL_DONE_MS,
+        },
+        async () => {
+          const result = await harness.turn({
+            model: { id: "local-host/lamp-mini-free" },
+            cwd: os.tmpdir(),
+            prompt: "wait",
+            timeouts: { responseMs: 0, noProgressMs: 450, abortMs: ABORT_MS },
+          });
+          expect(result.stop).toEqual({ kind: "done" });
+        },
+      );
     } finally {
       cleanup();
     }
