@@ -69,6 +69,11 @@ export interface TaskFile {
   /** A parked task whose kept branch this task continues from. */
   base?: string;
   /**
+   * Quarantined task slugs this replacement task supersedes during resume
+   * repair; absent unless the task replaces one or more unreadable files.
+   */
+  replaces?: string[];
+  /**
    * The plan milestone section this task serves; absent on a task a bullet,
    * steer, stall or plan check originated. `source` stays the origin.
    */

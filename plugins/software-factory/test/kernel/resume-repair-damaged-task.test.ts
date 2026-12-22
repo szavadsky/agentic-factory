@@ -42,6 +42,7 @@ function digestRepairHandler(
         "kind: task",
         "flow: implement-review",
         "deps: []",
+        "replaces: [beta]",
         "scope: [beta.txt]",
         `source: "steer: ${id}"`,
         "---",
@@ -136,6 +137,7 @@ async function expectRepairedResume(
   expect(state.tasks.delta!.status).toBe("merged");
   expect(state.tasks.beta).toBeUndefined();
   expect((await store.readTask("beta-2"))!.source).toMatch(/^steer: digest-1-/);
+  expect((await store.readTask("beta-2"))!.replaces).toEqual(["beta"]);
   expect((await store.readTask("gamma"))!.deps).toEqual(["beta-2"]);
   expect(state.goal).toBe("done");
 }

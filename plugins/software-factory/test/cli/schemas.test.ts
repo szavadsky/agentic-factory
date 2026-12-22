@@ -77,6 +77,18 @@ function expectKernelSchemaContent(out: string) {
   expect(task.properties?.after).toBeUndefined();
   expect(task.properties?.relatedIntentSlugs).toBeDefined();
   expect(task.required).not.toContain("relatedIntentSlugs");
+  const taskValidator = z.fromJSONSchema(task as ExportedSchema);
+  expect(
+    taskValidator.safeParse({ slug: "demo", title: "Demo", replaces: [" "] })
+      .success,
+  ).toBe(false);
+  expect(
+    taskValidator.safeParse({
+      slug: "demo",
+      title: "Demo",
+      replaces: ["old-task"],
+    }).success,
+  ).toBe(true);
 
   const outcome = JSON.parse(
     fs.readFileSync(path.join(out, "outcome.schema.json"), "utf8"),
