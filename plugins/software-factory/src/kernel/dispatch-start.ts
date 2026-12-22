@@ -32,7 +32,7 @@ import type {
   TaskState,
 } from "./types.js";
 import { taskBranchNameIfKnown } from "./worktree.js";
-import { reseedWorktree } from "./worktree/checkout.js";
+import { reseedWorktree } from "./worktree/merge-ref.js";
 import { unrelatedHistoryOf } from "./worktree/unrelated-history.js";
 
 /**

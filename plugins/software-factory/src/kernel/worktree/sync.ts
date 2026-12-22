@@ -17,7 +17,8 @@ import {
 } from "../integrate/preservation.js";
 import type { SyncGoalChange } from "../integrate/types.js";
 import type { GoalPaths, KernelRuntime } from "../types.js";
-import { integrationHead, mergeRef, repoFor } from "./checkout.js";
+import { integrationHead, repoFor } from "./checkout.js";
+import { mergeRef } from "./merge-ref.js";
 import { taskRepoWorktrees } from "./trees.js";
 import type { BranchSync, RepoBranchSync } from "./types.js";
 

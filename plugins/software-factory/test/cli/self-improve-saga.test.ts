@@ -32,6 +32,10 @@ import { writeTbdDeliveryStatus } from "./self-improve-launch.js";
 // the runner's 60 s per-test budget.
 setDefaultTimeout(180_000);
 
+// The fixture launches the kernel with Git spawns; heavy host load can exceed
+// the runner's 60 s per-test budget.
+setDefaultTimeout(180_000);
+
 interface FixtureFiles {
   dir: string;
   intent: string;
