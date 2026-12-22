@@ -152,7 +152,7 @@ describe("boundary turn writes", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  }, 180_000);
 
   it("does not fail a boundary turn when the goal branch moves during it", async () => {
     const goal = makeGoal();
@@ -195,7 +195,7 @@ describe("boundary turn writes", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  }, 180_000);
 });
 
 async function holdsSteerPMTurnUntilMergeReleasesPart1(

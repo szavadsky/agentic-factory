@@ -40,14 +40,16 @@ describe("seam reap rule — env marker identity", () => {
       const childFile = path.join(outside, "child.pid");
       let child: number | undefined;
       try {
-        const inner = `cd ${quote(outside)}; echo $$ > ${quote(childFile)}; sleep 10`;
+        // Long enough to outlast the timeout reap on a loaded host; finally kills it.
+        const inner = `cd ${quote(outside)}; echo $$ > ${quote(childFile)}; sleep 300`;
         const gate: GateConfig = {
           id: "term-trap-escape",
           command: [
             `trap ${quote(`${DETACH} sh -c ${quote(inner)} </dev/null >/dev/null 2>&1 & sleep 0.5`)} TERM`,
             "while :; do sleep 0.05; done",
           ].join("\n"),
-          timeoutSec: 0.3,
+          // Wide enough for sh to install its TERM trap before the timeout fires under load.
+          timeoutSec: 2,
         };
         const { res } = await runDeclaredGate(dir, gate);
         expect(res.timedOut).toBe(true);
@@ -60,7 +62,7 @@ describe("seam reap rule — env marker identity", () => {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
-    30_000,
+    180_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -69,7 +71,7 @@ describe("seam reap rule — env marker identity", () => {
       const dir = makeTmp("seam-marker-helper-");
       const helperFile = path.join(dir, "helper.pid");
       const helper = runProcess({
-        cmd: `echo $$ > ${quote(helperFile)}; exec sleep 10`,
+        cmd: `echo $$ > ${quote(helperFile)}; exec sleep 300`,
         cwd: dir,
       });
       let helperPid: number | undefined;
@@ -90,7 +92,7 @@ describe("seam reap rule — env marker identity", () => {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
-    30_000,
+    180_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -101,7 +103,7 @@ describe("seam reap rule — env marker identity", () => {
       const target = newSeamId();
       const other = newSeamId();
       const mark = (seamId: string) =>
-        spawn("sleep", ["10"], {
+        spawn("sleep", ["300"], {
           cwd: outside,
           detached: true,
           stdio: "ignore",
@@ -129,7 +131,7 @@ describe("seam reap rule — env marker identity", () => {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
-    30_000,
+    180_000,
   );
 
   it("passes the marker through bwrap unchanged", async () => {
@@ -154,5 +156,5 @@ describe("seam reap rule — env marker identity", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 30_000);
+  }, 180_000);
 });

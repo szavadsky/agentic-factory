@@ -166,10 +166,13 @@ gates:
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite state-steering
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
-    timeoutSec: 900
-    # on Windows the suite outruns the inner runner's 600 s default under
-    # host load; the larger wall reaches the launcher as a gate deadline,
-    # replacing that default, while the shared wall stays 900 s elsewhere
+    # Largest suite (184 files, including multi-launch store-backend tests):
+    # green in 695.7 s at load 5-9 and 1405 s at load 33-35 (c-8cc4f74f9d).
+    # With 120 s retry headroom reserved inside the gate deadline, 1800 s
+    # gives a 1680 s sweep budget (matching windowsTimeoutSec).
+    timeoutSec: 1800
+    # Explicit Windows wall matching timeoutSec; the launcher exports it as
+    # FACTORY_GATE_DEADLINE_AT_MS so the inner runner replaces its 600 s default.
     windowsTimeoutSec: 1800
     semaphores: [tests-gate]
     format:
