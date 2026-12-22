@@ -136,16 +136,16 @@ resume is script-only: dispatch starts from the records with no digest and no
 PM turn first. A problematic resume — a task file the scan quarantined or an
 unreadable hold file — gets the digest and a PM repair turn before dispatch. An
 artifact the turn leaves broken (a task file that does not read again while an
-open task names it, or until a `task` route files its replacement named
-`<slug>-...`; holds that do not read cleanly) earns further PM turns, each
-listing what is still broken, up to `limits.resumeRepairTurns`; at that bound
-the launch stops `launch-bound` with each artifact and its cause, and dispatches
-nothing. An architect route (a stall waits for the architect too) ends the
-repair turns; it, or an underivable graph finding from a repair turn, runs the
-boundary before dispatch in the same iteration, and that ruling counts as the
-pass's progress. A resumed pass that starts no task turn and runs no boundary
-does not consume the `iterations` budget: the boundary runs next in the same
-launch.
+open task names it, or until a `task` route files a replacement with
+`replaces: [<slug>]`; holds that do not read cleanly) earns further PM turns,
+each listing what is still broken, up to `limits.resumeRepairTurns`; at that
+bound the launch stops `launch-bound` with each artifact and its cause, and
+dispatches nothing. An architect route (a stall waits for the architect too)
+ends the repair turns; it, or an underivable graph finding from a repair turn,
+runs the boundary before dispatch in the same iteration, and that ruling
+counts as the pass's progress. A resumed pass that starts no task turn and
+runs no boundary does not consume the `iterations` budget: the boundary runs
+next in the same launch.
 
 ## Boundary, parks and concern judgment
 
