@@ -93,10 +93,11 @@ async function startsTwoLaunchesOverStoreConflict(): Promise<void> {
 
 describe("KERNEL0 scenario over every artifact backend", () => {
   describe("same-repo landing", () => {
+    // Three full launches, ~800 git processes: 65 s at load 10, 200 s at load 29.
     it.skipIf(process.platform === "win32")(
       "starts two consecutive launches when a store commit conflicts and keeps it for repair",
       () => startsTwoLaunchesOverStoreConflict(),
-      60_000,
+      300_000,
     );
   });
 });

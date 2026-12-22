@@ -226,9 +226,11 @@ function initRepo(dir: string, message: string): void {
   // the helper's status then reports as phantom modifications.
   // Repo-local config is inherited by every template copy and wins over
   // system and global, pinning byte-identical LF behavior on every host.
+  // Host `commit.gpgsign` would otherwise sign every fixture and product
+  // commit (one signer process each, and a prompt on a passphrase key).
   fs.appendFileSync(
     path.join(dir, ".git", "config"),
-    "\n[user]\n\tname = Factory Test\n\temail = test@factory.local\n[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n[core]\n\tautocrlf = false\n\teol = lf\n",
+    "\n[user]\n\tname = Factory Test\n\temail = test@factory.local\n[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n[commit]\n\tgpgsign = false\n[core]\n\tautocrlf = false\n\teol = lf\n",
     "utf8",
   );
   fs.writeFileSync(path.join(dir, "README.md"), "# Test Repository\n", "utf8");
