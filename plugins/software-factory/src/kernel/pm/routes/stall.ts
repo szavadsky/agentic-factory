@@ -3,7 +3,12 @@ import { deriveConcerns } from "../../concern-dispositions.js";
 import type { ForwardedConcern } from "../../context-pack/types.js";
 import type { OpenDebt } from "../../derive.js";
 import { boundaryTarget } from "../../flow-context.js";
-import { formatSteerTurn, readHolds, type Steer } from "../../mailbox.js";
+import {
+  formatSteers,
+  formatSteerTurn,
+  readHolds,
+  type Steer,
+} from "../../mailbox.js";
 import type { LiveSteerSessions } from "../../sessions.js";
 import { withPmWriter } from "../../task-writer.js";
 import type {
@@ -13,15 +18,15 @@ import type {
   TaskFile,
 } from "../../types.js";
 import {
-  concernTurnBatch,
   concernsToJudge,
+  concernTurnBatch,
   debtsToJudge,
   ownedDebts,
 } from "../holds.js";
 import { failureReasons, rungSteps, setupPmTurn } from "../ladder.js";
 import { runPmTurn } from "../pm-turn.js";
-import { openConcernBrief, stallBrief } from "../prompts-briefs.js";
 import { concernsLadderNote, stallLadderNote } from "../prompts.js";
+import { openConcernBrief, stallBrief } from "../prompts-briefs.js";
 import { introducedFindings, readTasks } from "../reconcile.js";
 import { stallAttempt } from "../reject.js";
 import { GOAL_PM_SCOPE, pmScopeKey, steerScopeOf } from "../scope.js";
@@ -33,12 +38,12 @@ import type {
   RunningSlugs,
   StallResult,
 } from "../types.js";
-import { validateStallTurn } from "./stall-validate.js";
 import {
   acceptStallRung,
   recordStallFailure,
   rejectStallRung,
 } from "./stall-commit.js";
+import { validateStallTurn } from "./stall-validate.js";
 import { SteerClaim } from "./steer-claim.js";
 
 async function judgedIds(runtime: KernelRuntime): Promise<Set<string>> {
@@ -240,6 +245,7 @@ async function runStallRung(
   },
 ): Promise<AgentTurnResult> {
   try {
+    const steers = rung.round > 1 ? rung.claim.all() : [];
     return await runPmTurn(runtime, opts, rung.target, {
       round: rung.round,
       running: opts.running,
@@ -248,10 +254,8 @@ async function runStallRung(
       snapshot: rung.snapshot,
       tasks: rung.tasks,
       repair: rung.repair,
-      steers:
-        rung.round > 1 && rung.claim.all().length > 0
-          ? formatSteerTurn(rung.claim.all())
-          : "none",
+      steers: formatSteerTurn(steers),
+      steersIndex: formatSteers(steers),
       stalls: rung.stalls,
       planChecks: "none",
       concerns: rung.concerns,

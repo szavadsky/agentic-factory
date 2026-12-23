@@ -2,18 +2,17 @@ import type { AgentTurnResult } from "../../agent.js";
 import { makeCause } from "../../cause.js";
 import { boundaryTarget, type TurnTarget } from "../../flow-context.js";
 import {
+  formatSteers,
   formatSteerTurn,
   isArchitectRoute,
   type Steer,
 } from "../../mailbox.js";
 import { scriptMeta } from "../../record.js";
-import { pmRuleFinding } from "../rules.js";
 import type { LiveSteerSessions } from "../../sessions.js";
-import type { KernelRuntime, Outcome, State, TaskFile } from "../../types.js";
 import { absorbOtherWrites, withPmWriter } from "../../task-writer.js";
+import type { KernelRuntime, Outcome, State, TaskFile } from "../../types.js";
 import { failureReasons, rungSteps, setupPmTurn } from "../ladder.js";
 import { NO_TURN_INPUTS, runPmTurn } from "../pm-turn.js";
-import { recordPmRejection } from "../reject.js";
 import { steerLadderNote } from "../prompts.js";
 import {
   introducedFindings,
@@ -21,6 +20,8 @@ import {
   restoreTurn,
   unfixedBaseline,
 } from "../reconcile.js";
+import { recordPmRejection } from "../reject.js";
+import { pmRuleFinding } from "../rules.js";
 import {
   GOAL_PM_SCOPE,
   pmScopeKey,
@@ -302,6 +303,7 @@ async function runSteerTurn(
           : steerLadderNote(runtime.prompts, rung, target, failure),
       ...NO_TURN_INPUTS,
       steers: formatSteerTurn(claim.all()),
+      steersIndex: formatSteers(claim.all()),
       onLive: (agents) => claim.attach(agents, opts.liveSteers),
     });
   } finally {

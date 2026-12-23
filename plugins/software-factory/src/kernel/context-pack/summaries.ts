@@ -1,5 +1,6 @@
 /** One-line deterministic summaries for collapsed pack sections. */
 
+import { artifactSummary } from "../agent/prepared-context.js";
 import type { ReportView } from "../types.js";
 import { depWaiting, recordedHash, short } from "./append.js";
 import {
@@ -109,7 +110,7 @@ function summarizePlanCheck(input: ContextPackInput): string {
 function summarizePlanReview(input: ContextPackInput): string {
   const review = input.planReview;
   if (!review) return "none";
-  return `iteration ${review.iteration}, ${review.technical.length} technical, ${review.planNotes.length} plan ${review.planNotes.length === 1 ? "note" : "notes"} (${plural(review.reviewers.length, "reviewer", "reviewers")})`;
+  return `iteration ${review.iteration}, ${review.technical.length} technical, ${review.planNotes.length} plan ${review.planNotes.length === 1 ? "note" : "notes"} (${plural(review.reviewers.length, "reviewer", "reviewers")}), numbered in that order`;
 }
 
 function summarizePreviousWaste(input: ContextPackInput): string {
@@ -117,16 +118,6 @@ function summarizePreviousWaste(input: ContextPackInput): string {
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean);
-  if (lines.length === 0) return "none";
-  const head = lines[0]!.replace(/^- /, "");
-  return lines.length === 1 ? head : `${head} (${lines.length} lines)`;
-}
-
-function summarizeAssessment(input: ContextPackInput): string {
-  const lines = (input.assessment ?? "")
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0 && !line.startsWith("#"));
   if (lines.length === 0) return "none";
   const head = lines[0]!.replace(/^- /, "");
   return lines.length === 1 ? head : `${head} (${lines.length} lines)`;
@@ -253,7 +244,7 @@ export function sectionSummary(
     case "previousWaste":
       return summarizePreviousWaste(input);
     case "assessment":
-      return summarizeAssessment(input);
+      return artifactSummary(input.assessment);
     case "spikeProposals":
       return summarizeSpikeProposals(input);
     case "forwarded":
@@ -261,7 +252,7 @@ export function sectionSummary(
     case "debts":
       return input.debts.length === 0
         ? "none open"
-        : `${input.debts.length} open ${input.debts.length === 1 ? "debt" : "debts"}`;
+        : `${input.debts.length} open ${input.debts.length === 1 ? "debt" : "debts"}: ${input.debts.map((debt) => debt.id).join(", ")}`;
     case "openRecords": {
       const count = input.openRecords?.length ?? 0;
       return count === 0

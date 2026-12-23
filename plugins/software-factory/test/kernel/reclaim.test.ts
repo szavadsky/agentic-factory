@@ -8,6 +8,7 @@ import {
 } from "../../src/core/launch-scratch.js";
 import { SCRATCH_OWNER_FILE } from "../../src/core/scratch-owner.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { LaunchBaseline } from "../../src/kernel/agent/launch-baseline.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import {
@@ -25,13 +26,14 @@ import {
 } from "../../src/kernel/worktree.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { makeTmp } from "../helpers/tmp.js";
+import { terminalRecord } from "./drive-action.js";
 import {
   cleanup,
   type E2EGoal,
   makeGoal,
   simpleTask,
-  writePlan,
   writeTask as writeGoalTask,
+  writePlan,
 } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { deriveState, task } from "./helpers.js";
@@ -42,9 +44,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { terminalRecord } from "./drive-action.js";
 import { outcome } from "./test-env.js";
-import { LaunchBaseline } from "../../src/kernel/agent/launch-baseline.js";
 
 function taskWtPath(goal: E2EGoal, slug: string): string {
   const paths = resolveGoalPaths(
@@ -106,6 +106,8 @@ describe("reclaim at the terminal fact", () => {
               step: "implement",
             },
             key: "implement",
+            folderPath: recordsDir,
+            step: "implement",
             vars: { task_path: runtime.store.tasks.path(slug) },
           }).onDelivered();
         }
@@ -126,6 +128,8 @@ describe("reclaim at the terminal fact", () => {
           recordsDir,
           identity: { kind: "task", goal, slug: "merged", step: "review" },
           key: "review",
+          folderPath: recordsDir,
+          step: "review",
           vars: { task_path: runtime.store.tasks.path("merged") },
         }).onDelivered();
         const open = await runtime.store.startRecord({

@@ -25,7 +25,7 @@ export const CONFIG_STATIC_PROMPT_VARS: ReadonlySet<string> = new Set([
   "project_type",
   "setup_command",
   "slow_gates",
-  "slow_prompt",
+  "slow_prompt_summary",
   "subagents",
   "task_frontmatter",
   "task_types",

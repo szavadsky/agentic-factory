@@ -23,6 +23,7 @@ import type {
 /** A rung handles one kind of turn; every list it does not handle is `none`. */
 export const NO_TURN_INPUTS = {
   steers: "none",
+  steersIndex: "none",
   stalls: "none",
   planChecks: "none",
   concerns: "none",

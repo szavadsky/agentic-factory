@@ -7,11 +7,15 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
-import { contextPackRelPath } from "../../src/kernel/context-pack.js";
+import {
+  contextDataRelPath,
+  contextPackRelPath,
+} from "../../src/kernel/context-pack.js";
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
 import { latestPlanReview } from "../../src/kernel/plan-review-latest.js";
 import type { Outcome } from "../../src/kernel/types.js";
 import { rec } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -20,7 +24,6 @@ import {
   whenTurn,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const PLAN_REVIEW_ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -118,10 +121,21 @@ async function runsFreshPlanReviewAfterArchitectPart3(
       "utf8",
     );
     expect(pack).toContain("## Plan review");
-    expect(pack).toContain("iteration 1, reviewers `plan-reviewer`");
-    expect(pack).toContain(
-      "1. plan.md:3 — alpha's done-when names no test; name the command that proves it.",
-    );
+    expect(pack).toContain("(1 reviewer), numbered in that order");
+    expect(pack).toContain("(#planReview)");
+    const { planReview } = JSON.parse(
+      fs.readFileSync(
+        path.join(runtime.store.goalDir, contextDataRelPath(2)),
+        "utf8",
+      ),
+    ) as {
+      planReview: { planNotes: { planLine: string; finding: string }[] };
+    };
+    expect(planReview.planNotes[0]).toMatchObject({
+      planLine: "plan.md:3",
+      finding:
+        "alpha's done-when names no test; name the command that proves it.",
+    });
     ctx.writeOutcome(
       outcome({
         summary: "marked the review",

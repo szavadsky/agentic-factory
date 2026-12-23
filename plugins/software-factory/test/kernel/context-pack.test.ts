@@ -224,7 +224,7 @@ function assertBulkPointerPack(
   );
   expect(pack).not.toContain("| bulk-000 |");
   for (const t of many) expect(pack).toContain(t.slug);
-  expect(pack).toContain("src/mod0/ — 17 files");
+  expect(pack).toContain("context-data.json (#codeMap)");
 }
 
 function registerContextPackPart2(): void {
@@ -237,6 +237,7 @@ function registerContextPackPart2(): void {
     expect(data.tasks.map((t: { slug: string }) => t.slug)).toEqual(
       many.map((t) => t.slug),
     );
+    expect(data.codeMap).toContain("src/mod0/ — 17 files");
   });
 }
 

@@ -17,6 +17,7 @@ import type {
   LaunchFolderIdentity,
   ReferencedChange,
 } from "./launch-folder-types.js";
+import { artifactContextFile, isPlaceholderValue } from "./prepared-context.js";
 
 const BASELINES_DIR = "launch-baselines";
 const TASK_OWNERS_DIR = "tasks";
@@ -28,6 +29,19 @@ const REFERENCE_VARS = [
   "plan_path",
   "parent_plan_path",
   "task_path",
+] as const;
+
+/**
+ * Prior-outcome evidence an ask references as a launch-folder context file.
+ * The path is fixed per owner and step, so a resume diffs the body the file
+ * carries; it is read from the variable because the file is written later.
+ */
+const OUTCOME_ARTIFACTS = [
+  "dep_findings",
+  "findings",
+  "prior_concerns",
+  "prior_findings",
+  "technical_findings",
 ] as const;
 
 /** File contents by absolute path. */
@@ -71,6 +85,9 @@ export class LaunchBaseline {
     /** Stable digest of `identity`. */
     key: string;
     vars: Readonly<Record<string, unknown>>;
+    /** Where this turn's context files live. */
+    folderPath: string;
+    step: string;
   }) {
     const { identity, vars } = options;
     this.file = path.join(
@@ -85,6 +102,16 @@ export class LaunchBaseline {
     this.stored = stored === "" ? {} : (JSON.parse(stored) as Contents);
     for (const file of referencedFiles(vars))
       this.current[file] = readOrEmpty(file);
+    for (const artifact of OUTCOME_ARTIFACTS) {
+      const body = vars[artifact];
+      if (typeof body !== "string") continue;
+      const file = artifactContextFile(
+        options.folderPath,
+        options.step,
+        artifact,
+      );
+      this.current[file] = isPlaceholderValue(body) ? "" : body;
+    }
     this.ownPlan =
       identity.kind === "architect" && typeof vars.plan_path === "string"
         ? vars.plan_path

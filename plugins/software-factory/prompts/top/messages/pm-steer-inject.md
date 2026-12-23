@@ -1,3 +1,3 @@
 {%- comment -%}scope: iteration{%- endcomment -%}
 A steer arrived mid-turn. Route it in this turn's steerRoutes as well, then rewrite the outcome to carry it:
-{{ steer }}
+{{ live_steer }}

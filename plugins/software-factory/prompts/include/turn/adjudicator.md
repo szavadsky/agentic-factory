@@ -3,7 +3,7 @@
 - round: `{{round}}`
 - base gates: {{base_gates}} — {% include 'review/base-gates-record' %}
 - reviewed findings: every review outcome this round, the only findings you judge:
-  {{findings}}
+  {{findings_summary}}{% if findings_path != '' %} — read `{{findings_path}}`{% endif %}
   {%- if upscope_ask != '' %}
 - standalone upscope: {{upscope_ask}}
   {%- endif %}

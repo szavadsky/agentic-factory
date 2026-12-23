@@ -1,8 +1,9 @@
-import { describe, expect, setDefaultTimeout, it, spyOn } from "bun:test";
+import { describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { FakeHarness } from "../../src/harness/fake/index.js";
+import { postDigestSteer } from "../../src/kernel/digest.js";
 import {
   formatPmAnswers,
   formatSteers,
@@ -17,6 +18,8 @@ import {
   writeOutbox,
 } from "../../src/kernel/mailbox.js";
 import { createFolderStore } from "../../src/kernel/store.js";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { runtimeFor } from "./agent-runtime-fixtures.js";
 
 if (process.platform === "win32") setDefaultTimeout(120_000);
 
@@ -450,3 +453,29 @@ function registerMailboxPart11(): void {
     }
   });
 }
+
+describe("digest steer", () => {
+  it("posts again when only the digest body changed, not when nothing did", async () => {
+    const root = makeTmp("factory-digest-steer-");
+    try {
+      const runtime = runtimeFor(new FakeHarness({ id: "fake" }), root);
+      await runtime.store.ensureLayout();
+      const post = async (body: string) => {
+        await runtime.store.iterations.write(1, "digest.md", body);
+        return await postDigestSteer(runtime, 1, "iterations/1/digest.md", {
+          broken: [],
+          turn: 1,
+          turns: 1,
+        });
+      };
+      const first = await post("# Digest\n\ngate red\n- unit\n");
+      expect(first?.text).toContain("gate red (2 lines)");
+      expect(await post("# Digest\n\ngate red\n- unit\n")).toBeNull();
+      const changed = await post("# Digest\n\ngate red\n- lint\n");
+      expect(changed).not.toBeNull();
+      expect(changed!.id).not.toBe(first!.id);
+    } finally {
+      removeTree(root);
+    }
+  });
+});

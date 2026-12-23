@@ -82,6 +82,13 @@ export interface ValidationScriptOptions {
   deliverables?: readonly DeliverableTarget[];
 }
 
+/** One artifact body's derived context-file path and summary variables. */
+export interface PreparedContextVarSpec {
+  artifact: string;
+  path: string;
+  summary?: string;
+}
+
 /**
  * Replaces the records root in a text. Given `files`, a named record file or
  * record directory is also copied into it (step-folder relative) and the text

@@ -46,4 +46,4 @@ The whole edited file, written in place — prose, not a schema.
 - iteration: `{{iteration}}`
 - intent: `{{intent_path}}`
 - annotate: `{{annotate}}`
-- steer: `{{steer}}`
+- steer: {{steer_summary}}{% if steer_path != '' %} — read `{{steer_path}}`{% endif %}

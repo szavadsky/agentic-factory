@@ -7,6 +7,7 @@ import {
   LaunchFolderSession,
   launchIdentityFor,
 } from "./agent/launch-folder.js";
+import { definePreparedContextVars } from "./agent/prepared-context.js";
 import { snapshotPlan } from "./architect-session.js";
 import { writeEpicPack } from "./boundary-consult.js";
 import { epicTurnKind } from "./boundary-context.js";
@@ -94,6 +95,11 @@ export async function steeredConsult(
   vars.outcome_path = folder.outcomePath;
   vars.outcome_schema_path = folder.outcomeSchemaPath;
   vars.validate_cmd = folder.validationCommand;
+  definePreparedContextVars(vars, {
+    folderPath: folder.folderPath,
+    step: "subarchitect",
+    read: (name) => vars[name] ?? runtime.prompts.defaults[name],
+  });
   const prompts = runtime.prompts.child(vars);
   const raw = prompts.render(target.prompt);
   const values = { ...runtime.prompts.defaults, ...vars };

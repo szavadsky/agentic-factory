@@ -3,7 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
-import { contextPackRelPath } from "../../src/kernel/context-pack.js";
+import {
+  contextDataRelPath,
+  contextPackRelPath,
+} from "../../src/kernel/context-pack.js";
 import {
   PLAN_RETURN_STEP,
   PLAN_REVIEW_STEP,
@@ -133,13 +136,20 @@ describe("a custom step's notes in the rendered pack", () => {
   function scriptNextArchitect(
     harness: FakeHarness,
     runtime: Awaited<ReturnType<typeof makeRuntime>>,
-    assert: (pack: string) => void,
+    assert: (pack: string, findings: string[]) => void,
   ): void {
     harness.script((req, ctx) => {
+      type Finding = { planLine: string; finding: string; source?: string };
+      const read = (rel: string) =>
+        fs.readFileSync(path.join(runtime.store.goalDir, rel), "utf8");
+      const { planReview } = JSON.parse(read(contextDataRelPath(2))) as {
+        planReview: { technical: Finding[]; planNotes: Finding[] };
+      };
       assert(
-        fs.readFileSync(
-          path.join(runtime.store.goalDir, contextPackRelPath(2)),
-          "utf8",
+        read(contextPackRelPath(2)),
+        [...planReview.technical, ...planReview.planNotes].map(
+          (finding) =>
+            `${finding.source ? `[${finding.source}] ` : ""}${finding.planLine} — ${finding.finding}`,
         ),
       );
       ctx.writeOutcome(outcome({ summary: "read the pack", decision: "done" }));
@@ -200,10 +210,13 @@ describe("a custom step's notes in the rendered pack", () => {
       ).toEqual([
         { planLine: "plan.md:40", finding: "reorder the migration bullets" },
       ]);
-      scriptNextArchitect(harness, runtime, (pack) => {
+      scriptNextArchitect(harness, runtime, (pack, findings) => {
         expect(pack).toContain("## Plan review");
-        expect(pack).toContain("plan.md:40 — the done-when names no command");
-        expect(pack).toContain(
+        expect(pack).toContain("(#planReview)");
+        expect(findings).toContain(
+          "plan.md:40 — the done-when names no command",
+        );
+        expect(findings).toContain(
           "[codereview] plan.md:40 — reorder the migration bullets",
         );
       });
@@ -234,11 +247,12 @@ describe("a custom step's notes in the rendered pack", () => {
       expect(records.some((record) => record.step === PLAN_RETURN_STEP)).toBe(
         false,
       );
-      scriptNextArchitect(harness, runtime, (pack) => {
-        expect(pack).toContain(
+      scriptNextArchitect(harness, runtime, (pack, findings) => {
+        expect(pack).toContain("(#planReview)");
+        expect(findings).toContain(
           "[codereview] plan.md:3 — the merged code skips the retry path",
         );
-        expect(pack).toContain(
+        expect(findings).toContain(
           "[codereview] plan.md:9 — name the migration's test",
         );
       });

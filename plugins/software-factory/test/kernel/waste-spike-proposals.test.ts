@@ -349,9 +349,16 @@ function registerNextPack(): void {
     it("carries a cause that reaches the configured threshold", async () => {
       const { pack, data, tasks } = await packAtThreshold({ threshold: 3 });
       expect(pack).toContain("## Spike proposals");
-      expect(pack).toContain(
-        "- complete implementer failure: 4 wasted turns in iterations 1, 2 (threshold 3)",
-      );
+      expect(pack).toContain("- 1 proposal: complete implementer failure");
+      expect(pack).toContain("never a task");
+      expect(data).toMatchObject([
+        {
+          label: "complete implementer failure",
+          count: 4,
+          iterations: [1, 2],
+          threshold: 3,
+        },
+      ]);
       expect(pack).not.toContain("structure: infra: 2");
       expect(tasks).toHaveLength(0);
       expect(data).toHaveLength(1);
@@ -364,9 +371,9 @@ function registerNextPack(): void {
     });
 
     it("falls back to the default threshold when the config is silent", async () => {
-      const { pack } = await packAtThreshold();
+      const { pack, data } = await packAtThreshold();
       expect(pack).toContain("## Spike proposals");
-      expect(pack).toContain("(threshold 2)");
+      expect(data).toContainEqual(expect.objectContaining({ threshold: 2 }));
     });
 
     it("degrades to no spike proposals when metrics.yaml is corrupt", async () => {

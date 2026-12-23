@@ -4,8 +4,7 @@ import type { OpenDebt } from "../derive.js";
 import type { Steer } from "../mailbox.js";
 import type { PlanFile } from "../plan-file.js";
 import type { Outcome, TaskFile } from "../types.js";
-import type { PmTaskBaseline } from "./plan-sessions-types.js";
-import type { StoredBaseline } from "./plan-sessions-types.js";
+import type { PmTaskBaseline, StoredBaseline } from "./plan-sessions-types.js";
 import type { PM_RULES } from "./rules.js";
 
 export type PmMandate =
@@ -157,6 +156,8 @@ export interface PmTurnInput {
   running?: RunningSlugs;
   repair: string;
   steers: string;
+  /** One-line steer summaries with file paths, `none` when empty. */
+  steersIndex: string;
   stalls: string;
   planChecks: string;
   concerns: string;

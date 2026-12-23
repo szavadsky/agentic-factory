@@ -17,6 +17,11 @@ import type {
   RecordsRedactor,
   ReferencedChange,
 } from "./launch-folder-types.js";
+import {
+  artifactContextFile,
+  isPlaceholderValue,
+  preparedContextVarSpecs,
+} from "./prepared-context.js";
 
 /** Non-evidence variables over this many UTF-8 bytes become context files. */
 const PREPARED_FILE_MIN_BYTES = 512;
@@ -58,19 +63,6 @@ const ALWAYS_OFF_WIRE = new Set([
   "technical_findings",
 ]);
 
-/** Sentinel values that mean "nothing prepared" and stay inline. */
-const PLACEHOLDER_VALUES = new Set([
-  "none",
-  "none recorded",
-  "not recorded",
-  "no checks run",
-  "no slow gate ran",
-  "pass",
-  "true",
-  "false",
-  "unknown",
-]);
-
 /** UTF-8 byte length of a string. */
 function utf8Bytes(text: string): number {
   return Buffer.byteLength(text, "utf8");
@@ -101,7 +93,7 @@ function preparedSections(
     if (typeof value !== "string" || value === "" || seen.has(value)) continue;
     if (!prompt.includes(value)) continue;
     if (ALWAYS_OFF_WIRE.has(name)) {
-      if (PLACEHOLDER_VALUES.has(value.trim().toLowerCase())) continue;
+      if (isPlaceholderValue(value)) continue;
     } else if (utf8Bytes(value) <= PREPARED_FILE_MIN_BYTES) {
       continue;
     }
@@ -128,6 +120,35 @@ function replacePreparedValue(
   );
 }
 
+/**
+ * Writes each artifact body the prompt references by its derived path variable
+ * to the context file that path names.
+ */
+function writeReferencedArtifacts(
+  files: Record<string, string>,
+  prompt: string,
+  values: Readonly<Record<string, unknown>>,
+  used: ReadonlySet<string> | undefined,
+  redact: RecordsRedactor,
+  target: { folderPath: string; step: string },
+): void {
+  for (const spec of preparedContextVarSpecs()) {
+    const value = values[spec.artifact];
+    if (typeof value !== "string" || value === "" || isPlaceholderValue(value))
+      continue;
+    const absolute = artifactContextFile(
+      target.folderPath,
+      target.step,
+      spec.artifact,
+    );
+    if (!prompt.includes(absolute) && !used?.has(spec.path)) continue;
+    files[path.posix.join("context", `${spec.artifact}.md`)] ??= redact(
+      value,
+      files,
+    );
+  }
+}
+
 /** Renders one ask's instruction and the context files its prepared values need. */
 export function renderPreparedAsk(
   prompt: string,
@@ -147,11 +168,8 @@ export function renderPreparedAsk(
     redact?: RecordsRedactor;
   },
 ): PreparedFolderAsk {
-  const sections = preparedSections(
-    prompt,
-    values,
-    usedVariables(options.variables),
-  );
+  const used = usedVariables(options.variables);
+  const sections = preparedSections(prompt, values, used);
   const longestFirst = [...sections].sort(
     (a, b) =>
       utf8Bytes(b.value) - utf8Bytes(a.value) || a.name.localeCompare(b.name),
@@ -186,6 +204,7 @@ export function renderPreparedAsk(
       instruction = replacePreparedValue(instruction, section.value, file);
     }
   }
+  writeReferencedArtifacts(files, prompt, values, used, redact, options);
   const validateInvocation =
     options.validationCommand === ""
       ? ""

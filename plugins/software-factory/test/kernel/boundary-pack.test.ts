@@ -299,7 +299,7 @@ async function hasPreparerReturnFullSectionsPart1(
       ctx.writeOutcome(
         outcome({
           summary: "prepared the full sections",
-          packFullSections: ["codeMap"],
+          packFullSections: ["codeMap", "pending"],
         }),
       );
       return fakeTurnResult(req);
@@ -318,9 +318,12 @@ function expectPreparedPack(
   },
 ): void {
   expect(pack).toContain("# Context pack — goal demo, iteration 2");
-  // The one listed section is pasted whole, so its pointer disappears.
+  // A pack-* section stays a one-line summary and a pointer even when listed.
   expect(pack).toContain("## Code map");
-  expect(pack).not.toContain("(#codeMap)");
+  expect(pack).toContain(`- full: ${scope.dataPath} (#codeMap)`);
+  // An expandable listed section is pasted whole, so its pointer disappears.
+  expect(pack).toContain("## Pending\n- alpha: ready");
+  expect(pack).not.toContain("(#pending)");
   // Every unlisted section keeps its summary and pointer.
   expect(pack).toContain(`- full: ${scope.dataPath} (#paths)`);
   expect(pack).toContain(`- full: ${scope.dataPath} (#tasks)`);

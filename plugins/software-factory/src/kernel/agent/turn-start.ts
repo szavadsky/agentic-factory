@@ -17,14 +17,15 @@ import type { KernelRuntime, TurnRecord } from "../types.js";
 import { outcomeSchema, resolveTurnTimeouts } from "../types.js";
 import { callChain, deliverableOf, measurePack } from "./chain.js";
 import { LaunchBaseline } from "./launch-baseline.js";
-import type { ReferencedChange } from "./launch-folder-types.js";
 import {
   currentHeadCommit,
   LaunchFolderSession,
   launchIdentityFor,
   launchIdentityKey,
 } from "./launch-folder.js";
+import type { ReferencedChange } from "./launch-folder-types.js";
 import { deliverableTargetsFor } from "./launch-folder-validation.js";
+import { definePreparedContextVars } from "./prepared-context.js";
 import { turnAskMapper } from "./turn-asks.js";
 import type {
   AgentTurnSpec,
@@ -59,11 +60,13 @@ function appendCauseMessages(
     .filter((message) => message.length > 0);
   if (messages.length === 0) return instruction;
   const suffix = messages.join("\n\n");
+  const append = (prompt: string): string => `${prompt.trimEnd()}\n\n${suffix}`;
+  const { denovoPrompt } = instruction;
   return {
     ...instruction,
-    prompt: `${instruction.prompt.trimEnd()}\n\n${suffix}`,
-    ...(instruction.denovoPrompt !== undefined
-      ? { denovoPrompt: `${instruction.denovoPrompt.trimEnd()}\n\n${suffix}` }
+    prompt: append(instruction.prompt),
+    ...(denovoPrompt !== undefined
+      ? { denovoPrompt: () => append(denovoPrompt()) }
       : {}),
   };
 }
@@ -106,13 +109,11 @@ function makeTurnPromptFor(
   ): ChainInstruction => {
     if (resumes && resumedEligible) {
       const resumed = askForVariant("resumed", note, baseline.changes());
-      const denovo = askForVariant("resumed-denovo", note);
       return appendCauseMessages(spec.appendMessages, {
         prompt: resumed.prompt,
         onDelivered: resumed.onDelivered,
-        ...(denovo.prompt !== resumed.prompt
-          ? { denovoPrompt: denovo.prompt }
-          : {}),
+        // Lazy: rendering writes the ask's files into the shared step folder.
+        denovoPrompt: () => askForVariant("resumed-denovo", note).prompt,
       });
     }
     const hasPrior =
@@ -193,6 +194,16 @@ async function prepareTurn(
     () => launchFolder.outcomeSchemaPath,
   );
   renderVars.validate_cmd = launchFolder.validationCommand;
+  const readTurnVar = (name: string): unknown => {
+    if (Object.hasOwn(renderVars, name)) return renderVars[name];
+    if (Object.hasOwn(spec.vars, name)) return spec.vars[name];
+    return name in prompts.defaults ? prompts.defaults[name] : undefined;
+  };
+  definePreparedContextVars(renderVars, {
+    folderPath: launchFolder.folderPath,
+    step: spec.meta.step,
+    read: readTurnVar,
+  });
   let cachedValues: Record<string, unknown> | undefined;
   const turnValues = (): Record<string, unknown> => {
     cachedValues ??= {
@@ -207,6 +218,8 @@ async function prepareTurn(
     identity,
     key: launchIdentityKey(identity),
     vars: spec.vars,
+    folderPath: launchFolder.folderPath,
+    step: spec.meta.step,
   });
   const mapAsk = turnAskMapper(turnValues, launchFolder);
   const promptFor = makeTurnPromptFor(

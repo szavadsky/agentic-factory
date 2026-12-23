@@ -15,7 +15,7 @@ import { parseArchitectRegister } from "../../src/kernel/register.js";
 import { type makeGoal, stateOf, storeOf } from "./e2e-helpers.js";
 import { ALPHA_PLAN } from "./saga-helpers.js";
 import type { SagaIrcState } from "./saga-irc.js";
-import { iterationOf as recordOf, passOf, turnRecord } from "./saga-turns.js";
+import { passOf, iterationOf as recordOf, turnRecord } from "./saga-turns.js";
 import { outcome } from "./test-env.js";
 
 export const STEER = "steer-beta";
@@ -47,6 +47,11 @@ export function expectSteeredHosts(ctx: SteeredCtx): void {
     "epic-alpha",
     "epic-beta",
   ]);
+  // The hosted consult renders outside the agent turn: it still names its
+  // outcome example by path.
+  for (const { message } of ctx.live.steers) {
+    expect(message).toMatch(/Example: `[^`]+outcome_schema\.md`/);
+  }
   // The empty consult list hosted nothing: no host turn and no child writes.
   expect(
     ctx.harness.calls.some((call) =>

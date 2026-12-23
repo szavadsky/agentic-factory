@@ -239,7 +239,7 @@ async function escalatesFinishedEpicDebtToGoalPart1(
       const pack = fs.readFileSync(path.join(goalDir, packRel), "utf8");
       const register = pack.slice(pack.indexOf("## Debt register"));
       expect(register).toContain(debtId);
-      expect(register).toContain(debtText);
+      expect(register).toContain("(#debts)");
       ctx.writeOutcome(
         outcome({
           summary: "closed the finished epic's debt",
@@ -260,7 +260,7 @@ async function escalatesFinishedEpicDebtToGoalPart1(
 async function escalatesFinishedEpicDebtToGoalPart2(
   scope: Awaited<ReturnType<typeof escalatesFinishedEpicDebtToGoalPart1>>,
 ) {
-  const { runtime, boundary, debtId, debtText } = scope;
+  const { runtime, boundary, debtId } = scope;
   expect(boundary.decision).toBe("done");
   const pack = fs.readFileSync(
     path.join(runtime.store.goalDir, contextPackRelPath(boundary.iteration)),
@@ -268,7 +268,7 @@ async function escalatesFinishedEpicDebtToGoalPart2(
   );
   const register = pack.slice(pack.indexOf("## Debt register"));
   expect(register).toContain(debtId);
-  expect(register).toContain(debtText);
+  expect(register).toContain("(#debts)");
   const after = await stateOf(runtime.store.goalDir);
   expect(after.goal).toBe("done");
 }

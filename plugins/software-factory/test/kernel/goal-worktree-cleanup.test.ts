@@ -2,14 +2,15 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { canonicalPath } from "../../src/core/fs.js";
+import { LaunchBaseline } from "../../src/kernel/agent/launch-baseline.js";
+import type { KernelRuntime } from "../../src/kernel/types.js";
 import {
   isGoalBranchLanded,
-  removeLandedGoalWorktrees,
   pruneLandedAndLeftoverGoalWorktrees,
+  removeLandedGoalWorktrees,
 } from "../../src/kernel/worktree.js";
-import type { KernelRuntime } from "../../src/kernel/types.js";
-import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { makeTmp } from "../helpers/tmp.js";
+import type { TmpRepo } from "../helpers/tmp-repo.js";
 import {
   addGoal,
   cleanupFlowRepo,
@@ -17,7 +18,6 @@ import {
   makeRuntime,
   setupFlowRepo,
 } from "./s2-helpers.js";
-import { LaunchBaseline } from "../../src/kernel/agent/launch-baseline.js";
 
 function commitIn(
   repo: TmpRepo,
@@ -195,6 +195,8 @@ describe("landed goals drop their worktrees", () => {
             recordsDir,
             identity: { kind: "architect", goal, owner: "main" },
             key: "architect",
+            folderPath: recordsDir,
+            step: "architect",
             vars: { plan_path: path.join(repo.dir, "README.md") },
           }).onDelivered();
           return path.join(

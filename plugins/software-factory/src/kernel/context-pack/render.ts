@@ -1,18 +1,18 @@
 /** Pack paths and the two renderers. */
 
+import type { CheckResult } from "../../core/checks/types.js";
+import type { BaseGateState, RepoBaseGateState } from "../baseline-types.js";
 import { makeCause } from "../cause.js";
+import { openTask } from "../derive.js";
 import type { PromptLibrary } from "../prompts.js";
 import { builtinPrompts } from "../prompts.js";
 import { reportView } from "../report-view.js";
 import { spikeReportPath } from "../spike-report.js";
-import { openTask } from "../derive.js";
-import type { ReportView, TaskFile } from "../types.js";
-import type { CheckResult } from "../../core/checks/types.js";
-import type { BaseGateState, RepoBaseGateState } from "../baseline-types.js";
 import type {
   TestRuntimeComparison,
   TestRuntimeRun,
 } from "../test-runtimes-types.js";
+import type { ReportView, TaskFile } from "../types.js";
 import {
   appendAgedReady,
   appendAssessment,
@@ -45,13 +45,13 @@ import { appendTestRuntimes } from "./append-test-runtimes.js";
 import {
   assembleBoundedPack,
   autoFullInfra,
-  boundForwarded,
   boundedSections,
+  boundForwarded,
   cappedSummary,
   forwardedBlock,
 } from "./bounds.js";
-import { heldByConcern } from "./misc.js";
 import { appendEscalation } from "./escalation.js";
+import { heldByConcern } from "./misc.js";
 import { appendPlanCheck } from "./plan-check.js";
 import { PACK_SECTIONS } from "./sections.js";
 import { sectionSummary } from "./summaries.js";
@@ -199,12 +199,17 @@ function compactPackSection(
   deps: ReadonlyMap<string, readonly string[]>,
   prompts: PromptLibrary,
 ): string[] {
-  return [
+  const lines = [
     "",
     sectionHeading(section, prompts),
     `- ${cappedSummary(sectionSummary(section, input, view, deps))}`,
-    `- full: ${dataPath} (#${section})`,
   ];
+  if (section === "assessment" && input.assessmentPath) {
+    lines.push(`- assessment: ${input.assessmentPath}`);
+  } else {
+    lines.push(`- full: ${dataPath} (#${section})`);
+  }
+  return lines;
 }
 
 /**
@@ -371,6 +376,19 @@ function contextTestRuntimes(comparison: TestRuntimeComparison | undefined) {
   };
 }
 
+/** The assessment in status data: its path and summary, never the report body. */
+function assessmentData(
+  input: ContextPackInput,
+  view: ReportView,
+  deps: ReadonlyMap<string, readonly string[]>,
+): { path: string | null; summary: string } | null {
+  if (!input.assessment) return null;
+  return {
+    path: input.assessmentPath ?? null,
+    summary: sectionSummary("assessment", input, view, deps),
+  };
+}
+
 /**
  * The derived state behind the pack as JSON: open items plus pointers, with no
  * cap. Closed history stays in records and the archive. The pack preparer reads
@@ -431,7 +449,7 @@ export function renderContextData(input: ContextPackInput): string {
     epicPlanChecks: input.epicPlanChecks ?? [],
     planReview: input.planReview ?? null,
     previousWaste: input.previousWaste ?? null,
-    assessment: input.assessment ?? null,
+    assessment: assessmentData(input, view, deps),
     spikeProposals: input.spikeProposals ?? [],
     forwarded: input.forwarded,
     debts: input.debts,

@@ -181,8 +181,8 @@ export type PickedLeg =
 /** One ask rendered for dispatch and the immediate map bytes it points to. */
 export interface ChainInstruction {
   prompt: string;
-  /** De-novo ask prepared at the same launch folder for in-launch lost-resume retries. */
-  denovoPrompt?: string;
+  /** De-novo ask for in-launch lost-resume retries; renders into the same launch folder when called. */
+  denovoPrompt?: () => string;
   /** Called once the harness delivered this ask to the model. */
   onDelivered?: () => void;
 }

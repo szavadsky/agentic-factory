@@ -139,7 +139,11 @@ superset is the set declared on at least one chain.
 - Tone rule: no ALL-CAPS prose words, `must`, `critical`; code spans and
   declared names exempt.
 - Hydration rule: variables listed in `config/prompt-artifact-vars.json`
-  carry artifact bodies and are rejected.
+  carry artifact bodies and are rejected in every top and message. Reference
+  the prepared context file instead: `<name>_path` and `<name>_summary`
+  (`outcome_example_path` for the outcome example; `steers_path` with the
+  `steers_index` lines; `digest_path`, `steer_path` and `infra_path` for
+  files that already exist). A path is empty when there is nothing to read.
 - Rendered variant budget rule: `config/prompt-budgets.json`, rendered bytes
   per variant, resumed-denovo never above initial.
 - Field bijection: every schema field has exactly one field file and every

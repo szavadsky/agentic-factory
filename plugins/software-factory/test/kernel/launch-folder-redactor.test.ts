@@ -8,6 +8,7 @@ import {
   launchIdentityFor,
 } from "../../src/kernel/agent/launch-folder.js";
 import { recordsRootRedactor } from "../../src/kernel/agent/launch-folder-records.js";
+import { artifactContextFile } from "../../src/kernel/agent/prepared-context.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor } from "./agent-runtime-fixtures.js";
 import { cleanup, folderFiles } from "./launch-folder-helpers.js";
@@ -68,6 +69,40 @@ describe("launch folder record copies", () => {
           "log: <records root withheld>/00001-i1-a-checks-r1/end.yaml\nred: 1\n",
         [path.join("outcome", "checks.yaml")]: "status: done\n",
       });
+    } finally {
+      await cleanup(root);
+    }
+  });
+
+  it("redacts a body an ask references only by its context file path", async () => {
+    const root = makeTmp("factory-launch-ref-");
+    try {
+      const runtime = runtimeFor(new FakeHarness({ id: "fake" }), root);
+      const session = new LaunchFolderSession({
+        runtime,
+        identity: launchIdentityFor(runtime, { step: "review", slug: "a" }),
+        step: "review",
+        promptName: "reviewer",
+        outcomePath: path.join(
+          runtime.paths.recordsDir,
+          "00002-i1-a-review-r1",
+          "outcome.yaml",
+        ),
+        cwd: root,
+        meta: { iteration: 1, slug: "a", round: 1 },
+        library: runtime.prompts,
+      });
+      const file = artifactContextFile(
+        session.folderPath,
+        "review",
+        "dep_findings",
+      );
+      session.render(`dependency findings: \`${file}\`\n`, {
+        dep_findings: `see ${path.join(runtime.paths.recordsRoot, "prior")}`,
+      });
+      expect(fs.readFileSync(file, "utf8")).toBe(
+        `see ${path.join("<records root withheld>", "prior")}`,
+      );
     } finally {
       await cleanup(root);
     }

@@ -109,7 +109,10 @@ function registerAcpxHarnessPart10(): void {
       stub.closeSession(first.session!.id);
 
       const second = await harness.turn(
-        request(cwd, "second [[text:ALPHA]]", { session: first.session }),
+        request(cwd, "second [[text:ALPHA]]", {
+          session: first.session,
+          denovoPrompt: () => "second de novo [[text:ALPHA]]",
+        }),
       );
 
       expect(second.stop).toEqual({ kind: "done" });
@@ -143,8 +146,9 @@ function registerAcpxHarnessPart10(): void {
       expect(prompts[1]!.args[prompts[1]!.args.indexOf("-s") + 1]).toBe(
         second.session!.id,
       );
-      // The de-novo start carries the same task input.
-      expect(prompts[1]!.prompt).toBe(prompts[0]!.prompt);
+      // Only the de-novo start carries the de-novo ask.
+      expect(prompts[0]!.prompt).toBe("second [[text:ALPHA]]");
+      expect(prompts[1]!.prompt).toBe("second de novo [[text:ALPHA]]");
     } finally {
       stub.cleanup();
     }

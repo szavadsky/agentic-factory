@@ -40,12 +40,6 @@ export const GOAL_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "",
   },
   {
-    name: "digest_rel",
-    level: "goal",
-    meaning: "Goal-relative path to this iteration's `digest.md`.",
-    sample: "iterations/1/digest.md",
-  },
-  {
     name: "epic",
     level: "goal",
     meaning: "The epic name this turn serves, empty for the top-level context.",

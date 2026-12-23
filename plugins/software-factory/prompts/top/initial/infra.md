@@ -56,6 +56,6 @@ gates:
 - configured gates (authoritative unless `none`):
   {{gate_commands}}
 - current infra.yaml:
-  {{current_infra}}
+  `{{infra_path}}` (absent before the first record)
 - incident evidence:
   {{incident_evidence}}

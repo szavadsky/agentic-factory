@@ -29,6 +29,7 @@ import {
 } from "./chain.js";
 import { worktreeHasEdits } from "./chain-resume.js";
 import { deliveredOutcomeFile } from "./launch-folder-records.js";
+import { definePreparedContextVars } from "./prepared-context.js";
 import { turnAskMapper } from "./turn-asks.js";
 import { settleLiveProcess } from "./turn-settle.js";
 import {
@@ -271,6 +272,7 @@ function renderRepairPrompt(
     deliverable: state.deliverable,
     done_allowed: state.spec.expectation === "any" ? "true" : "false",
     findings: state.findings.map((f) => `- ${f}`).join("\n"),
+    repair_findings: state.findings.map((f) => `- ${f}`).join("\n"),
     outcome_path: state.launchFolder.outcomePath,
     validate_cmd: state.launchFolder.validationCommand,
   };
@@ -289,6 +291,18 @@ function renderRepairPrompt(
     "outcome_schema_path",
     () => state.launchFolder.outcomeSchemaPath,
   );
+  const readRepairVar = (name: string): unknown => {
+    if (Object.hasOwn(vars, name)) return vars[name];
+    if (Object.hasOwn(state.spec.vars, name)) return state.spec.vars[name];
+    return name in state.runtime.prompts.defaults
+      ? state.runtime.prompts.defaults[name]
+      : undefined;
+  };
+  definePreparedContextVars(vars, {
+    folderPath: state.launchFolder.folderPath,
+    step: state.spec.meta.step,
+    read: readRepairVar,
+  });
   // The unfinished ask stands alone in a session that may not have survived:
   // it names the task path and worktree the turn must work on.
   const scope =

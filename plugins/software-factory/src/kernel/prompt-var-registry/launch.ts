@@ -57,12 +57,11 @@ export const LAUNCH_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "",
   },
   {
-    name: "outcome_schema",
+    name: "outcome_example_path",
     level: "launch",
     meaning:
-      "Outcome YAML example rendered from the kernel outcome schema, narrowed to the fields this step delivers.",
-    sample:
-      "A complete outcome for this step:\n\n```yaml\nstatus: done\nsummary: |-\n  the requested work is complete and the gates pass\nconcerns:\n  - kind: debt\n    calibration: architect\n    text: |-\n      the retry path has no test without a live harness\n    evidence: |-\n      test/prompts.test.ts\ndebtClosed: []\nsteerAnswers:\n  - steer: s1\n    answer: |-\n      the API stays stable\nreplies:\n  - finding: 1\n    reply: |-\n      fixed in the code; the test covers it\n```",
+      "Absolute path of the filled outcome example YAML prepared for this turn.",
+    sample: "dry-run outcome_example_path",
   },
   {
     name: "project_type",
@@ -94,10 +93,16 @@ export const LAUNCH_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "",
   },
   {
-    name: "slow_prompt",
+    name: "slow_prompt_path",
     level: "launch",
-    meaning: "The run config's `slowFastGate.slow.prompt` text.",
-    sample: "dry-run slow_prompt",
+    meaning: "Absolute path of the prepared slow prompt text.",
+    sample: "dry-run slow_prompt_path",
+  },
+  {
+    name: "slow_prompt_summary",
+    level: "launch",
+    meaning: "One-line summary of the run config's slow prompt.",
+    sample: "dry-run slow_prompt_summary",
   },
   {
     name: "subagents",

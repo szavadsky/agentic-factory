@@ -2,18 +2,10 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { asLaunchTarget, resolveArtifactRoot, resolveRoots } from "./config.js";
 import { renderPreparedAsk } from "./agent/launch-folder-ask.js";
 import { recordsRootRedactor } from "./agent/launch-folder-records.js";
-import { KERNEL_TURN_PROMPTS } from "./prompt-dry-run-names.js";
-import {
-  dryRunInventoryLines,
-  dryRunRenderEntries,
-} from "./prompt-dry-run-inventory.js";
-import { sampleVars } from "./prompt-dry-run-samples.js";
-import { addPrompt } from "./prompt-flow-names.js";
+import { asLaunchTarget, resolveArtifactRoot, resolveRoots } from "./config.js";
 import { FRONT_TYPE_PROMPT } from "./front-type.js";
-import { outcomeExampleVar } from "./outcome-example.js";
 import {
   architectStepOutcomeSchema,
   KERNEL_TURN_STEPS,
@@ -21,13 +13,21 @@ import {
   promptFlowStepOutcomeContract,
   type StepOutcomeContract,
 } from "./outcome.js";
+import { outcomeExampleVar } from "./outcome-example.js";
 import { goalSchemasDir, outcomeSchemaPathFor } from "./outcome-schemas.js";
 import { packageUnmigratedTops } from "./prompt-contract-config.js";
 import { buildPromptContractModel } from "./prompt-contract-graph.js";
-import { loadPrompts, promptLayersFor } from "./prompts.js";
-import { outcomeSchema } from "./types.js";
-import type { ConfigBundle, LaunchTarget } from "./types.js";
+import {
+  dryRunInventoryLines,
+  dryRunRenderEntries,
+} from "./prompt-dry-run-inventory.js";
+import { KERNEL_TURN_PROMPTS } from "./prompt-dry-run-names.js";
+import { sampleVars } from "./prompt-dry-run-samples.js";
+import { addPrompt } from "./prompt-flow-names.js";
 import type { PromptRender } from "./prompt-types.js";
+import { loadPrompts, promptLayersFor } from "./prompts.js";
+import type { ConfigBundle, LaunchTarget } from "./types.js";
+import { outcomeSchema } from "./types.js";
 
 /** A step or turn's three prompt names: first ask, repair ask, unfinished ask. */
 interface PromptOwner {
@@ -322,7 +322,10 @@ function dryRunCore(
       )
         promptVars[placeholder] = `dry-run ${placeholder}`;
     }
-    if (repairAsks.has(bareName)) promptVars.findings = SAMPLE_OUTCOME_FINDING;
+    if (repairAsks.has(bareName)) {
+      promptVars.findings = SAMPLE_OUTCOME_FINDING;
+      promptVars.repair_findings = SAMPLE_OUTCOME_FINDING;
+    }
     if (bareName === "architect-repair") {
       promptVars.role = "architect";
       promptVars.deliverable = "plan edit or stop decision";

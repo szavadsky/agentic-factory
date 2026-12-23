@@ -14,8 +14,8 @@ Mark each concern fold, follow-up, close, forward or block as the brief says (a 
 {%- else -%}
 {% if mode == "stall" %}Route every parked slug in stallRoutes, then write the outcome.{% else %}Route every follow-up in planCheckRoutes, then write the outcome.{% endif %}
 {%- endif -%}
-{%- if findings != "" %}
+{%- if ladder_reasons != "" %}
 
-Findings:
-{{ findings -}}
+Reasons:
+{{ ladder_reasons -}}
 {% endif %}

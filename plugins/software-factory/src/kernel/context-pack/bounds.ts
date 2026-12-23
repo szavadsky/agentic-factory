@@ -25,6 +25,16 @@ export function cappedSummary(summary: string): string {
 /** Whole-render ceiling; optional expansions collapse before required cues. */
 export const PACK_TOTAL_MAX_BYTES = 32 * 1024;
 
+/** Sections a pack with status data never pastes: one summary line plus a path. */
+export const PACK_SUMMARY_ONLY_SECTIONS: ReadonlySet<PackSection> = new Set([
+  "assessment",
+  "planReview",
+  "codeMap",
+  "parked",
+  "debts",
+  "spikeProposals",
+]);
+
 /** UTF-8 caps for one compact forwarded preview line. */
 export const PACK_FORWARDED_EXCERPT_BYTES = 160;
 export const PACK_FORWARDED_EVIDENCE_BYTES = 120;
@@ -347,6 +357,7 @@ function makeSectionBlock(
   if (full.length === 0) return undefined;
   const fullAllowed =
     (opts.requested.has(section) || opts.autoFull(section)) &&
+    !(opts.dataPath && PACK_SUMMARY_ONLY_SECTIONS.has(section)) &&
     serializedBytes(full) < PACK_SECTION_MAX_BYTES;
   const compact = chooseSectionCompact(opts, section, full, fullAllowed);
   return {

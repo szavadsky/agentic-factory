@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { cliEntryPath } from "../core/package-root.js";
+import { preparedContextDefaults } from "./agent/prepared-context.js";
 import { BASE_GATES_NOT_RECORDED } from "./baseline.js";
-import { asLaunchTarget, packageRoot } from "./config.js";
 import { expandHome } from "./config/paths.js";
+import { asLaunchTarget, packageRoot } from "./config.js";
 import { fieldDescriptionsFromLibrary } from "./field-descriptions.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import { goalSchemasDir, outcomeSchemaPathForGoal } from "./outcome-schemas.js";
@@ -20,19 +21,19 @@ import {
   libraryFromLayers,
   loadPromptLibrary,
 } from "./prompts-library.js";
+import type { PromptLayer, PromptLibrary } from "./prompts-types.js";
 import {
-  outcomeSchema,
   type ConfigFiles,
   type LaunchTarget,
+  outcomeSchema,
   type ProcessConfig,
   type RepoConfig,
   type RunConfig,
 } from "./types.js";
-import type { PromptLibrary, PromptLayer } from "./prompts-types.js";
 
-export type { PromptLibrary, PromptVariant } from "./prompts-types.js";
 export { firstAskFragment } from "./prompts-layers.js";
 export { defineLazyPromptVar } from "./prompts-library.js";
+export type { PromptLibrary, PromptVariant } from "./prompts-types.js";
 export { loadPromptLibrary };
 
 /** A configured overlay directory; `~` and relative paths follow run-config paths. */
@@ -241,6 +242,7 @@ export function promptLibraryForLayers(
   // A reviewer includes its author's body partial; the diff
   // reviewer's author is the implementer unless the turn names another.
   const defaults: Record<string, string> = {
+    ...preparedContextDefaults(),
     validate_cmd: validateCmd(undefined, undefined, runConfigFile),
     schemas_dir: schemasDir ?? "",
     outcome_schema_path: outcomeSchemaPathForGoal(outcomeSchema, goalDir),

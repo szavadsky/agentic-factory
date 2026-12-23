@@ -221,6 +221,7 @@ function proseFragmentFindings(
   fragment: PromptFragmentInfo,
   artifactVars: Readonly<Record<string, string>>,
   declared: ReadonlySet<string>,
+  checkTone: boolean,
   findings: PromptContractFinding[],
   seen: Set<string>,
 ): void {
@@ -235,19 +236,21 @@ function proseFragmentFindings(
       message: `variable "${name}" carries the body of ${artifact}; reference it by path instead`,
     });
   }
-  const proseText =
-    fragment.kind === "top" ? fragment.definitions.prefix : fragment.text;
-  for (const problem of toneProblems(proseText, declared)) {
-    pushFinding(findings, seen, {
-      file,
-      rule: "tone",
-      identity: fragment.identity,
-      message: `${fragment.identity}: ${problem}`,
-    });
+  if (checkTone) {
+    const proseText =
+      fragment.kind === "top" ? fragment.definitions.prefix : fragment.text;
+    for (const problem of toneProblems(proseText, declared)) {
+      pushFinding(findings, seen, {
+        file,
+        rule: "tone",
+        identity: fragment.identity,
+        message: `${fragment.identity}: ${problem}`,
+      });
+    }
   }
 }
 
-/** Hydration and tone rules over non-exempt top chains. */
+/** Hydration rules over every top chain and tone rules over non-exempt ones. */
 export function proseFindings(
   model: PromptContractModel,
   options: PromptContractOptions,
@@ -256,13 +259,20 @@ export function proseFindings(
 ): void {
   const artifactVars = options.artifactVars ?? {};
   for (const root of model.roots) {
-    if (model.exempt.has(root)) continue;
+    const exempt = model.exempt.has(root);
     const chain = model.chains.get(root) ?? [root];
     const declared = chainDeclaredNames(model, chain);
     for (const identity of chain) {
       const fragment = model.fragments.get(identity);
       if (fragment === undefined) continue;
-      proseFragmentFindings(fragment, artifactVars, declared, findings, seen);
+      proseFragmentFindings(
+        fragment,
+        artifactVars,
+        declared,
+        !exempt,
+        findings,
+        seen,
+      );
     }
   }
 }
