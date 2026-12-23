@@ -20,7 +20,8 @@ export type PromptContractRule =
   | "schema-reference"
   | "syntax"
   | "tone"
-  | "top-shape";
+  | "top-shape"
+  | "undefined-name";
 
 /** One contract violation, attributed to a layer file. */
 export interface PromptContractFinding {
@@ -199,6 +200,8 @@ export interface PromptContractOptions {
   unmigrated?: ReadonlySet<string>;
   /** Artifact-body variables the hydration rule rejects. */
   artifactVars?: Readonly<Record<string, string>>;
+  /** Backticked upper-case literals that are not short names, such as `TODO`. */
+  literalNames?: ReadonlySet<string>;
   /** Include registry hygiene checks (shipped gate). */
   checkRegistry?: boolean;
   /** Root whose config/src/test reference template names for liveness. */

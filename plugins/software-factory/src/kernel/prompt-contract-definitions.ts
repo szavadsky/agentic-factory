@@ -20,6 +20,9 @@ const DECLARATION_LINE = /^\s*-\s*`([A-Za-z_][A-Za-z0-9_]*)`\s*=\s*(.+?)\s*$/;
 const DEFINED_IN_TAG =
   /\b(?:not\s+)?defined\s*\(\s*["']?([A-Za-z_]\w*)["']?\s*\)|\b([A-Za-z_]\w*)\s+is\s+(?:not\s+)?(?:defined|undefined)\b|\b(?:not\s+)?defined\s+([A-Za-z_]\w*)\b/g;
 
+/** An inline code span's content shaped like a declared short name: `W`, `PENDING_SIGNAL`. */
+const DEFINITION_STYLE_NAME = /^[A-Z][A-Z0-9_]*$/;
+
 /** Parsed definitions block of one fragment. */
 interface DefinitionsParse {
   /** Position the definitions block starts at, when present. */
@@ -263,15 +266,32 @@ export function firstAddendumMarker(text: string): number {
   return match?.index ?? -1;
 }
 
-/** Prose of a fragment: code spans, fenced blocks, tags and URLs removed. */
-function proseOf(text: string): string {
+/** A fragment's text outside raw and comment blocks, fences and HTML comments. */
+function unfencedText(text: string): string {
   return maskLiquidBlocks(text)
     .replace(/```[\s\S]*?```/g, " ")
-    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ");
+}
+
+/** Prose of a fragment: code spans, fenced blocks, tags and URLs removed. */
+function proseOf(text: string): string {
+  return unfencedText(text)
     .replace(/`[^`\n]*`/g, " ")
     .replace(/\{%[\s\S]*?%\}/g, " ")
     .replace(/\{\{[\s\S]*?\}\}/g, " ")
     .replace(/https?:\/\/[^\s)]+/g, " ");
+}
+
+/**
+ * Inline code spans of a fragment's prose that read as a short name. Any other
+ * span content (a path, a command, a lower-case literal) is not one.
+ */
+export function backtickedNames(text: string): Set<string> {
+  const names = new Set<string>();
+  for (const match of unfencedText(text).matchAll(/`([^`\n]*)`/g)) {
+    if (DEFINITION_STYLE_NAME.test(match[1]!)) names.add(match[1]!);
+  }
+  return names;
 }
 
 /** Tone problems in a fragment's prose, exempting declared names. */

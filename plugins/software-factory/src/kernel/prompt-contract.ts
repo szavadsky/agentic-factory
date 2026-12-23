@@ -11,6 +11,7 @@ import {
   displayPathFor,
   packageArtifactVars,
   packageBudgets,
+  packageLiteralNames,
   packageUnmigratedTops,
   promptConfig,
   shippedBaseTexts,
@@ -49,6 +50,7 @@ export function analyzePromptContract(
       budgets: options.budgets ?? packageBudgets(),
       unmigrated,
       artifactVars: options.artifactVars ?? packageArtifactVars(),
+      literalNames: options.literalNames ?? packageLiteralNames(),
     },
     model,
   );
@@ -99,6 +101,9 @@ export function promptContractProblems(
     "prompt-artifact-vars.json",
     {},
   );
+  const literalNames = new Set(
+    promptConfig<string[]>(resolvedRoot, "prompt-literal-names.json", []),
+  );
   const analysis = analyzePromptContract({
     layers,
     library,
@@ -107,6 +112,7 @@ export function promptContractProblems(
     requireBudgets: resolvedRoot === path.resolve(packageRoot),
     unmigrated,
     artifactVars,
+    literalNames,
     checkRegistry: fs.existsSync(
       path.join(resolvedRoot, "src", "kernel", "prompt-var-registry.ts"),
     ),

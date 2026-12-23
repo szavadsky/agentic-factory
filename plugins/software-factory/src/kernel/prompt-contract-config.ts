@@ -33,6 +33,7 @@ export function promptConfig<T>(root: string, name: string, fallback: T): T {
 const packageBudgetsCache: { value?: Record<string, number> } = {};
 const packageUnmigratedCache: { value?: Set<string> } = {};
 const packageArtifactCache: { value?: Record<string, string> } = {};
+const packageLiteralCache: { value?: Set<string> } = {};
 const shippedBaseCache = new Map<string, string>();
 let shippedBaseCacheLoaded = false;
 const siblingPromptSeedCache: { value?: Set<string> } = {};
@@ -71,6 +72,17 @@ export function packageArtifactVars(): Record<string, string> {
     {},
   );
   return packageArtifactCache.value;
+}
+
+/** Shipped upper-case literals from config/prompt-literal-names.json. */
+export function packageLiteralNames(): Set<string> {
+  packageLiteralCache.value ??= new Set(
+    readPromptConfigJson<string[]>(
+      path.join(packageRoot, "config", "prompt-literal-names.json"),
+      [],
+    ),
+  );
+  return packageLiteralCache.value;
 }
 
 /**

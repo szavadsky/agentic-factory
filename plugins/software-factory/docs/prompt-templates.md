@@ -143,6 +143,11 @@ superset is the set declared on at least one chain.
   allowed; checked by static analysis and two sample renders.
 - Tone rule: no ALL-CAPS prose words, `must`, `critical`; code spans and
   declared names exempt.
+- Name rule: a backticked upper-case name (`W`, `PENDING_SIGNAL`) in a top
+  chain's prose is declared by a definitions block in that chain; a message
+  may also use a name any non-message top chain declares. Other code spans are
+  literals; upper-case literals such as `TODO` are listed in
+  `config/prompt-literal-names.json`.
 - Hydration rule: variables listed in `config/prompt-artifact-vars.json`
   carry artifact bodies and are rejected in every top and message. Reference
   the prepared context file instead: `<name>_path` and `<name>_summary`
@@ -159,7 +164,7 @@ superset is the set declared on at least one chain.
 - Schema links: a template that names `{{ schemas_dir }}/<name>.schema.json` must name a file `factory schemas --out` writes; lint rejects any other schema filename.
 
 The temporary unmigrated list `config/prompt-unmigrated-tops.json` skips
-shape rules for shipped tops whose base text is unchanged; an overlay
+shape, tone and name rules for shipped tops whose base text is unchanged; an overlay
 replacing a top must satisfy them.
 
 ## Migrating from the flat layout
