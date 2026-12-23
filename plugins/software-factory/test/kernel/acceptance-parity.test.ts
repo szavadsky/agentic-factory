@@ -8,7 +8,9 @@ import { acceptanceFindings } from "../../src/kernel/acceptance/checks.js";
 import { acceptDelivery } from "../../src/kernel/acceptance/delivery.js";
 import {
   ACCEPTANCE_FILE,
+  decodeFacts,
   encodeFacts,
+  refreshSteerClaim,
   turnFacts,
 } from "../../src/kernel/acceptance/facts.js";
 import type { StepCheck } from "../../src/kernel/acceptance/types.js";
@@ -348,6 +350,52 @@ describe("one step acceptance shared by kernel and factory validate", () => {
 });
 
 describe("PM turns judged from a launch folder's facts", () => {
+  it("pm: a steer claimed during a live rung replaces the facts file, never rewriting it in place", async () => {
+    const { root, runtime } = await setupAgentRuntime("factory-accept-claim-");
+    try {
+      const facts = await turnFacts(runtime, {
+        step: "pm",
+        expectation: "any",
+        pmCheck: {
+          mode: "stall",
+          iteration: 1,
+          round: 1,
+          state: derive([], [], runtime.configs.process.flows),
+          plansBefore: [],
+          taskSnapshot: new Map(),
+          baselineKeys: new Set(),
+          slugs: [],
+          concerns: [],
+          debts: [],
+          steerClaim: [{ id: "s1" }],
+        },
+      });
+      const stepDir = path.join(root, "step");
+      const file = path.join(stepDir, ACCEPTANCE_FILE);
+      const before = encodeFacts(facts);
+      writeFile(stepDir, ACCEPTANCE_FILE, before);
+      // A second name for the old file stands in for a reader that has it open.
+      const held = path.join(root, "held.json");
+      fs.linkSync(file, held);
+      const base = { file: "", relPath: "", text: "", hash: "", urgent: false };
+
+      refreshSteerClaim(stepDir, [
+        { ...base, id: "s1" },
+        { ...base, id: "s2", epic: "alpha" },
+      ]);
+
+      expect(fs.readFileSync(held, "utf8")).toBe(before);
+      const after = decodeFacts(fs.readFileSync(file, "utf8")).pm?.check;
+      expect(after?.mode === "stall" && after.steerClaim).toEqual([
+        { id: "s1" },
+        { id: "s2", epic: "alpha" },
+      ]);
+      expect(fs.readdirSync(stepDir)).toEqual([ACCEPTANCE_FILE]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   it("pm: later checks read the pre-turn plan after a turn edited it", async () => {
     const { root, runtime } = await setupAgentRuntime(
       "factory-accept-pm-plan-edit-",

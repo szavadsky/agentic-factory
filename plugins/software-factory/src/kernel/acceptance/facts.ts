@@ -2,6 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { writeTextSync } from "../agent/launch-folder-store.js";
 import { knownDebtIds } from "../derive.js";
 import type { Steer } from "../mailbox.js";
 import { pmHistory } from "../pm/history.js";
@@ -99,5 +100,5 @@ export function refreshSteerClaim(
   else if (check?.mode === "stall" && check.steerClaim) {
     check.steerClaim = slimClaim(claim);
   } else return;
-  fs.writeFileSync(file, encodeFacts(facts), "utf8");
+  writeTextSync(file, encodeFacts(facts));
 }
