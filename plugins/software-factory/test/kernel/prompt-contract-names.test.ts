@@ -37,7 +37,7 @@ function undefinedNames(
     .findings.filter((finding) => finding.rule === "undefined-name")
     .map((finding) => {
       const name = /backticked name "([^"]+)"/.exec(finding.message)?.[1];
-      return `${path.relative(path.join(root, "prompts"), finding.file)} ${name}`;
+      return `${path.relative(path.join(root, "prompts"), finding.file).split(path.sep).join("/")} ${name}`;
     })
     .sort();
 }
