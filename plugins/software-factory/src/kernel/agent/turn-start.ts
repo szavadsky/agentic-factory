@@ -127,12 +127,8 @@ function makeTurnPromptFor(
           const denovoInline =
             !spec.target.prompt.includes("/") &&
             denovoFragment === spec.target.prompt;
-          return askForVariant(
-            "resumed-denovo",
-            note,
-            undefined,
-            denovoInline,
-          ).prompt;
+          return askForVariant("resumed-denovo", note, undefined, denovoInline)
+            .prompt;
         },
       });
     }
