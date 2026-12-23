@@ -22,12 +22,13 @@ release scripts are not shipped inside a released plugin). Release PRs only;
    bump, changelog section, empty unreleased, pack + smoke of the packed plugin).
 6. Commit, push, open the PR with the label: `gh pr create --base main
    --label Release --title "Release <version>" --body "<changelog section>"`.
-7. Babysit: CI job `Release check` uploads the packed tarball as an artifact —
+7. Babysit: required CI job `Release check`, on an up-to-date branch, builds,
+   smokes and uploads the packed tarball as the `release` artifact on the PR —
    download and inspect it; checks green and an admin-authored (or admin-approved)
-   PR auto-merges; `release.yml` then tags `v<version>` and publishes the GitHub
-   release with the tarball. It also runs on a 5-minute schedule (a bot
-   auto-merge emits no post-merge event) and publishes whenever main's
-   version is untagged, so allow a few minutes.
+   PR auto-merges; `release.yml` then publishes that prebuilt artifact and tags
+   the merge commit `v<version>` — never rebuilding `main`. A scheduled
+   reconciler covers bot auto-merges (which emit no post-merge event) and
+   publishes whenever main's version is untagged, so allow a few minutes.
 8. Verify: `gh release view v<version>`; the tarball unpacks and
    `bun <dir>/bin/factory.js --help` runs.
 
