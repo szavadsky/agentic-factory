@@ -26,7 +26,7 @@ function coveredTree(repo: TmpRepo): string {
       'import { workflowProblems } from "../../scripts/ci-workflow-lint.js";',
       'import path, { resolve } from "node:path";',
       'tf("bootstrap/dispatch.sh");',
-      'tree.treeFile("INTENT.md");',
+      'tree.treeFile(".github/workflows/ci.yml");',
       "workflowProblems({}, treeFile);",
       "type Resolver = typeof treeFile;",
       "const prev = process.env.FACTORY_TREE_ROOT;",
@@ -34,17 +34,8 @@ function coveredTree(repo: TmpRepo): string {
       "else process.env.FACTORY_TREE_ROOT = prev;",
       "const { FACTORY_TREE_ROOT: root } = process.env;",
       'if (root) path.join(root, "plugins", "self-improve");',
-      'resolve(process.env.FACTORY_TREE_ROOT!, "docs/intent");',
+      'resolve(process.env.FACTORY_TREE_ROOT!, "plugins/self-improve");',
       "const quoted = 'path.join(process.env.FACTORY_TREE_ROOT, \"tools\")';",
-      "",
-    ].join("\n"),
-  );
-  repo.writeFile(
-    "INTENT.md",
-    [
-      "[Design](./docs/DESIGN.md#top) [Area](docs/intent/area.md)",
-      "[Site](https://example.com/a.md) `[code](tools/code.md)`",
-      "[Outside](../elsewhere.md)",
       "",
     ].join("\n"),
   );
@@ -104,8 +95,8 @@ describe("tree inputs lint", () => {
           'treeFile(".factory/repo.yaml");',
           // A name that only extends a covered one, and a climb out of one.
           'treeFile("bootstrapped/run.sh");',
-          'treeFile("docs/intent/../other.md");',
-          'treeFile("docs");',
+          'treeFile("bootstrap/../other.md");',
+          'treeFile(".github");',
           "treeFile(`bootstrap/${name}`);",
           "",
         ].join("\n"),
@@ -114,8 +105,8 @@ describe("tree inputs lint", () => {
       expect(problems.slice(0, 4)).toEqual([
         "test/cli/new.test.ts:1 reads .factory/repo.yaml",
         "test/cli/new.test.ts:2 reads bootstrapped/run.sh",
-        "test/cli/new.test.ts:3 reads docs/intent/../other.md",
-        "test/cli/new.test.ts:4 reads docs",
+        "test/cli/new.test.ts:3 reads bootstrap/../other.md",
+        "test/cli/new.test.ts:4 reads .github",
       ]);
       expect(problems[4]).toStartWith("test/cli/new.test.ts:5 passes");
       expect(problems).toHaveLength(5);
@@ -402,21 +393,6 @@ describe("tree inputs lint env trace", () => {
 });
 
 describe("tree inputs lint beyond test sources", () => {
-  it("fails an INTENT.md link outside the covered trees, present or not", () => {
-    withRepo((repo) => {
-      const pkg = coveredTree(repo);
-      repo.writeFile("docs/other.md", "# Other\n");
-      repo.writeFile(
-        "INTENT.md",
-        `[Other](docs/other.md) [Readme](${PKG}/README.md)\n`,
-      );
-      expect(uncovered(pkg, repo.dir)).toEqual([
-        "INTENT.md links docs/other.md",
-        `INTENT.md links ${PKG}/README.md`,
-      ]);
-    });
-  });
-
   it("fails a tracked .sh file outside the covered trees and the package", () => {
     withRepo((repo) => {
       const pkg = coveredTree(repo);
