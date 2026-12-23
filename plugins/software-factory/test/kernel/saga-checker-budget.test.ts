@@ -124,7 +124,7 @@ function scriptPlanCheckLeave(harness: FakeHarness): void {
     {
       when: (req) =>
         turnStep(req) === "pm" &&
-        !promptWithFolder(req).includes("checker follow-ups: `none`"),
+        /^- `PC` = (?!none$)/m.test(promptWithFolder(req)),
     },
   );
 }
