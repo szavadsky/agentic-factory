@@ -222,6 +222,7 @@
         "test/kernel/auth-drop.test.ts",
         "test/kernel/base-follow.test.ts",
         "test/kernel/base-gate-attribution.test.ts",
+        "test/kernel/base-gate-unrun.test.ts",
         "test/kernel/baseline-pending.test.ts",
         "test/kernel/base-red-signatures-inherited-red.test.ts",
         "test/kernel/base-red-signatures.test.ts",

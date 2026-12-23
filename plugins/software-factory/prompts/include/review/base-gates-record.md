@@ -1,1 +1,1 @@
-the base tree's recorded gate result; an unlisted failure is this task's, not the base's
+the base tree's recorded gate result; an unlisted failure{% if base_gates contains 'gates the base did not run:' %} in a gate it ran{% endif %} is this task's, not the base's

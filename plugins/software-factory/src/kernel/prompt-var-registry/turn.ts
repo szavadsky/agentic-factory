@@ -21,7 +21,7 @@ export const TURN_PROMPT_VARS: readonly PromptVarDef[] = [
     name: "base_gates",
     level: "turn",
     meaning:
-      "The base tree's recorded gate result — commit plus `green`, the pre-existing failing checks, or `not recorded` — one line per repo on a manifest project.",
+      "The base tree's recorded gate result — commit plus `green`, the pre-existing failing checks, or `not recorded` — one line per repo on a manifest project, preceded by the configured gates it did not run with the tester's last verdict on each.",
     sample: "not recorded",
   },
   {

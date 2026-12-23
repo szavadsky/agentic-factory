@@ -339,6 +339,7 @@ function contextBaseGates(base: BaseGateState | undefined) {
     record: base.record ?? null,
     checks: base.checks.map(contextCheckVerdict),
     ...(base.repos ? { repos: base.repos.map(repoBase) } : {}),
+    ...(base.unrun ? { unrun: base.unrun } : {}),
   };
 }
 

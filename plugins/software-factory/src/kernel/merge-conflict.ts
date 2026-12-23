@@ -10,9 +10,13 @@ import {
 } from "../core/git/merge.js";
 import { porcelainStatus } from "../core/git/status.js";
 import { errorMessage } from "../core/text.js";
-import { formatBaseGates, recordedBaseGates } from "./baseline.js";
+import {
+  formatBaseGates,
+  recordedBaseGates,
+  withUnrunGates,
+} from "./baseline.js";
 import { makeCause } from "./cause.js";
-import { gateCommandsText } from "./infra.js";
+import { gateCommandsText, resolveGates } from "./infra.js";
 import type {
   ConflictSnapshot,
   ResolvePreparation,
@@ -134,7 +138,15 @@ export function resolveVars(
       options.fastGatesOnly ? "fast" : undefined,
     ),
   );
-  defineLazyPromptVar(vars, "base_gates", () => formatBaseGates(base));
+  defineLazyPromptVar(vars, "base_gates", () =>
+    formatBaseGates(
+      withUnrunGates(
+        base,
+        records,
+        resolveGates(runtime.store.goalDir, runtime.configs.repo.gates),
+      ),
+    ),
+  );
   defineLazyPromptVar(vars, "pending_merges", () => {
     const targets =
       options.targets !== undefined && options.targets.length > 0

@@ -1,6 +1,8 @@
 /** One appender per pack section. */
 
 import { artifactSummary } from "../agent/prepared-context.js";
+import { unrunGateLines } from "../baseline.js";
+import type { BaseGateState } from "../baseline-types.js";
 import { formatCause } from "../cause.js";
 import type { OpenDebt } from "../derive.js";
 import { openTask } from "../derive.js";
@@ -413,16 +415,7 @@ export function appendInfra(lines: string[], input: ContextPackInput): void {
   }
 }
 
-export function appendBaseGates(
-  lines: string[],
-  input: ContextPackInput,
-): void {
-  lines.push("", SECTION_HEADINGS.baseGates);
-  const base = input.baseGates;
-  if (!base) {
-    lines.push("- not recorded");
-    return;
-  }
+function appendBaseStatus(lines: string[], base: BaseGateState): void {
   if (base.repos && base.repos.length > 1) {
     for (const repo of base.repos) {
       const label = repo.repo || "manifest";
@@ -448,5 +441,24 @@ export function appendBaseGates(
   );
   for (const check of base.checks.filter((c) => !c.ok)) {
     lines.push(`  - ${check.name}: ${check.summary}`);
+  }
+}
+
+export function appendBaseGates(
+  lines: string[],
+  input: ContextPackInput,
+): void {
+  lines.push("", SECTION_HEADINGS.baseGates);
+  const base = input.baseGates;
+  if (!base) {
+    lines.push("- not recorded");
+    return;
+  }
+  appendBaseStatus(lines, base);
+  if (base.unrun) {
+    lines.push(
+      "- gates the base did not run (it assigns no failure there to a task):",
+      ...unrunGateLines(base.unrun).map((line) => `  ${line}`),
+    );
   }
 }

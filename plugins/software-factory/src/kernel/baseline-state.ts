@@ -1,6 +1,10 @@
 /** The base-gate state every task verdict and prompt reads. */
 
-import type { BaseGateState, RepoBaseGateState } from "./baseline-types.js";
+import type {
+  BaseGateState,
+  RepoBaseGateState,
+  UnrunGate,
+} from "./baseline-types.js";
 import {
   formatFailingChecks,
   gateFailureIdentities,
@@ -19,7 +23,8 @@ import {
   ledgerPreexistingKey,
 } from "./gate-identity-ledger-identities.js";
 import type { CheckResult } from "../core/checks/types.js";
-import type { StepRecord } from "./types.js";
+import type { GateConfig, StepRecord } from "./types.js";
+import { TESTER_STEP } from "./tester-types.js";
 import { recordDirName } from "./store/folder-records.js";
 
 export const BASELINE_INFRA_STEP = "baseline-infra";
@@ -145,14 +150,96 @@ function formatRepoBase(base: BaseGateState): string {
     : `base ${commit}: red`;
 }
 
+/** A tester verdict on one gate; undefined when the check settles nothing. */
+function testerVerdict(check: CheckResult): UnrunGate["tester"] {
+  if (check.skipped || isInfraCheck(check) || isCleanupUnresolved(check))
+    return undefined;
+  // Output-line signatures are console text, not failing cases.
+  const failing = check.ok
+    ? []
+    : [...gateSignatures(check)]
+        .filter((signature) => !signature.startsWith("line: "))
+        .map((signature) => signature.slice(`${check.name} > `.length));
+  return { ok: check.ok, failing };
+}
+
+/**
+ * `base` naming the configured gates its record did not run (in any one repo),
+ * each with the tester's last verdict. A base that ran every gate is returned
+ * as is.
+ */
+export function withUnrunGates(
+  base: BaseGateState | undefined,
+  records: readonly StepRecord[],
+  gates: readonly Pick<GateConfig, "id">[],
+): BaseGateState | undefined {
+  if (!base) return undefined;
+  const repos = base.repos ?? [base];
+  const missed = gates.filter(
+    (gate) =>
+      !repos.every((repo) =>
+        repo.checks.some((check) => check.name === gate.id && !check.skipped),
+      ),
+  );
+  if (missed.length === 0) return base;
+  const runs = records
+    .filter(
+      (r) =>
+        r.step === TESTER_STEP &&
+        r.actor === "script" &&
+        r.endedAt &&
+        !r.skipped,
+    )
+    .sort((a, b) => b.seq - a.seq);
+  const unrun = missed.map(({ id }): UnrunGate => {
+    for (const run of runs) {
+      const check = run.checks?.find((c) => c.name === id);
+      const verdict = check && testerVerdict(check);
+      if (verdict)
+        return { name: id, tester: { commit: run.commit, ...verdict } };
+    }
+    return { name: id };
+  });
+  return { ...base, unrun };
+}
+
+/** Failing cases one unrun gate lists before counting the rest. */
+const UNRUN_CASES_SHOWN = 20;
+
+/** One `- gate: verdict` line per gate the base did not run. */
+export function unrunGateLines(unrun: readonly UnrunGate[]): string[] {
+  return unrun.map(({ name, tester }) => {
+    if (!tester) return `- ${name}: no tester verdict`;
+    const commit = tester.commit?.slice(0, 10) ?? "an unrecorded commit";
+    const verdict = `- ${name}: tester ${tester.ok ? "green" : "red"} at ${commit}`;
+    const { failing } = tester;
+    if (failing.length === 0) return verdict;
+    const more =
+      failing.length > UNRUN_CASES_SHOWN
+        ? `; +${failing.length - UNRUN_CASES_SHOWN} more`
+        : "";
+    return `${verdict}: ${failing.slice(0, UNRUN_CASES_SHOWN).join("; ")}${more}`;
+  });
+}
+
+/** Opens the unrun block; the base-gate prompt wording keys on it. */
+const UNRUN_GATES_HEADING = "gates the base did not run:";
+
 export function formatBaseGates(base: BaseGateState | undefined): string {
   if (!base) return BASE_GATES_NOT_RECORDED;
-  if (base.repos && base.repos.length > 1) {
-    return base.repos
-      .map((repo) => `${repo.repo || "manifest"}: ${formatRepoBase(repo)}`)
-      .join("\n");
-  }
-  return formatRepoBase(base);
+  const status =
+    base.repos && base.repos.length > 1
+      ? base.repos
+          .map((repo) => `${repo.repo || "manifest"}: ${formatRepoBase(repo)}`)
+          .join("\n")
+      : formatRepoBase(base);
+  if (!base.unrun) return status;
+  // The status goes last: the prompt appends its wording to the final line.
+  return [
+    UNRUN_GATES_HEADING,
+    ...unrunGateLines(base.unrun).map((line) => `  ${line}`),
+    `  ${status}`,
+  ].join("\n");
 }
 
 /** The failure identities one check is matched on against base and cut sets. */
