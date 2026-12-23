@@ -234,6 +234,17 @@ export const step: ValueOptionSpec = {
   },
 };
 
+export const acceptance: ValueOptionSpec = {
+  type: "string",
+  flag: "--acceptance",
+  value: "<file>",
+  description: "Turn facts a launch folder carries for its outcome",
+  apply: (result, value) => {
+    if (!value) throw new Error("--acceptance requires a path");
+    result.acceptance = value;
+  },
+};
+
 export const role: ValueOptionSpec = {
   type: "string",
   flag: "--role",
@@ -427,6 +438,7 @@ export const OPTIONS: readonly OptionSpec[] = [
   dir,
   intent,
   step,
+  acceptance,
   role,
   cause,
   since,

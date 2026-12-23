@@ -2,6 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { turnFacts } from "./acceptance/facts.js";
 import {
   currentHeadCommit,
   LaunchFolderSession,
@@ -70,8 +71,16 @@ export async function steeredConsult(
       outcomeSchema,
     ),
   };
+  const planBefore = snapshotPlan(plan.path);
+  const facts = await turnFacts(runtime, {
+    step: "subarchitect",
+    expectation: KERNEL_TURN_STEPS.subarchitect,
+    standaloneUpscope: false,
+    planEdit: { path: plan.path, before: planBefore, who: "subarchitect" },
+  });
   const folder = new LaunchFolderSession({
     runtime,
+    facts,
     identity: launchIdentityFor(runtime, {
       step: "subarchitect",
       architect: epic,
@@ -111,7 +120,8 @@ export async function steeredConsult(
   return {
     epic,
     plan,
-    planBefore: snapshotPlan(plan.path),
+    planBefore,
+    facts: { ...facts, narrowing: folder.narrowing },
     name: subarchitectName(epic),
     outcomePath: folder.outcomePath,
     prompt,

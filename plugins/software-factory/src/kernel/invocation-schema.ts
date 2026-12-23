@@ -286,6 +286,8 @@ function buildEntry(
     "input",
   );
   const flat = flattenJsonSchema(described) as RawNode;
+  // `narrow` edits in place; the advisory check needs the unnarrowed one too.
+  const base = narrow ? (structuredClone(flat) as JsonNode) : undefined;
   const narrowed = narrow ? narrow(flat) : flat;
   const problems = validateAgainstFlatSchema(example, narrowed as JsonNode);
   if (problems.length > 0) {
@@ -302,6 +304,7 @@ function buildEntry(
     file: invocationSchemaFile(kind),
     schema: withExample,
     yaml: renderInvocationSchemaYaml(withExample),
+    ...(base ? { narrowing: { base, narrowed: narrowed as JsonNode } } : {}),
   };
 }
 

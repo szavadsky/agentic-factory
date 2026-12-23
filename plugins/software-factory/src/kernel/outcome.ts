@@ -23,6 +23,7 @@ import {
   type Outcome,
   outcomeSchema,
   type ProcessConfig,
+  type StepRecord,
   type TaskKind,
   type TaskTypeDefinition,
 } from "./types.js";
@@ -88,19 +89,27 @@ export function readDeliveredOutcome(
   if (fs.existsSync(outcomePath)) {
     const text = fs.readFileSync(outcomePath, "utf8");
     try {
-      return { outcome: parseOutcome(text, schema), source: "file" };
+      return { outcome: parseOutcome(text, schema), source: "file", text };
     } catch (err) {
       if (!(err instanceof OutcomeInvalidError)) throw err;
       // A malformed file still gets the fenced fallback.
       const fenced = fencedOutcome(message);
       if (fenced !== null)
-        return { outcome: parseOutcome(fenced, schema), source: "fenced" };
+        return {
+          outcome: parseOutcome(fenced, schema),
+          source: "fenced",
+          text: fenced,
+        };
       throw err;
     }
   }
   const fenced = fencedOutcome(message);
   if (fenced === null) return null;
-  return { outcome: parseOutcome(fenced, schema), source: "fenced" };
+  return {
+    outcome: parseOutcome(fenced, schema),
+    source: "fenced",
+    text: fenced,
+  };
 }
 
 /**
@@ -398,17 +407,24 @@ function qaFindings(
   return findings;
 }
 
+/**
+ * The debt ids `ownRecordId`'s outcome may close: its own record is in the tree
+ * once its file is written, but its ids exist from the next ingest on.
+ */
+export function citableDebtIds(
+  records: readonly StepRecord[],
+  ownRecordId: string,
+): Set<string> {
+  const known = knownDebtIds(records);
+  const own = `${ownRecordId}#`;
+  for (const id of known) if (id.startsWith(own)) known.delete(id);
+  return known;
+}
+
 /** Closed debt ids must name an ingested, closable concern. */
 function debtFindings(outcome: Outcome, opts: ExpectationOptions): string[] {
-  const records = opts.records;
-  if (!records || !outcome.debtClosed) return [];
-  const known = knownDebtIds(records);
-  // The outcome's own record is in the tree once its file is written, but its
-  // ids exist from the next ingest on: a closure cites an earlier record.
-  if (opts.excludeRecordId) {
-    const own = `${opts.excludeRecordId}#`;
-    for (const id of known) if (id.startsWith(own)) known.delete(id);
-  }
+  const known = opts.knownDebts;
+  if (!known || !outcome.debtClosed) return [];
   return outcome.debtClosed
     .filter((entry) => !known.has(entry.id))
     .map(

@@ -3,6 +3,7 @@ import path from "node:path";
 import { git } from "../core/git/exec.js";
 import { porcelainStatus } from "../core/git/status.js";
 import { isOutageFault } from "../harness/fallback.js";
+import type { StepEnv } from "./acceptance/types.js";
 import { artifactSummary } from "./agent/prepared-context.js";
 import { type AgentTurnResult, runAgentTurn } from "./agent.js";
 import type { IntentChange } from "./context-pack.js";
@@ -188,8 +189,8 @@ function annotationFindings(turn: IntentTurn, after: string): string[] {
 }
 
 /** Findings for a delivered intent edit that is missing, unchanged or foreign. */
-async function intentFindings(
-  runtime: KernelRuntime,
+export async function intentFindings(
+  runtime: StepEnv,
   turn: IntentTurn,
   outcome: { status: string },
 ): Promise<string[]> {
@@ -341,7 +342,7 @@ async function runIntentTurn(
       },
       expectation: KERNEL_TURN_STEPS.intent,
       outcomeSchema: kernelStepOutcomeSchema("intent"),
-      validate: (outcome) => intentFindings(runtime, turn, outcome),
+      checks: [{ kind: "intent", turn }],
       settle: async (_record, outcome) => settleIntent(runtime, turn, outcome),
     }),
   );

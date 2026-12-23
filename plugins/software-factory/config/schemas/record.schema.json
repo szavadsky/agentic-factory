@@ -420,6 +420,12 @@
     "repairFindingsResolved": {
       "type": "boolean"
     },
+    "advisories": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "launchKind": {
       "type": "string",
       "enum": [

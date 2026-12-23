@@ -1,10 +1,7 @@
 /** The steer turn's route, answer and hold validation. */
 
-import {
-  formatSteerRoute,
-  isArchitectRoute,
-  type Steer,
-} from "../../mailbox.js";
+import type { StepEnv } from "../../acceptance/types.js";
+import { formatSteerRoute, isArchitectRoute } from "../../mailbox.js";
 import type {
   KernelRuntime,
   Outcome,
@@ -20,16 +17,17 @@ import {
 import { reconcileTurn } from "../reconcile.js";
 import { scopeWriteFindings } from "../rules.js";
 import { registeredEpicNames, scopeEpic, steerEpicOf } from "../scope.js";
+import type { ClaimedSteer } from "../turn-check-types.js";
 import type { PlanSnapshot, PmScope, SteerRouteEntry } from "../types.js";
 import { steerWriteFindings } from "./steer-writes.js";
 
 export async function validateSteerTurn(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   opts: {
     iteration: number;
     state: State;
     round: number;
-    claim: Steer[];
+    claim: readonly ClaimedSteer[];
     scope?: PmScope;
     /** Steers attributed to several epics: one answer cannot serve them all. */
     sharedSteers?: ReadonlySet<string>;
@@ -61,10 +59,10 @@ export async function validateSteerTurn(
 }
 
 export async function steerRouteFindings(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   opts: {
     scope?: PmScope;
-    claim: readonly Steer[];
+    claim: readonly ClaimedSteer[];
     /** Steers attributed to several epics: one answer cannot serve them all. */
     sharedSteers?: ReadonlySet<string>;
     requireRoutes?: boolean;
@@ -131,9 +129,9 @@ export async function steerRouteFindings(
  * route another epic's steer or the goal's.
  */
 function steerScopeFindings(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   scope: PmScope,
-  claim: readonly Steer[],
+  claim: readonly ClaimedSteer[],
 ): string[] {
   const epic = scopeEpic(scope);
   const epicOf = steerEpicOf(runtime, claim);
@@ -157,7 +155,7 @@ function steerScopeFindings(
  * register at depth 2.
  */
 function steerAttributionFindings(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   scope: PmScope,
   routes: readonly SteerRouteEntry[],
   claimed: ReadonlySet<string>,
@@ -243,7 +241,7 @@ function sharedSteerFindings(
 }
 
 function unroutedSteerFindings(
-  claim: readonly Steer[],
+  claim: readonly ClaimedSteer[],
   routeOf: ReadonlyMap<string, SteerRoute>,
 ): string[] {
   const findings: string[] = [];
@@ -259,7 +257,7 @@ function unroutedSteerFindings(
 
 /** The answer and hold each route must carry, and the self-hold guard. */
 async function steerRouteDetailFindings(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   routes: readonly SteerRouteEntry[],
   claimed: ReadonlySet<string>,
   tasks: readonly TaskFile[],
@@ -291,7 +289,7 @@ function steerAnswerFindings(entry: SteerRouteEntry): string[] {
 }
 
 async function steerHoldFindings(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   entry: SteerRouteEntry,
   tasks: readonly TaskFile[],
 ): Promise<string[]> {

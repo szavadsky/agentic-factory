@@ -7,7 +7,7 @@ import { unifiedDiff } from "./intent-diff.js";
 import { recordIntentRevert } from "./intent-revert.js";
 import type { IntentTurn } from "./intent-settle-types.js";
 import { repoRel } from "./intent-slugs.js";
-import type { KernelRuntime, RecordEnd } from "./types.js";
+import type { GoalPaths, KernelRuntime, RecordEnd } from "./types.js";
 
 export const INTENT_FILE = "intent.md";
 
@@ -30,7 +30,7 @@ export function intentChanged(turn: IntentTurn): boolean {
 
 /** Checkout entries besides the edited file and the goal note. */
 export async function foreignChanges(
-  runtime: KernelRuntime,
+  runtime: { paths: Pick<GoalPaths, "goalCheckout"> },
   turn: IntentTurn,
 ): Promise<string[]> {
   const entries = await porcelainStatus(runtime.paths.goalCheckout);

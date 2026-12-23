@@ -32,7 +32,6 @@ import { applyInfraHandling } from "./infra-handling.js";
 import {
   formatIncidentEvidence,
   infraTurnVars,
-  validateInfraIncident,
 } from "./infra-incident-evidence.js";
 import {
   clearHostEpoch,
@@ -122,7 +121,7 @@ async function runInfraIncidentTurn(
         outcomeSchema: generalOutcomeSchema,
         session: resumed,
         ...(priorSessionDropped ? { priorSessionDropped: true } : {}),
-        validate: validateInfraIncident(runtime),
+        checks: [{ kind: "infra-incident" }],
       });
     let result = await call(session, baseRound, dropped !== undefined);
     const stop = result.record.stop;

@@ -31,11 +31,11 @@ import {
   sinceGoal,
   statusGoal,
   steerGoal,
-  validateFile,
 } from "../commands.js";
 import { canaryCommand } from "../canary.js";
 import { rotateCommand } from "../commands/rotate.js";
 import { unpackCommand } from "../commands/unpack.js";
+import { validateCommand } from "../commands/validate-command.js";
 import {
   createRealHarnesses,
   createRealModelCatalog,
@@ -342,32 +342,6 @@ async function steerCommand(parsed: ParsedArgs): Promise<number> {
     await readSteerSource(parsed.file),
   );
   logger.info(`steer: ${path}`);
-  return 0;
-}
-
-async function validateCommand(
-  parsed: ParsedArgs,
-  deps: CliDeps,
-): Promise<number> {
-  const file = parsed.file ?? parsed.runConfig ?? parsed.policy;
-  if (!file)
-    throw new Error("validate requires a file path, --run-config or --policy");
-  const result = await validateFile(file, {
-    step: parsed.step,
-    repo: parsed.repo,
-    runConfig: parsed.runConfig,
-    policy: parsed.policy,
-    priceSource: deps.priceSource,
-    offline: parsed.offline,
-  });
-  for (const warning of result.warnings ?? []) logger.warn(warning);
-  for (const finding of result.findings) logger.error(finding);
-  if (result.findings.length > 0) return 1;
-  if (result.stepIndependent)
-    logger.info(
-      `${file}: no --step and no started.yaml: step-independent checks only`,
-    );
-  logger.info(`${file}: valid`);
   return 0;
 }
 

@@ -1,3 +1,4 @@
+import type { StepEnv } from "./acceptance/types.js";
 import { planMilestones } from "./plan-file.js";
 import type { PlanMilestone } from "./plan-file-types.js";
 import { designPlanFor } from "./task-design.js";
@@ -74,7 +75,7 @@ function depOrderFindings(
 }
 
 export async function milestoneFindings(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   tasks: readonly TaskFile[],
   status: ReadonlyMap<string, TaskStatus>,
 ): Promise<string[]> {
@@ -117,7 +118,7 @@ export async function milestoneFindings(
  * or the milestone declares no limits.
  */
 export async function milestoneLimitsText(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   task: Pick<TaskFile, "epic" | "milestone">,
 ): Promise<string> {
   if (task.milestone === undefined) return "";

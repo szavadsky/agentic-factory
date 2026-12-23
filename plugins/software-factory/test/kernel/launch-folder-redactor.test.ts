@@ -8,7 +8,13 @@ import {
   launchIdentityFor,
 } from "../../src/kernel/agent/launch-folder.js";
 import { recordsRootRedactor } from "../../src/kernel/agent/launch-folder-records.js";
+import {
+  ACCEPTANCE_FILE,
+  decodeFacts,
+  turnFacts,
+} from "../../src/kernel/acceptance/facts.js";
 import { artifactContextFile } from "../../src/kernel/agent/prepared-context.js";
+import { planReviewOutcomeSchema } from "../../src/kernel/types/outcome.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor } from "./agent-runtime-fixtures.js";
 import { cleanup, folderFiles } from "./launch-folder-helpers.js";
@@ -102,6 +108,69 @@ describe("launch folder record copies", () => {
       });
       expect(fs.readFileSync(file, "utf8")).toBe(
         `see ${path.join("<records root withheld>", "prior")}`,
+      );
+    } finally {
+      await cleanup(root);
+    }
+  });
+});
+
+describe("launch folder acceptance facts", () => {
+  it("redacts the records root from a non-granted turn's acceptance facts", async () => {
+    const root = makeTmp("factory-launch-redact-facts-");
+    try {
+      const runtime = runtimeFor(new FakeHarness({ id: "fake" }), root);
+      runtime.paths.recordsRoot = path.join(root, ".records");
+      runtime.paths.recordsDir = path.join(runtime.paths.recordsRoot, "goal");
+      await runtime.store.ensureLayout();
+      const cited = path.join(
+        runtime.paths.recordsDir,
+        "00001",
+        "outcome.yaml",
+      );
+      const facts = await turnFacts(runtime, {
+        step: "planreturn",
+        expectation: "any",
+        checks: [
+          {
+            kind: "plan-return",
+            findings: planReviewOutcomeSchema.parse({
+              technical: [
+                {
+                  planLine: cited,
+                  finding: `see ${cited}\n.records/goal/00001/outcome.yaml`,
+                },
+              ],
+            }),
+          },
+        ],
+      });
+      const session = new LaunchFolderSession({
+        runtime,
+        facts,
+        identity: launchIdentityFor(runtime, { step: "planreturn" }),
+        step: "planreturn",
+        promptName: "planreturn",
+        outcomePath: path.join(
+          runtime.paths.recordsDir,
+          "00002",
+          "outcome.yaml",
+        ),
+        cwd: runtime.paths.goalCheckout,
+        meta: { iteration: 1, round: 1 },
+        library: runtime.prompts,
+      });
+      session.render("ask\n", {});
+      const stored = fs.readFileSync(
+        path.join(session.stepDir, ACCEPTANCE_FILE),
+        "utf8",
+      );
+      expect(stored).not.toContain(".records");
+      const [check] = decodeFacts(stored).checks;
+      expect(
+        check?.kind === "plan-return" && check.findings.technical[0]?.finding,
+      ).toBe(
+        "see <records root withheld>/goal/00001/outcome.yaml\n<records root withheld>/goal/00001/outcome.yaml",
       );
     } finally {
       await cleanup(root);

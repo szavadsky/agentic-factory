@@ -9,6 +9,7 @@ import {
 } from "../../src/kernel/agent/launch-folder.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
+import { outcomeSchema } from "../../src/kernel/types.js";
 import { recoverLaunch } from "../../src/kernel/recovery.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor } from "./agent-runtime-fixtures.js";
@@ -314,7 +315,6 @@ describe("launch folder records redaction", () => {
         writeOutcome(req.prompt, done("repaired from the launch folder"));
         return fakeTurnResult(req);
       });
-      let validations = 0;
       const result = await runAgentTurn(runtime, {
         target: resolveTurn(runtime, "implementer", "implementer"),
         cwd: root,
@@ -326,12 +326,10 @@ describe("launch folder records redaction", () => {
         },
         expectation: "any",
         repairTurns: 1,
-        validate: async () => {
-          const finding =
-            validations === 0 ? [`invalid outcome at ${badPath}`] : [];
-          validations += 1;
-          return finding;
-        },
+        outcomeSchema: outcomeSchema.superRefine((delivered, ctx) => {
+          if (delivered.summary === "first attempt")
+            ctx.addIssue(`invalid outcome at ${badPath}`);
+        }),
       });
       expect(result.outcome?.summary).toBe("repaired from the launch folder");
       expect(fake.calls.length).toBeGreaterThan(1);

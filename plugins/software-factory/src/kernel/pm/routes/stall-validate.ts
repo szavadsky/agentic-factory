@@ -6,10 +6,9 @@
 
 import { DEFAULT_PARK_AMENDS } from "../../config.js";
 import type { ForwardedConcern } from "../../context-pack/types.js";
-import { derive, knownDebtIds, type OpenDebt } from "../../derive.js";
-import { stallProvenance, steerProvenance, type Steer } from "../../mailbox.js";
+import { derive, type OpenDebt } from "../../derive.js";
+import { stallProvenance, steerProvenance } from "../../mailbox.js";
 import type {
-  KernelRuntime,
   Outcome,
   StallDecision,
   StallRouteEntry,
@@ -25,36 +24,26 @@ import type {
   RunningSlugs,
   StallTurnValidation,
 } from "../types.js";
-import { amendsUsed, decisionFindings, heldSlugs } from "../validation.js";
+import { decisionFindings, heldSlugs } from "../validation.js";
 import { concernWrites } from "./concern-funnel.js";
 import type { ConcernWrites } from "./concern-funnel-types.js";
 import { steerRouteFindings } from "./steer-validate.js";
+import type { StepEnv } from "../../acceptance/types.js";
+import type { ClaimedSteer, PmHistory } from "../turn-check-types.js";
 
-export async function validateStallTurn(
-  runtime: KernelRuntime,
-  opts: {
-    iteration: number;
-    state: State;
-    round: number;
-    slugs: string[];
-    running?: RunningSlugs;
-    steerClaim?: readonly Steer[];
-    steerScope?: PmScope;
-  },
-  plansBefore: readonly PlanSnapshot[],
-  taskSnapshot: Map<string, string>,
+async function holdJudgementFindings(
+  runtime: StepEnv,
   outcome: Outcome | undefined,
+  tasks: readonly TaskFile[],
   concerns: readonly ForwardedConcern[],
   debts: readonly OpenDebt[],
-): Promise<StallTurnValidation> {
-  const { findings, texts, tasks, parseFindings } = await reconcileTurn(
-    runtime,
-    opts,
-    plansBefore,
-    taskSnapshot,
-  );
+): Promise<{
+  unjudged: { id: string; message: string }[];
+  findings: string[];
+}> {
   const cited = new Set(tasks.flatMap((task) => task.concerns ?? []));
   const unjudged: { id: string; message: string }[] = [];
+  const findings: string[] = [];
   for (const concern of concerns) {
     const problem = await concernHoldProblem(runtime, concern, tasks, cited);
     if (!problem) continue;
@@ -75,17 +64,52 @@ export async function validateStallTurn(
       message: `debt ${debt.id} is left unjudged; cite it in a task's \`concerns:\`, close it with \`debtClosed\`, or leave it with an empty \`${debt.id}.yaml\``,
     });
   }
-  const records = await runtime.store.listRecords();
-  const used = amendsUsed(records, opts.iteration);
+  return { unjudged, findings };
+}
+
+export async function validateStallTurn(
+  runtime: StepEnv,
+  opts: {
+    iteration: number;
+    state: State;
+    round: number;
+    slugs: string[];
+    running?: RunningSlugs;
+    steerClaim?: readonly ClaimedSteer[];
+    steerScope?: PmScope;
+  },
+  plansBefore: readonly PlanSnapshot[],
+  taskSnapshot: Map<string, string>,
+  outcome: Outcome | undefined,
+  concerns: readonly ForwardedConcern[],
+  debts: readonly OpenDebt[],
+  history: PmHistory,
+): Promise<StallTurnValidation> {
+  const { findings, texts, tasks, parseFindings } = await reconcileTurn(
+    runtime,
+    opts,
+    plansBefore,
+    taskSnapshot,
+  );
+  const { unjudged, findings: holdFindings } = await holdJudgementFindings(
+    runtime,
+    outcome,
+    tasks,
+    concerns,
+    debts,
+  );
+  findings.push(...holdFindings);
   const writes = concernWrites({
     iteration: opts.iteration,
-    state: derive(tasks, records, runtime.configs.process.flows),
+    state: history.records
+      ? derive(tasks, history.records, runtime.configs.process.flows)
+      : opts.state,
     before: taskSnapshot,
     tasks,
     running: opts.running,
     keys: new Set([
       ...concerns.map((concern) => concern.id),
-      ...knownDebtIds(records),
+      ...history.debtIds,
     ]),
     texts: new Map(concerns.map((concern) => [concern.id, concern.text])),
     taskTypes: runtime.configs.process.taskTypes,
@@ -143,7 +167,7 @@ export async function validateStallTurn(
         texts,
         tasks,
         scan.actionOf,
-        used,
+        history.amendsUsed,
         writes,
         steerFixed,
         steerCreated,
@@ -174,7 +198,7 @@ export async function validateStallTurn(
  * stall-decided slugs).
  */
 function steerWritePartition(
-  steerClaim: readonly Steer[] | undefined,
+  steerClaim: readonly ClaimedSteer[] | undefined,
   outcome: Outcome | undefined,
   taskSnapshot: ReadonlyMap<string, string>,
   texts: ReadonlyMap<string, string>,
@@ -264,8 +288,8 @@ function justifiedWrites(
 }
 
 async function claimedSteerFindings(
-  runtime: KernelRuntime,
-  opts: { steerClaim?: readonly Steer[]; steerScope?: PmScope },
+  runtime: StepEnv,
+  opts: { steerClaim?: readonly ClaimedSteer[]; steerScope?: PmScope },
   taskSnapshot: Parameters<typeof steerRouteFindings>[2],
   outcome: Parameters<typeof steerRouteFindings>[3],
   turn: Parameters<typeof steerRouteFindings>[4],
@@ -338,7 +362,7 @@ function scanStallRoutes(
 
 /** Provenance and decision checks over the task files the turn wrote. */
 async function stallDecisionFindings(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   opts: { iteration: number; state: State; slugs: string[] },
   taskSnapshot: Map<string, string>,
   texts: Map<string, string>,

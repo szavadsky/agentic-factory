@@ -64,6 +64,17 @@ export interface SinceResult {
 
 export type SteerSource = { text: string; source: string };
 
+/** The step and contract facts a record directory's started.yaml names. */
+export interface StartedMeta {
+  step: string;
+  seq: number;
+  architect?: string;
+  slug?: string;
+  revision?: number;
+  iteration?: number;
+  standaloneUpscope?: boolean;
+}
+
 export interface ValidateFileOptions {
   /** Flow step the outcome is given for; overrides started.yaml's step. */
   step?: string;
@@ -73,6 +84,8 @@ export interface ValidateFileOptions {
   runConfig?: string;
   /** Names the rotation policy explicitly, including differently named files. */
   policy?: string;
+  /** A launch folder's facts file: judges an outcome as the kernel will. */
+  acceptance?: string;
   /** Process default file for the merged process config; defaults to the shipped one. */
   processDefaultPath?: string;
   /** Price cache and fetcher for the run config's model coverage check. */
@@ -85,7 +98,9 @@ export interface ValidateResult {
   findings: string[];
   /** Checks that were skipped or downgraded; they do not fail validation. */
   warnings?: string[];
-  /** No `--step` and no started.yaml: only step-independent checks ran. */
+  /** Invocation-narrowing violations; they do not fail validation. */
+  advisories?: string[];
+  /** No `--step` and no `--acceptance`: only step-independent checks ran. */
   stepIndependent?: boolean;
 }
 

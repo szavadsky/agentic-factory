@@ -1,6 +1,7 @@
 /** Public shapes for per-invocation flat YAML schemas written to launch folders. */
 
 import type { z } from "zod";
+import type { NarrowingSchemas } from "./acceptance/types.js";
 import type { JsonNode } from "./json-schema-types.js";
 import type { OutcomeExpectation } from "./outcome-types.js";
 import type { Outcome, TaskKind } from "./types.js";
@@ -65,4 +66,6 @@ export interface InvocationSchemaEntry {
   schema: JsonNode;
   /** YAML serialization of `schema`. */
   yaml: string;
+  /** The schema before and after narrowing, when the kind is narrowed. */
+  narrowing?: NarrowingSchemas;
 }

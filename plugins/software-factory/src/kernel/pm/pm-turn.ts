@@ -1,8 +1,12 @@
+import path from "node:path";
 import { logger } from "../../core/logger.js";
 import { errorMessage } from "../../core/text.js";
 import type { LiveAgents, SessionRef } from "../../harness/types.js";
+import { refreshSteerClaim } from "../acceptance/facts.js";
 import { type AgentTurnResult, runAgentTurn } from "../agent.js";
+import { launchFolderPath, launchIdentityFor } from "../agent/launch-folder.js";
 import { compactSession, type TurnTarget } from "../flow-context.js";
+import type { Steer } from "../mailbox.js";
 import { KERNEL_TURN_STEPS } from "../outcome.js";
 import { kernelStepOutcomeSchema } from "../outcome-schemas.js";
 import type { KernelRuntime, Outcome, State } from "../types.js";
@@ -81,6 +85,7 @@ export async function runPmTurn(
       vars: pmTurnVars(runtime, opts, input),
       expectation: KERNEL_TURN_STEPS.pm,
       outcomeSchema: kernelStepOutcomeSchema("pm"),
+      pmCheck: input.check,
       ...(input.session ? { session: input.session } : {}),
       ...(input.priorSessionDropped ? { priorSessionDropped: true } : {}),
       ...(input.onLive ? { onLive: input.onLive } : {}),
@@ -103,4 +108,20 @@ export async function runPmTurn(
       }
     }
   }
+}
+
+/** Carries a steer injected into a live rung into that rung's self-check facts. */
+export function refreshPmClaim(
+  runtime: KernelRuntime,
+  scope: PmScope,
+  claim: readonly Steer[],
+): void {
+  const identity = launchIdentityFor(runtime, {
+    step: "pm",
+    architect: scopeEpic(scope),
+  });
+  refreshSteerClaim(
+    path.join(launchFolderPath(runtime.paths, identity), "steps", "pm"),
+    claim,
+  );
 }

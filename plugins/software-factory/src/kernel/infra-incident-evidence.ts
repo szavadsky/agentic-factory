@@ -21,27 +21,28 @@ import {
 } from "./infra.js";
 import type { KernelRuntime, Outcome } from "./types.js";
 
-export function validateInfraIncident(runtime: KernelRuntime) {
-  return (outcome: Outcome): string[] => {
-    if (outcome.status !== "done") return [];
-    const file = infraPath(runtime.store.goalDir);
-    let report: InfraReport | undefined;
-    try {
-      report = readInfra(runtime.store.goalDir);
-    } catch (err) {
-      if (err instanceof InfraError) return [err.message];
-      throw err;
-    }
-    if (!report) {
-      return [`infra incident turn wrote no ${INFRA_FILE} at ${file}`];
-    }
-    if (!report.incident) {
-      return [
-        `${file}: incident is required on an infra incident turn (verdict: infra | red)`,
-      ];
-    }
-    return [];
-  };
+export function infraIncidentFindings(
+  goalDir: string,
+  outcome: Outcome,
+): string[] {
+  if (outcome.status !== "done") return [];
+  const file = infraPath(goalDir);
+  let report: InfraReport | undefined;
+  try {
+    report = readInfra(goalDir);
+  } catch (err) {
+    if (err instanceof InfraError) return [err.message];
+    throw err;
+  }
+  if (!report) {
+    return [`infra incident turn wrote no ${INFRA_FILE} at ${file}`];
+  }
+  if (!report.incident) {
+    return [
+      `${file}: incident is required on an infra incident turn (verdict: infra | red)`,
+    ];
+  }
+  return [];
 }
 
 function aloneDetails(check: CheckResult): {

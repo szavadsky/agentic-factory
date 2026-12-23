@@ -10,6 +10,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { stringify as stringifyYaml } from "yaml";
 import { git } from "../../core/git/exec.js";
+import { ACCEPTANCE_FILE, encodeFacts } from "../acceptance/facts-io.js";
+import type { NarrowingSchemas } from "../acceptance/types.js";
 import { fieldDescriptionsFromLibrary } from "../field-descriptions.js";
 import {
   invocationSchemaFile,
@@ -168,7 +170,9 @@ export class LaunchFolderSession {
   readonly validationCommand: string;
   private readonly deliverableTargets: readonly DeliverableTarget[];
   private readonly validationScript: string;
-  private readonly schemaFiles: Readonly<Record<string, string>>;
+  /** Step files written once per prepare: a live steer may rewrite the facts. */
+  private readonly stepFiles: Record<string, string>;
+  readonly narrowing: NarrowingSchemas | undefined;
   private readonly runtime: KernelRuntime;
   private readonly identity: LaunchFolderIdentity;
   private readonly step: string;
@@ -213,9 +217,21 @@ export class LaunchFolderSession {
       contract,
       fieldDescriptionsFromLibrary(options.library),
     );
-    this.schemaFiles = Object.fromEntries(
+    this.narrowing = this.schemas.find(
+      (entry) => entry.kind === "outcome",
+    )?.narrowing;
+    this.stepFiles = Object.fromEntries(
       this.schemas.map((entry) => [entry.file, entry.yaml]),
     );
+    if (options.facts) {
+      this.stepFiles[ACCEPTANCE_FILE] = encodeFacts(
+        {
+          ...options.facts,
+          narrowing: this.narrowing,
+        },
+        this.redact,
+      );
+    }
     this.deliverableTargets = options.deliverableTargets ?? [];
     this.validationScriptPath = path.join(this.stepDir, "validate.ts");
     this.validationCommand = `${shellQuote(process.execPath)} ${shellQuote(this.validationScriptPath)}`;
@@ -223,6 +239,9 @@ export class LaunchFolderSession {
       validationArgv(options.runtime),
       {
         step: this.step,
+        ...(options.facts
+          ? { acceptancePath: path.join(this.stepDir, ACCEPTANCE_FILE) }
+          : {}),
         outcomePath: this.outcomePath,
         deliverables: this.deliverableTargets,
       },
@@ -411,7 +430,7 @@ export class LaunchFolderSession {
     files: Readonly<Record<string, string>>,
   ): void {
     let changed = false;
-    for (const [relative, content] of Object.entries(this.schemaFiles)) {
+    for (const [relative, content] of Object.entries(this.stepFiles)) {
       const file = path.join(this.stepDir, relative);
       if (fs.existsSync(file)) continue;
       writeTextSync(file, content);
@@ -454,7 +473,7 @@ export class LaunchFolderSession {
       this.contextFiles = new Map(Object.entries(rendered.files));
       const manifest = this.manifestText(values);
       const content: Record<string, string> = {
-        ...this.schemaFiles,
+        ...this.stepFiles,
         ...rendered.files,
         "validate.ts": this.validationScript,
       };

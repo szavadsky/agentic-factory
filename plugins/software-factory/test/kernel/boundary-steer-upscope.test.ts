@@ -4,20 +4,23 @@ import path from "node:path";
 import yaml from "yaml";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { collectSteered } from "../../src/kernel/boundary-steer.js";
+import { turnFacts } from "../../src/kernel/acceptance/facts.js";
+import { KERNEL_TURN_STEPS } from "../../src/kernel/outcome.js";
 import type {
   SteeredConsult,
   SteeredHosting,
 } from "../../src/kernel/boundary-types.js";
-import type { Outcome } from "../../src/kernel/types.js";
+import type { KernelRuntime, Outcome } from "../../src/kernel/types.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
 /** A hosted consult whose child delivered `delivered` after editing its plan. */
-function deliveredConsult(
+async function deliveredConsult(
+  runtime: KernelRuntime,
   goalDir: string,
   epic: string,
   delivered: Outcome,
-): SteeredConsult {
+): Promise<SteeredConsult> {
   const planPath = path.join(goalDir, "epics", `${epic}.md`);
   const outcomePath = path.join(goalDir, `${epic}-outcome.yaml`);
   fs.mkdirSync(path.dirname(planPath), { recursive: true });
@@ -37,6 +40,12 @@ function deliveredConsult(
     promptBytes: 0,
     folderPath: goalDir,
     shownConcerns: [],
+    facts: await turnFacts(runtime, {
+      step: "subarchitect",
+      expectation: KERNEL_TURN_STEPS.subarchitect,
+      standaloneUpscope: false,
+      planEdit: { path: planPath, before: "# plan\n", who: "subarchitect" },
+    }),
   };
 }
 
@@ -52,12 +61,13 @@ describe("steered subarchitect consult delivery", () => {
       );
       const report = { summary: "consulted", decision: "continue" };
       const consults = [
-        deliveredConsult(
+        await deliveredConsult(
+          runtime,
           goalDir,
           "alpha",
           outcome({ ...report, upscope: "yes" }),
         ),
-        deliveredConsult(goalDir, "beta", outcome(report)),
+        await deliveredConsult(runtime, goalDir, "beta", outcome(report)),
       ];
       const hosting: SteeredHosting = {
         consults,

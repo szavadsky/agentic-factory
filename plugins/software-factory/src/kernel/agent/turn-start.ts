@@ -1,6 +1,7 @@
 /** Rendering the first prompt and starting one agent turn. */
 
 import { reportsUsage } from "../../harness/usage.js";
+import { turnFacts } from "../acceptance/facts.js";
 import { snapshotPlan } from "../architect-session.js";
 import {
   allowsStandaloneUpscope,
@@ -14,6 +15,7 @@ import {
   type PromptVariant,
 } from "../prompts.js";
 import type { KernelRuntime, TurnRecord } from "../types.js";
+import { generalOutcomeSchema } from "../outcome-schemas.js";
 import { outcomeSchema, resolveTurnTimeouts } from "../types.js";
 import { callChain, deliverableOf, measurePack } from "./chain.js";
 import { LaunchBaseline } from "./launch-baseline.js";
@@ -154,8 +156,33 @@ async function prepareTurn(
   // resumes. Both variants are memoized so each leg reuses its render.
   const prompts = runtime.prompts.child(spec.vars);
   const identity = launchIdentityFor(runtime, spec.meta);
+  // Read once before the first attempt: a repair turn compares against the
+  // pre-turn plan, not the first attempt's. The bottom-up report pass asks only
+  // for the upward brief; its plan edit belongs to the top-down direction pass.
+  const planEdit =
+    spec.expectation === "architect" && spec.vars.pass !== "report"
+      ? {
+          path: spec.vars.plan_path,
+          before: snapshotPlan(spec.vars.plan_path),
+          who: spec.meta.step === "subarchitect" ? "subarchitect" : "architect",
+        }
+      : undefined;
+  const facts = await turnFacts(runtime, {
+    step: spec.meta.step,
+    slug: spec.meta.slug,
+    generalSchema: spec.outcomeSchema === generalOutcomeSchema,
+    expectation: spec.expectation,
+    lastCall: spec.lastCall,
+    standaloneUpscope: turnAsksStandaloneUpscope(spec),
+    requireChangeSummary: spec.requireChangeSummary,
+    requireFindingsForChanges: spec.requireFindingsForChanges,
+    checks: spec.checks,
+    planEdit,
+    pmCheck: spec.pmCheck,
+  });
   const launchFolder = new LaunchFolderSession({
     runtime,
+    facts,
     identity,
     step: spec.meta.step,
     promptName: spec.target.prompt,
@@ -232,20 +259,13 @@ async function prepareTurn(
   );
   const pack = await measurePack(runtime, spec);
   const timeouts = resolveTurnTimeouts([aliasTimeouts, spec.timeouts]);
-  // The plan snapshot is taken once before the first attempt, so the repair
-  // turn compares against the pre-turn plan, not the first attempt's.
-  const planWho =
-    spec.meta.step === "subarchitect" ? "subarchitect" : "architect";
-  const planBefore =
-    spec.expectation === "architect" ? snapshotPlan(spec.vars.plan_path) : null;
   return {
     promptFor,
     launchFolder,
     baseline,
     pack,
     timeouts,
-    planWho,
-    planBefore,
+    facts,
   };
 }
 
@@ -300,5 +320,6 @@ export async function startTurnState(
     tierIndex: first.endIndex,
     outcome: null,
     findings: [],
+    advisories: [],
   };
 }

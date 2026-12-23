@@ -1,5 +1,6 @@
 /** Identity, paths and prepared content shapes of a turn's launch folder. */
 
+import type { AcceptanceFacts } from "../acceptance/types.js";
 import type {
   DeliverableTarget,
   InvocationSchemaContract,
@@ -63,6 +64,8 @@ export interface LaunchFolderSessionOptions {
   /** Git HEAD of the working directory at prepare time, when readable. */
   head?: string;
   library: PromptLibrary;
+  /** The turn's acceptance facts `validate.ts` judges the outcome with. */
+  facts?: AcceptanceFacts;
   /** Resolved invocation contract governing the per-invocation YAML schemas. */
   invocationContract?: InvocationSchemaContract;
   /** Non-outcome deliverable paths/directories `validate.ts` checks when run without args. */
@@ -78,6 +81,8 @@ export interface ValidationArgv {
 /** Optional step outcome and deliverable targets checked by `validate.ts` without args. */
 export interface ValidationScriptOptions {
   step?: string;
+  /** The turn's acceptance facts file; it supersedes `step`. */
+  acceptancePath?: string;
   outcomePath?: string;
   deliverables?: readonly DeliverableTarget[];
 }

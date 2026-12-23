@@ -1,3 +1,4 @@
+import type { StepEnv } from "../acceptance/types.js";
 import { makeCause } from "../cause.js";
 import { CICD_REPAIR_TYPE } from "../cicd-repair-types.js";
 import {
@@ -27,18 +28,17 @@ import type {
 import { reclaimTaskTree } from "../worktree.js";
 import * as taskWrites from "../task-writer.js";
 import { designTaskFiles } from "./design.js";
+import { planRestoreFindings } from "./plan-restore.js";
 import { pmRuleFinding } from "./rules.js";
 import type { PlanSnapshot, TurnSnapshot } from "./types.js";
 
-async function snapshotTasks(
-  runtime: KernelRuntime,
-): Promise<Map<string, string>> {
+async function snapshotTasks(runtime: StepEnv): Promise<Map<string, string>> {
   return runtime.store.tasks.texts();
 }
 
 /** Each plan's bytes before a turn; an absent plan is restored by deleting it. */
 export async function snapshotPlans(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   plans: readonly PlanFile[],
 ): Promise<PlanSnapshot[]> {
   return Promise.all(
@@ -50,7 +50,7 @@ export async function snapshotPlans(
 }
 
 export async function snapshotTurn(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   plans: readonly PlanFile[],
 ): Promise<TurnSnapshot> {
   const mark = taskWrites.taskWriteMark(runtime.store);
@@ -68,7 +68,7 @@ export async function snapshotTurn(
  * a task write is the one thing only the PM may do.
  */
 export async function restoreTasks(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   before: Map<string, string>,
 ): Promise<string[]> {
   return runtime.store.tasks.restore(before);
@@ -81,7 +81,7 @@ export async function restoreTasks(
  * rather than left behind as an empty file.
  */
 export async function restorePlans(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   snapshot: readonly PlanSnapshot[],
   keep?: (plan: PlanFile) => boolean,
 ): Promise<string[]> {
@@ -108,7 +108,7 @@ export async function restorePlans(
  * rung; the steer turn uses it to undo a write that must not happen.
  */
 export async function restoreTurn(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   snapshot: TurnSnapshot,
 ): Promise<{ plans: string[]; tasks: string[] }> {
   return {
@@ -166,7 +166,7 @@ function cancelledSlugs(state: State): string[] {
  * handled by the caller as a blocked iteration.
  */
 async function reconcile(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   opts: { iteration: number; state: State; round: number },
   plansBefore: readonly PlanSnapshot[],
   taskSnapshot: Map<string, string>,
@@ -193,40 +193,9 @@ async function reconcile(
   return findings;
 }
 
-/** Restores every plan the turn edited or created and names what it restored. */
-async function planRestoreFindings(
-  runtime: KernelRuntime,
-  plansBefore: readonly PlanSnapshot[],
-): Promise<string[]> {
-  const findings: string[] = [];
-  for (const before of plansBefore) {
-    const textNow = await runtime.store.plans.read(before.plan.scope);
-    if (!before.exists) {
-      if (textNow !== null) {
-        await runtime.store.plans.remove(before.plan.scope);
-        findings.push(
-          pmRuleFinding(
-            "plan-read-only",
-            `${before.plan.rel} was created during the PM turn; removed: only the architect edits the plan`,
-          ),
-        );
-      }
-    } else if (textNow !== before.text) {
-      await runtime.store.plans.write(before.plan.scope, before.text);
-      findings.push(
-        pmRuleFinding(
-          "plan-read-only",
-          `${before.plan.rel} changed during the PM turn; restored: only the architect edits the plan`,
-        ),
-      );
-    }
-  }
-  return findings;
-}
-
 /** Restores every frozen task file the turn edited or created. */
 async function frozenTaskFindings(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   state: State,
   taskSnapshot: Map<string, string>,
   texts: Map<string, string>,
@@ -262,7 +231,7 @@ async function frozenTaskFindings(
  * Restores every kernel-authored `cicd-repair` task the turn edited: the kernel owns its one-open bound and its cause, not the PM.
  */
 async function kernelRepairFindings(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   taskSnapshot: Map<string, string>,
   texts: Map<string, string>,
 ): Promise<string[]> {
@@ -294,7 +263,7 @@ async function kernelRepairFindings(
 
 /** Restores every spent (cancelled) task file the turn edited. */
 async function cancelledTaskFindings(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   state: State,
   taskSnapshot: Map<string, string>,
   texts: Map<string, string>,
@@ -317,7 +286,7 @@ async function cancelledTaskFindings(
 
 /** Restores every task file the turn deleted and names its provenance. */
 async function deletedTaskFindings(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   state: State,
   taskSnapshot: Map<string, string>,
   texts: Map<string, string>,
@@ -369,7 +338,7 @@ function deletionFinding(slug: string, source: string): string {
  * costs a rung.
  */
 export async function graphFindings(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   opts: { iteration: number; state: State; round: number },
   plansBefore: readonly PlanSnapshot[],
   taskSnapshot: Map<string, string>,
@@ -455,7 +424,7 @@ export async function cancelPlanNamed(
 }
 
 /** The task files a turn left, parsed, with the parse findings. */
-export async function readTasks(runtime: KernelRuntime): Promise<{
+export async function readTasks(runtime: StepEnv): Promise<{
   tasks: TaskFile[];
   findings: string[];
 }> {
@@ -479,7 +448,7 @@ interface ReconciledTurn {
  * the outcome, so the shared prefix is one call.
  */
 export async function reconcileTurn(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   opts: { iteration: number; state: State; round: number },
   plansBefore: readonly PlanSnapshot[],
   taskSnapshot: Map<string, string>,

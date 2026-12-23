@@ -665,6 +665,7 @@
       "name": "kernel-contracts",
       "description": "Kernel contracts and inputs: config layers, prompt rendering, schemas and outcomes, context packs, task registration, derivation and validation units.",
       "files": [
+        "test/kernel/acceptance-parity.test.ts",
         "test/kernel/acpx-session-retention.test.ts",
         "test/kernel/arch-outcome-decisions.test.ts",
         "test/kernel/cause.test.ts",

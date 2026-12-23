@@ -27,6 +27,7 @@ import {
   runConfig,
   since,
   step,
+  acceptance,
   stopFile,
   subscriptionUse,
   usd,
@@ -179,6 +180,7 @@ at the next iteration boundary and answers in mailbox/outbox. A leading
     options: [
       { option: repo },
       { option: step },
+      { option: acceptance },
       { option: runConfig, value: "<file>" },
       { option: policy, value: "<file>" },
       { option: offline },
@@ -200,9 +202,12 @@ tiers and the scouts model) matched against the OpenRouter price table: an id it
 cannot price fails, and an empty price cache fetches once, failing with "price
 table unavailable" if the fetch fails. --offline never fetches and downgrades
 that cold-cache failure to a warning naming the skipped check.
---step names the flow step an outcome is given for and overrides the step in
-the sibling started.yaml; a standalone outcome without either gets
-step-independent checks only. Exit: 0 valid, 1 invalid or unknown kind.`,
+--acceptance names the facts file a launch folder's validate.ts passes: the
+outcome then gets exactly the findings the kernel's post-turn read raises, with
+no kernel record read; schema narrowing violations print as advisory and do not
+fail. Without it, --step overrides the step in the sibling started.yaml; a
+standalone outcome without either gets step-independent checks only.
+Exit: 0 valid, 1 invalid or unknown kind.`,
   },
   {
     name: "schemas",

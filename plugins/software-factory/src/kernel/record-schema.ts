@@ -276,6 +276,7 @@ const rawStepRecordSchema = z
     repairFindings: z.array(z.string()).optional(),
     asks: z.enum(["outcome", "unfinished", "rescue"]).array().optional(),
     repairFindingsResolved: z.boolean().optional(),
+    advisories: z.array(z.string()).optional(),
     launchKind: z
       .enum(["glitch", "change-request", "qa-finding", "failure"])
       .optional(),

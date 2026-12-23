@@ -120,6 +120,8 @@ export interface StepRecord {
    * the same checks, so every listed finding is closed.
    */
   repairFindingsResolved?: boolean;
+  /** Invocation-narrowing violations of the accepted outcome; advisory only. */
+  advisories?: string[];
   /** Incident launches only: why this launch ran again. */
   launchKind?: LaunchKind;
   /** Architect consults only: why this consult ran, from ARCHITECT_REASONS. Absent on records written before the trigger was stamped; status counts those as unknown. */
@@ -340,6 +342,8 @@ export interface RecordEnd {
    * the same checks, so every listed finding is closed.
    */
   repairFindingsResolved?: boolean;
+  /** Invocation-narrowing violations of the accepted outcome; advisory only. */
+  advisories?: string[];
   /** Incident launches only: why this launch ran again. */
   launchKind?: LaunchKind;
   commit?: string;

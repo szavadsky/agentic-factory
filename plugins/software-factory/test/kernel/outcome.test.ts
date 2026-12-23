@@ -9,6 +9,7 @@ import {
   KERNEL_TURN_STEPS,
   parseOutcome,
   readDeliveredOutcome,
+  citableDebtIds,
   validateExpectation,
 } from "../../src/kernel/outcome.js";
 import { outcomeExamples } from "../../src/kernel/outcome-example.js";
@@ -241,13 +242,13 @@ function registerOutcomeDeliveryPart5(): void {
 
     expect(
       validateExpectation(close("00001-i1-a-review-r1#1"), "architect", {
-        records,
+        knownDebts: citableDebtIds(records, "00002-i1-b-review-r1"),
       }),
     ).toEqual([]);
     // The id names no ingested debt concern: the close would be a silent no-op.
     expect(
       validateExpectation(close("00001-i1-a-review-r1#9"), "architect", {
-        records,
+        knownDebts: citableDebtIds(records, "00002-i1-b-review-r1"),
       }),
     ).toEqual([
       "unknown debt id: 00001-i1-a-review-r1#9: no ingested debt concern has that id",
@@ -257,13 +258,12 @@ function registerOutcomeDeliveryPart5(): void {
     // recorded, so the current record's ids stay unknown.
     expect(
       validateExpectation(close("00001-i1-a-review-r1#1"), "architect", {
-        records,
-        excludeRecordId: "00001-i1-a-review-r1",
+        knownDebts: citableDebtIds(records, "00001-i1-a-review-r1"),
       }),
     ).toEqual([
       "unknown debt id: 00001-i1-a-review-r1#1: no ingested debt concern has that id",
     ]);
-    // Without records the id cannot be resolved, so only the step contract runs.
+    // Without known ids the id cannot be resolved, so only the step contract runs.
     expect(validateExpectation(close("anything"), "architect")).toEqual([]);
   });
 }

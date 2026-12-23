@@ -5,6 +5,7 @@
  * verdict, the steered hosting contract and a boundary turn's meta.
  */
 import type { LiveAgents, SubagentInfo } from "../harness/types.js";
+import type { AcceptanceFacts } from "./acceptance/types.js";
 import type { ArchiveReport } from "./context-archive-types.js";
 import type { PackSection } from "./context-pack/types.js";
 import type { DrainedEpic } from "./dispatch-types.js";
@@ -175,6 +176,8 @@ export interface SteeredConsult {
   epic: string;
   plan: PlanFile;
   planBefore: string | null;
+  /** What this child's delivery is judged with, as written to its launch folder. */
+  facts: AcceptanceFacts;
   name: string;
   outcomePath: string;
   /** The full consult the script steers over IRC. */
