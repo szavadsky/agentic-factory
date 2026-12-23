@@ -86,8 +86,7 @@ function checkerFollowUpPrompt(
 ): boolean {
   return (
     whenTurn({ step: "pm" })(req) &&
-    promptWithFolder(req).includes("checker follow-ups:") &&
-    !promptWithFolder(req).includes("checker follow-ups: `none`")
+    /^- `PC` = (?!none$)/m.test(promptWithFolder(req))
   );
 }
 

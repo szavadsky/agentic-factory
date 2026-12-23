@@ -302,11 +302,9 @@ function registerCheckerTests(): void {
 }
 
 function planCheckPm(req: Parameters<typeof fakeTurnResult>[0]): boolean {
-  if (!whenTurn({ step: "pm" })(req)) return false;
-  const prompt = promptWithFolder(req);
   return (
-    prompt.includes("checker follow-ups:") &&
-    !prompt.includes("checker follow-ups: `none`")
+    whenTurn({ step: "pm" })(req) &&
+    /^- `PC` = (?!none$)/m.test(promptWithFolder(req))
   );
 }
 
