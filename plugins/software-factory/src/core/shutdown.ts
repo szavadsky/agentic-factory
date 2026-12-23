@@ -23,6 +23,14 @@ import type { CapturedGroup, ChildGroupClaim } from "./types.js";
 /** The latest claim registered for each leader pid. */
 const activeChildGroups = new Map<number, ChildGroupClaim>();
 
+/** Leader pids shutdown signalled: their exits are the kernel's doing. */
+const terminatedGroups = new Set<number>();
+
+/** Whether shutdown signalled the group led by `pid`. */
+export function wasTerminated(pid: number): boolean {
+  return terminatedGroups.has(pid);
+}
+
 /** The identity token a later signal to `pid` must still match. */
 function captureGroupIdentity(pid: number, os: Os): string | undefined {
   return pid > 0 ? os.processStartTime(pid) : undefined;
@@ -163,6 +171,7 @@ function signalRegistered(claims: readonly ChildGroupClaim[]): void {
       retire(claim);
       continue;
     }
+    terminatedGroups.add(claim.pid);
     terminateChildGroup(claim.pid, "SIGTERM");
   }
 }

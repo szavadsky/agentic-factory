@@ -1,7 +1,7 @@
 /**
  * Named counting semaphores: a holder takes one count from each distinct name
  * it references, every name at once, so a multi-name holder can never be
- * granted half its set.
+ * granted half its set. A whole-semaphore hold takes every count of each name.
  */
 
 import type {
@@ -13,6 +13,8 @@ import type {
 
 interface Waiter {
   names: readonly string[];
+  /** Takes every count of each name; while queued, nobody behind it takes them. */
+  whole: boolean;
   resolve: (release: SlotHold) => void;
   timer?: ReturnType<typeof setTimeout>;
 }
@@ -135,7 +137,8 @@ export class Semaphores {
 
   /** Takes every distinct name's count without waiting, with per-name release. */
   public tryAcquireHold(names: readonly string[]): SlotHold | undefined {
-    return this.take(this.distinct(names));
+    const distinct = this.distinct(names);
+    return this.draining(distinct) ? undefined : this.take(distinct, false);
   }
 
   /**
@@ -161,15 +164,41 @@ export class Semaphores {
     );
   }
 
+  /**
+   * Waits until no other holder has any count of the names, then takes all of
+   * them. Later acquirers of those names queue behind it, so a busy pool cannot
+   * starve it. `signal` and `timeoutMs` behave as in `acquire`.
+   */
+  public acquireAll(
+    names: readonly string[],
+    signal?: AbortSignal,
+    timeoutMs?: number,
+  ): Promise<Release> {
+    return this.queue(names, true, signal, timeoutMs).then(
+      (hold) => hold.release,
+    );
+  }
+
   /** Waits for every distinct name's count together, returning a hold that can release names individually. */
   public acquireHold(
     names: readonly string[],
     signal?: AbortSignal,
     timeoutMs?: number,
   ): Promise<SlotHold> {
+    return this.queue(names, false, signal, timeoutMs);
+  }
+
+  private queue(
+    names: readonly string[],
+    whole: boolean,
+    signal?: AbortSignal,
+    timeoutMs?: number,
+  ): Promise<SlotHold> {
     const distinct = this.distinct(names);
     if (signal?.aborted) return Promise.reject(new AcquireAborted());
-    const hold = this.take(distinct);
+    const hold = this.draining(distinct)
+      ? undefined
+      : this.take(distinct, whole);
     if (hold !== undefined) return Promise.resolve(hold);
     return new Promise((resolve, reject) => {
       const clearTimer = (): void => {
@@ -180,6 +209,7 @@ export class Semaphores {
       };
       const waiter: Waiter = {
         names: distinct,
+        whole,
         resolve: (hold) => {
           clearTimer();
           signal?.removeEventListener("abort", onAbort);
@@ -230,42 +260,66 @@ export class Semaphores {
     return distinct;
   }
 
-  private take(names: readonly string[]): SlotHold | undefined {
+  /** Whether a queued whole-semaphore waiter is draining any of these names. */
+  private draining(names: readonly string[]): boolean {
+    return this.waiting.some(
+      (waiter) =>
+        waiter.whole && waiter.names.some((name) => names.includes(name)),
+    );
+  }
+
+  private take(names: readonly string[], whole: boolean): SlotHold | undefined {
     for (const name of names) {
-      if (this.held(name) >= this.max.get(name)!) return undefined;
+      const free = whole
+        ? this.held(name) === 0
+        : this.held(name) < this.max.get(name)!;
+      if (!free) return undefined;
     }
-    for (const name of names) this.inUse.set(name, this.held(name) + 1);
-    const held = new Set(names);
+    const held = new Map(
+      names.map((name) => [name, whole ? this.max.get(name)! : 1]),
+    );
+    for (const [name, count] of held)
+      this.inUse.set(name, this.held(name) + count);
     const releaseNames = (subset: Iterable<string>): void => {
       let released = false;
       for (const name of subset) {
-        if (!held.delete(name)) continue;
-        this.inUse.set(name, this.held(name) - 1);
+        const count = held.get(name);
+        if (count === undefined) continue;
+        held.delete(name);
+        this.inUse.set(name, this.held(name) - count);
         released = true;
       }
       if (released) this.pump();
     };
     return {
       release: () => {
-        if (held.size > 0) releaseNames([...held]);
+        if (held.size > 0) releaseNames([...held.keys()]);
       },
       releaseNames,
     };
   }
 
-  /** Grants every waiter whose full set fits, oldest first. */
+  /**
+   * Grants every waiter whose full set fits, oldest first. A blocked
+   * whole-semaphore waiter keeps its names from those queued behind it.
+   */
   private pump(): void {
     let at = 0;
+    const drained = new Set<string>();
     while (at < this.waiting.length) {
       const waiter = this.waiting[at]!;
-      const hold = this.take(waiter.names);
+      const hold = waiter.names.some((name) => drained.has(name))
+        ? undefined
+        : this.take(waiter.names, waiter.whole);
       if (hold === undefined) {
+        if (waiter.whole) for (const name of waiter.names) drained.add(name);
         at += 1;
         continue;
       }
       this.waiting.splice(at, 1);
       waiter.resolve(hold);
       at = 0;
+      drained.clear();
     }
   }
 }

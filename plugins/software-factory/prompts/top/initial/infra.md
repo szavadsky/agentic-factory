@@ -17,7 +17,7 @@ Run each gate once in the checkout when safe, without changing it: a gate that w
 
 ## Incident
 
-When `incident evidence` is not `none` — a gate timed out twice or could not start, or a kernel exception: re-emit `gates` from the current `infra.yaml` (changed only by any fix) and add an `incident` block.
+When `incident evidence` is not `none` — a gate timed out, was killed or could not start, even alone, or a kernel exception: re-emit `gates` from the current `infra.yaml` (changed only by any fix) and add an `incident` block.
 
 ## Rules
 

@@ -365,8 +365,8 @@ function testRepeatEscalates(): void {
         expect(
           (await runDispatch(run1, { ...noBound, iteration: 1 })).reason,
         ).toBe("infra");
-        // One red run plus the one retry the verdict buys.
-        expect(runs()).toBe(2);
+        // One red run plus the one retry the verdict buys, each repeated alone.
+        expect(runs()).toBe(4);
 
         const second = new FakeHarness({ id: "fake" });
         scriptImplement(second);
@@ -375,8 +375,8 @@ function testRepeatEscalates(): void {
         expect(
           (await runDispatch(run2, { ...noBound, iteration: 2 })).reason,
         ).toBe("infra");
-        // The repeated incident escalates: the one red run, no second retry.
-        expect(runs()).toBe(3);
+        // The repeated incident escalates: one red run and its run alone, no second retry.
+        expect(runs()).toBe(6);
         const state = await incidentState(run2.paths.recordsDir);
         expect(state.incidents).toHaveLength(1);
         expect(state.incidents[0]?.handling).toBe("escalate");

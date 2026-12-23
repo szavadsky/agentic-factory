@@ -230,6 +230,7 @@
         "test/kernel/cross-epic-conflict-paths.test.ts",
         "test/kernel/cut-gate-baseline.test.ts",
         "test/kernel/derive-merge-disposition.test.ts",
+        "test/kernel/gate-alone.test.ts",
         "test/kernel/gate-adjudication.test.ts",
         "test/kernel/gate-cleanup-ledger.test.ts",
         "test/kernel/gate-cleanup-result.test.ts",

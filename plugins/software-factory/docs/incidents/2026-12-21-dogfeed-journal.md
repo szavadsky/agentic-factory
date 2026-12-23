@@ -72,18 +72,16 @@ escape path, and disposition.
 - **Class:** buggy (gate env dirs never removed; `/tmp/factory-tests-*`
   runner-scratch leftovers from killed/interrupted runs also linger); no
   defect at the two `/tmp` sites named by the intent.
-- **Escape path:** `gate-scratch-reclaim` removes only dirs the run itself
-  created that exactly one gate declares, after every gate of the run exited;
-  pre-existing dirs, absolute or escaping dirs, and dirs shared by two gates
-  stay; an unresolved path is reported once to infra.
-- **Disposition:** gate env dir leak parked to `gate-scratch-reclaim`
-  (dogfeed, after foundation-gates); the two `/tmp` sites named by the intent
+- **Escape path:** removing the task worktree removes its gate scratch with it.
+- **Disposition:** parked: scratch goes with its worktree. The
+  `gate-scratch-reclaim` task and its two follow-ups are cancelled: after four
+  rounds it was 2,120 added lines with a false red from early deletion, against
+  4K to 180K of scratch per worktree. The two `/tmp` sites named by the intent
   closed as already fixed in `finally`. `/tmp/factory-tests-*` leftovers
   recover only through a later `gates.sh` run against the same temp root
-  (`/tmp`) with a proven-dead stamp after 360 minutes; the gap that configured
-  gates sweep `.cache/gate` instead of `/tmp` is parked with reason to the
-  dogfeed milestone, not `reclaim-sweep-points` (the worktree sweep does not
-  cover `/tmp`).
+  (`/tmp`) with a proven-dead stamp after 360 minutes; that gap stays parked
+  to the dogfeed milestone, not `reclaim-sweep-points` (the worktree sweep
+  does not cover `/tmp`).
 
 ## 3. Reclaim sweep points
 
@@ -799,3 +797,31 @@ escape path, and disposition.
   quarantine and no timing change. The load-only direct-run timeouts are
   closed on evidence with no timing change: the suite runner's 60s per-test
   timeout replaces Bun's 5s default on gate runs.
+
+## 24. A gate the host failed was judged as the task's
+
+- **Symptom:** a gate that timed out under load was adjudicated as if the task
+  had caused it, which fed per-case timing repairs since iteration 1.
+- **Evidence:** entries 10 to 22. A timed-out gate or a refused semaphore wait was retried beside the same peers, and a host-killed gate (`exit 137`, or a signal) was an ordinary red. `c-6ee2a6457c`: two slow gates hold
+  `tests-gate` at once while `scripts/run-tests.ts` gives slow suites one host
+  slot, so the second waits inside its own wall (`slotWaitBudgetMs`,
+  `remainingSuiteTimeoutSec`); direct runs measured total against test wall at
+  1813 s against 967 s (`agent-flow`), 1605 s against 568 s (`merge-landing`)
+  and 1479 s against 159 s (`cli-tooling`).
+- **Class:** buggy (host failure and tree failure were not told apart).
+- **Escape path:** a gate that times out, cannot start, is killed by the host or
+  is refused its semaphore wait runs once more holding every slot of its
+  semaphores, before any adjudication (`src/kernel/gate-alone.ts`). A pass
+  alone is green with a host-load note; a host failure alone goes to the infra
+  turn with both logs. The wait for every slot is bounded at one hour. The hold
+  covers this kernel's gates only: test runs other processes start still share
+  the host slots, and a gate naming no semaphore just runs again.
+- **Disposition:** fixed by `gate-rerun-alone`.
+  - `c-6ee2a6457c`: valid. The run alone leaves no peer gate to queue behind, so
+    a queue-only failure clears with a load note. No wall changed and no suite
+    was split.
+  - `01216-i4-full-tests-gate-failures-repair-qa-r3#3`
+    (`merge-conflict-parks.test.ts`, `merge-conflict-steward.test.ts` at the
+    60 s cap): widened bound. `cicd-repair-9` (`1499344bf`) raised their
+    per-case bounds to 180 s; no further per-case change. A later sweep red in
+    either file is judged by the run alone.

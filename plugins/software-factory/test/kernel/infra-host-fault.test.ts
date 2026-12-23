@@ -444,11 +444,11 @@ describe("host-fault fingerprint adjudication", () => {
         const a = await adjudicate(runtime, "a", [gateStartCheck(CAUSE_A)]);
         expect(a.infra).toBeDefined();
         expect(turns).toBe(1);
-        expect(runs()).toBe(1);
+        expect(runs()).toBe(2); // the gate run and its run alone
         const b = await adjudicate(runtime, "b", [gateStartCheck(CAUSE_B)]);
         expect(b.infra).toBeDefined();
         expect(turns).toBe(1);
-        expect(runs()).toBe(2);
+        expect(runs()).toBe(4);
       } finally {
         cleanupFlowRepo(repo);
         fs.rmSync(path.dirname(counter), { recursive: true, force: true });

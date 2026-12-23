@@ -1,0 +1,115 @@
+/**
+ * The rerun-alone rule: a gate that timed out, could not start or was killed by
+ * the host says nothing about the tree yet. It runs once more holding every slot
+ * of its semaphores, and only that run is adjudicated.
+ */
+import type { CheckResult } from "../core/checks/types.js";
+import { logger } from "../core/logger.js";
+import {
+  AcquireAborted,
+  AcquireTimeoutError,
+  type Semaphores,
+} from "../core/semaphores.js";
+import type { Release } from "../core/semaphores-types.js";
+import { gateLoadNote, gateLoadOf } from "./gate-load.js";
+import type { DeclaredGateRun, GateFirstRun } from "./gates-types.js";
+import { hostFault } from "./infra-gates.js";
+import type { GateConfig } from "./types.js";
+
+/**
+ * Bound on the queued wait for a gate's declared semaphores; a longer queue
+ * sends the gate to its run alone instead of silent seat-holding, because the
+ * checks turn holding the script permit waits here doing no work.
+ */
+export const GATE_SEMAPHORE_WAIT_MS = 120_000;
+
+/**
+ * Bound on the wait for every slot before a run alone: the holders drain within
+ * their own walls, and a wait that outlasts them is a queue that never clears.
+ */
+const GATE_ALONE_WAIT_MS = 3_600_000;
+
+function detailsOf(check: CheckResult): Record<string, unknown> {
+  return check.details as Record<string, unknown>;
+}
+
+/** The alone run's check, carrying what the run it replaced reported. */
+function aloneCheck(check: CheckResult, first: GateFirstRun): CheckResult {
+  const details = { ...detailsOf(check), firstRun: first };
+  if (!check.ok) return { ...check, details };
+  const load = gateLoadNote(first);
+  return {
+    ...check,
+    summary: `${check.summary}; host-load note: passed alone after ${first.summary}${load ? ` (${load})` : ""}`,
+    details,
+  };
+}
+
+/**
+ * Runs `run` holding the gate's semaphores, and once more holding all of their
+ * slots when the host failed the first run or the semaphore wait was refused. A
+ * first run that cannot be repeated alone keeps its own result; a gate that
+ * never ran at all rejects with AcquireTimeoutError. `waitMs` overrides both
+ * semaphore wait bounds.
+ */
+export async function runGateHolding(
+  gate: Pick<GateConfig, "id" | "semaphores">,
+  semaphores: Semaphores | undefined,
+  signal: AbortSignal | undefined,
+  waitMs: number | undefined,
+  run: () => Promise<DeclaredGateRun>,
+): Promise<DeclaredGateRun> {
+  const names = gate.semaphores ?? [];
+  const holding = async (release: Release | undefined) => {
+    try {
+      // A grant can land in the abort's tick; spawning now would outlive the reap.
+      if (signal?.aborted) throw new AcquireAborted();
+      return await run();
+    } finally {
+      release?.();
+    }
+  };
+
+  let first: DeclaredGateRun | undefined;
+  let fault: GateFirstRun;
+  try {
+    first = await holding(
+      await semaphores?.acquire(
+        names,
+        signal,
+        waitMs ?? GATE_SEMAPHORE_WAIT_MS,
+      ),
+    );
+    if (!hostFault(first.res) || signal?.aborted) return first;
+    const { summary, output, details } = first.check;
+    fault = { summary, output, ...gateLoadOf(details) };
+  } catch (error) {
+    if (!(error instanceof AcquireTimeoutError)) throw error;
+    fault = { summary: error.message, output: "" };
+  }
+
+  logger.warn(`[factory] gate ${gate.id}: ${fault.summary}; running it alone`);
+  let release: Release | undefined;
+  try {
+    release = await semaphores?.acquireAll(
+      names,
+      signal,
+      waitMs ?? GATE_ALONE_WAIT_MS,
+    );
+  } catch (error) {
+    if (!(error instanceof AcquireTimeoutError) || !first) throw error;
+    return {
+      res: first.res,
+      check: {
+        ...first.check,
+        summary: `${first.check.summary}; not run alone, its semaphores stayed busy`,
+        details: {
+          ...detailsOf(first.check),
+          aloneRefused: error.message,
+        },
+      },
+    };
+  }
+  const alone = await holding(release);
+  return { res: alone.res, check: aloneCheck(alone.check, fault) };
+}

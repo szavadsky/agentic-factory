@@ -410,11 +410,17 @@ function gateProcessTreeLifecyclePart6() {
       const dir = tmpDir("sibling");
       const leaderFile = path.join(dir, "leader.pid");
       const childFile = path.join(dir, "child.pid");
-      const live = runDeclaredGate(dir, {
-        id: "live",
-        command: sleepingGate(leaderFile, childFile),
-        timeoutSec: 30,
-      });
+      const cancel = new AbortController();
+      const live = runDeclaredGate(
+        dir,
+        {
+          id: "live",
+          command: sleepingGate(leaderFile, childFile),
+          timeoutSec: 30,
+        },
+        undefined,
+        cancel.signal,
+      );
       let leader: number | undefined;
       try {
         leader = await waitForPid(leaderFile);
@@ -429,7 +435,8 @@ function gateProcessTreeLifecyclePart6() {
         expect(alive(leader)).toBe(true);
         expect(alive(child)).toBe(true);
       } finally {
-        killGroup(leader);
+        // A bare kill would read as a host kill and rerun the gate.
+        cancel.abort();
         await live;
         fs.rmSync(dir, { recursive: true, force: true });
       }

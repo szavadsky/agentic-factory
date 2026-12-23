@@ -85,6 +85,12 @@ export interface GateInfra {
   runningGates?: GateLoadSpan;
 }
 
+/** The run a gate's run alone replaced, kept as the infra agent's second log. */
+export interface GateFirstRun extends Partial<GateLoad> {
+  summary: string;
+  output: string;
+}
+
 /** One gate's declared artifacts, already read and root-normalised by the caller. */
 export interface GateArtifacts {
   /** The gate's exit code; null when it was killed or timed out. */

@@ -166,9 +166,8 @@ export function flakeFlipIdentities(
 
 /**
  * Re-runs a subset of gates once on the same tree, recording a `gate-flake`
- * when any flips green. Timed-out targets keep their fresh result even if the
- * retry also ends in infra; normal red targets keep their original red if the
- * re-run hits infra.
+ * when any flips green. A target keeps its original red if the re-run hits
+ * infra.
  */
 export async function rerunGateSubset(
   runtime: KernelRuntime,
@@ -183,7 +182,6 @@ export async function rerunGateSubset(
       round: number;
       architect?: string;
     };
-    replaceInfraFor?: ReadonlySet<string>;
   } = {},
 ): Promise<CheckResult[]> {
   if (targets.size === 0) return checks;
@@ -220,14 +218,7 @@ export async function rerunGateSubset(
   }
   return checks.map((check) => {
     const next = fresh.get(check.name);
-    if (!next) return check;
-    if (
-      !next.ok &&
-      isInfraCheck(next) &&
-      !opts.replaceInfraFor?.has(check.name)
-    ) {
-      return check;
-    }
+    if (!next || (!next.ok && isInfraCheck(next))) return check;
     return next;
   });
 }

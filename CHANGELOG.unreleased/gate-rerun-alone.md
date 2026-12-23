@@ -1,0 +1,1 @@
+- A gate that times out, cannot start or is killed by the host now runs once more on its own before anyone judges it; a pass clears it with a host-load note.
