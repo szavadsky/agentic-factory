@@ -87,6 +87,7 @@ function makeTurnPromptFor(
     variant: PromptVariant,
     note?: string,
     changes?: readonly ReferencedChange[],
+    inlineOnly = false,
   ): ChainInstruction => {
     const fragment = firstAskFragment(
       runtime.prompts,
@@ -98,7 +99,7 @@ function makeTurnPromptFor(
         fragment,
         () => prompts.render(fragment, renderVars),
         note,
-        prompts.placeholders(fragment, renderVars),
+        inlineOnly ? [] : prompts.placeholders(fragment, renderVars),
         changes,
       ),
       onDelivered: baseline.onDelivered,
@@ -115,7 +116,24 @@ function makeTurnPromptFor(
         prompt: resumed.prompt,
         onDelivered: resumed.onDelivered,
         // Lazy: rendering writes the ask's files into the shared step folder.
-        denovoPrompt: () => askForVariant("resumed-denovo", note).prompt,
+        // Fallback-to-initial evidence must not pollute the shared launch
+        // folder's resumed delta, so a bare-prompt denovo stays inline.
+        denovoPrompt: () => {
+          const denovoFragment = firstAskFragment(
+            runtime.prompts,
+            spec.target.prompt,
+            "resumed-denovo",
+          );
+          const denovoInline =
+            !spec.target.prompt.includes("/") &&
+            denovoFragment === spec.target.prompt;
+          return askForVariant(
+            "resumed-denovo",
+            note,
+            undefined,
+            denovoInline,
+          ).prompt;
+        },
       });
     }
     const hasPrior =

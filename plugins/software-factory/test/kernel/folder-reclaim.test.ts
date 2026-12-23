@@ -122,9 +122,10 @@ describe("launch folder reclaim at terminal fact", () => {
         slug: "active",
       });
 
-      expect(await reclaimTaskTree(runtime, "merged")).toEqual([
+      const mergedTree = fs.realpathSync.native(
         taskWorktreesRoot(runtime, "merged"),
-      ]);
+      );
+      expect(await reclaimTaskTree(runtime, "merged")).toEqual([mergedTree]);
       expect(fs.existsSync(mergedImplement)).toBe(false);
       expect(fs.existsSync(mergedReview)).toBe(false);
       expect(

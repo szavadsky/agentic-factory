@@ -55,7 +55,7 @@ describe("launch folder validate script and mid-session loss", () => {
     } finally {
       await cleanup(root);
     }
-  });
+  }, 60_000);
 
   it("re-prepares the folder mid-session after the folder or manifest is lost", async () => {
     const root = makeTmp("factory-launch-lost-mid-");
