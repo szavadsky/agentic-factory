@@ -169,6 +169,10 @@ export async function runTurn(
       ? ["cicdConcern"]
       : []),
   ];
+  const appendMessages =
+    state.cleanlinessRevision === true && step.prompt === "implementer"
+      ? [runtime.prompts.render("cleanliness-revision").trim()]
+      : [];
   return runAgentTurn(runtime, {
     target,
     cwd: run.turnCwd!,
@@ -196,6 +200,8 @@ export async function runTurn(
     session: run.session,
     ...(run.sessionForeign ? { foreignSession: true } : {}),
     droppedSession: run.droppedSession,
+    ...(run.priorSessionDropped ? { priorSessionDropped: true } : {}),
+    ...(appendMessages.length > 0 ? { appendMessages } : {}),
     timeouts: run.timeouts,
     ...(task.repairTurns !== undefined
       ? { repairTurns: task.repairTurns }

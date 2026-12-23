@@ -192,19 +192,19 @@ describe("resolveSuiteBudget", () => {
     });
   });
 
-  it("keeps the default 600s green sweep bound when the gate deadline leaves enough wall for retry headroom", () => {
+  it("keeps the default green sweep bound when the gate deadline leaves enough wall for retry headroom", () => {
     const { budget } = resolveSuiteBudget(
       started,
       "fast",
-      { [GATE_DEADLINE_ENV]: at(900) },
+      { [GATE_DEADLINE_ENV]: at(DEFAULT_SUITE_TIMEOUT_SEC + 300) },
       now,
     );
     expect(budget).toMatchObject({
-      suiteTimeoutSec: 600,
+      suiteTimeoutSec: DEFAULT_SUITE_TIMEOUT_SEC,
       externalTimeout: false,
-      sweepTimeoutSec: 600,
+      sweepTimeoutSec: DEFAULT_SUITE_TIMEOUT_SEC,
       retryHeadroomSec: 120,
-      outerTimeoutSec: 720,
+      outerTimeoutSec: DEFAULT_SUITE_TIMEOUT_SEC + 120,
     });
   });
 

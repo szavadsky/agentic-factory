@@ -4,14 +4,21 @@ import { reportsUsage } from "../../harness/usage.js";
 import { snapshotPlan } from "../architect-session.js";
 import { deliverablesForStep } from "../invocation-schema.js";
 import { outcomeExampleVar } from "../outcome-example.js";
-import { defineLazyPromptVar, firstAskFragment } from "../prompts.js";
+import {
+  defineLazyPromptVar,
+  firstAskFragment,
+  type PromptVariant,
+} from "../prompts.js";
 import type { KernelRuntime, TurnRecord } from "../types.js";
 import { outcomeSchema, resolveTurnTimeouts } from "../types.js";
 import { callChain, deliverableOf, measurePack } from "./chain.js";
+import { LaunchBaseline } from "./launch-baseline.js";
+import type { ReferencedChange } from "./launch-folder-types.js";
 import {
   currentHeadCommit,
   LaunchFolderSession,
   launchIdentityFor,
+  launchIdentityKey,
 } from "./launch-folder.js";
 import { deliverableTargetsFor } from "./launch-folder-validation.js";
 import { turnAskMapper } from "./turn-asks.js";
@@ -29,6 +36,101 @@ export function turnExtraOutcomeFields(spec: AgentTurnSpec): readonly string[] {
   ]);
   if (spec.vars.upscope_ask) fields.add("upscope");
   return [...fields];
+}
+
+function appendCauseMessages(
+  appendMessages: readonly string[] | undefined,
+  instruction: ChainInstruction,
+): ChainInstruction {
+  const messages = (appendMessages ?? [])
+    .map((message) => message.trim())
+    .filter((message) => message.length > 0);
+  if (messages.length === 0) return instruction;
+  const suffix = messages.join("\n\n");
+  return {
+    ...instruction,
+    prompt: `${instruction.prompt.trimEnd()}\n\n${suffix}`,
+    ...(instruction.denovoPrompt !== undefined
+      ? { denovoPrompt: `${instruction.denovoPrompt.trimEnd()}\n\n${suffix}` }
+      : {}),
+  };
+}
+
+function makeTurnPromptFor(
+  runtime: KernelRuntime,
+  spec: AgentTurnSpec,
+  prompts: KernelRuntime["prompts"],
+  renderVars: Record<string, unknown>,
+  mapAsk: ReturnType<typeof turnAskMapper>,
+  baseline: LaunchBaseline,
+): TurnPreparation["promptFor"] {
+  const resumedEligible =
+    spec.session !== undefined && spec.foreignSession !== true;
+  const askForVariant = (
+    variant: PromptVariant,
+    note?: string,
+    changes?: readonly ReferencedChange[],
+    inlineOnly = false,
+  ): ChainInstruction => {
+    const fragment = firstAskFragment(
+      runtime.prompts,
+      spec.target.prompt,
+      variant,
+    );
+    return {
+      ...mapAsk(
+        fragment,
+        () => prompts.render(fragment, renderVars),
+        note,
+        inlineOnly ? [] : prompts.placeholders(fragment, renderVars),
+        changes,
+      ),
+      onDelivered: baseline.onDelivered,
+    };
+  };
+  return (
+    resumes: boolean,
+    note?: string,
+    hadPrior?: boolean,
+  ): ChainInstruction => {
+    if (resumes && resumedEligible) {
+      const resumed = askForVariant("resumed", note, baseline.changes());
+      // Fallback-to-initial evidence must not pollute the shared launch
+      // folder's resumed delta, so a bare-prompt denovo stays inline.
+      const denovoFragment = firstAskFragment(
+        runtime.prompts,
+        spec.target.prompt,
+        "resumed-denovo",
+      );
+      const denovoInline =
+        !spec.target.prompt.includes("/") &&
+        denovoFragment === spec.target.prompt;
+      const denovo = askForVariant(
+        "resumed-denovo",
+        note,
+        undefined,
+        denovoInline,
+      );
+      return appendCauseMessages(spec.appendMessages, {
+        prompt: resumed.prompt,
+        onDelivered: resumed.onDelivered,
+        ...(denovo.prompt !== resumed.prompt
+          ? { denovoPrompt: denovo.prompt }
+          : {}),
+      });
+    }
+    const hasPrior =
+      spec.foreignSession !== true &&
+      (hadPrior === true ||
+        spec.session !== undefined ||
+        spec.droppedSession !== undefined ||
+        spec.priorSessionDropped === true);
+    const variant: PromptVariant = hasPrior ? "resumed-denovo" : "initial";
+    return appendCauseMessages(
+      spec.appendMessages,
+      askForVariant(variant, note),
+    );
+  };
 }
 
 /** Renders the first prompt and snapshots the plan it must compare against. */
@@ -56,9 +158,10 @@ async function prepareTurn(
   // legs render the bare initial/messages template. A foreign session never
   // resumes. Both variants are memoized so each leg reuses its render.
   const prompts = runtime.prompts.child(spec.vars);
+  const identity = launchIdentityFor(runtime, spec.meta);
   const launchFolder = new LaunchFolderSession({
     runtime,
-    identity: launchIdentityFor(runtime, spec.meta),
+    identity,
     step: spec.meta.step,
     promptName: spec.target.prompt,
     outcomePath: started.outcomePath,
@@ -104,21 +207,21 @@ async function prepareTurn(
     };
     return cachedValues;
   };
-  const resumedEligible =
-    spec.session !== undefined && spec.foreignSession !== true;
+  const baseline = new LaunchBaseline({
+    recordsDir: runtime.paths.recordsDir,
+    identity,
+    key: launchIdentityKey(identity),
+    vars: spec.vars,
+  });
   const mapAsk = turnAskMapper(turnValues, launchFolder);
-  const promptFor = (resumes: boolean, note?: string): ChainInstruction => {
-    const fragment =
-      resumes && resumedEligible
-        ? firstAskFragment(runtime.prompts, spec.target.prompt, true)
-        : spec.target.prompt;
-    return mapAsk(
-      fragment,
-      () => prompts.render(fragment, renderVars),
-      note,
-      prompts.placeholders(fragment, renderVars),
-    );
-  };
+  const promptFor = makeTurnPromptFor(
+    runtime,
+    spec,
+    prompts,
+    renderVars,
+    mapAsk,
+    baseline,
+  );
   const pack = await measurePack(runtime, spec);
   const timeouts = resolveTurnTimeouts([aliasTimeouts, spec.timeouts]);
   // The plan snapshot is taken once before the first attempt, so the repair
@@ -130,6 +233,7 @@ async function prepareTurn(
   return {
     promptFor,
     launchFolder,
+    baseline,
     pack,
     timeouts,
     planWho,

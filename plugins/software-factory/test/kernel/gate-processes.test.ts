@@ -330,7 +330,7 @@ process.exit(0);
         fs.rmSync(shared, { recursive: true, force: true });
       }
     },
-    30_000,
+    180_000,
   );
 }
 

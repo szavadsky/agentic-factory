@@ -23,7 +23,7 @@ rl.on("line", (line) => {
   if (frame.type === "prompt") {
     process.stdout.write(JSON.stringify({
       type: "message_end",
-      message: { role: "assistant", usage: { input: 10, output: 5, cacheRead: 2, cacheWrite: 0, reasoningTokens: 2, cost: { total: 0.01 } }, stopReason: "stop" }
+      message: { role: "assistant", usage: { input: 10, output: 5, cacheRead: 2, cacheWrite: 0, reasoningTokens: 2, cost: { total: 0.01 } }, stopReason: process.env.FAKE_OMP_STOP_REASON ?? "stop" }
     }) + "\\n");
     if (frame.message === "quick") {
       stats = { tokens: { input: 1, output: 1 }, cost: 0.001 };
@@ -111,6 +111,36 @@ function fakeHarness(): {
     cleanup: () => fs.rmSync(tmp, { recursive: true, force: true }),
   };
 }
+
+describe("omp prompt delivery", () => {
+  it.each([
+    ["stop", 1],
+    ["error", 0],
+  ])(
+    "after a %s first answer reports %i delivery",
+    async (stopReason, count) => {
+      const { harness, cleanup } = fakeHarness();
+      process.env.FAKE_OMP_STOP_REASON = stopReason;
+      let delivered = 0;
+      try {
+        await harness.turn({
+          model: { id: "local-host/lamp-mini-free" },
+          cwd: os.tmpdir(),
+          prompt: "quick",
+          timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 30_000 },
+          onPromptDelivered: () => {
+            delivered += 1;
+          },
+        });
+        expect(delivered).toBe(count);
+      } finally {
+        delete process.env.FAKE_OMP_STOP_REASON;
+        cleanup();
+      }
+    },
+    60_000,
+  );
+});
 
 function expectDead(pid: number): void {
   expect(() => process.kill(pid, 0)).toThrow();

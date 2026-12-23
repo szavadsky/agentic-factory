@@ -32,7 +32,7 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart1(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 180_000);
 }
 
 function registerParkedContinuationSyncsToTheIntegrationHeadPart2(): void {
@@ -47,7 +47,7 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 180_000);
 }
 
 function registerParkedContinuationSyncsToTheIntegrationHeadPart3(): void {
@@ -65,7 +65,7 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart3(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 180_000);
 }
 
 function registerParkedContinuationSyncsToTheIntegrationHeadPart4(): void {
@@ -93,6 +93,6 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart4(): void {
         cleanupFlowRepo(repo);
       }
     },
-    60_000,
+    180_000,
   );
 }

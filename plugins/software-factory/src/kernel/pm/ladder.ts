@@ -5,7 +5,7 @@ import { formatStop } from "../cause.js";
 import { boundaryTarget, type TurnTarget } from "../flow-context.js";
 import { hasStopFile } from "../launch-bounds.js";
 import { formatPlanList } from "../plan-file.js";
-import { resumableRef } from "../sessions.js";
+import { resolveResumableRef } from "../sessions.js";
 import { parseTaskFile } from "../tasks.js";
 import { absorbOtherWrites, withPmWriter } from "../task-writer.js";
 import type {
@@ -244,8 +244,9 @@ async function rungTurnInput(
   opts: { round: number; rung: PmRungStep; failure: string[] },
 ): Promise<PmTurnInput> {
   const { tasks } = await readTasks(runtime);
-  const session =
-    opts.round === 1 ? await priorPmSession(runtime, setup, target) : undefined;
+  const prior =
+    opts.round === 1 ? await priorPmSession(runtime, setup, target) : {};
+  const session = prior.session;
   return {
     round: opts.round,
     mode: "derive",
@@ -258,6 +259,7 @@ async function rungTurnInput(
         ? ""
         : pmLadderNote(runtime.prompts, opts.rung, target, opts.failure),
     ...(session ? { session } : {}),
+    ...(prior.dropped !== undefined ? { priorSessionDropped: true } : {}),
     ...(session && setup.taskBaseline
       ? { taskBaseline: setup.taskBaseline }
       : {}),
@@ -276,11 +278,11 @@ async function priorPmSession(
   runtime: KernelRuntime,
   setup: PmTurnSetup,
   target: TurnTarget,
-): Promise<SessionRef | undefined> {
+): Promise<{ session?: SessionRef; dropped?: SessionRef }> {
   if (!setup.priorSession) {
-    return undefined;
+    return {};
   }
-  return resumableRef(
+  return resolveResumableRef(
     runtime,
     setup.priorSession,
     target,

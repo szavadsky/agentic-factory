@@ -241,7 +241,7 @@ describe("empty diff", () => {
         ).not.toBe(0);
       },
     });
-  }, 60_000);
+  }, 180_000);
 
   it("carries a twice-red flake to review after the empty-fix signal approves", async () => {
     // m5-kept-land (i30) under the no-progress debounce: the first empty
@@ -417,7 +417,7 @@ describe("empty diff", () => {
         ).toHaveLength(1);
       },
     });
-  }, 60_000);
+  }, 180_000);
 });
 
 describe("continuation carry", () => {
@@ -435,7 +435,7 @@ describe("continuation carry", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 180_000);
 
   it("lands a no-change first turn carrying kept work past checks to merge on just-implement", async () => {
     // Last-call review: alpha's first call rejects and parks.
@@ -448,5 +448,5 @@ describe("continuation carry", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 180_000);
 });

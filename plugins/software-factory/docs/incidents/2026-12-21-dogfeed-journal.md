@@ -399,7 +399,103 @@ escape path, and disposition.
   30s, 27s, 47s; load 21-30), then 16 concurrent copies with the host test
   slot bypassed (wall 98-112s; load 25 → 59).
 
-## 15. `state-steering` gate budget below loaded suite wall
+## 15. Remaining full-tests-gate timeout cases on `0a1eeb0a9`
+
+- **Symptom:** after `store-conflict-timeout-repair` (`71e99d7bb`, entry 12)
+  and `turn-end-commit-load-repair` (`f1e738666`, entry 14), the other cases
+  flagged by records `00676` and `00696` on `0a1eeb0a9` were tight wall-clock
+  timeouts under multi-worktree load (20 logical CPUs, load 17–35). On
+  `f1e738666` (with `tmp-repo.ts` pinning `commit.gpgsign=false`), every one of
+  the 8 suites partitioning the tree (839 non-quarantined files, plus 1
+  linux-quarantined file skipped in the explicit `state-steering` half-run =
+  840 files, 5,599 tests) passed with zero unresolved failures; two cases still
+  failed the `state-steering` half-2 sweep and recovered on retry:
+  - `test/kernel/status-write-cheap.test.ts` "bounds a write over 1,000
+    records, folds later records, and never awaits offline prices": sweep failed
+    at `20087.95ms` vs its 20s test timeout (covering 1,000-record fixture
+    creation plus `writeStatus`), passed retry in `12.90s`.
+  - `test/kernel/quota-persist.test.ts` "skips the pool on a relaunch before
+    its stored reset, then uses it again": sweep failed at `60248.23ms` vs its
+    60s cap (two full launches), passed retry in `29.46s`.
+  Four more previously red cases ran close to their caps or internal waits:
+  - `test/kernel/record-index.test.ts` (5,000 records / 15,000 files): passed
+    `state-steering` half 2 at `60.22s` file wall vs its 60s test timeout.
+  - `test/kernel/scenario3.test.ts` (5 full launches per test, 2 tests): passed
+    `plan-scenarios` half 2 at `55.6s` file wall (~42s/test sequentially at
+    load 13–15) vs its 60s test timeout.
+  - `test/kernel/store-backends-landing.test.ts` "lands the first launch's
+    writes on the goal branch before the relaunch" (2 full launches): passed
+    `merge-landing` at `48.98s` vs its 60s test timeout.
+  - `test/kernel/boundary-serialize.test.ts` "lets a steer-PM turn run beside a
+    held merge gate": passed `state-steering` half 1 at `28.2s`, but failed
+    in `00676`/`00696` on its internal `waitFor(holding, 15_000)` against a
+    30s gate hold and 10s steer deadline.
+- **Evidence:** direct run of the 12 `00696`/`00676` files passed 42/42
+  (`214.93s`, load 14.8→11.0). Suite runs on `f1e738666`: `merge-landing`
+  687 pass / 10 skip / 0 fail (`234.0s`, load ~21; `store-backends-merge`
+  `22.1s`); `state-steering` half 1 539/0 (`257.1s`, load ~23);
+  `state-steering` half 2 485 tests, 2 sweep flakes above passing retry
+  (`402.3s`, load ~28; `store-backends-store-conflict` `32.1s`,
+  `store-backends-operator-edit` `51.0s`); `plan-scenarios` half 1 517/0
+  (`223.8s`, load ~31); `plan-scenarios` half 2 467/0 (`169.2s`, load ~27;
+  `scenario7` `24.2s`); `runtime-harness` 812 pass / 28 skip / 0 fail
+  (`90.3s`, load ~28); `cli-tooling` 617/0 (`123.0s`, load ~28);
+  `kernel-contracts` 369/0 (`18.6s`, load ~23); `fast` 129/0 (`58.0s`,
+  load ~27). On the merged tree (`b16ccd822` + `bbdba1fdd`) the six files with
+  widened budgets (`quota-persist`, `status-write-cheap`, `boundary-serialize`,
+  `record-index`, `scenario3`, `store-backends-landing`) passed 22/22 in each
+  of 3 sequential isolated runs (48–55s, load 5–9) and in each of 4 concurrent
+  copies (77s, load up to 20).
+- **Class:** misconfigured (tight 20s/60s test caps and 10–30s internal waits
+  on multi-launch or large-fixture tests; prior runs also inherited host
+  `commit.gpgsign=true` until `71e99d7bb`). `status-write-cheap` and
+  `store-backends-merge` also manifested as flaky under multi-worktree load.
+- **Escape path:** each raised bound still terminates a real hang and reddens
+  the file (`status-write-cheap` keeps its offline-price hang guard at 120s);
+  `scripts/run-tests.ts` re-runs failed files once, and
+  `config/test-quarantine.json` plus `flaky` gate adjudication cover repeat
+  offenders.
+- **Disposition:** fixed in `full-tests-gate-failures-repair`, not quarantined:
+  raised `quota-persist` test timeout 60s → 180s; widened
+  `status-write-cheap` (hang guard 120s, timeout 180s), `boundary-serialize`
+  (gate hold 300s, `waitFor` 120s, steer deadline 120s, timeout 300s),
+  `record-index` (180s bound for both the test timeout and the `afterEach`
+  hook; QA round 1 found the hook still on the default bound),
+  `scenario3` (180s), and `store-backends-landing`
+  (180s) — merged with `cicd-repair-8` (`3e49c2449`, in `bbdba1fdd8`) keeping
+  the wider budgets. `store-backends-store-conflict`
+  and `store-backends-operator-edit` closed by `store-conflict-timeout-repair`
+  (entry 12); `turn-end-commit` closed by `turn-end-commit-load-repair`
+  (entry 14); `store-backends-merge`, `epic-drain-lift`,
+  `primary-failure-latch`, `primary-failure-latch-resume`, `scenario7`,
+  `steer-holds`, and `launch-crash-bound` passed first-sweep with zero
+  retries on `f1e738666`.
+
+## 16. `agent-flow` deadline worker-crashes (`c-fcacdfc273`) and the full gate wall
+
+- **Symptom:** `c-fcacdfc273` reported `agent-flow` red with 12 failures and
+  6 crashed workers (62 of 155 files reported, load 38–55). Separately,
+  `plugins/software-factory/scripts/gates.sh plugins/software-factory tests`
+  had not completed on `0a1eeb0a9` within 3600s under multi-worktree load.
+- **Evidence:** on `f1e738666`, `agent-flow` (161 files) with
+  `FACTORY_SUITE_TIMEOUT_SEC=540` completed 142 files with 834 passing tests,
+  0 real failures, and 6 `(worker crashed)` entries, the 6 in-flight parallel
+  workers killed when the 540s deadline fired (load 17→35); the 19 unfinished
+  files passed 105/105 (`163.5s`, load 22). On the merged tree (`b16ccd822` +
+  `bbdba1fdd`) the full `gates.sh tests` run exited 0: 5582 pass, 38 skip,
+  0 fail across 841 files, 4 files quarantined on linux, wall `1721s`, load
+  22 at start and 16 at end, no retry. `agent-flow` under its default 600s
+  deadline passed 931/931 across 161 files in `286.9s` (load 15→12).
+- **Class:** flaky (load-dependent: the same `agent-flow` files take under
+  300s at load 12–15 and overrun 540s at load 17–35).
+- **Escape path:** `scripts/run-tests.ts` reports `suite deadline ... exceeded`
+  with slowest and unfinished files, reaps its seam workers, and never marks a
+  short file set green.
+- **Disposition:** no product or test bug found in the `c-fcacdfc273` files;
+  full gate green on the merged tree. `agent-flow` was not re-measured at the
+  reported load 38–55; its 600s default deadline is unchanged.
+
+## 17. `state-steering` gate budget below loaded suite wall
 
 - **Symptom:** the `state-steering` slow suite hit both a 600s and a 900s
   deadline on a busy host even when the named case passed (`c-8cc4f74f9d`).
@@ -422,7 +518,7 @@ escape path, and disposition.
   Linux uses 1800s. Splitting the 184-file suite remains outside this budget
   repair.
 
-## 16. Named timing-sensitive test budgets audit and repair
+## 18. Named timing-sensitive test budgets audit and repair
 
 - **Symptom:** debts `00678-i3-gate-retry-headroom-implement-r1#2`,
   `00858-i3-gate-retry-headroom-implement-r1#2`, and
@@ -516,7 +612,51 @@ escape path, and disposition.
   `turn-end-commit-load-repair` (`f1e738666`), `cicd-repair-8` (`3e49c2449`),
   and `timing-sensitive-budgets-repair`. No cases needed quarantine.
 
-## 17. Nested gate without semaphore inherits enclosing `FACTORY_GATE_CPUS`
+## 19. QA r1 settled-tip gate timeout cases
+
+- **Symptom:** QA round 1 ran the full tests gate on the pre-merge settled tip
+  (exit 1, wall `2760s`, load `22 -> 3`, 841 files / 5,620 tests, sweep
+  5,576 pass / 6 fail) and hit 60s timeouts in four files:
+  - Finding 1 (red in sweep and retry, and in QA's isolated rerun at load
+    `2.13` at `63-92s`): `test/kernel/run-config-fixtures.test.ts` cases
+    "passes pre-flight through the fake acpx profile: base.yaml" (`103.1s`),
+    "variant.yaml" (`90.4s`), and "refuses a variant that drops a required
+    alias" (`95.5s` sweep, `79.4s` retry).
+  - Finding 2 (red in sweep at load `22`, green on retry):
+    `test/harness/acpx-compact.test.ts` (`60.9s` vs `60_000ms` cap),
+    `test/harness/acpx-raw-route.test.ts` (`118.3s`), and
+    `test/kernel/preflight-5.test.ts` (`60005ms`).
+- **Evidence:** on the `a5a4a28144`-merged tree (20-core host), the 63-92s
+  low-load timeout in `run-config-fixtures.test.ts` did not reproduce:
+  solo runs completed in `6.70s` (load `14.07`), `7.32s`, `10.36s`,
+  `10.55s`, and `9.57s` via `run-tests.ts`; 6 concurrent copies at load
+  `10.87 -> 11.99` passed 6/6 with wall `10.07-27.24s` (up to ~4x slowdown
+  from concurrency alone). Each preflight case creates a temp git repo and
+  probes two `fake-acpx` models (3 stub spawns each under
+  `PROBE_TIMEOUT_SEC = 120` in `src/harness/acpx/probe.ts`). Post-edit
+  focused `bun scripts/run-tests.ts` run of all four files passed 35/35
+  (wall `13.8s`, load `8.19 -> 10.62`: `acpx-compact` `13.4s`,
+  `run-config-fixtures` `7.7s`, `preflight-5` `7.5s`,
+  `acpx-raw-route` `3.7s`).
+- **Class:** misconfigured (60s runner cap and `win32`-only or absent
+  `setDefaultTimeout` on multi-spawn ACP stub and preflight-fixture tests
+  whose underlying probe timeout is `120s`); also flaky under multi-worktree
+  load (4x concurrency slowdown measured on `run-config-fixtures`).
+- **Escape path:** each file's `setDefaultTimeout(180_000)` still terminates
+  a genuine hang and reddens the file; `scripts/run-tests.ts` retries failed
+  files once with reserved headroom (`33a20b448`), and
+  `config/test-quarantine.json` plus `flaky` gate adjudication cover repeat
+  offenders.
+- **Disposition:** fixed in `full-tests-gate-failures-repair` round 2, not
+  quarantined: added/raised `setDefaultTimeout(180_000)` in
+  `test/kernel/run-config-fixtures.test.ts`,
+  `test/harness/acpx-compact.test.ts` (`60_000` -> `180_000`),
+  `test/harness/acpx-raw-route.test.ts` (cross-platform, previously
+  `win32`-only `60_000`), and `test/kernel/preflight-5.test.ts`.
+  `test/kernel/record-index.test.ts` also carries `setDefaultTimeout(180_000)`
+  from `a5a4a28144`.
+
+## 20. Nested gate without semaphore inherits enclosing `FACTORY_GATE_CPUS`
 
 - **Symptom:** `test/kernel/semaphores.test.ts` "exports no CPU share to a gate
   that holds no semaphore" failed inside a semaphore-holding gate run: the
@@ -538,3 +678,124 @@ escape path, and disposition.
   deletes from the child environment. A semaphore-holding gate still sets its
   own derived `FACTORY_GATE_CPUS`, overriding any inherited value.
 - **Disposition:** fixed by `gate-cpu-share-clear`.
+
+## 21. QA r3 `655e75a96c` gate regressions from `invocation-schema` (`8fb6d6f8b`) and `agent-timeout-single-grace`
+
+- **Symptom:** after base advance onto `invocation-schema` (`8fb6d6f8b`), QA
+  round 3's full tests gate on `655e75a96c` was red (exit 1, wall `3245.7s`,
+  load `16.75 -> 16.56`, 5,555 tests / 832 files; sweep 4 fails, retry red on
+  2 files):
+  - `test/kernel/agent-delivery-guard.test.ts` (2 cases, lines 106 and 142):
+    `expect(repair).not.toContain("verdict:")` failed in sweep, retry, and solo
+    because the launch folder now embeds `steps/<step>/schemas/outcome.schema.yaml`.
+  - `test/kernel/tier-fallback-assess-first.test.ts` (1 case,
+    `renders an overlaid launch-folder block with the edited fallback note`):
+    threw `missing field description include/fields/outcome/status.md` in
+    `prepareTurn` (`src/kernel/agent/turn-start.ts:59`) during sweep, retry,
+    and solo.
+  - `test/kernel/agent-timeout-single-grace.test.ts`: sweep-failed once
+    (`198.17ms`, load ~17) and passed on gate retry and QA solo (5/5 in
+    `2.04s`).
+- **Evidence:** reproduced deterministically on `51edb4e42` before edits:
+  `tier-fallback-assess-first.test.ts` failed 1/6 with
+  `missing field description include/fields/outcome/status.md`;
+  `agent-delivery-guard.test.ts` failed both `not.toContain("verdict:")`
+  assertions because `turn-start.ts:73` fell back to the wide `outcomeSchema`
+  when the test omitted `spec.outcomeSchema` (production callers in
+  `flow-turn.ts` and `boundary-architect.ts` pass narrowed schemas).
+  `tier-fallback-assess-first.test.ts` replaced `t.runtime.prompts` with
+  `builtinDir: fixtureDir` containing only `top/messages/resume.md` and
+  `top/messages/launch-folder.md`, dropping `include/fields/outcome/*.md`.
+  Post-edit focused `bun scripts/run-tests.ts` run of all three files passed
+  16/16 (`14.7s`, load `7.24 -> 8.41`: `tier-fallback-assess-first` `14.3s`,
+  `agent-delivery-guard` `11.8s`, `agent-timeout-single-grace` `2.3s`).
+- **Class:**
+  - `agent-delivery-guard.test.ts` and `tier-fallback-assess-first.test.ts`:
+    buggy test fixtures (omitted the narrowed `outcomeSchema` / replaced
+    the builtin prompt library instead of layering a repo overlay) exposed
+    by `invocation-schema` (`8fb6d6f8b`).
+  - `agent-timeout-single-grace.test.ts`: flaky (single load-~17 sweep fail at
+    `198.17ms`; passed gate retry, QA solo 5/5 in `2.04s`, and focused run in
+    `2.3s`).
+- **Escape path:** `scripts/run-tests.ts` retries failed files once with
+  reserved headroom (`33a20b448`); repeated failures stay red, and
+  `config/test-quarantine.json` plus `flaky` gate adjudication cover repeat
+  offenders. For `agent-delivery-guard` and `tier-fallback-assess-first`, the
+  launch-folder schema and field-description bijection now run against the
+  actual per-step schema and shipped prompt field files.
+- **Disposition:**
+  - `agent-delivery-guard.test.ts`: fixed in `full-tests-gate-failures-repair`
+    round 3 by passing `outcomeSchema: OUTCOME_SCHEMAS.implement` and
+    `outcomeSchema: OUTCOME_SCHEMAS.architect` in parts 5 and 6.
+  - `tier-fallback-assess-first.test.ts`: fixed in
+    `full-tests-gate-failures-repair` round 3 by switching to
+    `loadPrompts(t.runtime.configs.process, fixtureDir, ...)` with a
+    `.factory/prompts` repo overlay layer (avoiding `packageRoot` reads so
+    test-policy lint stays green).
+  - `agent-timeout-single-grace.test.ts`: closed on evidence with no timing
+    change; retry absorption is the disposition for this single load-~17 sweep
+    flake. No cases needed quarantine.
+
+## 22. Loaded `agent-flow` and `merge-landing` outrun suite and test bounds
+
+- **Symptom:** on a host at load 20-30, `agent-flow` and `merge-landing` hit
+  `tests gate: suite deadline 600s exceeded`, and a few tests hit their 30s or
+  60s bounds; the same tests passed alone.
+- **Evidence:** measured on a 20-core host at load 25-33: `agent-flow` green in
+  1015s and `merge-landing` green in 561s. Three concurrent copies of the 37
+  tightest files (load up to 70) timed out cases in `merge-first-dispatch`,
+  `flow-qa`, `merge-gate-retry`, `upscope-merge-follow-up` (60s),
+  `gate-processes` (30s), `saga-boundary` and `saga-e2e` (120s).
+- **Class:** misconfigured (the 600s direct-run default and the 900s gate walls
+  sat below the loaded suite wall; per-case hang bounds sat at two to three
+  times the idle duration).
+- **Escape path:** `DEFAULT_SUITE_TIMEOUT_SEC` and the `agent-flow` and
+  `merge-landing` gate walls are 1800s; the per-case bounds in those 37 files
+  are at least 180s (300s for the three slowest files). The single focused
+  retry keeps its 120s headroom, so a red heavy file can still exhaust it.
+- **Disposition:** fixed by `cicd-repair-9`. No cases needed quarantine.
+
+## 23. `preflight-warns` r2 `1499344bf` delivery-guard repair-prompt cases
+
+- **Symptom:** on a `git archive` copy of `1499344bf`, two repair-prompt
+  cases in `test/kernel/agent-delivery-guard.test.ts` failed:
+  `delivery guard > omits the verdict and decision lines when a bare done
+  delivers` and `delivery guard > keeps the decision line but no verdict in
+  an architect repair`.
+- **Evidence:** record `01257-i4-preflight-warns-implement-r2` reports
+  `test/kernel/agent-delivery-guard.test.ts` 2 fails on a `git archive` copy
+  of `1499344bf`, and its session log shows
+  `expect(repair).not.toContain("verdict:")` failing at
+  `test/kernel/agent-delivery-guard.test.ts:142:26` (line 106 for the other
+  case). Both tests called `runAgentTurn` without `outcomeSchema` at
+  `1499344bf`; `src/kernel/agent/turn-start.ts:136,160` falls back to the
+  wide `outcomeSchema` (`src/kernel/types/outcome.ts:357`, base plus role
+  fields including `verdict`), while production callers
+  (`src/kernel/flow-turn.ts:193`, `src/kernel/boundary-architect.ts:106`)
+  pass the narrowed per-step schema. On task tip `c5137f4c9`, which includes
+  `full-tests-gate-failures-repair` (`d825dbcab`), five focused direct runs
+  of the file passed 5/5 (5.25s, 9.45s, 10.56s, 14.01s, 24.51s wall). One
+  direct `bun test` run during a host load average of ~41.7 timed out 4/5
+  cases (both named cases at 6756.67ms and 5030.18ms, plus parts 7 and 8)
+  under Bun's 5s per-test default; `scripts/run-tests-run.ts:26,140` runs
+  the gate with `--timeout=60000`.
+- **Class:** buggy test fixtures — both cases omitted the narrowed
+  `outcomeSchema` (`OUTCOME_SCHEMAS.implement` for part 5,
+  `OUTCOME_SCHEMAS.architect` for part 6) that production callers pass, so
+  the launch-folder invocation schema embedded the wide outcome schema whose
+  `verdict` field description contains `verdict:`. Not load-only: the
+  assertion fails deterministically on `1499344bf`, independent of host
+  load. The direct-run timeouts observed on the tip at load ~41.7 are
+  load-only under Bun's 5s default.
+- **Escape path:** the launch-folder schema and field-description bijection
+  run against the actual per-step schema and shipped prompt field files;
+  `scripts/run-tests.ts` retries failed files once with reserved headroom
+  (`33a20b448`), and `config/test-quarantine.json` plus `flaky` gate
+  adjudication cover repeat offenders. The two cases now pass the narrowed
+  schema as production callers do and fail if the repair prompt embeds
+  `verdict:` again.
+- **Disposition:** fixed on the task tip by `full-tests-gate-failures-repair`
+  (`d825dbcab`) in parts 5 and 6; verified in isolation on `c5137f4c9`; no
+  quarantine and no timing change. The load-only direct-run timeouts are
+  closed on evidence with no timing change: the suite runner's 60s per-test
+  timeout replaces Bun's 5s default on gate runs.

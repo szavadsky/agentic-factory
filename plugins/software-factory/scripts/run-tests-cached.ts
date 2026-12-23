@@ -338,7 +338,7 @@ const run = await runProcess({
       ? {
           // Positive because the runner treats a non-positive budget as
           // unset; an already-passed deadline must expire at once instead
-          // of falling back to its 600s default.
+          // of falling back to its default.
           FACTORY_SUITE_TIMEOUT_SEC: String(
             Math.max(gateDeadlineSuiteTimeoutSec, 0.001),
           ),

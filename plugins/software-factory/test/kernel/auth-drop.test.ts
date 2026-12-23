@@ -161,7 +161,7 @@ describe("failed auth probes warn and never rewrite chains", () => {
     } finally {
       cleanup(goal);
     }
-  }, 30_000);
+  }, 180_000);
 
   it("resolves a transiently failing primary as the first tier", async () => {
     const goal = trivialGoal({ fallback: { model: "fake-front-backup" } });
@@ -183,7 +183,7 @@ describe("failed auth probes warn and never rewrite chains", () => {
     } finally {
       cleanup(goal);
     }
-  }, 30_000);
+  }, 180_000);
 
   it("warns, not refuses, when the role's only leg fails auth", async () => {
     const goal = trivialGoal({});
@@ -197,7 +197,7 @@ describe("failed auth probes warn and never rewrite chains", () => {
     } finally {
       cleanup(goal);
     }
-  }, 30_000);
+  }, 180_000);
 
   it("refuses the launch when a leg names an unregistered harness", async () => {
     const goal = makeGoal({
@@ -225,5 +225,5 @@ describe("failed auth probes warn and never rewrite chains", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  }, 180_000);
 });

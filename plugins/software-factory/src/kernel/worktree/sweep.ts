@@ -1,4 +1,4 @@
-/** Removes this goal's disposable worktrees and merge scratch under every registered repo. */
+/** Removes this goal's disposable worktrees, merge scratch and retired launch folders under every registered repo. */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -11,6 +11,7 @@ import type { Repo } from "../../core/git/repo.js";
 import { git } from "../../core/git/exec.js";
 import { parseWorktreeEntries } from "../../core/git/status.js";
 import type { WorktreeEntry } from "../../core/git/types.js";
+import { reclaimLaunchFolders } from "./folder-reclaim.js";
 import { derive } from "../derive.js";
 import { reapGateProcesses } from "../gates.js";
 import type { GoalPaths, TaskStatus } from "../types.js";
@@ -95,6 +96,7 @@ export function reportRemovalFailure(
   key: string,
   slug: string | undefined,
   err: unknown,
+  kind: "worktree" | "launch folder" = "worktree",
 ): void {
   const state = reclaimStateFor(runtime);
   if (slug !== undefined) state.failed.add(slug);
@@ -104,7 +106,7 @@ export function reportRemovalFailure(
   if (state.reported.has(key)) return;
   state.reported.add(key);
   logger.warn(
-    `[factory] reclaim: could not remove worktree ${key}: ${errorMessage(err)}; will retry at the next terminal fact or launch`,
+    `[factory] reclaim: could not remove ${kind} ${key}: ${errorMessage(err)}; will retry at the next terminal fact or launch`,
   );
 }
 
@@ -112,12 +114,13 @@ export function noteRemovalSuccess(
   runtime: SweepRuntime,
   key: string,
   slug?: string,
+  kind: "worktree" | "launch folder" = "worktree",
 ): void {
   const state = reclaimStateFor(runtime);
   state.reported.delete(key);
   state.holders.delete(key);
   if (slug !== undefined) state.failed.delete(slug);
-  logger.info(`[factory] reclaim: removed worktree ${key}`);
+  logger.info(`[factory] reclaim: removed ${kind} ${key}`);
 }
 
 /** Files left in a worktree tree, capped so a huge tree stays cheap to scan. */
@@ -434,31 +437,36 @@ async function sweepBackendWorktrees(
  * Sweeps this goal's disposable worktrees wherever git has them registered, in
  * every repo of the project: task worktrees of merged, finished or cancelled
  * tasks, the manifest-only merge scratch, and (once the goal is not active)
- * each repo's baseline and tester scratch. Parked and unmerged tasks keep
- * theirs, and another goal's worktree is never ours to remove. Returns the
- * absolute paths removed.
+ * each repo's baseline and tester scratch. Also reclaims retired launch
+ * folders: terminal tasks with no open turn, and goal-level roles once the goal
+ * is done. Parked and unmerged tasks keep their worktrees and folders, and
+ * another goal's worktree or folder is never ours to remove. Returns the
+ * absolute worktree paths removed.
  */
 export async function sweepWorktrees(runtime: SweepRuntime): Promise<string[]> {
   const state = await deriveSweepState(runtime);
   const seam = taskTreeSeam(runtime);
-  if (seam) {
-    return sweepBackendWorktrees(runtime, state, seam);
-  }
-  const branchPrefix = `refs/heads/${taskBranchPrefix(runtime)}`;
   const removed: string[] = [];
-  for (const [index, paths] of runtime.repoPaths.entries()) {
-    const repo = runtime.repos[index] ?? runtime.repo;
-    removed.push(
-      ...(await sweepSingleRepo(
-        runtime,
-        repo,
-        paths,
-        state,
-        branchPrefix,
-        scratchSetFor(runtime, index, paths, state),
-      )),
-    );
+  if (seam) {
+    removed.push(...(await sweepBackendWorktrees(runtime, state, seam)));
+  } else {
+    const branchPrefix = `refs/heads/${taskBranchPrefix(runtime)}`;
+    for (const [index, paths] of runtime.repoPaths.entries()) {
+      const repo = runtime.repos[index] ?? runtime.repo;
+      const scratch = scratchSetFor(runtime, index, paths, state);
+      removed.push(
+        ...(await sweepSingleRepo(
+          runtime,
+          repo,
+          paths,
+          state,
+          branchPrefix,
+          scratch,
+        )),
+      );
+    }
   }
+  reclaimLaunchFolders(runtime, state);
   return removed;
 }
 

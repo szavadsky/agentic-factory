@@ -81,6 +81,7 @@ export async function runPmTurn(
       expectation: KERNEL_TURN_STEPS.pm,
       outcomeSchema: kernelStepOutcomeSchema("pm"),
       ...(input.session ? { session: input.session } : {}),
+      ...(input.priorSessionDropped ? { priorSessionDropped: true } : {}),
       ...(input.onLive ? { onLive: input.onLive } : {}),
       ...(input.compact
         ? {

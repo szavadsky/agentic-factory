@@ -2,6 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { git } from "../../core/git/exec.js";
 import { readText, writeTextAtomic } from "../../core/records/io.js";
+import { isJsonObject } from "../../kernel/json-schema.js";
+import type {
+  ArtifactLspConfigFile,
+  ArtifactLspServer,
+} from "../../kernel/artifact-lsp-types.js";
 
 /**
  * Where a turn's cwd receives the artifact LSP config. Hidden and
@@ -40,11 +45,77 @@ async function ignoreInstalledConfig(cwd: string): Promise<void> {
   );
 }
 
+function isStringArray(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) && value.every((entry) => typeof entry === "string")
+  );
+}
+
+/** Validates one harness-agnostic server entry and keeps only its neutral fields. */
+function artifactServer(
+  name: string,
+  value: unknown,
+  configPath: string,
+): ArtifactLspServer {
+  if (
+    !isJsonObject(value) ||
+    typeof value.command !== "string" ||
+    value.command.length === 0 ||
+    !isStringArray(value.args) ||
+    !isStringArray(value.fileTypes) ||
+    value.fileTypes.length === 0 ||
+    (value.settings !== undefined && !isJsonObject(value.settings))
+  ) {
+    throw new Error(
+      `${configPath}: artifact LSP server "${name}" is malformed`,
+    );
+  }
+  return {
+    command: value.command,
+    args: value.args,
+    fileTypes: value.fileTypes,
+    ...(value.settings === undefined ? {} : { settings: value.settings }),
+  };
+}
+
+function parseArtifactLspConfig(
+  configPath: string,
+  text: string,
+): ArtifactLspConfigFile {
+  const parsed: unknown = JSON.parse(text);
+  if (!isJsonObject(parsed) || !isJsonObject(parsed.servers)) {
+    throw new Error(`${configPath}: artifact LSP config has no servers map`);
+  }
+  const servers: Record<string, ArtifactLspServer> = {};
+  for (const [name, server] of Object.entries(parsed.servers)) {
+    servers[name] = artifactServer(name, server, configPath);
+  }
+  return { servers };
+}
+
 /**
- * Installs the canonical config into a turn's cwd. The copy is byte-identical
- * and points at absolute schema paths, so a task worktree and the goal checkout
- * share one config. A missing source is an error: a turn must not run
- * half-configured.
+ * Translates the harness-agnostic config into omp's dialect. omp's built-in
+ * `yamlls` entry would double-validate with the schema store on and no
+ * artifact schemas, so it is disabled; every artifact server is rooted at the
+ * turn's cwd (".").
+ */
+export function ompLspConfig(
+  config: ArtifactLspConfigFile,
+): Record<string, unknown> {
+  const servers: Record<string, Record<string, unknown>> = {
+    yamlls: { disabled: true },
+  };
+  for (const [name, server] of Object.entries(config.servers)) {
+    servers[name] = { ...server, rootMarkers: ["."] };
+  }
+  return { servers };
+}
+
+/**
+ * Installs the artifact LSP config into a turn's cwd as omp reads it: the
+ * harness-agnostic config is translated via {@link ompLspConfig} and written
+ * to `<cwd>/.omp/.lsp.json`. A missing or malformed source is an error: a turn
+ * must not run half-configured.
  */
 export async function installLspConfig(
   cwd: string,
@@ -61,7 +132,13 @@ export async function installLspConfig(
       `${path.join(cwd, ".omp/.lsp.json")} is tracked: the artifact LSP config would overwrite repository content; untrack it or move it aside`,
     );
   }
-  const content = await readText(configPath);
+  const content = `${JSON.stringify(
+    ompLspConfig(
+      parseArtifactLspConfig(configPath, await readText(configPath)),
+    ),
+    null,
+    2,
+  )}\n`;
   await ignoreInstalledConfig(cwd);
   try {
     if ((await readText(target)) === content) return target;

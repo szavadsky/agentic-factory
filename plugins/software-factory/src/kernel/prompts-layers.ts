@@ -20,6 +20,7 @@ import type {
   EffectiveFragment,
   PromptLayer,
   PromptLibrary,
+  PromptVariant,
 } from "./prompts-types.js";
 
 export {
@@ -31,8 +32,8 @@ export {
   overrideIdentity,
 };
 
-/** Prompt templates render through LiquidJS in strict mode (unknown variable/filter is an error); templates live in the package `prompts/` dir under `top/initial/`, `top/resumed/`, `top/messages/` and `include/`, mirrored by every layer.
- * Bare top names resolve per layer to `top/initial/<name>.md` then `top/messages/<name>.md`; `top/resumed/` is named only by full identity (selected on resume); `{% include %}` resolves relative to each layer's `include/`. `<template>.addendum.md` addenda from layers at/more specific than the base supplier stack least-specific first at `{% addendum %}` or appended. `loadPrompts` describes layer order. */
+/** Prompt templates render through LiquidJS in strict mode (unknown variable/filter is an error); templates live in the package `prompts/` dir under `top/initial/`, `top/resumed/`, `top/resumed-denovo/`, `top/messages/` and `include/`, mirrored by every layer.
+ * Bare top names resolve per layer to `top/initial/<name>.md` then `top/messages/<name>.md`; `top/resumed/` and `top/resumed-denovo/` are selected per turn variant (falling back to `initial` when absent or outranked by a more specific `top/initial/<name>` or its `.addendum.md` without a matching variant base or addendum); `{% include %}` resolves relative to each layer's `include/`. `<template>.addendum.md` addenda from layers at/more specific than the base supplier stack least-specific first at `{% addendum %}` or appended. `loadPrompts` describes layer order. */
 
 function resolveWithExt(dir: string, file: string, ext: string): string {
   return path.resolve(dir, file.endsWith(ext) ? file : file + ext);
@@ -50,10 +51,18 @@ function initialRankOf(layers: readonly PromptLayer[], name: string): number {
   );
 }
 
-/** The `top/resumed/` identity a bare `name` resolves to, or undefined: resumed wins only when its layer is at least as specific as the most specific layer supplying `top/initial/<name>` or its addendum, and no overrides layer supplies the initial. */
-export function resumedIdentityOf(
+/**
+ * The `top/<variant>/` identity a bare `name` resolves to, or undefined:
+ * optional variants (`resumed`, `resumed-denovo`) win only when their most
+ * specific base or addendum layer is at least as specific as the most specific
+ * layer supplying `top/initial/<name>` or its addendum, and no overrides layer
+ * supplies the initial. This keeps repo addenda on `top/initial/` from being
+ * silently bypassed by a shipped variant template.
+ */
+export function variantIdentityOf(
   layers: readonly PromptLayer[],
   name: string,
+  variant: Exclude<PromptVariant, "initial">,
 ): string | undefined {
   const initial = `top/initial/${name}`;
   if (
@@ -63,11 +72,24 @@ export function resumedIdentityOf(
   ) {
     return undefined;
   }
-  const resumed = `top/resumed/${name}`;
-  const rank = layers.findIndex((layer) => layerSupplies(layer, resumed));
-  if (rank < 0) return undefined;
+  const identity = `top/${variant}/${name}`;
+  if (!layers.some((layer) => layerSupplies(layer, identity))) {
+    return undefined;
+  }
+  const rank = layers.findIndex(
+    (layer) =>
+      layerSupplies(layer, identity) || layerHasAddendum(layer, identity),
+  );
   const initialRank = initialRankOf(layers, name);
-  return initialRank < 0 || rank <= initialRank ? resumed : undefined;
+  return initialRank < 0 || rank <= initialRank ? identity : undefined;
+}
+
+/** The `top/resumed/` identity a bare `name` resolves to, or undefined. */
+export function resumedIdentityOf(
+  layers: readonly PromptLayer[],
+  name: string,
+): string | undefined {
+  return variantIdentityOf(layers, name, "resumed");
 }
 
 /** The bare `top/resumed/` names `layer` supplies on disk, added to `into`. */
@@ -275,18 +297,28 @@ export function loadFragment(
   return loadByIdentity(layers, resolveIdentity(layers, fragment));
 }
 
-/** The fragment a turn names first: a resumed turn uses a bare prompt's `top/resumed/` template when available (its layer at least as specific as the initial/addendum supplier, no config override on the initial); any other fragment is unchanged. */
+/**
+ * The fragment a turn names first: `resumed` selects `top/resumed/<name>` and
+ * `resumed-denovo` selects `top/resumed-denovo/<name>` when available and not
+ * outranked by a more specific `top/initial/<name>` or its addendum (with no
+ * config override on the initial); otherwise it falls back to `prompt`.
+ */
 export function firstAskFragment(
   library: PromptLibrary,
   prompt: string,
-  resumed: boolean,
+  variant: boolean | PromptVariant,
 ): string {
+  const resolved: PromptVariant =
+    typeof variant === "boolean" ? (variant ? "resumed" : "initial") : variant;
   const name = normalizeIdentity(prompt);
-  if (resumed && !name.includes("/")) {
-    if (library.resumedIdentity !== undefined) {
+  if (resolved !== "initial" && !name.includes("/")) {
+    if (library.variantIdentity !== undefined) {
+      return library.variantIdentity(name, resolved) ?? prompt;
+    }
+    if (resolved === "resumed" && library.resumedIdentity !== undefined) {
       return library.resumedIdentity(name) ?? prompt;
     }
-    const identity = `top/resumed/${name}`;
+    const identity = `top/${resolved}/${name}`;
     if (library.has?.(identity) === true) return identity;
   }
   return prompt;

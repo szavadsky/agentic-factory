@@ -48,7 +48,7 @@ describe("KERNEL0 scenario over every artifact backend", () => {
       } finally {
         removeGoal(goal);
       }
-    }, 180_000);
+    }, 300_000);
 
     it.skipIf(process.platform === "win32")(
       "aborts a mid-batch conflict and replays per sha with the same report",
@@ -304,7 +304,7 @@ describe("KERNEL0 scenario over every artifact backend", () => {
           repo.cleanup();
         }
       },
-      240_000,
+      300_000,
     );
   });
 });

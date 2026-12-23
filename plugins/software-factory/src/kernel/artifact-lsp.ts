@@ -4,14 +4,17 @@ import { pathToFileURL } from "node:url";
 import { readYaml, writeTextAtomic } from "../core/records/io.js";
 import { scriptPath } from "../core/package-root.js";
 import { goalSchemasDir } from "./outcome-schemas.js";
-import { writeKernelSchemas } from "./schemas.js";
-import type { ArtifactLspFiles } from "./artifact-lsp-types.js";
+import { kernelSchemaFileName, writeKernelSchemas } from "./schemas.js";
+import type {
+  ArtifactLspConfigFile,
+  ArtifactLspFiles,
+} from "./artifact-lsp-types.js";
 import type { FieldDescriptionSource } from "./field-descriptions-types.js";
 
 /**
- * The YAML language server omp's built-in `yamlls` entry names. omp does not
- * ship the server, so the artifact config runs a portable Bun launcher that
- * prefers a provisioned yaml-language-server 2.0.0 and falls back to
+ * The YAML language server binary name. omp's built-in `yamlls` entry names
+ * it and does not ship it, so the artifact config runs a portable Bun launcher
+ * that prefers a provisioned yaml-language-server 2.0.0 and falls back to
  * `bun x` with a writable temp cache.
  */
 export const YAML_LSP_BINARY = "yaml-language-server";
@@ -261,9 +264,9 @@ export function yamlLspLauncher(): string | undefined {
   return Bun.which(YAML_LSP_COMMAND, { PATH: pathEnv }) ?? undefined;
 }
 
-/** Canonical config inside the artifact folder, readable by any cwd-rooted harness or editor. */
+/** Harness-agnostic LSP config inside the goal artifact folder, from the kernel schemas. */
 export function artifactLspConfigPath(goalDir: string): string {
-  return path.join(goalDir, ".omp", "lsp.json");
+  return path.join(goalDir, "lsp.json");
 }
 
 /** The frontmatter server omp starts for task files; Markdown is not a YAML document. */
@@ -272,16 +275,17 @@ function frontmatterServerScript(): string {
 }
 
 /**
- * One omp LSP config for the artifact folder: the kernel schemas cover the
- * YAML artifacts, and the frontmatter server covers task files, whose
- * Markdown body yamlls would validate as a second YAML document.
+ * One harness-agnostic LSP config for the artifact folder: the kernel schemas
+ * cover the YAML artifacts, and the frontmatter server covers task files,
+ * whose Markdown body yamlls would validate as a second YAML document.
+ * Harness adapters add their own discovery fields when installing it.
  */
 export function artifactLspConfig(
   goalDir: string,
   recordsDir: string,
   declaredOutcomes: string[] = [],
   flowOutcomePaths: string[] = [],
-): Record<string, unknown> {
+): ArtifactLspConfigFile {
   const dir = path.resolve(goalDir);
   const records = path.resolve(recordsDir);
   const schemas = goalSchemasDir(dir);
@@ -314,34 +318,26 @@ export function artifactLspConfig(
   ];
   return {
     servers: {
-      // omp's built-in yamlls would also run, with the schema store on and no
-      // artifact schemas; our entry owns YAML validation for the goal.
-      yamlls: { disabled: true },
       "factory-artifacts": {
         command: YAML_LSP_COMMAND,
         args: [yamlLspLauncherScript(), YAML_LSP_SPEC, "--stdio"],
         fileTypes: [".yaml", ".yml"],
-        // The config is installed into whichever cwd runs the turn; "." is that cwd.
-        rootMarkers: ["."],
         settings: {
           yaml: {
             validate: true,
             schemaStore: { enable: false },
             schemas: {
-              [schemaKey(path.join(schemas, "outcome.schema.json"))]: [
-                ...new Set(outcomePatterns),
-              ],
-              [schemaKey(path.join(schemas, "hold.schema.json"))]: globPatterns(
-                dirBase,
-                [
+              [schemaKey(path.join(schemas, kernelSchemaFileName("outcome")))]:
+                [...new Set(outcomePatterns)],
+              [schemaKey(path.join(schemas, kernelSchemaFileName("hold")))]:
+                globPatterns(dirBase, [
                   exactSegment("mailbox"),
                   exactSegment("holds"),
                   [wildcardPart("*"), literalPart(".yaml")],
-                ],
-              ),
-              [schemaKey(path.join(schemas, "class.schema.json"))]:
+                ]),
+              [schemaKey(path.join(schemas, kernelSchemaFileName("class")))]:
                 globPatterns(dirBase, [exactSegment("class.yaml")]),
-              [schemaKey(path.join(schemas, "infra.schema.json"))]:
+              [schemaKey(path.join(schemas, kernelSchemaFileName("infra")))]:
                 globPatterns(dirBase, [exactSegment("infra.yaml")]),
             },
           },
@@ -353,16 +349,15 @@ export function artifactLspConfig(
         // `tasks/` elsewhere in the repository is not a task artifact.
         args: [frontmatterServerScript(), path.join(dir, "tasks")],
         fileTypes: [".md"],
-        rootMarkers: ["."],
       },
     },
   };
 }
 
 /**
- * Writes the schemas and the canonical config into the goal's artifact
- * folder, scoping outcome validation to `recordsDir` and sourcing field
- * descriptions from `fieldSource` when provided.
+ * Writes the kernel schemas and the harness-agnostic LSP config into the
+ * goal's artifact folder, scoping outcome validation to `recordsDir` and
+ * sourcing field descriptions from `fieldSource` when provided.
  */
 // flow-declared record-relative paths mapped as `recordsDir/**/<path>` before any record exists.
 export async function writeArtifactLsp(

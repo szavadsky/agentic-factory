@@ -85,5 +85,6 @@ async function runAgentTurnInner(
   await retryOverflow(state);
   await assessTurn(state, false);
   await repairLoop(state);
+  state.baseline.settle();
   return finalizeTurn(state);
 }

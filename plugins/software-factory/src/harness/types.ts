@@ -260,6 +260,11 @@ export interface TurnRequest {
   cwd: string;
   system?: string;
   prompt: string;
+  /**
+   * De-novo ask sent when a resumed launch cannot load its session and
+   * retries fresh inside the same harness call.
+   */
+  denovoPrompt?: string;
   session?: SessionRef;
   /** Same-harness fallback chain, tried in order after the primary. */
   fallbacks?: ModelRef[];
@@ -303,6 +308,12 @@ export interface TurnRequest {
    * harness that cannot steer never calls it.
    */
   onLive?: (agents: LiveAgents) => void;
+  /**
+   * Called once the harness knows the model received this turn's prompt: its
+   * first output answering it. A turn that ends before that never calls it.
+   * May be called again by a retry inside the same turn.
+   */
+  onPromptDelivered?: () => void;
   /**
    * Streamed usage from the active attempt while the turn is running. Each
    * call reports the active attempt's cumulative usage so far; a completed

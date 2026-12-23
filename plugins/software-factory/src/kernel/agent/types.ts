@@ -12,11 +12,11 @@ import type {
   Usage,
 } from "../../harness/types.js";
 import type { TurnTarget } from "../flow-context.js";
-import type { Timeouts } from "../types/flow.js";
 import type { TierSlotUse } from "../flow-types.js";
 import type { OutcomeExpectation } from "../outcome.js";
 import type { pricedServed } from "../pricing.js";
 import type { PoolCall, PoolReset } from "../quota-pools-types.js";
+import type { Timeouts } from "../types/flow.js";
 import type {
   KernelRuntime,
   Outcome,
@@ -28,6 +28,7 @@ import type {
   TurnRecord,
 } from "../types.js";
 import type { measurePack } from "./chain.js";
+import type { LaunchBaseline } from "./launch-baseline.js";
 import type { LaunchFolderSession } from "./launch-folder.js";
 
 export interface AgentTurnSpec {
@@ -76,6 +77,17 @@ export interface AgentTurnSpec {
   session?: SessionRef;
   /** A prior session the turn could not resume, so it starts fresh and its ask carries the resume fragment. */
   droppedSession?: SessionRef;
+  /**
+   * A prior session existed for this turn but must not be offered to any leg
+   * (declined `resumableRef`, crash relaunch); fresh legs select
+   * `resumed-denovo` (falling back to `initial`).
+   */
+  priorSessionDropped?: boolean;
+  /**
+   * Launch-cause messages appended after the rendered template ask rather than
+   * folded into template prose (e.g. cleanliness-revision guidance).
+   */
+  appendMessages?: readonly string[];
   /**
    * The session was started by another prompt and this turn's resumed
    * template is not written for it, so every leg sends the initial variant.
@@ -169,6 +181,10 @@ export type PickedLeg =
 /** One ask rendered for dispatch and the immediate map bytes it points to. */
 export interface ChainInstruction {
   prompt: string;
+  /** De-novo ask prepared at the same launch folder for in-launch lost-resume retries. */
+  denovoPrompt?: string;
+  /** Called once the harness delivered this ask to the model. */
+  onDelivered?: () => void;
 }
 
 /** Actual first dispatched payload of a turn: UTF-8 bytes of the instruction and its map. */
@@ -186,15 +202,24 @@ export interface ChainDispatch {
 export type ChainAsk =
   | string
   | ChainInstruction
-  | ((resumes: boolean, note?: string) => string | ChainInstruction);
+  | ((
+      resumes: boolean,
+      note?: string,
+      hadPrior?: boolean,
+    ) => string | ChainInstruction);
 
 export interface AgentTurnState {
   runtime: KernelRuntime;
   spec: AgentTurnSpec;
   started: TurnRecord;
   launchFolder: LaunchFolderSession;
+  baseline: LaunchBaseline;
   outcomePath: string;
-  promptFor: (resumes: boolean, note?: string) => ChainInstruction;
+  promptFor: (
+    resumes: boolean,
+    note?: string,
+    hadPrior?: boolean,
+  ) => ChainInstruction;
   /** First actually dispatched leg, once one ran; absent when every leg skipped. */
   dispatch?: ChainDispatch;
   pack: Awaited<ReturnType<typeof measurePack>>;
@@ -225,8 +250,13 @@ export interface AgentTurnState {
 }
 
 export interface TurnPreparation {
-  promptFor: (resumes: boolean, note?: string) => ChainInstruction;
+  promptFor: (
+    resumes: boolean,
+    note?: string,
+    hadPrior?: boolean,
+  ) => ChainInstruction;
   launchFolder: LaunchFolderSession;
+  baseline: LaunchBaseline;
   pack: Awaited<ReturnType<typeof measurePack>>;
   timeouts: Timeouts;
   planWho: string;

@@ -3,69 +3,9 @@ import path from "node:path";
 import { parseJsonLine, parseJsonLines } from "../../core/json.js";
 import { scrubSecrets } from "../details.js";
 import type { Usage } from "../types.js";
-import { zeroUsage } from "../usage.js";
 import type { AcpxUsageFields } from "./config.js";
+import { usageFromAcpxResult } from "./result-usage.js";
 import type { AcpxError, AcpxTurnSummary } from "./types.js";
-
-function number(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0
-    ? value
-    : 0;
-}
-
-const DEFAULT_USAGE_FIELDS: Required<AcpxUsageFields> = {
-  input: ["inputTokens"],
-  cacheRead: ["cachedReadTokens"],
-  cacheWrite: ["cachedWriteTokens", "cacheCreationInputTokens"],
-  output: ["outputTokens"],
-  thought: ["thoughtTokens"],
-};
-
-function first(source: Record<string, unknown>, names: string[]): number {
-  for (const name of names) {
-    const value = source[name];
-    if (typeof value === "number") return number(value);
-  }
-  return 0;
-}
-
-/**
- * Token counts come from the prompt result; an absent usage stays unknown.
- * Reasoning stays disjoint from text output, as in the omp adapter. Field
- * names come from config; the defaults cover the probed agents.
- */
-export function usageFromAcpxResult(
-  raw: unknown,
-  fields?: AcpxUsageFields,
-): Usage {
-  const usage = zeroUsage();
-  if (!raw || typeof raw !== "object") return usage;
-  const source = raw as Record<string, unknown>;
-  const names = { ...DEFAULT_USAGE_FIELDS, ...fields };
-  const output = first(source, names.output);
-  const reasoning = first(source, names.thought);
-  usage.in = first(source, names.input);
-  usage.cacheRead = first(source, names.cacheRead);
-  usage.cacheWrite5m = first(source, names.cacheWrite);
-  // Some agents count thought inside output; others count it on top and
-  // report totalTokens = input+output+reasoning+cache read/write. That total
-  // is the only field that separates the two shapes; without it the inside
-  // shape is assumed (config/acpx-verify.md §3). Reading it wrong moves
-  // tokens between `out` and `reasoningOut` and drops them from the priced total.
-  const total = first(source, ["totalTokens"]);
-  const thoughtSeparate =
-    reasoning > 0 &&
-    total ===
-      usage.in +
-        usage.cacheRead +
-        usage.cacheWrite5m +
-        usage.cacheWrite1h +
-        output +
-        reasoning;
-  usage.out = thoughtSeparate ? output : Math.max(0, output - reasoning);
-  usage.reasoningOut = reasoning;
-  return usage;
-}
 
 /**
  * ACP `usage_update.cost` is the session-cumulative figure in USD, not this
@@ -281,10 +221,16 @@ export class AcpxTranscriptParser {
   private costUsd?: number;
   private readonly fields?: AcpxUsageFields;
   private readonly onUsage?: (usage: Usage) => void;
+  private readonly onDelivered?: () => void;
 
-  constructor(fields?: AcpxUsageFields, onUsage?: (usage: Usage) => void) {
+  constructor(
+    fields?: AcpxUsageFields,
+    onUsage?: (usage: Usage) => void,
+    onDelivered?: () => void,
+  ) {
     this.fields = fields;
     this.onUsage = onUsage;
+    this.onDelivered = onDelivered;
   }
 
   /** Whether the prompt result settled; a settled-but-live child is yielded. */
@@ -351,6 +297,15 @@ export class AcpxTranscriptParser {
   private feedUpdate(params: unknown): void {
     const notification = objectValue(params);
     const update = objectValue(notification?.update);
+    // Updates replayed while a session loads precede the prompt request.
+    if (
+      this.promptId !== undefined &&
+      (update?.sessionUpdate === "agent_message_chunk" ||
+        update?.sessionUpdate === "agent_thought_chunk" ||
+        update?.sessionUpdate === "tool_call")
+    ) {
+      this.onDelivered?.();
+    }
     if (typeof notification?.sessionId === "string")
       this.sessionId = notification.sessionId;
     if (update?.sessionUpdate === "usage_update") {
@@ -411,6 +366,7 @@ export class AcpxTranscriptParser {
     this.promptResult = result;
     if (typeof result.sessionId === "string") this.sessionId = result.sessionId;
     this.flush();
+    if (result.stopReason !== "cancelled") this.onDelivered?.();
     if (result.usage !== undefined) this.emitUsage();
     return true;
   }

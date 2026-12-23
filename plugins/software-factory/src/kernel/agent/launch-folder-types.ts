@@ -36,6 +36,14 @@ export interface PreparedFolderAsk {
   files: Record<string, string>;
 }
 
+/** One referenced file changed since the owner's last delivered launch. */
+export interface ReferencedChange {
+  /** Absolute path of the referenced file. */
+  path: string;
+  /** Unified diff from the delivered content to the current one. */
+  diff: string;
+}
+
 /** Metadata a turn contributes to its launch folder's manifest. */
 export type LaunchFolderMeta = Pick<
   RecordStart,

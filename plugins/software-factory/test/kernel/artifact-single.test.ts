@@ -92,7 +92,7 @@ describe("artifact single location", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  }, 180_000);
 });
 
 async function writesNoArtifactContentAtTwoPathsPart1(

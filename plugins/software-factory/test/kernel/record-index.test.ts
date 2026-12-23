@@ -174,7 +174,7 @@ describe("record index", () => {
 
   afterEach(() => {
     fs.rmSync(goalDir, { recursive: true, force: true });
-  });
+  }, 180_000);
   registerRecordIndexPart1();
   registerRecordIndexPart2();
 });

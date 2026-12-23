@@ -16,14 +16,14 @@ import {
 } from "../flow-context.js";
 import { hasStopFile } from "../launch-bounds.js";
 import { type PoolReset, takePoolCall } from "../quota-pools.js";
-import type { KernelRuntime } from "../types.js";
 import type { Timeouts } from "../types/flow.js";
+import type { KernelRuntime } from "../types.js";
+import { chainStop, pickLeg, releaseAbandonedProbes } from "./chain-leg.js";
 import {
   absorbChainCall,
   cancelledTurnResult,
   chainOutcome,
 } from "./chain-result.js";
-import { chainStop, pickLeg, releaseAbandonedProbes } from "./chain-leg.js";
 import {
   fallbackNote,
   legSession,
@@ -116,12 +116,13 @@ function askFor(
   ask: ChainAsk,
   resumes: boolean,
   note: string,
+  hadPrior = false,
 ): ChainInstruction {
   const selected =
     typeof ask === "string"
       ? ask
       : typeof ask === "function"
-        ? ask(resumes, note)
+        ? ask(resumes, note, hadPrior)
         : ask;
   return typeof selected === "string"
     ? { prompt: withFallbackNote(selected, note) }
@@ -168,7 +169,7 @@ async function retryRefusedResume(
     spec,
     tier,
     call,
-    askFor(ask, false, fallbackNote(runtime.prompts)).prompt,
+    askFor(ask, false, fallbackNote(runtime.prompts), true),
     undefined,
     outcomePath,
     timeouts,
@@ -233,6 +234,26 @@ function latchFailedStop(runtime: KernelRuntime, tier: Tier, stop: Stop): void {
  * gets the resume fragment inside its launch-folder ask before dispatch, unless
  * the ask already carries it.
  */
+function hadPriorSession(
+  resumed: SessionRef | undefined,
+  spec: AgentTurnSpec,
+  chainSession: SessionRef | undefined,
+  droppedSession: SessionRef | undefined,
+  current: SessionRef | undefined,
+  priorSession: SessionRef | undefined,
+): boolean {
+  return (
+    resumed === undefined &&
+    (chainSession !== undefined ||
+      droppedSession !== undefined ||
+      current !== undefined ||
+      priorSession !== undefined ||
+      spec.session !== undefined ||
+      spec.droppedSession !== undefined ||
+      spec.priorSessionDropped === true)
+  );
+}
+
 export async function callChain(
   runtime: KernelRuntime,
   spec: AgentTurnSpec,
@@ -299,10 +320,19 @@ export async function callChain(
         priorSession,
         previousRefused,
       );
+      const hadPrior = hadPriorSession(
+        resumed,
+        spec,
+        chainSession,
+        droppedSession,
+        current,
+        priorSession,
+      );
       const selected = askFor(
         ask,
         resumed !== undefined,
         fallbackNoteFor(runtime, noteEdited, fallbackCache),
+        hadPrior,
       );
       const stopped = chainStop(runtime, spec);
       if (stopped !== undefined) {
@@ -317,7 +347,7 @@ export async function callChain(
         spec,
         tier,
         gate.call,
-        selected.prompt,
+        selected,
         resumed,
         outcomePath,
         timeouts,

@@ -15,9 +15,9 @@ import { request } from "./acpx-request.js";
 import { createAcpxStub } from "./acpx-stub.js";
 import type { AcpxStub } from "./acpx-stub-types.js";
 
-// Above the shared 30s wall: a stuck acpx command then fails on the harness's
-// own diagnostic instead of racing bun's 5s default under parallel load.
-setDefaultTimeout(60_000);
+// Above the shared 30s wall and the runner's 60s cap: a stuck acpx command
+// still fails here instead of flaking under multi-worktree parallel load.
+setDefaultTimeout(180_000);
 
 const AGENT_A_ACPX: AcpxConfig = {
   agent: "agent-a",

@@ -7,8 +7,12 @@
 import { positiveSecEnv } from "./run-tests-env.js";
 import { remainingSuiteTimeoutSec } from "./run-tests-slot-admission.js";
 
-/** Default sweep timeout (seconds) for `--suite` runs when unset externally. */
-export const DEFAULT_SUITE_TIMEOUT_SEC = 600;
+/**
+ * Default sweep timeout (seconds) for `--suite` runs when unset externally.
+ * A hang backstop, above the slowest loaded suite wall (agent-flow ran 1015 s
+ * at load 30), matching the slow suites' gate walls.
+ */
+export const DEFAULT_SUITE_TIMEOUT_SEC = 1800;
 
 /**
  * Default bounded headroom (seconds) reserved for the single focused retry of
@@ -57,8 +61,7 @@ export function formatBudgetSec(sec: number): string {
 /**
  * Compute sweep, retry, and outer budgets:
  * - Unbounded runs keep sweep, retry, and outer deadlines at `Infinity`.
- * - Default `--suite` runs keep the full 600s sweep wall so a green sweep's
- *   bound is unchanged, and give a red sweep's retry its own 120s headroom.
+ * - Default `--suite` runs give the sweep the full default wall and a red sweep's retry its own 120s headroom.
  * - Externally imposed timeouts reserve `min(DEFAULT_RETRY_HEADROOM_SEC,
  *   suiteTimeoutSec * MAX_RETRY_SHARE)` inside the timeout for retry so sweep
  *   consumption cannot starve retry while total wall stays within the bound.

@@ -5,7 +5,7 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { resumeNote } from "../../src/kernel/flow-context-sessions.js";
-import { loadPromptLibrary } from "../../src/kernel/prompts.js";
+import { loadPrompts } from "../../src/kernel/prompts.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
@@ -280,26 +280,32 @@ function registerEditedFallbackNearCapNote(): void {
     });
     const fixtureDir = makeTmp("factory-launch-folder-overlay-");
     try {
-      fs.mkdirSync(path.join(fixtureDir, "top", "messages"), {
+      const overlayDir = path.join(fixtureDir, ".factory", "prompts");
+      fs.mkdirSync(path.join(overlayDir, "top", "messages"), {
+        recursive: true,
+      });
+      fs.mkdirSync(path.join(overlayDir, "top", "initial"), {
         recursive: true,
       });
       fs.writeFileSync(
-        path.join(fixtureDir, "top", "messages", "resume.md"),
+        path.join(overlayDir, "top", "messages", "resume.md"),
         "- resume: assess status first, keep going\n",
         "utf8",
       );
       fs.writeFileSync(
-        path.join(fixtureDir, "top", "messages", "launch-folder.md"),
+        path.join(overlayDir, "top", "messages", "launch-folder.md"),
         "Prepared for this turn: `{{launch_folder}}`\nCUSTOM-FOLDER `{{launch_folder}}` MANIFEST `{{launch_manifest}}` OUTCOME `{{outcome_path}}`\n",
         "utf8",
       );
-      t.runtime.prompts = loadPromptLibrary({
-        builtinDir: fixtureDir,
-        overrides: {
-          "top/initial/implementer":
-            "- worktree: `{{worktree}}`\n- findings: `{{findings}}`\n",
-        },
-        defaults: { ...t.runtime.prompts.defaults },
+      fs.writeFileSync(
+        path.join(overlayDir, "top", "initial", "implementer.md"),
+        "- worktree: `{{worktree}}`\n- findings: `{{findings}}`\n",
+        "utf8",
+      );
+      t.runtime.prompts = loadPrompts(t.runtime.configs.process, fixtureDir, {
+        aliases: t.runtime.configs.run.aliases,
+        run: t.runtime.configs.run,
+        repo: t.runtime.configs.repo,
       });
       const note = resumeNote(t.runtime.prompts, "fallback").trim();
       expect(note.length).toBeGreaterThan(0);

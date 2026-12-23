@@ -42,6 +42,7 @@ const CONFIGURED_PROMPTS = [
   "architect-subarchitects",
   "bootstrap-assignment",
   "browser-qa",
+  "cleanliness-revision",
   "codereview",
   "delivery-repair",
   "decider",

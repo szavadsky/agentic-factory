@@ -176,8 +176,9 @@ export interface OmpHarnessOptions {
   recordsRoot?: string;
   readyTimeoutMs?: number;
   /**
-   * Canonical artifact LSP config. When set, each turn installs it into the
-   * turn cwd and omp runs without `--no-lsp`; absent keeps LSP off.
+   * Harness-agnostic artifact LSP config generated into the goal folder. When
+   * set, each turn installs its omp form into the turn cwd and omp runs
+   * without `--no-lsp`; absent keeps LSP off.
    */
   lspConfig?: string;
 }

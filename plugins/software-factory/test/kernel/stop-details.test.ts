@@ -58,7 +58,7 @@ function registerInfraStopDetailsPart1(): void {
         });
       },
     });
-  }, 60_000);
+  }, 180_000);
 }
 
 function registerInfraStopDetailsPart2(): void {
@@ -80,7 +80,7 @@ function registerInfraStopDetailsPart2(): void {
         });
       },
     });
-  }, 60_000);
+  }, 180_000);
 }
 
 function registerInfraStopDetailsPart3(): void {
@@ -103,7 +103,7 @@ function registerInfraStopDetailsPart3(): void {
         );
       },
     });
-  }, 60_000);
+  }, 180_000);
 }
 
 function registerInfraStopDetailsPart4(): void {
@@ -168,5 +168,5 @@ function registerInfraStopDetailsPart4(): void {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  }, 180_000);
 }

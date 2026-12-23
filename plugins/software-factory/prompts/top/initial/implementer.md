@@ -1,8 +1,4 @@
 {%- comment -%}scope: turn{%- endcomment -%}
-{%- if cleanliness_revision == "true" -%}
-{% include 'turn/cleanliness-revision' %}
-
-{% endif -%}
 {%- include 'author/implementer/body' -%}
 
 {%- if env_notes != '' -%}

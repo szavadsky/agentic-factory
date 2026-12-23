@@ -5,6 +5,7 @@ import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import { frontClassTypesVar } from "../../src/kernel/front-type.js";
+import { OUTCOME_SCHEMAS } from "../../src/kernel/outcome-schemas.js";
 import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
 import { setupAgentRuntime } from "./agent-runtime-fixtures.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
@@ -99,6 +100,7 @@ function registerDeliveryGuardPart5(): void {
         meta: { iteration: 1, slug: "a", step: "implement", round: 1 },
         vars: implementerVars,
         expectation: "any",
+        outcomeSchema: OUTCOME_SCHEMAS.implement,
       });
 
       expect(fake.calls).toHaveLength(2);
@@ -134,6 +136,7 @@ function registerDeliveryGuardPart6(): void {
         meta: { iteration: 1, slug: "a", step: "architect", round: 1 },
         vars,
         expectation: "architect",
+        outcomeSchema: OUTCOME_SCHEMAS.architect,
       });
 
       expect(fake.calls).toHaveLength(2);

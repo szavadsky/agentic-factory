@@ -178,7 +178,7 @@ function registerPackageOnlyExportGatePart1(): void {
       run(fixture.pkg, "bun", ["scripts/run-tests.ts", "--suite", "fast"]).code,
     ).not.toBe(0);
     expect(gate(fixture, "fast").code).toBe(0);
-  }, 120_000);
+  }, 180_000);
 }
 
 function registerPackageOnlyExportGatePart2(): void {
@@ -413,7 +413,7 @@ function registerPackageOnlyExportGatePart6(): void {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 60_000);
+  }, 180_000);
 
   it("rewrites absolute export paths in the SARIF report written to FACTORY_SARIF_PATH", () => {
     const root = makeTmp("gate-export-sarif-");

@@ -1,4 +1,4 @@
-/** Reclaiming one task's trees at its terminal fact, mid-launch. */
+/** Reclaiming one task's trees and launch folders at its terminal fact, mid-launch. */
 
 import fs from "node:fs";
 import { canonicalPath } from "../../core/fs.js";
@@ -17,10 +17,12 @@ import {
   tryRemoveWorktree,
 } from "./sweep.js";
 import { taskTreeSeam } from "./backend.js";
+import { reclaimLaunchFolders } from "./folder-reclaim.js";
 import { repoTaskWorktreePath, taskBranchPrefix } from "./names.js";
 import type { SweepRuntime, SweepState, TaskTreeSeam } from "./types.js";
+import { reclaimTaskBaseline } from "../agent/launch-baseline.js";
 
-/** Reclaims one slug's trees when its derived status is terminal and no record of the slug is open. */
+/** Reclaims one slug's trees and launch folders when its derived status is terminal and no record of the slug is open. */
 async function reclaimSlug(
   runtime: SweepRuntime,
   state: SweepState,
@@ -32,10 +34,16 @@ async function reclaimSlug(
     return [];
   }
   if (state.records.some((r) => r.slug === slug && !r.endedAt)) return [];
+  reclaimTaskBaseline(runtime.paths.recordsDir, slug);
   const seam = taskTreeSeam(runtime);
-  return seam
-    ? reclaimBackendTree(runtime, seam, slug)
-    : reclaimKernelTrees(runtime, slug);
+  const removed = seam
+    ? await reclaimBackendTree(runtime, seam, slug)
+    : await reclaimKernelTrees(runtime, slug);
+  const wtFailed = reclaimStateFor(runtime).failed.has(slug);
+  const folders = reclaimLaunchFolders(runtime, state, slug);
+  if (wtFailed || folders.failed) reclaimStateFor(runtime).failed.add(slug);
+  else reclaimStateFor(runtime).failed.delete(slug);
+  return removed;
 }
 
 async function reclaimBackendTree(
@@ -155,16 +163,16 @@ async function reclaimKernelRepoTrees(
 }
 
 /**
- * Reclaims a task's trees at its terminal fact (merged, cancelled, finished):
- * only when the derived status is terminal and no turn of the slug is open.
- * Parked tasks keep their trees, so a tree a pending kept-land or steward
- * resolve needs survives until a terminal fact lands without it. Branches
- * stay. A failed removal is reported once, retried at the next terminal
- * fact (every slug still in the failed set is retried first) or the next
- * launch sweep, and never throws: any error raised anywhere in this function
- * (for example a store read failure while deriving state) is reported as a
- * removal failure and yields no removed paths. Returns the canonical paths
- * removed.
+ * Reclaims a task's trees and launch folders at its terminal fact (merged,
+ * cancelled, finished): only when the derived status is terminal and no turn
+ * of the slug is open. Parked tasks keep their trees and folders, so a tree
+ * or folder a pending kept-land or steward resolve needs survives until a
+ * terminal fact lands without it. Branches stay. A failed removal is
+ * reported once, retried at the next terminal fact (every slug still in the
+ * failed set is retried first) or the next launch sweep, and never throws:
+ * any error raised anywhere in this function (for example a store read
+ * failure while deriving state) is reported as a removal failure and yields
+ * no removed paths. Returns the canonical worktree paths removed.
  */
 export async function reclaimTaskTree(
   runtime: SweepRuntime,

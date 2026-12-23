@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { aliasTiers, escalateToCycle } from "../../src/kernel/alias-tiers.js";
@@ -15,6 +15,10 @@ import {
   preflightFixture,
   preflightRefusal,
 } from "./preflight-helpers.js";
+
+// Fixture tests create temp git repos and run full preflight (observed at
+// 60.0s under load 22); match the 180s budget so load spikes do not flake.
+setDefaultTimeout(180_000);
 
 function registerPreFlightPart36(): void {
   it("refuses a fallback that names no alias", async () => {

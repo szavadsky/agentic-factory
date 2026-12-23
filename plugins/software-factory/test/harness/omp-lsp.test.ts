@@ -4,7 +4,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createRealHarnesses } from "../../src/cli/harnesses.js";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
-import { turnLspConfigPath } from "../../src/harness/omp/lsp.js";
+import { ompLspConfig, turnLspConfigPath } from "../../src/harness/omp/lsp.js";
 import { writeArtifactLsp } from "../../src/kernel/artifact-lsp.js";
 import { FrameReader, sendFrame } from "../helpers/lsp-frames.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
@@ -282,8 +282,8 @@ async function runOmpTurnWithLsp(
   expect(result.stop.kind).toBe("done");
   expect(argv(f.argvFile)).not.toContain("--no-lsp");
   const installed = turnLspConfigPath(f.cwd);
-  expect(fs.readFileSync(installed, "utf8")).toBe(
-    fs.readFileSync(config, "utf8"),
+  expect(JSON.parse(fs.readFileSync(installed, "utf8"))).toEqual(
+    ompLspConfig(JSON.parse(fs.readFileSync(config, "utf8"))),
   );
   return installed;
 }
@@ -333,8 +333,15 @@ function ompArtifactLSPPart1() {
   it("installs the config into the turn cwd and drops --no-lsp", async () => {
     const dir = makeTmp("omp-lsp-src-");
     const config = path.join(dir, "lsp.json");
-    const content =
-      '{"servers":{"factory":{"command":"yaml-language-server"}}}\n';
+    const content = JSON.stringify({
+      servers: {
+        factory: {
+          command: "yaml-language-server",
+          args: ["--stdio"],
+          fileTypes: [".yaml"],
+        },
+      },
+    });
     fs.writeFileSync(config, content);
     const f = fixture(config);
     try {
@@ -348,7 +355,9 @@ function ompArtifactLSPPart1() {
       const args = argv(f.argvFile);
       expect(args).not.toContain("--no-lsp");
       const installed = turnLspConfigPath(f.cwd);
-      expect(fs.readFileSync(installed, "utf8")).toBe(content);
+      expect(JSON.parse(fs.readFileSync(installed, "utf8"))).toEqual(
+        ompLspConfig(JSON.parse(content)),
+      );
     } finally {
       f.cleanup();
       fs.rmSync(dir, { recursive: true, force: true });
@@ -360,8 +369,15 @@ function ompArtifactLSPPart2() {
   it("passes the launch's config through the real harness factory", async () => {
     const f = fixture();
     const source = path.join(f.dir, "canonical.json");
-    const content =
-      '{"servers":{"factory":{"command":"yaml-language-server"}}}\n';
+    const content = JSON.stringify({
+      servers: {
+        factory: {
+          command: "yaml-language-server",
+          args: ["--stdio"],
+          fileTypes: [".yaml"],
+        },
+      },
+    });
     fs.writeFileSync(source, content);
     try {
       const harnesses = createRealHarnesses({
@@ -383,7 +399,9 @@ function ompArtifactLSPPart2() {
       });
       expect(result.stop.kind).toBe("done");
       expect(argv(f.argvFile)).not.toContain("--no-lsp");
-      expect(fs.readFileSync(turnLspConfigPath(f.cwd), "utf8")).toBe(content);
+      expect(
+        JSON.parse(fs.readFileSync(turnLspConfigPath(f.cwd), "utf8")),
+      ).toEqual(ompLspConfig(JSON.parse(content)));
     } finally {
       f.cleanup();
     }

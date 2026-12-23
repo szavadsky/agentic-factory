@@ -29,9 +29,9 @@ import {
 import { type PromptLibrary, shellQuote } from "../prompts.js";
 import { MAIN_ARCHITECT } from "../tasks.js";
 import {
-  outcomeSchema,
   type GoalPaths,
   type KernelRuntime,
+  outcomeSchema,
   type RecordStart,
 } from "../types.js";
 import { renderPreparedAsk } from "./launch-folder-ask.js";
@@ -41,6 +41,7 @@ import type {
   LaunchFolderMeta,
   LaunchFolderSessionOptions,
   PreparedFolderAsk,
+  ReferencedChange,
 } from "./launch-folder-types.js";
 import {
   validationArgv,
@@ -58,8 +59,12 @@ const SHARED_ARCHITECT_STEPS = new Set([
 ]);
 
 /** Goal name used as the folder's first path segment. */
-function goalNameOf(goalDir: string): string {
+export function goalNameOf(goalDir: string): string {
   return path.basename(path.resolve(goalDir));
+}
+
+export function goalSegmentOf(goal: string): string {
+  return goal.replace(/[^A-Za-z0-9._-]+/g, "-") || "goal";
 }
 
 /** Root every goal's launch folders live under (beside `.records`/`.sessions`). */
@@ -70,7 +75,7 @@ export function launchFoldersRoot(
 }
 
 function sharedArchitectOwner(
-  runtime: KernelRuntime,
+  runtime: Pick<KernelRuntime, "configs">,
   step: string,
 ): string | undefined {
   if (SHARED_ARCHITECT_STEPS.has(step)) return MAIN_ARCHITECT;
@@ -91,7 +96,7 @@ function sharedArchitectOwner(
  * otherwise task + step, or step + scope for goal-level turns with no task.
  */
 export function launchIdentityFor(
-  runtime: KernelRuntime,
+  runtime: Pick<KernelRuntime, "paths" | "configs">,
   meta: Pick<RecordStart, "step" | "slug" | "architect">,
 ): LaunchFolderIdentity {
   const goal = goalNameOf(runtime.paths.goalDir);
@@ -129,10 +134,9 @@ export function launchFolderPath(
   paths: Pick<GoalPaths, "worktreeRoot">,
   identity: LaunchFolderIdentity,
 ): string {
-  const segment = identity.goal.replace(/[^A-Za-z0-9._-]+/g, "-") || "goal";
   return path.join(
     launchFoldersRoot(paths),
-    segment,
+    goalSegmentOf(identity.goal),
     launchIdentityKey(identity),
   );
 }
@@ -455,6 +459,7 @@ export class LaunchFolderSession {
     prompt: string,
     values: Readonly<Record<string, unknown>>,
     variables?: readonly string[],
+    changes?: readonly ReferencedChange[],
   ): string {
     const rendered: PreparedFolderAsk = renderPreparedAsk(prompt, values, {
       folderPath: this.folderPath,
@@ -465,6 +470,7 @@ export class LaunchFolderSession {
       hasExtraDeliverables: this.deliverableTargets.length > 0,
       library: this.library,
       ...(variables !== undefined ? { variables } : {}),
+      ...(changes !== undefined ? { changes } : {}),
     });
     if (!this.prepared || !fs.existsSync(this.stepDir)) {
       this.contextFiles = new Map(Object.entries(rendered.files));

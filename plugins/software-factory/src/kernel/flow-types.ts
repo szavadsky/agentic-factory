@@ -233,6 +233,8 @@ export interface StepRun {
   sessionForeign?: boolean;
   /** The prior session a follow-up could not resume, when one was on record. */
   droppedSession?: SessionRef;
+  /** A prior session existed but must not be offered to any leg (crash relaunch). */
+  priorSessionDropped?: boolean;
   trivial: boolean;
   /** This step's turn continues one recovery sealed as a bare crash. */
   relaunch: boolean;

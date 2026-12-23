@@ -99,10 +99,14 @@ class OmpTurnRun {
     // cache while it streams.
     const startedAtMs = Date.now();
     this.startResponseTimer();
+    const prompt = state.lostResume
+      ? (this.req.denovoPrompt ?? this.req.prompt)
+      : this.req.prompt;
     const { promptResult, promptFailed } = await awaitPrompt(
       live,
       this.abortSignal,
       this.req,
+      prompt,
     );
     this.finished = true;
     this.clearTimers();
@@ -129,6 +133,7 @@ class OmpTurnRun {
       resumeDir: launch.resumeDir,
       attempts: launch.attempts,
       failure: undefined,
+      lostResume: launch.lostResume === true,
     };
     if (!launch.rpc) {
       this.clearTimers();
@@ -238,6 +243,16 @@ class OmpTurnRun {
     this.silence.noteFrame(frame);
     if (this.silence.awaitingReply) this.silence.accumulateReply(frame);
     else this.resetNoProgress();
+    // The model's first answer to the prompt proves it arrived; a request that
+    // failed or was aborted before answering does not.
+    if (
+      (frame.type === "message_update" || frame.type === "message_end") &&
+      frame.message?.role === "assistant" &&
+      frame.message.stopReason !== "error" &&
+      frame.message.stopReason !== "aborted"
+    ) {
+      this.req.onPromptDelivered?.();
+    }
     if (frame.type !== "message_end") return;
     const message = frame.message ?? {};
     if (message.role === "assistant" && message.usage) {

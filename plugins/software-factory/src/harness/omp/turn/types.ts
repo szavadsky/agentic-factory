@@ -19,6 +19,8 @@ export interface TurnLaunch {
   error?: unknown;
   attempts: TurnAttempt[];
   resumeDir: string;
+  /** True when the launch lost its resumed session and retried fresh. */
+  lostResume?: boolean;
 }
 
 export interface PromptExchange {
@@ -73,4 +75,6 @@ export interface LaunchState {
   resumeDir: string;
   attempts: TurnAttempt[];
   failure: AdapterTurnResult | undefined;
+  /** True when the launch lost its resumed session and retried fresh. */
+  lostResume: boolean;
 }

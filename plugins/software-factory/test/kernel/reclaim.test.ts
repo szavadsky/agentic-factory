@@ -20,6 +20,7 @@ import { cancelPlanNamed } from "../../src/kernel/pm/reconcile.js";
 import { cancelRoutes } from "../../src/kernel/pm/validation.js";
 import {
   reclaimTaskTree,
+  sweepWorktrees,
   taskWorktreesRoot,
 } from "../../src/kernel/worktree.js";
 import { testPriceSource } from "../helpers/price-source.js";
@@ -43,6 +44,7 @@ import {
 } from "./s2-helpers.js";
 import { terminalRecord } from "./drive-action.js";
 import { outcome } from "./test-env.js";
+import { LaunchBaseline } from "../../src/kernel/agent/launch-baseline.js";
 
 function taskWtPath(goal: E2EGoal, slug: string): string {
   const paths = resolveGoalPaths(
@@ -90,6 +92,23 @@ describe("reclaim at the terminal fact", () => {
         await writeTask(runtime, task("parked"));
         await terminalRecord(runtime, "parked", "park");
 
+        // Delivered launch baselines retire with their task owner.
+        const { recordsDir } = runtime.paths;
+        const baselineSlugs = () =>
+          fs.readdirSync(path.join(recordsDir, "launch-baselines", "tasks"));
+        for (const slug of ["merged", "finished", "cancelled", "parked"]) {
+          new LaunchBaseline({
+            recordsDir,
+            identity: {
+              kind: "task",
+              goal,
+              slug,
+              step: "implement",
+            },
+            key: "implement",
+            vars: { task_path: runtime.store.tasks.path(slug) },
+          }).onDelivered();
+        }
         expect(await reclaimTaskTree(runtime, "merged")).toEqual([merged]);
         expect(fs.existsSync(merged)).toBe(false);
         expect(fs.existsSync(gateScratch)).toBe(false);
@@ -101,6 +120,26 @@ describe("reclaim at the terminal fact", () => {
         expect(fs.existsSync(cancelled)).toBe(false);
         expect(await reclaimTaskTree(runtime, "parked")).toEqual([]);
         expect(fs.existsSync(parked)).toBe(true);
+        expect(baselineSlugs()).toEqual(["parked"]);
+        // The launch and goal-end sweep retires what no terminal fact reached.
+        new LaunchBaseline({
+          recordsDir,
+          identity: { kind: "task", goal, slug: "merged", step: "review" },
+          key: "review",
+          vars: { task_path: runtime.store.tasks.path("merged") },
+        }).onDelivered();
+        const open = await runtime.store.startRecord({
+          iteration: 1,
+          slug: "merged",
+          step: "review",
+          round: 1,
+          actor: "agent",
+        });
+        await sweepWorktrees(runtime);
+        expect(baselineSlugs().sort()).toEqual(["merged", "parked"]);
+        await open.finish({ ok: true });
+        await sweepWorktrees(runtime);
+        expect(baselineSlugs()).toEqual(["parked"]);
         expect(
           repo.git([
             "rev-parse",

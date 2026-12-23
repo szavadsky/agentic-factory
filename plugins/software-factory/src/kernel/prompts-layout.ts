@@ -11,7 +11,12 @@ import type { PromptLayer } from "./prompts-types.js";
 
 /** The mirrored path a flat file's basename belongs at in the shipped tree. */
 function mirrorTarget(shippedDir: string, name: string): string | undefined {
-  for (const top of ["top/initial", "top/resumed", "top/messages"]) {
+  for (const top of [
+    "top/initial",
+    "top/resumed",
+    "top/resumed-denovo",
+    "top/messages",
+  ]) {
     const candidate = `${top}/${name}.md`;
     if (fs.existsSync(path.join(shippedDir, candidate))) return candidate;
   }
@@ -155,7 +160,12 @@ function frozenMirrorTarget(
   layer: PromptLayer,
   name: string,
 ): string | undefined {
-  for (const top of ["top/initial", "top/resumed", "top/messages"]) {
+  for (const top of [
+    "top/initial",
+    "top/resumed",
+    "top/resumed-denovo",
+    "top/messages",
+  ]) {
     if (frozenTextOf(layer, `${top}/${name}`) !== undefined) {
       return `${top}/${name}.md`;
     }
