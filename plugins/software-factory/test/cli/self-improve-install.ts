@@ -63,5 +63,7 @@ export function installPlugin(repoDir: string): void {
     'cp "$PLUGIN/prompts/top/initial/assess-run.md" "$REPO/.factory/prompts/top/initial/assess-run.md"',
     'cp "$PLUGIN/prompts/top/initial/status-review.md" "$REPO/.factory/prompts/top/initial/status-review.md"',
     'cp "$PLUGIN/prompts/top/initial/codebase-review.md" "$REPO/.factory/prompts/top/initial/codebase-review.md"',
+    'mkdir -p "$REPO/.factory/prompts/include"',
+    'cp -r "$PLUGIN/prompts/include/." "$REPO/.factory/prompts/include/"',
   ]);
 }

@@ -1,0 +1,14 @@
+`OU` = `{{ outcome_path }}`
+- `V` = `{{ validate_cmd }}`
+- `TN` = `{{ turn }}`
+- `IN` = `{{ intent_path }}`
+- `PL` = `{{ plan_path }}`
+- `WT` = `{{ checkout }}`
+- `PK` = `{{ pack_path }}`
+- `DG` = `{{ digest_path }}`
+- `SI` = `{{ steers_index }}`
+- `SG` = `{{ saga_reminder }}`
+- `MR` = `{{ multirepo_note }}`
+- `MF` = `{{ milestone_fields }}`
+- `TT` = {{ task_types }}
+- `TR` = `{{ tiers }}`

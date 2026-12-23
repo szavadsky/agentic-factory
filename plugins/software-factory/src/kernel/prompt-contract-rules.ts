@@ -220,7 +220,10 @@ function orphanFragmentFindings(
   for (let i = 0; i < queue.length; i += 1) {
     const fragment = model.fragments.get(queue[i]!);
     if (fragment === undefined) continue;
-    for (const next of fragment.includes) {
+    for (const next of [
+      ...fragment.includes,
+      ...fragment.definitions.includes,
+    ]) {
       if (live.has(next)) continue;
       live.add(next);
       queue.push(next);

@@ -30,7 +30,6 @@ function agentOf(fragment: PromptFragmentInfo, root: string): string {
 }
 
 function variantKey(fragment: PromptFragmentInfo, root: string): string {
-  if (fragment.variant === "message") return "";
   const agent = agentOf(fragment, root);
   if (fragment.variant === "resumed") return `${agent}/resumed`;
   if (fragment.variant === "resumed-denovo") return `${agent}/resumed-denovo`;
@@ -55,6 +54,7 @@ function renderedSize(
     root,
     fragment.variant ?? "",
     chainKey,
+    hashString(fragment.definitions.content ?? ""),
     libraryDefaultsSignature(options.library),
     options.samples === undefined
       ? "canonical"
@@ -191,7 +191,8 @@ export function budgetFindings(
     const fragment = model.fragments.get(root);
     if (fragment === undefined) continue;
     const key = variantKey(fragment, root);
-    if (key === "") continue;
+    // Only turn tops require an entry; a cause message is measured when it has one.
+    if (fragment.variant === "message" && budgets[key] === undefined) continue;
     const result = renderedSize(
       engine,
       model,

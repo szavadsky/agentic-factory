@@ -1,0 +1,1 @@
+Verified facts only; mark inference `[INFERENCE]` or drop it. No files beyond the step's ask; no narration.

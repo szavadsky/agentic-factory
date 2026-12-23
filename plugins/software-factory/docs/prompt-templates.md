@@ -132,6 +132,11 @@ Each line declares one valid variable name with its value expression or
 literal default; static prose uses short names literally and comes before
 the definitions; the addendum marker comes before the definitions.
 
+An item may instead be `- {% include 'definitions/<name>' %}`: the fragment
+under `include/definitions/` holds declarations several tops share, without the
+first bullet, and may include others the same way. The check reads them as if
+written in the top, and an overlay may replace the fragment like any include.
+
 `defined(X)` guards (also X is defined) work in conditions; include
 variables must be declared by every chain reaching the include, or only
 guarded by `defined(X)` when at least one chain declares them (superset vs
@@ -157,7 +162,7 @@ superset is the set declared on at least one chain.
   `steers_index` lines; `digest_path`, `steer_path` and `infra_path` for
   files that already exist). A path is empty when there is nothing to read.
 - Rendered variant budget rule: `config/prompt-budgets.json`, rendered bytes
-  per variant, resumed-denovo never above initial. The budgets are sized for the
+  per variant, resumed-denovo never above initial. Every turn top has an entry; a message is measured when it has one (`pm-mode`, appended to every PM turn). The budgets are sized for the
   shipped templates, which is all the lint gate measures. In preflight /
   validate an overlaid render over budget also names the overlay's share: its
   bytes beyond the shipped templates' own render.

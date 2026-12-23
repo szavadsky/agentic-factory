@@ -39,7 +39,7 @@ Markdown, at most 80 lines. No previous launch, or no records: write `no previou
 
 ## This turn
 
-{%- comment -%}definitions{%- endcomment -%}
+{% comment -%}definitions{%- endcomment -%}
 
 - `LAUNCH` = `{{ launch_id }}`
 - `GOAL` = `{{ goal_dir }}`

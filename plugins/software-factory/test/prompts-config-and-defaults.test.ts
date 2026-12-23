@@ -317,16 +317,8 @@ function promptsSchemaDefaultsPart1() {
     );
   }
 
-  it("fills the outcome partial from the schema with the outcome path", () => {
-    const library = libraryWithConfig({});
-    const example = path.join(os.tmpdir(), "outcome_schema.md");
-    const rendered = library.render("include/outcome/outcome", {
-      outcome_path: path.join(os.tmpdir(), "outcome.yaml"),
-      outcome_example_path: example,
-    });
-    expect(rendered).toContain(`Example: \`${example}\``);
-    expect(rendered).not.toContain("{{");
-    const body = library.defaults.outcome_schema;
+  it("fills the outcome example default from the schema", () => {
+    const body = libraryWithConfig({}).defaults.outcome_schema;
     expect(body).toContain("status: done");
     expect(body).toContain("replies:");
     expect(body).not.toContain("status: done |");
@@ -339,10 +331,12 @@ function promptsSchemaDefaultsPart2(
   scope: ReturnType<typeof promptsSchemaDefaultsPart1>,
 ) {
   const { libraryWithConfig, TASK_TYPES } = scope;
-  it("fills the task-frontmatter partial from schema and config", () => {
-    const rendered = libraryWithConfig(TASK_TYPES, {
-      escalation: {},
-    }).render("include/rules/task-frontmatter", {});
+  it("fills the task authoring defaults from schema and config", () => {
+    const { task_frontmatter, task_types, tiers } = libraryWithConfig(
+      TASK_TYPES,
+      { escalation: {} },
+    ).defaults;
+    const rendered = `${task_frontmatter}\n${task_types}\n${tiers}`;
     for (const value of [
       "work that lands after review",
       "a question only evidence answers",

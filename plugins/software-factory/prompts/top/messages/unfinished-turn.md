@@ -5,9 +5,9 @@ Work in `{{worktree}}` on the task at `{{task_path}}`{% if worktrees != '' %}, a
 {{repair_findings}}
 
 Deliver the outcome file at `{{outcome_path}}`: schema `{{outcome_schema_path}}`; filled example `{{outcome_example_path}}` (read it before writing); validate with `{{validate_cmd}} {{outcome_path}}`.
-Verified facts only; mark inference `[INFERENCE]` or drop it. No files beyond the step's ask; no narration.
+{% include 'rules/verified-facts' %}
 
-{%- comment -%}definitions{%- endcomment -%}
+{% comment -%}definitions{%- endcomment -%}
 
 - `outcome_path` = `{{ outcome_path }}`
 - `outcome_schema_path` = `{{ outcome_schema_path }}`

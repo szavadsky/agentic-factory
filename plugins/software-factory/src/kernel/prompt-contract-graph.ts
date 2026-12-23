@@ -1,6 +1,7 @@
 /** The prompt include graph, top chains and variable definitions. */
 
 import {
+  definitionsStart,
   firstAddendumMarker,
   parseDefinitions,
 } from "./prompt-contract-definitions.js";
@@ -72,7 +73,9 @@ function buildFragment(
   const text = effectiveText(layers, identity) ?? base;
   const top = topIdentityInfo(identity);
   const kind = fragmentKind(identity);
-  const definitions = parseDefinitions(text);
+  const definitions = parseDefinitions(text, (name) =>
+    effectiveText(layers, `include/${name}`),
+  );
   const bodyText =
     definitions.start !== undefined ? text.slice(0, definitions.start) : text;
   const body = referencedVariables(engine, identity, bodyText);
@@ -254,7 +257,7 @@ export function addendumAfterDefinitions(
   fragment: PromptFragmentInfo,
 ): boolean {
   if (fragment.addenda.length === 0) return false;
-  const baseStart = parseDefinitions(fragment.base).start;
+  const baseStart = definitionsStart(fragment.base);
   if (baseStart === undefined) return false;
   const marker = firstAddendumMarker(fragment.base);
   return marker < 0 || marker >= baseStart;

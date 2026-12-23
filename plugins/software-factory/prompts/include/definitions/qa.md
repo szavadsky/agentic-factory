@@ -1,0 +1,13 @@
+`T` = `{{ task_path }}`
+- `L` = {% if milestone_limits != "" %}milestone limits: {{ milestone_limits }}{% endif %}
+- `W` = `{{ worktree }}`
+- `WS` = {{ worktrees }}
+- `D` = `{{ base_hash }}..{{ head_hash }}`
+- `RO` = `{{ round }}/{{ max_rounds }}`
+- `BG` = {{ base_gates }}
+- {% include 'definitions/checks' %}
+- `PF` = {% if prior_findings_path != "" %}{{ prior_findings_summary }} — read `{{ prior_findings_path }}`{% endif %}
+- `FX` = {{ fix_dispositions }}
+- `U` = {{ upscope_ask }}
+- `slow_gates` = {{ slow_gates }}
+- {% include 'definitions/outcome' %}

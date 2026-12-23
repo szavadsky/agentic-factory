@@ -92,16 +92,21 @@ export interface LiquidSpan {
   text: string;
 }
 
+/** The text of `include/<name>`, undefined when no layer supplies it. */
+export type IncludeResolver = (name: string) => string | undefined;
+
 /** Parsed definitions block of one fragment. */
 export interface DefinitionsParse {
   /** Offset the definitions block starts at, when present. */
   start?: number;
   /** Text before the definitions block start. */
   prefix: string;
-  /** Inner content of the definitions block, when present. */
+  /** Inner content of the definitions block with include lines expanded, when present. */
   content?: string;
   /** Declarations in block order. */
   declarations: PromptDefinition[];
+  /** Identities of the include fragments its include lines pull in, nested ones too. */
+  includes: string[];
   /** Structural problems with the block itself. */
   problems: string[];
 }

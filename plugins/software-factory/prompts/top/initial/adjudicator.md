@@ -22,10 +22,7 @@ Judge each reviewed finding against the task file, the diff and your read-only w
 
 {% include 'review/no-manufactured-findings' %}
 
-### Secondary — outcome
-
-Outcome example, read first: EX.
-{% include 'outcome/contract' -%}
+{% include 'outcome/secondary' -%}
 
 ## This turn
 
@@ -45,12 +42,8 @@ Outcome example, read first: EX.
 - `BG` = {{ base_gates }}
 - `F` = {% if findings_path != "" %}{{ findings_summary }} — read `{{ findings_path }}`{% endif %}
 - `U` = {{ upscope_ask }}
-- `CR` = `{{ checks_result }}`
-- `CT` = `{{ checks_tree }}`
-- `CL` = `{{ checks_log }}`
+- {% include 'definitions/checks' %}
 - `W` = `{{ worktree }}`
 - `WS` = {{ worktrees }}
-- `OU` = `{{ outcome_path }}`
-- `EX` = `{{ outcome_example_path }}`
-- `V` = `{{ validate_cmd }}`
+- {% include 'definitions/outcome' %}
   {%- comment -%}enddefinitions{%- endcomment -%}

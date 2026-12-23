@@ -1,6 +1,11 @@
 /** Parsing the prompt top contract: definitions block, guards and tone. */
 
-import type { GuardRegion, PromptDefinition } from "./prompt-contract-types.js";
+import type {
+  DefinitionsParse,
+  GuardRegion,
+  IncludeResolver,
+  PromptDefinition,
+} from "./prompt-contract-types.js";
 import {
   executableLiquidSpans,
   maskLiquidBlocks,
@@ -16,6 +21,12 @@ const DEFINITIONS_END =
   /\{%-?\s*comment\s*-?%\}\s*enddefinitions\s*\{%-?\s*endcomment\s*-?%\}/g;
 /** One declaration line inside a definitions block. */
 const DECLARATION_LINE = /^\s*-\s*`([A-Za-z_][A-Za-z0-9_]*)`\s*=\s*(.+?)\s*$/;
+/**
+ * A definitions-block list item pulling in a shared declarations fragment,
+ * whose first line carries no bullet: the item supplies it.
+ */
+const DECLARATION_INCLUDE =
+  /^-\s+\{%-?\s*include\s+(["'])([^"'{}]+)\1\s*-?%\}$/;
 /** A variable guarded by a defined check in a condition tag. */
 const DEFINED_IN_TAG =
   /\b(?:not\s+)?defined\s*\(\s*["']?([A-Za-z_]\w*)["']?\s*\)|\b([A-Za-z_]\w*)\s+is\s+(?:not\s+)?(?:defined|undefined)\b|\b(?:not\s+)?defined\s+([A-Za-z_]\w*)\b/g;
@@ -26,20 +37,6 @@ const DEFINITION_STYLE_NAME = /^[A-Z][A-Z0-9_]*$/;
 const SPAN_EXPANSION = /\{\{.*?\}\}|\{%.*?%\}|\$\{[^}]*\}/g;
 /** Splits a code span into words: `-C`, `$HOME`, `README.md` stay whole; `W/plan.md`, `i<N>`, `A..B` split. */
 const SPAN_WORD_SEPARATOR = /[^A-Za-z0-9_$.-]+|\.{2,}/;
-
-/** Parsed definitions block of one fragment. */
-interface DefinitionsParse {
-  /** Position the definitions block starts at, when present. */
-  start?: number;
-  /** Text before the definitions block start. */
-  prefix: string;
-  /** Inner content of the definitions block, when present. */
-  content?: string;
-  /** Declarations in block order. */
-  declarations: PromptDefinition[];
-  /** Structural problems with the block itself. */
-  problems: string[];
-}
 
 /** Removes one matching pair of surrounding inline-code backticks. */
 export function stripCodeTicks(value: string): string {
@@ -67,39 +64,107 @@ function definitionDefault(expression: string): string | undefined {
   return match[1] ?? match[2] ?? match[3];
 }
 
-/** Declarations parsed from a definitions block's inner content. */
-function parseDeclarations(content: string): {
+/** The state one definitions block parse accumulates. */
+interface DeclarationParse {
+  resolve: IncludeResolver;
   declarations: PromptDefinition[];
   problems: string[];
-} {
-  const declarations: PromptDefinition[] = [];
-  const problems: string[] = [];
-  const seen = new Set<string>();
-  for (const raw of content.split("\n")) {
-    const line = raw.trim();
-    if (line === "") continue;
-    const match = DECLARATION_LINE.exec(line);
-    if (match === null) {
-      problems.push(
-        `definitions block line is not "- \`NAME\` = value": ${JSON.stringify(line.slice(0, 80))}`,
-      );
-      continue;
-    }
-    const name = match[1]!;
-    const expression = match[2]!;
-    if (seen.has(name)) {
-      problems.push(`definitions block declares "${name}" more than once`);
-      continue;
-    }
-    seen.add(name);
-    const fallback = definitionDefault(expression);
-    declarations.push({
-      name,
-      expression,
-      ...(fallback !== undefined ? { default: fallback } : {}),
-    });
+  includes: string[];
+  seen: Set<string>;
+  /** Fragments being expanded right now, so a cycle stops. */
+  expanding: Set<string>;
+}
+
+/** Records the declaration on `line`, or why it is not one. */
+function readDeclaration(line: string, parse: DeclarationParse): void {
+  const match = DECLARATION_LINE.exec(line);
+  if (match === null) {
+    parse.problems.push(
+      `definitions block line is not "- \`NAME\` = value": ${JSON.stringify(line.slice(0, 80))}`,
+    );
+    return;
   }
-  return { declarations, problems };
+  const name = match[1]!;
+  const expression = match[2]!;
+  if (parse.seen.has(name)) {
+    parse.problems.push(`definitions block declares "${name}" more than once`);
+    return;
+  }
+  parse.seen.add(name);
+  const fallback = definitionDefault(expression);
+  parse.declarations.push({
+    name,
+    expression,
+    ...(fallback !== undefined ? { default: fallback } : {}),
+  });
+}
+
+/** The lines of fragment `name` in place of `line`, or `line` when it has none. */
+function expandInclude(
+  line: string,
+  name: string,
+  parse: DeclarationParse,
+): string {
+  if (parse.expanding.has(name)) {
+    parse.problems.push(`definitions block includes "${name}" recursively`);
+    return line;
+  }
+  const text = parse.resolve(name);
+  if (text === undefined) {
+    parse.problems.push(
+      `definitions block includes missing fragment "include/${name}"`,
+    );
+    return line;
+  }
+  parse.includes.push(`include/${name}`);
+  parse.expanding.add(name);
+  const expanded = expandDeclarations(`- ${text}`, parse);
+  parse.expanding.delete(name);
+  return expanded;
+}
+
+/** Reads every declaration of `block`, expanding include lines. */
+function expandDeclarations(block: string, parse: DeclarationParse): string {
+  return block
+    .split("\n")
+    .map((raw) => {
+      const line = raw.trim();
+      if (line === "") return raw;
+      const included = DECLARATION_INCLUDE.exec(line)?.[2];
+      if (included !== undefined) return expandInclude(raw, included, parse);
+      readDeclaration(line, parse);
+      return raw;
+    })
+    .join("\n");
+}
+
+/**
+ * Declarations parsed from a definitions block's inner content. An include
+ * line stands for the declaration lines of the fragment it names, so `content`
+ * comes back with every such line expanded.
+ */
+function parseDeclarations(
+  content: string,
+  resolve: IncludeResolver,
+): Required<Pick<DefinitionsParse, "content" | "declarations" | "includes">> & {
+  problems: string[];
+} {
+  const parse: DeclarationParse = {
+    resolve,
+    declarations: [],
+    problems: [],
+    includes: [],
+    seen: new Set(),
+    expanding: new Set(),
+  };
+  const expanded = expandDeclarations(content, parse);
+  const { declarations, includes, problems } = parse;
+  return { content: expanded, declarations, includes, problems };
+}
+
+/** Offset a fragment's definitions block starts at, when it has one. */
+export function definitionsStart(text: string): number | undefined {
+  return [...maskRawBlocks(text).matchAll(DEFINITIONS_START)][0]?.index;
 }
 
 /**
@@ -107,7 +172,10 @@ function parseDeclarations(content: string): {
  * `{% comment %}definitions{% endcomment %}` marker through its matching
  * `enddefinitions` marker and must be the final content of the template.
  */
-export function parseDefinitions(text: string): DefinitionsParse {
+export function parseDefinitions(
+  text: string,
+  resolve: IncludeResolver,
+): DefinitionsParse {
   const scan = maskRawBlocks(text);
   const starts = [...scan.matchAll(DEFINITIONS_START)];
   const ends = [...scan.matchAll(DEFINITIONS_END)];
@@ -116,6 +184,7 @@ export function parseDefinitions(text: string): DefinitionsParse {
       prefix: text,
       content: undefined,
       declarations: [],
+      includes: [],
       problems:
         ends.length > 0
           ? ["definitions block end marker appears without a start marker"]
@@ -133,12 +202,13 @@ export function parseDefinitions(text: string): DefinitionsParse {
   );
   if (end === undefined) {
     const content = text.slice(startIndex + start[0].length);
-    const parsed = parseDeclarations(content);
+    const parsed = parseDeclarations(content, resolve);
     return {
       start: startIndex,
       prefix: text.slice(0, startIndex),
-      content,
+      content: parsed.content,
       declarations: parsed.declarations,
+      includes: parsed.includes,
       problems: [
         ...problems,
         "definitions block is not closed by enddefinitions",
@@ -152,12 +222,13 @@ export function parseDefinitions(text: string): DefinitionsParse {
   if (after.trim() !== "") {
     problems.push("definitions block is not final: content follows it");
   }
-  const parsed = parseDeclarations(content);
+  const parsed = parseDeclarations(content, resolve);
   return {
     start: startIndex,
     prefix: text.slice(0, startIndex),
-    content,
+    content: parsed.content,
     declarations: parsed.declarations,
+    includes: parsed.includes,
     problems: [...problems, ...parsed.problems],
   };
 }

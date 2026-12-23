@@ -31,7 +31,7 @@ The outcome is the one file you create: no pack, no other artifact.
 
 ## This turn
 
-{%- comment -%}definitions{%- endcomment -%}
+{% comment -%}definitions{%- endcomment -%}
 
 - `PACK` = `{{ pack_path }}`
 - `DATA` = `{{ context_data_path }}`
