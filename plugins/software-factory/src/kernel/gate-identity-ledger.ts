@@ -1,5 +1,6 @@
 import type { CheckResult } from "../core/checks/types.js";
 import {
+  consoleOutputIdentity,
   isFlakyQuarantineEntry,
   ledgerCheckIdentities,
   ledgerEntryKey,
@@ -123,6 +124,17 @@ function resolveGateEntries(
   return changed;
 }
 
+/** The quarantined whole console output a red repeats, if its entry is open. */
+function openConsoleOutput(
+  map: ReadonlyMap<string, GateLedgerEntry>,
+  check: CheckResult,
+): GateFailureIdentity | undefined {
+  const output = consoleOutputIdentity(ledgerCheckIdentities(check));
+  if (!output) return undefined;
+  const entry = map.get(ledgerEntryKey(output.gate, output.fingerprint));
+  return entry?.state === "open" ? output : undefined;
+}
+
 function processTesterCheck(
   map: Map<string, GateLedgerEntry>,
   check: CheckResult,
@@ -153,6 +165,11 @@ function processTesterCheck(
     seq: opts.seq,
     keepFingerprints: failingFingerprints,
   });
+  const quarantined = openConsoleOutput(map, check);
+  if (quarantined) {
+    touchSeenEntry(map, quarantined, opts.now);
+    return { fresh: [], mutated: true };
+  }
   const fresh: GateFailureIdentity[] = [];
   for (const identity of identities) {
     const existing = map.get(
@@ -288,7 +305,11 @@ function processGoalCheck(
     keepFingerprints: failingFingerprints,
     ownerKinds: opts.ownerKinds,
   });
-  if (opts.source === "baseline" && opts.ownerId) {
+  if (
+    opts.source === "baseline" &&
+    opts.ownerId &&
+    !openConsoleOutput(map, check)
+  ) {
     for (const identity of identities) {
       upsertRoutedEntry(
         map,
