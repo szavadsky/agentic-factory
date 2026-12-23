@@ -1,1 +1,0 @@
-- `factory validate` warns on prompt-contract findings as a launch does instead of failing, and one call accepts several files; launch folders' `validate.ts` checks its deliverables in one call.

@@ -24,7 +24,7 @@ bun bin/factory.ts records   --repo <path> --goal <name> [--run-config <file>]
                              [--step <id>] [--role <role>]
                              [--cause <kind>] [--iteration <n>] [--json]
 bun bin/factory.ts steer     --repo <path> --goal <name> <file | ->
-bun bin/factory.ts validate [--step <id>] [--run-config <file>] [<file>]
+bun bin/factory.ts validate [--step <id>] [--run-config <file>] [<file>...]
 bun bin/factory.ts schemas  --out <dir>
 bun bin/factory.ts prompts  --dry-run --repo <path> [--out <dir>]
 ```
@@ -40,7 +40,7 @@ bun bin/factory.ts prompts  --dry-run --repo <path> [--out <dir>]
 | `stats` | Derives turns, tokens, harness and list cost, unpriced turns and wasted turns per goal. Without `--goal` it reports every goal under the artifact root; `--json` prints the rows as JSON. |
 | `clean` | Removes the goal's disposable worktrees (terminal tasks, the merge scratch, and a landed goal's checkouts), temp files the atomic writers left under its artifact folder, and session runs past `run.sessions.keepRuns`. Unmerged or dirty worktrees stay; a running goal refuses. |
 | `steer` | Writes a steer file into the mailbox inbox atomically. |
-| `validate` | Checks one schema-enforced file with the gate's validators: `tasks/*.md`, `class.yaml`, `outcome.yaml`, `outcome/*.yaml`, `mailbox/holds/*.yaml`, `repo.yaml`, `run.yaml`, `process.yaml`, `infra.yaml`. `--run-config` names the run config explicitly, including one not named `run.yaml`. A repo, process or run file also gets the non-model pre-flight checks (required aliases and chains, unregistered alias, fallback harnesses, quota pools, task types and trivial-flow follow-ups, portability edges, configured executables, writable roots outside the repo) — launches nothing. Exit 0 valid, 1 invalid or unknown kind. |
+| `validate` | Checks each named schema-enforced file with the gate's validators: `tasks/*.md`, `class.yaml`, `outcome.yaml`, `outcome/*.yaml`, `mailbox/holds/*.yaml`, `repo.yaml`, `run.yaml`, `process.yaml`, `infra.yaml`. `--run-config` names the run config explicitly, including one not named `run.yaml`. A repo, process or run file also gets the non-model pre-flight checks (required aliases and chains, unregistered alias, fallback harnesses, quota pools, task types and trivial-flow follow-ups, portability edges, configured executables, writable roots outside the repo) — launches nothing; prompt-contract findings only warn. Exit 0 all valid, 1 any invalid or unknown kind. |
 | `records` | Queries the append-only step records by `--step`, `--role`, `--cause` kind and `--iteration`; prints YAML or a JSON array with `--json`. `--run-config` names the run layer whose records root records reads. Includes an unfinished record whose turn started but did not end. |
 | `schemas` | Writes every kernel schema as JSON Schema (`task`, `outcome`, `qa`, `hold`, `class`, `infra`, `repo`, `run`, `process`, `gate`, `status`, `record`) for editors and the artifact LSP. |
 | `prompts --dry-run` | Renders every turn prompt exactly as a run would send it: the role instruction with prepared file path references, the launch-folder block and its prepared file bodies, the raw messages, any partials and the rendered subagent definition, plus the launch-folder template itself. Prints to stdout, or writes one file per render under `--out`, so prompt shadows and config edits can be inspected before a run. |
