@@ -326,7 +326,7 @@ function registerArchitectureFlowPart1(): void {
       ]);
       expect(returnPrompt).toContain("1. plan.md:12 —");
       expect(returnPrompt).toContain("2. plan.md:40 —");
-      expect(returnPrompt).toContain("Mark all 2 findings");
+      expect(returnPrompt).toMatch(/Mark all FC findings[\s\S]*`FC` = `2`/);
       const records = await runtime.store.listRecords();
       const returned = records.find(
         (record) => record.step === PLAN_RETURN_STEP,

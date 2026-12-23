@@ -261,10 +261,13 @@ describe("prompts: configured use-when", () => {
           ]),
         );
         for (const name of ["architect", "pm", "plan-checker"]) {
-          expect(
-            renders.get(name),
-            `dry-run has no render for ${name}`,
-          ).toContain("touches the billing ledger");
+          const text =
+            name === "pm"
+              ? `${renders.get(name) ?? ""}\n${renders.get("pm-mode") ?? ""}`
+              : renders.get(name);
+          expect(text, `dry-run has no render for ${name}`).toContain(
+            "touches the billing ledger",
+          );
         }
       } finally {
         removeTree(root);
@@ -354,17 +357,20 @@ function promptsSchemaDefaultsPart2(
     const lib = libraryWithConfig();
     expect(lib.placeholders("pm")).toEqual(
       expect.arrayContaining([
-        "outcome_example_path",
-        "task_frontmatter",
-        "task_types",
-        "tiers",
-        "milestone_fields",
+        "outcome_path",
+        "validate_cmd",
+        "tasks_dir",
+        "holds_dir",
+        "schemas_dir",
       ]),
     );
     expect(lib.placeholders("pm")).not.toContain("class_types");
     expect(lib.placeholders("architect")).toEqual(
       expect.arrayContaining([
-        "outcome_example_path",
+        "outcome_path",
+        "intent_path",
+        "plan_path",
+        "validate_cmd",
         "task_types",
         "tiers",
         "milestone_fields",
@@ -441,7 +447,10 @@ describe("prompts: task type groups", () => {
           dryRunPrompts(configs, root).map((r) => [r.name, r.text]),
         );
         for (const name of ["architect", "pm", "plan-checker"]) {
-          const text = renders.get(name);
+          const text =
+            name === "pm"
+              ? `${renders.get(name) ?? ""}\n${renders.get("pm-mode") ?? ""}`
+              : renders.get(name);
           expect(text, `no dry-run render for ${name}`).toBeDefined();
           expect(text).toContain(block);
           const heads = groups.map((group) => block.indexOf(group));

@@ -11,5 +11,6 @@ Changed since your last turn; read each diff before relying on what you remember
 
 {{ changed_refs }}{% endif %}
 
+{% addendum %}
 {%- comment -%}definitions{%- endcomment -%}
 {%- comment -%}enddefinitions{%- endcomment -%}

@@ -2,13 +2,13 @@
 
 ### Primary
 
-#### Epic plan `{{plan_path}}`
+#### Epic plan `PL`
 
 On this epic's first turn (`turn` = `first`) create it if missing.
 
 {% include 'architect/plan-format' %}
 
-#### Delivery status `epics/{{epic}}/delivery-status.md`
+#### Delivery status `epics/EP/delivery-status.md`
 
 One full row per slug the goal's delivery status moves to you, `planned` naming this plan's bullets:
 
@@ -16,4 +16,4 @@ One full row per slug the goal's delivery status moves to you, `planned` naming 
 
 ### Secondary — outcome
 
-{% include 'outcome/outcome' -%}
+{% include 'outcome/contract' -%}

@@ -95,13 +95,6 @@ export const TURN_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "outcome",
   },
   {
-    name: "done_allowed",
-    level: "turn",
-    meaning:
-      "`true` when a bare `status: done` delivers with no verdict or decision required, else `false`.",
-    sample: "true",
-  },
-  {
     name: "escalated",
     level: "turn",
     meaning:

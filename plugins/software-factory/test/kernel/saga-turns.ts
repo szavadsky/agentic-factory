@@ -111,7 +111,10 @@ export function epicTurn(
 
 /** The context pack a rendered turn names. */
 export function packOf(prompt: string): string {
-  const match = /- context pack: `([^`]+)`/.exec(prompt);
+  const match =
+    /- `PK` = `([^`]+)`/.exec(prompt) ??
+    /- `PACK` = `([^`]+)`/.exec(prompt) ??
+    /- context pack: `([^`]+)`/.exec(prompt);
   if (!match?.[1]) throw new Error("turn prompt names no context pack");
   return match[1];
 }
@@ -134,7 +137,8 @@ export function readPackData(req: Parameters<FakeTurnHandler>[0]): string {
 
 /** The outcome path a steered consult names. */
 export function steeredOutcome(prompt: string): string {
-  const match = /- File `([^`]+)`: one YAML outcome per turn/.exec(prompt);
+  const match =
+    /- `OU` = `([^`]+)`/.exec(prompt) ?? /- `OUTCOME` = `([^`]+)`/.exec(prompt);
   if (!match?.[1]) throw new Error("steered consult names no outcome path");
   return match[1];
 }

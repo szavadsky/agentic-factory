@@ -4,5 +4,6 @@ Route this evidence like any steer: a repair to task, a finding to spike, an arc
 
 Digest: {{digest_summary}} — read `{{digest_path}}`
 
+{% addendum %}
 {%- comment -%}definitions{%- endcomment -%}
 {%- comment -%}enddefinitions{%- endcomment -%}

@@ -2,7 +2,7 @@
 
 ## Your epic
 
-- epic: `{{epic}}`
-- Each task carries `epic: {{epic}}` and its slug starts with `{{epic}}.`.
+- epic: `EP`
+- Each task carries `epic: EP` and its slug starts with `EP.`.
 - Read existing task files for cross-epic dependencies this epic names.
   {%- endif %}

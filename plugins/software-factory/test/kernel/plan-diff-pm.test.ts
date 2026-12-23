@@ -78,7 +78,9 @@ describe("PM plan diff and session continuity", () => {
         return fakeTurnResult(req);
       });
       await runDerive(runtime, root, 1);
-      expect(firstPrompt).toContain("- plan diff: none");
+      expect(firstPrompt).not.toMatch(/^added:\s*$/m);
+      expect(firstPrompt).not.toMatch(/^changed:\s*$/m);
+      expect(firstPrompt).not.toMatch(/^cancelled:\s*$/m);
       const first = (await runtime.store.listRecords())
         .filter((record) => record.step === "pm")
         .at(-1);

@@ -11,6 +11,7 @@ type TurnAskMapper = (
   note?: string,
   variables?: readonly string[],
   changes?: readonly ReferencedChange[],
+  appended?: string,
 ) => ChainInstruction;
 
 /**
@@ -32,17 +33,24 @@ export function turnAskMapper(
     note = "",
     variables?: readonly string[],
     changes: readonly ReferencedChange[] = [],
+    appended?: string,
   ) => {
     const cachedRaw = rendered.get(key);
     const raw = cachedRaw ?? render();
     if (cachedRaw === undefined) rendered.set(key, raw);
     const prompt = withFallbackNote(raw, note);
     const applied = prompt === raw ? "" : note.trim();
-    const cacheKey = `${key}\u0000${applied}\u0000${changes.length}`;
+    const cacheKey = `${key}\u0000${applied}\u0000${changes.length}\u0000${appended ?? ""}`;
     const cached = prepared.get(cacheKey);
     if (cached !== undefined) return cached;
+    const trimmedAppended = appended?.trim() ?? "";
     const instruction = {
-      prompt: folder.render(prompt, values(), variables, changes),
+      prompt: folder.render(
+        trimmedAppended ? `${prompt}\n${trimmedAppended}` : prompt,
+        values(),
+        variables,
+        changes,
+      ),
     };
     prepared.set(cacheKey, instruction);
     return instruction;

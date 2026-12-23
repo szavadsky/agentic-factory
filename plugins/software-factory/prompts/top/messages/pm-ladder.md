@@ -1,9 +1,9 @@
 {%- comment -%}scope: turn{%- endcomment -%}
 {%- if escalated != "" -%}
-The PM ladder escalated to alias "{{ alias }}" (model "{{ model }}"). You hold a broader mandate: {% if mode == "plan" %}derive the task files from the plan again, and if the plan itself cannot be turned into tasks, answer "blocked" with one question for the architect in the summary.{% elsif mode == "steer" %}route the steers again from their text, and if a steer cannot be routed, send it to the architect with an empty hold.{% elsif mode == "stall" %}route the stalled slugs again from their records, and if a slug cannot continue, leave it parked with a reason for the architect.{% elsif mode == "concerns" %}judge the open concerns again from their brief, and forward a concern you cannot settle to the architect.{% else %}route the checker's follow-ups again from their brief, and if a slug cannot continue, leave it with a reason for the architect.{% endif %}
+The `PM` ladder escalated to alias "{{ alias }}" (model "{{ model }}"). You hold a broader mandate: {% if mode == "plan" %}derive task files from the plan again, or answer "blocked" with one question for the architect in the summary.{% elsif mode == "steer" %}route the steers again from their text; an unroutable steer goes to the architect with an empty hold.{% elsif mode == "stall" %}route stalled slugs again from their records; an uncontinuable slug stays parked with a reason for the architect.{% elsif mode == "concerns" %}judge open concerns again; forward one you cannot settle to the architect.{% else %}route the checker's follow-ups again; an uncontinuable slug goes to the architect with a reason.{% endif %}
 {% endif -%}
 {%- if retry != "" -%}
-This is a fresh retry on alias "{{ alias }}"; the previous turn's plan and task-file writes were rolled back to the pre-PM snapshot.
+Fresh retry on alias "{{ alias }}"; the previous turn's plan and task-file writes were rolled back to the snapshot before this turn.
 {% endif -%}
 {% if mode == "plan" -%}
 Write task files under the tasks directory, then the outcome.
@@ -19,3 +19,7 @@ Mark each concern fold, follow-up, close, forward or block as the brief says (a 
 Reasons:
 {{ ladder_reasons -}}
 {% endif %}
+
+{% addendum %}
+{%- comment -%}definitions{%- endcomment -%}
+{%- comment -%}enddefinitions{%- endcomment -%}

@@ -48,9 +48,9 @@ export function expectSteeredHosts(ctx: SteeredCtx): void {
     "epic-beta",
   ]);
   // The hosted consult renders outside the agent turn: it still names its
-  // outcome example by path.
+  // outcome definition by path.
   for (const { message } of ctx.live.steers) {
-    expect(message).toMatch(/Example: `[^`]+outcome_schema\.md`/);
+    expect(message).toMatch(/- `OU[^`]*` = `[^`]+\.yaml`/);
   }
   // The empty consult list hosted nothing: no host turn and no child writes.
   expect(

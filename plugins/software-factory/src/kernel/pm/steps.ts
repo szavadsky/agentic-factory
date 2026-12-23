@@ -134,6 +134,7 @@ async function runPmFlowStep(
     }),
     expectation: "any",
     outcomeSchema: generalOutcomeSchema,
+    ...(fresh.prompt === "pm" ? { appendTemplates: ["pm-mode"] } : {}),
   });
   const stop = result.record.stop;
   if (stop?.kind === "infra" && !result.outcome) {

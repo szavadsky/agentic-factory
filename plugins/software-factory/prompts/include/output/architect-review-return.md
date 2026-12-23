@@ -1,13 +1,12 @@
 ## Output
 
-### Primary — plan `{{plan_path}}`
+### Primary — plan `PL`
 
 Edited in place for the findings you accept.
 
 ### Secondary — outcome
 
-{% include 'outcome/outcome' -%}
+{% include 'outcome/contract' -%}
 
-- Mark all {{finding_count}} findings in `planReviewMarks`.
-
+- Mark all FC findings in `planReviewMarks`.
 - No `decision` and no `verdict` this turn.
