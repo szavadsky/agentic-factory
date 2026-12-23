@@ -96,6 +96,12 @@ export function validationScriptSource(
   options: ValidationScriptOptions = {},
 ): string {
   const deliverables = options.deliverables ?? [];
+  const stepArgs =
+    options.acceptancePath !== undefined
+      ? ["--acceptance", options.acceptancePath]
+      : options.step
+        ? ["--step", options.step]
+        : [];
   const baseLines = [
     "// Generated with the launch folder; edits affect only this turn's self-check.",
     `// Pinned invocation: ${[argv.execPath, ...argv.args].join(" ")}`,
@@ -107,7 +113,7 @@ export function validationScriptSource(
       "",
       "const result = spawnSync(",
       `  ${JSON.stringify(argv.execPath)},`,
-      `  [...${JSON.stringify(argv.args)}, ...process.argv.slice(2)],`,
+      `  [...${JSON.stringify([...argv.args, ...stepArgs])}, ...process.argv.slice(2)],`,
       '  { stdio: "inherit" },',
       ");",
       "if (result.error) {",
@@ -118,7 +124,6 @@ export function validationScriptSource(
       "",
     ].join("\n");
   }
-  const stepArgs = options.step ? ["--step", options.step] : [];
   const outcomePath = options.outcomePath ?? "";
   return [
     ...baseLines,
@@ -142,7 +147,7 @@ export function validationScriptSource(
     "",
     "const forwarded = process.argv.slice(2);",
     "if (forwarded.length > 0) {",
-    "  process.exit(runValidate(forwarded));",
+    "  process.exit(runValidate([...STEP_ARGS, ...forwarded]));",
     "}",
     "",
     "let failed = false;",

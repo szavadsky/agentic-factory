@@ -2,11 +2,13 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { turnFacts } from "./acceptance/facts.js";
 import {
   currentHeadCommit,
   LaunchFolderSession,
   launchIdentityFor,
 } from "./agent/launch-folder.js";
+import { definePreparedContextVars } from "./agent/prepared-context.js";
 import { snapshotPlan } from "./architect-session.js";
 import { writeEpicPack } from "./boundary-consult.js";
 import { epicTurnKind } from "./boundary-context.js";
@@ -61,7 +63,6 @@ export async function steeredConsult(
     checkout: runtime.paths.goalCheckout,
     pack_path: runtime.store.pathOf({ area: "goal", rel: pack.rel }),
     digest_path: opts.digestPath ?? "",
-    outcome_path: outcomePath,
     // The child copies its own epic outcome shape, not the renderer's
     // default implementer example.
     outcome_schema: outcomeExampleVar(
@@ -70,8 +71,16 @@ export async function steeredConsult(
       outcomeSchema,
     ),
   };
+  const planBefore = snapshotPlan(plan.path);
+  const facts = await turnFacts(runtime, {
+    step: "subarchitect",
+    expectation: KERNEL_TURN_STEPS.subarchitect,
+    standaloneUpscope: false,
+    planEdit: { path: plan.path, before: planBefore, who: "subarchitect" },
+  });
   const folder = new LaunchFolderSession({
     runtime,
+    facts,
     identity: launchIdentityFor(runtime, {
       step: "subarchitect",
       architect: epic,
@@ -92,8 +101,14 @@ export async function steeredConsult(
       deliverables: ["outcome"],
     },
   });
+  vars.outcome_path = folder.outcomePath;
   vars.outcome_schema_path = folder.outcomeSchemaPath;
   vars.validate_cmd = folder.validationCommand;
+  definePreparedContextVars(vars, {
+    folderPath: folder.folderPath,
+    step: "subarchitect",
+    read: (name) => vars[name] ?? runtime.prompts.defaults[name],
+  });
   const prompts = runtime.prompts.child(vars);
   const raw = prompts.render(target.prompt);
   const values = { ...runtime.prompts.defaults, ...vars };
@@ -105,9 +120,10 @@ export async function steeredConsult(
   return {
     epic,
     plan,
-    planBefore: snapshotPlan(plan.path),
+    planBefore,
+    facts: { ...facts, narrowing: folder.narrowing },
     name: subarchitectName(epic),
-    outcomePath,
+    outcomePath: folder.outcomePath,
     prompt,
     promptBytes: Buffer.byteLength(prompt, "utf8"),
     folderPath: folder.folderPath,

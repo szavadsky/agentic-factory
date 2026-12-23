@@ -567,7 +567,7 @@ concern reader (step 4), the size of steps 2 and 3.
 
 ## Evidence
 
-Run from each folder with Bun 1.4.5: `bun install && bun test`.
+Run from each folder: `bun install && bun test`.
 
 | Folder | What it shows | Result |
 |---|---|---|

@@ -209,9 +209,6 @@ export class PromptProcessRun {
 
   private wireStreams(): void {
     this.child?.stdout?.on("data", (chunk: Buffer) => {
-      // The first output answers the prompt; the response tier is spent.
-      this.tiers.noteProgress();
-      this.tiers.resetNoProgress();
       this.buffer += this.decoder.decode(chunk, { stream: true });
       this.consumeLines();
     });
@@ -230,15 +227,22 @@ export class PromptProcessRun {
   }
 
   private consumeLines(): void {
+    let progressed = false;
     while (true) {
       const index = this.buffer.indexOf("\n");
       if (index < 0) break;
       const line = this.buffer.slice(0, index);
-      this.parser.feedLine(line);
+      if (this.parser.feedLine(line)) progressed = true;
       this.transcript?.line(line);
       this.lastEventAt = new Date().toISOString();
       this.keepTail(line);
       this.buffer = this.buffer.slice(index + 1);
+    }
+    // Complete lines only: a chunk boundary inside a retry notice must not
+    // count. The first progress line also spends the response tier.
+    if (progressed) {
+      this.tiers.noteProgress();
+      this.tiers.resetNoProgress();
     }
     // A prompt result settled with no exit is a yield: the child must go
     // within the shared grace instead of idling until the wall bound.

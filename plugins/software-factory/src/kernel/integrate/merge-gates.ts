@@ -11,7 +11,7 @@ import {
   runGates,
   stampAttribution,
 } from "../gates.js";
-import { isTimeoutGate, markInfraGates } from "../infra-gates.js";
+import { markInfraGates } from "../infra-gates.js";
 import { fastTierOnly } from "../slow-fast.js";
 import { adjudicateInfraChecks, rerunGateSubset } from "../infra-verdict.js";
 import { taskArchitect } from "../tasks.js";
@@ -146,7 +146,7 @@ async function settleMergeChecks(
   return { kind: "ok", checks: ran, testRuntimesFrom: record.seq };
 }
 
-/** Runs (or reuses) merge gates; handles setup, timeout/flake reruns and infra adjudication. */
+/** Runs (or reuses) merge gates; handles setup, flake reruns and infra adjudication. */
 export async function mergeChecks(
   runtime: KernelRuntime,
   task: TaskFile,
@@ -193,9 +193,8 @@ export async function mergeChecks(
 }
 
 /**
- * Re-runs timed-out and actionable red merge gates once on the same tree: a
- * flip to green records a `gate-flake`, a repeat red lands on normal
- * adjudication, and a repeat timeout routes to the infra turn.
+ * Re-runs actionable red merge gates once on the same tree: a flip to green
+ * records a `gate-flake`, a repeat red lands on normal adjudication.
  */
 async function rerunMergeGates(
   runtime: KernelRuntime,
@@ -210,15 +209,10 @@ async function rerunMergeGates(
   checks: CheckResult[],
   preexisting: ReadonlySet<string>,
 ): Promise<CheckResult[]> {
-  const failing = mergeGateFailures(checks, preexisting);
-  const timedOut = failing.filter(isTimeoutGate);
-  const red = failing.filter((check) => !isInfraCheck(check));
-  const targets = new Set([
-    ...red.map((check) => check.name),
-    ...timedOut.map((check) => check.name),
-  ]);
-  return rerunGateSubset(runtime, gateCwd, tree, checks, targets, {
-    meta,
-    replaceInfraFor: new Set(timedOut.map((check) => check.name)),
-  });
+  const targets = new Set(
+    mergeGateFailures(checks, preexisting)
+      .filter((check) => !isInfraCheck(check))
+      .map((check) => check.name),
+  );
+  return rerunGateSubset(runtime, gateCwd, tree, checks, targets, { meta });
 }

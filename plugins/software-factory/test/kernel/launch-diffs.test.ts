@@ -27,6 +27,7 @@ async function launch(
     /** The launch is cut off before the model receives the prompt. */
     interrupted?: boolean;
     plans?: string;
+    vars?: Record<string, string>;
   } = {},
 ): Promise<Launch> {
   let prompt = "";
@@ -48,6 +49,7 @@ async function launch(
     meta: { iteration: 1, step: "architect", round: 1, architect: "main" },
     vars: {
       ...implementerVars,
+      ...opts.vars,
       plan_path: runtime.store.plans.path,
       ...(opts.plans ? { plans: opts.plans } : {}),
     },
@@ -198,6 +200,33 @@ describe("resume diffs of referenced files", () => {
         "+- epic edit",
       ]);
       expect(linkedDiff(resumed.prompt, planPath)).toBeUndefined();
+    } finally {
+      await cleanup(root);
+    }
+  });
+
+  it("diffs prior-outcome evidence the resumed ask names as a context file", async () => {
+    const { root, fake, runtime } = await setup();
+    try {
+      const first = await launch(fake, runtime, root, {
+        vars: { findings: "1. off-by-one" },
+      });
+      const resumed = await launch(fake, runtime, root, {
+        session: first.session,
+        vars: { findings: "1. missing test" },
+      });
+      const file = path.join(
+        folderOf(resumed.prompt),
+        "steps",
+        "architect",
+        "context",
+        "findings.md",
+      );
+      expect(fs.readFileSync(file, "utf8")).toBe("1. missing test");
+      expect(edits(linkedDiff(resumed.prompt, file)!)).toEqual([
+        "-1. off-by-one",
+        "+1. missing test",
+      ]);
     } finally {
       await cleanup(root);
     }

@@ -4,6 +4,7 @@
  * the boundary's first half lives in `boundary-stage.ts`.
  */
 import type { LiveAgents, SessionRef } from "../harness/types.js";
+import type { StepCheck } from "./acceptance/types.js";
 import { runAgentTurn } from "./agent.js";
 import { architectureReason } from "./architect-reason.js";
 import {
@@ -35,13 +36,11 @@ import {
 import { subarchitectDelivery } from "./hierarchy.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
-import { architectDeliveryFindings } from "./delivery-status.js";
 import { formatSteers } from "./mailbox.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
 import { openRegisterTasks } from "./derive.js";
 import { snapshotPlans } from "./pm.js";
-import { reviewAnswerFindings } from "./review-coverage.js";
 import { sagaReminderVar } from "./saga-reminder.js";
 import { MAIN_ARCHITECT } from "./tasks.js";
 import { DEFAULT_HIERARCHY_DEPTH } from "./types.js";
@@ -104,24 +103,26 @@ async function architectTurn(
         },
         expectation: KERNEL_TURN_STEPS.architect,
         outcomeSchema: kernelStepOutcomeSchema("architect"),
-        validate: async (outcome) => [
-          ...(await architectDeliveryFindings(context.runtime.store, outcome, {
+        checks: [
+          {
+            kind: "architect-delivery",
             checkout: context.runtime.paths.goalCheckout,
             depth:
               context.runtime.configs.process.hierarchy?.depth ??
               DEFAULT_HIERARCHY_DEPTH,
             tasks: openRegisterTasks(context.tasks, context.state.tasks),
-          })),
+          },
           ...(context.packRel
-            ? reviewAnswerFindings({
-                packPath: context.runtime.store.pathOf({
-                  area: "goal",
-                  rel: context.packRel,
-                }),
-                goalDir: context.runtime.store.pathOf({ area: "goal" }),
-                steps,
-                outcome,
-              })
+            ? ([
+                {
+                  kind: "review-answers",
+                  packPath: context.runtime.store.pathOf({
+                    area: "goal",
+                    rel: context.packRel,
+                  }),
+                  steps,
+                },
+              ] satisfies StepCheck[])
             : []),
         ],
         session,
@@ -289,18 +290,24 @@ export async function runSteeredHost(
     runtime.store.plans.filesOnDisk(),
   );
   const tasksBefore = await taskSnapshot(runtime.store);
+  const records = await runtime.store.listRecords();
+  const select = planOwnerSelector(context.flow, MAIN_ARCHITECT);
   const target = {
-    ...boundaryTarget(runtime, "architect"),
+    ...boundaryTarget(
+      runtime,
+      "architect",
+      undefined,
+      lastOwnerSession(records, select),
+    ),
     prompt: "subarchitect-host",
     repairPrompt: undefined,
     unfinishedPrompt: undefined,
     deliverable: "hosted subarchitects",
   };
-  const records = await runtime.store.listRecords();
   const { session, dropped } = await resolveResumableSession(
     runtime,
     records,
-    planOwnerSelector(context.flow, MAIN_ARCHITECT),
+    select,
     target,
     "the steered subarchitect host",
   );

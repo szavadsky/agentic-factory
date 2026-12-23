@@ -26,4 +26,4 @@
 - goal head `{{goal_head}}` checkout: `{{checkout}}`
 - slow gate results:
   {{gate_results}}
-- slow prompt: {{slow_prompt}}
+- slow prompt: {{slow_prompt_summary}}{% if slow_prompt_path != '' %} — read `{{slow_prompt_path}}`{% endif %}

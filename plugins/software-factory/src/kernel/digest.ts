@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { currentLaunchId } from "../core/seam-marker.js";
 import type { Usage } from "../harness/types.js";
+import { artifactSummary } from "./agent/prepared-context.js";
 import { runAgentTurn } from "./agent.js";
 import { boundaryTarget, type TurnTarget } from "./flow-context.js";
 import { postSteer, type Steer, scanInbox } from "./mailbox.js";
@@ -343,18 +344,20 @@ export async function postDigestSteer(
   const text = runtime.prompts
     .child({
       iteration: String(iteration),
-      digest: digest.trim(),
-      digest_rel: digestRel,
+      digest_path: runtime.store.pathOf({ area: "goal", rel: digestRel }),
+      digest_summary: artifactSummary(digest),
       broken_artifacts: repair.broken.map((line) => `- ${line}`).join("\n"),
       repair_turn: String(repair.turn),
       repair_turns: String(repair.turns),
     })
     .render("digest-steer")
     .trim();
+  // The steer names the digest by path, so the hash covers its body too.
+  const content = `${text}\n${digest.trim()}`;
   const evidence =
     repair.broken.length > 0
-      ? `${currentLaunchId()}\n${repair.turn}\n${text}`
-      : text;
+      ? `${currentLaunchId()}\n${repair.turn}\n${content}`
+      : content;
   const hash = createHash("sha256").update(evidence).digest("hex").slice(0, 8);
   const id = `digest-${iteration}-${hash}`;
   if ((await scanInbox(runtime.store)).some((steer) => steer.id === id))

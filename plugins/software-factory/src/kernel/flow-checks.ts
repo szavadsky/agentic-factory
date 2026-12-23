@@ -40,7 +40,7 @@ export async function runChecks(
       recordCurrent: task.base !== undefined && ensured.created,
     });
     if (synced.kind === "conflict") {
-      await recordSyncConflict(runtime, meta, synced.paths, synced.detail);
+      await recordSyncConflict(runtime, meta, synced.paths);
       return {};
     }
     if (synced.kind === "refused") return {};

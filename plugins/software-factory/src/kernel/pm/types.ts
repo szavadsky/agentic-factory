@@ -4,9 +4,9 @@ import type { OpenDebt } from "../derive.js";
 import type { Steer } from "../mailbox.js";
 import type { PlanFile } from "../plan-file.js";
 import type { Outcome, TaskFile } from "../types.js";
-import type { PmTaskBaseline } from "./plan-sessions-types.js";
-import type { StoredBaseline } from "./plan-sessions-types.js";
+import type { PmTaskBaseline, StoredBaseline } from "./plan-sessions-types.js";
 import type { PM_RULES } from "./rules.js";
+import type { PmCheck } from "./turn-check-types.js";
 
 export type PmMandate =
   "first" | "retry" | "escalated-first" | "escalated-retry";
@@ -148,6 +148,8 @@ export interface PmTurnSetup {
 
 export interface PmTurnInput {
   round: number;
+  /** The rung's post-turn check, written into the launch folder for self-validation. */
+  check: PmCheck;
   mode: PmTurnMode;
   planList: string;
   /** A derive rung's plan diff; every route that has no plan baseline passes none. */
@@ -157,6 +159,8 @@ export interface PmTurnInput {
   running?: RunningSlugs;
   repair: string;
   steers: string;
+  /** One-line steer summaries with file paths, `none` when empty. */
+  steersIndex: string;
   stalls: string;
   planChecks: string;
   concerns: string;

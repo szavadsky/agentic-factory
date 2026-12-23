@@ -12,10 +12,12 @@ import {
 import { pendingPaths, resolveMergeTargets } from "./flow-pending.js";
 import { acceptanceBase } from "./flow-range.js";
 import type { StepRun } from "./flow-state.js";
+import { goalChangeNote } from "./goal-change-note.js";
 import { mergeConflictAsk, resolveVars } from "./merge-conflict.js";
 import { isDecideStep, isLastDecideCall } from "./pending-signal.js";
 import {
   isAcceptanceStep,
+  isAdjudicatorStep,
   isLastReviewCall,
   launchCounts,
   reviewRoundLimit,
@@ -81,7 +83,19 @@ export async function buildVars(run: StepRun): Promise<void> {
   setLastCallVars(run, vars);
   setResumeNote(run, vars);
   setResolveAsk(run, vars);
+  await setGoalChangeNote(run);
   run.vars = vars;
+}
+
+/** Author and reviewer turns carry the goal changes the tree no longer has. */
+async function setGoalChangeNote(run: StepRun): Promise<void> {
+  if (isAdjudicatorStep(run.step) || isDecideStep(run.step)) return;
+  run.goalNote = await goalChangeNote(
+    run.runtime,
+    run.records,
+    run.task.slug,
+    run.ensured.path,
+  );
 }
 
 /** The range the turn judges: the task's own delta, or the prior step's commit on a resumed acceptance. */

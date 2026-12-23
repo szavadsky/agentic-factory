@@ -7,7 +7,10 @@
 import type { CheckResult } from "../core/checks/types.js";
 import type { InfraCause, SessionRef } from "../harness/types.js";
 import { runAgentTurn } from "./agent.js";
-import { resolveResumableSession } from "./architect-session.js";
+import {
+  lastOwnerSession,
+  resolveResumableSession,
+} from "./architect-session.js";
 import { formatStop } from "./cause.js";
 import { reloadConfigsIfChanged } from "./config-reload.js";
 import { resolveTurn } from "./flow-context-targets.js";
@@ -29,7 +32,6 @@ import { applyInfraHandling } from "./infra-handling.js";
 import {
   formatIncidentEvidence,
   infraTurnVars,
-  validateInfraIncident,
 } from "./infra-incident-evidence.js";
 import {
   clearHostEpoch,
@@ -55,7 +57,15 @@ import { hasStopFile } from "./launch-bounds.js";
 import { integrationExclusive } from "./integration-lock.js";
 import type { KernelRuntime, StepRecord } from "./types.js";
 
-function infraTurnTarget(runtime: KernelRuntime): TurnTarget {
+/** The infra turn's own records: the session its next turn resumes. */
+function isInfraTurn(record: StepRecord): boolean {
+  return record.step === "infra" && record.actor === "agent";
+}
+
+function infraTurnTarget(
+  runtime: KernelRuntime,
+  session: SessionRef | undefined,
+): TurnTarget {
   reloadConfigsIfChanged(runtime);
   const step = runtime.configs.process.ingestion?.find(
     (entry) => entry.id === "infra",
@@ -64,23 +74,9 @@ function infraTurnTarget(runtime: KernelRuntime): TurnTarget {
   const alias =
     resolveRoleAlias(step ?? {}, runtime.configs.run.aliases) ?? "pm";
   return {
-    ...resolveTurn(runtime, prompt, alias, undefined),
+    ...resolveTurn(runtime, prompt, alias, undefined, session),
     deliverable: step?.deliverable ?? "gate commands and incident verdict",
   };
-}
-
-async function infraResumableSession(
-  runtime: KernelRuntime,
-  records: readonly StepRecord[],
-  target: TurnTarget,
-): Promise<{ session?: SessionRef; dropped?: SessionRef }> {
-  return resolveResumableSession(
-    runtime,
-    records,
-    (record) => record.step === "infra" && record.actor === "agent",
-    target,
-    "the infra turn",
-  );
 }
 
 async function runInfraIncidentTurn(
@@ -91,12 +87,17 @@ async function runInfraIncidentTurn(
   opts: { retryLostResume?: boolean } = {},
 ) {
   const run = async () => {
-    const target = infraTurnTarget(runtime);
     const records = await runtime.store.listRecords();
-    const { session, dropped } = await infraResumableSession(
+    const target = infraTurnTarget(
+      runtime,
+      lastOwnerSession(records, isInfraTurn),
+    );
+    const { session, dropped } = await resolveResumableSession(
       runtime,
       records,
+      isInfraTurn,
       target,
+      "the infra turn",
     );
     const baseRound =
       records.filter(
@@ -120,7 +121,7 @@ async function runInfraIncidentTurn(
         outcomeSchema: generalOutcomeSchema,
         session: resumed,
         ...(priorSessionDropped ? { priorSessionDropped: true } : {}),
-        validate: validateInfraIncident(runtime),
+        checks: [{ kind: "infra-incident" }],
       });
     let result = await call(session, baseRound, dropped !== undefined);
     const stop = result.record.stop;
@@ -166,9 +167,8 @@ export function flakeFlipIdentities(
 
 /**
  * Re-runs a subset of gates once on the same tree, recording a `gate-flake`
- * when any flips green. Timed-out targets keep their fresh result even if the
- * retry also ends in infra; normal red targets keep their original red if the
- * re-run hits infra.
+ * when any flips green. A target keeps its original red if the re-run hits
+ * infra.
  */
 export async function rerunGateSubset(
   runtime: KernelRuntime,
@@ -183,7 +183,6 @@ export async function rerunGateSubset(
       round: number;
       architect?: string;
     };
-    replaceInfraFor?: ReadonlySet<string>;
   } = {},
 ): Promise<CheckResult[]> {
   if (targets.size === 0) return checks;
@@ -220,14 +219,7 @@ export async function rerunGateSubset(
   }
   return checks.map((check) => {
     const next = fresh.get(check.name);
-    if (!next) return check;
-    if (
-      !next.ok &&
-      isInfraCheck(next) &&
-      !opts.replaceInfraFor?.has(check.name)
-    ) {
-      return check;
-    }
+    if (!next || (!next.ok && isInfraCheck(next))) return check;
     return next;
   });
 }

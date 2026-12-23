@@ -395,8 +395,7 @@ export function droppedSyncGoalChanges(
  * landed; a defined result entry equal to the current head entry counts as
  * kept. `result` is the resolution merge or a later commit.
  * Incomplete or broken evidence throws IncompleteGitEvidenceError instead
- * of reporting nothing, so a sync resolution is never read as current on
- * unreadable evidence.
+ * of reporting nothing, so unreadable evidence is never read as no loss.
  */
 export async function droppedSyncDiff(
   repoRoot: string,

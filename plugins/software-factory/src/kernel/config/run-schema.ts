@@ -371,6 +371,15 @@ export const limitsSchema = z
       .max(Number.MAX_SAFE_INTEGER / 1000)
       .optional(),
     /**
+     * Total seconds one launch may spend waiting out infrastructure outages
+     * across all wait-and-retry pauses; past it the launch ends resumable.
+     */
+    infraWaitSeconds: z
+      .number()
+      .min(0.001)
+      .max(Number.MAX_SAFE_INTEGER / 1000)
+      .optional(),
+    /**
      * How long a stable inbox steer waits before it interrupts a running turn,
      * in seconds; defaults to 60. The inbox is watched every few seconds, so a
      * steer dropped during a long turn is answered well inside that turn.
@@ -457,8 +466,8 @@ export const runConfigSchema = z
         z.object({ from: z.string().min(1), to: z.string().min(1) }).strict(),
       )
       .default([]),
-    /** How a launch responds to an infrastructure stop: stop immediately, or wait and retry. */
-    onInfra: z.enum(["stop", "wait-and-retry"]).default("stop"),
+    /** How a launch responds to an infrastructure stop: stop immediately, or wait and retry (the default). */
+    onInfra: z.enum(["stop", "wait-and-retry"]).default("wait-and-retry"),
     /** Optional path to the graceful stop file; defaults to `<goal>/STOP`. */
     stopFile: z.string().min(1).optional(),
     /** Slow/fast gate mode: one fixed mode, or a list rotating per launch. */

@@ -239,13 +239,10 @@ export async function preflight(
   findings.push(...worktreeFindings);
 
   const all = uniqueFindings(findings);
-  const override = input.launchOverride?.trim();
-  const overridden = override
-    ? all.filter((finding) => finding.scope === "prompt-contract")
-    : [];
-  const blocking = override
-    ? all.filter((finding) => finding.scope !== "prompt-contract")
-    : all;
+  const promptFindings = all.filter(
+    (finding) => finding.scope === "prompt-contract",
+  );
+  const blocking = all.filter((finding) => finding.scope !== "prompt-contract");
   if (blocking.length > 0) throw new PreflightError(blocking);
 
   // The sibling base gates run against each sibling's `factory/<goal>`, so the
@@ -257,7 +254,7 @@ export async function preflight(
   const result: PreflightResult = {
     warnings,
     launchShape,
-    ...(overridden.length > 0 ? { overridden } : {}),
+    ...(promptFindings.length > 0 ? { promptFindings } : {}),
     ...(healed.length > 0 ? { healed } : {}),
   };
   if (input.baseGates !== false) {

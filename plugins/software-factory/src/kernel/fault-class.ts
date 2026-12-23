@@ -2,15 +2,16 @@
  * The one fault classifier for wait-and-retry sites: dispatch's wave end and
  * the launch loop both ask here whether an infrastructure fault is worth
  * waiting out. This classifier and the harness retry share the one outage
- * policy (`isOutageCause` in harness/fallback.ts): outages wait unbounded at a
- * wait-and-retry site. A crash-class fault is never wait-retried: dispatch
+ * policy (`isOutageFault` in harness/fallback.ts): outages wait at a
+ * wait-and-retry site up to the launch's total infra-wait limit. A crash-class
+ * fault is never wait-retried: dispatch
  * routes a kernel exception to the infra agent once (dispatch-start) and
  * otherwise the fault ends the wave as a resumable infra stop.
  *
  * The single policy is defined once in the harness and applied here and at
  * immediate retries alike.
  */
-import { isOutageCause } from "../harness/fallback.js";
+import { isOutageFault } from "../harness/fallback.js";
 import type { BoundaryResult } from "./boundary-types.js";
 import type { DispatchState, InfraFault } from "./dispatch-types.js";
 import type { DispatchResult } from "./dispatch-types.js";
@@ -19,14 +20,16 @@ import type { FrontResult } from "./front-types.js";
 /**
  * Classifies one infra cause for wait-and-retry. Accepts bare stop causes
  * (`auth`) and stored fault strings (`auth: <details>`, `crash: <message>`)
- * alike: only the head before the first colon decides. An outage waits
- * unbounded; a crash is never wait-retried and ends as a resumable infra
- * stop (dispatch routes a kernel exception to the infra agent once, in
- * dispatch-start).
+ * alike: the head and a readiness-timeout detail decide. An outage waits up to
+ * the launch's infra-wait limit; a crash is never wait-retried and ends as a
+ * resumable infra stop (dispatch routes a kernel exception to the infra
+ * agent once, in dispatch-start).
  */
 export function classifyInfraFault(cause: string): "outage" | "crash" {
-  const head = cause.split(":")[0]?.trim() ?? "";
-  return isOutageCause(head) ? "outage" : "crash";
+  const at = cause.indexOf(":");
+  const head = (at < 0 ? cause : cause.slice(0, at)).trim();
+  const details = at < 0 ? undefined : cause.slice(at + 1).trim();
+  return isOutageFault(head, details) ? "outage" : "crash";
 }
 
 /**
@@ -44,11 +47,11 @@ export function isLaunchInfraOutage(opts: {
   if (opts.dispatched?.reason === "infra")
     return opts.dispatched.infraOutage ?? false;
   const stop = opts.boundary?.stop;
-  if (stop) return classifyInfraFault(stop.cause) === "outage";
+  if (stop) return isOutageFault(stop.cause, stop.details);
   if (opts.front.action === "infra")
-    return (
-      classifyInfraFault(opts.front.stopCause ?? opts.front.cause ?? "") ===
-      "outage"
+    return isOutageFault(
+      opts.front.stopCause ?? opts.front.cause ?? "",
+      opts.front.stopDetails,
     );
   return false;
 }

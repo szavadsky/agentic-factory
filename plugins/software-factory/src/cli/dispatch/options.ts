@@ -212,18 +212,6 @@ export const dir: ValueOptionSpec = {
   },
 };
 
-export const pinGateOverride: ValueOptionSpec = {
-  type: "string",
-  flag: "--pin-gate-override",
-  value: "<reason>",
-  description:
-    "Launch from a missing or red pin, settle prompt-contract preflight findings, and record the reason",
-  apply: (result, value) => {
-    if (!value.trim()) throw new Error("--pin-gate-override requires a reason");
-    result.pinGateOverride = value.trim();
-  },
-};
-
 export const intent: ValueOptionSpec = {
   type: "string",
   flag: "--intent",
@@ -243,6 +231,17 @@ export const step: ValueOptionSpec = {
   apply: (result, value) => {
     if (!value) throw new Error("--step requires a step id");
     result.step = value;
+  },
+};
+
+export const acceptance: ValueOptionSpec = {
+  type: "string",
+  flag: "--acceptance",
+  value: "<file>",
+  description: "Turn facts a launch folder carries for its outcome",
+  apply: (result, value) => {
+    if (!value) throw new Error("--acceptance requires a path");
+    result.acceptance = value;
   },
 };
 
@@ -397,9 +396,6 @@ export const configOnly: BooleanOptionSpec = {
   },
 };
 
-export { merge, reason, repoName, task } from "./sync-drop-options.js";
-import { merge, reason, repoName, task } from "./sync-drop-options.js";
-
 export const help: BooleanOptionSpec = {
   type: "boolean",
   flag: "--help",
@@ -440,13 +436,9 @@ export const OPTIONS: readonly OptionSpec[] = [
   probe,
   launch,
   dir,
-  pinGateOverride,
-  task,
-  merge,
-  reason,
-  repoName,
   intent,
   step,
+  acceptance,
   role,
   cause,
   since,

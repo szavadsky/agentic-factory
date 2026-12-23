@@ -5,15 +5,16 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { ServedUsage, Usage } from "../../harness/types.js";
 import { addUsage, reportsUsage } from "../../harness/usage.js";
-import { missingPlanFinding } from "../architect-session.js";
+import { narrowingAdvisories } from "../acceptance/advisory.js";
+import { acceptanceFindings, planEditFindings } from "../acceptance/checks.js";
 import { hasStopFile } from "../launch-bounds.js";
 import type { OutcomeSource } from "../outcome.js";
 import {
   fencedOutcome,
   OutcomeInvalidError,
   parseOutcome,
+  citableDebtIds,
   readDeliveredOutcome,
-  validateExpectation,
 } from "../outcome.js";
 import { outcomeExampleVar } from "../outcome-example.js";
 import { defineLazyPromptVar } from "../prompts.js";
@@ -28,6 +29,8 @@ import {
   overflowed,
 } from "./chain.js";
 import { worktreeHasEdits } from "./chain-resume.js";
+import { deliveredOutcomeFile } from "./launch-folder-records.js";
+import { definePreparedContextVars } from "./prepared-context.js";
 import { turnAskMapper } from "./turn-asks.js";
 import { settleLiveProcess } from "./turn-settle.js";
 import { turnExtraOutcomeFields } from "./turn-start.js";
@@ -82,6 +85,8 @@ export async function retryOverflow(state: AgentTurnState): Promise<void> {
     return;
   // A half-delivered outcome from the failed attempt is not the retry's.
   fs.rmSync(state.outcomePath, { force: true });
+  if (state.launchFolder.outcomePath !== state.outcomePath)
+    fs.rmSync(state.launchFolder.outcomePath, { force: true });
   const retry = await callChain(
     state.runtime,
     state.spec,
@@ -108,7 +113,7 @@ async function readTurnOutcome(
 ): Promise<OutcomeSource | null> {
   const read = () =>
     readDeliveredOutcome(
-      state.outcomePath,
+      deliveredOutcomeFile(state.launchFolder.outcomePath, state.outcomePath),
       state.text,
       state.spec.outcomeSchema ?? outcomeSchema,
     );
@@ -149,24 +154,20 @@ async function deliveredFindings(
   const records = state.outcome.debtClosed?.length
     ? await state.runtime.store.listRecords()
     : undefined;
-  return [
-    ...validateExpectation(state.outcome, state.spec.expectation, {
-      lastCall: state.spec.lastCall,
-      ...(state.spec.requireChangeSummary
-        ? { requireChangeSummary: true }
-        : {}),
-      ...(state.spec.requireFindingsForChanges
-        ? { requireFindingsForChanges: true }
-        : {}),
-      ...(records
-        ? {
-            records,
-            excludeRecordId: path.basename(state.started.dir),
-          }
-        : {}),
-    }),
-    ...(await (state.spec.validate?.(state.outcome) ?? [])),
-  ];
+  const { narrowing } = state.launchFolder;
+  state.advisories = narrowing
+    ? narrowingAdvisories(delivered.text, narrowing)
+    : [];
+  return acceptanceFindings(
+    state.runtime,
+    records
+      ? {
+          ...state.facts,
+          debtIds: citableDebtIds(records, path.basename(state.started.dir)),
+        }
+      : state.facts,
+    state.outcome,
+  );
 }
 
 /**
@@ -180,6 +181,7 @@ function repairReplyOutcome(state: AgentTurnState): OutcomeSource | null {
   return {
     outcome: parseOutcome(fenced, state.spec.outcomeSchema ?? outcomeSchema),
     source: "fenced",
+    text: fenced,
   };
 }
 
@@ -189,6 +191,7 @@ export async function assessTurn(
 ): Promise<void> {
   state.outcome = null;
   state.findings = [];
+  state.advisories = [];
   state.outcomeAbsent = false;
   let delivered: OutcomeSource | null = null;
   try {
@@ -224,20 +227,10 @@ export async function assessTurn(
   if (state.findings.length === 0 && !delivered && !isHalted(state.stop)) {
     state.findings = [missingOutcomeFinding(state.deliverable, afterRepair)];
   }
-  if (
-    !isHalted(state.stop) &&
-    state.spec.expectation === "architect" &&
-    // The bottom-up report pass asks only for the upward brief: its plan edit
-    // belongs to the top-down direction pass, so `continue` may leave it alone.
-    state.spec.vars.pass !== "report"
-  ) {
-    const planFinding = missingPlanFinding(
-      state.spec.vars.plan_path,
-      delivered?.outcome.decision,
-      state.planBefore,
-      state.planWho,
+  if (!isHalted(state.stop) && delivered) {
+    state.findings.push(
+      ...planEditFindings(state.facts.planEdit, delivered.outcome),
     );
-    if (planFinding) state.findings.push(planFinding);
   }
 }
 
@@ -264,7 +257,8 @@ function renderRepairPrompt(
     deliverable: state.deliverable,
     done_allowed: state.spec.expectation === "any" ? "true" : "false",
     findings: state.findings.map((f) => `- ${f}`).join("\n"),
-    outcome_path: state.outcomePath,
+    repair_findings: state.findings.map((f) => `- ${f}`).join("\n"),
+    outcome_path: state.launchFolder.outcomePath,
     validate_cmd: state.launchFolder.validationCommand,
   };
   // The repair shows only the fields this turn can deliver, so a bare done
@@ -282,6 +276,18 @@ function renderRepairPrompt(
     "outcome_schema_path",
     () => state.launchFolder.outcomeSchemaPath,
   );
+  const readRepairVar = (name: string): unknown => {
+    if (Object.hasOwn(vars, name)) return vars[name];
+    if (Object.hasOwn(state.spec.vars, name)) return state.spec.vars[name];
+    return name in state.runtime.prompts.defaults
+      ? state.runtime.prompts.defaults[name]
+      : undefined;
+  };
+  definePreparedContextVars(vars, {
+    folderPath: state.launchFolder.folderPath,
+    step: state.spec.meta.step,
+    read: readRepairVar,
+  });
   // The unfinished ask stands alone in a session that may not have survived:
   // it names the task path and worktree the turn must work on.
   const scope =

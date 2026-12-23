@@ -1,7 +1,7 @@
 /** Public shapes for per-invocation flat YAML schemas written to launch folders. */
 
 import type { z } from "zod";
-import type { FrontClass } from "./flow-types.js";
+import type { NarrowingSchemas } from "./acceptance/types.js";
 import type { JsonNode } from "./json-schema-types.js";
 import type { OutcomeExpectation } from "./outcome-types.js";
 import type { Outcome, TaskKind } from "./types.js";
@@ -45,15 +45,11 @@ export interface InvocationSchemaContract {
   isTaskStep: boolean;
   /** Task kind when running a task-flow step. */
   taskKind?: TaskKind;
-  /** Front classification (`trivial` | `task` | `bigger`), when known. */
-  frontClass?: FrontClass["class"];
-  /** Whether this step is the flow's last agent (eligible for standalone `upscope`). */
-  lastAgent?: boolean;
   /** Whether this review or QA call is the last call (`changes` verdict unavailable). */
   lastCall?: boolean;
   /** Whether `changeSummary` is required on a completed outcome. */
   requireChangeSummary?: boolean;
-  /** Extra outcome fields requested for this turn (e.g. `cicdConcern`, `upscope`, `packFullSections`). */
+  /** Extra outcome fields requested for this turn (e.g. `cicdConcern`, `packFullSections`); `upscope` marks the last agent of a standalone task. */
   extraFields?: readonly string[];
   /** Whether PM `steerRoutes[].epics` is attributable (depth-2 top PM with registered epics). */
   epicsAttributable?: boolean;
@@ -70,4 +66,6 @@ export interface InvocationSchemaEntry {
   schema: JsonNode;
   /** YAML serialization of `schema`. */
   yaml: string;
+  /** The schema before and after narrowing, when the kind is narrowed. */
+  narrowing?: NarrowingSchemas;
 }

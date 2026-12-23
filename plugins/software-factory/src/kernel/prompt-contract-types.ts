@@ -32,7 +32,7 @@ export interface PromptContractFinding {
   identity?: string;
   /** Set on dead include fragment findings. */
   unreferenced?: boolean;
-  /** Set by config preflight findings so the launch override can scope to them. */
+  /** Set by config preflight findings, which warn at launch. */
   scope?: "prompt-contract";
 }
 
@@ -191,6 +191,8 @@ export interface PromptContractOptions {
   samples?: Readonly<Record<string, unknown>>;
   /** Variant byte budgets; omitted skips budget checks. */
   budgets?: Readonly<Record<string, number>>;
+  /** Shipped layers alone; an over-budget finding then names the overlay's share. */
+  shippedLayers?: readonly PromptLayer[];
   /** Report a top variant with no budget entry as a finding. */
   requireBudgets?: boolean;
   /** Unmigrated shipped top identities whose shape rules are skipped. */

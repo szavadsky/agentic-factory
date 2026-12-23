@@ -1,5 +1,6 @@
 /** Identity, paths and prepared content shapes of a turn's launch folder. */
 
+import type { AcceptanceFacts } from "../acceptance/types.js";
 import type {
   DeliverableTarget,
   InvocationSchemaContract,
@@ -56,12 +57,15 @@ export interface LaunchFolderSessionOptions {
   identity: LaunchFolderIdentity;
   step: string;
   promptName: string;
+  /** Record outcome path; non-granted steps are given a folder-local outcome path instead. */
   outcomePath: string;
   cwd: string;
   meta: LaunchFolderMeta;
   /** Git HEAD of the working directory at prepare time, when readable. */
   head?: string;
   library: PromptLibrary;
+  /** The turn's acceptance facts `validate.ts` judges the outcome with. */
+  facts?: AcceptanceFacts;
   /** Resolved invocation contract governing the per-invocation YAML schemas. */
   invocationContract?: InvocationSchemaContract;
   /** Non-outcome deliverable paths/directories `validate.ts` checks when run without args. */
@@ -77,6 +81,25 @@ export interface ValidationArgv {
 /** Optional step outcome and deliverable targets checked by `validate.ts` without args. */
 export interface ValidationScriptOptions {
   step?: string;
+  /** The turn's acceptance facts file; it supersedes `step`. */
+  acceptancePath?: string;
   outcomePath?: string;
   deliverables?: readonly DeliverableTarget[];
 }
+
+/** One artifact body's derived context-file path and summary variables. */
+export interface PreparedContextVarSpec {
+  artifact: string;
+  path: string;
+  summary?: string;
+}
+
+/**
+ * Replaces the records root in a text. Given `files`, a named record file or
+ * record directory is also copied into it (step-folder relative) and the text
+ * points at the copy, so a step keeps what its ask hands it.
+ */
+export type RecordsRedactor = (
+  text: string,
+  files?: Record<string, string>,
+) => string;

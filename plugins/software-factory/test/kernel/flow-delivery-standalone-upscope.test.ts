@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { validateFile } from "../../src/cli/commands.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
 import { promptVars } from "../../src/kernel/flow-context.js";
@@ -42,6 +43,23 @@ function scriptReviewApprove(harness: FakeHarness, upscopeYes: boolean): void {
   });
 }
 
+/** The CLI self-check of a `upscope: yes` answer against the review record's own turn. */
+async function selfCheckReviewUpscope(
+  repo: string,
+  recordsDir: string,
+): Promise<string[]> {
+  const record = fs
+    .readdirSync(recordsDir)
+    .find((name) => name.includes("-review-"));
+  const file = path.join(recordsDir, record!, "outcome.yaml");
+  fs.writeFileSync(
+    file,
+    "status: done\nsummary: s\nverdict: approve\nchangeSummary: c\nupscope: yes\n",
+    "utf8",
+  );
+  return (await validateFile(file, { repo })).findings;
+}
+
 describe("standalone upscope", () => {
   it("keeps the normal verdict path on review upscope=no", async () => {
     const prompts: string[] = [];
@@ -71,7 +89,7 @@ describe("standalone upscope", () => {
       },
       prime: (_runtime, { goalDir }) =>
         writeClass(goalDir, "class: task\nslug: solo\n"),
-      assert: ({ dispatch, goalDir, state }) => {
+      assert: async ({ dispatch, goalDir, state, repo, recordsDir }) => {
         expect(dispatch.reason).toBe("boundary");
 
         const reviewerPrompt = prompts.at(-1) ?? "";
@@ -80,11 +98,12 @@ describe("standalone upscope", () => {
 
         expect(state.tasks.solo!.status).toBe("merged");
         expect(readClass(goalDir)).toEqual({ class: "task", slug: "solo" });
+        expect(await selfCheckReviewUpscope(repo.dir, recordsDir)).toEqual([]);
       },
     });
   }, 60_000);
 
-  it("merges the part on reviewer upscope=yes for a planned task without a class rewrite", async () => {
+  it("rejects reviewer upscope on a planned task and lands it without an upscope concern", async () => {
     await runDispatchScenario({
       tasks: [task("planned", { scope: ["task.txt"] })],
       script: (harness) => {
@@ -106,7 +125,7 @@ describe("standalone upscope", () => {
           );
           return fakeTurnResult(req);
         });
-        scriptPmNote(harness);
+        scriptReviewApprove(harness, false);
       },
       prime: (runtime) => {
         const vars = promptVars(
@@ -119,32 +138,22 @@ describe("standalone upscope", () => {
         );
         expect(vars.upscope_ask).toBe("");
       },
-      assert: ({ dispatch, goalDir, records, state }) => {
+      assert: async ({ dispatch, records, state, repo, recordsDir }) => {
         expect(dispatch.reason).toBe("boundary");
-
-        // The escalation is recorded, not honoured for a planned task: its
-        // reviewed, green branch still lands at the wave end.
         expect(state.tasks.planned?.status).toBe("merged");
-
-        // An upscope is not a park: the reviewed part lands.
-        const parks = records.filter(
-          (r) => r.slug === "planned" && r.step === "park",
+        const review = records.find(
+          (r) => r.slug === "planned" && r.step === "review",
         );
-        expect(parks).toHaveLength(0);
-
-        const concerns = records.filter(
-          (r) => r.slug === "planned" && r.step === "upscope-concern",
+        expect(review?.repairFindings?.join("\n")).toContain(
+          "upscope is not asked of this turn",
         );
-        expect(concerns).toHaveLength(1);
-        expect(concerns[0]?.outcome?.concerns[0]?.kind).toBe("upscope");
-        expect(concerns[0]?.outcome?.concerns[0]?.text).toContain(
-          "hallucinated escalation",
-        );
-        expect(concerns[0]?.outcome?.concerns[0]?.evidence).toMatch(
-          /seam planned; branch [^;]+; head [0-9a-f]{40}/,
-        );
-
-        expect(fs.existsSync(path.join(goalDir, "class.yaml"))).toBe(false);
+        expect(review?.outcome?.upscope).toBeUndefined();
+        expect(
+          records.filter((r) => r.step === "upscope-concern"),
+        ).toHaveLength(0);
+        expect(await selfCheckReviewUpscope(repo.dir, recordsDir)).toEqual([
+          expect.stringContaining("upscope is not asked of this turn"),
+        ]);
       },
     });
   }, 60_000);

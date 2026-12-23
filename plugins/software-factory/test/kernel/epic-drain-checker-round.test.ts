@@ -133,6 +133,7 @@ describe("epic drain from an epic checker round", () => {
     "does not drain an epic whose checker stops on infra",
     async () => {
       const ctx = await sagaGoal(FLAG_ON);
+      ctx.runtime.configs.run.onInfra = "stop";
       try {
         await writeTask(ctx.runtime, task("alpha.build", { epic: "alpha" }));
         ctx.harness.script(

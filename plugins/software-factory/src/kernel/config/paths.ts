@@ -292,6 +292,9 @@ export function toLimits(configs: ConfigBundle): Limits {
     ...(runLimits.infraRetrySeconds !== undefined
       ? { infraRetryMs: Math.round(runLimits.infraRetrySeconds * 1000) }
       : {}),
+    ...(runLimits.infraWaitSeconds !== undefined
+      ? { infraWaitMs: Math.round(runLimits.infraWaitSeconds * 1000) }
+      : {}),
     ...(runLimits.turnMinutes !== undefined
       ? { turnMinutes: runLimits.turnMinutes }
       : {}),

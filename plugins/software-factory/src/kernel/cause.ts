@@ -5,6 +5,7 @@ import {
   type StoredCauseKind,
   causeSchema,
 } from "./types.js";
+import { isReadinessTimeout } from "../harness/fallback.js";
 
 /** An infra stop's cause plus its scrubbed error tail: `cause: details`. */
 export function infraCause(stop: { cause: string; details?: string }): string {
@@ -51,8 +52,12 @@ export function isCrashStop(stop: StepRecord["stop"]): boolean {
   );
 }
 
-/** A crash-class stop or an infra timeout; see {@link isCrashStop}. */
+/**
+ * A crash-class stop or an infra timeout; see {@link isCrashStop}.
+ * Readiness timeouts are outage free turns.
+ */
 export function isTimeoutOrCrashStop(stop: StepRecord["stop"]): boolean {
+  if (isReadinessTimeout(stop)) return false;
   return (
     isCrashStop(stop) || (stop?.kind === "infra" && stop.cause === "timeout")
   );

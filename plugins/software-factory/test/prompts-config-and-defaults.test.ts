@@ -9,8 +9,8 @@ import {
 } from "../src/kernel/front-type.js";
 import { outcomeExampleVar } from "../src/kernel/outcome-example.js";
 import { packPreparerOutcomeSchema } from "../src/kernel/pack-prep-outcome.js";
-import { dryRunPrompts } from "../src/kernel/prompt-dry-run.js";
 import { MILESTONE_FIELDS } from "../src/kernel/plan-file.js";
+import { dryRunPrompts } from "../src/kernel/prompt-dry-run.js";
 import {
   milestoneFieldsVar,
   taskTypesVar,
@@ -18,8 +18,8 @@ import {
 } from "../src/kernel/prompt-schema.js";
 import { loadPrompts } from "../src/kernel/prompts.js";
 import type { ProcessConfig } from "../src/kernel/types.js";
-import { makeTmp, removeTree } from "./helpers/tmp.js";
 import { FIXTURE_PROCESS_DEFAULT } from "./helpers/fixture-process.js";
+import { makeTmp, removeTree } from "./helpers/tmp.js";
 import { TEST_BOUNDARY } from "./kernel/helpers.js";
 
 const TEST_TIMEOUT_MS = 300_000;
@@ -315,13 +315,18 @@ function promptsSchemaDefaultsPart1() {
   }
 
   it("fills the outcome partial from the schema with the outcome path", () => {
-    const rendered = libraryWithConfig({}).render("include/outcome/outcome", {
+    const library = libraryWithConfig({});
+    const example = path.join(os.tmpdir(), "outcome_schema.md");
+    const rendered = library.render("include/outcome/outcome", {
       outcome_path: path.join(os.tmpdir(), "outcome.yaml"),
+      outcome_example_path: example,
     });
-    expect(rendered).toContain("status: done");
-    expect(rendered).toContain("replies:");
-    expect(rendered).not.toContain("status: done |");
+    expect(rendered).toContain(`Example: \`${example}\``);
     expect(rendered).not.toContain("{{");
+    const body = library.defaults.outcome_schema;
+    expect(body).toContain("status: done");
+    expect(body).toContain("replies:");
+    expect(body).not.toContain("status: done |");
   });
 
   return { TASK_TYPES, libraryWithConfig };
@@ -349,7 +354,7 @@ function promptsSchemaDefaultsPart2(
     const lib = libraryWithConfig();
     expect(lib.placeholders("front")).toEqual(
       expect.arrayContaining([
-        "outcome_schema",
+        "outcome_example_path",
         "task_frontmatter",
         "task_types",
         "tiers",
@@ -362,12 +367,12 @@ function promptsSchemaDefaultsPart2(
         "task_frontmatter",
         "task_types",
         "tiers",
-        "outcome_schema",
+        "outcome_example_path",
       ]),
     );
     expect(lib.placeholders("pm")).toEqual(
       expect.arrayContaining([
-        "outcome_schema",
+        "outcome_example_path",
         "task_frontmatter",
         "task_types",
         "tiers",
@@ -377,7 +382,7 @@ function promptsSchemaDefaultsPart2(
     expect(lib.placeholders("pm")).not.toContain("class_types");
     expect(lib.placeholders("architect")).toEqual(
       expect.arrayContaining([
-        "outcome_schema",
+        "outcome_example_path",
         "task_types",
         "tiers",
         "milestone_fields",

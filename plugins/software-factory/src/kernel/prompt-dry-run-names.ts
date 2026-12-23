@@ -1,4 +1,4 @@
-/** Prompt names rendered by the dry run and their launch-folder classification. */
+/** Prompt names rendered by the dry run, kernel-selected prompt names, and their launch-folder classification. */
 
 import { LAUNCH_FOLDER_TEMPLATE } from "./agent/launch-folder-ask.js";
 import { FRONT_TYPE_PROMPT } from "./front-type.js";
@@ -15,6 +15,31 @@ export const KERNEL_TURN_PROMPTS: readonly string[] = [
   FRONT_TYPE_PROMPT,
 ];
 
+/** Message templates the kernel renders itself, by bare name. */
+export const KERNEL_MESSAGE_PROMPTS: readonly string[] = [
+  "architect-repair",
+  "bootstrap-assignment",
+  "cleanliness-revision",
+  "delivery-repair",
+  "digest-steer",
+  "gate-last-call",
+  "goal-change-note",
+  LAUNCH_FOLDER_TEMPLATE,
+  "merge-conflict",
+  "pack-code-map",
+  "pack-debt-register",
+  "pack-parked-by-cause",
+  "pack-plan-review",
+  "pack-spike-proposals",
+  "pm-ladder",
+  "pm-steer-inject",
+  "resume",
+  "saga-reminder",
+  "spike-report-gate",
+  "standalone-upscope",
+  "unfinished-turn",
+];
+
 /** Kernel turn prompts the legacy dry-run renders as bare names. */
 export const RENDERED_TURN_PROMPTS: readonly string[] = [
   "subarchitect-host",
@@ -28,6 +53,7 @@ export const RAW_PROMPTS: readonly string[] = [
   "cleanliness-revision",
   "digest-steer",
   "gate-last-call",
+  "goal-change-note",
   "merge-conflict",
   "pm-ladder",
   "pm-steer-inject",

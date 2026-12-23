@@ -1,6 +1,6 @@
 # Orchestration library probe
 
-Measured facts and docs references for orchestration library candidates. All numbers were measured on 2026-12-19 UTC with Bun 1.4.5. Packages were installed separately under `xstate/` and `langgraph/` so package counts and `node_modules` sizes stay isolated.
+Measured facts and docs references for orchestration library candidates. All numbers were measured on 2026-12-19 UTC with the then-pinned Bun. Packages were installed separately under `xstate/` and `langgraph/` so package counts and `node_modules` sizes stay isolated.
 
 Version, license, weekly-download, and GitHub-star figures were measured on 2026-12-19 UTC with `npm view <package> version license time dist-tags dependencies peerDependencies`, weekly downloads from `https://api.npmjs.org/downloads/point/last-week/<package>` (via `curl -s https://api.npmjs.org/downloads/point/last-week/<package>`), and stars from `curl -s https://api.github.com/repos/<owner>/<repo>` (`stargazers_count`).
 

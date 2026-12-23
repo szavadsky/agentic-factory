@@ -49,9 +49,8 @@ bun run $HOME/.local/share/factory/pins/current/bin/factory.ts run \
   --run-config <path-to-this-repo>/bootstrap/run/self.yaml --iterations 1
 ```
 
-A launch reads its own pin's `gate.yaml` and refuses a pin whose record is
-missing or red; `--pin-gate-override <reason>` launches it anyway and records
-the reason in the run's records (see `bootstrap/RUN-SELF.md`).
+A launch reads its own pin's `gate.yaml`: it refuses a pin whose record is
+missing or unreadable, and a red record warns in `factory status`.
 
 ## Gates
 

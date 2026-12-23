@@ -12,9 +12,16 @@ import {
   kernelStepOutcomeSchema,
   planReviewStepOutcomeSchema,
 } from "./outcome-schemas.js";
-import { DECIDE_STEP } from "./pending-signal.js";
+import {
+  KERNEL_TURN_STEPS,
+  type KernelTurnStep,
+  type OutcomeExpectation,
+  type OutcomeSource,
+  type StepOutcomeContract,
+} from "./outcome-types.js";
 import { packPreparerOutcomeSchema } from "./pack-prep-outcome.js";
-import { qaReportOf } from "./qa.js";
+import { DECIDE_STEP } from "./pending-signal.js";
+import { migrateStallRoutes } from "./types/outcome.js";
 import {
   type ArchitectureFlow,
   type ArchitectureFlowStep,
@@ -23,18 +30,11 @@ import {
   type Outcome,
   outcomeSchema,
   type ProcessConfig,
+  type StepRecord,
   type TaskKind,
   type TaskTypeDefinition,
 } from "./types.js";
-import { migrateStallRoutes } from "./types/outcome.js";
-import {
-  type ExpectationOptions,
-  KERNEL_TURN_STEPS,
-  type KernelTurnStep,
-  type OutcomeExpectation,
-  type OutcomeSource,
-  type StepOutcomeContract,
-} from "./outcome-types.js";
+
 export type {
   OutcomeExpectation,
   OutcomeSource,
@@ -88,19 +88,27 @@ export function readDeliveredOutcome(
   if (fs.existsSync(outcomePath)) {
     const text = fs.readFileSync(outcomePath, "utf8");
     try {
-      return { outcome: parseOutcome(text, schema), source: "file" };
+      return { outcome: parseOutcome(text, schema), source: "file", text };
     } catch (err) {
       if (!(err instanceof OutcomeInvalidError)) throw err;
       // A malformed file still gets the fenced fallback.
       const fenced = fencedOutcome(message);
       if (fenced !== null)
-        return { outcome: parseOutcome(fenced, schema), source: "fenced" };
+        return {
+          outcome: parseOutcome(fenced, schema),
+          source: "fenced",
+          text: fenced,
+        };
       throw err;
     }
   }
   const fenced = fencedOutcome(message);
   if (fenced === null) return null;
-  return { outcome: parseOutcome(fenced, schema), source: "fenced" };
+  return {
+    outcome: parseOutcome(fenced, schema),
+    source: "fenced",
+    text: fenced,
+  };
 }
 
 /**
@@ -331,137 +339,18 @@ export function promptFlowStepOutcomeContract(
   };
 }
 
-/** A decision turn must decide. */
-function requiredDecisionFindings(
-  field: string | undefined,
-  outcome: Outcome,
-): string[] {
-  if (field !== "decision" || outcome.decision) return [];
-  return ["decision is required: continue | done | blocked"];
-}
-
-/** A completed review must carry a verdict, and its last call cannot request changes. */
-function verdictFindings(
-  field: string | undefined,
-  outcome: Outcome,
-  lastCall: boolean,
-  requireFindingsForChanges: boolean,
-): string[] {
-  if (field !== "verdict") return [];
-  const completed = outcome.status !== "failed" && outcome.status !== "blocked";
-  const findings: string[] = [];
-  if (!outcome.verdict && completed) {
-    findings.push(
-      "verdict is required on a completed review: approve | changes | reject",
-    );
-  }
-  if (lastCall && outcome.verdict === "changes" && completed) {
-    findings.push(
-      'verdict "changes" is not available on the last review call: approve with concerns, or reject',
-    );
-  }
-  if (
-    requireFindingsForChanges &&
-    outcome.verdict === "changes" &&
-    completed &&
-    !(outcome.findings ?? []).some((f) => f.trim().length > 0)
-  ) {
-    findings.push("verdict changes needs at least one finding");
-  }
-  return findings;
-}
-
-/** A completed QA turn must report a verdict with its findings. */
-function qaFindings(
-  field: string | undefined,
-  outcome: Outcome,
-  lastCall: boolean,
-): string[] {
-  if (field !== "qa") return [];
-  const qa = qaReportOf(outcome);
-  const completed = outcome.status !== "failed" && outcome.status !== "blocked";
-  const findings: string[] = [];
-  if (!qa && completed) {
-    findings.push(
-      "qa verdict is required on a completed QA turn: accept | changes",
-    );
-  }
-  if (qa?.verdict !== "changes" || !completed) return findings;
-  if (qa.findings.length === 0) {
-    findings.push("qa verdict changes needs at least one finding");
-  }
-  if (lastCall) {
-    findings.push(
-      'qa verdict "changes" is not available on the last acceptance call: accept with concerns, or return blocked/failed',
-    );
-  }
-  return findings;
-}
-
-/** Closed debt ids must name an ingested, closable concern. */
-function debtFindings(outcome: Outcome, opts: ExpectationOptions): string[] {
-  const records = opts.records;
-  if (!records || !outcome.debtClosed) return [];
+/**
+ * The debt ids `ownRecordId`'s outcome may close: its own record is in the tree
+ * once its file is written, but its ids exist from the next ingest on.
+ */
+export function citableDebtIds(
+  records: readonly StepRecord[],
+  ownRecordId: string,
+): Set<string> {
   const known = knownDebtIds(records);
-  // The outcome's own record is in the tree once its file is written, but its
-  // ids exist from the next ingest on: a closure cites an earlier record.
-  if (opts.excludeRecordId) {
-    const own = `${opts.excludeRecordId}#`;
-    for (const id of known) if (id.startsWith(own)) known.delete(id);
-  }
-  return outcome.debtClosed
-    .filter((entry) => !known.has(entry.id))
-    .map(
-      (entry) =>
-        `unknown debt id: ${entry.id}: no ingested debt concern has that id`,
-    );
-}
-
-/** Only review steps may mark a concern `dismiss: immaterial`. */
-function dismissFindings(
-  expectation: OutcomeExpectation,
-  outcome: Outcome,
-): string[] {
-  if (expectation === "review") return [];
-  if (outcome.concerns.some((c) => c.dismiss !== undefined)) {
-    return ["concerns[].dismiss is only allowed on review steps"];
-  }
-  return [];
-}
-
-/** Completed development implement and review steps must carry a non-empty `changeSummary`. */
-function changeSummaryFindings(
-  outcome: Outcome,
-  requireChangeSummary: boolean | undefined,
-): string[] {
-  if (!requireChangeSummary || outcome.status !== "done") return [];
-  if (outcome.changeSummary?.trim()) return [];
-  return [
-    "changeSummary is required on a completed development implement or review outcome",
-  ];
-}
-
-/** Per-step contract the schema alone cannot express. */
-export function validateExpectation(
-  outcome: Outcome,
-  expectation: OutcomeExpectation,
-  opts: ExpectationOptions = {},
-): string[] {
-  const field = expectationField(expectation);
-  const lastCall = opts.lastCall === true;
-  return [
-    ...requiredDecisionFindings(field, outcome),
-    ...verdictFindings(
-      field,
-      outcome,
-      lastCall,
-      opts.requireFindingsForChanges === true,
-    ),
-    ...qaFindings(field, outcome, lastCall),
-    ...debtFindings(outcome, opts),
-    ...dismissFindings(expectation, outcome),
-    ...changeSummaryFindings(outcome, opts.requireChangeSummary),
-  ];
+  const own = `${ownRecordId}#`;
+  for (const id of known) if (id.startsWith(own)) known.delete(id);
+  return known;
 }
 
 /** The synthetic outcome after failed repairs; an invalid outcome past repair is failed (KERNEL0 §4). */

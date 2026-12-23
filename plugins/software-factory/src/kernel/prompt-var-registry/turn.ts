@@ -61,6 +61,27 @@ export const TURN_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "none",
   },
   {
+    name: "evidence_error",
+    level: "turn",
+    meaning:
+      "Why the git evidence for lost goal changes could not be read, empty when it was read.",
+    sample: "",
+  },
+  {
+    name: "goal_commit",
+    level: "turn",
+    meaning:
+      "Short hash of the goal commit whose change the task tree no longer carries.",
+    sample: "1111111111",
+  },
+  {
+    name: "goal_path",
+    level: "turn",
+    meaning:
+      "Path of the goal change the task tree no longer carries, prefixed with its repository when there are several.",
+    sample: "src/goal.ts",
+  },
+  {
     name: "launch_folder",
     level: "turn",
     meaning:
@@ -72,12 +93,6 @@ export const TURN_PROMPT_VARS: readonly PromptVarDef[] = [
     level: "turn",
     meaning: "Absolute path of the turn's launch-folder manifest.",
     sample: "/goal/.folders/demo/0123456789ab/manifest.yaml",
-  },
-  {
-    name: "current_infra",
-    level: "turn",
-    meaning: "Contents of the existing `infra.yaml`, or `none` when absent.",
-    sample: "dry-run current_infra",
   },
   {
     name: "deliverable",
@@ -101,11 +116,18 @@ export const TURN_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "true",
   },
   {
-    name: "findings",
+    name: "findings_path",
     level: "turn",
     meaning:
-      "The previous acceptance round's summary and findings for this task (or the latest acceptance or red-check handoff), empty before the first acceptance.",
-    sample: "1. sample finding from the previous acceptance round",
+      "Absolute path of the prepared previous acceptance findings, empty before the first acceptance.",
+    sample: "dry-run findings_path",
+  },
+  {
+    name: "findings_summary",
+    level: "turn",
+    meaning:
+      "One-line summary of the previous acceptance findings, `none` when empty.",
+    sample: "dry-run findings_summary",
   },
   {
     name: "fix_dispositions",
@@ -115,11 +137,18 @@ export const TURN_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "",
   },
   {
-    name: "fold_validity_ask",
+    name: "fold_validity_ask_path",
     level: "iteration",
     meaning:
-      "The validity ask a folded task's brief carries after its concern text, supplied verbatim by the kernel.",
-    sample: "dry-run fold_validity_ask",
+      "Absolute path of the prepared validity ask a folded task's brief carries.",
+    sample: "dry-run fold_validity_ask_path",
+  },
+  {
+    name: "fold_validity_ask_summary",
+    level: "iteration",
+    meaning:
+      "One-line validity ask a folded task's brief carries after its concern text.",
+    sample: "dry-run fold_validity_ask_summary",
   },
   {
     name: "gate_log_path",
@@ -234,11 +263,24 @@ export const TURN_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "relaunch",
   },
   {
-    name: "repair",
+    name: "repair_path",
     level: "iteration",
     meaning:
-      "The script validator's findings from the previous ask, empty on the first ask.",
-    sample: "",
+      "Absolute path of the prepared script validator findings from the previous ask.",
+    sample: "dry-run repair_path",
+  },
+  {
+    name: "repair_summary",
+    level: "iteration",
+    meaning: "One-line summary of the validator findings, `none` when empty.",
+    sample: "dry-run repair_summary",
+  },
+  {
+    name: "repair_findings",
+    level: "turn",
+    meaning:
+      "The validator findings that sent this ask back for repair, one `- ` line each.",
+    sample: "- dry-run repair finding",
   },
   {
     name: "report_path",

@@ -86,7 +86,10 @@ const PLAN_REVIEW_ALIASES = {
 
 describe("plan review session hygiene", () => {
   it("starts every plan review fresh, discards its writes, and stops the consult on an outage", async () => {
-    const { repo, goal } = setupFlowRepo({ aliases: PLAN_REVIEW_ALIASES });
+    const { repo, goal } = setupFlowRepo({
+      aliases: PLAN_REVIEW_ALIASES,
+      onInfra: "stop",
+    });
     try {
       const scope1 = await startsEveryPlanReviewFreshDiscardsPart1(repo, goal);
       const scope2 = await startsEveryPlanReviewFreshDiscardsPart2(scope1);

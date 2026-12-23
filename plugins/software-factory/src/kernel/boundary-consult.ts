@@ -43,7 +43,6 @@ import {
   renderContextData,
   renderContextPack,
 } from "./context-pack.js";
-import { epicDeliveryFindings } from "./delivery-status.js";
 import { compactSession, subarchitectTarget } from "./flow-context.js";
 import { gateConfigPointer, packGates } from "./infra.js";
 import { contextCodeMapFields } from "./ingestion.js";
@@ -237,8 +236,7 @@ async function runSubarchitectTurn(
       outcomeSchema: kernelStepOutcomeSchema("subarchitect"),
       // The goal-level delivery status is the main architect's file, which the
       // epic turn cannot edit: only the epic's own file and plan are checked.
-      validate: (outcome) =>
-        epicDeliveryFindings(runtime.store, opts.epic, outcome),
+      checks: [{ kind: "epic-delivery", epic: opts.epic }],
       session,
       ...(priorSessionDropped ? { priorSessionDropped: true } : {}),
       settle: (_record, outcome, live) =>

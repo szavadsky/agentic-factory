@@ -54,6 +54,7 @@ async function retriesOnceDeNovoWhenResumedPart1(
     session,
     cwd: root,
     prompt: "go",
+    denovoPrompt: () => "go de novo",
     timeouts: silent,
   });
 
@@ -61,7 +62,7 @@ async function retriesOnceDeNovoWhenResumedPart1(
   expect(result.session?.id).toBe("fresh-session");
   expect(result.session?.dir).toBe(home);
 
-  // The lost resume is recorded, then the same task input starts de novo.
+  // The lost resume is recorded, then the de-novo ask starts a fresh session.
   expect(result.attempts).toEqual([
     {
       model: { id: "provider/resume-retry" },
@@ -78,7 +79,7 @@ async function retriesOnceDeNovoWhenResumedPart1(
       usage: result.usage,
     },
   ]);
-  expect(fake.prompts()).toEqual(["go"]);
+  expect(fake.prompts()).toEqual(["go de novo"]);
 }
 
 async function retriesOnceDeNovoWhenResumedPart2(

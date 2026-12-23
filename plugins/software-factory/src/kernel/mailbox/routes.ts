@@ -1,6 +1,7 @@
 /** Rendering steers, routes, provenance and PM answers. */
 
 import { escapeRegExp } from "../../core/text.js";
+import { cappedLine } from "../agent/prepared-context.js";
 import type { Outcome, SteerRoute, StepRecord } from "../types.js";
 import type { Steer } from "./types.js";
 
@@ -46,7 +47,7 @@ export function formatSteers(steers: Steer[]): string {
   return steers
     .map((s) => {
       const first = s.text.trim().split(/\r?\n/)[0] ?? "";
-      return `- ${s.id} (${s.relPath})${s.urgent ? " [urgent]" : ""}: ${first}`;
+      return `- ${s.id} (${s.relPath})${s.urgent ? " [urgent]" : ""}: ${cappedLine(first)}`;
     })
     .join("\n");
 }

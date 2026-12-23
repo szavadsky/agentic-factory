@@ -100,7 +100,7 @@ class OmpTurnRun {
     const startedAtMs = Date.now();
     this.startResponseTimer();
     const prompt = state.lostResume
-      ? (this.req.denovoPrompt ?? this.req.prompt)
+      ? (this.req.denovoPrompt?.() ?? this.req.prompt)
       : this.req.prompt;
     const { promptResult, promptFailed } = await awaitPrompt(
       live,

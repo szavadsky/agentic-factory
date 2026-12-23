@@ -3,7 +3,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { packageRoot } from "../core/package-root.js";
-import { includeTagNames, libraryFromLayers } from "./prompts-library.js";
+import {
+  frozenBundledLayer,
+  includeTagNames,
+  libraryFromLayers,
+} from "./prompts-library.js";
 import type { PromptLibrary, PromptLayer } from "./prompts-types.js";
 
 /** Sibling self-improve prompts beside this package's own. */
@@ -32,6 +36,13 @@ const packageArtifactCache: { value?: Record<string, string> } = {};
 const shippedBaseCache = new Map<string, string>();
 let shippedBaseCacheLoaded = false;
 const siblingPromptSeedCache: { value?: Set<string> } = {};
+
+/** This package's templates without any overlay, stacked as the lint gate judges them. */
+export function shippedPromptLayers(): PromptLayer[] {
+  const builtin = frozenBundledLayer(path.join(packageRoot, "prompts"));
+  const sibling = siblingPromptsDir(packageRoot);
+  return fs.existsSync(sibling) ? [{ dir: sibling }, builtin] : [builtin];
+}
 
 /** Shipped variant budgets from config/prompt-budgets.json. */
 export function packageBudgets(): Record<string, number> {

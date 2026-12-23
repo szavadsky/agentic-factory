@@ -5,6 +5,7 @@
  * missing or stale is rejected and rolled back like any introduced finding;
  * the baseline is stored only on acceptance.
  */
+import type { StepEnv } from "../acceptance/types.js";
 import { planCancellations } from "../plan-file.js";
 import { absorbOtherWrites } from "../task-writer.js";
 import type { KernelRuntime, State } from "../types.js";
@@ -30,7 +31,7 @@ import type { PmTurnSetup } from "./types.js";
  * one set, so a deps-only preservation and the stored baseline cannot drift.
  */
 export function depsOnlySlugs(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   before: ReadonlyMap<string, string>,
   texts: ReadonlyMap<string, string>,
 ): Set<string> {
@@ -51,9 +52,12 @@ export function depsOnlySlugs(
 
 /** The graph findings after one rung, plus the scope and derive-write checks. */
 export async function deriveRungFindings(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   opts: { iteration: number; state: State },
-  setup: PmTurnSetup,
+  setup: Pick<
+    PmTurnSetup,
+    "taskSnapshot" | "plansBefore" | "scope" | "scopePlans" | "bulletBaseline"
+  >,
   round: number,
 ): Promise<string[]> {
   absorbOtherWrites(setup.taskSnapshot);
@@ -141,7 +145,7 @@ function missingBulletFindings(
  * architect's plan-return finding, since the PM may not edit the plan).
  */
 async function deriveWriteFindings(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   opts: {
     state: State;
     plans: readonly PlanText[];

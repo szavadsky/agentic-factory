@@ -14,7 +14,7 @@ import {
   loadInfraHandling,
 } from "../../src/kernel/infra-handling.js";
 import { parseOutcome } from "../../src/kernel/outcome.js";
-import { PIN_GATE_FILE, pinRefusal } from "../../src/kernel/preflight/pin.js";
+import { PIN_GATE_FILE, pinFinding } from "../../src/kernel/preflight/pin.js";
 import {
   loadPoolResets,
   quotaPoolsPath,
@@ -146,7 +146,9 @@ describe("kernel findings parse seam", () => {
     const buildDir = path.join(dir, "pin-build");
     fs.mkdirSync(buildDir);
     fs.writeFileSync(path.join(buildDir, PIN_GATE_FILE), "", "utf8");
-    expect(pinRefusal(buildDir)).toContain("gate.yaml is invalid: (root): ");
+    expect(pinFinding(buildDir)?.message).toContain(
+      "gate.yaml is invalid: (root): ",
+    );
 
     // rotation-list: empty YAML defaults to {}
     const policyFile = path.join(dir, "policy.yaml");

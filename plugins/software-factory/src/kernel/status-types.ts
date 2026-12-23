@@ -56,17 +56,6 @@ interface DuplicateSeqEntry {
   records: string[];
 }
 
-/** One operator-accepted dropped sync change recorded in status.json. */
-export interface StatusAcceptedSyncDrop {
-  seq: number;
-  slug: string;
-  merge: string;
-  paths: string[];
-  reason: string;
-  repo?: string;
-  record: string;
-}
-
 /** One architect key decision as status.json names it. */
 export interface StatusArchitectDecision {
   decision: string;
@@ -125,8 +114,6 @@ export interface StatusDocument {
   openConcerns: StatusOpenConcern[];
   /** Repeats coalesced to owned CI/CD incidents: source and disposition stay visible. */
   cicdCoalesced?: CoalescedCicdConcern[];
-  /** Operator-accepted dropped sync changes, bound to merge commit and paths; absent when none. */
-  acceptedSyncDrops?: StatusAcceptedSyncDrop[];
   /** Every steer the mailbox or a route record names. */
   steers: StatusSteer[];
   /** Tasks by origin: where each task file came from, first match wins. */

@@ -1,7 +1,8 @@
 /**
  * The one classification of an agent turn result, consumed by every
  * orchestration caller, and the outage wait-retry those callers share:
- * an outage (a harness-reported infra cause `isOutageCause` names) waits
+ * an outage (a harness-reported infra stop `isOutageStop` names,
+ * including readiness timeouts) waits
  * out the launch's infra pause and reruns the same step, so the step's
  * result is the rerun's, never a demotion of the outage to "ran, nothing
  * to say". A non-outage stop with no delivered outcome is failed, with
@@ -12,7 +13,7 @@
  * done outcome it did not earn.
  */
 import type { AgentTurnResult } from "./agent/types.js";
-import { isOutageCause } from "../harness/fallback.js";
+import { isOutageStop } from "../harness/fallback.js";
 import { formatStop } from "./cause.js";
 import { waitForInfraRetry } from "./launch-bounds.js";
 import type { KernelRuntime } from "./types.js";
@@ -21,13 +22,14 @@ import type { OutageStop, TurnClassification } from "./outage-retry-types.js";
 export type { OutageStop, TurnClassification } from "./outage-retry-types.js";
 
 /**
- * Classifies one turn result. An outage is detected only from the cause
- * the harness reported on the stop (`isOutageCause`); a delivered outcome
- * with a non-outage stop ran. Anything else failed, evidence attached.
+ * Classifies one turn result. An outage is detected only from the stop
+ * the harness reported (`isOutageStop`, including readiness timeouts); a
+ * delivered outcome with a non-outage stop ran. Anything else failed,
+ * evidence attached.
  */
 export function classifyTurn(result: AgentTurnResult): TurnClassification {
   const stop = result.record.stop;
-  if (stop?.kind === "infra" && isOutageCause(stop.cause)) {
+  if (stop?.kind === "infra" && isOutageStop(stop)) {
     return {
       kind: "outage",
       cause: stop.cause,
@@ -55,7 +57,7 @@ export function outageStopOf(
 
 /** Whether the launch waits out outages (`onInfra: wait-and-retry`). */
 function outageWaitEnabled(runtime: KernelRuntime): boolean {
-  return runtime.configs.run.onInfra === "wait-and-retry";
+  return runtime.configs.run.onInfra !== "stop";
 }
 
 /**

@@ -60,6 +60,7 @@ rl.on("line", (line) => {
 describe("OmpHarness fallback chain", () => {
   ompHarnessFallbackChainPart1();
   ompHarnessFallbackChainPart2();
+  ompHarnessFallbackChainPart3();
 });
 
 function ompHarnessFallbackChainPart1() {
@@ -142,6 +143,68 @@ function ompHarnessFallbackChainPart2() {
       expect(result.usage.out).toBe(2);
       expect(result.usage.cacheRead).toBe(2);
       expect(result.usage.costUsd).toBe(0.02);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }, 30_000);
+}
+
+const READY_RETRY_OMP = `import readline from "node:readline";
+const modelIndex = process.argv.indexOf("--model");
+const model = modelIndex > 0 ? process.argv[modelIndex + 1] : "unknown";
+if (model === "provider/slow") {
+  setInterval(() => {}, 1000);
+} else {
+  process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\n");
+  const rl = readline.createInterface({ input: process.stdin });
+  let prompted = false;
+  rl.on("close", () => process.exit(0));
+  rl.on("line", (line) => {
+    let frame;
+    try { frame = JSON.parse(line); } catch { return; }
+    const respond = (data) => process.stdout.write(JSON.stringify({ id: frame.id, type: "response", command: frame.type, success: true, data }) + "\\n");
+    if (frame.type === "get_session_stats") respond(prompted ? { sessionId: "s1", tokens: { input: 1, output: 1, reasoning: 0, cacheRead: 0, cacheWrite: 0 }, cost: 0 } : { sessionId: "s1", tokens: { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 }, cost: 0 });
+    else if (frame.type === "get_last_assistant_text") respond({ text: "ready now" });
+    else if (frame.type === "get_state") respond({ sessionId: "s1", sessionFile: "/tmp/none-session.jsonl", thinkingLevel: "low", model: { provider: "provider", id: "good" } });
+    else if (frame.type === "prompt") {
+      prompted = true;
+      process.stdout.write(JSON.stringify({ type: "message_end", message: { role: "assistant", usage: { input: 1, output: 1, cacheRead: 0 }, stopReason: "stop" } }) + "\\n");
+      process.stdout.write(JSON.stringify({ type: "prompt_result", id: frame.id, agentInvoked: true, status: "completed", sessionSettled: true }) + "\\n");
+    } else respond({});
+  });
+}
+`;
+
+function ompHarnessFallbackChainPart3() {
+  it("retries an omp readiness timeout on the same leg, then falls back", async () => {
+    const tmp = makeTmp("omp-readiness-");
+    try {
+      const binary = writeStubExecutable(tmp, "fake-omp.js", READY_RETRY_OMP);
+      const harness = new OmpHarness({
+        retention: "short",
+        binary,
+        sessionDir: path.join(tmp, "sessions"),
+        readyTimeoutMs: 100,
+        retry: { retries: 1, baseDelayMs: 0, maxDelayMs: 0 },
+      });
+      const result = await harness.turn({
+        model: { id: "provider/slow" },
+        fallbacks: [{ id: "provider/good" }],
+        cwd: tmp,
+        prompt: "go",
+        timeouts: { responseMs: 0, noProgressMs: 10_000, abortMs: 20_000 },
+      });
+      expect(result.stop).toEqual({ kind: "done" });
+      expect(result.attempts?.map((attempt) => attempt.model.id)).toEqual([
+        "provider/slow",
+        "provider/slow",
+        "provider/good",
+      ]);
+      expect(result.attempts?.[0]?.stop).toEqual({
+        kind: "infra",
+        cause: "timeout",
+        details: "omp RPC timeout waiting for ready (100ms)",
+      });
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }

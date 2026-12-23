@@ -15,7 +15,7 @@
  */
 import type { CheckResult } from "../core/checks/types.js";
 import { isInfraCheck } from "./gates.js";
-import { isTimeoutGate } from "./infra-gates.js";
+import { isKilledGate, isTimeoutGate } from "./infra-gates.js";
 import type { HostFaultVerdict } from "./infra-fingerprint-types.js";
 import type { KernelRuntime } from "./types.js";
 
@@ -40,10 +40,10 @@ export function normaliseGateStartCause(line: string): string {
 /**
  * Whether a failure is a gate that could not start: the shell's
  * cannot-execute codes (126/127), or an infra-stamped start failure carrying
- * its cause line. A timeout is task-specific infra, never a host fault.
+ * its cause line. A timeout or a host kill is task-specific infra, never a shared host fault.
  */
 export function isGateStartFailure(check: CheckResult): boolean {
-  if (check.ok || isTimeoutGate(check)) return false;
+  if (check.ok || isTimeoutGate(check) || isKilledGate(check)) return false;
   if (/exit 12[67]/.test(check.summary)) return true;
   const details =
     typeof check.details === "object" && check.details !== null

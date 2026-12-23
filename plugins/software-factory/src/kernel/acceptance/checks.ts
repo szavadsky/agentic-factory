@@ -1,0 +1,96 @@
+/** The hard acceptance of a delivered outcome, beyond its schema. */
+
+import { missingPlanFinding } from "../architect-session.js";
+import {
+  architectDeliveryFindings,
+  epicDeliveryFindings,
+} from "../delivery-status.js";
+import { frontTypeFindings } from "../front.js";
+import { infraIncidentFindings } from "../infra-incident-evidence.js";
+import { intentFindings } from "../intent.js";
+import { validateExpectation } from "../outcome-expectation.js";
+import { validatePlanCheck } from "../plan-check.js";
+import {
+  validatePlanReturnDelivery,
+  validatePlanReviewDelivery,
+} from "../plan-review-interface.js";
+import { reviewAnswerFindings } from "../review-coverage.js";
+import type { Outcome } from "../types.js";
+import type { PlanEdit, StepCheck, StepEnv, TurnContract } from "./types.js";
+
+async function stepFindings(
+  env: StepEnv,
+  check: StepCheck,
+  outcome: Outcome,
+): Promise<string[]> {
+  switch (check.kind) {
+    case "architect-delivery":
+      return architectDeliveryFindings(env.store, outcome, check);
+    case "review-answers":
+      return reviewAnswerFindings({
+        packPath: check.packPath,
+        goalDir: env.store.pathOf({ area: "goal" }),
+        steps: check.steps,
+        outcome,
+      });
+    case "epic-delivery":
+      return epicDeliveryFindings(env.store, check.epic, outcome);
+    case "plan-check":
+      return validatePlanCheck(
+        check.plans,
+        outcome,
+        check.concernIds,
+        check.takenSlugs,
+      );
+    case "plan-review":
+      return validatePlanReviewDelivery(outcome);
+    case "plan-return":
+      return validatePlanReturnDelivery(check.findings, outcome);
+    case "front-types":
+      return frontTypeFindings(env);
+    case "intent":
+      return intentFindings(env, check.turn, outcome);
+    case "infra-incident":
+      return infraIncidentFindings(env.paths.goalDir, outcome);
+  }
+}
+
+/** The expectation's findings, then each step check's, in repair-ask order. */
+export async function acceptanceFindings(
+  env: StepEnv,
+  turn: TurnContract & {
+    checks: readonly StepCheck[];
+    debtIds?: ReadonlySet<string>;
+    /** The turn's task slug; absent on a turn that works no task. */
+    slug?: string;
+  },
+  outcome: Outcome,
+): Promise<string[]> {
+  const findings = validateExpectation(outcome, turn.expectation, {
+    lastCall: turn.lastCall,
+    taskStep: Boolean(turn.slug),
+    standaloneUpscope: turn.standaloneUpscope,
+    requireChangeSummary: turn.requireChangeSummary,
+    requireFindingsForChanges: turn.requireFindingsForChanges,
+    knownDebts: turn.debtIds,
+  });
+  for (const check of turn.checks) {
+    findings.push(...(await stepFindings(env, check, outcome)));
+  }
+  return findings;
+}
+
+/** The finding of a continue that left its plan unedited. */
+export function planEditFindings(
+  edit: PlanEdit | undefined,
+  outcome: Outcome,
+): string[] {
+  if (!edit) return [];
+  const finding = missingPlanFinding(
+    edit.path,
+    outcome.decision,
+    edit.before,
+    edit.who,
+  );
+  return finding ? [finding] : [];
+}

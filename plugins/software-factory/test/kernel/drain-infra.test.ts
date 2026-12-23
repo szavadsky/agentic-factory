@@ -13,7 +13,7 @@ import { outcome } from "./test-env.js";
 describe("infra-aware drain", () => {
   it("skips steward, stall-PM and checker stages when a drain ends in an infra fault", async () => {
     await runDispatchScenario({
-      repo: { limits: { usd: 0.5 } },
+      repo: { limits: { usd: 0.5 }, onInfra: "stop" },
       tasks: [
         task("alpha", { scope: ["alpha.txt"] }),
         task("beta", { scope: ["beta.txt"] }),

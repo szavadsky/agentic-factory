@@ -64,7 +64,7 @@ Telegraphic entries; prose only for rationale.
   {{plans}}
 - goal checkout: `{{checkout}}`
 - tasks directory: `{{tasks_dir}}`
-- open task files with status: `{{existing_tasks}}`
-- open concerns: `{{open_concerns}}`
+- open task files with status: {{existing_tasks_summary}}{% if existing_tasks_path != '' %} — read `{{existing_tasks_path}}`{% endif %}
+- open concerns: {{open_concerns_summary}}{% if open_concerns_path != '' %} — read `{{open_concerns_path}}`{% endif %}
   {% if pack_path != '' %}- context pack (full lists/history): `{{pack_path}}`{% endif %}
 - last gate record: `{{gate_record_path}}`

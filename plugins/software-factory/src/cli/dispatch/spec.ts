@@ -17,11 +17,6 @@ import {
   offline,
   onInfra,
   out,
-  pinGateOverride,
-  task,
-  merge,
-  reason,
-  repoName,
   planCheckRounds,
   policy,
   probe,
@@ -32,6 +27,7 @@ import {
   runConfig,
   since,
   step,
+  acceptance,
   stopFile,
   subscriptionUse,
   usd,
@@ -69,7 +65,6 @@ written. An existing intent is never overwritten.`,
       { option: onInfra },
       { option: stopFile },
       { option: runConfig },
-      { option: pinGateOverride },
     ],
     description: `Loads the three config layers, runs pre-flight (models, effort, fallbacks,
 binaries, roots, base gates), takes the goal lock, recovers interrupted records
@@ -77,10 +72,9 @@ and stale worktrees, then alternates one architect boundary with task dispatch.
 Launch bounds (--iterations, --plan-check-rounds, --wall-minutes, --usd,
 --subscription-use) and --on-infra default from the run config; creating the
 stop file (default <goal>/STOP) halts new agentic launches gracefully.
-Launching from a pin requires its gate.yaml to record an all-pass gate;
---pin-gate-override <reason> launches a missing or red pin and records the
-reason in the run's records. It also settles prompt-contract preflight
-findings, recording the finding and the reason.
+Prompt-contract findings and a red pin gate warn in status; a missing or
+unreadable pin gate record, or a required prompt that cannot be rendered,
+refuses the launch.
 State is derived from <artifactRoot>/<goal>/tasks and <recordsRoot>/<goal> (default <worktreeRoot>/.records/<goal>); there is no state
 file. Exit: 0 done, 1 failure, 2 blocked, 3 launch bound / stop file / promote, 130/143 signal.`,
   },
@@ -169,22 +163,6 @@ Output is YAML; --json prints a JSON array. Exit: 0 printed, 1 error.`,
     description: `Prints tasks first touched, concerns raised, rework done (r2+ implement rounds, QA findings, failed-then-green checks/merges, base advances) and merges, parks, finishes and cancels after --since, a record seq (02750) or ISO timestamp; the bound is included. --json prints the same report as JSON. Exit: 0 printed, 1 error.`,
   },
   {
-    name: "accept-sync-drop",
-    summary:
-      "Accept a specific dropped sync-merge change with a recorded reason",
-    options: [
-      { option: repo, required: true },
-      { option: goal, required: true },
-      { option: task, required: true },
-      { option: merge, required: true },
-      { option: reason, required: true },
-      { option: repoName },
-      { option: runConfig },
-    ],
-    positionals: "<path...>",
-    description: `Appends a sync-drop-accepted record binding --reason to one sync merge commit and path list so later syncs stop flagging that specific drop while still flagging unrelated paths or later merges. The accepted entry and reason appear in factory status.`,
-  },
-  {
     name: "steer",
     summary: "Drop a steering file into the goal inbox",
     options: [
@@ -202,6 +180,7 @@ at the next iteration boundary and answers in mailbox/outbox. A leading
     options: [
       { option: repo },
       { option: step },
+      { option: acceptance },
       { option: runConfig, value: "<file>" },
       { option: policy, value: "<file>" },
       { option: offline },
@@ -223,9 +202,12 @@ tiers and the scouts model) matched against the OpenRouter price table: an id it
 cannot price fails, and an empty price cache fetches once, failing with "price
 table unavailable" if the fetch fails. --offline never fetches and downgrades
 that cold-cache failure to a warning naming the skipped check.
---step names the flow step an outcome is given for and overrides the step in
-the sibling started.yaml; a standalone outcome without either gets
-step-independent checks only. Exit: 0 valid, 1 invalid or unknown kind.`,
+--acceptance names the facts file a launch folder's validate.ts passes: the
+outcome then gets exactly the findings the kernel's post-turn read raises, with
+no kernel record read; schema narrowing violations print as advisory and do not
+fail. Without it, --step overrides the step in the sibling started.yaml; a
+standalone outcome without either gets step-independent checks only.
+Exit: 0 valid, 1 invalid or unknown kind.`,
   },
   {
     name: "schemas",

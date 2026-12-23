@@ -923,6 +923,18 @@
                 }
               ]
             },
+            "infraWaitSeconds": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0.001,
+                  "maximum": 9007199254740.99
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "steerDebounceSeconds": {
               "anyOf": [
                 {
@@ -1228,7 +1240,7 @@
     "onInfra": {
       "anyOf": [
         {
-          "default": "stop",
+          "default": "wait-and-retry",
           "type": "string",
           "enum": [
             "stop",

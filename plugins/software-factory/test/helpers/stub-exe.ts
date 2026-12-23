@@ -8,6 +8,14 @@ import path from "node:path";
 const SCRIPT_SUFFIX = ".stub.mts";
 
 /**
+ * Statement a stub script runs to hang until killed. The interval is what
+ * holds the process: a top-level await on a never-settling promise alone
+ * leaves the event loop empty, and Bun 1.5 then exits 13.
+ */
+export const STUB_HANG =
+  "await new Promise(() => setInterval(() => {}, 60_000));";
+
+/**
  * A stub executable the product can spawn on every host. On POSIX it stays a
  * shebang script with the executable bit and the absolute Bun interpreter on
  * its shebang line, so a stub named `bun` first on PATH never resolves its

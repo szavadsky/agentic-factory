@@ -2,8 +2,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import yaml from "yaml";
 import { readText } from "../../core/records/io.js";
+import { acceptDelivery } from "../../kernel/acceptance/delivery.js";
 import {
   ConfigError,
   findLaunchRoot,
@@ -18,40 +18,40 @@ import {
 } from "../../kernel/delivery-status.js";
 import { derive, openRegisterTasks } from "../../kernel/derive.js";
 import {
+  citableDebtIds,
   flowStepOutcomeContract,
   parseOutcome,
   processStepOutcomeContract,
   type StepOutcomeContract,
-  validateExpectation,
 } from "../../kernel/outcome.js";
+import { validateExpectation } from "../../kernel/outcome-expectation.js";
 import { taskOutcomeSchema } from "../../kernel/outcome-schemas.js";
 import { PLAN_CHECK_STEP } from "../../kernel/plan-check.js";
 import {
   PLAN_REVIEW_STEP,
   validatePlanReviewDelivery,
 } from "../../kernel/plan-review.js";
-import {
-  isAcceptanceStep,
-  isLastReviewCall,
-  isValidateReviewStep,
-  launchesBefore,
-} from "../../kernel/review.js";
-import {
-  createFolderStore,
-  outcomeRecordDir,
-  recordsGoalDir,
-} from "../../kernel/store.js";
+import { createFolderStore, recordsGoalDir } from "../../kernel/store.js";
 import type { FlowStep, Outcome, ProcessConfig } from "../../kernel/types.js";
 import { DEFAULT_HIERARCHY_DEPTH } from "../../kernel/types.js";
-import type { ValidateFileOptions, ValidateResult } from "./types.js";
+import type {
+  StartedMeta,
+  ValidateFileOptions,
+  ValidateResult,
+} from "./types.js";
 import { crossLayerFindings } from "./validate-cross-layer.js";
 import {
-  KNOWN_VALIDATE_KINDS,
   fileFindings,
   inferValidateKind,
+  KNOWN_VALIDATE_KINDS,
 } from "./validate-files.js";
 import { planCheckFindings } from "./validate-plan-check.js";
 import { pmDecisionFindings } from "./validate-pm-decision.js";
+import {
+  outcomeRecordsDir,
+  recordFacts,
+  startedMeta,
+} from "./validate-record.js";
 
 /**
  * Merged process config for validation: the repo or workspace owning the file,
@@ -68,138 +68,6 @@ function processForValidation(
       ? (findLaunchRoot(repoFallback) ?? path.resolve(repoFallback))
       : process.cwd());
   return loadConfigs(resolveLaunchTarget(root), { processDefaultPath }).process;
-}
-
-/**
- * The step, sequence, architect, slug, revision and iteration a record
- * directory's `started.yaml` gives its outcome. Absent when the file is not in
- * a record directory; a broken record is an error, never a silently weaker
- * check.
- */
-function startedMeta(absPath: string):
-  | {
-      step: string;
-      seq: number;
-      architect?: string;
-      slug?: string;
-      revision?: number;
-      iteration?: number;
-    }
-  | undefined {
-  const recordDir = outcomeRecordDir(absPath);
-  if (!recordDir) return undefined;
-  const started = path.join(recordDir, "started.yaml");
-  let parsed: unknown;
-  try {
-    parsed = yaml.parse(fs.readFileSync(started, "utf8"));
-  } catch (err) {
-    throw new Error(`${started}: not valid YAML: ${(err as Error).message}`);
-  }
-  const meta = parsed as {
-    step?: unknown;
-    seq?: unknown;
-    architect?: unknown;
-    slug?: unknown;
-    revision?: unknown;
-    iteration?: unknown;
-  } | null;
-  if (typeof meta?.step !== "string" || !meta.step) {
-    throw new Error(`${started}: no step to infer the outcome's contract from`);
-  }
-  if (typeof meta.seq !== "number" || !Number.isInteger(meta.seq)) {
-    throw new Error(
-      `${started}: no sequence to separate earlier launches from this one`,
-    );
-  }
-  const revision = meta.revision;
-  if (
-    revision !== undefined &&
-    (typeof revision !== "number" ||
-      !Number.isInteger(revision) ||
-      revision < 0)
-  ) {
-    throw new Error(`${started}: revision must be a non-negative integer`);
-  }
-  const iteration = meta.iteration;
-  if (
-    iteration !== undefined &&
-    (typeof iteration !== "number" ||
-      !Number.isInteger(iteration) ||
-      iteration < 0)
-  ) {
-    throw new Error(`${started}: iteration must be a non-negative integer`);
-  }
-  return {
-    step: meta.step,
-    seq: meta.seq,
-    ...(typeof meta.architect === "string" && meta.architect
-      ? { architect: meta.architect }
-      : {}),
-    ...(typeof meta.slug === "string" && meta.slug ? { slug: meta.slug } : {}),
-    ...(revision !== undefined ? { revision } : {}),
-    ...(iteration !== undefined ? { iteration } : {}),
-  };
-}
-
-/**
- * The records directory an outcome's record lives in: the parent of the
- * record directory, when `started.yaml` sits beside the outcome. Undefined
- * for an outcome outside a record.
- */
-function outcomeRecordsDir(abs: string): string | undefined {
-  const recordDir = outcomeRecordDir(abs);
-  return recordDir ? path.dirname(recordDir) : undefined;
-}
-
-/**
- * The record facts an outcome is judged with: the record beside it, and the
- * acceptance call's own step launch count. Reads the records tree once so
- * `debtClosed` ids and the step's earlier launches share it, in both the
- * repo's `records` layout and a goal's {@link recordsGoalDir} layout.
- */
-async function recordFacts(
-  abs: string,
-  started: ReturnType<typeof startedMeta>,
-  step: string,
-  stepConfig: FlowStep | undefined,
-  flowSteps: readonly FlowStep[] | undefined,
-  hasDebt: boolean,
-  process: ProcessConfig,
-) {
-  const recordsDir = outcomeRecordsDir(abs);
-  const recordId = path.basename(outcomeRecordDir(abs) ?? path.dirname(abs));
-  const acceptance =
-    started?.step === step &&
-    stepConfig !== undefined &&
-    isAcceptanceStep(stepConfig);
-  const goalDir = recordsDir ? await recordsGoalDir(recordsDir) : undefined;
-  const records =
-    recordsDir !== undefined && (hasDebt || acceptance)
-      ? await createFolderStore(
-          goalDir ?? path.dirname(recordsDir),
-          undefined,
-          process.taskTypes ?? {},
-          undefined,
-          recordsDir,
-        ).listRecords()
-      : undefined;
-  // A validate review's `changes` goes to its adjudicator, not the author:
-  // like the reducer, it is exempt from the last-call count.
-  const validateReview =
-    stepConfig !== undefined &&
-    flowSteps !== undefined &&
-    isValidateReviewStep(flowSteps, step);
-  const lastCall =
-    acceptance &&
-    started !== undefined &&
-    stepConfig !== undefined &&
-    !validateReview
-      ? isLastReviewCall(
-          stepConfig,
-          launchesBefore(records ?? [], started).changeRequests,
-        )
-      : false;
-  return { recordId, records, lastCall };
 }
 
 /**
@@ -254,7 +122,7 @@ function validationCheckoutRoot(
 async function deliveryFileFindings(
   abs: string,
   process: ProcessConfig,
-  started: ReturnType<typeof startedMeta>,
+  started: StartedMeta | undefined,
   outcome: Outcome,
   opts: ValidateFileOptions,
 ): Promise<string[]> {
@@ -309,7 +177,7 @@ async function deliveryFileFindings(
  */
 async function resolveOutcomeContract(
   abs: string,
-  started: ReturnType<typeof startedMeta>,
+  started: StartedMeta | undefined,
   step: string,
   process: ProcessConfig,
 ): Promise<{
@@ -355,39 +223,51 @@ async function resolveOutcomeContract(
 }
 
 /**
- * One outcome's findings for the step it was given for: `--step` wins, the
- * record's `started.yaml` supplies it otherwise. Without either, only the
- * schema is enforced and the caller reports the narrower check.
+ * One outcome's findings. A launch folder's `--acceptance` facts judge it as
+ * the kernel's post-turn read will, without reading kernel records. Without
+ * them `--step` wins and the record's `started.yaml` supplies the step
+ * otherwise, adding that step's expectation and record-context checks; with
+ * neither, only the schema is enforced.
  */
 async function outcomeResult(
   abs: string,
   text: string,
   opts: ValidateFileOptions,
 ): Promise<ValidateResult> {
+  const located = (lines: readonly string[]) =>
+    lines.map((line) => `${abs}: ${line}`);
   try {
+    if (opts.acceptance) {
+      const verdict = await acceptDelivery(path.resolve(opts.acceptance), text);
+      return {
+        findings: located(verdict.findings),
+        advisories: located(verdict.advisories),
+      };
+    }
+    const process = () =>
+      processForValidation(
+        path.dirname(abs),
+        opts.repo,
+        opts.processDefaultPath,
+      );
     const findings = await fileFindings({
       file: abs,
       text,
       kind: "outcome",
-      process: () =>
-        processForValidation(
-          path.dirname(abs),
-          opts.repo,
-          opts.processDefaultPath,
-        ),
+      process,
       flows: false,
     });
     if (findings.length > 0) return { findings };
     const started = startedMeta(abs);
     const step = opts.step ?? started?.step;
     if (!step) return { findings, stepIndependent: true };
-    const process = processForValidation(
-      path.dirname(abs),
-      opts.repo,
-      opts.processDefaultPath,
+    const proc = process();
+    const { contract, stepConfig, flowSteps } = await resolveOutcomeContract(
+      abs,
+      started,
+      step,
+      proc,
     );
-    const resolved = await resolveOutcomeContract(abs, started, step, process);
-    const { contract, stepConfig, flowSteps } = resolved;
     const outcome = parseOutcome(text, contract.schema);
     const expectation = contract.expectation;
     const { recordId, records, lastCall } = await recordFacts(
@@ -397,37 +277,42 @@ async function outcomeResult(
       stepConfig,
       flowSteps,
       Boolean(outcome.debtClosed?.length),
-      process,
+      proc,
     );
     const delivery = validateExpectation(outcome, expectation, {
       lastCall,
+      ...(started ? { taskStep: Boolean(started.slug) } : {}),
+      // The turn's own record says what it asked; `--step` naming another step voids it.
+      ...(started?.step === step && started.standaloneUpscope !== undefined
+        ? { standaloneUpscope: started.standaloneUpscope }
+        : {}),
       ...(contract.requireChangeSummary ? { requireChangeSummary: true } : {}),
       ...(contract.requireFindingsForChanges
         ? { requireFindingsForChanges: true }
         : {}),
-      ...(records ? { records, excludeRecordId: recordId } : {}),
+      ...(records ? { knownDebts: citableDebtIds(records, recordId) } : {}),
     });
     if (expectation === "architect") {
       delivery.push(
-        ...(await deliveryFileFindings(abs, process, started, outcome, opts)),
+        ...(await deliveryFileFindings(abs, proc, started, outcome, opts)),
       );
     }
     if (step === PLAN_REVIEW_STEP) {
       delivery.push(...validatePlanReviewDelivery(outcome));
     }
     if (step === PLAN_CHECK_STEP) {
-      delivery.push(...(await planCheckFindings(abs, outcome, process)));
+      delivery.push(...(await planCheckFindings(abs, outcome, proc)));
     }
     delivery.push(
-      ...(await pmDecisionFindings(abs, outcome, process, {
+      ...(await pmDecisionFindings(abs, outcome, proc, {
         iteration: started?.iteration,
         seq: started?.seq,
         runConfig: opts.runConfig,
       })),
     );
-    return { findings: delivery.map((finding) => `${abs}: ${finding}`) };
+    return { findings: located(delivery) };
   } catch (err) {
-    return { findings: [`${abs}: ${(err as Error).message}`] };
+    return { findings: located([(err as Error).message]) };
   }
 }
 
@@ -446,12 +331,13 @@ export async function validateFile(
   const stat = await fs.promises.stat(abs).catch(() => null);
   if (!stat) throw new Error(`no such file: ${file}`);
   if (!stat.isFile()) throw new Error(`not a file: ${file}`);
+  // A step may declare an outcome path no naming rule knows.
   const kind =
     runConfig === abs
       ? "run"
       : policy === abs
         ? "policy"
-        : inferValidateKind(abs);
+        : (inferValidateKind(abs) ?? (opts.acceptance ? "outcome" : null));
   if (!kind) {
     throw new Error(
       `unknown file kind: ${file} (expected ${KNOWN_VALIDATE_KINDS}; use --run-config for run files or --policy for rotation policy files)`,

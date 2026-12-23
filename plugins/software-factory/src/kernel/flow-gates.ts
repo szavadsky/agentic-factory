@@ -20,7 +20,7 @@ import {
   runGates,
 } from "./gates.js";
 import { adjudicateInfraChecks, rerunGateSubset } from "./infra-verdict.js";
-import { isTimeoutGate, markInfraGates } from "./infra-gates.js";
+import { markInfraGates } from "./infra-gates.js";
 import { fastTierOnly } from "./slow-fast.js";
 import {
   appendPark,
@@ -54,11 +54,11 @@ export function redGateCause(
 }
 
 /**
- * One re-run for red gates on the same tree and one retry for timed-out
- * gates: green on the re-run records a `gate-flake`; red again keeps the fix
- * route; a second timeout goes to the infra verdict turn.
+ * One re-run for red gates on the same tree: green on the re-run records a
+ * `gate-flake`; red again keeps the fix route. Host-failed gates already had
+ * their run alone inside the gate runner.
  */
-async function rerunRedOrTimedOutGates(
+async function rerunRedGates(
   runtime: KernelRuntime,
   meta: {
     iteration: number;
@@ -79,17 +79,13 @@ async function rerunRedOrTimedOutGates(
       rec.endedAt &&
       rec.tree === tree,
   );
-  const failing = newGateFailures(checks, preexisting);
-  const red = reran ? [] : failing.filter((check) => !isInfraCheck(check));
-  const timedOut = failing.filter(isTimeoutGate);
-  const targets = new Set([
-    ...red.map((check) => check.name),
-    ...timedOut.map((check) => check.name),
-  ]);
-  return rerunGateSubset(runtime, gateCwd, tree, checks, targets, {
-    meta,
-    replaceInfraFor: new Set(timedOut.map((check) => check.name)),
-  });
+  if (reran) return checks;
+  const targets = new Set(
+    newGateFailures(checks, preexisting)
+      .filter((check) => !isInfraCheck(check))
+      .map((check) => check.name),
+  );
+  return rerunGateSubset(runtime, gateCwd, tree, checks, targets, { meta });
 }
 
 /**
@@ -119,10 +115,9 @@ async function taskChecksWithCleanliness(
 }
 
 /**
- * Task gates with one flake/timeout re-run: a red gate re-runs once per tree
- * and a timed-out gate retries once before any fix turn or infra verdict.
+ * Task gates with one flake re-run: a red gate re-runs once per tree before any fix turn.
  * Gates run once in the task's combined parent.
- * Persistent timeouts and cannot-start failures route to the infra turn. An
+ * Gates that fail on the host again when run alone route to the infra turn. An
  * unchanged tree reuses its judged run: the same gates cannot say anything new
  * about the same content.
  */
@@ -171,7 +166,7 @@ export async function runTaskGates(
       return { checks };
     }
 
-    checks = await rerunRedOrTimedOutGates(
+    checks = await rerunRedGates(
       runtime,
       meta,
       gateCwd,

@@ -7,18 +7,18 @@ import {
   type OutcomeExpectation,
   parseOutcome,
   processStepOutcomeContract,
-  validateExpectation,
 } from "../src/kernel/outcome.js";
 import {
   outcomeExamples,
   outcomeExampleVar,
 } from "../src/kernel/outcome-example.js";
+import { validateExpectation } from "../src/kernel/outcome-expectation.js";
+import { validatePlanCheck } from "../src/kernel/plan-check.js";
 import { dryRunPrompts } from "../src/kernel/prompt-dry-run.js";
 import {
   renderSkeleton,
   taskFrontmatterVar,
 } from "../src/kernel/prompt-schema.js";
-import { validatePlanCheck } from "../src/kernel/plan-check.js";
 import { qaOutcomeSchema } from "../src/kernel/qa.js";
 import { parseTaskFile, taskFrontmatterSchema } from "../src/kernel/tasks.js";
 import {

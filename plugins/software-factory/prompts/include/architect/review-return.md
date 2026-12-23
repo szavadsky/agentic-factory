@@ -6,7 +6,7 @@
 
 ### Technical findings
 
-{{technical_findings}}
+{{technical_findings_summary}}{% if technical_findings_path != '' %} — read `{{technical_findings_path}}`{% endif %}
 
 ### Plan notes
 

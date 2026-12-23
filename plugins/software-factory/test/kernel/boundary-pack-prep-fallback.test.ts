@@ -131,7 +131,9 @@ async function runFallbackSuccessTest() {
       "utf8",
     );
     expect(pack).toContain("## Code map");
-    expect(pack).not.toContain("(#codeMap)");
+    expect(pack).toContain(
+      `- full: ${path.join(runtime.store.goalDir, contextDataRelPath(2))} (#codeMap)`,
+    );
     expect(pack).toContain(
       `- full: ${path.join(runtime.store.goalDir, contextDataRelPath(2))} (#tasks)`,
     );

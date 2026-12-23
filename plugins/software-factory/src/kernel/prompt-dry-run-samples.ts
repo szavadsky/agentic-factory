@@ -1,15 +1,17 @@
 /** Representative sample values for dry-run prompt renders. */
 
 import path from "node:path";
+import { preparedContextVarNames } from "./agent/prepared-context.js";
 import { resolveArtifactRoot, resolveRoots } from "./config.js";
 import { frontClassTypesVar } from "./front-type.js";
 import { goalSchemasDir } from "./outcome-schemas.js";
+import { packageArtifactVars } from "./prompt-contract-config.js";
 import { PROMPT_VARS } from "./prompt-var-registry.js";
+import type { PromptLibrary } from "./prompts-types.js";
 import { resolveRoleAlias } from "./role-alias.js";
 import { sagaReminderVar } from "./saga-reminder.js";
-import { DEFAULT_HIERARCHY_DEPTH } from "./types.js";
 import type { ConfigBundle, LaunchTarget } from "./types.js";
-import type { PromptLibrary } from "./prompts-types.js";
+import { DEFAULT_HIERARCHY_DEPTH } from "./types.js";
 
 /**
  * Non-path samples live in prompt-var-registry.ts (PROMPT_VARS); this keeps
@@ -67,6 +69,15 @@ function sampledSubagents(configs: ConfigBundle): string {
  */
 const SAGA_SAMPLE_TASKS = 24;
 
+/** Derived variables that have launch defaults but keep registry samples. */
+const DERIVED_SAMPLE_VARS = [
+  "steer_path",
+  "steer_summary",
+  "digest_summary",
+  "ladder_reasons",
+  "repair_findings",
+];
+
 /** Representative values for a dry-run render, config-derived where possible. */
 export function sampleVars(
   configs: ConfigBundle,
@@ -78,10 +89,20 @@ export function sampleVars(
   const worktree = path.join(target.configDir, "worktrees", "dry-run");
   // Samples live in prompt-var-registry.ts; a variable with a launch default
   // keeps that config-derived default instead of the registry sample.
+  const registry = new Map(
+    PROMPT_VARS.map((variable) => [variable.name, variable.sample]),
+  );
   const samples: Record<string, string> = {};
   for (const variable of PROMPT_VARS) {
     if (!(variable.name in library.defaults))
       samples[variable.name] = variable.sample;
+  }
+  for (const name of [...preparedContextVarNames(), ...DERIVED_SAMPLE_VARS]) {
+    const sample = registry.get(name);
+    if (sample !== undefined) samples[name] = sample;
+  }
+  for (const [name, description] of Object.entries(packageArtifactVars())) {
+    samples[name] = `dry-run ${name}: ${description}`;
   }
   return {
     ...samples,

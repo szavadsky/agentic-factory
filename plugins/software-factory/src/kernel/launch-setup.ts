@@ -25,7 +25,6 @@ import {
   resolveStopFile,
   toLimits,
 } from "./config.js";
-import type { Finding } from "./findings.js";
 import { loadInfraHandling } from "./infra-handling.js";
 import { adjudicateRecoveryFailure } from "./launch-recovery-infra.js";
 import {
@@ -45,7 +44,7 @@ import {
   PreflightError,
   type PreflightResult,
   pinBuildOf,
-  pinRefusal,
+  pinFinding,
   preflight,
   sameRepoMultiRepoFindings,
   sandboxFindings,
@@ -69,27 +68,12 @@ import type { KernelRuntime, RepoConfig, SlowFastMode } from "./types.js";
 export type { PreparedLaunch } from "./launch-setup-types.js";
 
 /** The pin gate this launch runs under: the named build, or the running package when it is a pin. */
-function pinRefusalFor(opts: RunGoalOptions): string | undefined {
+function pinFindingFor(opts: RunGoalOptions): ReturnType<typeof pinFinding> {
   const build = opts.pinBuild ?? pinBuildOf(packageRoot);
-  return build === undefined ? undefined : pinRefusal(build);
+  return build === undefined ? undefined : pinFinding(build);
 }
 
-/** Audits an override in the run's records: the refusal and the operator's reason. */
-async function recordPinOverride(
-  store: KernelRuntime["store"],
-  refusal: string,
-  reason: string,
-): Promise<void> {
-  logger.warn(
-    `[factory] ${refusal}; launching on the recorded override: ${reason}`,
-  );
-  await store.appendRecord(scriptMeta(0, "pin-gate-override"), {
-    ok: true,
-    cause: makeCause("note", `${refusal} Override reason: ${reason}`),
-  });
-}
-
-/** Step of the script record that keeps one preflight probe warning for `factory status`. */
+/** Step of the script record that keeps one preflight warning for `factory status`. */
 export const PREFLIGHT_WARNING_STEP = "preflight-warning";
 
 /** The warning text: the alias, the leg and whether it is a primary. */
@@ -97,30 +81,13 @@ function warningText(w: PreflightResult["warnings"][number]): string {
   return `alias "${w.alias}" ${w.primary ? "primary" : "fallback"} leg ${w.leg}: ${w.message}`;
 }
 
-/** Reports probe warnings to the launch log and the preflight record; the chain stays as configured. */
+/** Reports preflight warnings to the launch log and the records; the launch goes on. */
 async function reportWarnings(
   store: KernelRuntime["store"],
-  warnings: PreflightResult["warnings"],
+  warnings: readonly string[],
 ): Promise<void> {
-  for (const w of warnings) {
-    const text = warningText(w);
+  for (const text of warnings) {
     logger.warn(`[factory] preflight warning: ${text}`);
-    await store.appendRecord(scriptMeta(0, PREFLIGHT_WARNING_STEP), {
-      ok: true,
-      cause: makeCause("note", text),
-    });
-  }
-}
-
-/** Reports prompt contract findings waived by a launch override, so `factory status` lists each one. */
-async function reportLaunchOverrides(
-  store: KernelRuntime["store"],
-  findings: Finding[],
-  reason: string,
-): Promise<void> {
-  for (const finding of findings) {
-    const text = `prompt contract override: ${finding.file}: ${finding.key}: ${finding.message} — override reason: ${reason}`;
-    logger.warn(`[factory] ${text}`);
     await store.appendRecord(scriptMeta(0, PREFLIGHT_WARNING_STEP), {
       ok: true,
       cause: makeCause("note", text),
@@ -395,10 +362,8 @@ async function prepareRun(
   opts: RunGoalOptions,
   setup: LaunchSetup,
 ): Promise<PreparedLaunch> {
-  const refusal = pinRefusalFor(opts);
-  const override = opts.pinGateOverride?.trim();
-  if (refusal !== undefined && override === undefined)
-    throw new LaunchError(refusal);
+  const pin = pinFindingFor(opts);
+  if (pin?.refuses) throw new LaunchError(pin.message);
   // The lock and its signal handlers come first: a concurrent launch of the
   // same goal fails here, before any store, session or run-log write, and a
   // signal during pre-flight drains through the normal cleanup path.
@@ -449,9 +414,8 @@ async function prepareRun(
     teardown.push(installRunLogTee(runLog));
     teardown.push(startRunLogHeartbeat(runLog, opts.runLogHeartbeatMs));
     logger.info(`[factory] run log: ${runLog.path}`);
+    if (pin) await reportWarnings(store, [pin.message]);
     await reapAcpxSessions(setup.configs.run.sessions, opts);
-    if (refusal !== undefined && override !== undefined)
-      await recordPinOverride(store, refusal, override);
     const slowFastMode = await recordSlowFastMode(store, setup.configs.run);
     const harnesses = await buildHarnesses(opts, setup, sessions.dir);
     const checked = await preflight({
@@ -464,14 +428,16 @@ async function prepareRun(
       binaries: opts.binaries,
       catalog: opts.modelCatalog,
       baseGates: opts.baseGates,
-      ...(override !== undefined ? { launchOverride: override } : {}),
     });
     if (checked.base) basePromises.push(checked.base);
     if (checked.bases) basePromises.push(checked.bases);
-    await reportWarnings(store, checked.warnings);
+    await reportWarnings(store, [
+      ...checked.warnings.map(warningText),
+      ...(checked.promptFindings ?? []).map(
+        (f) => `prompt contract: ${f.file}: ${f.key}: ${f.message}`,
+      ),
+    ]);
     await reportHeals(store, checked.healed ?? []);
-    if (checked.overridden?.length)
-      await reportLaunchOverrides(store, checked.overridden, override ?? "");
     const runtime = await buildRuntime(
       opts,
       setup,

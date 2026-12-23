@@ -7,6 +7,7 @@ import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import {
   PreflightError,
   type PreflightInput,
+  type PreflightResult,
   preflight,
 } from "../../src/kernel/preflight.js";
 import { createFolderStore } from "../../src/kernel/store.js";
@@ -113,4 +114,23 @@ export async function preflightRefusal(
     return err as PreflightError;
   }
   throw new Error("pre-flight unexpectedly passed");
+}
+
+/** Writes an overlay under the repo's `.factory` directory and returns its path. */
+export function writeOverlay(
+  repoDir: string,
+  relative: string,
+  text: string,
+): string {
+  const file = path.join(repoDir, ".factory", relative);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text, "utf8");
+  return file;
+}
+
+/** The warnings preflight returns for a launch it lets through. */
+export async function promptFindings(
+  input: PreflightInput,
+): Promise<NonNullable<PreflightResult["promptFindings"]>> {
+  return (await preflight(input)).promptFindings ?? [];
 }

@@ -9,7 +9,7 @@
     "description": "Agentic software factory: intent, planning, bounded task iterations with review, worktrees, status and dashboard."
   },
   "private": true,
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "scripts": {
     "lsp:schemas": "bun plugins/software-factory/bin/factory.ts schemas --out plugins/software-factory/config/schemas"
   },

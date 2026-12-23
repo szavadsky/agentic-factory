@@ -21,11 +21,18 @@ export const ITERATION_PROMPT_VARS: readonly PromptVarDef[] = [
       '- task file "beta.md" quarantined at tasks/quarantine/beta.md: missing frontmatter',
   },
   {
-    name: "concerns",
+    name: "concerns_path",
     level: "iteration",
     meaning:
-      "Undisposed concerns no concern turn has judged yet, plus the debts to close or own, one per line.",
-    sample: "none",
+      "Absolute path of the prepared undisposed-concern list, empty when none.",
+    sample: "dry-run concerns_path",
+  },
+  {
+    name: "concerns_summary",
+    level: "iteration",
+    meaning:
+      "One-line summary of the undisposed concern list, `none` when empty.",
+    sample: "dry-run concerns_summary",
   },
   {
     name: "context_data_path",
@@ -36,10 +43,11 @@ export const ITERATION_PROMPT_VARS: readonly PromptVarDef[] = [
       "/home/slava/aiexp/agentic-swarm/.factory/artifacts/dry-run/status.json",
   },
   {
-    name: "digest",
+    name: "digest_summary",
     level: "iteration",
-    meaning: "Trimmed markdown content of this launch's `digest.md`.",
-    sample: "# Launch digest\n\nNo findings.",
+    meaning:
+      "One-line summary of this launch's `digest.md`, `none` when empty.",
+    sample: "dry-run digest_summary",
   },
   {
     name: "epic_scoped",
@@ -56,11 +64,18 @@ export const ITERATION_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "dry-run epics_attributable",
   },
   {
-    name: "existing_tasks",
+    name: "existing_tasks_path",
     level: "iteration",
     meaning:
-      "Open task files as `- slug | status | hash | deps: a,b` lines (`none` when no open task), so a turn never re-issues an open slug; closed tasks are history in the pack.",
-    sample: "none",
+      "Absolute path of the prepared open-task status list, empty when none.",
+    sample: "dry-run existing_tasks_path",
+  },
+  {
+    name: "existing_tasks_summary",
+    level: "iteration",
+    meaning:
+      "One-line summary of the open-task status list, `none` when empty.",
+    sample: "dry-run existing_tasks_summary",
   },
   {
     name: "finding_count",
@@ -90,6 +105,13 @@ export const ITERATION_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "dry-run",
   },
   {
+    name: "live_steer",
+    level: "iteration",
+    meaning:
+      "A steer that arrived mid-turn, carried whole by its cause message.",
+    sample: "dry-run live_steer",
+  },
+  {
     name: "mode",
     level: "iteration",
     meaning:
@@ -97,11 +119,17 @@ export const ITERATION_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "plan",
   },
   {
-    name: "open_concerns",
+    name: "open_concerns_path",
     level: "iteration",
     meaning:
-      "One batch (blocking first, then oldest) of undisposed concerns sent to this checker plus open debt, with id, kind, calibration, source and holds, a held-back count when more remain, `none` when empty; disposed concerns leave the prompt and stay in the pack and records.",
-    sample: "dry-run open_concerns",
+      "Absolute path of the prepared open-concern batch for the checker, empty when none.",
+    sample: "dry-run open_concerns_path",
+  },
+  {
+    name: "open_concerns_summary",
+    level: "iteration",
+    meaning: "One-line summary of the open-concern batch, `none` when empty.",
+    sample: "dry-run open_concerns_summary",
   },
   {
     name: "pass",
@@ -118,17 +146,30 @@ export const ITERATION_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "none",
   },
   {
-    name: "plan_diff",
+    name: "plan_diff_path",
     level: "iteration",
     meaning:
-      "Diff of the plan keyed by task slug against the previous derived plan, `none` on the first iteration or when the previous plan is missing.",
-    sample: "dry-run plan_diff",
+      "Absolute path of the prepared plan diff against the previous derived plan, empty when unchanged or missing.",
+    sample: "dry-run plan_diff_path",
+  },
+  {
+    name: "plan_diff_summary",
+    level: "iteration",
+    meaning: "One-line summary of the plan diff, `none` when empty.",
+    sample: "dry-run plan_diff_summary",
   },
   {
     name: "plan_notes",
     level: "iteration",
     meaning: "Numbered plan notes following the technical findings, or `none`.",
     sample: "none",
+  },
+  {
+    name: "ladder_reasons",
+    level: "iteration",
+    meaning:
+      "Reasons the hierarchy ladder escalated this turn, one `- ` line per reason, `none` when it did not.",
+    sample: "- dry-run ladder reason",
   },
   {
     name: "pm_edit_rules",
@@ -171,18 +212,25 @@ export const ITERATION_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "none",
   },
   {
-    name: "steer",
+    name: "steer_path",
     level: "iteration",
     meaning:
-      "The single pending steer as `- <id> (<relPath>):` plus its full indented text, `none` when there is none.",
-    sample: "none",
+      "Absolute path of the pending steer file, empty when there is none.",
+    sample: "dry-run steer_path",
   },
   {
-    name: "steers",
+    name: "steer_summary",
     level: "iteration",
     meaning:
-      "Pending steers as `- id (file):` lines with their full indented text, `none` when empty.",
-    sample: "none",
+      "One-line summary of the pending steer (id plus its first line), `none` when none.",
+    sample: "dry-run steer_summary",
+  },
+  {
+    name: "steers_path",
+    level: "iteration",
+    meaning:
+      "Absolute path of the prepared full pending steer text, empty when there is none.",
+    sample: "dry-run steers_path",
   },
   {
     name: "steers_index",
@@ -199,11 +247,18 @@ export const ITERATION_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "- epic `dry-run` — agent `subarchitect`, name `subarchitect-1`",
   },
   {
-    name: "task_changes",
+    name: "task_changes_path",
     level: "iteration",
     meaning:
-      "Open-task changes since the last accepted derive turn as annotated `- slug | status | hash | deps: a,b` lines (added, status/deps/material changes, removed from open), `none` when unchanged; the full open list when no baseline is paired with the resumed session.",
-    sample: "none",
+      "Absolute path of the prepared open-task change list since the last accepted derive turn, empty when none.",
+    sample: "dry-run task_changes_path",
+  },
+  {
+    name: "task_changes_summary",
+    level: "iteration",
+    meaning:
+      "One-line summary of the open-task change list, `none` when empty.",
+    sample: "dry-run task_changes_summary",
   },
   {
     name: "task_count",
@@ -212,10 +267,17 @@ export const ITERATION_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "24",
   },
   {
-    name: "technical_findings",
+    name: "technical_findings_path",
     level: "iteration",
-    meaning: "Numbered technical findings `1..N`, or `none`.",
-    sample: "1. sample technical finding",
+    meaning:
+      "Absolute path of the prepared numbered technical findings, empty when none.",
+    sample: "dry-run technical_findings_path",
+  },
+  {
+    name: "technical_findings_summary",
+    level: "iteration",
+    meaning: "One-line summary of the technical findings, `none` when empty.",
+    sample: "dry-run technical_findings_summary",
   },
   {
     name: "turn",

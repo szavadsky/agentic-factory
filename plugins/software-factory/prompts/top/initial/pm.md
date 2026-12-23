@@ -60,7 +60,7 @@ Each entry carries raw cause and detail, record paths, kept branch, spent turns,
 
 `cicd-escalation` concerns (urgent, after a failed repair)—judge first: `follow-up` a repair/quarantine task (high priority); `block` only the tasks the red stops, or gate development with `goal: true` while a gating red stops the whole build; `forward` only when checker/architect direction or a cross-layer fix is needed; never forward a flaky/slow test alone.
 
-Validity ask: `{{fold_validity_ask}}`
+Validity ask: {{fold_validity_ask_summary}}{% if fold_validity_ask_path != '' %} — read `{{fold_validity_ask_path}}`{% endif %}
 
 An owned concern leaves the architect pack while its task is open; cancel the task and it returns to you. Close done debt in `debtClosed`; own open debt by citing its id in `concerns:`; leave a debt for the architect with a hold file.
 {% endif %}
@@ -124,15 +124,15 @@ goal: false
 - intent: `{{intent_path}}`
 - plans:
   {{plans}}
-- plan diff: {{plan_diff}}
+- plan diff: {{plan_diff_summary}}{% if plan_diff_path != '' %} — read `{{plan_diff_path}}`{% endif %}
 - tasks directory: `{{tasks_dir}}`
   {%- if pack_path != '' %}
 - context pack (full lists and history): `{{pack_path}}`
   {%- endif %}
-- open task files with status: `{{existing_tasks}}`
-- validator findings: `{{repair}}` — empty on the first ask
-- pending steers: `{{steers}}`
+- open task files with status: {{existing_tasks_summary}}{% if existing_tasks_path != '' %} — read `{{existing_tasks_path}}`{% endif %}
+- validator findings: {{repair_summary}}{% if repair_path != '' %} — read `{{repair_path}}`{% endif %} — empty on the first ask
+- pending steers: `{{steers_index}}`{% if steers_path != '' %} — read their full text in `{{steers_path}}` before routing{% endif %}
 - holds directory: `{{holds_dir}}`
 - stalled parks: `{{stalls}}`
-- open concerns: `{{concerns}}`
+- open concerns: {{concerns_summary}}{% if concerns_path != '' %} — read `{{concerns_path}}`{% endif %}
 - checker follow-ups: `{{plan_checks}}`

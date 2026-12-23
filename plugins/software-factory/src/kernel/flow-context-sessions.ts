@@ -238,7 +238,8 @@ export async function trivialResumeSession(
   records: StepRecord[],
   isFix: boolean,
 ): Promise<TrivialResume> {
-  const target = frontTarget(runtime);
+  // Each prior is gated against the front leg that holds it, not the primary.
+  const target = frontTarget(runtime, lastFrontRecord(records)?.session);
   if (!(await canResume(target))) {
     return {
       cause: makeCause(
@@ -249,8 +250,8 @@ export async function trivialResumeSession(
     };
   }
   return isFix
-    ? await fixResume(runtime, task, records, target)
-    : await frontResume(runtime, task, records, target);
+    ? await fixResume(runtime, task, records, target.alias)
+    : await frontResume(runtime, task, records);
 }
 
 /** The fix turn's own session on the front alias, else the last front session. */
@@ -258,7 +259,7 @@ async function fixResume(
   runtime: KernelRuntime,
   task: TaskFile,
   records: StepRecord[],
-  target: TurnTarget,
+  alias: string,
 ): Promise<TrivialResume> {
   const own = records
     .filter(
@@ -267,23 +268,22 @@ async function fixResume(
         r.actor === "agent" &&
         r.endedAt &&
         r.session &&
-        r.alias === target.alias,
+        r.alias === alias,
     )
     .sort(bySeq)
     .at(-1)?.session;
-  const ownKept = await keptSession(runtime, own, target);
+  const ownKept = await keptSession(runtime, own);
   if (ownKept) return { session: ownKept };
   const frontKept = await keptSession(
     runtime,
     lastFrontRecord(records)?.session,
-    target,
   );
   if (frontKept) return { session: frontKept, foreign: true };
   return {
     cause: makeCause(
       "resume",
       `trivial task "${task.slug}" has no session to resume ` +
-        `on alias "${target.alias}"`,
+        `on alias "${alias}"`,
     ),
   };
 }
@@ -293,7 +293,6 @@ async function frontResume(
   runtime: KernelRuntime,
   task: TaskFile,
   records: StepRecord[],
-  target: TurnTarget,
 ): Promise<TrivialResume> {
   const front = lastFrontRecord(records)?.session;
   if (!front) {
@@ -305,7 +304,11 @@ async function frontResume(
       ),
     };
   }
-  const blocker = await sessionBlocker(runtime, target, front);
+  const blocker = await sessionBlocker(
+    runtime,
+    frontTarget(runtime, front),
+    front,
+  );
   if (blocker !== undefined) {
     return {
       cause: makeCause(
@@ -317,13 +320,14 @@ async function frontResume(
   return { session: front, foreign: true };
 }
 
-/** A prior session is kept only when the shared rule lets the front target resume it. */
+/** A prior session is kept only when the shared rule lets the front leg that holds it resume it. */
 async function keptSession(
   runtime: KernelRuntime,
   ref: SessionRef | undefined,
-  target: TurnTarget,
 ): Promise<SessionRef | undefined> {
-  return ref && (await sessionBlocker(runtime, target, ref)) === undefined
+  return ref &&
+    (await sessionBlocker(runtime, frontTarget(runtime, ref), ref)) ===
+      undefined
     ? ref
     : undefined;
 }

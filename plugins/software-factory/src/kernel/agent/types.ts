@@ -11,9 +11,11 @@ import type {
   TurnResult,
   Usage,
 } from "../../harness/types.js";
+import type { AcceptanceFacts, StepCheck } from "../acceptance/types.js";
 import type { TurnTarget } from "../flow-context.js";
 import type { TierSlotUse } from "../flow-types.js";
 import type { OutcomeExpectation } from "../outcome.js";
+import type { PmCheck } from "../pm/turn-check-types.js";
 import type { pricedServed } from "../pricing.js";
 import type { PoolCall, PoolReset } from "../quota-pools-types.js";
 import type { Timeouts } from "../types/flow.js";
@@ -50,10 +52,12 @@ export interface AgentTurnSpec {
   expectation: OutcomeExpectation;
   /**
    * The step's contract beyond the outcome schema: findings that send the
-   * delivered outcome back for repair, like a schema failure. A step whose
-   * contract reads artefacts the turn wrote returns them asynchronously.
+   * delivered outcome back for repair, like a schema failure. Pre-turn data,
+   * so the launch folder's self-check judges with it too.
    */
-  validate?: (outcome: Outcome) => string[] | Promise<string[]>;
+  checks?: readonly StepCheck[];
+  /** A PM rung's post-turn check: the folder's self-check runs it too. */
+  pmCheck?: PmCheck;
   /**
    * Task-scoped optional outcome fields to include in the step's filled
    * example (e.g. `cicdConcern` on development implementer turns).
@@ -181,8 +185,8 @@ export type PickedLeg =
 /** One ask rendered for dispatch and the immediate map bytes it points to. */
 export interface ChainInstruction {
   prompt: string;
-  /** De-novo ask prepared at the same launch folder for in-launch lost-resume retries. */
-  denovoPrompt?: string;
+  /** De-novo ask for in-launch lost-resume retries; renders into the same launch folder when called. */
+  denovoPrompt?: () => string;
   /** Called once the harness delivered this ask to the model. */
   onDelivered?: () => void;
 }
@@ -224,8 +228,8 @@ export interface AgentTurnState {
   dispatch?: ChainDispatch;
   pack: Awaited<ReturnType<typeof measurePack>>;
   timeouts: Timeouts;
-  planWho: string;
-  planBefore: string | null;
+  /** The pre-turn facts the post-turn read and the folder's self-check share. */
+  facts: AcceptanceFacts;
   deliverable: string;
   repairPrompt: string;
   maxRepairs: number;
@@ -247,6 +251,8 @@ export interface AgentTurnState {
   tierIndex: number;
   outcome: Outcome | null;
   findings: string[];
+  /** Invocation-narrowing violations of the delivered outcome; rejects nothing. */
+  advisories: string[];
 }
 
 export interface TurnPreparation {
@@ -259,8 +265,8 @@ export interface TurnPreparation {
   baseline: LaunchBaseline;
   pack: Awaited<ReturnType<typeof measurePack>>;
   timeouts: Timeouts;
-  planWho: string;
-  planBefore: string | null;
+  /** The pre-turn facts the post-turn read and the folder's self-check share. */
+  facts: AcceptanceFacts;
 }
 
 export interface TurnPricing {

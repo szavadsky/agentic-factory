@@ -99,17 +99,20 @@ process.stdin.on("data", (chunk) => {
     const req = JSON.parse(line);
     if (req.type === "prompt") {
       prompted = true;
-      const match = /[^\\s]+outcome\\/[^\\s]+\\.yaml/.exec(req.message);
-      const rawOutcomePath = match?.[0] ?? "";
-      const outcomePath = match?.[0]?.replace(/^[^/]+/, "");
+      const match = /- outcome: (.+)/.exec(req.message);
+      const rawOutcomePath = (match?.[1] ?? "").split(String.fromCharCode(96)).join("").trim();
       // The step is named by the record dir alone: a parent path may carry any slug.
-      const recordDir = path.basename(path.dirname(path.dirname(rawOutcomePath)));
+      const recordStep = path.basename(path.dirname(path.dirname(rawOutcomePath)));
+      const folderStep = /steps\\/([^/]+)\\/outcome\\.yaml/.exec(rawOutcomePath)?.[1] ?? "";
+      const stepName = folderStep || recordStep;
+      const isFront = stepName === "front" || stepName.includes("-front-");
+      const isInfra = stepName === "infra" || stepName.includes("-infra-");
       // Only a step named in process recordsGrant sees the seeded record.
       let recordVisible = false;
       try {
         recordVisible = fs.readFileSync(seededRecord, "utf8").trim() === "seeded";
       } catch {}
-      if (recordVisible !== recordDir.includes("-front-")) {
+      if (recordVisible !== isFront) {
         throw new Error("records visibility for " + rawOutcomePath + ": " + recordVisible);
       }
       // The seeded record is read-only even for the granted step.
@@ -127,22 +130,22 @@ process.stdin.on("data", (chunk) => {
         rootBlocked = true;
       }
       if (!rootBlocked) throw new Error("turn wrote into recordsRoot!");
-      if (outcomePath && recordDir.includes("-front-")) {
+      if (rawOutcomePath && isFront) {
         fs.mkdirSync(path.dirname(${JSON.stringify(pack)}), { recursive: true });
         fs.writeFileSync(${JSON.stringify(pack)}, "# Front pack\\n\\n- one file\\n", "utf8");
         fs.writeFileSync(${JSON.stringify(path.join(goalDir, "class.yaml"))}, "class: task\\nslug: feat\\n", "utf8");
         fs.mkdirSync(${JSON.stringify(path.join(goalDir, "tasks"))}, { recursive: true });
         fs.writeFileSync(${JSON.stringify(path.join(goalDir, "tasks/feat.md"))}, ${JSON.stringify(CUSTOM_TASK)}, "utf8");
-        fs.writeFileSync(outcomePath, "status: done\\nsummary: classified task\\nconcerns: []\\nforward: []\\n");
-      } else if (outcomePath && recordDir.includes("-infra-")) {
+        fs.writeFileSync(rawOutcomePath, "status: done\\nsummary: classified task\\nconcerns: []\\nforward: []\\n");
+      } else if (rawOutcomePath && isInfra) {
         fs.writeFileSync(${JSON.stringify(path.join(goalDir, "infra.yaml"))}, "gates: []\\n", "utf8");
-        fs.writeFileSync(outcomePath, "status: done\\nsummary: infra verified\\nconcerns: []\\nforward: []\\n");
+        fs.writeFileSync(rawOutcomePath, "status: done\\nsummary: infra verified\\nconcerns: []\\nforward: []\\n");
       } else {
         fs.writeFileSync(path.join(cwd, "feat.txt"), "feat\\n", "utf8");
         fs.writeFileSync(path.join(cwd, "sandbox-marker.txt"), process.env.FACTORY_SANDBOX_MARKER || "unwrapped");
-        if (outcomePath) {
+        if (rawOutcomePath) {
           fs.writeFileSync(
-            outcomePath,
+            rawOutcomePath,
             "status: done\\nsummary: feat implemented\\nchangeSummary: feat implemented\\nconcerns: []\\nforward: []\\n",
           );
         }

@@ -64,6 +64,8 @@ function chainFrom(target: TurnTarget, index: number): TurnTarget {
     tiers: target.tiers.slice(index),
     // The offset keeps the tier index absolute across the slice.
     tierOffset: target.tierOffset + index,
+    // Only the head of the chain holds the session.
+    sessionHeld: index === 0 && target.sessionHeld === true,
   };
 }
 
@@ -153,41 +155,33 @@ function findSessionTier(
  * Selects live tiers for a turn: drops quota-exhausted pools first, then skips
  * tiers latched by non-quota failures in this launch (keeping at least one live
  * tier). A latch whose cooldown passed is live again here; its dispatch claims
- * the single probe. And on a resumed round starts on the tier whose harness owns
- * `session` — unless an earlier unlatched leg is live: a session recorded on a
- * fallback leg returns to it, so a transient failure never pins the session there.
+ * the single probe. Without a session the chain keeps alias order. A resumed
+ * turn starts on the leg that holds `session`, and the other live legs follow in
+ * alias order for when that leg fails. A latched holder keeps its place only
+ * while no unlatched leg shares its harness.
  */
 function selectChainTiers(
   runtime: KernelRuntime,
   chain: readonly ResolvedTier[],
   session?: SessionRef,
-): { tiers: ResolvedTier[]; exhausted: boolean } {
+): { tiers: ResolvedTier[]; exhausted: boolean; sessionHeld?: boolean } {
   const available = chain.filter(
     (tier) => !poolExhausted(runtime.exhaustedPools, tierPoolKey(tier)),
   );
   if (available.length === 0) return { tiers: [], exhausted: true };
   const unlatched = available.filter((tier) => !tierFailed(runtime, tier));
   const live = unlatched.length > 0 ? unlatched : available;
-  if (!session) return { tiers: live, exhausted: false };
-  const inLive = findSessionTier(live, session);
-  if (inLive !== undefined) {
-    const start = unlatched.find(
-      (tier) => chain.indexOf(tier) < chain.indexOf(inLive),
-    );
-    return {
-      tiers: live.slice(live.indexOf(start ?? inLive)),
-      exhausted: false,
-    };
-  }
-  const inAvailable = findSessionTier(available, session);
-  if (inAvailable === undefined) return { tiers: live, exhausted: false };
-  const matchIndex = chain.indexOf(inAvailable);
+  const holder = session && findSessionTier(available, session);
+  if (
+    holder === undefined ||
+    (tierFailed(runtime, holder) &&
+      unlatched.some((tier) => tier.harness.id === holder.harness.id))
+  )
+    return { tiers: live, exhausted: false };
   return {
-    tiers: [
-      inAvailable,
-      ...live.filter((tier) => chain.indexOf(tier) > matchIndex),
-    ],
+    tiers: [holder, ...live.filter((tier) => tier !== holder)],
     exhausted: false,
+    sessionHeld: true,
   };
 }
 
@@ -207,7 +201,11 @@ function targetForAlias(
       `run config has no alias "${aliasName}" (needed by prompt "${prompt}")`,
     );
   const chain = resolveChain(runtime, aliasName);
-  const { tiers, exhausted } = selectChainTiers(runtime, chain, session);
+  const { tiers, exhausted, sessionHeld } = selectChainTiers(
+    runtime,
+    chain,
+    session,
+  );
   const first = tiers[0] ?? chain[chain.length - 1]!;
   const offset = exhausted ? chain.length : chain.indexOf(first);
   return {
@@ -219,6 +217,7 @@ function targetForAlias(
     subscription: first.subscription,
     tiers,
     tierOffset: offset,
+    ...(sessionHeld ? { sessionHeld } : {}),
     timeouts: alias.timeouts,
     opaque: first.opaque,
     ...(exhausted

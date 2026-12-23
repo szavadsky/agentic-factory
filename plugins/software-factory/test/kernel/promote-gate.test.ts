@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
-import { PIN_GATE_FILE, pinRefusal } from "../../src/kernel/preflight/pin.js";
+import { PIN_GATE_FILE, pinFinding } from "../../src/kernel/preflight/pin.js";
 import { linkDir } from "../helpers/dir-link.js";
 import { gateAt } from "../helpers/pin-gate.js";
 import { treeFile } from "../helpers/run-configs.js";
@@ -148,7 +148,7 @@ describe.skipIf(PROMOTE === undefined)("promote records its gate", () => {
         typecheck: "pass",
         tests: "pass",
       });
-      expect(pinRefusal(build)).toBeUndefined();
+      expect(pinFinding(build)).toBeUndefined();
       expect(fs.existsSync(path.join(build, "UNCOMMITTED.txt"))).toBe(false);
       expect(fs.realpathSync(path.join(pins, "current"))).toBe(
         fs.realpathSync(build),
@@ -183,7 +183,7 @@ describe.skipIf(PROMOTE === undefined)("promote records a red build", () => {
         typecheck: "pass",
         tests: "fail",
       });
-      expect(pinRefusal(build)).toContain("gate red: tests fail");
+      expect(pinFinding(build)?.message).toContain("gate red: tests fail");
       // A red build is recorded, never linked: the launch would read this pin.
       expect(fs.realpathSync(path.join(pins, "current"))).toBe(
         fs.realpathSync(green),
@@ -206,7 +206,7 @@ describe.skipIf(PROMOTE === undefined)(
         expect(promote(repo, pins).code).toBe(0);
         const build = path.join(pins, rev);
         fs.rmSync(path.join(build, PIN_GATE_FILE));
-        expect(pinRefusal(build)).toContain("gate.yaml is missing");
+        expect(pinFinding(build)?.message).toContain("gate.yaml is missing");
 
         expect(promote(repo, pins).code).toBe(0);
         expect(gateAt(build)).toMatchObject({ rev, tests: "pass" });
@@ -220,7 +220,7 @@ describe.skipIf(PROMOTE === undefined)(
             at: staleAt,
           }),
         );
-        expect(pinRefusal(build)).toContain("gate red");
+        expect(pinFinding(build)?.message).toContain("gate red");
         expect(promote(repo, pins).code).toBe(0);
         const gate = gateAt(build);
         expect(gate).toMatchObject({ rev, typecheck: "pass", tests: "pass" });

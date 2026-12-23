@@ -82,7 +82,7 @@ A question the architect asked (exit 2): answer only when `INTENT.md` or `Phase1
 | Symptom | Act |
 |---|---|
 | Launch cannot start, or exits 1 before its first record | Read the log tail. Environment (lock, stale worktree, auth, quota): fix it, relaunch. Kernel defect: smallest fix with a test on `factory-v3`, journal it, report it as an incident. |
-| `promote.sh` fails | Rerun once. Fails again: do not promote; incident report with the failing test names; launch from the previous pin. A recorded-red pin is refused by `factory run`; launching it on an owner ruling takes `--pin-gate-override <reason>`, which is recorded. |
+| `promote.sh` fails | Rerun once. Fails again: do not promote; incident report with the failing test names; launch from the previous pin. `factory run` launches a recorded-red pin with a status warning, so launch one only on an owner ruling. |
 | Gates red after merging `factory/self` | Rerun once. Still red: do not land on `main`, do not promote; incident report; launch from the previous pin. Not fixed by that iteration → stop and report. |
 | Merge conflict `factory/self` → `factory-v3` | `git merge --abort`; stop and report. |
 | Run must be stopped | One `pkill -INT -f "factory.ts run"`; wait for the exit; journal; incident report; relaunch. |

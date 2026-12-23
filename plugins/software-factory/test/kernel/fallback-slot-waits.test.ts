@@ -167,9 +167,10 @@ async function repairWaitsOnSessionTier(): Promise<void> {
   try {
     const semaphores = semaphoresFor(t.runtime.configs);
     const originalAcquire = semaphores.acquire;
+    const originalTryAcquire = semaphores.tryAcquire;
     let heldA: (() => void) | undefined;
     let waitedOnA = false;
-    let validations = 0;
+    let armHold = true;
     semaphores.acquire = (names, signal, timeoutMs) => {
       if (heldA !== undefined && names.includes("pool-a")) {
         waitedOnA = true;
@@ -178,10 +179,27 @@ async function repairWaitsOnSessionTier(): Promise<void> {
       }
       return originalAcquire.call(semaphores, names, signal, timeoutMs);
     };
+    semaphores.tryAcquire = (names) => {
+      const hold = originalTryAcquire.call(semaphores, names);
+      if (hold === undefined || !names.includes("pool-a") || !armHold)
+        return hold;
+      armHold = false;
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        hold();
+        heldA = originalTryAcquire.call(semaphores, ["pool-a"]);
+      };
+    };
     t.a.script(
       (req, ctx) => {
         ctx.writeOutcome(
-          outcome({ summary: req.session ? "repaired" : "first" }),
+          outcome(
+            req.session
+              ? { summary: "repaired", verdict: "approve" }
+              : { summary: "first" },
+          ),
         );
         return fakeTurnResult(req);
       },
@@ -195,19 +213,7 @@ async function repairWaitsOnSessionTier(): Promise<void> {
       { when: whenTurn({ step: "implement" }), fallback: true },
     );
     try {
-      const result = await runTurn(t, {
-        validate: () => {
-          validations += 1;
-          if (validations === 1) {
-            const hold = semaphores.tryAcquire(["pool-a"]);
-            expect(hold).toBeDefined();
-            if (hold === undefined) throw new Error("pool-a busy");
-            heldA = hold;
-            return ["fix the answer"];
-          }
-          return [];
-        },
-      });
+      const result = await runTurn(t, { expectation: "review" });
       expect(waitedOnA).toBe(true);
       expect(result.record.stop).toEqual({ kind: "done" });
       expect(result.record.model).toEqual({ id: "ma" });
@@ -217,6 +223,7 @@ async function repairWaitsOnSessionTier(): Promise<void> {
       expect(t.b.calls).toHaveLength(0);
     } finally {
       semaphores.acquire = originalAcquire;
+      semaphores.tryAcquire = originalTryAcquire;
       heldA?.();
     }
   } finally {

@@ -80,7 +80,7 @@ export async function strandedFrontSession(
   if (!session) return undefined;
   const blocked = await resumeBlocker(
     runtime,
-    frontTarget(runtime),
+    frontTarget(runtime, session),
     session,
     runtime.paths.goalCheckout,
   );

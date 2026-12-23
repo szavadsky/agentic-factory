@@ -14,7 +14,7 @@ bun bin/factory.ts init      --repo <path> --goal <name> [--intent <file>]
 bun bin/factory.ts run       --repo <path> --goal <name> [--run-config <file>] [--iterations N]
                              [--plan-check-rounds N] [--wall-minutes M] [--usd N]
                              [--subscription-use N] [--on-infra stop|wait-and-retry]
-                             [--stop-file <path>] [--pin-gate-override <reason>]
+                             [--stop-file <path>]
 bun bin/factory.ts canary    --repo <path> <harness/model> [--bigger]
 bun bin/factory.ts status    --repo <path> --goal <name> [--run-config <file>]
                              [--json | --yaml]
@@ -47,10 +47,10 @@ bun bin/factory.ts prompts  --dry-run --repo <path> [--out <dir>]
 
 Prompt variables are defined once in `src/kernel/prompt-var-registry.ts` and the lint gate fails on unregistered references or unused entries. Prompts live in the mirrored `top/` + `include/` tree and overlay per mirrored file (see config.md prompt overrides).
 
-A launch from a pin also reads that pin's `gate.yaml`: an absent, invalid or
-red record refuses the run before any goal write, and
-`--pin-gate-override <reason>` launches it anyway and records the reason in the
-run's records.
+A launch from a pin also reads that pin's `gate.yaml`: an absent or invalid
+record refuses the run before any goal write, and a red one warns in `status`.
+Prompt-contract findings warn in `status` too; only a configured step's prompt
+that cannot be rendered refuses the launch.
 
 `init` creates the goal directory under the configured artifact root
 (`.factory/artifacts` by default; the repo config's `artifacts.backend` may move

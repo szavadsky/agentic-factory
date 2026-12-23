@@ -107,6 +107,8 @@ export interface TurnTarget {
   unavailable?: string;
   /** Chain index `tiers[0]` had in the alias's configured chain before exhausted tiers were dropped; the chain length when none is left. */
   tierOffset: number;
+  /** `tiers[0]` holds the session this turn resumes: admission waits for it instead of taking a later leg. */
+  sessionHeld?: boolean;
   timeouts?: PartialTimeouts;
   /** Harness configuration passed through `TurnRequest.opaque`. */
   opaque?: unknown;
@@ -162,6 +164,14 @@ export interface PendingTarget {
   repoRoot: string;
 }
 
+/** The lost goal changes one author or reviewer turn is told about. */
+export interface GoalChangeNote {
+  /** `<goal commit> <path>` of each change named, stamped on the turn's record. */
+  changes: string[];
+  /** The rendered lines the turn's instruction ends with. */
+  lines: string[];
+}
+
 /** The pre-check/pre-turn sync result: ready, or a conflict. */
 export type TaskSync =
   | {
@@ -174,8 +184,6 @@ export type TaskSync =
       kind: "conflict";
       head: string;
       paths: string[];
-      /** Why the evidence was incomplete, set when a sync stopped unresolved; `paths` then name no files. */
-      detail?: string;
       repos: readonly RepoBranchSync[];
     }
   | {
@@ -242,6 +250,8 @@ export interface StepRun {
   relaunchRemedy?: StopRemedy;
   turnCwd?: string;
   vars?: Record<string, string>;
+  /** Lost goal changes this author or reviewer turn is told about. */
+  goalNote?: GoalChangeNote;
   baseHash?: string;
   lastCall: boolean;
   timeouts?: TurnTimeouts;

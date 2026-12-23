@@ -15,6 +15,7 @@ import {
 } from "./pricing.js";
 import type { InfraWaitStop } from "./launch-types.js";
 import type { DrainController } from "./signals.js";
+import { defaultSleep } from "./sleep.js";
 import type {
   AliasConfig,
   AliasTier,
@@ -34,6 +35,67 @@ export function effectiveInfraRetryMs(
   runtime: Pick<KernelRuntime, "limits">,
 ): number {
   return runtime.limits.infraRetryMs ?? DEFAULT_INFRA_RETRY_MS;
+}
+
+/**
+ * Default total time a launch may spend waiting out infrastructure outages
+ * across all wait-and-retry pauses before ending resumably.
+ */
+export const DEFAULT_INFRA_WAIT_MS = 10 * 60_000;
+
+/** Total infra waiting already spent by one launch; keyed by the launch's runtime. */
+const infraWaitSpent = new WeakMap<KernelRuntime, number>();
+
+/** Effective total infra-wait limit: the configured override, or the default. */
+export function effectiveInfraWaitMs(
+  runtime: Pick<KernelRuntime, "limits">,
+): number {
+  return runtime.limits.infraWaitMs ?? DEFAULT_INFRA_WAIT_MS;
+}
+
+/** Remaining total infra-wait budget for this launch, in ms. */
+export function infraWaitRemainingMs(runtime: KernelRuntime): number {
+  return Math.max(
+    0,
+    effectiveInfraWaitMs(runtime) - (infraWaitSpent.get(runtime) ?? 0),
+  );
+}
+
+function chargeInfraWait(runtime: KernelRuntime, ms: number): void {
+  infraWaitSpent.set(runtime, (infraWaitSpent.get(runtime) ?? 0) + ms);
+}
+
+/** Operator-facing text for the launch's infra-wait limit. */
+export function infraWaitLimitDetail(runtime: KernelRuntime): string {
+  const seconds = effectiveInfraWaitMs(runtime) / 1000;
+  const shown = Number.isInteger(seconds)
+    ? String(seconds)
+    : String(Number(seconds.toFixed(3)));
+  return `launch infra-wait limit ${shown}s reached`;
+}
+
+/** The full resumable stop message when the infra-wait limit ends the launch. */
+export function infraWaitLimitMessage(runtime: KernelRuntime): string {
+  return `${infraWaitLimitDetail(runtime)}; relaunch to retry`;
+}
+
+/**
+ * Sleeps out a transient infra backoff within this launch's remaining total
+ * infra-wait budget. Returns `limit` when the budget truncates or is spent.
+ */
+export async function waitInfraBackoff(
+  runtime: KernelRuntime,
+  ms: number,
+  sleep?: (ms: number) => Promise<void>,
+): Promise<"slept" | "limit"> {
+  const remaining = infraWaitRemainingMs(runtime);
+  if (remaining <= 0) return "limit";
+  const allowed = Math.min(ms, remaining);
+  if (allowed > 0) {
+    await (sleep ?? defaultSleep)(allowed);
+    chargeInfraWait(runtime, allowed);
+  }
+  return allowed < ms ? "limit" : "slept";
 }
 
 /** Chunk size when sleeping on real timers so a stop file or signal wakes promptly. */
@@ -216,7 +278,8 @@ function infraWaitMs(runtime: KernelRuntime, now = Date.now()): number {
 
 /**
  * Waits out an infrastructure pause in `wait-and-retry` mode, stopping early
- * when the stop file appears, a signal arrives, or the launch wall bound runs out.
+ * when the stop file appears, a signal arrives, the launch wall bound runs out,
+ * or the launch's total infra-wait limit is exhausted.
  */
 export async function waitForInfraRetry(opts: {
   runtime: KernelRuntime;
@@ -241,6 +304,9 @@ export async function waitForInfraRetry(opts: {
   const immediate = checkInterrupted();
   if (immediate) return immediate;
 
+  const remainingBudget = infraWaitRemainingMs(runtime);
+  if (remainingBudget <= 0) return "limit";
+
   let waitMs = infraWaitMs(runtime);
   if (
     runtime.limits.launchWallMs !== undefined &&
@@ -251,19 +317,28 @@ export async function waitForInfraRetry(opts: {
     if (remainingWall <= 0) return "wall";
     waitMs = Math.min(waitMs, remainingWall);
   }
+  const allowed = Math.min(waitMs, remainingBudget);
+  if (allowed <= 0) return "limit";
+  const truncated = allowed < waitMs;
   if (sleep) {
-    await sleep(waitMs);
-    return checkInterrupted() ?? "retry";
+    await sleep(allowed);
+    chargeInfraWait(runtime, allowed);
+    const after = checkInterrupted();
+    if (after) return after;
+    return truncated ? "limit" : "retry";
   }
-  const deadline = Date.now() + waitMs;
+  const deadline = Date.now() + allowed;
   while (Date.now() < deadline) {
     const chunk = Math.min(
       REAL_WAIT_CHUNK_MS,
       Math.max(1, deadline - Date.now()),
     );
     await new Promise<void>((resolve) => setTimeout(resolve, chunk));
+    chargeInfraWait(runtime, chunk);
     const interrupted = checkInterrupted();
     if (interrupted) return interrupted;
   }
-  return checkInterrupted() ?? "retry";
+  const after = checkInterrupted();
+  if (after) return after;
+  return truncated ? "limit" : "retry";
 }

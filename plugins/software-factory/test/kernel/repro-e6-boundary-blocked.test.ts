@@ -123,7 +123,7 @@ describe("E6 inverted: an architect infra death is infra, not blocked-by-user", 
 
 function registerE6InvertedAnArchitectInfraDeathIsInfraNotBlockedByUserPart1(): void {
   it("stops the launch as infra with the dead architect alias, not a retry on it", async () => {
-    const goal = makeGoal();
+    const goal = makeGoal({ onInfra: "stop" });
     try {
       const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
       harness.script(diesOn("quota", "quota exceeded for fake-architect"));

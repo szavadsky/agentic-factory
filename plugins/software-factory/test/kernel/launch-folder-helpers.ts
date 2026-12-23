@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import path from "node:path";
 import {
   fakeVisibleAsk,
   visibleAskText,
@@ -53,3 +54,27 @@ export async function cleanup(dir: string): Promise<void> {
     }
   }
 }
+
+/** Recursively read every file under `dir`, keyed by path relative to `base`. */
+export function folderFiles(dir: string, base = dir): Record<string, string> {
+  const files: Record<string, string> = {};
+  if (!fs.existsSync(dir)) return files;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      Object.assign(files, folderFiles(full, base));
+    } else if (entry.isFile()) {
+      files[path.relative(base, full)] = fs.readFileSync(full, "utf8");
+    }
+  }
+  return files;
+}
+
+/** Ingestion with a custom scout step, whose record a recovery test stages. */
+export const STAGED_SCOUT_INGESTION = {
+  ingestion: [
+    { id: "branch" },
+    { id: "front" },
+    { id: "scout", prompt: "scout", alias: "pm" },
+  ],
+};

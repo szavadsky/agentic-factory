@@ -249,7 +249,9 @@ async function runGenericIngestionStep(
     return {
       cause: `ingestion step "${fresh.id}" produced no outcome (${stop?.kind ?? "no stop"}${detail})`,
       step: fresh.id,
-      ...(stop?.kind === "infra" ? { stopCause: stop.cause } : {}),
+      ...(stop?.kind === "infra"
+        ? { stopCause: stop.cause, stopDetails: stop.details }
+        : {}),
     };
   }
   if (result.outcome.status !== "done") {

@@ -278,6 +278,7 @@ function registerTransientInfraNeverEndsALaunchWithDispatchableWorkLeftPart2(): 
     "stops infra only after every bounded re-dispatch is spent",
     async () => {
       const { repo, goal } = setupFlowRepo({
+        onInfra: "stop",
         aliases: {
           ...ALIASES,
           implementer: { harness: "fake", model: "fake-a" },
@@ -333,7 +334,7 @@ function registerTransientInfraNeverEndsALaunchWithDispatchableWorkLeftPart3(): 
   it(
     "runs the steward, the stall PM and the plan check before an infra stop",
     async () => {
-      const { repo, goal } = setupFlowRepo({});
+      const { repo, goal } = setupFlowRepo({ onInfra: "stop" });
       try {
         const scope1 = await runsStewardStallPMPlanCheckBeforePart1(repo, goal);
         await runsStewardStallPMPlanCheckBeforePart2(scope1);

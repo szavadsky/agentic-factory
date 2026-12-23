@@ -16,6 +16,7 @@ describe("classifyInfraFault", () => {
       "quota: pool dead (resets at 2026-01-01T00:00:00.000Z)",
       'unavailable: alias "implementer" has no live tier',
       " network ",
+      "timeout: omp RPC timeout waiting for ready (60000ms)",
     ];
     for (const cause of outages) {
       expect(classifyInfraFault(cause)).toBe("outage");
@@ -92,6 +93,15 @@ describe("isLaunchInfraOutage", () => {
     expect(
       isLaunchInfraOutage({
         front,
+        boundary: boundary({
+          cause: "timeout",
+          details: "omp RPC timeout waiting for ready (60000ms)",
+        }),
+      }),
+    ).toBe(true);
+    expect(
+      isLaunchInfraOutage({
+        front,
         boundary: boundary({ cause: "crash", details: "boom" }),
       }),
     ).toBe(false);
@@ -104,6 +114,17 @@ describe("isLaunchInfraOutage", () => {
           action: "infra",
           cause: "front turn produced no outcome (infra: auth)",
           stopCause: "auth",
+        },
+      }),
+    ).toBe(true);
+    expect(
+      isLaunchInfraOutage({
+        front: {
+          action: "infra",
+          cause:
+            "front turn stopped on infrastructure: timeout: omp RPC timeout waiting for ready (60000ms)",
+          stopCause: "timeout",
+          stopDetails: "omp RPC timeout waiting for ready (60000ms)",
         },
       }),
     ).toBe(true);

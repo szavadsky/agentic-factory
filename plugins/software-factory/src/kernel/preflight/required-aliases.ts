@@ -1,7 +1,16 @@
 /** The aliases process config requires, and the roles it rejects. */
 
 import { resolveRoleAlias } from "../role-alias.js";
-import { BOUNDARY_STEPS, BUILTIN_INGESTION_IDS } from "../types.js";
+import { addPrompt, DEFAULT_REPAIR_PROMPT } from "../prompt-flow-names.js";
+import {
+  KERNEL_MESSAGE_PROMPTS,
+  KERNEL_TURN_PROMPTS,
+} from "../prompt-dry-run-names.js";
+import {
+  BOUNDARY_STEPS,
+  BUILTIN_INGESTION_IDS,
+  DEFAULT_HIERARCHY_DEPTH,
+} from "../types.js";
 import type { Finding } from "../findings.js";
 import type {
   AliasConfig,
@@ -108,10 +117,17 @@ export function requiredAliases(
   return refs;
 }
 
+/** A step-shaped config entry: who runs it and what it renders. */
+type ConfiguredStep = RoleAliasRef & {
+  prompt?: string;
+  repairPrompt?: string;
+  unfinishedPrompt?: string;
+};
+
 /** Every step-shaped config entry, with the ref naming it for a finding. */
 function eachStep(
   process: ProcessConfig,
-  visit: (step: RoleAliasRef, ref: string) => void,
+  visit: (step: ConfiguredStep, ref: string) => void,
 ): void {
   for (const step of BOUNDARY_STEPS) {
     visit(process.boundary[step], `boundary step "${step}"`);
@@ -134,6 +150,49 @@ function eachStep(
       visit(step, `ingestion step "${step.id}"`);
     }
   }
+}
+
+/**
+ * Every prompt a launch can render for a turn, each with what names it: the
+ * configured steps, the architecture and hierarchy turns their settings leave
+ * on, the turns kernel code selects itself, and the kernel-sent message
+ * templates.
+ */
+export function requiredPrompts(process: ProcessConfig): Map<string, string> {
+  const refs = new Map<string, string>();
+  const repair = process.repairPrompt ?? DEFAULT_REPAIR_PROMPT;
+  const add = (step: ConfiguredStep, ref: string): void => {
+    // A script-only step renders nothing.
+    if (step.prompt === undefined) return;
+    const names = new Set<string>();
+    addPrompt(
+      names,
+      step.prompt,
+      step.repairPrompt ?? repair,
+      step.unfinishedPrompt,
+    );
+    for (const name of names) if (!refs.has(name)) refs.set(name, ref);
+  };
+  eachStep(process, add);
+  const { planReview, planReturn, architectReturn } = process.architecture;
+  add(planReview, "architecture planReview");
+  if (planReturn && architectReturn !== "never") {
+    add(planReturn, "architecture planReturn");
+  }
+  const hierarchical =
+    (process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH) !== 1;
+  if (hierarchical && process.hierarchy) {
+    add(process.hierarchy.subarchitect, "hierarchy subarchitect");
+  }
+  // The hosted subarchitect's agent definition is rendered beside its host turn.
+  for (const name of [...KERNEL_TURN_PROMPTS, "subarchitect-agent"]) {
+    if (!hierarchical && name.startsWith("subarchitect")) continue;
+    if (!refs.has(name)) refs.set(name, "kernel turn");
+  }
+  for (const name of KERNEL_MESSAGE_PROMPTS) {
+    if (!refs.has(name)) refs.set(name, "kernel message");
+  }
+  return refs;
 }
 
 /**

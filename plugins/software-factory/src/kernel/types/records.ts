@@ -120,6 +120,8 @@ export interface StepRecord {
    * the same checks, so every listed finding is closed.
    */
   repairFindingsResolved?: boolean;
+  /** Invocation-narrowing violations of the accepted outcome; advisory only. */
+  advisories?: string[];
   /** Incident launches only: why this launch ran again. */
   launchKind?: LaunchKind;
   /** Architect consults only: why this consult ran, from ARCHITECT_REASONS. Absent on records written before the trigger was stamped; status counts those as unknown. */
@@ -130,6 +132,10 @@ export interface StepRecord {
   cachedPrefix?: boolean;
   /** Task hash at dispatch, for the frozen-task check. */
   taskHash?: string;
+  /** Turns only: `<goal commit> <path>` of each goal change the turn's note named. */
+  goalChanges?: string[];
+  /** Agent turns: whether the turn was asked for the standalone `upscope` answer. Absent on older records. */
+  standaloneUpscope?: boolean;
   /**
    * The task revision this record belongs to. A park carries the revision it
    * ended, so derive can ignore the parks of revisions the task has amended
@@ -157,6 +163,8 @@ export interface StepRecord {
   diff?: string;
   /** Goal-checkout paths this turn declared it may write; see `RecordStart`. */
   checkoutWrites?: string[];
+  /** Field files whose schema field shipped without its description; see `RecordStart`. */
+  undescribedFields?: string[];
   /** UTF-8 bytes of the first instruction actually dispatched to the harness (agent steps only); absent when every leg skipped. */
   promptBytes?: number;
   /** Legacy: UTF-8 bytes of the retired turn context map (agent steps only); new agent records carry no map. Old records also used this field for the iteration pack size. */
@@ -194,8 +202,6 @@ export interface StepRecord {
    * dropped; non-empty means the landing refused the tree.
    */
   droppedDiff?: string[];
-  /** `sync-drop-accepted` records only: accepted sync-merge drop and its reason. */
-  acceptedSyncDrop?: AcceptedSyncDrop;
   /** Files and lines the turn's commit changed, measured at commit time. */
   edits?: WorkEdits;
   /** Gates run by this record; checks records only. */
@@ -235,24 +241,6 @@ export interface WorkEdits {
   removed: number;
 }
 
-/** One operator-accepted dropped sync change, bound to a sync merge commit and paths. */
-export interface AcceptedSyncDrop {
-  merge: string;
-  paths: string[];
-  reason: string;
-  repo?: string;
-}
-
-/** Input for recording an operator-accepted dropped sync change. */
-export interface AcceptSyncDropInput {
-  iteration: number;
-  slug: string;
-  merge: string;
-  paths: readonly string[];
-  reason: string;
-  repo?: string;
-}
-
 /** One repo's integration branch head when a codereview turn started. */
 export interface ReviewedHead {
   repoRoot: string;
@@ -282,10 +270,16 @@ export interface RecordStart {
   launchReason?: ArchitectReason;
   alias?: string;
   model?: ModelRef;
+  /** Agent turns only: field files whose schema field shipped without its description. */
+  undescribedFields?: string[];
   taskHash?: string;
+  /** See `StepRecord.standaloneUpscope`. */
+  standaloneUpscope?: boolean;
   /** The task revision this record belongs to; absent reads as 0. */
   revision?: number;
   base?: string;
+  /** Turns only: see `StepRecord.goalChanges`. */
+  goalChanges?: string[];
   /** The repository this step's work is keyed to; absent for a one-repo project and pre-repo-set records. */
   repo?: string;
   /** Gate records only: the platform the gates run on; absent means the host default. */
@@ -348,6 +342,8 @@ export interface RecordEnd {
    * the same checks, so every listed finding is closed.
    */
   repairFindingsResolved?: boolean;
+  /** Invocation-narrowing violations of the accepted outcome; advisory only. */
+  advisories?: string[];
   /** Incident launches only: why this launch ran again. */
   launchKind?: LaunchKind;
   commit?: string;
@@ -375,8 +371,6 @@ export interface RecordEnd {
    * dropped; non-empty means the landing refused the tree.
    */
   droppedDiff?: string[];
-  /** `sync-drop-accepted` records only: accepted sync-merge drop and its reason. */
-  acceptedSyncDrop?: AcceptedSyncDrop;
   edits?: WorkEdits;
   testRuns?: number;
   wallMs?: number;

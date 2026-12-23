@@ -16,20 +16,20 @@ import type {
   StepRecord,
   TaskFile,
 } from "../types.js";
-import { depsOnlySlugs, deriveRungFindings } from "./derive-write.js";
+import { depsOnlySlugs } from "./derive-write.js";
 import {
   openTaskTexts,
   previousPlanBaseline,
   storePlanBulletBaseline,
 } from "./plan-bullets.js";
 import { planDiffIgnoredSlugs } from "./plan-bullet-edits.js";
+import type { StoredBaseline } from "./plan-sessions-types.js";
 import { NO_TURN_INPUTS, runPmTurn } from "./pm-turn.js";
 import { planDiffPrompt, pmLadderNote, pmTaskBaseline } from "./prompts.js";
 import {
   cancelPlanNamed,
   findingKey,
   graphFindings,
-  introducedFindings,
   readTasks,
   snapshotPlans,
   snapshotTurn,
@@ -37,7 +37,10 @@ import {
 } from "./reconcile.js";
 import { recordPmRejection } from "./reject.js";
 import { pmScopeKey, scopeEpic, scopePlanFile } from "./scope.js";
+import { validatePmTurn } from "./turn-check.js";
+import type { PmCheck } from "./turn-check-types.js";
 import type {
+  PlanSnapshot,
   PmRun,
   PmRung,
   PmRungStep,
@@ -92,6 +95,28 @@ export function failureReasons(
   reasons.push(...findings);
   if (!outcome) reasons.push(`no outcome (${formatStop(record.stop)})`);
   return reasons;
+}
+
+function scopedBulletBaseline(
+  baseline: StoredBaseline | null,
+  scopePlans: readonly PlanSnapshot[],
+): StoredBaseline | null {
+  if (!baseline) return null;
+  const rels = new Set(scopePlans.map((before) => before.plan.rel));
+  const keep = <T>(record: Record<string, T> | undefined) =>
+    record === undefined
+      ? undefined
+      : Object.fromEntries(
+          Object.entries(record).filter(([rel]) => rels.has(rel)),
+        );
+  return {
+    ...baseline,
+    plans: keep(baseline.plans) ?? {},
+    ...(baseline.texts !== undefined ? { texts: keep(baseline.texts) } : {}),
+    ...(baseline.milestones !== undefined
+      ? { milestones: keep(baseline.milestones) }
+      : {}),
+  };
 }
 
 /**
@@ -152,7 +177,10 @@ export async function setupPmTurn(
     taskSnapshot,
     baseline,
     baselineKeys: new Set(baseline.map(findingKey)),
-    bulletBaseline: previous?.baseline ?? null,
+    bulletBaseline: scopedBulletBaseline(
+      previous?.baseline ?? null,
+      scopePlans,
+    ),
   };
 }
 
@@ -192,19 +220,36 @@ async function runPmLadder(
 
   for (const [index, rung] of rungSteps(runtime).entries()) {
     if (hasStopFile(runtime)) break;
-    const target = boundaryTarget(runtime, "pm", rung.alias);
+    // Only the first rung resumes; it starts on the leg holding that session.
+    const target = boundaryTarget(
+      runtime,
+      "pm",
+      rung.alias,
+      index === 0 ? setup.priorSession : undefined,
+    );
+    const check: PmCheck = {
+      mode: "derive",
+      iteration: opts.iteration,
+      round: index + 1,
+      state: opts.state,
+      plansBefore: setup.plansBefore,
+      taskSnapshot: setup.taskSnapshot,
+      baselineKeys: setup.baselineKeys,
+      scope: setup.scope,
+      scopePlans: setup.scopePlans,
+      bulletBaseline: setup.bulletBaseline,
+    };
     const result = await runPmTurn(
       runtime,
       opts,
       target,
-      await rungTurnInput(runtime, setup, target, {
-        round: index + 1,
-        rung,
-        failure,
-      }),
+      await rungTurnInput(runtime, setup, target, { check, rung, failure }),
     );
-    const findings = await deriveRungFindings(runtime, opts, setup, index + 1);
-    const introduced = introducedFindings(findings, setup.baselineKeys);
+    const { findings, introduced } = await validatePmTurn(
+      runtime,
+      check,
+      result.outcome,
+    );
     const outcome = result.outcome;
     if (outcome?.status === "done" && introduced.length === 0) {
       return acceptPmTurn(
@@ -241,21 +286,22 @@ async function rungTurnInput(
   runtime: KernelRuntime,
   setup: PmTurnSetup,
   target: TurnTarget,
-  opts: { round: number; rung: PmRungStep; failure: string[] },
+  opts: { check: PmCheck; rung: PmRungStep; failure: string[] },
 ): Promise<PmTurnInput> {
+  const { round } = opts.check;
   const { tasks } = await readTasks(runtime);
-  const prior =
-    opts.round === 1 ? await priorPmSession(runtime, setup, target) : {};
+  const prior = round === 1 ? await priorPmSession(runtime, setup, target) : {};
   const session = prior.session;
   return {
-    round: opts.round,
+    round,
+    check: opts.check,
     mode: "derive",
     planList: setup.planList,
     planDiff: setup.planDiff,
     tasks,
     snapshot: setup.snapshot,
     repair:
-      opts.round === 1
+      round === 1
         ? ""
         : pmLadderNote(runtime.prompts, opts.rung, target, opts.failure),
     ...(session ? { session } : {}),

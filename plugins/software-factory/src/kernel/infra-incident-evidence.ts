@@ -6,7 +6,8 @@
 import type { CheckResult } from "../core/checks/types.js";
 import { gateLoadNote } from "./gate-load.js";
 import { gateCleanupCause } from "./gate-evidence.js";
-import { isTimeoutGate } from "./infra-gates.js";
+import { isKilledGate, isTimeoutGate } from "./infra-gates.js";
+import type { GateFirstRun } from "./gates-types.js";
 import {
   gateCommandsText,
   gateTiersText,
@@ -20,27 +21,81 @@ import {
 } from "./infra.js";
 import type { KernelRuntime, Outcome } from "./types.js";
 
-export function validateInfraIncident(runtime: KernelRuntime) {
-  return (outcome: Outcome): string[] => {
-    if (outcome.status !== "done") return [];
-    const file = infraPath(runtime.store.goalDir);
-    let report: InfraReport | undefined;
-    try {
-      report = readInfra(runtime.store.goalDir);
-    } catch (err) {
-      if (err instanceof InfraError) return [err.message];
-      throw err;
-    }
-    if (!report) {
-      return [`infra incident turn wrote no ${INFRA_FILE} at ${file}`];
-    }
-    if (!report.incident) {
-      return [
-        `${file}: incident is required on an infra incident turn (verdict: infra | red)`,
-      ];
-    }
-    return [];
+export function infraIncidentFindings(
+  goalDir: string,
+  outcome: Outcome,
+): string[] {
+  if (outcome.status !== "done") return [];
+  const file = infraPath(goalDir);
+  let report: InfraReport | undefined;
+  try {
+    report = readInfra(goalDir);
+  } catch (err) {
+    if (err instanceof InfraError) return [err.message];
+    throw err;
+  }
+  if (!report) {
+    return [`infra incident turn wrote no ${INFRA_FILE} at ${file}`];
+  }
+  if (!report.incident) {
+    return [
+      `${file}: incident is required on an infra incident turn (verdict: infra | red)`,
+    ];
+  }
+  return [];
+}
+
+function aloneDetails(check: CheckResult): {
+  firstRun?: GateFirstRun;
+  aloneRefused?: string;
+} {
+  return (check.details ?? {}) as {
+    firstRun?: GateFirstRun;
+    aloneRefused?: string;
   };
+}
+
+function logLines(check: CheckResult): string[] {
+  const { firstRun, aloneRefused } = aloneDetails(check);
+  const lines: string[] = [];
+  if (aloneRefused !== undefined) {
+    lines.push(`  not run alone: ${aloneRefused}`);
+  }
+  if (firstRun) {
+    const load = gateLoadNote(firstRun);
+    lines.push(`  first run: ${firstRun.summary}${load ? ` (${load})` : ""}`);
+    if (firstRun.output.trim()) {
+      lines.push(`  first run output:\n${firstRun.output.trim()}`);
+    }
+  }
+  if (check.output.trim()) {
+    lines.push(
+      `  ${firstRun ? "alone run output" : "output"}:\n${check.output.trim()}`,
+    );
+  }
+  return lines;
+}
+
+/** One failing gate's evidence: both logs when it was run alone. */
+function gateEvidence(check: CheckResult, command: string | undefined): string {
+  const cleanup = gateCleanupCause(check);
+  const { firstRun } = aloneDetails(check);
+  const kind = isTimeoutGate(check)
+    ? "timed out"
+    : cleanup !== undefined
+      ? "seam cleanup unresolved"
+      : isKilledGate(check)
+        ? "killed by the host"
+        : "could not start / infra failure";
+  const note = gateLoadNote(check.details);
+  const lines = [
+    `- gate \`${check.name}\`${command ? ` (\`${command}\`)` : ""}: ${check.summary} (${kind}${firstRun ? ", again when run alone" : ""}${note ? `; ${note}` : ""})`,
+  ];
+  if (cleanup !== undefined) {
+    lines.push(`  cleanup: ${cleanup}`);
+  }
+  lines.push(...logLines(check));
+  return lines.join("\n");
 }
 
 export function formatIncidentEvidence(
@@ -61,24 +116,7 @@ export function formatIncidentEvidence(
     : `${source} in ${worktree}`;
   const parts = [`source: ${header}`];
   for (const check of infraChecks) {
-    const command = commands.get(check.name);
-    const cleanup = gateCleanupCause(check);
-    const kind = isTimeoutGate(check)
-      ? "timed out twice"
-      : cleanup !== undefined
-        ? "seam cleanup unresolved"
-        : "could not start / infra failure";
-    const note = gateLoadNote(check.details);
-    const lines = [
-      `- gate \`${check.name}\`${command ? ` (\`${command}\`)` : ""}: ${check.summary} (${kind}${note ? `; ${note}` : ""})`,
-    ];
-    if (cleanup !== undefined) {
-      lines.push(`  cleanup: ${cleanup}`);
-    }
-    if (check.output.trim()) {
-      lines.push(`  output:\n${check.output.trim()}`);
-    }
-    parts.push(lines.join("\n"));
+    parts.push(gateEvidence(check, commands.get(check.name)));
   }
   return parts.join("\n");
 }

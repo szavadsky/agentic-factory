@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isENOENT } from "../core/fs.js";
-import { git } from "../core/git/exec.js";
+import { git, GitError } from "../core/git/exec.js";
 import { isPrivateArtifact } from "../core/git/private-artifacts.js";
-import { porcelainStatus } from "../core/git/status.js";
+import { type StatusEntry, porcelainStatus } from "../core/git/status.js";
 import { KeyedMutex } from "../core/mutex.js";
 import { readText } from "../core/records/io.js";
 import type { ArtifactWriter } from "./store.js";
@@ -28,6 +28,107 @@ const GIT_REPO_IGNORE = [
 const FOLDER_IGNORE_MARKER = "# Factory goal records live here";
 
 const ADD_BATCH = 200;
+
+/** `git commit`'s summary line; `-c core.abbrev=40` makes the reported hash full length. */
+const COMMIT_SUMMARY = /^\[.*? ([0-9a-f]{40})\]/m;
+
+/** `git commit`'s "there was nothing to record" failure text (LC_ALL=C hardened). */
+const NOTHING_TO_COMMIT =
+  /\b(?:nothing to commit|nothing added to commit|no changes added to commit)\b/;
+
+/** Porcelain entries that need `git add -A` before a pathspec-limited commit. */
+function needsStaging(code: string): boolean {
+  return (
+    code === "??" ||
+    code[0] === "A" ||
+    code[0] === "R" ||
+    code[0] === "C" ||
+    code.includes("U")
+  );
+}
+
+/** Staging an index-added worktree deletion removes the entry instead of committing it. */
+function cancelsAfterStaging(code: string): boolean {
+  return code === "AD";
+}
+
+/** Owned, non-private repo-relative paths named by one porcelain entry. */
+function entryPaths(
+  entry: StatusEntry,
+  owns: (rel: string) => boolean,
+): string[] {
+  return [entry.path, entry.from].filter((rel): rel is string =>
+    Boolean(rel && owns(rel) && !isPrivateArtifact(rel)),
+  );
+}
+
+/** Paths this writer stages and paths scoped to its commit, sorted. */
+function collectTargets(
+  entries: readonly StatusEntry[],
+  owns: (rel: string) => boolean,
+): { stage: string[]; commit: string[] } {
+  const stage = new Set<string>();
+  const commit = new Set<string>();
+  for (const entry of entries) {
+    const stageEntry = needsStaging(entry.code);
+    const cancels = cancelsAfterStaging(entry.code);
+    for (const rel of entryPaths(entry, owns)) {
+      if (stageEntry) stage.add(rel);
+      if (!cancels) commit.add(rel);
+    }
+  }
+  return { stage: [...stage].sort(), commit: [...commit].sort() };
+}
+
+async function stagePaths(
+  checkout: string,
+  paths: readonly string[],
+): Promise<void> {
+  for (const batch of chunks(paths, ADD_BATCH)) {
+    await git(checkout, ["add", "-A", "--", ...batch]);
+  }
+}
+
+function commitSha(checkout: string, stdout: string): string {
+  const sha = COMMIT_SUMMARY.exec(stdout)?.[1];
+  if (!sha) {
+    throw new Error(
+      `git commit in "${checkout}" reported no full commit hash:\n${stdout}`,
+    );
+  }
+  return sha;
+}
+
+function isNothingToCommit(err: unknown): boolean {
+  if (!(err instanceof GitError) || err.code !== 1) return false;
+  return (
+    NOTHING_TO_COMMIT.test(err.stdout) || NOTHING_TO_COMMIT.test(err.stderr)
+  );
+}
+
+async function commitArtifacts(
+  checkout: string,
+  goal: string,
+  paths: readonly string[],
+): Promise<string | null> {
+  const args = [
+    "-c",
+    "core.abbrev=40",
+    "commit",
+    "-m",
+    `factory: ${goal} artifacts\n\n${STORE_COMMIT_TRAILER}: ${goal}`,
+    "--only",
+    "--",
+    ...paths,
+  ];
+  try {
+    const result = await git(checkout, args);
+    return commitSha(checkout, result.stdout);
+  } catch (err) {
+    if (isNothingToCommit(err)) return null;
+    throw err;
+  }
+}
 
 /**
  * The trailer the store puts in every commit it authors. Landing checks read it
@@ -102,33 +203,15 @@ export class GitArtifactWriter implements ArtifactWriter {
 
   private async commitLocal(goal: string): Promise<string | null> {
     return checkoutQueues.runExclusive(this.checkout, async () => {
-      const changed = await this.changedPaths();
-      if (changed.length === 0) return null;
-      for (const batch of chunks(changed, ADD_BATCH)) {
-        await git(this.checkout, ["add", "-A", "--", ...batch]);
-      }
-      const staged = (
-        await git(this.checkout, [
-          "diff",
-          "--cached",
-          "--name-only",
-          "-z",
-          "--",
-          ...changed,
-        ])
-      ).stdout
-        .split("\0")
-        .filter(Boolean);
-      if (staged.length === 0) return null;
-      await git(this.checkout, [
-        "commit",
-        "-m",
-        `factory: ${goal} artifacts\n\n${STORE_COMMIT_TRAILER}: ${goal}`,
-        "--only",
-        "--",
-        ...staged,
-      ]);
-      return (await git(this.checkout, ["rev-parse", "HEAD"])).stdout;
+      const entries = await porcelainStatus(this.checkout, {
+        ...(this.relRoot === "." ? {} : { pathspec: this.relRoot }),
+      });
+      const own = (rel: string) => this.owns(rel);
+      const { stage, commit } = collectTargets(entries, own);
+      if (stage.length === 0 && commit.length === 0) return null;
+      await stagePaths(this.checkout, stage);
+      if (commit.length === 0) return null;
+      return commitArtifacts(this.checkout, goal, commit);
     });
   }
 
@@ -137,19 +220,6 @@ export class GitArtifactWriter implements ArtifactWriter {
     await git(this.checkout, ["push", "origin", "HEAD"], {
       timeoutSec: this.pushTimeoutSec,
     });
-  }
-
-  private async changedPaths(): Promise<string[]> {
-    const entries = await porcelainStatus(this.checkout, {
-      ...(this.relRoot === "." ? {} : { pathspec: this.relRoot }),
-    });
-    const paths = new Set<string>();
-    for (const entry of entries) {
-      for (const rel of [entry.path, entry.from]) {
-        if (rel && this.owns(rel) && !isPrivateArtifact(rel)) paths.add(rel);
-      }
-    }
-    return [...paths].sort();
   }
 
   private owns(rel: string): boolean {

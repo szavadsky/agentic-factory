@@ -27,40 +27,28 @@ export interface AddWorktreeOptions {
 
 export type MergeAttempt = { ok: true } | { ok: false; paths: string[] };
 
-/** Optional per-call controls for `syncBranch`. */
-export interface SyncBranchOptions {
-  /** Operator-accepted dropped sync changes, keyed by merge commit SHA -> path set. */
-  acceptedDrops?: ReadonlyMap<string, ReadonlySet<string>>;
-}
-
 /**
  * What merging the goal head into a task branch found: the branch already
  * contains the head, a clean merge moved it, the merge conflicts and stays
- * in flight, the resolution merge that brought the head in dropped a goal
- * change, flagged with the dropped paths, or a broken worktree refused the
- * merge, with `detail` naming the paths and cause.
+ * in flight, or a broken worktree refused the merge, with `detail` naming
+ * the paths and cause.
  */
 export type BranchSync =
   | { kind: "current"; head: string; commit: string }
   | { kind: "merged"; head: string; commit: string }
   | { kind: "conflict"; head: string; paths: string[] }
-  | {
-      kind: "dropped";
-      head: string;
-      commit: string;
-      paths: string[];
-      /**
-       * Why the evidence was incomplete. Set only when the preservation
-       * check stopped unresolved, in which case `paths` is empty; a dropped
-       * sync with `paths` names the lost goal changes.
-       */
-      detail?: string;
-    }
   /**
    * A broken worktree refused the merge: `detail` names the paths and the
    * cause, so the refusal can be reported without attempting the merge.
    */
   | { kind: "refused"; head: string; detail: string };
+
+/** A goal change a task branch's tree no longer carries. */
+export interface LostGoalChange {
+  path: string;
+  /** The goal commit that last changed `path` in the head the sync merged. */
+  commit: string;
+}
 
 /** What syncing the goal head found in one repo of a task's worktrees. */
 export interface RepoBranchSync {

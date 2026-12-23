@@ -1,6 +1,6 @@
 You are the {{role}}. Your turn did not deliver its {{deliverable}}.
 
-{{findings}}
+{{repair_findings}}
 
 Write a corrected outcome to {{outcome_path}} (YAML or JSON).
 

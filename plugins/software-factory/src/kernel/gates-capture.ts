@@ -5,6 +5,7 @@ import type { ProcessResult } from "../core/proc.js";
 import type { HostPlatform } from "../core/os/types.js";
 import { gateTimeoutSec } from "./gate-command.js";
 import { gateEvidenceLines, gateStartCause } from "./gates-normalise.js";
+import { hostFault, killedSummary } from "./infra-gates.js";
 import type {
   CappedGateOutput,
   FindingSource,
@@ -112,12 +113,15 @@ export function gateDetails(
     roots: [...roots],
     ...load,
   };
-  if (res?.timedOut) {
+  const fault = res && hostFault(res);
+  if (res && fault) {
     details.kind = "infra";
-    details.cause = `timed out after ${gateTimeoutSec(gate, platform)}s`;
-  } else if (res && (res.code === 126 || res.code === 127)) {
-    details.kind = "infra";
-    details.cause = gateStartCause(res.stderr, res.code);
+    details.cause =
+      fault === "timeout"
+        ? `timed out after ${gateTimeoutSec(gate, platform)}s`
+        : fault === "killed"
+          ? killedSummary(res)
+          : gateStartCause(res.stderr, res.code ?? 1);
   }
   applyGateCleanup(details, cleanup);
   if (res) details[GATE_WALL_MS_DETAIL] = Math.max(0, res.durationMs);

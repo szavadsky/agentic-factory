@@ -1,6 +1,6 @@
 /** The steward wave entry point. */
 
-import { isOutageCause } from "../../harness/fallback.js";
+import { isOutageFault } from "../../harness/fallback.js";
 import type { SessionRef } from "../../harness/types.js";
 import { derive } from "../derive.js";
 import { revisionStart } from "../derive-task-facts.js";
@@ -156,7 +156,7 @@ async function attemptStewardCandidate(
     if (outcome.session) session = outcome.session;
     if (
       outcome.kind === "dead" &&
-      isOutageCause(outcome.dead.cause) &&
+      isOutageFault(outcome.dead.cause, outcome.dead.details) &&
       (await waitForOutageRetry(runtime))
     )
       continue;

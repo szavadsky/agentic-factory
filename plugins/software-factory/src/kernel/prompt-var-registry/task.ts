@@ -25,11 +25,17 @@ export const TASK_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "development",
   },
   {
-    name: "dep_findings",
+    name: "dep_findings_path",
     level: "task",
     meaning:
-      "`- <slug>: <finding>` lines for this task's finished knowledge-task deps, empty when it has none.",
-    sample: "",
+      "Absolute path of the prepared dependency findings, empty when the task has none.",
+    sample: "dry-run dep_findings_path",
+  },
+  {
+    name: "dep_findings_summary",
+    level: "task",
+    meaning: "One-line summary of the dependency findings, `none` when empty.",
+    sample: "dry-run dep_findings_summary",
   },
   {
     name: "env_notes",
@@ -60,18 +66,31 @@ export const TASK_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "",
   },
   {
-    name: "prior_concerns",
+    name: "prior_concerns_path",
     level: "task",
     meaning:
-      "Undismissed concerns raised by implementer and QA turns on this task, empty when none.",
-    sample: "",
+      "Absolute path of the prepared prior task concerns, empty when none.",
+    sample: "dry-run prior_concerns_path",
   },
   {
-    name: "prior_findings",
+    name: "prior_concerns_summary",
+    level: "task",
+    meaning: "One-line summary of the prior task concerns, `none` when empty.",
+    sample: "dry-run prior_concerns_summary",
+  },
+  {
+    name: "prior_findings_path",
     level: "task",
     meaning:
-      "The last acceptance's or review's numbered summary, findings and concerns for this task, empty before the first acceptance.",
-    sample: "",
+      "Absolute path of the prepared prior acceptance or review findings, empty before the first acceptance.",
+    sample: "dry-run prior_findings_path",
+  },
+  {
+    name: "prior_findings_summary",
+    level: "task",
+    meaning:
+      "One-line summary of the prior acceptance or review findings, `none` when empty.",
+    sample: "dry-run prior_findings_summary",
   },
   {
     name: "task_path",

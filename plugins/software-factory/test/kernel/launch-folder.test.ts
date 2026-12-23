@@ -23,27 +23,13 @@ import { BWRAP, bwrapBase } from "../harness/sandbox-helpers.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 import { runtimeFor } from "./agent-runtime-fixtures.js";
-import { cleanup, implementerVars, large } from "./launch-folder-helpers.js";
-
-function folderOf(prompt: string): string {
-  const match = /Prepared for this turn: `([^`]+)`/.exec(prompt);
-  if (!match) throw new Error(`no launch folder in prompt:\n${prompt}`);
-  return match[1]!;
-}
-
-function folderFiles(dir: string, base = dir): Record<string, string> {
-  const files: Record<string, string> = {};
-  if (!fs.existsSync(dir)) return files;
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      Object.assign(files, folderFiles(full, base));
-    } else if (entry.isFile()) {
-      files[path.relative(base, full)] = fs.readFileSync(full, "utf8");
-    }
-  }
-  return files;
-}
+import {
+  cleanup,
+  folderFiles,
+  folderOf,
+  implementerVars,
+  large,
+} from "./launch-folder-helpers.js";
 
 function sessionFor(
   runtime: KernelRuntime,
@@ -233,7 +219,11 @@ describe("launch folder prepare", () => {
       });
       expect(manifest.commits).toEqual({ base: "base-1", head: "head-1" });
       expect(String(manifest.validation.command)).toContain("validate.ts");
-      expect(manifest.validation.outcome).toBe(outcomePath);
+      expect(manifest.validation.outcome).toBe(first.outcomePath);
+      expect(manifest.outcome_path).toBe(first.outcomePath);
+      expect(path.dirname(first.outcomePath)).toBe(
+        path.join(folder, "steps", "implement", "outcome"),
+      );
       expect(Object.keys(manifest.files)).toEqual([
         "context/dep_findings.md",
         "context/findings.md",

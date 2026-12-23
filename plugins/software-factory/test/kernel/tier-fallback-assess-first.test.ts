@@ -250,7 +250,9 @@ function registerFallbackPromptRepairAfterEdits(): void {
 
       const repairCall = t.a.calls[1]!;
       const repairPrompt = promptWithFolder(repairCall);
-      const outcomePath = repairCall.outcomePath!;
+      const outcomePath =
+        /- outcome: `([^`]+)`/.exec(repairCall.prompt)?.[1] ?? "";
+      expect(outcomePath).not.toBe("");
       const repairLine = repairPrompt
         .split("\n")
         .find(

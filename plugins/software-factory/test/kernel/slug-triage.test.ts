@@ -239,7 +239,7 @@ describe("front slug triage", () => {
 
 describe("slug triage turn", () => {
   it("carries the triage turn's bare infra stop cause for wait-and-retry", async () => {
-    const { repo } = setupFlowRepo();
+    const { repo } = setupFlowRepo({ onInfra: "stop" });
     try {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req) => {
