@@ -933,3 +933,260 @@ escape path, and disposition.
   ignores `.review-tmp/` at any depth. The task landing squashes the branch
   (`src/kernel/integrate/landing.ts`), so the copies do not reach the landed
   commit.
+
+## 29. Agy turns delivered no outcome (iteration 1)
+
+- **Symptom:** all 17 iteration-1 implementer turns on `agy` (`gemini-helium`)
+  ended without a delivered outcome: 14 stopped `done` with no outcome written
+  and no fenced YAML block after the outcome repair call, ending
+  `outcome.status: failed`, summary `invalid outcome: no outcome after repair`,
+  and parked `failed`; 3 stopped `infra: crash` (`exit 5` or `exit 130`,
+  `-32002 Resource not found`).
+- **Evidence:** the 14 `implementerFailure` entries in
+  `iterations/1/metrics.yaml`: `records/00019-i1-gates-green-implement-r1`,
+  `records/00062-i1-cicd-repair-1-implement-r1`,
+  `records/00073-i1-launch-folder-implement-r1`,
+  `records/00093-i1-gate-scratch-reclaim-implement-r1`,
+  `records/00107-i1-codereview-skip-empty-implement-r2`,
+  `records/00129-i1-cicd-repair-2-implement-r1`,
+  `records/00161-i1-cicd-repair-3-implement-r2`,
+  `records/00176-i1-reclaim-sweep-points-implement-r3`,
+  `records/00234-i1-split-allowlisted-oversized-files-implement-r1`,
+  `records/00245-i1-prompt-contract-check-implement-r2`,
+  `records/00266-i1-reclaim-sweep-points-implement-r1`,
+  `records/00275-i1-retry-failing-ci-repair-3-implement-r1`,
+  `records/00293-i1-cicd-repair-6-implement-r1`,
+  `records/00312-i1-prompt-contract-check-implement-r1` (each carries
+  `repairFindings: no outcome written to the outcome path and no fenced YAML
+  block in the final message` and two `agy` attempts); their parks are
+  `00025`, `00066`, `00081`, `00096`, `00113`, `00131`, `00165`, `00178`,
+  `00237`, `00247`, `00270`, `00278`, `00298`, `00320` (e.g.
+  `records/00025-i1-gates-green-park-r1`). The 3 crashes:
+  `records/00308-i1-cicd-repair-7-implement-r1`,
+  `records/00317-i1-launch-folder-implement-r1`,
+  `records/00328-i1-gate-scratch-reclaim-implement-r2`.
+- **Class:** misconfigured (implementer aliases bound to `agy` /
+  `gemini-helium`; acpx denied exec without `--approve-all` and agy's file
+  tools stayed cwd-only, so it could not write the outcome path outside the
+  worktree and the same-leg repair could not either).
+- **Escape path:** outcome repair ask on the same agy leg, then a `failed`
+  park with the branch kept (e.g. `00025-i1-gates-green-park-r1`); the last
+  one parked `prompt-contract-check` (`00320-i1-prompt-contract-check-park-r1`),
+  which `prompt-contract-finish` later recovered.
+- **Disposition:** fixed by main `861364f89` ("config: move implementers off
+  agy; ignore agy stray skill; outcome fallback in wire prompt"), which moved
+  `implementer`/`implementer-b` to omp and added the outcome fallback to the
+  wire prompt; `9823fff2d` later re-activated agy only after a canary proved
+  an agy turn can write the outcome outside cwd through `run_command` under
+  `--approve-all` while `view_file` stays blocked. No agy turn after
+  iteration 1 carries the no-outcome finding: of 51 later agy turns, 47 ended
+  `done` and 4 are the iteration-4 orphan crash closures in entry 31.
+
+## 30. Readiness timeouts ended the iteration-3 launch
+
+- **Symptom:** four iteration-3 turns stopped `infra` with `omp RPC timeout
+  waiting for ready (60000ms)` and the launch ended after them:
+  `records/01062-i3-shakedown-assess-zero-cost-qa-r2`,
+  `records/01069-i3-full-tests-gate-failures-repair-implement-r2`,
+  `records/01071-i3-pm-r1`, `records/01074-i3-plancheck-r1`.
+- **Evidence:** `iterations/3/summary.md` Waste (4 of 9 `structureInfra`
+  entries; the launch ended); no shipped run config set `onInfra`, so the
+  default `stop` applied; task `infra-wait-default`; merge record
+  `records/01502-i4-infra-wait-default-merge-r1`, commit
+  `396557bd33b466e21f9a994f34c37969509f9105`.
+- **Class:** misconfigured (default `onInfra: stop` with no shipped run config
+  set to wait, so readiness timeouts on a loaded host ended the launch).
+- **Escape path:** `infra-wait-default` retries readiness outages by default:
+  same leg then the next with growing pauses (`src/kernel/outage-retry.ts`,
+  `src/kernel/dispatch-infra-wait.ts`, `src/kernel/launch-bounds.ts`), charged
+  to no turn count while other ready tasks keep dispatching; past the
+  configurable total wait the launch ends resumable with one operator message.
+  Tests `test/cli/launch-bounds.test.ts` and `test/harness/fallback.test.ts`;
+  schema `config/schemas/run.schema.json`.
+- **Disposition:** fixed by `infra-wait-default` (`396557bd3`, merged in
+  iteration 4 by record `01502`), carried into the promoted build (`8a8afcb41b`
+  contains it).
+
+## 31. Opencode network outage and crash closures (iteration 4)
+
+- **Symptom:** 10 of the 12 iteration-4 wasted turns were `structureInfra`:
+  5 `infra: network` (`No internet connection: couldn't reach opencode.ai
+  (getaddrinfo EAI_AGAIN)`): `records/01307-i4-pack-links-only-implement-r1`,
+  `records/01334-i4-preflight-warns-implement-r2`,
+  `records/01338-i4-records-root-wire-redaction-implement-r1`,
+  `records/01346-i4-acpx-harness-probe-repair-implement-r1`,
+  `records/01350-i4-opencode-qa-rebind-reprobe-qa-r1`; and 5 `infra: crash`:
+  `records/01332-i4-invocation-schema-single-encoding-implement-r1`,
+  `records/01343-i4-validate-parity-implement-r1`,
+  `records/01353-i4-delivery-guard-repair-prompt-repair-implement-r1`,
+  `records/01356-i4-gate-rerun-alone-implement-r1`,
+  `records/01359-i4-infra-wait-default-implement-r1`.
+- **Evidence:** `iterations/4/summary.md` Waste and `end.yaml` stops. The
+  network turns had agy crash/refusal or none first, then repeated
+  `opencode-go/deepseek-v4.1-flash` (`01307`, `01334`, `01338`, `01346`) or
+  `opencode-go/muse-ember-1.1` (`01350`) attempts failing DNS to
+  `opencode.ai`; `01334`/`01338`/`01346` also show agy failing to resolve
+  `oauth2.googleapis.com` first. `01353` ended `seam cleanup did not settle
+  after infra:network ... process table unavailable or ownership unproven`.
+  `01332`, `01343`, `01356` and `01359` are unended records left by launch
+  `9f199176` and closed by recovery at `2026-12-23T01:11:21.427Z` with
+  `orphan.reason: record left unended by a dead launch`; the launch log
+  `logs/run-20261222T152331757Z-fceac5.log` shows an operator signal at
+  `01:00:17Z` draining, then aborting in-flight turns, then forcing exit.
+- **Class:** flaky (external DNS/network outage to `opencode.ai`; the four
+  orphan closures are the force-exited launch being closed by recovery).
+- **Escape path:** the harness's attempt chain retries legs, an infra stop
+  ends the turn and keeps the launch resumable, and recovery closes unended
+  records as `infra: crash` so the step is re-dispatched; in the promoted
+  build `infra-wait-default` bounds and retries infra waits by default, and
+  entry 27's `acpx-harness-probe-residual` keeps provider retry notices from
+  holding a silent turn to the abort wall.
+- **Disposition:** the outage is external; the product-side fixes are
+  `infra-wait-default` (`396557bd3`, promoted base `8a8afcb41b`) and
+  `acpx-harness-probe-residual` (entry 27). The four orphaned tasks were
+  committed and continued after recovery (`01362`, `01363`, `01364`,
+  `01365`).
+
+## 32. QA turns without a verdict
+
+- **Symptom:** six QA turns across iterations 4–5 ended the first attempt
+  without writing the verdict: two after promotion
+  (`records/01968-i5-prompt-migration-architect-qa-r3`,
+  `records/02113-i5-cicd-repair-10-qa-r1`), two pre-barrier in iteration 5
+  (`records/01780-i5-bun-pin-qa-r1`,
+  `records/01801-i5-milestone-cancelled-member-qa-r1`), and two in iteration 4
+  (`records/01543-i4-acpx-harness-probe-residual-qa-r1`,
+  `records/01623-i4-validate-parity-qa-r1`). The outcome repair ask recovered
+  the verdict (`repairFindingsResolved: true`), but each turn counts as
+  `structureOutcomeChannel`.
+- **Evidence:** each `end.yaml` carries `repairFindings: no outcome written to
+  the outcome path and no fenced YAML block in the final message (missing
+  deliverable: verdict)`, `asks: [outcome]`, and two attempts both
+  `stop.kind: done` on harness `opencode`; the repaired outcome file holds
+  the verdict. All six ran `opencode/subq-savant-1.4-free`. In `01968` and
+  `02113` the first attempt ended its turn with a background `package-gates`
+  shell still in flight ("The second package-gates run is still in flight;
+  I'll resume when it reports" / "Waiting on the `agent-flow` and
+  `kernel-contracts` re-runs ... before writing the acceptance outcome")
+  before writing the outcome; the repair prompt then wrote and validated it.
+- **Class:** flaky (the bound `opencode/subq-savant-1.4-free` QA route
+  intermittently ends its turn before writing the verdict; the validation
+  command cannot force a write).
+- **Escape path:** the kernel's outcome repair ask (`asks: [outcome]`) recovers
+  the verdict in a second attempt; the launch-folder validation command
+  reports a bad outcome but is only self-check.
+- **Disposition:** the plan's fix task is `validate-parity` (with
+  `invocation-schema`), the per-step validation command and flat schema in the
+  launch folder (`758de6192`, in promoted base `8a8afcb41b`); the migrated QA
+  prompt landed in-window with `prompt-migration-delivery` (`02022`,
+  `d0af4e1a0`). Neither cut the rate: `02113` runs on base `2af7d5044`, which
+  contains both, and the six turns still recurred. Residual (2 of 25
+  post-promotion QA turns) is raised as a concern for a follow-up task that
+  makes QA wait for its background shell or rebinds QA off
+  `opencode/subq-savant-1.4-free`.
+
+## 33. A cancelled milestone member held the promote barrier
+
+- **Symptom:** `foundation-promote` could not become ready because its
+  dependency milestone `agent-folder` held a cancelled member,
+  `launch-folder`; the kernel counted the cancelled member as never satisfied,
+  so the barrier and the open tasks behind it waited and no record or log
+  named the dead edge.
+- **Evidence:** `records/01087-i4-launch-folder-cancel-r1` (`cause.kind: note`:
+  done-when met on `ab0d86b27`, the running build's sync check blocks its
+  branch, `launch-folder-land` lands the same work from a fresh cut);
+  `iterations/5/summary.md` Attention #1 / `context-data.json#planCheck`
+  (plan-check blocker); `iterations/5/summary.md` Architect.
+- **Class:** buggy (dependency satisfaction treated a cancelled milestone
+  member as unsatisfied forever; the task-graph check reported an edge that
+  can never be satisfied and told nobody).
+- **Escape path:** the PM names the milestone's member tasks in place of the
+  milestone in `tasks/foundation-promote.md` (`launch-folder-land`,
+  `folder-reclaim`, `launch-diffs`, `pack-links-only`,
+  `records-root-wire-redaction`); the kernel fix makes `depSatisfied`
+  (`src/kernel/derive/shared.ts:114`) and `stoppedMilestoneDepFindings`
+  (`src/kernel/task-deps.ts:89`) agree: a milestone dependency holds when
+  every non-cancelled member is merged, finished or retired by a landed
+  continuation and at least one member is; a parked member with no landed
+  continuation still blocks; a cancelled task named by its own slug behaves
+  as today.
+- **Disposition:** fixed by `milestone-cancelled-member`, merge record
+  `records/01824-i5-milestone-cancelled-member-merge-r1`, commit
+  `08b285c73ef850080dc4d202115e12e3085ac952` (changelog follow-up
+  `milestone-cancelled-member-changelog-entry`); the barrier then opened and
+  `foundation-promote` finished at `records/01845-i5-foundation-promote-finish-r1`
+  (promoted base `8a8afcb41b`).
+
+## Post-foundation-promote measurement
+
+Measured 2026-12-23 on the settled agent turns after the promote finish
+(`records/01845-i5-foundation-promote-finish-r1`, seq 1845) and before this
+task's implement turn (`records/02160-i5-waste-after-promote-implement-r1`):
+iteration-5 records seq 1846–2159, 98 settled agent turns. Later concurrent
+turns are outside this snapshot. Counts are from the kernel's own
+`wasteAccounting` and `countOutcomeRepairs` over the goal records, which
+reproduce the published `iterations/1/metrics.yaml` (118 agent turns, 18
+wasted, 14 outcome repairs) and `iterations/4/metrics.yaml` (193 turns, 12
+wasted, 2 repairs, old build `b8c263594`). One quota stop after promotion
+(review, `records/01963-i5-prompt-migration-delivery-review-r2`) is reported
+apart from waste; no rebutted reviews.
+
+A population with fewer than 10 turns in a window is too small to compare.
+That excludes `decide` (8 turns in iteration 1, 4 in iteration 4, 3 after
+promotion), iteration 1's one-turn boundary steps (`front`, `infra`, `scout`,
+`codereview`, `architect`, `planreview`, `planreturn`, `plancheck`), and
+iteration 4's `plancheck` (2), `resolve` (2), `packprep` (1) and `architect`
+(1). The comparable populations are `implement`, `qa`, `review` and `pm`.
+
+### Wasted-turn share by step population
+
+| step | iteration 1 turns | i1 wasted | i1 share | after-promote turns | post wasted | post share |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| implement | 45 | 18 | 40.0% | 30 | 0 | 0.0% |
+| qa | 15 | 0 | 0.0% | 25 | 2 | 8.0% |
+| review | 13 | 0 | 0.0% | 22 | 0 | 0.0% |
+| pm | 29 | 0 | 0.0% | 18 | 0 | 0.0% |
+| decide (too small) | 8 | 0 | 0.0% | 3 | 0 | 0.0% |
+| boundary steps (too small) | 8 (1 each) | 0 | 0.0% | 0 | 0 | — |
+| all | 118 | 18 | 15.3% | 98 | 2 | 2.0% |
+
+Iteration 1's waste was 14 complete implementer failures and 4 structure
+infra. Iteration 4's 12 wasted turns were 10 structure infra and 2 structure
+outcome channel (`implement` 9 of 74 = 12.2%, `qa` 3 of 54 = 5.6%). After
+promotion the 2 wasted turns are both structure outcome channel on `qa`; the
+other five waste classes are 0.
+
+### Outcome repairs per turn
+
+Repairs are outcome-repair calls counted per turn (`countOutcomeRepairs`).
+The implement drop to 0 happened already in iteration 4 on the old build, so
+the promotion is not credited with it.
+
+| step | iteration 1 repairs / turns = per turn | iteration 4 (old build) | after foundation-promote |
+| --- | ---: | ---: | ---: |
+| implement | 14 / 45 = 0.311 | 0 / 74 = 0.000 | 0 / 30 = 0.000 |
+| qa | 0 / 15 = 0.000 | 2 / 54 = 0.037 | 2 / 25 = 0.080 |
+| review | 0 / 13 = 0.000 | 0 / 36 = 0.000 | 0 / 22 = 0.000 |
+| pm | 0 / 29 = 0.000 | 0 / 19 = 0.000 | 0 / 18 = 0.000 |
+| decide (too small) | 0 / 8 = 0.000 | 0 / 4 = 0.000 | 0 / 3 = 0.000 |
+| boundary steps (too small) | 0 / 8 = 0.000 | 0 / 6 = 0.000 | — |
+| all | 14 / 118 = 0.119 | 2 / 193 = 0.010 | 2 / 98 = 0.020 |
+
+The `qa` population's repair rate did not fall against iteration 1: it rose
+from 0.000 to 0.080 (2 repairs in 25 turns; 0.037 in the old-build iteration
+4). Cause and fix are entry 32: the QA alias's binding to
+`opencode/subq-savant-1.4-free` (`bootstrap/run/base.yaml:118-130`) ended
+turns with a background shell in flight before writing the verdict, recovered
+by the outcome repair ask; the plan's fix task `validate-parity` (with
+`invocation-schema`) and the in-window `prompt-migration-delivery` did not
+cut it, and no open task yet covers the residual.
+
+### Waste classes still present after the promotion
+
+Only `structureOutcomeChannel` remains (2 turns, both `qa`). Cause and fix
+are entry 32: the QA route ends its turn while a background command is still
+running and no outcome is written; the repair ask recovers it, and the
+validation command plus migrated QA prompt landed but did not stop the
+recurrence, so a follow-up QA binding or prompt fix is still needed (raised
+as a concern). The other classes — complete implementer failure, protocol,
+containment, infra and incorrect rejection — are 0 after promotion.
