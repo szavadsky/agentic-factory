@@ -207,14 +207,14 @@ async function resumedRoundAcrossFreshLaunch(): Promise<void> {
     )!;
     expect(implR1.session?.harness).toBe("b");
 
-    // Launch 2: fresh KernelRuntime (empty failedTiers), so `a` is live again. alpha r2 returns to `a`
-    // and, `b` not being portable to `a`, starts a fresh session there; beta starts on `a` too.
+    // Launch 2: fresh KernelRuntime (empty failedTiers), so `a` is live again. alpha r2 stays on `b`,
+    // the leg holding its session; beta's first turn follows alias order and starts on `a`.
     const a2 = new FakeHarness({ id: "a" });
     const b2 = new FakeHarness({ id: "b" });
-    a2.script(
+    b2.script(
       (req, ctx) => {
-        expect(req.session).toBeUndefined();
-        return writeSlugFile(req, ctx, "v2\n", "alpha v2 on a");
+        expect(req.session?.id).toBe(implR1.session?.id);
+        return writeSlugFile(req, ctx, "v2\n", "alpha v2 on b");
       },
       { when: whenTurn({ slug: "alpha", step: "implement" }) },
     );
@@ -242,8 +242,8 @@ async function resumedRoundAcrossFreshLaunch(): Promise<void> {
       )
       .sort((x, y) => x.seq - y.seq);
     expect(alphaImpls).toHaveLength(2);
-    expect(alphaImpls[1]!.session?.harness).toBe("a");
-    expect(a2.calls).toHaveLength(2);
+    expect(alphaImpls[1]!.session?.id).toBe(implR1.session?.id);
+    expect(a2.calls).toHaveLength(1);
   } finally {
     cleanupFlowRepo(repo);
   }
@@ -331,7 +331,7 @@ describe("primary failure latch — resumed rounds", () => {
     180_000,
   );
   it(
-    "returns a resumed round to the live primary in a fresh launch",
+    "keeps a resumed round on its fallback session leg in a fresh launch",
     resumedRoundAcrossFreshLaunch,
     180_000,
   );

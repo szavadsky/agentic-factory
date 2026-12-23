@@ -85,7 +85,7 @@ interface FittedTier {
   names: readonly string[];
 }
 
-/** The first tier whose full turn name set is free, with its hold taken. */
+/** The first tier whose full turn name set is free, with its hold taken; a session-holding target offers only its holder. */
 function fittingTier(
   runtime: KernelRuntime,
   target: TurnTarget,
@@ -96,7 +96,8 @@ function fittingTier(
     turnBoundSemaphoreNames(runtime.configs, stepSemaphores),
   );
   const boundSet = new Set(bounds);
-  for (const tier of target.tiers) {
+  const offered = target.sessionHeld ? target.tiers.slice(0, 1) : target.tiers;
+  for (const tier of offered) {
     const names = fullSlotNames(bounds, tierSlotNames(runtime, tier, boundSet));
     const hold = semaphores.tryAcquireHold(names);
     if (hold !== undefined) return { tier, hold, bounds, names };

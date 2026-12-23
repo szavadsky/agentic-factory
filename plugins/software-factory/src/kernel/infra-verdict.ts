@@ -7,7 +7,10 @@
 import type { CheckResult } from "../core/checks/types.js";
 import type { InfraCause, SessionRef } from "../harness/types.js";
 import { runAgentTurn } from "./agent.js";
-import { resolveResumableSession } from "./architect-session.js";
+import {
+  lastOwnerSession,
+  resolveResumableSession,
+} from "./architect-session.js";
 import { formatStop } from "./cause.js";
 import { reloadConfigsIfChanged } from "./config-reload.js";
 import { resolveTurn } from "./flow-context-targets.js";
@@ -55,7 +58,15 @@ import { hasStopFile } from "./launch-bounds.js";
 import { integrationExclusive } from "./integration-lock.js";
 import type { KernelRuntime, StepRecord } from "./types.js";
 
-function infraTurnTarget(runtime: KernelRuntime): TurnTarget {
+/** The infra turn's own records: the session its next turn resumes. */
+function isInfraTurn(record: StepRecord): boolean {
+  return record.step === "infra" && record.actor === "agent";
+}
+
+function infraTurnTarget(
+  runtime: KernelRuntime,
+  session: SessionRef | undefined,
+): TurnTarget {
   reloadConfigsIfChanged(runtime);
   const step = runtime.configs.process.ingestion?.find(
     (entry) => entry.id === "infra",
@@ -64,23 +75,9 @@ function infraTurnTarget(runtime: KernelRuntime): TurnTarget {
   const alias =
     resolveRoleAlias(step ?? {}, runtime.configs.run.aliases) ?? "pm";
   return {
-    ...resolveTurn(runtime, prompt, alias, undefined),
+    ...resolveTurn(runtime, prompt, alias, undefined, session),
     deliverable: step?.deliverable ?? "gate commands and incident verdict",
   };
-}
-
-async function infraResumableSession(
-  runtime: KernelRuntime,
-  records: readonly StepRecord[],
-  target: TurnTarget,
-): Promise<{ session?: SessionRef; dropped?: SessionRef }> {
-  return resolveResumableSession(
-    runtime,
-    records,
-    (record) => record.step === "infra" && record.actor === "agent",
-    target,
-    "the infra turn",
-  );
 }
 
 async function runInfraIncidentTurn(
@@ -91,12 +88,17 @@ async function runInfraIncidentTurn(
   opts: { retryLostResume?: boolean } = {},
 ) {
   const run = async () => {
-    const target = infraTurnTarget(runtime);
     const records = await runtime.store.listRecords();
-    const { session, dropped } = await infraResumableSession(
+    const target = infraTurnTarget(
+      runtime,
+      lastOwnerSession(records, isInfraTurn),
+    );
+    const { session, dropped } = await resolveResumableSession(
       runtime,
       records,
+      isInfraTurn,
       target,
+      "the infra turn",
     );
     const baseRound =
       records.filter(

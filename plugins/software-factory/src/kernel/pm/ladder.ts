@@ -192,7 +192,13 @@ async function runPmLadder(
 
   for (const [index, rung] of rungSteps(runtime).entries()) {
     if (hasStopFile(runtime)) break;
-    const target = boundaryTarget(runtime, "pm", rung.alias);
+    // Only the first rung resumes; it starts on the leg holding that session.
+    const target = boundaryTarget(
+      runtime,
+      "pm",
+      rung.alias,
+      index === 0 ? setup.priorSession : undefined,
+    );
     const result = await runPmTurn(
       runtime,
       opts,

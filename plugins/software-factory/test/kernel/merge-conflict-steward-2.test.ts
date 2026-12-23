@@ -251,6 +251,40 @@ async function keepsWaveGoingWhenOneConflictPart2(
   ).toHaveLength(0);
 }
 
+async function twoParkedStewardCalls(
+  repo: TmpRepo,
+  goal: string,
+  checkout: string,
+) {
+  const harness = new FakeHarness({ id: "fake" });
+  scriptConflictPair(harness);
+  scriptResolveLeavesConflict(harness);
+  const requests: { slug: string; cwd: string; sessionId?: string }[] = [];
+  for (const slug of ["alpha", "beta"]) {
+    harness.script(
+      (req, ctx) => {
+        requests.push({ slug, cwd: req.cwd, sessionId: req.session?.id });
+        return scriptStewardResolve(slug, `${slug}-resolved`)(req, ctx);
+      },
+      { when: whenTurn({ slug, step: "steward" }) },
+    );
+  }
+  const runtime = await makeRuntime(repo, goal, { fake: harness });
+  await twoParkedConflicts(runtime, repo, checkout);
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  expect(result.reason).toBe("boundary");
+  const records = await runtime.store.listRecords();
+  const stewardTurn = (slug: string) =>
+    records.find(
+      (r) => r.slug === slug && r.step === "steward" && r.actor === "agent",
+    )!;
+  return {
+    requests,
+    alphaSession: stewardTurn("alpha").session,
+    betaSession: stewardTurn("beta").session,
+  };
+}
+
 async function secondConflictScope(
   repo: TmpRepo,
   checkout: string,
@@ -430,8 +464,35 @@ function registerStewardPart4(): void {
   }, 180_000);
 }
 
+function registerStewardPart5(): void {
+  it("runs both parked steward candidates sessionless in their own worktrees", async () => {
+    const { repo, goal } = setupFlowRepo({
+      aliases: stewardAliases,
+      onInfra: "stop",
+      semaphores: [{ name: "overall", max: 2 }],
+      limits: { overallSemaphore: "overall" },
+    });
+    const checkout = goalCheckout(repo, goal);
+    try {
+      const { requests, alphaSession, betaSession } =
+        await twoParkedStewardCalls(repo, goal, checkout);
+      expect(requests.map((r) => r.slug)).toEqual(["alpha", "beta"]);
+      expect(requests[0]!.sessionId).toBeUndefined();
+      expect(requests[1]!.sessionId).toBeUndefined();
+      expect(requests[1]!.cwd).not.toBe(requests[0]!.cwd);
+      expect(alphaSession?.cwd).toBe(requests[0]!.cwd);
+      expect(betaSession?.cwd).toBe(requests[1]!.cwd);
+      expect(betaSession?.id).not.toBe(alphaSession?.id);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 180_000);
+}
+
 describe("steward", () => {
   registerStewardPart3();
 
   registerStewardPart4();
+
+  registerStewardPart5();
 });

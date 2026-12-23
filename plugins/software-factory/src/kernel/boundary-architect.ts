@@ -289,18 +289,24 @@ export async function runSteeredHost(
     runtime.store.plans.filesOnDisk(),
   );
   const tasksBefore = await taskSnapshot(runtime.store);
+  const records = await runtime.store.listRecords();
+  const select = planOwnerSelector(context.flow, MAIN_ARCHITECT);
   const target = {
-    ...boundaryTarget(runtime, "architect"),
+    ...boundaryTarget(
+      runtime,
+      "architect",
+      undefined,
+      lastOwnerSession(records, select),
+    ),
     prompt: "subarchitect-host",
     repairPrompt: undefined,
     unfinishedPrompt: undefined,
     deliverable: "hosted subarchitects",
   };
-  const records = await runtime.store.listRecords();
   const { session, dropped } = await resolveResumableSession(
     runtime,
     records,
-    planOwnerSelector(context.flow, MAIN_ARCHITECT),
+    select,
     target,
     "the steered subarchitect host",
   );
