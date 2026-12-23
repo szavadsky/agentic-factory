@@ -32,6 +32,7 @@ export type { GateVerdicts, PromoteOptions, RunResult } from "./types.js";
  */
 const PROMOTE_TREE_PATHS: readonly string[] = [
   ".factory/repo.yaml",
+  ".gitignore",
   "bootstrap/run",
   "bootstrap/promote.sh",
   "bootstrap/dispatch.sh",

@@ -26,6 +26,24 @@ it("reads a sibling plugin through FACTORY_TREE_ROOT", () => {
 });
 `;
 
+/**
+ * A gate test that only passes when the promote tree export carries the
+ * rev's root `.gitignore`, as `treeFile(".gitignore")` reads it.
+ */
+const ROOT_GITIGNORE_TEST = `import { expect, it } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+it("reads the root .gitignore through FACTORY_TREE_ROOT", () => {
+  const root = process.env.FACTORY_TREE_ROOT;
+  expect(root).toBeTruthy();
+  const gitignore = fs.readFileSync(
+    path.join(root as string, ".gitignore"),
+    "utf8",
+  );
+  expect(gitignore).toContain(".review-tmp/");
+});
+`;
+
 /** The fake package's gate scripts; every gate is green unless overridden. */
 const GREEN_SCRIPTS: Record<string, string> = {
   typecheck: "true",
@@ -132,6 +150,26 @@ describe("promote gates a clean export", () => {
       );
       repo.commit("self-improve plugin for the tree root gate");
       // Green only if FACTORY_TREE_ROOT points at the source tree during gates.
+      expect(await runPromote(repo, pins)).toBe(0);
+      const rev = repo.git(["rev-parse", "--short=12", "HEAD"]).stdout.trim();
+      expect(gateAt(path.join(pins, rev)).tests).toBe("pass");
+    } finally {
+      repo.cleanup();
+      fs.rmSync(pins, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("exports the root .gitignore so a gate can read this repo's ignore rules", async () => {
+    const repo = fakeRepo();
+    const pins = makeTmp("factory-promote-");
+    try {
+      repo.writeFile(".gitignore", ".review-tmp/\n");
+      repo.writeFile(
+        "plugins/software-factory/test/root-gitignore.test.ts",
+        ROOT_GITIGNORE_TEST,
+      );
+      repo.commit("root .gitignore for the tree root gate");
+      // Green only if the export carries the rev's root .gitignore.
       expect(await runPromote(repo, pins)).toBe(0);
       const rev = repo.git(["rev-parse", "--short=12", "HEAD"]).stdout.trim();
       expect(gateAt(path.join(pins, rev)).tests).toBe("pass");
