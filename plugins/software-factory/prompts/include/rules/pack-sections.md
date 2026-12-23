@@ -1,0 +1,4 @@
+- The assessment report and the code map, debt register, parked, plan-review and spike-proposal sections are index-only: one summary line and a path, never pasted whole.
+- Name only sections whose full text could change the architect's work now: failed plan-check evidence, a forwarded concern with its hold, a pending steer, a red gate, open records, task files this iteration touches.
+- Collapse a section whose detail is unchanged, stale or obvious: a hidden finding that changes the plan fails, a pasted long section is waste.
+- When in doubt, expand; when nothing needs full detail, return `[]`.

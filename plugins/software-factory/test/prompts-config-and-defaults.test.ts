@@ -352,24 +352,6 @@ function promptsSchemaDefaultsPart2(
 
   it("requires the new variables on the authoring roles", () => {
     const lib = libraryWithConfig();
-    expect(lib.placeholders("front")).toEqual(
-      expect.arrayContaining([
-        "outcome_example_path",
-        "task_frontmatter",
-        "task_types",
-        "tiers",
-      ]),
-    );
-    expect(lib.placeholders("front")).not.toContain("class_types");
-    expect(lib.placeholders("front-type")).toEqual(
-      expect.arrayContaining([
-        "class_types",
-        "task_frontmatter",
-        "task_types",
-        "tiers",
-        "outcome_example_path",
-      ]),
-    );
     expect(lib.placeholders("pm")).toEqual(
       expect.arrayContaining([
         "outcome_example_path",

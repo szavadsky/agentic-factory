@@ -41,25 +41,32 @@ function recordingRepair(prompts: string[]): FakeTurnHandler {
   };
 }
 
-/** Replaces the shipped repair message with one carrying only its inputs. */
+/** Replaces the shipped repair steer with one carrying only its inputs. */
 function overlayRepairMessage(
   repo: Awaited<ReturnType<typeof interruptedAfterAlpha>>["repo"],
   includeTurn = true,
 ): void {
-  const lines = [
-    "{%- comment -%}scope: iteration{%- endcomment -%}",
-    DIGEST_STEER_HEADER,
-    ...(includeTurn
-      ? ["<turn>{{ repair_turn }}/{{ repair_turns }}</turn>"]
-      : []),
-    "<broken>{{ broken_artifacts }}</broken>",
-    "{%- comment -%}definitions{%- endcomment -%}",
-    "{%- comment -%}enddefinitions{%- endcomment -%}",
-    "",
-  ];
+  const scope = "{%- comment -%}scope: iteration{%- endcomment -%}";
+  const template = (...body: string[]) =>
+    [
+      scope,
+      ...body,
+      "{%- comment -%}definitions{%- endcomment -%}",
+      "{%- comment -%}enddefinitions{%- endcomment -%}",
+      "",
+    ].join("\n");
   repo.writeFile(
     ".factory/prompts/top/messages/digest-steer.md",
-    lines.join("\n"),
+    template(DIGEST_STEER_HEADER),
+  );
+  repo.writeFile(
+    ".factory/prompts/top/messages/digest-steer-repair.md",
+    template(
+      ...(includeTurn
+        ? ["<turn>{{ repair_turn }}/{{ repair_turns }}</turn>"]
+        : []),
+      "<broken>{{ broken_artifacts }}</broken>",
+    ),
   );
 }
 

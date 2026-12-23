@@ -6,7 +6,7 @@
 - Public interface separate from implementation, preferably its own file.
 - Errors: fail loudly at the boundary, contain where directed; never swallow or `catch {}`.
 - Edge cases, security posture, failure propagation/containment, observability/performance are architectural direction from day one.
-- No TODO, stub, placeholder, mock fallback, fake success, unused parameter/export/file.
+- No `TODO`, stub, placeholder, mock fallback, fake success, unused parameter/export/file.
 - Dependency only when the standard library and existing dependencies cannot do it: need, not preference.
 - Remove scaffolds, debug output, temp files, dead code you added.
 - Never test content of config, prompt, or resource files: changeable w/o code changes. Schema-dependent prompt parts come with the schema, one source of truth; schema and size checks linted; prompt content overlayable. Test schemas vs code-known keys: one source of truth, not key lists in code, test, schema, prompt.

@@ -341,17 +341,20 @@ export async function postDigestSteer(
 ): Promise<Steer | null> {
   const digest = await runtime.store.iterations.read(iteration, "digest.md");
   if (digest === null) return null;
-  const text = runtime.prompts
-    .child({
-      iteration: String(iteration),
-      digest_path: runtime.store.pathOf({ area: "goal", rel: digestRel }),
-      digest_summary: artifactSummary(digest),
-      broken_artifacts: repair.broken.map((line) => `- ${line}`).join("\n"),
-      repair_turn: String(repair.turn),
-      repair_turns: String(repair.turns),
-    })
-    .render("digest-steer")
-    .trim();
+  const prompts = runtime.prompts.child({
+    iteration: String(iteration),
+    digest_path: runtime.store.pathOf({ area: "goal", rel: digestRel }),
+    digest_summary: artifactSummary(digest),
+    broken_artifacts: repair.broken.map((line) => `- ${line}`).join("\n"),
+    repair_turn: String(repair.turn),
+    repair_turns: String(repair.turns),
+  });
+  const text = [
+    prompts.render("digest-steer").trim(),
+    ...(repair.broken.length > 0
+      ? [prompts.render("digest-steer-repair").trim()]
+      : []),
+  ].join("\n\n");
   // The steer names the digest by path, so the hash covers its body too.
   const content = `${text}\n${digest.trim()}`;
   const evidence =

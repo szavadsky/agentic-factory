@@ -172,6 +172,13 @@ function testResumableTimeout() {
         expect(infraCalls[1]!.session?.id).toBe("ingest-infra-sess");
         const resumedAsk = infraAsks.at(-1)!;
         expect(resumedAsk).toContain("hang");
+        // Only the incident turn is sent the incident ask.
+        expect(resumedAsk).toContain(
+          runtime.prompts.render("infra-incident").trim(),
+        );
+        expect(infraCalls[0]!.prompt).not.toContain(
+          runtime.prompts.render("infra-incident").trim(),
+        );
         expect(resumedAsk).toContain("(timed out, again when run alone");
         expect(resumedAsk).toContain("first run: timed out after 0.2s");
         expect(resumedAsk).toMatch(

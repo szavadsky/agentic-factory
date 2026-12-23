@@ -1,0 +1,2 @@
+- Schema `OUTCOME_SCHEMA`; its root `examples` entry shows the shape. Deliver at the outcome path the context folder names.
+- Verified facts only; mark inference `[INFERENCE]` or drop it. No files beyond the step's ask; no narration.

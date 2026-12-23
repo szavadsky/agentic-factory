@@ -1,3 +1,4 @@
-{%- comment -%}scope: iteration{%- endcomment -%}
-
 ## Plan review (advisory findings)
+
+{%- comment -%}definitions{%- endcomment -%}
+{%- comment -%}enddefinitions{%- endcomment -%}

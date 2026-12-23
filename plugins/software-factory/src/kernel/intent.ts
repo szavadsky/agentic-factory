@@ -336,10 +336,14 @@ async function runIntentTurn(
               `${request.steer.id}${request.steer.urgent ? " [urgent]" : ""}: ${request.steer.text}`,
             )
           : "none",
-        annotate: annotate ? "true" : "false",
         intent_edit_rules: INTENT_EDIT_RULE.text,
         triage_note: request.triageNote?.(before) ?? "",
       },
+      appendMessages: [
+        runtime.prompts
+          .render(annotate ? "intent-annotate" : "intent-carry")
+          .trim(),
+      ],
       expectation: KERNEL_TURN_STEPS.intent,
       outcomeSchema: kernelStepOutcomeSchema("intent"),
       checks: [{ kind: "intent", turn }],

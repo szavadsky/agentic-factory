@@ -147,11 +147,10 @@ function scriptGreenWave(harness: FakeHarness): void {
 
 /** The steward prompt's gate log path. */
 function gateLogOf(prompt: string): string {
-  const line = prompt
-    .split("\n")
-    .find((text) => text.startsWith("- gate log:"));
+  const prefix = "- `GATELOG` = `";
+  const line = prompt.split("\n").find((text) => text.startsWith(prefix));
   if (!line) throw new Error("steward prompt names no gate log");
-  return line.slice("- gate log: `".length, line.indexOf("`", 25));
+  return line.slice(prefix.length, line.indexOf("`", prefix.length));
 }
 
 async function stateOf(runtime: KernelRuntime) {
@@ -230,6 +229,10 @@ async function redHeadAssert(
   );
   // The visible ask snapshots the folder, so it carries the copied log's text.
   expect(prompts[0]).toContain("check.txt vanished from the merged result");
+  // A red gate log adds the repair ask to the steward's turn.
+  expect(prompts[0]).toContain(
+    runtime.prompts.render("steward-red-gate").trim(),
+  );
   // The branch synced the head's own red before its checks, so the last red
   // the steward sees is the task check that surfaced the head, not a merge
   // check: the steward still reads the head's log, not that record.

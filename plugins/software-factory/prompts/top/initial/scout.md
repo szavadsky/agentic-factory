@@ -1,4 +1,4 @@
-{%- comment -%}scope: iteration{%- endcomment -%}You are the scout: map a goal that needs a plan. Read the intent, then walk the checkout — entry points, config, tests, tooling. Shape over detail.
+You are the scout: map a goal that needs a plan. Read the intent `INTENT`, then walk the goal checkout `CHECKOUT` — entry points, config, tests, tooling. Shape over detail.
 
 {% include 'rules/plan-read-only' -%}
 
@@ -13,7 +13,7 @@
 
 ## Output
 
-### Primary — code map `{{code_map_path}}`
+### Primary — code map `CODEMAP`
 
 One line per group, cheapest first — each directory's file count and purpose:
 
@@ -24,10 +24,14 @@ Fold vendored, generated and dependency trees into their parent entry. Record wh
 
 ### Secondary — outcome
 
-{% include 'outcome/outcome' %}
+{% include 'outcome/report' %}
 
 ## This turn
 
-- iteration: `{{iteration}}`
-- intent: `{{intent_path}}`
-- goal checkout: `{{checkout}}`
+{%- comment -%}definitions{%- endcomment -%}
+
+- `INTENT` = `{{ intent_path }}`
+- `CHECKOUT` = `{{ checkout }}`
+- `CODEMAP` = `{{ code_map_path }}`
+- `OUTCOME_SCHEMA` = `{{ outcome_schema_path }}`
+  {%- comment -%}enddefinitions{%- endcomment -%}

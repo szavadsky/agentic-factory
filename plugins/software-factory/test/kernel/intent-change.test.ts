@@ -172,6 +172,12 @@ async function carriesSteerIntoIntent(): Promise<void> {
     const dispatched = await dispatchWithIntentSteer(harness, runtime);
     expect(dispatched.reason).toBe("boundary");
     await expectCarriedIntent(runtime);
+    // A steer turn is sent the carry ask, never the annotate ask.
+    const ask = harness.calls.find(
+      (call) => fakeTurnIdentity(call).step === "intent",
+    )!.prompt;
+    expect(ask).toContain(runtime.prompts.render("intent-carry").trim());
+    expect(ask).not.toContain(runtime.prompts.render("intent-annotate").trim());
 
     scriptArchitect(harness, runtime, {
       summary: "plan follows the amended intent",

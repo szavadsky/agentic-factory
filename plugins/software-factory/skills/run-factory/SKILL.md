@@ -218,5 +218,5 @@ code.
   run-layer addendum, template unchanged. Repo `codingRules` replaces
   `include/rules/clean-code` likewise; a higher-layer file beats either.
 - Shared fragments (`rules/scope`, `rules/plan-read-only`, `rules/task-size`,
-  `outcome/outcome`, `rules/task-frontmatter`, `rules/clean-code`,
-  `review/finding-standards`) are included by every prompt that needs them.
+  `outcome/outcome`, `outcome/report`, `rules/task-frontmatter`, `rules/clean-code`,
+  `rules/no-ceremony`, `review/finding-standards`) are included by every prompt that needs them.

@@ -19,9 +19,10 @@ import type { ProcessConfig } from "../../src/kernel/types.js";
 import { runValidate, taskFile, writeFile } from "../helpers/validate.js";
 import { TEST_BOUNDARY } from "./helpers.js";
 
-// The vars each production render site supplies (boundary, front, pm, digest,
-// promptVars): none passes validate_cmd, and none passes the reviewer's author;
-// the renderer defaults fill both.
+// The vars each production render site supplies (boundary, pm, promptVars):
+// none passes validate_cmd, and none passes the reviewer's author;
+// the renderer defaults fill both. Tops that leave the command to the
+// launch-folder block (front, digest) are not listed.
 const ROLES: Record<string, Record<string, string>> = {
   architect: {
     turn: "boundary",
@@ -33,18 +34,6 @@ const ROLES: Record<string, Record<string, string>> = {
     digest_path: "/goal/iterations/3/digest.md",
     steers_index: "- s1 (mailbox/inbox/s1.md): keep the API stable",
     outcome_path: "/goal/records/00042-i3-architect-r1/outcome.yaml",
-  },
-  front: {
-    iteration: "3",
-    intent_path: "/goal/intent.md",
-    plan_path: "/goal/plan.md",
-    tasks_dir: "/goal/tasks",
-    class_path: "/goal/class.yaml",
-    pack_path: "/goal/iterations/3/context-pack.md",
-    checkout: "/worktrees/demo",
-    setup_command: "bun install",
-    gate_commands: "- test: bun test",
-    outcome_path: "/goal/records/00041-i3-front-r1/outcome.yaml",
   },
   pm: {
     iteration: "3",
@@ -78,14 +67,6 @@ const ROLES: Record<string, Record<string, string>> = {
     base_gates: "base abc1234def was red before any task (pre-existing)",
     prior_findings: "",
     outcome_path: "/worktrees/demo-tasks/alpha/outcome.yaml",
-  },
-  digest: {
-    launch_id: "previous-launch-before-3",
-    goal_dir: "/goal",
-    records_dir: "/goal/records",
-    transcripts_dir: "/sessions/demo/launch-2",
-    digest_out_path: "/goal/iterations/3/digest.md",
-    outcome_path: "/goal/records/00044-i3-digest-r1/outcome.yaml",
   },
 };
 

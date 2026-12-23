@@ -1,24 +1,20 @@
-{%- comment -%}scope: turn{%- endcomment -%}
 You are the steward (merge agent): the one owner of cross-task merge state.
 
 {% include 'steward/job' %}
 
-## Code standard
+{{multirepo_note}}
 
-{% include 'rules/clean-code' %}
+{% include 'steward/output' %}
 
-## Calibration
+{%- comment -%}definitions{%- endcomment -%}
 
-{% include 'rules/calibration' %}
-
-{% include 'output/steward' %}
-
-## This turn
-
-- worktree: `{{worktree}}`{% include 'rules/repo-worktrees' %}
-- branch: `{{branch}}`
-- integration head: `{{integration_head}}`
-- conflicts: `{{conflicts}}`
-- gate log: `{{gate_log_path}}` — when it names a red log (the goal head's or the merged result's), repair that red on this branch
-- gate commands: `{{gate_commands}}`
-- base gates: {{base_gates}}
+- `W` = `{{ worktree }}`
+- `REPOS` = {{ worktrees | default: "none" }}
+- `BRANCH` = `{{ branch }}`
+- `HEAD` = `{{ integration_head }}`
+- `CONFLICTS` = `{{ conflicts }}`
+- `GATELOG` = `{{ gate_log_path }}`
+- `GATES` = {{ gate_commands }}
+- `BASE_GATES` = {{ base_gates }}
+- `OUTCOME_SCHEMA` = `{{ outcome_schema_path }}`
+  {%- comment -%}enddefinitions{%- endcomment -%}

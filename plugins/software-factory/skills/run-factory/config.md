@@ -376,7 +376,9 @@ hierarchy:
 - `presets` defines named calibration criteria appended to the shared
   calibration contract; the run layer's `preset` selects one.
 - `recordsGrant` names step ids whose sandboxed turns read the kernel records
-  root read-only; every other turn sees no records under it. A step outside
+  root read-only; every other turn sees no records under it. The package
+  default grants the launch `digest` scout; a list replaces it, so restate
+  `digest` when overriding. A step outside
   the grant also gets a launch folder and prompt that never name the records
   root: its outcome path is inside the launch folder, and the kernel copies
   the delivered outcome into the turn's record.

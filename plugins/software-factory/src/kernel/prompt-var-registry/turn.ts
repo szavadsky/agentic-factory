@@ -11,13 +11,6 @@ export const TURN_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "pm",
   },
   {
-    name: "annotate",
-    level: "turn",
-    meaning:
-      "`true` when an intent triage turn adds `[[Slug]]` annotations in place, `false` on a steer turn.",
-    sample: "dry-run annotate",
-  },
-  {
     name: "base_gates",
     level: "turn",
     meaning:
@@ -185,13 +178,6 @@ export const TURN_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "dry-run incident_evidence",
   },
   {
-    name: "intent_edit_rules",
-    level: "turn",
-    meaning:
-      "The intent turn's edit-scope rule from the one rule table: edit only the intent file, never the pointer note.",
-    sample: "dry-run intent_edit_rules",
-  },
-  {
     name: "last_call",
     level: "turn",
     meaning:
@@ -225,13 +211,6 @@ export const TURN_PROMPT_VARS: readonly PromptVarDef[] = [
       "Absolute path of the JSON Schema file this turn's outcome is validated against: the step's narrowed `outcome-<contract>.schema.json`, or the generic `outcome.schema.json` when the step has no narrowed contract.",
     sample:
       "/home/slava/aiexp/agentic-swarm/.factory/artifacts/dry-run/schemas/outcome.schema.json",
-  },
-  {
-    name: "pack_heading",
-    level: "turn",
-    meaning:
-      "Review section heading appended to the pack (`Codebase review` or `Status review`).",
-    sample: "dry-run pack_heading",
   },
   {
     name: "pending_merges",
@@ -302,19 +281,6 @@ export const TURN_PROMPT_VARS: readonly PromptVarDef[] = [
     meaning:
       '`"true"` when this rung is a fresh rolled-back retry, empty otherwise.',
     sample: "true",
-  },
-  {
-    name: "review_id",
-    level: "turn",
-    meaning:
-      "Review step id keying the architect's `statusReviewAnswers` (`codebasereview` or `statusreview`).",
-    sample: "dry-run review_id",
-  },
-  {
-    name: "review_label",
-    level: "turn",
-    meaning: "Review label for the pack pointer line (`codebase` or `status`).",
-    sample: "dry-run review_label",
   },
   {
     name: "role",

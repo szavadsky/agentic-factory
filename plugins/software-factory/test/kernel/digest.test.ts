@@ -5,7 +5,7 @@ import { makeTmp } from "../helpers/tmp.js";
 import { Repo } from "../../src/core/git/repo.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { Usage } from "../../src/harness/types.js";
-import { writeLaunchDigest } from "../../src/kernel/digest.js";
+import { postDigestSteer, writeLaunchDigest } from "../../src/kernel/digest.js";
 import {
   DEFAULT_ROLE_BY_STEP,
   iterationMetrics,
@@ -462,3 +462,29 @@ function launchDigestPart2() {
     TEST_TIMEOUT_MS,
   );
 }
+
+describe("digest steer", () => {
+  it("names unreadable artifacts only while some are broken", async () => {
+    const root = makeTmp("factory-digest-steer-");
+    try {
+      const runtime = runtimeFor(new FakeHarness({ id: "fake" }), root);
+      await runtime.store.ensureLayout();
+      await runtime.store.iterations.write(2, "digest.md", "# digest\n");
+      const rel = "iterations/2/digest.md";
+      const clean = await postDigestSteer(runtime, 2, rel, {
+        broken: [],
+        turn: 1,
+        turns: 2,
+      });
+      const broken = await postDigestSteer(runtime, 2, rel, {
+        broken: ["tasks/quarantine/beta.md"],
+        turn: 1,
+        turns: 2,
+      });
+      expect(clean?.text).not.toContain("tasks/quarantine/beta.md");
+      expect(broken?.text).toContain("- tasks/quarantine/beta.md");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
