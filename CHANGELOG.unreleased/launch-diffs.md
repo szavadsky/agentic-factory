@@ -1,1 +1,0 @@
-- A resumed agent is now linked a diff file for every file it reads by path (intent, plans, task file) that changed since the last launch actually delivered to it; the delivered baseline is kept by the kernel, so losing the launch folder or interrupting a launch before delivery does not lose the change.

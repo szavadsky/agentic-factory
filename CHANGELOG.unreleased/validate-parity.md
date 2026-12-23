@@ -1,1 +1,0 @@
-- Launch folders now carry a turn's pre-turn acceptance facts: `factory validate --acceptance <file>` reports the same findings the kernel's post-turn read raises without reading kernel records, and invocation-narrowing violations print as advisory without failing validation.

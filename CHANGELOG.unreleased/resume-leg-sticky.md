@@ -1,1 +1,0 @@
-- A step's next turn now starts on the fallback leg that holds its session, and waits for that leg's slot, instead of returning to the alias's first leg and starting over.

@@ -1,1 +1,0 @@
-- Prompts and the context pack name findings, dependency findings, the assessment report, steers and other prepared inputs by path with a one-line summary instead of pasting them; a prompt overlay that pastes one of those bodies gets a prompt-contract flag and a launch warning.

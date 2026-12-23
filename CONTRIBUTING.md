@@ -136,19 +136,25 @@ prompts, config, schemas, vendor assets, skills, plugin manifest and README.
 The packed plugin must work from any directory and ship no file (skills, docs,
 prompts, config) that links to or reads outside the plugin root.
 `plugins/software-factory/scripts/pack-release.ts` writes
-`dist/software-factory-<version>.tar.gz`.
+`dist/software-factory-<version>.tar.gz`. The repo root is also the published
+install entry: `bun add -g github:szavadsky/agentic-factory` links `factory`,
+and `omp plugin install github:szavadsky/agentic-factory` installs the omp
+plugin from the root `skills/` mirror; keep the root package version, runtime
+dependencies and skills mirror in sync with the plugin.
 
 1. Maintainer writes the remaining `CHANGELOG.unreleased/<task-slug>.md`
    entries, then runs
    `bun plugins/software-factory/scripts/release-prepare.ts <version>`: folds
    `CHANGELOG.unreleased/*.md` into a new `## <version> — <YYYY-MM-DD>` section
    at the top of `CHANGELOG.md`, bumps `.claude-plugin/plugin.json` `version`
-   (source of truth; release tag `v<version>`), deletes the folded files and
+   and `package.json` `version` alongside it (source of truth; release tag
+   `v<version>`), deletes the folded files and
    keeps `.gitkeep`.
 2. Maintainer opens a PR with label `Release` from that tree. CI job
    `Release check` runs `plugins/software-factory/scripts/release-check.ts`:
    version newer than the latest `v*` tag (when tags exist), changelog section
-   present, `CHANGELOG.unreleased/` holding nothing but `.gitkeep`, pack
+   present, `CHANGELOG.unreleased/` holding nothing but `.gitkeep`, root
+   package version/dependencies/skills mirror in sync with the plugin, pack
    succeeds and packed plugin smoke-tests pass. It uploads the packed artifact.
 3. With every required check green the PR auto-merges (admin-authored or
    admin-approved); `.github/workflows/release.yml` tags `v<version>` and

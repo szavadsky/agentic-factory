@@ -11,7 +11,20 @@ The product is [plugins/software-factory](plugins/software-factory/README.md)
 
 ## Install
 
-Requires Bun (with `bun x`) and git:
+Requires Bun (with `bun x`) and git. Install the factory CLI from the GitHub
+repository in one line:
+
+```bash
+bun add -g github:szavadsky/agentic-factory    # links `factory` into ~/.bun/bin
+```
+
+Run without installing via
+`bunx -p github:szavadsky/agentic-factory factory --help`; pin a release with
+`#v<version>`. The same repo installs as an omp plugin with
+`omp plugin install github:szavadsky/agentic-factory` (skills `run-factory` and
+`prepare-goal`).
+
+For a source checkout:
 
 ```bash
 bun install --frozen-lockfile --silent

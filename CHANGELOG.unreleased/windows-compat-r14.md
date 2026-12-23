@@ -1,1 +1,0 @@
-- Decider-approved branch-switching turns merge onto the task branch again (the worktree heal no longer pre-parks them), an unhealable task worktree warns at preflight instead of blocking every relaunch, a tier recovery probe in flight is named as such instead of a false quota-exhaustion cause, and the YAML LSP launcher's cold-install test fixture matches a real package bin.

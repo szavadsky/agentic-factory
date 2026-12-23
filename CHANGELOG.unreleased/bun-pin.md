@@ -1,1 +1,0 @@
-- Pinned Bun 1.5.0 in both manifests, so CI installs the version the factory runs its gates on.

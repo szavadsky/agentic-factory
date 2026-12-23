@@ -1,1 +1,0 @@
-- Slow test suites now claim a `<slotDir>/slow` slot capped at `slots - 1` before taking a host test slot so fast and focused runs keep one slot unblocked on multi-slot pools, and the slot-wait and post-wait suite budgets follow `FACTORY_GATE_DEADLINE_AT_MS` (reserving 240s for execution, with explicit `FACTORY_SLOT_WAIT_SEC` winning and a 600s default otherwise).

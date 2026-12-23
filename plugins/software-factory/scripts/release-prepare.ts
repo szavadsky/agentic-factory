@@ -139,7 +139,7 @@ function insertSection(text: string, heading: string, bullets: string): string {
   return `${intro}\n\n${section}\n\n${rest}\n`;
 }
 
-/** Fold unreleased entries into CHANGELOG.md and bump plugin.json to `version`. */
+/** Fold unreleased entries into CHANGELOG.md and bump plugin.json and root package.json to `version`. */
 export function prepareRelease(
   root: string,
   version: string,
@@ -155,6 +155,26 @@ export function prepareRelease(
       : path.join(resolvedRoot, PLUGIN_REL);
   const manifestFile = path.join(pluginDir, MANIFEST_REL);
   const manifest = readManifestFile(resolvedRoot, manifestFile);
+  const rootPackageFile = path.join(resolvedRoot, "package.json");
+  let rootPackage: Record<string, unknown> | undefined;
+  if (fs.existsSync(rootPackageFile)) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(fs.readFileSync(rootPackageFile, "utf8"));
+    } catch (error) {
+      throw new Error(
+        `package.json is not valid JSON: ${(error as Error).message}`,
+      );
+    }
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      Array.isArray(parsed)
+    ) {
+      throw new Error("package.json must be a JSON object");
+    }
+    rootPackage = parsed as Record<string, unknown>;
+  }
   const current = manifest.version;
   if (typeof current !== "string" || !isValidVersion(current)) {
     throw new Error(
@@ -197,6 +217,12 @@ export function prepareRelease(
     manifestFile,
     `${JSON.stringify({ ...manifest, version }, null, 2)}\n`,
   );
+  if (rootPackage !== undefined) {
+    fs.writeFileSync(
+      rootPackageFile,
+      `${JSON.stringify({ ...rootPackage, version }, null, 2)}\n`,
+    );
+  }
   for (const name of files) fs.rmSync(path.join(unreleasedDir, name));
   return { version, date, files };
 }
