@@ -3,7 +3,7 @@
 ### Stack
 
 - [[TypeScriptStackAndLint]] TypeScript (bun): linted, autoformatted. The factory applies CleanCodeGuidelines to itself: autoformat, lint, schema checks of all schema-enforced files and configs.
-    - For the factory's own code, lint enforces code complexity, file size, function length and separation of interface from implementation, with thresholds in the lint config — e.g. functions up to ~120 lines in source and ~300 in tests, with complexity limits split the same way where the linter allows. For target repos, separate files stay a preference.
+    - For the factory's own code, lint enforces, as failures (see LintFailOrOff), code complexity, file size, function length and separation of interface from implementation, with thresholds in the lint config — e.g. functions up to ~120 lines in source and ~300 in tests, with complexity limits split the same way where the linter allows. For target repos, separate files stay a preference.
     - `.sh`: minimize; ZERO real logic in sh.
 
 ### Delivery

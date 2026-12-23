@@ -51,12 +51,12 @@ flowchart TD
 ```mermaid
 flowchart LR
     reason{"launch reason: initial, upscope, iteration done, forced consult, relaunch"} --> prep["context prep, cheap: pack preparer or previous-run assessor"]
-    prep --> sr["optional: adversarial status review, architect-level"]
+    prep --> sr["code reviewer and delivery reviewer; when switched off, sections of the architect's prompt"]
     sr --> up["saga, after the first iteration: subarchitects report bottom-up"]
     up --> arch["architect: evaluate the repo against the intent, debt included; design and tradeoffs; plan the road to completion; delivery status; done / blocked / continue"]
     arch -- "done / blocked" --> stop(["stop"])
     arch -- continue --> down["saga: subarchitects direct top-down"]
-    down --> rev["plan review: fresh context, advisory"]
+    down --> rev["plan review, optional: fresh context, advisory"]
     rev -- "technical concerns" --> ret["architect return: mark findings, edit the plan"]
     rev -- none --> pm(["PM derives tasks"])
     ret --> pm
@@ -73,7 +73,7 @@ flowchart TD
     gate -- "timeout or cannot start" --> infraag["infra agent"]
     gate -- green --> qa["QA: spec fulfilled and well tested; owns the tests; gets the gate result and log"]
     qa -- "changes requested" --> dev
-    qa --> rev["reviewer: fresh context, the author's prompt plus the review focus; correctness, plan adherence; filters concerns"]
+    qa --> rev["reviewer, optional in a flow: fresh context, the author's prompt plus the review focus; correctness, plan adherence; filters concerns"]
     rev -- "no findings" --> merge["kernel merge into the goal branch, one at a time"]
     rev -- "findings, concern mode: one change request, rounds 1-2" --> dev
     rev -- "findings, validate-review: merge several reviews" --> radj["review adjudication: same outcome schema; keeps, merges or discards findings; skipped when no review reports any"]

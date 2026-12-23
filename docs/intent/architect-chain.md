@@ -4,6 +4,13 @@
 
 - [[NotwithstandingModelCostOptimization]] The responsibilities below are allocated to one or more architect-grade models in the flow. Context preparation, fact discovery, etc. run on lower-grade models; reasoning and judgement on these responsibilities are always left to the architect. Task-tier deciders — the plan checker's technical decisions, the PM's park calls, reviewers, a task-tier plan reviewer (see ContextAndFocus) — act within the architect's direction; only the responsibilities below are reserved for architect grade.
 - [[ArchitecturalResponsibilitiesPrompt]] The requirements below are traced to the prompts and output shapes of the architect flow's agents.
+- [[ArchitectureRoleAllocation]] Who does what in the architecture group of the shipped config. Each duty is one prompt section with exactly one owner per architect: the separate agent when it is on, otherwise the architect, whose prompt then includes that section. Pre-flight rejects a duty with no owner or with two.
+    - Architect: tradeoff analysis, demarcation, interface direction, decomposition, the plan and the delivery status.
+    - Code reviewer (separate agent, on): quality and correctness of the code as far as they matter for the goal or the subarchitect's area, compactness, test quality.
+    - Delivery reviewer (separate agent, on), the voice of the customer: delivered scope and its quality, usability, documentation, tutorials.
+    - Plan reviewer (optional): reviews the architect's own output (see AdvisoryPlanReview).
+    - Previous-run assessor (self-build only, separate agent at launch): analysis of the factory's own run (see BootstrapPreviousRunAssessor).
+    - The reviewers report findings; the architect judges them and decides.
 
 #### All projects
 

@@ -23,6 +23,7 @@
            - N extracted: wait N min, allow to go over AbortTimeout
            - agent inside a running tool call (build, test) cannot reply: the timeoutResponse clock starts when the tool call returns
     - timeouts shall be individually configurable per agent in a flow
+    - time a command of the agent spends waiting for a lease counts against none of these timeouts (see QueueWaitNotCounted)
 - [[CtrfSarifNormalizedFindings]] A gate reports its process result. Structured findings are optional and come from standard reports, never from a runner's console text:
     - tests: CTRF JSON (validated with the `ctrf` reference implementation); any JUnit XML producer is covered by the `junit-to-ctrf` converter, so the kernel has one test model;
     - static analysis and lint: SARIF 2.1.0, validated against the OASIS schema (ajv, or the Microsoft `sarif-multitool`), types from `@types/sarif`;
