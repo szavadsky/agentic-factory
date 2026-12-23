@@ -172,7 +172,8 @@ function testResumableTimeout() {
         expect(infraCalls[1]!.session?.id).toBe("ingest-infra-sess");
         const resumedAsk = infraAsks.at(-1)!;
         expect(resumedAsk).toContain("hang");
-        expect(resumedAsk).toContain("timed out twice");
+        expect(resumedAsk).toContain("(timed out, again when run alone");
+        expect(resumedAsk).toContain("first run: timed out after 0.2s");
         expect(resumedAsk).toMatch(
           /host load [\d.]+->[\d.]+; gates running \d+->\d+/,
         );
@@ -265,7 +266,7 @@ function testFreshWhenUnrecorded() {
           expect(infraCalls[0]!.model.id).toBe("fake-review");
           const freshAsk = freshAsks[0]!;
           expect(freshAsk).toContain("Custom infra for");
-          expect(freshAsk).toContain("timed out twice");
+          expect(freshAsk).toContain("(timed out, again when run alone");
           expect(readInfra(goalDir)?.incident).toEqual({
             verdict: "infra",
             handling: "escalate",
@@ -417,14 +418,14 @@ function testLostResumeRetry() {
 
 function testSingleTimeoutFlake() {
   it(
-    "runs zero infra turns when a timed-out gate passes on its single retry",
+    "clears a gate that passes alone after a timeout with no infra turn or flake record",
     async () => {
       const probeDir = makeTmpDir("factory-to-once-");
       const cmd = `if [ ! -f "${path.join(probeDir, "once")}" ]; then touch "${path.join(probeDir, "once")}"; sleep 60; fi; exit 0`;
       try {
         await runDispatchScenario({
           repo: {
-            // Timeout scaled to spawn latency (~1.3 s idle, ~10 s loaded): the passing retry must finish spawning inside the gate timeout, and the first run's sleep must outlast it.
+            // Timeout scaled to spawn latency (~1.3 s idle, ~10 s loaded): the passing run alone must finish spawning inside the gate timeout, and the first run's sleep must outlast it.
             gates: [{ id: "hang-once", command: cmd, timeoutSec: 45 }],
           },
           tasks: [task("a", { flow: "just-implement", scope: ["a.txt"] })],
@@ -435,7 +436,13 @@ function testSingleTimeoutFlake() {
             expect(
               harness.calls.filter((c) => fakeTurnIdentity(c).step === "infra"),
             ).toHaveLength(0);
-            expect(records.some((r) => r.step === "gate-flake")).toBe(true);
+            expect(records.filter((r) => r.step === "gate-flake")).toHaveLength(
+              0,
+            );
+            expect(records.filter((r) => r.step === "park")).toHaveLength(0);
+            expect(
+              records.find((r) => r.step === "checks")?.checks?.[0]?.summary,
+            ).toContain("host-load note: passed alone after timed out");
             expect(state.tasks.a!.status).toBe("merged");
           },
         });

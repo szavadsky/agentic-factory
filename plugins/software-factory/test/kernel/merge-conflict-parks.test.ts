@@ -32,9 +32,18 @@ async function handsOffToStewardPart1(
   harness.script(scriptStewardResolve("steward-resolved"), {
     when: whenTurn({ step: "steward" }),
   });
-  const scope = await dispatchConflict(repo, goal, checkout, harness, {
-    task: ["conflict.txt"],
-  });
+  const scope = await dispatchConflict(
+    repo,
+    goal,
+    checkout,
+    harness,
+    {
+      task: ["conflict.txt"],
+    },
+    (runtime) => {
+      runtime.configs.run.onInfra = "stop";
+    },
+  );
   return { scope, records: await recordsOf(scope) };
 }
 
@@ -83,6 +92,7 @@ async function parksWhenStewardCannotSettlePart1(
     { task: ["conflict.txt"] },
     (started) => {
       runtime = started;
+      started.configs.run.onInfra = "stop";
     },
   );
   return { scope, records: await recordsOf(scope) };
@@ -114,10 +124,19 @@ async function routesOnlyTheConflictPart1(
   harness.script(scriptStewardResolve("steward-resolved"), {
     when: whenTurn({ step: "steward" }),
   });
-  const scope = await dispatchConflict(repo, goal, checkout, harness, {
-    alpha: ["conflict.txt"],
-    beta: ["clean.txt"],
-  });
+  const scope = await dispatchConflict(
+    repo,
+    goal,
+    checkout,
+    harness,
+    {
+      alpha: ["conflict.txt"],
+      beta: ["clean.txt"],
+    },
+    (runtime) => {
+      runtime.configs.run.onInfra = "stop";
+    },
+  );
   return { scope, records: await recordsOf(scope) };
 }
 

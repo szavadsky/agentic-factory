@@ -1,5 +1,6 @@
 /** The steward's merge attempt: worktree, turn and settle. */
 
+import path from "node:path";
 import { commitAll } from "../../core/git/commit.js";
 import { git } from "../../core/git/exec.js";
 import {
@@ -354,7 +355,14 @@ async function runStewardTurn(
 ): Promise<{
   result: Awaited<ReturnType<typeof runAgentTurn>>;
 }> {
-  const target = boundaryTarget(runtime, "steward");
+  // The wave shares one session across worktrees; only a session recorded in
+  // this checkout may pick the leg or resume here.
+  const localSession =
+    session !== undefined &&
+    path.resolve(session.cwd) === path.resolve(ensured.path)
+      ? session
+      : undefined;
+  const target = boundaryTarget(runtime, "steward", undefined, localSession);
   const base = records
     .filter((r) => r.slug === task.slug && r.actor === "agent" && r.base)
     .sort((a, b) => b.seq - a.seq)[0]?.base;
@@ -382,7 +390,7 @@ async function runStewardTurn(
     vars,
     expectation: KERNEL_TURN_STEPS.steward,
     outcomeSchema: kernelStepOutcomeSchema("steward"),
-    session,
+    session: localSession,
     settle: stewardSettle(runtime, task, iteration, state.round, ensured),
   });
   return { result };

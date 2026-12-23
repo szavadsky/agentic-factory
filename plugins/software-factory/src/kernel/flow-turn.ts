@@ -173,6 +173,8 @@ export async function runTurn(
     state.cleanlinessRevision === true && step.prompt === "implementer"
       ? [runtime.prompts.render("cleanliness-revision").trim()]
       : [];
+  const goalNote = run.goalNote;
+  if (goalNote?.lines.length) appendMessages.push(goalNote.lines.join("\n"));
   return runAgentTurn(runtime, {
     target,
     cwd: run.turnCwd!,
@@ -184,6 +186,7 @@ export async function runTurn(
         : { outcomePath: step.outcomePath }),
       base: run.baseHash,
       taskHash: materialHash(task),
+      ...(goalNote?.changes.length ? { goalChanges: goalNote.changes } : {}),
     },
     vars: run.vars!,
     semaphores: step.semaphores,

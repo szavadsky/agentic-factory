@@ -1,12 +1,19 @@
+import fs from "node:fs";
 import path from "node:path";
-import { logger } from "../core/logger.js";
 import {
   worktreeConflictDetail,
   worktreeConflicts,
 } from "../core/git/merge.js";
+import { logger } from "../core/logger.js";
+import { hostOs } from "../core/os/index.js";
+import { currentLaunchId } from "../core/seam-marker.js";
+import { launchIdentityFor, launchStepDir } from "./agent/launch-folder.js";
+import {
+  deliveredOutcomeFile,
+  presentedOutcomePath,
+} from "./agent/launch-folder-records.js";
 import { BASELINE_INFRA_STEP } from "./baseline-state.js";
 import { formatCause } from "./cause.js";
-import { currentLaunchId } from "../core/seam-marker.js";
 import { commitStep } from "./flow-commit.js";
 import { deliveredIngestionComplete, ingestionStepIds } from "./ingestion.js";
 import { OutcomeInvalidError, readDeliveredOutcome } from "./outcome.js";
@@ -22,7 +29,6 @@ import {
   type StepRecord,
 } from "./types.js";
 import { ensureTaskWorktree, prepareIntegrationCheckout } from "./worktree.js";
-import { hostOs } from "../core/os/index.js";
 
 interface SettledRecords {
   closed: number;
@@ -67,7 +73,7 @@ interface CloseUnendedOptions {
   /** Seal already-ended records read-only too (launch recovery only). */
   sealEnded: boolean;
   /** Recovery adopts valid completed ingestion outcomes instead of crashing them. */
-  adoptOutcome?: (record: StepRecord) => Outcome | undefined;
+  adoptOutcome?: (record: StepRecord) => AdoptedOutcome | undefined;
   /** Slugs whose in-flight turns this launch owns; their records stay open. */
   skipSlugs?: ReadonlySet<string>;
   /** Dispatch only: records stamped by this launch stay open. */
@@ -79,6 +85,13 @@ interface CloseUnendedOptions {
    * owner is provably live are neither sealed nor tree-committed.
    */
   ownerOs?: OwnerLivenessOs;
+}
+
+/** A delivered outcome and the file it was read from, beside the record's own. */
+interface AdoptedOutcome {
+  outcome: Outcome;
+  file: string;
+  recordFile: string;
 }
 
 /**
@@ -100,15 +113,24 @@ function deliveredIngestionOutcome(
   runtime: KernelRuntime,
   steps: ReadonlySet<string>,
   record: StepRecord,
-): Outcome | undefined {
+): AdoptedOutcome | undefined {
   if (record.actor !== "agent") return undefined;
   if (!steps.has(record.step)) return undefined;
-  const file = runtime.store.records.file(record, "outcome.yaml");
+  const recordFile = runtime.store.records.file(record, "outcome.yaml");
+  const stepDir = launchStepDir(
+    runtime.paths,
+    launchIdentityFor(runtime, record),
+    record.step,
+  );
+  const file = deliveredOutcomeFile(
+    presentedOutcomePath(runtime, record.step, recordFile, stepDir),
+    recordFile,
+  );
   try {
     const outcome = readDeliveredOutcome(file, "", outcomeSchema)?.outcome;
     if (outcome === undefined) return undefined;
     return deliveredIngestionComplete(runtime, record.step, outcome)
-      ? outcome
+      ? { outcome, file, recordFile }
       : undefined;
   } catch (err) {
     if (err instanceof OutcomeInvalidError) return undefined;
@@ -130,7 +152,7 @@ async function settleRecordDir(
   store: ArtifactStore,
   dir: Awaited<ReturnType<ArtifactStore["records"]["dirs"]>>[number],
   record: StepRecord | undefined,
-  adoptedOutcome: Outcome | undefined,
+  adopted: AdoptedOutcome | undefined,
   options: CloseUnendedOptions,
   checkedAt: string,
 ): Promise<"closed" | "adopted" | "skipped"> {
@@ -168,11 +190,14 @@ async function settleRecordDir(
     closedBy: options.closedBy,
     checkedAt,
   };
-  if (adoptedOutcome !== undefined) {
+  if (adopted !== undefined) {
+    // Parity with a finished turn: the record holds its outcome file.
+    if (adopted.file !== adopted.recordFile)
+      await fs.promises.copyFile(adopted.file, adopted.recordFile);
     await store.records.close(dir.name, {
       stop: { kind: "done" },
       ok: true,
-      outcome: adoptedOutcome,
+      outcome: adopted.outcome,
       orphan,
     });
     return "adopted";
@@ -213,14 +238,14 @@ async function closeUnendedRecords(
   options: CloseUnendedOptions,
 ): Promise<SettledRecords> {
   const openByDir = new Map<string, StepRecord>();
-  const adopted = new Map<string, Outcome>();
+  const adopted = new Map<string, AdoptedOutcome>();
   for (const record of await store.listRecords()) {
     if (record.endedAt !== undefined) continue;
     const dir = path.resolve(store.records.dir(record));
     openByDir.set(dir, record);
     if (options.adoptOutcome !== undefined) {
-      const outcome = options.adoptOutcome(record);
-      if (outcome !== undefined) adopted.set(dir, outcome);
+      const delivered = options.adoptOutcome(record);
+      if (delivered !== undefined) adopted.set(dir, delivered);
     }
   }
   const checkedAt = new Date().toISOString();

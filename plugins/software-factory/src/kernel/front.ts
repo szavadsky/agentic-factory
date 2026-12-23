@@ -1,4 +1,5 @@
 import type { SessionRef } from "../harness/types.js";
+import type { StepEnv } from "./acceptance/types.js";
 import { runAgentTurn } from "./agent.js";
 import { formatStop, infraCause } from "./cause.js";
 import {
@@ -65,7 +66,7 @@ const CLASS_FILE = "class.yaml";
  * back to a default flow.
  */
 function frontTaskFlowFinding(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   cls: FrontClass["class"],
   task: TaskFile,
 ): string | undefined {
@@ -97,7 +98,7 @@ class FrontError extends Error {
  * malformation is the post-turn validation's finding and reads as none here.
  */
 function frontTaskFinding(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   cls: FrontClass["class"],
   slug: string,
   text: string,
@@ -114,15 +115,14 @@ function frontTaskFinding(
 
 /**
  * The class and type findings a front turn can repair in-session, so a task
- * naming a type no config carries earns the delivery-repair ask instead of
- * ending the launch as infra. Unreadable artefacts and graph findings stay
- * with `validateFrontTasks`: this names only what the front's own files say
- * about its class, and the repair asks it to correct them.
+ * naming a type no config carries earns the delivery-repair ask, not an infra
+ * stop. Unreadable artefacts and graph findings stay with `validateFrontTasks`:
+ * this names only what the front's own files say about its class.
  */
-async function frontTypeFindings(runtime: KernelRuntime): Promise<string[]> {
+export async function frontTypeFindings(env: StepEnv): Promise<string[]> {
   let cls: FrontClass | null;
   try {
-    cls = readFrontClass(runtime);
+    cls = readFrontClass(env);
   } catch (err) {
     // A malformed class.yaml is the post-turn check's finding.
     if (err instanceof FrontClassError) return [];
@@ -131,8 +131,8 @@ async function frontTypeFindings(runtime: KernelRuntime): Promise<string[]> {
   // A bigger class writes no task, so it has no front file to check.
   if (!cls || cls.class === "bigger") return [];
   const findings: string[] = [];
-  for (const [slug, text] of await runtime.store.tasks.texts()) {
-    const finding = frontTaskFinding(runtime, cls.class, slug, text);
+  for (const [slug, text] of await env.store.tasks.texts()) {
+    const finding = frontTaskFinding(env, cls.class, slug, text);
     if (finding) findings.push(finding);
   }
   return findings;
@@ -284,7 +284,7 @@ async function runFrontTurn(
           ...(session ? { session } : {}),
           expectation: KERNEL_TURN_STEPS.front,
           outcomeSchema: kernelStepOutcomeSchema("front"),
-          validate: () => frontTypeFindings(runtime),
+          checks: [{ kind: "front-types" }],
         }),
       ),
   );
@@ -302,13 +302,15 @@ function frontTurnFailure(
       action: "infra",
       cause: `front turn stopped on infrastructure: ${infraCause(outage)}`,
       stopCause: outage.cause,
+      stopDetails: outage.details,
     };
   }
   if (!result.outcome) {
     return {
       action: "infra",
       cause: `front turn produced no outcome (${formatStop(result.record.stop)})`,
-      ...(stop && stop.kind === "infra" ? { stopCause: stop.cause } : {}),
+      stopCause: stop?.kind === "infra" ? stop.cause : undefined,
+      stopDetails: stop?.kind === "infra" ? stop.details : undefined,
     };
   }
   if (result.outcome.status === "blocked") {
@@ -338,7 +340,8 @@ async function triageBiggerGoal(
     action: triage.blocked ? "blocked" : "infra",
     cause: triage.cause,
     step: "intent",
-    ...(triage.stopCause !== undefined ? { stopCause: triage.stopCause } : {}),
+    stopCause: triage.stopCause,
+    stopDetails: triage.stopDetails,
   };
 }
 

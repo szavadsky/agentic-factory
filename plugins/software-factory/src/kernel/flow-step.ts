@@ -174,7 +174,7 @@ async function syncTurn(run: StepRun): Promise<TaskActionResult | undefined> {
   if (synced.kind === "refused") return {};
   if (synced.kind === "conflict") {
     if (isVerdictStep(run.step)) {
-      await recordSyncConflict(run.runtime, meta, synced.paths, synced.detail);
+      await recordSyncConflict(run.runtime, meta, synced.paths);
       return {};
     }
     run.pendingResolve = conflictedRepos(synced.repos);

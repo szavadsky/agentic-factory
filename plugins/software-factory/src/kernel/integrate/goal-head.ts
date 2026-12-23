@@ -9,15 +9,10 @@ import {
   recordGoalGateRun,
 } from "../gate-identity-ledger.js";
 import { judgedTree } from "../gate-tree.js";
-import {
-  newGateFailures,
-  newRedChecks,
-  reapGateProcesses,
-  runGates,
-} from "../gates.js";
-import { isTimeoutGate, markInfraGates } from "../infra-gates.js";
+import { newRedChecks, reapGateProcesses, runGates } from "../gates.js";
+import { markInfraGates } from "../infra-gates.js";
 import { fastTierOnly } from "../slow-fast.js";
-import { adjudicateInfraChecks, rerunGateSubset } from "../infra-verdict.js";
+import { adjudicateInfraChecks } from "../infra-verdict.js";
 import { integrationExclusive } from "../integration-lock.js";
 import { finishChecks, finishWithInfraError, scriptMeta } from "../record.js";
 import type { KernelRuntime, StepRecord } from "../types.js";
@@ -67,22 +62,6 @@ async function runGoalHeadScratchChecks(
     try {
       let checks = await runGates(runtime, scratch, fastTierOnly(runtime));
       markInfraGates(checks);
-      const timedOut = newGateFailures(checks, preexisting).filter(
-        isTimeoutGate,
-      );
-      if (timedOut.length > 0) {
-        const targets = new Set(timedOut.map((check) => check.name));
-        checks = await rerunGateSubset(
-          runtime,
-          scratch,
-          tree,
-          checks,
-          targets,
-          {
-            replaceInfraFor: targets,
-          },
-        );
-      }
       const judgedChecks = await adjudicateInfraChecks(
         runtime,
         iteration,

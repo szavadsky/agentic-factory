@@ -1,18 +1,17 @@
 /** Which PMs a saga runs: one per epic with a plan, plus the goal's top PM. */
 
+import type { StepEnv } from "../acceptance/types.js";
 import type { Steer } from "../mailbox.js";
 import { goalPlan, type PlanFile, resolvePlan } from "../plan-file.js";
 import { DEFAULT_HIERARCHY_DEPTH, type KernelRuntime } from "../types.js";
 import type { PmScope, SteerScopeGroup } from "./types.js";
+import type { ClaimedSteer } from "./turn-check-types.js";
 
 /** The goal-level PM, the scope a depth-1 goal has and every saga's top turn. */
 export const GOAL_PM_SCOPE: PmScope = { kind: "goal" };
 
 /** The plan file one PM scope owns. */
-export function scopePlanFile(
-  runtime: KernelRuntime,
-  scope: PmScope,
-): PlanFile {
+export function scopePlanFile(runtime: StepEnv, scope: PmScope): PlanFile {
   return scope.kind === "epic"
     ? resolvePlan(runtime.store.goalDir, { kind: "epic", epic: scope.epic })
     : goalPlan(runtime.store.goalDir);
@@ -32,7 +31,7 @@ export function pmScopeKey(scope: PmScope): string {
  * The PMs a saga runs below the top: one per active epic whose plan exists,
  * in epic order. Depth 1 has no epic PMs, so the single PM keeps the goal.
  */
-export function epicPmScopes(runtime: KernelRuntime): PmScope[] {
+export function epicPmScopes(runtime: StepEnv): PmScope[] {
   if (
     (runtime.configs.process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH) !== 2
   )
@@ -50,7 +49,7 @@ export function epicPmScopes(runtime: KernelRuntime): PmScope[] {
  * Every active epic the register names, plan or not: a steer may belong to an
  * epic whose plan the top-down pass has not written yet.
  */
-export function registeredEpicNames(runtime: KernelRuntime): Set<string> {
+export function registeredEpicNames(runtime: StepEnv): Set<string> {
   if (
     (runtime.configs.process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH) !== 2
   )
@@ -64,7 +63,7 @@ export function registeredEpicNames(runtime: KernelRuntime): Set<string> {
 
 /** The epic a steer belongs to, when a PM owns that epic's plan. */
 function steeredEpic(
-  steer: Steer,
+  steer: ClaimedSteer,
   epics: ReadonlySet<string>,
 ): string | undefined {
   return steer.epic !== undefined && epics.has(steer.epic)
@@ -77,7 +76,7 @@ function steeredEpic(
  * PM, otherwise the goal. The same rule `steerScopeGroups` batches by, so a
  * live turn can tell whether an arriving steer is its own.
  */
-export function steerScopeOf(runtime: KernelRuntime, steer: Steer): PmScope {
+export function steerScopeOf(runtime: StepEnv, steer: Steer): PmScope {
   const epic = steerEpicOf(runtime, [steer]).get(steer.id);
   return epic === undefined ? GOAL_PM_SCOPE : { kind: "epic", epic };
 }
@@ -87,8 +86,8 @@ export function steerScopeOf(runtime: KernelRuntime, steer: Steer): PmScope {
  * a PM, otherwise the goal. An epic steer never falls through to another epic.
  */
 export function steerEpicOf(
-  runtime: KernelRuntime,
-  steers: readonly Steer[],
+  runtime: StepEnv,
+  steers: readonly ClaimedSteer[],
 ): Map<string, string> {
   const epics = registeredEpicNames(runtime);
   const out = new Map<string, string>();
@@ -104,7 +103,7 @@ export function steerEpicOf(
  * Empty groups are dropped: a batch never spends a PM turn on nothing.
  */
 export function steerScopeGroups(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   steers: readonly Steer[],
 ): SteerScopeGroup[] {
   const epicOf = steerEpicOf(runtime, steers);

@@ -337,7 +337,10 @@ describe("normal-landing merge gate retry", () => {
       );
       expect(infraCalls).toHaveLength(1);
       expect(infraPrompt).toContain("merge-checks");
-      expect(infraPrompt).toContain("timed out twice");
+      expect(infraPrompt).toContain("(timed out, again when run alone");
+      expect(infraPrompt).toContain("first run: timed out after 0.2s");
+      // One gate run and its run alone; no further retry.
+      expect(runs(timedOut)).toBe(2);
     } finally {
       cleanupFlowRepo(repo);
       cleanupProbe(timedOut);

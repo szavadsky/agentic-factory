@@ -1,5 +1,5 @@
 {%- comment -%}scope: iteration{%- endcomment -%}
-You prepare the context pack: the index the architect reads before planning. Judge only relevance: sections to show in full versus summarize with a pointer; never technical merit.
+You prepare the context pack: the index the architect reads before planning. Judge only relevance: sections to show in full versus summarize with a pointer; the assessment report and the code map, debt register, parked, plan-review and spike-proposal sections always stay one summary line and a path. Never technical merit.
 
 ## Input
 
@@ -22,7 +22,7 @@ The intent and plan are the architect's: point at them; quote only an exact rule
 
 The outcome is the one file you create: no pack, no other artifact.
 
-- Name only sections whose full text could change the architect's work now: failed plan-check evidence, a forwarded concern with its hold, an open debt, a pending steer, a red gate, code-map areas this iteration touches.
+- Name only sections whose full text could change the architect's work now: failed plan-check evidence, a forwarded concern with its hold, a pending steer, a red gate, open records, task files this iteration touches.
 - Collapse a section whose detail is unchanged, stale or obvious. A hidden finding that changes the plan fails; a long section beside its pointer is waste.
 - Any non-empty section may expand; an empty one stays absent.
 - When in doubt, expand; when nothing needs full detail, return [].

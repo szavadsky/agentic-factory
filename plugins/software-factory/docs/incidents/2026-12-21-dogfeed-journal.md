@@ -72,18 +72,16 @@ escape path, and disposition.
 - **Class:** buggy (gate env dirs never removed; `/tmp/factory-tests-*`
   runner-scratch leftovers from killed/interrupted runs also linger); no
   defect at the two `/tmp` sites named by the intent.
-- **Escape path:** `gate-scratch-reclaim` removes only dirs the run itself
-  created that exactly one gate declares, after every gate of the run exited;
-  pre-existing dirs, absolute or escaping dirs, and dirs shared by two gates
-  stay; an unresolved path is reported once to infra.
-- **Disposition:** gate env dir leak parked to `gate-scratch-reclaim`
-  (dogfeed, after foundation-gates); the two `/tmp` sites named by the intent
+- **Escape path:** removing the task worktree removes its gate scratch with it.
+- **Disposition:** parked: scratch goes with its worktree. The
+  `gate-scratch-reclaim` task and its two follow-ups are cancelled: after four
+  rounds it was 2,120 added lines with a false red from early deletion, against
+  4K to 180K of scratch per worktree. The two `/tmp` sites named by the intent
   closed as already fixed in `finally`. `/tmp/factory-tests-*` leftovers
   recover only through a later `gates.sh` run against the same temp root
-  (`/tmp`) with a proven-dead stamp after 360 minutes; the gap that configured
-  gates sweep `.cache/gate` instead of `/tmp` is parked with reason to the
-  dogfeed milestone, not `reclaim-sweep-points` (the worktree sweep does not
-  cover `/tmp`).
+  (`/tmp`) with a proven-dead stamp after 360 minutes; that gap stays parked
+  to the dogfeed milestone, not `reclaim-sweep-points` (the worktree sweep
+  does not cover `/tmp`).
 
 ## 3. Reclaim sweep points
 
@@ -555,7 +553,7 @@ escape path, and disposition.
       `fs.rmSync(goalDir, { recursive: true, force: true })` over ~15,003
       seeded files under Bun's default hook timeout (QA r1 reproduced 2 fails
       in 4 runs at load 17-22: `a beforeEach/afterEach hook timed out for this
-      test` with all 20 expects executed). Empirically verified on Bun 1.4.5
+      test` with all 20 expects executed). Empirically verified on the then-pinned Bun
       that `setDefaultTimeout` covers both async and synchronous `afterEach`
       hooks with and without `--timeout` (overriding a tighter CLI
       `--timeout`). Verified 5/5 consecutive isolated runs without `--timeout` (17.81s, 9.91s, 10.31s, 8.93s, 6.63s at load 10.87-12.86) and 8/8 concurrent copies (16.61s-17.03s at load 9.57->11.56).
@@ -799,3 +797,122 @@ escape path, and disposition.
   quarantine and no timing change. The load-only direct-run timeouts are
   closed on evidence with no timing change: the suite runner's 60s per-test
   timeout replaces Bun's 5s default on gate runs.
+
+## 24. Hanging acpx stubs exit 13 on Bun 1.5.0
+
+- **Symptom:** after passing the `655e75a96c` sweep, five cases went red on
+  `b1bbea9c1e`, identically in solo runs, each within 600ms:
+  - `test/harness/acpx-adapter-harness-3.test.ts`, "keeps an abort timeout over
+    a parsed result": stop `done` instead of the abort timeout.
+  - same file, "names the response tier when silence outlives the first-frame
+    bound": `infra` `crash` (`exit 13`) instead of the response timeout.
+  - same file, "ends a silent unprobeable turn at the no-progress tier instead
+    of waiting for abort": ended after `131ms`, below two no-progress rounds.
+  - same file, "abort kills the prompt child and reports cancelled": `crash`
+    (`exit 13`) instead of `cancelled`; not named in concern `c-f2ce4415df`.
+  - `test/kernel/probe-kernel-wall.test.ts`, "an acpx silent turn ends at the
+    no-progress tier naming unprobeable": cause `crash` instead of `timeout`.
+- **Evidence:** all five reproduced in isolation on `c5137f4c9e` at load 11 with Bun `1.5.0`. A
+  script holding only `await new Promise(() => {})` exits 13 there ("Detected
+  unsettled top-level await"). The host's Bun binary was replaced on 2026-12-22
+  at 21:31Z, between the green QA round (ended 20:25Z) and the red one (22:20Z),
+  while `package.json` still pinned the previous release. After the fix both files passed 20/20
+  in five consecutive runs (25.9s-35.9s, load 32 -> 15).
+- **Class:** all five buggy (test stubs relied on a never-settling top-level
+  await to keep the process alive). None is flaky or load-dependent.
+- **Escape path:** all five hang through `STUB_HANG`
+  (`test/helpers/stub-exe.ts`), whose interval keeps the stub alive until the
+  harness kills it; a harness that never kills it still reds at the case bound.
+- **Disposition:** all five fixed in `acpx-harness-probe-repair`; no timing
+  budget changed, none quarantined.
+
+## 25. A gate the host failed was judged as the task's
+
+- **Symptom:** a gate that timed out under load was adjudicated as if the task
+  had caused it, which fed per-case timing repairs since iteration 1.
+- **Evidence:** entries 10 to 22. A timed-out gate or a refused semaphore wait was retried beside the same peers, and a host-killed gate (`exit 137`, or a signal) was an ordinary red. `c-6ee2a6457c`: two slow gates hold
+  `tests-gate` at once while `scripts/run-tests.ts` gives slow suites one host
+  slot, so the second waits inside its own wall (`slotWaitBudgetMs`,
+  `remainingSuiteTimeoutSec`); direct runs measured total against test wall at
+  1813 s against 967 s (`agent-flow`), 1605 s against 568 s (`merge-landing`)
+  and 1479 s against 159 s (`cli-tooling`).
+- **Class:** buggy (host failure and tree failure were not told apart).
+- **Escape path:** a gate that times out, cannot start, is killed by the host or
+  is refused its semaphore wait runs once more holding every slot of its
+  semaphores, before any adjudication (`src/kernel/gate-alone.ts`). A pass
+  alone is green with a host-load note; a host failure alone goes to the infra
+  turn with both logs. The wait for every slot is bounded at one hour. The hold
+  covers this kernel's gates only: test runs other processes start still share
+  the host slots, and a gate naming no semaphore just runs again.
+- **Disposition:** fixed by `gate-rerun-alone`.
+  - `c-6ee2a6457c`: valid. The run alone leaves no peer gate to queue behind, so
+    a queue-only failure clears with a load note. No wall changed and no suite
+    was split.
+  - `01216-i4-full-tests-gate-failures-repair-qa-r3#3`
+    (`merge-conflict-parks.test.ts`, `merge-conflict-steward.test.ts` at the
+    60 s cap): widened bound. `cicd-repair-9` (`1499344bf`) raised their
+    per-case bounds to 180 s; no further per-case change. A later sweep red in
+    either file is judged by the run alone.
+
+## 26. Integration gate reds: PM delta hydration and prompts render inventory
+
+- **Symptom:** on merged base tip `b444b4665` the slow gates stayed red:
+  `test/kernel/pm-delta-hydration.test.ts` failed 3 of 7 (`names every change
+  kind, omits unchanged tasks, and shrinks the recorded bytes` — secondPrompt
+  33110 bytes against firstPrompt 33024; `omits a task the accepted first turn
+  created, once derive registers it` — the visible prompt still contained
+  `- created |`; `keeps naming a change after a rejected rung, because the
+  baseline did not advance` — the visible prompt still contained `- keep |`),
+  and `test/cli/prompts.test.ts` failed 2 of 14 (`writes one file per render
+  under --out` saw an extra `cleanliness-revision.md`; `factory prompts config
+  guide > runs each documented command and prefers the repo shadow over the
+  process promptsDir` expected `prompts: 59 render(s)` and received 60).
+- **Evidence:** both reproduced in isolation on `b444b4665` (pm-delta 4 pass /
+  3 fail; prompts.test.ts plus prompt-contract-dry-run.test.ts 2 fail). The PM
+  cases failed because a resumed turn rendered both asks eagerly into one
+  launch-folder step directory: the resumed ask prepared the `task_changes`
+  delta, then the `resumed-denovo` fallback (absent a template, the initial
+  `pm` prompt) prepared the full `existing_tasks` list into the same folder,
+  so the visible prompt read the full list. The prompts cases failed because
+  the test's hardcoded `CONFIGURED_PROMPTS` list omitted the messages template
+  `cleanliness-revision` that `7c8770e9d` moved into `top/messages` and added
+  to `RAW_PROMPTS`.
+- **Class:** both buggy, deterministic in isolation; neither is load-only or
+  flaky. The PM cases are a launch-folder eager-preparation bug; the prompts
+  cases are a stale hardcoded test inventory.
+- **Escape path:** the resumed turn's fallback de-novo ask renders lazily only
+  when a lost resume takes it, so the resumed ask's prepared files are not
+  clobbered and the excluded fallback content is not visible in the resumed
+  ask. The prompts test derives its expected render names from
+  `dryRunRenderNames`, the dry run's single render-inventory definition, rather
+  than a duplicated list and count.
+- **Disposition:** fixed on the task tip; the 3 pm-delta cases and the 2
+  prompts cases pass, with no quarantine and no timing change. The acpx
+  abort/silence cases named in concern `c-2d37230a3a` are out of this task's
+  scope and remain owned by `acpx-harness-probe-repair` (entry 24).
+
+## 27. Provider retry notices held a silent turn to the abort wall
+
+- **Symptom:** during a network outage a turn with `noProgressMs` 60000 ended
+  on `abort timeout 300000ms exceeded` instead of the no-progress tier.
+- **Evidence:** the acpx stream carried only `session_info_update` frames with
+  `_meta["opencode/retry"]`, in pairs: the error (`provider.transport`,
+  `EAI_AGAIN`), then `null` when the next attempt starts.
+  `src/harness/acpx/turn/process-run.ts` counted every stdout chunk as
+  progress. A test emitting only such pairs ended on tier `abort` before the
+  fix.
+- **Class:** buggy (liveness notices counted as turn progress).
+- **Escape path:** `test/harness/acpx-turn-liveness.test.ts`, "ends a turn
+  receiving only provider retry notices at the no-progress tier" and "counts
+  genuine frames that arrive with retry notices as progress".
+- **Disposition:** fixed by `acpx-harness-probe-residual`. Only a complete line
+  that is not an `<agent>/retry` notice restarts the tiers; the tier still ends
+  the turn after three silent `noProgressMs` windows.
+- **Residual from entry 24** (`c-3926542f79`, debt
+  `01377-i4-infra-wait-default-implement-r1#1`): the five cases are buggy, fixed
+  there, and stay fixed. Their two files and the liveness file passed 28/28 in
+  five consecutive runs (32.2s-38.4s, load 5.7-10.8); none is quarantined and no
+  timing budget changed.
+- **Slow gates** (`fc-75a10a27d6`, `fc-c4e56cbbb5`, `fc-0b62ad3928`,
+  `fc-3768d3d089`, `fc-8c71e5dd9f`): `agent-flow` 930 pass, 0 fail;
+  `runtime-harness` 820 pass, 28 skip, 0 fail. No red remains.

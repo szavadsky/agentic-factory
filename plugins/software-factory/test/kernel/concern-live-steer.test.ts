@@ -280,6 +280,7 @@ describe("late steer in a running concern flight", () => {
       let calls = 0;
       let holdAtRetry: boolean | undefined;
       let inboxAtRetry: boolean | undefined;
+      let retryAsk: string | undefined;
       const pm: FakeTurnHandler = async (req, ctx) => {
         calls += 1;
         if (calls === 1) {
@@ -288,6 +289,7 @@ describe("late steer in a running concern flight", () => {
         } else {
           holdAtRetry = fs.existsSync(holdPath);
           inboxAtRetry = inboxHas(runtime, "s9");
+          retryAsk = promptWithFolder(req);
           amendGamma(runtime, "gamma stays small");
         }
         writeHold(runtime, CONCERN_ID, []);
@@ -321,6 +323,16 @@ describe("late steer in a running concern flight", () => {
       // it and the steer stayed queued until the accepted rung answered it.
       expect(holdAtRetry).toBe(false);
       expect(inboxAtRetry).toBe(true);
+      // The repair rung's steers index is the one-line `- id (file): first
+      // line` list, never the full indented steer body.
+      const indexMarker = "## steps/pm/context/steers_index.md\n\n";
+      const indexAt = (retryAsk ?? "").indexOf(indexMarker);
+      expect(indexAt).toBeGreaterThan(-1);
+      expect(
+        (retryAsk ?? "")
+          .slice(indexAt + indexMarker.length)
+          .startsWith("- s9 (mailbox/inbox/s9.md): Keep gamma small."),
+      ).toBe(true);
       expect(inboxHas(runtime, "s9")).toBe(false);
       expect(outboxOf(runtime, "s9")).toContain("gamma kept small");
       const records = await runtime.store.listRecords();

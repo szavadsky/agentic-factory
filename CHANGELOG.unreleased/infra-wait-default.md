@@ -1,0 +1,1 @@
+- Launch infra handling now defaults to `wait-and-retry` (including readiness timeouts, retried on the same leg then the next) and is bounded by `limits.infraWaitSeconds` (default 600), ending the launch resumably with one operator message when spent.

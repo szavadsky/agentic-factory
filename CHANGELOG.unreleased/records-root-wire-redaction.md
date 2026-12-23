@@ -1,0 +1,1 @@
+- Turns outside `recordsGrant` no longer see the kernel records root in their launch folder or prompt, in absolute or relative spelling: their outcome is written inside the launch folder, the record files their prompt names are redacted copies in that folder, and a relaunch still adopts a killed ingestion turn's delivered outcome. Granted steps still see the records root.

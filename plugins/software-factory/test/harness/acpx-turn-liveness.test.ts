@@ -74,6 +74,95 @@ function streamedProgress(): void {
   }, 60_000);
 }
 
+/** One `session_info_update` line carrying an adapter's retry notice: set while the provider is retried, null when the attempt starts. */
+function retryLine(retry: object | null): string {
+  return `${JSON.stringify({
+    jsonrpc: "2.0",
+    method: "session/update",
+    params: {
+      sessionId: "liveness",
+      update: {
+        sessionUpdate: "session_info_update",
+        _meta: { "fakeagent/retry": retry },
+      },
+    },
+  })}\n`;
+}
+
+const RETRY_PAIR =
+  retryLine({
+    attempt: 2,
+    error: {
+      type: "provider.transport",
+      message: "getaddrinfo EAI_AGAIN provider.invalid",
+    },
+  }) + retryLine(null);
+
+function providerRetryNotices(): void {
+  it("ends a turn receiving only provider retry notices at the no-progress tier", async () => {
+    const dir = makeTmp("acpx-retry-only-");
+    try {
+      const script = path.join(dir, "retry-only.js");
+      // Each pair lands in two writes, so a frame split across chunks is
+      // covered too: neither half may restart the silence count.
+      fs.writeFileSync(
+        script,
+        `const fs = require("node:fs");
+const pair = ${JSON.stringify(RETRY_PAIR)};
+let half = 0;
+setInterval(() => {
+  fs.writeSync(1, half === 0 ? pair.slice(0, 40) : pair.slice(40));
+  half = 1 - half;
+}, 50);
+`,
+      );
+      const timeouts = { responseMs: 0, noProgressMs: 400, abortMs: 30_000 };
+      const { pending } = runScript(dir, script, timeouts, "retry-only");
+      const result = await pending;
+      expect(result.timedOut).toBe(true);
+      expect(result.timeoutTier).toBe("no-progress");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("counts genuine frames that arrive with retry notices as progress", async () => {
+    const dir = makeTmp("acpx-retry-progress-");
+    try {
+      const script = path.join(dir, "retry-progress.js");
+      const thought = `${JSON.stringify({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: {
+          sessionId: "liveness",
+          update: {
+            sessionUpdate: "agent_thought_chunk",
+            content: { type: "text", text: "working" },
+          },
+        },
+      })}\n`;
+      // The genuine frame shares its chunk with the notices for 1.5s, past
+      // the 1.2s that three silent 400ms windows would end the turn at.
+      fs.writeFileSync(
+        script,
+        `const fs = require("node:fs");
+for (let tick = 0; tick < 20; tick += 1) {
+  await new Promise((resolve) => setTimeout(resolve, 75));
+  fs.writeSync(1, ${JSON.stringify(RETRY_PAIR + thought)});
+}
+`,
+      );
+      const timeouts = { responseMs: 0, noProgressMs: 400, abortMs: 30_000 };
+      const { pending } = runScript(dir, script, timeouts, "retry-progress");
+      const result = await pending;
+      expect(result.timedOut).toBe(false);
+      expect(result.code).toBe(0);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+}
+
 function openToolCallSilence(): void {
   it("keeps an open tool call alive through a long silent stretch", async () => {
     const dir = makeTmp("acpx-tool-call-");
@@ -283,6 +372,7 @@ function normalExitSurvivor(): void {
 describe("acpx turn liveness", () => {
   silentTurn();
   streamedProgress();
+  providerRetryNotices();
   openToolCallSilence();
   externalKill();
   normalExitSurvivor();

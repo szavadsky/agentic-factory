@@ -112,8 +112,7 @@ function registerCliDispatchPart1(): void {
       expect(lines.join("\n")).toContain(
         "factory run --repo <path> --goal <name>",
       );
-      expect(lines.join("\n")).toContain("missing or red pin");
-      expect(lines.join("\n")).toContain("prompt-contract preflight findings");
+      expect(lines.join("\n")).toContain("red pin gate warn in status");
     } finally {
       console.log = original;
     }
@@ -122,14 +121,7 @@ function registerCliDispatchPart1(): void {
   it("generates each command's help from its definitions", async () => {
     const cases: Array<[string, string[]]> = [
       ["init", ["--repo <path>", "--goal <name>", "[--intent <file>]"]],
-      [
-        "run",
-        [
-          "[--iterations N]",
-          "[--run-config <path>]",
-          "[--pin-gate-override <reason>]",
-        ],
-      ],
+      ["run", ["[--iterations N]", "[--run-config <path>]"]],
       ["status", ["[--json]"]],
       ["steer", ["<file | ->"]],
       [

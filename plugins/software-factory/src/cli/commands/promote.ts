@@ -2,8 +2,8 @@
  * `bootstrap/promote.sh`'s body: gate one commit on a clean export and, when
  * the gate is all-pass, link it as the pins root's `current`. The gate result
  * is written to the pin's `gate.yaml`; only an all-pass pin becomes `current`,
- * and a red pin is still recorded (and kept off `current`) so `pinRefusal`
- * bars a launch from it.
+ * and a red pin is still recorded (and kept off `current`) so `pinFinding`
+ * can warn on it.
  *
  * The gate is every gate the repo declares: typecheck, the suite, format,
  * lint and schema-validation. The package scripts the fast gates run
@@ -312,7 +312,7 @@ function linkByGate(gate: PinGate, pins: string, build: string): boolean {
     logger.error(`pin gate red: ${build} (${recorded}); not linked as current`);
     if (currentBuild(pins) === build) {
       logger.error(
-        "current still points at this red pin; factory run refuses it until a green promote",
+        "current still points at this red pin; factory run warns on it until a green promote",
       );
     }
     return false;

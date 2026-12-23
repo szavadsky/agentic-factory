@@ -1,5 +1,6 @@
 /** One appender per pack section. */
 
+import { artifactSummary } from "../agent/prepared-context.js";
 import { formatCause } from "../cause.js";
 import type { OpenDebt } from "../derive.js";
 import { openTask } from "../derive.js";
@@ -7,10 +8,10 @@ import { renderInfraSection } from "../infra.js";
 import type { WasteSpikeProposal } from "../metrics/types.js";
 import type { PromptLibrary } from "../prompts.js";
 import type { ReportTask, ReportView, State } from "../types.js";
+import { cappedSummary, forwardedLine } from "./bounds.js";
 import { formatScope } from "./code-map.js";
-import { forwardedLine } from "./bounds.js";
-import { formatPlanFinding, numberedPlanFindings } from "./plan-findings.js";
 import { heldByConcern } from "./misc.js";
+import { formatPlanFinding, numberedPlanFindings } from "./plan-findings.js";
 import type { ContextPackInput, PackSection } from "./types.js";
 
 /** The headings a full section and its collapsed link share, so only the body differs. */
@@ -55,6 +56,8 @@ export function sectionHeading(
       return prompts.render("pack-parked-by-cause", {}).trimEnd();
     case "debts":
       return prompts.render("pack-debt-register", {}).trimEnd();
+    case "spikeProposals":
+      return `${SECTION_HEADINGS.spikeProposals}\n${prompts.render("pack-spike-proposals", {}).trimEnd()}`;
     default:
       return SECTION_HEADINGS[section];
   }
@@ -245,9 +248,8 @@ export function appendAssessment(
   const assessment = input.assessment?.trim();
   if (!assessment) return;
   lines.push("", SECTION_HEADINGS.assessment);
+  lines.push(`- ${cappedSummary(artifactSummary(assessment))}`);
   if (input.assessmentPath) lines.push(`- assessment: ${input.assessmentPath}`);
-  const body = assessment.replace(/^#\s+[^\n]*\n+/, "");
-  for (const line of body.split("\n")) lines.push(line);
 }
 
 /** The cause's wasted turns, named by the iteration that carried each. */
@@ -267,10 +269,7 @@ function spikeProposalsSection(
   proposals: readonly WasteSpikeProposal[],
   prompts: PromptLibrary,
 ): string {
-  const lines = [
-    SECTION_HEADINGS.spikeProposals,
-    prompts.render("pack-spike-proposals", {}).trimEnd(),
-  ];
+  const lines = [sectionHeading("spikeProposals", prompts)];
   for (const proposal of proposals) {
     lines.push(
       `- ${proposal.label}: ${proposalWasteText(proposal)} (threshold ${proposal.threshold})`,

@@ -73,7 +73,9 @@ describe("outage wait-and-retry", () => {
   }, 60_000);
 
   it("waits out quota faults and retries the step", async () => {
-    const { repo, goal } = setupFlowRepo({});
+    const { repo, goal } = setupFlowRepo({
+      limits: { infraWaitSeconds: 25_200 },
+    });
     try {
       const harness = new FakeHarness({ id: "fake" });
       harness.scriptResult(
@@ -125,7 +127,9 @@ describe("outage wait-and-retry", () => {
   }, 60_000);
 
   it("waits out pool exhaustion instead of parking", async () => {
-    const { repo, goal } = setupFlowRepo({});
+    const { repo, goal } = setupFlowRepo({
+      limits: { infraWaitSeconds: 25_200 },
+    });
     try {
       const harness = new FakeHarness({ id: "fake" });
       scriptWork(harness);
@@ -222,7 +226,7 @@ describe("outage classification at consult stops", () => {
   }, 60_000);
 
   it("marks dispatch infra with an outage fault retryable for the launch", async () => {
-    const { repo, goal } = setupFlowRepo({});
+    const { repo, goal } = setupFlowRepo({ onInfra: "stop" });
     try {
       const harness = new FakeHarness({ id: "fake" });
       for (let i = 0; i < 9; i += 1) {

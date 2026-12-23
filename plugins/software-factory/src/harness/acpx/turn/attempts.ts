@@ -278,7 +278,7 @@ export async function runPromptPhase(
   );
   const prompt =
     !resumed && context.resume !== undefined
-      ? (context.req.denovoPrompt ?? context.req.prompt)
+      ? (context.req.denovoPrompt?.() ?? context.req.prompt)
       : context.req.prompt;
   const processResult = await runPromptProcess(
     context.runtime,

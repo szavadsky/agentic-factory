@@ -2,18 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { git } from "../core/git/exec.js";
 import { porcelainStatus } from "../core/git/status.js";
-import { isOutageCause } from "../harness/fallback.js";
+import { isOutageFault } from "../harness/fallback.js";
+import type { StepEnv } from "./acceptance/types.js";
+import { artifactSummary } from "./agent/prepared-context.js";
 import { type AgentTurnResult, runAgentTurn } from "./agent.js";
 import type { IntentChange } from "./context-pack.js";
 import { boundaryTarget } from "./flow-context.js";
-import {
-  checkoutSourceFile,
-  linkedIntentSlugs,
-  intentProse,
-  parseIntentSlugs,
-  sourceReferenceTokens,
-  unannotatedSections,
-} from "./intent-slugs.js";
 import {
   editableRels,
   foreignChanges,
@@ -23,19 +17,27 @@ import {
   settleIntent,
 } from "./intent-settle.js";
 import type { IntentTurn } from "./intent-settle-types.js";
+import {
+  checkoutSourceFile,
+  intentProse,
+  linkedIntentSlugs,
+  parseIntentSlugs,
+  sourceReferenceTokens,
+  unannotatedSections,
+} from "./intent-slugs.js";
 import type { IntentSourceFile } from "./intent-slugs-types.js";
-import { formatSteerTurn, type Steer } from "./mailbox.js";
-import { INTENT_EDIT_RULE, intentRuleFinding } from "./pm/rules.js";
+import type { Steer } from "./mailbox.js";
 import {
   classifyTurn,
+  type OutageStop,
   outageStopOf,
   runWithOutageRetry,
-  type OutageStop,
 } from "./outage-retry.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
+import { INTENT_EDIT_RULE, intentRuleFinding } from "./pm/rules.js";
 import { recordDirName } from "./store.js";
-import type { KernelRuntime, StepRecord, SteerRoute } from "./types.js";
+import type { KernelRuntime, SteerRoute, StepRecord } from "./types.js";
 
 /** The intent agent's record step; a steer id names a carried steer's record. */
 const INTENT_STEP = "intent";
@@ -187,8 +189,8 @@ function annotationFindings(turn: IntentTurn, after: string): string[] {
 }
 
 /** Findings for a delivered intent edit that is missing, unchanged or foreign. */
-async function intentFindings(
-  runtime: KernelRuntime,
+export async function intentFindings(
+  runtime: StepEnv,
   turn: IntentTurn,
   outcome: { status: string },
 ): Promise<string[]> {
@@ -237,8 +239,8 @@ async function intentFindings(
 interface IntentTurnRequest {
   /** The steer id; absent on a triage turn, which is neither a task nor a steer. */
   slug?: string;
-  /** The prompt's `steer`: the formatted steer, or `none` on a triage turn. */
-  steer: string;
+  /** The routed steer; absent on a triage turn. */
+  steer?: Steer;
   /** The triage note for the intent text; absent when carrying a steer. */
   triageNote?: (intent: string) => string;
 }
@@ -326,14 +328,21 @@ async function runIntentTurn(
       vars: {
         iteration: String(iteration),
         intent_path: file,
-        steer: request.steer,
+        steer_path: request.steer
+          ? runtime.store.pathOf({ area: "goal", rel: request.steer.relPath })
+          : "",
+        steer_summary: request.steer
+          ? artifactSummary(
+              `${request.steer.id}${request.steer.urgent ? " [urgent]" : ""}: ${request.steer.text}`,
+            )
+          : "none",
         annotate: annotate ? "true" : "false",
         intent_edit_rules: INTENT_EDIT_RULE.text,
         triage_note: request.triageNote?.(before) ?? "",
       },
       expectation: KERNEL_TURN_STEPS.intent,
       outcomeSchema: kernelStepOutcomeSchema("intent"),
-      validate: (outcome) => intentFindings(runtime, turn, outcome),
+      checks: [{ kind: "intent", turn }],
       settle: async (_record, outcome) => settleIntent(runtime, turn, outcome),
     }),
   );
@@ -352,10 +361,15 @@ export async function triageIntentSlugs(
   runtime: KernelRuntime,
   iteration: number,
 ): Promise<
-  { cause: string; blocked: boolean; stopCause?: string } | undefined
+  | {
+      cause: string;
+      blocked: boolean;
+      stopCause?: string;
+      stopDetails?: string;
+    }
+  | undefined
 > {
   const result = await runIntentTurn(runtime, iteration, {
-    steer: "none",
     triageNote: triageNoteFor,
   });
   if (result === undefined || result.outcome?.status === "done")
@@ -367,6 +381,9 @@ export async function triageIntentSlugs(
       cause: `slug triage stopped on infrastructure: ${classified.details ? `${classified.cause}: ${classified.details}` : classified.cause}`,
       blocked: false,
       stopCause: classified.cause,
+      ...(classified.details !== undefined
+        ? { stopDetails: classified.details }
+        : {}),
     };
   }
   return {
@@ -375,7 +392,12 @@ export async function triageIntentSlugs(
       : "slug triage produced no outcome",
     blocked: outcome?.status === "blocked",
     ...(result.record.stop?.kind === "infra"
-      ? { stopCause: result.record.stop.cause }
+      ? {
+          stopCause: result.record.stop.cause,
+          ...(result.record.stop.details !== undefined
+            ? { stopDetails: result.record.stop.details }
+            : {}),
+        }
       : {}),
   };
 }
@@ -409,12 +431,13 @@ export async function carryIntentSteers(
     if (latest?.outcome !== undefined) continue;
     const retry =
       latest === undefined ||
-      (latest.stop?.kind === "infra" && isOutageCause(latest.stop.cause)) ||
+      (latest.stop?.kind === "infra" &&
+        isOutageFault(latest.stop.cause, latest.stop.details)) ||
       latest.stop?.kind === "cancelled";
     if (!retry) continue;
     const result = await runIntentTurn(runtime, opts.iteration, {
       slug: steer.id,
-      steer: formatSteerTurn([steer]),
+      steer,
     });
     if (result !== undefined && classifyTurn(result).kind === "outage")
       return outageStopOf(classifyTurn(result));

@@ -227,6 +227,13 @@ describe("work resume replays missing intent carries", () => {
 
   it("a work resume whose intent carry stops on outage ends infra before dispatch", async () => {
     const { repo, goalDir } = await drainedAfterAlpha();
+    const runPath = path.join(repo.dir, ".factory/run.yaml");
+    fs.writeFileSync(
+      runPath,
+      `${fs.readFileSync(runPath, "utf8")}\nonInfra: stop\n`,
+      "utf8",
+    );
+    repo.commit("stop mode");
     try {
       const store = goalStore(goalDir);
       await primeIntentRoute(store, goalDir, false);

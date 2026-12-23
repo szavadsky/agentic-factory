@@ -212,7 +212,7 @@ function rendersTodaysAskWithoutUnfinishedPrompt(): void {
       let outcomePath = "";
       let askText = "";
       fake.script((req) => {
-        outcomePath = req.outcomePath!;
+        outcomePath = /- outcome: `([^`]+)`/.exec(req.prompt)?.[1] ?? "";
         return fakeTurnResult(req, { text: "nothing" });
       });
       fake.script((req, ctx) => {
@@ -228,6 +228,7 @@ function rendersTodaysAskWithoutUnfinishedPrompt(): void {
       const folder = folderOf(ask);
       expect(ask).toContain(`Prepared for this turn: \`${folder}\``);
       expect(ask).not.toContain("A complete outcome for this step:");
+      expect(outcomePath).not.toBe("");
       expect(askText).toContain(outcomePath);
       expect(askText).toContain(outcomeExampleVar("implementer", "any"));
       expect(askText).toContain(implementerVars.task_path);

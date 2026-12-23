@@ -29,6 +29,7 @@ export function analyzePromptTree(
     unmigrated?: Set<string>;
     artifactVars?: Record<string, string>;
     requireBudgets?: boolean;
+    shippedLayers?: PromptLayer[];
   } = {},
 ): PromptContractAnalysis {
   const layers = options.layers ?? [{ dir: path.join(root, "prompts") }];
@@ -41,6 +42,7 @@ export function analyzePromptTree(
     unmigrated: options.unmigrated ?? new Set(),
     artifactVars: options.artifactVars ?? packageArtifactVars(),
     requireBudgets: options.requireBudgets,
+    shippedLayers: options.shippedLayers,
   });
 }
 

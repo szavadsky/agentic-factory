@@ -4,7 +4,7 @@ import path from "node:path";
 import { stampScratchOwner } from "../../src/core/scratch-owner.js";
 import { buildStubOwnerModule } from "../helpers/stub-identity.js";
 import { STUB_OWNERS } from "../helpers/stub-owner.js";
-import { writeStubExecutable } from "../helpers/stub-exe.js";
+import { STUB_HANG, writeStubExecutable } from "../helpers/stub-exe.js";
 import { removeStubTree } from "../helpers/tmp.js";
 import { removeAtFileEnd } from "../setup/tmp-cleanup.js";
 import { stubJsonOptions } from "./acpx-stub-script.js";
@@ -209,7 +209,7 @@ if (mode === "bare") {
   process.exit(3);
 }
 if (mode === "hang") {
-  await new Promise(() => {});
+  ${STUB_HANG}
 }
 
 const sessionId = "sess-" + session;
@@ -342,7 +342,7 @@ if (errorAfterResult) {
   emit({ jsonrpc: "2.0", id: null, error: errorAfterResult });
 }
 if (hangAfterResult) {
-  await new Promise(() => {});
+  ${STUB_HANG}
 }
 process.exit(promptExitCode);
 `;

@@ -9,8 +9,8 @@ import {
   KERNEL_TURN_STEPS,
   parseOutcome,
   processStepOutcomeContract,
-  validateExpectation,
 } from "../../src/kernel/outcome.js";
+import { validateExpectation } from "../../src/kernel/outcome-expectation.js";
 import {
   kernelStepOutcomeSchema,
   OUTCOME_SCHEMAS,

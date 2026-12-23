@@ -1,3 +1,4 @@
+import type { StepEnv } from "./acceptance/types.js";
 import { resolveGoalIntent } from "./intent-slugs.js";
 import { isFrozenStatus } from "./pm/reconcile.js";
 import type { KernelRuntime, TaskFile, TaskStatus } from "./types.js";
@@ -16,7 +17,7 @@ function isImmutableStatus(status: TaskStatus | undefined): boolean {
  * reconcile restores their files byte for byte, so no actor can fix them.
  */
 export async function relatedIntentFindings(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   tasks: readonly TaskFile[],
   status?: ReadonlyMap<string, TaskStatus>,
 ): Promise<string[]> {

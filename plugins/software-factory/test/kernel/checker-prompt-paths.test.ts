@@ -76,8 +76,10 @@ function capturePrompt(req: TurnRequest, captured: Captured): void {
   const outcomePath = req.outcomePath
     ? path.resolve(req.cwd ?? ".", req.outcomePath)
     : undefined;
+  const namedOutcome = captured.prompt.match(/- outcome: `([^`]+)`/)?.[1];
   captured.missing = absolutePaths(captured.prompt).filter(
-    (named) => named !== outcomePath && !fs.existsSync(named),
+    (named) =>
+      named !== outcomePath && named !== namedOutcome && !fs.existsSync(named),
   );
 }
 

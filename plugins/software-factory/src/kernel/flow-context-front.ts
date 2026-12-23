@@ -22,7 +22,9 @@ export class FrontClassError extends Error {
 }
 
 /** The goal's front classification; null when the front has not run yet. */
-export function readFrontClass(runtime: KernelRuntime): FrontClass | null {
+export function readFrontClass(
+  runtime: Pick<KernelRuntime, "store">,
+): FrontClass | null {
   const file = runtime.store.pathOf({ area: "goal", rel: CLASS_FILE });
   if (!fs.existsSync(file)) return null;
   let text: string;

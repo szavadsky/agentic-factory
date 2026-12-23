@@ -22,6 +22,7 @@ import {
 } from "./continuation-helpers.js";
 import { workCalls } from "./fake-defaults.js";
 import { cause, causeText, task } from "./helpers.js";
+import { lastCallReviewFlows } from "./last-call-flows.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
@@ -33,7 +34,6 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { lastCallReviewFlows } from "./last-call-flows.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
@@ -283,7 +283,7 @@ async function leavesConflictedKeptBranchParkedPart2(
     "utf8",
   );
   expect(pack).toContain("| kept-conflict | parked |");
-  expect(pack).toContain("- kept-conflict:");
+  expect(pack).toContain("1 parked task: kept-conflict");
 }
 
 async function handsRedKeptBranchToStewardPart1(

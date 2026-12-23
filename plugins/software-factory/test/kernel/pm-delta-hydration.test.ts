@@ -1,85 +1,27 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import type { Caps } from "../../src/harness/types.js";
-import { derive } from "../../src/kernel/derive.js";
-import { runPm } from "../../src/kernel/pm.js";
+import {
+  fakeTurnResult,
+  visibleAskText,
+} from "../../src/harness/fake/index.js";
 import {
   pmTaskBaseline,
   taskChangeDelta,
 } from "../../src/kernel/pm/prompts.js";
+import { runPm } from "../../src/kernel/pm.js";
 import { parseTaskFile } from "../../src/kernel/tasks.js";
-import type {
-  KernelRuntime,
-  State,
-  TaskStatus,
-} from "../../src/kernel/types.js";
-import { makeTmp } from "../helpers/tmp.js";
-import { simpleTask } from "./e2e-helpers.js";
-import { withKernelRoleFallbacks } from "./fake-defaults.js";
-import { pmWriteTaskText } from "./pm-reconciliation-helpers.js";
-import { makeTestEnv, outcome } from "./test-env.js";
+import type { KernelRuntime, TaskStatus } from "../../src/kernel/types.js";
 import { cleanup, promptWithFolder } from "./launch-folder-helpers.js";
-
-function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
-  return makeTestEnv(root, {
-    fake,
-    aliases: { pm: { harness: "fake", model: "fake-pm" } },
-  });
-}
-
-async function setup(caps?: Partial<Caps>): Promise<{
-  root: string;
-  runtime: KernelRuntime;
-  fake: FakeHarness;
-  planPath: string;
-}> {
-  const root = makeTmp("factory-pm-delta-");
-  const fake = withKernelRoleFallbacks(
-    new FakeHarness({ id: "fake", ...(caps ? { caps } : {}) }),
-  );
-  const runtime = runtimeFor(fake, root);
-  await runtime.store.ensureLayout();
-  fs.mkdirSync(path.join(runtime.store.goalDir, "epics"), { recursive: true });
-  const planPath = path.join(runtime.store.goalDir, "plan.md");
-  fs.writeFileSync(planPath, "# Plan\n\n- alpha — Create alpha.\n", "utf8");
-  await writeTask(runtime, taskText("alpha"));
-  return { root, runtime, fake, planPath };
-}
-
-async function writeTask(runtime: KernelRuntime, text: string): Promise<void> {
-  const slug = /^slug:\s*(\S+)/m.exec(text)![1]!;
-  await runtime.store.writeTask(parseTaskFile(text, slug));
-}
-
-/** A state carrying only the given task statuses; every other field derives empty. */
-function stateWith(statuses: Record<string, TaskStatus>): State {
-  const base = derive([], []);
-  const tasks: State["tasks"] = {};
-  for (const [slug, status] of Object.entries(statuses)) {
-    tasks[slug] = {
-      status,
-      turns: 0,
-      round: 1,
-      launches: {},
-      kind: "development",
-      flow: "implement-review",
-      phase: "implement",
-    };
-  }
-  return { ...base, tasks };
-}
-
-async function pmRecords(runtime: KernelRuntime) {
-  return (await runtime.store.listRecords()).filter(
-    (record) => record.step === "pm",
-  );
-}
-
-function taskText(slug: string, deps: string[] = []): string {
-  return simpleTask(slug, `${slug}.txt`, { deps });
-}
+import {
+  pmRecords,
+  setup,
+  stateWith,
+  taskText,
+  writeTask,
+} from "./pm-delta-helpers.js";
+import { pmWriteTaskText } from "./pm-reconciliation-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** Drops the stored task baselines from the iteration-1 sessions record. */
 function deleteStoredBaseline(runtime: KernelRuntime): void {
@@ -266,6 +208,38 @@ describe("PM delta hydration on a resumed derive turn", () => {
       );
       expect(secondPrompt).not.toContain("status was new");
       expect(secondPrompt).not.toContain("- created |");
+    } finally {
+      await cleanup(root);
+    }
+  });
+
+  it("renders the full list for a lost resume only when the de-novo ask is taken", async () => {
+    const { root, runtime, fake } = await setup();
+    try {
+      const pending = stateWith({ alpha: "pending" });
+      fake.script((req, ctx) => {
+        ctx.writeOutcome(outcome({ summary: "first derive" }));
+        return fakeTurnResult(req);
+      });
+      await runPm(runtime, { iteration: 1, state: pending, cwd: root });
+
+      let resumed = "";
+      let denovo = "";
+      fake.script((req, ctx) => {
+        resumed = visibleAskText(req.prompt);
+        denovo = visibleAskText(req.denovoPrompt!());
+        ctx.writeOutcome(outcome({ summary: "second derive" }));
+        return fakeTurnResult(req);
+      });
+      const second = await runPm(runtime, {
+        iteration: 2,
+        state: pending,
+        cwd: root,
+      });
+      expect(second.status).toBe("done");
+      expect(resumed).not.toContain("- alpha |");
+      expect(denovo).toContain("- open task files with status:");
+      expect(denovo).toContain("- alpha |");
     } finally {
       await cleanup(root);
     }

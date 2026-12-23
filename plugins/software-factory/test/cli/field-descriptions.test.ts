@@ -178,9 +178,11 @@ describe("demarcation field descriptions", () => {
     ]);
     const out = makeTmp("factory-field-missing-");
     try {
-      expect(() => writeKernelSchemas(out, source)).toThrow(
-        "missing field description include/fields/task/slug.md",
-      );
+      writeKernelSchemas(out, source);
+      const task = readSchema(out, "task.schema.json").properties;
+      expect(task?.slug).toBeDefined();
+      expect(task?.slug?.description).toBeUndefined();
+      expect(task?.title?.description).toBeDefined();
     } finally {
       fs.rmSync(out, { recursive: true, force: true });
     }

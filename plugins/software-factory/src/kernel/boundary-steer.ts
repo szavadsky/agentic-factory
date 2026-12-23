@@ -9,7 +9,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { LiveAgents, SessionRef, SubagentInfo } from "../harness/types.js";
-import { missingPlanFinding, snapshotPlan } from "./architect-session.js";
+import { narrowingAdvisories } from "./acceptance/advisory.js";
+import { acceptanceFindings, planEditFindings } from "./acceptance/checks.js";
+import { snapshotPlan } from "./architect-session.js";
 import { epicJobDone, parseRegister } from "./boundary-context.js";
 import type {
   ConsultFailure,
@@ -20,13 +22,9 @@ import type {
 } from "./boundary-types.js";
 import { steeredConsult } from "./boundary-steer-consult.js";
 import { makeCause } from "./cause.js";
+import { knownDebtIds } from "./derive.js";
 import { compactSession, subarchitectTarget } from "./flow-context.js";
-import {
-  KERNEL_TURN_STEPS,
-  OutcomeInvalidError,
-  readDeliveredOutcome,
-  validateExpectation,
-} from "./outcome.js";
+import { OutcomeInvalidError, readDeliveredOutcome } from "./outcome.js";
 import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
 import { scriptMeta } from "./record.js";
 import type { EpicRow } from "./register.js";
@@ -274,25 +272,20 @@ async function readConsult(
   const debtRecords = source.outcome.debtClosed?.length
     ? await runtime.store.listRecords()
     : undefined;
-  const findings = validateExpectation(
+  const findings = await acceptanceFindings(
+    runtime,
+    debtRecords
+      ? { ...consult.facts, debtIds: knownDebtIds(debtRecords) }
+      : consult.facts,
     source.outcome,
-    KERNEL_TURN_STEPS.subarchitect,
-    debtRecords ? { records: debtRecords } : {},
   );
   if (findings.length > 0) return { kind: "skip" };
-  if (source.outcome.decision === "continue") {
-    const finding = missingPlanFinding(
-      consult.plan.path,
-      source.outcome.decision,
-      consult.planBefore,
-      "subarchitect",
-    );
-    if (finding) {
-      return {
-        kind: "failure",
-        failure: { cause: `${consult.epic}: ${finding}` },
-      };
-    }
+  const [finding] = planEditFindings(consult.facts.planEdit, source.outcome);
+  if (finding) {
+    return {
+      kind: "failure",
+      failure: { cause: `${consult.epic}: ${finding}` },
+    };
   }
   return { kind: "record" };
 }
@@ -344,6 +337,9 @@ async function recordConsult(
       : note;
   }
   const session = await childSession(runtime, opts, target, childFile);
+  const advisories = consult.facts.narrowing
+    ? narrowingAdvisories(source.text, consult.facts.narrowing)
+    : [];
   await runtime.store.appendRecord(
     {
       iteration: opts.iteration,
@@ -361,6 +357,7 @@ async function recordConsult(
         ? { cause: makeCause("note", consult.spawnsNote) }
         : {}),
       outcome: source.outcome,
+      ...(advisories.length > 0 ? { advisories } : {}),
       ...(session ? { session } : {}),
       ...(childFile ? { transcript: childFile } : {}),
       ...(consult.spawns && consult.spawns.length > 0

@@ -65,6 +65,7 @@ const pmVars = {
   existing_tasks: "none",
   repair: "",
   steers: "none",
+  steers_index: "none",
   concerns: "none",
   holds_dir: "/g/mailbox/holds",
   stalls: "none",

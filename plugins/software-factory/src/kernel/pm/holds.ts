@@ -1,3 +1,4 @@
+import type { StepEnv } from "../acceptance/types.js";
 import yaml from "yaml";
 import { CICD_ESCALATION_STEP } from "../cicd-repair-types.js";
 import {
@@ -30,7 +31,7 @@ type ParsedHold =
     };
 
 async function parseHoldFile(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   steerId: string,
 ): Promise<ParsedHold> {
   const candidates = [`${steerId}.yaml`, `${steerId}.yml`];
@@ -62,7 +63,7 @@ async function parseHoldFile(
 }
 
 export async function stallHoldProblem(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   steerId: string,
 ): Promise<string | undefined> {
   const hold = await parseHoldFile(runtime, steerId);
@@ -79,7 +80,7 @@ export async function stallHoldProblem(
 }
 
 export async function architectHoldProblem(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   steerId: string,
   label: "intent" | "architect" = "architect",
 ): Promise<string | undefined> {
@@ -106,7 +107,7 @@ export async function architectHoldProblem(
  * each other, so the hold must be refused instead of written.
  */
 export async function selfHoldProblem(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   steerId: string,
   tasks: readonly TaskFile[],
 ): Promise<string | undefined> {
@@ -160,7 +161,7 @@ export function concernsToJudge(
  * the rung over it.
  */
 export async function concernHoldProblem(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   concern: ForwardedConcern,
   tasks: readonly TaskFile[],
   cited: ReadonlySet<string>,
@@ -385,7 +386,7 @@ export function concernTurnBatch(
 
 /** The debts an open task owns by citation: shown in the brief, never judged. */
 export async function ownedDebts(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   records?: readonly StepRecord[],
   tasks?: readonly TaskFile[],
 ): Promise<{ debt: OpenDebt; slug: string }[]> {
@@ -396,7 +397,7 @@ export async function ownedDebts(
 
 /** Drops this turn's marks of the listed concerns and debts. A rejected rung's marks are the marks of a decision the kernel did not take, so they must not hold any task or keep any item judged: the next rung marks the same items again. Holds whose ids are in `presentBefore` predate this turn — another writer's marks — and are never expired by this turn's rollback. */
 export async function expireTurnHolds(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   ids: readonly string[],
   presentBefore?: ReadonlySet<string>,
 ): Promise<void> {
@@ -407,7 +408,7 @@ export async function expireTurnHolds(
 }
 
 export async function ensureSteerHold(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   steerId: string,
   route: SteerRoute,
 ): Promise<void> {
@@ -424,7 +425,7 @@ export async function ensureSteerHold(
 
 /** Whether a hold file names this concern or steer. */
 export async function holdPresent(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   id: string,
 ): Promise<boolean> {
   return (await parseHoldFile(runtime, id)).status !== "missing";

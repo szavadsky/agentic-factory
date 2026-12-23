@@ -31,12 +31,11 @@ import {
   sinceGoal,
   statusGoal,
   steerGoal,
-  validateFile,
 } from "../commands.js";
 import { canaryCommand } from "../canary.js";
-import { acceptSyncDropCommand } from "../commands/accept-sync-drop.js";
 import { rotateCommand } from "../commands/rotate.js";
 import { unpackCommand } from "../commands/unpack.js";
+import { validateCommand } from "../commands/validate-command.js";
 import {
   createRealHarnesses,
   createRealModelCatalog,
@@ -85,10 +84,6 @@ function printStatus(out: Awaited<ReturnType<typeof statusGoal>>): void {
   }
   for (const warning of out.preflightWarnings)
     logger.warn(`preflight warning: ${warning}`);
-  for (const accepted of out.acceptedSyncDrops ?? [])
-    logger.info(
-      `accepted sync drop: ${accepted.slug} ${accepted.merge.slice(0, 8)} (${accepted.paths.join(", ")}) — ${accepted.reason}`,
-    );
   for (const warning of out.recordWarnings)
     logger.warn(`record warning: ${warning}`);
   logger.info(`last summary: ${out.lastSummary ?? "none"}`);
@@ -125,7 +120,6 @@ async function runCommand(parsed: ParsedArgs, deps: CliDeps): Promise<number> {
     onInfra: parsed.onInfra,
     stopFile: parsed.stopFile,
     runConfigPath: parsed.runConfig,
-    pinGateOverride: parsed.pinGateOverride,
     harnesses: deps.harnesses,
     harnessFactory:
       deps.harnessFactory ?? (injected ? undefined : createRealHarnesses),
@@ -351,32 +345,6 @@ async function steerCommand(parsed: ParsedArgs): Promise<number> {
   return 0;
 }
 
-async function validateCommand(
-  parsed: ParsedArgs,
-  deps: CliDeps,
-): Promise<number> {
-  const file = parsed.file ?? parsed.runConfig ?? parsed.policy;
-  if (!file)
-    throw new Error("validate requires a file path, --run-config or --policy");
-  const result = await validateFile(file, {
-    step: parsed.step,
-    repo: parsed.repo,
-    runConfig: parsed.runConfig,
-    policy: parsed.policy,
-    priceSource: deps.priceSource,
-    offline: parsed.offline,
-  });
-  for (const warning of result.warnings ?? []) logger.warn(warning);
-  for (const finding of result.findings) logger.error(finding);
-  if (result.findings.length > 0) return 1;
-  if (result.stepIndependent)
-    logger.info(
-      `${file}: no --step and no started.yaml: step-independent checks only`,
-    );
-  logger.info(`${file}: valid`);
-  return 0;
-}
-
 function schemasCommand(parsed: ParsedArgs): number {
   if (!parsed.out) throw new Error("schemas requires --out <dir>");
   const written = writeKernelSchemas(parsed.out);
@@ -443,7 +411,6 @@ const COMMANDS: Record<string, CommandHandler> = {
   clean: cleanCommand,
   records: recordsCommand,
   since: sinceCommand,
-  "accept-sync-drop": acceptSyncDropCommand,
   steer: steerCommand,
   validate: validateCommand,
   schemas: schemasCommand,

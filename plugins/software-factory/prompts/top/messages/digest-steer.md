@@ -13,6 +13,4 @@ Repair each under a `task` route: rewrite the file readably, or file a replaceme
 {{ broken_artifacts }}
 {%- endif %}
 
-{{ digest }}
-
-Digest: {{ digest_rel }}
+Digest: {{digest_summary}} — read `{{digest_path}}`

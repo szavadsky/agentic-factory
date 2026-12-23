@@ -1,3 +1,4 @@
+import type { StepEnv } from "../../acceptance/types.js";
 import { milestoneMembers } from "../../derive/shared.js";
 import { parseTaskFile } from "../../tasks.js";
 import type {
@@ -20,7 +21,7 @@ interface DepFix {
  * edit besides an amend a plan-check turn may make.
  */
 export function depFixFindings(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   opts: { iteration: number; state: State },
   taskSnapshot: Map<string, string>,
   texts: Map<string, string>,

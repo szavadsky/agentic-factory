@@ -344,6 +344,8 @@ export interface Limits {
   subscriptionUse?: number;
   /** Wait interval in ms between retries in wait-and-retry infra mode; also sets non-quota tier recovery cooldowns. */
   infraRetryMs?: number;
+  /** Total ms a launch may spend waiting out infrastructure outages; absent uses the default. */
+  infraWaitMs?: number;
   /** Per-turn wall bound in minutes; caps the alias wall timeout. */
   turnMinutes?: number;
   /** Run-wide tier bounds; override step and alias bounds per tier. */

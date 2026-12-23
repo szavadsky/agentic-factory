@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { recordedBaseGates } from "../../src/kernel/baseline.js";
 import { SECTION_HEADINGS } from "../../src/kernel/context-pack/append.js";
 import {
   type ContextPackInput,
@@ -7,10 +8,9 @@ import {
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
-import { recordedBaseGates } from "../../src/kernel/baseline.js";
-import { testRuntimeComparison } from "../../src/kernel/test-runtimes.js";
-import { recordDirName } from "../../src/kernel/store/folder-records.js";
 import { loadPromptLibrary } from "../../src/kernel/prompts.js";
+import { recordDirName } from "../../src/kernel/store/folder-records.js";
+import { testRuntimeComparison } from "../../src/kernel/test-runtimes.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { sectionPackInput } from "./context-pack-fixtures.js";
 import { cause, script, task } from "./helpers.js";
@@ -96,19 +96,13 @@ describe("collapsed pack sections", () => {
 
   it("drops the pack size when most sections collapse", () => {
     const input = sectionPackInput();
-    const findings = Array.from({ length: 20 }, (_, i) => ({
-      planLine: `- plan bullet ${i}`,
-      finding:
-        "the plan assumes a helper the repo lacks; name it or drop the assumption",
-    }));
     const large = {
       ...input,
-      planReview: {
-        iteration: 1,
-        reviewers: ["reviewer-a"],
-        technical: findings,
-        planNotes: [],
-      },
+      pmAnswers: Array.from(
+        { length: 20 },
+        (_, i) =>
+          `- s${i}: the plan assumes a helper the repo lacks; name it or drop the assumption`,
+      ),
     };
     const collapsed = renderContextPack(large);
     const expanded = renderContextPack({
@@ -124,6 +118,19 @@ describe("collapsed pack sections", () => {
     expect(() => renderContextPack(input)).toThrow(
       "needs the status data path",
     );
+  });
+
+  it("keeps the assessment a one-line summary and a path, even when listed", () => {
+    const pack = renderContextPack({
+      ...sectionPackInput(),
+      assessment:
+        "# Run assessment\n\n- gate flaked twice\n- two interventions\n",
+      assessmentPath: "/goal/iterations/2/assessment.md",
+      fullSections: ["assessment"],
+    });
+    expect(pack).toContain("- gate flaked twice (2 lines)");
+    expect(pack).toContain("- assessment: /goal/iterations/2/assessment.md");
+    expect(pack).not.toContain("two interventions");
   });
 });
 

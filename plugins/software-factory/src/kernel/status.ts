@@ -21,7 +21,6 @@ import { latestRunLog } from "./run-log.js";
 import { reportView } from "./report-view.js";
 import { iterationPackBytesOf } from "./record.js";
 import { duplicateSeqs, recordPath } from "./store.js";
-import { acceptedSyncDropEntries } from "./sync-drop-acceptance.js";
 import {
   type StatusAccounting,
   statusAccounting,
@@ -147,7 +146,6 @@ export function buildStatus(input: StatusInput): StatusDocument {
     records: dup.records.map((twin) => recordPath(twin)).sort(),
   }));
   const packBytes = lastPackBytes(input.records);
-  const acceptedSyncDrops = acceptedSyncDropEntries(input.records);
   return {
     goal: input.goal,
     status: input.state.goal,
@@ -173,7 +171,6 @@ export function buildStatus(input: StatusInput): StatusDocument {
     ...(input.state.cicdCoalesced && input.state.cicdCoalesced.length > 0
       ? { cicdCoalesced: input.state.cicdCoalesced }
       : {}),
-    ...(acceptedSyncDrops.length > 0 ? { acceptedSyncDrops } : {}),
     steers: statusSteers(input.records, input.mailbox),
     origins: countOrigins(input.tasks, input.plans),
     summons: countSummons(input.records),

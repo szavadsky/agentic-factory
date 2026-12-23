@@ -332,6 +332,8 @@ export interface RunConfig {
     iterationMinutes?: number;
     /** Seconds between retries in wait-and-retry infra mode; also sets non-quota tier recovery cooldowns. */
     infraRetrySeconds?: number;
+    /** Total seconds one launch may spend waiting out infrastructure outages; absent uses the default. */
+    infraWaitSeconds?: number;
     /** Stable-window an inbox steer waits before it interrupts a running turn, in seconds. */
     steerDebounceSeconds?: number;
     /** Minimum free bytes in the temporary directory. */
@@ -365,7 +367,7 @@ export interface RunConfig {
   promptsDir?: string;
   /** Directional harness edges across which a session may be resumed. */
   portability?: { from: string; to: string }[];
-  /** Launch infra mode: stop immediately or wait and retry. */
+  /** Launch infra mode: stop immediately or wait and retry (default). */
   onInfra?: "stop" | "wait-and-retry";
   /** Optional stop-file path override; defaults to `<goalDir>/STOP`. */
   stopFile?: string;

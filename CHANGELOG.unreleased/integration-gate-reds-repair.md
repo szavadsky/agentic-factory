@@ -1,0 +1,2 @@
+- Resumed turns keep their own prepared launch-folder content: a fallback resumed-denovo ask now renders lazily only when taken instead of preparing into the resumed ask's step folder, so PM derive turns keep the task delta and shrink as intended.
+- The prompts dry-run tests derive their expected render inventory from the dry run's single render definition rather than a hardcoded list and count, picking up `cleanliness-revision`.

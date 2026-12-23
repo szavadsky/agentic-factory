@@ -21,6 +21,7 @@ import type {
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { cause, rec, script, task } from "./helpers.js";
+import { folderOf, promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
@@ -32,7 +33,6 @@ import {
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const stewardAliases = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -217,7 +217,19 @@ async function redHeadAssert(
   expect(fs.readFileSync(headLog, "utf8")).toContain(
     "check.txt vanished from the merged result",
   );
-  expect(gateLogOf(prompts[0]!)).toBe(headLog);
+  // The steward is outside recordsGrant: its folder holds a copy of the log.
+  const gateLog = gateLogOf(prompts[0]!);
+  expect(gateLog).toBe(
+    path.join(
+      folderOf(prompts[0]!),
+      "steps",
+      "steward",
+      "records",
+      path.relative(runtime.store.recordsDir, headLog),
+    ),
+  );
+  // The visible ask snapshots the folder, so it carries the copied log's text.
+  expect(prompts[0]).toContain("check.txt vanished from the merged result");
   // The branch synced the head's own red before its checks, so the last red
   // the steward sees is the task check that surfaced the head, not a merge
   // check: the steward still reads the head's log, not that record.

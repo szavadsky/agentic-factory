@@ -61,7 +61,10 @@ describe("launch folder invocation schemas and deliverable validation", () => {
         expect(containsRefOrDefs(parsed)).toBe(false);
         expect(Array.isArray(parsed.examples)).toBe(true);
       }
-      fs.writeFileSync(outcomePath, "status: done\nsummary: classified\n");
+      fs.writeFileSync(
+        session.outcomePath,
+        "status: done\nsummary: classified\n",
+      );
       fs.writeFileSync(classPath, "class: trivial\nslug: first-task\n");
       fs.writeFileSync(
         path.join(tasksDir, "first-task.md"),
@@ -133,7 +136,7 @@ describe("launch folder invocation schemas and deliverable validation", () => {
       ]) {
         expect(fs.existsSync(path.join(session.schemasDir, name))).toBe(true);
       }
-      fs.writeFileSync(outcomePath, "status: done\nsummary: drafted\n");
+      fs.writeFileSync(session.outcomePath, "status: done\nsummary: drafted\n");
       fs.writeFileSync(
         path.join(tasksDir, "alpha.md"),
         "---\nslug: alpha\ntitle: Alpha task\ntype: development\ndeps: []\nrevision: 1\n---\n\nBody.\n",

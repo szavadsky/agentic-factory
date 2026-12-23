@@ -22,6 +22,9 @@ export function ingestionStop(failed: IngestionResult): FrontResult {
     cause: failed.cause,
     step: failed.step,
     ...(failed.stopCause !== undefined ? { stopCause: failed.stopCause } : {}),
+    ...(failed.stopDetails !== undefined
+      ? { stopDetails: failed.stopDetails }
+      : {}),
   };
 }
 

@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { packageRoot } from "../core/package-root.js";
+import { errorMessage } from "../core/text.js";
 import { asLaunchTarget } from "./config.js";
 import type { Finding } from "./findings-types.js";
 import {
@@ -13,6 +14,7 @@ import {
   packageUnmigratedTops,
   promptConfig,
   shippedBaseTexts,
+  shippedPromptLayers,
   siblingPromptSeeds,
   siblingPromptsDir,
 } from "./prompt-contract-config.js";
@@ -22,6 +24,7 @@ import {
 } from "./prompt-contract-graph.js";
 import { canonicalSamples } from "./prompt-contract-render.js";
 import { collectPromptContractFindings } from "./prompt-contract-rules.js";
+import { requiredPromptFindings } from "./prompt-contract-required.js";
 import type {
   PromptContractAnalysis,
   PromptContractOptions,
@@ -140,9 +143,7 @@ function layerHasPromptContent(layer: PromptLayer): boolean {
 }
 
 /**
- * Prompt-contract findings over a config's effective layers, for launch
- * preflight and cross-layer `factory validate`. A broken overlay stops the
- * launch with a finding naming its file.
+ * Prompt findings over a config's effective layers, for launch preflight and cross-layer `factory validate`. Findings scoped `prompt-contract` warn at launch; unscoped ones (layers that cannot be read, a required prompt that cannot be rendered) refuse it.
  */
 export function configPromptContractFindings(
   configs: ConfigBundle,
@@ -171,11 +172,11 @@ export function configPromptContractFindings(
           configFiles?.run ??
           path.join(target.configDir, ".factory", "run.yaml"),
         key: "prompt-contract",
-        scope: "prompt-contract",
         message,
       },
     ];
   }
+  // Shipped templates alone are the lint gate's to check: nothing to render.
   if (!layers.some(layerHasPromptContent)) return [];
   let library: PromptLibrary;
   try {
@@ -199,36 +200,68 @@ export function configPromptContractFindings(
           configFiles?.run ??
           path.join(target.configDir, ".factory", "run.yaml"),
         key: "prompt-contract",
-        scope: "prompt-contract",
         message,
       },
     ];
   }
-  const analysis = analyzePromptContract({
+  const required = requiredPromptFindings(
+    configs.process,
     layers,
     library,
-    samples: canonicalSamples(),
-    budgets: packageBudgets(),
-    unmigrated: packageUnmigratedTops(),
-    artifactVars: packageArtifactVars(),
-    checkRegistry: false,
-    extraRoots: [...siblingPromptSeeds()],
-  });
+    configFiles === undefined
+      ? path.join(target.configDir, ".factory", "process.yaml")
+      : fs.existsSync(configFiles.processOverride)
+        ? configFiles.processOverride
+        : configFiles.processDefault,
+  );
+  let analysis: PromptContractAnalysis;
+  try {
+    analysis = analyzePromptContract({
+      layers,
+      library,
+      samples: canonicalSamples(),
+      budgets: packageBudgets(),
+      shippedLayers: shippedPromptLayers(),
+      unmigrated: packageUnmigratedTops(),
+      artifactVars: packageArtifactVars(),
+      checkRegistry: false,
+      extraRoots: [...siblingPromptSeeds()],
+    });
+  } catch (error) {
+    // An unreadable file no required prompt needs: warn, naming it.
+    return [
+      ...required,
+      {
+        file:
+          (error as NodeJS.ErrnoException).path ??
+          configFiles?.run ??
+          path.join(target.configDir, ".factory", "run.yaml"),
+        key: "prompt-contract",
+        scope: "prompt-contract",
+        message: errorMessage(error),
+      },
+    ];
+  }
   const shipped = shippedBaseTexts();
-  return analysis.findings
-    .filter(
-      (finding) =>
-        !(
-          finding.rule === "orphan-include" &&
-          finding.unreferenced === true &&
-          finding.identity !== undefined &&
-          shipped.has(finding.identity)
-        ),
-    )
-    .map((finding) => ({
-      file: finding.file,
-      key: finding.rule,
-      scope: "prompt-contract",
-      message: finding.message,
-    }));
+  return [
+    ...required,
+    ...analysis.findings
+      .filter(
+        (finding) =>
+          !(
+            finding.rule === "orphan-include" &&
+            finding.unreferenced === true &&
+            finding.identity !== undefined &&
+            shipped.has(finding.identity)
+          ),
+      )
+      .map(
+        (finding): Finding => ({
+          file: finding.file,
+          key: finding.rule,
+          scope: "prompt-contract",
+          message: finding.message,
+        }),
+      ),
+  ];
 }

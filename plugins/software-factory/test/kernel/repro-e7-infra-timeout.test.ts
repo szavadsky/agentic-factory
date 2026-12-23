@@ -149,6 +149,7 @@ async function defersQuotaStopPart1(repo: TmpRepo, goal: string) {
     },
   );
   const runtime = await makeRuntime(repo, goal, { fake: harness });
+  runtime.configs.run.onInfra = "stop";
   await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
 
   const result = await runDispatch(runtime, {

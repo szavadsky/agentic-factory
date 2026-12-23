@@ -29,7 +29,6 @@ export interface E2EGoal {
   planPath: string;
   tasksDir: string;
 }
-
 export interface GoalOptions {
   runYaml?: string;
   repoYaml?: string;
@@ -37,6 +36,7 @@ export interface GoalOptions {
   processYaml?: string;
   /** `null` leaves the goal without a class so the front turn runs; default is a bigger-class goal. */
   classYaml?: string | null;
+  onInfra?: "stop" | "wait-and-retry";
 }
 
 /** No steer debounce unless a test sets one: 0.1 ms rounds to 0. */
@@ -74,7 +74,8 @@ const DEFAULT_REPO_YAML = [
 export function makeGoal(opts: GoalOptions = {}): E2EGoal {
   const repo = createTmpRepo();
   repo.writeFile(".factory/repo.yaml", opts.repoYaml ?? DEFAULT_REPO_YAML);
-  repo.writeFile(".factory/run.yaml", opts.runYaml ?? DEFAULT_RUN_YAML);
+  const runYaml = `${opts.runYaml ?? DEFAULT_RUN_YAML}${opts.onInfra ? `\nonInfra: ${opts.onInfra}` : ""}`;
+  repo.writeFile(".factory/run.yaml", runYaml);
   if (opts.processYaml !== undefined)
     repo.writeFile(".factory/process.yaml", opts.processYaml);
   repo.commit("factory config");

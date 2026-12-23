@@ -1,8 +1,6 @@
 /**
  * The pin gate: one `gate.yaml` per pinned build, written by promote after it
- * gates the clean export. A launch reads its own pin and refuses a pin with no
- * record, an unreadable one, or a red gate; the override flag buys the launch
- * only by recording its reason in the run's records.
+ * gates the clean export. A launch reads its own pin: it refuses a pin with no record or an unreadable one, and warns on a red gate.
  */
 
 import fs from "node:fs";
@@ -11,7 +9,7 @@ import { z } from "zod";
 import { canonicalPath } from "../../core/fs.js";
 import { parseRecord } from "../findings.js";
 import { pinsRoot } from "../pins-root.js";
-import type { PinGate } from "./types.js";
+import type { PinFinding, PinGate } from "./types.js";
 
 /** The record promote writes at the pin build's root. */
 export const PIN_GATE_FILE = "gate.yaml";
@@ -105,21 +103,27 @@ function readGate(build: string): GateRead {
   return { ok: true, gate: parsed.data };
 }
 
-/** The one remedy both refusals name: re-promote, or override with a reason. */
-const REMEDY =
-  "Re-promote the revision, or pass --pin-gate-override <reason> to run it anyway.";
+/** The one remedy both findings name. */
+const REMEDY = "Re-promote the revision.";
 
 /**
- * Why this pin may not launch, or undefined when its recorded gate is
- * all-pass. The text names the pin, the failing gates and both remedies.
+ * Undefined when the pin's recorded gate is all-pass. A record that cannot be
+ * read refuses; a red one warns, naming the failing gates.
  */
-export function pinRefusal(build: string): string | undefined {
+export function pinFinding(build: string): PinFinding | undefined {
   const read = readGate(build);
-  if (!read.ok) return `pin ${build} cannot launch: ${read.problem}. ${REMEDY}`;
+  if (!read.ok)
+    return {
+      refuses: true,
+      message: `pin ${build} cannot launch: ${read.problem}. ${REMEDY}`,
+    };
   const gate = read.gate;
   const red = VERDICT_KEYS.filter((key) => gate[key] === "fail");
   if (red.length === 0) return undefined;
   const failed = red.map((key) => `${key} fail`).join(", ");
   const recorded = `recorded ${gate.at}, rev ${gate.rev}`;
-  return `pin ${build} cannot launch: gate red: ${failed} (${recorded}). ${REMEDY}`;
+  return {
+    refuses: false,
+    message: `pin ${build} gate red: ${failed} (${recorded}). ${REMEDY}`,
+  };
 }

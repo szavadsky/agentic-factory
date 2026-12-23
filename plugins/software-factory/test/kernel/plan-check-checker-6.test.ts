@@ -14,6 +14,7 @@ import { scriptMeta } from "../../src/kernel/record.js";
 import { renderTaskFile } from "../../src/kernel/tasks.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { cause, task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -23,7 +24,6 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -256,12 +256,11 @@ async function handsCheckerLastGateRecordNoGatePart2(
   const { runtime, state, probe, last } = scope;
   await runPlanCheck(runtime, { iteration: 1, round: 1, state });
 
-  const record = path.join(
-    runtime.store.recordsDir,
-    `00002-i1-alpha-merge-checks-r1`,
-    "end.yaml",
+  // The checker is outside recordsGrant: it is pointed at a folder copy.
+  expect(probe.prompt).toContain(
+    path.join("records", "00002-i1-alpha-merge-checks-r1", "end.yaml"),
   );
-  expect(probe.prompt).toContain(record);
+  expect(probe.prompt).not.toContain(runtime.store.recordsDir);
   expect(last.seq).toBe(2);
   expect(probe.prompt).not.toContain("test -f README.md");
 }

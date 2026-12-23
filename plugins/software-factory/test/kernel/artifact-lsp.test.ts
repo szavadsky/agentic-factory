@@ -67,6 +67,7 @@ describe("artifact LSP", () => {
 describe("launch provisioning", () => {
   it("writes the schemas and config into the goal before the first turn", async () => {
     const goal = makeGoal({
+      onInfra: "stop",
       runYaml: [
         "aliases:",
         "  architect: { harness: fake, model: fake-architect }",
@@ -162,7 +163,7 @@ describe("launch provisioning", () => {
       "        review: true",
       "",
     ].join("\n");
-    const goal = makeGoal({ runYaml, processYaml });
+    const goal = makeGoal({ runYaml, processYaml, onInfra: "stop" });
     try {
       const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
       harness.script(
@@ -197,7 +198,7 @@ describe("launch provisioning", () => {
   }, 60_000);
 
   it("generates the task schema from the launch's effective field files", async () => {
-    const goal = makeGoal();
+    const goal = makeGoal({ onInfra: "stop" });
     try {
       const slugField = path.join(
         goal.repo.dir,

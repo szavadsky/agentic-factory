@@ -8,8 +8,6 @@ import {
 } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { FIXTURE_PROCESS_DEFAULT } from "../helpers/fixture-process.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { loadConfigs } from "../../src/kernel/config.js";
 import type { TurnTarget } from "../../src/kernel/flow-context.js";
@@ -26,6 +24,8 @@ import {
 import { dryRunPrompts } from "../../src/kernel/prompt-dry-run.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
 import { sagaReminderVar } from "../../src/kernel/saga-reminder.js";
+import { FIXTURE_PROCESS_DEFAULT } from "../helpers/fixture-process.js";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
 
 const TEST_TIMEOUT_MS = 300_000;
 if (process.platform === "win32") setDefaultTimeout(TEST_TIMEOUT_MS);

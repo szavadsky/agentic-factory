@@ -366,6 +366,7 @@ describe("status --json derives fresh state", () => {
 describe("status projection failure at launch", () => {
   it("a final status projection failure does not lose the launch result", async () => {
     const goal = makeGoal({
+      onInfra: "stop",
       runYaml: [
         "aliases:",
         "  architect: { harness: fake, model: fake-architect }",

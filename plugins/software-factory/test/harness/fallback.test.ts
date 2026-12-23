@@ -62,6 +62,7 @@ describe("runWithFallbacks", () => {
   runWithFallbacksPart7();
   runWithFallbacksPart8();
   runWithFallbacksPart9();
+  runWithFallbacksReadiness();
 });
 
 function runWithFallbacksPart1() {
@@ -228,6 +229,14 @@ function runWithFallbacksPart3c() {
         details: "ECONNRESET",
       }),
     ).toBe(true);
+    expect(
+      isRetryableInfra({
+        kind: "infra",
+        cause: "timeout",
+        details: "omp RPC timeout waiting for ready (60000ms)",
+      }),
+    ).toBe(true);
+    expect(isRetryableInfra({ kind: "infra", cause: "timeout" })).toBe(false);
     expect(isRetryableInfra({ kind: "infra", cause: "auth" })).toBe(true);
     expect(isRetryableInfra({ kind: "infra", cause: "crash" })).toBe(false);
     expect(isRetryableInfra({ kind: "done" })).toBe(false);
@@ -450,5 +459,32 @@ function runWithFallbacksPart9() {
     expect(calls).toEqual([A.id]);
     expect(result.attempts.map((a) => a.model.id)).toEqual([A.id]);
     expect(result.outcome.stop).toEqual(rate);
+  });
+}
+
+function runWithFallbacksReadiness(): void {
+  it("retries a readiness timeout on the same leg with growing pauses, then the next", async () => {
+    const calls: string[] = [];
+    const sleeps: number[] = [];
+    const readiness: Stop = {
+      kind: "infra",
+      cause: "timeout",
+      details: "omp RPC timeout waiting for ready (60000ms)",
+    };
+    const result = await runWithFallbacks({
+      primary: A,
+      fallbacks: [B],
+      retry: { retries: 2, baseDelayMs: 10, maxDelayMs: 15 },
+      run: async (model) => {
+        calls.push(model.id);
+        return output(model.id === B.id ? done : readiness, model.id);
+      },
+      sleep: async (ms) => {
+        sleeps.push(ms);
+      },
+    });
+    expect(calls).toEqual([A.id, A.id, A.id, B.id]);
+    expect(sleeps).toEqual([10, 15]);
+    expect(result.outcome.value).toBe(B.id);
   });
 }

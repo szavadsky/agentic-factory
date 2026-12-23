@@ -228,6 +228,7 @@ describe("CLI launch bounds parsing and config defaults", () => {
           "  usd: 12",
           "  subscriptionUse: 9",
           "  infraRetrySeconds: 2",
+          "  infraWaitSeconds: 42",
         ].join("\n"),
         extraRun: [
           "onInfra: wait-and-retry",
@@ -245,6 +246,7 @@ describe("CLI launch bounds parsing and config defaults", () => {
         usd: 12,
         subscriptionUse: 9,
         infraRetryMs: 2_000,
+        infraWaitMs: 42_000,
       });
       expect(
         resolveStopFile(repo.dir, goalDir, undefined, fromConfig.run.stopFile),
@@ -269,6 +271,19 @@ describe("CLI launch bounds parsing and config defaults", () => {
         usd: 3.5,
         subscriptionUse: 4,
       });
+    } finally {
+      repo.writeFile(".factory/run.yaml", sharedRunYaml);
+    }
+  });
+
+  it("defaults onInfra to wait-and-retry when the run config omits it", () => {
+    const runYamlPath = path.join(repo.dir, ".factory/run.yaml");
+    const sharedRunYaml = fs.readFileSync(runYamlPath, "utf8");
+    repo.writeFile(".factory/run.yaml", boundsRunYaml(path.basename(repo.dir)));
+    try {
+      const configs = loadConfigs(repo.dir);
+      expect(configs.run.onInfra).toBe("wait-and-retry");
+      expect(toLimits(configs).infraWaitMs).toBeUndefined();
     } finally {
       repo.writeFile(".factory/run.yaml", sharedRunYaml);
     }

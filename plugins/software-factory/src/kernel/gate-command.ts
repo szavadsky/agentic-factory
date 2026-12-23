@@ -14,8 +14,11 @@ import {
   SeamCleanupUnresolvedError,
   trackSeamGroup,
 } from "../core/seam-processes.js";
+import { trackedEntryFor } from "../core/seam-registry.js";
+import { wasTerminated } from "../core/shutdown.js";
 import { errorMessage } from "../core/text.js";
 import { withGateLoad } from "./gate-load.js";
+import { hostFault } from "./infra-gates.js";
 import type { CapturedGroup, SeamRoot } from "../core/types.js";
 import { GATE_CAPTURE_CAP } from "./gates-normalise.js";
 import type {
@@ -186,6 +189,17 @@ async function runGateInSeam(
     }),
   );
   const endedAt = Date.now();
+  // A worktree reap takes the seam's registration and shutdown signals its
+  // group: that kill is the kernel cancelling the gate, never the host's.
+  if (
+    ran.ok &&
+    pgid !== undefined &&
+    pgid > 1 &&
+    hostFault(ran.value) === "killed" &&
+    (trackedEntryFor(seamId) === undefined || wasTerminated(pgid))
+  ) {
+    ran.value.aborted = true;
+  }
   const seamRoots: SeamRoot[] = [];
   if (pgid !== undefined && pgid > 1) {
     seamRoots.push({ pid: pgid, spawnedAt: rootSpawnedAt, endedAt });

@@ -10,8 +10,8 @@ import {
 } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
-import { makeTmp } from "../helpers/tmp.js";
 import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor, setupAgentRuntime } from "./agent-runtime-fixtures.js";
 import { task } from "./helpers.js";
 import { cleanup } from "./launch-folder-helpers.js";
@@ -40,6 +40,7 @@ const pmVars = {
   existing_tasks: "none",
   repair: "",
   steers: "none",
+  steers_index: "none",
   concerns: "none",
   holds_dir: "/g/mailbox/holds",
   stalls: "none",

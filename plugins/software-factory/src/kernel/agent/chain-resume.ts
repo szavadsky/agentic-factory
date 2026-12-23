@@ -2,7 +2,7 @@
 
 import { branchStatus } from "../../core/git/status.js";
 import type { SessionRef } from "../../harness/types.js";
-import { resumeBlocker, resumeNote, sessionBlocker } from "../flow-context.js";
+import { resumeBlocker, resumeNote } from "../flow-context.js";
 import type { KernelRuntime } from "../types.js";
 import type { AgentTurnSpec, GitTreeState, Tier } from "./types.js";
 
@@ -76,13 +76,14 @@ export function withFallbackNote(ask: string, note: string): string {
 }
 
 /**
- * The session this leg runs on. A session the previous leg left and this
- * harness accepts continues; otherwise the turn's prior session (the one the
- * previous turn ended on, or a primary leg could not resume) is gated against
- * this leg's own harness and model, so a fallback that lands on the leg that
- * session belongs to resumes it. A refused leg's content never reaches the
- * next leg, and the prior session is not offered again after a refusal, even
- * when the refusing leg's fresh retry then ended infra without a session.
+ * The session this leg runs on. A session the previous leg left continues
+ * only when it was recorded in this checkout and this harness accepts it;
+ * otherwise the turn's prior session (the one the previous turn ended on, or a
+ * primary leg could not resume) is gated against this leg's own harness,
+ * model, and cwd, so a fallback that lands on the leg that session belongs to
+ * resumes it. A refused leg's content never reaches the next leg, and the
+ * prior session is not offered again after a refusal, even when the refusing
+ * leg's fresh retry then ended infra without a session.
  */
 export async function legSession(
   runtime: KernelRuntime,
@@ -94,7 +95,7 @@ export async function legSession(
 ): Promise<SessionRef | undefined> {
   if (
     current !== undefined &&
-    (await sessionBlocker(runtime, tier, current)) === undefined
+    (await resumeBlocker(runtime, tier, current, spec.cwd)) === undefined
   )
     return current;
   if (prior === undefined || previousRefused) return undefined;
@@ -147,7 +148,8 @@ export async function openChain(
     dropped !== undefined ||
     (chainSession !== undefined &&
       first !== undefined &&
-      (await sessionBlocker(runtime, first, chainSession)) !== undefined);
+      (await resumeBlocker(runtime, first, chainSession, spec.cwd)) !==
+        undefined);
   const startState =
     spec.target.tiers.length > fromIndex + 1 || droppedSession
       ? await gitTreeState(spec.cwd)

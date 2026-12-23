@@ -172,6 +172,7 @@ function registerAliasFallbackTiersPart10(): void {
   it("defers a task whose alias has no live tier and names the cause", async () => {
     const resetAt = Date.now() + 60 * 60_000;
     await runDispatchScenario({
+      repo: { onInfra: "stop" },
       tasks: [task("alpha", { scope: ["alpha-area"] })],
       script: () => {},
       prime: (runtime) => {

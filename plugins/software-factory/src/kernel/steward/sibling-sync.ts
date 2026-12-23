@@ -3,8 +3,7 @@
 import path from "node:path";
 import { makeCause } from "../cause.js";
 import { abortMerge } from "../merge-conflict.js";
-import { acceptedSyncDropsForTask } from "../sync-drop-acceptance.js";
-import type { KernelRuntime, StepRecord } from "../types.js";
+import type { KernelRuntime } from "../types.js";
 import { syncBranch } from "../worktree/sync.js";
 import { taskRepoWorktrees } from "../worktree/trees.js";
 import type { StewardAttempt } from "./types.js";
@@ -16,44 +15,15 @@ import type { StewardAttempt } from "./types.js";
  * attempt with `base-conflict` naming the repo. Siblings merged before it stay
  * merged, and a retry finds them current.
  */
-async function syncSiblingBranch(
-  runtime: KernelRuntime,
-  slug: string,
-  repo: string,
-  worktree: string,
-  paths: Parameters<typeof syncBranch>[2],
-  loadRecords: () => Promise<StepRecord[]>,
-) {
-  const sync = await syncBranch(runtime, worktree, paths);
-  if (sync.kind !== "dropped" || sync.paths.length === 0) return sync;
-  const acceptedDrops = acceptedSyncDropsForTask(
-    await loadRecords(),
-    slug,
-    repo,
-  );
-  if (acceptedDrops.size === 0) return sync;
-  return syncBranch(runtime, worktree, paths, { acceptedDrops });
-}
-
 export async function syncSiblingRepos(
   runtime: KernelRuntime,
   slug: string,
   primaryWorktree: string,
 ): Promise<StewardAttempt | undefined> {
   const trees = await taskRepoWorktrees(runtime, slug, primaryWorktree);
-  let records: StepRecord[] | undefined;
-  const loadRecords = async () =>
-    (records ??= await runtime.store.listRecords());
   for (const { paths, path: worktree } of trees.slice(1)) {
     const repo = path.basename(paths.repoRoot);
-    const sync = await syncSiblingBranch(
-      runtime,
-      slug,
-      repo,
-      worktree,
-      paths,
-      loadRecords,
-    );
+    const sync = await syncBranch(runtime, worktree, paths);
     if (sync.kind === "refused") {
       await abortMerge(worktree);
       return {
@@ -71,9 +41,7 @@ export async function syncSiblingRepos(
             ? `, +${sync.paths.length - shown.length} more`
             : ""
         }`
-      : sync.kind === "dropped" && sync.detail
-        ? `${repo}: ${sync.detail}`
-        : `${repo}: git reported no unmerged paths`;
+      : `${repo}: git reported no unmerged paths`;
     return {
       ok: false,
       cause: makeCause("base-conflict", named),

@@ -23,7 +23,7 @@
 bun install && bun test
 ```
 
-Measured with Bun 1.4.5; installs xstate 5.33.5.
+Measured with the then-pinned Bun; installs xstate 5.33.5.
 
 ## Results (measured)
 

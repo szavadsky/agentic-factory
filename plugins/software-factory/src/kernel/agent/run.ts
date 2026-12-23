@@ -1,10 +1,12 @@
 /** The agent turn entry point. */
 
 import { maybeReloadConfigs } from "../config-reload.js";
+import { undescribedFieldFiles } from "../field-descriptions.js";
 import { logFailedAttempts, logTurnEnd, logTurnStart } from "../run-log.js";
 import { refreshStatus, statusSource } from "../status.js";
 import type { KernelRuntime } from "../types.js";
 import { finalizeTurn } from "./price.js";
+import { turnAsksStandaloneUpscope } from "./turn-start.js";
 import {
   assessTurn,
   repairLoop,
@@ -53,12 +55,17 @@ async function runAgentTurnInner(
     round: spec.meta.round,
   });
   const { alias, model } = spec.target;
+  const undescribedFields = undescribedFieldFiles(runtime.prompts);
   const started = await runtime.store.startRecord({
     ...spec.meta,
     actor: "agent",
     alias,
     model,
+    standaloneUpscope: turnAsksStandaloneUpscope(spec),
     ...(spec.session ? { session: spec.session } : {}),
+    ...(undescribedFields.length > 0
+      ? { undescribedFields: [...undescribedFields] }
+      : {}),
   });
   await refreshStatus(
     statusSource(runtime),

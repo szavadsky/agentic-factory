@@ -195,7 +195,7 @@ async function runPlanReviewer(
       vars: planReviewVars(runtime, opts, plan, target),
       expectation: KERNEL_TURN_STEPS[PLAN_REVIEW_STEP],
       outcomeSchema: kernelStepOutcomeSchema(PLAN_REVIEW_STEP),
-      validate: validatePlanReviewDelivery,
+      checks: [{ kind: "plan-review" }],
     }),
   );
   await recordReviewerWrites(
@@ -462,7 +462,7 @@ async function runArchitectReturnTurn(
       outcomeSchema: planReturnOutcomeSchema,
       session,
       ...(dropped !== undefined ? { priorSessionDropped: true } : {}),
-      validate: (outcome) => validatePlanReturnDelivery(opts.findings, outcome),
+      checks: [{ kind: "plan-return", findings: opts.findings }],
     }),
   );
   await discardForeignWrites(runtime, opts.iteration, snapshot, plan.rel);

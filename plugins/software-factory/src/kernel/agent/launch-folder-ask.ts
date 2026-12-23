@@ -14,8 +14,14 @@ import path from "node:path";
 import { type PromptLibrary, shellQuote } from "../prompts.js";
 import type {
   PreparedFolderAsk,
+  RecordsRedactor,
   ReferencedChange,
 } from "./launch-folder-types.js";
+import {
+  artifactContextFile,
+  isPlaceholderValue,
+  preparedContextVarSpecs,
+} from "./prepared-context.js";
 
 /** Non-evidence variables over this many UTF-8 bytes become context files. */
 const PREPARED_FILE_MIN_BYTES = 512;
@@ -57,19 +63,6 @@ const ALWAYS_OFF_WIRE = new Set([
   "technical_findings",
 ]);
 
-/** Sentinel values that mean "nothing prepared" and stay inline. */
-const PLACEHOLDER_VALUES = new Set([
-  "none",
-  "none recorded",
-  "not recorded",
-  "no checks run",
-  "no slow gate ran",
-  "pass",
-  "true",
-  "false",
-  "unknown",
-]);
-
 /** UTF-8 byte length of a string. */
 function utf8Bytes(text: string): number {
   return Buffer.byteLength(text, "utf8");
@@ -100,7 +93,7 @@ function preparedSections(
     if (typeof value !== "string" || value === "" || seen.has(value)) continue;
     if (!prompt.includes(value)) continue;
     if (ALWAYS_OFF_WIRE.has(name)) {
-      if (PLACEHOLDER_VALUES.has(value.trim().toLowerCase())) continue;
+      if (isPlaceholderValue(value)) continue;
     } else if (utf8Bytes(value) <= PREPARED_FILE_MIN_BYTES) {
       continue;
     }
@@ -127,6 +120,35 @@ function replacePreparedValue(
   );
 }
 
+/**
+ * Writes each artifact body the prompt references by its derived path variable
+ * to the context file that path names.
+ */
+function writeReferencedArtifacts(
+  files: Record<string, string>,
+  prompt: string,
+  values: Readonly<Record<string, unknown>>,
+  used: ReadonlySet<string> | undefined,
+  redact: RecordsRedactor,
+  target: { folderPath: string; step: string },
+): void {
+  for (const spec of preparedContextVarSpecs()) {
+    const value = values[spec.artifact];
+    if (typeof value !== "string" || value === "" || isPlaceholderValue(value))
+      continue;
+    const absolute = artifactContextFile(
+      target.folderPath,
+      target.step,
+      spec.artifact,
+    );
+    if (!prompt.includes(absolute) && !used?.has(spec.path)) continue;
+    files[path.posix.join("context", `${spec.artifact}.md`)] ??= redact(
+      value,
+      files,
+    );
+  }
+}
+
 /** Renders one ask's instruction and the context files its prepared values need. */
 export function renderPreparedAsk(
   prompt: string,
@@ -143,18 +165,17 @@ export function renderPreparedAsk(
     variables?: readonly string[];
     /** Referenced files changed since the owner's last delivered launch. */
     changes?: readonly ReferencedChange[];
+    redact?: RecordsRedactor;
   },
 ): PreparedFolderAsk {
-  const sections = preparedSections(
-    prompt,
-    values,
-    usedVariables(options.variables),
-  );
+  const used = usedVariables(options.variables);
+  const sections = preparedSections(prompt, values, used);
   const longestFirst = [...sections].sort(
     (a, b) =>
       utf8Bytes(b.value) - utf8Bytes(a.value) || a.name.localeCompare(b.name),
   );
   const files: Record<string, string> = {};
+  const redact: RecordsRedactor = options.redact ?? ((text) => text);
   const byName = new Map<string, string>();
   for (const section of sections) {
     const relative = path.posix.join("context", `${section.name}.md`);
@@ -164,7 +185,7 @@ export function renderPreparedAsk(
       options.step,
       relative,
     );
-    files[relative] = section.value;
+    files[relative] = redact(section.value, files);
     byName.set(section.name, absolute);
   }
   let instruction = prompt;
@@ -183,6 +204,7 @@ export function renderPreparedAsk(
       instruction = replacePreparedValue(instruction, section.value, file);
     }
   }
+  writeReferencedArtifacts(files, prompt, values, used, redact, options);
   const validateInvocation =
     options.validationCommand === ""
       ? ""
@@ -195,14 +217,14 @@ export function renderPreparedAsk(
       "changes",
       `${index + 1}-${path.basename(change.path)}.diff`,
     );
-    files[relative] = change.diff;
+    files[relative] = redact(change.diff, files);
     const diffFile = path.join(
       options.folderPath,
       "steps",
       options.step,
       relative,
     );
-    return `- \`${change.path}\`: \`${diffFile}\``;
+    return `- \`${redact(change.path, files)}\`: \`${diffFile}\``;
   });
   const folderVars: Record<string, unknown> = {
     ...values,
@@ -212,10 +234,11 @@ export function renderPreparedAsk(
     validate_invocation: validateInvocation,
     changed_refs: changedRefs.join("\n"),
   };
-  const block = options.library
-    .render(LAUNCH_FOLDER_TEMPLATE, folderVars)
-    .trimEnd();
-  const filled = instruction.trimEnd();
+  const block = redact(
+    options.library.render(LAUNCH_FOLDER_TEMPLATE, folderVars).trimEnd(),
+    files,
+  );
+  const filled = redact(instruction.trimEnd(), files);
   return {
     instruction: block === "" ? filled : `${filled}\n\n${block}`,
     files,

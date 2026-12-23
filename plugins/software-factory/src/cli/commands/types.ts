@@ -4,7 +4,6 @@ import type { PinGate } from "../../kernel/preflight/types.js";
 import type { PriceSource } from "../../kernel/openrouter.js";
 import type { ProcessConfig, State } from "../../kernel/types.js";
 import type { SinceReport } from "../../kernel/since-types.js";
-import type { StatusAcceptedSyncDrop } from "../../kernel/status-types.js";
 
 export interface InitResult {
   goalDir: string;
@@ -23,8 +22,6 @@ export interface StatusResult {
   preflightWarnings: string[];
   /** Record-store warnings derived now: one line per seq several records share. */
   recordWarnings: string[];
-  /** Operator-accepted dropped sync changes recorded for this goal; absent when none. */
-  acceptedSyncDrops?: StatusAcceptedSyncDrop[];
   /** The derived status JSON text `factory status --json` prints; set when asked. */
   statusJson?: string;
   /** The same snapshot as YAML; set when `--yaml` asked for it. */
@@ -38,17 +35,6 @@ export interface RecordQuery {
   /** A typed cause kind; the query refuses a value the schema does not know. */
   cause?: string;
   iteration?: number;
-}
-
-export interface AcceptSyncDropOptions {
-  repo: string;
-  goal: string;
-  task: string;
-  merge: string;
-  paths: readonly string[];
-  reason: string;
-  repoName?: string;
-  runConfig?: string;
 }
 
 export interface StatusOptions {
@@ -78,6 +64,17 @@ export interface SinceResult {
 
 export type SteerSource = { text: string; source: string };
 
+/** The step and contract facts a record directory's started.yaml names. */
+export interface StartedMeta {
+  step: string;
+  seq: number;
+  architect?: string;
+  slug?: string;
+  revision?: number;
+  iteration?: number;
+  standaloneUpscope?: boolean;
+}
+
 export interface ValidateFileOptions {
   /** Flow step the outcome is given for; overrides started.yaml's step. */
   step?: string;
@@ -87,6 +84,8 @@ export interface ValidateFileOptions {
   runConfig?: string;
   /** Names the rotation policy explicitly, including differently named files. */
   policy?: string;
+  /** A launch folder's facts file: judges an outcome as the kernel will. */
+  acceptance?: string;
   /** Process default file for the merged process config; defaults to the shipped one. */
   processDefaultPath?: string;
   /** Price cache and fetcher for the run config's model coverage check. */
@@ -99,7 +98,9 @@ export interface ValidateResult {
   findings: string[];
   /** Checks that were skipped or downgraded; they do not fail validation. */
   warnings?: string[];
-  /** No `--step` and no started.yaml: only step-independent checks ran. */
+  /** Invocation-narrowing violations; they do not fail validation. */
+  advisories?: string[];
+  /** No `--step` and no `--acceptance`: only step-independent checks ran. */
   stepIndependent?: boolean;
 }
 

@@ -16,6 +16,7 @@ import {
   isKnownRed,
   ledgerPreexistingKey,
 } from "./gate-identity-ledger-identities.js";
+import { runGateHolding } from "./gate-alone.js";
 import {
   GATE_TIMEOUT_SEC,
   gateOsForPlatform,
@@ -31,6 +32,7 @@ import {
   failingChecks,
   gateFlakePath,
   gateReportPaths,
+  gateStartCause,
   gateWaitInfraCheck,
   isAdvisoryCheck,
   isCleanupUnresolved,
@@ -53,6 +55,7 @@ import type {
   GateOs,
 } from "./gates-types.js";
 import { resolveGates } from "./infra.js";
+import { hostFault, killedSummary } from "./infra-gates.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
 import { semaphoresFor } from "./semaphores.js";
 import type { GateConfig, KernelRuntime } from "./types.js";
@@ -80,14 +83,6 @@ export { GATE_TIMEOUT_SEC, gateOsForPlatform, gateTimeoutSec };
 const SUMMARY_CASES = 5;
 /** Characters of one case name in a summary. */
 const SUMMARY_NAME_CHARS = 120;
-
-/**
- * Bound on the queued wait for a gate's declared semaphores; a longer queue
- * is an infra verdict naming the holders (held/max per waited name) instead
- * of silent seat-holding, because the checks turn holding the script permit
- * waits here doing no work.
- */
-export const GATE_SEMAPHORE_WAIT_MS = 120_000;
 
 /** A finding's stable display label: its file, then its rule or message. */
 function findingLabel(finding: Finding): string {
@@ -138,6 +133,10 @@ function gateSummary(
   if (ok) return `pass${suffix}`;
   if (res.timedOut) return `timed out after ${gateTimeoutSec(gate, platform)}s`;
   if (res.code === 126 || res.code === 127) return `exit ${res.code}`;
+  const fault = hostFault(res);
+  if (fault === "killed") return killedSummary(res);
+  if (fault === "start")
+    return `could not start: ${gateStartCause(res.stderr, res.code ?? 1)}`;
   if (flakeError) return `${flakeError}${captureSuffix(capture)}`;
   if (reportDecides && findingErrorCount(findings, overflow) > 0)
     return `${reportSummary(findings, overflow)}${suffix}${captureSuffix(capture)}`;
@@ -147,9 +146,8 @@ function gateSummary(
 /**
  * Runs one gate holding the semaphores it declares, so a live turn naming the
  * same semaphore finishes first. Names are global: a gate and a turn share one
- * count, whichever layer declared the limit. The semaphore wait is bounded by
- * `waitMs` (default GATE_SEMAPHORE_WAIT_MS) and expiry rejects with
- * AcquireTimeoutError.
+ * count, whichever layer declared the limit. A run the host failed is repeated
+ * alone (`gate-alone`); AcquireTimeoutError means no run happened at all.
  */
 export async function runDeclaredGate(
   cwd: string,
@@ -160,20 +158,13 @@ export async function runDeclaredGate(
   os?: GateOs,
   waitMs?: number,
 ): Promise<DeclaredGateRun> {
-  const names = gate.semaphores ?? [];
-  const release = await semaphores?.acquire(
-    names,
-    signal,
-    waitMs ?? GATE_SEMAPHORE_WAIT_MS,
-  );
-  try {
-    // A grant can land in the abort's tick; spawning now would outlive the reap.
-    if (signal?.aborted) throw new AcquireAborted();
-    const env = { ...gateCpusEnv(names, semaphores), ...(skipEnv ?? {}) };
-    return await runGateUnheld(cwd, gate, env, signal, os);
-  } finally {
-    release?.();
-  }
+  return runGateHolding(gate, semaphores, signal, waitMs, () => {
+    const env = {
+      ...gateCpusEnv(gate.semaphores ?? [], semaphores),
+      ...(skipEnv ?? {}),
+    };
+    return runGateUnheld(cwd, gate, env, signal, os);
+  });
 }
 
 /** The flake record a runner left, or the fault that made it unreadable. */

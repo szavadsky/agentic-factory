@@ -20,6 +20,12 @@ import type { pinGateSchema } from "./pin.js";
 /** One pin's gate result, read back from its `gate.yaml`. */
 export type PinGate = z.infer<typeof pinGateSchema>;
 
+/** What a launch says about its own pin; `refuses` stops it, otherwise it warns. */
+export interface PinFinding {
+  refuses: boolean;
+  message: string;
+}
+
 /** The selected launch shape reported by preflight. */
 export interface LaunchShape {
   kind: LaunchTargetKind;
@@ -42,8 +48,6 @@ export interface PreflightInput {
   catalog?: ModelCatalog;
   /** Tests may skip the scratch-worktree gate run. */
   baseGates?: boolean;
-  /** Operator override reason for prompt-contract findings (the launch override). */
-  launchOverride?: string;
 }
 
 export interface PreflightResult {
@@ -66,8 +70,8 @@ export interface PreflightResult {
   launchShape?: LaunchShape;
   /** Task worktrees found detached at their branch tip and reattached before dispatch. */
   healed?: TaskWorktreeHeal[];
-  /** Prompt-contract findings settled by the launch override. */
-  overridden?: Finding[];
+  /** Prompt-contract findings: each warns, none refuses the launch. */
+  promptFindings?: Finding[];
 }
 
 /** Findings and healed worktrees from a task-worktree preflight check. */

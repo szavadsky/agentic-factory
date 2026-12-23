@@ -34,6 +34,7 @@ describe("infra stop details", () => {
 function registerInfraStopDetailsPart1(): void {
   it("shows a no-route stop's details in the dispatch cause and keeps the record verbatim", async () => {
     await runDispatchScenario({
+      repo: { onInfra: "stop" },
       tasks: [task("task", { scope: ["task.txt"] })],
       script: (harness) => {
         withKernelRoleFallbacks(harness).script(
@@ -64,6 +65,7 @@ function registerInfraStopDetailsPart1(): void {
 function registerInfraStopDetailsPart2(): void {
   it("prints a stop without details as before", async () => {
     await runDispatchScenario({
+      repo: { onInfra: "stop" },
       tasks: [task("task", { scope: ["task.txt"] })],
       script: (harness) => {
         withKernelRoleFallbacks(harness).script(
@@ -108,7 +110,7 @@ function registerInfraStopDetailsPart3(): void {
 
 function registerInfraStopDetailsPart4(): void {
   it("carries the details through the launch stop text and the iteration summary", async () => {
-    const goal = makeGoal();
+    const goal = makeGoal({ onInfra: "stop" });
     try {
       const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
       harness.script((req, ctx) => {

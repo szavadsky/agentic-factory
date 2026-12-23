@@ -2,25 +2,21 @@ import type { AgentTurnResult } from "../../agent.js";
 import { makeCause } from "../../cause.js";
 import { boundaryTarget, type TurnTarget } from "../../flow-context.js";
 import {
+  formatSteers,
   formatSteerTurn,
   isArchitectRoute,
   type Steer,
 } from "../../mailbox.js";
 import { scriptMeta } from "../../record.js";
-import { pmRuleFinding } from "../rules.js";
 import type { LiveSteerSessions } from "../../sessions.js";
-import type { KernelRuntime, Outcome, State, TaskFile } from "../../types.js";
 import { absorbOtherWrites, withPmWriter } from "../../task-writer.js";
+import type { KernelRuntime, Outcome, State, TaskFile } from "../../types.js";
 import { failureReasons, rungSteps, setupPmTurn } from "../ladder.js";
-import { NO_TURN_INPUTS, runPmTurn } from "../pm-turn.js";
-import { recordPmRejection } from "../reject.js";
+import { NO_TURN_INPUTS, refreshPmClaim, runPmTurn } from "../pm-turn.js";
 import { steerLadderNote } from "../prompts.js";
-import {
-  introducedFindings,
-  readTasks,
-  restoreTurn,
-  unfixedBaseline,
-} from "../reconcile.js";
+import { readTasks, restoreTurn, unfixedBaseline } from "../reconcile.js";
+import { recordPmRejection } from "../reject.js";
+import { pmRuleFinding } from "../rules.js";
 import {
   GOAL_PM_SCOPE,
   pmScopeKey,
@@ -41,7 +37,8 @@ import {
 } from "./steer-attribution.js";
 import { SteerClaim } from "./steer-claim.js";
 import { carryAcceptedIntents, commitSteerRoutes } from "./steer-commit.js";
-import { validateSteerTurn } from "./steer-validate.js";
+import { validatePmTurn } from "../turn-check.js";
+import type { PmCheck } from "../turn-check-types.js";
 
 /** One steer PM run: the claimed batch, the snapshot's state and its cwd. */
 interface SteerPmOpts {
@@ -105,7 +102,10 @@ async function runSteerLadder(
     opts.steers,
     (steer) => pmScopeKey(steerScopeOf(runtime, steer)) === pmScopeKey(scope),
     runtime.prompts,
-    opts.onClaim,
+    (steer) => {
+      refreshPmClaim(runtime, scope, claim.all());
+      opts.onClaim?.(steer);
+    },
   );
   let failure: string[] = [];
 
@@ -157,14 +157,11 @@ async function settleSteerRung(
     };
   }
   absorbOtherWrites(setup.taskSnapshot);
-  const findings = await validateSteerTurn(
+  const { findings, introduced } = await validatePmTurn(
     runtime,
-    { ...opts, round, claim: claim.all() },
-    setup.plansBefore,
-    setup.taskSnapshot,
+    steerCheck(opts, setup, claim, round),
     outcome,
   );
-  const introduced = introducedFindings(findings, setup.baselineKeys);
   const stop = result.record.stop;
   if (
     introduced.length === 0 &&
@@ -271,6 +268,32 @@ async function rejectSteerRung(
   return { exit: undefined, failure: detail };
 }
 
+/** One rung's check over the claim as it stands. */
+function steerCheck(
+  opts: {
+    iteration: number;
+    state: State;
+    scope?: PmScope;
+    sharedSteers?: ReadonlySet<string>;
+  },
+  setup: PmTurnSetup,
+  claim: SteerClaim,
+  round: number,
+): PmCheck {
+  return {
+    mode: "steer",
+    iteration: opts.iteration,
+    round,
+    state: opts.state,
+    plansBefore: setup.plansBefore,
+    taskSnapshot: setup.taskSnapshot,
+    baselineKeys: setup.baselineKeys,
+    claim: claim.all(),
+    scope: opts.scope,
+    sharedSteers: opts.sharedSteers,
+  };
+}
+
 /** Runs one steer rung on the shared PM prompt contract. */
 async function runSteerTurn(
   runtime: KernelRuntime,
@@ -280,6 +303,7 @@ async function runSteerTurn(
     cwd: string;
     scope?: PmScope;
     liveSteers?: LiveSteerSessions;
+    sharedSteers?: ReadonlySet<string>;
   },
   target: TurnTarget,
   rung: PmRungStep,
@@ -292,6 +316,7 @@ async function runSteerTurn(
   try {
     return await runPmTurn(runtime, opts, target, {
       round,
+      check: steerCheck(opts, setup, claim, round),
       mode: "steer",
       planList: setup.planList,
       snapshot: setup.snapshot,
@@ -302,6 +327,7 @@ async function runSteerTurn(
           : steerLadderNote(runtime.prompts, rung, target, failure),
       ...NO_TURN_INPUTS,
       steers: formatSteerTurn(claim.all()),
+      steersIndex: formatSteers(claim.all()),
       onLive: (agents) => claim.attach(agents, opts.liveSteers),
     });
   } finally {

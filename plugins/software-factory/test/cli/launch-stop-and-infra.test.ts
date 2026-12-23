@@ -43,7 +43,7 @@ function stopRunYaml(base: string, extraRun = ""): string {
 }
 
 // One repo for every launch below; each `it` launches into its own goal. The
-// shared config carries `onInfra: stop` (the default), so the infra case's
+// shared config carries `onInfra: stop`, so the infra case's
 // --on-infra flag still proves the CLI override.
 let repo: TmpRepo;
 

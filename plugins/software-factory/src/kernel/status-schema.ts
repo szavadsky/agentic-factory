@@ -235,18 +235,6 @@ const cicdDispositionSchema = z
   })
   .strict();
 
-const acceptedSyncDropSchema = z
-  .object({
-    seq: z.number().int().nonnegative(),
-    slug: z.string().min(1),
-    merge: z.string().min(1),
-    paths: z.array(z.string().min(1)).min(1),
-    reason: z.string().min(1),
-    repo: z.string().min(1).optional(),
-    record: z.string().min(1),
-  })
-  .strict();
-
 const coalescedCicdConcernSchema = z
   .object({
     seq: z.number().int().nonnegative(),
@@ -276,7 +264,6 @@ export const statusSchema = z
     packBytes: z.number().int().optional(),
     openConcerns: z.array(openConcernSchema),
     cicdCoalesced: z.array(coalescedCicdConcernSchema).optional(),
-    acceptedSyncDrops: z.array(acceptedSyncDropSchema).optional(),
     steers: z.array(steerSchema),
     origins: originsSchema,
     summons: summonsSchema,

@@ -319,7 +319,8 @@ function registerGateFlakeReRunPart4(): void {
         records.filter((r) => r.slug === "a" && r.step === "gate-flake"),
       ).toHaveLength(0);
       expect(harness.calls).toHaveLength(1);
-      expect(runs(probe)).toBe(1);
+      // The gate run and its run alone; no flake re-run on top.
+      expect(runs(probe)).toBe(2);
     } finally {
       cleanupFlowRepo(repo);
       cleanupProbe(probe);

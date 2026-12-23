@@ -179,19 +179,29 @@ function joinField(prefix: string, key: string): string {
   return prefix ? `${prefix}.${key}` : key;
 }
 
+/** A field's prose; undefined when its file is missing, empty or fails to render. */
+function descriptionOf(
+  source: FieldDescriptionSource,
+  family: FieldSchemaFamily,
+  field: string,
+): string | undefined {
+  try {
+    return source.render(family, field)?.trim() || undefined;
+  } catch {
+    // The field ships without its description: preflight warns with the
+    // file's name and each turn record lists it.
+    return undefined;
+  }
+}
+
 function addFieldDescription(
   child: JsonNode,
   owner: FieldSchemaFamily,
   field: string,
   source: FieldDescriptionSource,
 ): void {
-  const description = source.render(owner, field);
-  if (description === undefined || description.trim() === "") {
-    throw new Error(
-      `missing field description include/fields/${owner}/${field}.md`,
-    );
-  }
-  child.description = description.trim();
+  const description = descriptionOf(source, owner, field);
+  if (description !== undefined) child.description = description;
 }
 
 function attachChild(
@@ -235,7 +245,7 @@ function attachNode(
  * Attaches each field's rendered description from `source` to its JSON Schema
  * property node, switching families for a nested node that is another
  * family's root schema (for example gate adjudication inside an outcome).
- * Mutates and returns `node`; throws on a missing or empty field description.
+ * Mutates and returns `node`; a field without a usable field file gets no description.
  */
 function attachFieldDescriptions(
   node: JsonNode,
@@ -341,6 +351,25 @@ let defaultSource: FieldDescriptionSource | undefined;
 export function defaultFieldDescriptions(): FieldDescriptionSource {
   defaultSource ??= fieldDescriptionsFromDir(path.join(packageRoot, "prompts"));
   return defaultSource;
+}
+
+const undescribedByLibrary = new WeakMap<PromptLibrary, readonly string[]>();
+
+/** The field files `library` cannot describe a schema field from. */
+export function undescribedFieldFiles(
+  library: PromptLibrary,
+): readonly string[] {
+  let files = undescribedByLibrary.get(library);
+  if (files === undefined) {
+    const source = fieldDescriptionsFromLibrary(library);
+    files = [...familyIndex().fields].flatMap(([family, fields]) =>
+      fields
+        .filter((field) => descriptionOf(source, family, field) === undefined)
+        .map((field) => `include/fields/${family}/${field}.md`),
+    );
+    undescribedByLibrary.set(library, files);
+  }
+  return files;
 }
 
 /**

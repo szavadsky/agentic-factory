@@ -7,7 +7,7 @@ import { probeAcpxAuth } from "../../src/harness/acpx/probe.js";
 import type { AcpxRuntime } from "../../src/harness/acpx/turn/types.js";
 import type { TurnRequest } from "../../src/harness/types.js";
 import { killPids, waitDead, waitForPids } from "../helpers/process.js";
-import { writeStubExecutable } from "../helpers/stub-exe.js";
+import { STUB_HANG, writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 interface SetupFake {
@@ -222,7 +222,7 @@ function createOwnedAttemptFake(
       'if (args.includes("sessions") && args.includes("close")) process.exit(0);',
       "if (hangPrompt) {",
       "  await startOwner();",
-      "  await new Promise(() => {});",
+      `  ${STUB_HANG}`,
       "}",
       "const ownerPid = await readOwner();",
       "let alive = false;",

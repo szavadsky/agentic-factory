@@ -35,7 +35,7 @@ import { promptWithFolder } from "./launch-folder-helpers.js";
 
 function registerMergeConflictsPart1(): void {
   it("defers a steward leg that stops on infra and names it at the stop", async () => {
-    const { repo, goal } = setupFlowRepo();
+    const { repo, goal } = setupFlowRepo({ onInfra: "stop" });
     const checkout = goalCheckout(repo, goal);
     try {
       const harness = new FakeHarness({ id: "fake" });

@@ -178,6 +178,7 @@ interface PmPromptInput {
   tasks: TaskFile[];
   repair: string;
   steers: string;
+  steersIndex: string;
   stalls: string;
   planChecks: string;
   concerns: string;
@@ -228,6 +229,7 @@ export function pmTurnVars(
     tasks_dir: runtime.store.tasks.dir,
     repair: input.repair,
     steers: input.steers,
+    steers_index: input.steersIndex,
     holds_dir: holdsDir(runtime.store),
     stalls: input.stalls,
     plan_checks: input.planChecks,
@@ -306,6 +308,7 @@ function ladderNote(
       alias: target.alias,
       model: target.model.id,
       findings: failure.map((reason) => `- ${reason}`).join("\n"),
+      ladder_reasons: failure.map((reason) => `- ${reason}`).join("\n"),
     })
     .render("pm-ladder")
     .trim();
@@ -330,8 +333,9 @@ export function steerInjectionNote(
   prompts: PromptLibrary,
   steer: Steer,
 ): string {
+  // The injected steer is this cause message's own content, so it rides whole.
   return prompts
-    .child({ steer: formatSteerTurn([steer]) })
+    .child({ live_steer: formatSteerTurn([steer]) })
     .render("pm-steer-inject")
     .trim();
 }

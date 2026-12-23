@@ -1,5 +1,6 @@
 /** The PM turn's design selectors: carry selected plan text into derived tasks. */
 
+import type { StepEnv } from "../acceptance/types.js";
 import {
   carryDesign,
   designPlanFor,
@@ -11,7 +12,7 @@ import { parseTaskFile } from "../tasks.js";
 import type { KernelRuntime, State, TaskFile } from "../types.js";
 
 async function designTextFor(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   task: TaskFile,
   plans: Map<string, string | null>,
 ): Promise<{ text: string } | { findings: string[] }> {
@@ -44,7 +45,7 @@ async function designTextFor(
  * turn only on its own edits.
  */
 export async function designTaskFiles(
-  runtime: KernelRuntime,
+  runtime: StepEnv,
   state: State,
   taskSnapshot: Map<string, string>,
 ): Promise<string[]> {

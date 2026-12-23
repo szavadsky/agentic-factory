@@ -3,9 +3,14 @@ import { deriveConcerns } from "../../concern-dispositions.js";
 import type { ForwardedConcern } from "../../context-pack/types.js";
 import type { OpenDebt } from "../../derive.js";
 import { boundaryTarget } from "../../flow-context.js";
-import { formatSteerTurn, readHolds, type Steer } from "../../mailbox.js";
+import {
+  formatSteers,
+  formatSteerTurn,
+  readHolds,
+  type Steer,
+} from "../../mailbox.js";
 import type { LiveSteerSessions } from "../../sessions.js";
-import { withPmWriter } from "../../task-writer.js";
+import { absorbOtherWrites, withPmWriter } from "../../task-writer.js";
 import type {
   KernelRuntime,
   State,
@@ -13,18 +18,20 @@ import type {
   TaskFile,
 } from "../../types.js";
 import {
-  concernTurnBatch,
   concernsToJudge,
+  concernTurnBatch,
   debtsToJudge,
   ownedDebts,
 } from "../holds.js";
 import { failureReasons, rungSteps, setupPmTurn } from "../ladder.js";
-import { runPmTurn } from "../pm-turn.js";
-import { openConcernBrief, stallBrief } from "../prompts-briefs.js";
+import { refreshPmClaim, runPmTurn } from "../pm-turn.js";
 import { concernsLadderNote, stallLadderNote } from "../prompts.js";
-import { introducedFindings, readTasks } from "../reconcile.js";
+import { openConcernBrief, stallBrief } from "../prompts-briefs.js";
+import { readTasks } from "../reconcile.js";
 import { stallAttempt } from "../reject.js";
 import { GOAL_PM_SCOPE, pmScopeKey, steerScopeOf } from "../scope.js";
+import { validatePmTurn } from "../turn-check.js";
+import type { StallCheck } from "../turn-check-types.js";
 import { storeTurnSnapshot } from "../turn-snapshot.js";
 import type {
   PmScope,
@@ -33,12 +40,12 @@ import type {
   RunningSlugs,
   StallResult,
 } from "../types.js";
-import { validateStallTurn } from "./stall-validate.js";
 import {
   acceptStallRung,
   recordStallFailure,
   rejectStallRung,
 } from "./stall-commit.js";
+import { validateStallTurn } from "./stall-validate.js";
 import { SteerClaim } from "./steer-claim.js";
 
 async function judgedIds(runtime: KernelRuntime): Promise<Set<string>> {
@@ -158,7 +165,9 @@ async function runStallLadder(
     pmScopeKey(steerScopeOf(runtime, steer)) === pmScopeKey(scope);
   // The seen set learns routed steers at acceptance (see acceptStallRung),
   // so an unrouted injected steer stays queued.
-  const claim = new SteerClaim([], ownsByScope, runtime.prompts);
+  const claim = new SteerClaim([], ownsByScope, runtime.prompts, () =>
+    refreshPmClaim(runtime, scope, claim.all()),
+  );
   const attempt = stallAttempt(
     runtime,
     opts,
@@ -175,6 +184,23 @@ async function runStallLadder(
     guard.round = round;
     const target = boundaryTarget(runtime, "pm", rung.alias);
     const { tasks } = await readTasks(runtime);
+    // Read again after the turn: a live steer joins the claim while it runs.
+    const check = (): StallCheck => ({
+      mode: "stall",
+      iteration: opts.iteration,
+      round,
+      state: opts.state,
+      plansBefore: setup.plansBefore,
+      taskSnapshot: setup.taskSnapshot,
+      baselineKeys: setup.baselineKeys,
+      slugs: opts.slugs,
+      running: opts.running,
+      ...(opts.liveSteers
+        ? { steerClaim: claim.all(), steerScope: scope }
+        : {}),
+      concerns,
+      debts,
+    });
     const result = await attempt(() =>
       runStallRung(runtime, opts, {
         target,
@@ -193,11 +219,13 @@ async function runStallLadder(
           batch.remainder,
         ),
         claim,
+        check: check(),
       }),
     );
     await attempt(() =>
       storeTurnSnapshot(runtime, result.record.seq, setup.taskSnapshot),
     );
+    absorbOtherWrites(setup.taskSnapshot);
     const settled = await settleStallRung({
       runtime,
       opts,
@@ -209,6 +237,7 @@ async function runStallLadder(
       debts,
       seen,
       claim,
+      check: check(),
       scope,
       attempt,
       markAccepted: () => {
@@ -237,21 +266,22 @@ async function runStallRung(
     concerns: string;
     claim: SteerClaim;
     snapshot: PmTurnSetup["snapshot"];
+    check: StallCheck;
   },
 ): Promise<AgentTurnResult> {
   try {
+    const steers = rung.round > 1 ? rung.claim.all() : [];
     return await runPmTurn(runtime, opts, rung.target, {
       round: rung.round,
+      check: rung.check,
       running: opts.running,
       mode: rung.mode,
       planList: rung.planList,
       snapshot: rung.snapshot,
       tasks: rung.tasks,
       repair: rung.repair,
-      steers:
-        rung.round > 1 && rung.claim.all().length > 0
-          ? formatSteerTurn(rung.claim.all())
-          : "none",
+      steers: formatSteerTurn(steers),
+      steersIndex: formatSteers(steers),
       stalls: rung.stalls,
       planChecks: "none",
       concerns: rung.concerns,
@@ -278,6 +308,7 @@ async function settleStallRung(args: {
   debts: readonly OpenDebt[];
   seen: ReadonlySet<string>;
   claim: SteerClaim;
+  check: StallCheck;
   scope: PmScope;
   attempt: ReturnType<typeof stallAttempt>;
   markAccepted: () => void;
@@ -293,29 +324,15 @@ async function settleStallRung(args: {
     debts,
     seen,
     claim,
+    check,
     scope,
     attempt,
     markAccepted,
   } = args;
   const outcome = result.outcome;
-  const validation = await attempt(() =>
-    validateStallTurn(
-      runtime,
-      {
-        ...opts,
-        round,
-        ...(opts.liveSteers
-          ? { steerClaim: claim.all(), steerScope: scope }
-          : {}),
-      },
-      setup.plansBefore,
-      setup.taskSnapshot,
-      outcome,
-      concerns,
-      debts,
-    ),
+  const { introduced: findings, stall: validation } = await attempt(() =>
+    validatePmTurn(runtime, check, outcome),
   );
-  const findings = introducedFindings(validation.findings, setup.baselineKeys);
   if (outcome?.status === "done" && findings.length === 0) {
     const accepted = await attempt(() =>
       acceptStallRung(

@@ -2,17 +2,10 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { asLaunchTarget, resolveArtifactRoot } from "./config.js";
 import { renderPreparedAsk } from "./agent/launch-folder-ask.js";
-import { KERNEL_TURN_PROMPTS } from "./prompt-dry-run-names.js";
-import {
-  dryRunInventoryLines,
-  dryRunRenderEntries,
-} from "./prompt-dry-run-inventory.js";
-import { sampleVars } from "./prompt-dry-run-samples.js";
-import { addPrompt } from "./prompt-flow-names.js";
+import { recordsRootRedactor } from "./agent/launch-folder-records.js";
+import { asLaunchTarget, resolveArtifactRoot, resolveRoots } from "./config.js";
 import { FRONT_TYPE_PROMPT } from "./front-type.js";
-import { outcomeExampleVar } from "./outcome-example.js";
 import {
   architectStepOutcomeSchema,
   KERNEL_TURN_STEPS,
@@ -20,13 +13,21 @@ import {
   promptFlowStepOutcomeContract,
   type StepOutcomeContract,
 } from "./outcome.js";
+import { outcomeExampleVar } from "./outcome-example.js";
 import { goalSchemasDir, outcomeSchemaPathFor } from "./outcome-schemas.js";
 import { packageUnmigratedTops } from "./prompt-contract-config.js";
 import { buildPromptContractModel } from "./prompt-contract-graph.js";
-import { loadPrompts, promptLayersFor } from "./prompts.js";
-import { outcomeSchema } from "./types.js";
-import type { ConfigBundle, LaunchTarget } from "./types.js";
+import {
+  dryRunInventoryLines,
+  dryRunRenderEntries,
+} from "./prompt-dry-run-inventory.js";
+import { KERNEL_TURN_PROMPTS } from "./prompt-dry-run-names.js";
+import { sampleVars } from "./prompt-dry-run-samples.js";
+import { addPrompt } from "./prompt-flow-names.js";
 import type { PromptRender } from "./prompt-types.js";
+import { loadPrompts, promptLayersFor } from "./prompts.js";
+import type { ConfigBundle, LaunchTarget } from "./types.js";
+import { outcomeSchema } from "./types.js";
 
 /** A step or turn's three prompt names: first ask, repair ask, unfinished ask. */
 interface PromptOwner {
@@ -228,6 +229,7 @@ const SAMPLE_OUTCOME_FINDING =
 function mappedAskText(
   configs: ConfigBundle,
   library: ReturnType<typeof loadPrompts>,
+  redactRecords: (text: string) => string,
   bareName: string,
   rendered: string,
   promptVars: Record<string, unknown>,
@@ -246,14 +248,18 @@ function mappedAskText(
       : path.join(goalDir, ".folders", bareName, "dry-run");
   const outcomePath =
     typeof promptVars.outcome_path === "string" ? promptVars.outcome_path : "";
+  const step = promptStepOf(configs, bareName);
+  const granted = configs.process.recordsGrant?.includes(step) ?? false;
+  const redact = granted ? undefined : redactRecords;
   const prepared = renderPreparedAsk(rendered, values, {
     folderPath,
     manifestPath: path.join(folderPath, "manifest.yaml"),
-    step: promptStepOf(configs, bareName),
+    step,
     outcomePath,
     validationCommand: validateCmd,
     library,
     variables,
+    ...(redact ? { redact } : {}),
   });
   const bodies = Object.entries(prepared.files)
     .sort(([a], [b]) => a.localeCompare(b))
@@ -265,6 +271,38 @@ function mappedAskText(
   return `${prepared.instruction}${bodies}`;
 }
 
+/** Loads the effective prompt library for one dry-run target. */
+function dryRunLibrary(
+  configs: ConfigBundle,
+  target: LaunchTarget,
+  goal: string,
+) {
+  return loadPrompts(configs.process, target, {
+    aliases: configs.run.aliases,
+    run: configs.run,
+    runConfigPath: configs.files?.run,
+    repo: configs.repo,
+    goalDir: goal,
+    files: configs.files,
+  });
+}
+
+/** The render names the dry run emits, from the single inventory definition. */
+export function dryRunRenderNames(
+  configs: ConfigBundle,
+  targetOrRoot: LaunchTarget | string,
+  all = true,
+): string[] {
+  const target = asLaunchTarget(targetOrRoot);
+  const goal = path.join(resolveArtifactRoot(configs, target), "dry-run");
+  const library = dryRunLibrary(configs, target, goal);
+  const configured = new Set<string>();
+  addConfiguredPrompts(configured, configs);
+  return dryRunRenderEntries(library, configured, all).map(
+    (entry) => entry.renderName,
+  );
+}
+
 /** Builds the prompt library and layers and renders every entry, without the contract inventory. */
 function dryRunCore(
   configs: ConfigBundle,
@@ -274,14 +312,7 @@ function dryRunCore(
 ) {
   const target = asLaunchTarget(targetOrRoot);
   const goal = path.join(resolveArtifactRoot(configs, target), "dry-run");
-  const library = loadPrompts(configs.process, target, {
-    aliases: configs.run.aliases,
-    run: configs.run,
-    runConfigPath: configs.files?.run,
-    repo: configs.repo,
-    goalDir: goal,
-    files: configs.files,
-  });
+  const library = dryRunLibrary(configs, target, goal);
   const layers = promptLayersFor(configs.process, target, {
     run: configs.run,
     repo: configs.repo,
@@ -295,6 +326,12 @@ function dryRunCore(
   const mappedPrompts = mappedPromptNames(configs);
   const configured = new Set<string>();
   addConfiguredPrompts(configured, configs);
+  const roots = resolveRoots(configs, target);
+  const redactRecords = recordsRootRedactor(roots.recordsRoot, [
+    target.root,
+    roots.worktreeRoot,
+    goal,
+  ]);
   const renderOne = (entry: {
     renderName: string;
     bareName: string;
@@ -310,7 +347,10 @@ function dryRunCore(
       )
         promptVars[placeholder] = `dry-run ${placeholder}`;
     }
-    if (repairAsks.has(bareName)) promptVars.findings = SAMPLE_OUTCOME_FINDING;
+    if (repairAsks.has(bareName)) {
+      promptVars.findings = SAMPLE_OUTCOME_FINDING;
+      promptVars.repair_findings = SAMPLE_OUTCOME_FINDING;
+    }
     if (bareName === "architect-repair") {
       promptVars.role = "architect";
       promptVars.deliverable = "plan edit or stop decision";
@@ -336,6 +376,7 @@ function dryRunCore(
         ? mappedAskText(
             configs,
             library,
+            redactRecords,
             bareName,
             rendered,
             promptVars,

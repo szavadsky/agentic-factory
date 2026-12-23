@@ -5,6 +5,34 @@
  */
 import type { CheckResult } from "../core/checks/types.js";
 import type { InfraCause } from "../harness/types.js";
+import type { ProcessResult } from "../core/proc.js";
+
+/** The summary lead of a gate the host killed. */
+const KILLED_SUMMARY = "killed by the host";
+
+/** How the host failed a gate command, as opposed to the command's own verdict. */
+export function hostFault(
+  res: ProcessResult,
+): "timeout" | "start" | "killed" | undefined {
+  if (res.timedOut) return "timeout";
+  if (res.aborted) return undefined;
+  if (res.spawnFailed !== undefined || res.code === 126 || res.code === 127)
+    return "start";
+  // A shell reports a child ended by SIGKILL (the OOM killer) or SIGTERM as 128 + signal.
+  if (res.signal !== undefined || res.code === 137 || res.code === 143)
+    return "killed";
+  return undefined;
+}
+
+/** The summary and cause of a gate the host killed. */
+export function killedSummary(res: ProcessResult): string {
+  return `${KILLED_SUMMARY} (${res.signal ?? `exit ${res.code}`})`;
+}
+
+/** True when a failing check's command was killed by the host. */
+export function isKilledGate(check: { ok: boolean; summary: string }): boolean {
+  return !check.ok && check.summary.startsWith(KILLED_SUMMARY);
+}
 
 /** True when a failing check timed out under the kernel's wall clock. */
 export function isTimeoutGate(check: {

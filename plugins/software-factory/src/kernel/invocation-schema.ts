@@ -172,13 +172,10 @@ function removeEnumValue(node: unknown, value: string): void {
 
 /** Whether a turn contract allows the standalone `upscope: yes | no` field. */
 export function allowsStandaloneUpscope(
-  contract: InvocationSchemaContract,
+  contract: Pick<InvocationSchemaContract, "isTaskStep" | "extraFields">,
 ): boolean {
-  if (contract.extraFields?.includes("upscope")) return true;
   return (
-    contract.isTaskStep &&
-    contract.lastAgent === true &&
-    (contract.frontClass === "trivial" || contract.frontClass === "task")
+    contract.isTaskStep && contract.extraFields?.includes("upscope") === true
   );
 }
 
@@ -295,8 +292,7 @@ function outcomeExtraFieldsForExample(
   contract: InvocationSchemaContract,
 ): readonly string[] {
   const fields = new Set<string>(contract.extraFields ?? []);
-  if (allowsStandaloneUpscope(contract)) fields.add("upscope");
-  else fields.delete("upscope");
+  if (!allowsStandaloneUpscope(contract)) fields.delete("upscope");
   if (wantsChangeSummary(contract)) fields.add("changeSummary");
   else fields.delete("changeSummary");
   if (wantsCicdConcern(contract)) fields.add("cicdConcern");
@@ -324,6 +320,8 @@ function buildEntry(
     "input",
   );
   const flat = flattenJsonSchema(described) as RawNode;
+  // `narrow` edits in place; the advisory check needs the unnarrowed one too.
+  const base = narrow ? (structuredClone(flat) as JsonNode) : undefined;
   const narrowed = narrow ? narrow(flat) : flat;
   const problems = validateAgainstFlatSchema(example, narrowed as JsonNode);
   if (problems.length > 0) {
@@ -340,6 +338,7 @@ function buildEntry(
     file: invocationSchemaFile(kind),
     schema: withExample,
     yaml: renderInvocationSchemaYaml(withExample),
+    ...(base ? { narrowing: { base, narrowed: narrowed as JsonNode } } : {}),
   };
 }
 
