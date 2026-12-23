@@ -798,7 +798,35 @@ escape path, and disposition.
   closed on evidence with no timing change: the suite runner's 60s per-test
   timeout replaces Bun's 5s default on gate runs.
 
-## 24. A gate the host failed was judged as the task's
+## 24. Hanging acpx stubs exit 13 on Bun 1.5.0
+
+- **Symptom:** after passing the `655e75a96c` sweep, five cases went red on
+  `b1bbea9c1e`, identically in solo runs, each within 600ms:
+  - `test/harness/acpx-adapter-harness-3.test.ts`, "keeps an abort timeout over
+    a parsed result": stop `done` instead of the abort timeout.
+  - same file, "names the response tier when silence outlives the first-frame
+    bound": `infra` `crash` (`exit 13`) instead of the response timeout.
+  - same file, "ends a silent unprobeable turn at the no-progress tier instead
+    of waiting for abort": ended after `131ms`, below two no-progress rounds.
+  - same file, "abort kills the prompt child and reports cancelled": `crash`
+    (`exit 13`) instead of `cancelled`; not named in concern `c-f2ce4415df`.
+  - `test/kernel/probe-kernel-wall.test.ts`, "an acpx silent turn ends at the
+    no-progress tier naming unprobeable": cause `crash` instead of `timeout`.
+- **Evidence:** all five reproduced in isolation on `c5137f4c9e` at load 11 with Bun `1.5.0`. A
+  script holding only `await new Promise(() => {})` exits 13 there ("Detected
+  unsettled top-level await"). The host's Bun binary was replaced on 2026-12-22
+  at 21:31Z, between the green QA round (ended 20:25Z) and the red one (22:20Z),
+  while `package.json` pins `bun@1.4.5`. After the fix both files passed 20/20
+  in five consecutive runs (25.9s-35.9s, load 32 -> 15).
+- **Class:** all five buggy (test stubs relied on a never-settling top-level
+  await to keep the process alive). None is flaky or load-dependent.
+- **Escape path:** all five hang through `STUB_HANG`
+  (`test/helpers/stub-exe.ts`), whose interval keeps the stub alive until the
+  harness kills it; a harness that never kills it still reds at the case bound.
+- **Disposition:** all five fixed in `acpx-harness-probe-repair`; no timing
+  budget changed, none quarantined.
+
+## 25. A gate the host failed was judged as the task's
 
 - **Symptom:** a gate that timed out under load was adjudicated as if the task
   had caused it, which fed per-case timing repairs since iteration 1.

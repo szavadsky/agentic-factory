@@ -6,7 +6,7 @@ import type { AcpxConfig } from "../../src/harness/acpx/config.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { turnWithTimeout } from "../../src/kernel/agent/turn-timeout.js";
 import { readPids } from "../helpers/process.js";
-import { writeStubExecutable } from "../helpers/stub-exe.js";
+import { STUB_HANG, writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 describe("turn seam reap on wall timeout (Windows acpx stub)", () => {
@@ -26,7 +26,7 @@ describe("turn seam reap on wall timeout (Windows acpx stub)", () => {
         `if (args.includes("-f")) {`,
         `  const g = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", windowsHide: true });`,
         `  fs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid) + "\\n" + String(g.pid));`,
-        `  await new Promise(() => {});`,
+        `  ${STUB_HANG}`,
         `}`,
         `process.exit(0);`,
       ].join("\n");
