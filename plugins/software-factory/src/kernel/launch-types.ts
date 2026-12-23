@@ -77,7 +77,8 @@ export interface RunGoalOptions {
   runLogHeartbeatMs?: number;
 }
 
-export type InfraWaitStop = "retry" | "stop-file" | "interrupted" | "wall";
+export type InfraWaitStop =
+  "retry" | "stop-file" | "interrupted" | "wall" | "limit";
 
 export type LaunchStop =
   | "done"

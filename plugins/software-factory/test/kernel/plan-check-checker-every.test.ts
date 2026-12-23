@@ -104,6 +104,7 @@ function registerInfraCheckerReason(): void {
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
+      runtime.configs.run.onInfra = "stop";
       await nothingOpenGoal(runtime);
       runtime.exhaustedPools.set("fake+fake-check", {
         resetAt: Date.now() + 60 * 60_000,

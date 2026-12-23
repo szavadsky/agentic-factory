@@ -7,7 +7,7 @@
  */
 import fs from "node:fs";
 import { errorMessage } from "../core/text.js";
-import { isOutageCause } from "../harness/fallback.js";
+import { isOutageFault } from "../harness/fallback.js";
 import { infraCause, makeCause } from "./cause.js";
 import { contextPackRelPath } from "./context-pack.js";
 import { deriveForRuntime } from "./derive.js";
@@ -178,7 +178,7 @@ async function checkerInfraWave(
       "infra",
       `${label} stopped on infrastructure: ${infraCause(stop)}`,
     ),
-    infraOutage: isOutageCause(stop.cause),
+    infraOutage: isOutageFault(stop.cause, stop.details),
   });
 }
 

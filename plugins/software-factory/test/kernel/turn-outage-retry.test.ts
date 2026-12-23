@@ -85,6 +85,7 @@ describe("plan checker outage", () => {
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
+      runtime.configs.run.onInfra = "stop";
       await betaPlan(runtime);
       scriptAuthOutages(harness, whenTurn({ step: PLAN_CHECK_STEP }));
 
@@ -182,6 +183,7 @@ describe("dispatch-side checker outage", () => {
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
+      runtime.configs.run.onInfra = "stop";
       // A missing dep keeps the task out of dispatch with its plan still open.
       await writeTask(runtime, task("beta", { deps: ["gone"] }));
       fs.writeFileSync(
@@ -234,6 +236,7 @@ describe("dispatch-side checker outage", () => {
       try {
         const harness = new FakeHarness({ id: "fake" });
         const runtime = await makeRuntime(repo, goal, { fake: harness });
+        runtime.configs.run.onInfra = "stop";
         fs.mkdirSync(path.join(runtime.store.goalDir, "epics"), {
           recursive: true,
         });

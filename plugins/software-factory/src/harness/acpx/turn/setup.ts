@@ -99,7 +99,14 @@ export async function runSetup(
       noSession: isNoSessionError(error),
     };
   if (result.timedOut)
-    return { stop: { kind: "infra", cause: "timeout" }, noSession: false };
+    return {
+      stop: {
+        kind: "infra",
+        cause: "timeout",
+        details: `acpx setup timeout waiting for ready (${SETUP_TIMEOUT_SEC * 1000}ms)`,
+      },
+      noSession: false,
+    };
   if (result.code !== 0) {
     const details = exitWithDetails(
       result.code,

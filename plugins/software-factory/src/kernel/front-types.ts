@@ -11,6 +11,8 @@ export interface FrontResult {
   cause?: string;
   /** the front turn's bare infra stop cause, when it stopped on infrastructure. */
   stopCause?: string;
+  /** The infra stop's details, so readiness timeouts classify as outages. */
+  stopDetails?: string;
   /** Which ingestion step the stop came from: a step, or the classifier, or a runner error. */
   step?: string;
 }

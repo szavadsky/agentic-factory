@@ -8,7 +8,12 @@ import { INFRA_REDISPATCH_DELAYS_MS } from "./dispatch-start.js";
 import { drainsOf, settledTurns } from "./dispatch-state.js";
 import type { DispatchResult, DispatchState } from "./dispatch-types.js";
 import { hasOutageFault, retryableInfraFaults } from "./fault-class.js";
-import { stopFileCause, waitForInfraRetry } from "./launch-bounds.js";
+import {
+  infraWaitLimitDetail,
+  stopFileCause,
+  waitForInfraRetry,
+  waitInfraBackoff,
+} from "./launch-bounds.js";
 
 /** One wave result: the reason and turns, plus the epic drains when any. */
 export function waveResult(
@@ -40,6 +45,17 @@ export function infraStopResult(
   });
 }
 
+/** The resumable wave end when the launch's total infra-wait budget is spent. */
+function infraWaitLimitResult(
+  state: DispatchState,
+  turns: number,
+): DispatchResult {
+  return waveResult(state, "infra", turns, {
+    cause: makeCause("boundary", infraWaitLimitDetail(state.runtime)),
+    infraOutage: false,
+  });
+}
+
 export async function maybeWaitForInfra(
   state: DispatchState,
   turnsUsed: number,
@@ -49,7 +65,12 @@ export async function maybeWaitForInfra(
     (fault) => fault.retry && !fault.due,
   );
   if (waiting && !draining) {
-    await state.sleep(INFRA_REDISPATCH_DELAYS_MS[waiting.retries]!);
+    const slept = await waitInfraBackoff(
+      state.runtime,
+      INFRA_REDISPATCH_DELAYS_MS[waiting.retries]!,
+      state.sleep,
+    );
+    if (slept === "limit") return infraWaitLimitResult(state, turnsUsed);
     waiting.due = true;
     waiting.retries += 1;
     return "continue";
@@ -57,7 +78,7 @@ export async function maybeWaitForInfra(
   if (
     state.infra.size === 0 ||
     draining ||
-    state.runtime.configs.run.onInfra !== "wait-and-retry"
+    state.runtime.configs.run.onInfra === "stop"
   ) {
     return undefined;
   }
@@ -83,6 +104,7 @@ export async function maybeWaitForInfra(
   }
   if (waited === "interrupted")
     return waveResult(state, "cancelled", turnsUsed);
+  if (waited === "limit") return infraWaitLimitResult(state, turnsUsed);
   state.drain =
     state.drain ??
     makeCause(

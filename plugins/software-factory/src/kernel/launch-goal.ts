@@ -15,6 +15,7 @@ import { fieldDescriptionsFromLibrary } from "./field-descriptions.js";
 import { derive } from "./derive.js";
 import {
   hasStopFile,
+  infraWaitLimitMessage,
   launchStopOrBound,
   stopFileCause,
   waitForInfraRetry,
@@ -55,7 +56,7 @@ async function handleInfraWait(
 ): Promise<boolean> {
   if (
     run.ended !== "infra" ||
-    run.runtime.configs.run.onInfra !== "wait-and-retry" ||
+    run.runtime.configs.run.onInfra === "stop" ||
     run.signals.shouldStop()
   ) {
     return false;
@@ -102,6 +103,9 @@ async function handleInfraWait(
       "budget",
       `launch wall limit ${run.runtime.limits.launchWallMs}ms reached`,
     );
+  } else if (waited === "limit") {
+    run.ended = "infra";
+    run.stopCause = makeCause("boundary", infraWaitLimitMessage(run.runtime));
   }
   return false;
 }

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { git } from "../core/git/exec.js";
 import { porcelainStatus } from "../core/git/status.js";
-import { isOutageCause } from "../harness/fallback.js";
+import { isOutageFault } from "../harness/fallback.js";
 import { type AgentTurnResult, runAgentTurn } from "./agent.js";
 import type { IntentChange } from "./context-pack.js";
 import { boundaryTarget } from "./flow-context.js";
@@ -352,7 +352,13 @@ export async function triageIntentSlugs(
   runtime: KernelRuntime,
   iteration: number,
 ): Promise<
-  { cause: string; blocked: boolean; stopCause?: string } | undefined
+  | {
+      cause: string;
+      blocked: boolean;
+      stopCause?: string;
+      stopDetails?: string;
+    }
+  | undefined
 > {
   const result = await runIntentTurn(runtime, iteration, {
     steer: "none",
@@ -367,6 +373,9 @@ export async function triageIntentSlugs(
       cause: `slug triage stopped on infrastructure: ${classified.details ? `${classified.cause}: ${classified.details}` : classified.cause}`,
       blocked: false,
       stopCause: classified.cause,
+      ...(classified.details !== undefined
+        ? { stopDetails: classified.details }
+        : {}),
     };
   }
   return {
@@ -375,7 +384,12 @@ export async function triageIntentSlugs(
       : "slug triage produced no outcome",
     blocked: outcome?.status === "blocked",
     ...(result.record.stop?.kind === "infra"
-      ? { stopCause: result.record.stop.cause }
+      ? {
+          stopCause: result.record.stop.cause,
+          ...(result.record.stop.details !== undefined
+            ? { stopDetails: result.record.stop.details }
+            : {}),
+        }
       : {}),
   };
 }
@@ -409,7 +423,8 @@ export async function carryIntentSteers(
     if (latest?.outcome !== undefined) continue;
     const retry =
       latest === undefined ||
-      (latest.stop?.kind === "infra" && isOutageCause(latest.stop.cause)) ||
+      (latest.stop?.kind === "infra" &&
+        isOutageFault(latest.stop.cause, latest.stop.details)) ||
       latest.stop?.kind === "cancelled";
     if (!retry) continue;
     const result = await runIntentTurn(runtime, opts.iteration, {

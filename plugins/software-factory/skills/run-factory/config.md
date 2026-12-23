@@ -490,15 +490,17 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   `overallSemaphore`, `scriptSemaphore`, `planCheckRounds` (default 2), `resumeRepairTurns` (default 2; PM repair turns a resume with an unreadable artifact may spend before the launch stops `launch-bound`),
   `parkAmends`, `turns`, `wallMinutes`, `usd`,
   `iterationUsd`, `subscriptionUse`, `turnMinutes`, `iterationMinutes`,
-  `infraRetrySeconds` (at least 0.001; also sets the non-quota tier recovery cooldown), `steerDebounceSeconds` (also times the PM's mid-iteration concern-disposition turns), `minTmpFreeBytes`. One PM concern-disposition turn lists one batch of unmarked concerns and debts (blocking first, then oldest) with the count left for later turns; a listed item left unjudged stays open for the next turn, and the turn's validated marks and stall routes stand. `onInfra`
-  (`stop` default, or `wait-and-retry`) and `stopFile` (default `<goal>/STOP`)
-  configure launch infra handling and the graceful stop file. An outage is a
-  harness-reported quota, rate, network, auth or unavailable stop: in
-  `wait-and-retry` mode every orchestration step (plan checker and its PM, plan
-  review, pack preparer, intent carry, epic checker, steward, front) waits out
-  the infra pause and reruns the same turn, so the step's result is the rerun's;
-  a step that never ran keeps its infra record and ends the launch resumably
-  instead of recording done. A deterministic kernel exception in dispatch or
+  `infraRetrySeconds` (at least 0.001; also sets the non-quota tier recovery cooldown), `infraWaitSeconds` (total seconds one launch may spend waiting out infrastructure outages across all wait-and-retry pauses; default 600), `steerDebounceSeconds` (also times the PM's mid-iteration concern-disposition turns), `minTmpFreeBytes`. One PM concern-disposition turn lists one batch of unmarked concerns and debts (blocking first, then oldest) with the count left for later turns; a listed item left unjudged stays open for the next turn, and the turn's validated marks and stall routes stand.
+  `onInfra` (`wait-and-retry` default, or `stop`) and `stopFile` (default
+  `<goal>/STOP`) configure launch infra handling and the graceful stop file. An
+  outage is a harness-reported quota, rate, network, auth or unavailable stop,
+  or a readiness timeout (the harness never became ready): in `wait-and-retry`
+  mode every orchestration step (plan checker and its PM, plan review, pack
+  preparer, intent carry, epic checker, steward, front) waits out the infra
+  pause and reruns the same turn, so the step's result is the rerun's; a step
+  that never ran keeps its infra record and ends the launch resumably instead
+  of recording done. Past `infraWaitSeconds` of total infra waiting per launch,
+  the launch ends resumably with one operator message. A deterministic kernel exception in dispatch or
   launch recovery is not wait-retried (the crash bound and the `infra-repeat`
   park are gone); it goes to the infra agent once with evidence — red parks the
   task blocked in dispatch while launch recovery stops resumably, a prescribed

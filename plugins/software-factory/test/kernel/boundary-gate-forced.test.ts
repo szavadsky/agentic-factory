@@ -287,6 +287,7 @@ function registerCheckerTests(): void {
   it("keeps a checker infrastructure stop before the gate", async () => {
     const fx = await boundaryFixture({ tasks: TWO_TASKS });
     try {
+      fx.runtime.configs.run.onInfra = "stop";
       fx.runtime.exhaustedPools.set("fake+fake-check", {
         resetAt: Date.now() + 60 * 60_000,
       });

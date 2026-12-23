@@ -139,6 +139,8 @@
         "test/kernel/transient-tier-recovery.test.ts",
         "test/kernel/probe-kernel-wall.test.ts",
         "test/kernel/progress.test.ts",
+        "test/kernel/readiness-timeout-wait.test.ts",
+        "test/kernel/readiness-timeout-wait-limit.test.ts",
         "test/kernel/reduce-reject-change-request.test.ts",
         "test/kernel/relaunch-prompt.test.ts",
         "test/kernel/resume-across-models.test.ts",

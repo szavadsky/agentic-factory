@@ -302,13 +302,15 @@ function frontTurnFailure(
       action: "infra",
       cause: `front turn stopped on infrastructure: ${infraCause(outage)}`,
       stopCause: outage.cause,
+      stopDetails: outage.details,
     };
   }
   if (!result.outcome) {
     return {
       action: "infra",
       cause: `front turn produced no outcome (${formatStop(result.record.stop)})`,
-      ...(stop && stop.kind === "infra" ? { stopCause: stop.cause } : {}),
+      stopCause: stop?.kind === "infra" ? stop.cause : undefined,
+      stopDetails: stop?.kind === "infra" ? stop.details : undefined,
     };
   }
   if (result.outcome.status === "blocked") {
@@ -338,7 +340,8 @@ async function triageBiggerGoal(
     action: triage.blocked ? "blocked" : "infra",
     cause: triage.cause,
     step: "intent",
-    ...(triage.stopCause !== undefined ? { stopCause: triage.stopCause } : {}),
+    stopCause: triage.stopCause,
+    stopDetails: triage.stopDetails,
   };
 }
 

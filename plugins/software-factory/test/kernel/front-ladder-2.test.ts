@@ -153,7 +153,7 @@ function registerFrontLadderPart13(): void {
 
 function registerFrontLadderPart14(): void {
   it("ends the launch as infra when the front turn produces no outcome", async () => {
-    const goal = makeGoal({ classYaml: null });
+    const goal = makeGoal({ classYaml: null, onInfra: "stop" });
     try {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req) =>

@@ -78,7 +78,7 @@ function registerPMTurnReconciliationPart16(): void {
 
 function registerPMTurnReconciliationPart17(): void {
   it("ends the launch as infra when the first PM rung stops on quota", async () => {
-    const goal = makeGoal();
+    const goal = makeGoal({ onInfra: "stop" });
     try {
       const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
       harness.script((req, ctx) => {

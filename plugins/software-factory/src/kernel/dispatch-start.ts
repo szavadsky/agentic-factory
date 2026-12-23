@@ -6,7 +6,6 @@
 import type { Release } from "../core/semaphores-types.js";
 import { logger } from "../core/logger.js";
 import { errorMessage } from "../core/text.js";
-import { isOutageCause } from "../harness/fallback.js";
 import { makeCause } from "./cause.js";
 import { reloadConfigsIfChanged } from "./config-reload.js";
 import { classifyInfraFault } from "./fault-class.js";
@@ -134,16 +133,18 @@ export function noteInfra(
   details?: string,
 ): void {
   const prev = state.infra.get(slug);
+  const storedCause = details ? `${cause}: ${details}` : cause;
+  const faultClass = classifyInfraFault(storedCause);
   const retries =
-    prev !== undefined &&
-    classifyInfraFault(prev.cause) === classifyInfraFault(cause)
+    prev !== undefined && classifyInfraFault(prev.cause) === faultClass
       ? prev.retries
       : 0;
   const fault: InfraFault = {
-    cause: details ? `${cause}: ${details}` : cause,
+    cause: storedCause,
     retries,
     due: false,
-    retry: isOutageCause(cause) && retries < INFRA_REDISPATCH_DELAYS_MS.length,
+    retry:
+      faultClass === "outage" && retries < INFRA_REDISPATCH_DELAYS_MS.length,
   };
   state.infra.set(slug, fault);
 }

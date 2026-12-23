@@ -33,7 +33,6 @@ import { prepareIntegrationCheckout } from "../../src/kernel/worktree.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
 import { outcome } from "./test-env.js";
-
 export interface FlowRepoOptions {
   classYaml?: string | null;
   gates?: {
@@ -73,6 +72,7 @@ export interface FlowRepoOptions {
   /** Raw `.factory/process.yaml` override. */
   process?: Record<string, unknown>;
   limits?: Record<string, unknown>;
+  onInfra?: "stop" | "wait-and-retry";
   semaphores?: { name: string; max: number }[];
   repoSemaphores?: { name: string; max: number }[];
   harnessSemaphores?: Record<string, string>;
@@ -119,7 +119,6 @@ export interface FlowRepo {
   recordsDir: string;
   goal: string;
 }
-
 /** Repo-local price cache; `setupFlowRepo` seeds it when given a table. */
 function priceCachePath(repoDir: string): string {
   return path.join(repoDir, ".factory", "price-cache.json");
@@ -234,6 +233,7 @@ export function setupFlowRepo(opts: FlowRepoOptions = {}): FlowRepo {
   repo.writeFile(
     ".factory/run.yaml",
     yaml.stringify({
+      ...(opts.onInfra !== undefined ? { onInfra: opts.onInfra } : {}),
       ...(semaphores ? { semaphores } : {}),
       ...(opts.harnessSemaphores
         ? {

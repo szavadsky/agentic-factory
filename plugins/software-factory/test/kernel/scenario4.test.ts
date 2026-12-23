@@ -274,7 +274,7 @@ function registerKERNEL0Scenario4InfraStopsAndItemTurnsPart1(): void {
 
 function registerKERNEL0Scenario4InfraStopsAndItemTurnsPart2(): void {
   it("confines an infra stop to its slug and lets an independent task merge", async () => {
-    const { repo, goal } = setupFlowRepo();
+    const { repo, goal } = setupFlowRepo({ onInfra: "stop" });
     try {
       const scope1 = await confinesInfraStopSlugLetsPart1(repo, goal);
       await confinesInfraStopSlugLetsPart2(scope1);
@@ -286,7 +286,7 @@ function registerKERNEL0Scenario4InfraStopsAndItemTurnsPart2(): void {
 
 function registerKERNEL0Scenario4InfraStopsAndItemTurnsPart3(): void {
   it("ends a launch with a summary and exit 1 when the harness is out of quota", async () => {
-    const goal = makeGoal();
+    const goal = makeGoal({ onInfra: "stop" });
     try {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {

@@ -143,6 +143,7 @@ export function planChecksSinceConsult(
         record.step === PLAN_CHECK_STEP &&
         record.architect === architect &&
         isCountedRecord(record) &&
+        (record.stop?.kind !== "infra" || record.outcome !== undefined) &&
         (lastArchitect === undefined || record.seq > lastArchitect.seq),
     )
     .sort((a, b) => a.seq - b.seq);
