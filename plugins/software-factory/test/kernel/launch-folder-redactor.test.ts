@@ -71,8 +71,7 @@ describe("launch folder record copies", () => {
       expect(instruction).toContain("all <records root withheld>");
       expect(instruction).not.toContain(runtime.paths.recordsRoot);
       expect(folderFiles(copy)).toEqual({
-        "end.yaml":
-          "log: <records root withheld>/00001-i1-a-checks-r1/end.yaml\nred: 1\n",
+        "end.yaml": `log: ${path.join("<records root withheld>", "00001-i1-a-checks-r1")}/end.yaml\nred: 1\n`,
         [path.join("outcome", "checks.yaml")]: "status: done\n",
       });
     } finally {
@@ -170,7 +169,7 @@ describe("launch folder acceptance facts", () => {
       expect(
         check?.kind === "plan-return" && check.findings.technical[0]?.finding,
       ).toBe(
-        "see <records root withheld>/goal/00001/outcome.yaml\n<records root withheld>/goal/00001/outcome.yaml",
+        `see ${path.join("<records root withheld>", "goal", "00001", "outcome.yaml")}\n<records root withheld>/goal/00001/outcome.yaml`,
       );
     } finally {
       await cleanup(root);
