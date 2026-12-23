@@ -48,8 +48,15 @@ const EXPECTED_CHANGELOG = [
   "",
 ].join("\n");
 
+const ROOT_PACKAGE_TEXT = `{
+  "name": "demo",
+  "version": "1.0.0"
+}
+`;
+
 const BASE: Record<string, string> = {
   [MANIFEST_PATH]: MANIFEST_TEXT,
+  "package.json": ROOT_PACKAGE_TEXT,
   "CHANGELOG.md": ORIGINAL_CHANGELOG,
   "CHANGELOG.unreleased/.gitkeep": "",
 };
@@ -76,7 +83,7 @@ function readTreeFile(root: string, rel: string): string {
 }
 
 describe("prepareRelease", () => {
-  it("folds entries sorted by filename and bumps only the manifest version", () => {
+  it("folds entries sorted by filename and bumps the manifest and root package versions", () => {
     const root = makeTree({
       "CHANGELOG.unreleased/b-second.md": "- Existing bullet\n",
       "CHANGELOG.unreleased/a-first.md": "Added thing\n",
@@ -94,6 +101,9 @@ describe("prepareRelease", () => {
     const manifest = readTreeFile(root, MANIFEST_PATH);
     expect(manifest).toBe(
       MANIFEST_TEXT.replace('"version": "1.0.0"', '"version": "2.13.0"'),
+    );
+    expect(readTreeFile(root, "package.json")).toBe(
+      ROOT_PACKAGE_TEXT.replace('"version": "1.0.0"', '"version": "2.13.0"'),
     );
     expect(fs.readdirSync(path.join(root, "CHANGELOG.unreleased"))).toEqual([
       ".gitkeep",

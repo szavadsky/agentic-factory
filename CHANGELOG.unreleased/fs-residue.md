@@ -1,3 +1,0 @@
-- `factory validate` and pre-flight writability checks no longer leave empty worktree, sessions or records directories behind.
-- The tests gate reclaims abandoned stamped test scratch directories from its temp roots.
-- Launch lock release detaches the per-launch ledger path, so later child spawns cannot recreate an ended launch's ledger or lock directory.

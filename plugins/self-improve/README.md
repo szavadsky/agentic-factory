@@ -4,11 +4,14 @@ The operator side of a self-improvement campaign: run the factory on its own
 repository, one bounded iteration at a time, and keep the owner's intent and
 the record facts straight.
 
-It ships seven things:
+It ships eight things:
 
 - `skills/run-self-improve/SKILL.md` — the operator runbook: role, stages, the
   iteration loop, fact-only triage, steers, recovery, operator launches and
   pitfalls. A harness that reads only `SKILL.md` gets the whole flow.
+- `skills/release/SKILL.md` — the maintainer release runbook: fold
+  `CHANGELOG.unreleased` into the next `CHANGELOG.md` section, bump the
+  version and open the `Release` PR.
 - `config/process.yaml` — a process-layer overlay that puts the previous-run
   assessment before the architect, on every consult after a goal's first. The
   assessment step is the flow's pack preparer (`preparesPack`), so no separate

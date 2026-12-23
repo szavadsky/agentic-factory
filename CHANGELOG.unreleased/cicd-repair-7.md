@@ -1,1 +1,0 @@
-- The fast suite's spawn-heavy validate, acpx pre-flight, and saga fixture tests carry a 180 s per-test budget, and console capture in the validate and dispatch test helpers no longer outlives a timed-out test.

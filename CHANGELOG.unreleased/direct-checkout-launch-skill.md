@@ -1,1 +1,0 @@
-- Self-improve operator skill launches from the checkout's own factory code; pinned builds are kept for recovery only.

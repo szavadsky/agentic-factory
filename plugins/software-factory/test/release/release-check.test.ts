@@ -115,6 +115,73 @@ describe("releaseCheckProblems", () => {
     ).toEqual([]);
   });
 
+  it("checks the root package mirror for one-line installs", () => {
+    const root = makeTree({
+      "package.json": JSON.stringify(
+        {
+          name: "software-factory",
+          version: "2.0.0",
+          omp: {},
+          bin: { factory: "./plugins/software-factory/bin/factory.ts" },
+          dependencies: { zod: "^4.6.7" },
+          optionalDependencies: {},
+        },
+        null,
+        2,
+      ),
+      "plugins/software-factory/package.json": JSON.stringify(
+        {
+          dependencies: { zod: "^4.6.7" },
+          optionalDependencies: {},
+        },
+        null,
+        2,
+      ),
+      "plugins/software-factory/bin/factory.ts": "export {};\n",
+      "plugins/software-factory/skills/run-factory/SKILL.md": "skill\n",
+      "skills/run-factory/SKILL.md": "skill\n",
+    });
+
+    expect(releaseCheckProblems(root, { tags: [], skipPack: true })).toEqual(
+      [],
+    );
+
+    const drifted = makeTree({
+      "package.json": JSON.stringify(
+        {
+          name: "software-factory",
+          version: "1.9.0",
+          bin: { factory: "./plugins/software-factory/bin/missing.ts" },
+          dependencies: { zod: "^3.0.0" },
+          optionalDependencies: {},
+        },
+        null,
+        2,
+      ),
+      "plugins/software-factory/package.json": JSON.stringify(
+        {
+          dependencies: { zod: "^4.6.7" },
+          optionalDependencies: { yaml: "^2.9.1" },
+        },
+        null,
+        2,
+      ),
+      "plugins/software-factory/bin/factory.ts": "export {};\n",
+      "plugins/software-factory/skills/run-factory/SKILL.md": "skill\n",
+    });
+
+    expect(releaseCheckProblems(drifted, { tags: [], skipPack: true })).toEqual(
+      [
+        "root package.json version 1.9.0 does not match plugin manifest version 2.0.0",
+        'root package.json "omp" is missing or not an object',
+        "root package.json bin.factory target does not exist: plugins/software-factory/bin/missing.ts",
+        "root package.json dependencies do not match plugin package.json dependencies",
+        "root package.json optionalDependencies do not match plugin package.json optionalDependencies",
+        "skills/run-factory/SKILL.md is missing from the root mirror (copy of plugins/software-factory/skills/run-factory/SKILL.md)",
+      ],
+    );
+  });
+
   it("reports every problem line at once", () => {
     const root = makeTree({
       "CHANGELOG.md": "# Changelog\n",

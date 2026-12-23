@@ -1,1 +1,0 @@
-- Intent area files now live under `docs/intent/`, linked from `INTENT.md`; the mechanics notes moved out of the intent tree to `docs/DESIGN.md`.

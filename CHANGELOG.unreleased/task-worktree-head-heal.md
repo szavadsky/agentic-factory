@@ -1,1 +1,0 @@
-- Detached task worktrees heal onto their task branch at setup and preflight instead of parking the task.

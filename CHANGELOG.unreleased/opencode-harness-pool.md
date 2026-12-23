@@ -1,1 +1,0 @@
-- Self-run config gives the opencode harness its own OpenCode Go pool (`opencode-harness-go`): a CLI workspace key answering quota falls back to the omp provider instead of latching the omp pool.

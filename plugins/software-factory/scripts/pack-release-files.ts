@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-/** The operator skills a released plugin ships; `skills/release` is a repo-maintainer skill. */
+/** The operator skills a released plugin ships. */
 const SHIPPED_SKILLS = ["run-factory", "prepare-goal"] as const;
 
 /** The config files the runtime reads from disk; the rest are lint and test inputs. */

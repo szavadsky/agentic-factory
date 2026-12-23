@@ -1,1 +1,0 @@
-- Intent prompt rules aligned: no-hydration prompts by file reference, per-launch agent folders, invocation-specific schema files, resumed-denovo prompt variant.

@@ -1,3 +1,0 @@
-- `runProcess` allows a 300ms stream grace and defers grace completion to the check phase so signalled leader exits are observed under load, and guards finalization so terminal cleanup runs once when `close` and deferred grace completion overlap.
-- Non-Windows `SPAWN_ALLOWANCE_MS` defaults to 4000ms, and timing budgets in `store-push-bounded` and `cicd-unblock-all-kinds` tolerate loaded host spawns and pushes; cached and quarantine test fixtures copy `schemas/` to match runner inputs.
-- Recorded all six flaky-under-load gate timing cases (records 00046 and 00051) with class, escape path, and disposition in `plugins/software-factory/docs/incidents/2026-12-21-dogfeed-journal.md`.

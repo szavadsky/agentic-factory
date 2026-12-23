@@ -1,1 +1,0 @@
-- A flaky or slow CI/CD concern no longer holds other development dispatch while its dev pipeline runs; only the raising task waits for its pipeline, and only a gating failure blocks all development work.

@@ -1,1 +1,0 @@
-- Repaired the acpx stub tests that went red on Bun 1.5.0 (hanging stubs exited 13 instead of blocking until killed), and recorded the cases' class, escape path, and disposition in the dogfeed journal.

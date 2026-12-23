@@ -1,1 +1,0 @@
-- `bootstrap/run/shakedown.yaml` now binds every role, including `assess`, to opencode free-tier models with opencode-harness-go fallbacks, and its zero-cost contract is enforced by the bootstrap-run lint.

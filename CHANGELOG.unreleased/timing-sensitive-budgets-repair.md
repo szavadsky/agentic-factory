@@ -1,2 +1,0 @@
-- Raised the `state-steering` gate budget in `.factory/repo.yaml` from 900s to 1800s so the 184-file suite fits with retry headroom under heavy host load (`c-8cc4f74f9d`).
-- Widened remaining timing-sensitive budgets in `record-index` (including `beforeEach`/`afterEach` hook cleanup via `setDefaultTimeout(180_000)`), `seam-marker-reap`, `store-backends-landing`, `store-backends-merge`, `steer-held-note`, `epic-drain-lift`, and `boundary-serialize`, and recorded each named file's audit and disposition in the dogfeed journal.

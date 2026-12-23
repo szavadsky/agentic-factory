@@ -1,1 +1,0 @@
-- Turn context maps are gone: each agent turn now gets a stable launch folder named by its session owner or task step, prepared atomically and idempotently with a manifest, prepared context files and a step validation command, and the folder is granted read-write to the turn while kernel records stay read-only or masked.

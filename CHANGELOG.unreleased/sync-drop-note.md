@@ -1,1 +1,0 @@
-- A goal change a task no longer carries is now a one-line note for its next author or reviewer instead of a sync block; `factory accept-sync-drop` is removed.

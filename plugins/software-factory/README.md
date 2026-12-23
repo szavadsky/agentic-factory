@@ -12,6 +12,13 @@ The operator skill is [skills/run-factory/SKILL.md](skills/run-factory/SKILL.md)
 intent placement, config, launch, dashboard and steers. Its walkthrough runs
 green on the fake harness in the test suite.
 
+Install the CLI in one line with Bun:
+`bun add -g github:szavadsky/agentic-factory` (or
+`bunx -p github:szavadsky/agentic-factory factory` without installing;
+pin `#v<version>`); install the omp plugin with
+`omp plugin install github:szavadsky/agentic-factory`. From a source
+checkout:
+
 ```bash
 bun install --cwd plugins/software-factory --frozen-lockfile
 cd plugins/software-factory
@@ -20,7 +27,7 @@ bun bin/factory.ts run    --repo "$REPO" --goal demo --run-config "$REPO/.factor
 bun bin/factory.ts status --repo "$REPO" --goal demo
 ```
 
-Released plugin: `gh release download v<version> -R szavadsky/agentic-factory`,
+Released tarball: `gh release download v<version> -R szavadsky/agentic-factory`,
 extract the tarball and run `bun <plugin-dir>/bin/factory.js` (Bun only);
 `factory unpack` writes editable default config and prompts to `.factory/`.
 

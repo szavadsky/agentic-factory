@@ -1,1 +1,0 @@
-- The fast tests gate declares a larger Windows wall (`windowsTimeoutSec: 1800`, shared `timeoutSec` still 900 s), so on Windows the suite runner's budget follows the gate deadline instead of its 600 s default, which cut off the cold fast suite with files unfinished.

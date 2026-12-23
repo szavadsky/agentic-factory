@@ -1,1 +1,0 @@
-- A flaky gate that prints console output but no test report is quarantined as one failure instead of one concern per output line.

@@ -1,1 +1,0 @@
-- Turns that work no task (architect, PM, subarchitect and other goal-level turns) can no longer deliver `status: upscope`; the kernel and `factory validate` both report it.
