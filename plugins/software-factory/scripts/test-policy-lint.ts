@@ -10,6 +10,7 @@ import {
   ancestors,
   lineOf,
   parseSource,
+  stringValue,
   textOf,
   type ParsedSource,
 } from "./ast.js";
@@ -52,19 +53,9 @@ function collectTestFiles(dir: string): string[] {
   return out.sort();
 }
 
-function stringArg(node: Node): string | null {
-  if (node.type === "Literal" && typeof node.value === "string") {
-    return node.value;
-  }
-  if (node.type === "TemplateLiteral" && node.expressions.length === 0) {
-    return node.quasis[0]?.value.cooked ?? null;
-  }
-  return null;
-}
-
 function joinedLiteral(args: Node[]): string {
   return args
-    .map(stringArg)
+    .map(stringValue)
     .filter((part): part is string => part !== null)
     .join("/")
     .replaceAll("\\", "/");
@@ -286,7 +277,7 @@ function metaRootedPath(
   if (!first || !/^import\.meta\.(dir|dirname)$/.test(textOf(parsed, first))) {
     return null;
   }
-  const literals = rest.map(stringArg);
+  const literals = rest.map(stringValue);
   return literals.every((part) => part !== null)
     ? path.resolve(path.dirname(file), ...(literals as string[]))
     : null;
@@ -372,7 +363,7 @@ function shippedReads(root: string, file: string): number[] {
   const namesShippedTree = (absolute: string): boolean =>
     SHIPPED_IMPORT.test(hostOs().repoPath(path.relative(root, absolute)));
   const importsShipped = (spec: Node | null): boolean => {
-    const specifier = spec ? stringArg(spec) : null;
+    const specifier = spec ? stringValue(spec) : null;
     if (specifier === null || !specifier.startsWith(".")) return false;
     return namesShippedTree(path.resolve(path.dirname(file), specifier));
   };

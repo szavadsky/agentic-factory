@@ -899,7 +899,8 @@
         "test/scripts/suite-report-runner.test.ts",
         "test/scripts/suite-report.test.ts",
         "test/scripts/test-policy-lint.test.ts",
-        "test/scripts/test-suites.test.ts"
+        "test/scripts/test-suites.test.ts",
+        "test/scripts/tree-inputs-lint.test.ts"
       ]
     }
   ]

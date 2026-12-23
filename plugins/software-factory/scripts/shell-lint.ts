@@ -258,7 +258,8 @@ function isGitToplevel(dir: string): boolean {
   }
 }
 
-function trackedShellFiles(root: string): string[] {
+/** The `.sh` files under `root` the lint scans: the tracked ones in a checkout. */
+export function trackedShellFiles(root: string): string[] {
   if (!fs.existsSync(root)) return [];
   if (isGitToplevel(root)) {
     const res = spawnSync("git", ["ls-files", "-z", "--", "*.sh"], {

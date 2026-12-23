@@ -36,6 +36,7 @@ const SHARED_INPUTS = [
  * Files and directory trees above the package that a test reads. Turbo
  * silently drops an input above its root, which is this package, so these
  * key the cache by content (`treeInputsKey`) instead of through `suiteInputs`.
+ * The lint gate fails on a read it does not cover (`tree-inputs-lint.ts`).
  */
 export const TREE_INPUTS: readonly string[] = [
   ".gitignore",

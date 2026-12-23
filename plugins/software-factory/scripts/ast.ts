@@ -60,6 +60,17 @@ export function textOf(parsed: ParsedSource, node: Node): string {
   return parsed.source.slice(node.start, node.end);
 }
 
+/** The string a literal or substitution-free template spells, else null. */
+export function stringValue(node: Node): string | null {
+  if (node.type === "Literal" && typeof node.value === "string") {
+    return node.value;
+  }
+  if (node.type === "TemplateLiteral" && node.expressions.length === 0) {
+    return node.quasis[0]?.value.cooked ?? null;
+  }
+  return null;
+}
+
 /** The 1-based line of a source offset. */
 export function lineOf(parsed: ParsedSource, offset: number): number {
   let line = 1;
