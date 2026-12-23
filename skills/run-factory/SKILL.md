@@ -126,12 +126,12 @@ watch it until the first turn dispatches.
   template itself. Overlays mirror the tree under
   `.factory/prompts/` (`top/initial/`, `top/messages/`, `include/`). See
   [config.md](config.md#prompt-overrides-and-the-dry-run).
-- Validate configs and overlays: `validate <.factory/repo.yaml|run.yaml|process.yaml>`
-  checks one file with the gate's validators and the repo, process and run
-  layers together; `validate --run-config <file>` validates a run file by
-  path, also selecting the run layer when a repo or process file is the
-  positional file. `prompts --dry-run` loads the three config layers and
-  surfaces overlay load errors before rendering.
+- Validate configs and overlays: `validate <.factory/repo.yaml|run.yaml|process.yaml>...`
+  checks each named file with the gate's validators and, for these config
+  files, the repo, process and run layers together; `validate --run-config
+  <file>` validates a run file by path, also selecting the run layer when a
+  repo or process file is the positional file. `prompts --dry-run` loads the
+  three config layers and surfaces overlay load errors before rendering.
 
 ## 4. Status
 
@@ -181,9 +181,9 @@ watch it until the first turn dispatches.
 - `factory records [--run-config <file>] [--step <id>] [--role <role>]`
   `[--cause <kind>] [--iteration <n>] [--json]` — YAML by default, `--json` for a
   JSON array.
-- `factory validate [--run-config <file>] [<file>]` checks one schema-enforced
-  file with the gate's validators; `factory schemas --out <dir>` writes JSON
-  Schemas for editors and the artifact LSP.
+- `factory validate [--run-config <file>] [<file>...]` checks each named
+  schema-enforced file with the gate's validators; `factory schemas --out
+  <dir>` writes JSON Schemas for editors and the artifact LSP.
 
 ## 6. Prompt templating
 
@@ -223,5 +223,5 @@ code.
   run-layer addendum, template unchanged. Repo `codingRules` replaces
   `include/rules/clean-code` likewise; a higher-layer file beats either.
 - Shared fragments (`rules/scope`, `rules/plan-read-only`, `rules/task-size`,
-  `outcome/outcome`, `rules/task-frontmatter`, `rules/clean-code`,
-  `review/finding-standards`) are included by every prompt that needs them.
+  `outcome/outcome`, `outcome/report`, `rules/task-frontmatter`, `rules/clean-code`,
+  `rules/no-ceremony`, `review/finding-standards`) are included by every prompt that needs them.

@@ -1,1 +1,0 @@
-- Milestone dependencies ignore cancelled members.
