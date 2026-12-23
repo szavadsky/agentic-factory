@@ -25,7 +25,6 @@ import {
   outcomeSchema,
 } from "./types/outcome.js";
 import type {
-  AcceptedSyncDrop,
   ParkEvidence,
   ReviewedHead,
   StepRecord,
@@ -235,15 +234,6 @@ const recordOwnerSchema = z.object({
   processStartTime: z.string().min(1).optional(),
 });
 
-const acceptedSyncDropSchema = z
-  .object({
-    merge: z.string().min(1),
-    paths: z.array(z.string().min(1)).min(1),
-    reason: z.string().min(1),
-    repo: z.string().min(1).optional(),
-  })
-  .strict();
-
 const recordOrphanEvidenceSchema = z.object({
   reason: z.string().min(1),
   closedBy: z.enum(["recovery", "dispatch"]),
@@ -292,6 +282,7 @@ const rawStepRecordSchema = z
     launchReason: z.enum(ARCHITECT_REASONS).optional(),
     cachedPrefix: z.boolean().optional(),
     taskHash: z.string().optional(),
+    goalChanges: z.array(z.string()).optional(),
     standaloneUpscope: z.boolean().optional(),
     revision: z.number().int().optional(),
     base: z.string().optional(),
@@ -324,7 +315,6 @@ const rawStepRecordSchema = z
     reusedFrom: z.number().int().optional(),
     testRuntimesFrom: z.number().int().optional(),
     droppedDiff: z.array(z.string()).optional(),
-    acceptedSyncDrop: acceptedSyncDropSchema.optional(),
     edits: workEditsSchema.optional(),
     testRuns: z.number().int().optional(),
     wallMs: z.number().int().optional(),
@@ -368,9 +358,6 @@ type _ExactEdits = AssertTrue<
 >;
 type _ExactStepRecord = AssertTrue<
   ExactKeys<StepRecord, z.infer<typeof rawStepRecordSchema>, "packTruncated">
->;
-type _ExactAcceptedSyncDrop = AssertTrue<
-  ExactKeys<AcceptedSyncDrop, z.infer<typeof acceptedSyncDropSchema>>
 >;
 type _ExactParkEvidence = AssertTrue<
   ExactKeys<ParkEvidence, z.infer<typeof parkEvidenceSchema>>

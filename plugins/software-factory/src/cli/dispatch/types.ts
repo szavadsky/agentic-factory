@@ -31,14 +31,6 @@ export interface ParsedArgs {
   launch?: string;
   /** Target directory (`factory rotate fixture multirepo --dir <path>`). */
   dir?: string;
-  /** `factory accept-sync-drop --task <slug>`. */
-  task?: string;
-  /** `factory accept-sync-drop --merge <commit>`. */
-  merge?: string;
-  /** `factory accept-sync-drop --reason <text>`. */
-  reason?: string;
-  /** `factory accept-sync-drop --repo-name <name>`. */
-  repoName?: string;
   intent?: string;
   file?: string;
   /** Positional arguments after the command's file, when any were given. */

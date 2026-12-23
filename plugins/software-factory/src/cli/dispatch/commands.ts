@@ -34,7 +34,6 @@ import {
   validateFile,
 } from "../commands.js";
 import { canaryCommand } from "../canary.js";
-import { acceptSyncDropCommand } from "../commands/accept-sync-drop.js";
 import { rotateCommand } from "../commands/rotate.js";
 import { unpackCommand } from "../commands/unpack.js";
 import {
@@ -85,10 +84,6 @@ function printStatus(out: Awaited<ReturnType<typeof statusGoal>>): void {
   }
   for (const warning of out.preflightWarnings)
     logger.warn(`preflight warning: ${warning}`);
-  for (const accepted of out.acceptedSyncDrops ?? [])
-    logger.info(
-      `accepted sync drop: ${accepted.slug} ${accepted.merge.slice(0, 8)} (${accepted.paths.join(", ")}) — ${accepted.reason}`,
-    );
   for (const warning of out.recordWarnings)
     logger.warn(`record warning: ${warning}`);
   logger.info(`last summary: ${out.lastSummary ?? "none"}`);
@@ -442,7 +437,6 @@ const COMMANDS: Record<string, CommandHandler> = {
   clean: cleanCommand,
   records: recordsCommand,
   since: sinceCommand,
-  "accept-sync-drop": acceptSyncDropCommand,
   steer: steerCommand,
   validate: validateCommand,
   schemas: schemasCommand,

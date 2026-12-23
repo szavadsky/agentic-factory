@@ -124,8 +124,6 @@ export type {
 } from "./types/flow.js";
 export type { SpawnRef } from "./record-types.js";
 export type {
-  AcceptSyncDropInput,
-  AcceptedSyncDrop,
   ParkEvidence,
   RecordEnd,
   RecordOrphanEvidence,

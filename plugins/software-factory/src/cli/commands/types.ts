@@ -4,7 +4,6 @@ import type { PinGate } from "../../kernel/preflight/types.js";
 import type { PriceSource } from "../../kernel/openrouter.js";
 import type { ProcessConfig, State } from "../../kernel/types.js";
 import type { SinceReport } from "../../kernel/since-types.js";
-import type { StatusAcceptedSyncDrop } from "../../kernel/status-types.js";
 
 export interface InitResult {
   goalDir: string;
@@ -23,8 +22,6 @@ export interface StatusResult {
   preflightWarnings: string[];
   /** Record-store warnings derived now: one line per seq several records share. */
   recordWarnings: string[];
-  /** Operator-accepted dropped sync changes recorded for this goal; absent when none. */
-  acceptedSyncDrops?: StatusAcceptedSyncDrop[];
   /** The derived status JSON text `factory status --json` prints; set when asked. */
   statusJson?: string;
   /** The same snapshot as YAML; set when `--yaml` asked for it. */
@@ -38,17 +35,6 @@ export interface RecordQuery {
   /** A typed cause kind; the query refuses a value the schema does not know. */
   cause?: string;
   iteration?: number;
-}
-
-export interface AcceptSyncDropOptions {
-  repo: string;
-  goal: string;
-  task: string;
-  merge: string;
-  paths: readonly string[];
-  reason: string;
-  repoName?: string;
-  runConfig?: string;
 }
 
 export interface StatusOptions {

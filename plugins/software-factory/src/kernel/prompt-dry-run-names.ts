@@ -28,6 +28,7 @@ export const RAW_PROMPTS: readonly string[] = [
   "cleanliness-revision",
   "digest-steer",
   "gate-last-call",
+  "goal-change-note",
   "merge-conflict",
   "pm-ladder",
   "pm-steer-inject",

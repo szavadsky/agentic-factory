@@ -129,6 +129,7 @@ describe("factory prompts --dry-run", () => {
       "bootstrap-assignment",
       "digest-steer",
       "gate-last-call",
+      "goal-change-note",
       "merge-conflict",
       "pm-ladder",
       "pm-steer-inject",

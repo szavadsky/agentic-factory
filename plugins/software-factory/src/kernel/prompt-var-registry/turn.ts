@@ -61,6 +61,27 @@ export const TURN_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "none",
   },
   {
+    name: "evidence_error",
+    level: "turn",
+    meaning:
+      "Why the git evidence for lost goal changes could not be read, empty when it was read.",
+    sample: "",
+  },
+  {
+    name: "goal_commit",
+    level: "turn",
+    meaning:
+      "Short hash of the goal commit whose change the task tree no longer carries.",
+    sample: "1111111111",
+  },
+  {
+    name: "goal_path",
+    level: "turn",
+    meaning:
+      "Path of the goal change the task tree no longer carries, prefixed with its repository when there are several.",
+    sample: "src/goal.ts",
+  },
+  {
     name: "launch_folder",
     level: "turn",
     meaning:

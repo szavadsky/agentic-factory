@@ -131,7 +131,7 @@ describe("multi-repo goal-head sync", () => {
   );
 
   it.skipIf(process.platform === "win32")(
-    "flags a sibling resolution merge that dropped the goal change instead of reading it current",
+    "reads a sibling whose resolution merge lost a goal change as current",
     async () => {
       const { projects, goal } = makeWorkspace(3, [
         { id: "green", command: "true" },
@@ -164,12 +164,10 @@ describe("multi-repo goal-head sync", () => {
         first.git(["commit", "-m", "resolve keeping task"], { cwd: wts[1]! });
 
         const synced = await syncTaskBranch(runtime, meta("gamma"), ensured);
-        expect(synced.kind).toBe("conflict");
-        if (synced.kind !== "conflict") return;
-        expect(synced.paths).toEqual([`${firstName}/clash.txt`]);
+        expect(synced.kind).toBe("ready");
         expect(synced.repos.map((entry) => entry.sync.kind)).toEqual([
           "current",
-          "dropped",
+          "current",
           "current",
         ]);
         expect(synced.repos[1]!.repo).toBe(firstName);

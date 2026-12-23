@@ -28,7 +28,6 @@ import {
   renderStatusYaml,
 } from "../../kernel/status.js";
 import { duplicateSeqs, recordPath } from "../../kernel/store.js";
-import { acceptedSyncDropEntries } from "../../kernel/sync-drop-acceptance.js";
 import { createArtifactStore } from "../../kernel/store-backend.js";
 import type { ArtifactStore, ConfigBundle } from "../../kernel/types.js";
 import type { PriceSource } from "../../kernel/openrouter.js";
@@ -156,7 +155,6 @@ export async function statusGoal(
   const preflightWarnings = records
     .filter((r) => r.step === PREFLIGHT_WARNING_STEP && r.cause)
     .map((r) => r.cause?.detail ?? "");
-  const acceptedSyncDrops = acceptedSyncDropEntries(records);
   const recordWarnings = duplicateSeqs(records).map(
     (dup) =>
       `duplicate record seq ${dup.seq} shared by ${dup.records
@@ -171,7 +169,6 @@ export async function statusGoal(
     goalDir: paths.goalDir,
     preflightWarnings,
     recordWarnings,
-    ...(acceptedSyncDrops.length > 0 ? { acceptedSyncDrops } : {}),
     ...(statusJson !== undefined ? { statusJson } : {}),
     ...(statusYaml !== undefined ? { statusYaml } : {}),
   };

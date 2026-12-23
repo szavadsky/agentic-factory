@@ -397,7 +397,7 @@ async function settleGates(
   if (await branchSyncDue(runtime, task)) {
     const synced = await syncTaskBranch(runtime, meta, { path: worktree });
     if (synced.kind === "conflict") {
-      await recordSyncConflict(runtime, meta, synced.paths, synced.detail);
+      await recordSyncConflict(runtime, meta, synced.paths);
       return {};
     }
     if (synced.kind === "refused") return {};

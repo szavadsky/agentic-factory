@@ -445,6 +445,15 @@
     "taskHash": {
       "type": "string"
     },
+    "goalChanges": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "standaloneUpscope": {
+      "type": "boolean"
+    },
     "revision": {
       "type": "integer",
       "minimum": -9007199254740991,
@@ -844,6 +853,12 @@
         "type": "string"
       }
     },
+    "undescribedFields": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "promptBytes": {
       "type": "integer",
       "minimum": -9007199254740991,
@@ -1009,37 +1024,6 @@
       "items": {
         "type": "string"
       }
-    },
-    "acceptedSyncDrop": {
-      "type": "object",
-      "properties": {
-        "merge": {
-          "type": "string",
-          "minLength": 1
-        },
-        "paths": {
-          "minItems": 1,
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "reason": {
-          "type": "string",
-          "minLength": 1
-        },
-        "repo": {
-          "type": "string",
-          "minLength": 1
-        }
-      },
-      "required": [
-        "merge",
-        "paths",
-        "reason"
-      ],
-      "additionalProperties": false
     },
     "edits": {
       "type": "object",

@@ -3,10 +3,10 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { droppedSyncDiff } from "../../src/kernel/integrate/preservation.js";
-import { syncBranch } from "../../src/kernel/worktree/sync.js";
+import { IncompleteGitEvidenceError } from "../../src/kernel/integrate/preservation-evidence.js";
 import { installGitCounter } from "../helpers/git-counter.js";
 import { resolvedMerge } from "../helpers/resolved-merge.js";
-import { syncBranchRuntime as runtimeFor } from "../helpers/sync-runtime.js";
+import { syncAndListLost } from "../helpers/sync-runtime.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
 let repo: TmpRepo;
@@ -19,7 +19,7 @@ afterEach(() => {
   repo.cleanup();
 });
 
-describe("syncBranch repeated dropped-goal judgment", () => {
+describe("lostGoalChanges repeated dropped-goal judgment", () => {
   function judgmentSpawns(spawns: string[]): string[] {
     return spawns.filter(
       (line) =>
@@ -49,16 +49,15 @@ describe("syncBranch repeated dropped-goal judgment", () => {
     const { wt, goalHead, resolution } = resolvedMerge(repo, "task\n");
     const counter = installGitCounter();
     try {
-      const first = await syncBranch(runtimeFor("main", repo.dir), wt);
+      const first = await syncAndListLost(repo.dir, wt);
       expect(first).toEqual({
-        kind: "dropped",
         head: goalHead,
         commit: resolution,
-        paths: ["f.txt"],
+        lost: ["f.txt"],
       });
       expect(judgmentSpawns(counter.read()).length).toBeGreaterThan(0);
       counter.reset();
-      const second = await syncBranch(runtimeFor("main", repo.dir), wt);
+      const second = await syncAndListLost(repo.dir, wt);
       expect(second).toEqual(first);
       expect(judgmentSpawns(counter.read())).toEqual([]);
     } finally {
@@ -70,16 +69,14 @@ describe("syncBranch repeated dropped-goal judgment", () => {
     const { wt } = resolvedMerge(repo, "task\n");
     const counter = installGitCounter();
     try {
-      const first = await syncBranch(runtimeFor("main", repo.dir), wt);
-      expect(first.kind).toBe("dropped");
+      const first = await syncAndListLost(repo.dir, wt);
+      expect(first.lost).toEqual(["f.txt"]);
       fs.writeFileSync(path.join(wt, "fix.txt"), "follow-up\n");
       repo.git(["add", "fix.txt"], { cwd: wt });
       repo.git(["commit", "-m", "follow-up"], { cwd: wt });
       counter.reset();
-      const second = await syncBranch(runtimeFor("main", repo.dir), wt);
-      expect(second.kind).toBe("dropped");
-      if (second.kind !== "dropped") return;
-      expect(second.paths).toEqual(["f.txt"]);
+      const second = await syncAndListLost(repo.dir, wt);
+      expect(second.lost).toEqual(["f.txt"]);
       const spawns = counter.read();
       expect(commonAncestorSpawns(spawns)).toEqual([]);
       expect(renameSpawns(spawns)).toEqual([]);
@@ -137,19 +134,16 @@ describe("syncBranch repeated dropped-goal judgment", () => {
       .stdout.trim();
     repo.git(["reset", "--hard", goalHead]);
     repo.git(["reset", "--hard", resolution], { cwd: wt });
-    const runtime = runtimeFor("main", repo.dir);
-    const first = await syncBranch(runtime, wt);
-    expect(first.kind).toBe("dropped");
-    if (first.kind === "dropped") expect(first.paths).toEqual(["f.txt"]);
+    const first = await syncAndListLost(repo.dir, wt);
+    expect(first.lost).toEqual(["f.txt"]);
     const counter = installGitCounter();
     try {
       fs.writeFileSync(path.join(wt, "fix.txt"), "follow-up\n");
       repo.git(["add", "fix.txt"], { cwd: wt });
       repo.git(["commit", "-m", "follow-up"], { cwd: wt });
       counter.reset();
-      const second = await syncBranch(runtime, wt);
-      expect(second.kind).toBe("dropped");
-      if (second.kind === "dropped") expect(second.paths).toEqual(["f.txt"]);
+      const second = await syncAndListLost(repo.dir, wt);
+      expect(second.lost).toEqual(["f.txt"]);
       const spawns = counter.read();
       expect(commonAncestorSpawns(spawns)).toEqual([]);
       expect(renameSpawns(spawns)).toEqual([]);
@@ -161,47 +155,41 @@ describe("syncBranch repeated dropped-goal judgment", () => {
 
   it("re-judges current once a later commit restores a flagged goal change", async () => {
     const { wt, goalHead } = resolvedMerge(repo, "task\n");
-    const runtime = runtimeFor("main", repo.dir);
-    const first = await syncBranch(runtime, wt);
-    expect(first.kind).toBe("dropped");
-    if (first.kind !== "dropped") return;
-    expect(first.paths).toEqual(["f.txt"]);
+    const first = await syncAndListLost(repo.dir, wt);
+    expect(first.lost).toEqual(["f.txt"]);
     fs.writeFileSync(path.join(wt, "f.txt"), "goal\n");
     repo.git(["add", "f.txt"], { cwd: wt });
     repo.git(["commit", "-m", "restore goal change"], { cwd: wt });
     const restore = repo.git(["rev-parse", "HEAD"], { cwd: wt }).stdout.trim();
-    const sync = await syncBranch(runtime, wt);
+    const sync = await syncAndListLost(repo.dir, wt);
     expect(sync).toEqual({
-      kind: "current",
       head: goalHead,
       commit: restore,
+      lost: [],
     });
   }, 300_000);
 
   it("re-judges current once a later goal head supersedes a flagged goal change", async () => {
     const { wt } = resolvedMerge(repo, "task\n");
-    const runtime = runtimeFor("main", repo.dir);
-    const first = await syncBranch(runtime, wt);
-    expect(first.kind).toBe("dropped");
-    if (first.kind !== "dropped") return;
-    expect(first.paths).toEqual(["f.txt"]);
+    const first = await syncAndListLost(repo.dir, wt);
+    expect(first.lost).toEqual(["f.txt"]);
     repo.writeFile("f.txt", "task\n");
     const goalHead = repo.commit("goal adopts task f");
     const merge = repo.git(["merge", "main"], { cwd: wt, allowFail: true });
     expect(merge.code).toBe(0);
     const merged = repo.git(["rev-parse", "HEAD"], { cwd: wt }).stdout.trim();
-    const sync = await syncBranch(runtime, wt);
+    const sync = await syncAndListLost(repo.dir, wt);
     expect(sync).toEqual({
-      kind: "current",
       head: goalHead,
       commit: merged,
+      lost: [],
     });
   }, 300_000);
 
   it("flags a diff newly dropped by a later sync merge after an earlier merge judged clean", async () => {
     const { wt } = resolvedMerge(repo, "goal\n");
-    const first = await syncBranch(runtimeFor("main", repo.dir), wt);
-    expect(first.kind).toBe("current");
+    const first = await syncAndListLost(repo.dir, wt);
+    expect(first.lost).toEqual([]);
     fs.writeFileSync(path.join(wt, "f.txt"), "task-newer\n");
     repo.git(["add", "f.txt"], { cwd: wt });
     repo.git(["commit", "-m", "task newer change"], { cwd: wt });
@@ -215,18 +203,17 @@ describe("syncBranch repeated dropped-goal judgment", () => {
     const resolution2 = repo
       .git(["rev-parse", "HEAD"], { cwd: wt })
       .stdout.trim();
-    const sync = await syncBranch(runtimeFor("main", repo.dir), wt);
+    const sync = await syncAndListLost(repo.dir, wt);
     expect(sync).toEqual({
-      kind: "dropped",
       head: goalHead,
       commit: resolution2,
-      paths: ["f.txt"],
+      lost: ["f.txt"],
     });
   }, 300_000);
 });
 
-describe("syncBranch on an empty-inventory merge with unreadable evidence", () => {
-  it("flags dropped with detail instead of current when the result tree cannot be inventoried", async () => {
+describe("lostGoalChanges on an empty-inventory merge with unreadable evidence", () => {
+  it("throws the incomplete-evidence error when the result tree cannot be inventoried", async () => {
     repo.writeFile("f.txt", "base\n");
     repo.commit("base");
     repo.createBranch("task");
@@ -264,11 +251,8 @@ describe("syncBranch on an empty-inventory merge with unreadable evidence", () =
     await expect(
       droppedSyncDiff(repo.dir, taskParent, goalHead, goalHead, resolution),
     ).rejects.toThrow();
-    const sync = await syncBranch(runtimeFor("main", repo.dir), wt);
-    expect(sync.kind).toBe("dropped");
-    if (sync.kind !== "dropped") return;
-    expect(sync.head).toBe(goalHead);
-    expect(sync.paths).toEqual([]);
-    expect(sync.detail).toBeDefined();
+    await expect(syncAndListLost(repo.dir, wt)).rejects.toThrow(
+      IncompleteGitEvidenceError,
+    );
   }, 300_000);
 });

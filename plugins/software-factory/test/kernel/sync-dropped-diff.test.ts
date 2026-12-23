@@ -3,9 +3,9 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { droppedSyncDiff } from "../../src/kernel/integrate/preservation.js";
+import { IncompleteGitEvidenceError } from "../../src/kernel/integrate/preservation-evidence.js";
 import { recordSyncConflict } from "../../src/kernel/flow-sync.js";
-import { syncBranch } from "../../src/kernel/worktree/sync.js";
-import { syncBranchRuntime as runtimeFor } from "../helpers/sync-runtime.js";
+import { syncAndListLost } from "../helpers/sync-runtime.js";
 import { resolvedMerge as resolvedMergeIn } from "../helpers/resolved-merge.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
@@ -24,28 +24,27 @@ function resolvedMerge(resolved: string) {
   return resolvedMergeIn(repo, resolved);
 }
 
-describe("syncBranch on a resolution merge that contains the goal head", () => {
+describe("lostGoalChanges on a resolution merge that contains the goal head", () => {
   it("flags the goal change the resolution dropped, judged on the merge parents", async () => {
     const { wt, goalHead, resolution } = resolvedMerge("task\n");
     // The resolution carries the goal head in its ancestry, so a plain
     // ancestor check reads the branch as current; the parents check sees
     // the goal side's f.txt change never reached the result.
-    const sync = await syncBranch(runtimeFor("main", repo.dir), wt);
+    const sync = await syncAndListLost(repo.dir, wt);
     expect(sync).toEqual({
-      kind: "dropped",
       head: goalHead,
       commit: resolution,
-      paths: ["f.txt"],
+      lost: ["f.txt"],
     });
   }, 300_000);
 
   it("stays current when the resolution kept the goal change", async () => {
     const { wt, goalHead, resolution } = resolvedMerge("goal\n");
-    const sync = await syncBranch(runtimeFor("main", repo.dir), wt);
+    const sync = await syncAndListLost(repo.dir, wt);
     expect(sync).toEqual({
-      kind: "current",
       head: goalHead,
       commit: resolution,
+      lost: [],
     });
   }, 300_000);
 
@@ -67,11 +66,11 @@ describe("syncBranch on a resolution merge that contains the goal head", () => {
     const resolution = repo
       .git(["rev-parse", "HEAD"], { cwd: wt })
       .stdout.trim();
-    const sync = await syncBranch(runtimeFor("main", repo.dir), wt);
+    const sync = await syncAndListLost(repo.dir, wt);
     expect(sync).toEqual({
-      kind: "current",
       head: goalHead,
       commit: resolution,
+      lost: [],
     });
   }, 300_000);
 
@@ -96,11 +95,11 @@ describe("syncBranch on a resolution merge that contains the goal head", () => {
     const resolution = repo
       .git(["rev-parse", "HEAD"], { cwd: wt })
       .stdout.trim();
-    const sync = await syncBranch(runtimeFor("main", repo.dir), wt);
+    const sync = await syncAndListLost(repo.dir, wt);
     expect(sync).toEqual({
-      kind: "current",
       head: goalHead,
       commit: resolution,
+      lost: [],
     });
   }, 300_000);
 
@@ -109,11 +108,9 @@ describe("syncBranch on a resolution merge that contains the goal head", () => {
     fs.writeFileSync(path.join(wt, "fix.txt"), "follow-up\n");
     repo.git(["add", "fix.txt"], { cwd: wt });
     repo.git(["commit", "-m", "follow-up"], { cwd: wt });
-    const sync = await syncBranch(runtimeFor("main", repo.dir), wt);
-    expect(sync.kind).toBe("dropped");
-    if (sync.kind !== "dropped") return;
+    const sync = await syncAndListLost(repo.dir, wt);
     expect(sync.head).toBe(goalHead);
-    expect(sync.paths).toEqual(["f.txt"]);
+    expect(sync.lost).toEqual(["f.txt"]);
   }, 300_000);
 
   it("stays current once a later commit restores the dropped goal change", async () => {
@@ -122,11 +119,11 @@ describe("syncBranch on a resolution merge that contains the goal head", () => {
     repo.git(["add", "f.txt"], { cwd: wt });
     repo.git(["commit", "-m", "restore goal change"], { cwd: wt });
     const restore = repo.git(["rev-parse", "HEAD"], { cwd: wt }).stdout.trim();
-    const sync = await syncBranch(runtimeFor("main", repo.dir), wt);
+    const sync = await syncAndListLost(repo.dir, wt);
     expect(sync).toEqual({
-      kind: "current",
       head: goalHead,
       commit: restore,
+      lost: [],
     });
   }, 300_000);
 
@@ -146,11 +143,9 @@ describe("syncBranch on a resolution merge that contains the goal head", () => {
       allowFail: true,
     });
     expect(merge.code).toBe(0);
-    const sync = await syncBranch(runtimeFor("main", repo.dir), wt);
-    expect(sync.kind).toBe("dropped");
-    if (sync.kind !== "dropped") return;
+    const sync = await syncAndListLost(repo.dir, wt);
     expect(sync.head).toBe(goalHead);
-    expect(sync.paths).toEqual(["f.txt"]);
+    expect(sync.lost).toEqual(["f.txt"]);
   }, 300_000);
 
   it("still flags an earlier dropped resolution merge after a later clean goal head", async () => {
@@ -159,11 +154,9 @@ describe("syncBranch on a resolution merge that contains the goal head", () => {
     const goalHead = repo.commit("goal h change");
     const merge = repo.git(["merge", "main"], { cwd: wt, allowFail: true });
     expect(merge.code).toBe(0);
-    const sync = await syncBranch(runtimeFor("main", repo.dir), wt);
-    expect(sync.kind).toBe("dropped");
-    if (sync.kind !== "dropped") return;
+    const sync = await syncAndListLost(repo.dir, wt);
     expect(sync.head).toBe(goalHead);
-    expect(sync.paths).toEqual(["f.txt"]);
+    expect(sync.lost).toEqual(["f.txt"]);
   }, 300_000);
 
   it("stays current when a later goal head supersedes the dropped change with the task entry", async () => {
@@ -172,9 +165,8 @@ describe("syncBranch on a resolution merge that contains the goal head", () => {
     const goalHead = repo.commit("goal adopts task f");
     const merge = repo.git(["merge", "main"], { cwd: wt, allowFail: true });
     expect(merge.code).toBe(0);
-    const sync = await syncBranch(runtimeFor("main", repo.dir), wt);
-    expect(sync.kind).toBe("current");
-    if (sync.kind !== "current") return;
+    const sync = await syncAndListLost(repo.dir, wt);
+    expect(sync.lost).toEqual([]);
     expect(sync.head).toBe(goalHead);
   }, 300_000);
 
@@ -197,9 +189,8 @@ describe("syncBranch on a resolution merge that contains the goal head", () => {
     const goalHead = repo.commit("goal adopts task g");
     const merge2 = repo.git(["merge", "main"], { cwd: wt, allowFail: true });
     expect(merge2.code).toBe(0);
-    const sync = await syncBranch(runtimeFor("main", repo.dir), wt);
-    expect(sync.kind).toBe("current");
-    if (sync.kind !== "current") return;
+    const sync = await syncAndListLost(repo.dir, wt);
+    expect(sync.lost).toEqual([]);
     expect(sync.head).toBe(goalHead);
   }, 300_000);
 
@@ -223,12 +214,11 @@ describe("syncBranch on a resolution merge that contains the goal head", () => {
     const resolution = repo
       .git(["rev-parse", "HEAD"], { cwd: wt })
       .stdout.trim();
-    const sync = await syncBranch(runtimeFor("main", repo.dir), wt);
+    const sync = await syncAndListLost(repo.dir, wt);
     expect(sync).toEqual({
-      kind: "dropped",
       head: goalHead,
       commit: resolution,
-      paths: ["new.txt"],
+      lost: ["new.txt"],
     });
   }, 300_000);
 
@@ -252,11 +242,11 @@ describe("syncBranch on a resolution merge that contains the goal head", () => {
     const resolution = repo
       .git(["rev-parse", "HEAD"], { cwd: wt })
       .stdout.trim();
-    const sync = await syncBranch(runtimeFor("main", repo.dir), wt);
+    const sync = await syncAndListLost(repo.dir, wt);
     expect(sync).toEqual({
-      kind: "current",
       head: goalHead,
       commit: resolution,
+      lost: [],
     });
   }, 300_000);
 
@@ -275,11 +265,11 @@ describe("syncBranch on a resolution merge that contains the goal head", () => {
     const resolution = repo
       .git(["rev-parse", "HEAD"], { cwd: wt })
       .stdout.trim();
-    const sync = await syncBranch(runtimeFor("main", repo.dir), wt);
+    const sync = await syncAndListLost(repo.dir, wt);
     expect(sync).toEqual({
-      kind: "current",
       head: goalHead,
       commit: resolution,
+      lost: [],
     });
   }, 300_000);
 });
@@ -399,9 +389,9 @@ describe("droppedSyncDiff on a tree larger than the bounded capture", () => {
   }, 300_000);
 });
 
-describe("syncBranch when the resolution tree cannot be inventoried", () => {
-  it("flags dropped with empty paths instead of current or throwing", async () => {
-    const { wt, goalHead, resolution } = resolvedMerge("task\n");
+describe("lostGoalChanges when the resolution tree cannot be inventoried", () => {
+  it("throws the incomplete-evidence error instead of reading as nothing lost", async () => {
+    const { wt, resolution } = resolvedMerge("task\n");
     const tree = repo.git(["rev-parse", `${resolution}^{tree}`]).stdout.trim();
     const objectPath = path.join(
       repo.dir,
@@ -412,11 +402,9 @@ describe("syncBranch when the resolution tree cannot be inventoried", () => {
     );
     fs.chmodSync(objectPath, 0o644);
     fs.writeFileSync(objectPath, "corrupt-not-a-git-object\n");
-    const sync = await syncBranch(runtimeFor("main", repo.dir), wt);
-    expect(sync.kind).toBe("dropped");
-    if (sync.kind !== "dropped") return;
-    expect(sync.head).toBe(goalHead);
-    expect(sync.paths).toEqual([]);
+    await expect(syncAndListLost(repo.dir, wt)).rejects.toThrow(
+      IncompleteGitEvidenceError,
+    );
   }, 300_000);
 });
 
@@ -452,12 +440,5 @@ describe("recordSyncConflict display bounds", () => {
     expect(ends[0]!.cause.detail).toContain("p20");
     expect(ends[0]!.cause.detail).toContain("+5 more");
     expect(ends[0]!.cause.detail).not.toContain("p21");
-  });
-  it("keeps the detail in the recorded cause when paths is empty", async () => {
-    const { runtime, ends } = fakeRuntime();
-    const detail = "git ls-tree -r -z abc failed (exit 128)";
-    await recordSyncConflict(runtime, meta, [], detail);
-    expect(ends).toHaveLength(1);
-    expect(ends[0]!.cause.detail).toContain(detail);
   });
 });
