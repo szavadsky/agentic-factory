@@ -21,7 +21,10 @@ import {
 import { task } from "./helpers.js";
 import { cleanupFlowRepo, whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { planCheckFollowUpAsked } from "./launch-folder-helpers.js";
+import {
+  planCheckFollowUpAsked,
+  promptWithFolder,
+} from "./launch-folder-helpers.js";
 
 const TWO_TASKS: TaskFile[] = [
   task("alpha"),
@@ -137,6 +140,23 @@ function registerForcedTests(): void {
 }
 
 function registerCheckerTests(): void {
+  it("does not take a PM turn with no plan checks for the plan-check PM", async () => {
+    const fx = await boundaryFixture({ tasks: TWO_TASKS });
+    try {
+      scriptConsult(fx.harness, fx.runtime.store.goalDir, {
+        decision: "continue",
+      });
+      await runBoundary(fx.runtime, { relaunch: true, digest: false });
+      const pmTurns = fx.harness.calls.filter(whenTurn({ step: "pm" }));
+      expect(pmTurns.map(promptWithFolder)).toEqual([
+        expect.stringMatching(/^- `PC` = none$/m),
+      ]);
+      expect(pmTurns.map(planCheckPm)).toEqual([false]);
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 120_000);
+
   it("consults when the plan checker routes to the architect even with ready and pending work", async () => {
     const fx = await boundaryFixture({
       tasks: TWO_TASKS,
