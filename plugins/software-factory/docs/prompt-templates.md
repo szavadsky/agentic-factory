@@ -145,8 +145,10 @@ superset is the set declared on at least one chain.
   declared names exempt.
 - Name rule: a backticked upper-case name (`W`, `PENDING_SIGNAL`) in a top
   chain's prose is declared by a definitions block in that chain; a message
-  may also use a name any non-message top chain declares. Other code spans are
-  literals; upper-case literals such as `TODO` are listed in
+  may also use a name any non-message top chain declares. A name inside a
+  longer code span counts too (`git -C CHECKOUT log`, `TD/<slug>.md`, `i<N>`);
+  options (`-C`), `$VAR`, Liquid and file names (`README.md`) do not.
+  Upper-case literals such as `TODO` are listed in
   `config/prompt-literal-names.json`.
 - Hydration rule: variables listed in `config/prompt-artifact-vars.json`
   carry artifact bodies and are rejected in every top and message. Reference

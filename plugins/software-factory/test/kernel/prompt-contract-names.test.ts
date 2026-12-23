@@ -118,12 +118,58 @@ describe("prompt contract: backticked names", () => {
     ]);
   });
 
+  it("compares a name embedded in a command: undeclared, declared, listed", () => {
+    write(
+      "prompts/top/initial/alpha.md",
+      `{% include 'output/body' %}\n${defs()}`,
+    );
+    write("prompts/include/output/body.md", "Read `git -C CHECKOUT log`.\n");
+    expect(undefinedNames()).toEqual(["include/output/body.md CHECKOUT"]);
+    expect(nameProblems(root)).toContainEqual(
+      expect.stringMatching(/include[/\\]output[/\\]body\.md: .*"CHECKOUT"/),
+    );
+    expect(undefinedNames({ literalNames: new Set(["CHECKOUT"]) })).toEqual([]);
+    write(
+      "prompts/top/initial/alpha.md",
+      `{% include 'output/body' %}\n${defs("- `CHECKOUT` = `tree`")}`,
+    );
+    expect(undefinedNames()).toEqual([]);
+  });
+
+  it("finds names in paths, placeholders, ranges and options", () => {
+    write(
+      "prompts/top/initial/alpha.md",
+      [
+        "Edit `TD/<slug>.md` and `W/plan.md`; see `epic: EP.` here.",
+        "Run `git diff BASE..TIP` with `--dir=ROOT {{ task_path }}`.",
+        defs(),
+      ].join("\n"),
+    );
+    expect(undefinedNames()).toEqual(
+      ["BASE", "EP", "ROOT", "TD", "TIP", "W"].map(
+        (name) => `top/initial/alpha.md ${name}`,
+      ),
+    );
+  });
+
+  it("leaves flags, shell and Liquid expansions and file names in spans", () => {
+    write(
+      "prompts/top/initial/alpha.md",
+      [
+        "Run `git -C dir log -S x`, `cd $HOME/x ${ROOT}/y` and `ls README.md`.",
+        "Open `{{ CHECKOUT }}/plan.md` and `{% if OPEN %}a{% endif %} b`.",
+        defs(),
+      ].join("\n"),
+    );
+    expect(undefinedNames()).toEqual([]);
+  });
+
   it("ignores paths, commands, lower-case literals and fenced or raw text", () => {
     write(
       "prompts/top/initial/alpha.md",
       [
         "Run `bun test`, `git rev-parse HEAD` and `--frozen-lockfile`.",
-        "Edit `W/plan.md`, `README.md`, `$HOME` and `{{ task_path }}`.",
+        "Edit `src/plan.md`, `README.md`, `$HOME` and `{{ task_path }}`.",
         "Answer `approve` with `followUps` in `goal_change`.",
         "```",
         "`FENCED`",

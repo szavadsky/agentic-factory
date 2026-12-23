@@ -20,8 +20,12 @@ const DECLARATION_LINE = /^\s*-\s*`([A-Za-z_][A-Za-z0-9_]*)`\s*=\s*(.+?)\s*$/;
 const DEFINED_IN_TAG =
   /\b(?:not\s+)?defined\s*\(\s*["']?([A-Za-z_]\w*)["']?\s*\)|\b([A-Za-z_]\w*)\s+is\s+(?:not\s+)?(?:defined|undefined)\b|\b(?:not\s+)?defined\s+([A-Za-z_]\w*)\b/g;
 
-/** An inline code span's content shaped like a declared short name: `W`, `PENDING_SIGNAL`. */
+/** A word shaped like a declared short name: `W`, `PENDING_SIGNAL`. */
 const DEFINITION_STYLE_NAME = /^[A-Z][A-Z0-9_]*$/;
+/** Liquid and `${…}` expansions inside a code span: not literal span text. */
+const SPAN_EXPANSION = /\{\{.*?\}\}|\{%.*?%\}|\$\{[^}]*\}/g;
+/** Splits a code span into words: `-C`, `$HOME`, `README.md` stay whole; `W/plan.md`, `i<N>`, `A..B` split. */
+const SPAN_WORD_SEPARATOR = /[^A-Za-z0-9_$.-]+|\.{2,}/;
 
 /** Parsed definitions block of one fragment. */
 interface DefinitionsParse {
@@ -283,13 +287,17 @@ function proseOf(text: string): string {
 }
 
 /**
- * Inline code spans of a fragment's prose that read as a short name. Any other
- * span content (a path, a command, a lower-case literal) is not one.
+ * Short names in the inline code spans of a fragment's prose: a whole span, or
+ * a word of a command, path or placeholder such as `git -C CHECKOUT log`.
  */
 export function backtickedNames(text: string): Set<string> {
   const names = new Set<string>();
   for (const match of unfencedText(text).matchAll(/`([^`\n]*)`/g)) {
-    if (DEFINITION_STYLE_NAME.test(match[1]!)) names.add(match[1]!);
+    const literal = match[1]!.replace(SPAN_EXPANSION, " ");
+    for (const part of literal.split(SPAN_WORD_SEPARATOR)) {
+      const word = part.replace(/\.$/, "");
+      if (DEFINITION_STYLE_NAME.test(word)) names.add(word);
+    }
   }
   return names;
 }
