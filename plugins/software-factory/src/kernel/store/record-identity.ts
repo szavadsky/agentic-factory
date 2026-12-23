@@ -23,6 +23,7 @@ export const RECORD_IDENTITY_KEYS = [
   "launchReason",
   "alias",
   "taskHash",
+  "standaloneUpscope",
   "revision",
   "base",
   "repo",

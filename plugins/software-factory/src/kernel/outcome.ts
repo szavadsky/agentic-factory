@@ -441,6 +441,14 @@ function changeSummaryFindings(
   ];
 }
 
+function upscopeFindings(
+  outcome: Outcome,
+  asked: boolean | undefined,
+): string[] {
+  if (asked !== false || outcome.upscope === undefined) return [];
+  return ["upscope is not asked of this turn; remove the field"];
+}
+
 /** Per-step contract the schema alone cannot express. */
 export function validateExpectation(
   outcome: Outcome,
@@ -458,6 +466,7 @@ export function validateExpectation(
       opts.requireFindingsForChanges === true,
     ),
     ...qaFindings(field, outcome, lastCall),
+    ...upscopeFindings(outcome, opts.standaloneUpscope),
     ...debtFindings(outcome, opts),
     ...dismissFindings(expectation, outcome),
     ...changeSummaryFindings(outcome, opts.requireChangeSummary),

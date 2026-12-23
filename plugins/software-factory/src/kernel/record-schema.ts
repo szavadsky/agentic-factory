@@ -292,6 +292,7 @@ const rawStepRecordSchema = z
     launchReason: z.enum(ARCHITECT_REASONS).optional(),
     cachedPrefix: z.boolean().optional(),
     taskHash: z.string().optional(),
+    standaloneUpscope: z.boolean().optional(),
     revision: z.number().int().optional(),
     base: z.string().optional(),
     repo: z.string().optional(),

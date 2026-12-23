@@ -130,6 +130,8 @@ export interface StepRecord {
   cachedPrefix?: boolean;
   /** Task hash at dispatch, for the frozen-task check. */
   taskHash?: string;
+  /** Agent turns: whether the turn was asked for the standalone `upscope` answer. Absent on older records. */
+  standaloneUpscope?: boolean;
   /**
    * The task revision this record belongs to. A park carries the revision it
    * ended, so derive can ignore the parks of revisions the task has amended
@@ -283,6 +285,8 @@ export interface RecordStart {
   alias?: string;
   model?: ModelRef;
   taskHash?: string;
+  /** See `StepRecord.standaloneUpscope`. */
+  standaloneUpscope?: boolean;
   /** The task revision this record belongs to; absent reads as 0. */
   revision?: number;
   base?: string;

@@ -84,6 +84,7 @@ function startedMeta(absPath: string):
       slug?: string;
       revision?: number;
       iteration?: number;
+      standaloneUpscope?: boolean;
     }
   | undefined {
   const recordDir = outcomeRecordDir(absPath);
@@ -102,6 +103,7 @@ function startedMeta(absPath: string):
     slug?: unknown;
     revision?: unknown;
     iteration?: unknown;
+    standaloneUpscope?: unknown;
   } | null;
   if (typeof meta?.step !== "string" || !meta.step) {
     throw new Error(`${started}: no step to infer the outcome's contract from`);
@@ -138,6 +140,9 @@ function startedMeta(absPath: string):
     ...(typeof meta.slug === "string" && meta.slug ? { slug: meta.slug } : {}),
     ...(revision !== undefined ? { revision } : {}),
     ...(iteration !== undefined ? { iteration } : {}),
+    ...(typeof meta.standaloneUpscope === "boolean"
+      ? { standaloneUpscope: meta.standaloneUpscope }
+      : {}),
   };
 }
 
@@ -401,6 +406,10 @@ async function outcomeResult(
     );
     const delivery = validateExpectation(outcome, expectation, {
       lastCall,
+      // The turn's own record says what it asked; `--step` naming another step voids it.
+      ...(started?.step === step && started.standaloneUpscope !== undefined
+        ? { standaloneUpscope: started.standaloneUpscope }
+        : {}),
       ...(contract.requireChangeSummary ? { requireChangeSummary: true } : {}),
       ...(contract.requireFindingsForChanges
         ? { requireFindingsForChanges: true }

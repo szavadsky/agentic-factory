@@ -2,7 +2,10 @@
 
 import { reportsUsage } from "../../harness/usage.js";
 import { snapshotPlan } from "../architect-session.js";
-import { deliverablesForStep } from "../invocation-schema.js";
+import {
+  allowsStandaloneUpscope,
+  deliverablesForStep,
+} from "../invocation-schema.js";
 import { outcomeExampleVar } from "../outcome-example.js";
 import {
   defineLazyPromptVar,
@@ -36,6 +39,14 @@ export function turnExtraOutcomeFields(spec: AgentTurnSpec): readonly string[] {
   ]);
   if (spec.vars.upscope_ask) fields.add("upscope");
   return [...fields];
+}
+
+/** Whether this turn is asked for the standalone `upscope` answer. */
+export function turnAsksStandaloneUpscope(spec: AgentTurnSpec): boolean {
+  return allowsStandaloneUpscope({
+    isTaskStep: Boolean(spec.meta.slug),
+    extraFields: turnExtraOutcomeFields(spec),
+  });
 }
 
 function appendCauseMessages(

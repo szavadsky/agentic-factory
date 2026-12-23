@@ -30,7 +30,10 @@ import {
 import { worktreeHasEdits } from "./chain-resume.js";
 import { turnAskMapper } from "./turn-asks.js";
 import { settleLiveProcess } from "./turn-settle.js";
-import { turnExtraOutcomeFields } from "./turn-start.js";
+import {
+  turnAsksStandaloneUpscope,
+  turnExtraOutcomeFields,
+} from "./turn-start.js";
 import type {
   AgentTurnState,
   ChainAsk,
@@ -152,6 +155,7 @@ async function deliveredFindings(
   return [
     ...validateExpectation(state.outcome, state.spec.expectation, {
       lastCall: state.spec.lastCall,
+      standaloneUpscope: turnAsksStandaloneUpscope(state.spec),
       ...(state.spec.requireChangeSummary
         ? { requireChangeSummary: true }
         : {}),

@@ -45,6 +45,12 @@ export interface StepOutcomeContract {
 export interface ExpectationOptions {
   /** A review's or QA's last call: a change request is not accepted then. */
   lastCall?: boolean;
+  /**
+   * Whether the turn was asked for the standalone `upscope` answer; `false`
+   * rejects the field. Absent when no turn is reachable (a standalone outcome
+   * file).
+   */
+  standaloneUpscope?: boolean;
   /** Completed outcomes of development implementer/reviewer steps require `changeSummary`. */
   requireChangeSummary?: boolean;
   /** Adjudicator steps only; a `changes` verdict with empty `findings` fails validation. */

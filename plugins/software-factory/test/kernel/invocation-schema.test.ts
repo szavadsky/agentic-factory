@@ -148,7 +148,7 @@ describe("invocationSchemas narrowing", () => {
     }
   });
 
-  it("exposes standalone upscope only on the last agent of a standalone task", () => {
+  it("offers standalone upscope only to a task turn asked for it", () => {
     const base: InvocationSchemaContract = {
       step: "implement",
       prompt: "implementer",
@@ -157,41 +157,22 @@ describe("invocationSchemas narrowing", () => {
       isTaskStep: true,
       taskKind: "development",
     };
-    const standaloneLast = entryByKind(
-      invocationSchemas({ ...base, lastAgent: true, frontClass: "task" }),
-      "outcome",
-    );
-    expect(props(standaloneLast.schema).upscope).toBeDefined();
+    const outcomeOf = (contract: InvocationSchemaContract) =>
+      entryByKind(invocationSchemas(contract), "outcome").schema;
+    const asked = outcomeOf({ ...base, extraFields: ["upscope"] });
+    expect(props(asked).upscope).toBeDefined();
     expect(
       validateAgainstFlatSchema(
-        ((standaloneLast.schema as SchemaObj).examples as unknown[])[0],
-        standaloneLast.schema,
+        ((asked as SchemaObj).examples as unknown[])[0],
+        asked,
       ),
     ).toEqual([]);
 
-    const viaExtra = entryByKind(
-      invocationSchemas({ ...base, extraFields: ["upscope"] }),
-      "outcome",
-    );
-    expect(props(viaExtra.schema).upscope).toBeDefined();
-
-    const architectPlanLast = entryByKind(
-      invocationSchemas({ ...base, lastAgent: true, frontClass: "bigger" }),
-      "outcome",
-    );
-    expect(props(architectPlanLast.schema).upscope).toBeUndefined();
-
-    const architectPlanUnspecified = entryByKind(
-      invocationSchemas({ ...base, lastAgent: true }),
-      "outcome",
-    );
-    expect(props(architectPlanUnspecified.schema).upscope).toBeUndefined();
-
-    const standaloneNotLast = entryByKind(
-      invocationSchemas({ ...base, lastAgent: false, frontClass: "trivial" }),
-      "outcome",
-    );
-    expect(props(standaloneNotLast.schema).upscope).toBeUndefined();
+    expect(props(outcomeOf(base)).upscope).toBeUndefined();
+    expect(
+      props(outcomeOf({ ...base, isTaskStep: false, extraFields: ["upscope"] }))
+        .upscope,
+    ).toBeUndefined();
   });
 
   it("keeps dismiss on review and drops changes verdict on lastCall for review and qa", () => {

@@ -5,6 +5,7 @@ import { logFailedAttempts, logTurnEnd, logTurnStart } from "../run-log.js";
 import { refreshStatus, statusSource } from "../status.js";
 import type { KernelRuntime } from "../types.js";
 import { finalizeTurn } from "./price.js";
+import { turnAsksStandaloneUpscope } from "./turn-start.js";
 import {
   assessTurn,
   repairLoop,
@@ -58,6 +59,7 @@ async function runAgentTurnInner(
     actor: "agent",
     alias,
     model,
+    standaloneUpscope: turnAsksStandaloneUpscope(spec),
     ...(spec.session ? { session: spec.session } : {}),
   });
   await refreshStatus(
