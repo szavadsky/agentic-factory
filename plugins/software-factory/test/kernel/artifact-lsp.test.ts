@@ -4,10 +4,6 @@ import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import {
-  installLspConfig,
-  turnLspConfigPath,
-} from "../../src/harness/omp/lsp.js";
-import {
   artifactLspConfig,
   artifactLspConfigPath,
   lspGlobPath,
@@ -45,11 +41,9 @@ afterEach(() => {
 });
 
 interface ServerConfig {
-  disabled?: boolean;
   command?: string;
   args?: string[];
   fileTypes?: string[];
-  rootMarkers?: string[];
   settings?: {
     yaml?: {
       validate?: boolean;
@@ -68,7 +62,6 @@ function servers(dir: string): Record<string, ServerConfig> {
 
 describe("artifact LSP", () => {
   artifactLSPPart1();
-  artifactLSPPart2();
 });
 
 describe("launch provisioning", () => {
@@ -112,6 +105,7 @@ describe("launch provisioning", () => {
 
       const config = artifactLspConfigPath(goal.goalDir);
       expect(fs.existsSync(config)).toBe(true);
+      expect(config).toBe(path.join(goal.goalDir, "lsp.json"));
       expect(fs.readdirSync(path.join(goal.goalDir, "schemas"))).toHaveLength(
         kernelSchemaFiles().length,
       );
@@ -250,11 +244,16 @@ async function writesEveryKernelSchemaOneConfigPart1() {
   );
   expect(written.schemas).toHaveLength(kernelSchemaFiles().length);
   expect(written.config).toBe(artifactLspConfigPath(goalDir));
+  expect(written.config).toBe(path.join(goalDir, "lsp.json"));
   expect(fs.existsSync(written.config)).toBe(true);
+  expect(fs.existsSync(path.join(goalDir, ".omp", "lsp.json"))).toBe(false);
 
   const config = servers(goalDir);
-  // The built-in yamlls entry would double-validate with the schema store.
-  expect(config.yamlls).toEqual({ disabled: true });
+  // Harness-agnostic: the omp adapter adds its disable entry and root marker.
+  expect(Object.keys(config).sort()).toEqual([
+    "factory-artifacts",
+    "factory-task-frontmatter",
+  ]);
   const yaml = config["factory-artifacts"]!;
   expect(yaml.fileTypes).toEqual([".yaml", ".yml"]);
   expect(yaml.command).toBe("bun");
@@ -267,7 +266,13 @@ async function writesEveryKernelSchemaOneConfigPart1() {
     "yaml-language-server@2.0.0",
     "--stdio",
   ]);
-  expect(yaml.rootMarkers).toEqual(["."]);
+  expect(config["factory-task-frontmatter"]?.fileTypes).toEqual([".md"]);
+  expect(Object.keys(yaml).sort()).toEqual([
+    "args",
+    "command",
+    "fileTypes",
+    "settings",
+  ]);
   expect(yaml.settings?.yaml?.validate).toBe(true);
   // No schema-store network fetches at agent time.
   expect(yaml.settings?.yaml?.schemaStore?.enable).toBe(false);
@@ -315,6 +320,7 @@ async function writesEveryKernelSchemaOneConfigPart2(
 
   const task = config["factory-task-frontmatter"]!;
   expect(task.fileTypes).toEqual([".md"]);
+  expect(Object.keys(task).sort()).toEqual(["args", "command", "fileTypes"]);
   expect(task.command).toBe(process.execPath);
   expect(task.args?.[0]).toEndWith(
     path.join("src", "harness", "lsp", "frontmatter.ts"),
@@ -418,57 +424,6 @@ function artifactLSPPart1() {
     expect(artifactLspConfig(goalDir, recordsDir)).toEqual(
       artifactLspConfig(goalDir, recordsDir),
     );
-  });
-
-  it("installs the canonical config into the turn cwd, byte-identical", async () => {
-    const { config } = await writeArtifactLsp(goalDir, recordsDir);
-    const cwd = path.join(root, "task-worktree");
-    fs.mkdirSync(cwd, { recursive: true });
-
-    const target = await installLspConfig(cwd, config);
-    expect(target).toBe(turnLspConfigPath(cwd));
-    expect(fs.readFileSync(target, "utf8")).toBe(
-      fs.readFileSync(config, "utf8"),
-    );
-    // A user's own omp config keeps its precedence and is never touched.
-    const userConfig = path.join(cwd, ".omp", "lsp.json");
-    expect(target).not.toBe(userConfig);
-
-    // A second install leaves the file alone (no churn on every turn).
-    const before = fs.statSync(target).mtimeMs;
-    await installLspConfig(cwd, config);
-    expect(fs.statSync(target).mtimeMs).toBe(before);
-  });
-}
-
-function artifactLSPPart2() {
-  it("refuses to overwrite a tracked .omp/.lsp.json", async () => {
-    const { config } = await writeArtifactLsp(goalDir, recordsDir);
-    const cwd = path.join(root, "tracked-worktree");
-    fs.mkdirSync(path.join(cwd, ".omp"), { recursive: true });
-    fs.writeFileSync(path.join(cwd, ".omp", ".lsp.json"), "user config\n");
-    const init = Bun.spawnSync(["git", "init", "-q", cwd], {
-      windowsHide: true,
-    });
-    expect(init.exitCode).toBe(0);
-    const add = Bun.spawnSync(["git", "-C", cwd, "add", ".omp/.lsp.json"], {
-      windowsHide: true,
-    });
-    expect(add.exitCode).toBe(0);
-
-    await expect(installLspConfig(cwd, config)).rejects.toThrow(/is tracked/);
-    expect(fs.readFileSync(path.join(cwd, ".omp", ".lsp.json"), "utf8")).toBe(
-      "user config\n",
-    );
-  });
-
-  it("fails loudly when the canonical config is missing", async () => {
-    const cwd = path.join(root, "task-worktree");
-    fs.mkdirSync(cwd, { recursive: true });
-    await expect(
-      installLspConfig(cwd, path.join(root, "absent.json")),
-    ).rejects.toThrow(/ENOENT/);
-    expect(fs.existsSync(turnLspConfigPath(cwd))).toBe(false);
   });
 }
 

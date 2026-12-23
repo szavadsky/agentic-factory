@@ -463,15 +463,15 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   starts, keeping live or recently touched sessions. Complete run-config
   examples live in the factory repository's own run configs.
 - `lsp: true` enables artifact diagnostics where the harness supports them.
-  Launch writes every kernel schema and one omp LSP config into the goal's
-  artifact folder (`.factory/artifacts/<goal>/schemas/` and
-  `.factory/artifacts/<goal>/.omp/lsp.json`), using a portable
+  Launch writes every kernel schema and one harness-agnostic LSP config
+  into the goal's artifact folder (`.factory/artifacts/<goal>/schemas/` and
+  `.factory/artifacts/<goal>/lsp.json`), using a portable
   launcher script run by Bun: it prefers a provisioned
   `yaml-language-server` (PATH or the pinned local package) and otherwise
   runs `bun x --bun yaml-language-server@2.0.0 --stdio` with a freshly
   allocated private writable temp cache, preserving the operator's home and
-  registry configuration; pre-flight refuses the launch when `bun` is not on PATH. On omp every turn installs
-  that config into its own cwd (`<cwd>/.omp/.lsp.json`, added to the clone's
+  registry configuration; pre-flight refuses the launch when `bun` is not on PATH. On omp every turn translates
+  that config into omp's dialect and installs it into its own cwd (`<cwd>/.omp/.lsp.json`, added to the clone's
   `.git/info/exclude` and never committed) and omp runs without `--no-lsp`.
   The root install supplies the local `tsc`, biome and server binaries used
   for repo LSP. The config maps YAML artifacts (`outcome.yaml`, `outcome/*.yaml`, declared

@@ -122,9 +122,23 @@ const kernelSchemas = {
   record: plainSchema(stepRecordSchema),
 } satisfies Record<string, KernelSchemaExport>;
 
+/** One kernel schema name in the generated set. */
+type KernelSchemaName = keyof typeof kernelSchemas;
+
+/**
+ * The generated file name for one kernel schema. The LSP config and the
+ * schema writer both take their file names from here, so editors map the
+ * files the generator actually writes.
+ */
+export function kernelSchemaFileName(name: KernelSchemaName): string {
+  return `${name}.schema.json`;
+}
+
 export function kernelSchemaFileNames(): string[] {
   return [
-    ...Object.keys(kernelSchemas).map((name) => `${name}.schema.json`),
+    ...(Object.keys(kernelSchemas) as KernelSchemaName[]).map(
+      kernelSchemaFileName,
+    ),
     ...Object.keys(NARROWED_OUTCOME_SCHEMAS).map(
       (contract) => `outcome-${contract}.schema.json`,
     ),

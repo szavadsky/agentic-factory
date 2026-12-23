@@ -30,7 +30,7 @@ export class OmpRuntime {
   readonly recordsRoot?: string;
   readonly readyTimeoutMs: number;
   readonly retention: CacheTtl;
-  /** Canonical artifact LSP config; when set, every turn cwd gets it and `--no-lsp` is dropped. */
+  /** Harness-agnostic artifact LSP config; when set, each turn installs its omp form into the turn cwd and drops `--no-lsp`. */
   readonly lspConfig?: string;
   private modelsCache?: Promise<any[]>;
   private steerCache?: Promise<boolean>;
