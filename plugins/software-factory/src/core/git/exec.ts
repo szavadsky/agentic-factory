@@ -124,7 +124,7 @@ function droppedBytesField(res: { outputDroppedBytes?: number }): {
 
 /**
  * Executes a hardened git command.
- * - Always prepends: -c gc.auto=0 -c core.quotepath=off -c advice.detachedHead=false
+ * - Always prepends: -c gc.auto=0 -c maintenance.auto=false -c core.quotepath=off -c advice.detachedHead=false
  * - Disables repo hooks (core.hooksPath=/dev/null) so target-repo pre-commit/
  *   commit-msg hooks can never reject, hang, or rewrite engine commits/merges
  * - Hardened environment: GIT_TERMINAL_PROMPT=0, GIT_EDITOR=true, no pager, LC_ALL=C
@@ -142,6 +142,8 @@ export async function git(
   const baseArgs = [
     "-c",
     "gc.auto=0",
+    "-c",
+    "maintenance.auto=false",
     "-c",
     "core.quotepath=off",
     "-c",

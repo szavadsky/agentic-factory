@@ -1,40 +1,102 @@
 import { describe, expect, it } from "bun:test";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { GitArtifactWriter } from "../../src/kernel/store-git-writer.js";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 
-/** Number of git processes Git's trace emitted after a byte offset. */
-function tracedStarts(tracePath: string, offset: number): number {
+/** Count Git process starts in the trace emitted since a byte offset. */
+function tracedStarts(
+  tracePath: string,
+  offset: number,
+): { total: number; maintenance: number } {
   const bytes = fs.readFileSync(tracePath).subarray(offset);
-  return [...bytes.toString("utf8").matchAll(/"event":"start"/g)].length;
+  let total = 0;
+  let maintenance = 0;
+  for (const line of bytes.toString("utf8").split("\n")) {
+    if (!line.trim()) continue;
+    const event = JSON.parse(line) as { event?: unknown; argv?: unknown };
+    if (event.event !== "start") continue;
+    total++;
+    const argv = Array.isArray(event.argv)
+      ? event.argv.filter((arg): arg is string => typeof arg === "string")
+      : [];
+    if (argv.includes("maintenance") && argv.includes("run")) maintenance++;
+  }
+  return { total, maintenance };
 }
 
 async function measure<T>(
   tracePath: string,
   fn: () => Promise<T>,
-): Promise<{ value: T; starts: number }> {
+): Promise<{ value: T; total: number; maintenance: number }> {
   const offset = fs.existsSync(tracePath) ? fs.statSync(tracePath).size : 0;
   const value = await fn();
-  return { value, starts: tracedStarts(tracePath, offset) };
+  return { value, ...tracedStarts(tracePath, offset) };
 }
 
 describe("GitArtifactWriter git process budget", () => {
-  it("spends at most three git processes on a tracked or new artifact write", async () => {
-    const repo = createTmpRepo();
-    const traceDir = fs.mkdtempSync(path.join(os.tmpdir(), "store-trace-"));
-    const tracePath = path.join(traceDir, "event.jsonl");
-    const root = path.join(repo.dir, ".factory/artifacts/demo");
+  it("spends exactly 2/3/2/1 git processes (modified/new/deleted/unchanged) and no auto maintenance in a default-config checkout", async () => {
+    const tmpRoot = makeTmp("store-writer-processes-");
+    const repoDir = path.join(tmpRoot, "repo");
+    const tracePath = path.join(tmpRoot, "event.jsonl");
+    const emptyConfig = path.join(tmpRoot, "empty-gitconfig");
+    fs.mkdirSync(repoDir, { recursive: true });
+    fs.writeFileSync(emptyConfig, "");
+    const gitEnv: NodeJS.ProcessEnv = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: emptyConfig,
+      GIT_CONFIG_NOSYSTEM: "1",
+    };
+    const git = (args: string[]): string => {
+      const result = spawnSync("git", ["-C", repoDir, ...args], {
+        encoding: "utf8",
+        env: gitEnv,
+      });
+      if (result.status !== 0) {
+        throw new Error(
+          `git ${args.join(" ")} failed (${result.status}): ${result.stderr}`,
+        );
+      }
+      return result.stdout;
+    };
+    const headSha = () => git(["rev-parse", "HEAD"]).trim();
+    const root = path.join(repoDir, ".factory/artifacts/demo");
     fs.mkdirSync(root, { recursive: true });
     const writer = new GitArtifactWriter(
-      repo.dir,
+      repoDir,
       ".factory/artifacts",
       undefined,
       async () => {},
     );
-    const previous = process.env.GIT_TRACE2_EVENT;
+    const previousTrace = process.env.GIT_TRACE2_EVENT;
+    const previousGlobal = process.env.GIT_CONFIG_GLOBAL;
+    const previousNoSystem = process.env.GIT_CONFIG_NOSYSTEM;
     try {
+      // Build a plain default-config repo: maintenance.auto stays unset.
+      const init = spawnSync("git", ["init", repoDir], {
+        encoding: "utf8",
+        env: gitEnv,
+      });
+      if (init.status !== 0) {
+        throw new Error(`git init failed (${init.status}): ${init.stderr}`);
+      }
+      git(["config", "user.name", "Test User"]);
+      git(["config", "user.email", "test@example.com"]);
+      expect(
+        spawnSync(
+          "git",
+          ["-C", repoDir, "config", "--get", "maintenance.auto"],
+          {
+            encoding: "utf8",
+            env: gitEnv,
+          },
+        ).status,
+      ).not.toBe(0);
+
+      process.env.GIT_CONFIG_GLOBAL = emptyConfig;
+      process.env.GIT_CONFIG_NOSYSTEM = "1";
       // Warm the per-checkout identity probe and establish a tracked artifact.
       fs.writeFileSync(path.join(root, "notes.txt"), "one\n");
       await writer.commit("demo");
@@ -44,25 +106,37 @@ describe("GitArtifactWriter git process budget", () => {
       fs.writeFileSync(path.join(root, "notes.txt"), "two\n");
       const modified = await measure(tracePath, () => writer.commit("demo"));
       expect(modified.value).toMatch(/^[0-9a-f]{40}$/);
-      expect(modified.value).toBe(
-        repo.git(["rev-parse", "HEAD"]).stdout.trim(),
-      );
-      expect(modified.starts).toBeLessThanOrEqual(3);
+      expect(modified.value).toBe(headSha());
+      expect(modified.total).toBe(2);
+      expect(modified.maintenance).toBe(0);
 
       fs.writeFileSync(path.join(root, "fresh.txt"), "new\n");
       const created = await measure(tracePath, () => writer.commit("demo"));
       expect(created.value).toMatch(/^[0-9a-f]{40}$/);
-      expect(created.value).toBe(repo.git(["rev-parse", "HEAD"]).stdout.trim());
-      expect(created.starts).toBeLessThanOrEqual(3);
+      expect(created.value).toBe(headSha());
+      expect(created.total).toBe(3);
+      expect(created.maintenance).toBe(0);
+
+      fs.unlinkSync(path.join(root, "fresh.txt"));
+      const deleted = await measure(tracePath, () => writer.commit("demo"));
+      expect(deleted.value).toMatch(/^[0-9a-f]{40}$/);
+      expect(deleted.value).toBe(headSha());
+      expect(deleted.total).toBe(2);
+      expect(deleted.maintenance).toBe(0);
 
       const unchanged = await measure(tracePath, () => writer.commit("demo"));
       expect(unchanged.value).toBeNull();
-      expect(unchanged.starts).toBe(1);
+      expect(unchanged.total).toBe(1);
+      expect(unchanged.maintenance).toBe(0);
     } finally {
-      if (previous === undefined) delete process.env.GIT_TRACE2_EVENT;
-      else process.env.GIT_TRACE2_EVENT = previous;
-      repo.cleanup();
-      fs.rmSync(traceDir, { recursive: true, force: true });
+      if (previousTrace === undefined) delete process.env.GIT_TRACE2_EVENT;
+      else process.env.GIT_TRACE2_EVENT = previousTrace;
+      if (previousGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+      else process.env.GIT_CONFIG_GLOBAL = previousGlobal;
+      if (previousNoSystem === undefined)
+        delete process.env.GIT_CONFIG_NOSYSTEM;
+      else process.env.GIT_CONFIG_NOSYSTEM = previousNoSystem;
+      removeTree(tmpRoot);
     }
   }, 60_000);
 
