@@ -5,6 +5,7 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { forwardedConcerns } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
+import { attemptStewardMerge } from "../../src/kernel/steward/merge.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { noBound } from "../helpers/consult-bound.js";
@@ -206,6 +207,62 @@ function registerStewardPart6(): void {
   }, 60_000);
 }
 
+function registerStewardSessionReuse(): void {
+  it("resumes a wave session recorded in the candidate's own worktree", async () => {
+    const { repo, goal } = setupFlowRepo({ aliases: stewardAliases });
+    const checkout = goalCheckout(repo, goal);
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      scriptConflict(harness);
+      let resumed: string | undefined;
+      harness.script(
+        (req, ctx) => {
+          resumed = req.session?.id;
+          fs.writeFileSync(
+            path.join(req.cwd!, "conflict.txt"),
+            "steward-resolved\n",
+            "utf8",
+          );
+          ctx.writeOutcome(outcome({ summary: "steward resolved" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "steward" }) },
+      );
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      const file = task("task", { scope: ["conflict.txt"] });
+      await writeTask(runtime, file);
+      const { path: cwd } = await ensureTaskWorktree(runtime, file);
+      await runTaskSteps(runtime, file);
+      landIntegrationChange(repo, checkout);
+      const records = await runtime.store.listRecords();
+      const state = derive([file], records, runtime.configs.process.flows);
+
+      const attempt = await attemptStewardMerge(
+        runtime,
+        file,
+        records,
+        1,
+        state.tasks.task!,
+        {
+          harness: "fake",
+          id: "wave-session",
+          cwd,
+          model: { id: "fake-steward" },
+          lastRequestStartedAt: new Date().toISOString(),
+          retentionTier: "short",
+          compacted: false,
+        },
+        { slug: "task", kind: "conflict" },
+      );
+
+      expect(attempt.ok).toBe(true);
+      expect(resumed).toBe("wave-session");
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+}
+
 function registerStewardPart7(): void {
   it("readies dependents after landing: unmerged work relaunches on the new head", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -341,6 +398,8 @@ describe("steward", () => {
   registerStewardPart5();
 
   registerStewardPart6();
+
+  registerStewardSessionReuse();
 
   registerStewardPart7();
 
