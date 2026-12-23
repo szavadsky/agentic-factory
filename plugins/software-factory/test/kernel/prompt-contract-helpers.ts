@@ -26,7 +26,6 @@ export function analyzePromptTree(
   options: {
     layers?: PromptLayer[];
     budgets?: Record<string, number>;
-    unmigrated?: Set<string>;
     artifactVars?: Record<string, string>;
     literalNames?: ReadonlySet<string>;
     requireBudgets?: boolean;
@@ -40,7 +39,6 @@ export function analyzePromptTree(
     library,
     samples: canonicalSamples(),
     budgets: options.budgets ?? {},
-    unmigrated: options.unmigrated ?? new Set(),
     artifactVars: options.artifactVars ?? packageArtifactVars(),
     literalNames: options.literalNames,
     requireBudgets: options.requireBudgets,

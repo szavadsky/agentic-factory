@@ -151,7 +151,6 @@ function overlayShare(
         model: buildPromptContractModel({
           layers: shippedLayers,
           library,
-          unmigrated: options.unmigrated,
         }),
         options: { ...options, layers: shippedLayers, library },
       };

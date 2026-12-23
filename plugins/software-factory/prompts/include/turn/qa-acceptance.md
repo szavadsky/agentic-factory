@@ -1,4 +1,4 @@
-## QA acceptance
+## Acceptance
 
 You accept this task's work before review. The Work, Bounds and Code standard above are the assignment: judge the product against them.
 

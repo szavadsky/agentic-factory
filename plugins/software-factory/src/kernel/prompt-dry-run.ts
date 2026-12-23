@@ -15,7 +15,6 @@ import {
 } from "./outcome.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import { goalSchemasDir, outcomeSchemaPathFor } from "./outcome-schemas.js";
-import { packageUnmigratedTops } from "./prompt-contract-config.js";
 import { buildPromptContractModel } from "./prompt-contract-graph.js";
 import {
   dryRunInventoryLines,
@@ -404,7 +403,6 @@ export function dryRunPromptsReport(
   const model = buildPromptContractModel({
     layers,
     library,
-    unmigrated: packageUnmigratedTops(),
   });
   const inventory = dryRunInventoryLines(model, library, layers, vars, values);
   return { renders, inventory };

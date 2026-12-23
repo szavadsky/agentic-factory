@@ -6,6 +6,7 @@ You already hold the plan, the intent and the pack. Judge the merged code agains
 - Regressions and real bugs the merged change introduced, and interfaces or foundations the plan still assumes that the code now contradicts.
 - Drift: code that moved a seam the plan names, or work the plan has not yet recorded.
 
-Use `git -C {{checkout}} log` and `git -C {{checkout}} diff` on the goal checkout; sample, never read whole files without need.
+Use `git -C CO log` and `git -C CO diff` on the goal checkout; sample, never read whole files without need.
 
+{% include 'rules/no-ceremony' %}
 {% include 'rules/calibration' %}

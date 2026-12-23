@@ -374,7 +374,7 @@ describe("prompt budgets in launch preflight", () => {
       writeOverlay(
         f.repo.dir,
         "prompts/top/initial/implementer.addendum.md",
-        "x".repeat(2000),
+        "x".repeat(50_000),
       );
       f.repo.commit("oversized addendum");
       const over = (await promptFindings(f.input)).filter(

@@ -165,14 +165,13 @@ function orphanAddendumFindings(
   }
 }
 
-/** Definitions-block shape for every non-exempt top. */
+/** Definitions-block shape for every top. */
 function definitionsFindings(
   model: PromptContractModel,
   findings: PromptContractFinding[],
   seen: Set<string>,
 ): void {
   for (const root of model.roots) {
-    if (model.exempt.has(root)) continue;
     const fragment = model.fragments.get(root);
     if (fragment === undefined) continue;
     if (fragment.definitions.start === undefined) {

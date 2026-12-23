@@ -31,7 +31,6 @@ export function promptConfig<T>(root: string, name: string, fallback: T): T {
 }
 
 const packageBudgetsCache: { value?: Record<string, number> } = {};
-const packageUnmigratedCache: { value?: Set<string> } = {};
 const packageArtifactCache: { value?: Record<string, string> } = {};
 const packageLiteralCache: { value?: Set<string> } = {};
 const shippedBaseCache = new Map<string, string>();
@@ -52,17 +51,6 @@ export function packageBudgets(): Record<string, number> {
     {},
   );
   return packageBudgetsCache.value;
-}
-
-/** Shipped unmigrated top identities from config/prompt-unmigrated-tops.json. */
-export function packageUnmigratedTops(): Set<string> {
-  packageUnmigratedCache.value ??= new Set(
-    readPromptConfigJson<string[]>(
-      path.join(packageRoot, "config", "prompt-unmigrated-tops.json"),
-      [],
-    ),
-  );
-  return packageUnmigratedCache.value;
 }
 
 /** Shipped artifact-body variable names from config/prompt-artifact-vars.json. */

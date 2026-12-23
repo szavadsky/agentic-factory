@@ -16,6 +16,7 @@ import type { PromptLibrary } from "./prompts-types.js";
  * allowed before a prefix-friendly top's definitions block.
  */
 export const CONFIG_STATIC_PROMPT_VARS: ReadonlySet<string> = new Set([
+  "author",
   "class_types",
   "depth",
   "gate_commands",

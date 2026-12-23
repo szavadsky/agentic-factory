@@ -99,9 +99,7 @@ function trivialFront(goal: E2EGoal): FakeTurnHandler {
 /** The trivial implement turn: the file goes to the worktree the prompt names. */
 function trivialImplement(): FakeTurnHandler {
   return (req, ctx) => {
-    const match = /### Primary — changes in `([^`]+)`/.exec(
-      promptWithFolder(req),
-    );
+    const match = /worktree `([^`]+)`/.exec(promptWithFolder(req));
     if (!match?.[1]) throw new Error("implement prompt names no worktree");
     fs.writeFileSync(path.join(match[1], "tiny.txt"), "tiny\n", "utf8");
     ctx.writeOutcome(

@@ -165,10 +165,6 @@ superset is the set declared on at least one chain.
   field file names exactly one schema field.
 - Schema links: a template that names `{{ schemas_dir }}/<name>.schema.json` must name a file `factory schemas --out` writes; lint rejects any other schema filename.
 
-The temporary unmigrated list `config/prompt-unmigrated-tops.json` skips
-shape, tone and name rules for shipped tops whose base text is unchanged; an overlay
-replacing a top must satisfy them.
-
 ## Migrating from the flat layout
 
 Older prompt trees kept every template as a flat file at the root of

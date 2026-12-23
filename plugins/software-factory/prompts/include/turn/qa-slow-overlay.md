@@ -4,4 +4,4 @@ Task checks, merge checks and the baseline skip these slow gates. In `steer` and
 
 {{slow_gates}}
 
-Run the ones the change's risk warrants within the task's budget. Name what you ran and what you skipped, with why, in the summary.
+Run the ones the change's risk warrants within the task's budget. Name what you ran and skipped, with why, in the summary.

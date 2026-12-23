@@ -360,7 +360,7 @@ function expectLandedRun(prompts: string[], records: StepRecord[]): void {
   // The base gates still name the inherited red; the fix ask must not.
   const findingsLine = revision
     .split("\n")
-    .find((line) => line.startsWith("- previous acceptance findings:"))!;
+    .find((line) => line.includes("previous acceptance findings"))!;
   // Prepared findings ride in the launch folder's findings file, referenced
   // by path in the instruction, so the fix ask is read from that file.
   expect(findingsLine).toContain(

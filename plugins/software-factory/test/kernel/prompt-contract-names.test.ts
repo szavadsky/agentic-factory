@@ -9,10 +9,6 @@ import {
 import fs from "node:fs";
 import path from "node:path";
 import { packageRoot } from "../../src/core/package-root.js";
-import { canonicalPromptLibrary } from "../../src/kernel/prompt-contract-config.js";
-import { buildPromptContractModel } from "../../src/kernel/prompt-contract-graph.js";
-import type { PromptContractFinding } from "../../src/kernel/prompt-contract-types.js";
-import { proseFindings } from "../../src/kernel/prompt-contract-vars.js";
 import { promptContractProblems } from "../../src/kernel/prompt-contract.js";
 import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
 import { analyzePromptTree, defs } from "./prompt-contract-helpers.js";
@@ -197,26 +193,6 @@ describe("prompt contract: backticked names", () => {
     ).toEqual([]);
     write("config/prompt-literal-names.json", '["TODO", "YAML", "CSV"]');
     expect(nameProblems(root)).toEqual([]);
-  });
-
-  it("leaves an exempt unmigrated chain alone", () => {
-    write(
-      "prompts/top/initial/alpha.md",
-      `{% include 'output/body' %}\n${defs()}`,
-    );
-    write("prompts/include/output/body.md", "Merge in `W`.\n");
-    const layers = [{ dir: path.join(root, "prompts") }];
-    const library = canonicalPromptLibrary(layers);
-    const model = buildPromptContractModel({ layers, library });
-    // Fixture tops have no shipped base, so mark the root exempt directly.
-    const findings: PromptContractFinding[] = [];
-    proseFindings(
-      { ...model, exempt: new Set(["top/initial/alpha"]) },
-      { layers, library },
-      findings,
-      new Set(),
-    );
-    expect(findings).toEqual([]);
   });
 
   it("passes the shipped prompt trees", () => {

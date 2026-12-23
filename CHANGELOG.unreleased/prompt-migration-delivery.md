@@ -1,0 +1,2 @@
+- Delivery-family prompts (`implementer`, `reviewer`, `codereview`, `qa`, `browser-qa`, `tester`, `adjudicator`, `decider`, `resolve`) use the foundation shape: static instruction first, then a definitions block of short names. An implementer turn whose session is lost now gets the new `top/resumed-denovo/implementer` prompt.
+- The temporary unmigrated-tops list is removed: the prompt contract check now applies to every shipped top and message.

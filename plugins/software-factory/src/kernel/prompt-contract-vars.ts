@@ -133,7 +133,6 @@ export function prefixFindings(
     PROMPT_VARS.map((entry) => [entry.name, entry.level]),
   );
   for (const root of model.roots) {
-    if (model.exempt.has(root)) continue;
     const fragment = model.fragments.get(root);
     if (fragment === undefined) continue;
     if (
@@ -239,7 +238,6 @@ function proseFragmentFindings(
   artifactVars: Readonly<Record<string, string>>,
   declared: ReadonlySet<string>,
   referable: ReadonlySet<string>,
-  checkProse: boolean,
   findings: PromptContractFinding[],
   seen: Set<string>,
 ): void {
@@ -254,30 +252,28 @@ function proseFragmentFindings(
       message: `variable "${name}" carries the body of ${artifact}; reference it by path instead`,
     });
   }
-  if (checkProse) {
-    const proseText =
-      fragment.kind === "top" ? fragment.definitions.prefix : fragment.text;
-    for (const problem of toneProblems(proseText, declared)) {
-      pushFinding(findings, seen, {
-        file,
-        rule: "tone",
-        identity: fragment.identity,
-        message: `${fragment.identity}: ${problem}`,
-      });
-    }
-    for (const name of backtickedNames(proseText)) {
-      if (referable.has(name)) continue;
-      pushFinding(findings, seen, {
-        file,
-        rule: "undefined-name",
-        identity: fragment.identity,
-        message: `${fragment.identity}: backticked name "${name}" is declared by no definitions block in a chain reaching it`,
-      });
-    }
+  const proseText =
+    fragment.kind === "top" ? fragment.definitions.prefix : fragment.text;
+  for (const problem of toneProblems(proseText, declared)) {
+    pushFinding(findings, seen, {
+      file,
+      rule: "tone",
+      identity: fragment.identity,
+      message: `${fragment.identity}: ${problem}`,
+    });
+  }
+  for (const name of backtickedNames(proseText)) {
+    if (referable.has(name)) continue;
+    pushFinding(findings, seen, {
+      file,
+      rule: "undefined-name",
+      identity: fragment.identity,
+      message: `${fragment.identity}: backticked name "${name}" is declared by no definitions block in a chain reaching it`,
+    });
   }
 }
 
-/** Hydration rules over every top chain; tone and backticked-name rules over non-exempt ones. */
+/** Hydration, tone and backticked-name rules over every top chain. */
 export function proseFindings(
   model: PromptContractModel,
   options: PromptContractOptions,
@@ -288,7 +284,6 @@ export function proseFindings(
   const literalNames = options.literalNames ?? [];
   const recipientNames = recipientDeclaredNames(model);
   for (const root of model.roots) {
-    const exempt = model.exempt.has(root);
     const chain = model.chains.get(root) ?? [root];
     const declared = chainDeclaredNames(model, chain);
     const referable = new Set([
@@ -306,7 +301,6 @@ export function proseFindings(
         artifactVars,
         declared,
         referable,
-        !exempt,
         findings,
         seen,
       );
