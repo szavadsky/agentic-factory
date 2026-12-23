@@ -1,0 +1,1 @@
+- Intent now covers timeouts scaled to the measured machine speed, lint rules that either fail or are off, machine-wide leases with a CLI for scripts, asynchronous gates, and architecture and task agents that exist only in config.

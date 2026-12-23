@@ -5,19 +5,20 @@
 - [Model economics and focus](docs/intent/model-economics.md) — model tiers, costs, context and focus
 - [Actors](docs/intent/actors.md) — kernel, architect flow, PM, steward, infra, tester
 - [Architect chain](docs/intent/architect-chain.md) — architect role and architect flow ownership
-- [Clean code rules](docs/intent/clean-code.md) — ArchClean, ArchCompact, CleanCodeGuidelines
-- [Checks](docs/intent/checks.md) — gate cache, fast/slow gates, prompt and duplicate checks
+- [Clean code rules](docs/intent/clean-code.md) — ArchClean, ArchCompact, CleanCodeGuidelines, lint rules that fail or are off
+- [Checks](docs/intent/checks.md) — real-interaction tests, gate cache, fast/slow gates, prompt and duplicate checks, test timing
 - [Continuous integration](docs/intent/continuous-integration.md) — CI/CD failure handling on the feature branch
 - [Overall flow](docs/intent/overall-flow.md) — end-to-end flow diagram, launch bounds, DAG dispatch
 - [Iteration](docs/intent/iteration.md) — architect iterations, merge ladder, crash resume
 - [Concerns and remarkables](docs/intent/concerns-remarkables.md) — the concerns funnel and remarkables calibration
 - [Task flow](docs/intent/task-flow.md) — default task flow, task contract, review bounds, parking
 - [Schemas and plan](docs/intent/schemas-plan.md) — kernel schemas, plan-to-task reconciliation
-- [Configuration](docs/intent/configuration.md) — configurable flows and options in three layers
+- [Configuration](docs/intent/configuration.md) — configurable flows and options in three layers, the three agent groups
 - [Prompts](docs/intent/prompts.md) — templating engine, overlays, no-hydration prompts, per-launch folders, schema files in the folder
 - [Context economy](docs/intent/context-economy.md) — same-context rule, compaction, the context pack
 - [Steering](docs/intent/steering.md) — steer mailbox, steer triage, intent-change steers
 - [Parallel execution](docs/intent/parallel.md) — maximum parallel, the DAG, stopping and debt
+- [Semaphores and leases](docs/intent/semaphores-leases.md) — machine-wide limits, leases for scripts, resource minimums, backpressure, asynchronous gates
 - [Observability and dashboard](docs/intent/observability-dashboard.md) — status, the dashboard, usage and test-runtime tracking
 - [Harnesses, quota and fallback](docs/intent/harnesses-quota.md) — supported harnesses, kernel routing, quota fallback
 - [Workspace, git and repos](docs/intent/workspace-git.md) — worktrees, mechanical commits, merges to the goal branch, multi-repo

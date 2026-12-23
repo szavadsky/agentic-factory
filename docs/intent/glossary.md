@@ -21,4 +21,11 @@
 - **Pin**: the last-good factory build that a run executes from.
 - **Goal branch**: the branch a goal's tasks merge into (see GoalBranchAndSteward).
 - **Kernel records / artifacts**: what only the script reads and writes, vs what agents read and write (see KernelRecordsSeparation).
-- **Semaphore**: a named counting limit on concurrent turns or gate runs (see ConfigSemaphores).
+- **Semaphore**: a named maximum of concurrent turns, gate runs or other work, shared by all processes on the machine (see ConfigSemaphores, MachineWideSemaphores).
+- **Lease**: the permits and reserved resources a live process holds; void once that process is dead (see LeaseLifetime).
+- **Queue wait**: the time between asking for a lease and getting it; never part of run time (see QueueWaitNotCounted).
+- **Backpressure**: a queue at one semaphore slowing new starts at another (see SemaphoreBackpressure).
+- **Asynchronous gate**: a gate that runs elsewhere and is asked for its result (see AsyncGates).
+- **Host speed**: how fast this machine performs the key operations at the start of a run (see MeasuredHostSpeed).
+- **Plan checker / plan reviewer**: the plan checker is the orchestration role that decides whether the plan is complete (see PlanCompletenessChecker); the plan reviewer is the optional reviewer of the architect's output (see AdvisoryPlanReview).
+- **Code reviewer / delivery reviewer**: the architecture-level reviewers of the code and of what the customer gets (see ArchitectureRoleAllocation); the task's own **Reviewer** is separate.
