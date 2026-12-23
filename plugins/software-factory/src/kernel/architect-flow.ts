@@ -17,7 +17,7 @@ import {
 import { runArchitectStage } from "./boundary-architect.js";
 import { boundaryPassPlan } from "./boundary-context.js";
 import { infraCause } from "./cause.js";
-import { integrationHeads, skipCodereview } from "./codereview-skip.js";
+import { skipCodereview } from "./codereview-skip.js";
 import { reloadConfigsIfChanged } from "./config-reload.js";
 import { boundaryResult } from "./boundary-state.js";
 import { writePack } from "./boundary-stage.js";
@@ -253,11 +253,8 @@ async function runCustomStep(
   const fresh =
     architectureFlowFor(context).steps.find((entry) => entry.id === step.id) ??
     step;
-  const isCodereview = fresh.prompt === "codereview";
-  if (isCodereview && (await skipCodereview(context))) return undefined;
-  const reviewedHeads = isCodereview
-    ? await integrationHeads(runtime)
-    : undefined;
+  if (fresh.prompt === "codereview" && (await skipCodereview(context)))
+    return undefined;
   const preparesPack = fresh.preparesPack === true;
   const { target, session, priorSessionDropped } = await sharedSession(
     context,
@@ -291,9 +288,6 @@ async function runCustomStep(
           step: fresh.id,
           round: 1,
           ...(fresh.prompt ? { prompt: fresh.prompt } : {}),
-          ...(reviewedHeads && reviewedHeads.length > 0
-            ? { reviewedHeads }
-            : {}),
           architect: MAIN_ARCHITECT,
         },
         vars: customStepVars(context),

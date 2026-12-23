@@ -14,7 +14,6 @@ export const RECORD_IDENTITY_KEYS = [
   "slug",
   "step",
   "prompt",
-  "reviewedHeads",
   "round",
   "actor",
   "owner",

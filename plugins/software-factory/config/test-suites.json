@@ -353,8 +353,6 @@
         "test/kernel/boundary-session.test.ts",
         "test/kernel/boundary-steer-upscope.test.ts",
         "test/kernel/codereview-skip.test.ts",
-        "test/kernel/codereview-skip-edges.test.ts",
-        "test/kernel/codereview-skip-recovery.test.ts",
         "test/kernel/blocked-resume.test.ts",
         "test/kernel/budget-drain.test.ts",
         "test/kernel/change-summary.test.ts",

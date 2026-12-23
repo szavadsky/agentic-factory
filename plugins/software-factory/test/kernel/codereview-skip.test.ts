@@ -7,318 +7,356 @@ import {
 } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { architectCalled, boundaryFixture } from "./boundary-gate-helpers.js";
+import { scriptMeta } from "../../src/kernel/record.js";
 import {
-  codereviewCalls,
-  configureCodereviewFlow,
-  configureShippedShapeFlow,
-  EMPTY_FINDINGS,
-  headOf,
-  scriptFlow,
-  seedBaseline,
-  seedCodereview,
-  seedLanding,
-  skipRecords,
-} from "./codereview-skip-helpers.js";
+  ARCHITECT_REASONS,
+  type ArchitectReason,
+  type RecordEnd,
+} from "../../src/kernel/types.js";
+import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
+import { boundaryFixture, type Fixture } from "./boundary-gate-helpers.js";
+import { reviewed } from "./plan-review-fixtures.js";
 import { cleanupFlowRepo, whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
-describe("codereview skip rule", () => {
-  it("records a skip step instead of a codereview turn when nothing landed since goal start", async () => {
-    const fx = await boundaryFixture({ tasks: [] });
-    try {
-      configureCodereviewFlow(fx.runtime);
-      scriptFlow(fx);
-      await seedBaseline(fx, headOf(fx));
+const EMPTY_FINDINGS = { technical: [], planNotes: [] };
 
-      const boundary = await runBoundary(fx.runtime, {
-        relaunch: false,
-        launchReason: "relaunch",
-      });
+/** A fixture whose flow is architect, codereview, pm. */
+async function reviewFixture(): Promise<Fixture> {
+  const fx = await boundaryFixture({ tasks: [] });
+  fx.runtime.configs.process.architecture = {
+    ...fx.runtime.configs.process.architecture,
+    flows: [
+      {
+        when: [...ARCHITECT_REASONS],
+        steps: [
+          { id: "architect" },
+          {
+            id: "codereview",
+            prompt: "codereview",
+            alias: "architect",
+            session: "architect",
+            deliverable: "code review findings",
+          },
+          { id: "pm" },
+        ],
+      },
+    ],
+  };
+  return fx;
+}
 
-      expect(boundary.decision).toBe("continue");
-      expect(codereviewCalls(fx.harness)).toBe(0);
-      const skips = await skipRecords(fx);
-      expect(skips).toHaveLength(1);
-      expect(skips[0]?.ok).toBe(true);
-      expect(skips[0]?.cause?.kind).toBe("note");
-      expect(skips[0]?.cause?.detail).toContain(
-        "no task landing since goal start",
+/** Runs one scripted consult. */
+async function consult(
+  fx: Fixture,
+  {
+    launchReason = "relaunch",
+    steer,
+  }: { launchReason?: ArchitectReason; steer?: string | undefined } = {},
+) {
+  const planPath = path.join(fx.runtime.store.goalDir, "plan.md");
+  fx.harness.script(
+    (req, ctx) => {
+      fs.appendFileSync(planPath, "\n## consult\n", "utf8");
+      ctx.writeOutcome(
+        outcome({
+          summary: "planned",
+          decision: "continue",
+          ...(steer ? { forward: [`steer ${steer}: noted`] } : {}),
+        }),
       );
-      expect(
-        (await fx.runtime.store.listRecords()).some(
-          (record) => record.step === "codereview",
-        ),
-      ).toBe(false);
-      expect(
-        fx.harness.calls.some((call) => fakeTurnIdentity(call).step === "pm"),
-      ).toBe(true);
-    } finally {
-      cleanupFlowRepo(fx.repo);
-    }
-  }, 120_000);
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "architect" }) },
+  );
+  fx.harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(reviewed("reviewed the merged code", EMPTY_FINDINGS));
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "codereview" }) },
+  );
+  fx.harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(outcome({ summary: "no tasks to file" }));
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "pm" }) },
+  );
+  return runBoundary(fx.runtime, { relaunch: false, launchReason });
+}
 
-  it("skips after a successful codereview even when landings preceded it", async () => {
-    const fx = await boundaryFixture({ tasks: [] });
-    try {
-      configureCodereviewFlow(fx.runtime);
-      scriptFlow(fx);
-      const head = headOf(fx);
-      await seedBaseline(fx, head);
-      await seedLanding(fx, head);
-      await seedCodereview(fx, "done");
+function stepCalls(fx: Fixture, step: string): number {
+  return fx.harness.calls.filter((call) => fakeTurnIdentity(call).step === step)
+    .length;
+}
 
-      await runBoundary(fx.runtime, {
-        relaunch: false,
-        launchReason: "relaunch",
+async function skipRecords(fx: Fixture) {
+  return (await fx.runtime.store.listRecords()).filter(
+    (record) => record.step === "codereview-skip",
+  );
+}
+
+function head(repo: TmpRepo): string {
+  return repo.git(["rev-parse", "HEAD"]).stdout;
+}
+
+function commitFile(repo: TmpRepo, name: string): string {
+  repo.writeFile(name, `${name}\n`);
+  repo.git(["add", name]);
+  repo.git(["commit", "-m", `factory: merge ${name}`]);
+  return head(repo);
+}
+
+/** A commit no branch holds: planned or rewritten away, never published. */
+function sideCommit(repo: TmpRepo): string {
+  const tree = repo.git(["rev-parse", "HEAD^{tree}"]).stdout;
+  return repo.git(["commit-tree", tree, "-m", "side"]).stdout;
+}
+
+async function seedBaseline(fx: Fixture, base = head(fx.repo)): Promise<void> {
+  await fx.runtime.store.appendRecord(
+    { ...scriptMeta(0, "baseline"), base },
+    { ok: true, checks: [] },
+  );
+}
+
+async function seedReview(
+  fx: Fixture,
+  status: "done" | "failed" = "done",
+  prompt = "codereview",
+): Promise<void> {
+  const turn = await fx.runtime.store.startRecord({
+    iteration: 1,
+    step: "codereview",
+    round: 1,
+    actor: "agent",
+    architect: "main",
+    alias: "architect",
+    prompt,
+    model: { id: "fake" },
+  });
+  await turn.finish({
+    stop: { kind: "done" },
+    outcome: outcome({
+      status,
+      summary: "review turn",
+      planReview: EMPTY_FINDINGS,
+    }),
+  });
+}
+
+function mergeMeta() {
+  return scriptMeta(1, "merge", { slug: "alpha", architect: "main" });
+}
+
+async function seedMerge(fx: Fixture, end: RecordEnd): Promise<void> {
+  await fx.runtime.store.appendRecord(mergeMeta(), end);
+}
+
+interface Case {
+  name: string;
+  seed: (fx: Fixture, sibling: TmpRepo) => Promise<void>;
+  launchReason?: ArchitectReason;
+  /** An operator steer pending at the consult. */
+  steer?: string;
+}
+
+const skips: (Case & { since: string })[] = [
+  {
+    name: "nothing landed since goal start",
+    seed: (fx) => seedBaseline(fx),
+    since: "goal start",
+  },
+  {
+    name: "a failed review and nothing landed",
+    seed: async (fx) => {
+      await seedBaseline(fx);
+      await seedReview(fx, "failed");
+    },
+    since: "goal start",
+  },
+  {
+    name: "a merge that failed before planning a commit",
+    seed: async (fx) => {
+      await seedBaseline(fx);
+      await seedMerge(fx, {
+        ok: false,
+        cause: { kind: "conflict", detail: "conflict" },
       });
+    },
+    since: "goal start",
+  },
+  {
+    name: "a landing the last successful review covered",
+    seed: async (fx) => {
+      await seedBaseline(fx);
+      await seedMerge(fx, { ok: true, commit: commitFile(fx.repo, "alpha") });
+      await seedReview(fx);
+    },
+    since: "the last successful codereview",
+  },
+  {
+    name: "a reviewed landing in a sibling repo",
+    seed: async (fx, sibling) => {
+      await seedBaseline(fx);
+      await seedMerge(fx, { ok: true, commit: commitFile(sibling, "beta") });
+      await seedReview(fx);
+    },
+    since: "the last successful codereview",
+  },
+];
 
-      expect(codereviewCalls(fx.harness)).toBe(0);
-      const skips = await skipRecords(fx);
-      expect(skips).toHaveLength(1);
-      expect(skips[0]?.cause?.detail).toContain(
-        "the last successful codereview",
-      );
-    } finally {
-      cleanupFlowRepo(fx.repo);
-    }
-  }, 120_000);
-
-  it("runs the review when a landing after the last review was later reverted", async () => {
-    const fx = await boundaryFixture({ tasks: [] });
-    try {
-      configureCodereviewFlow(fx.runtime);
-      scriptFlow(fx);
-      const baseline = headOf(fx);
-      const baselineTree = fx.repo.git(["rev-parse", "HEAD^{tree}"]).stdout;
-      fx.repo.writeFile("landed.txt", "landed\n");
-      fx.repo.git(["add", "landed.txt"]);
-      fx.repo.git(["commit", "-m", "factory: merge alpha"]);
-      const landedCommit = headOf(fx);
-      fs.rmSync(path.join(fx.repo.dir, "landed.txt"));
-      fx.repo.git(["add", "landed.txt"]);
-      fx.repo.git(["commit", "-m", "revert alpha"]);
-      expect(fx.repo.git(["rev-parse", "HEAD^{tree}"]).stdout).toBe(
-        baselineTree,
-      );
-      await seedBaseline(fx, baseline);
-      await seedCodereview(fx, "done");
-      await seedLanding(fx, landedCommit);
-
-      await runBoundary(fx.runtime, {
-        relaunch: false,
-        launchReason: "relaunch",
+const runs: Case[] = [
+  {
+    name: "a landing and no successful review",
+    seed: async (fx) => {
+      await seedBaseline(fx);
+      await seedReview(fx, "failed");
+      await seedMerge(fx, { ok: true, commit: head(fx.repo) });
+    },
+  },
+  {
+    name: "a landing after the last review, later reverted",
+    seed: async (fx) => {
+      await seedBaseline(fx);
+      await seedReview(fx);
+      const landed = commitFile(fx.repo, "alpha");
+      fx.repo.git(["revert", "--no-edit", landed]);
+      await seedMerge(fx, { ok: true, commit: landed });
+    },
+  },
+  {
+    name: "a landing followed only by another prompt's turn",
+    seed: async (fx) => {
+      await seedBaseline(fx);
+      await seedMerge(fx, { ok: true, commit: head(fx.repo) });
+      await seedReview(fx, "done", "pack-preparer");
+    },
+  },
+  {
+    name: "an open merge record",
+    seed: async (fx) => {
+      await seedBaseline(fx);
+      await seedReview(fx);
+      await fx.runtime.store.startRecord({
+        ...mergeMeta(),
+        commit: sideCommit(fx.repo),
       });
-
-      expect(codereviewCalls(fx.harness)).toBe(1);
-      expect(await skipRecords(fx)).toHaveLength(0);
-    } finally {
-      cleanupFlowRepo(fx.repo);
-    }
-  }, 120_000);
-
-  it("runs the review after a landing following a failed review", async () => {
-    const fx = await boundaryFixture({ tasks: [] });
-    try {
-      configureCodereviewFlow(fx.runtime);
-      scriptFlow(fx);
-      const head = headOf(fx);
-      await seedBaseline(fx, head);
-      await seedCodereview(fx, "failed");
-      await seedLanding(fx, head);
-
-      await runBoundary(fx.runtime, {
-        relaunch: false,
-        launchReason: "relaunch",
+    },
+  },
+  {
+    name: "a crashed merge closed without publishing",
+    seed: async (fx) => {
+      await seedBaseline(fx);
+      await seedReview(fx);
+      await seedMerge(fx, {
+        ok: false,
+        stop: { kind: "infra", cause: "crash" },
+        commit: sideCommit(fx.repo),
+        refMoves: [],
       });
+    },
+  },
+  {
+    name: "an operator steer",
+    seed: (fx) => seedBaseline(fx),
+    steer: "s1",
+  },
+  {
+    name: "a steer launch",
+    seed: (fx) => seedBaseline(fx),
+    launchReason: "steer",
+  },
+  { name: "no recorded baseline", seed: async () => {} },
+  {
+    name: "an unknown baseline commit",
+    seed: (fx) => seedBaseline(fx, "f".repeat(40)),
+  },
+  {
+    name: "a goal start off the integration branch",
+    seed: (fx) => seedBaseline(fx, sideCommit(fx.repo)),
+  },
+  {
+    name: "a reviewed landing no longer on the integration branch",
+    seed: async (fx) => {
+      await seedBaseline(fx);
+      await seedMerge(fx, { ok: true, commit: sideCommit(fx.repo) });
+      await seedReview(fx);
+    },
+  },
+];
 
-      expect(codereviewCalls(fx.harness)).toBe(1);
-      expect(await skipRecords(fx)).toHaveLength(0);
-    } finally {
-      cleanupFlowRepo(fx.repo);
-    }
-  }, 120_000);
-
-  it("runs the review after a landing when no review has succeeded", async () => {
-    const fx = await boundaryFixture({ tasks: [] });
-    try {
-      configureCodereviewFlow(fx.runtime);
-      scriptFlow(fx);
-      const head = headOf(fx);
-      await seedBaseline(fx, head);
-      await seedLanding(fx, head);
-
-      await runBoundary(fx.runtime, {
-        relaunch: false,
-        launchReason: "relaunch",
-      });
-
-      expect(codereviewCalls(fx.harness)).toBe(1);
-      expect(await skipRecords(fx)).toHaveLength(0);
-    } finally {
-      cleanupFlowRepo(fx.repo);
-    }
-  }, 120_000);
-
-  it("runs the review on a steer-triggered consult with nothing landed", async () => {
-    const fx = await boundaryFixture({ tasks: [] });
-    try {
-      configureCodereviewFlow(fx.runtime);
-      scriptFlow(fx, { steer: "s1" });
-      await seedBaseline(fx, headOf(fx));
+/** Seeds `row` on a two-repo goal, consults once and asserts on the result. */
+async function consultCase(
+  row: Case,
+  assert: (fx: Fixture) => Promise<void>,
+): Promise<void> {
+  const fx = await reviewFixture();
+  const sibling = createTmpRepo();
+  fx.runtime.repoPaths = [
+    fx.runtime.paths,
+    {
+      ...fx.runtime.paths,
+      repoRoot: sibling.dir,
+      worktreeRoot: sibling.dir,
+      goalCheckout: sibling.dir,
+    },
+  ];
+  try {
+    await row.seed(fx, sibling);
+    if (row.steer) {
       await postSteer(
         fx.runtime.store,
-        "s1",
+        row.steer,
         "---\nurgent: true\n---\nReview the merged code.\n",
       );
-
-      const boundary = await runBoundary(fx.runtime, { relaunch: false });
-
-      expect(boundary.stop).toBeUndefined();
-      expect(architectCalled(fx.harness)).toBe(true);
-      expect(codereviewCalls(fx.harness)).toBe(1);
-      expect(await skipRecords(fx)).toHaveLength(0);
-    } finally {
-      cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+    const boundary = await consult(fx, row);
+    expect(boundary.stop).toBeUndefined();
+    expect(stepCalls(fx, "pm")).toBe(1);
+    await assert(fx);
+  } finally {
+    cleanupFlowRepo(sibling);
+    cleanupFlowRepo(fx.repo);
+  }
+}
 
-  it("skips after a failed review when nothing landed since goal start", async () => {
-    const fx = await boundaryFixture({ tasks: [] });
-    try {
-      configureCodereviewFlow(fx.runtime);
-      scriptFlow(fx);
-      await seedBaseline(fx, headOf(fx));
-      await seedCodereview(fx, "failed");
-
-      await runBoundary(fx.runtime, {
-        relaunch: false,
-        launchReason: "relaunch",
+describe("codereview skip rule", () => {
+  for (const row of skips) {
+    it(`skips the review on ${row.name}`, async () => {
+      await consultCase(row, async (fx) => {
+        expect(stepCalls(fx, "codereview")).toBe(0);
+        const records = await skipRecords(fx);
+        expect(records).toHaveLength(1);
+        expect(records[0]?.cause?.detail).toContain(
+          `no task landing since ${row.since}`,
+        );
       });
+    }, 120_000);
+  }
 
-      expect(codereviewCalls(fx.harness)).toBe(0);
-      const skips = await skipRecords(fx);
-      expect(skips).toHaveLength(1);
-      expect(skips[0]?.cause?.detail).toContain(
-        "no task landing since goal start",
-      );
-    } finally {
-      cleanupFlowRepo(fx.repo);
-    }
-  }, 120_000);
-
-  it("runs the review on an explicitly steer-launched consult with nothing landed", async () => {
-    const fx = await boundaryFixture({ tasks: [] });
-    try {
-      configureCodereviewFlow(fx.runtime);
-      scriptFlow(fx);
-      await seedBaseline(fx, headOf(fx));
-
-      await runBoundary(fx.runtime, {
-        relaunch: false,
-        launchReason: "steer",
+  for (const row of runs) {
+    it(`runs the review on ${row.name}`, async () => {
+      await consultCase(row, async (fx) => {
+        expect(stepCalls(fx, "codereview")).toBe(1);
+        expect(await skipRecords(fx)).toHaveLength(0);
       });
+    }, 120_000);
+  }
 
-      expect(codereviewCalls(fx.harness)).toBe(1);
-      expect(await skipRecords(fx)).toHaveLength(0);
-    } finally {
-      cleanupFlowRepo(fx.repo);
-    }
-  }, 120_000);
-
-  it("runs the review when the review baseline cannot be resolved", async () => {
-    const fx = await boundaryFixture({ tasks: [] });
+  it("skips the consult after the one that reviewed a landing", async () => {
+    const fx = await reviewFixture();
     try {
-      configureCodereviewFlow(fx.runtime);
-      scriptFlow(fx);
-      await seedBaseline(fx, "f".repeat(40));
+      await seedBaseline(fx);
+      await seedMerge(fx, { ok: true, commit: commitFile(fx.repo, "alpha") });
 
-      await runBoundary(fx.runtime, {
-        relaunch: false,
-        launchReason: "relaunch",
-      });
+      await consult(fx);
+      expect(stepCalls(fx, "codereview")).toBe(1);
 
-      expect(codereviewCalls(fx.harness)).toBe(1);
-      expect(await skipRecords(fx)).toHaveLength(0);
-    } finally {
-      cleanupFlowRepo(fx.repo);
-    }
-  }, 120_000);
-
-  it("runs the review when no baseline was recorded", async () => {
-    const fx = await boundaryFixture({ tasks: [] });
-    try {
-      configureCodereviewFlow(fx.runtime);
-      scriptFlow(fx);
-
-      await runBoundary(fx.runtime, {
-        relaunch: false,
-        launchReason: "relaunch",
-      });
-
-      expect(codereviewCalls(fx.harness)).toBe(1);
-      expect(await skipRecords(fx)).toHaveLength(0);
-    } finally {
-      cleanupFlowRepo(fx.repo);
-    }
-  }, 120_000);
-
-  it("keeps the shipped planreview and pm steps running after a skip", async () => {
-    const fx = await boundaryFixture({ tasks: [] });
-    try {
-      configureShippedShapeFlow(fx.runtime);
-      scriptFlow(fx);
-      fx.harness.script(
-        (req, ctx) => {
-          ctx.writeOutcome(
-            outcome({ summary: "plan reviewed", planReview: EMPTY_FINDINGS }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "planreview" }) },
-      );
-      await seedBaseline(fx, headOf(fx));
-
-      const boundary = await runBoundary(fx.runtime, {
-        relaunch: false,
-        launchReason: "relaunch",
-      });
-
-      expect(boundary.decision).toBe("continue");
-      expect(boundary.stop).toBeUndefined();
-      expect(codereviewCalls(fx.harness)).toBe(0);
+      await consult(fx);
+      expect(stepCalls(fx, "codereview")).toBe(1);
       expect(await skipRecords(fx)).toHaveLength(1);
-      expect(
-        fx.harness.calls.some(
-          (call) => fakeTurnIdentity(call).step === "planreview",
-        ),
-      ).toBe(true);
-      expect(
-        fx.harness.calls.some((call) => fakeTurnIdentity(call).step === "pm"),
-      ).toBe(true);
-    } finally {
-      cleanupFlowRepo(fx.repo);
-    }
-  }, 120_000);
-
-  it("runs the review when the baseline resolves off the integration branch", async () => {
-    const fx = await boundaryFixture({ tasks: [] });
-    try {
-      configureCodereviewFlow(fx.runtime);
-      scriptFlow(fx);
-      const tree = fx.repo.git(["rev-parse", "HEAD^{tree}"]).stdout;
-      const side = fx.repo
-        .git(["commit-tree", tree, "-m", "side branch"])
-        .stdout.trim();
-      await seedBaseline(fx, side);
-
-      await runBoundary(fx.runtime, {
-        relaunch: false,
-        launchReason: "relaunch",
-      });
-
-      expect(codereviewCalls(fx.harness)).toBe(1);
-      expect(await skipRecords(fx)).toHaveLength(0);
     } finally {
       cleanupFlowRepo(fx.repo);
     }

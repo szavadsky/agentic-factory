@@ -86,8 +86,6 @@ export interface StepRecord {
   step: string;
   /** Custom architecture-flow step's prompt name, binding a step id reused across flows to the prompt it ran. */
   prompt?: string;
-  /** Codereview turns only: each repo's integration branch head when the turn started. */
-  reviewedHeads?: ReviewedHead[];
   round: number;
   actor: StepActor;
   /** Process/launch identity that opened this record; absent on legacy records. */
@@ -241,12 +239,6 @@ export interface WorkEdits {
   removed: number;
 }
 
-/** One repo's integration branch head when a codereview turn started. */
-export interface ReviewedHead {
-  repoRoot: string;
-  commit: string;
-}
-
 /** Input of one turn/script step, written before the turn starts. */
 export interface RecordStart {
   iteration: number;
@@ -254,8 +246,6 @@ export interface RecordStart {
   step: string;
   /** Custom architecture-flow steps stamp the prompt the turn ran. */
   prompt?: string;
-  /** Codereview turns only: each repo's integration branch head when the turn started. */
-  reviewedHeads?: ReviewedHead[];
   round: number;
   actor: StepActor;
   /**
