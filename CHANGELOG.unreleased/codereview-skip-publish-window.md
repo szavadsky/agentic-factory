@@ -1,1 +1,0 @@
-- The merged-code review is no longer skipped when a merge that began before the last successful review publishes after it.

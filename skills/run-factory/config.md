@@ -2,8 +2,8 @@
 
 Merged in order: package defaults, then the repo layer, then the run layer.
 Every layer is validated on load and one report names the file and key that
-failed. `factory validate <.factory/repo.yaml|run.yaml|process.yaml>` checks
-one file with the gate's validators; for a repo, process or run file it also
+failed. `factory validate <.factory/repo.yaml|run.yaml|process.yaml>...` checks
+each named file with the gate's validators; for a repo, process or run file it also
 checks the three layers together (see
 [Validating a run config](#validating-a-run-config)).
 
@@ -376,7 +376,9 @@ hierarchy:
 - `presets` defines named calibration criteria appended to the shared
   calibration contract; the run layer's `preset` selects one.
 - `recordsGrant` names step ids whose sandboxed turns read the kernel records
-  root read-only; every other turn sees no records under it. A step outside
+  root read-only; every other turn sees no records under it. The package
+  default grants the launch `digest` scout; a list replaces it, so restate
+  `digest` when overriding. A step outside
   the grant also gets a launch folder and prompt that never name the records
   root: its outcome path is inside the launch folder, and the kernel copies
   the delivered outcome into the turn's record.
@@ -702,7 +704,7 @@ config (and for the repo and process files beside it). A run file named
 `run.yaml` also validates positionally; any other name needs the flag, as in
 `factory validate --run-config custom-run.yaml`. That flag
 also selects the run layer when a repo or process file is the positional
-file. It never launches a harness:
+file. One call takes several files and exits 1 if any has a finding. It never launches a harness:
 no process is spawned, no model list is probed, no pool is called. It loads
 the three layers exactly as a launch would and reports, naming the owning
 file and key:
@@ -739,4 +741,4 @@ repo's process override. A scratch file has no repository roots to judge, so
 those checks need a repo file or `--repo`. The checks are the launch
 pre-flight's non-model list; the pre-flight also does the live checks (model
 lists, effort probe, base branch, base gates), while this command launches
-nothing and probes no model.
+nothing and probes no model. As at launch, prompt-contract findings (an over-budget render among them) print as warnings and do not fail.
