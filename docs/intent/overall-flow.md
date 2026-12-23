@@ -42,7 +42,7 @@ flowchart TD
     cfunnel -- "resolved: tasks" --> waves
     cfunnel -- "escalated to the architect, gating" --> drainc
     cfunnel -- "escalated to the architect, not gating" --> held
-    infra[/"infra failure"/] --> infraag{"infra agent: infra or really red?"}
+    infra[/"infra failure"/] --> ret["kernel retries first: same leg, then next leg, growing pauses (InfraRetry)"] --> infraag{"same fault 3x: infra agent: infra or really red?"}
     infraag -- "cause fixed, handling prescribed, or really red" --> waves
     infraag -- "escalate" --> drainc
     infraag -- "stop altogether" --> stop
@@ -70,7 +70,7 @@ flowchart TD
     dev --> commit["mechanical commit after every agent, before any check; gates run once per tree"]
     commit --> gate{"gates"}
     gate -- "red: adjudicated agentically" --> gadj["broken by the task: trivial fix in place; pre-existing: noted as a concern"] --> qa
-    gate -- "timeout or cannot start" --> infraag["infra agent"]
+    gate -- "timeout or cannot start" --> rerun["rerun alone, holding every slot"] --> infraag["infra agent"]
     gate -- green --> qa["QA: spec fulfilled and well tested; owns the tests; gets the gate result and log"]
     qa -- "changes requested" --> dev
     qa --> rev["reviewer, optional in a flow: fresh context, the author's prompt plus the review focus; correctness, plan adherence; filters concerns"]
@@ -92,10 +92,10 @@ flowchart TD
     glitch[/"no usage and no output, quota, outage"/] --> route["kernel routing: retry or fail over (a glitch spends no reminder), alternate model, fallback in the same worktree, or postpone"] --> dev
     merge -- "conflict or red goal branch" --> steward["steward at wave end; unmerged tasks are relaunched to port"]
 ```
-- [[LaunchBoundsAndDrain]] A launch stops on: goal done | blocked on user | a launch bound — top-architect iterations, plan checker rounds, time, budget or subscription use | infra, unless launched to wait and retry | the stop file.
+- [[LaunchBoundsAndDrain]] A launch stops on: goal done | blocked on user | a launch bound — top-architect iterations, plan checker rounds, time, budget or subscription use | infra, only when nothing can run and the launch was asked to stop on it (default: wait and retry, subject to the configurable infra-wait limit) | the stop file.
     - Launch bounds are launch arguments, with defaults in the local config. Optional per-iteration limits ($, subscription use, time) exist too.
     - When a bound is hit: drain — no new dispatch; in-flight work finishes within its own bound.
     - Graceful stop: once the stop file is created, no more agentic launches.
-    - Wait and retry covers every agent turn — orchestration (plan checker, PM, reviewers, pack preparer, intent agent, steward) as much as task turns; a step that did not run is never recorded as done. After bounded retries with no fallback left, the launch fails to a resumable state.
+    - Wait and retry covers every agent turn — orchestration (plan checker, PM, reviewers, pack preparer, intent agent, steward) as much as task turns; a step that did not run is never recorded as done. Retries follow InfraRetry. A launch that ends on infra is resumable.
     - Both modes are supported: one iteration per launch with a human looking at each, or several iterations unattended (e.g. overnight).
 - [[DagWaveDispatchPriority]] The architect and PM define which tasks can run in parallel (the DAG); dispatch is parallel within it, subject to ConfigSemaphores. Task branches are always cut from the tip of the goal branch. Started tasks/epics are prioritized to completion before others start, notwithstanding parallel execution where the DAG allows: the rest start from the already integrated branch, avoiding unnecessary conflicts and too many trees.

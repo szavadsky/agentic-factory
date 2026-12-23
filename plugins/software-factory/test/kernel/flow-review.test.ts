@@ -354,7 +354,7 @@ describe("empty diff", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  }, 300_000);
 
   it("does not empty-diff park a spike turn; the missing report earns a gate fix", async () => {
     await runDispatchScenario({

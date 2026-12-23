@@ -1,0 +1,2 @@
+- The omp harness no longer drops a silence-probe reply that arrives together with the steer acknowledgement; such a turn now honors its `Silent N` wait instead of ending at the no-progress tier.
+- Load-sensitive tests no longer turn gates red on a busy host: spawn-heavy cases carry longer per-test budgets, short harness timer tiers outlast slow fake starts, and two ordering races in the timed-out-turn and PM publication tests are closed.

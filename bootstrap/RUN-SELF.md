@@ -8,7 +8,6 @@ Goal `self` in `/home/slava/aiexp/agentic-swarm.wt/v3` (branch `factory-v3`). Pr
 
 - `pgrep -af "factory.ts run"` must print nothing.
 - `cd /home/slava/aiexp/agentic-swarm.wt/v3 && git status --short` must be clean.
-- HARD RULE: no edits and no commits in this worktree while a run is live — the containment check parks the running turn (it.13: my mid-run commit parked `rotation-threaded`).
 
 ## Launch one iteration
 

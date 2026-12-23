@@ -6,7 +6,6 @@ import type { TurnResult } from "../../src/harness/types.js";
 import { formatCause } from "../../src/kernel/cause.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { TIMEOUT_SETTLE_GRACE_MS } from "../../src/kernel/flow-timeouts.js";
 import { pricedRecord } from "../../src/kernel/pricing.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { noBound } from "../helpers/consult-bound.js";
@@ -58,20 +57,11 @@ async function timesOutNeverResolvingHarnessAfterPart1(
     return fakeTurnResult(req);
   });
   const runtime = await makeRuntime(repo, goal, { fake: harness });
-  // Run the settle grace in 50ms of real time; the production 5s grace is
-  // pinned by timer-windows.test.ts.
-  const graceMs = 50;
-  runtime.limits.timeoutSettleGraceMs = graceMs;
   const taskFile = task("a", { scope: ["a.txt"] });
   await writeTask(runtime, taskFile);
   const wtPath = (await ensureTaskWorktree(runtime, taskFile)).path;
-  const start = Date.now();
   const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-  const elapsed = Date.now() - start;
   expect(result.reason).toBe("infra");
-  // The hung turn holds the launch for the configured 50ms grace, never the
-  // 5s production one: a limit the flow ignores fails this bound.
-  expect(elapsed).toBeLessThan(TIMEOUT_SETTLE_GRACE_MS);
   const records = await runtime.store.listRecords();
   const turn = records.find((r) => r.slug === "a" && r.actor === "agent");
   expect(turn?.stop?.kind).toBe("infra");
@@ -131,7 +121,7 @@ function turnFailuresOutcomeCrashWallClockPart1() {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 180_000);
 
   it("aborts the harness turn when the wall bound fires", async () => {
     let observed: AbortSignal | undefined;

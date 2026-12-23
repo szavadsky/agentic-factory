@@ -133,7 +133,7 @@ describe("saga steered consults", () => {
         cleanup(goal);
       }
     },
-    120_000,
+    300_000,
   );
 });
 

@@ -14,6 +14,7 @@
 - [[ReferenceToTaskFile]] When the actual task/goal (significant variable content) needs to be presented to an agent, it must be given by reference (rendering, e.g. TASKFILE='absolutepath', GOALFILE, etc.), not injected into the prompt.
 - [[NoHydration]] Prompt rendering shall never hydrate (send variable context as a user message); use references to files that must survive until the agent is finally retired (task closed). If one changes (e.g. plan, task outcome, etc.), the follow-up prompt must include a link to the rendered diff.
 - [[FolderPerAgentTurn]] Each agentic launch (initial or resume) has a folder created idempotently, with the task description, pointers to relevant files, worktrees, commit hashes, and output schema. It is the kernel's role to prepare the content of this folder and reclaim it once the agent has finished. A resume shall get the folder at exactly the same path as before, but its content must be prepared idempotently, due to possible factory restarts/cleanups.
+    - The folder is inside the agent's working directory and excluded from git, so everything a turn must read or write is reachable with the harness's own file tools under default permissions. The kernel copies the outcome into its records after the turn.
 
 #### Prompt shape
 - [[PromptForModern]] Minimum, toned-down prompt (no ALL CAPITALS, no "must", "critical"):

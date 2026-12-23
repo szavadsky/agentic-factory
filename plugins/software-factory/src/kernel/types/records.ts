@@ -194,6 +194,8 @@ export interface StepRecord {
    * dropped; non-empty means the landing refused the tree.
    */
   droppedDiff?: string[];
+  /** `sync-drop-accepted` records only: accepted sync-merge drop and its reason. */
+  acceptedSyncDrop?: AcceptedSyncDrop;
   /** Files and lines the turn's commit changed, measured at commit time. */
   edits?: WorkEdits;
   /** Gates run by this record; checks records only. */
@@ -231,6 +233,24 @@ export interface WorkEdits {
   files: number;
   added: number;
   removed: number;
+}
+
+/** One operator-accepted dropped sync change, bound to a sync merge commit and paths. */
+export interface AcceptedSyncDrop {
+  merge: string;
+  paths: string[];
+  reason: string;
+  repo?: string;
+}
+
+/** Input for recording an operator-accepted dropped sync change. */
+export interface AcceptSyncDropInput {
+  iteration: number;
+  slug: string;
+  merge: string;
+  paths: readonly string[];
+  reason: string;
+  repo?: string;
 }
 
 /** One repo's integration branch head when a codereview turn started. */
@@ -355,6 +375,8 @@ export interface RecordEnd {
    * dropped; non-empty means the landing refused the tree.
    */
   droppedDiff?: string[];
+  /** `sync-drop-accepted` records only: accepted sync-merge drop and its reason. */
+  acceptedSyncDrop?: AcceptedSyncDrop;
   edits?: WorkEdits;
   testRuns?: number;
   wallMs?: number;

@@ -81,7 +81,8 @@ describe("factory validate implicit subscription semaphores", () => {
   }> {
     const capture = captureConsole(["warn"]);
     try {
-      const result = await runValidate(file);
+      // --repo keeps the suite's own checkout from supplying config layers
+      const result = await runValidate(file, ["--repo", path.dirname(file)]);
       expect(result.err).toBe("");
       return { code: result.code, warns: capture.text("warn") };
     } finally {
@@ -131,7 +132,10 @@ async function validate(
 ): Promise<{ code: number; out: string; err: string; warn: string }> {
   const capture = captureConsole(["log", "error", "warn"]);
   try {
-    const code = await dispatch(["validate", ...args], deps);
+    // The run file comes last; its directory as --repo keeps the suite's own
+    // checkout from supplying config layers.
+    const repo = path.dirname(args.at(-1)!);
+    const code = await dispatch(["validate", "--repo", repo, ...args], deps);
     return {
       code,
       out: capture.text("log"),

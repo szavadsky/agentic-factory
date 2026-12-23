@@ -1,0 +1,36 @@
+# The process layer of this checkout: the package default plus the previous-run
+# assessment before the architect on every consult after a goal's first. It is
+# the self-improve plugin's assessment step without that overlay's parity
+# rotation of adversarial reviews.
+#
+# The assessment reads the previous run's kernel records and prepares the
+# flow's pack, so no pack-preparer turn runs beside it; every other turn sees
+# no records under that root. The run configs in bootstrap/run/ bind the
+# `assess` alias to a cheap model.
+recordsGrant: [assess]
+# the assessor prompt is read from the plugin, not copied
+promptsDir: plugins/self-improve/prompts
+architecture:
+  # a list replaces the default's whole list, so the default steps are restated
+  flows:
+    - when: [initial]
+      steps:
+        - id: architect
+        - id: planreview
+        - id: pm
+    - when: [concerns, iteration-done, steer, relaunch]
+      steps:
+        - id: assess
+          prompt: assess-run
+          alias: assess
+          deliverable: "previous-run assessment and pack section list"
+          preparesPack: true
+        - id: architect
+        - id: codereview
+          prompt: codereview
+          role: codereviewer
+          alias: architect
+          session: architect
+          deliverable: "code review findings"
+        - id: planreview
+        - id: pm

@@ -35,7 +35,6 @@
   "top/messages/merge-conflict",
   "top/messages/pack-code-map",
   "top/messages/pack-debt-register",
-  "top/messages/pack-outside-changes",
   "top/messages/pack-parked-by-cause",
   "top/messages/pack-plan-review",
   "top/messages/pack-spike-proposals",

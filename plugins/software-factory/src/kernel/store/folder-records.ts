@@ -4,6 +4,8 @@ import fs from "node:fs";
 import nodeOs from "node:os";
 import path from "node:path";
 import { isENOENT } from "../../core/fs.js";
+import { FILE_READ_CONCURRENCY, mapBounded } from "../../core/concurrency.js";
+import { reportSlow } from "../../core/progress.js";
 import { writeYamlAtomic } from "../../core/records/io.js";
 import { readCause } from "../cause.js";
 import { hostOs } from "../../core/os/index.js";
@@ -387,30 +389,38 @@ export class FolderRecordStore extends FolderStoreCore {
   }
 
   async listRecords(): Promise<StepRecord[]> {
-    const seen = new Set<string>();
-    const records: StepRecord[] = [];
-    const dirs = new Map<StepRecord, string>();
+    const found = new Map<string, string>();
     for (const root of await this.readRecordRoots()) {
       for (const entry of root.entries) {
-        if (!entry.isDirectory() || seen.has(entry.name)) continue;
-        seen.add(entry.name);
-        const dir = path.join(root.dir, entry.name);
-        const cached = sealedRecords.get(recordCacheKey(dir));
-        if (cached) {
-          records.push(cached);
-          dirs.set(cached, entry.name);
-          continue;
-        }
-        const loaded = await readRecordDir(dir, entry.name);
-        if (loaded === null) continue;
-        if (loaded.sealed) {
-          sealedRecords.set(recordCacheKey(dir), loaded.record);
-        }
-        records.push(loaded.record);
-        dirs.set(loaded.record, entry.name);
+        if (entry.isDirectory() && !found.has(entry.name))
+          found.set(entry.name, path.join(root.dir, entry.name));
       }
     }
-    const sorted = records.sort((a, b) => a.seq - b.seq);
+    const dirs = new Map<StepRecord, string>();
+    let read = 0;
+    const load = async ([name, dir]: [string, string]) => {
+      const key = recordCacheKey(dir);
+      let record = sealedRecords.get(key);
+      if (!record) {
+        const loaded = await readRecordDir(dir, name);
+        record = loaded?.record;
+        if (loaded?.sealed) sealedRecords.set(key, loaded.record);
+      }
+      if (record) dirs.set(record, name);
+      read++;
+      return record;
+    };
+    const records = await reportSlow(
+      "[factory] record walk",
+      () => mapBounded([...found], FILE_READ_CONCURRENCY, load),
+      {
+        position: () => `${read}/${found.size} record dirs`,
+        quietUnderMs: 5_000,
+      },
+    );
+    const sorted = records
+      .filter((record) => record !== undefined)
+      .sort((a, b) => a.seq - b.seq);
     reportDuplicateSeqs(
       sorted,
       (twin) => dirs.get(twin) ?? recordDirName(twin.seq, twin),

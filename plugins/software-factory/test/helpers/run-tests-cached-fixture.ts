@@ -12,6 +12,8 @@ const REAL = path.resolve(import.meta.dir, "..", "..");
  * test/a.test.ts, which imports src/dep.ts, which imports src/deep.ts;
  * suite `other` owns test/b.test.ts.
  * src/unrelated.ts is imported by neither suite; prompts/shared.md is a runtime-read shared input of every suite.
+ * Every `cached` call spawns a nested turbo and bun test, so these cases are spread
+ * over several run-tests-cached*.test.ts files: `bun test --parallel` schedules whole files.
  */
 export function miniPackage(options: { turbo?: boolean } = {}): string {
   const pkg = makeTmp("run-tests-cached-");

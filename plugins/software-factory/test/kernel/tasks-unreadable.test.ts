@@ -119,6 +119,14 @@ function registerFrontmatterWording(): void {
   it.each([
     ["epic: 7", 'frontmatter "epic" must be a non-empty string'],
     ["fixes: [3]", 'frontmatter "fixes" must be a list of non-empty strings'],
+    [
+      "replaces: [3]",
+      'frontmatter "replaces" must be a list of non-empty strings',
+    ],
+    [
+      'replaces: [" "]',
+      'frontmatter "replaces" must be a list of non-empty strings',
+    ],
   ])("words a wrong-typed %s like milestone", (line, message) => {
     const bad = TEXT.replace("source:", `${line}\nsource:`);
     expect(() => parseTaskFile(bad, "auth.token-refresh")).toThrow(message);

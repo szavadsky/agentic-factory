@@ -162,14 +162,17 @@ gates:
       noise: *testNoise
   - id: state-steering # a slow suite: skipped by task checks, merge checks and baseline
     tier: slow
-    describe: "Kernel state and steering behaviour: records, store backends, boundaries, containment, metrics, digest, status, waste, pricing, steers, holds, routing and session lifecycle."
+    describe: "Kernel state and steering behaviour: records, store backends, boundaries, metrics, digest, status, waste, pricing, steers, holds, routing and session lifecycle."
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite state-steering
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
-    timeoutSec: 900
-    # on Windows the suite outruns the inner runner's 600 s default under
-    # host load; the larger wall reaches the launcher as a gate deadline,
-    # replacing that default, while the shared wall stays 900 s elsewhere
+    # Largest suite (184 files, including multi-launch store-backend tests):
+    # green in 695.7 s at load 5-9 and 1405 s at load 33-35 (c-8cc4f74f9d).
+    # With 120 s retry headroom reserved inside the gate deadline, 1800 s
+    # gives a 1680 s sweep budget (matching windowsTimeoutSec).
+    timeoutSec: 1800
+    # Explicit Windows wall matching timeoutSec; the launcher exports it as
+    # FACTORY_GATE_DEADLINE_AT_MS so the inner runner replaces its 600 s default.
     windowsTimeoutSec: 1800
     semaphores: [tests-gate]
     format:
@@ -269,11 +272,6 @@ parkRoutes:
     action: amend
     reason: the first turn merges the head into the kept branch and resolves the conflict in-turn
     exception: the conflict is semantic, in intent rather than files
-  # the kept work stands once the turn stops writing outside its worktree
-  containment:
-    action: amend
-    reason: the kept work stands once the turn stops writing outside its worktree
-    exception: kernel containment is still broken
   # a red gate is fixed on the branch, not by a new task
   gates:
     action: amend

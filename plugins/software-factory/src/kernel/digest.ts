@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { currentLaunchId } from "../core/seam-marker.js";
 import type { Usage } from "../harness/types.js";
 import { runAgentTurn } from "./agent.js";
 import { boundaryTarget, type TurnTarget } from "./flow-context.js";
@@ -325,29 +326,36 @@ export async function writeLaunchDigest(
  * A repair resume has no architect turn, so its digest reaches the PM as a
  * steer instead: the PM routes the evidence (a repair task, a spike, the
  * architect) and dispatch proceeds. A clean resume runs no digest and posts
- * none. The id carries the content hash, so a relaunch of the same iteration
- * with unchanged evidence is not delivered twice, while fresh evidence is. Null
- * when there is no previous launch to digest or the identical steer was already
- * handled.
+ * none. `repair.broken` lists what the PM must still make readable. The id
+ * carries the content hash, so a relaunch of the same iteration with unchanged
+ * evidence and nothing broken is not delivered twice, while a broken artifact
+ * is delivered to every launch and repair turn regardless of rendered text.
+ * Null when the digest is missing or the identical steer was already handled.
  */
-export async function postLaunchDigest(
+export async function postDigestSteer(
   runtime: KernelRuntime,
   iteration: number,
-  records: StepRecord[],
+  digestRel: string,
+  repair: { broken: readonly string[]; turn: number; turns: number },
 ): Promise<Steer | null> {
-  const rel = await writeLaunchDigest(runtime, iteration, records);
-  if (!rel) return null;
   const digest = await runtime.store.iterations.read(iteration, "digest.md");
   if (digest === null) return null;
   const text = runtime.prompts
     .child({
       iteration: String(iteration),
       digest: digest.trim(),
-      digest_rel: rel,
+      digest_rel: digestRel,
+      broken_artifacts: repair.broken.map((line) => `- ${line}`).join("\n"),
+      repair_turn: String(repair.turn),
+      repair_turns: String(repair.turns),
     })
     .render("digest-steer")
     .trim();
-  const hash = createHash("sha256").update(text).digest("hex").slice(0, 8);
+  const evidence =
+    repair.broken.length > 0
+      ? `${currentLaunchId()}\n${repair.turn}\n${text}`
+      : text;
+  const hash = createHash("sha256").update(evidence).digest("hex").slice(0, 8);
   const id = `digest-${iteration}-${hash}`;
   if ((await scanInbox(runtime.store)).some((steer) => steer.id === id))
     return null;

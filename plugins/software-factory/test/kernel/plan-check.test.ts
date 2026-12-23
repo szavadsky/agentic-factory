@@ -434,7 +434,7 @@ function registerPlanCheckerPart1(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  }, 300_000);
 
   it("consults the architect on an architect verdict and packs the verdict and record pointer", async () => {
     // Last-call review: the first call is the last call, so the rejected task parks.

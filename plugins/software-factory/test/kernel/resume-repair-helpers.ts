@@ -151,18 +151,27 @@ export function approves(slug: string): FakeTurnHandler {
   };
 }
 
-/** Queues one slug's implement and review turns, bound to that slug. */
+/**
+ * Queues one slug's implement and review turns, bound to that slug.
+ * When `onReview` is given, the review handler calls it before approving.
+ */
 export function queueTask(
   harness: FakeHarness,
   slug: string,
   file: string,
+  onReview?: () => void,
 ): void {
   harness.script(implementsFile(slug, file), {
     when: whenTurn({ slug, step: "implement" }),
   });
-  harness.script(approves(slug), {
-    when: whenTurn({ slug, step: "review" }),
-  });
+  const approve = approves(slug);
+  harness.script(
+    (req, ctx) => {
+      onReview?.();
+      return approve(req, ctx);
+    },
+    { when: whenTurn({ slug, step: "review" }) },
+  );
 }
 
 /** The checker's verdict once the resumed dispatch runs out. */

@@ -12,6 +12,7 @@ import {
   treeEntries,
 } from "../integrate/preservation-evidence.js";
 import {
+  droppedSyncDiff,
   droppedSyncGoalChanges,
   syncGoalChanges,
 } from "../integrate/preservation.js";
@@ -20,7 +21,7 @@ import type { GoalPaths, KernelRuntime } from "../types.js";
 import { integrationHead, repoFor } from "./checkout.js";
 import { mergeRef } from "./merge-ref.js";
 import { taskRepoWorktrees } from "./trees.js";
-import type { BranchSync, RepoBranchSync } from "./types.js";
+import type { BranchSync, RepoBranchSync, SyncBranchOptions } from "./types.js";
 
 async function headCommit(cwd: string): Promise<string> {
   return (await git(cwd, ["rev-parse", "HEAD"])).stdout.trim();
@@ -120,6 +121,40 @@ async function isAncestorCached(
   return result;
 }
 
+interface SyncMerge {
+  commit: string;
+  taskParent: string;
+  goalParent: string;
+}
+
+interface DroppedSyncEntry {
+  merge: string;
+  path: string;
+}
+
+/**
+ * Goal changes each sync merge's own result lost, by (worktree, merge
+ * commit), judged against the goal parent it merged: the commit fixes every
+ * input, so a verdict never goes stale. Unbounded for the same scan reason as
+ * merge inventories; failures throw uncached.
+ */
+const lostAtMergeCache = new Map<string, ReadonlySet<string>>();
+
+async function lostAtMerge(
+  cwd: string,
+  { commit, taskParent, goalParent }: SyncMerge,
+): Promise<ReadonlySet<string>> {
+  const key = `${path.resolve(cwd)}\0${commit}`;
+  let lost = lostAtMergeCache.get(key);
+  if (lost === undefined) {
+    lost = new Set(
+      await droppedSyncDiff(cwd, taskParent, goalParent, goalParent, commit),
+    );
+    lostAtMergeCache.set(key, lost);
+  }
+  return lost;
+}
+
 /**
  * Judgments by (worktree, goal head, commit), capped LRU. Every key part is
  * a commit hash or the worktree holding them, so a hit is exact: repeated
@@ -129,7 +164,7 @@ async function isAncestorCached(
  * sync merge still flags. Failures are not cached, so unreadable evidence
  * throws again on the next check instead of reading as a stored verdict.
  */
-const droppedGoalCache = new Map<string, string[]>();
+const droppedGoalCache = new Map<string, DroppedSyncEntry[]>();
 const MAX_DROPPED_GOAL_ENTRIES = 128;
 
 /**
@@ -142,32 +177,52 @@ const MAX_DROPPED_GOAL_ENTRIES = 128;
  * map bounded to commits not ancestors of `head`; walking first parents
  * from `commit` (newest first) selects the merges that brought goal lineage
  * in — every merge whose second parent is an ancestor of the current
- * `head` while its first parent does not already contain `head` — and
- * judges all of them against the current tree, so a follow-up commit
- * neither hides a drop nor keeps flagging once the goal change is
- * restored. No such merge on the first-parent chain reports nothing.
- * Incomplete lineage evidence (dropped output or a failed `rev-list`)
- * throws instead of reading as no dropped change. The wrapper caches
- * judgments by (cwd, head, commit).
+ * `head` while its first parent does not already contain `head`. A
+ * change counts as dropped only when the merge's own result lost it and
+ * the current tree still lacks it: a task commit that deletes, moves or
+ * reverts a file the merge kept is not a drop, a follow-up commit does
+ * not hide one, and restoring the goal change clears it. No such merge
+ * on the first-parent chain reports nothing. Incomplete lineage
+ * evidence (dropped output or a failed `rev-list`) throws instead of
+ * reading as no dropped change. The wrapper caches judgments by (cwd,
+ * head, commit).
  */
+function filterAcceptedDrops(
+  entries: readonly DroppedSyncEntry[],
+  acceptedDrops?: ReadonlyMap<string, ReadonlySet<string>>,
+): string[] {
+  const paths = new Set<string>();
+  for (const { merge, path: droppedPath } of entries) {
+    if (acceptedDrops?.get(merge.toLowerCase())?.has(droppedPath)) continue;
+    paths.add(droppedPath);
+  }
+  return [...paths].sort();
+}
+
 async function droppedGoalChange(
   cwd: string,
   head: string,
   commit: string,
+  acceptedDrops?: ReadonlyMap<string, ReadonlySet<string>>,
 ): Promise<string[]> {
   const key = `${path.resolve(cwd)}\0${head}\0${commit}`;
-  const hit = readBounded(droppedGoalCache, key);
-  if (hit !== undefined) return [...hit];
-  const dropped = await computeDroppedGoalChange(cwd, head, commit);
-  storeBounded(droppedGoalCache, MAX_DROPPED_GOAL_ENTRIES, key, [...dropped]);
-  return dropped;
+  let entries = readBounded(droppedGoalCache, key);
+  if (entries === undefined) {
+    entries = await computeDroppedGoalChange(cwd, head, commit);
+    storeBounded(droppedGoalCache, MAX_DROPPED_GOAL_ENTRIES, key, entries);
+  }
+  return filterAcceptedDrops(entries, acceptedDrops);
 }
 
-async function computeDroppedGoalChange(
+/**
+ * Merges on the first-parent chain of `commit` that brought goal lineage of
+ * `head` in, newest first.
+ */
+async function goalLineageMerges(
   cwd: string,
   head: string,
   commit: string,
-): Promise<string[]> {
+): Promise<SyncMerge[]> {
   const res = await git(cwd, ["rev-list", "--parents", commit, `^${head}`], {
     allowFail: true,
     maxOutputBytes: COMPLETE_GIT_OUTPUT_BYTES,
@@ -195,7 +250,7 @@ async function computeDroppedGoalChange(
     const [id, ...parents] = parts;
     parentsByCommit.set(id, parents);
   }
-  const merges: { taskParent: string; goalParent: string }[] = [];
+  const merges: SyncMerge[] = [];
   let current: string | undefined = commit;
   while (current) {
     const parents = parentsByCommit.get(current);
@@ -206,31 +261,48 @@ async function computeDroppedGoalChange(
       (await isAncestorCached(cwd, goalParent, head)) &&
       !(await isAncestorCached(cwd, head, taskParent))
     ) {
-      merges.push({ taskParent, goalParent });
+      merges.push({ commit: current, taskParent, goalParent });
     }
     current = parents[0];
   }
+  return merges;
+}
+
+async function computeDroppedGoalChange(
+  cwd: string,
+  head: string,
+  commit: string,
+): Promise<DroppedSyncEntry[]> {
+  const merges = await goalLineageMerges(cwd, head, commit);
   if (merges.length === 0) return [];
-  const inventories: SyncGoalChange[][] = [];
+  const inventories: { merge: SyncMerge; changes: SyncGoalChange[] }[] = [];
   for (const merge of merges) {
-    inventories.push(
-      await syncGoalChanges(cwd, merge.taskParent, merge.goalParent),
-    );
+    inventories.push({
+      merge,
+      changes: await syncGoalChanges(cwd, merge.taskParent, merge.goalParent),
+    });
   }
   const [headEntries, resultEntries] = await Promise.all([
     treeEntries(cwd, head),
     treeEntries(cwd, commit),
   ]);
-  const dropped = new Set<string>();
-  for (const changes of inventories) {
-    for (const droppedPath of droppedSyncGoalChanges(
-      changes,
-      headEntries,
-      resultEntries,
-    ))
-      dropped.add(droppedPath);
+  const dropped: DroppedSyncEntry[] = [];
+  const seen = new Set<string>();
+  for (const { merge, changes } of inventories) {
+    const lacking = droppedSyncGoalChanges(changes, headEntries, resultEntries);
+    if (lacking.length === 0) continue;
+    const lost = await lostAtMerge(cwd, merge);
+    for (const droppedPath of lacking) {
+      if (!lost.has(droppedPath)) continue;
+      const entryKey = `${merge.commit}\0${droppedPath}`;
+      if (seen.has(entryKey)) continue;
+      seen.add(entryKey);
+      dropped.push({ merge: merge.commit, path: droppedPath });
+    }
   }
-  return [...dropped].sort();
+  return dropped.sort(
+    (a, b) => a.path.localeCompare(b.path) || a.merge.localeCompare(b.merge),
+  );
 }
 
 /**
@@ -242,10 +314,10 @@ async function computeDroppedGoalChange(
  * change, which is flagged instead of read as current. An uncommitted tree
  * is committed under the repo identity first (every turn end commits, so a
  * dirty tree here is crash residue or an operator edit), then merged. A
- * clean merge is committed under the repo identity, which is how
- * containment reads it as the kernel's; a conflict stays in flight for the
- * caller's one extra turn to resolve. A conflicted worktree refuses the
- * merge, reported as `refused` with its paths/cause as the detail.
+ * clean merge is committed under the repo identity; a conflict stays in
+ * flight for the caller's one extra turn to resolve. A conflicted worktree
+ * refuses the merge, reported as `refused` with its paths/cause as the
+ * detail.
  * Unreadable preservation evidence stops the sync as dropped/unresolved,
  * never current.
  */
@@ -253,6 +325,7 @@ export async function syncBranch(
   runtime: KernelRuntime,
   worktree: string,
   paths: GoalPaths = runtime.paths,
+  options?: SyncBranchOptions,
 ): Promise<BranchSync> {
   const head = await integrationHead(runtime, paths);
   const { commit, inFlight } = await headAndMergeHead(worktree);
@@ -266,7 +339,12 @@ export async function syncBranch(
   if (await isAncestorCached(worktree, head, commit)) {
     let dropped: string[];
     try {
-      dropped = await droppedGoalChange(worktree, head, commit);
+      dropped = await droppedGoalChange(
+        worktree,
+        head,
+        commit,
+        options?.acceptedDrops,
+      );
     } catch (err) {
       if (err instanceof IncompleteGitEvidenceError)
         return {

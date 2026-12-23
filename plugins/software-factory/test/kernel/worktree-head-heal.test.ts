@@ -112,7 +112,7 @@ describe("task worktree HEAD heal", () => {
     });
   }, 60_000);
 
-  it("leaves a worktree detached away from its branch tip untouched and parks containment", async () => {
+  it("leaves a worktree detached away from its branch tip untouched and parks a setup failure", async () => {
     await withFlow({}, async ({ repo, runtime }) => {
       const file = task("alpha");
       await writeTask(runtime, file);
@@ -131,7 +131,7 @@ describe("task worktree HEAD heal", () => {
       expect(refused.error).toContain("alpha");
       expect(refused.error).toContain(`detached at ${first}`);
       expect(refused.error).toContain(tip);
-      expect(refused.errorCauseKind).toBe("containment");
+      expect(refused.errorCauseKind).toBe("setup");
       expect(branchOf(repo, ensured.path)).toBe("HEAD");
       expect(headOf(repo, ensured.path)).toBe(first);
       expect(
@@ -145,12 +145,12 @@ describe("task worktree HEAD heal", () => {
         (record) => record.step === "park",
       );
       expect(parks).toHaveLength(1);
-      expect(parks[0]!.cause?.kind).toBe("containment");
+      expect(parks[0]!.cause?.kind).toBe("setup");
       expect(parks[0]!.cause?.detail).toContain("alpha");
     });
   }, 60_000);
 
-  it("leaves a worktree on another branch untouched at setup and preflight for the decide turn", async () => {
+  it("leaves a worktree on another branch untouched at setup and preflight for the turn-end settle", async () => {
     await withFlow({}, async ({ repo, runtime }) => {
       const file = task("alpha");
       await writeTask(runtime, file);
@@ -161,8 +161,7 @@ describe("task worktree HEAD heal", () => {
 
       const result = await ensureTaskWorktree(runtime, file);
 
-      // An attached foreign branch is the branch-switch containment state
-      // settle owns (approve merges it, reject sends the turn back), so the
+      // An attached foreign branch is the branch-switch state the turn-end settle owns (it merges or fast-forwards it onto the task branch), so the
       // ensure seam leaves it untouched instead of pre-parking.
       expect(result.error).toBeUndefined();
       expect(result.healed).toBeUndefined();
@@ -283,7 +282,7 @@ describe("task worktree HEAD heal preservation bounds", () => {
       const refused = await ensureTaskWorktree(runtime, file);
 
       expect(refused.error).toContain("already checked out at");
-      expect(refused.errorCauseKind).toBe("containment");
+      expect(refused.errorCauseKind).toBe("setup");
       expect(branchOf(repo, ensured.path)).toBe("HEAD");
       expect(headOf(repo, ensured.path)).toBe(commit);
       expect(
@@ -319,7 +318,7 @@ describe("task worktree HEAD heal preservation bounds", () => {
       const refused = await ensureTaskWorktree(runtime, file);
 
       expect(refused.error).toContain("in flight");
-      expect(refused.errorCauseKind).toBe("containment");
+      expect(refused.errorCauseKind).toBe("setup");
       expect(branchOf(repo, ensured.path)).toBe("HEAD");
       expect(headOf(repo, ensured.path)).toBe(tip);
       const cherryPickHead = repo.git(
@@ -348,7 +347,7 @@ describe("task worktree HEAD heal preservation bounds", () => {
 
       expect(refused.error).toContain("does not exist");
       expect(refused.error).toContain(ensured.branch);
-      expect(refused.errorCauseKind).toBe("containment");
+      expect(refused.errorCauseKind).toBe("setup");
       expect(branchOf(repo, ensured.path)).toBe("HEAD");
       expect(headOf(repo, ensured.path)).toBe(commit);
       expect(

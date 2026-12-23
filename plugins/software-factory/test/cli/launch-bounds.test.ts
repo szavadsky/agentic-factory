@@ -369,7 +369,7 @@ describe("CLI launch bounds end-to-end", () => {
       );
       expect(architects).toHaveLength(2);
     }
-  }, 60_000);
+  }, 180_000);
 
   it("enforces --wall-minutes across iterations, tripping only when the launch total crosses", async () => {
     const goalDir = makeGoal("bounds-wall");
@@ -412,7 +412,7 @@ describe("CLI launch bounds end-to-end", () => {
       );
       expect(summary).toContain("launch wall limit 60000ms reached");
     }
-  }, 60_000);
+  }, 180_000);
 
   it("enforces --usd across iterations, tripping only when the launch total crosses", async () => {
     const goalDir = makeGoal("bounds-usd");
@@ -446,7 +446,7 @@ describe("CLI launch bounds end-to-end", () => {
         ),
       ).toHaveLength(2);
     }
-  }, 60_000);
+  }, 180_000);
 
   it("enforces --subscription-use across iterations, tripping only when the launch total crosses", async () => {
     // The architect subscription this trips on comes from the shared
@@ -480,5 +480,5 @@ describe("CLI launch bounds end-to-end", () => {
         ),
       ).toHaveLength(2);
     }
-  }, 60_000);
+  }, 180_000);
 });

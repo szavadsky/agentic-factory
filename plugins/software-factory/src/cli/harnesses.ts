@@ -1,6 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import { runProcess } from "../core/proc.js";
+import { logger } from "../core/logger.js";
 import { hostOs, type SandboxCommand } from "../core/os/index.js";
 import {
   resolveAcpxCommand,
@@ -67,44 +68,65 @@ export function createRealHarnesses(
   return harnesses;
 }
 
-const MODEL_TIMEOUT_SEC = 60;
+const MODEL_TIMEOUT_SEC = 120;
+
+/** The selectors one catalog page names: selector, provider/id, bare id. */
+function modelSelectors(
+  rows: { provider?: string; id?: string; selector?: string }[] | undefined,
+): Set<string> {
+  const models = new Set<string>();
+  for (const row of rows ?? []) {
+    if (row.selector) models.add(row.selector);
+    if (row.provider && row.id) models.add(`${row.provider}/${row.id}`);
+    if (row.id) models.add(row.id);
+  }
+  return models;
+}
 
 async function ompModels(
   binary: string,
   sandbox?: SandboxCommand,
   recordsRoot?: string,
 ): Promise<Set<string>> {
-  const res = await runProcess({
-    cmd: [binary, "models", "--json"],
-    cwd: process.cwd(),
-    sandbox: sandbox
-      ? hostOs().turnSandbox(sandbox, {
-          cwd: process.cwd(),
-          outcomeDir: "",
-          sessionDir: "",
-          records: { root: recordsRoot ?? "", grant: false },
-          extraRw: hostOs().ensureSandboxDirs([
-            path.join(os.homedir(), ".omp"),
-          ]),
-        })
-      : undefined,
-    timeoutSec: MODEL_TIMEOUT_SEC,
-    maxOutputBytes: 4 * 1024 * 1024,
-  });
-  if (res.code !== 0 || res.cleanupUnresolved)
-    throw new Error(
-      `omp models --json failed (exit ${res.code}): ${res.stderr.slice(0, 500)}${res.cleanupUnresolved ? `; ${res.cleanupUnresolved}` : ""}`,
-    );
-  const parsed = JSON.parse(res.stdout) as {
-    models?: { provider?: string; id?: string; selector?: string }[];
+  const attempt = async (): Promise<Set<string>> => {
+    const res = await runProcess({
+      cmd: [binary, "models", "--json"],
+      cwd: process.cwd(),
+      sandbox: sandbox
+        ? hostOs().turnSandbox(sandbox, {
+            cwd: process.cwd(),
+            outcomeDir: "",
+            sessionDir: "",
+            records: { root: recordsRoot ?? "", grant: false },
+            extraRw: hostOs().ensureSandboxDirs([
+              path.join(os.homedir(), ".omp"),
+            ]),
+          })
+        : undefined,
+      timeoutSec: MODEL_TIMEOUT_SEC,
+      maxOutputBytes: 4 * 1024 * 1024,
+    });
+    if (res.code !== 0 || res.cleanupUnresolved) {
+      const why = res.timedOut ? "timed out" : `exit ${res.code}`;
+      throw new Error(
+        `omp models --json failed (${why}): ${res.stderr.slice(0, 500)}${res.cleanupUnresolved ? `; ${res.cleanupUnresolved}` : ""}`,
+      );
+    }
+    const parsed = JSON.parse(res.stdout) as {
+      models?: { provider?: string; id?: string; selector?: string }[];
+    };
+    return modelSelectors(parsed.models);
   };
-  const models = new Set<string>();
-  for (const row of parsed.models ?? []) {
-    if (row.selector) models.add(row.selector);
-    if (row.provider && row.id) models.add(`${row.provider}/${row.id}`);
-    if (row.id) models.add(row.id);
+  try {
+    return await attempt();
+  } catch (err) {
+    // A saturated host stretches this ~20s catalog past its timeout;
+    // one retry keeps host noise from refusing the launch.
+    logger.warn(
+      `[factory] omp models probe failed, retrying once: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return await attempt();
   }
-  return models;
 }
 
 /** Real model lists, cached per process; used only by pre-flight. */

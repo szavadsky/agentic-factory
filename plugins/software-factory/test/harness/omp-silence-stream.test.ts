@@ -33,10 +33,10 @@ describe("streamed probe reply", () => {
 
   function toolSilence(): {
     silence: OmpTurnSilence;
-    resets: number[];
+    resets: Array<number | undefined>;
     aborts: string[];
   } {
-    const resets: number[] = [];
+    const resets: Array<number | undefined> = [];
     const aborts: string[] = [];
     const host: SilenceProbeHost = {
       timeouts: () => ({ responseMs: 200, noProgressMs: 150, abortMs: 600 }),
@@ -46,7 +46,7 @@ describe("streamed probe reply", () => {
       settled: () => false,
       yielded: () => false,
       awaitingSettled: () => false,
-      resetNoProgress: (waitMs: number) => {
+      resetNoProgress: (waitMs?: number) => {
         resets.push(waitMs);
       },
       abort: (reason: string) => {
@@ -128,14 +128,14 @@ describe("streamed probe reply", () => {
 
   it("starts the probe reply clock when the open tool returns", async () => {
     const { silence, resets, aborts } = toolSilence();
-    silence.noteToolFrame({ type: "tool_execution_start", toolCallId: "t1" });
+    silence.noteFrame({ type: "tool_execution_start", toolCallId: "t1" });
     await silence.onNoProgressTimer();
     expect(silence.awaitingReply).toBe(true);
     expect(resets).toEqual([200]);
     await silence.onNoProgressTimer();
     expect(aborts).toEqual([]);
     expect(resets).toEqual([200, 200]);
-    silence.noteToolFrame({ type: "tool_execution_end", toolCallId: "t1" });
+    silence.noteFrame({ type: "tool_execution_end", toolCallId: "t1" });
     silence.accumulateReply({ type: "tool_execution_end", toolCallId: "t1" });
     expect(resets).toEqual([200, 200, 200]);
     await silence.onNoProgressTimer();
@@ -143,9 +143,93 @@ describe("streamed probe reply", () => {
     expect(silence.note).toBe("probe delivered, no reply within 200ms");
   });
 
+  it("treats tool_execution_end in the steer ack chunk as tool return, not reply traffic", async () => {
+    const resets: Array<number | undefined> = [];
+    const aborts: string[] = [];
+    let silence!: OmpTurnSilence;
+    const host: SilenceProbeHost = {
+      timeouts: () => ({ responseMs: 200, noProgressMs: 150, abortMs: 600 }),
+      rpc: () =>
+        ({
+          request: async () => {
+            const ack = { type: "response", success: true };
+            // Same stdout chunk: rpc.ts dispatches onFrame for every line before
+            // the awaited request continuation runs.
+            silence.noteFrame(ack);
+            silence.noteFrame({ type: "tool_execution_end", toolCallId: "t1" });
+            return ack;
+          },
+        }) as unknown as OmpRpc,
+      supportsSteering: async () => true,
+      settled: () => false,
+      yielded: () => false,
+      awaitingSettled: () => false,
+      resetNoProgress: (waitMs?: number) => {
+        resets.push(waitMs);
+      },
+      abort: (reason: string) => {
+        aborts.push(reason);
+      },
+      extendAbort: () => {},
+      reportDeadline: () => {},
+    };
+    silence = new OmpTurnSilence(host, DEFAULT_SILENCE_PROBE);
+    silence.noteFrame({ type: "tool_execution_start", toolCallId: "t1" });
+    await silence.onNoProgressTimer();
+    expect(silence.awaitingReply).toBe(true);
+    expect(resets).toEqual([200, 200]);
+    await silence.onNoProgressTimer();
+    expect(aborts).toEqual(["no-progress"]);
+    expect(silence.note).toBe("probe delivered, no reply within 200ms");
+    expect(silence.awaitingReply).toBe(false);
+  });
+
+  it("treats tool_execution_end before the steer ack in the same chunk as already closed", async () => {
+    const resets: Array<number | undefined> = [];
+    const aborts: string[] = [];
+    let silence!: OmpTurnSilence;
+    const host: SilenceProbeHost = {
+      timeouts: () => ({ responseMs: 200, noProgressMs: 150, abortMs: 600 }),
+      rpc: () =>
+        ({
+          request: async () => {
+            const ack = { type: "response", success: true };
+            // Same stdout chunk: rpc.ts dispatches onFrame for every line before
+            // the awaited request continuation runs, but here the tool end
+            // arrives before the ack frame.
+            silence.noteFrame({ type: "tool_execution_end", toolCallId: "t1" });
+            silence.noteFrame(ack);
+            return ack;
+          },
+        }) as unknown as OmpRpc,
+      supportsSteering: async () => true,
+      settled: () => false,
+      yielded: () => false,
+      awaitingSettled: () => false,
+      resetNoProgress: (waitMs?: number) => {
+        resets.push(waitMs);
+      },
+      abort: (reason: string) => {
+        aborts.push(reason);
+      },
+      extendAbort: () => {},
+      reportDeadline: () => {},
+    };
+    silence = new OmpTurnSilence(host, DEFAULT_SILENCE_PROBE);
+    silence.noteFrame({ type: "tool_execution_start", toolCallId: "t1" });
+    await silence.onNoProgressTimer();
+    expect(silence.awaitingReply).toBe(true);
+    // The close was spliced out before the ack, so there is no replay reset.
+    expect(resets).toEqual([200]);
+    await silence.onNoProgressTimer();
+    expect(aborts).toEqual(["no-progress"]);
+    expect(silence.note).toBe("probe delivered, no reply within 200ms");
+    expect(silence.awaitingReply).toBe(false);
+  });
+
   it("ends a silently dead open tool at the delivered-probe bound", async () => {
     const { silence, aborts } = toolSilence();
-    silence.noteToolFrame({ type: "tool_execution_start", toolCallId: "t1" });
+    silence.noteFrame({ type: "tool_execution_start", toolCallId: "t1" });
     await silence.onNoProgressTimer();
     await silence.onNoProgressTimer();
     await silence.onNoProgressTimer();
@@ -176,7 +260,7 @@ describe("streamed probe reply", () => {
       reportDeadline: () => {},
     };
     const silence = new OmpTurnSilence(host, DEFAULT_SILENCE_PROBE);
-    silence.noteToolFrame({ type: "tool_execution_start", toolCallId: "t1" });
+    silence.noteFrame({ type: "tool_execution_start", toolCallId: "t1" });
     await silence.onNoProgressTimer();
     await silence.onNoProgressTimer();
     expect(aborts).toEqual([]);

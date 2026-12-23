@@ -27,7 +27,10 @@ You also prepare the pack: after your turn it is rendered, pasting whole the sec
 Markdown, at most 80 lines, written before the outcome. With no settled record from an earlier launch, write `no previous launch` there and stop. Sections:
 
 - Friction: `(slug, step)` pairs repeated across rounds, the same failing check across rounds, no-progress fingerprints, rounds per task, turns stalled or ended without an outcome; counts and record ids.
-- Waste: turns, tokens and cost per step where a record reports them; name the three largest cost centres. Any other number is an estimate, marked `[INFERENCE]`.
+- Waste: turns, tokens and cost per step where a record reports them; name the three largest cost centres. Any other number is an estimate, marked `[INFERENCE]`. Attribute each turn that ended with no outcome of its own (an agent record with no `outcome`, or a summary starting `invalid outcome:`) from its `stop`, its `attempts` stops and transcript; per cause, its record ids and evidence. First match wins:
+  - `containment`: a `containment` cause on the record or its task's park, or the transcript shows a needed write denied;
+  - `infra`: the record or its last attempt stopped `infra` or `cancelled`, or the record is `orphan`;
+  - `agent failure`: the agent ran to its end (`done`, `refusal`, `truncated`) and delivered none.
 - Interventions: steers and their answers, manual edits, retries, operator repairs — only where a record or transcript states one; otherwise `none recorded`.
 - Attention: the two or three things the architect should read first, each with its evidence path; no plan content.
 

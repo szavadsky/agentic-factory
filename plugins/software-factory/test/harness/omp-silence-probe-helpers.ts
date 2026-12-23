@@ -14,6 +14,7 @@ import { makeTmp } from "../helpers/tmp.js";
  * the tool and the prompt, FAKE_TOOL_END_MS emits only the tool end for t1,
  * FAKE_STEER_LOG records steer messages,
  * FAKE_STEER_CHATTER emits that many textless tool updates after a steer.
+ * FAKE_STEER_REPLY_WITH_ACK=1 writes the reply in the same chunk as the steer ack.
  */
 const PROBE_OMP = `import fs from "node:fs";
 import readline from "node:readline";
@@ -58,13 +59,17 @@ rl.on("line", (line) => {
       emit({ id: msg.id, type: "response", command: "steer", success: false, error: "steer failed" });
       return;
     }
-    emit({ id: msg.id, type: "response", command: "steer", success: true, data: {} });
     const delay = Number(process.env.FAKE_STEER_REPLY_DELAY_MS || "50");
     const reply = process.env.FAKE_STEER_REPLY;
+    const ack = { id: msg.id, type: "response", command: "steer", success: true, data: {} };
+    const replyFrame = { type: "message_end", message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: reply }] } };
+    if (reply && process.env.FAKE_STEER_REPLY_WITH_ACK === "1") {
+      process.stdout.write(JSON.stringify(ack) + "\\n" + JSON.stringify(replyFrame) + "\\n");
+      return;
+    }
+    emit(ack);
     if (reply) {
-      setTimeout(() => {
-        emit({ type: "message_end", message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: reply }] } });
-      }, delay);
+      setTimeout(() => emit(replyFrame), delay);
     }
     if (process.env.FAKE_STEER_STREAM === "1") {
       const texts = ["Silent ", "Silent 6", "Silent 60"];

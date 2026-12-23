@@ -18,9 +18,10 @@ It ships seven things:
   the architect adjudicates each numbered finding of both in
   `statusReviewAnswers`, keyed by the review step id and the finding number.
 - `prompts/top/initial/assess-run.md` — the previous-run assessment and the flow's pack
-  preparer: friction, waste and interventions from the run that ended, written
-  beside the context pack, with `packFullSections` naming what the architect
-  reads whole.
+  preparer: friction, waste and interventions from the run that ended,
+  each no-outcome turn attributed to containment, infra or agent failure,
+  written beside the context pack, with `packFullSections` naming what
+  the architect reads whole.
 - `prompts/top/initial/status-review.md` — the adversarial status reviewer: the previous
   architecture turn's status claims tested against the records and the plan,
   numbered so the architect can uphold or dismiss each one.

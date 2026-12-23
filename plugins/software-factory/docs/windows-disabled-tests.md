@@ -130,23 +130,6 @@ registry below remains for single cases.
 
 - a repair task's gates > run the tests the repair owns while other tasks' gates still skip them
 
-## test/kernel/containment-approve.test.ts (6)
-
-- containment approve settle > decider approve merges a diverged branch-switching turn's work onto the task branch
-- containment approve settle > decider approve of a diverged turn that conflicts on settle parks containment instead of merging
-- containment approve settle multi-repo > decider approve merges a primary-repo branch switch onto its task branch
-- containment approve settle multi-repo > decider approve merges a secondary-repo branch switch onto its task branch
-- containment approve settle multi-repo > decider approve merges both repos' branch switches on the repo-xml backend
-- containment approve settle multi-repo > kernel layout: decider approve merges a secondary-repo branch switch onto its task branch
-
-## test/kernel/containment-decider.test.ts (1)
-
-- agent containment > a decider approve lands a branch-switching turn's work and does not re-raise the same finding
-
-## test/kernel/containment.test.ts (1)
-
-- agent containment > contains a turn that tries to rewrite a sealed record
-
 ## test/kernel/dev-cicd-concern-flaky-fallback.test.ts (2)
 
 - dev CI/CD concern flaky declared tests gate > routes a still-red flaky concern to the architect instead of an infra stop
@@ -254,7 +237,7 @@ registry below remains for single cases.
 
 ## test/kernel/multirepo-backend-real-e2e.test.ts (3)
 
-- nested workspace layout in repo-xml task trees > mirrors a nested primary beside a sibling, lands through a workspace-relative gate and attributes containment
+- nested workspace layout in repo-xml task trees > mirrors a nested primary beside a sibling and lands through a workspace-relative gate
 - real backend end-to-end across git and repo-xml > drives every backend operation through kernel entry points for git
 - real backend end-to-end across git and repo-xml > drives every backend operation through kernel entry points for repo-xml
 
@@ -490,15 +473,21 @@ registry below remains for single cases.
 
 - source reachability from bin/factory.ts > finds every source file outside the reachable set or an allowlist
 
-## test/scripts/run-tests-cached.test.ts (8)
+## test/scripts/run-tests-cached-failures.test.ts (2)
 
 - run-tests-cached > fails a suite whose JUnit report covers fewer files than its manifest
+- run-tests-cached > never caches a red run and still delivers its report
+
+## test/scripts/run-tests-cached-suites.test.ts (3)
+
 - run-tests-cached > keys different suites apart through inputs alone, with no env discrimination
 - run-tests-cached > lets two exports write one hash concurrently and leaves one readable entry
-- run-tests-cached > misses after an edit to a test helper no suite imports
-- run-tests-cached > never caches a red run and still delivers its report
-- run-tests-cached > replays an unchanged suite from the cache on another export and records hit and miss conditions
 - run-tests-cached > replays only its own suite's log on a cache hit
+
+## test/scripts/run-tests-cached.test.ts (3)
+
+- run-tests-cached > misses after an edit to a test helper no suite imports
+- run-tests-cached > replays an unchanged suite from the cache on another export and records hit and miss conditions
 - run-tests-cached > takes no host test slot for a cache hit but takes one for a miss
 
 ## test/scripts/shell-lint.test.ts (1)

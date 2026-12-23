@@ -4,7 +4,7 @@
  * registered worktree, the detached commit is the task branch tip, no other
  * worktree holds the branch, and no merge or rebase is in flight. Anything
  * short of that proof leaves the worktree exactly as found. An attached
- * foreign branch is likewise left as found for the decide turn.
+ * foreign branch is likewise left as found for the turn-end settle. It also settles, mechanically and at every turn end, a turn that ended on another branch onto its task branch (see settleTaskBranch).
  */
 
 import fs from "node:fs";
@@ -16,7 +16,7 @@ import { logger } from "../../core/logger.js";
 import type { AsyncMutex } from "../../core/mutex.js";
 import type { HealOutcome, TaskWorktreeHeal } from "./types.js";
 
-/** The containment text naming slug, state and mismatch for one refusal. */
+/** The refusal text naming slug, state and mismatch for one refusal. */
 export function unhealableMessage(
   outcome: Extract<HealOutcome, { kind: "unhealable" }>,
 ): string {
@@ -168,7 +168,7 @@ export async function healExistingTaskWorktree(args: {
 }): Promise<{
   healed?: TaskWorktreeHeal;
   error?: string;
-  errorCauseKind?: "containment";
+  errorCauseKind?: "setup";
 }> {
   const outcome = await args.writeLock.runExclusive(() =>
     healDetachedTaskWorktree(args),
@@ -177,8 +177,103 @@ export async function healExistingTaskWorktree(args: {
   if (outcome.kind === "unhealable") {
     return {
       error: unhealableMessage(outcome),
-      errorCauseKind: "containment",
+      errorCauseKind: "setup",
     };
   }
   return {};
+}
+
+/** Collapse a failed git command into one line. */
+function gitFailure(
+  worktree: string,
+  command: string,
+  result: { stdout: string; stderr: string },
+): string {
+  const output = `${result.stderr} ${result.stdout}`
+    .replace(/\s+/g, " ")
+    .trim();
+  return `git ${command} failed in ${worktree}: ${output || "no output"}`;
+}
+
+/**
+ * Mechanically settles a turn that ended on another branch onto the task branch: fast-forwards the branch to HEAD when HEAD descends from it, else merges HEAD onto the branch. Runs at every turn end, no decider. Returns undefined once the branch has settled; otherwise the git failure text, which the caller records as the cause.
+ */
+export async function settleTaskBranch(
+  worktree: string,
+  taskBranch: string,
+): Promise<string | undefined> {
+  const currentRes = await git(
+    worktree,
+    ["rev-parse", "--abbrev-ref", "HEAD"],
+    { allowFail: true },
+  );
+  if (currentRes.code !== 0)
+    return gitFailure(worktree, "rev-parse --abbrev-ref HEAD", currentRes);
+  const startRef = currentRes.stdout.trim();
+  // Capture the starting position for restore: the branch name when
+  // attached, or the sha when detached.
+  const startShaRes = await git(worktree, ["rev-parse", "HEAD"], {
+    allowFail: true,
+  });
+  const startSha =
+    startShaRes.code === 0 ? startShaRes.stdout.trim() : undefined;
+  const restoreRef = startRef !== "HEAD" ? startRef : startSha;
+  if (startRef === taskBranch) return undefined;
+  const ancestor = await git(
+    worktree,
+    ["merge-base", "--is-ancestor", taskBranch, "HEAD"],
+    { allowFail: true },
+  );
+  if (ancestor.code === 0) {
+    const forced = await git(worktree, ["branch", "-f", taskBranch, "HEAD"], {
+      allowFail: true,
+    });
+    if (forced.code !== 0)
+      return gitFailure(worktree, `branch -f ${taskBranch} HEAD`, forced);
+    const checkedOut = await git(worktree, ["checkout", taskBranch], {
+      allowFail: true,
+    });
+    if (checkedOut.code !== 0)
+      return gitFailure(worktree, `checkout ${taskBranch}`, checkedOut);
+    return undefined;
+  }
+  const headRes = await git(worktree, ["rev-parse", "HEAD"], {
+    allowFail: true,
+  });
+  if (headRes.code !== 0)
+    return gitFailure(worktree, "rev-parse HEAD", headRes);
+  const sha = headRes.stdout.trim();
+  const checkedOut = await git(worktree, ["checkout", taskBranch], {
+    allowFail: true,
+  });
+  if (checkedOut.code !== 0)
+    return gitFailure(worktree, `checkout ${taskBranch}`, checkedOut);
+  const merged = await git(worktree, ["merge", "--no-edit", sha], {
+    allowFail: true,
+  });
+  if (merged.code !== 0) {
+    await git(worktree, ["merge", "--abort"], { allowFail: true });
+    const restoreTarget = restoreRef ?? sha;
+    await git(worktree, ["checkout", restoreTarget], { allowFail: true });
+    return gitFailure(worktree, `merge --no-edit ${sha}`, merged);
+  }
+  return undefined;
+}
+
+/**
+ * Settles every repo via {@link settleTaskBranch}, collecting each failure.
+ * Returns the failures joined with `; `, or undefined when all settle.
+ */
+export async function settleTaskBranches(
+  repos: readonly { path: string; branch: string }[],
+): Promise<string | undefined> {
+  const failures: string[] = [];
+  for (const repo of repos) {
+    const failure = await settleTaskBranch(repo.path, repo.branch);
+    if (failure !== undefined)
+      failures.push(
+        `turn ended on another branch and does not settle onto the task branch in ${repo.path}: ${failure}`,
+      );
+  }
+  return failures.length > 0 ? failures.join("; ") : undefined;
 }

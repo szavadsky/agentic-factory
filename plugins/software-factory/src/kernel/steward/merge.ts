@@ -29,11 +29,10 @@ import type {
 } from "../types.js";
 import type { EnsuredWorktree } from "../worktree.js";
 import {
-  containmentSnapshot,
-  containmentViolation,
   ensureTaskWorktree,
   headSha,
   integrationHead,
+  settleTaskBranches,
 } from "../worktree.js";
 import { syncSiblingRepos } from "./sibling-sync.js";
 import type {
@@ -235,17 +234,8 @@ async function finishStewardAttempt(
   runtime: KernelRuntime,
   wtPath: string,
   before: string,
-  breach: string | undefined,
   result: Awaited<ReturnType<typeof runAgentTurn>>,
 ): Promise<StewardAttempt> {
-  if (breach) {
-    await abortMerge(wtPath);
-    return {
-      ok: false,
-      cause: makeCause("containment", breach),
-      agentTurn: true,
-    };
-  }
   const stop = result.record.stop;
   const classified = classifyTurn(result);
   const infraStop =
@@ -271,6 +261,17 @@ async function finishStewardAttempt(
   if (stop?.kind === "cancelled") {
     await abortMerge(wtPath);
     return { ok: false, cancelled: true, agentTurn: true };
+  }
+  // A settle-hook failure (branch settle) must not land: the attempt failed even when HEAD moved.
+  if (result.record.ok === false && result.record.cause) {
+    await abortMerge(wtPath);
+    return {
+      ok: false,
+      cause: result.record.cause,
+      ...(result.record.session ? { session: result.record.session } : {}),
+      ...(result.outcome ? { outcome: result.outcome } : {}),
+      agentTurn: true,
+    };
   }
   const storedSession = result.record.session;
   const after = await headSha(wtPath);
@@ -305,33 +306,29 @@ async function finishStewardAttempt(
   };
 }
 
-/** The steward turn's settle hook: containment, merge settle, compaction. */
+/** The steward turn's settle hook: merge settle, branch settle, compaction. */
 function stewardSettle(
   runtime: KernelRuntime,
   task: TaskFile,
   iteration: number,
   round: number,
-  ensured: { path: string; branch: string },
-  contained: Awaited<ReturnType<typeof containmentSnapshot>>,
-  onBreach: (breach: string | undefined) => void,
+  ensured: EnsuredWorktree,
 ): NonNullable<Parameters<typeof runAgentTurn>[1]["settle"]> {
   return async (_record, outcome, live) => {
-    const breach = await containmentViolation(
-      runtime,
-      ensured.path,
-      ensured.branch,
-      contained,
-    );
-    onBreach(breach);
-    if (breach) {
-      return { ok: false, cause: makeCause("containment", breach) };
-    }
     const settled = await settleMergeTurn(
       runtime,
       { iteration, slug: task.slug, round },
       ensured.path,
       `factory: ${task.slug} merge integration head`,
     );
+    const failure = await settleTaskBranches(ensured.repos);
+    if (failure !== undefined && settled.cause === undefined) {
+      return {
+        ...settled,
+        ok: false,
+        cause: makeCause("merge-failed", failure),
+      };
+    }
     if (!outcome || !live) return settled;
     const compacted = await compactSession(runtime, live);
     if (!compacted) return settled;
@@ -356,7 +353,6 @@ async function runStewardTurn(
   candidate: StewardCandidate,
 ): Promise<{
   result: Awaited<ReturnType<typeof runAgentTurn>>;
-  breach: string | undefined;
 }> {
   const target = boundaryTarget(runtime, "steward");
   const base = records
@@ -372,8 +368,6 @@ async function runStewardTurn(
     ensured.repos,
     candidate.gateLogPath,
   );
-  const contained = await containmentSnapshot(runtime, ensured.path);
-  let breach: string | undefined;
   const result = await runAgentTurn(runtime, {
     target,
     cwd: ensured.path,
@@ -389,19 +383,9 @@ async function runStewardTurn(
     expectation: KERNEL_TURN_STEPS.steward,
     outcomeSchema: kernelStepOutcomeSchema("steward"),
     session,
-    settle: stewardSettle(
-      runtime,
-      task,
-      iteration,
-      state.round,
-      ensured,
-      contained,
-      (found) => {
-        breach = found;
-      },
-    ),
+    settle: stewardSettle(runtime, task, iteration, state.round, ensured),
   });
-  return { result, breach };
+  return { result };
 }
 
 /**
@@ -431,7 +415,7 @@ async function attemptPrimaryMerge(
   if ("result" in merge) return merge.result;
   const { before, conflicts } = merge;
 
-  const { result, breach } = await runStewardTurn(
+  const { result } = await runStewardTurn(
     runtime,
     task,
     records,
@@ -443,7 +427,7 @@ async function attemptPrimaryMerge(
     session,
     candidate,
   );
-  return finishStewardAttempt(runtime, ensured.path, before, breach, result);
+  return finishStewardAttempt(runtime, ensured.path, before, result);
 }
 
 export async function attemptStewardMerge(

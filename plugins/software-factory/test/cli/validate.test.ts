@@ -164,7 +164,7 @@ function registerFactoryValidatePart5(): void {
     "accepts a valid run file",
     withTmp(async (root) => {
       const file = writeFile(root, "run.yaml", validRunConfig());
-      const result = await runValidate(file);
+      const result = await runValidate(file, ["--repo", root]);
       expect(result.code).toBe(0);
       expect(result.out).toContain(": valid");
     }),
@@ -189,7 +189,7 @@ function registerFactoryValidatePart5(): void {
         "run.yaml",
         "extends: base.yaml\naliases:\n  architect: { model: overlay-model }\n",
       );
-      const result = await runValidate(file);
+      const result = await runValidate(file, ["--repo", root]);
       expect(result.code).toBe(0);
       expect(result.out).toContain(": valid");
     }),
@@ -454,7 +454,7 @@ function registerFactoryValidateCrossLayerPass(): void {
     "passes a valid config with no harness probe",
     withTmp(async (root) => {
       const file = writeFile(root, "run.yaml", validRunConfig());
-      const result = await runValidate(file);
+      const result = await runValidate(file, ["--repo", root]);
       expect(result.code).toBe(0);
       expect(result.err).toBe("");
       expect(result.out).toContain(": valid");

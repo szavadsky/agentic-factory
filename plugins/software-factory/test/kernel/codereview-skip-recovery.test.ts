@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import path from "node:path";
 import { runBoundary } from "../../src/kernel/boundary.js";
-import { makeCause } from "../../src/kernel/cause.js";
+import { recoverOpenMerge } from "../../src/kernel/integrate/landing-recovery.js";
 import { scriptMeta } from "../../src/kernel/record.js";
-import type { RefMovePlan } from "../../src/kernel/types.js";
+import type { RefMovePlan, TaskFile } from "../../src/kernel/types.js";
 import { boundaryFixture, type Fixture } from "./boundary-gate-helpers.js";
 import {
   addSiblingRepo,
@@ -15,6 +15,21 @@ import {
   skipRecords,
 } from "./codereview-skip-helpers.js";
 import { cleanupFlowRepo } from "./s2-helpers.js";
+
+function mergeTaskFile(slug: string): TaskFile {
+  return {
+    slug,
+    title: slug,
+    type: "development",
+    kind: "development",
+    flow: "development",
+    deps: [],
+    relatedIntentSlugs: [],
+    revision: 0,
+    source: "plan.md",
+    body: "",
+  };
+}
 
 async function recordCrashedMerge(
   fx: Fixture,
@@ -38,21 +53,39 @@ async function recordCrashedMerge(
   });
 }
 
-async function recordRecoveredMerge(
-  fx: Fixture,
-  slug: string,
-  commit: string,
-  refMoves?: RefMovePlan[],
-): Promise<void> {
-  await fx.runtime.store.appendRecord(
-    scriptMeta(1, "merge", { slug, architect: "main" }),
-    {
-      ok: true,
-      commit,
-      ...(refMoves ? { refMoves } : {}),
-      cause: makeCause("note", "recovered merge after crash"),
-    },
-  );
+async function replayOpenMerge(fx: Fixture, slug: string): Promise<void> {
+  const { runtime } = fx;
+  const savedPaths = runtime.paths;
+  const savedRepoPaths = runtime.repoPaths;
+  // makeTestEnv nests goalDir inside repo.dir; keep syncCheckout's `git clean -fd` from wiping the store.
+  runtime.paths = {
+    ...savedPaths,
+    goalCheckout: path.join(savedPaths.repoRoot, ".no-goal-checkout"),
+  };
+  runtime.repoPaths = savedRepoPaths.map((entry) => ({
+    ...entry,
+    goalCheckout: path.join(entry.repoRoot, ".no-goal-checkout"),
+  }));
+  try {
+    const records = await runtime.store.listRecords();
+    const recovered = await recoverOpenMerge(
+      runtime,
+      mergeTaskFile(slug),
+      records,
+      1,
+      1,
+    );
+    expect(recovered).toBe(true);
+    const settled = (await runtime.store.listRecords()).filter(
+      (record) =>
+        record.slug === slug && record.step === "merge" && record.ok === true,
+    );
+    expect(settled).toHaveLength(1);
+    expect(settled[0]?.cause?.detail).toBe("recovered merge after crash");
+  } finally {
+    runtime.paths = savedPaths;
+    runtime.repoPaths = savedRepoPaths;
+  }
 }
 
 describe("codereview skip rule: recovery deduplication", () => {
@@ -84,7 +117,7 @@ describe("codereview skip rule: recovery deduplication", () => {
       expect(codereviewCalls(fx.harness)).toBe(1);
 
       scriptFlow(fx);
-      await recordRecoveredMerge(fx, "alpha", landed, moves);
+      await replayOpenMerge(fx, "alpha");
       await runBoundary(fx.runtime, {
         relaunch: false,
         launchReason: "relaunch",
@@ -146,7 +179,7 @@ describe("codereview skip rule: recovery deduplication", () => {
 
       scriptFlow(fx);
       sibling.git(["update-ref", "refs/heads/main", landedSibling]);
-      await recordRecoveredMerge(fx, "alpha", landedPrimary, moves);
+      await replayOpenMerge(fx, "alpha");
 
       await runBoundary(fx.runtime, {
         relaunch: false,
@@ -190,7 +223,7 @@ describe("codereview skip rule: recovery deduplication", () => {
 
       scriptFlow(fx);
       fx.repo.git(["update-ref", "refs/heads/main", planned]);
-      await recordRecoveredMerge(fx, "alpha", planned, moves);
+      await replayOpenMerge(fx, "alpha");
 
       await runBoundary(fx.runtime, {
         relaunch: false,
@@ -234,7 +267,7 @@ describe("codereview skip rule: recovery follow-ups and late publications", () =
       expect(codereviewCalls(fx.harness)).toBe(1);
 
       scriptFlow(fx);
-      await recordRecoveredMerge(fx, "alpha", landed, moves);
+      await replayOpenMerge(fx, "alpha");
       fx.repo.writeFile("beta.txt", "beta\n");
       fx.repo.git(["add", "beta.txt"]);
       fx.repo.git(["commit", "-m", "factory: merge beta"]);
@@ -287,7 +320,7 @@ describe("codereview skip rule: recovery follow-ups and late publications", () =
       expect(codereviewCalls(fx.harness)).toBe(1);
 
       scriptFlow(fx);
-      await recordRecoveredMerge(fx, "alpha", landed);
+      await replayOpenMerge(fx, "alpha");
       await runBoundary(fx.runtime, {
         relaunch: false,
         launchReason: "relaunch",

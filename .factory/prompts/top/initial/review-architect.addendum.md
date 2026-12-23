@@ -2,7 +2,7 @@
 
 Review every kernel check the plan names or touches adversarially: buggy,
 misconfigured, or flaky. For each check — gates, lints, validators,
-containment, cleanliness — ask whether it can pass wrong work, fail right
+cleanliness — ask whether it can pass wrong work, fail right
 work, or fire on noise, and whether the plan names its escape path: the
 existing adjudicator (infra agent, decider, operator steer) that can
 override it with a recorded reason visible in status. A check with no

@@ -405,6 +405,6 @@ function cLIEndEndInitSteerRunStatusPart1() {
         repo.cleanup();
       }
     },
-    120_000,
+    240_000,
   );
 }

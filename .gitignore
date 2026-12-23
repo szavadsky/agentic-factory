@@ -220,6 +220,8 @@ __marimo__/
 # Factory state (artifacts, runtime scratch) stays out of git; a spike report
 # is repository content and commits without force-add.
 .factory/*
+# the process layer is tracked repo config, like repo.yaml
+!.factory/process.yaml
 !.factory/spikes/
 .factory/spikes/*
 !.factory/spikes/*.md

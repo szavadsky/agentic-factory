@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+  spyOn,
+} from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
@@ -17,6 +25,10 @@ import type {
   TaskFile,
 } from "../../src/kernel/types.js";
 import { task } from "./helpers.js";
+
+// Covers beforeEach/afterEach hooks (rmSync removes ~15,003 seeded files)
+// as well as the test bodies; matches validate-run-config and self-improve-saga.
+setDefaultTimeout(180_000);
 
 const STEPS = ["implement", "checks", "review", "merge"] as const;
 const SLUGS = 50;
@@ -209,7 +221,7 @@ function registerRecordIndexPart1(): void {
     } finally {
       reads.restore();
     }
-  }, 60_000);
+  });
 }
 
 function registerRecordIndexPart2(): void {

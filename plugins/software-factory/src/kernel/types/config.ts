@@ -25,14 +25,12 @@ import type { ArtifactStore } from "./stores.js";
 import type { StoredCauseKind } from "./state.js";
 import type { TaskTypeDefinition, TaskTypeGroup } from "./tasks.js";
 import type { InfraHandlingState } from "../infra-types.js";
-import type { ContainmentConfig } from "../worktree/types.js";
 
 export type {
   InfraHandlingState,
   InfraIncidentApplication,
   InfraIncidentSource,
 } from "../infra-types.js";
-export type { ContainmentConfig } from "../worktree/types.js";
 
 /** A repo-declared regex over a gate log for a tool that emits no report. */
 interface GateRegex {
@@ -169,8 +167,6 @@ export interface RepoConfig {
     allowedExtensions?: string[];
     allowedFiles?: string[];
   };
-  /** Combined-parent containment ignore rules; absent uses built-in cache/dotfile defaults. */
-  containment?: ContainmentConfig;
   /**
    * Template for landing squash commit messages; absent keeps `factory: merge <slug>`.
    * Supports `{{taskSlug}}`, `{{taskShortDescription}}`,

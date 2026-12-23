@@ -162,6 +162,6 @@ describe("promote barrier", () => {
         cleanupFlowRepo(wave.repo);
       }
     },
-    60_000,
+    300_000,
   );
 });

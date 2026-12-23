@@ -222,7 +222,7 @@ describe("review last call", () => {
         expect(state.tasks.task!.round).toBe(3);
       },
     });
-  }, 60_000);
+  }, 300_000);
 
   it("parks a reject on the spike's only review and keeps its branch", async () => {
     await runDispatchScenario({
