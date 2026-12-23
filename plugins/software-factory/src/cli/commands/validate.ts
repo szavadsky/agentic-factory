@@ -23,8 +23,8 @@ import {
   parseOutcome,
   processStepOutcomeContract,
   type StepOutcomeContract,
-  validateExpectation,
 } from "../../kernel/outcome.js";
+import { validateExpectation } from "../../kernel/outcome-expectation.js";
 import { taskOutcomeSchema } from "../../kernel/outcome-schemas.js";
 import { PLAN_CHECK_STEP } from "../../kernel/plan-check.js";
 import {
@@ -41,9 +41,9 @@ import type {
 } from "./types.js";
 import { crossLayerFindings } from "./validate-cross-layer.js";
 import {
-  KNOWN_VALIDATE_KINDS,
   fileFindings,
   inferValidateKind,
+  KNOWN_VALIDATE_KINDS,
 } from "./validate-files.js";
 import { planCheckFindings } from "./validate-plan-check.js";
 import { pmDecisionFindings } from "./validate-pm-decision.js";
@@ -281,6 +281,7 @@ async function outcomeResult(
     );
     const delivery = validateExpectation(outcome, expectation, {
       lastCall,
+      ...(started ? { taskStep: Boolean(started.slug) } : {}),
       // The turn's own record says what it asked; `--step` naming another step voids it.
       ...(started?.step === step && started.standaloneUpscope !== undefined
         ? { standaloneUpscope: started.standaloneUpscope }

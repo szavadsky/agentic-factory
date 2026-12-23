@@ -479,6 +479,7 @@
         "test/kernel/steer-scenarios.test.ts",
         "test/kernel/steer-urgent-drain.test.ts",
         "test/kernel/steer-window.test.ts",
+        "test/kernel/steered-consult-self-check.test.ts",
         "test/kernel/store-backends-config.test.ts",
         "test/kernel/store-tmp-siblings.test.ts",
         "test/kernel/store-writer-processes.test.ts",

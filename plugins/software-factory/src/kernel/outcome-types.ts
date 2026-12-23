@@ -53,6 +53,11 @@ export interface ExpectationOptions {
    * file).
    */
   standaloneUpscope?: boolean;
+  /**
+   * Whether the turn works a task; `false` rejects `status: upscope`, which
+   * only a task can raise. Absent when no turn is reachable.
+   */
+  taskStep?: boolean;
   /** Completed outcomes of development implementer/reviewer steps require `changeSummary`. */
   requireChangeSummary?: boolean;
   /** Adjudicator steps only; a `changes` verdict with empty `findings` fails validation. */

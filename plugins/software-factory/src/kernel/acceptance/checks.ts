@@ -8,7 +8,7 @@ import {
 import { frontTypeFindings } from "../front.js";
 import { infraIncidentFindings } from "../infra-incident-evidence.js";
 import { intentFindings } from "../intent.js";
-import { validateExpectation } from "../outcome.js";
+import { validateExpectation } from "../outcome-expectation.js";
 import { validatePlanCheck } from "../plan-check.js";
 import {
   validatePlanReturnDelivery,
@@ -61,11 +61,14 @@ export async function acceptanceFindings(
   turn: TurnContract & {
     checks: readonly StepCheck[];
     debtIds?: ReadonlySet<string>;
+    /** The turn's task slug; absent on a turn that works no task. */
+    slug?: string;
   },
   outcome: Outcome,
 ): Promise<string[]> {
   const findings = validateExpectation(outcome, turn.expectation, {
     lastCall: turn.lastCall,
+    taskStep: Boolean(turn.slug),
     standaloneUpscope: turn.standaloneUpscope,
     requireChangeSummary: turn.requireChangeSummary,
     requireFindingsForChanges: turn.requireFindingsForChanges,

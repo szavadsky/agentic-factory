@@ -1,40 +1,43 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { validateFile } from "../../src/cli/commands.js";
 import { runProcess } from "../../src/core/proc.js";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
+import { acceptanceFindings } from "../../src/kernel/acceptance/checks.js";
+import { acceptDelivery } from "../../src/kernel/acceptance/delivery.js";
 import {
   ACCEPTANCE_FILE,
   encodeFacts,
   turnFacts,
 } from "../../src/kernel/acceptance/facts.js";
-import { acceptDelivery } from "../../src/kernel/acceptance/delivery.js";
-import { acceptanceFindings } from "../../src/kernel/acceptance/checks.js";
-import { runAgentTurn } from "../../src/kernel/agent.js";
+import type { StepCheck } from "../../src/kernel/acceptance/types.js";
 import {
   launchFolderPath,
   launchIdentityFor,
 } from "../../src/kernel/agent/launch-folder.js";
+import { runAgentTurn } from "../../src/kernel/agent.js";
 import { derive } from "../../src/kernel/derive.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
+import { parseOutcome } from "../../src/kernel/outcome.js";
 import {
   generalOutcomeSchema,
   kernelStepOutcomeSchema,
 } from "../../src/kernel/outcome-schemas.js";
-import { parseOutcome } from "../../src/kernel/outcome.js";
 import { existingPlans, registeredPlans } from "../../src/kernel/plan-file.js";
 import { snapshotPlans } from "../../src/kernel/pm/reconcile.js";
 import { validatePmTurn } from "../../src/kernel/pm/turn-check.js";
 import type { PmCheck } from "../../src/kernel/pm/turn-check-types.js";
-import { validateFile } from "../../src/cli/commands.js";
-import type { StepCheck } from "../../src/kernel/acceptance/types.js";
 import {
   runValidate,
   taskFile,
   taskText,
   writeFile,
 } from "../helpers/validate.js";
-import { runtimeFor, setupAgentRuntime } from "./agent-runtime-fixtures.js";
+import {
+  type runtimeFor,
+  setupAgentRuntime,
+} from "./agent-runtime-fixtures.js";
 
 const ARCHITECT_VARS = {
   turn: "boundary",
@@ -235,9 +238,12 @@ describe("one step acceptance shared by kernel and factory validate", () => {
       const planPath = path.join(runtime.paths.goalDir, "plan.md");
       writeFile(runtime.paths.goalDir, "plan.md", "# Plan\n");
       const delivered = {
-        status: "upscope",
-        summary: "escalate the remainder",
+        status: "done",
+        summary: "routed the remainder",
         decision: "done",
+        concerns: [
+          { kind: "upscope", calibration: "fyi", text: "a second seam" },
+        ],
       };
       const deliveredPath = path.join(root, "delivered.yaml");
       fs.writeFileSync(
@@ -283,7 +289,7 @@ describe("one step acceptance shared by kernel and factory validate", () => {
       expect(checked.code).toBe(0);
       expect(`${checked.stdout}${checked.stderr}`).toContain("advisory: ");
       expect(`${checked.stdout}${checked.stderr}`).toContain(
-        "invocation schema: $.status",
+        "invocation schema: $.concerns[0].kind",
       );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });

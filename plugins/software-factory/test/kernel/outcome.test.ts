@@ -1,20 +1,20 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import {
+  citableDebtIds,
   expectationForStep,
   fencedOutcome,
   flowStepOutcomeContract,
   KERNEL_TURN_STEPS,
   parseOutcome,
   readDeliveredOutcome,
-  citableDebtIds,
-  validateExpectation,
 } from "../../src/kernel/outcome.js";
 import { outcomeExamples } from "../../src/kernel/outcome-example.js";
+import { validateExpectation } from "../../src/kernel/outcome-expectation.js";
 import { qaOutcomeSchema } from "../../src/kernel/qa.js";
 import { outcomeSchema } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 describe("outcome delivery", () => {
   registerOutcomeDeliveryPart1();
