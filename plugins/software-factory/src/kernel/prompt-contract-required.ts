@@ -12,6 +12,7 @@ import {
   syntaxSourceOf,
 } from "./prompt-contract-edges.js";
 import { canonicalSamples } from "./prompt-contract-render.js";
+import { KERNEL_MESSAGE_PROMPTS } from "./prompt-dry-run-names.js";
 import {
   createEngine,
   effectiveFragment,
@@ -19,6 +20,9 @@ import {
 } from "./prompts-layers.js";
 import type { PromptLayer, PromptLibrary } from "./prompts-types.js";
 import type { ProcessConfig } from "./types.js";
+
+const SAMPLE_VALUE_ERROR =
+  /^(?:Missing required prompt variables for "[^"]*": |undefined variable: )/;
 
 /** The file in `identity`'s include closure holding a syntax error, a dead include or a use of a `missing` variable. */
 function brokenFile(
@@ -92,6 +96,8 @@ function fileToFix(
 /**
  * Renders every configured step's prompts, and the resumed variants a later
  * turn would use instead. `processFile` is named when no prompt file exists.
+ * A kernel message template failing only on a sample value warns with
+ * `scope: "prompt-contract"` instead of refusing.
  */
 export function requiredPromptFindings(
   process: ProcessConfig,
@@ -110,10 +116,15 @@ export function requiredPromptFindings(
         if (identity !== prompt) sampled.render(identity);
       }
     } catch (error) {
+      const message = errorMessage(error);
+      const sampleValue =
+        KERNEL_MESSAGE_PROMPTS.includes(prompt) &&
+        SAMPLE_VALUE_ERROR.test(message);
       findings.push({
         file: fileToFix(layers, library, identity, error) ?? processFile,
         key: "required-prompt",
-        message: `${ref}: prompt "${identity}" cannot be rendered: ${errorMessage(error)}`,
+        message: `${ref}: prompt "${identity}" cannot be rendered: ${message}`,
+        ...(sampleValue ? { scope: "prompt-contract" as const } : {}),
       });
     }
   }

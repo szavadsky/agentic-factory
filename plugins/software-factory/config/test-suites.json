@@ -310,6 +310,7 @@
         "test/kernel/preflight-artifact-lsp.test.ts",
         "test/kernel/preflight.test.ts",
         "test/kernel/prompt-contract-preflight.test.ts",
+        "test/kernel/prompt-contract-messages.test.ts",
         "test/kernel/promote-gate.test.ts",
         "test/kernel/recovered-commit-conflict-guard.test.ts",
         "test/kernel/scratch-staging.test.ts",

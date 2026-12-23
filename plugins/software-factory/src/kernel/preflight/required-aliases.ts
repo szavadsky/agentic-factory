@@ -2,7 +2,10 @@
 
 import { resolveRoleAlias } from "../role-alias.js";
 import { addPrompt, DEFAULT_REPAIR_PROMPT } from "../prompt-flow-names.js";
-import { KERNEL_TURN_PROMPTS } from "../prompt-dry-run-names.js";
+import {
+  KERNEL_MESSAGE_PROMPTS,
+  KERNEL_TURN_PROMPTS,
+} from "../prompt-dry-run-names.js";
 import {
   BOUNDARY_STEPS,
   BUILTIN_INGESTION_IDS,
@@ -152,7 +155,8 @@ function eachStep(
 /**
  * Every prompt a launch can render for a turn, each with what names it: the
  * configured steps, the architecture and hierarchy turns their settings leave
- * on, and the turns kernel code selects itself.
+ * on, the turns kernel code selects itself, and the kernel-sent message
+ * templates.
  */
 export function requiredPrompts(process: ProcessConfig): Map<string, string> {
   const refs = new Map<string, string>();
@@ -184,6 +188,9 @@ export function requiredPrompts(process: ProcessConfig): Map<string, string> {
   for (const name of [...KERNEL_TURN_PROMPTS, "subarchitect-agent"]) {
     if (!hierarchical && name.startsWith("subarchitect")) continue;
     if (!refs.has(name)) refs.set(name, "kernel turn");
+  }
+  for (const name of KERNEL_MESSAGE_PROMPTS) {
+    if (!refs.has(name)) refs.set(name, "kernel message");
   }
   return refs;
 }

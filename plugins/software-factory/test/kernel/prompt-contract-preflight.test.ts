@@ -10,22 +10,12 @@ import { cleanup, doneHarness, makeGoal } from "./e2e-helpers.js";
 import {
   preflightFixture,
   preflightRefusal,
+  promptFindings,
   RUN_HEAD_NO_HIGHEST,
+  writeOverlay,
 } from "./preflight-helpers.js";
 
 setDefaultTimeout(60_000);
-
-function writeOverlay(repoDir: string, relative: string, text: string): string {
-  const file = path.join(repoDir, ".factory", relative);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, text, "utf8");
-  return file;
-}
-
-/** The warnings preflight returns for a launch it lets through. */
-async function promptFindings(input: Parameters<typeof preflight>[0]) {
-  return (await preflight(input)).promptFindings ?? [];
-}
 
 const VALID_TOP = [
   "Do TASKFILE in W.",
