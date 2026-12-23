@@ -40,6 +40,13 @@ export function promptWithFolder(req: { prompt: string }): string {
   return visibleAskText(req.prompt);
 }
 
+/** Whether the plan-check follow-up was asked in this turn's prompt. */
+export function planCheckFollowUpAsked(req: { prompt: string }): boolean {
+  return promptWithFolder(req).includes(
+    "## steps/pm/context/plan_checks.md\n\n",
+  );
+}
+
 /** Remove a temp dir, retrying on Windows EBUSY file-lock flakes. */
 export async function cleanup(dir: string): Promise<void> {
   for (let attempt = 0; attempt < 20; attempt++) {
