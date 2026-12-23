@@ -377,6 +377,32 @@ describe("prompt contract in launch preflight", () => {
   }, 60_000);
 });
 
+describe("prompt budgets in launch preflight", () => {
+  it("warns when an overlay pushes a shipped top over budget, naming its share", async () => {
+    const f = await preflightFixture();
+    try {
+      writeOverlay(
+        f.repo.dir,
+        "prompts/top/initial/implementer.addendum.md",
+        "x".repeat(2000),
+      );
+      f.repo.commit("oversized addendum");
+      const over = (await promptFindings(f.input)).filter(
+        (finding) => finding.key === "budget",
+      );
+      expect(over).toHaveLength(1);
+      const [, total, share, shipped] =
+        /top\/initial\/implementer is (\d+) bytes.*share is (\d+) bytes.*render (\d+)/.exec(
+          over[0]!.message,
+        )!;
+      expect(Number(share)).toBeGreaterThanOrEqual(2000);
+      expect(Number(total) - Number(share)).toBe(Number(shipped));
+    } finally {
+      f.repo.cleanup();
+    }
+  });
+});
+
 describe("required-prompt refusal attribution", () => {
   it.each(["{% if broken %}", "Follow {{ no_such_variable }}."])(
     "attributes the preset calibration addendum %s to the run config",

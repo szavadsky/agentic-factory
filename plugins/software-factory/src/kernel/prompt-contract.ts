@@ -14,6 +14,7 @@ import {
   packageUnmigratedTops,
   promptConfig,
   shippedBaseTexts,
+  shippedPromptLayers,
   siblingPromptSeeds,
   siblingPromptsDir,
 } from "./prompt-contract-config.js";
@@ -220,6 +221,7 @@ export function configPromptContractFindings(
       library,
       samples: canonicalSamples(),
       budgets: packageBudgets(),
+      shippedLayers: shippedPromptLayers(),
       unmigrated: packageUnmigratedTops(),
       artifactVars: packageArtifactVars(),
       checkRegistry: false,

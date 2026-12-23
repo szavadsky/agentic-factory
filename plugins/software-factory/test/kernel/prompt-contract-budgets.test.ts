@@ -107,6 +107,42 @@ describe("prompt contract: budgets, fields and variants", () => {
     ).toBe(false);
   });
 
+  it("names the overlay's share of an over-budget render", () => {
+    write("prompts/top/initial/alpha.md", `Do TASKFILE in W.\n${defs()}`);
+    write("overlay/top/initial/alpha.addendum.md", "x".repeat(600));
+    write(
+      "overlay/top/resumed-denovo/alpha.md",
+      `Again TASKFILE ${"again ".repeat(120)}\n${defs()}`,
+    );
+    const shippedLayers = [{ dir: path.join(root, "prompts") }];
+    const layers = [{ dir: path.join(root, "overlay") }, ...shippedLayers];
+    const messages = (identity: string): string[] =>
+      analyzePromptTree(root, {
+        layers,
+        shippedLayers,
+        budgets: { alpha: 500 },
+      })
+        .findings.filter(
+          (finding) =>
+            finding.rule === "budget" && finding.identity === identity,
+        )
+        .map((finding) => finding.message);
+
+    const [appended] = messages("top/initial/alpha");
+    const [, total, share, shipped] =
+      /is (\d+) bytes.*share is (\d+) bytes.*render (\d+)/.exec(appended!)!;
+    expect(Number(share)).toBeGreaterThanOrEqual(600);
+    expect(Number(shipped)).toBeLessThan(500);
+    expect(Number(total) - Number(share)).toBe(Number(shipped));
+
+    // A variant only the overlay ships is the overlay's in full.
+    const [added] = messages("top/resumed-denovo/alpha");
+    const [, size, all] = /is (\d+) bytes.*share is all (\d+) bytes/.exec(
+      added!,
+    )!;
+    expect(all).toBe(size);
+  });
+
   it("fails a schema field with no field file", () => {
     write("prompts/top/initial/alpha.md", `Do TASKFILE.\n${defs()}`);
     write("prompts/include/fields/task/slug.md", "A slug.\n");

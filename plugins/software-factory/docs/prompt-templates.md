@@ -145,7 +145,10 @@ superset is the set declared on at least one chain.
   `steers_index` lines; `digest_path`, `steer_path` and `infra_path` for
   files that already exist). A path is empty when there is nothing to read.
 - Rendered variant budget rule: `config/prompt-budgets.json`, rendered bytes
-  per variant, resumed-denovo never above initial.
+  per variant, resumed-denovo never above initial. The budgets are sized for the
+  shipped templates, which is all the lint gate measures. In preflight /
+  validate an overlaid render over budget also names the overlay's share: its
+  bytes beyond the shipped templates' own render.
 - Field bijection: every schema field has exactly one field file and every
   field file names exactly one schema field.
 - Schema links: a template that names `{{ schemas_dir }}/<name>.schema.json` must name a file `factory schemas --out` writes; lint rejects any other schema filename.
