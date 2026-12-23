@@ -27,6 +27,13 @@ const SHARED_INPUTS = [
   "docs/**",
 ];
 
+/**
+ * Repository-root files a test reads. Turbo silently drops an input above its
+ * root, which is this package, so these key the cache by content
+ * (`FACTORY_TREE_KEY`) instead of through `suiteInputs`.
+ */
+export const TREE_INPUTS: readonly string[] = [".gitignore"];
+
 /** Turbo state that must never feed a hash: it is rewritten by every run. */
 const NEVER_INPUTS = ["!.turbo/**", "!.suite-junit/**"];
 

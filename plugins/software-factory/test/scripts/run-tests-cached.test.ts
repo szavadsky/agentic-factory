@@ -5,6 +5,7 @@ import {
   cacheState,
   reportedWorkers,
   suiteInputs,
+  TREE_INPUTS,
 } from "../../scripts/run-tests-cached-core.js";
 import { purgeStaleEntries } from "../../scripts/turbo-cache.js";
 import {
@@ -92,6 +93,28 @@ describe("run-tests-cached", () => {
     },
   );
 
+  it.skipIf(process.platform === "win32")(
+    "misses after a rule leaves the repository's .gitignore above the package",
+    () => {
+      const cache = makeTmp("turbo-cache-");
+      const tree = makeTmp("tree-");
+      const pkg = path.join(tree, "plugins", "software-factory");
+      fs.mkdirSync(path.dirname(pkg));
+      fs.renameSync(miniPackage(), pkg);
+      const ignore = path.join(tree, ".gitignore");
+      fs.writeFileSync(ignore, "node_modules/\n.review-tmp/\n");
+      const junit = path.join(makeTmp("junit-"), "junit.xml");
+
+      expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+      expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
+
+      fs.writeFileSync(ignore, "node_modules/\n");
+      const edited = cached(pkg, "fast", cache, junit);
+      expect(edited.code).toBe(0);
+      expect(edited.output).toMatch(MISS);
+    },
+  );
+
   it("keys every suite on src, scripts, test, and prompt inputs", () => {
     // The cache round-trips above pin the hit/miss behavior itself; what
     // remains here is the invariant behind each miss: editing any file the
@@ -120,6 +143,7 @@ describe("run-tests-cached", () => {
         expect(inputs).toContain(input);
       }
     }
+    expect(TREE_INPUTS).toContain(".gitignore");
   });
 
   it("parses the cache outcome and worker count from runner output", () => {

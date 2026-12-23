@@ -6,7 +6,8 @@
  * `scripts/`, `bin/`, `test/`, and the shared config/assets below), with the
  * generated per-suite turbo config itself hashed in — so an unchanged
  * package replays the stored result on any worktree; turbo never caches a
- * failed run. The JUnit report and the runner's conditions sidecar are
+ * failed run. Repository-root files the tests read (`TREE_INPUTS`) key it
+ * by content. The JUnit report and the runner's conditions sidecar are
  * turbo outputs, restored on a hit; this wrapper copies both to their declared
  * paths on hit and miss, and enforces this invocation's normalized JUnit
  * case-file set against the suite selection after declared skips. The
@@ -40,7 +41,7 @@
  * task unhashed, so it never keys the cache; without a usable deadline the
  * environment is untouched and the runner's defaults apply.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
@@ -116,6 +117,7 @@ const {
   slotRefusalHolders,
   suiteInputs,
   suiteTimeoutSecFromGateDeadline,
+  TREE_INPUTS,
 } = await importDependency(
   "./run-tests-cached-core.js",
   () => import("./run-tests-cached-core.js"),
@@ -123,6 +125,10 @@ const {
 const { loadQuarantine, quarantinedFiles } = await importDependency(
   "./test-quarantine.js",
   () => import("./test-quarantine.js"),
+);
+const { treeFile } = await importDependency(
+  "./tree-file.js",
+  () => import("./tree-file.js"),
 );
 const { cacheDir, purgeStaleEntries } = await importDependency(
   "./turbo-cache.js",
@@ -156,9 +162,8 @@ const { parseGateRunConditions } = await importDependency(
   () => import("../src/kernel/run-conditions.js"),
 );
 
-const { suite, skipKey, selectedFiles, allSkipped } = guardInitialization(
-  "loading the suite selection",
-  () => {
+const { suite, skipKey, treeKey, selectedFiles, allSkipped } =
+  guardInitialization("loading the suite selection", () => {
     const suites = loadSuites(packageDir);
     const problems = suiteProblems(suites, listTestFiles(packageDir));
     if (problems.length > 0) fail(problems.join("\n"));
@@ -176,6 +181,13 @@ const { suite, skipKey, selectedFiles, allSkipped } = guardInitialization(
       skipped: [...skipped].sort(),
       quarantined: [...quarantined].sort(),
     });
+    const treeKey = JSON.stringify(
+      TREE_INPUTS.map((rel) => {
+        const file = treeFile(rel);
+        if (file === undefined) return null;
+        return createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+      }),
+    );
     const selectedFiles = selectedSuiteFiles(
       suite.files,
       [...skipped, ...quarantined],
@@ -206,9 +218,8 @@ const { suite, skipKey, selectedFiles, allSkipped } = guardInitialization(
       );
       process.exit(1);
     }
-    return { suite, skipKey, selectedFiles, allSkipped };
-  },
-);
+    return { suite, skipKey, treeKey, selectedFiles, allSkipped };
+  });
 
 const {
   junit,
@@ -256,7 +267,7 @@ const {
       suite: {
         inputs,
         outputs: [junitRel, conditionsRel],
-        env: ["FACTORY_SUITE", "FACTORY_SKIP_KEY"],
+        env: ["FACTORY_SUITE", "FACTORY_SKIP_KEY", "FACTORY_TREE_KEY"],
       },
     },
   };
@@ -329,6 +340,7 @@ const run = await runProcess({
   env: {
     FACTORY_SUITE: suiteName,
     FACTORY_SKIP_KEY: skipKey,
+    FACTORY_TREE_KEY: treeKey,
     FACTORY_JUNIT_PATH: junit,
     FACTORY_RUN_CONDITIONS_PATH: conditions,
     FACTORY_SLOT_REFUSAL_PATH: slotRefusal,
