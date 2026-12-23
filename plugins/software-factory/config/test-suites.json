@@ -561,6 +561,7 @@
         "test/kernel/flaky-quarantine-devcicd-debt.test.ts",
         "test/kernel/flaky-quarantine-devcicd.test.ts",
         "test/kernel/flaky-quarantine-legacy.test.ts",
+        "test/kernel/flaky-quarantine-output.test.ts",
         "test/kernel/flaky-quarantine.test.ts",
         "test/kernel/front-handoff.test.ts",
         "test/kernel/front-ladder-2.test.ts",

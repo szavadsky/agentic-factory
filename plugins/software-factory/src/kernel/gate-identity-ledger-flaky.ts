@@ -9,6 +9,8 @@ import type { DevCicdGateCatalog } from "./dev-cicd-types.js";
 import { partitionDebts } from "./derive/debt.js";
 import {
   applyVolatileFallback,
+  collapseConsoleLines,
+  isOutputIdentity,
   ledgerEntryKey,
   openUnstructuredForGate,
 } from "./gate-identity-ledger-identities.js";
@@ -61,6 +63,7 @@ function keyHash(gate: string, fingerprint: string): string {
 }
 
 function recordableIdentity(identity: GateFailureIdentity): boolean {
+  // Silent reds share one fingerprint; quarantining it would shield the gate.
   return (
     identity.fingerprint !== UNIDENTIFIED_GATE_FAILURE &&
     identity.gate.trim() !== "" &&
@@ -352,17 +355,12 @@ function filteredFlipIdentities(
   active: ReadonlyMap<string, ActiveFlakyDebt>,
   identities: readonly GateFailureIdentity[],
 ): GateFailureIdentity[] {
-  const byGate = new Map<string, GateFailureIdentity[]>();
-  for (const identity of identities) {
-    // Silent reds share one fingerprint; quarantining it would shield the gate.
-    if (!recordableIdentity(identity)) continue;
-    const items = byGate.get(identity.gate) ?? [];
-    items.push(identity);
-    byGate.set(identity.gate, items);
-  }
+  const byGate = Map.groupBy(identities, (identity) => identity.gate);
   const unique = new Map<string, GateFailureIdentity>();
   for (const [gate, items] of byGate) {
-    const prior = openUnstructuredForGate(entries, gate);
+    const prior = openUnstructuredForGate(entries, gate, {
+      outputs: items.some(isOutputIdentity),
+    });
     for (const item of items) {
       if (
         item.unstructured &&
@@ -454,7 +452,8 @@ export async function recordGateFlips(
     gateCatalog?: DevCicdGateCatalog;
   } = {},
 ): Promise<{ quarantined: GateFailureIdentity[] }> {
-  if (!identities.some(recordableIdentity)) return { quarantined: [] };
+  const recordable = identities.filter(recordableIdentity);
+  if (recordable.length === 0) return { quarantined: [] };
   return withGateLedgerLock(store.goalDir, async () => {
     const now = opts.now ?? new Date().toISOString();
     const records = await store.listRecords();
@@ -466,14 +465,13 @@ export async function recordGateFlips(
       gateCatalog: opts.gateCatalog,
     });
     const map = entryMap(reconciled);
+    const flips = collapseConsoleLines(recordable, map);
     const debtIndex = scanFlakyDebts(records);
     const rawKeys = new Set(
-      identities
-        .filter(recordableIdentity)
-        .map((identity) => keyHash(identity.gate, identity.fingerprint)),
+      flips.map((flip) => keyHash(flip.gate, flip.fingerprint)),
     );
     const active = activeFlakyDebts(records, tasks, debtIndex, rawKeys);
-    const unique = filteredFlipIdentities(map.values(), active, identities);
+    const unique = filteredFlipIdentities(map.values(), active, flips);
     if (unique.length === 0) return { quarantined: [] };
     const candidates = collectFlipCandidates(
       unique,

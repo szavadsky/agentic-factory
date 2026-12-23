@@ -13,7 +13,10 @@ import {
   type DevPipelineError,
 } from "./dev-cicd-types.js";
 import { gateCleanupCause } from "./gate-evidence.js";
-import { ledgerEntryKey } from "./gate-identity-ledger-identities.js";
+import {
+  consoleOutputIdentity,
+  ledgerEntryKey,
+} from "./gate-identity-ledger-identities.js";
 import {
   commitGateLedgerRoutes,
   devCicdConcernFingerprint,
@@ -119,10 +122,15 @@ export async function consultCheckReds(
     (check) => !isIncompleteGateEvidence(check),
   );
   const incomplete = redChecks.filter(isIncompleteGateEvidence);
-  const redIdentities = complete.flatMap((check) =>
-    ledgerCheckIdentities(check),
-  );
-  const fresh = await consultIdentities(runtime, redIdentities, iteration);
+  const fresh: GateFailureIdentity[] = [];
+  for (const check of complete) {
+    const identities = ledgerCheckIdentities(check);
+    const output = consoleOutputIdentity(identities);
+    if (output && !(await consultSingleIdentity(runtime, output, iteration))) {
+      continue;
+    }
+    fresh.push(...(await consultIdentities(runtime, identities, iteration)));
+  }
   // Incomplete evidence cannot be proven known: route it fresh under the gate
   // instead of matching a partial identity the ledger may not carry.
   const unproven: GateFailureIdentity[] = incomplete.map((check) => ({
