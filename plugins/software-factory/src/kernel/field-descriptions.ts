@@ -271,10 +271,18 @@ function fieldEntriesOf(identities: readonly string[]): FieldFileEntry[] {
   return entries.sort((a, b) => a.file.localeCompare(b.file));
 }
 
-/** Field descriptions rendered through an existing prompt library's layers. */
+/**
+ * Field descriptions rendered through an existing prompt library's layers.
+ * When the library does not supply a field file, the field is rendered from
+ * the shipped default descriptions unless `allowShippedFallback` is false:
+ * field prose is kernel-shipped, so overlay/fixture libraries that only
+ * customize tops must not break schema building.
+ */
 export function fieldDescriptionsFromLibrary(
   library: PromptLibrary,
+  options?: { allowShippedFallback?: boolean },
 ): FieldDescriptionSource {
+  const allowShippedFallback = options?.allowShippedFallback ?? true;
   let cachedEntries: FieldFileEntry[] | undefined;
   let present: Set<string> | undefined;
   const getEntries = (): FieldFileEntry[] => {
@@ -308,6 +316,9 @@ export function fieldDescriptionsFromLibrary(
       if (isPresent) {
         rendered = library.render(identity);
       }
+      if (rendered === undefined && allowShippedFallback) {
+        rendered = defaultFieldDescriptions().render(family, field);
+      }
       cache.set(key, rendered);
       return rendered;
     },
@@ -320,6 +331,7 @@ export function fieldDescriptionsFromDir(
 ): FieldDescriptionSource {
   return fieldDescriptionsFromLibrary(
     loadPromptLibrary({ builtinDir: promptsDir }),
+    { allowShippedFallback: false },
   );
 }
 

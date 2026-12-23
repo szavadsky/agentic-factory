@@ -363,7 +363,9 @@ function expectLandedRun(prompts: string[], records: StepRecord[]): void {
     .find((line) => line.startsWith("- previous acceptance findings:"))!;
   // Prepared findings ride in the launch folder's findings file, referenced
   // by path in the instruction, so the fix ask is read from that file.
-  expect(findingsLine).toContain("steps/implement/context/findings.md");
+  expect(findingsLine).toContain(
+    path.join("steps", "implement", "context", "findings.md"),
+  );
   const findingsStart = revision.indexOf(
     "## steps/implement/context/findings.md",
   );

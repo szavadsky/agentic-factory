@@ -28,6 +28,7 @@ import {
 import { isJsonObject } from "./json-schema.js";
 import type { JsonNode } from "./json-schema-types.js";
 import { holdFileSchema } from "./mailbox/steer.js";
+import { expectationField } from "./outcome.js";
 import { outcomeExamples } from "./outcome-example.js";
 import { authoredTaskFrontmatterSchema } from "./prompt-schema.js";
 
@@ -195,6 +196,35 @@ function wantsChangeSummary(contract: InvocationSchemaContract): boolean {
   );
 }
 
+function wantsVerdict(contract: InvocationSchemaContract): boolean {
+  return (
+    expectationField(contract.expectation) === "verdict" ||
+    Boolean(contract.extraFields?.includes("verdict"))
+  );
+}
+
+function wantsDecision(contract: InvocationSchemaContract): boolean {
+  return (
+    expectationField(contract.expectation) === "decision" ||
+    Boolean(contract.extraFields?.includes("decision"))
+  );
+}
+
+function wantsPlanCheck(contract: InvocationSchemaContract): boolean {
+  return (
+    contract.prompt === "plan-checker" ||
+    Boolean(contract.extraFields?.includes("planCheck"))
+  );
+}
+
+function wantsDecisions(contract: InvocationSchemaContract): boolean {
+  return (
+    contract.expectation === "architect" ||
+    contract.prompt === "architect" ||
+    Boolean(contract.extraFields?.includes("decisions"))
+  );
+}
+
 function narrowConcernFields(
   props: RawNode,
   contract: InvocationSchemaContract,
@@ -244,6 +274,10 @@ function narrowOutcomeSchema(
   if (!allowsStandaloneUpscope(contract)) deleteProperty(root, "upscope");
   narrowLastCallVerdict(props, contract);
   if (contract.expectation === "architect") ensureRequired(root, "decision");
+  if (!wantsVerdict(contract)) deleteProperty(root, "verdict");
+  if (!wantsDecision(contract)) deleteProperty(root, "decision");
+  if (!wantsPlanCheck(contract)) deleteProperty(root, "planCheck");
+  if (!wantsDecisions(contract)) deleteProperty(root, "decisions");
   if (!wantsChangeSummary(contract)) deleteProperty(root, "changeSummary");
   if (!wantsCicdConcern(contract)) deleteProperty(root, "cicdConcern");
   narrowSteerRoutes(props, contract);

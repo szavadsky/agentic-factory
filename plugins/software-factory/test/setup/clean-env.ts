@@ -30,6 +30,14 @@ process.env.TMPDIR = fs.realpathSync(os.tmpdir());
 const testHome = fs.mkdtempSync(
   path.join(process.env.TMPDIR, "factory-test-home-"),
 );
+// On win32, SHGetKnownFolderPath (turbo's config dir, etc.) fails when
+// USERPROFILE points at a temp home without AppData subdirs; create them.
+if (process.platform === "win32") {
+  fs.mkdirSync(path.join(testHome, "AppData", "Roaming"), {
+    recursive: true,
+  });
+  fs.mkdirSync(path.join(testHome, "AppData", "Local"), { recursive: true });
+}
 process.env.HOME = testHome;
 process.env.USERPROFILE = testHome;
 removeAtFileEnd(() => {
