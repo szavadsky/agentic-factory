@@ -131,7 +131,7 @@ function scriptPlanCheckLeave(harness: FakeHarness): void {
   );
 }
 
-/** The steer PM turn carries `PC` = none, so the plan-check leave matcher must skip it. */
+/** A PM turn without plan-check follow-ups pins the leave matcher's none branch. */
 function scriptSteerRoute(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
@@ -144,9 +144,7 @@ function scriptSteerRoute(harness: FakeHarness): void {
       return fakeTurnResult(req);
     },
     {
-      when: (req) =>
-        turnStep(req) === "pm" &&
-        /^- `PC` = none$/m.test(promptWithFolder(req)),
+      when: (req) => turnStep(req) === "pm" && !planCheckFollowUpAsked(req),
     },
   );
 }
