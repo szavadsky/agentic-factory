@@ -21,6 +21,21 @@ function coveredTree(repo: TmpRepo): string {
       "treeFile(`bootstrap/shakedown/run.sh`);",
       '// treeFile("tools/commented.sh")',
       "export const fixture = 'treeFile(\"tools/quoted.sh\")';",
+      'import { treeFile as tf } from "../../scripts/tree-file.js";',
+      'import * as tree from "../../scripts/tree-file.js";',
+      'import { workflowProblems } from "../../scripts/ci-workflow-lint.js";',
+      'import path, { resolve } from "node:path";',
+      'tf("bootstrap/dispatch.sh");',
+      'tree.treeFile("INTENT.md");',
+      "workflowProblems({}, treeFile);",
+      "type Resolver = typeof treeFile;",
+      "const prev = process.env.FACTORY_TREE_ROOT;",
+      "if (prev === undefined) delete process.env.FACTORY_TREE_ROOT;",
+      "else process.env.FACTORY_TREE_ROOT = prev;",
+      "const { FACTORY_TREE_ROOT: root } = process.env;",
+      'if (root) path.join(root, "plugins", "self-improve");',
+      'resolve(process.env.FACTORY_TREE_ROOT!, "docs/intent");',
+      "const quoted = 'path.join(process.env.FACTORY_TREE_ROOT, \"tools\")';",
       "",
     ].join("\n"),
   );
@@ -54,6 +69,21 @@ function uncovered(pkg: string, tree: string): string[] {
   return treeInputsProblems(pkg, tree).map((problem) =>
     problem.replace(/^tree inputs lint: /, "").replace(/; cover it .*$/, ""),
   );
+}
+
+/** The problems of a covered tree given one more test source. */
+function addedSource(lines: string[]): string[] {
+  let problems: string[] = [];
+  withRepo((repo) => {
+    const pkg = coveredTree(repo);
+    repo.writeFile(`${PKG}/test/cli/new.test.ts`, `${lines.join("\n")}\n`);
+    problems = uncovered(pkg, repo.dir).map((problem) =>
+      problem
+        .replace("test/cli/new.test.ts:", "")
+        .replace(", so its cache coverage cannot be checked", " (unchecked)"),
+    );
+  });
+  return problems;
 }
 
 describe("tree inputs lint", () => {
@@ -90,6 +120,89 @@ describe("tree inputs lint", () => {
       expect(problems[4]).toStartWith("test/cli/new.test.ts:5 passes");
       expect(problems).toHaveLength(5);
     });
+  });
+
+  it("fails a read through an aliased or namespace import of treeFile", () => {
+    expect(
+      addedSource([
+        'import { treeFile as tf } from "../../scripts/tree-file.js";',
+        'import * as tree from "../../scripts/tree-file.js";',
+        'tf(".factory/repo.yaml");',
+        "tf(name);",
+        'tree.treeFile("tools/a.txt");',
+        'tree["treeFile"]("tools/b.txt");',
+      ]),
+    ).toEqual([
+      "3 reads .factory/repo.yaml",
+      "4 passes treeFile() a path that is not a string literal (unchecked)",
+      "5 reads tools/a.txt",
+      "6 reads tools/b.txt",
+    ]);
+  });
+
+  it("fails treeFile handed on as a value, whatever hides the path", () => {
+    expect(
+      addedSource([
+        'import { treeFile, treeFile as tf } from "../../scripts/tree-file.js";',
+        'import * as tree from "../../scripts/tree-file.js";',
+        'import { workflowProblems } from "./other.js";',
+        '["tools/a.txt"].map(treeFile);',
+        "const alias = tf;",
+        "workflowProblems({}, treeFile);",
+        "load({ treeFile });",
+        "load(tree);",
+        "load(tree.treeFile);",
+        "export { tf };",
+        'export { treeFile as other } from "../../scripts/tree-file.js";',
+        'await import("../../scripts/tree-file.js");',
+      ]),
+    ).toEqual([
+      "4 hands treeFile on as a value (unchecked)",
+      "5 hands treeFile on as a value (unchecked)",
+      "6 hands treeFile on as a value (unchecked)",
+      "7 hands treeFile on as a value (unchecked)",
+      "8 hands treeFile on as a value (unchecked)",
+      "9 hands treeFile on as a value (unchecked)",
+      "10 hands treeFile on as a value (unchecked)",
+      "11 re-exports tree-file.js (unchecked)",
+      "12 imports tree-file.js other than by a static import (unchecked)",
+    ]);
+  });
+
+  it("fails an uncovered or unfollowable path built from FACTORY_TREE_ROOT", () => {
+    const unchecked =
+      "uses FACTORY_TREE_ROOT other than to join literal segments onto it (unchecked)";
+    expect(
+      addedSource([
+        'import path, { join } from "node:path";',
+        "const root = process.env.FACTORY_TREE_ROOT;",
+        'path.join(root as string, ".factory/repo.yaml");',
+        'join(root ?? "", "docs", "other.md");',
+        'path.resolve(process.env["FACTORY_TREE_ROOT"]!, "bootstrap", "../..");',
+        'path.resolve(root!, "/bootstrap");',
+        "path.join(root!, name);",
+        "`${root}/tools`;",
+        'root + "/tools";',
+        "fs.readdirSync(root!);",
+        "const copy = root;",
+        'path.posix.join(copy!, "tools");',
+        "const env = process.env;",
+        'path.join(env.FACTORY_TREE_ROOT!, "tools");',
+        "export const shared = process.env.FACTORY_TREE_ROOT;",
+      ]),
+    ).toEqual([
+      "3 reads .factory/repo.yaml",
+      "4 reads docs/other.md",
+      "5 reads ..",
+      "6 reads ../bootstrap",
+      `7 ${unchecked}`,
+      `8 ${unchecked}`,
+      `9 ${unchecked}`,
+      `10 ${unchecked}`,
+      "12 reads tools",
+      "14 reads tools",
+      `15 ${unchecked}`,
+    ]);
   });
 
   it("fails an INTENT.md link outside the covered trees, present or not", () => {

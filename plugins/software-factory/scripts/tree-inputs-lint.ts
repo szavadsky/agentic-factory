@@ -1,8 +1,9 @@
 /**
- * Cache-key coverage of what tests read above the package: every `treeFile()`
- * path, `INTENT.md` link target and tracked `.sh` file (the shell lint test
- * scans them all) must fall under `TREE_INPUTS`, or a cached suite replays
- * green over an edit to it. A lint pass, not a test: a new `.sh` file moves no
+ * Cache-key coverage of what tests read above the package: every path a test
+ * reads through `treeFile` or `FACTORY_TREE_ROOT` (`tree-reads.ts`),
+ * `INTENT.md` link target and tracked `.sh` file (the shell lint test scans
+ * them all) must fall under `TREE_INPUTS`, or a cached suite replays green
+ * over an edit to it. A lint pass, not a test: a new `.sh` file moves no
  * cache key, so a cached test would not run to see it.
  */
 
@@ -12,9 +13,9 @@ import { walkFiles } from "../src/core/files.js";
 import { hostOs } from "../src/core/os/index.js";
 import { intentLinkTargets } from "../src/kernel/intent-links.js";
 import { repoRel } from "../src/kernel/intent-slugs.js";
-import { lineOf, parseSource, stringValue } from "./ast.js";
 import { TREE_INPUTS } from "./run-tests-cached-core.js";
 import { trackedShellFiles } from "./shell-lint.js";
+import { treeReads } from "./tree-reads.js";
 
 /** This package's path in the tree `TREE_INPUTS` describes. */
 const PACKAGE_PATH = "plugins/software-factory";
@@ -27,34 +28,27 @@ function isTreeInput(rel: string): boolean {
   return TREE_INPUTS.some((input) => isAtOrBelow(rel, input));
 }
 
-/** `treeFile()` calls in the package's test sources that no tree input covers. */
-function treeFileReads(root: string): string[] {
+/** Tree reads of the package's test sources that no tree input covers. */
+function testReads(root: string): string[] {
   return walkFiles(path.join(root, "test"), (file) =>
     file.endsWith(".ts"),
   ).flatMap((file) => uncoveredReads(root, file));
 }
 
-/** `treeFile()` calls in one test source that no tree input covers. */
+/** One test source's tree reads that no tree input covers, or cannot check. */
 function uncoveredReads(root: string, file: string): string[] {
-  const problems: string[] = [];
-  const source = fs.readFileSync(file, "utf8");
-  if (!source.includes("treeFile")) return [];
-  const parsed = parseSource(file, source);
-  for (const node of parsed.nodes) {
-    if (node.type !== "CallExpression") continue;
-    const { callee } = node;
-    if (callee.type !== "Identifier" || callee.name !== "treeFile") continue;
-    const arg = node.arguments[0];
-    const rel = arg === undefined ? null : stringValue(arg);
-    if (rel !== null && isTreeInput(path.posix.normalize(rel))) continue;
-    const where = `${hostOs().repoPath(path.relative(root, file))}:${lineOf(parsed, node.start)}`;
-    problems.push(
-      rel === null
-        ? `${where} passes treeFile() a path that is not a string literal, so its cache coverage cannot be checked`
-        : `${where} reads ${rel}`,
-    );
-  }
-  return problems;
+  const name = hostOs().repoPath(path.relative(root, file));
+  return treeReads(file, fs.readFileSync(file, "utf8")).flatMap((read) => {
+    const where = `${name}:${read.line}`;
+    if ("unchecked" in read) {
+      return [
+        `${where} ${read.unchecked}, so its cache coverage cannot be checked`,
+      ];
+    }
+    return isTreeInput(path.posix.normalize(read.rel))
+      ? []
+      : [`${where} reads ${read.rel}`];
+  });
 }
 
 /** `INTENT.md` link targets in the tree that no tree input covers. */
@@ -88,7 +82,7 @@ export function treeInputsProblems(root: string, treeRoot: string): string[] {
     return [];
   }
   return [
-    ...treeFileReads(root),
+    ...testReads(root),
     ...intentLinks(treeRoot),
     ...shellFiles(treeRoot),
   ].map(

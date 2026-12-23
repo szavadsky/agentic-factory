@@ -1,0 +1,1 @@
+- The tree-inputs lint now also fails on a test read above the package that hides behind an aliased `treeFile` import, a `treeFile` value, or a `FACTORY_TREE_ROOT` path no suite cache key covers.
