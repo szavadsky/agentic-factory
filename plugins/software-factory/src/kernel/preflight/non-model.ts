@@ -3,6 +3,7 @@
  * them and `factory validate` reports them without building a harness.
  */
 
+import type { Finding } from "../findings.js";
 import type { AliasConfig } from "../types.js";
 import {
   harnessRegistrationFindings,
@@ -39,6 +40,22 @@ export function launchBinaries(
       .filter((harness) => registered.has(harness))
       .map((harness) => [harness, binaries[harness]]),
   );
+}
+
+/** A launch refuses on `blocking`; `prompt-contract` findings only warn. */
+export function splitLaunchFindings(findings: readonly Finding[]): {
+  blocking: Finding[];
+  promptFindings: Finding[];
+} {
+  return {
+    blocking: findings.filter((f) => f.scope !== "prompt-contract"),
+    promptFindings: findings.filter((f) => f.scope === "prompt-contract"),
+  };
+}
+
+/** The warning line a launch and `factory validate` print for a prompt finding. */
+export function promptWarning(finding: Finding): string {
+  return `prompt contract: ${finding.file}: ${finding.key}: ${finding.message}`;
 }
 
 /**

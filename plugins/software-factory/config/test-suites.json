@@ -858,6 +858,7 @@
         "test/cli/stats.test.ts",
         "test/cli/status-yaml.test.ts",
         "test/cli/unpack.test.ts",
+        "test/cli/validate-batch.test.ts",
         "test/cli/validate-declared-outcome.test.ts",
         "test/cli/validate-design.test.ts",
         "test/cli/validate-factory-2.test.ts",

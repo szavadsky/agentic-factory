@@ -10,7 +10,12 @@ export {
 } from "./preflight/checks.js";
 export { acpxOptionFindings } from "./preflight/config.js";
 export { probeLegs } from "./preflight/legs.js";
-export { launchBinaries, nonModelFindings } from "./preflight/non-model.js";
+export {
+  launchBinaries,
+  nonModelFindings,
+  promptWarning,
+  splitLaunchFindings,
+} from "./preflight/non-model.js";
 // The pin gate judges a launch's build, not a config; it lives with the checks.
 export { pinBuildOf, pinFinding } from "./preflight/pin.js";
 export { preflight } from "./preflight/run.js";

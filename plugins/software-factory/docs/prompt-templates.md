@@ -114,7 +114,7 @@ those of the configured steps, the architecture and hierarchy turns the
 process config leaves on, the turns the kernel selects itself (`decider`,
 `front-type`, the subarchitect host), and the kernel-sent message templates
 under `top/messages`. The refusal names the file to fix. `factory validate`
-reports both as findings.
+splits them the same way: warnings, and findings that exit 1.
 
 Every top template (`top/initial`, `top/resumed`, `top/resumed-denovo`,
 `top/messages`) ends with a final definitions block:

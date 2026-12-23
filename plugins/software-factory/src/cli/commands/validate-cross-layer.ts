@@ -19,7 +19,12 @@ import {
 } from "../../kernel/config.js";
 import { modelCoverage } from "../../kernel/model-coverage.js";
 import { implicitSubscriptionSemaphores } from "../../kernel/semaphores.js";
-import { launchBinaries, nonModelFindings } from "../../kernel/preflight.js";
+import {
+  launchBinaries,
+  nonModelFindings,
+  promptWarning,
+  splitLaunchFindings,
+} from "../../kernel/preflight.js";
 import type {
   ConfigBundle,
   ConfigFiles,
@@ -134,13 +139,15 @@ export async function crossLayerFindings(
     ...(bundle.roots ? { roots: bundle.roots } : {}),
     ...(bundle.repoRoots ? { repoRoots: bundle.repoRoots } : {}),
   });
+  const { blocking, promptFindings } = splitLaunchFindings(nonModel.findings);
+  const prompts = promptFindings.map(promptWarning);
   const findings = [
-    ...nonModel.findings.map(
+    ...blocking.map(
       (finding) => `${finding.file}: ${finding.key}: ${finding.message}`,
     ),
     ...flowPromptFindings(bundle.process, bundle.processFile, bundle.target),
   ];
-  if (kind !== "run") return { findings, warnings: [] };
+  if (kind !== "run") return { findings, warnings: prompts };
   const coverage = await modelCoverage(bundle.configs.run, opts);
   const implicit = implicitSubscriptionSemaphores(bundle.configs).map(
     (declaration) =>
@@ -152,6 +159,7 @@ export async function crossLayerFindings(
       ...coverage.findings.map((finding) => `${abs}: ${finding}`),
     ],
     warnings: [
+      ...prompts,
       ...implicit,
       ...coverage.warnings.map((warning) => `${abs}: ${warning}`),
     ],

@@ -46,6 +46,7 @@ import {
   pinBuildOf,
   pinFinding,
   preflight,
+  promptWarning,
   sameRepoMultiRepoFindings,
   sandboxFindings,
   tmpHeadroom,
@@ -433,9 +434,7 @@ async function prepareRun(
     if (checked.bases) basePromises.push(checked.bases);
     await reportWarnings(store, [
       ...checked.warnings.map(warningText),
-      ...(checked.promptFindings ?? []).map(
-        (f) => `prompt contract: ${f.file}: ${f.key}: ${f.message}`,
-      ),
+      ...(checked.promptFindings ?? []).map(promptWarning),
     ]);
     await reportHeals(store, checked.healed ?? []);
     const runtime = await buildRuntime(
