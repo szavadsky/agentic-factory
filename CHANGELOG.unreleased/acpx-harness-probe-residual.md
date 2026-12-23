@@ -1,0 +1,1 @@
+- An acpx turn that receives only provider retry notices (a provider or network outage) now ends at the no-progress tier and falls back, instead of holding its seat until the abort timeout.

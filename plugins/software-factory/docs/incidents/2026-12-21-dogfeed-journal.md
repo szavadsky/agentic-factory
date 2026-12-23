@@ -853,3 +853,29 @@ escape path, and disposition.
     60 s cap): widened bound. `cicd-repair-9` (`1499344bf`) raised their
     per-case bounds to 180 s; no further per-case change. A later sweep red in
     either file is judged by the run alone.
+
+## 26. Provider retry notices held a silent turn to the abort wall
+
+- **Symptom:** during a network outage a turn with `noProgressMs` 60000 ended
+  on `abort timeout 300000ms exceeded` instead of the no-progress tier.
+- **Evidence:** the acpx stream carried only `session_info_update` frames with
+  `_meta["opencode/retry"]`, in pairs: the error (`provider.transport`,
+  `EAI_AGAIN`), then `null` when the next attempt starts.
+  `src/harness/acpx/turn/process-run.ts` counted every stdout chunk as
+  progress. A test emitting only such pairs ended on tier `abort` before the
+  fix.
+- **Class:** buggy (liveness notices counted as turn progress).
+- **Escape path:** `test/harness/acpx-turn-liveness.test.ts`, "ends a turn
+  receiving only provider retry notices at the no-progress tier" and "counts
+  genuine frames that arrive with retry notices as progress".
+- **Disposition:** fixed by `acpx-harness-probe-residual`. Only a complete line
+  that is not an `<agent>/retry` notice restarts the tiers; the tier still ends
+  the turn after three silent `noProgressMs` windows.
+- **Residual from entry 24** (`c-3926542f79`, debt
+  `01377-i4-infra-wait-default-implement-r1#1`): the five cases are buggy, fixed
+  there, and stay fixed. Their two files and the liveness file passed 28/28 in
+  five consecutive runs (32.2s-38.4s, load 5.7-10.8); none is quarantined and no
+  timing budget changed.
+- **Slow gates** (`fc-75a10a27d6`, `fc-c4e56cbbb5`, `fc-0b62ad3928`,
+  `fc-3768d3d089`, `fc-8c71e5dd9f`): `agent-flow` 930 pass, 0 fail;
+  `runtime-harness` 820 pass, 28 skip, 0 fail. No red remains.

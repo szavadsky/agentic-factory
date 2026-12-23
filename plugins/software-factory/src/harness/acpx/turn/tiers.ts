@@ -4,7 +4,7 @@ import { onNoProgress } from "../../silence-probe.js";
 import type { HarnessProbe } from "../../silence-probe-types.js";
 import type { TimeoutTier, TurnRequest } from "../../types.js";
 
-/** Consecutive unprobeable no-progress fires without stdout that end the turn instead of waiting for abort. */
+/** Consecutive unprobeable no-progress fires without progress that end the turn instead of waiting for abort. */
 const UNPROBEABLE_SILENCE_FIRES = 3;
 
 /** What the tier bounds ask of the run that owns the child and its exit path. */
@@ -28,11 +28,11 @@ export class AcpxTierBounds {
   private abortTimer: ReturnType<typeof setTimeout> | undefined;
   /** The probe engagement the timeout details name, once no-progress fired on the unprobeable session. */
   private probeEngagement: string | undefined;
-  /** No-progress fires since the last stdout chunk. */
+  /** No-progress fires since the last progress. */
   private silentFires = 0;
-  /** Stdout chunk count; a fire whose window saw progress is not silent. */
+  /** Progress count; a fire whose window saw progress is not silent. */
   private progressCount = 0;
-  /** When the last stdout chunk landed, for silence attribution. */
+  /** When the last progress landed, for silence attribution. */
   private lastProgressAtMs = Date.now();
   private abortDeadlineMs = 0;
 
@@ -59,8 +59,9 @@ export class AcpxTierBounds {
   }
 
   /**
-   * Records one stdout chunk: the first output answers the prompt and spends
-   * the response tier, and any output restarts the silent-fire count.
+   * Records one chunk of progress lines: the first output answers the prompt and spends
+   * the response tier, and any progress restarts the silent-fire count. Provider retry
+   * notices are not progress.
    */
   noteProgress(): void {
     if (this.responseTimer) clearTimeout(this.responseTimer);
@@ -106,13 +107,13 @@ export class AcpxTierBounds {
   /**
    * Mid-turn silence on acpx is unprobeable: a concurrent prompt is queued
    * until the tool ends. Each fire re-arms within the tier's bound, and
-   * consecutive fires with no stdout at all end the turn at the no-progress
+   * consecutive fires with no progress at all end the turn at the no-progress
    * tier, so the kernel walks to its fallback instead of waiting out the
-   * abort wall. Any stdout chunk restarts the count. While a tool call is
+   * abort wall. Any progress restarts the count. While a tool call is
    * open, silent fires count against the same bound: a dead tool hands off
    * at the no-progress tier in minutes instead of holding the seat until
-   * abort (any stdout chunk restarts the count, so a tool still streaming
-   * progress is undisturbed).
+   * abort (any progress restarts the count, so a tool still streaming
+   * is undisturbed).
    */
   private onNoProgressTimer = async (): Promise<void> => {
     if (this.hooks.ended()) return;
@@ -135,7 +136,7 @@ export class AcpxTierBounds {
       "unprobeable: no-progress silence, acpx never answers mid-turn";
     if (this.hooks.hasOpenToolCall()) {
       this.silentFires += 1;
-      this.probeEngagement = `unprobeable: no-progress silence, acpx never answers mid-turn; last stdout ${Math.round((Date.now() - this.lastProgressAtMs) / 1000)}s ago; open tool ${this.hooks.openToolCall?.() ?? "unknown"} silent ${this.silentFires} fire(s)`;
+      this.probeEngagement = `unprobeable: no-progress silence, acpx never answers mid-turn; last progress ${Math.round((Date.now() - this.lastProgressAtMs) / 1000)}s ago; open tool ${this.hooks.openToolCall?.() ?? "unknown"} silent ${this.silentFires} fire(s)`;
       this.reportDeadline();
       if (this.silentFires >= UNPROBEABLE_SILENCE_FIRES) {
         this.hooks.timeout("no-progress");

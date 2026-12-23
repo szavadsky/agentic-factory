@@ -92,6 +92,20 @@ function extractAdapterError(update: unknown): AcpxError | undefined {
   return raw ? adapterError(raw) : undefined;
 }
 
+/**
+ * A `session_info_update` with an adapter's `<agent>/retry` notice: set while
+ * the provider transport is retried, null when the next attempt starts. It
+ * repeats for as long as an outage lasts, so it is no turn progress.
+ */
+function isProviderRetry(frame: unknown): boolean {
+  const rpc = objectValue(frame);
+  if (rpc?.method !== "session/update") return false;
+  const update = objectValue(objectValue(rpc.params)?.update);
+  if (update?.sessionUpdate !== "session_info_update") return false;
+  const meta = objectValue(update._meta);
+  return !!meta && Object.keys(meta).some((key) => key.endsWith("/retry"));
+}
+
 /** A config name used as one path segment; ids and session names are caller text. */
 function segment(value: string): string {
   return value.replace(/[^A-Za-z0-9._-]/g, "_");
@@ -251,10 +265,12 @@ export class AcpxTranscriptParser {
     return title ? `${title} (${id})` : id;
   }
 
-  feedLine(line: string): void {
+  /** Applies one stdout line; false when it only reports a provider retry, which is no turn progress. */
+  feedLine(line: string): boolean {
     const frame = parseJsonLine(line);
-    if (frame === undefined) return;
+    if (frame === undefined) return true;
     this.feed(frame);
+    return !isProviderRetry(frame);
   }
 
   result(): AcpxTurnSummary {
