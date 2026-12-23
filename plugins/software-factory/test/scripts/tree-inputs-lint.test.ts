@@ -205,6 +205,72 @@ describe("tree inputs lint", () => {
     ]);
   });
 
+  it("fails a read through an environment however it is reached", () => {
+    expect(
+      addedSource([
+        'import { join } from "node:path";',
+        'import proc from "node:process";',
+        'import * as ns from "process";',
+        'import { env as bunEnv } from "bun";',
+        'const early = () => join(late.FACTORY_TREE_ROOT!, "tools/hoisted");',
+        "const { env } = process;",
+        'join(env.FACTORY_TREE_ROOT!, "tools/destructured");',
+        'join(globalThis.process.env.FACTORY_TREE_ROOT!, "tools/global");',
+        'join((process.env).FACTORY_TREE_ROOT!, "tools/parens");',
+        "const p = process;",
+        'join(p.env.FACTORY_TREE_ROOT!, "tools/alias");',
+        'join(((process as NodeJS.Process)?.["env"])!.FACTORY_TREE_ROOT!, "tools/wrapped");',
+        'join(global["process"].env.FACTORY_TREE_ROOT!, "tools/node-global");',
+        'join(proc.env.FACTORY_TREE_ROOT!, "tools/default");',
+        'join(ns.env.FACTORY_TREE_ROOT!, "tools/namespace");',
+        'join(bunEnv.FACTORY_TREE_ROOT!, "tools/bun");',
+        "const { process: q } = globalThis;",
+        "const { env: renamed = {} } = q;",
+        'join(renamed.FACTORY_TREE_ROOT!, "tools/renamed");',
+        "const { env: { FACTORY_TREE_ROOT: nested } } = process;",
+        'join(nested!, "tools/nested");',
+        "const late = p.env;",
+      ]),
+    ).toEqual([
+      "5 reads tools/hoisted",
+      "7 reads tools/destructured",
+      "8 reads tools/global",
+      "9 reads tools/parens",
+      "11 reads tools/alias",
+      "12 reads tools/wrapped",
+      "13 reads tools/node-global",
+      "14 reads tools/default",
+      "15 reads tools/namespace",
+      "16 reads tools/bun",
+      "19 reads tools/renamed",
+      "21 reads tools/nested",
+    ]);
+  });
+
+  it("fails a root it cannot follow out of an aliased environment", () => {
+    const unchecked =
+      "uses FACTORY_TREE_ROOT other than to join literal segments onto it (unchecked)";
+    expect(
+      addedSource([
+        "const { env } = process;",
+        "fs.readdirSync(env.FACTORY_TREE_ROOT!);",
+        "export const { FACTORY_TREE_ROOT } = globalThis.process.env;",
+      ]),
+    ).toEqual([`2 ${unchecked}`, `3 ${unchecked}`]);
+  });
+
+  it("passes a tree root held by something other than the environment", () => {
+    expect(
+      addedSource([
+        'import { join } from "node:path";',
+        "const { env } = config;",
+        'join(env.FACTORY_TREE_ROOT, "tools");',
+        'join(config.process.env.FACTORY_TREE_ROOT, "tools");',
+        'join(process.FACTORY_TREE_ROOT, "tools");',
+      ]),
+    ).toEqual([]);
+  });
+
   it("fails an INTENT.md link outside the covered trees, present or not", () => {
     withRepo((repo) => {
       const pkg = coveredTree(repo);

@@ -16,8 +16,20 @@ export type TreeRead = { line: number } & (
 
 type Finding = { node: Node } & ({ rel: string } | { unchecked: string });
 
+/**
+ * What a value holds on the way to the tree root: the global object, `process`,
+ * another object with an `env` (`Bun`, `import.meta`), an environment, or the
+ * root itself.
+ */
+type Held = "global" | "process" | "runtime" | "env" | "root";
+
 const TREE_ROOT = "FACTORY_TREE_ROOT";
-const ENV_OBJECTS = new Set(["process.env", "Bun.env", "import.meta.env"]);
+/** Unbound names that lead to the environment. */
+const GLOBALS = new Map<string, Held>([
+  ["globalThis", "global"],
+  ["global", "global"],
+  ["Bun", "runtime"],
+]);
 const TREE_FILE_MODULE = /(^|\/)tree-file(\.[jt]s)?$/;
 const WORKFLOW_LINT_MODULE = /(^|\/)ci-workflow-lint(\.[jt]s)?$/;
 const PATH_MODULE = /^(node:)?path$/;
@@ -26,12 +38,23 @@ const PROCESS_MODULE = /^(node:)?process$/;
 const VALUE_USE = "hands treeFile on as a value";
 const TREE_ROOT_USE = `uses ${TREE_ROOT} other than to join literal segments onto it`;
 
+/** Expressions that leave the value of their `expression` as it is. */
+const WRAPPERS = new Set<Node["type"]>([
+  "TSNonNullExpression",
+  "TSAsExpression",
+  "TSSatisfiesExpression",
+  "ParenthesizedExpression",
+  "ChainExpression",
+]);
+
 /** The local names a source's static imports give what the scan follows. */
 interface Bindings {
   treeFile: Set<string>;
   treeFileModule: Set<string>;
   path: Set<string>;
   pathMethod: Map<string, "join" | "resolve">;
+  /** Names bound to `process`, the global itself included. */
+  process: Set<string>;
   env: Set<string>;
   /**
    * `workflowProblems`, which may take `treeFile` as its resolver: it resolves
@@ -61,9 +84,19 @@ function bindName(
     } else if (name === "posix") names.path.add(local);
   } else if (PROCESS_MODULE.test(from)) {
     if (name === "env") names.env.add(local);
+    else if (name === "default") names.process.add(local);
+  } else if (from === "bun") {
+    if (name === "env") names.env.add(local);
   } else if (WORKFLOW_LINT_MODULE.test(from)) {
     if (name === "workflowProblems") names.workflowProblems.add(local);
   }
+}
+
+/** Records `local`, a default or namespace import of the module `from`. */
+function bindModule(names: Bindings, from: string, local: string): void {
+  if (TREE_FILE_MODULE.test(from)) names.treeFileModule.add(local);
+  else if (PATH_MODULE.test(from)) names.path.add(local);
+  else if (PROCESS_MODULE.test(from)) names.process.add(local);
 }
 
 function importBindings(parsed: ParsedSource): Bindings {
@@ -72,6 +105,7 @@ function importBindings(parsed: ParsedSource): Bindings {
     treeFileModule: new Set(),
     path: new Set(),
     pathMethod: new Map(),
+    process: new Set(["process"]),
     env: new Set(),
     workflowProblems: new Set(),
   };
@@ -85,11 +119,7 @@ function importBindings(parsed: ParsedSource): Bindings {
         const name =
           imported.type === "Identifier" ? imported.name : imported.value;
         bindName(names, from, name, local);
-      } else if (TREE_FILE_MODULE.test(from)) {
-        names.treeFileModule.add(local);
-      } else if (PATH_MODULE.test(from)) {
-        names.path.add(local);
-      }
+      } else bindModule(names, from, local);
     }
   }
   return names;
@@ -217,28 +247,88 @@ function propertyName(node: Node): string | null {
   return node.property.type === "Identifier" ? node.property.name : null;
 }
 
-function isEnv(scan: Scan, node: Node): boolean {
-  if (node.type === "Identifier") return scan.names.env.has(node.name);
-  return ENV_OBJECTS.has(scan.parsed.source.slice(node.start, node.end));
+/** What `key` of an object holding `owner` holds. */
+function heldMember(
+  owner: Held | undefined,
+  key: string | null,
+): Held | undefined {
+  switch (owner) {
+    case "global":
+      if (key === "process") return "process";
+      return key === "Bun" ? "runtime" : undefined;
+    case "process":
+    case "runtime":
+      return key === "env" ? "env" : undefined;
+    case "env":
+      return key === TREE_ROOT ? "root" : undefined;
+    default:
+      return undefined;
+  }
 }
 
-function isTreeRootMember(scan: Scan, node: Node): boolean {
+/** What an expression holds, however it is spelled. */
+function held(scan: Scan, node: Node): Held | undefined {
+  if (WRAPPERS.has(node.type)) {
+    return held(scan, (node as Node & { expression: Node }).expression);
+  }
+  switch (node.type) {
+    case "Identifier":
+      if (scan.names.process.has(node.name)) return "process";
+      if (scan.names.env.has(node.name)) return "env";
+      return GLOBALS.get(node.name);
+    case "MetaProperty":
+      return "runtime";
+    case "MemberExpression":
+      return heldMember(held(scan, node.object), propertyName(node));
+    default:
+      return undefined;
+  }
+}
+
+/** Each name `pattern` binds out of a value holding `value`, with its holding. */
+function* bound(
+  pattern: Node,
+  value: Held | undefined,
+): Generator<[Extract<Node, { type: "Identifier" }>, Held]> {
+  if (value === undefined) return;
+  if (pattern.type === "Identifier") {
+    yield [pattern, value];
+  } else if (pattern.type === "AssignmentPattern") {
+    yield* bound(pattern.left, value);
+  } else if (pattern.type === "ObjectPattern") {
+    for (const property of pattern.properties) {
+      if (property.type !== "Property") continue;
+      const { key } = property;
+      const name =
+        key.type === "Identifier" && !property.computed
+          ? key.name
+          : stringValue(key);
+      yield* bound(property.value, heldMember(value, name));
+    }
+  }
+}
+
+/** Records the aliases of `process` or an environment that `node` declares. */
+function bindAliases(scan: Scan, node: Node): void {
+  if (node.type !== "VariableDeclarator" || node.init === null) return;
+  for (const [id, value] of bound(node.id, held(scan, node.init))) {
+    if (value === "process") scan.names.process.add(id.name);
+    else if (value === "env") scan.names.env.add(id.name);
+  }
+}
+
+function isExported(parsed: ParsedSource, declarator: Node): boolean {
+  const declaration = parsed.parent.get(declarator);
   return (
-    node.type === "MemberExpression" &&
-    propertyName(node) === TREE_ROOT &&
-    isEnv(scan, node.object)
+    declaration !== undefined &&
+    parsed.parent.get(declaration)?.type === "ExportNamedDeclaration"
   );
 }
 
 /** Whether `parent` evaluates to `child`'s value. */
 function passesThrough(parent: Node, child: Node): boolean {
+  if (WRAPPERS.has(parent.type)) return true;
   switch (parent.type) {
-    case "TSNonNullExpression":
-    case "TSAsExpression":
-    case "TSSatisfiesExpression":
-    case "ParenthesizedExpression":
-    case "ChainExpression":
-      return true;
     case "LogicalExpression":
       return parent.operator !== "&&" || parent.right === child;
     case "ConditionalExpression":
@@ -306,14 +396,10 @@ function treeRootUse(scan: Scan, source: Node): void {
       break;
     case "AssignmentExpression":
       // Written over, or saved back into the environment.
-      if (parent.left === node || isTreeRootMember(scan, parent.left)) return;
+      if (parent.left === node || held(scan, parent.left) === "root") return;
       break;
     case "VariableDeclarator": {
-      const declaration = parents.get(parent);
-      const exported =
-        declaration !== undefined &&
-        parents.get(declaration)?.type === "ExportNamedDeclaration";
-      if (parent.id.type === "Identifier" && !exported) {
+      if (parent.id.type === "Identifier" && !isExported(scan.parsed, parent)) {
         followBinding(scan, parent.id);
         return;
       }
@@ -368,24 +454,19 @@ function followBinding(
 
 /** `FACTORY_TREE_ROOT` taken off the environment at `node`, if it is. */
 function treeRootSources(scan: Scan, node: Node): void {
-  if (isTreeRootMember(scan, node)) {
-    treeRootUse(scan, node);
+  if (node.type === "MemberExpression") {
+    if (held(scan, node) === "root") treeRootUse(scan, node);
     return;
   }
   if (node.type !== "VariableDeclarator" || node.id.type !== "ObjectPattern") {
     return;
   }
-  if (node.init === null || !isEnv(scan, node.init)) return;
-  for (const property of node.id.properties) {
-    if (property.type !== "Property") continue;
-    const { key } = property;
-    const name = key.type === "Identifier" ? key.name : stringValue(key);
-    if (name !== TREE_ROOT) continue;
-    const value =
-      property.value.type === "AssignmentPattern"
-        ? property.value.left
-        : property.value;
-    if (value.type === "Identifier") followBinding(scan, value);
+  if (node.init === null) return;
+  for (const [id, value] of bound(node.id, held(scan, node.init))) {
+    if (value !== "root") continue;
+    if (isExported(scan.parsed, node)) {
+      scan.findings.push({ node: id, unchecked: TREE_ROOT_USE });
+    } else followBinding(scan, id);
   }
 }
 
@@ -394,16 +475,9 @@ export function treeReads(file: string, source: string): TreeRead[] {
   if (!/treeFile|tree-file|FACTORY_TREE_ROOT/.test(source)) return [];
   const parsed = parseSource(file, source);
   const scan: Scan = { parsed, names: importBindings(parsed), findings: [] };
+  // Every alias first: a hoisted function may read one declared below it.
+  for (const node of parsed.nodes) bindAliases(scan, node);
   for (const node of parsed.nodes) {
-    // `const env = process.env`: declared before any use, so seen first.
-    if (
-      node.type === "VariableDeclarator" &&
-      node.id.type === "Identifier" &&
-      node.init !== null &&
-      isEnv(scan, node.init)
-    ) {
-      scan.names.env.add(node.id.name);
-    }
     treeFileUses(scan, node);
     indirectImports(scan, node);
     treeRootSources(scan, node);
