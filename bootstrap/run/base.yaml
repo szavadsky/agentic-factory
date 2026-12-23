@@ -9,8 +9,9 @@
 # second, silently overridden source.
 #
 # Model policy (owner order): agy helium primaries, pool 2; opencode free
-# ember-free max, opencode-only, pool 2 (qa primary); opencode-go paid ember
-# + deepseek max on omp, pool 5, with opencode-harness-go pool 2 fallthrough
+# subq-savant-free max, opencode-only, pool 2 (qa primary, fallback the
+# OpenCode Go free subq-savant route); opencode-go paid ember + deepseek
+# max on omp, pool 5, with opencode-harness-go pool 2 fallthrough
 # to the omp leg: the opencode harness reaches its own OpenCode Go workspace
 # key, so the CLI key answering quota falls through to the omp leg (omp rotates
 # its keys and stays available); claude opus 5.6 xhigh on omp only, pool 2
@@ -20,7 +21,7 @@
 # on omp, implementer(+b) helium→sonnet→deepseek, escalation sol high,
 # codereviewer deepseek max on omp with opencode fallback, plan-reviewer
 # astra high (fallback omp opus 5.6 xhigh), reviewer deepseek max,
-# plan-checker deepseek max, qa free ember→paid ember fallbacks,
+# plan-checker deepseek max, qa free subq→Go free subq→omp paid ember,
 # pm/digest/intent/steward/pack-preparer/assess/researcher paid ember on omp;
 # overall parallel max 4.
 aliases:
@@ -116,12 +117,12 @@ aliases:
         subscription: opencode-harness-go
   qa:
     harness: opencode
-    model: opencode/muse-ember-1.1-free
+    model: opencode/subq-savant-1.4-free
     effort: max
     subscription: opencode-go-free
     fallbacks:
       - harness: opencode
-        model: opencode-go/muse-ember-1.1
+        model: opencode-go/subq-savant-1.4-free
         effort: max
         subscription: opencode-harness-go
       - harness: omp
@@ -273,14 +274,12 @@ scouts:
 # Prices come from the harness or OpenRouter's model list (cached locally);
 # nothing is hardcoded here. OpenRouter spells point releases with a dot (5.6)
 # while the short alias and the omp ids use a dash (5-6), so they map explicitly
-# to the dotted row. The free ember id maps to the paid-equivalent
-# meta/muse-ember-1.1 row while free-tier turns stay $0 in both columns.
-# opencode-go/deepseek-v4.1-flash is mapped to DeepSeek's canonical
-# deepseek/deepseek-v4.1-flash-1214 row rather than OpenRouter's bare alias.
+# to the dotted row. opencode-go/deepseek-v4.1-flash is mapped to
+# DeepSeek's canonical deepseek/deepseek-v4.1-flash-1214 row rather than
+# OpenRouter's bare alias.
 priceIds:
   anthropic/claude-opus-5-6: anthropic/claude-opus-5.6
   anthropic/claude-sonnet-5-6: anthropic/claude-sonnet-5.6
-  opencode/muse-ember-1.1-free: meta/muse-ember-1.1
   opencode-go/deepseek-v4.1-flash: deepseek/deepseek-v4.1-flash-1214
   opencode-go/muse-ember-1.1: meta/muse-ember-1.1
   openai-codex/gpt-6.2-sol: openai/gpt-6.2-sol
