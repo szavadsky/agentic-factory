@@ -481,6 +481,7 @@
         "test/kernel/steer-window.test.ts",
         "test/kernel/store-backends-config.test.ts",
         "test/kernel/store-tmp-siblings.test.ts",
+        "test/kernel/store-writer-processes.test.ts",
         "test/kernel/store-backends-operator-edit.test.ts",
         "test/kernel/store-backends-steer.test.ts",
         "test/kernel/store-backends-store-conflict.test.ts",
