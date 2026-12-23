@@ -3,7 +3,8 @@
  * since the last successful codereview (goal start when none succeeded) records
  * a skip step instead of a codereview turn. The rule fails open: a merge record
  * naming a planned commit may have published it, so it counts as a landing even
- * when unsettled, and being wrong costs one redundant review.
+ * when unsettled, as does an older one that may have published after that
+ * review started; being wrong costs one redundant review.
  */
 import { git } from "../core/git/exec.js";
 import { recordedPackHashes } from "./boundary-context.js";
@@ -42,6 +43,28 @@ function mayHaveLanded(record: StepRecord): boolean {
 }
 
 /**
+ * Whether a merge record older than `review` may have published after the review
+ * read the code: sealed after the review started, or unsettled and no record of
+ * its task landed. Unsettled is open, or closed as a crash with its plan intact
+ * (recovery may still publish it; a rollback clears `refMoves`).
+ */
+function mayPublishAfter(
+  record: StepRecord,
+  review: StepRecord,
+  records: readonly StepRecord[],
+): boolean {
+  if (record.endedAt !== undefined) {
+    if (record.endedAt > review.startedAt) return true;
+    if (record.stop?.kind !== "infra" || record.refMoves?.length === 0)
+      return false;
+  }
+  return !records.some(
+    (other) =>
+      other.step === "merge" && other.ok === true && other.slug === record.slug,
+  );
+}
+
+/**
  * Records and reports the skip when this codereview step may be skipped; returns
  * false when the configured review turn must run.
  */
@@ -51,7 +74,15 @@ export async function skipCodereview(
   if (steerTriggered(context)) return false;
   const records = [...context.records].sort(bySeq);
   const reviewed = records.findLastIndex(successfulCodereview);
-  if (records.some((record, i) => i > reviewed && mayHaveLanded(record)))
+  const review = records[reviewed];
+  if (
+    records.some(
+      (record, i) =>
+        mayHaveLanded(record) &&
+        (i > reviewed ||
+          (review !== undefined && mayPublishAfter(record, review, records))),
+    )
+  )
     return false;
 
   // Nothing landed since the review, so the newest landing is one it covered.
@@ -76,9 +107,9 @@ export async function skipCodereview(
     );
     if (onBranch.code !== 0) continue;
     const since =
-      reviewed < 0
+      review === undefined
         ? "goal start"
-        : `the last successful codereview (record seq ${records[reviewed]!.seq})`;
+        : `the last successful codereview (record seq ${review.seq})`;
     await context.runtime.store.appendRecord(
       scriptMeta(context.iteration, "codereview-skip"),
       {

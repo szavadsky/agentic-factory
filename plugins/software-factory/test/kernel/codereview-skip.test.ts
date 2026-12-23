@@ -154,6 +154,47 @@ async function seedMerge(fx: Fixture, end: RecordEnd): Promise<void> {
   await fx.runtime.store.appendRecord(mergeMeta(), end);
 }
 
+/**
+ * Opens a merge that planned a child of HEAD; `publish` moves the integration
+ * ref to it. Without `journaled` the record carries no ref moves (legacy).
+ */
+async function startPlannedMerge(fx: Fixture, journaled = true) {
+  const from = head(fx.repo);
+  const tree = fx.repo.git(["rev-parse", "HEAD^{tree}"]).stdout;
+  const to = fx.repo.git([
+    "commit-tree",
+    tree,
+    "-p",
+    from,
+    "-m",
+    "plan",
+  ]).stdout;
+  const ref = `refs/heads/${fx.runtime.paths.integrationBranch}`;
+  const turn = await fx.runtime.store.startRecord({
+    ...mergeMeta(),
+    commit: to,
+    ...(journaled
+      ? { refMoves: [{ repoRoot: fx.repo.dir, ref, from, to }] }
+      : {}),
+  });
+  return { turn, to, publish: () => fx.repo.git(["update-ref", ref, to]) };
+}
+
+/** A crash-closed merge, reviewed, and only then published. */
+async function publishCrashedAfterReview(
+  fx: Fixture,
+  journaled: boolean,
+): Promise<void> {
+  await seedBaseline(fx);
+  const merge = await startPlannedMerge(fx, journaled);
+  await merge.turn.finish({
+    ok: false,
+    stop: { kind: "infra", cause: "crash" },
+  });
+  await seedReview(fx);
+  merge.publish();
+}
+
 interface Case {
   name: string;
   seed: (fx: Fixture, sibling: TmpRepo) => Promise<void>;
@@ -201,6 +242,35 @@ const skips: (Case & { since: string })[] = [
     seed: async (fx, sibling) => {
       await seedBaseline(fx);
       await seedMerge(fx, { ok: true, commit: commitFile(sibling, "beta") });
+      await seedReview(fx);
+    },
+    since: "the last successful codereview",
+  },
+  {
+    name: "a crashed merge rolled back before the last review",
+    seed: async (fx) => {
+      await seedBaseline(fx);
+      await seedMerge(fx, {
+        ok: false,
+        stop: { kind: "infra", cause: "crash" },
+        commit: sideCommit(fx.repo),
+        refMoves: [],
+      });
+      await seedReview(fx);
+    },
+    since: "the last successful codereview",
+  },
+  {
+    name: "a crashed merge whose task landed before the last review",
+    seed: async (fx) => {
+      await seedBaseline(fx);
+      const merge = await startPlannedMerge(fx);
+      await merge.turn.finish({
+        ok: false,
+        stop: { kind: "infra", cause: "crash" },
+      });
+      merge.publish();
+      await seedMerge(fx, { ok: true, commit: merge.to });
       await seedReview(fx);
     },
     since: "the last successful codereview",
@@ -284,6 +354,35 @@ const runs: Case[] = [
       await seedMerge(fx, { ok: true, commit: sideCommit(fx.repo) });
       await seedReview(fx);
     },
+  },
+  {
+    name: "a merge open during the last review, published after it",
+    seed: async (fx) => {
+      await seedBaseline(fx);
+      const merge = await startPlannedMerge(fx);
+      await seedReview(fx);
+      merge.publish();
+    },
+  },
+  {
+    name: "a merge in flight during the last review, sealed after it",
+    seed: async (fx) => {
+      await seedBaseline(fx);
+      const merge = await startPlannedMerge(fx);
+      await seedReview(fx);
+      merge.publish();
+      // Record stamps have millisecond resolution.
+      await Bun.sleep(2);
+      await merge.turn.finish({ ok: true });
+    },
+  },
+  {
+    name: "a journaled crash move published after the last review",
+    seed: (fx) => publishCrashedAfterReview(fx, true),
+  },
+  {
+    name: "a legacy crashed merge published after the last review",
+    seed: (fx) => publishCrashedAfterReview(fx, false),
   },
 ];
 
