@@ -26,6 +26,11 @@ const VOLATILE_UNSTRUCTURED_THRESHOLD = 2;
 
 const LEDGER_PREEXISTING_PREFIX = "ledger\u0000";
 
+/** Signature prefix of one console line of a red that named no failure. */
+const LINE_SIGNATURE = "line: ";
+/** Signature prefix of a whole multi-line console red, see `consoleOutputIdentity`. */
+const OUTPUT_SIGNATURE = "output: ";
+
 const ISO_TIMESTAMP =
   /\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?\b/g;
 const RFC_DATE =
@@ -68,14 +73,20 @@ export function ledgerEntryKey(gate: string, fingerprint: string): string {
   return `${gate}\u0000${fingerprint}`;
 }
 
-/** Fingerprints of unstructured ledger entries for `gate` not resolved by a pass. */
+/**
+ * Fingerprints of unstructured ledger entries for `gate` not resolved by a
+ * pass. Whole-output entries are counted apart from line entries, so neither
+ * kind makes the other look volatile.
+ */
 export function openUnstructuredForGate(
   entries: Iterable<GateLedgerEntry>,
   gate: string,
+  opts: { outputs?: boolean } = {},
 ): Set<string> {
   const out = new Set<string>();
   for (const entry of entries) {
     if (entry.gate !== gate || !entry.unstructured) continue;
+    if (isOutputIdentity(entry) !== (opts.outputs ?? false)) continue;
     if (entry.state === "open" || !entry.resolvedByPass) {
       out.add(entry.fingerprint);
     }
@@ -206,7 +217,7 @@ export function ledgerCheckIdentities(
   for (const cleaned of gateDiagnosticLines(check)) {
     const stripped = stripTimestamps(cleaned);
     if (!hasMeaningfulText(stripped)) continue;
-    const sig = `line: ${stripped}`;
+    const sig = `${LINE_SIGNATURE}${stripped}`;
     items.push({
       gate,
       fingerprint: gateSignatureKey(gate, sig),
@@ -257,6 +268,82 @@ export function applyVolatileFallback(
     };
   });
   return deduplicateIdentities(mapped);
+}
+
+function hasSignaturePrefix(
+  item: Pick<GateFailureIdentity, "gate" | "fingerprint">,
+  prefix: string,
+): boolean {
+  return item.fingerprint.startsWith(gateSignatureKey(item.gate, prefix));
+}
+
+/** Whether an identity names a whole console output rather than one line. */
+export function isOutputIdentity(
+  item: Pick<GateFailureIdentity, "gate" | "fingerprint">,
+): boolean {
+  return hasSignaturePrefix(item, OUTPUT_SIGNATURE);
+}
+
+/**
+ * The one identity of a multi-line console red, from its line identities. An
+ * exit code does not say which line is the failure, so a flip belongs to the
+ * output as a whole; line order is ignored because parallel steps interleave.
+ * Undefined when a report named the failures or one line already names the red.
+ */
+export function consoleOutputIdentity(
+  items: readonly GateFailureIdentity[],
+): GateFailureIdentity | undefined {
+  const last = items.at(-1);
+  if (
+    !last ||
+    items.length < 2 ||
+    !items.every((item) => hasSignaturePrefix(item, LINE_SIGNATURE))
+  ) {
+    return undefined;
+  }
+  const lines = items.map((item) => item.fingerprint).sort();
+  const hash = fingerprintText(lines.join("\n"), { lowercase: false });
+  return {
+    gate: last.gate,
+    fingerprint: gateSignatureKey(last.gate, `${OUTPUT_SIGNATURE}${hash}`),
+    unstructured: true,
+    label: `${items.length} output lines, last ${last.label}`,
+  };
+}
+
+/**
+ * Flip identities with each gate's console lines collapsed to its whole
+ * output. Lines that all have an open owner stay separate: that failure is
+ * already routed, and a new identity would route it a second time.
+ */
+export function collapseConsoleLines(
+  identities: readonly GateFailureIdentity[],
+  ledger: ReadonlyMap<string, GateLedgerEntry>,
+): GateFailureIdentity[] {
+  const byGate = Map.groupBy(identities, (identity) => identity.gate);
+  return [...byGate.values()].flatMap((items) => {
+    const output = consoleOutputIdentity(items);
+    const routed = items.every(
+      (item) =>
+        ledger.get(ledgerEntryKey(item.gate, item.fingerprint))?.state ===
+        "open",
+    );
+    return output && !routed ? [output] : items;
+  });
+}
+
+/**
+ * Whether `known` holds every failure identity of a red check, or the whole
+ * console output it repeats.
+ */
+export function isKnownRed(
+  check: CheckResult,
+  known: (identity: GateFailureIdentity) => boolean,
+): boolean {
+  const identities = ledgerCheckIdentities(check);
+  if (identities.every(known)) return true;
+  const output = consoleOutputIdentity(identities);
+  return output !== undefined && known(output);
 }
 
 /** Stable fingerprint for a dev-raised CI/CD concern targeting a specific test file. */

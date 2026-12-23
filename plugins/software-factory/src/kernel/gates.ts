@@ -13,7 +13,7 @@ import {
   type Semaphores,
 } from "../core/semaphores.js";
 import {
-  ledgerCheckIdentities,
+  isKnownRed,
   ledgerPreexistingKey,
 } from "./gate-identity-ledger-identities.js";
 import {
@@ -463,8 +463,8 @@ export function newGateFailures(
           )
         : [...identities].some((identity) => !preexisting.has(identity));
     if (!rawUnmatched) return false;
-    return ledgerCheckIdentities(check).some(
-      (id) => !preexisting.has(ledgerPreexistingKey(id.gate, id.fingerprint)),
+    return !isKnownRed(check, (id) =>
+      preexisting.has(ledgerPreexistingKey(id.gate, id.fingerprint)),
     );
   });
 }
