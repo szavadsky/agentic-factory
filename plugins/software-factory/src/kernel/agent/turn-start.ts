@@ -87,6 +87,7 @@ function makeTurnPromptFor(
     variant: PromptVariant,
     note?: string,
     changes?: readonly ReferencedChange[],
+    inlineOnly = false,
   ): ChainInstruction => {
     const fragment = firstAskFragment(
       runtime.prompts,
@@ -98,7 +99,7 @@ function makeTurnPromptFor(
         fragment,
         () => prompts.render(fragment, renderVars),
         note,
-        prompts.placeholders(fragment, renderVars),
+        inlineOnly ? [] : prompts.placeholders(fragment, renderVars),
         changes,
       ),
       onDelivered: baseline.onDelivered,
