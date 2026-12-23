@@ -4,6 +4,7 @@ import path from "node:path";
 import { commitAll } from "../../src/core/git/commit.js";
 import { git } from "../../src/core/git/exec.js";
 import { Repo } from "../../src/core/git/repo.js";
+import { commitStep } from "../../src/kernel/flow-commit.js";
 import { stagePendingMerges } from "../../src/kernel/flow-pending.js";
 import type { StepRun } from "../../src/kernel/flow-types.js";
 import { gateScratchDirs } from "../../src/kernel/gate-command.js";
@@ -17,6 +18,7 @@ import type {
   StepRecord,
 } from "../../src/kernel/types.js";
 import { goalPaths } from "../helpers/goal-paths.js";
+import { treeFile } from "../helpers/run-configs.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
@@ -362,4 +364,40 @@ describe("gate scratch staging across all three staging sites", () => {
       }
     },
   );
+
+  it("a review turn's commit omits its .review-tmp copies under this repository's ignore rules", async () => {
+    const rules = treeFile(".gitignore");
+    if (rules === undefined) throw new Error("tree carries no .gitignore");
+    tmpRepo.writeFile(".gitignore", fs.readFileSync(rules, "utf8"));
+    tmpRepo.writeFile("work.txt", "v1\n");
+    tmpRepo.commit("seed", [".gitignore", "work.txt"]);
+    for (const copy of [
+      ".review-tmp/base/prompt.md",
+      ".review-tmp/renders.json",
+      "plugins/software-factory/.review-tmp/goal/prompt.md",
+    ]) {
+      tmpRepo.writeFile(copy, "scratch copy\n");
+    }
+    tmpRepo.writeFile("work.txt", "v2\n");
+    tmpRepo.writeFile("added.txt", "new\n");
+
+    const end = await commitStep(
+      runtimeFor(tmpRepo, goalPaths(tmpRepo.dir, tmpDir)),
+      { iteration: 1, slug: SLUG, round: 1 },
+      tmpRepo.dir,
+      `factory: ${SLUG} review r1`,
+    );
+
+    if (!end.commit) throw new Error("expected review turn commit");
+    const committed = tmpRepo.git([
+      "show",
+      "--name-only",
+      "--format=",
+      end.commit,
+    ]).stdout;
+    expect(committed.trim().split("\n").sort()).toEqual([
+      "added.txt",
+      "work.txt",
+    ]);
+  });
 });

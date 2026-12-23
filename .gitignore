@@ -239,3 +239,6 @@ __marimo__/
 # commits must not carry it (INTENT WorkspaceCleanlinessHeuristic hard floor).
 /skills/system/
 
+# review-turn scratch copies; the turn-end commit stages with `git add -A` and must not carry them.
+.review-tmp/
+
