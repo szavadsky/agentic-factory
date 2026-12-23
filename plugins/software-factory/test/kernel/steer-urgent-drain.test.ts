@@ -73,7 +73,7 @@ describe("urgent steers arriving mid-PM-turn", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("drains before admitting ready tasks when an urgent steer drops at the end of a PM turn", async () => {
     const { repo, runtime, harness } = await setupScope({ overall: 1 });
@@ -102,7 +102,7 @@ describe("urgent steers arriving mid-PM-turn", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("drains when an urgent steer arrives during a wave-end stall PM turn without running plancheck", async () => {
     const { repo, runtime, harness } = await setupScope({ overall: 1 });
@@ -149,7 +149,7 @@ describe("urgent steers arriving mid-PM-turn", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("drains when an urgent steer with boundary prose arrives during an implement turn", async () => {
     const { repo, runtime, harness } = await setupScope({ overall: 1 });
@@ -175,5 +175,5 @@ describe("urgent steers arriving mid-PM-turn", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

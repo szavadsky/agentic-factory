@@ -197,7 +197,7 @@ describe("launch ledger signal ownership", () => {
     reapLaunchLedger(lockPath);
     expect(fs.existsSync(ledgerPath)).toBe(false);
     expect(await waitDead([sleepPid])).toEqual([]);
-  }, 30_000);
+  });
 
   it("keeps the ledger when a live group's ownership cannot be read", async () => {
     const sleepPid = spawnSleepGroup();

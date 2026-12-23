@@ -116,7 +116,6 @@ describe("resume is normal dispatch — relaunch", () => {
         repo.cleanup();
       }
     },
-    120_000,
   );
 
   it("an interrupt inside the boundary resumes the iteration and dispatches its tasks", async () => {
@@ -162,7 +161,7 @@ describe("resume is normal dispatch — relaunch", () => {
       restoreWarn();
       repo.cleanup();
     }
-  }, 120_000);
+  });
 });
 
 /** Runs the first launch to a clean SIGINT during alpha's review, then leaves beta's implement turn open. */

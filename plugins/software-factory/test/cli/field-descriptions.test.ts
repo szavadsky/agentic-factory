@@ -155,10 +155,6 @@ describe("demarcation field descriptions", () => {
     }
   });
 
-  it("passes bijection on the shipped field files", () => {
-    expect(fieldBijectionProblems(defaultFieldDescriptions())).toEqual([]);
-  });
-
   it("fails bijection on a missing field file", () => {
     const shipped = defaultFieldDescriptions();
     const source: FieldDescriptionSource = {

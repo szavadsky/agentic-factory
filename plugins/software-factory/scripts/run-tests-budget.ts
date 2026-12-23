@@ -16,8 +16,8 @@ export const DEFAULT_SUITE_TIMEOUT_SEC = 1800;
 
 /**
  * Default bounded headroom (seconds) reserved for the single focused retry of
- * red files: 2x bun's 60s per-test timeout, covering observed focused retries
- * under concurrent gate load without starving a 900s gate's sweep.
+ * red files: two minutes, covering observed focused retries under concurrent
+ * gate load without starving a 900s gate's sweep.
  */
 export const DEFAULT_RETRY_HEADROOM_SEC = 120;
 

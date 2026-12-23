@@ -251,7 +251,7 @@ function registerIterationMetricsPart1(): void {
     } finally {
       repo.cleanup();
     }
-  }, 60_000);
+  });
 }
 
 function registerIterationMetricsPart2(): void {

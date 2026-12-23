@@ -101,7 +101,7 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart1(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerParkedContinuationSyncsToTheIntegrationHeadPart2(): void {
@@ -160,7 +160,7 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerParkedContinuationSyncsToTheIntegrationHeadPart3(): void {
@@ -205,7 +205,6 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart3(): void {
         cleanupFlowRepo(repo);
       }
     },
-    60_000,
   );
 }
 
@@ -222,7 +221,7 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart4(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it.skipIf(process.platform === "win32")(
     "parks base-conflict when markers remain after the first resolve turn",
@@ -241,7 +240,6 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart4(): void {
         cleanupFlowRepo(repo);
       }
     },
-    60_000,
   );
 }
 
@@ -303,5 +301,5 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart5(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }

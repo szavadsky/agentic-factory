@@ -121,7 +121,7 @@ describe("readiness timeout retry", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("retries a failed task step by default while other ready tasks dispatch, charging no turn", async () => {
     const { repo, goal } = setupFlowRepo({});
@@ -185,7 +185,7 @@ describe("readiness timeout retry", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("retries a persistently failing task with growing pauses until the wait limit", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -232,5 +232,5 @@ describe("readiness timeout retry", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

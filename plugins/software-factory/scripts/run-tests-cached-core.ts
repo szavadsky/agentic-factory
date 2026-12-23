@@ -42,7 +42,7 @@ export const TREE_INPUTS: readonly string[] = [
   ".gitignore",
   ".github/workflows/ci.yml",
   "INTENT.md",
-  // The intent test follows INTENT.md's links into these.
+  // INTENT.md's link targets; tree-inputs-lint.ts requires each covered.
   "docs/DESIGN.md",
   "docs/intent",
   "bootstrap",

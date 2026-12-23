@@ -470,7 +470,7 @@ describe("advisory task checks", () => {
         ).toBe(true);
       },
     });
-  }, 60_000);
+  });
 });
 
 describe("isInfraCheck", () => {

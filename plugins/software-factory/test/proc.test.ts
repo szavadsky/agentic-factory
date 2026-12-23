@@ -44,7 +44,7 @@ function processRunnerOutputCapping59Part1() {
     expect(res.code).toBe(0);
     expect(res.stdout.trim()).toBe("hello world");
     expect(res.timedOut).toBe(false);
-  }, 60_000);
+  });
 
   it("executes a shell command string with the caller's environment, not a login profile", async () => {
     // Gates pay this path per run; a login shell would source the
@@ -68,7 +68,7 @@ function processRunnerOutputCapping59Part1() {
     } finally {
       fs.rmSync(home, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 }
 
 function processRunnerOutputCapping59Part2() {
@@ -81,7 +81,7 @@ function processRunnerOutputCapping59Part2() {
 
     expect(res.code).toBe(0);
     expect(res.stdout).toBe("input payload\nsecond line");
-  }, 60_000);
+  });
 
   it("kills process group on timeout and sets timedOut flag", async () => {
     const res = await runProcess({
@@ -91,7 +91,7 @@ function processRunnerOutputCapping59Part2() {
     });
 
     expect(res.timedOut).toBe(true);
-  }, 60_000); // spawn+kill latency under load exceeds bun's 5s default
+  }); // spawn+kill latency under load exceeds bun's 5s default
 
   it("caps large output via maxOutputBytes retaining head and tail with truncation marker", async () => {
     const res = await runProcess({
@@ -106,7 +106,7 @@ function processRunnerOutputCapping59Part2() {
     expect(res.stdout).toContain("HEAD_START");
     expect(res.stdout).toContain("TAIL_END");
     expect(res.stdout).toContain("... [truncated");
-  }, 60_000);
+  });
 }
 
 function processRunnerOutputCapping59Part3() {
@@ -126,7 +126,7 @@ function processRunnerOutputCapping59Part3() {
     expect(res.code).toBe(0);
     expect(res.stdout).toContain("child-done");
     expect(res.timedOut).toBe(false);
-  }, 120_000);
+  });
 
   it("bounds memory on unbounded output while keeping the tail", async () => {
     // 5 MiB of stdout exceeds the 1 MiB per-stream ring: the runner must
@@ -143,7 +143,7 @@ function processRunnerOutputCapping59Part3() {
     expect(res.stdout).toContain("TAIL_SENTINEL");
     expect(res.stdout).toContain("... [truncated");
     expect(Buffer.byteLength(res.stdout, "utf8")).toBeLessThan(5000000);
-  }, 120_000);
+  });
 }
 
 function processRunnerOutputCapping59Part4() {
@@ -170,7 +170,7 @@ function processRunnerOutputCapping59Part4() {
         else process.env[key] = previous[key];
       }
     }
-  }, 60_000);
+  });
 
   it("lets an explicit caller TMP and TEMP beat the TMPDIR derivation", async () => {
     const previousTmpdir = process.env.TMPDIR;
@@ -199,7 +199,7 @@ function processRunnerOutputCapping59Part4() {
       if (previousTmpdir === undefined) delete process.env.TMPDIR;
       else process.env.TMPDIR = previousTmpdir;
     }
-  }, 60_000);
+  });
 
   it("derives TMP and TEMP from a caller-supplied TMPDIR for the child's os.tmpdir()", async () => {
     const previousTmpdir = process.env.TMPDIR;
@@ -227,7 +227,7 @@ function processRunnerOutputCapping59Part4() {
       if (previousTmpdir === undefined) delete process.env.TMPDIR;
       else process.env.TMPDIR = previousTmpdir;
     }
-  }, 120_000); // two child spawns
+  }); // two child spawns
 
   it("kills the child and reports aborted when the signal fires", async () => {
     const controller = new AbortController();
@@ -248,7 +248,7 @@ function processRunnerOutputCapping59Part4() {
       process.platform === "win32" ? undefined : "SIGTERM",
     );
     expect(await waitDead(pids, 30_000)).toEqual([]);
-  }, 60_000);
+  });
 }
 
 function processRunnerOutputCapping59Part5() {
@@ -283,7 +283,7 @@ function processRunnerOutputCapping59Part5() {
 
     expect(exited.code).toBe(3);
     expect(exited.spawnFailed).toBeUndefined();
-  }, 60_000);
+  });
 }
 
 function processRunnerOutputCapping59Part6() {
@@ -297,7 +297,7 @@ function processRunnerOutputCapping59Part6() {
     expect(res.timedOut).toBe(false);
     expect(res.code).toBe(0);
     expect(res.stdout).toBe("");
-  }, 60_000);
+  });
 
   it("contains the EPIPE of an early-exit child that never reads stdin", async () => {
     const res = await runProcess({
@@ -309,7 +309,7 @@ function processRunnerOutputCapping59Part6() {
 
     expect(res.code).toBe(0);
     expect(res.signal).toBeUndefined();
-  }, 60_000);
+  });
 }
 
 function processRunnerOutputCapping59Part7() {
@@ -368,7 +368,7 @@ function processRunnerOutputCapping59Part7() {
         }
       }
     }
-  }, 60_000);
+  });
 }
 
 function processRunnerOutputCapping59Part8() {
@@ -392,7 +392,7 @@ function processRunnerOutputCapping59Part8() {
     expect(stderrParts.join("")).toBe("err");
     expect(res.stdout).toBe("onetwo");
     expect(res.stderr).toBe("err");
-  }, 60_000);
+  });
 
   it("deletes a base-inherited env name given an undefined value", async () => {
     const previous = process.env.FACTORY_TEST_SLOT_HELD;
@@ -415,7 +415,7 @@ function processRunnerOutputCapping59Part8() {
       if (previous === undefined) delete process.env.FACTORY_TEST_SLOT_HELD;
       else process.env.FACTORY_TEST_SLOT_HELD = previous;
     }
-  }, 60_000);
+  });
 
   it("decodes a multi-byte character split across chunks", async () => {
     const stdoutParts: string[] = [];
@@ -433,7 +433,7 @@ function processRunnerOutputCapping59Part8() {
     expect(stdoutParts.join("")).toBe("€");
     expect(stdoutParts.join("")).not.toContain("\uFFFD");
     expect(res.stdout).toBe("€");
-  }, 60_000);
+  });
 }
 
 describe.if(process.platform === "win32")("shell PATH composition", () => {
@@ -466,7 +466,7 @@ describe.if(process.platform === "win32")("shell PATH composition", () => {
       res.stdout.indexOf("mixed-case-marker-dir"),
     );
     expect(res.stdout.toLowerCase()).not.toContain("system32");
-  }, 60_000);
+  });
 
   it("keeps only the spec additions when the caller's PATH is deleted with undefined", async () => {
     const res = await runProcess({
@@ -478,5 +478,5 @@ describe.if(process.platform === "win32")("shell PATH composition", () => {
     expect(res.code).toBe(0);
     expect(res.stdout).toContain("usr/bin");
     expect(res.stdout.toLowerCase()).not.toContain("system32");
-  }, 60_000);
+  });
 });

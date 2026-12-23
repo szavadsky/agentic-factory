@@ -75,7 +75,7 @@ describe("boundary checker sticky routing", () => {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("consults after a PM ladder architect exit whose follow-ups all continued", async () => {
     const fx = await boundaryFixture({
@@ -176,5 +176,5 @@ describe("boundary checker sticky routing", () => {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 });

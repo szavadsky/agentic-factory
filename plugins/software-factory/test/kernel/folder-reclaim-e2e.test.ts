@@ -163,5 +163,5 @@ describe("mid-run and goal-end launch folder reclaim in runGoal", () => {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 });

@@ -93,7 +93,7 @@ describe("seam signal proof", () => {
     } finally {
       fixture.restore();
     }
-  }, 15_000);
+  });
 
   it("spares a replacement inside the original root window and its children", async () => {
     const fixture = tableFixture([proc(100, 1, 1500), proc(101, 100, 1600)]);
@@ -110,7 +110,7 @@ describe("seam signal proof", () => {
     } finally {
       fixture.restore();
     }
-  }, 15_000);
+  });
 
   it("reproves before TERM at removal: a replacement after selection is spared", async () => {
     const dir = makeTmp("seam-proof-removal-term-");
@@ -134,7 +134,7 @@ describe("seam signal proof", () => {
       isGroupAlive.mockRestore();
       release();
     }
-  }, 15_000);
+  });
 
   it("spares a replacement born during grace at removal", async () => {
     const dir = makeTmp("seam-proof-removal-grace-");
@@ -152,7 +152,7 @@ describe("seam signal proof", () => {
       fixture.restore();
       release();
     }
-  }, 15_000);
+  });
 
   it("spares a replacement born during grace at takeover", async () => {
     const launchId = currentLaunchId();
@@ -171,7 +171,7 @@ describe("seam signal proof", () => {
     } finally {
       fixture.restore();
     }
-  }, 15_000);
+  });
 
   it("SIGKILLs a stubborn group only while its identity still holds", async () => {
     const fixture = tableFixture([proc(900, 1, 1000, 900)]);
@@ -193,7 +193,7 @@ describe("seam signal proof", () => {
     } finally {
       fixture.restore();
     }
-  }, 15_000);
+  });
 
   it("captures and reaps a POSIX group through a verified surviving member", async () => {
     const table = [proc(201, 1, undefined, 100)];
@@ -223,7 +223,7 @@ describe("seam signal proof", () => {
       startTime.mockRestore();
       fixture.restore();
     }
-  }, 15_000);
+  });
 
   it("keeps a POSIX member anchor for KILL after its leader exits during grace", async () => {
     const fixture = tableFixture([
@@ -260,7 +260,7 @@ describe("seam signal proof", () => {
       startTime.mockRestore();
       fixture.restore();
     }
-  }, 15_000);
+  });
 });
 
 describe("seam signal proof member anchor", () => {
@@ -293,7 +293,7 @@ describe("seam signal proof member anchor", () => {
       startTime.mockRestore();
       fixture.restore();
     }
-  }, 15_000);
+  });
 
   it("a genuine surviving member sharing the coarse start still authorizes signalling", async () => {
     const fixture = tableFixture([
@@ -327,7 +327,7 @@ describe("seam signal proof member anchor", () => {
       startTime.mockRestore();
       fixture.restore();
     }
-  }, 15_000);
+  });
 
   it("partial evidence from an unreadable surviving anchor is unresolved, not replacement (token)", async () => {
     const fixture = tableFixture([
@@ -355,7 +355,7 @@ describe("seam signal proof member anchor", () => {
       startTime.mockRestore();
       fixture.restore();
     }
-  }, 15_000);
+  });
 
   it("partial evidence from an unreadable surviving anchor is unresolved, not replacement (startedAt)", async () => {
     const fixture = tableFixture([
@@ -376,7 +376,7 @@ describe("seam signal proof member anchor", () => {
     } finally {
       fixture.restore();
     }
-  }, 15_000);
+  });
 
   it("surfaces an unresolved seam when a captured group has no proof", async () => {
     const fixture = tableFixture([proc(400, 1, 1000, 400)]);
@@ -395,7 +395,7 @@ describe("seam signal proof member anchor", () => {
     } finally {
       fixture.restore();
     }
-  }, 15_000);
+  });
 
   it("surfaces an unresolved removal when the snapshot cannot prove the group", async () => {
     const dir = makeTmp("seam-proof-removal-missing-");
@@ -418,7 +418,7 @@ describe("seam signal proof member anchor", () => {
       fixture.restore();
       release();
     }
-  }, 15_000);
+  });
 
   it("surfaces an unresolved takeover when the snapshot cannot prove the group", async () => {
     const launchId = currentLaunchId();
@@ -441,7 +441,7 @@ describe("seam signal proof member anchor", () => {
       startTime.mockRestore();
       fixture.restore();
     }
-  }, 15_000);
+  });
 
   it("surfaces unresolved when proof is missing before KILL instead of signalling", async () => {
     let afterTerm = false;
@@ -470,7 +470,7 @@ describe("seam signal proof member anchor", () => {
       killGroup.mockRestore();
       isGroupAlive.mockRestore();
     }
-  }, 15_000);
+  });
   it("skips tree reap and still releases when pid is missing or invalid", async () => {
     const seamId = newSeamId();
     let releases = 0;
@@ -495,5 +495,5 @@ describe("seam signal proof member anchor", () => {
       },
     });
     expect(releases).toBe(2);
-  }, 15_000);
+  });
 });

@@ -107,5 +107,5 @@ describe("baseline gate wall", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

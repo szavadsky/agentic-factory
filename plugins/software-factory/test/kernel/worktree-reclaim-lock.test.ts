@@ -103,7 +103,7 @@ describe("worktree reclaim with a live holder", () => {
         await cleanupHolder(wt, holder);
       }
     });
-  }, 60_000);
+  });
 
   // POSIX-only: Windows' native process table carries no environment, so a
   // marked stray of a dead seam cannot be attributed there; Windows seam
@@ -132,7 +132,6 @@ describe("worktree reclaim with a live holder", () => {
         }
       });
     },
-    60_000,
   );
 
   it.skipIf(process.platform !== "win32")(
@@ -197,7 +196,6 @@ describe("worktree reclaim with a live holder", () => {
         }
       });
     },
-    60_000,
   );
 
   it.skipIf(process.platform !== "win32")(
@@ -230,7 +228,6 @@ describe("worktree reclaim with a live holder", () => {
         }
       });
     },
-    60_000,
   );
 
   it.skipIf(process.platform !== "win32")(
@@ -266,6 +263,5 @@ describe("worktree reclaim with a live holder", () => {
         for (const repo of projects) cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 });

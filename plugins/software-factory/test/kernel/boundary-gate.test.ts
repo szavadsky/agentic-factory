@@ -66,7 +66,7 @@ function registerSkipTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("skips again when the checker budget is spent after a clean progress round", async () => {
     const fx = await boundaryFixture({
@@ -94,7 +94,7 @@ function registerSkipTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("skips ready-only work when the checker budget is available", async () => {
     const fx = await boundaryFixture({ tasks: [task("alpha")] });
@@ -114,7 +114,7 @@ function registerSkipTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("skips ready-only work when this boundary's checker round just spends the budget", async () => {
     const fx = await boundaryFixture({
@@ -137,7 +137,7 @@ function registerSkipTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("skips ready-only work when the checker budget is already spent", async () => {
     const fx = await boundaryFixture({
@@ -163,7 +163,7 @@ function registerSkipTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 }
 
 function registerExhaustedAndBlockedTests(): void {
@@ -182,7 +182,7 @@ function registerExhaustedAndBlockedTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("consults when no dispatchable ready work remains", async () => {
     const fx = await boundaryFixture({
@@ -193,7 +193,7 @@ function registerExhaustedAndBlockedTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("consults when the only ready work is a continuation whose base is not parked", async () => {
     const fx = await boundaryFixture({
@@ -207,7 +207,7 @@ function registerExhaustedAndBlockedTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 300_000);
+  });
 
   it("skips the consult when independent ready work and productive pending work remain behind a refused continuation", async () => {
     const fx = await boundaryFixture({
@@ -231,7 +231,7 @@ function registerExhaustedAndBlockedTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 300_000);
+  });
 
   it("consults when the pending work behind ready work is blocked on the architect", async () => {
     const fx = await boundaryFixture({
@@ -242,7 +242,7 @@ function registerExhaustedAndBlockedTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("consults when pending work depends on a parked task left for the architect", async () => {
     const fx = await boundaryFixture({
@@ -259,7 +259,7 @@ function registerExhaustedAndBlockedTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 }
 
 function registerHeldPendingTests(): void {
@@ -294,7 +294,7 @@ function registerHeldPendingTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("skips the consult when an open concern holds the pending work behind ready work", async () => {
     const fx = await boundaryFixture({
@@ -319,7 +319,7 @@ function registerHeldPendingTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("skips the consult when an open concern holds the pending work behind ready work and this boundary's checker round just spends the budget", async () => {
     const fx = await boundaryFixture({
@@ -346,7 +346,7 @@ function registerHeldPendingTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("skips the consult when an open concern holds the pending work behind ready work and the checker budget is already spent", async () => {
     const fx = await boundaryFixture({
@@ -374,7 +374,7 @@ function registerHeldPendingTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("consults when an open concern holds all the remaining work", async () => {
     const fx = await boundaryFixture({
@@ -389,7 +389,7 @@ function registerHeldPendingTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("skips the consult for an open CI/CD concern while the plan checker runs", async () => {
     const fx = await boundaryFixture({
@@ -440,7 +440,7 @@ function registerHeldPendingTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("consults when no plan exists, leaving front classification untouched", async () => {
     const fx = await boundaryFixture({
@@ -452,7 +452,7 @@ function registerHeldPendingTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 }
 
 describe("boundary consult gate", () => {

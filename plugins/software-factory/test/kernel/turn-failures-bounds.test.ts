@@ -121,7 +121,7 @@ function turnFailuresOutcomeCrashWallClockPart1() {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 
   it("aborts the harness turn when the wall bound fires", async () => {
     let observed: AbortSignal | undefined;
@@ -139,7 +139,7 @@ function turnFailuresOutcomeCrashWallClockPart1() {
         expect(observed?.aborted).toBe(true);
       },
     });
-  }, 60_000);
+  });
 }
 
 function turnFailuresOutcomeCrashWallClockPart2() {
@@ -158,7 +158,7 @@ function turnFailuresOutcomeCrashWallClockPart2() {
         expect(harness.calls[0]?.signal?.aborted).toBe(false);
       },
     });
-  }, 60_000);
+  });
 
   it("stops an iteration at the wall bound set by limits.iterationMinutes before dispatching anything", async () => {
     // ~0.06ms rounds to 0: the bound is already reached when the loop first reads the clock.
@@ -173,7 +173,7 @@ function turnFailuresOutcomeCrashWallClockPart2() {
         expect(harness.calls).toHaveLength(0);
       },
     });
-  }, 60_000);
+  });
 }
 
 function scriptImplementAndApprove(harness: FakeHarness): {
@@ -228,7 +228,7 @@ function turnFailuresOutcomeCrashWallClockPart3() {
     const run = await runTurnAbortBound(undefined);
     expect(run.reason).toBe("boundary");
     expect(run.abortMs).toBe(30 * 60_000);
-  }, 60_000);
+  });
 }
 
 function turnFailuresOutcomeCrashWallClockPart4() {
@@ -236,7 +236,7 @@ function turnFailuresOutcomeCrashWallClockPart4() {
     const run = await runTurnAbortBound({ turnMinutes: 5 });
     expect(run.reason).toBe("boundary");
     expect(run.abortMs).toBe(5 * 60_000);
-  }, 60_000);
+  });
 }
 
 function turnFailuresOutcomeCrashWallClockPart5() {
@@ -287,5 +287,5 @@ function turnFailuresOutcomeCrashWallClockPart5() {
         expect(total.usage.costUsd).toBeCloseTo(0.04, 10);
       },
     });
-  }, 60_000);
+  });
 }

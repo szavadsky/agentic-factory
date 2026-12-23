@@ -474,6 +474,5 @@ describe("frozen tester routed identities", () => {
         cleanup(goal);
       }
     },
-    90_000,
   );
 });

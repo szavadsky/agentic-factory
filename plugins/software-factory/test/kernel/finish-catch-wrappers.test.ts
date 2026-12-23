@@ -142,7 +142,7 @@ describe("record-closing catch wrappers end infra with the error", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("dev-pipeline outer throw ends dev-pipeline infra with the error", async () => {
     const root = makeTmp("factory-finish-catch-dev-");
@@ -175,7 +175,7 @@ describe("record-closing catch wrappers end infra with the error", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("settle merge-checks throw ends merge-checks infra and rethrows", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -209,7 +209,7 @@ describe("record-closing catch wrappers end infra with the error", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("goal-head scratch throw ends goal-head infra and rethrows", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -239,7 +239,7 @@ describe("record-closing catch wrappers end infra with the error", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("land rollback throw ends merge infra and rethrows", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -301,5 +301,5 @@ describe("record-closing catch wrappers end infra with the error", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

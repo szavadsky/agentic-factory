@@ -151,7 +151,7 @@ describe("base conflict attributed through the goal branch's merges", () => {
         conflictFiles: "shared.txt",
       }),
     ).toBe(true);
-  }, 60_000);
+  });
 
   it("is goal-wide when a goal-level merge changed the paths", async () => {
     expect(
@@ -160,7 +160,7 @@ describe("base conflict attributed through the goal branch's merges", () => {
         conflictFiles: "shared.txt",
       }),
     ).toBe(true);
-  }, 60_000);
+  });
 
   it("stays epic-scoped when only the own epic's merges changed the paths", async () => {
     expect(
@@ -172,7 +172,7 @@ describe("base conflict attributed through the goal branch's merges", () => {
         conflictFiles: "shared.txt",
       }),
     ).toBe(false);
-  }, 60_000);
+  });
 
   it("ignores another epic's merge that precedes the candidate's base", async () => {
     expect(
@@ -182,7 +182,7 @@ describe("base conflict attributed through the goal branch's merges", () => {
         conflictFiles: "shared.txt",
       }),
     ).toBe(false);
-  }, 60_000);
+  });
 });
 
 describe("a single base-conflict candidate at the wave end", () => {
@@ -213,19 +213,19 @@ describe("a single base-conflict candidate at the wave end", () => {
     const drain = await drainAfter({ slug: "e2.beta", file: "alpha.txt" });
     expect(drain?.kind).toBe("conflict");
     expect(drain?.detail).toContain("cross-epic");
-  }, 60_000);
+  });
 
   it("leaves the goal running when only its own epic landed on its paths", async () => {
     expect(
       await drainAfter({ slug: "e1.sibling", file: "alpha.txt" }),
     ).toBeUndefined();
-  }, 60_000);
+  });
 
   it("drains the goal when the landing has no task file", async () => {
     const drain = await drainAfter({ slug: "e9.ghost", file: "alpha.txt" });
     expect(drain?.kind).toBe("conflict");
     expect(drain?.detail).toContain("cross-epic");
-  }, 60_000);
+  });
 
   it("drains the goal when the landing task file was quarantined", async () => {
     const drain = await drainAfter(
@@ -244,7 +244,7 @@ describe("a single base-conflict candidate at the wave end", () => {
     );
     expect(drain?.kind).toBe("conflict");
     expect(drain?.detail).toContain("cross-epic");
-  }, 60_000);
+  });
 });
 
 describe("the parallel flag on the steward's path attribution", () => {
@@ -265,7 +265,7 @@ describe("the parallel flag on the steward's path attribution", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });
 
 describe("the parallel flag on the wave end's goal drain", () => {
@@ -318,7 +318,7 @@ describe("the parallel flag on the wave end's goal drain", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });
 
 describe("a two-repo goal", () => {
@@ -378,7 +378,7 @@ describe("a two-repo goal", () => {
     } finally {
       for (const project of projects) cleanupFlowRepo(project);
     }
-  }, 90_000);
+  });
 
   it("skips a repo that lacks the candidate's task branch", async () => {
     const { projects, goal } = makeWorkspace(
@@ -417,5 +417,5 @@ describe("a two-repo goal", () => {
     } finally {
       for (const project of projects) cleanupFlowRepo(project);
     }
-  }, 90_000);
+  });
 });

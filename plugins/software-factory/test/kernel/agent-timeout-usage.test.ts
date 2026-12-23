@@ -316,7 +316,7 @@ setInterval(() => {}, 1000);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 20_000);
+  });
 
   it("streams completed attempts from runWithFallbacks and usage updates from AcpxTranscriptParser", async () => {
     const streamedAttempts: TurnAttempt[] = [];

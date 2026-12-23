@@ -282,7 +282,7 @@ function registerBoundaryContextPackPart3(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }
 
 function registerBoundaryContextPackPart4(): void {
@@ -337,7 +337,7 @@ function registerBoundaryContextPackPart5(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }
 
 describe("boundary context pack", () => {
@@ -360,7 +360,7 @@ describe("boundary ready aging", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("names a ready task whose next alias has no live tier", async () => {
     const { repo, goal } = setupFlowRepo();
@@ -413,7 +413,7 @@ describe("boundary ready aging", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 });
 
 const EPIC_SUMMARY = `# Iteration 1 summary — epic \`alpha\`
@@ -496,5 +496,5 @@ describe("boundary epic summary links", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 });

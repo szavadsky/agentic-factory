@@ -376,7 +376,7 @@ function landsEditsInShippedFlow(): void {
       },
       assert: (scope) => expectUnfinishedFlow(scope, finishAsk),
     });
-  }, 60_000);
+  });
 }
 
 describe("unfinished implement turn in the shipped flow", () => {

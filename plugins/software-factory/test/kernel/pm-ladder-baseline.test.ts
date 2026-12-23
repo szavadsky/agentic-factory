@@ -86,7 +86,7 @@ function registerPMLadderBaselinePart4(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerPMLadderBaselinePart5(): void {
@@ -130,7 +130,7 @@ function registerPMLadderBaselinePart5(): void {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 }
 
 /** The stall turn's replace route: it writes the continuation task. */
@@ -279,7 +279,6 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart1(): void {
         cleanupFlowRepo(repo);
       }
     },
-    60_000,
   );
 }
 
@@ -326,7 +325,7 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("PM ladder baseline", () => {

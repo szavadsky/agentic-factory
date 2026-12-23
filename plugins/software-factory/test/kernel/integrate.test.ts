@@ -103,7 +103,7 @@ describe("merge-check skip", () => {
     } finally {
       cleanupProbe(probe);
     }
-  }, 60_000);
+  });
 
   it("runs merge-checks when the merged tree differs", async () => {
     const probe = makeGateProbe("factory-merge-skip-");
@@ -122,7 +122,7 @@ describe("merge-check skip", () => {
       cleanupFlowRepo(repo);
       cleanupProbe(probe);
     }
-  }, 60_000);
+  });
 
   it("counts a gate-flake re-run as the checked tree result", async () => {
     const green = makeGateProbe("factory-merge-skip-");
@@ -188,7 +188,7 @@ describe("merge-check skip", () => {
       cleanupProbe(green);
       cleanupProbe(flaky);
     }
-  }, 60_000);
+  });
 });
 
 async function runsMergeChecksWhenMergedTreePart1(

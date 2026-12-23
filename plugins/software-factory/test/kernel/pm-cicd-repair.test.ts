@@ -6,7 +6,7 @@ import { derive } from "../../src/kernel/derive.js";
 import { frontClassTypesVar } from "../../src/kernel/front-type.js";
 import { runPm } from "../../src/kernel/pm.js";
 import { taskTypesVar } from "../../src/kernel/prompt-schema.js";
-import { SHIPPED_TASK_TYPE_GROUPS, SHIPPED_TASK_TYPES } from "./helpers.js";
+import type { TaskTypeDefinition } from "../../src/kernel/types.js";
 import { pmSetup } from "./pm-reconciliation-helpers.js";
 import { outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
@@ -24,10 +24,29 @@ const REPAIR = [
   "",
 ].join("\n");
 
+const TYPES: Record<string, TaskTypeDefinition> = {
+  development: {
+    group: "delivery",
+    flow: "implement-review",
+    kind: "development",
+    schema: "outcome",
+    useWhen: "work that lands after review",
+  },
+  "cicd-repair": {
+    group: "delivery",
+    flow: "implement-review",
+    kind: "development",
+    schema: "outcome",
+    reserved: true,
+    useWhen: "kernel-authored repair",
+  },
+};
+const GROUPS = { delivery: { useWhen: "the work merges" } };
+
 async function pmWithRepair() {
   const setup = await pmSetup();
   setup.runtime.configs.process.taskTypes = {
-    "cicd-repair": SHIPPED_TASK_TYPES["cicd-repair"]!,
+    "cicd-repair": TYPES["cicd-repair"]!,
   };
   await setup.runtime.store.tasks.writeText("cicd-repair-1", REPAIR);
   return setup;
@@ -87,15 +106,8 @@ describe("PM turns leave the kernel-authored cicd-repair task untouched", () => 
   }
 
   it("hides the reserved type from the planner's type list and the front's class types", () => {
-    const types = {
-      ...SHIPPED_TASK_TYPES,
-    };
-    expect(taskTypesVar(types, SHIPPED_TASK_TYPE_GROUPS)).not.toContain(
-      "cicd-repair",
-    );
-    expect(frontClassTypesVar(types)).not.toContain("cicd-repair");
-    expect(taskTypesVar(types, SHIPPED_TASK_TYPE_GROUPS)).toContain(
-      "development",
-    );
+    expect(taskTypesVar(TYPES, GROUPS)).not.toContain("cicd-repair");
+    expect(frontClassTypesVar(TYPES)).not.toContain("cicd-repair");
+    expect(taskTypesVar(TYPES, GROUPS)).toContain("development");
   });
 });

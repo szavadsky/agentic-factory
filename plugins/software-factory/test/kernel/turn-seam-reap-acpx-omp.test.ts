@@ -127,7 +127,7 @@ describe("turn seam reap — acpx and omp turns", () => {
       await reapGateProcesses(dir);
       removeTree(dir);
     }
-  }, 60_000);
+  });
 
   it("kills a timed-out acpx prompt's tree including outside descendants", async () => {
     const dir = makeTmp("turn-seam-acpx-timeout-");
@@ -180,7 +180,7 @@ describe("turn seam reap — acpx and omp turns", () => {
       removeTree(outside);
       removeTree(dir);
     }
-  }, 60_000);
+  });
 
   it("kills an aborted acpx prompt's tree", async () => {
     const dir = makeTmp("turn-seam-acpx-abort-");
@@ -228,7 +228,7 @@ describe("turn seam reap — acpx and omp turns", () => {
       await running?.catch(() => undefined);
       removeTree(dir);
     }
-  }, 30_000);
+  });
 
   it("reaps an omp turn's detached sleep, sparing a live seam", async () => {
     const tmp = makeTmp("turn-seam-omp-");
@@ -273,7 +273,7 @@ describe("turn seam reap — acpx and omp turns", () => {
       await reapGateProcesses(dir);
       removeTree(tmp);
     }
-  }, 30_000);
+  });
 
   it("kills an aborted omp turn's stray", async () => {
     const tmp = makeTmp("turn-seam-omp-abort-");
@@ -322,5 +322,5 @@ describe("turn seam reap — acpx and omp turns", () => {
       await running?.catch(() => undefined);
       removeTree(tmp);
     }
-  }, 30_000);
+  });
 });

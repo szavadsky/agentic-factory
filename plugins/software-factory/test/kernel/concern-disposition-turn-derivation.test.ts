@@ -269,7 +269,7 @@ describe("wave-end concerns gate", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });
 
 describe("debt leave", () => {

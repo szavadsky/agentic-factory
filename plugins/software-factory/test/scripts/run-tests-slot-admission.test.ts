@@ -282,7 +282,7 @@ describe("slow-suite slot reservation", () => {
     );
     expect(slotFiles(fixture.slotDir)).toEqual([]);
     expect(slotFiles(path.join(fixture.slotDir, "slow"))).toEqual([]);
-  }, 120_000);
+  });
 
   it("lets a slow suite run on a 1-slot pool without creating a slow subdir", async () => {
     const fixture = setup();
@@ -294,7 +294,7 @@ describe("slow-suite slot reservation", () => {
     expect(res.code).toBe(0);
     expect(fs.existsSync(path.join(fixture.slotDir, "slow"))).toBe(false);
     expect(slotFiles(fixture.slotDir)).toEqual([]);
-  }, 60_000);
+  });
 
   it("releases the slow slot when a slow suite times out waiting on occupied host slots", async () => {
     const fixture = setup();
@@ -316,7 +316,7 @@ describe("slow-suite slot reservation", () => {
     } finally {
       releaseBoth();
     }
-  }, 60_000);
+  });
 
   it("exits 126 immediately on a full pool when remaining gate wall is inside the run reserve", async () => {
     const fixture = setup();
@@ -335,7 +335,7 @@ describe("slow-suite slot reservation", () => {
     } finally {
       releaseBoth();
     }
-  }, 60_000);
+  });
 
   it("claims a free slot even when remaining gate wall is inside the run reserve", async () => {
     const fixture = setup();
@@ -347,5 +347,5 @@ describe("slow-suite slot reservation", () => {
     });
     expect(res.code).toBe(0);
     expect(fs.existsSync(fixture.log)).toBe(true);
-  }, 60_000);
+  });
 });

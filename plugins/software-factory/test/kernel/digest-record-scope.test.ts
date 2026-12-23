@@ -10,8 +10,6 @@ import { makeTmp } from "../helpers/tmp.js";
 import { usage } from "../helpers/usage.js";
 import { digestCostRows, runtimeFor } from "./digest-fixtures.js";
 
-const TEST_TIMEOUT_MS = 120_000;
-
 const PRICES: PriceTable = {
   "paid/one": { input: 4, cachedInput: 0.2, output: 20, reasoning: 20 },
   "paid/two": { input: 1, cachedInput: 0.1, output: 5, reasoning: 5 },
@@ -127,101 +125,85 @@ async function seedMixedLaunch(runtime: KernelRuntime): Promise<void> {
 }
 
 describe("digest record scope", () => {
-  it(
-    "uses one ended prior-iteration cut for counts, rows, transcripts and totals",
-    async () => {
-      const root = makeTmp("factory-digest-scope-");
-      const fake = new FakeHarness({ id: "fake" });
-      const runtime = runtimeFor(fake, root);
-      writePriceCache(path.join(root, "price-cache.json"), PRICES);
-      try {
-        await seedMixedLaunch(runtime);
-        const records = await runtime.store.listRecords();
-        fake.scriptResult({});
+  it("uses one ended prior-iteration cut for counts, rows, transcripts and totals", async () => {
+    const root = makeTmp("factory-digest-scope-");
+    const fake = new FakeHarness({ id: "fake" });
+    const runtime = runtimeFor(fake, root);
+    writePriceCache(path.join(root, "price-cache.json"), PRICES);
+    try {
+      await seedMixedLaunch(runtime);
+      const records = await runtime.store.listRecords();
+      fake.scriptResult({});
 
-        const rel = await writeLaunchDigest(runtime, 4, records);
-        expect(rel).toBe("iterations/4/digest.md");
-        const digest = fs.readFileSync(
-          path.join(runtime.store.goalDir, rel!),
-          "utf8",
-        );
+      const rel = await writeLaunchDigest(runtime, 4, records);
+      expect(rel).toBe("iterations/4/digest.md");
+      const digest = fs.readFileSync(
+        path.join(runtime.store.goalDir, rel!),
+        "utf8",
+      );
 
-        expect(digest).toContain("launch: previous-launch-before-4");
-        expect(digest).toContain("records: 5");
-        expect(digest).toContain("scope: ended records before iteration 4");
-        expect(digest).toContain(
-          "| architect | - | 0 | 0 | 8000 | 400 | $0.0096 |",
-        );
-        expect(digest).toContain(
-          "| architect | architect | 1 | 250000 | 8000 | 400 | $1.0096 |",
-        );
-        expect(digest).toContain(
-          "| implementer | implementer | 1 | 1500000 | 0 | 100000 | $5.0000 |",
-        );
-        expect(digest).toContain(
-          "| reviewer | reviewer | 1 | 10 | 0 | 0 | unknown (1 unpriced turn) |",
-        );
-        expect(digest).toContain("- turns: 3");
-        expect(digest).toContain(
-          "- input: 1750010; cached: 16000; output: 100800",
-        );
-        expect(digest).toContain("- cost: $6.0192 (partial; 1 unpriced turn)");
-        expect(digestCostRows(digest)).toHaveLength(4);
+      expect(digest).toContain("launch: previous-launch-before-4");
+      expect(digest).toContain("records: 5");
+      expect(digest).toContain("scope: ended records before iteration 4");
+      expect(digest).toContain(
+        "| architect | - | 0 | 0 | 8000 | 400 | $0.0096 |",
+      );
+      expect(digest).toContain(
+        "| architect | architect | 1 | 250000 | 8000 | 400 | $1.0096 |",
+      );
+      expect(digest).toContain(
+        "| implementer | implementer | 1 | 1500000 | 0 | 100000 | $5.0000 |",
+      );
+      expect(digest).toContain(
+        "| reviewer | reviewer | 1 | 10 | 0 | 0 | unknown (1 unpriced turn) |",
+      );
+      expect(digest).toContain("- turns: 3");
+      expect(digest).toContain(
+        "- input: 1750010; cached: 16000; output: 100800",
+      );
+      expect(digest).toContain("- cost: $6.0192 (partial; 1 unpriced turn)");
+      expect(digestCostRows(digest)).toHaveLength(4);
 
-        expect(digest).toContain("/sessions/previous/implement.jsonl");
-        expect(digest).toContain("/sessions/previous/checks.jsonl");
-        expect(digest).not.toContain("/sessions/current/implement.jsonl");
-        expect(digest).not.toContain("current-alias");
-        expect(digest).not.toContain("implementer-pending");
-      } finally {
-        fs.rmSync(root, { recursive: true, force: true });
-      }
-    },
-    TEST_TIMEOUT_MS,
-  );
+      expect(digest).toContain("/sessions/previous/implement.jsonl");
+      expect(digest).toContain("/sessions/previous/checks.jsonl");
+      expect(digest).not.toContain("/sessions/current/implement.jsonl");
+      expect(digest).not.toContain("current-alias");
+      expect(digest).not.toContain("implementer-pending");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 
-  it(
-    "writes no digest when only unended or current-iteration records exist",
-    async () => {
-      const root = makeTmp("factory-digest-scope-");
-      const runtime = runtimeFor(new FakeHarness({ id: "fake" }), root);
-      try {
-        await runtime.store.ensureLayout();
-        await runtime.store.startRecord({
-          iteration: 1,
-          step: "architect",
+  it("writes no digest when only unended or current-iteration records exist", async () => {
+    const root = makeTmp("factory-digest-scope-");
+    const runtime = runtimeFor(new FakeHarness({ id: "fake" }), root);
+    try {
+      await runtime.store.ensureLayout();
+      await runtime.store.startRecord({
+        iteration: 1,
+        step: "architect",
+        round: 1,
+        actor: "agent",
+        alias: "architect",
+      });
+      expect(
+        await writeLaunchDigest(runtime, 2, await runtime.store.listRecords()),
+      ).toBeNull();
+      await runtime.store.appendRecord(
+        {
+          iteration: 2,
+          step: "implement",
           round: 1,
           actor: "agent",
-          alias: "architect",
-        });
-        expect(
-          await writeLaunchDigest(
-            runtime,
-            2,
-            await runtime.store.listRecords(),
-          ),
-        ).toBeNull();
-        await runtime.store.appendRecord(
-          {
-            iteration: 2,
-            step: "implement",
-            round: 1,
-            actor: "agent",
-            alias: "implementer",
-          },
-          { usage: usage({ in: 100 }) },
-        );
-        expect(
-          await writeLaunchDigest(
-            runtime,
-            2,
-            await runtime.store.listRecords(),
-          ),
-        ).toBeNull();
-      } finally {
-        fs.rmSync(root, { recursive: true, force: true });
-      }
-    },
-    TEST_TIMEOUT_MS,
-  );
+          alias: "implementer",
+        },
+        { usage: usage({ in: 100 }) },
+      );
+      expect(
+        await writeLaunchDigest(runtime, 2, await runtime.store.listRecords()),
+      ).toBeNull();
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

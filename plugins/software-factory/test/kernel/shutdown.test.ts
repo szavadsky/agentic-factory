@@ -155,7 +155,7 @@ function childProcessGroupShutdownPart1() {
       if (pid) hostOs().killGroup(pid, "SIGKILL");
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 20_000);
+  });
 }
 
 function childProcessGroupShutdownPart2() {
@@ -203,7 +203,7 @@ function childProcessGroupShutdownPart2() {
       unregisterChildGroup(sentinelClaim);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 20_000);
+  });
 }
 
 function childProcessGroupShutdownPart3() {

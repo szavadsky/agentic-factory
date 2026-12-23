@@ -91,7 +91,7 @@ describe("repro E4: first signal does not stop dispatch admission", () => {
       console.warn = originalWarn;
       s.repo.cleanup();
     }
-  }, 120_000);
+  });
 });
 
 async function drainsAfterFirstSignalRaisedInsidePart1(s: {

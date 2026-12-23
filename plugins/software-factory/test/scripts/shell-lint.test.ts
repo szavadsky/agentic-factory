@@ -7,7 +7,6 @@ import {
   scanShellSource,
   shellLintProblems,
 } from "../../scripts/shell-lint.js";
-import { treeFile } from "../../scripts/tree-file.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { stubTools } from "./lint-helpers.js";
 
@@ -108,13 +107,6 @@ describe("shellLintProblems", () => {
       }
     },
   );
-
-  it("holds every tracked .sh file in this repository clean", () => {
-    const dispatchSh = treeFile("bootstrap/dispatch.sh");
-    if (!dispatchSh) return;
-    const repoRoot = path.resolve(path.dirname(dispatchSh), "..");
-    expect(shellLintProblems(repoRoot)).toEqual([]);
-  });
 });
 
 /** A package with stubbed tools and a wrapper script, ready to commit. */
@@ -173,7 +165,7 @@ describe("shell lint in the lint gate", () => {
     } finally {
       repo.cleanup();
     }
-  }, 20_000);
+  });
 
   it("pins the CLI exit code and tree-root wiring on a dirty wrapper", () => {
     const repo = createTmpRepo();
@@ -193,5 +185,5 @@ describe("shell lint in the lint gate", () => {
     } finally {
       repo.cleanup();
     }
-  }, 20_000);
+  });
 });

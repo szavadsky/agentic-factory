@@ -1,4 +1,4 @@
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import path from "node:path";
 import {
   runValidate,
@@ -7,10 +7,6 @@ import {
   writeFile,
 } from "../helpers/validate.js";
 import { captureConsole } from "../helpers/console-capture.js";
-
-// Prompt-contract renders spawn processes; heavy host load can exceed the
-// runner's 60 s per-test budget.
-setDefaultTimeout(180_000);
 
 describe("factory validate prompt findings", () => {
   async function validateConfig(

@@ -454,5 +454,5 @@ describe("tree inputs lint beyond test sources", () => {
         else process.env.FACTORY_TREE_ROOT = prev;
       }
     });
-  }, 20_000);
+  });
 });

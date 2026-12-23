@@ -148,7 +148,7 @@ describe("clean-env preload", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("refuses a raw bun test when the bounded slot wait expires", async () => {
     const dir = makeTmp("clean-env-slot-wait-");
@@ -192,7 +192,7 @@ describe("clean-env preload", () => {
     } finally {
       release?.();
     }
-  }, 60_000);
+  });
 });
 
 describe("clean-env preload slot admission", () => {
@@ -246,7 +246,7 @@ describe("clean-env preload slot admission", () => {
     } finally {
       release?.();
     }
-  }, 60_000);
+  });
 
   it("takes one slot per raw invocation across parallel workers and isolate files", async () => {
     const dir = makeTmp("clean-env-parallel-");
@@ -357,6 +357,8 @@ describe("clean-env preload slot admission", () => {
         "  expect(raw.status).toBe(0);",
         `  const run = spawnSync(process.execPath, [${JSON.stringify(RUNNER)}, ${JSON.stringify(innerTest)}], { cwd: ${JSON.stringify(PACKAGE_ROOT)}, env, encoding: "utf8" });`,
         "  expect(run.status).toBe(0);",
+        // This fixture runs outside every suite, so no hang bound reaches it and
+        // bun's 5 s default is too short for the two nested runs on a loaded host.
         "}, 60_000);",
       ].join("\n"),
     );
@@ -370,7 +372,7 @@ describe("clean-env preload slot admission", () => {
       }),
     });
     expect(result.status).toBe(0);
-  }, 60_000);
+  });
 
   it("lets a runner spawned via runProcess inside a test skip admission", async () => {
     const dir = makeTmp("clean-env-runprocess-");
@@ -409,5 +411,5 @@ describe("clean-env preload slot admission", () => {
     } finally {
       release?.();
     }
-  }, 60_000);
+  });
 });

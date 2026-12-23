@@ -38,7 +38,7 @@ describe("droppedImplementDiff on an implement edit the goal head subsumes", () 
     expect(await droppedImplementDiff(repo!.dir, head, branch, head)).toEqual(
       [],
     );
-  }, 300_000);
+  });
 
   it("flags nothing in the clean merge", async () => {
     const { head, branch } = subsumedHistory();
@@ -51,7 +51,7 @@ describe("droppedImplementDiff on an implement edit the goal head subsumes", () 
     );
     expect(repo!.readFile("shared.txt")).toContain("shared line 1");
     expect(repo!.readFile("shared.txt")).toContain("goal line 12");
-  }, 300_000);
+  });
 });
 
 /** Base, a goal head, and an implement branch that only makes script.sh executable. */
@@ -86,7 +86,7 @@ describe("droppedImplementDiff on a mode-only implement change", () => {
     expect(repo!.git(["ls-tree", "HEAD", "script.sh"]).stdout).toContain(
       "100755",
     );
-  }, 300_000);
+  });
 });
 
 /** Base, a goal head and an implement branch; sameLine conflicts on line 1. */
@@ -125,7 +125,7 @@ describe("droppedImplementDiff on a third-version result", () => {
     expect(await droppedImplementDiff(repo!.dir, head, branch, result)).toEqual(
       ["shared.txt"],
     );
-  }, 300_000);
+  });
 
   it("flags a manual third-version resolution that drops the implement line", async () => {
     const { head, branch } = thirdVersionHistory(true);
@@ -138,7 +138,7 @@ describe("droppedImplementDiff on a third-version result", () => {
     expect(await droppedImplementDiff(repo!.dir, head, branch, result)).toEqual(
       ["shared.txt"],
     );
-  }, 300_000);
+  });
 });
 
 /**
@@ -181,7 +181,7 @@ describe("droppedImplementDiff on a mode-only change in a third-version result",
     expect(await droppedImplementDiff(repo!.dir, head, branch, result)).toEqual(
       ["conflict.txt", "script.sh"],
     );
-  }, 300_000);
+  });
 });
 
 /**
@@ -213,7 +213,7 @@ describe("droppedImplementDiff on a third-version path the implement branch adde
     expect(await droppedImplementDiff(repo!.dir, head, branch, result)).toEqual(
       ["added.txt"],
     );
-  }, 300_000);
+  });
 });
 
 /**
@@ -317,14 +317,14 @@ describe("droppedImplementDiff on a tree larger than the bounded capture", () =>
     expect(await droppedImplementDiff(repo!.dir, head, branch, head)).toEqual([
       LARGE_MIDDLE_PATH,
     ]);
-  }, 300_000);
+  });
 
   it("passes the same complete large tree", async () => {
     const { head, branch, result } = largeTreeHistory();
     expect(await droppedImplementDiff(repo!.dir, head, branch, result)).toEqual(
       [],
     );
-  }, 300_000);
+  });
 
   it("does not clear on git errors", async () => {
     const { head, branch, result } = largeTreeHistory();
@@ -334,5 +334,5 @@ describe("droppedImplementDiff on a tree larger than the bounded capture", () =>
     await expect(
       droppedImplementDiff(repo!.dir, head, branch, "bogus-result-rev"),
     ).rejects.toThrow();
-  }, 300_000);
+  });
 });

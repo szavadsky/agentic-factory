@@ -128,7 +128,7 @@ function routedSteerIsNotClaimedAgain(): void {
         expect(state.tasks.alpha!.status).toBe("merged");
       },
     });
-  }, 60_000);
+  });
 }
 
 function storedTaskAnswerIsDelivered(): void {
@@ -155,7 +155,7 @@ function storedTaskAnswerIsDelivered(): void {
         expect(collectSteerRoutes(records).get("s1")?.route).toBe("task");
       },
     });
-  }, 60_000);
+  });
 }
 
 /** The first launch: the steer routes to the architect, then infra stops the harness. */
@@ -256,7 +256,7 @@ function relaunchAnswersOneSteerOnce(): void {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 }
 
 /** Watch cadence and settle window for the mid-PM injection test. */
@@ -385,7 +385,7 @@ function injectedSteerIsClaimedOnce(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 /**
@@ -456,7 +456,7 @@ function injectedSteerStaysSeenWithoutRoutes(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("a steer is claimed exactly once", () => {

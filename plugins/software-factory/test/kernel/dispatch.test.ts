@@ -85,7 +85,7 @@ function registerDispatchAdmissionPart1(): void {
     });
     expect(run.reason).toBe("boundary");
     expect(run.max).toBe(2);
-  }, 60_000);
+  });
 
   it.skipIf(process.platform === "win32")(
     "runs overlapping scopes concurrently when no dep orders them",
@@ -100,7 +100,6 @@ function registerDispatchAdmissionPart1(): void {
       expect(run.reason).toBe("boundary");
       expect(run.max).toBe(2);
     },
-    60_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -199,7 +198,6 @@ function registerDispatchAdmissionPart1(): void {
         },
       });
     },
-    60_000,
   );
 }
 
@@ -237,7 +235,6 @@ function registerDispatchAdmissionPart2(): void {
       });
       expect(run.max).toBe(1);
     },
-    60_000,
   );
 }
 
@@ -282,7 +279,6 @@ function registerDispatchAdmissionPart3(): void {
       expect(run.reason).toBe("boundary");
       expect(run.max).toBe(2);
     },
-    60_000,
   );
 }
 
@@ -310,7 +306,7 @@ function registerDispatchAdmissionPart4(): void {
       },
     });
     expect(run.max).toBe(1);
-  }, 60_000);
+  });
 
   it("honours the absolute limit", async () => {
     const run = await runPair({
@@ -320,7 +316,7 @@ function registerDispatchAdmissionPart4(): void {
       limits: { overallSemaphore: "overall" },
     });
     expect(run.max).toBe(1);
-  }, 300_000);
+  });
 
   it("does not charge architect, PM or infra records to the iteration turn limit", async () => {
     const model = { id: "fake" };
@@ -393,7 +389,7 @@ function registerDispatchAdmissionPart4(): void {
         expect(state.tasks.task!.status).toBe("merged");
       },
     });
-  }, 60_000);
+  });
 }
 
 describe("dispatch admission", () => {

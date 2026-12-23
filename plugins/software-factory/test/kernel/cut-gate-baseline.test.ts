@@ -477,5 +477,5 @@ describe("cut-time gate baseline (gateBaseline on)", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

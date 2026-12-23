@@ -142,7 +142,7 @@ describe("tester concerns routed as a steer", () => {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 
   it("posts no steer when the tester raises no concern", async () => {
     const goal = makeGoal({
@@ -159,7 +159,7 @@ describe("tester concerns routed as a steer", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 
   it("posts no steer under mode separate", async () => {
     const goal = makeGoal({
@@ -176,7 +176,7 @@ describe("tester concerns routed as a steer", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 
   it("posts nothing from a tester killed at drain", async () => {
     const goal = makeGoal({
@@ -207,5 +207,5 @@ describe("tester concerns routed as a steer", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 });

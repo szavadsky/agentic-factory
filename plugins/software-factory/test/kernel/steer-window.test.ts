@@ -100,7 +100,7 @@ describe("steer dropped between the boundary read and dispatch start", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 });
 
 async function boundaryReadSteerPart1() {
@@ -169,7 +169,7 @@ describe("steer dropped before launch", () => {
     } finally {
       cleanup(scope.goal);
     }
-  }, 60_000);
+  });
 });
 
 async function idleIntentSteerPart1(goal: ReturnType<typeof makeGoal>) {
@@ -281,7 +281,7 @@ describe("steer dropped with nothing in flight after the first plan", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 });
 
 /**
@@ -418,7 +418,7 @@ function registerLongTurnSteerPart1(): void {
     } finally {
       cleanupFlowRepo(scope.repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerLongTurnSteerPart2(): void {
@@ -444,7 +444,7 @@ function registerLongTurnSteerPart2(): void {
     } finally {
       cleanupFlowRepo(scope.repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerLongTurnSteerPart3(): void {
@@ -477,7 +477,7 @@ function registerLongTurnSteerPart3(): void {
     } finally {
       cleanupFlowRepo(scope.repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("steer dropped during a long turn", () => {

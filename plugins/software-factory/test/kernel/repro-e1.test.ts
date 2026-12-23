@@ -169,7 +169,6 @@ function registerE1ASecondGoalSRecoveryStaysInsideItsOwnGoalPart1(): void {
         repo.cleanup();
       }
     },
-    60_000,
   );
 }
 
@@ -287,7 +286,6 @@ function registerE1ASecondGoalSRecoveryStaysInsideItsOwnGoalPart2(): void {
         cleanupSharedRepos(one, two, shared);
       }
     },
-    60_000,
   );
 }
 
@@ -331,6 +329,5 @@ function registerE1ASecondGoalSRecoveryStaysInsideItsOwnGoalPart3(): void {
         fs.rmSync(shared, { recursive: true, force: true });
       }
     },
-    60_000,
   );
 }

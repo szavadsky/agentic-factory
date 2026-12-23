@@ -7,7 +7,7 @@
   },
   "scripts": {
     "factory": "bun run ./bin/factory.ts",
-    "test": "bun test",
+    "test": "bun test --parallel",
     "test:gate": "bun scripts/run-tests.ts",
     "suite": "bun scripts/run-tests.ts --suite \"$FACTORY_SUITE\"",
     "typecheck": "tsc --noEmit",

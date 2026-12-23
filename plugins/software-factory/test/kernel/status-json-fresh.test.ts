@@ -431,5 +431,5 @@ describe("status projection failure at launch", () => {
       warnSpy.mockRestore();
       cleanup(goal);
     }
-  }, 120_000);
+  });
 });

@@ -202,7 +202,7 @@ describe("doc links in the lint gate", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 30_000);
+  });
 
   it("reads FACTORY_TREE_ROOT when the gate runs from a promoted package", () => {
     const tree = fixture(GATE_TREE);
@@ -223,5 +223,5 @@ describe("doc links in the lint gate", () => {
       fs.rmSync(tree, { recursive: true, force: true });
       fs.rmSync(pkg, { recursive: true, force: true });
     }
-  }, 30_000);
+  });
 });

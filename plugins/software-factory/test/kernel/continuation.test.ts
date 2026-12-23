@@ -126,7 +126,7 @@ describe("parked continuation", () => {
         ).toBe(0);
       },
     });
-  }, 60_000);
+  });
 });
 
 describe("kept-land", () => {
@@ -378,7 +378,7 @@ function registerKeptLandRedHandover(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }
 
 function registerKeptLandPart1(): void {
@@ -399,7 +399,7 @@ function registerKeptLandPart1(): void {
       rmCounter(counter);
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("leaves a conflicted kept branch parked and named in the pack", async () => {
     const counter = freshCounter();
@@ -418,7 +418,7 @@ function registerKeptLandPart1(): void {
       rmCounter(counter);
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }
 
 function registerKeptLandPart3(): void {
@@ -477,5 +477,5 @@ function registerKeptLandPart3(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }

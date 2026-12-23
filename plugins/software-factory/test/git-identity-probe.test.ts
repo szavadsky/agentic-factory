@@ -17,7 +17,7 @@ let counter: ReturnType<typeof installGitCounter>;
 describe("repo identity probe", () => {
   beforeAll(() => {
     counter = installGitCounter();
-  }, 120_000);
+  });
 
   afterAll(() => {
     counter.restore();
@@ -30,7 +30,7 @@ describe("repo identity probe", () => {
     await commitThroughEngine(repo, "missing email");
 
     expect(await lastAuthor(repo), "fallback").toBe(FALLBACK_IDENTITY);
-  }, 120_000);
+  });
 
   it("falls back when a key is empty", async () => {
     const repo = createTmpRepo();
@@ -39,7 +39,7 @@ describe("repo identity probe", () => {
     await commitThroughEngine(repo, "empty name");
 
     expect(await lastAuthor(repo), "fallback").toBe(FALLBACK_IDENTITY);
-  }, 120_000);
+  });
 
   it("reads the last value per key", async () => {
     const repo = createTmpRepo();
@@ -59,7 +59,7 @@ describe("repo identity probe", () => {
     expect(await lastAuthor(repo), "last values").toBe(
       "Final Name <final@example.test>",
     );
-  }, 120_000);
+  });
 
   it("falls back when the last value per key is empty", async () => {
     const repo = createTmpRepo();
@@ -69,7 +69,7 @@ describe("repo identity probe", () => {
     await commitThroughEngine(repo, "last value empty");
 
     expect(await lastAuthor(repo), "fallback").toBe(FALLBACK_IDENTITY);
-  }, 120_000);
+  });
 
   it("skips the probe when the caller supplies full identity env", async () => {
     const repo = createTmpRepo();
@@ -96,7 +96,7 @@ describe("repo identity probe", () => {
       (await git(repo.dir, ["log", "-1", "--format=%cn <%ce>"])).stdout,
       "caller committer",
     ).toBe("Caller Committer <committer@caller.test>");
-  }, 120_000);
+  });
 
   it("probes once per fresh cwd and reuses the cache", async () => {
     const first = createTmpRepo();
@@ -110,7 +110,7 @@ describe("repo identity probe", () => {
       await git(dir, ["rev-parse", "--abbrev-ref", "HEAD"]);
       expect(probeSpawns(counter.read()), "cached cwd").toHaveLength(1);
     }
-  }, 120_000);
+  });
 });
 
 async function commitThroughEngine(

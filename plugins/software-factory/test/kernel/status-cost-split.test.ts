@@ -1,4 +1,4 @@
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { makeTmp, removeTree } from "../helpers/tmp.js";
@@ -17,8 +17,6 @@ import type { RecordStart, StepRecord } from "../../src/kernel/types.js";
 import { rec, script, task } from "./helpers.js";
 import { offlinePrices } from "../helpers/price-source.js";
 import { usageCosting } from "../helpers/usage.js";
-
-if (process.platform === "win32") setDefaultTimeout(120_000);
 
 const AGENT: RecordStart = {
   iteration: 1,

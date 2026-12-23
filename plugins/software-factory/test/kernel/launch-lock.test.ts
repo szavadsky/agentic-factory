@@ -164,7 +164,7 @@ describe("launch lock first", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
     expect((await first).stop).toBe("done");
-  }, 120_000);
+  });
 
   it("releases the lock and writes the terminal log line on SIGINT during preflight", async () => {
     const root = makeTmp("factory-launch-lock-");
@@ -215,7 +215,7 @@ describe("launch lock first", () => {
       cleanup(goal);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 
   it("releases the lock and uninstalls handlers when lock acquisition throws", async () => {
     const root = makeTmp("factory-launch-lock-");
@@ -252,7 +252,7 @@ describe("launch lock first", () => {
       cleanup(goal);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 
   it("stops the tee and uninstalls handlers when the heartbeat start throws", async () => {
     const root = makeTmp("factory-launch-lock-");
@@ -274,7 +274,7 @@ describe("launch lock first", () => {
       cleanup(goal);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 
   it("tears down when the terminal log write throws", async () => {
     const root = makeTmp("factory-launch-lock-");
@@ -301,7 +301,7 @@ describe("launch lock first", () => {
       cleanup(goal);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 
   it("awaits the in-flight base check on finish before releasing the lock", async () => {
     const root = makeTmp("factory-launch-lock-");
@@ -339,5 +339,5 @@ describe("launch lock first", () => {
       cleanup(goal);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 });

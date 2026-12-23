@@ -307,17 +307,14 @@ describe("kernel records split", () => {
   it(
     "keeps a launch's records and logs out of the goal tree",
     keepsRecordsOutOfGoalTree,
-    120_000,
   );
   it(
     "migrates a pre-split i1 goal idempotently and resumes from its records",
     migratesPreSplitGoal,
-    120_000,
   );
   it(
     "re-runs a half-finished migration without duplicating or losing a record",
     rerunsHalfFinishedMigration,
-    60_000,
   );
 });
 

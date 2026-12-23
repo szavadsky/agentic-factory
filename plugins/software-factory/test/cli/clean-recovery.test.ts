@@ -91,7 +91,7 @@ describe("factory clean takeover recovery", () => {
     } finally {
       cleanupFlowRepo(goal.repo);
     }
-  }, 60_000);
+  });
 
   it("stops on an unreadable prior ledger without destructive clean and recovers on the next clean", async () => {
     const goal = setupFlowRepo({ goal: "clean-unreadable" });
@@ -127,7 +127,7 @@ describe("factory clean takeover recovery", () => {
     } finally {
       cleanupFlowRepo(goal.repo);
     }
-  }, 60_000);
+  });
 
   it("stops on an unavailable marker snapshot before destructive clean and preserves the marker", async () => {
     const goal = setupFlowRepo({ goal: "clean-marker-recovery" });
@@ -164,7 +164,7 @@ describe("factory clean takeover recovery", () => {
     } finally {
       cleanupFlowRepo(goal.repo);
     }
-  }, 60_000);
+  });
 
   it("cleans with no prior work even when the process table is unavailable", async () => {
     const goal = setupFlowRepo({ goal: "clean-fresh-snapshot" });
@@ -183,5 +183,5 @@ describe("factory clean takeover recovery", () => {
     } finally {
       cleanupFlowRepo(goal.repo);
     }
-  }, 60_000);
+  });
 });

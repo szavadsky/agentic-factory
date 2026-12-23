@@ -167,7 +167,6 @@ describe("factory clean", () => {
         cleanupFlowRepo(goal.repo);
       }
     },
-    60_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -206,7 +205,6 @@ describe("factory clean", () => {
         cleanupFlowRepo(goal.repo);
       }
     },
-    60_000,
   );
 
   it("resolves the session root from --run-config", async () => {
@@ -250,7 +248,7 @@ describe("factory clean", () => {
     } finally {
       cleanupFlowRepo(goal.repo);
     }
-  }, 30_000);
+  });
 
   it("refuses while the goal is running", async () => {
     const goal = setupFlowRepo({ goal: "demo" });
@@ -276,7 +274,7 @@ describe("factory clean", () => {
     } finally {
       cleanupFlowRepo(goal.repo);
     }
-  }, 60_000);
+  });
 
   it("fails for a goal with no artifact directory", async () => {
     const goal = setupFlowRepo({ goal: "demo" });
@@ -293,5 +291,5 @@ describe("factory clean", () => {
     } finally {
       cleanupFlowRepo(goal.repo);
     }
-  }, 30_000);
+  });
 });

@@ -112,6 +112,5 @@ describe("task environment notes", () => {
         },
       });
     },
-    60_000,
   );
 });

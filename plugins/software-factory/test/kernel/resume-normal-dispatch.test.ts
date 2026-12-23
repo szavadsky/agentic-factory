@@ -161,7 +161,7 @@ describe("resume is normal dispatch", () => {
         ),
       ).toBe(true);
     });
-  }, 60_000);
+  });
 
   it("status reads unended records as running only under a held goal lock", async () => {
     const repo = createTmpRepo();
@@ -223,5 +223,5 @@ describe("resume is normal dispatch", () => {
     } finally {
       repo.cleanup();
     }
-  }, 60_000);
+  });
 });

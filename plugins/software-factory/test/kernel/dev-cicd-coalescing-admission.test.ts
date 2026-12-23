@@ -106,7 +106,7 @@ describe("dev CI/CD coalescing admission", () => {
       "escalated by cicd-escalation record #3",
     );
     expect(fs.existsSync(log)).toBe(false);
-  }, 60_000);
+  });
 
   it("coalesces an owned repeat before the default suite: no declared gate runs", async () => {
     const log = path.join(makeTmp("cicd-repeat-suite-"), "runs.log");
@@ -134,7 +134,7 @@ describe("dev CI/CD coalescing admission", () => {
     expect(result.ok).toBe(true);
     expect(result.record.cicdPipeline?.coalesced).toEqual(disposition);
     expect(fs.existsSync(log)).toBe(false);
-  }, 60_000);
+  });
 
   it("runs the custom pipeline after a green tester run, then keeps the record verdict", async () => {
     const { repo, goal } = flowRepo();
@@ -177,7 +177,7 @@ describe("dev CI/CD coalescing admission", () => {
     expect(result.outcome).toBe("ok");
     expect(result.record.cicdPipeline?.coalesced).toBeUndefined();
     expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual(["ran"]);
-  }, 60_000);
+  });
 
   it("coalesces a repeat after a cleanup-unresolved pass but runs it after a settled pass", async () => {
     const { repo, goal } = flowRepo();
@@ -251,7 +251,7 @@ describe("dev CI/CD coalescing admission", () => {
     expect(settled.outcome).toBe("ok");
     expect(settled.record.cicdPipeline?.coalesced).toBeUndefined();
     expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual(["ran"]);
-  }, 240_000);
+  });
 
   it("runs the custom pipeline after a green between the verdict and escalation record", async () => {
     const { repo, goal } = flowRepo();
@@ -300,7 +300,7 @@ describe("dev CI/CD coalescing admission", () => {
     expect(result.outcome).toBe("cannot close");
     expect(result.record.cicdPipeline?.coalesced).toBeUndefined();
     expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual(["ran"]);
-  }, 60_000);
+  });
 
   it("runs the custom pipeline for a first report (no bypassed verdict)", async () => {
     const { repo, goal } = flowRepo();
@@ -320,7 +320,7 @@ describe("dev CI/CD coalescing admission", () => {
     expect(result.outcome).toBe("cannot close");
     expect(result.record.cicdPipeline?.coalesced).toBeUndefined();
     expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual(["ran"]);
-  }, 60_000);
+  });
 
   it("runs the custom pipeline after a matching green on a non-tester record", async () => {
     const { repo, goal } = flowRepo();
@@ -362,7 +362,7 @@ describe("dev CI/CD coalescing admission", () => {
     expect(result.ok).toBe(true);
     expect(result.record.cicdPipeline?.coalesced).toBeUndefined();
     expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual(["ran"]);
-  }, 60_000);
+  });
 
   it("runs the custom pipeline after its repair task landed, without any green", async () => {
     const { repo, goal } = flowRepo();
@@ -405,7 +405,7 @@ describe("dev CI/CD coalescing admission", () => {
     expect(result.ok).toBe(true);
     expect(result.record.cicdPipeline?.coalesced).toBeUndefined();
     expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual(["ran"]);
-  }, 60_000);
+  });
 
   it("runs the custom pipeline for a repeat with no evidence (uncertain identity)", async () => {
     const { repo, goal } = flowRepo();
@@ -428,7 +428,7 @@ describe("dev CI/CD coalescing admission", () => {
     expect(result.ok).toBe(true);
     expect(result.record.cicdPipeline?.coalesced).toBeUndefined();
     expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual(["ran"]);
-  }, 60_000);
+  });
 });
 
 describe("dev CI/CD coalescing admission after escalation", () => {
@@ -441,7 +441,7 @@ describe("dev CI/CD coalescing admission after escalation", () => {
     expect(result.outcome).toBe("ok");
     expect(result.record.cicdPipeline?.coalesced).toBeUndefined();
     expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual(["ran"]);
-  }, 60_000);
+  });
 
   it("coalesces a repeat after an unlinked funnel fix task lands following escalation", async () => {
     const { log, result } = await landedFunnelFix({});
@@ -454,5 +454,5 @@ describe("dev CI/CD coalescing admission after escalation", () => {
       resolvedSeq: 2,
     });
     expect(fs.existsSync(log)).toBe(false);
-  }, 60_000);
+  });
 });

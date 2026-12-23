@@ -53,7 +53,7 @@ live("omp harness live smoke", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 600_000);
+  });
 });
 
 async function twoTurnResumeOutcomeOutsideCwdPart1(

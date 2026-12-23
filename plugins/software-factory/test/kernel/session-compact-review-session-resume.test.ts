@@ -248,7 +248,7 @@ function registerReviewSessionResumePart4(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("starts de novo across a declared cross-harness model switch", async () => {
     const { repo, goal } = setupFlowRepo(crossHarnessFlow("fake-strong"));
@@ -278,7 +278,7 @@ function registerReviewSessionResumePart4(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerReviewSessionResumePart5(): void {
@@ -324,7 +324,7 @@ function registerReviewSessionResumePart5(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerReviewSessionResumePart6(): void {
@@ -386,7 +386,7 @@ function registerReviewSessionResumePart6(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerReviewSessionResumePart7(): void {
@@ -405,7 +405,7 @@ function registerReviewSessionResumePart7(): void {
       console.warn = originalWarn;
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerReviewSessionResumeGoneDir(): void {
@@ -471,7 +471,7 @@ function registerReviewSessionResumeGoneDir(): void {
       console.warn = originalWarn;
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("review session resume", () => {

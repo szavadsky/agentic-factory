@@ -420,7 +420,7 @@ function registerStewardPart3(): void {
       rmCounter(marker);
       cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
   it("keeps the wave going when one conflict candidate's steward leg dies", async () => {
     const { repo, goal } = setupFlowRepo({
       aliases: stewardAliases,
@@ -439,7 +439,7 @@ function registerStewardPart3(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 }
 
 function registerStewardPart4(): void {
@@ -461,7 +461,7 @@ function registerStewardPart4(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 }
 
 function registerStewardPart5(): void {
@@ -486,7 +486,7 @@ function registerStewardPart5(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 }
 
 describe("steward", () => {

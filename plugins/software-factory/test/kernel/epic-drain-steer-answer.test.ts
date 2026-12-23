@@ -115,5 +115,5 @@ describe("epic drain steer answers", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 90_000);
+  });
 });

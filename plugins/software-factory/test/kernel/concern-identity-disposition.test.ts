@@ -1,11 +1,4 @@
-import {
-  afterAll,
-  beforeAll,
-  describe,
-  expect,
-  it,
-  setDefaultTimeout,
-} from "bun:test";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import type { CheckResult, Finding } from "../../src/core/checks/types.js";
 import {
   legacyRecordedConcernId,
@@ -28,7 +21,6 @@ import {
 } from "../helpers/scale-fixture.js";
 import { rec, script, task } from "./helpers.js";
 import { outcome } from "./test-env.js";
-if (process.platform === "win32") setDefaultTimeout(120_000);
 
 const TEXT = "the retry window drops head names";
 
@@ -424,12 +416,12 @@ describe("scale fixture open set", () => {
   beforeAll(async () => {
     base = await buildScaleFixture();
     doubled = await buildScaleFixture({ doubleHistory: true });
-  }, 120_000);
+  });
 
   afterAll(() => {
     base?.cleanup();
     doubled?.cleanup();
-  }, 120_000);
+  });
 
   function openIds(fixture: ScaleFixture): string[] {
     const forwarded = forwardedConcerns(fixture.records, {
@@ -462,7 +454,7 @@ describe("scale fixture open set", () => {
       .sort();
     expect(actual).toEqual(expected);
     expect(new Set(actual).size).toBe(actual.length);
-  }, 120_000);
+  });
 
   it("still holds after doubling closed history", () => {
     expect(openIds(doubled)).toEqual(openIds(base));
@@ -481,5 +473,5 @@ describe("scale fixture open set", () => {
     expect(doubled.counts.closedHistoryConcerns).toBeGreaterThan(
       base.counts.closedHistoryConcerns,
     );
-  }, 120_000);
+  });
 });

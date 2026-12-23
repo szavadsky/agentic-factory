@@ -34,7 +34,7 @@ describe("factory status --yaml", () => {
     } finally {
       cleanupFlowRepo(goal.repo);
     }
-  }, 30_000);
+  });
 
   it("prints the stored snapshot as YAML without deriving a new one", async () => {
     const goal = setupFlowRepo({ goal: "demo" });
@@ -71,7 +71,7 @@ describe("factory status --yaml", () => {
     } finally {
       cleanupFlowRepo(goal.repo);
     }
-  }, 30_000);
+  });
 
   it("refuses both machine formats at once", async () => {
     const goal = setupFlowRepo({ goal: "demo" });
@@ -90,7 +90,7 @@ describe("factory status --yaml", () => {
     } finally {
       cleanupFlowRepo(goal.repo);
     }
-  }, 30_000);
+  });
 
   it("prints the human view without a machine flag", async () => {
     const goal = setupFlowRepo({ goal: "demo" });
@@ -108,5 +108,5 @@ describe("factory status --yaml", () => {
     } finally {
       cleanupFlowRepo(goal.repo);
     }
-  }, 30_000);
+  });
 });

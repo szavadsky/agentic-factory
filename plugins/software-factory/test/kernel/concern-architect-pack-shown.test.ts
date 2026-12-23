@@ -308,7 +308,7 @@ describe("architect turn reads the written pack's carried set", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("exits at the turn that read a pasted-in-full forwarded section", async () => {
     const { repo, goal } = setupFlowRepo({});
@@ -343,7 +343,7 @@ describe("architect turn reads the written pack's carried set", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("records the epic pack's carried concerns as its shown set", async () => {
     const { repo, goal } = setupFlowRepo({});
@@ -374,7 +374,7 @@ describe("architect turn reads the written pack's carried set", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });
 
 describe("forwarded concerns are brought once per evidence epoch", () => {

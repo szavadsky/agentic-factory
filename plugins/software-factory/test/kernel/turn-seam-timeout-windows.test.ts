@@ -72,6 +72,5 @@ describe("turn seam reap on wall timeout (Windows acpx stub)", () => {
         fs.rmSync(root, { recursive: true, force: true });
       }
     },
-    60_000,
   );
 });

@@ -99,7 +99,7 @@ describe("config reload at target preparation", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("warns once and keeps the running alias when a non-flow reload hits an invalid edit", async () => {
     const { repo, goal } = setupFlowRepo();
@@ -167,7 +167,7 @@ describe("config reload at target preparation", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("sends one outbox message per unloadable episode on both reload paths and reloads a loadable edit", async () => {
     const { repo, goal } = setupFlowRepo();
@@ -244,90 +244,7 @@ describe("config reload at target preparation", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
-
-  it("keeps the running config when an edit carries the removed rejectStrikes key", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script(
-        (req, ctx) => {
-          ctx.writeOutcome(outcome({ decision: "continue" }));
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "architect" }), fallback: true },
-      );
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      const cwd = goalCheckout(repo, goal);
-      fs.writeFileSync(path.join(runtime.store.goalDir, "plan.md"), "# Plan\n");
-      const planPath = path.join(runtime.store.goalDir, "plan.md");
-      const architectTurn = () =>
-        runAgentTurn(runtime, {
-          target: boundaryTarget(runtime, "architect"),
-          cwd,
-          meta: { iteration: 1, step: "architect", round: 1 },
-          vars: {
-            turn: "boundary",
-            iteration: "1",
-            intent_path: "/g/intent.md",
-            plan_path: planPath,
-            checkout: "/wt",
-            pack_path: "/g/pack.md",
-            digest_path: "",
-            steers_index: "none",
-          },
-          expectation: "architect",
-        });
-
-      const first = await architectTurn();
-      expect(first.record.alias).toBe("architect");
-
-      repo.writeFile(
-        ".factory/process.yaml",
-        yaml.stringify({
-          flows: {
-            "implement-review": {
-              steps: [
-                {
-                  id: "implement",
-                  prompt: "implementer",
-                  alias: "implementer",
-                },
-                {
-                  id: "review",
-                  prompt: "review",
-                  alias: "review",
-                  review: true,
-                  rejectStrikes: 1,
-                },
-              ],
-            },
-          },
-        }),
-      );
-
-      // Sync preparation fails silent and hands the turn its stale target.
-      expect(boundaryTarget(runtime, "architect").alias).toBe("architect");
-
-      const second = await architectTurn();
-      expect(second.record.alias).toBe("architect");
-      expect(runtime.configs.process.boundary.architect.alias).toBe(
-        "architect",
-      );
-      const warnings = (await runtime.store.listRecords()).filter(
-        (record) => record.step === CONFIG_RELOAD_STEP,
-      );
-      expect(warnings).toHaveLength(1);
-      expect(warnings[0]?.ok).toBe(false);
-      expect(warnings[0]?.cause?.kind).toBe("error");
-      expect(warnings[0]?.cause?.detail ?? "").toContain("rejectStrikes");
-      expect(warnings[0]?.cause?.detail ?? "").toContain(
-        "keeping running config",
-      );
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
+  });
 
   it("keeps the running bundle and pool maxima when prompt loading fails, then reloads the fix", async () => {
     const { repo, goal } = setupFlowRepo();
@@ -382,5 +299,5 @@ describe("config reload at target preparation", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

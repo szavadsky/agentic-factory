@@ -9,17 +9,6 @@ import { makeTmp, removeTree } from "../helpers/tmp.js";
 import { SPAWN_ALLOWANCE_MS } from "../helpers/host-latency.js";
 
 /**
- * Test budget stacking the turn's own sub-budgets: the cold stub compile in
- * `fixture()`, the ready wait (60 s + 3x allowance), the 10 s baseline-stats
- * request inside the abort tier (10 s + 3x allowance), and the three 10 s
- * finish queries plus close and seam settlement. A slow-but-progressing
- * turn must not meet the bun timeout; the sub-budgets themselves are
- * allowance-scaled because a loaded Windows spawn can eat a fixed tier
- * before the fake harness has even answered.
- */
-const TEST_TIMEOUT_MS = 240_000 + SPAWN_ALLOWANCE_MS * 6;
-
-/**
  * A fake omp that never emits `message_end`: the only text on the wire is the
  * session-scoped `get_last_assistant_text`, which answers with a prior turn's
  * answer when resumed. `productive` switches the post-prompt stats to a real
@@ -114,71 +103,63 @@ function resumedSession(cwd: string): SessionRef {
 }
 
 describe("omp glitch turn text", () => {
-  it(
-    "returns empty text for a resumed zero-usage turn with no output",
-    async () => {
-      const fake = fixture();
-      const cwd = os.tmpdir();
-      try {
-        const result = await fake.harness.turn({
-          model: { id: "provider/glitch" },
-          cwd,
-          prompt: "silent",
-          session: resumedSession(cwd),
-          timeouts: {
-            responseMs: 0,
-            noProgressMs: 0,
-            abortMs: 10_000 + SPAWN_ALLOWANCE_MS * 3,
-          },
-        });
+  it("returns empty text for a resumed zero-usage turn with no output", async () => {
+    const fake = fixture();
+    const cwd = os.tmpdir();
+    try {
+      const result = await fake.harness.turn({
+        model: { id: "provider/glitch" },
+        cwd,
+        prompt: "silent",
+        session: resumedSession(cwd),
+        timeouts: {
+          responseMs: 0,
+          noProgressMs: 0,
+          abortMs: 10_000 + SPAWN_ALLOWANCE_MS * 3,
+        },
+      });
 
-        expect(result.stop).toEqual({
-          kind: "infra",
-          cause: "glitch",
-          details: "zero-usage, no-output",
-        });
-        expect(result.usage).toMatchObject({ in: 0, out: 0, costUsd: 0 });
-        expect(result.text).toBe("");
-        expect(result.attempts).toHaveLength(1);
+      expect(result.stop).toEqual({
+        kind: "infra",
+        cause: "glitch",
+        details: "zero-usage, no-output",
+      });
+      expect(result.usage).toMatchObject({ in: 0, out: 0, costUsd: 0 });
+      expect(result.text).toBe("");
+      expect(result.attempts).toHaveLength(1);
 
-        // The stale answer really was on the wire; only the glitch guard drops it.
-        expect(fake.servedTexts()).toEqual(["previous turn answer"]);
-        const launch = fake.invocations()[0] ?? [];
-        expect(launch).toContain("--resume");
-        expect(launch).toContain("session-1");
-      } finally {
-        fake.cleanup();
-      }
-    },
-    TEST_TIMEOUT_MS,
-  );
+      // The stale answer really was on the wire; only the glitch guard drops it.
+      expect(fake.servedTexts()).toEqual(["previous turn answer"]);
+      const launch = fake.invocations()[0] ?? [];
+      expect(launch).toContain("--resume");
+      expect(launch).toContain("session-1");
+    } finally {
+      fake.cleanup();
+    }
+  });
 
-  it(
-    "keeps the session text for a resumed turn that reports usage",
-    async () => {
-      const fake = fixture();
-      const cwd = os.tmpdir();
-      try {
-        const result = await fake.harness.turn({
-          model: { id: "provider/glitch" },
-          cwd,
-          prompt: "productive",
-          session: resumedSession(cwd),
-          timeouts: {
-            responseMs: 0,
-            noProgressMs: 0,
-            abortMs: 10_000 + SPAWN_ALLOWANCE_MS * 3,
-          },
-        });
+  it("keeps the session text for a resumed turn that reports usage", async () => {
+    const fake = fixture();
+    const cwd = os.tmpdir();
+    try {
+      const result = await fake.harness.turn({
+        model: { id: "provider/glitch" },
+        cwd,
+        prompt: "productive",
+        session: resumedSession(cwd),
+        timeouts: {
+          responseMs: 0,
+          noProgressMs: 0,
+          abortMs: 10_000 + SPAWN_ALLOWANCE_MS * 3,
+        },
+      });
 
-        expect(result.stop).toEqual({ kind: "done" });
-        expect(result.usage).toMatchObject({ in: 5, out: 3 });
-        expect(result.text).toBe("previous turn answer");
-        expect(fake.servedTexts()).toEqual(["previous turn answer"]);
-      } finally {
-        fake.cleanup();
-      }
-    },
-    TEST_TIMEOUT_MS,
-  );
+      expect(result.stop).toEqual({ kind: "done" });
+      expect(result.usage).toMatchObject({ in: 5, out: 3 });
+      expect(result.text).toBe("previous turn answer");
+      expect(fake.servedTexts()).toEqual(["previous turn answer"]);
+    } finally {
+      fake.cleanup();
+    }
+  });
 });

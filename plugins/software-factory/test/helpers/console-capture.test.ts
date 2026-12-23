@@ -109,5 +109,5 @@ describe("captureConsole", () => {
     expect(run.status).toBe(1);
     expect(output).toContain("2 pass");
     expect(output).toContain("2 fail");
-  }, 60_000);
+  });
 });

@@ -88,7 +88,7 @@ function registerOneNamePerTurn(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerDistinctSourcesPerTurn(): void {
@@ -142,7 +142,7 @@ function registerDistinctSourcesPerTurn(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerGateTurnOverlap(): void {
@@ -202,7 +202,7 @@ function registerGateTurnOverlap(): void {
       cleanupFlowRepo(repo);
       fs.rmSync(shared, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 }
 
 function registerFallbackTier(): void {
@@ -251,7 +251,7 @@ function registerFallbackTier(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerDeclarationFindings(): void {
@@ -292,7 +292,7 @@ function registerDeclarationFindings(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("named semaphore dispatch", () => {

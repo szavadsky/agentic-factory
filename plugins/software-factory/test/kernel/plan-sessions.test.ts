@@ -44,5 +44,5 @@ describe("plan session storage", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

@@ -166,7 +166,7 @@ describe("cheap status writes", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 180_000);
+  });
 
   it("still prices status from the cache when the source is offline", async () => {
     const root = fs.mkdtempSync(

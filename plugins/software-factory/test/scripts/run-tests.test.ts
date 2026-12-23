@@ -161,7 +161,7 @@ describe("tests gate runner", () => {
     });
     expect(hanging.code).not.toBe(0);
     expect(hanging.stderr).toContain("tests gate: suite deadline 1s exceeded");
-  }, 60_000);
+  });
 
   it("gives the retry reserved headroom bounded within the suite timeout", () => {
     fs.writeFileSync(path.join(root, "slow-flaky-once.marker"), "once\n");
@@ -172,7 +172,7 @@ describe("tests gate runner", () => {
     expect(result.stderr).toMatch(
       /tests gate: (?:retry deadline \d+(?:\.\d+)?s exceeded \(suite timeout 4s;|suite deadline 4s exceeded)/,
     );
-  }, 60_000);
+  });
 
   it("exits 126 naming the holder when the slot wait times out", async () => {
     const slotDir = makeTmp("run-tests-slot-");
@@ -205,7 +205,7 @@ describe("tests gate runner", () => {
     } finally {
       release?.();
     }
-  }, 60_000);
+  });
 
   it("fails the gate and names the file when one worker is red", () => {
     const red = run(root, ["green.test.ts", "red.test.ts"]);
@@ -248,7 +248,7 @@ describe("tests gate runner", () => {
     } finally {
       fs.rmSync(report, { force: true });
     }
-  }, 60_000);
+  });
 
   it("merges the retry's cases into the sweep report", () => {
     fs.writeFileSync(path.join(root, "flaky-once.marker"), "once\n");
@@ -270,7 +270,7 @@ describe("tests gate runner", () => {
     } finally {
       fs.rmSync(report, { force: true });
     }
-  }, 60_000);
+  });
 
   it("takes a still-red file's cases from the retry and keeps the sweep's green tests", () => {
     fs.writeFileSync(path.join(root, "flaky-once.marker"), "once\n");
@@ -307,7 +307,7 @@ describe("tests gate runner", () => {
       fs.rmSync(report, { force: true });
       fs.rmSync(flakes, { force: true });
     }
-  }, 60_000);
+  });
 
   it("runs a test file that no pattern names when the gate sweeps", () => {
     const sweep = run(path.join(root, "sweep"), []);

@@ -31,6 +31,7 @@ function fixturePackage(
         {
           name: "fast",
           description: "quarantine fixture suite",
+          hangBoundSec: 60,
           files: FILES,
         },
       ],
@@ -99,7 +100,14 @@ describe("test quarantine validation", () => {
           },
         ],
       },
-      [{ name: "fast", description: "fixture", files: ["test/a.test.ts"] }],
+      [
+        {
+          name: "fast",
+          description: "fixture",
+          hangBoundSec: 60,
+          files: ["test/a.test.ts"],
+        },
+      ],
       ["test/a.test.ts"],
     );
     expect(problems.some((problem) => problem.includes("duplicate"))).toBe(
@@ -136,7 +144,7 @@ describe("test quarantine validation", () => {
     const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
     expect(output).toContain("test/ghost.test.ts");
     expect(output).toContain("is not a test file");
-  }, 60_000);
+  });
 });
 
 describe("tests gate runner quarantine", () => {
@@ -202,5 +210,5 @@ describe("tests gate runner quarantine", () => {
       expect(xml).toContain("c.test.ts");
       expect(xml).not.toContain("b.test.ts");
     }
-  }, 240_000);
+  });
 });

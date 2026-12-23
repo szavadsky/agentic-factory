@@ -94,7 +94,7 @@ describe("PM flight admission continuity", () => {
         }
       },
     );
-  }, 180_000);
+  });
 
   it("starts a newly eligible dependent while the concern turn is still pending", async () => {
     await withFlow(
@@ -177,7 +177,7 @@ describe("PM flight admission continuity", () => {
         }
       },
     );
-  }, 180_000);
+  });
 
   it("never starts the task held on settlement once capacity frees after the flight", async () => {
     await withFlow(
@@ -250,7 +250,7 @@ describe("PM flight admission continuity", () => {
         }
       },
     );
-  }, 240_000);
+  });
 
   it("drains on an urgent steer during a pending concern turn and accounts the flight at wave end", async () => {
     await withFlow(
@@ -311,5 +311,5 @@ describe("PM flight admission continuity", () => {
         }
       },
     );
-  }, 180_000);
+  });
 });

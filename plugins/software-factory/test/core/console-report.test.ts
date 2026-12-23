@@ -219,7 +219,7 @@ console.log(JSON.stringify({ pid: process.pid, window, consolePids }));
           });
         }
       }
-    }, 120_000);
+    });
 
     it("exits with the harness code when the report dir was already removed", async () => {
       const driver = windowsOs(primitives());
@@ -265,7 +265,7 @@ console.log(JSON.stringify({ pid: process.pid, window, consolePids }));
           });
         }
       }
-    }, 120_000);
+    });
 
     it("gives the harness its own hidden console without an allocated window", async () => {
       const driver = windowsOs(primitives());
@@ -305,7 +305,7 @@ console.log(JSON.stringify({ pid: process.pid, window, consolePids }));
           });
         }
       }
-    }, 120_000);
+    });
 
     it("reports a start error when the harness cannot spawn", async () => {
       const driver = windowsOs(primitives());
@@ -334,6 +334,6 @@ console.log(JSON.stringify({ pid: process.pid, window, consolePids }));
           });
         }
       }
-    }, 120_000);
+    });
   },
 );

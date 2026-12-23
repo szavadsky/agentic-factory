@@ -47,7 +47,7 @@ describe("dev CI/CD concern confirmation wall", () => {
     expect(readSkips(runtime.store.goalDir)).toEqual([]);
     const tasks = await runtime.store.listTasks();
     expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(0);
-  }, 60_000);
+  });
 
   it("starts no further attempt after the deadline expires", async () => {
     const { runtime, res, runnerLog, summary } = await runDeadlineScenario({
@@ -62,7 +62,7 @@ describe("dev CI/CD concern confirmation wall", () => {
     expect(readLines(runnerLog)).toHaveLength(1);
     const tasks = await runtime.store.listTasks();
     expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(0);
-  }, 60_000);
+  });
 
   it("yields an advisory deadline-expiry verdict when a too-slow re-run crosses the wall, starting no second target", async () => {
     const { runtime, res, runnerLog, summary } = await runDeadlineScenario({
@@ -82,7 +82,7 @@ describe("dev CI/CD concern confirmation wall", () => {
     expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(0);
 
     if (process.platform === "win32") await Bun.sleep(2_000);
-  }, 60_000);
+  });
 
   it("yields an advisory deadline-expiry verdict when two short targets exceed the deadline together", async () => {
     const { runtime, res, runnerLog, summary } = await runDeadlineScenario({
@@ -99,7 +99,7 @@ describe("dev CI/CD concern confirmation wall", () => {
     expect(readSkips(runtime.store.goalDir)).toEqual([]);
     const tasks = await runtime.store.listTasks();
     expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(0);
-  }, 60_000);
+  });
 
   it("confirms two targets that finish within the deadline together", async () => {
     const { res, runnerLog, summary } = await runDeadlineScenario({
@@ -111,7 +111,7 @@ describe("dev CI/CD concern confirmation wall", () => {
     expect(summary).toContain("pkg/test/a.test.ts");
     expect(summary).toContain("pkg/test/b.test.ts");
     expect(readLines(runnerLog)).toHaveLength(2);
-  }, 60_000);
+  });
 
   it("yields advisory only when a slow re-run crosses the wall", async () => {
     const { runtime, res, runnerLog, summary } = await runDeadlineScenario({
@@ -131,7 +131,7 @@ describe("dev CI/CD concern confirmation wall", () => {
     expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(0);
 
     if (process.platform === "win32") await Bun.sleep(2_000);
-  }, 60_000);
+  });
 
   it("yields advisory only when a slow re-run crosses the wall under the windows suite bound override", async () => {
     const { runtime, res, runnerLog, summary } = await runDeadlineScenario({
@@ -153,7 +153,7 @@ describe("dev CI/CD concern confirmation wall", () => {
     expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(0);
 
     if (process.platform === "win32") await Bun.sleep(2_000);
-  }, 60_000);
+  });
 
   it("confirms a slow re-run over the suite bound strictly inside an unexpired outer budget", async () => {
     const { runnerLog, summary, skipTests } = await runGenuineSlowScenario({
@@ -164,7 +164,7 @@ describe("dev CI/CD concern confirmation wall", () => {
     expect(summary).not.toContain("deadline expired");
     expect(skipTests).toEqual(["pkg/test/a.test.ts"]);
     expect(readLines(runnerLog)).toHaveLength(1);
-  }, 60_000);
+  });
 
   it("confirms a slow re-run under the windows suite bound strictly inside an unexpired outer budget", async () => {
     const { runnerLog, summary, skipTests } = await runGenuineSlowScenario({
@@ -177,7 +177,7 @@ describe("dev CI/CD concern confirmation wall", () => {
     expect(summary).not.toContain("deadline expired");
     expect(skipTests).toEqual(["pkg/test/a.test.ts"]);
     expect(readLines(runnerLog)).toHaveLength(1);
-  }, 60_000);
+  });
 
   it("yields an advisory deadline-expiry verdict for a no-target full-suite re-run crossing the wall", async () => {
     const { runtime, res, runnerLog, summary } = await runDeadlineScenario({
@@ -196,7 +196,7 @@ describe("dev CI/CD concern confirmation wall", () => {
     expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(0);
 
     if (process.platform === "win32") await Bun.sleep(2_000);
-  }, 60_000);
+  });
 
   it("derives an advisory concern without running a slow-tier tests gate", async () => {
     for (const runnerExit of [undefined, 0]) {
@@ -221,7 +221,7 @@ describe("dev CI/CD concern confirmation wall", () => {
       expect(readLines(gateLog)).toEqual([]);
       expect(readLines(runnerLog)).toEqual([]);
     }
-  }, 120_000);
+  });
 
   it("derives an advisory concern when the tests gate itself cannot run", async () => {
     const { runtime } = await setup({ gateExit: 127 });
@@ -242,7 +242,7 @@ describe("dev CI/CD concern confirmation wall", () => {
     expect(res.record.cicdPipeline?.summary).toContain(
       'tests gate "tests" could not run',
     );
-  }, 60_000);
+  });
 });
 
 describe("dev CI/CD concern pipeline wall", () => {
@@ -304,7 +304,7 @@ describe("dev CI/CD concern pipeline wall", () => {
     );
     expect(linux.outcome).toBe("ok");
     expect(linux.record.cicdPipeline?.summary).toContain("fixed");
-  }, 60_000);
+  });
 
   it("confirms named files under the effective wall and keeps the tighter bound timeout", async () => {
     const flowRepo = setupFlowRepo({
@@ -362,5 +362,5 @@ describe("dev CI/CD concern pipeline wall", () => {
     expect(linux.record.cicdPipeline?.summary).toContain(
       "green on attempt 1 of 2",
     );
-  }, 60_000);
+  });
 });

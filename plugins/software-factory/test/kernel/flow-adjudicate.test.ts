@@ -251,5 +251,5 @@ describe("review adjudication", () => {
         );
       },
     });
-  }, 60_000);
+  });
 });

@@ -140,7 +140,7 @@ describe("boundary steers held unprocessed until the next consult", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("holds an at: boundary frontmatter steer unprocessed until the next consult", async () => {
     const { repo, runtime, harness } = await setupScope({ overall: 1 });
@@ -183,7 +183,7 @@ describe("boundary steers held unprocessed until the next consult", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("still routes a task steer mentioning 'at the boundary' in technical prose", async () => {
     const { repo, runtime, harness } = await setupScope({ overall: 1 });
@@ -231,5 +231,5 @@ describe("boundary steers held unprocessed until the next consult", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

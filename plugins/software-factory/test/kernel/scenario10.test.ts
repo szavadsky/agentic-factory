@@ -100,7 +100,7 @@ function kERNEL0Scenario10ReviewReplyRoundPart1() {
         );
       },
     });
-  }, 60_000);
+  });
 }
 
 function kERNEL0Scenario10ReviewReplyRoundPart2() {
@@ -159,7 +159,7 @@ function kERNEL0Scenario10ReviewReplyRoundPart2() {
         ).toHaveLength(2);
       },
     });
-  }, 60_000);
+  });
 }
 
 function kERNEL0Scenario10ReviewReplyRoundPart3() {
@@ -251,5 +251,5 @@ function kERNEL0Scenario10ReviewReplyRoundPart3() {
         expect(debt?.outcome?.concerns[0]?.text).toBe("one finding remains");
       },
     });
-  }, 60_000);
+  });
 }

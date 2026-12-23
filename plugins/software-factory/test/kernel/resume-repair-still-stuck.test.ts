@@ -162,7 +162,7 @@ describe("resume repair — nothing dispatchable", () => {
     } finally {
       repo.cleanup();
     }
-  }, 300_000);
+  });
 
   it("writes no stuck cause when a resumed iteration ends with no non-terminal task", async () => {
     const { repo, goalDir } = await interruptedAfterAlpha();
@@ -218,5 +218,5 @@ describe("resume repair — nothing dispatchable", () => {
     } finally {
       repo.cleanup();
     }
-  }, 300_000);
+  });
 });

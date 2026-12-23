@@ -488,5 +488,5 @@ describe("a decider-sent correction lands without the verdict turn's file", () =
         expect(merge.seq).toBeGreaterThan(byStep("decide")[0]!.seq);
       },
     });
-  }, 240_000);
+  });
 });

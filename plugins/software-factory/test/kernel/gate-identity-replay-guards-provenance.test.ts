@@ -110,7 +110,7 @@ describe("cut baseline recheck provenance", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 240_000);
+  });
 
   it("rechecks multi-repo scratch with per-repo setup at the combined gate cwd", async () => {
     const workspace = makeWorkspace(
@@ -172,7 +172,7 @@ describe("cut baseline recheck provenance", () => {
     } finally {
       for (const project of workspace.projects) cleanupFlowRepo(project);
     }
-  }, 240_000);
+  });
 });
 
 describe("tree-less cut record healing", () => {
@@ -231,7 +231,7 @@ describe("tree-less cut record healing", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 240_000);
+  });
 
   it("heals a tree-less cut record on the branch cut commit after both task and goal moved", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -284,7 +284,7 @@ describe("tree-less cut record healing", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 240_000);
+  });
 
   it("proceeds without a baseline when a tree-less cut record's branch has no common cut commit", async () => {
     const { repo, goal } = setupFlowRepo({ gateBaseline: true, gates: [] });
@@ -330,7 +330,7 @@ describe("tree-less cut record healing", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 240_000);
+  });
 
   it("proceeds without a baseline when a tree-less cut record's startPoint cannot be resolved", async () => {
     const { repo, goal } = setupFlowRepo({ gateBaseline: true, gates: [] });
@@ -371,7 +371,7 @@ describe("tree-less cut record healing", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 240_000);
+  });
 
   it("rechecks a tree-less record in a pristine worktree under the current tree", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -410,7 +410,7 @@ describe("tree-less cut record healing", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 240_000);
+  });
 
   it("keeps the missing-provenance note across infra-failing healed cut retries", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -480,5 +480,5 @@ describe("tree-less cut record healing", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 240_000);
+  });
 });

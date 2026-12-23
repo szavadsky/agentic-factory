@@ -127,7 +127,7 @@ describe("child group ownership at shutdown", () => {
       }
       await removeDir(dir);
     }
-  }, 20_000);
+  });
 
   it("a reused group is not signalable after its start time changes", async () => {
     const os = hostOs();
@@ -293,7 +293,7 @@ describe("child group ownership at shutdown", () => {
       }
       await removeDir(dir);
     }
-  }, 20_000);
+  });
 
   it("a tokenless claim cannot unregister a replacement under the same pid", async () => {
     const os = hostOs();
@@ -447,5 +447,5 @@ function noSignalTimeoutReapCase(): void {
       }
       await removeDir(dir);
     }
-  }, 20_000);
+  });
 }

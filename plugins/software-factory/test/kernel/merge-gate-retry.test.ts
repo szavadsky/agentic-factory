@@ -172,7 +172,7 @@ describe("normal-landing merge gate retry", () => {
       cleanupProbe(green);
       cleanupProbe(flaky);
     }
-  }, 180_000);
+  });
 
   it("reaches normal adjudication when a merge gate stays red twice", async () => {
     const red = makeGateProbe("factory-merge-retry-");
@@ -274,7 +274,7 @@ describe("normal-landing merge gate retry", () => {
       cleanupFlowRepo(repo);
       cleanupProbe(red);
     }
-  }, 180_000);
+  });
 
   it("routes a timed-out merge gate to infra-verdict, never to the red-gate retry", async () => {
     const timedOut = makeGateProbe("factory-merge-retry-");
@@ -345,5 +345,5 @@ describe("normal-landing merge gate retry", () => {
       cleanupFlowRepo(repo);
       cleanupProbe(timedOut);
     }
-  }, 180_000);
+  });
 });

@@ -127,7 +127,7 @@ describe("launch ledger probe ownership", () => {
     if (handle) handles.push(handle);
     expect(await waitDead([sleepPid])).toEqual([]);
     expect(fs.existsSync(ledgerPath)).toBe(false);
-  }, 30_000);
+  });
 
   it("takes over a goal run lock whose holder is absent through the macOS signal probe", async () => {
     const task = "goal-probe-absent";
@@ -159,5 +159,5 @@ describe("launch ledger probe ownership", () => {
     if (handle) handles.push(handle);
     expect(await waitDead([sleepPid])).toEqual([]);
     expect(fs.existsSync(ledgerPath)).toBe(false);
-  }, 30_000);
+  });
 });

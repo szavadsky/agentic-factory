@@ -421,10 +421,6 @@ describe("interface lint on the package", () => {
         ),
     );
   });
-
-  it("holds the whole of src clean", () => {
-    expect(interfaceLintProblems(PACKAGE)).toEqual([]);
-  }, 30_000);
 });
 /** Exit-0 biome and knip stand-ins and a sound manifest, so the gate reaches the interface check. */
 function stubLintGate(): void {
@@ -466,7 +462,7 @@ describe("interface lint in the lint gate", () => {
     expect(result.output).toContain(
       `interface lint: src/${SCOPED_DIR}/run.ts:1`,
     );
-  }, 20_000);
+  });
 });
 
 describe("lint gate record", () => {

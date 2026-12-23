@@ -249,7 +249,7 @@ describe("run-tests-cached forced miss", () => {
     expect(fresh.code).toBe(1);
     expect(fresh.output).toMatch(MISS);
     expect(fs.readFileSync(junit, "utf8")).toContain("<failure");
-  }, 300_000);
+  });
 });
 
 describe("purgeStaleEntries", () => {

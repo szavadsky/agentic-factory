@@ -291,7 +291,6 @@ function registerBaseConflict(): void {
         cleanupFlowRepo(repo);
       }
     },
-    180_000,
   );
 }
 
@@ -396,7 +395,7 @@ function registerStewardPart2(): void {
         ).toHaveLength(0);
       },
     });
-  }, 180_000);
+  });
 
   it("parks a red gate after the in-flow resolve instead of merging", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -413,7 +412,7 @@ function registerStewardPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 
   it("sends a resolve turn's outside changes through review before the re-merge", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: stewardAliases });
@@ -424,7 +423,7 @@ function registerStewardPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 }
 
 describe("steward", () => {

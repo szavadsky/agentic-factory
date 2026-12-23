@@ -61,7 +61,7 @@ describe("drainHeldNotes", () => {
     } finally {
       fs.rmSync(goalDir, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("leaves a steer the stop never routed pending without an answer", async () => {
     const goalDir = tempGoal();
@@ -77,7 +77,7 @@ describe("drainHeldNotes", () => {
     } finally {
       fs.rmSync(goalDir, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("keeps an answer that landed before its mark-processed", async () => {
     const goalDir = tempGoal();
@@ -98,5 +98,5 @@ describe("drainHeldNotes", () => {
     } finally {
       fs.rmSync(goalDir, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 });

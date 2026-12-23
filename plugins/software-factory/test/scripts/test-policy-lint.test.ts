@@ -401,5 +401,5 @@ describe("test policy in the lint gate", () => {
 
     expect(result.code).toBe(1);
     expect(result.output).toContain("test policy lint: test/a.test.ts:");
-  }, 20_000);
+  });
 });

@@ -141,7 +141,7 @@ function configOnlyFlowTest(): void {
     } finally {
       cleanupFlowRepo(scope.repo);
     }
-  }, 90_000);
+  });
 }
 
 function configOnlyStepRoleTest(): void {
@@ -178,7 +178,7 @@ function configOnlyStepRoleTest(): void {
     } finally {
       cleanupFlowRepo(scope.repo);
     }
-  }, 90_000);
+  });
 }
 
 function launchReasonFlowTest(): void {
@@ -206,7 +206,7 @@ function launchReasonFlowTest(): void {
     } finally {
       cleanupFlowRepo(scope.repo);
     }
-  }, 90_000);
+  });
 }
 
 function initialFlowFallbackTest(): void {
@@ -245,7 +245,7 @@ function initialFlowFallbackTest(): void {
     } finally {
       cleanupFlowRepo(scope.repo);
     }
-  }, 90_000);
+  });
 }
 
 function architectTriggerStampTest(): void {
@@ -261,7 +261,7 @@ function architectTriggerStampTest(): void {
     } finally {
       cleanupFlowRepo(scope.repo);
     }
-  }, 90_000);
+  });
 
   it("stamps the launch reason override on the architect record", async () => {
     const scope = await runsConfiguredArchitectFlow({
@@ -277,7 +277,7 @@ function architectTriggerStampTest(): void {
     } finally {
       cleanupFlowRepo(scope.repo);
     }
-  }, 90_000);
+  });
 }
 
 describe("configured architect flow", () => {

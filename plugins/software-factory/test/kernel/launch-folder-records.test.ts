@@ -417,7 +417,7 @@ describe("recovery of a folder-delivered outcome", () => {
         "mapped the checkout",
       );
     });
-  }, 60_000);
+  });
 
   it("never adopts an earlier turn's folder outcome for a turn killed before delivering", async () => {
     await withStagedScout(async (runtime) => {
@@ -431,5 +431,5 @@ describe("recovery of a folder-delivered outcome", () => {
       expect(killed?.stop).toEqual({ kind: "infra", cause: "crash" });
       expect(killed?.outcome).toBeUndefined();
     });
-  }, 60_000);
+  });
 });

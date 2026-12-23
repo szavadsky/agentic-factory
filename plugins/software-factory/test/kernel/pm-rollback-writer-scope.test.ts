@@ -104,7 +104,7 @@ describe("PM rollback writer scope", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("keeps a concurrent kernel repair task when an interrupted rung rolls back the PM's edits", async () => {
     const { repo, runtime, harness, betaBefore } = await setupPmTurnFixture();
@@ -145,7 +145,7 @@ describe("PM rollback writer scope", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("steer validation ignores a concurrent kernel repair task and routes the PM's task edit", async () => {
     const { repo, runtime, harness, betaBefore } = await setupPmTurnFixture();
@@ -194,7 +194,7 @@ describe("PM rollback writer scope", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("rejects a PM-created steer task without naming the concurrent kernel repair task and rolls back only the PM's writes", async () => {
     const { repo, runtime, harness, betaBefore } = await setupPmTurnFixture();
@@ -252,5 +252,5 @@ describe("PM rollback writer scope", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

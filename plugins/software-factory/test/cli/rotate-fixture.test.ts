@@ -352,7 +352,7 @@ describe("rotate fixture multirepo", () => {
       source.git(["show", "factory/demo:alpha.txt"], { cwd: clone }).stdout,
     ).toBe("alpha");
     expect(source.git(["branch", "--list"]).stdout).toBe(liveBranches);
-  }, 180_000);
+  });
   it("runs the shipped setup and gates with a fake bun from every root", async () => {
     const source = selfSource();
     const dir = umbrellaDir();

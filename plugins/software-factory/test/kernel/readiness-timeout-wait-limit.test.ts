@@ -147,7 +147,7 @@ describe("readiness timeout wait limits", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("waits and reruns an exhausted readiness turn on the plan checker without spending a round", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -203,7 +203,7 @@ describe("readiness timeout wait limits", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("ends the launch resumable with one message past the configurable total, charging no turn", async () => {
     const runYaml = DEFAULT_RUN_YAML.replace(
@@ -267,7 +267,7 @@ describe("readiness timeout wait limits", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 
   it("ends a boundary outage at the total wait limit with one operator message", async () => {
     const runYaml = DEFAULT_RUN_YAML.replace(
@@ -300,7 +300,7 @@ describe("readiness timeout wait limits", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 
   it("shares one total across a boundary wait and later dispatch waits in the same launch", async () => {
     const runYaml = DEFAULT_RUN_YAML.replace(
@@ -366,5 +366,5 @@ describe("readiness timeout wait limits", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 });

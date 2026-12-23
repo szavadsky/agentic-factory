@@ -97,5 +97,5 @@ describe("plan-check openWork with retired parks", () => {
         expect(checks).toHaveLength(0);
       },
     });
-  }, 60_000);
+  });
 });

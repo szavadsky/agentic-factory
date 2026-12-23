@@ -413,5 +413,5 @@ describe("acpx session cleanup launch hook", () => {
       await prepared?.finish();
       cleanup(goal);
     }
-  }, 120_000);
+  });
 });

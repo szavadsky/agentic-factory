@@ -1,4 +1,4 @@
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -14,8 +14,6 @@ import { makeTmp, removeTree } from "./helpers/tmp.js";
 
 const PACKAGE_ROOT = path.join(import.meta.dir, "..");
 const TEST_ROOT = import.meta.dir;
-const TEST_TIMEOUT_MS = 120_000;
-if (process.platform === "win32") setDefaultTimeout(TEST_TIMEOUT_MS);
 
 interface Resolution {
   file: string;
@@ -302,15 +300,11 @@ function scanFixture(files: Record<string, string>): Resolution[] {
 }
 
 describe("package boundary", () => {
-  it(
-    "keeps every test source resolving inside the package",
-    () => {
-      // The package-only export carries nothing beside the package, so a test
-      // that resolves a sibling is red at promote, not here.
-      expect(findEscapes(PACKAGE_ROOT, TEST_ROOT)).toEqual([]);
-    },
-    TEST_TIMEOUT_MS,
-  );
+  it("keeps every test source resolving inside the package", () => {
+    // The package-only export carries nothing beside the package, so a test
+    // that resolves a sibling is red at promote, not here.
+    expect(findEscapes(PACKAGE_ROOT, TEST_ROOT)).toEqual([]);
+  });
 
   it("flags a path expression that leaves the package root", () => {
     const found = scanFixture({

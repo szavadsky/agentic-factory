@@ -150,7 +150,6 @@ describe("Windows job containment", () => {
         if (pid > 0 && hostOs().isProcessAlive(pid)) killPids([pid]);
       }
     },
-    30_000,
   );
 
   it("has no job to end for a seam that never launched", async () => {
@@ -199,7 +198,7 @@ describe("Windows job containment", () => {
     } finally {
       spy.mockRestore();
     }
-  }, 30_000);
+  });
 
   it("surfaces a job terminate failure at seam end and still closes the job", async () => {
     let closeCalled = false;
@@ -217,7 +216,7 @@ describe("Windows job containment", () => {
     expect(failure).toBeInstanceOf(SeamCleanupUnresolvedError);
     expect((failure as Error).message).toContain("terminate boom");
     expect(closeCalled).toBe(true);
-  }, 30_000);
+  });
 
   it("surfaces both terminate and close failures at seam end", async () => {
     const job: JobContainment = {
@@ -235,7 +234,7 @@ describe("Windows job containment", () => {
     expect((failure as Error).message).toContain(
       "terminate boom; closing the seam job also failed: close boom",
     );
-  }, 30_000);
+  });
 
   it("surfaces a job that does not drain at seam end", async () => {
     const job: JobContainment = {
@@ -249,7 +248,7 @@ describe("Windows job containment", () => {
     expect((failure as Error).message).toContain(
       `did not drain within ${JOB_DRAIN_MS} ms`,
     );
-  }, 60_000);
+  });
 });
 
 describe("seam job launches", () => {
@@ -307,7 +306,6 @@ process.exit(7);
         killPids([grandchild, unrelated]);
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform !== "win32")(
@@ -351,7 +349,6 @@ process.exit(7);
         spy.mockRestore();
       }
     },
-    30_000,
   );
 
   it.skipIf(process.platform !== "win32")(
@@ -419,6 +416,5 @@ process.exit(7);
       }
       expect(calls).toEqual(["terminate", "close"]);
     },
-    30_000,
   );
 });

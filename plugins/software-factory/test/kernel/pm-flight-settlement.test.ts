@@ -168,7 +168,7 @@ describe("PM settlement fence", () => {
         }
       },
     );
-  }, 240_000);
+  });
 
   it("accounts a PM error settling mid-wave once and starts nothing from the stale pass", async () => {
     await withFlow(
@@ -228,5 +228,5 @@ describe("PM settlement fence", () => {
         }
       },
     );
-  }, 240_000);
+  });
 });

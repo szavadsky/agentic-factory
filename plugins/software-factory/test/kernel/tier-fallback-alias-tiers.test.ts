@@ -212,7 +212,7 @@ function registerAliasFallbackTiersPart11(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerAliasFallbackTiersPart12(): void {

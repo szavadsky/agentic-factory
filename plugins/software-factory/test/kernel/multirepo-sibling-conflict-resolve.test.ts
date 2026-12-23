@@ -118,7 +118,7 @@ describe("multi-repo sibling conflict resolution", () => {
     } finally {
       for (const repo of run.projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("aborts the sibling merge and parks naming the sibling repo when the turn leaves markers", async () => {
     const run = await siblingClash("beta", null);
@@ -137,7 +137,7 @@ describe("multi-repo sibling conflict resolution", () => {
     } finally {
       for (const repo of run.projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("parks when the turn writes markers into the sibling's conflicted file", async () => {
     const run = await siblingClash("gamma", MARKERS);
@@ -152,7 +152,7 @@ describe("multi-repo sibling conflict resolution", () => {
     } finally {
       for (const repo of run.projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 });
 
 describe("multi-repo sibling resolve prompts", () => {
@@ -225,7 +225,7 @@ describe("multi-repo sibling resolve prompts", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("renders both repo worktrees when primary and sibling merges both conflict", async () => {
     const { projects, goal } = makeWorkspace(2, [
@@ -336,7 +336,7 @@ describe("multi-repo sibling resolve prompts", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 240_000);
+  });
 });
 
 describe("multi-repo nested resolve prompts", () => {
@@ -452,7 +452,7 @@ describe("multi-repo nested resolve prompts", () => {
       for (const repo of ws.projects) cleanupFlowRepo(repo);
       fs.rmSync(ws.root, { recursive: true, force: true });
     }
-  }, 240_000);
+  });
 
   it("resolves a primary-only conflict in a two-repo project as before", async () => {
     const { projects, goal } = makeWorkspace(2, [
@@ -495,5 +495,5 @@ describe("multi-repo nested resolve prompts", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 });

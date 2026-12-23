@@ -157,7 +157,7 @@ describe("launch folder reclaim at terminal fact", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("keeps a terminal task's folder while any record for the task is open", async () => {
     const { repo, goal } = setupFlowRepo({ goal: "folder-reclaim-demo" });
@@ -188,7 +188,7 @@ describe("launch folder reclaim at terminal fact", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("deduplicates a live prepare lock failure and retries at the next terminal fact", async () => {
     const { repo, goal } = setupFlowRepo({ goal: "folder-reclaim-demo" });
@@ -256,7 +256,7 @@ describe("launch folder reclaim at terminal fact", () => {
       if (locked) releaseLock(locked.lockPath, locked.token);
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   const posixOnly = process.platform !== "win32" ? it : it.skip;
   posixOnly(
@@ -297,7 +297,6 @@ describe("launch folder reclaim at terminal fact", () => {
         cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 
   posixOnly(
@@ -340,7 +339,6 @@ describe("launch folder reclaim at terminal fact", () => {
         cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 });
 
@@ -453,7 +451,7 @@ describe("launch folder sweep for goal-level roles and safety guards", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("returns false cleanly when removing a missing launch folder", () => {
     const root = makeTmp("factory-folder-rm-");

@@ -25,15 +25,6 @@ import {
 } from "./base-red-signatures-helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 
-// Budget scaled to this host's spawn latency (~1.3 s idle, ~10 s loaded
-// under antivirus); the two repo cases build a flow repo, commit a fixture
-// where needed, create a baseline worktree and run gates in two roots
-// (~13 spawns each after the fixture spawn cuts: template config append, no
-// integration-checkout prepare, builtin-only gate commands), which timed out
-// at the old 60 s bound under gate load measured 2026-12-17 (3 git spawns
-// ≈ 26 s wall during the probe); 300 s stays bounded for a true hang.
-const TEST_TIMEOUT_MS = 300_000;
-
 /** What pytest writes: no file attribute; the classname names the module. */
 const PYTEST_JUNIT = `<testsuites>
   <testsuite name="pytest" errors="0" failures="1" skipped="0" tests="2">
@@ -202,94 +193,86 @@ function registerInheritedRedIsMatchedPerSignatureNotPerGatePart11(): void {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 }
 
 function registerInheritedRedIsMatchedPerSignatureNotPerGatePart12(): void {
-  it(
-    "records the baseline root its gate ran from so a task worktree matches",
-    async () => {
-      const { repo, goal } = setupFlowRepo({
-        gates: [
-          {
-            id: "package",
-            command: 'echo "cannot read $(pwd)/src/x.txt"; exit 1',
-          },
-        ],
-      });
+  it("records the baseline root its gate ran from so a task worktree matches", async () => {
+    const { repo, goal } = setupFlowRepo({
+      gates: [
+        {
+          id: "package",
+          command: 'echo "cannot read $(pwd)/src/x.txt"; exit 1',
+        },
+      ],
+    });
+    try {
+      // checkBase/runGates need no integration checkout; skipping it avoids its Git spawns.
+      const runtime = await makeRuntime(
+        repo,
+        goal,
+        {},
+        {
+          prepareIntegrationCheckout: false,
+        },
+      );
+      const commit = repo.git(["rev-parse", "HEAD"]).stdout.trim();
+      const warn = console.warn;
+      console.warn = () => {};
+      let baseline: { ok: boolean };
       try {
-        // checkBase/runGates need no integration checkout; skipping it avoids its Git spawns.
-        const runtime = await makeRuntime(
-          repo,
-          goal,
-          {},
-          {
-            prepareIntegrationCheckout: false,
-          },
+        baseline = await checkBase(
+          runtime.configs,
+          runtime.store,
+          repo.dir,
+          "main",
+          commit,
         );
-        const commit = repo.git(["rev-parse", "HEAD"]).stdout.trim();
-        const warn = console.warn;
-        console.warn = () => {};
-        let baseline: { ok: boolean };
-        try {
-          baseline = await checkBase(
-            runtime.configs,
-            runtime.store,
-            repo.dir,
-            "main",
-            commit,
-          );
-        } finally {
-          console.warn = warn;
-        }
-        expect(baseline.ok).toBe(false);
-        const recorded = recordedBaseGates(await runtime.store.listRecords())!;
-        expect([...gateSignatures(recorded.checks[0]!)]).toEqual([
+      } finally {
+        console.warn = warn;
+      }
+      expect(baseline.ok).toBe(false);
+      const recorded = recordedBaseGates(await runtime.store.listRecords())!;
+      expect([...gateSignatures(recorded.checks[0]!)]).toEqual([
+        "line: cannot read <root>/src/x.txt",
+      ]);
+
+      // A task worktree is a different absolute root; the same red must still
+      // match, or every task on this base is blamed for the inherited failure.
+      const taskRoot = makeTmp("gate-task-");
+      try {
+        const [run] = await runGates(runtime, taskRoot);
+        expect([...gateSignatures(run!)]).toEqual([
           "line: cannot read <root>/src/x.txt",
         ]);
-
-        // A task worktree is a different absolute root; the same red must still
-        // match, or every task on this base is blamed for the inherited failure.
-        const taskRoot = makeTmp("gate-task-");
-        try {
-          const [run] = await runGates(runtime, taskRoot);
-          expect([...gateSignatures(run!)]).toEqual([
-            "line: cannot read <root>/src/x.txt",
-          ]);
-          expect(newGateFailures([run!], preexistingRed(recorded))).toEqual([]);
-        } finally {
-          fs.rmSync(taskRoot, { recursive: true, force: true });
-        }
+        expect(newGateFailures([run!], preexistingRed(recorded))).toEqual([]);
       } finally {
-        cleanupFlowRepo(repo);
+        fs.rmSync(taskRoot, { recursive: true, force: true });
       }
-    },
-    TEST_TIMEOUT_MS,
-  );
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
 }
 
 function registerInheritedRedIsMatchedPerSignatureNotPerGatePart13(): void {
-  it(
-    "records a pytest JUnit report on base so its failing case matches the task",
-    async () => {
-      const { repo, goal } = setupFlowRepo({
-        gates: [
-          {
-            id: "py",
-            command: `while IFS= read -r line || [ -n "$line" ]; do printf '%s\n' "$line"; done < pytest-junit.xml > reports/junit.xml`,
-            format: { junit: "reports/junit.xml" },
-          },
-        ],
-      });
-      try {
-        const scope1 = await recordsPytestJUnitReportBaseSoPart1(repo, goal);
-        await recordsPytestJUnitReportBaseSoPart2(scope1);
-      } finally {
-        cleanupFlowRepo(repo);
-      }
-    },
-    TEST_TIMEOUT_MS,
-  );
+  it("records a pytest JUnit report on base so its failing case matches the task", async () => {
+    const { repo, goal } = setupFlowRepo({
+      gates: [
+        {
+          id: "py",
+          command: `while IFS= read -r line || [ -n "$line" ]; do printf '%s\n' "$line"; done < pytest-junit.xml > reports/junit.xml`,
+          format: { junit: "reports/junit.xml" },
+        },
+      ],
+    });
+    try {
+      const scope1 = await recordsPytestJUnitReportBaseSoPart1(repo, goal);
+      await recordsPytestJUnitReportBaseSoPart2(scope1);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
 
   it("never inherits a baseline that could not run", () => {
     const infra: CheckResult = check("baseline", "", {

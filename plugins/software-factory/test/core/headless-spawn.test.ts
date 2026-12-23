@@ -95,6 +95,5 @@ describe("runProcess keeps a hidden console for descendants (Windows)", () => {
       expect(report.child?.self.procs).toContain(report.self.pid);
       expect(report.child?.self.procs).toContain(report.child?.self.pid);
     },
-    60_000,
   );
 });

@@ -68,5 +68,5 @@ describe("resume guards — turn budget", () => {
     } finally {
       repo.cleanup();
     }
-  }, 180_000);
+  });
 });

@@ -160,7 +160,6 @@ describe("multi-repo task worktrees", () => {
         cleanupProbe(gateProbe);
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -243,7 +242,6 @@ describe("multi-repo task worktrees", () => {
         for (const repo of projects) cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -305,7 +303,6 @@ describe("multi-repo task worktrees", () => {
         for (const repo of projects) cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -343,7 +340,6 @@ describe("multi-repo task worktrees", () => {
         for (const repo of projects) cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -382,6 +378,5 @@ describe("multi-repo task worktrees", () => {
         cleanupProbe(gateProbe);
       }
     },
-    90_000,
   );
 });

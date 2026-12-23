@@ -63,7 +63,7 @@ describe("sibling goal ref follows its base", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("refuses setup naming the conflicted sibling, leaving its ref and the earlier clean follow", async () => {
     const { projects, goal } = makeWorkspace(3, GATES);
@@ -95,7 +95,7 @@ describe("sibling goal ref follows its base", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("follows the branch a sibling was cut from, not the configured base", async () => {
     const { projects, goal } = makeWorkspace(2, GATES);
@@ -116,7 +116,7 @@ describe("sibling goal ref follows its base", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("recreates a missing checkout on the existing ref, re-recording the sibling's current branch", async () => {
     const { projects, goal } = makeWorkspace(2, GATES);
@@ -138,5 +138,5 @@ describe("sibling goal ref follows its base", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 });

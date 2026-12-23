@@ -79,7 +79,7 @@ describe("omp malformed RPC lines", () => {
           line.includes("protocol fault") && line.includes("message_end"),
       ),
     ).toBe(true);
-  }, 20_000);
+  });
 
   it("rejects a JSON line that is not an RPC frame", async () => {
     const { result, logged } = await badFrameTurn("no-type");
@@ -91,5 +91,5 @@ describe("omp malformed RPC lines", () => {
     expect(logged.some((line) => line.includes("frame has no type"))).toBe(
       true,
     );
-  }, 20_000);
+  });
 });

@@ -258,7 +258,7 @@ function registerRedAfterMerge(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerGreenWave(): void {
@@ -282,7 +282,7 @@ function registerGreenWave(): void {
         expect(skip?.cause).toEqual(cause("skipped: no conflicts"));
       },
     });
-  }, 60_000);
+  });
 }
 
 function check(

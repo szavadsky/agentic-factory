@@ -82,7 +82,7 @@ describe("per-role outcome schemas: flow, upscope, and pre-change derive", () =>
         expect(repairPrompt).toContain("decision");
       },
     });
-  }, 60_000);
+  });
 
   it("advances when QA or adjudicator answers upscope: yes", async () => {
     const root = makeTmp("qa-adjudicate-upscope-");

@@ -58,7 +58,7 @@ describe("OmpHarness silence probe", () => {
     } finally {
       cleanup();
     }
-  }, 180_000);
+  });
 
   it("a streamed Silent wait survives past the abort tier", async () => {
     const { harness, dir, cleanup } = probeHarness();
@@ -93,7 +93,7 @@ describe("OmpHarness silence probe", () => {
     } finally {
       cleanup();
     }
-  }, 180_000);
+  });
 
   it("concurrent Silent turns all extend under parallel load", async () => {
     // Parallel load on purpose: four adapter turns race their probe chains
@@ -107,7 +107,7 @@ describe("OmpHarness silence probe", () => {
     for (const turnNotes of notes) {
       expect(turnNotes).toContain("reply Silent 60min");
     }
-  }, 180_000);
+  });
 
   it("a missing probe reply with no tool open aborts at no-progress plus response", async () => {
     const { harness, dir, cleanup } = probeHarness();
@@ -136,7 +136,7 @@ describe("OmpHarness silence probe", () => {
     } finally {
       cleanup();
     }
-  }, 180_000);
+  });
 
   it("a probe during an open tool call does not abort before the tool returns plus response", async () => {
     const { harness, dir, cleanup } = probeHarness();
@@ -168,7 +168,7 @@ describe("OmpHarness silence probe", () => {
     } finally {
       cleanup();
     }
-  }, 180_000);
+  });
 
   it("a never-returning silent tool call ends at the no-progress tier", async () => {
     const { harness, dir, cleanup } = probeHarness();
@@ -205,7 +205,7 @@ describe("OmpHarness silence probe", () => {
     } finally {
       cleanup();
     }
-  }, 180_000);
+  });
 
   it("an unparsed reply waits on without a second probe", async () => {
     const { harness, dir, cleanup } = probeHarness();
@@ -240,7 +240,7 @@ describe("OmpHarness silence probe", () => {
     } finally {
       cleanup();
     }
-  }, 180_000);
+  });
 
   it("reply-wait traffic without text waits on instead of aborting", async () => {
     const { harness, dir, cleanup } = probeHarness();
@@ -275,7 +275,7 @@ describe("OmpHarness silence probe", () => {
     } finally {
       cleanup();
     }
-  }, 180_000);
+  });
 
   it("honors the kernel-supplied probe text and parse", async () => {
     const { harness, dir, cleanup } = probeHarness();
@@ -315,7 +315,7 @@ describe("OmpHarness silence probe", () => {
     } finally {
       cleanup();
     }
-  }, 180_000);
+  });
 
   it("an unacked steer ends a silent open tool at no-progress as unprobeable", async () => {
     const { harness, dir, cleanup } = probeHarness();
@@ -350,7 +350,7 @@ describe("OmpHarness silence probe", () => {
     } finally {
       cleanup();
     }
-  }, 180_000);
+  });
 
   it("an old binary ends a silent open tool at no-progress without steering", async () => {
     const { harness, dir, cleanup } = probeHarness();
@@ -385,7 +385,7 @@ describe("OmpHarness silence probe", () => {
     } finally {
       cleanup();
     }
-  }, 180_000);
+  });
 });
 
 describe("OmpHarness silence probe reply timing", () => {
@@ -412,5 +412,5 @@ describe("OmpHarness silence probe reply timing", () => {
     } finally {
       cleanup();
     }
-  }, 180_000);
+  });
 });

@@ -85,7 +85,7 @@ describe("factory canary wire", () => {
     } finally {
       repo.cleanup();
     }
-  }, 30_000);
+  });
 
   it("fails the task leg when the reply does not carry the staged file tokens", async () => {
     const repo = canaryRepo();
@@ -109,5 +109,5 @@ describe("factory canary wire", () => {
     } finally {
       repo.cleanup();
     }
-  }, 30_000);
+  });
 });

@@ -477,5 +477,5 @@ describe("boundary pack CTRF comparison", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

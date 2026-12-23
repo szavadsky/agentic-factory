@@ -1,11 +1,8 @@
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import path from "node:path";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp, removeTree } from "../helpers/tmp.js";
-
-const TEST_TIMEOUT_MS = 120_000;
-if (process.platform === "win32") setDefaultTimeout(TEST_TIMEOUT_MS);
 
 /** A catalogue shaped like `omp models --json`, without a live model call. */
 const MODELS = {

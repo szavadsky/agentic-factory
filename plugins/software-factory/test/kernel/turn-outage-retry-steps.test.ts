@@ -132,7 +132,7 @@ describe("plan-check PM outage", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 });
 
 describe("plan review outage", () => {
@@ -175,7 +175,7 @@ describe("plan review outage", () => {
       (record) => record.step === PLAN_REVIEW_STEP && record.actor === "agent",
     );
     expectOutageAttemptsThenDone(reviews);
-  }, 180_000);
+  });
 });
 
 describe("pack preparer outage", () => {
@@ -208,7 +208,7 @@ describe("pack preparer outage", () => {
       (record) => record.step === PACK_PREP_STEP && record.actor === "agent",
     );
     expectOutageAttemptsThenDone(preps);
-  }, 180_000);
+  });
 });
 
 describe("intent carry outage", () => {
@@ -259,7 +259,7 @@ describe("intent carry outage", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 });
 
 describe("front outage", () => {
@@ -306,5 +306,5 @@ describe("front outage", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 });

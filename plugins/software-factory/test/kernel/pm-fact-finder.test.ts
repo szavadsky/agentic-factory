@@ -160,5 +160,5 @@ describe("pm fact-finder", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

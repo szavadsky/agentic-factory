@@ -158,7 +158,7 @@ describe("boundary snapshot writer scope", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("keeps concurrent other-writer tasks when a plan-review turn discards its writes", async () => {
     const { repo, runtime, harness, alphaBefore, betaBefore } =
@@ -189,7 +189,7 @@ describe("boundary snapshot writer scope", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("keeps concurrent other-writer tasks when a plan-return turn discards its writes", async () => {
     const { repo, runtime, harness, alphaBefore, betaBefore } =
@@ -229,5 +229,5 @@ describe("boundary snapshot writer scope", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

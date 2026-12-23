@@ -63,7 +63,7 @@ function registerSeamTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("front/boundary seam: a pending boundary steer brings the consult before any dispatch", async () => {
     const fx = await boundaryFixture({
@@ -124,7 +124,7 @@ function registerSeamTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 }
 
 describe("boundary consult gate at the front/boundary seam", () => {

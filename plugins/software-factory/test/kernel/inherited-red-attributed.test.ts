@@ -421,5 +421,5 @@ describe("inherited red attribution on a dispatch run", () => {
         expectLandedRun(prompts, records);
       },
     });
-  }, 120_000);
+  });
 });

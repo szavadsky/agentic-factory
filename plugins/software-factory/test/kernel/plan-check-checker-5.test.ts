@@ -78,7 +78,7 @@ function registerPlanCheckerPart11(): void {
         expect(checks).toHaveLength(0);
       },
     });
-  }, 60_000);
+  });
 }
 
 function registerPlanCheckerPart12(): void {
@@ -401,7 +401,7 @@ function registerPlanCheckerPart16(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerPlanCheckerPart17(): void {

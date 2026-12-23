@@ -22,9 +22,8 @@ import { testEnvSet } from "./run-tests-env.js";
 import type { BunRunContext, BunRunResult } from "./run-tests-run-types.js";
 
 /**
- * The host runs several worktrees' gates at once: under this multi-worktree
- * load, spawn-heavy tests exceed bun's timeout (observed >20s cases while the
- * same files pass alone).
+ * Per-case timeout for a package without its own. This package's preload
+ * (test/setup/hang-bound.ts) replaces it with each suite's hang bound.
  */
 const TEST_TIMEOUT_MS = 60_000;
 

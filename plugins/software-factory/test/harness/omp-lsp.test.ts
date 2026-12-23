@@ -326,7 +326,7 @@ function ompArtifactLSPSession() {
       f.cleanup();
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 300_000);
+  });
 }
 
 function ompArtifactLSPPart1() {
@@ -362,7 +362,7 @@ function ompArtifactLSPPart1() {
       f.cleanup();
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 180_000);
+  });
 }
 
 function ompArtifactLSPPart2() {
@@ -405,7 +405,7 @@ function ompArtifactLSPPart2() {
     } finally {
       f.cleanup();
     }
-  }, 180_000);
+  });
 
   it("keeps --no-lsp and installs nothing when the run config disables LSP", async () => {
     const f = fixture();
@@ -422,5 +422,5 @@ function ompArtifactLSPPart2() {
     } finally {
       f.cleanup();
     }
-  }, 180_000);
+  });
 }

@@ -101,7 +101,7 @@ describe("review adjudication", () => {
         await expectTaskMerged(runtime, records);
       },
     });
-  }, 60_000);
+  });
 
   it("parks a rejecting adjudicator and keeps the branch unmerged", async () => {
     // Adjudicator rejects reach the bound on the third cycle.
@@ -190,5 +190,5 @@ describe("review adjudication", () => {
         ).not.toBe(0);
       },
     });
-  }, 60_000);
+  });
 });

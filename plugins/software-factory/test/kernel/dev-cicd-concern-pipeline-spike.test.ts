@@ -241,7 +241,6 @@ printf 'outcome: %s\\nsummary: resolved as %s\\n' ${JSON.stringify(closingOutcom
         expect(finalState.tasks["dev-waiting"]?.status).toBe("merged");
         expect(finalState.tasks.spk?.status).toBe("finished");
       },
-      60_000,
     );
   }
 });

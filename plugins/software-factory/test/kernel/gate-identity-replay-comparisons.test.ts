@@ -147,7 +147,7 @@ describe("gate identity replay across roots and file URLs", () => {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     }
-  }, 30_000);
+  });
 
   it("replays a file URL log red across moving roots without leaking a root", () => {
     const log = (root: string) =>

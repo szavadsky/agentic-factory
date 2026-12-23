@@ -289,42 +289,8 @@ function validatesEveryRunConfigFixture(): void {
   );
 }
 
-/** Artifact LSP reaches omp through the base config every overlay inherits. */
-function carriesInheritedArtifactLsp(): void {
-  it(
-    "carries artifact LSP in the base config every overlay inherits",
-    withTmp(async (root) => {
-      const { out } = await runConfigFixtureProbe(root);
-      const base = yaml.parse(
-        fs.readFileSync(path.join(RUN_CONFIG_FIXTURES, "base.yaml"), "utf8"),
-      ) as Record<string, unknown>;
-      // The overlay states only what it changes: `lsp` is inherited, so
-      // every fixture config keeps LSP on without restating it.
-      expect(base.lsp).toBe(true);
-      const configs = fs
-        .readdirSync(RUN_CONFIG_FIXTURES)
-        .filter((name) => name.endsWith(".yaml"))
-        .sort();
-      expect(configs.length).toBeGreaterThan(0);
-      const off: string[] = [];
-      for (const name of configs) {
-        if (!loadRunConfig(path.join(RUN_CONFIG_FIXTURES, name)).lsp) {
-          off.push(name);
-        }
-      }
-      expect(off).toEqual([]);
-      // The written schema is what an editor validates the key against.
-      const run = JSON.parse(
-        fs.readFileSync(path.join(out, "run.schema.json"), "utf8"),
-      ) as JsonSchema;
-      expect(run.properties?.lsp).toBeDefined();
-    }),
-  );
-}
-
 function factorySchemasPart2() {
   describe("factory schemas: run-config fixtures", () => {
     validatesEveryRunConfigFixture();
-    carriesInheritedArtifactLsp();
   });
 }

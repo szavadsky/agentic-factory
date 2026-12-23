@@ -84,7 +84,7 @@ describe("epic consult failure steps", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("records a consult throw under the consult's step", async () => {
     const ctx = await goal();
@@ -108,7 +108,7 @@ describe("epic consult failure steps", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("records a consult failure under the consult's step", async () => {
     const ctx = await goal();
@@ -130,7 +130,7 @@ describe("epic consult failure steps", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("records a PM infra stop under the PM step", async () => {
     const ctx = await goal();
@@ -148,7 +148,7 @@ describe("epic consult failure steps", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("records a config-only PM step's infra stop under the PM step", async () => {
     const ctx = await goal({
@@ -173,7 +173,7 @@ describe("epic consult failure steps", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("records an exhausted PM ladder under the PM step", async () => {
     const ctx = await goal();
@@ -190,7 +190,7 @@ describe("epic consult failure steps", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("records an escalated PM question under the PM step", async () => {
     const ctx = await goal();
@@ -221,7 +221,7 @@ describe("epic consult failure steps", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("records PM findings routed to the architect under the PM step", async () => {
     const ctx = await goal();
@@ -259,5 +259,5 @@ describe("epic consult failure steps", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 });

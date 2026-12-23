@@ -67,5 +67,5 @@ describe("E13: a half-written task file does not wedge the launch", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 });

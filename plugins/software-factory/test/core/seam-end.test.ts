@@ -158,9 +158,6 @@ describe("seamTreeMembers", () => {
 });
 
 describe("endSeam", () => {
-  // Spawn+taskkill latency under load can exceed the old 15s timeout (solo
-  // run: body took 27541ms, bun timeout fired mid-body and
-  // dangling-process cleanup killed the live sleeper before its assertion).
   it("kills the leader and captured tree on abnormal end, releases tracking, and spares other live seams", async () => {
     const dir = makeTmp("seam-end-abnormal-");
     const leaderSeam = newSeamId();
@@ -203,7 +200,7 @@ describe("endSeam", () => {
       releaseLive();
       killPids([leaderPid, capturedPid, livePid]);
     }
-  }, 60_000);
+  });
 
   it("reaps the ancestry tree on normal end and spares the reused root pid tree", async () => {
     const seamId = newSeamId();
@@ -243,7 +240,7 @@ describe("endSeam", () => {
       restore();
       processTable.mockRestore();
     }
-  }, 15_000);
+  });
 
   it("abnormal end spares a root pid's reuser and its children while reaping the genuine child", async () => {
     const seamId = newSeamId();
@@ -284,7 +281,7 @@ describe("endSeam", () => {
       restore();
       processTable.mockRestore();
     }
-  }, 15_000);
+  });
 
   it("kills the genuine child and spares the captured replacement across two roots on abnormal end", async () => {
     const seamId = newSeamId();
@@ -322,7 +319,7 @@ describe("endSeam", () => {
       restore();
       processTable.mockRestore();
     }
-  }, 15_000);
+  });
 
   it("kills the exited leader's group on abnormal end of a POSIX-shaped table", async () => {
     const seamId = newSeamId();
@@ -357,7 +354,7 @@ describe("endSeam", () => {
       startTime.mockRestore();
       processTable.mockRestore();
     }
-  }, 15_000);
+  });
 
   it("kills nothing on normal end of a POSIX-shaped table", async () => {
     const seamId = newSeamId();
@@ -384,7 +381,7 @@ describe("endSeam", () => {
       restore();
       processTable.mockRestore();
     }
-  }, 15_000);
+  });
 
   it("on a failed settlement read, releases tracking, throws unresolved, kills nothing, and stays unresolved for the untracked dir", async () => {
     const dir = makeTmp("seam-end-failed-read-");
@@ -428,7 +425,7 @@ describe("endSeam", () => {
       releaseLeader();
       killPids([leaderPid]);
     }
-  }, 60_000);
+  });
 
   it("settles clean and kills nothing on a verified empty snapshot", async () => {
     const dir = makeTmp("seam-end-empty-");
@@ -464,5 +461,5 @@ describe("endSeam", () => {
       releaseLeader();
       killPids([leaderPid]);
     }
-  }, 60_000);
+  });
 });

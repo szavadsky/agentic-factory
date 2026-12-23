@@ -83,7 +83,7 @@ describe("tree-keyed task gate reuse", () => {
       cleanupFlowRepo(repo);
       cleanupProbe(probe);
     }
-  }, 60_000);
+  });
 
   it("reuses an unchanged tree judged green under a pre-existing red", async () => {
     const probe = makeProbe("factory-tree-inherited-");
@@ -141,7 +141,7 @@ describe("tree-keyed task gate reuse", () => {
       cleanupFlowRepo(repo);
       cleanupProbe(probe);
     }
-  }, 60_000);
+  });
 });
 
 /**
@@ -242,7 +242,7 @@ describe("gate reuse in the iteration metrics", () => {
     } finally {
       cleanupProbe(probe);
     }
-  }, 60_000);
+  });
 });
 
 describe("cross-step reuse under a pre-existing red", () => {
@@ -301,5 +301,5 @@ describe("cross-step reuse under a pre-existing red", () => {
       cleanupFlowRepo(repo);
       cleanupProbe(probe);
     }
-  }, 60_000);
+  });
 });

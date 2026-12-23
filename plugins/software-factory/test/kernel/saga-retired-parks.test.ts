@@ -197,7 +197,7 @@ describe("saga boundary closing an epic with a retired park", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("blocks when an epic holding an unretired park closes its register row", async () => {
     const { repo, runtime } = await setupRetiredParkBoundary({
@@ -214,5 +214,5 @@ describe("saga boundary closing an epic with a retired park", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

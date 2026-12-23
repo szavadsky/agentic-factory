@@ -108,7 +108,7 @@ function registerPlanReturnSessionPart1(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }
 
 function registerPlanReturnSessionPart2(): void {
@@ -140,5 +140,5 @@ function registerPlanReturnSessionPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }

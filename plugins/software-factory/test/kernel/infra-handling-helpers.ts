@@ -14,14 +14,6 @@ import type { FlowRepoOptions } from "./s2-helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
-// Per-test budget scaled to this host's spawn latency (~1.3 s idle, ~10 s loaded under antivirus):
-// these dispatch scenarios build a fresh flow repo/runtime per launch (some launch twice) with
-// repeated git-worktree spawns before any infra turn; the same fixture's single scenarios in
-// infra-host-fault/baseline-pending took 430.35 s / 495.49 s alone on the loaded host, the stop
-// scenario here took 887.25 s, and the fallback scenarios overran 900 s bounds in gate waves.
-// 1800 s stays bounded for a true hang in the slow suite.
-export const TEST_TIMEOUT_MS = 1800_000;
-
 export const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
   pm: { harness: "fake", model: "fake-pm" },

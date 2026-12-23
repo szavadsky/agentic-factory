@@ -82,7 +82,7 @@ function registerTypeFollowUp(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 function registerSingleTypeSkipsFollowUp(): void {
@@ -102,7 +102,7 @@ function registerSingleTypeSkipsFollowUp(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 function registerFollowUpUnknownTypeRepair(): void {
@@ -144,7 +144,7 @@ function registerFollowUpUnknownTypeRepair(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 describe("front task type", () => {
@@ -199,7 +199,7 @@ function registerCustomTypeDispatch(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 function registerWrongKindRepair(): void {
@@ -225,7 +225,7 @@ function registerWrongKindRepair(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 function registerUnknownTypeRepair(): void {
@@ -260,7 +260,7 @@ function registerUnknownTypeRepair(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 function registerUnknownTypeNotRepaired(): void {
@@ -293,5 +293,5 @@ function registerUnknownTypeNotRepaired(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }

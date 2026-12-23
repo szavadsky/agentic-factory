@@ -185,7 +185,7 @@ describe("CI/CD failed repair files a concerns-funnel escalation", () => {
       ),
     ).toHaveLength(1);
     expect(readSkips(runtime.store.goalDir)).toHaveLength(1);
-  }, 60_000);
+  });
 
   it("a fresh repair re-owns handed skips and its merge clears them", async () => {
     const flowRepo = setupFlowRepo({

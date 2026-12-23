@@ -65,7 +65,6 @@ describe("stale worktree registrations", () => {
         );
       });
     },
-    60_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -94,7 +93,6 @@ describe("stale worktree registrations", () => {
         expect(fs.existsSync(path.join(checkout, ".git"))).toBe(true);
       });
     },
-    60_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -119,7 +117,6 @@ describe("stale worktree registrations", () => {
         );
       });
     },
-    60_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -139,7 +136,6 @@ describe("stale worktree registrations", () => {
         );
       });
     },
-    60_000,
   );
 
   it("removeWorktree prunes the registration its fs.rm fallback orphaned", async () => {
@@ -159,7 +155,7 @@ describe("stale worktree registrations", () => {
       expect(fs.existsSync(ensured.path)).toBe(false);
       expect(registeredPaths(repo)).not.toContain(canonicalPath(ensured.path));
     });
-  }, 60_000);
+  });
 
   it("resetBaselineWorktree prunes after its fs.rm fallback before re-adding", async () => {
     await withFlow({}, async ({ repo, runtime }) => {
@@ -186,7 +182,7 @@ describe("stale worktree registrations", () => {
         head,
       );
     });
-  }, 60_000);
+  });
 
   it.skipIf(process.platform === "win32")(
     "resetBaselineWorktree prunes a stale registration when the directory is missing",
@@ -215,6 +211,5 @@ describe("stale worktree registrations", () => {
         ).toBe(head);
       });
     },
-    60_000,
   );
 });

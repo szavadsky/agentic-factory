@@ -172,7 +172,7 @@ function registerPMTurnReconciliationPart11(): void {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 }
 
 function registerPMTurnReconciliationPart12(): void {
@@ -205,7 +205,7 @@ function registerPMTurnReconciliationPart12(): void {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 }
 
 function registerPMTurnReconciliationPart13(): void {

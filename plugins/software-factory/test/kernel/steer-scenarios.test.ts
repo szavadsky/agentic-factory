@@ -495,6 +495,6 @@ const SCENARIOS: SteerScenario[] = [
 
 describe("every steer scenario ends with an outbox answer", () => {
   for (const scenario of SCENARIOS) {
-    it(scenario.name, () => runSteerScenario(scenario), 60_000);
+    it(scenario.name, () => runSteerScenario(scenario));
   }
 });

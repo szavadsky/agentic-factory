@@ -207,7 +207,7 @@ describe("writeDueCicdEscalations", () => {
     expect(openConcerns(records, tasks).map((c) => c.id)).toContain(
       derived!.id,
     );
-  }, 60_000);
+  });
 
   it("writes nothing when no incident is due", async () => {
     const { root, runtime } = await makeFlowRuntime();
@@ -225,5 +225,5 @@ describe("writeDueCicdEscalations", () => {
         (rec) => rec.step === CICD_ESCALATION_STEP,
       ),
     ).toEqual([]);
-  }, 60_000);
+  });
 });

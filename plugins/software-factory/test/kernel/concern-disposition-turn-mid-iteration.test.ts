@@ -185,7 +185,7 @@ describe("mid-iteration concern disposition", () => {
         }
       },
     );
-  }, 60_000);
+  });
 
   it("decides a blocking concern at once on the fast path, debounce notwithstanding", async () => {
     await withFlow(
@@ -255,7 +255,7 @@ describe("mid-iteration concern disposition", () => {
         expect(dispositions.get(CONCERN_ID)?.kind).toBe("architect");
       },
     );
-  }, 60_000);
+  });
 });
 
 describe("background concern PM turns", () => {
@@ -344,7 +344,7 @@ describe("background concern PM turns", () => {
         }
       },
     );
-  }, 180_000);
+  });
 });
 
 describe("background concern PM turns at wave end", () => {
@@ -430,5 +430,5 @@ describe("background concern PM turns at wave end", () => {
         releasePm();
       }
     });
-  }, 60_000);
+  });
 });

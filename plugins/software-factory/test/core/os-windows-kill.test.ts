@@ -6,12 +6,10 @@ import { readPids, waitDead, waitForCondition } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { SPAWN_ALLOWANCE_MS } from "../helpers/host-latency.js";
 
-/** Pid wait with margin for slow spawns under load: the bun timeout must not fire mid-assertion after a legitimate slow spawn. */
+/** Pid wait with margin for slow spawns under load. */
 const PID_WAIT_MS = 30_000 + SPAWN_ALLOWANCE_MS * 6;
 /** First death poll after SIGTERM: a native tree kill issued synchronously that landed shows death well inside it; one that failed or was swallowed killed nothing, so the test re-issues the kill once before judging instead of sampling a survivor. */
 const DEATH_WAIT_MS = 30_000 + SPAWN_ALLOWANCE_MS;
-/** Stacked: pid wait + first death poll + retry native tree kill + second death poll + margin. */
-const TEST_TIMEOUT_MS = PID_WAIT_MS * 2 + DEATH_WAIT_MS + 90_000;
 
 describe("Windows forceful tree kill (live)", () => {
   it.skipIf(process.platform !== "win32")(
@@ -80,6 +78,5 @@ describe("Windows forceful tree kill (live)", () => {
         if (child.pid) hostOs().killGroup(child.pid, "SIGKILL");
       }
     },
-    TEST_TIMEOUT_MS,
   );
 });

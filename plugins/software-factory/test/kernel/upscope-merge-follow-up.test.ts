@@ -175,7 +175,7 @@ describe("upscope merge and follow-up", () => {
         expect(records.some((r) => r.step === "pm")).toBe(true);
       },
     });
-  }, 180_000);
+  });
 
   it("files no remainder when a fix round completes it in scope", async () => {
     await runDispatchScenario({
@@ -217,7 +217,7 @@ describe("upscope merge and follow-up", () => {
         ).toHaveLength(0);
       },
     });
-  }, 180_000);
+  });
 
   it("files a raise still open at the final round", async () => {
     await runDispatchScenario({
@@ -259,7 +259,7 @@ describe("upscope merge and follow-up", () => {
         );
       },
     });
-  }, 180_000);
+  });
 
   it("finishes an approved empty delivery and records the remainder concern", async () => {
     await runDispatchScenario({
@@ -305,7 +305,7 @@ describe("upscope merge and follow-up", () => {
         expect(fs.existsSync(path.join(checkout, "dep.txt"))).toBe(true);
       },
     });
-  }, 180_000);
+  });
 });
 
 describe("legacy upscope park stores", () => {

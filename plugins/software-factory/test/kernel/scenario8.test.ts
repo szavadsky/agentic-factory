@@ -77,7 +77,7 @@ describe("KERNEL0 scenario 8 — drain", () => {
         ).toBe(true);
       },
     });
-  }, 180_000);
+  });
 
   it("drains on the iteration wall limit before dispatching anything", async () => {
     await runDispatchScenario({
@@ -93,5 +93,5 @@ describe("KERNEL0 scenario 8 — drain", () => {
         expect(records.filter((r) => r.actor === "agent").length).toBe(0);
       },
     });
-  }, 180_000);
+  });
 });

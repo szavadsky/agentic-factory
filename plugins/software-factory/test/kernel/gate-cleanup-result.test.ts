@@ -199,7 +199,7 @@ describe("a gate command whose seam settlement read fails", () => {
       await reapGateProcesses(root);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 
   it("keeps a failing command's verdict, evidence and distinct cleanup infra cause", async () => {
     const root = makeTmp("gate-cleanup-fail-");
@@ -253,7 +253,7 @@ describe("a gate command whose seam settlement read fails", () => {
       await reapGateProcesses(root);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 
   it("keeps a preflight start failure a start failure even when the process table is unreadable", async () => {
     const root = makeTmp("gate-cleanup-start-");
@@ -284,7 +284,7 @@ describe("a gate command whose seam settlement read fails", () => {
       await reapGateProcesses(root);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 30_000);
+  });
 
   it("keeps an exit-127 start failure distinct from the cleanup cause", async () => {
     const root = makeTmp("gate-cleanup-missing-");
@@ -315,7 +315,7 @@ describe("a gate command whose seam settlement read fails", () => {
       await reapGateProcesses(root);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 30_000);
+  });
 
   it("neither verdict clears the gate or seeds task, merge or tester reuse while cleanup is unresolved", async () => {
     const root = makeTmp("gate-cleanup-reuse-");
@@ -369,5 +369,5 @@ describe("a gate command whose seam settlement read fails", () => {
       await reapGateProcesses(root);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 });

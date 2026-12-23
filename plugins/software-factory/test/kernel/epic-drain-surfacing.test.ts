@@ -152,7 +152,7 @@ describe("epic drain surfacing", () => {
       ["alpha", "steer: urgent-alpha marked urgent"],
       ["beta", "steer: urgent-beta marked urgent"],
     ]);
-  }, 60_000);
+  });
 
   it.skipIf(process.platform === "win32")(
     "lists both drained epics with causes and latest reports in the next iteration's pack",
@@ -270,7 +270,6 @@ describe("epic drain surfacing", () => {
         cleanup(goal);
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -378,6 +377,5 @@ describe("epic drain surfacing", () => {
         cleanup(goal);
       }
     },
-    90_000,
   );
 });

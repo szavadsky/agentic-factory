@@ -344,31 +344,25 @@ describe("fallback slot waits and stops", () => {
   it(
     "records STOP before the first call as cancelled, not unavailable quota",
     stopBeforeFirstCallIsCancelled,
-    60_000,
   );
   it(
     "maps a boundary STOP before its first turn call to stopped-by-file",
     boundaryStopBeforeFirstCallIsStoppedByFile,
-    120_000,
   );
   it(
     "maps a task STOP before its first call to the stop-file dispatch result",
     taskStopBeforeFirstCallReportsStopFile,
-    60_000,
   );
   it(
     "waits on the session tier during repair when its slot is busy",
     repairWaitsOnSessionTier,
-    60_000,
   );
   it(
     "aborts a queued fallback on the second drain signal",
     queuedFallbackAbortsOnSecondSignal,
-    60_000,
   );
   it(
     "rejects a lease tier wait when the drain signal aborts",
     leaseTierWaitAborts,
-    60_000,
   );
 });

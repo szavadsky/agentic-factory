@@ -179,7 +179,7 @@ describe("plugin manifest in the lint gate", () => {
     expect(result.code).toBe(1);
     expect(result.output).toContain(MANIFEST);
     expect(result.output).toContain("additional properties");
-  }, 20_000);
+  });
 
   it("pins the CLI exit code and stderr wiring on an off-schema manifest", () => {
     stubTools(root);
@@ -193,5 +193,5 @@ describe("plugin manifest in the lint gate", () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(MANIFEST);
     expect(result.stderr).toContain("additional properties");
-  }, 20_000);
+  });
 });

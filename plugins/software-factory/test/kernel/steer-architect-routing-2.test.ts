@@ -202,7 +202,7 @@ function registerSteerArchitectRoutingPart4(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("architect: after the next plan the PM derive reworks and retires held slugs", async () => {
     const { repo, goal } = setupFlowRepo({});
@@ -212,7 +212,7 @@ function registerSteerArchitectRoutingPart4(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerSteerArchitectRoutingPart5(): void {
@@ -275,7 +275,7 @@ function registerSteerArchitectRoutingPart5(): void {
         expect(state.tasks.beta!.status).toBe("ready");
       },
     });
-  }, 60_000);
+  });
 }
 
 function registerSteerArchitectRoutingPart6(): void {
@@ -321,7 +321,7 @@ function registerSteerArchitectRoutingPart6(): void {
         ).toBe(false);
       },
     });
-  }, 60_000);
+  });
 }
 
 describe("steer architect routing", () => {

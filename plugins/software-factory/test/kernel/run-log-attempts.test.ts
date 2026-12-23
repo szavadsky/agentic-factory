@@ -131,5 +131,5 @@ describe("failed attempt boundaries", () => {
       cleanupFlowRepo(repo);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 180_000);
+  });
 });

@@ -125,7 +125,7 @@ describe("kernel exception verdicts clear and retry", () => {
         expect(state.tasks.alpha?.cause?.kind).toBe("blocked");
       },
     );
-  }, 60_000);
+  });
 
   it("a red verdict clears only its slug and leaves an unrelated fault as the stop cause", async () => {
     await withFlow(
@@ -209,7 +209,7 @@ describe("kernel exception verdicts clear and retry", () => {
         expect(state.tasks.alpha?.cause?.kind).toBe("blocked");
       },
     );
-  }, 60_000);
+  });
 
   it("a prescribed retry runs the action once more, but a second throw never re-consults", async () => {
     await withFlow(
@@ -241,7 +241,7 @@ describe("kernel exception verdicts clear and retry", () => {
         expect(records.some((r) => r.step === "park")).toBe(false);
       },
     );
-  }, 60_000);
+  });
 
   it("unrelated histories reaches the infra agent once, reseeds, and the step then runs", async () => {
     await withFlow(
@@ -318,5 +318,5 @@ describe("kernel exception verdicts clear and retry", () => {
         expect(after.tasks.alpha?.status).not.toBe("parked");
       },
     );
-  }, 90_000);
+  });
 });

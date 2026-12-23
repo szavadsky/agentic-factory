@@ -138,7 +138,7 @@ describe("GitArtifactWriter git process budget", () => {
       else process.env.GIT_CONFIG_NOSYSTEM = previousNoSystem;
       removeTree(tmpRoot);
     }
-  }, 60_000);
+  });
 
   it("commits renames and deletions whole and drops an added-then-deleted entry", async () => {
     const repo = createTmpRepo();
@@ -202,5 +202,5 @@ describe("GitArtifactWriter git process budget", () => {
     } finally {
       repo.cleanup();
     }
-  }, 60_000);
+  });
 });

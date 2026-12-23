@@ -120,7 +120,7 @@ describe("gate tiers", () => {
     } finally {
       for (const project of projects) cleanupFlowRepo(project);
     }
-  }, 60_000);
+  });
 
   it("runs no slow-tier gate on the baseline", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -152,7 +152,7 @@ describe("gate tiers", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("keeps every untiered gate", () => {
     const gates = [{ id: "a" }, { id: "b", tier: "fast" as const }];
@@ -266,7 +266,7 @@ describe("slow/fast mode rotation", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 
   it("records a repeated fixed mode on every launch", async () => {
     const root = makeTmp("factory-slowfast-");

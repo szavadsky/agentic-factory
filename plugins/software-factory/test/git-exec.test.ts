@@ -75,7 +75,6 @@ function registerHardenedGitExecution27Part1(): void {
         fs.rmSync(bare, { recursive: true, force: true });
       }
     },
-    20_000,
   );
 }
 

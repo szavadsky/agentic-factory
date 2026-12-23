@@ -102,5 +102,5 @@ describe("one outcome file per flow step", () => {
         ).toBe(false);
       },
     });
-  }, 60_000);
+  });
 });

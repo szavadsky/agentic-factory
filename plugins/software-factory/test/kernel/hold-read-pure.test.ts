@@ -233,5 +233,5 @@ function registerHoldReadPurePart3(): void {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 }

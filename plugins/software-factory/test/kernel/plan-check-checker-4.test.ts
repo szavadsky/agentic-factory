@@ -274,7 +274,7 @@ function registerPlanCheckerPart10(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("still escalates on a finding a plan-check turn introduced", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -292,7 +292,7 @@ function registerPlanCheckerPart10(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("falls back to the boundary when the PM routes nothing", async () => {
     await runDispatchScenario({
@@ -372,7 +372,7 @@ function registerPlanCheckerPart10(): void {
         expect(routes[0]!.ok).toBe(false);
       },
     });
-  }, 60_000);
+  });
 }
 
 describe("plan checker", () => {

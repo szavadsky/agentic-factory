@@ -143,5 +143,5 @@ describe("run-tests-cached launcher initialization", () => {
     const result = cached(pkg, "fast", cache, junit);
     expect(result.code).toBe(1);
     expect(fs.readFileSync(junit, "utf8")).toContain("<failure");
-  }, 300_000);
+  });
 });

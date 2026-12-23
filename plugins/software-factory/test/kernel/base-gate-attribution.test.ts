@@ -76,7 +76,7 @@ describe("base gate walls", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });
 
 describe("base gate attribution", () => {
@@ -136,7 +136,7 @@ describe("base gate attribution", () => {
         }
       },
     });
-  }, 60_000);
+  });
 });
 
 describe("background base check", () => {
@@ -168,7 +168,7 @@ describe("background base check", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("names why a base gate could not run in the infra summary and log", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -205,7 +205,7 @@ describe("background base check", () => {
     expect(logged).toContain("scratch-root-missing");
     expect(logged).toContain("re-checked in-run");
     expect(logged).not.toContain("retried next launch");
-  }, 60_000);
+  });
 });
 
 describe("baseline recheck", () => {
@@ -317,7 +317,7 @@ describe("baseline recheck", () => {
       `base "main" at ${commit} re-checked: still could not run`,
     );
     expect(logged).toContain(`base "main" at ${commit} re-checked: green`);
-  }, 60_000);
+  });
 
   it("dispatch starts an in-run recheck of a seeded infra baseline and lands a trusted record", async () => {
     const logs: string[] = [];
@@ -397,5 +397,5 @@ describe("baseline recheck", () => {
       console.log = origLog;
     }
     expect(logs.join("\n")).toContain("re-checked: green");
-  }, 60_000);
+  });
 });

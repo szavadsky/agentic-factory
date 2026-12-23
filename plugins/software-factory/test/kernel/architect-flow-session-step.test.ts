@@ -138,7 +138,7 @@ describe("architect flow step sharing the architect session", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("adds nothing to the return when the step finds nothing", async () => {
     const { repo, runtime, seen } = await runShippedFlow(
@@ -155,7 +155,7 @@ describe("architect flow step sharing the architect session", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 });
 
 /**
@@ -255,7 +255,7 @@ describe("architect return without a planreview step", () => {
       records.find((r) => r.step === PLAN_RETURN_STEP)?.outcome
         ?.planReviewMarks,
     ).toHaveLength(1);
-  }, 90_000);
+  });
 
   it("runs no return for a custom step that raises no findings", async () => {
     const { records, returnPrompt } = await runAuditFlow(
@@ -266,7 +266,7 @@ describe("architect return without a planreview step", () => {
     expect(steps).toContain("pm");
     expect(steps).not.toContain(PLAN_RETURN_STEP);
     expect(returnPrompt).toBe("");
-  }, 90_000);
+  });
 
   it("runs no return for a custom step that raises only a plan note", async () => {
     const { records, returnPrompt } = await runAuditFlow(
@@ -280,7 +280,7 @@ describe("architect return without a planreview step", () => {
     expect(steps).toContain("pm");
     expect(steps).not.toContain(PLAN_RETURN_STEP);
     expect(returnPrompt).toBe("");
-  }, 90_000);
+  });
 });
 
 describe("deferred compaction when the shared-session span aborts", () => {
@@ -374,7 +374,7 @@ describe("deferred compaction when the shared-session span aborts", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("compacts the architect session when the sharing step dies before its settle", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
@@ -418,7 +418,7 @@ describe("deferred compaction when the shared-session span aborts", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 });
 
 describe("shipped architect flows", () => {
@@ -449,7 +449,7 @@ describe("shipped architect flows", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 30_000);
+  });
 });
 
 describe("session: architect flow step schema", () => {

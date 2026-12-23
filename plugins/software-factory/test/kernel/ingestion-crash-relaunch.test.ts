@@ -200,7 +200,7 @@ describe("crash inside ingestion", () => {
     } finally {
       cleanup(goal);
     }
-  }, 120_000);
+  });
 });
 
 /** The front path's classifier: writes the class, its one task and its pack, then dies. */
@@ -285,7 +285,7 @@ describe("crash in a front path", () => {
     } finally {
       cleanup(goal);
     }
-  }, 120_000);
+  });
 });
 
 /** Stages one scout record per iteration: a delivered outcome, then a torn one. */
@@ -352,7 +352,7 @@ describe("recovery adopts a delivered ingestion outcome", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("leaves a task turn's delivered outcome to its redispatch", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -385,7 +385,7 @@ describe("recovery adopts a delivered ingestion outcome", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });
 
 /** The completed scout turn: writes the code map its step promises. */
@@ -452,7 +452,7 @@ describe("a delivered ingestion outcome finishes only a complete step", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("seals a blocked outcome bare, never as a completed step", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -478,5 +478,5 @@ describe("a delivered ingestion outcome finishes only a complete step", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

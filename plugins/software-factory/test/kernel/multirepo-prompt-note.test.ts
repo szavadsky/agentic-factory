@@ -225,5 +225,5 @@ describe("multi-repo prompt note", () => {
       cleanupWorkspace(workspace);
       cleanupFlowRepo(git.repo);
     }
-  }, 60_000);
+  });
 });

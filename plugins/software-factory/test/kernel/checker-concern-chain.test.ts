@@ -244,7 +244,7 @@ describe("checker turn with PM marks", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });
 
 describe("checker concern chain", () => {
@@ -484,5 +484,5 @@ describe("checker concern chain", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 120_000);
+  });
 });

@@ -109,7 +109,7 @@ describe("dispatch logic", () => {
     } finally {
       cleanupRun(s);
     }
-  }, 60_000);
+  });
 
   it.skipIf(process.platform === "win32")(
     "recreates the worktree when its registration outlived the directory",
@@ -137,7 +137,6 @@ describe("dispatch logic", () => {
         cleanupRun(s);
       }
     },
-    60_000,
   );
 
   it("returns the child's exit code and prints the last errors", async () => {
@@ -152,7 +151,7 @@ describe("dispatch logic", () => {
     } finally {
       cleanupRun(s);
     }
-  }, 60_000);
+  });
 
   it("runs the rendered assignment template when MESSAGE is empty", async () => {
     const s = setup(AGENTD_OK);
@@ -170,7 +169,7 @@ describe("dispatch logic", () => {
     } finally {
       cleanupRun(s);
     }
-  }, 60_000);
+  });
 
   it("adds no -s flag when SESSION is empty", async () => {
     const s = setup(AGENTD_OK);
@@ -187,7 +186,7 @@ describe("dispatch logic", () => {
     } finally {
       cleanupRun(s);
     }
-  }, 60_000);
+  });
 });
 
 describe("dispatch settings", () => {
@@ -233,7 +232,7 @@ describe("bootstrap-assignment template lookup", () => {
     } finally {
       cleanupRun(s);
     }
-  }, 60_000);
+  });
 });
 
 describe("bootstrap-assignment template errors", () => {
@@ -279,7 +278,7 @@ describe("bootstrap-assignment template errors", () => {
     } finally {
       cleanupRun(s);
     }
-  }, 60_000);
+  });
 });
 
 describe("bootstrap-assignment unresolved tags", () => {
@@ -298,7 +297,7 @@ describe("bootstrap-assignment unresolved tags", () => {
     } finally {
       cleanupRun(s);
     }
-  }, 60_000);
+  });
 });
 
 describe("bootstrap-assignment missing fragments", () => {
@@ -317,7 +316,7 @@ describe("bootstrap-assignment missing fragments", () => {
     } finally {
       cleanupRun(s);
     }
-  }, 60_000);
+  });
 });
 
 describe.skipIf(DISPATCH_SH === undefined)(
@@ -360,7 +359,7 @@ describe.skipIf(DISPATCH_SH === undefined)(
       } finally {
         cleanupRun(s);
       }
-    }, 120_000);
+    });
   },
 );
 

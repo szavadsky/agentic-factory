@@ -26,7 +26,7 @@ import {
 } from "./seam-reap-helpers.js";
 
 // Spawn-inclusive timers must let the worker prove its live identity first;
-// the 120s worker cannot naturally expire within the 60s test budget.
+// the 120s worker cannot naturally expire inside the death wait.
 const SETUP_ALLOWANCE_MS = SPAWN_ALLOWANCE_MS + 2_000;
 const READY_TIMEOUT_MS = 5_000 + SPAWN_ALLOWANCE_MS;
 
@@ -66,7 +66,6 @@ describe("seam reap rule", () => {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
-    30_000,
   );
 
   it("reaps a green gate's setsid child that ignores SIGTERM", async () => {
@@ -90,7 +89,7 @@ describe("seam reap rule", () => {
       killGroupBestEffort(child);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 30_000);
+  });
 
   it("releases before reaping on normal exit so lingering members and setsid descendants are not self-exempted", async () => {
     const dir = makeTmp("seam-normal-order-");
@@ -129,7 +128,7 @@ describe("seam reap rule", () => {
       cleanupOwned([member, child]);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("kills a timed-out gate's whole tree including re-grouped descendants outside the worktree", async () => {
     const dir = makeTmp("seam-timeout-tree-");
@@ -169,7 +168,7 @@ describe("seam reap rule", () => {
       fs.rmSync(outside, { recursive: true, force: true });
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it.skipIf(process.platform === "win32")(
     "kills an aborted gate's whole tree including re-grouped descendants",
@@ -214,6 +213,5 @@ describe("seam reap rule", () => {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
-    30_000,
   );
 });

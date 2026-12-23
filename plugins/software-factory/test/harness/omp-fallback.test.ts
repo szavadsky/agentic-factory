@@ -102,7 +102,7 @@ function ompHarnessFallbackChainPart1() {
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
-  }, 30_000);
+  });
 }
 
 function ompHarnessFallbackChainPart2() {
@@ -146,7 +146,7 @@ function ompHarnessFallbackChainPart2() {
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
-  }, 30_000);
+  });
 }
 
 const READY_RETRY_OMP = `import readline from "node:readline";
@@ -208,5 +208,5 @@ function ompHarnessFallbackChainPart3() {
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
-  }, 30_000);
+  });
 }

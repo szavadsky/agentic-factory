@@ -101,7 +101,7 @@ describe("standalone upscope", () => {
         expect(await selfCheckReviewUpscope(repo.dir, recordsDir)).toEqual([]);
       },
     });
-  }, 60_000);
+  });
 
   it("rejects reviewer upscope on a planned task and lands it without an upscope concern", async () => {
     await runDispatchScenario({
@@ -156,7 +156,7 @@ describe("standalone upscope", () => {
         ]);
       },
     });
-  }, 60_000);
+  });
 
   it("merges the part without a class rewrite when class.yaml is missing", async () => {
     await runDispatchScenario({
@@ -195,7 +195,7 @@ describe("standalone upscope", () => {
         expect(fs.existsSync(path.join(goalDir, "class.yaml"))).toBe(false);
       },
     });
-  }, 60_000);
+  });
 
   it("refuses dispatch when class.yaml is invalid", async () => {
     const { repo, goal, goalDir } = setupFlowRepo();
@@ -233,7 +233,7 @@ describe("standalone upscope", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("merges the part when the class is already bigger", async () => {
     await runDispatchScenario({
@@ -266,7 +266,7 @@ describe("standalone upscope", () => {
         expect(readClass(goalDir)).toEqual({ class: "bigger" });
       },
     });
-  }, 60_000);
+  });
 });
 
 describe("standalone reviewer-less upscope", () => {
@@ -374,5 +374,5 @@ describe("standalone reviewer-less upscope", () => {
         expect(readClass(goalDir)).toEqual({ class: "bigger" });
       },
     });
-  }, 60_000);
+  });
 });

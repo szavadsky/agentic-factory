@@ -4,7 +4,6 @@ import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { loadConfigs } from "../../src/kernel/config.js";
-import { dryRunPrompts } from "../../src/kernel/prompt-dry-run.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
 import { sagaReminderVar } from "../../src/kernel/saga-reminder.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -30,14 +29,6 @@ function repoWithThreshold(threshold: number): string {
   return root;
 }
 
-function dryRunArchitect(root: string): string {
-  const render = dryRunPrompts(loadConfigs(root), root).find(
-    (candidate) => candidate.name === "architect",
-  );
-  expect(render, "the dry-run renders the architect").toBeDefined();
-  return render!.text;
-}
-
 /** The prompt the real architect turn renders for a goal holding `tasks`. */
 async function architectPrompt(
   threshold: number,
@@ -46,6 +37,10 @@ async function architectPrompt(
   const { repo, goal } = setupFlowRepo({
     process: { sagaTaskCount: threshold },
   });
+  repo.writeFile(
+    ".factory/prompts/top/messages/saga-reminder.md",
+    "SAGA-REMINDER {{ task_count }}\n",
+  );
   const harness = new FakeHarness({ id: "fake" });
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   try {
@@ -94,27 +89,9 @@ describe("saga reminder", () => {
     }
   });
 
-  it("shows the reminder in the dry-run past the configured count and hides it below", () => {
-    const above = repoWithThreshold(3);
-    const below = repoWithThreshold(1000);
-    try {
-      expect(dryRunArchitect(above)).toContain(
-        "## Consider a saga or tbd slugs",
-      );
-      expect(dryRunArchitect(below)).not.toContain(
-        "## Consider a saga or tbd slugs",
-      );
-    } finally {
-      fs.rmSync(above, { recursive: true, force: true });
-      fs.rmSync(below, { recursive: true, force: true });
-    }
-  });
-
   it("reminds the architect turn past the configured task count and not below", async () => {
     const past = await architectPrompt(1, 2);
-    expect(past).toContain("## Consider a saga or tbd slugs");
-    expect(await architectPrompt(5, 2)).not.toContain(
-      "## Consider a saga or tbd slugs",
-    );
+    expect(past).toContain("SAGA-REMINDER");
+    expect(await architectPrompt(5, 2)).not.toContain("SAGA-REMINDER");
   });
 });

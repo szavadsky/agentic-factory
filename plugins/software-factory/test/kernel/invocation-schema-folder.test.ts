@@ -96,7 +96,7 @@ describe("launch folder invocation schemas and deliverable validation", () => {
     } finally {
       await cleanup(root);
     }
-  }, 120_000);
+  });
 
   it("writes pm deliverable schemas and validates outcome, tasks/, and holds/ when run without args", async () => {
     const root = makeTmp("factory-pm-schema-");
@@ -160,7 +160,7 @@ describe("launch folder invocation schemas and deliverable validation", () => {
     } finally {
       await cleanup(root);
     }
-  }, 120_000);
+  });
 
   it("reflects field-file overlays from a repo prompt layer in emitted schema YAML and restores deleted schemas mid-session", async () => {
     const root = makeTmp("factory-schema-overlay-");

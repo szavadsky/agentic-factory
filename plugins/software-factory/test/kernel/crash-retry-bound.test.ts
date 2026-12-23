@@ -70,7 +70,7 @@ describe("outage wait-and-retry", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("waits out quota faults and retries the step", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -124,7 +124,7 @@ describe("outage wait-and-retry", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("waits out pool exhaustion instead of parking", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -171,7 +171,7 @@ describe("outage wait-and-retry", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });
 
 describe("outage classification at consult stops", () => {
@@ -208,7 +208,7 @@ describe("outage classification at consult stops", () => {
     expect(
       isLaunchInfraOutage({ front: { action: "boundary" }, boundary }),
     ).toBe(true);
-  }, 60_000);
+  });
 
   it("marks a consult boundary crash stop final for the launch", async () => {
     const boundary = await consultBoundary({
@@ -223,7 +223,7 @@ describe("outage classification at consult stops", () => {
     expect(
       isLaunchInfraOutage({ front: { action: "boundary" }, boundary }),
     ).toBe(false);
-  }, 60_000);
+  });
 
   it("marks dispatch infra with an outage fault retryable for the launch", async () => {
     const { repo, goal } = setupFlowRepo({ onInfra: "stop" });
@@ -252,7 +252,7 @@ describe("outage classification at consult stops", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("marks dispatch infra without an outage fault final for the launch", async () => {
     const { repo, goal } = setupFlowRepo({});
@@ -277,5 +277,5 @@ describe("outage classification at consult stops", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

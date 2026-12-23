@@ -170,5 +170,5 @@ describe("boundary debt register", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 });

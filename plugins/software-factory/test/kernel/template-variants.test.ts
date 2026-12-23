@@ -106,7 +106,7 @@ describe("omp lost resume and lease timeout retry", () => {
         expect(prompts).toEqual([`VARIANT:resumed-denovo\n\nFOLDER:${folder}`]);
       },
     );
-  }, 20_000);
+  });
 
   it("sends the shipped resumed-denovo implementer prompt on lost resume", async () => {
     await runOmpScenario(
@@ -123,7 +123,7 @@ describe("omp lost resume and lease timeout retry", () => {
         );
       },
     );
-  }, 20_000);
+  });
 
   it("falls back to initial on omp lost resume when resumed-denovo is absent", async () => {
     const files = basePromptFiles();
@@ -136,7 +136,7 @@ describe("omp lost resume and lease timeout retry", () => {
         expect(prompts).toEqual([`VARIANT:initial\n\nFOLDER:${folder}`]);
       },
     );
-  }, 20_000);
+  });
 
   it("sends the resumed ask on omp lease-timeout retry that keeps the session", async () => {
     await runOmpScenario(
@@ -150,7 +150,7 @@ describe("omp lost resume and lease timeout retry", () => {
         expect(prompts).toEqual([`VARIANT:resumed\n\nFOLDER:${folder}`]);
       },
     );
-  }, 20_000);
+  });
 });
 
 describe("acpx no-session retry", () => {
@@ -203,7 +203,7 @@ describe("acpx no-session retry", () => {
       cleanupFlowRepo(repo);
       stub.cleanup();
     }
-  }, 20_000);
+  });
 });
 
 describe("declined session, fallback leg, and cleanliness-revision message", () => {

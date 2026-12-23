@@ -79,7 +79,7 @@ describe("separate holds on two tester concerns", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 120_000);
+  });
 
   it("reaches PM disposition in the same dispatch for a red with no eligible fix, while the other red's fix runs", async () => {
     const { repo, runtime, harness } = await separateHoldFixture();
@@ -118,7 +118,7 @@ describe("separate holds on two tester concerns", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 120_000);
+  });
 
   it("judges a lone red with no fix task in the same dispatch instead of idling", async () => {
     const { repo, runtime, harness } = await separateHoldFixture();
@@ -144,5 +144,5 @@ describe("separate holds on two tester concerns", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

@@ -4,7 +4,7 @@
  * tier that ended it.
  */
 
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
@@ -23,7 +23,6 @@ import {
   orphanedStdioScript,
   vars,
 } from "./acpx-turn-liveness-fixtures.js";
-if (process.platform === "win32") setDefaultTimeout(60_000);
 
 function fallbackHandoff(): void {
   it("hands a silent primary turn to its configured fallback and records the tier", async () => {
@@ -98,7 +97,7 @@ function fallbackHandoff(): void {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 }
 
 function selfKilledTurn(): void {
@@ -203,7 +202,7 @@ function selfKilledTurn(): void {
       await Promise.all(pendingRuns.map((run) => run.catch(() => {})));
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 }
 
 describe("acpx turn liveness handoff", () => {

@@ -37,7 +37,7 @@ describe("hostile shakedown", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });
 
 async function recoversMergeKilledRefMoveWindowPart1(

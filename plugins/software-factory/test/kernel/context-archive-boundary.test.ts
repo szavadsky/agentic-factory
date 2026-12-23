@@ -77,5 +77,5 @@ describe("context archive at the boundary", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

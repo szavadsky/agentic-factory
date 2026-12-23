@@ -330,6 +330,5 @@ describe("omp artifact LSP with a real omp binary", () => {
         fs.rmSync(root, { recursive: true, force: true });
       }
     },
-    180_000,
   );
 });

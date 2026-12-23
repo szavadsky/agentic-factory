@@ -70,7 +70,7 @@ describe("tester-tree", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("changes the reuse key on a sibling-only commit and forces a re-run", async () => {
     const { projects, goal } = makeWorkspace(2, [
@@ -130,7 +130,7 @@ describe("tester-tree", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("keeps the single-repo layout and key byte-identical", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -159,7 +159,7 @@ describe("tester-tree", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("treats an empty sibling list as a single repo", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -180,7 +180,7 @@ describe("tester-tree", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("fails on a sibling setup failure like a primary one", async () => {
     const { projects, goal } = makeWorkspace(2, [
@@ -245,7 +245,7 @@ describe("tester-tree", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("runs slow gates from the combined parent", async () => {
     const { projects, goal } = makeWorkspace(2, [
@@ -311,5 +311,5 @@ describe("tester-tree", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 });

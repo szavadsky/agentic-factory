@@ -1,4 +1,4 @@
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import path from "node:path";
 import type { AcpxConfig } from "../../src/harness/acpx/config.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
@@ -6,8 +6,6 @@ import { priceUsage } from "../../src/kernel/pricing.js";
 import { request } from "./acpx-request.js";
 import { createAcpxStub } from "./acpx-stub.js";
 import type { AcpxInvocation } from "./acpx-stub-types.js";
-
-if (process.platform === "win32") setDefaultTimeout(60_000);
 
 const AGENT_B_PRICE = {
   input: 0.15,

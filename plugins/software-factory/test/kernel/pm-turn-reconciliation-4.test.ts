@@ -73,7 +73,7 @@ function registerPMTurnReconciliationPart16(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerPMTurnReconciliationPart17(): void {
@@ -128,7 +128,7 @@ function registerPMTurnReconciliationPart17(): void {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 }
 
 function registerPMTurnReconciliationPart18(): void {

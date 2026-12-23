@@ -1,4 +1,4 @@
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import yaml from "yaml";
 import { z } from "zod";
 import { validateFile } from "../src/cli/commands.js";
@@ -13,12 +13,10 @@ import {
   outcomeExampleVar,
 } from "../src/kernel/outcome-example.js";
 import { validateExpectation } from "../src/kernel/outcome-expectation.js";
+import { packPreparerOutcomeSchema } from "../src/kernel/pack-prep-outcome.js";
 import { validatePlanCheck } from "../src/kernel/plan-check.js";
 import { dryRunPrompts } from "../src/kernel/prompt-dry-run.js";
-import {
-  renderSkeleton,
-  taskFrontmatterVar,
-} from "../src/kernel/prompt-schema.js";
+import { renderSkeleton } from "../src/kernel/prompt-schema.js";
 import { qaOutcomeSchema } from "../src/kernel/qa.js";
 import { parseTaskFile, taskFrontmatterSchema } from "../src/kernel/tasks.js";
 import {
@@ -43,17 +41,6 @@ import {
   writeExamplePrompts,
   writeRecordOutcome,
 } from "./kernel/outcome-fixtures.js";
-
-const TEST_TIMEOUT_MS = 300_000;
-if (process.platform === "win32") setDefaultTimeout(TEST_TIMEOUT_MS);
-
-/** Top-level `key:` lines of a rendered skeleton, in order. */
-function skeletonKeys(skeleton: string): string[] {
-  return skeleton
-    .split("\n")
-    .map((line) => /^([A-Za-z0-9_]+): /.exec(line)?.[1])
-    .filter((key): key is string => key !== undefined);
-}
 
 /** One top-level field's rendered shape, before its trailing comment. */
 function skeletonShape(skeleton: string, key: string): string {
@@ -102,6 +89,11 @@ function promptsOutcomeExamplesValidity() {
   it("renders two examples that parse and pass the step's expectation", () => {
     for (const [prompt, expectation] of ROLE_EXPECTATIONS) {
       const schema = schemaFor(expectation);
+      // An empty list, so the example needs no ingested id.
+      expect(
+        outcomeExamples(prompt, expectation).primary.debtClosed,
+        prompt,
+      ).toEqual([]);
       const blocks = outcomeBlocks(
         outcomeExampleVar(prompt, expectation, schema),
       );
@@ -113,14 +105,6 @@ function promptsOutcomeExamplesValidity() {
           `${prompt} example ${index}`,
         ).toEqual([]);
       }
-    }
-  });
-
-  it("keeps debtClosed empty, so the example needs no ingested id", () => {
-    for (const [prompt, expectation] of ROLE_EXPECTATIONS) {
-      const example = outcomeExamples(prompt, expectation).primary;
-      expect(example, prompt).toHaveProperty("debtClosed");
-      expect(example.debtClosed, prompt).toEqual([]);
     }
   });
 }
@@ -164,28 +148,68 @@ function promptsOutcomeExamplesAlternatives() {
   });
 }
 
+/** [prompt, expectation, fields its example carries, fields it must not, opt-ins] */
+const NARROWING: [
+  string,
+  OutcomeExpectation,
+  string[],
+  string[],
+  { schema?: Parameters<typeof outcomeExamples>[2]; extra?: string[] }?,
+][] = [
+  [
+    "implementer",
+    "any",
+    ["replies", "debtClosed", "steerAnswers"],
+    ["verdict", "decision", "steerRoutes"],
+  ],
+  ["implementer", "any", ["cicdConcern"], [], { extra: ["cicdConcern"] }],
+  ["reviewer", "review", ["verdict"], ["upscope", "decision", "planCheck"]],
+  ["reviewer", "review", ["upscope"], [], { extra: ["upscope"] }],
+  [
+    "architect",
+    "architect",
+    ["decision", "planReviewMarks", "debtClosed", "steerAnswers"],
+    ["intentStatus", "verdict"],
+  ],
+  ["qa", "qa", ["qa"], ["decision", "replies"], { schema: qaOutcomeSchema }],
+  // The plan check itself belongs to the checker, not the PM's routing turn.
+  [
+    "pm",
+    "any",
+    [
+      "steerRoutes",
+      "stallRoutes",
+      "planCheckRoutes",
+      "debtClosed",
+      "steerAnswers",
+    ],
+    ["planCheck", "verdict", "forward"],
+  ],
+  ["plan-checker", "any", ["planCheck"], []],
+  ["review-architect", "any", ["planReview"], ["verdict"]],
+  ["architect-review-return", "any", ["planReviewMarks"], []],
+  [
+    "pack-preparer",
+    "any",
+    ["packFullSections"],
+    [],
+    { schema: packPreparerOutcomeSchema },
+  ],
+];
+
 function promptsOutcomeExamplesNarrowing() {
   it("narrows each example to the fields its step delivers", () => {
-    const implementer = outcomeExamples("implementer", "any").primary;
-    expect(implementer).toHaveProperty("replies");
-    expect(implementer).not.toHaveProperty("verdict");
-    expect(implementer).not.toHaveProperty("decision");
-
-    const reviewer = outcomeExamples("reviewer", "review").primary;
-    expect(reviewer).toHaveProperty("verdict");
-    expect(reviewer).not.toHaveProperty("upscope");
-    expect(reviewer).not.toHaveProperty("decision");
-    expect(reviewer).not.toHaveProperty("planCheck");
-
-    const architect = outcomeExamples("architect", "architect").primary;
-    expect(architect).toHaveProperty("decision");
-    expect(architect).not.toHaveProperty("intentStatus");
-    expect(architect).not.toHaveProperty("verdict");
-
-    const qa = outcomeExamples("qa", "qa", qaOutcomeSchema).primary;
-    expect(qaReport(qa).verdict).toBe("accept");
-    expect(qa).not.toHaveProperty("decision");
-    expect(qa).not.toHaveProperty("replies");
+    for (const [prompt, expectation, has, lacks, options] of NARROWING) {
+      const example = outcomeExamples(
+        prompt,
+        expectation,
+        options?.schema,
+        options?.extra,
+      ).primary;
+      for (const field of has) expect(example, prompt).toHaveProperty(field);
+      for (const field of lacks)
+        expect(example, prompt).not.toHaveProperty(field);
+    }
   });
 }
 
@@ -249,61 +273,55 @@ function promptsPlanCheckExampleNoConcerns() {
 }
 
 function promptsOutcomeExamplesPart2() {
-  it(
-    "renders both examples for every fixture flow step, and factory validate accepts them",
-    async () => {
-      const root = makeTmp("prompts-examples-");
-      const configs = loadConfigs(root, {
-        processDefaultPath: FIXTURE_PROCESS_DEFAULT,
-      });
-      writeExamplePrompts(
-        root,
-        Object.values(configs.process.flows).flatMap((f) =>
-          f.steps.map((step) => step.prompt),
+  it("renders the owner's example for every fixture flow step and repair ask, and factory validate accepts it", async () => {
+    const root = makeTmp("prompts-examples-");
+    const configs = loadConfigs(root, {
+      processDefaultPath: FIXTURE_PROCESS_DEFAULT,
+    });
+    // [render, prompt that owns the example, step that validates it]
+    const asks: [string, string, string][] = [
+      ...Object.values(configs.process.flows).flatMap((flow) =>
+        flow.steps.flatMap((step): [string, string, string][] =>
+          step.prompt === undefined
+            ? []
+            : [[step.prompt, step.prompt, step.id]],
         ),
+      ),
+      // A repair ask keeps the step's gated field, not the shared `any` example.
+      ["architect-repair", "architect", "architect"],
+      ["unfinished-turn", "implementer", "implement"],
+    ];
+    writeExamplePrompts(
+      root,
+      asks.map(([name]) => name),
+    );
+    const renders = new Map(
+      dryRunPrompts(configs, root).map((r) => [r.name, r.text]),
+    );
+    for (const [name, prompt, step] of asks) {
+      const text = renders.get(name);
+      expect(text, `dry-run has no render for ${name}`).toBeDefined();
+      const { expectation, schema, extraFields } = processStepOutcomeContract(
+        step,
+        configs.process,
       );
-      const renders = new Map(
-        dryRunPrompts(configs, root).map((r) => [r.name, r.text]),
+      // The dry-run renders the same generated example, not a hand copy.
+      expect(text).toContain(
+        outcomeExampleVar(prompt, expectation, schema, extraFields),
       );
-      for (const flow of Object.values(configs.process.flows)) {
-        for (const step of flow.steps) {
-          if (step.prompt === undefined) continue;
-          const text = renders.get(step.prompt);
-          expect(
-            text,
-            `dry-run has no render for ${step.prompt}`,
-          ).toBeDefined();
-          const { expectation, schema, extraFields } =
-            processStepOutcomeContract(step.id, configs.process);
-          const expected = outcomeExampleVar(
-            step.prompt,
-            expectation,
-            schema,
-            extraFields,
-          );
-          // The dry-run renders the same generated example, not a hand copy.
-          expect(text).toContain(expected);
-          const blocks = outcomeBlocks(text!);
-          expect(blocks, `${step.id} examples`).toHaveLength(1);
-          for (const [index, block] of blocks.entries()) {
-            const file = writeRecordOutcome(
-              root,
-              `${step.id}-${index}`,
-              step.id,
-              block,
-            );
-            const result = await validateFile(file, {
-              step: step.id,
-              repo: root,
-              processDefaultPath: FIXTURE_PROCESS_DEFAULT,
-            });
-            expect(result.findings, `${step.id} example ${index}`).toEqual([]);
-          }
-        }
+      const blocks = outcomeBlocks(text!);
+      expect(blocks, `${name} examples`).toHaveLength(1);
+      for (const [index, block] of blocks.entries()) {
+        const file = writeRecordOutcome(root, `${name}-${index}`, step, block);
+        const result = await validateFile(file, {
+          step,
+          repo: root,
+          processDefaultPath: FIXTURE_PROCESS_DEFAULT,
+        });
+        expect(result.findings, `${name} example ${index}`).toEqual([]);
       }
-    },
-    TEST_TIMEOUT_MS,
-  );
+    }
+  });
 }
 
 function promptsSchemaSkeletonsPart3() {
@@ -319,16 +337,6 @@ function promptsSchemaSkeletonsPart3() {
         "report",
       ),
     ).toBe("report: {kept, added}");
-  });
-}
-
-function promptsSchemaSkeletonsPart4() {
-  it("renders the fields a prompt author writes", () => {
-    expect(skeletonKeys(taskFrontmatterVar())).toEqual(
-      "slug title type deps relatedIntentSlugs epic tier revision base replaces milestone concerns source design envNotes repairTurns turnMinutes advisory fixes".split(
-        " ",
-      ),
-    );
   });
 }
 
@@ -392,6 +400,61 @@ describe("prompts: outcome examples", () => {
 });
 describe("prompts: schema skeletons", () => {
   promptsSchemaSkeletonsPart3();
-  promptsSchemaSkeletonsPart4();
   promptsSchemaSkeletonsPart6();
+});
+
+/** Prompts whose examples together carry every prose leaf in the schemas. */
+const CASES: [
+  prompt: string,
+  expectation: OutcomeExpectation,
+  extra: string[],
+][] = [
+  ["implementer", "any", ["changeSummary"]],
+  ["reviewer", "review", ["upscope", "changeSummary"]],
+  ["architect", "architect", []],
+  ["pm", "any", []],
+  ["plan-checker", "any", []],
+  ["review-architect", "any", []],
+  ["qa", "qa", []],
+  ["pack-preparer", "any", []],
+];
+
+describe("prompts: outcome example scalars", () => {
+  it("renders prose fields as block scalars so a colon cannot nest them", () => {
+    const text = CASES.map(([prompt, expectation, extra]) =>
+      outcomeExampleVar(
+        prompt,
+        expectation,
+        expectation === "qa" ? qaOutcomeSchema : undefined,
+        extra,
+      ),
+    ).join("\n");
+    for (const field of [
+      "answer",
+      "changeSummary",
+      "evidence",
+      "finding",
+      "planLine",
+      "reason",
+      "reply",
+      "summary",
+      "text",
+    ]) {
+      expect(text, `${field} is not a block scalar`).toContain(`${field}: |-`);
+    }
+    // A sequence of prose renders each item as its own block scalar.
+    expect(text).toMatch(/findings:\n\s+- \|-/);
+    // Enums, slugs and ids stay plain: the block style is for prose only.
+    for (const plain of [
+      "status: done",
+      "kind: debt",
+      "calibration: architect",
+      "verdict: approve",
+      "upscope: no",
+      "steer: s1",
+      "dep: beta",
+    ]) {
+      expect(text, `${plain} is not plain`).toContain(plain);
+    }
+  });
 });

@@ -208,7 +208,7 @@ describe("flow data drives the steps", () => {
         );
       },
     });
-  }, 180_000);
+  });
 });
 
 describe("just-implement", () => {
@@ -275,7 +275,7 @@ describe("just-implement", () => {
         );
       },
     });
-  }, 180_000);
+  });
 
   it("parks after a red merged gate and lets one gate-fix turn run first", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -294,7 +294,7 @@ describe("just-implement", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 });
 
 describe("fix-round follow-up modes", () => {
@@ -340,7 +340,7 @@ describe("fix-round follow-up modes", () => {
         ]);
       },
     });
-  }, 180_000);
+  });
 
   it("de-novo starts the fix turn without the previous session", async () => {
     await runDispatchScenario({
@@ -351,7 +351,7 @@ describe("fix-round follow-up modes", () => {
         expect(harness.calls[2]!.session).toBeUndefined();
       },
     });
-  }, 180_000);
+  });
 
   it("different-model runs the fix turn on another alias without a session", async () => {
     await runDispatchScenario({
@@ -376,7 +376,7 @@ describe("fix-round follow-up modes", () => {
         ]);
       },
     });
-  }, 180_000);
+  });
 });
 
 describe("fix-turn no-progress debounce", () => {
@@ -446,7 +446,7 @@ describe("fix-turn no-progress debounce", () => {
         expect(state.tasks.task!.status).toBe("parked");
       },
     });
-  }, 180_000);
+  });
 
   it("an edited fix proceeds to checks as today", async () => {
     await runDispatchScenario({
@@ -491,5 +491,5 @@ describe("fix-turn no-progress debounce", () => {
         expect(state.tasks.task!.status).toBe("merged");
       },
     });
-  }, 180_000);
+  });
 });

@@ -45,11 +45,8 @@ async function publishSteer(backend: ArtifactBackend): Promise<void> {
 describe("KERNEL0 scenario over every artifact backend", () => {
   describe("steer", () => {
     for (const backend of BACKENDS) {
-      it(
-        `publishes a steer into the ${backend} store`,
-        () => publishSteer(backend),
-        60_000,
-      );
+      it(`publishes a steer into the ${backend} store`, () =>
+        publishSteer(backend));
     }
   });
 });

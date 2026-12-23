@@ -75,7 +75,7 @@ function recoveryRerunsChecksTest(): void {
         );
       },
     });
-  }, 60_000);
+  });
 }
 
 function recoverySealsRecordTest(): void {
@@ -113,7 +113,7 @@ function recoverySealsRecordTest(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function recoverySealsDeclaredOutcomeTest(): void {
@@ -152,7 +152,7 @@ function recoverySealsDeclaredOutcomeTest(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function recoveryKeepsSealedCacheTest(): void {
@@ -186,7 +186,7 @@ function recoveryKeepsSealedCacheTest(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function summaryBackfillCheapCheckTest(): void {
@@ -250,7 +250,7 @@ function summaryBackfillCheapCheckTest(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function makeFakeOwnerLivenessOs(
@@ -337,7 +337,7 @@ function liveOwnerRecoveryTest(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function summaryBackfillHighSeqTest(): void {
@@ -364,7 +364,7 @@ function summaryBackfillHighSeqTest(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function pendingPmSnapshotRecoveryTest(): void {
@@ -432,7 +432,7 @@ function pendingPmSnapshotRecoveryTest(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function malformedPendingPmSnapshotTest(): void {
@@ -482,5 +482,5 @@ function malformedPendingPmSnapshotTest(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }

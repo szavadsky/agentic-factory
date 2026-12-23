@@ -164,7 +164,7 @@ describe("script turn slots", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("keeps script-only turns within the script semaphore limit", async () => {
     const { repo, runtime } = await flowRuntime({
@@ -211,7 +211,7 @@ describe("script turn slots", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("admits another task's agent phase while a task is in its script-only pre-turn", async () => {
     const { repo, runtime } = await flowRuntime({
@@ -264,7 +264,7 @@ describe("script turn slots", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("still serializes agent turns at the agent semaphore limit", async () => {
     const { repo, runtime } = await flowRuntime({
@@ -302,7 +302,7 @@ describe("script turn slots", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("releases the script slot while waiting for an agent slot", async () => {
     const { repo, runtime } = await flowRuntime({
@@ -352,7 +352,7 @@ describe("script turn slots", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("grants a fitting waiter without waiting behind a blocked unrelated waiter", async () => {
     const semaphores = new Semaphores([
@@ -398,7 +398,7 @@ describe("script turn slots", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("uses the configured script semaphore name and its declared max", async () => {
     const { repo, runtime } = await flowRuntime({
@@ -415,7 +415,7 @@ describe("script turn slots", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("keeps the last quarter of script permits for progress work when a checks turn asks", async () => {
     const { repo, runtime } = await flowRuntime({
@@ -458,5 +458,5 @@ describe("script turn slots", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

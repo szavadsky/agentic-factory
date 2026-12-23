@@ -282,7 +282,7 @@ function registerCliDispatchPart2(): void {
     } finally {
       repo.cleanup();
     }
-  }, 60_000);
+  });
 }
 
 /** The per-test temp repo the run-lock registrations share. */

@@ -128,7 +128,7 @@ function registerTreeUnderTestPart1(): void {
     const result = await twoRootRun();
     expect(result.code).toBe(1);
     expect(result.output).toContain(repoFile);
-  }, 60_000);
+  });
 }
 
 function registerTreeUnderTestPart2(): void {
@@ -249,5 +249,5 @@ describe("direct schema-validation run", () => {
     } finally {
       repo.cleanup();
     }
-  }, 300_000);
+  });
 });

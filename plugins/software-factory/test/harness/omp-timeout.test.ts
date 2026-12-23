@@ -138,7 +138,6 @@ describe("omp prompt delivery", () => {
         cleanup();
       }
     },
-    60_000,
   );
 });
 
@@ -187,7 +186,7 @@ function ompHarnessFakeProcessPart1() {
     } finally {
       cleanup();
     }
-  }, 60_000);
+  });
 
   it("abort timeout is distinct from no-progress and still reports usage", async () => {
     const { harness, cleanup } = fakeHarness();
@@ -208,7 +207,7 @@ function ompHarnessFakeProcessPart1() {
     } finally {
       cleanup();
     }
-  }, 20_000);
+  });
 }
 
 function ompHarnessFakeProcessPart2() {
@@ -235,7 +234,7 @@ function ompHarnessFakeProcessPart2() {
       delete process.env.FAKE_OMP_PID_FILE;
       cleanup();
     }
-  }, 20_000);
+  });
 }
 
 function ompHarnessFakeProcessPart3() {
@@ -262,7 +261,7 @@ function ompHarnessFakeProcessPart3() {
       delete process.env.FAKE_OMP_PID_FILE;
       cleanup();
     }
-  }, 20_000);
+  });
 }
 
 function ompHarnessFakeProcessPart4() {
@@ -292,7 +291,7 @@ function ompHarnessFakeProcessPart4() {
       delete process.env.FAKE_OMP_SLOW_STATS;
       cleanup();
     }
-  }, 20_000);
+  });
 }
 
 function ompHarnessFakeProcessPart5() {
@@ -317,7 +316,7 @@ function ompHarnessFakeProcessPart5() {
       delete process.env.FAKE_OMP_PID_FILE;
       cleanup();
     }
-  }, 20_000);
+  });
 }
 
 function ompHarnessFakeProcessPart6() {
@@ -353,7 +352,7 @@ function ompHarnessFakeProcessPart6() {
       delete process.env.FAKE_OMP_PID_FILE;
       fs.rmSync(tmp, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 }
 
 /** A fake omp that answers housekeeping frames but never the prompt. */
@@ -398,7 +397,7 @@ function ompHarnessFakeProcessPart7() {
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
-  }, 20_000);
+  });
 }
 
 /**
@@ -484,11 +483,11 @@ function ompHarnessFakeProcessPart8() {
     }
     // abort 150ms + yield 2s + term 1s + kill 0.5s, with slack.
     expect(elapsed).toBeLessThan(150 + 2_000 + 1_000 + 500 + 2_000);
-  }, 20_000);
+  });
 
   it("a responsive harness still returns session usage after abort", async () => {
     const { result } = await run("responsive");
     expect(result.usage.in).toBe(7);
     expect(result.usage.out).toBe(3);
-  }, 20_000);
+  });
 }

@@ -71,7 +71,7 @@ describe("launch recovery exceptions reach the infra agent once", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("a prescribed retry reruns launch recovery once after the agent's fix", async () => {
     const { repo, goalDir, goal } = setupFlowRepo();
@@ -120,7 +120,7 @@ describe("launch recovery exceptions reach the infra agent once", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("a throwing infra consult stops the launch resumably instead of crashing", async () => {
     const { repo, goal } = setupFlowRepo();
@@ -145,7 +145,7 @@ describe("launch recovery exceptions reach the infra agent once", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("a failed infra turn stops the launch resumably", async () => {
     const { repo, goal } = setupFlowRepo();
@@ -174,7 +174,7 @@ describe("launch recovery exceptions reach the infra agent once", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("a cancelled infra consult stops the launch resumably", async () => {
     const { repo, goal } = setupFlowRepo();
@@ -199,7 +199,7 @@ describe("launch recovery exceptions reach the infra agent once", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("a second recovery failure after the prescribed retry stops resumably", async () => {
     const { repo, goalDir, goal } = setupFlowRepo();
@@ -225,5 +225,5 @@ describe("launch recovery exceptions reach the infra agent once", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 });

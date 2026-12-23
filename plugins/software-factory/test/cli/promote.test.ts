@@ -134,7 +134,7 @@ describe("promote gates a clean export", () => {
       repo.cleanup();
       fs.rmSync(pins, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("exports the tree root so a gate can read a sibling plugin", async () => {
     const repo = fakeRepo();
@@ -157,7 +157,7 @@ describe("promote gates a clean export", () => {
       repo.cleanup();
       fs.rmSync(pins, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("exports the root .gitignore so a gate can read this repo's ignore rules", async () => {
     const repo = fakeRepo();
@@ -177,7 +177,7 @@ describe("promote gates a clean export", () => {
       repo.cleanup();
       fs.rmSync(pins, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 });
 
 describe("promote prunes old builds", () => {
@@ -202,7 +202,7 @@ describe("promote prunes old builds", () => {
       repo.cleanup();
       fs.rmSync(pins, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 });
 
 describe("promote treats an empty environment as unset", () => {
@@ -227,7 +227,7 @@ describe("promote treats an empty environment as unset", () => {
       repo.cleanup();
       fs.rmSync(pins, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 });
 
 describe("promote runs every declared gate", () => {
@@ -263,7 +263,7 @@ describe("promote runs every declared gate", () => {
       repo.cleanup();
       fs.rmSync(pins, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("keeps a lint-red or schema-red tree off current too", async () => {
     const reds = [
@@ -285,7 +285,7 @@ describe("promote runs every declared gate", () => {
         fs.rmSync(pins, { recursive: true, force: true });
       }
     }
-  }, 60_000);
+  });
 });
 
 describe("writePinGate", () => {

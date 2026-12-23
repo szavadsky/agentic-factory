@@ -298,7 +298,7 @@ describe("decider bound", () => {
         ]);
       },
     });
-  }, 60_000);
+  });
 
   it("renders the last call and records its concerns when dispatch reaches the bound", async () => {
     const debtText = "the unit gate stays red on this branch";
@@ -412,7 +412,7 @@ describe("decider bound", () => {
         expect(debt).toBeDefined();
       },
     });
-  }, 60_000);
+  });
 });
 
 describe("change-request bound limits", () => {

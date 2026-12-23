@@ -197,7 +197,7 @@ function registerLiveLargeSteer(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerNextRungClaims(): void {
@@ -306,7 +306,7 @@ function registerNextRungClaims(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerRefusedLargeSteer(): void {
@@ -421,7 +421,7 @@ function registerRefusedLargeSteer(): void {
       console.warn = originalWarn;
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("live steer cause messages", () => {

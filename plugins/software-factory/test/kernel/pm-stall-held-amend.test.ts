@@ -153,7 +153,7 @@ describe("stall refuses an amend for a held slug", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("cancel on a held slug stays valid", async () => {
     const { repo, runtime, harness, state } = await heldFixture();
@@ -191,7 +191,7 @@ describe("stall refuses an amend for a held slug", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("leave on a held slug stays valid", async () => {
     const { repo, runtime, harness, state } = await heldFixture();
@@ -232,7 +232,7 @@ describe("stall refuses an amend for a held slug", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("plan-check refuses the same held amend: continue is refused while s1 is pending", async () => {
     const { repo, goal } = setupFlowRepo({ limits: {} });
@@ -316,5 +316,5 @@ describe("stall refuses an amend for a held slug", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

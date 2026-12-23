@@ -27,7 +27,7 @@ function steerAnsweredTest(): void {
     } finally {
       cleanup(goal);
     }
-  }, 180_000);
+  });
 
   it("moves the steer to processed and answers it in the outbox", async () => {
     const goal = makeGoal();
@@ -37,7 +37,7 @@ function steerAnsweredTest(): void {
     } finally {
       cleanup(goal);
     }
-  }, 180_000);
+  });
 }
 
 async function launchAnsweredSteer(goal: E2EGoal): Promise<FakeHarness> {
@@ -151,5 +151,5 @@ function steerUnansweredTest(): void {
     } finally {
       cleanup(goal);
     }
-  }, 180_000);
+  });
 }

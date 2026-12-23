@@ -115,7 +115,7 @@ function registerOmpResumePart1(): void {
     } finally {
       fake.cleanup();
     }
-  }, 20_000);
+  });
 }
 
 function registerOmpResumePart2(): void {
@@ -163,7 +163,7 @@ function registerOmpResumePart2(): void {
     } finally {
       fake.cleanup();
     }
-  }, 20_000);
+  });
 }
 
 function registerOmpResumePart3(): void {
@@ -211,7 +211,7 @@ function registerOmpResumePart3(): void {
     } finally {
       fake.cleanup();
     }
-  }, 20_000);
+  });
 }
 
 function registerOmpResumePart4(): void {
@@ -270,7 +270,7 @@ function registerOmpResumePart4(): void {
     } finally {
       fake.cleanup();
     }
-  }, 20_000);
+  });
 }
 
 function registerOmpResumePart5(): void {
@@ -296,7 +296,7 @@ function registerOmpResumePart5(): void {
     } finally {
       fake.cleanup();
     }
-  }, 20_000);
+  });
 }
 
 function registerOmpResumePart6(): void {
@@ -349,5 +349,5 @@ function registerOmpResumePart6(): void {
       clock.restore();
       fake.cleanup();
     }
-  }, 20_000);
+  });
 }

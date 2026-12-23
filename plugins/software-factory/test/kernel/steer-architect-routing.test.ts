@@ -261,7 +261,7 @@ function registerSteerArchitectRoutingPart3(): void {
         });
       },
     });
-  }, 60_000);
+  });
 
   it("stall: drains the goal, then the architect answers", async () => {
     const { repo, goal } = setupFlowRepo({});
@@ -271,7 +271,7 @@ function registerSteerArchitectRoutingPart3(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("architect: an intent amendment holds the voided task while the other runs, and the pack shows it", async () => {
     const { repo, goal } = setupFlowRepo({});
@@ -281,7 +281,7 @@ function registerSteerArchitectRoutingPart3(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("steer architect routing", () => {

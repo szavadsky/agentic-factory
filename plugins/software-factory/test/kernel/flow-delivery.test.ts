@@ -50,7 +50,7 @@ describe("delivery guard", () => {
         ).toEqual([]);
       },
     });
-  }, 60_000);
+  });
 
   it("parks a review that delivers no verdict, naming the verdict", async () => {
     await runDispatchScenario({
@@ -89,7 +89,7 @@ describe("delivery guard", () => {
         expect(harness.calls).toHaveLength(5);
       },
     });
-  }, 60_000);
+  });
 
   it("merges after the second repair delivers the implement outcome", async () => {
     await runDispatchScenario({
@@ -128,7 +128,7 @@ describe("delivery guard", () => {
         expect(state.tasks.task!.turns).toBe(5);
       },
     });
-  }, 60_000);
+  });
 
   it("honours a task repairTurns override of zero", async () => {
     await runDispatchScenario({
@@ -145,7 +145,7 @@ describe("delivery guard", () => {
         expect(causeText(state.tasks.task!.cause)).toContain("no outcome");
       },
     });
-  }, 60_000);
+  });
 });
 
 describe("gate flake re-run", () => {
@@ -239,5 +239,5 @@ describe("gate flake re-run", () => {
       cleanupProbe(green);
       cleanupProbe(flaky);
     }
-  }, 60_000);
+  });
 });

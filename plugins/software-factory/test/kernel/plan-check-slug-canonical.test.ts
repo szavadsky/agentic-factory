@@ -335,7 +335,7 @@ function registerPlanCheckFlowTests(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("rejects an unknown follow-up slug on the plan-check turn after normalising", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
@@ -344,7 +344,7 @@ function registerPlanCheckFlowTests(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("slug canonicalisation at schema boundary", () => {

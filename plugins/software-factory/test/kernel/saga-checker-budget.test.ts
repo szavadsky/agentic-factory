@@ -352,7 +352,6 @@ function registerCheckerBudget(): void {
         cleanupFlowRepo(repo);
       }
     },
-    60_000,
   );
 }
 

@@ -167,7 +167,7 @@ function registerStewardPart5(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerStewardPart6(): void {
@@ -204,7 +204,7 @@ function registerStewardPart6(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerStewardSessionReuse(): void {
@@ -260,7 +260,7 @@ function registerStewardSessionReuse(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerStewardPart7(): void {
@@ -275,7 +275,7 @@ function registerStewardPart7(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 /** Scripts the conflict, a red gate on the steward's resolve, and the continuation fix. */
@@ -391,7 +391,7 @@ function registerStewardPart8(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("steward", () => {

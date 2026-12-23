@@ -286,6 +286,6 @@ describe("KERNEL0 scenario 3 — kill mid-task, relaunch", () => {
         );
         expect(reviews).toHaveLength(1);
       }
-    }, 180_000);
+    });
   }
 });

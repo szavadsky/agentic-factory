@@ -63,5 +63,5 @@ describe("ingestion stop cause", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

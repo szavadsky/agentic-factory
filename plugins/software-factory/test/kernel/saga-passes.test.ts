@@ -408,7 +408,6 @@ function registerSagaPassOrder(): void {
         cleanup(goal);
       }
     },
-    180_000,
   );
 }
 
@@ -453,7 +452,7 @@ function registerSagaDepthOneOptOut(): void {
     } finally {
       cleanup(goal);
     }
-  }, 180_000);
+  });
 }
 
 describe("saga passes at the default depth 2", () => {

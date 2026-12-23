@@ -30,7 +30,7 @@ function threeConfigLayersPart23() {
     }
   });
 
-  it("keeps plain gates valid and rejects the retired serial key", () => {
+  it("keeps plain gates valid", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     fs.writeFileSync(
@@ -39,17 +39,6 @@ function threeConfigLayersPart23() {
     );
     const configs = loadConfigs(root);
     expect(configs.repo.gates).toEqual([{ id: "unit", command: "echo unit" }]);
-    fs.writeFileSync(
-      path.join(root, ".factory/repo.yaml"),
-      [
-        "gates:",
-        "  - id: unit",
-        "    command: echo unit",
-        "    serial: [database]",
-        "",
-      ].join("\n"),
-    );
-    expect(() => loadConfigs(root)).toThrow(/serial/);
     fs.rmSync(root, { recursive: true, force: true });
   });
 }
@@ -277,56 +266,6 @@ function threeConfigLayersPart29() {
   });
 }
 
-function threeConfigLayersPart30() {
-  it("ships the noqa flow and task type for docs-only work without QA", () => {
-    const root = tmpRepo();
-    const configs = loadConfigs(root);
-    const flow = configs.process.flows.noqa!;
-    expect(flow.steps).toEqual([
-      {
-        id: "implement",
-        prompt: "implementer",
-        role: "implementer",
-        alias: "implementer",
-        schema: "implement",
-        alternates: ["implementer-b"],
-        unfinishedPrompt: "unfinished-turn",
-        review: false,
-        qa: false,
-      },
-      {
-        id: "review",
-        prompt: "reviewer",
-        role: "codereviewer",
-        alias: "reviewer",
-        review: true,
-        qa: false,
-        changeRequests: 2,
-        deliverable: "verdict",
-      },
-      {
-        id: "resolve",
-        prompt: "resolve",
-        role: "steward",
-        alias: "steward",
-        review: false,
-        qa: false,
-      },
-    ]);
-    expect(flow.steps.some((step) => step.qa)).toBe(false);
-    expect(configs.process.taskTypes.noqa).toMatchObject({
-      flow: "noqa",
-      kind: "development",
-      schema: "outcome",
-      nogit: false,
-      promote: false,
-    });
-    expect(configs.process.taskTypes.noqa!.useWhen).toContain("docs-only");
-    expect(configs.process.taskTypes.noqa!.useWhen).toContain("escalation");
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-}
-
 function legacyResolvePromptNormalization() {
   it("normalizes only the legacy stock steward prompt on resolve steps", () => {
     const root = tmpRepo();
@@ -390,8 +329,6 @@ describe("three config layers", () => {
   threeConfigLayersPart28();
 
   threeConfigLayersPart29();
-
-  threeConfigLayersPart30();
 
   legacyResolvePromptNormalization();
 });

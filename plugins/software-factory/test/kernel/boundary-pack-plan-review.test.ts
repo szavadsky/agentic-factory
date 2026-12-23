@@ -172,7 +172,7 @@ describe("boundary plan review", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("packs only the latest plan review attempt, never stale findings", () => {
     const older = rec(1, {

@@ -153,7 +153,6 @@ describe("Windows OS driver", () => {
       }
       expect(compared).toBeGreaterThan(50);
     },
-    120_000,
   );
 
   it("reads the boot id once and keeps failures absent", () => {

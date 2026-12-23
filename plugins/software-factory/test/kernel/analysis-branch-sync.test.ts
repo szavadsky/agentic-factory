@@ -91,17 +91,14 @@ describe("a nogit branch syncs only once it carries commits", () => {
   it(
     "syncs a committing analysis before checks and review, then merges it",
     analysisCommitsSyncThenMerge,
-    60_000,
   );
   it(
     "leaves a no-commit analysis unsynced and finishes it without merging",
     analysisWithoutCommitsSkipsSync,
-    60_000,
   );
   it(
     "routes a committing analysis's checks-time conflict to the sync-conflict path",
     analysisConflictRecordsSyncConflict,
-    60_000,
   );
 });
 

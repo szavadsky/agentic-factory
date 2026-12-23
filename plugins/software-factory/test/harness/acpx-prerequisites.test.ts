@@ -1,4 +1,4 @@
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
@@ -11,8 +11,6 @@ import { createTmpRepo } from "../helpers/tmp-repo.js";
 import { createAcpxStub } from "./acpx-stub.js";
 import type { AcpxStub } from "./acpx-stub-types.js";
 import { preflightRefusal } from "../kernel/preflight-helpers.js";
-
-if (process.platform === "win32") setDefaultTimeout(60_000);
 
 const FIXTURES = path.resolve(import.meta.dir, "../fixtures/acpx");
 
@@ -116,7 +114,7 @@ describe("acpx prerequisites on the built-in positional route", () => {
     } finally {
       f.repo.cleanup();
     }
-  }, 180_000);
+  });
 
   it("names a failed adapter startup before dispatch, with no prompt", async () => {
     const stub = createAcpxStub({
@@ -134,7 +132,7 @@ describe("acpx prerequisites on the built-in positional route", () => {
     } finally {
       f.repo.cleanup();
     }
-  }, 180_000);
+  });
 
   it("creates one no-prompt session for the positional route", async () => {
     const stub = createAcpxStub({
@@ -159,7 +157,7 @@ describe("acpx prerequisites on the built-in positional route", () => {
     } finally {
       f.repo.cleanup();
     }
-  }, 180_000);
+  });
 
   it("does not probe an acpx block no alias selects", async () => {
     const stub = createAcpxStub({
@@ -188,5 +186,5 @@ describe("acpx prerequisites on the built-in positional route", () => {
     } finally {
       repo.cleanup();
     }
-  }, 180_000);
+  });
 });

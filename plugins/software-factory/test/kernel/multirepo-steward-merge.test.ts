@@ -56,7 +56,7 @@ describe("steward base-follow merge across repos", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it.skipIf(process.platform === "win32")(
     "names a conflicting sibling repo and leaves its tree clean",
@@ -107,7 +107,6 @@ describe("steward base-follow merge across repos", () => {
         for (const repo of projects) cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -161,7 +160,6 @@ describe("steward base-follow merge across repos", () => {
         for (const repo of projects) cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -210,6 +208,5 @@ describe("steward base-follow merge across repos", () => {
         for (const repo of projects) cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 });

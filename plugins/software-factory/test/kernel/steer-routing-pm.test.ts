@@ -230,7 +230,7 @@ function steerPMRoutingPart2() {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("refuses a hold naming the spike task its own steer creates", async () => {
     let spikeFile = "";
@@ -311,7 +311,7 @@ function steerPMRoutingPart2() {
         expect(inboxHas(runtime, "no-outcome-forensics")).toBe(true);
       },
     });
-  }, 60_000);
+  });
 
   it("pack lists only architect-routed steers plus every PM answer", async () => {
     const { repo, goal } = setupFlowRepo({});
@@ -321,7 +321,7 @@ function steerPMRoutingPart2() {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("steer PM routing", () => {

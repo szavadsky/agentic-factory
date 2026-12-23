@@ -175,7 +175,7 @@ function registerHandsOff(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 }
 
 function registerParksWithSteward(): void {
@@ -193,7 +193,7 @@ function registerParksWithSteward(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 }
 
 function registerRoutesOnlyTheConflict(): void {
@@ -213,7 +213,7 @@ function registerRoutesOnlyTheConflict(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 }
 
 describe("merge-conflict-parks", () => {

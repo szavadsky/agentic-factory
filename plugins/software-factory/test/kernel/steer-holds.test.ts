@@ -207,7 +207,7 @@ function registerMidRunSteerHoldsPart1(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerMidRunSteerHoldsPart2(): void {
@@ -260,7 +260,7 @@ function registerMidRunSteerHoldsPart2(): void {
         ).toBe(false);
       },
     });
-  }, 60_000);
+  });
 }
 
 function registerMidRunSteerHoldsPart3(): void {
@@ -292,7 +292,7 @@ function registerMidRunSteerHoldsPart3(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerMidRunSteerHoldsPart4(): void {
@@ -338,7 +338,7 @@ function registerMidRunSteerHoldsPart4(): void {
         ).toBe(true);
       },
     });
-  }, 60_000);
+  });
 }
 
 function registerMidRunSteerHoldsPart5(): void {
@@ -376,7 +376,7 @@ function registerMidRunSteerHoldsPart5(): void {
         expect(harness.calls).toHaveLength(4);
       },
     });
-  }, 60_000);
+  });
 }
 
 describe("mid-run steer holds", () => {

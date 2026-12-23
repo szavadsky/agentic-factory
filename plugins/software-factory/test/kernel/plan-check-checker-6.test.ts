@@ -279,7 +279,7 @@ function registerPlanCheckerPart17(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("hands the checker the last gate record and no gate command", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
@@ -289,7 +289,7 @@ function registerPlanCheckerPart17(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("plan checker", () => {

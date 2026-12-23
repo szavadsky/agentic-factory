@@ -126,7 +126,7 @@ function registerFactFinder(): void {
       fs.rmSync(delivered.dir, { recursive: true, force: true });
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 async function runPoc(goal: E2EGoal, file: string): Promise<void> {
@@ -167,7 +167,7 @@ function registerPoc(): void {
       fs.rmSync(delivered.dir, { recursive: true, force: true });
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 function scriptComputerUse(goal: E2EGoal, packPath: string): FakeHarness {
@@ -248,7 +248,7 @@ function registerComputerUse(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 /** The architect's plan edit: the batch the first launch derives and lands. */
@@ -358,7 +358,7 @@ function registerPromote(): void {
     } finally {
       cleanup(goal);
     }
-  }, 120_000);
+  });
 }
 
 function scriptNoqa(goal: E2EGoal, packPath: string): FakeHarness {
@@ -419,7 +419,7 @@ function registerNoqa(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 describe("task catalogue", () => {

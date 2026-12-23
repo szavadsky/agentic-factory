@@ -50,7 +50,7 @@ describe("reclaim wiring at terminal facts", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   posixOnly(
     "retries the failed repo at the next terminal fact after its sibling succeeds",
@@ -113,7 +113,6 @@ describe("reclaim wiring at terminal facts", () => {
         for (const repo of projects) cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 
   it("reclaims backend-seam trees at the merge terminal fact", async () => {
@@ -139,5 +138,5 @@ describe("reclaim wiring at terminal facts", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 });

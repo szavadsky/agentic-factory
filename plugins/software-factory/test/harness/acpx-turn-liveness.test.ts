@@ -3,7 +3,7 @@
  * an externally killed one whose descendant holds the inherited stdio pipes.
  */
 
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { classifyProcess } from "../../src/harness/acpx/turn/attempts.js";
@@ -16,7 +16,6 @@ import {
   orphanedStdioScript,
   runScript,
 } from "./acpx-turn-liveness-fixtures.js";
-if (process.platform === "win32") setDefaultTimeout(60_000);
 
 function silentTurn(): void {
   it("ends a silent turn at the no-progress tier instead of the abort wall", async () => {
@@ -44,7 +43,7 @@ function silentTurn(): void {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 90_000);
+  });
 }
 
 function streamedProgress(): void {
@@ -71,7 +70,7 @@ function streamedProgress(): void {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 }
 
 /** One `session_info_update` line carrying an adapter's retry notice: set while the provider is retried, null when the attempt starts. */
@@ -124,7 +123,7 @@ setInterval(() => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("counts genuine frames that arrive with retry notices as progress", async () => {
     const dir = makeTmp("acpx-retry-progress-");
@@ -160,7 +159,7 @@ for (let tick = 0; tick < 20; tick += 1) {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 }
 
 function openToolCallSilence(): void {
@@ -231,7 +230,7 @@ setTimeout(() => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("ends a never-returning silent tool call at the no-progress tier", async () => {
     const dir = makeTmp("acpx-tool-call-abort-");
@@ -273,7 +272,7 @@ setInterval(() => {}, 1_000);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 }
 
 function externalKill(): void {
@@ -331,7 +330,7 @@ function externalKill(): void {
       kill(leaderPid);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 20_000);
+  });
 }
 
 function normalExitSurvivor(): void {
@@ -366,7 +365,7 @@ function normalExitSurvivor(): void {
       kill(survivorPid);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 20_000);
+  });
 }
 
 describe("acpx turn liveness", () => {

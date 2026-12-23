@@ -121,7 +121,7 @@ describe("cicd boundary drain: spent checker budget at the boundary", () => {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("still dispatches the last ready task with a spent budget and a pipeline advisory", async () => {
     const fx = await boundaryFixture({
@@ -141,7 +141,7 @@ describe("cicd boundary drain: spent checker budget at the boundary", () => {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("a forced consult with a spent budget still gets status only, never a follow-up round", async () => {
     const fx = await boundaryFixture({
@@ -171,7 +171,7 @@ describe("cicd boundary drain: spent checker budget at the boundary", () => {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("a spent budget does not suppress a goal referral since the last consult", async () => {
     const fx = await boundaryFixture({
@@ -187,7 +187,7 @@ describe("cicd boundary drain: spent checker budget at the boundary", () => {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("counts checker rounds per scope since the last consult across iterations", async () => {
     const fx = await boundaryFixture({
@@ -232,7 +232,7 @@ describe("cicd boundary drain: spent checker budget at the boundary", () => {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 });
 
 describe("cicd advisory and blocking drains", () => {
@@ -348,7 +348,7 @@ describe("cicd advisory and blocking drains", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 300_000);
+  });
 
   it("a gating escalation without an open cicd concern drains instead of spawning the drained epic's consult", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -470,5 +470,5 @@ describe("cicd advisory and blocking drains", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 300_000);
+  });
 });

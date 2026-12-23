@@ -80,7 +80,7 @@ describe("PM prompt mode sections", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("renders only Steer on a steer turn", async () => {
     const { repo, goal } = setupFlowRepo({});
@@ -116,7 +116,7 @@ describe("PM prompt mode sections", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("renders Follow-up files and Stall on a stall turn", async () => {
     const { repo, goal } = setupFlowRepo({ limits: {} });
@@ -166,7 +166,7 @@ describe("PM prompt mode sections", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("renders only Concerns on a concerns turn", async () => {
     const { repo, runtime, harness, state } = await stallWithConcern();
@@ -191,7 +191,7 @@ describe("PM prompt mode sections", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("renders Stall and Concerns on a stall turn with open concerns", async () => {
     const { repo, runtime, harness, state } = await stallWithConcern();
@@ -210,7 +210,7 @@ describe("PM prompt mode sections", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("renders Follow-up files and Plan check on a plan-check turn", async () => {
     const { repo, goal } = setupFlowRepo({});
@@ -263,7 +263,7 @@ describe("PM prompt mode sections", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });
 
 describe("rejected PM edits name the rule and restored files", () => {
@@ -325,7 +325,7 @@ describe("rejected PM edits name the rule and restored files", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("restores a stall edit and names pm/amend-edits", async () => {
     const { repo, goal } = setupFlowRepo({ limits: {} });
@@ -405,7 +405,7 @@ describe("rejected PM edits name the rule and restored files", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("restores a plan-check edit and names pm/dep-fix", async () => {
     const { repo, goal } = setupFlowRepo({});
@@ -496,5 +496,5 @@ describe("rejected PM edits name the rule and restored files", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

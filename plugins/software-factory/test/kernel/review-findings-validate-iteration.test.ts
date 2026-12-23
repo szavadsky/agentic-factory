@@ -118,7 +118,7 @@ describe("review findings validate: aggregation", () => {
         expect(adjudicatorPrompt).toContain("second clean");
       },
     });
-  }, 180_000);
+  });
 });
 
 describe("review findings validate: author iteration", () => {
@@ -207,5 +207,5 @@ describe("review findings validate: author iteration", () => {
         expect(reduced.launches["review2"]?.changeRequests ?? 0).toBe(0);
       },
     });
-  }, 180_000);
+  });
 });

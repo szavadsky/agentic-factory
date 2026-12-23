@@ -121,5 +121,5 @@ describe("a red merge record carries the stamp", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 120_000);
+  });
 });

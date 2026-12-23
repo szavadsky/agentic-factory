@@ -53,8 +53,6 @@ const SARIF_TWO_FILES = JSON.stringify({
   ],
 });
 
-// Real shell gates via runGates carry explicit budgets: a bare Windows spawn
-// costs seconds idle and far more under gate load (see gate-findings.test.ts).
 describe("a SARIF format gate", () => {
   it("names report files in the summary despite noisy console output", async () => {
     const root = makeTmp("gate-sarif-noisy-");
@@ -98,7 +96,7 @@ describe("a SARIF format gate", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 180_000);
+  });
 
   it("records a start failure as infra, not a file finding", async () => {
     const root = makeTmp("gate-sarif-start-");
@@ -136,5 +134,5 @@ describe("a SARIF format gate", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 180_000);
+  });
 });

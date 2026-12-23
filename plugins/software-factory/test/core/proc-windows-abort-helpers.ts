@@ -4,8 +4,6 @@ import { windowsOs } from "../../src/core/os/windows.js";
 import { SPAWN_ALLOWANCE_MS } from "../helpers/host-latency.js";
 import { errno, primitives } from "./os-test-helpers.js";
 
-/** Process spawn under loaded-host spawn latency outlasts bun's default test timeout; scale the budget with the host allowance. */
-export const TEST_TIMEOUT_MS = 60_000 + SPAWN_ALLOWANCE_MS;
 /** Death polls that follow a real spawn/kill: the helper default (5 s + allowance) is thinner than a loaded native tree kill plus reap. */
 export const DEATH_WAIT_MS = 30_000 + SPAWN_ALLOWANCE_MS;
 

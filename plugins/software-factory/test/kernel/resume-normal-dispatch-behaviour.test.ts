@@ -227,7 +227,7 @@ describe("resume is normal dispatch — the relaunch runs the next step", () => 
     } finally {
       repo.cleanup();
     }
-  }, 180_000);
+  });
 
   it("a resumed iteration whose ready work is held drains to the boundary", async () => {
     const { repo, goalDir } = await drainedAfterAlpha();
@@ -268,7 +268,7 @@ describe("resume is normal dispatch — the relaunch runs the next step", () => 
     } finally {
       repo.cleanup();
     }
-  }, 180_000);
+  });
 
   it("a steer routed to the architect before the interrupt waits for the next boundary; ready work dispatches first", async () => {
     const { repo, goalDir } = await drainedAfterAlpha();
@@ -371,7 +371,7 @@ describe("resume is normal dispatch — the relaunch runs the next step", () => 
     } finally {
       repo.cleanup();
     }
-  }, 300_000);
+  });
 
   it("two recovery-sealed plancheck crashes leave ready work dispatching and the next checker round at 1", async () => {
     const { repo, goalDir } = await drainedAfterAlpha();
@@ -458,7 +458,7 @@ describe("resume is normal dispatch — the relaunch runs the next step", () => 
     } finally {
       repo.cleanup();
     }
-  }, 180_000);
+  });
 });
 
 describe("resume is normal dispatch — legacy records", () => {
@@ -492,5 +492,5 @@ describe("resume is normal dispatch — legacy records", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 });

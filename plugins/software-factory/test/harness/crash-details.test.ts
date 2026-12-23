@@ -219,7 +219,7 @@ describe("OmpHarness crash details", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("carries masked stderr from a process that exits non-zero", async () => {
     const dir = tempDir("omp-stderr-");
@@ -237,7 +237,7 @@ describe("OmpHarness crash details", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("describes the exit code and signal when stderr is empty", async () => {
     const dir = tempDir("omp-silent-");
@@ -252,7 +252,7 @@ describe("OmpHarness crash details", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 });
 
 describe("AcpxHarness raw route crash details", () => {
@@ -272,7 +272,7 @@ function acpxHarnessRawRouteCrashPart1() {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("carries masked stderr from a process that exits non-zero", async () => {
     const dir = tempDir("oc-stderr-");
@@ -291,7 +291,7 @@ function acpxHarnessRawRouteCrashPart1() {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("describes the exit code and signal when stderr is empty", async () => {
     const dir = tempDir("oc-silent-");
@@ -306,7 +306,7 @@ function acpxHarnessRawRouteCrashPart1() {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 }
 
 function acpxHarnessRawRouteCrashPart2() {
@@ -326,7 +326,7 @@ function acpxHarnessRawRouteCrashPart2() {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("keeps a setup ACP error with the exit facts", async () => {
     const dir = tempDir("oc-setup-error-");
@@ -349,7 +349,7 @@ function acpxHarnessRawRouteCrashPart2() {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 }
 
 function acpxHarnessRawRouteCrashPart3() {
@@ -372,5 +372,5 @@ function acpxHarnessRawRouteCrashPart3() {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 }

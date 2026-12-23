@@ -272,7 +272,7 @@ describe("factory run under a pin gate", () => {
       cleanup(goal);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("refuses a pin with no gate record before it writes any goal artifact", async () => {
     const root = tmpDir("factory-pin-refuse-");
@@ -293,7 +293,7 @@ describe("factory run under a pin gate", () => {
       cleanup(goal);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("launches a red pin and shows the red gate as a status warning", async () => {
     const root = tmpDir("factory-pin-red-");
@@ -320,7 +320,7 @@ describe("factory run under a pin gate", () => {
       cleanup(goal);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 });
 
 describe("factory run, the binary", () => {
@@ -340,7 +340,6 @@ describe("factory run, the binary", () => {
         fs.rmSync(root, { recursive: true, force: true });
       }
     },
-    60_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -363,6 +362,5 @@ describe("factory run, the binary", () => {
         fs.rmSync(root, { recursive: true, force: true });
       }
     },
-    60_000,
   );
 });

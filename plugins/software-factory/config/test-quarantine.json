@@ -1206,11 +1206,6 @@
       "owner": "cicd-repair-11"
     },
     {
-      "file": "test/prompts-outcome.test.ts",
-      "reason": "full 46-prompt dry-run renders exceed the 300 s timeout under Windows gate load (recurrent after cicd-repair-10 raised Windows timeouts to 300 s)",
-      "owner": "cicd-repair-11"
-    },
-    {
       "file": "test/kernel/cicd-repair-gates.test.ts",
       "reason": "every case is it.skipIf(process.platform === \"win32\") pending Windows compatibility; declared platform-only exclusion, never counted as executed",
       "owner": "windows-compat"

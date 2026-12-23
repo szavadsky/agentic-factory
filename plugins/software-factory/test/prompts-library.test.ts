@@ -1,20 +1,10 @@
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  setDefaultTimeout,
-} from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { loadPromptLibrary, loadPrompts } from "../src/kernel/prompts.js";
 import type { ProcessConfig, RunConfig } from "../src/kernel/types.js";
 import { makeTmp, removeTree } from "./helpers/tmp.js";
 import { TEST_BOUNDARY } from "./kernel/helpers.js";
-
-const TEST_TIMEOUT_MS = 300_000;
-if (process.platform === "win32") setDefaultTimeout(TEST_TIMEOUT_MS);
 
 let dir: string;
 

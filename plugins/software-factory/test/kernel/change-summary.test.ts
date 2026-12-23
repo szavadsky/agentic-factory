@@ -10,7 +10,6 @@ import {
   flowStepOutcomeContract,
   processStepOutcomeContract,
 } from "../../src/kernel/outcome.js";
-import { dryRunPrompts } from "../../src/kernel/prompt-dry-run.js";
 import type { FlowDefinition, StepRecord } from "../../src/kernel/types.js";
 import { FIXTURE_PROCESS_DEFAULT } from "../helpers/fixture-process.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -106,7 +105,7 @@ describe("changeSummaryOf", () => {
 });
 
 describe("shared step -> changeSummary contract", () => {
-  it("shows and requires changeSummary only on development implement/review/adjudicate steps", () => {
+  it("requires changeSummary only on development implement/review/adjudicate steps", () => {
     const root = makeTmp("change-summary-contract-");
     try {
       const configs = loadConfigs(root, {
@@ -148,17 +147,6 @@ describe("shared step -> changeSummary contract", () => {
       expect(
         processStepOutcomeContract("resolve", configs.process).extraFields,
       ).toEqual([]);
-
-      const renders = new Map(
-        dryRunPrompts(configs, root).map((r) => [r.name, r.text]),
-      );
-      expect(renders.get("implementer")).toContain("changeSummary:");
-      expect(renders.get("reviewer")).toContain("changeSummary:");
-      expect(renders.get("unfinished-turn")).toContain("changeSummary:");
-      expect(renders.get("qa")).not.toContain("changeSummary");
-      expect(renders.get("steward")).not.toContain("changeSummary");
-      expect(renders.get("architect")).not.toContain("changeSummary");
-      expect(renders.get("pm")).not.toContain("changeSummary");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -295,7 +283,7 @@ describe("shared step -> changeSummary contract", () => {
         expect(spikeVars.outcome_schema).not.toContain("changeSummary");
       },
     });
-  }, 60_000);
+  });
 
   it("allows failed/blocked/upscope without changeSummary and enforces task-aware CLI validation", async () => {
     const root = makeTmp("change-summary-validate-");

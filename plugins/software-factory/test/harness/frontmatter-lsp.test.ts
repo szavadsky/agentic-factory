@@ -239,7 +239,7 @@ describe("task frontmatter LSP protocol", () => {
       await proc.exited;
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("starts only when run as a script", () => {
     // The test imports the module; importing must not attach stdin handlers

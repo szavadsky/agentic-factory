@@ -167,5 +167,5 @@ describe("gate-identity-ledger: unresolved seam cleanup", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 30_000);
+  });
 });

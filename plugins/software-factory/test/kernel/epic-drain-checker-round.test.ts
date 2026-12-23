@@ -126,7 +126,6 @@ describe("epic drain from an epic checker round", () => {
         cleanupFlowRepo(ctx.repo);
       }
     },
-    60_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -152,7 +151,6 @@ describe("epic drain from an epic checker round", () => {
         cleanupFlowRepo(ctx.repo);
       }
     },
-    60_000,
   );
 
   it("does not drain an epic whose checker budget is spent alone, and spends no turn", async () => {
@@ -180,7 +178,7 @@ describe("epic drain from an epic checker round", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("drains only the epic whose spent-budget rounds routed it to the architect", async () => {
     const ctx = await sagaGoal(FLAG_ON, { planCheckRounds: 1 });
@@ -203,5 +201,5 @@ describe("epic drain from an epic checker round", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 });

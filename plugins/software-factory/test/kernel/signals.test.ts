@@ -193,7 +193,7 @@ function registerSignalPolicyPart2(): void {
       warning.restore();
       s.repo.cleanup();
     }
-  }, 180_000);
+  });
 }
 
 function registerSignalPolicyPart3(): void {
@@ -241,7 +241,7 @@ function registerSignalPolicyPart3(): void {
       warning.restore();
       s.repo.cleanup();
     }
-  }, 180_000);
+  });
 }
 
 function registerSignalPolicyPart4(): void {

@@ -165,11 +165,11 @@ async function expectForcedStatusOnly(opts: {
 describe("plan checker forced consult", () => {
   it("urgent steer runs the checker once status-only before the consult", async () => {
     await expectForcedStatusOnly({ urgent: true, relaunch: false });
-  }, 90_000);
+  });
 
   it("relaunch runs the checker once status-only before the consult", async () => {
     await expectForcedStatusOnly({ urgent: false, relaunch: true });
-  }, 90_000);
+  });
 
   it("drained escalation runs the checker once status-only before the consult", async () => {
     await expectForcedStatusOnly({
@@ -179,5 +179,5 @@ describe("plan checker forced consult", () => {
         { epic: "alpha", cause: cause("steer: s1 marked urgent") },
       ],
     });
-  }, 90_000);
+  });
 });

@@ -171,7 +171,7 @@ describe("probe kernel wall", () => {
     } finally {
       cleanup();
     }
-  }, 180_000);
+  });
 
   it("an omp Silent wait past the cap ends at the cap naming probe and cap", async () => {
     const { harness, cleanup } = ompHarnessFor(PROBE_OMP);
@@ -213,7 +213,7 @@ describe("probe kernel wall", () => {
     } finally {
       cleanup();
     }
-  }, 180_000);
+  });
 
   it("several extensions re-arm the wall and never shorten it", async () => {
     const root = makeTmp("wall-rearm-");
@@ -266,7 +266,7 @@ describe("probe kernel wall", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 180_000);
+  });
 
   it("an acpx silent turn ends at the no-progress tier naming unprobeable", async () => {
     const stub = createAcpxStub();
@@ -306,7 +306,7 @@ describe("probe kernel wall", () => {
     } finally {
       await cleanupStub(stub);
     }
-  }, 180_000);
+  });
 
   it("a probe reply after yield is ignored", async () => {
     const { harness, cleanup } = ompHarnessFor(YIELD_OMP);
@@ -346,7 +346,7 @@ describe("probe kernel wall", () => {
     } finally {
       cleanup();
     }
-  }, 180_000);
+  });
 
   it("a late extension after the turn ended is ignored", async () => {
     const root = makeTmp("wall-late-");
@@ -447,5 +447,5 @@ describe("probe kernel wall", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 180_000);
+  });
 });

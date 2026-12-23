@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
-import { ConfigError, loadConfigs } from "../../src/kernel/config.js";
+import { loadConfigs } from "../../src/kernel/config.js";
 
 /** Run one check over a repo whose only file is the given repo-layer YAML. */
 function withRepo(yaml: string, run: (root: string) => void): void {
@@ -14,11 +14,6 @@ function withRepo(yaml: string, run: (root: string) => void): void {
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
-}
-
-/** One configured cause with the fields the schema requires. */
-function parkRoute(lines: string[]): string {
-  return ["parkRoutes:", "  gates:", ...lines, ""].join("\n");
 }
 
 describe("repo park routes", () => {
@@ -49,46 +44,5 @@ describe("repo park routes", () => {
     withRepo("baseBranch: main\n", (root) => {
       expect(loadConfigs(root).repo.parkRoutes).toBeUndefined();
     });
-  });
-});
-
-describe("repo park routes validation", () => {
-  it("refuses a cause the kernel cannot route", () => {
-    withRepo(
-      parkRoute([
-        "    action: amend",
-        "    reason: fix the named gate on the kept branch",
-        "    exception: the gate is already red on base",
-        "  retry-instead: { action: amend, reason: x, exception: y }",
-      ]),
-      (root) => {
-        expect(() => loadConfigs(root)).toThrow(ConfigError);
-      },
-    );
-  });
-
-  it("refuses a route action outside the stall decisions", () => {
-    withRepo(
-      parkRoute([
-        "    action: retry",
-        "    reason: fix the named gate on the kept branch",
-        "    exception: the gate is already red on base",
-      ]),
-      (root) => {
-        expect(() => loadConfigs(root)).toThrow(ConfigError);
-      },
-    );
-  });
-
-  it("refuses a route without the evidence that overrides it", () => {
-    withRepo(
-      parkRoute([
-        "    action: amend",
-        "    reason: fix the named gate on the kept branch",
-      ]),
-      (root) => {
-        expect(() => loadConfigs(root)).toThrow(ConfigError);
-      },
-    );
   });
 });

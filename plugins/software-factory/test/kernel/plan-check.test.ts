@@ -434,7 +434,7 @@ function registerPlanCheckerPart1(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 300_000);
+  });
 
   it("consults the architect on an architect verdict and packs the verdict and record pointer", async () => {
     // Last-call review: the first call is the last call, so the rejected task parks.
@@ -448,7 +448,7 @@ function registerPlanCheckerPart1(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("stops checking once its rounds are exhausted", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -461,7 +461,7 @@ function registerPlanCheckerPart1(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("plan checker", () => {

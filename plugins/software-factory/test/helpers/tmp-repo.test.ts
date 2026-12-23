@@ -1,12 +1,10 @@
-import { describe, expect, setDefaultTimeout, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
 import { SCRATCH_OWNER_FILE } from "../../src/core/scratch-owner.js";
 import { makeTmp, tmpBase } from "./tmp.js";
 import { createTmpRepo } from "./tmp-repo.js";
-
-if (process.platform === "win32") setDefaultTimeout(180_000);
 
 describe("createTmpRepo", () => {
   test("routes the repo, its worktrees and git's TMPDIR through tmpBase", () => {

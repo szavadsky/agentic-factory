@@ -64,11 +64,11 @@ describe("customer-scale no-model fixture", () => {
 
   beforeAll(async () => {
     base = await buildScaleFixture();
-  }, 60_000);
+  });
 
   afterAll(() => {
     base?.cleanup();
-  }, 120_000);
+  });
 
   it("builds hundreds of mixed-state tasks and ~2700 concerns in seconds", () => {
     const { counts } = base;
@@ -165,7 +165,7 @@ describe("customer-scale no-model fixture", () => {
     expect(stats.planCheckRecords).toBeGreaterThanOrEqual(10);
     const tasks = await base.store.listTasks();
     expect(tasks.length).toBe(base.counts.tasks);
-  }, 60_000);
+  });
 
   it("doubling closed history leaves open work identical", async () => {
     const doubled = await buildScaleFixture({ doubleHistory: true });
@@ -193,7 +193,7 @@ describe("customer-scale no-model fixture", () => {
     } finally {
       doubled.cleanup();
     }
-  }, 120_000);
+  });
 
   it("PM concern turn and plan-checker prompts stay bounded as open concerns double", async () => {
     const doubled = await buildScaleFixture({ distinctConcerns: 2000 });
@@ -213,5 +213,5 @@ describe("customer-scale no-model fixture", () => {
     } finally {
       doubled.cleanup();
     }
-  }, 120_000);
+  });
 });

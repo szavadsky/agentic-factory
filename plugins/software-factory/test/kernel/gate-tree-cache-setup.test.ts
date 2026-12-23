@@ -148,7 +148,7 @@ describe("baseline setup reuse", () => {
       cleanupProbe(setup);
       cleanupProbe(gate);
     }
-  }, 90_000);
+  });
 });
 
 describe("baseline judged-tree reuse", () => {
@@ -203,7 +203,7 @@ describe("baseline judged-tree reuse", () => {
       cleanupFlowRepo(repo);
       cleanupProbe(gate);
     }
-  }, 90_000);
+  });
 });
 
 describe("cross-step reuse of step-scoped checks", () => {
@@ -296,7 +296,7 @@ describe("cross-step reuse of step-scoped checks", () => {
       cleanupFlowRepo(repo);
       cleanupProbe(gate);
     }
-  }, 90_000);
+  });
 });
 
 describe("merge-check setup reuse", () => {
@@ -398,5 +398,5 @@ describe("merge-check setup reuse", () => {
       cleanupProbe(setup);
       cleanupProbe(gate);
     }
-  }, 90_000);
+  });
 });

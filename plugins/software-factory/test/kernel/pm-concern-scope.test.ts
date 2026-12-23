@@ -165,7 +165,7 @@ describe("mixed stall routing", () => {
     const detail = await pmRefusal(runtime, "lists no stallRoutes");
     expect(detail).toContain("alpha");
     expect(detail).toContain("restored: tasks/gamma.md");
-  }, 300_000);
+  });
 });
 
 describe("fold scope rollback", () => {
@@ -227,7 +227,7 @@ describe("fold scope rollback", () => {
     expect(detail).toContain(
       "restored: tasks/beta.md, tasks/delta.md, tasks/gamma.md",
     );
-  }, 300_000);
+  });
 
   it("rejects a running fold, unrelated derivation and a new task in a mixed stall, rolling back the amendment too, then persists the amendment and eligible fold together", async () => {
     const { runtime, harness, state } = await scopeFixture();
@@ -311,5 +311,5 @@ describe("fold scope rollback", () => {
     expect(detail).toContain(
       "restored: tasks/alpha.md, tasks/beta.md, tasks/delta.md, tasks/gamma.md",
     );
-  }, 300_000);
+  });
 });
