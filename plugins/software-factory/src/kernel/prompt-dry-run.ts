@@ -271,6 +271,38 @@ function mappedAskText(
   return `${prepared.instruction}${bodies}`;
 }
 
+/** Loads the effective prompt library for one dry-run target. */
+function dryRunLibrary(
+  configs: ConfigBundle,
+  target: LaunchTarget,
+  goal: string,
+) {
+  return loadPrompts(configs.process, target, {
+    aliases: configs.run.aliases,
+    run: configs.run,
+    runConfigPath: configs.files?.run,
+    repo: configs.repo,
+    goalDir: goal,
+    files: configs.files,
+  });
+}
+
+/** The render names the dry run emits, from the single inventory definition. */
+export function dryRunRenderNames(
+  configs: ConfigBundle,
+  targetOrRoot: LaunchTarget | string,
+  all = true,
+): string[] {
+  const target = asLaunchTarget(targetOrRoot);
+  const goal = path.join(resolveArtifactRoot(configs, target), "dry-run");
+  const library = dryRunLibrary(configs, target, goal);
+  const configured = new Set<string>();
+  addConfiguredPrompts(configured, configs);
+  return dryRunRenderEntries(library, configured, all).map(
+    (entry) => entry.renderName,
+  );
+}
+
 /** Builds the prompt library and layers and renders every entry, without the contract inventory. */
 function dryRunCore(
   configs: ConfigBundle,
@@ -280,14 +312,7 @@ function dryRunCore(
 ) {
   const target = asLaunchTarget(targetOrRoot);
   const goal = path.join(resolveArtifactRoot(configs, target), "dry-run");
-  const library = loadPrompts(configs.process, target, {
-    aliases: configs.run.aliases,
-    run: configs.run,
-    runConfigPath: configs.files?.run,
-    repo: configs.repo,
-    goalDir: goal,
-    files: configs.files,
-  });
+  const library = dryRunLibrary(configs, target, goal);
   const layers = promptLayersFor(configs.process, target, {
     run: configs.run,
     repo: configs.repo,

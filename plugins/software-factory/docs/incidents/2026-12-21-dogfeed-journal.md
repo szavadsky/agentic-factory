@@ -854,7 +854,44 @@ escape path, and disposition.
     per-case bounds to 180 s; no further per-case change. A later sweep red in
     either file is judged by the run alone.
 
-## 26. Provider retry notices held a silent turn to the abort wall
+## 26. Integration gate reds: PM delta hydration and prompts render inventory
+
+- **Symptom:** on merged base tip `b444b4665` the slow gates stayed red:
+  `test/kernel/pm-delta-hydration.test.ts` failed 3 of 7 (`names every change
+  kind, omits unchanged tasks, and shrinks the recorded bytes` — secondPrompt
+  33110 bytes against firstPrompt 33024; `omits a task the accepted first turn
+  created, once derive registers it` — the visible prompt still contained
+  `- created |`; `keeps naming a change after a rejected rung, because the
+  baseline did not advance` — the visible prompt still contained `- keep |`),
+  and `test/cli/prompts.test.ts` failed 2 of 14 (`writes one file per render
+  under --out` saw an extra `cleanliness-revision.md`; `factory prompts config
+  guide > runs each documented command and prefers the repo shadow over the
+  process promptsDir` expected `prompts: 59 render(s)` and received 60).
+- **Evidence:** both reproduced in isolation on `b444b4665` (pm-delta 4 pass /
+  3 fail; prompts.test.ts plus prompt-contract-dry-run.test.ts 2 fail). The PM
+  cases failed because a resumed turn rendered both asks eagerly into one
+  launch-folder step directory: the resumed ask prepared the `task_changes`
+  delta, then the `resumed-denovo` fallback (absent a template, the initial
+  `pm` prompt) prepared the full `existing_tasks` list into the same folder,
+  so the visible prompt read the full list. The prompts cases failed because
+  the test's hardcoded `CONFIGURED_PROMPTS` list omitted the messages template
+  `cleanliness-revision` that `7c8770e9d` moved into `top/messages` and added
+  to `RAW_PROMPTS`.
+- **Class:** both buggy, deterministic in isolation; neither is load-only or
+  flaky. The PM cases are a launch-folder eager-preparation bug; the prompts
+  cases are a stale hardcoded test inventory.
+- **Escape path:** the resumed turn's fallback de-novo ask renders lazily only
+  when a lost resume takes it, so the resumed ask's prepared files are not
+  clobbered and the excluded fallback content is not visible in the resumed
+  ask. The prompts test derives its expected render names from
+  `dryRunRenderNames`, the dry run's single render-inventory definition, rather
+  than a duplicated list and count.
+- **Disposition:** fixed on the task tip; the 3 pm-delta cases and the 2
+  prompts cases pass, with no quarantine and no timing change. The acpx
+  abort/silence cases named in concern `c-2d37230a3a` are out of this task's
+  scope and remain owned by `acpx-harness-probe-repair` (entry 24).
+
+## 27. Provider retry notices held a silent turn to the abort wall
 
 - **Symptom:** during a network outage a turn with `noProgressMs` 60000 ended
   on `abort timeout 300000ms exceeded` instead of the no-progress tier.

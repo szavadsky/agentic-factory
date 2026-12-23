@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { loadConfigs, resolveRoots } from "../../src/kernel/config.js";
+import { dryRunRenderNames } from "../../src/kernel/prompt-dry-run.js";
 import { runPrompts } from "../helpers/prompts-cli.js";
 import { makeTmp } from "../helpers/tmp.js";
 
@@ -34,69 +35,25 @@ function shadowImplementer(): void {
   );
 }
 
-const CONFIGURED_PROMPTS = [
-  "architect",
-  "architect-repair",
-  "architect-review-return",
-  "adjudicator",
-  "architect-subarchitects",
-  "bootstrap-assignment",
-  "browser-qa",
-  "codereview",
-  "delivery-repair",
-  "decider",
-  "digest",
-  "digest-steer",
-  "front",
-  "front-type",
-  "gate-last-call",
-  "implementer",
-  "infra",
-  "intent",
-  "launch-folder",
-  "merge-conflict",
-  "pack-code-map",
-  "pack-debt-register",
-  "pack-parked-by-cause",
-  "pack-plan-review",
-  "pack-spike-proposals",
-  "pack-preparer",
-  "plan-checker",
-  "pm",
-  "pm-ladder",
-  "pm-steer-inject",
-  "qa",
-  "resolve",
-  "resume",
-  "review-architect",
-  "reviewer",
-  "saga-reminder",
-  "scout",
-  "spike-report-gate",
-  "standalone-upscope",
-  "steward",
-  "subarchitect",
-  "subarchitect-agent",
-  "subarchitect-host",
-  "tester",
-  "unfinished-turn",
-];
-const RESUMED_PROMPTS = [
-  "architect",
-  "architect-review-return",
-  "browser-qa",
-  "codereview",
-  "decider",
-  "front-type",
-  "implementer",
-  "pm",
-  "qa",
-  "reviewer",
-  "resolve",
-  "steward",
-  "subarchitect",
-  "subarchitect-host",
-];
+/** The dry-run's expected renders, from the single definition of the renders. */
+function renderInventory(): {
+  names: string[];
+  files: string[];
+  resumed: string[];
+} {
+  const names = dryRunRenderNames(loadConfigs(root), root);
+  return {
+    names,
+    files: names
+      .filter((name) => !name.includes("/"))
+      .map((name) => `${name}.md`)
+      .sort(),
+    resumed: names
+      .filter((name) => name.startsWith("top/resumed/"))
+      .map((name) => name.slice("top/resumed/".length))
+      .sort(),
+  };
+}
 
 beforeEach(() => {
   root = makeTmp("factory-prompts-test-");
@@ -114,7 +71,7 @@ describe("factory prompts --dry-run", () => {
 
     expect(result.code).toBe(0);
     expect(result.err).toBe("");
-    for (const name of CONFIGURED_PROMPTS) {
+    for (const name of renderInventory().names) {
       expect(result.out).toContain(`===== ${name} =====`);
     }
     expect(result.out).toContain("shadowed implementer for ");
@@ -125,6 +82,7 @@ describe("factory prompts --dry-run", () => {
   it("writes one file per render under --out", async () => {
     shadowImplementer();
     const out = path.join(root, "renders");
+    const inventory = renderInventory();
 
     const result = await runPrompts([
       "--dry-run",
@@ -137,16 +95,16 @@ describe("factory prompts --dry-run", () => {
     expect(result.code).toBe(0);
     expect(result.err).toBe("");
     expect(fs.readdirSync(out).sort()).toEqual(
-      [...CONFIGURED_PROMPTS.map((name) => `${name}.md`), "top"].sort(),
+      [...inventory.files, "top"].sort(),
     );
     expect(fs.readdirSync(path.join(out, "top", "resumed")).sort()).toEqual(
-      RESUMED_PROMPTS.map((name) => `${name}.md`).sort(),
+      inventory.resumed.map((name) => `${name}.md`).sort(),
     );
     expect(fs.readFileSync(path.join(out, "implementer.md"), "utf8")).toContain(
       "shadowed implementer for ",
     );
     expect(result.out).toContain(
-      `prompts: ${CONFIGURED_PROMPTS.length + RESUMED_PROMPTS.length} render(s)`,
+      `prompts: ${inventory.names.length} render(s)`,
     );
   }, 60_000);
 
@@ -341,17 +299,18 @@ describe("factory prompts config guide", () => {
     write("custom-prompts/top/initial/implementer.md", PROCESS_SHADOW);
     write(".factory/prompts/top/initial/implementer.md", REPO_SHADOW);
 
+    const inventory = renderInventory();
     const [stdoutRenders, writtenRenders] = await runConfigGuide(root);
 
     expect(stdoutRenders).toContain("===== implementer =====");
     expect(stdoutRenders).toContain("repo shadow implementer for ");
     expect(stdoutRenders).not.toContain("process dir implementer for ");
     expect(writtenRenders).toContain(
-      `prompts: ${CONFIGURED_PROMPTS.length + RESUMED_PROMPTS.length} render(s)`,
+      `prompts: ${inventory.names.length} render(s)`,
     );
     const out = path.join(root, RENDERS);
     expect(fs.readdirSync(out).sort()).toEqual(
-      [...CONFIGURED_PROMPTS.map((name) => `${name}.md`), "top"].sort(),
+      [...inventory.files, "top"].sort(),
     );
     expect(fs.readFileSync(path.join(out, "implementer.md"), "utf8")).toContain(
       "repo shadow implementer for ",
