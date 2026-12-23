@@ -8,13 +8,6 @@ import {
 } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import {
-  canonicalPromptLibrary,
-  packageArtifactVars,
-} from "../../src/kernel/prompt-contract-config.js";
-import { buildPromptContractModel } from "../../src/kernel/prompt-contract-graph.js";
-import type { PromptContractFinding } from "../../src/kernel/prompt-contract-types.js";
-import { proseFindings } from "../../src/kernel/prompt-contract-vars.js";
 import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
 import {
   analyzePromptTree,
@@ -273,37 +266,6 @@ describe("prompt contract: prefix, addendum, hydration and tone", () => {
       findings.some(
         (finding) =>
           finding.rule === "hydration" &&
-          finding.message.includes('"findings"'),
-      ),
-    ).toBe(true);
-  });
-
-  it("applies hydration to an exempt top chain", () => {
-    write(
-      "prompts/top/initial/alpha.md",
-      `{% include 'rules/findings' %}\n${defs()}`,
-    );
-    write("prompts/include/rules/findings.md", "Read {{ findings }}.\n");
-    const layers = [{ dir: path.join(root, "prompts") }];
-    const library = canonicalPromptLibrary(layers);
-    const model = buildPromptContractModel({
-      layers,
-      library,
-    });
-    // Fixture tops have no shipped base, so mark the root exempt directly to
-    // exercise the exemption branch proseFindings must still hydrate.
-    const findings: PromptContractFinding[] = [];
-    proseFindings(
-      { ...model, exempt: new Set(["top/initial/alpha"]) },
-      { layers, library, artifactVars: packageArtifactVars() },
-      findings,
-      new Set(),
-    );
-    expect(
-      findings.some(
-        (finding) =>
-          finding.rule === "hydration" &&
-          finding.identity === "include/rules/findings" &&
           finding.message.includes('"findings"'),
       ),
     ).toBe(true);

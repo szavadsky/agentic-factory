@@ -10,6 +10,7 @@ import {
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { makeCause } from "../../src/kernel/cause.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { postSteer } from "../../src/kernel/mailbox.js";
 import { task } from "./helpers.js";
 import {
   planCheckFollowUpAsked,
@@ -130,6 +131,24 @@ function scriptPlanCheckLeave(harness: FakeHarness): void {
   );
 }
 
+/** A PM turn without plan-check follow-ups pins the leave matcher's none branch. */
+function scriptSteerRoute(harness: FakeHarness): void {
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(
+        outcome({
+          summary: "steer s1 goes to the architect",
+          steerRoutes: [{ steer: "s1", route: "architect" }],
+        }),
+      );
+      return fakeTurnResult(req);
+    },
+    {
+      when: (req) => turnStep(req) === "pm" && !planCheckFollowUpAsked(req),
+    },
+  );
+}
+
 /** A clean epic checker: no follow-ups, so the boundary keeps going. */
 function scriptCleanCheck(harness: FakeHarness): void {
   harness.script(
@@ -182,7 +201,13 @@ function scriptTopDone(
         `\n## Milestone ${iteration}\n- hold the interface.\n`,
         "utf8",
       );
-      ctx.writeOutcome(outcome({ summary: "goal complete", decision: "done" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "goal complete",
+          decision: "done",
+          steerAnswers: [{ steer: "s1", answer: "handled at the top" }],
+        }),
+      );
       return fakeTurnResult(req);
     },
     {
@@ -238,6 +263,7 @@ async function setUpBudgetGoal(): Promise<BudgetSetup> {
   scriptCleanCheck(harness);
   scriptReports(harness, 3);
   scriptTopDone(harness, planPath, 3);
+  scriptSteerRoute(harness);
   return { repo, runtime };
 }
 
@@ -271,6 +297,24 @@ function expectBudgetRecords(
         record.actor === "agent",
     ),
   ).toHaveLength(1);
+  const steerPm = records.filter(
+    (record) =>
+      record.iteration === 3 &&
+      record.step === "pm" &&
+      record.actor === "agent",
+  );
+  expect(steerPm).toHaveLength(1);
+  expect(steerPm[0]?.outcome?.steerRoutes).toEqual([
+    { steer: "s1", route: "architect" },
+  ]);
+  expect(
+    records.filter(
+      (record) =>
+        record.iteration === 3 &&
+        record.step === "steer-routes" &&
+        record.actor === "script",
+    ),
+  ).toHaveLength(1);
 }
 
 function registerCheckerBudget(): void {
@@ -285,6 +329,9 @@ function registerCheckerBudget(): void {
         });
         expect(second.decision).toBe("continue");
         expect(second.cause).toContain("PM ladder routed to the architect");
+
+        // A PM turn with `PC` = none pins scriptPlanCheckLeave's none branch.
+        await postSteer(runtime.store, "s1", "Hold the interface.");
 
         const third = await runBoundary(runtime, {
           relaunch: false,

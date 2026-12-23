@@ -20,7 +20,8 @@ export type PromptContractRule =
   | "schema-reference"
   | "syntax"
   | "tone"
-  | "top-shape";
+  | "top-shape"
+  | "undefined-name";
 
 /** One contract violation, attributed to a layer file. */
 export interface PromptContractFinding {
@@ -53,8 +54,6 @@ export interface TopContract {
   declarations: PromptDefinition[];
   /** Every fragment identity the top's include graph reaches, itself first. */
   chain: string[];
-  /** True when a shape rule skips this top as an unmigrated shipped top. */
-  exempt: boolean;
 }
 
 /** One include fragment's contract summary. */
@@ -170,15 +169,12 @@ export interface PromptContractModel {
   chains: Map<string, string[]>;
   /** Root identity to variable names its chain defines. */
   defined: Map<string, ReadonlySet<string>>;
-  /** Unmigrated-exempt top identities. */
-  exempt: ReadonlySet<string>;
 }
 
 /** Options for building the contract model without running rule checks. */
 export interface PromptContractModelOptions {
   layers: readonly PromptLayer[];
   library: PromptLibrary;
-  unmigrated?: ReadonlySet<string>;
 }
 
 /** Options for one prompt-contract check over an effective layer stack. */
@@ -195,10 +191,10 @@ export interface PromptContractOptions {
   shippedLayers?: readonly PromptLayer[];
   /** Report a top variant with no budget entry as a finding. */
   requireBudgets?: boolean;
-  /** Unmigrated shipped top identities whose shape rules are skipped. */
-  unmigrated?: ReadonlySet<string>;
   /** Artifact-body variables the hydration rule rejects. */
   artifactVars?: Readonly<Record<string, string>>;
+  /** Backticked upper-case literals that are not short names, such as `TODO`. */
+  literalNames?: ReadonlySet<string>;
   /** Include registry hygiene checks (shipped gate). */
   checkRegistry?: boolean;
   /** Root whose config/src/test reference template names for liveness. */

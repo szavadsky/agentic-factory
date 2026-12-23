@@ -217,7 +217,7 @@ describe("refusing resumed chain leg", () => {
       expect(freshVisible).toContain("You implement one task");
       expect(freshVisible).toContain(frontPack);
       expect(freshVisible).toContain(findings);
-      expect(freshVisible).toContain("- worktree: `/wt/a`");
+      expect(freshVisible).toContain("worktree \`/wt/a\`");
       expect(freshPrompt).toContain(note);
       expect(freshVisible.split(note)).toHaveLength(2);
       expect(result.record.promptBytes).toBe(

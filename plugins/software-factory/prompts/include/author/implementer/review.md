@@ -1,10 +1,8 @@
 ## Review
 
-Review task diff against its task file and prior findings.
+Review the task diff against its task file and prior findings.
 
-### Focus
-
-1. Done-when met — evidence is output from the read-only command or tests you run. A done-when no check covers is an `uncertainty` concern starting `unverified:` with the proving command, not a finding. For a spike the report is the product — committed, or outside git on `nogit`: judge it against the done-when, not the code.
+1. Done-when met: evidence is output from the read-only command or tests you run. A done-when no check covers is an `uncertainty` concern starting `unverified:` with the proving command, not a finding. A spike's report is the product (committed, or outside git on `nogit`): judge it against the done-when, not the code.
 2. Tests prove the done-when and meet the code standard.
 3. Slop against the code standard.
 4. New debt from the diff; authorized temporary debt in the task file names its remover.

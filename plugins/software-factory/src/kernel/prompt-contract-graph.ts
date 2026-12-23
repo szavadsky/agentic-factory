@@ -1,6 +1,5 @@
 /** The prompt include graph, top chains and variable definitions. */
 
-import { shippedBaseTexts } from "./prompt-contract-config.js";
 import {
   firstAddendumMarker,
   parseDefinitions,
@@ -22,7 +21,6 @@ import type {
   PromptTopVariant,
   TopContract,
 } from "./prompt-contract-types.js";
-import { PROMPT_VARS } from "./prompt-var-registry.js";
 import {
   createEngine,
   effectiveFragment,
@@ -61,14 +59,6 @@ function fragmentKind(identity: string): "top" | "include" | "field" | "other" {
   if (identity.startsWith("include/")) return "include";
   return "other";
 }
-
-const SCOPE_DEPTH: Record<string, number> = {
-  launch: 0,
-  goal: 1,
-  iteration: 2,
-  task: 3,
-  turn: 4,
-};
 
 function buildFragment(
   engine: ReturnType<typeof createEngine>,
@@ -168,21 +158,6 @@ function buildChains(
   return chains;
 }
 
-function exemptRootsOf(
-  roots: readonly string[],
-  fragments: ReadonlyMap<string, PromptFragmentInfo>,
-  unmigrated: ReadonlySet<string>,
-): Set<string> {
-  const exempt = new Set<string>();
-  const shipped = shippedBaseTexts();
-  for (const root of roots) {
-    const fragment = fragments.get(root);
-    if (fragment === undefined || !unmigrated.has(root)) continue;
-    if (shipped.get(root) === fragment.base) exempt.add(root);
-  }
-  return exempt;
-}
-
 function addChainDeclarationNames(
   identity: string,
   chains: ReadonlyMap<string, string[]>,
@@ -201,17 +176,9 @@ function definedNamesFor(
   root: string,
   chains: ReadonlyMap<string, string[]>,
   fragments: ReadonlyMap<string, PromptFragmentInfo>,
-  exempt: ReadonlySet<string>,
 ): Set<string> {
   const names = new Set<string>();
   addChainDeclarationNames(root, chains, fragments, names);
-  if (exempt.has(root)) {
-    const fragment = fragments.get(root);
-    const depth = SCOPE_DEPTH[fragment?.scope ?? "turn"] ?? 4;
-    for (const variable of PROMPT_VARS) {
-      if ((SCOPE_DEPTH[variable.level] ?? 4) <= depth) names.add(variable.name);
-    }
-  }
   return names;
 }
 
@@ -231,14 +198,12 @@ export function buildPromptContractModel(
     .filter((fragment) => fragment.kind === "top")
     .map((fragment) => fragment.identity)
     .sort();
-  const unmigrated = options.unmigrated ?? new Set<string>();
-  const exempt = exemptRootsOf(roots, fragments, unmigrated);
   const chains = buildChains(roots, fragments);
   const defined = new Map<string, ReadonlySet<string>>();
   for (const root of roots) {
-    defined.set(root, definedNamesFor(root, chains, fragments, exempt));
+    defined.set(root, definedNamesFor(root, chains, fragments));
   }
-  return { fragments, roots, chains, defined, exempt };
+  return { fragments, roots, chains, defined };
 }
 
 /** Top contracts and include intersection/superset summaries from a model. */
@@ -254,7 +219,6 @@ export function modelInventory(model: PromptContractModel): {
       agent: fragment.agent ?? identity.slice(identity.lastIndexOf("/") + 1),
       declarations: fragment.definitions.declarations,
       chain: model.chains.get(identity) ?? [identity],
-      exempt: model.exempt.has(identity),
     };
   });
   const includes: IncludeContract[] = [];

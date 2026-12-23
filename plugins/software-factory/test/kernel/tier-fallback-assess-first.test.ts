@@ -17,6 +17,11 @@ import {
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 import {
+  lastRender,
+  recordPromptRenders,
+  type RenderedPrompt,
+} from "./prompt-render-recorder.js";
+import {
   cleanup,
   folderOf,
   promptWithFolder,
@@ -61,6 +66,7 @@ async function tierRuntime(implementer: AliasSpec): Promise<{
   runtime: KernelRuntime;
   a: FakeHarness;
   b: FakeHarness;
+  rendered: RenderedPrompt[];
 }> {
   const { repo, goal } = setupFlowRepo({
     semaphores: [{ name: "overall", max: 2 }],
@@ -70,7 +76,9 @@ async function tierRuntime(implementer: AliasSpec): Promise<{
   const a = new FakeHarness({ id: "a" });
   const b = new FakeHarness({ id: "b" });
   const runtime = await makeRuntime(repo, goal, { a, b });
-  return { repo, runtime, a, b };
+  const rendered: RenderedPrompt[] = [];
+  runtime.prompts = recordPromptRenders(runtime.prompts, rendered);
+  return { repo, runtime, a, b, rendered };
 }
 
 function quota() {
@@ -104,6 +112,11 @@ function deliverOnB(b: FakeHarness): void {
   });
 }
 
+/** The implementer's ask for a turn with no session to resume. */
+function denovoAsk(rendered: readonly RenderedPrompt[]): string {
+  return lastRender(rendered, "top/resumed-denovo/implementer");
+}
+
 function registerFallbackPromptAfterEdits(): void {
   it("sends the assess-first note to a fallback after edits", async () => {
     const t = await tierRuntime({
@@ -126,11 +139,7 @@ function registerFallbackPromptAfterEdits(): void {
       const fallbackPrompt = expectNotedAsk(
         t.b.calls[0]!,
         resumeNote(t.runtime.prompts, "fallback").trim(),
-        [
-          "You implement one task",
-          "- task: `/g/tasks/a.md`",
-          "- worktree: `/wt/a`",
-        ],
+        [denovoAsk(t.rendered), "/g/tasks/a.md", "/wt/a"],
       );
       expect(fallbackPrompt).not.toBe(primaryPrompt);
     } finally {
@@ -140,7 +149,7 @@ function registerFallbackPromptAfterEdits(): void {
 }
 
 function registerFallbackPromptWithoutWork(): void {
-  it("keeps the plain ask when a fallback follows no work", async () => {
+  it("keeps the ask free of a resume note when a fallback follows no work", async () => {
     const t = await tierRuntime({
       harness: "a",
       model: "ma",
@@ -152,9 +161,12 @@ function registerFallbackPromptWithoutWork(): void {
 
       await runAgentTurn(t.runtime, spec(t.runtime, t.repo));
 
-      expect(promptWithFolder(t.b.calls[0]!)).toBe(
-        promptWithFolder(t.a.calls[0]!),
+      const fallbackPrompt = promptWithFolder(t.b.calls[0]!);
+      expect(fallbackPrompt).not.toContain(
+        resumeNote(t.runtime.prompts, "fallback").trim(),
       );
+      expect(fallbackPrompt).toContain(denovoAsk(t.rendered));
+      expect(fallbackPrompt).not.toBe(promptWithFolder(t.a.calls[0]!));
     } finally {
       cleanupFlowRepo(t.repo);
     }
@@ -181,11 +193,7 @@ function registerFallbackPromptPastBase(): void {
       const fallbackPrompt = expectNotedAsk(
         t.b.calls[0]!,
         resumeNote(t.runtime.prompts, "fallback").trim(),
-        [
-          "You implement one task",
-          "- task: `/g/tasks/a.md`",
-          "- worktree: `/wt/a`",
-        ],
+        [denovoAsk(t.rendered), "/g/tasks/a.md", "/wt/a"],
       );
       expect(fallbackPrompt).not.toBe(primaryPrompt);
     } finally {
@@ -216,14 +224,11 @@ function registerFallbackPromptRelaunchAlreadyNoted(): void {
         spec(t.runtime, t.repo, { vars: { resume_note } }),
       );
 
-      const primaryPrompt = promptWithFolder(t.a.calls[0]!);
-      expect(
-        expectNotedAsk(
-          t.b.calls[0]!,
-          resumeNote(t.runtime.prompts, "fallback").trim(),
-          ["You implement one task", "- worktree: `/wt/a`"],
-        ),
-      ).toBe(primaryPrompt);
+      expectNotedAsk(
+        t.b.calls[0]!,
+        resumeNote(t.runtime.prompts, "fallback").trim(),
+        [denovoAsk(t.rendered), "/wt/a"],
+      );
     } finally {
       cleanupFlowRepo(t.repo);
     }

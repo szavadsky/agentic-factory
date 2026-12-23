@@ -13,6 +13,7 @@ import {
 import { createAcpxStub } from "../harness/acpx-stub.js";
 import { flag, silent } from "../harness/omp-resume-helpers.js";
 import { task } from "./helpers.js";
+import { lastRender } from "./prompt-render-recorder.js";
 import { cleanupFlowRepo } from "./s2-helpers.js";
 import {
   basePromptFiles,
@@ -103,6 +104,23 @@ describe("omp lost resume and lease timeout retry", () => {
         expect(flag(calls[0]!, "--resume")).toBe("sess-old");
         expect(flag(calls[1]!, "--resume")).toBeUndefined();
         expect(prompts).toEqual([`VARIANT:resumed-denovo\n\nFOLDER:${folder}`]);
+      },
+    );
+  }, 20_000);
+
+  it("sends the shipped resumed-denovo implementer prompt on lost resume", async () => {
+    await runOmpScenario(
+      "provider/resume-retry",
+      "sess-old",
+      {},
+      ({ calls, prompts, rendered }) => {
+        expect(calls).toHaveLength(2);
+        expect(flag(calls[0]!, "--resume")).toBe("sess-old");
+        expect(flag(calls[1]!, "--resume")).toBeUndefined();
+        expect(prompts).toHaveLength(1);
+        expect(prompts[0]).toContain(
+          lastRender(rendered, "top/resumed-denovo/implementer"),
+        );
       },
     );
   }, 20_000);

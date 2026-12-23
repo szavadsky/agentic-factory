@@ -18,6 +18,10 @@ import {
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { createFakeOmp, silent } from "../harness/omp-resume-helpers.js";
 import { makeTmp } from "../helpers/tmp.js";
+import {
+  recordPromptRenders,
+  type RenderedPrompt,
+} from "./prompt-render-recorder.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 import { implementerVars, tierRuntime } from "./tier-fallback-helpers.js";
 
@@ -172,6 +176,7 @@ export async function runOmpScenario(
     calls: string[][];
     prompts: string[];
     folder: string;
+    rendered: RenderedPrompt[];
   }) => void,
 ): Promise<void> {
   const fake = createFakeOmp();
@@ -191,8 +196,13 @@ export async function runOmpScenario(
     promptFiles,
   );
   try {
+    const rendered: RenderedPrompt[] = [];
+    const recordedRuntime = {
+      ...runtime,
+      prompts: recordPromptRenders(runtime.prompts, rendered),
+    };
     const session = makeSession("omp", sessionId, repo.dir, model, storedDir);
-    await runAgentTurn(runtime, {
+    await runAgentTurn(recordedRuntime, {
       target: resolveTurn(runtime, "implementer", "implementer"),
       cwd: repo.dir,
       meta: IMPLEMENT_META,
@@ -205,7 +215,8 @@ export async function runOmpScenario(
     check({
       calls: fake.invocations().filter((argv) => argv.includes("--mode")),
       prompts: fake.prompts(),
-      folder: expectedFolder(runtime, IMPLEMENT_META),
+      folder: expectedFolder(recordedRuntime, IMPLEMENT_META),
+      rendered,
     });
   } finally {
     cleanupFlowRepo(repo);

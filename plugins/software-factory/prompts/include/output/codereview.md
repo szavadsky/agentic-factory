@@ -6,4 +6,5 @@ Both lists, empty when the code has none; cite only evidence from the code or re
 
 ### Secondary — outcome
 
-{% include 'outcome/outcome' %}
+Outcome example, read first: EX.
+{% include 'outcome/contract' -%}

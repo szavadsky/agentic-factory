@@ -31,8 +31,8 @@ export function promptConfig<T>(root: string, name: string, fallback: T): T {
 }
 
 const packageBudgetsCache: { value?: Record<string, number> } = {};
-const packageUnmigratedCache: { value?: Set<string> } = {};
 const packageArtifactCache: { value?: Record<string, string> } = {};
+const packageLiteralCache: { value?: Set<string> } = {};
 const shippedBaseCache = new Map<string, string>();
 let shippedBaseCacheLoaded = false;
 const siblingPromptSeedCache: { value?: Set<string> } = {};
@@ -53,17 +53,6 @@ export function packageBudgets(): Record<string, number> {
   return packageBudgetsCache.value;
 }
 
-/** Shipped unmigrated top identities from config/prompt-unmigrated-tops.json. */
-export function packageUnmigratedTops(): Set<string> {
-  packageUnmigratedCache.value ??= new Set(
-    readPromptConfigJson<string[]>(
-      path.join(packageRoot, "config", "prompt-unmigrated-tops.json"),
-      [],
-    ),
-  );
-  return packageUnmigratedCache.value;
-}
-
 /** Shipped artifact-body variable names from config/prompt-artifact-vars.json. */
 export function packageArtifactVars(): Record<string, string> {
   packageArtifactCache.value ??= readPromptConfigJson<Record<string, string>>(
@@ -71,6 +60,17 @@ export function packageArtifactVars(): Record<string, string> {
     {},
   );
   return packageArtifactCache.value;
+}
+
+/** Shipped upper-case literals from config/prompt-literal-names.json. */
+export function packageLiteralNames(): Set<string> {
+  packageLiteralCache.value ??= new Set(
+    readPromptConfigJson<string[]>(
+      path.join(packageRoot, "config", "prompt-literal-names.json"),
+      [],
+    ),
+  );
+  return packageLiteralCache.value;
 }
 
 /**

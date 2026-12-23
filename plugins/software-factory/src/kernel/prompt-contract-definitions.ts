@@ -20,6 +20,13 @@ const DECLARATION_LINE = /^\s*-\s*`([A-Za-z_][A-Za-z0-9_]*)`\s*=\s*(.+?)\s*$/;
 const DEFINED_IN_TAG =
   /\b(?:not\s+)?defined\s*\(\s*["']?([A-Za-z_]\w*)["']?\s*\)|\b([A-Za-z_]\w*)\s+is\s+(?:not\s+)?(?:defined|undefined)\b|\b(?:not\s+)?defined\s+([A-Za-z_]\w*)\b/g;
 
+/** A word shaped like a declared short name: `W`, `PENDING_SIGNAL`. */
+const DEFINITION_STYLE_NAME = /^[A-Z][A-Z0-9_]*$/;
+/** Liquid and `${…}` expansions inside a code span: not literal span text. */
+const SPAN_EXPANSION = /\{\{.*?\}\}|\{%.*?%\}|\$\{[^}]*\}/g;
+/** Splits a code span into words: `-C`, `$HOME`, `README.md` stay whole; `W/plan.md`, `i<N>`, `A..B` split. */
+const SPAN_WORD_SEPARATOR = /[^A-Za-z0-9_$.-]+|\.{2,}/;
+
 /** Parsed definitions block of one fragment. */
 interface DefinitionsParse {
   /** Position the definitions block starts at, when present. */
@@ -263,15 +270,36 @@ export function firstAddendumMarker(text: string): number {
   return match?.index ?? -1;
 }
 
-/** Prose of a fragment: code spans, fenced blocks, tags and URLs removed. */
-function proseOf(text: string): string {
+/** A fragment's text outside raw and comment blocks, fences and HTML comments. */
+function unfencedText(text: string): string {
   return maskLiquidBlocks(text)
     .replace(/```[\s\S]*?```/g, " ")
-    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ");
+}
+
+/** Prose of a fragment: code spans, fenced blocks, tags and URLs removed. */
+function proseOf(text: string): string {
+  return unfencedText(text)
     .replace(/`[^`\n]*`/g, " ")
     .replace(/\{%[\s\S]*?%\}/g, " ")
     .replace(/\{\{[\s\S]*?\}\}/g, " ")
     .replace(/https?:\/\/[^\s)]+/g, " ");
+}
+
+/**
+ * Short names in the inline code spans of a fragment's prose: a whole span, or
+ * a word of a command, path or placeholder such as `git -C CHECKOUT log`.
+ */
+export function backtickedNames(text: string): Set<string> {
+  const names = new Set<string>();
+  for (const match of unfencedText(text).matchAll(/`([^`\n]*)`/g)) {
+    const literal = match[1]!.replace(SPAN_EXPANSION, " ");
+    for (const part of literal.split(SPAN_WORD_SEPARATOR)) {
+      const word = part.replace(/\.$/, "");
+      if (DEFINITION_STYLE_NAME.test(word)) names.add(word);
+    }
+  }
+  return names;
 }
 
 /** Tone problems in a fragment's prose, exempting declared names. */

@@ -106,8 +106,8 @@ describe("packRelease", () => {
     expect(files).toContain("config/process.yaml");
     expect(files).toContain("config/cicd-repair-task.md");
     expect(files).toContain("config/prompt-budgets.json");
-    expect(files).toContain("config/prompt-unmigrated-tops.json");
     expect(files).toContain("config/prompt-artifact-vars.json");
+    expect(files).toContain("config/prompt-literal-names.json");
     expect(files).toContain("skills/run-factory/SKILL.md");
     expect(files).toContain("skills/prepare-goal/SKILL.md");
     expect(files).toContain("prompts/top/initial/implementer.md");

@@ -11,11 +11,9 @@ Judge each reviewed finding against the task file, the diff and your read-only w
 
 - Keep only when the diff or task file shows the named defect and the contract covers it; restate with `file:line`, the defect, what would satisfy it.
 - Discard when the diff does not show it, code already answers it, it is taste without a rule or observable consequence, it misreads the done-when or scope, or it lies outside the contract — not this diff's finding, and the implementer cannot be asked to fix it.
-
-Do not add a finding the reviewer did not raise.
+  Do not add a finding the reviewer did not raise.
 
 {% include 'review/finding-standards' %}
-
 {% include 'rules/proportion' %}
 
 ## Output
@@ -26,13 +24,33 @@ Do not add a finding the reviewer did not raise.
 
 ### Secondary — outcome
 
-{% include 'outcome/outcome' -%}
+Outcome example, read first: EX.
+{% include 'outcome/contract' -%}
 
 ## This turn
 
 {% include 'turn/adjudicator' -%}
 
-- worktree: `{{worktree}}` — the diff under judgement and your read-only checks live there; {% include 'rules/worktree-git' %}{% include 'rules/repo-worktrees' %}
-- checks: `{{checks_result}}`
-- checks tree: `{{checks_tree}}`
-- checks log: `{{checks_log}}`
+- checks: `CR`; tree: `CT`; log: `CL`
+- worktree: `W` — the diff under judgement and your read-only checks live there; {% include 'rules/worktree-git' %}
+- repo worktrees: `WS`{% if multirepo_note != '' %}
+- {{ multirepo_note }}{% endif %}
+
+{% addendum %}
+{%- comment -%}definitions{%- endcomment -%}
+
+- `T` = `{{ task_path }}`
+- `D` = `{{ base_hash }}..{{ head_hash }}`
+- `RO` = `{{ round }}`
+- `BG` = {{ base_gates }}
+- `F` = {% if findings_path != "" %}{{ findings_summary }} — read `{{ findings_path }}`{% endif %}
+- `U` = {{ upscope_ask }}
+- `CR` = `{{ checks_result }}`
+- `CT` = `{{ checks_tree }}`
+- `CL` = `{{ checks_log }}`
+- `W` = `{{ worktree }}`
+- `WS` = {{ worktrees }}
+- `OU` = `{{ outcome_path }}`
+- `EX` = `{{ outcome_example_path }}`
+- `V` = `{{ validate_cmd }}`
+  {%- comment -%}enddefinitions{%- endcomment -%}

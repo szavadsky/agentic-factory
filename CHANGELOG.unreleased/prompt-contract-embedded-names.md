@@ -1,0 +1,1 @@
+- The prompt contract also flags an undefined upper-case name inside a longer code span, such as `git -C CHECKOUT log`; list real literals in `config/prompt-literal-names.json`.

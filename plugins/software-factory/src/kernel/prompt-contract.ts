@@ -11,7 +11,7 @@ import {
   displayPathFor,
   packageArtifactVars,
   packageBudgets,
-  packageUnmigratedTops,
+  packageLiteralNames,
   promptConfig,
   shippedBaseTexts,
   shippedPromptLayers,
@@ -37,18 +37,16 @@ import type { ConfigBundle, ConfigFiles, LaunchTarget } from "./types.js";
 export function analyzePromptContract(
   options: PromptContractOptions,
 ): PromptContractAnalysis {
-  const unmigrated = options.unmigrated ?? packageUnmigratedTops();
   const model = buildPromptContractModel({
     layers: options.layers,
     library: options.library,
-    unmigrated,
   });
   const findings = collectPromptContractFindings(
     {
       ...options,
       budgets: options.budgets ?? packageBudgets(),
-      unmigrated,
       artifactVars: options.artifactVars ?? packageArtifactVars(),
+      literalNames: options.literalNames ?? packageLiteralNames(),
     },
     model,
   );
@@ -91,13 +89,13 @@ export function promptContractProblems(
     "prompt-budgets.json",
     {},
   );
-  const unmigrated = new Set(
-    promptConfig<string[]>(resolvedRoot, "prompt-unmigrated-tops.json", []),
-  );
   const artifactVars = promptConfig<Record<string, string>>(
     resolvedRoot,
     "prompt-artifact-vars.json",
     {},
+  );
+  const literalNames = new Set(
+    promptConfig<string[]>(resolvedRoot, "prompt-literal-names.json", []),
   );
   const analysis = analyzePromptContract({
     layers,
@@ -105,8 +103,8 @@ export function promptContractProblems(
     samples: canonicalSamples(),
     budgets,
     requireBudgets: resolvedRoot === path.resolve(packageRoot),
-    unmigrated,
     artifactVars,
+    literalNames,
     checkRegistry: fs.existsSync(
       path.join(resolvedRoot, "src", "kernel", "prompt-var-registry.ts"),
     ),
@@ -222,7 +220,6 @@ export function configPromptContractFindings(
       samples: canonicalSamples(),
       budgets: packageBudgets(),
       shippedLayers: shippedPromptLayers(),
-      unmigrated: packageUnmigratedTops(),
       artifactVars: packageArtifactVars(),
       checkRegistry: false,
       extraRoots: [...siblingPromptSeeds()],

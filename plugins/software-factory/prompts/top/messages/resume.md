@@ -10,3 +10,5 @@
   {% if remedy == "redirect-output" %}
 - the previous turn crashed because command output streamed into the harness past its limit: run every long command with output redirected to a file (`cmd > out.log 2>&1`) and poll that file's tail; never `wait` on a job whose output streams.
   {% endif %}
+  {%- comment -%}definitions{%- endcomment -%}
+  {%- comment -%}enddefinitions{%- endcomment -%}

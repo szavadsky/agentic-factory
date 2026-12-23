@@ -15,8 +15,8 @@ const RUNTIME_CONFIG = [
   "process.yaml",
   "cicd-repair-task.md",
   "prompt-budgets.json",
-  "prompt-unmigrated-tops.json",
   "prompt-artifact-vars.json",
+  "prompt-literal-names.json",
 ] as const;
 
 const MARKDOWN_LINK = /!?\[[^\]]*\]\(([^)\s]+)(?:\s+["'][^"']*["'])?\)/g;
