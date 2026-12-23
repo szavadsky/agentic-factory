@@ -20,7 +20,7 @@ import { loadProcessConfig } from "../../src/kernel/config.js";
 import { parseDeliveryStatus } from "../../src/kernel/delivery-status.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { testPriceSource } from "../helpers/price-source.js";
-import { treeFile } from "../helpers/run-configs.js";
+import { treeFile } from "../../scripts/tree-file.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { pmScopeOf } from "../kernel/e2e-helpers.js";
 import { outcome } from "../kernel/test-env.js";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import yaml from "yaml";
 import { workflowProblems } from "../../scripts/ci-workflow-lint.js";
-import { treeFile } from "../helpers/run-configs.js";
+import { treeFile } from "../../scripts/tree-file.js";
 
 describe("CI workflow", () => {
   it("rejects a job that runs no gate command or references a missing script", () => {

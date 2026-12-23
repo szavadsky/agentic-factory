@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { dispatchAssignment } from "../../src/cli/commands/bootstrap-dispatch.js";
 import { linkDir } from "./dir-link.js";
-import { treeFile } from "./run-configs.js";
+import { treeFile } from "../../scripts/tree-file.js";
 import { writeStubExecutable } from "./stub-exe.js";
 import { makeTmp } from "./tmp.js";
 import { createTmpRepo, type TmpRepo } from "./tmp-repo.js";

@@ -2,7 +2,7 @@ import { expect } from "bun:test";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
-import { treeFile } from "../helpers/run-configs.js";
+import { treeFile } from "../../scripts/tree-file.js";
 
 /**
  * The plugin is a tree file, not a package file: the gate exports the package

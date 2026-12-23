@@ -7,7 +7,7 @@ import {
   scanShellSource,
   shellLintProblems,
 } from "../../scripts/shell-lint.js";
-import { treeFile } from "../helpers/run-configs.js";
+import { treeFile } from "../../scripts/tree-file.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { stubTools } from "./lint-helpers.js";
 

@@ -18,7 +18,7 @@ import type {
   StepRecord,
 } from "../../src/kernel/types.js";
 import { goalPaths } from "../helpers/goal-paths.js";
-import { treeFile } from "../helpers/run-configs.js";
+import { treeFile } from "../../scripts/tree-file.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 

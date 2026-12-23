@@ -7,7 +7,7 @@ import {
   runShakedown,
 } from "../../src/cli/commands/shakedown.js";
 import { linkDir } from "../helpers/dir-link.js";
-import { treeFile } from "../helpers/run-configs.js";
+import { treeFile } from "../../scripts/tree-file.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 

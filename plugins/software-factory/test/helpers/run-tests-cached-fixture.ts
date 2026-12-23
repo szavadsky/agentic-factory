@@ -104,6 +104,7 @@ export function wrapperEnv(
     env.FACTORY_TEST_SLOT_DIR = slotDir;
   }
   delete env.FACTORY_GATE_CPUS;
+  delete env.FACTORY_TREE_ROOT;
   delete env.FACTORY_FLAKE_PATH;
   delete env.FACTORY_RUN_CONDITIONS_PATH;
   delete env.FACTORY_GATE_DEADLINE_AT_MS;

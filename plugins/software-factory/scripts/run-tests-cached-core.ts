@@ -5,6 +5,11 @@
  * records. Split out so the tests pin them by direct call instead of a
  * turbo round-trip each.
  */
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { walkFiles } from "../src/core/files.js";
+import { hostOs } from "../src/core/os/index.js";
 import type { RunCacheState } from "../src/kernel/run-conditions-types.js";
 import type { TestSuite } from "./test-suites.js";
 
@@ -26,6 +31,45 @@ const SHARED_INPUTS = [
   "vendor/**",
   "docs/**",
 ];
+
+/**
+ * Files and directory trees above the package that a test reads. Turbo
+ * silently drops an input above its root, which is this package, so these
+ * key the cache by content (`treeInputsKey`) instead of through `suiteInputs`.
+ */
+export const TREE_INPUTS: readonly string[] = [
+  ".gitignore",
+  ".github/workflows/ci.yml",
+  "INTENT.md",
+  // The intent test follows INTENT.md's links into these.
+  "docs/DESIGN.md",
+  "docs/intent",
+  "bootstrap",
+  "plugins/self-improve",
+];
+
+function sha256File(file: string): string {
+  return createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+}
+
+/**
+ * The digest of every tree input's content. A directory contributes each file
+ * under it by relative path, so any checkout of one tree yields one key.
+ */
+export function treeInputsKey(
+  resolve: (rel: string) => string | undefined,
+): string {
+  const contents = TREE_INPUTS.map((rel) => {
+    const input = resolve(rel);
+    if (input === undefined) return null;
+    if (!fs.statSync(input).isDirectory()) return sha256File(input);
+    return walkFiles(input, () => true).map((file) => [
+      hostOs().repoPath(path.relative(input, file)),
+      sha256File(file),
+    ]);
+  });
+  return createHash("sha256").update(JSON.stringify(contents)).digest("hex");
+}
 
 /** Turbo state that must never feed a hash: it is rewritten by every run. */
 const NEVER_INPUTS = ["!.turbo/**", "!.suite-junit/**"];

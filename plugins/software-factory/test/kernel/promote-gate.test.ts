@@ -6,7 +6,7 @@ import { hostOs } from "../../src/core/os/index.js";
 import { PIN_GATE_FILE, pinFinding } from "../../src/kernel/preflight/pin.js";
 import { linkDir } from "../helpers/dir-link.js";
 import { gateAt } from "../helpers/pin-gate.js";
-import { treeFile } from "../helpers/run-configs.js";
+import { treeFile } from "../../scripts/tree-file.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
