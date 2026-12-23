@@ -9,7 +9,7 @@ import type { Harness, TurnResult } from "../../src/harness/types.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget } from "../../src/kernel/flow-context.js";
 import { killPids, waitDead } from "../helpers/process.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
 import {
   directRequest,
   type OwnedProcess,
@@ -281,7 +281,7 @@ describe("turn seam reap on wall timeout", () => {
       spy?.mockRestore();
       await tracked.cleanup().catch(() => undefined);
       await reapGateProcesses(dir).catch(() => undefined);
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTree(dir);
     }
   }, 20_000);
 
@@ -312,7 +312,7 @@ describe("turn seam reap on wall timeout", () => {
       spy?.mockRestore();
       await tracked.cleanup().catch(() => undefined);
       await reapGateProcesses(dir).catch(() => undefined);
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTree(dir);
     }
   }, 20_000);
 
@@ -347,7 +347,7 @@ describe("turn seam reap on wall timeout", () => {
       spy?.mockRestore();
       await tracked.cleanup().catch(() => undefined);
       await reapGateProcesses(dir).catch(() => undefined);
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTree(dir);
     }
   }, 20_000);
 
