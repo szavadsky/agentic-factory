@@ -10,10 +10,5 @@ The task file's `type` is one of: {{class_types}}.
 
 {%- comment -%}definitions{%- endcomment -%}
 
-- `INTENT` = `{{ intent_path }}`
-- `CHECKOUT` = `{{ checkout }}`
-- `TASKS` = `{{ tasks_dir }}`
-- `CLASSFILE` = `{{ class_path }}`
-- `PACK` = `{{ pack_path }}`
-- `OUTCOME_SCHEMA` = `{{ outcome_schema_path }}`
+- {% include 'definitions/front' %}
   {%- comment -%}enddefinitions{%- endcomment -%}

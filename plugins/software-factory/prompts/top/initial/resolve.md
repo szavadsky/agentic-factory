@@ -18,13 +18,5 @@ You are the task-local resolve helper for this task: complete every listed pendi
 {% addendum %}
 {%- comment -%}definitions{%- endcomment -%}
 
-- `W` = `{{ worktree }}`
-- `WS` = {{ worktrees }}
-- `BR` = `{{ branch }}`
-- `MG` = {{ pending_merges }}
-- `GL` = `{{ gate_log_path }}`
-- `BG` = {{ base_gates }}
-- `OU` = `{{ outcome_path }}`
-- `EX` = `{{ outcome_example_path }}`
-- `V` = `{{ validate_cmd }}`
+- {% include 'definitions/resolve' %}
   {%- comment -%}enddefinitions{%- endcomment -%}

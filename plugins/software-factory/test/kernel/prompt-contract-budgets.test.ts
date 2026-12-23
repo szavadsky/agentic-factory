@@ -43,6 +43,20 @@ describe("prompt contract: budgets, fields and variants", () => {
     ).toBe(true);
   });
 
+  it("measures a message against its own entry and requires none of it", () => {
+    write("prompts/top/messages/note.md", `Do TASKFILE in W.\n${defs()}`);
+    write("prompts/top/messages/other.md", `Do TASKFILE in W.\n${defs()}`);
+    const messages = analyzePromptTree(root, {
+      budgets: { note: 5 },
+      requireBudgets: true,
+    })
+      .findings.filter((finding) => finding.rule === "budget")
+      .map((finding) => finding.message);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain("rendered top/messages/note is");
+    expect(messages[0]).toContain("over its 5 budget");
+  });
+
   it("fails a resumed-denovo budget above its agent's initial budget", () => {
     write("prompts/top/initial/alpha.md", `Do TASKFILE in W.\n${defs()}`);
     write(

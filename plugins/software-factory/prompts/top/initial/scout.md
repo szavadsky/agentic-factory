@@ -28,7 +28,7 @@ Fold vendored, generated and dependency trees into their parent entry. Record wh
 
 ## This turn
 
-{%- comment -%}definitions{%- endcomment -%}
+{% comment -%}definitions{%- endcomment -%}
 
 - `INTENT` = `{{ intent_path }}`
 - `CHECKOUT` = `{{ checkout }}`

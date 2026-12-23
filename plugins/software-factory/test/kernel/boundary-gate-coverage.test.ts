@@ -23,7 +23,10 @@ import { cause, deriveState, task } from "./helpers.js";
 import { cleanupFlowRepo, whenTurn } from "./s2-helpers.js";
 import { writeHold } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
-import { planCheckFollowUpAsked } from "./launch-folder-helpers.js";
+import {
+  planCheckFollowUpAsked,
+  promptWithFolder,
+} from "./launch-folder-helpers.js";
 
 const TWO_TASKS = [task("alpha"), task("beta", { deps: ["alpha"] })];
 
@@ -249,6 +252,23 @@ function registerSkipAndDispatchabilityTests(): void {
 }
 
 function registerCheckerRoutingTests(): void {
+  it("does not take a PM turn with no plan checks for the checker follow-up", async () => {
+    const fx = await boundaryFixture({ tasks: TWO_TASKS });
+    try {
+      scriptConsult(fx.harness, fx.runtime.store.goalDir, {
+        decision: "continue",
+      });
+      await runBoundary(fx.runtime, { relaunch: true, digest: false });
+      const pmTurns = fx.harness.calls.filter(whenTurn({ step: "pm" }));
+      expect(pmTurns.map(promptWithFolder)).toEqual([
+        expect.stringMatching(/^- `PC` = none$/m),
+      ]);
+      expect(pmTurns.map(checkerFollowUpPrompt)).toEqual([false]);
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 120_000);
+
   it("consults when the checker's PM exhausts on productive ready and pending work", async () => {
     const fx = await boundaryFixture({
       tasks: TWO_TASKS,

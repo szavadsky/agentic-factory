@@ -4,7 +4,7 @@ The operator side of a self-improvement campaign: run the factory on its own
 repository, one bounded iteration at a time, and keep the owner's intent and
 the record facts straight.
 
-It ships eight things:
+It ships nine things:
 
 - `skills/run-self-improve/SKILL.md` — the operator runbook: role, stages, the
   iteration loop, fact-only triage, steers, recovery, operator launches and
@@ -32,6 +32,7 @@ It ships eight things:
   change since goal start tested for interfaces, edge cases, ArchClean,
   ArchCompact and ArchTest, numbered so the architect can uphold or dismiss
   each one.
+- `prompts/include/` — text those prompts share; install it with them.
 - `fixtures/saga/` — the saga live proof: a multi-epic intent (three layers of
   a small CLI), the `hierarchy.depth: 2` process overlay, and a proof repo
   layer with one green gate.
@@ -50,6 +51,8 @@ cp config/process.yaml "$REPO/.factory/process.yaml"
 cp prompts/top/initial/assess-run.md "$REPO/.factory/prompts/top/initial/assess-run.md"
 cp prompts/top/initial/status-review.md "$REPO/.factory/prompts/top/initial/status-review.md"
 cp prompts/top/initial/codebase-review.md "$REPO/.factory/prompts/top/initial/codebase-review.md"
+mkdir -p "$REPO/.factory/prompts/include"
+cp -r prompts/include/. "$REPO/.factory/prompts/include/"
 ```
 
 An older flat install must move its files under `.factory/prompts/top/initial/`; the loader rejects a flat `*.md` and names the path to move it to.

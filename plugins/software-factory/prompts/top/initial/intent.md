@@ -18,7 +18,7 @@ The whole edited file, written in place — prose, not a schema.
 
 ## This turn
 
-{%- comment -%}definitions{%- endcomment -%}
+{% comment -%}definitions{%- endcomment -%}
 
 - `INTENT` = `{{ intent_path }}`
 - `STEER` = {{ steer_summary }}

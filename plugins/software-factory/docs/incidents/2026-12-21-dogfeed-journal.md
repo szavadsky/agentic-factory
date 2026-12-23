@@ -916,3 +916,20 @@ escape path, and disposition.
 - **Slow gates** (`fc-75a10a27d6`, `fc-c4e56cbbb5`, `fc-0b62ad3928`,
   `fc-3768d3d089`, `fc-8c71e5dd9f`): `agent-flow` 930 pass, 0 fail;
   `runtime-harness` 820 pass, 28 skip, 0 fail. No red remains.
+
+## 28. A review turn committed its scratch copies
+
+- **Symptom:** the `prompt-source-trimming` review rung copied base and goal
+  prompts into `.review-tmp/` inside its worktree, and the turn-end commit
+  swept the copies into the task branch.
+- **Evidence:** `eadf5b938 factory: prompt-source-trimming review r1` adds 480
+  files under `.review-tmp/`; `2875c8168 factory: prompt-source-trimming
+  implement r2` deletes them, so they remain in that branch's history.
+- **Class:** misconfigured (the turn-end commit stages every unignored file,
+  and no ignore rule covered review scratch).
+- **Escape path:** `test/kernel/scratch-staging.test.ts`, "a review turn's
+  commit omits its .review-tmp copies under this repository's ignore rules".
+- **Disposition:** fixed by `review-tmp-not-committed`: the root `.gitignore`
+  ignores `.review-tmp/` at any depth. The task landing squashes the branch
+  (`src/kernel/integrate/landing.ts`), so the copies do not reach the landed
+  commit.

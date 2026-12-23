@@ -14,6 +14,7 @@ import {
 import {
   createEngine,
   dedupeLayerDirs,
+  effectiveText,
   layerDir,
   layerSupplies,
   loadFragment,
@@ -124,10 +125,13 @@ export function defineLazyPromptVar(
 /** Applies declared defaults from a fragment's text to `vars` when absent. */
 function applyDeclarations(
   engine: Liquid,
+  layers: readonly PromptLayer[],
   text: string,
   vars: Record<string, unknown>,
 ): void {
-  for (const declaration of parseDefinitions(text).declarations) {
+  for (const declaration of parseDefinitions(text, (name) =>
+    effectiveText(layers, `include/${name}`),
+  ).declarations) {
     if (declaration.name in vars) continue;
     const clean = stripCodeTicks(declaration.expression);
     if (clean === "") continue;
@@ -260,7 +264,7 @@ export function libraryFromLayers(
       const { identity, text } = loadFragment(layers, fragment);
       if (!text.includes("{{") && !text.includes("{%")) return text;
       const merged = mergedContext(scopeLayers, vars);
-      applyDeclarations(engine, text, merged);
+      applyDeclarations(engine, layers, text, merged);
       requireVars(identity, merged);
       try {
         return engine.renderFileSync(identity, merged);

@@ -1,0 +1,11 @@
+`OU` = `{{ outcome_path }}`
+- `V` = `{{ validate_cmd }}`
+- `IT` = `{{ iteration }}`
+- `IN` = `{{ intent_path }}`
+- `PL` = `{{ plan_path }}`
+- `PK` = `{{ pack_path }}`
+- `RV` = `{{ reviewers }}`
+- `TF` = {{ technical_findings_summary }}
+- `TL` = `{{ technical_findings_path }}`
+- `PN` = {{ plan_notes }}
+- `FC` = `{{ finding_count }}`

@@ -8,7 +8,4 @@
 
 When a shown gate result is red, judge it in `gateAdjudications`.
 
-### Secondary — outcome
-
-Outcome example, read first: EX.
-{% include 'outcome/contract' -%}
+{% include 'outcome/secondary' -%}

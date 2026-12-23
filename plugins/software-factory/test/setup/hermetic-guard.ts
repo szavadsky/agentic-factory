@@ -8,6 +8,7 @@ import {
 import { installNetworkGuard } from "./hermetic/network.js";
 import { redirectPriceCache } from "./hermetic/price-cache.js";
 import { installSpawnGuard } from "./hermetic/spawn.js";
+import "./hermetic/tmp-space.js";
 
 export {
   HermeticViolation,

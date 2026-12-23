@@ -4,7 +4,8 @@
 
 Both lists, empty when the code has none; cite only evidence from the code or records.
 
-### Secondary — outcome
+{% include 'outcome/secondary' -%}
 
-Outcome example, read first: EX.
-{% include 'outcome/contract' -%}
+## This turn
+
+- iteration `IT`; intent `IN`; plan `PL` (read-only); goal checkout `CO`

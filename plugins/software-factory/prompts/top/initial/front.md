@@ -41,14 +41,9 @@ Configured task types:
 
 ## This turn
 
-{%- comment -%}definitions{%- endcomment -%}
+{% comment -%}definitions{%- endcomment -%}
 
-- `INTENT` = `{{ intent_path }}`
+- {% include 'definitions/front' %}
 - `PLAN` = `{{ plan_path }}`
-- `CHECKOUT` = `{{ checkout }}`
 - `CODEMAP` = `{{ code_map_path }}`
-- `TASKS` = `{{ tasks_dir }}`
-- `CLASSFILE` = `{{ class_path }}`
-- `PACK` = `{{ pack_path }}`
-- `OUTCOME_SCHEMA` = `{{ outcome_schema_path }}`
   {%- comment -%}enddefinitions{%- endcomment -%}

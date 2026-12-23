@@ -8,6 +8,7 @@ import {
 } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { canonicalPromptLibrary } from "../../src/kernel/prompt-contract-config.js";
 import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
 import {
   analyzePromptTree,
@@ -369,5 +370,65 @@ describe("prompt contract: prefix, addendum, hydration and tone", () => {
           finding.identity === "top/initial/beta",
       ),
     ).toBe(false);
+  });
+});
+
+describe("prompt contract: definitions include items", () => {
+  it("declares and renders the items of included fragments, nested and overlaid", () => {
+    const item = "- {% include 'definitions/outer' %}";
+    write(
+      "prompts/top/initial/alpha.md",
+      `Do TASKFILE at TREE.\n${defs(item)}`,
+    );
+    write("prompts/top/messages/note.md", `Tree {{ TREE }}.\n${defs(item)}`);
+    write(
+      "prompts/include/definitions/outer.md",
+      "`BASE` = `{{ base_hash }}`\n- {% include 'definitions/inner' %}",
+    );
+    write("prompts/include/definitions/inner.md", "`TREE` = `{{ worktree }}`");
+    const analysis = analyzePromptTree(root);
+    expect(withoutFieldFindings(analysis.findings)).toEqual([]);
+    write(
+      "overlay/include/definitions/inner.md",
+      "`TREE` = `over/{{ worktree }}`",
+    );
+    const library = canonicalPromptLibrary([
+      { dir: path.join(root, "overlay") },
+      { dir: path.join(root, "prompts") },
+    ]);
+    const rendered = library.render("note", {
+      task_path: "/t",
+      base_hash: "abc",
+      worktree: "/w",
+    });
+    expect(rendered).toBe(
+      "Tree over//w.- `TASKFILE` = `/t`\n- `BASE` = `abc`\n- `TREE` = `over//w`",
+    );
+  });
+
+  it("fails a missing, recursive or clashing included fragment", () => {
+    write(
+      "prompts/top/initial/alpha.md",
+      `Do TASKFILE.\n${defs(
+        "- {% include 'definitions/gone' %}",
+        "- {% include 'definitions/loop' %}",
+        "- {% include 'definitions/clash' %}",
+      )}`,
+    );
+    write(
+      "prompts/include/definitions/loop.md",
+      "`BASE` = `{{ base_hash }}`\n- {% include 'definitions/loop' %}",
+    );
+    write(
+      "prompts/include/definitions/clash.md",
+      "`TASKFILE` = `{{ task_path }}`",
+    );
+    const messages = analyzePromptTree(root)
+      .findings.filter((finding) => finding.rule === "definitions-block")
+      .map((finding) => finding.message)
+      .join("\n");
+    expect(messages).toContain('missing fragment "include/definitions/gone"');
+    expect(messages).toContain('includes "definitions/loop" recursively');
+    expect(messages).toContain('declares "TASKFILE" more than once');
   });
 });

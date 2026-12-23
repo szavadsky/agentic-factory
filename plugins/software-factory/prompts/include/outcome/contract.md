@@ -1,3 +1,3 @@
 - Outcome `OU`: one yaml file per turn; validate `V`.
 - No file possible: end the reply with one fenced yaml block holding the same outcome; one parser reads one format — no prose beside it.
-- Verified facts only: mark inference `[INFERENCE]` or drop it. No files beyond the step's ask; no narration.
+- {% include 'rules/verified-facts' %}

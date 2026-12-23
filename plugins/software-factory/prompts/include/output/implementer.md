@@ -4,7 +4,4 @@
 
 The deliverable named in `I`.
 
-### Secondary — outcome
-
-Outcome example, read first: EX.
-{% include 'outcome/contract' -%}
+{% include 'outcome/secondary' -%}

@@ -640,7 +640,7 @@ appends to the resolved text instead of competing with it.
 
 A fragment absent from a more specific layer falls through to the next, so a
 repo may shadow `top/initial/implementer.md`, a shared partial such as
-`include/outcome/outcome.md`, or `include/rules/calibration.md` and inherit the rest.
+`include/outcome/contract.md`, or `include/rules/calibration.md` and inherit the rest.
 `{% include %}` resolves under each layer's `include/`, so a shadow may include
 a shipped partial.
 
