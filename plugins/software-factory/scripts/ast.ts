@@ -71,6 +71,22 @@ export function stringValue(node: Node): string | null {
   return null;
 }
 
+/** The property a member expression spells, else null. */
+export function propertyName(node: Node): string | null {
+  if (node.type !== "MemberExpression") return null;
+  if (node.computed) return stringValue(node.property);
+  return node.property.type === "Identifier" ? node.property.name : null;
+}
+
+/** Expressions that leave the value of their `expression` as it is. */
+export const WRAPPERS: ReadonlySet<Node["type"]> = new Set<Node["type"]>([
+  "TSNonNullExpression",
+  "TSAsExpression",
+  "TSSatisfiesExpression",
+  "ParenthesizedExpression",
+  "ChainExpression",
+]);
+
 /** The 1-based line of a source offset. */
 export function lineOf(parsed: ParsedSource, offset: number): number {
   let line = 1;

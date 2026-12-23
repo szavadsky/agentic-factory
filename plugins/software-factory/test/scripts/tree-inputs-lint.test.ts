@@ -259,6 +259,59 @@ describe("tree inputs lint", () => {
     ).toEqual([`2 ${unchecked}`, `3 ${unchecked}`]);
   });
 
+  it("fails a read through a global, runtime or assigned alias", () => {
+    expect(
+      addedSource([
+        'import { join } from "node:path";',
+        "const g = globalThis;",
+        'join(g.process.env.FACTORY_TREE_ROOT!, "tools/global");',
+        "const b = Bun;",
+        'join(b.env.FACTORY_TREE_ROOT!, "tools/bun");',
+        "const m = import.meta;",
+        'join(m.env.FACTORY_TREE_ROOT!, "tools/meta");',
+        "let p, e, d, c;",
+        "p = process;",
+        'join(p.env.FACTORY_TREE_ROOT!, "tools/assigned");',
+        "e ??= process.env;",
+        'join(e.FACTORY_TREE_ROOT!, "tools/logical");',
+        'join((c = process).env.FACTORY_TREE_ROOT!, "tools/inline");',
+        "({ env: d } = process);",
+        'join(d.FACTORY_TREE_ROOT!, "tools/pattern");',
+        'const f = (a = process.env) => join(a.FACTORY_TREE_ROOT!, "tools/default");',
+        "let early, late, x = process;",
+        'const read = () => join(early.FACTORY_TREE_ROOT!, "tools/order");',
+        "const copy = () => { early = late; };",
+        "late = g.process.env;",
+        "x = x.env;",
+        'join(x.FACTORY_TREE_ROOT!, "tools/reused");',
+      ]),
+    ).toEqual([
+      "3 reads tools/global",
+      "5 reads tools/bun",
+      "7 reads tools/meta",
+      "10 reads tools/assigned",
+      "12 reads tools/logical",
+      "13 reads tools/inline",
+      "15 reads tools/pattern",
+      "16 reads tools/default",
+      "18 reads tools/order",
+      "22 reads tools/reused",
+    ]);
+  });
+
+  it("fails a root assigned or defaulted out of an environment", () => {
+    const unchecked =
+      "uses FACTORY_TREE_ROOT other than to join literal segments onto it (unchecked)";
+    expect(
+      addedSource([
+        "let r, s;",
+        "r = process.env.FACTORY_TREE_ROOT;",
+        "({ FACTORY_TREE_ROOT: s } = process.env);",
+        "const f = ({ FACTORY_TREE_ROOT: t } = process.env) => t;",
+      ]),
+    ).toEqual([`2 ${unchecked}`, `3 ${unchecked}`, `4 ${unchecked}`]);
+  });
+
   it("passes a tree root held by something other than the environment", () => {
     expect(
       addedSource([
@@ -267,6 +320,11 @@ describe("tree inputs lint", () => {
         'join(env.FACTORY_TREE_ROOT, "tools");',
         'join(config.process.env.FACTORY_TREE_ROOT, "tools");',
         'join(process.FACTORY_TREE_ROOT, "tools");',
+        "const g = config;",
+        'join(g.process.env.FACTORY_TREE_ROOT, "tools");',
+        "let p;",
+        "p = config;",
+        'join(p.env.FACTORY_TREE_ROOT, "tools");',
       ]),
     ).toEqual([]);
   });
