@@ -16,6 +16,7 @@ import path from "node:path";
 import { runProcess } from "../../src/core/proc.js";
 import { SCRATCH_OWNER_FILE } from "../../src/core/scratch-owner.js";
 import { loadPriceTable } from "../../src/kernel/openrouter.js";
+import { tmpHeadroom } from "../../src/kernel/preflight.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 import {
@@ -63,6 +64,17 @@ function allowancesPart1() {
     } finally {
       server.stop();
     }
+  });
+
+  it("lets the launch preflight pass whatever the host temp filesystem holds", () => {
+    expect(
+      tmpHeadroom(os.tmpdir(), fs.statfsSync, Number.MAX_SAFE_INTEGER),
+    ).toEqual({ ok: true });
+  });
+
+  it("still refuses a temp directory the host cannot stat", () => {
+    const missing = path.join(makeTmp("factory-hermetic-tmp-"), "absent");
+    expect(tmpHeadroom(missing, fs.statfsSync, 0).ok).toBe(false);
   });
 }
 

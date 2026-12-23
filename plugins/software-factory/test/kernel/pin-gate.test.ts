@@ -108,6 +108,8 @@ function runPin(
   const result = spawnSync(
     process.execPath,
     [
+      "--preload",
+      path.join(PACKAGE_ROOT, "test/setup/hermetic/tmp-space.ts"),
       path.join(pin, "bin/factory.ts"),
       "run",
       "--repo",
