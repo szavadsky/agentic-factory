@@ -5,7 +5,7 @@ import {
   cacheState,
   reportedWorkers,
   suiteInputs,
-  TREE_INPUTS,
+  treeInputsKey,
 } from "../../scripts/run-tests-cached-core.js";
 import { purgeStaleEntries } from "../../scripts/turbo-cache.js";
 import {
@@ -15,7 +15,7 @@ import {
   manifestSuites,
   miniPackage,
 } from "../helpers/run-tests-cached-fixture.js";
-import { makeTmp, makeTmpPath } from "../helpers/tmp.js";
+import { makeTmp, makeTmpPath, writeTmpFile } from "../helpers/tmp.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -94,7 +94,7 @@ describe("run-tests-cached", () => {
   );
 
   it.skipIf(process.platform === "win32")(
-    "misses after a rule leaves the repository's .gitignore above the package",
+    "misses after a file above the package changes, at the root or deep in a tree",
     () => {
       const cache = makeTmp("turbo-cache-");
       const tree = makeTmp("tree-");
@@ -112,6 +112,11 @@ describe("run-tests-cached", () => {
       const edited = cached(pkg, "fast", cache, junit);
       expect(edited.code).toBe(0);
       expect(edited.output).toMatch(MISS);
+
+      writeTmpFile(tree, "plugins/self-improve/config/process.yaml", "a: 1\n");
+      const added = cached(pkg, "fast", cache, junit);
+      expect(added.code).toBe(0);
+      expect(added.output).toMatch(MISS);
     },
   );
 
@@ -143,7 +148,56 @@ describe("run-tests-cached", () => {
         expect(inputs).toContain(input);
       }
     }
-    expect(TREE_INPUTS).toContain(".gitignore");
+  });
+
+  /** The tree key of the checkout at `root`, resolved there and nowhere else. */
+  function keyOf(root: string): string {
+    return treeInputsKey((rel) => {
+      const file = path.join(root, rel);
+      return fs.existsSync(file) ? file : undefined;
+    });
+  }
+
+  /** One file of each input above the package that a test reads. */
+  const TREE_READS = [
+    ".gitignore",
+    ".github/workflows/ci.yml",
+    "INTENT.md",
+    "docs/DESIGN.md",
+    "docs/intent/dogfooding.md",
+    "bootstrap/shakedown/run.sh",
+    "plugins/self-improve/fixtures/saga/intent.md",
+  ];
+
+  function treeWithReads(): string {
+    const tree = makeTmp("tree-");
+    for (const rel of TREE_READS) writeTmpFile(tree, rel, "one\n");
+    return tree;
+  }
+
+  it("moves the tree key on an edit to any file above the package a test reads", () => {
+    const tree = treeWithReads();
+    for (const rel of TREE_READS) {
+      const before = keyOf(tree);
+      writeTmpFile(tree, rel, "two\n");
+      expect(keyOf(tree), rel).not.toBe(before);
+    }
+  });
+
+  it("moves the tree key on a renamed or removed file, not on the checkout's location", () => {
+    const tree = treeWithReads();
+    const original = keyOf(tree);
+    expect(keyOf(treeWithReads())).toBe(original);
+
+    const script = path.join(tree, "bootstrap", "shakedown", "run.sh");
+    fs.renameSync(script, `${script}.bak`);
+    const renamed = keyOf(tree);
+    expect(renamed).not.toBe(original);
+
+    fs.rmSync(`${script}.bak`);
+    expect(keyOf(tree)).not.toBe(renamed);
+    fs.rmSync(path.join(tree, "bootstrap"), { recursive: true });
+    expect(keyOf(tree)).not.toBe(original);
   });
 
   it("parses the cache outcome and worker count from runner output", () => {

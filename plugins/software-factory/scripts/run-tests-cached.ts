@@ -6,9 +6,10 @@
  * `scripts/`, `bin/`, `test/`, and the shared config/assets below), with the
  * generated per-suite turbo config itself hashed in — so an unchanged
  * package replays the stored result on any worktree; turbo never caches a
- * failed run. Repository-root files the tests read (`TREE_INPUTS`) key it
- * by content. The JUnit report and the runner's conditions sidecar are
- * turbo outputs, restored on a hit; this wrapper copies both to their declared
+ * failed run. Files and trees above the package that the tests read
+ * (`TREE_INPUTS`) key it by content. The JUnit report and the runner's
+ * conditions sidecar are turbo outputs, restored on a hit; this wrapper
+ * copies both to their declared
  * paths on hit and miss, and enforces this invocation's normalized JUnit
  * case-file set against the suite selection after declared skips. The
  * wrapper independently requires an executed case in every selected file
@@ -41,7 +42,7 @@
  * task unhashed, so it never keys the cache; without a usable deadline the
  * environment is untouched and the runner's defaults apply.
  */
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
@@ -117,7 +118,7 @@ const {
   slotRefusalHolders,
   suiteInputs,
   suiteTimeoutSecFromGateDeadline,
-  TREE_INPUTS,
+  treeInputsKey,
 } = await importDependency(
   "./run-tests-cached-core.js",
   () => import("./run-tests-cached-core.js"),
@@ -181,13 +182,7 @@ const { suite, skipKey, treeKey, selectedFiles, allSkipped } =
       skipped: [...skipped].sort(),
       quarantined: [...quarantined].sort(),
     });
-    const treeKey = JSON.stringify(
-      TREE_INPUTS.map((rel) => {
-        const file = treeFile(rel);
-        if (file === undefined) return null;
-        return createHash("sha256").update(fs.readFileSync(file)).digest("hex");
-      }),
-    );
+    const treeKey = treeInputsKey(treeFile);
     const selectedFiles = selectedSuiteFiles(
       suite.files,
       [...skipped, ...quarantined],
