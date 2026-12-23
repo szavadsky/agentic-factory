@@ -754,3 +754,48 @@ escape path, and disposition.
   are at least 180s (300s for the three slowest files). The single focused
   retry keeps its 120s headroom, so a red heavy file can still exhaust it.
 - **Disposition:** fixed by `cicd-repair-9`. No cases needed quarantine.
+
+## 23. `preflight-warns` r2 `1499344bf` delivery-guard repair-prompt cases
+
+- **Symptom:** on a `git archive` copy of `1499344bf`, two repair-prompt
+  cases in `test/kernel/agent-delivery-guard.test.ts` failed:
+  `delivery guard > omits the verdict and decision lines when a bare done
+  delivers` and `delivery guard > keeps the decision line but no verdict in
+  an architect repair`.
+- **Evidence:** record `01257-i4-preflight-warns-implement-r2` reports
+  `test/kernel/agent-delivery-guard.test.ts` 2 fails on a `git archive` copy
+  of `1499344bf`, and its session log shows
+  `expect(repair).not.toContain("verdict:")` failing at
+  `test/kernel/agent-delivery-guard.test.ts:142:26` (line 106 for the other
+  case). Both tests called `runAgentTurn` without `outcomeSchema` at
+  `1499344bf`; `src/kernel/agent/turn-start.ts:136,160` falls back to the
+  wide `outcomeSchema` (`src/kernel/types/outcome.ts:357`, base plus role
+  fields including `verdict`), while production callers
+  (`src/kernel/flow-turn.ts:193`, `src/kernel/boundary-architect.ts:106`)
+  pass the narrowed per-step schema. On task tip `c5137f4c9`, which includes
+  `full-tests-gate-failures-repair` (`d825dbcab`), five focused direct runs
+  of the file passed 5/5 (5.25s, 9.45s, 10.56s, 14.01s, 24.51s wall). One
+  direct `bun test` run during a host load average of ~41.7 timed out 4/5
+  cases (both named cases at 6756.67ms and 5030.18ms, plus parts 7 and 8)
+  under Bun's 5s per-test default; `scripts/run-tests-run.ts:26,140` runs
+  the gate with `--timeout=60000`.
+- **Class:** buggy test fixtures — both cases omitted the narrowed
+  `outcomeSchema` (`OUTCOME_SCHEMAS.implement` for part 5,
+  `OUTCOME_SCHEMAS.architect` for part 6) that production callers pass, so
+  the launch-folder invocation schema embedded the wide outcome schema whose
+  `verdict` field description contains `verdict:`. Not load-only: the
+  assertion fails deterministically on `1499344bf`, independent of host
+  load. The direct-run timeouts observed on the tip at load ~41.7 are
+  load-only under Bun's 5s default.
+- **Escape path:** the launch-folder schema and field-description bijection
+  run against the actual per-step schema and shipped prompt field files;
+  `scripts/run-tests.ts` retries failed files once with reserved headroom
+  (`33a20b448`), and `config/test-quarantine.json` plus `flaky` gate
+  adjudication cover repeat offenders. The two cases now pass the narrowed
+  schema as production callers do and fail if the repair prompt embeds
+  `verdict:` again.
+- **Disposition:** fixed on the task tip by `full-tests-gate-failures-repair`
+  (`d825dbcab`) in parts 5 and 6; verified in isolation on `c5137f4c9`; no
+  quarantine and no timing change. The load-only direct-run timeouts are
+  closed on evidence with no timing change: the suite runner's 60s per-test
+  timeout replaces Bun's 5s default on gate runs.
