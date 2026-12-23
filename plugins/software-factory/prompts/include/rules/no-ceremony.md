@@ -1,1 +1,1 @@
-Focus on the technical work, not ceremony: work is made and delivered under git as named artifacts; ask nobody for a burden of proof.
+Focus on technical work; create and deliver work under git with named artifacts. Reviewers and `QA` do not demand a burden of proof.

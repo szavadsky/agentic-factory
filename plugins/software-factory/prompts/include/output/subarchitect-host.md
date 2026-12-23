@@ -6,4 +6,4 @@ Every row above launched in this session and finished; their epic plans are thei
 
 ### Secondary — outcome
 
-{% include 'outcome/outcome' %}
+{% include 'outcome/contract' %}

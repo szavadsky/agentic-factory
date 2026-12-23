@@ -255,7 +255,6 @@ function renderRepairPrompt(
   const vars: Record<string, unknown> = {
     role: state.spec.target.prompt,
     deliverable: state.deliverable,
-    done_allowed: state.spec.expectation === "any" ? "true" : "false",
     findings: state.findings.map((f) => `- ${f}`).join("\n"),
     repair_findings: state.findings.map((f) => `- ${f}`).join("\n"),
     outcome_path: state.launchFolder.outcomePath,

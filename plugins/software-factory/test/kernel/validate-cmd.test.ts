@@ -243,7 +243,6 @@ function validateCmdPart1() {
     const rendered = library().render("delivery-repair", {
       role: "pm",
       deliverable: "task files",
-      done_allowed: "true",
       findings: "- outcome is missing",
       outcome_path: "/goal/records/00043-i3-pm-r1/outcome.yaml",
     });

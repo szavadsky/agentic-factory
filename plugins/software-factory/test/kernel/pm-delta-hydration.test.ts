@@ -65,6 +65,20 @@ function deltaFor(count: number): { unchanged: string[]; delta: string } {
   };
 }
 
+/**
+ * Extracts one prepared context file (e.g. `task_changes`) from the visible
+ * ask: the exact `## steps/pm/context/<name>.md` marker, up to the next
+ * `\n## ` heading. Returns "" when the marker is absent.
+ */
+function contextSection(ask: string, name: string): string {
+  const marker = `## steps/pm/context/${name}.md\n\n`;
+  const start = ask.indexOf(marker);
+  if (start < 0) return "";
+  const bodyStart = start + marker.length;
+  const next = ask.indexOf("\n## ", bodyStart);
+  return ask.slice(bodyStart, next < 0 ? ask.length : next);
+}
+
 describe("PM delta hydration on a resumed derive turn", () => {
   it("names every change kind, omits unchanged tasks, and shrinks the recorded bytes", async () => {
     const { root, runtime, fake } = await setup();
@@ -92,8 +106,12 @@ describe("PM delta hydration on a resumed derive turn", () => {
       let firstPrompt = "";
       fake.script((req, ctx) => {
         const firstVisible = promptWithFolder(req);
-        expect(firstVisible).toContain("- open task files with status:");
-        expect(firstVisible).toContain("- u00 |");
+        expect(contextSection(firstVisible, "task_changes")).toContain(
+          "full open task list (no baseline paired with this session):",
+        );
+        expect(contextSection(firstVisible, "task_changes")).toContain(
+          "- u00 |",
+        );
         firstPrompt = firstVisible;
         ctx.writeOutcome(outcome({ summary: "first derive" }));
         return fakeTurnResult(req);
@@ -138,21 +156,23 @@ describe("PM delta hydration on a resumed derive turn", () => {
       expect(secondRun.status).toBe("done");
 
       // The visible ask scales with the changes, not the open-task count.
-      expect(Buffer.byteLength(secondPrompt, "utf8")).toBeLessThan(
-        Buffer.byteLength(firstPrompt, "utf8"),
+      const secondChanges = contextSection(secondPrompt, "task_changes");
+      expect(Buffer.byteLength(secondChanges, "utf8")).toBeLessThan(
+        Buffer.byteLength(contextSection(firstPrompt, "task_changes"), "utf8"),
       );
 
-      expect(secondPrompt).toContain(
-        "- task changes since the last accepted derive turn:",
+      expect(secondChanges).toContain(
+        "changes since the last accepted derive turn (unchanged open tasks omitted):",
       );
-      expect(secondPrompt).toContain("- added-task |");
-      expect(secondPrompt).toContain("(added)");
-      expect(secondPrompt).toContain(
+      expect(secondChanges).toContain("- added-task |");
+      expect(secondChanges).toContain("(added)");
+      expect(secondChanges).toContain(
         "- gone-task (removed from open: status now merged)",
       );
       const lineOf = (slug: string) =>
-        secondPrompt.split("\n").find((line) => line.includes(`- ${slug} |`)) ??
-        "";
+        secondChanges
+          .split("\n")
+          .find((line) => line.includes(`- ${slug} |`)) ?? "";
       expect(lineOf("status-task")).toContain("status was pending");
       expect(lineOf("deps-task")).toContain("deps were: u00");
       expect(lineOf("material-task")).toContain("material content changed");
@@ -203,17 +223,18 @@ describe("PM delta hydration on a resumed derive turn", () => {
         cwd: root,
       });
       expect(secondRun.status).toBe("done");
-      expect(secondPrompt).toContain(
-        "- task changes since the last accepted derive turn:",
+      const secondChanges = contextSection(secondPrompt, "task_changes");
+      expect(contextSection(secondPrompt, "existing_tasks")).toContain(
+        "- created |",
       );
-      expect(secondPrompt).not.toContain("status was new");
-      expect(secondPrompt).not.toContain("- created |");
+      expect(secondChanges).not.toContain("status was new");
+      expect(secondChanges).not.toContain("- created |");
     } finally {
       await cleanup(root);
     }
   });
 
-  it("renders the full list for a lost resume only when the de-novo ask is taken", async () => {
+  it("uses the unified ask for resumed and de-novo turns with a paired unchanged baseline", async () => {
     const { root, runtime, fake } = await setup();
     try {
       const pending = stateWith({ alpha: "pending" });
@@ -237,9 +258,10 @@ describe("PM delta hydration on a resumed derive turn", () => {
         cwd: root,
       });
       expect(second.status).toBe("done");
-      expect(resumed).not.toContain("- alpha |");
-      expect(denovo).toContain("- open task files with status:");
-      expect(denovo).toContain("- alpha |");
+      expect(contextSection(resumed, "existing_tasks")).toContain("- alpha |");
+      expect(contextSection(denovo, "existing_tasks")).toContain("- alpha |");
+      expect(contextSection(resumed, "task_changes")).toBe("");
+      expect(contextSection(denovo, "task_changes")).toBe("");
     } finally {
       await cleanup(root);
     }
@@ -304,7 +326,9 @@ describe("PM delta hydration baselines, fallbacks and scope", () => {
       });
       expect(rejected.status).toBe("exhausted");
       // The de novo retry renders the full list again.
-      expect(prompts.at(-1)).toContain("- open task files with status:");
+      expect(prompts.at(-1)).toContain(
+        "full open task list (no baseline paired with this session):",
+      );
       expect(prompts.at(-1)).toContain("- target |");
 
       let thirdPrompt = "";
@@ -320,9 +344,10 @@ describe("PM delta hydration baselines, fallbacks and scope", () => {
         cwd: root,
       });
       expect(thirdRun.status).toBe("done");
-      expect(thirdPrompt).toContain("- target |");
-      expect(thirdPrompt).toContain("status was pending");
-      expect(thirdPrompt).not.toContain("- keep |");
+      const thirdChanges = contextSection(thirdPrompt, "task_changes");
+      expect(thirdChanges).toContain("- target |");
+      expect(thirdChanges).toContain("status was pending");
+      expect(thirdChanges).not.toContain("- keep |");
     } finally {
       await cleanup(root);
     }
@@ -389,7 +414,9 @@ describe("PM delta hydration baselines, fallbacks and scope", () => {
         cwd: root,
       });
       expect(secondRun.status).toBe("done");
-      expect(secondPrompt).toContain("- open task files with status:");
+      expect(secondPrompt).toContain(
+        "full open task list (no baseline paired with this session):",
+      );
       expect(secondPrompt).toContain("- keep |");
     } finally {
       await cleanup(root);

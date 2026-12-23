@@ -83,6 +83,17 @@ function makeTurnPromptFor(
 ): TurnPreparation["promptFor"] {
   const resumedEligible =
     spec.session !== undefined && spec.foreignSession !== true;
+  const appendTemplateList = spec.appendTemplates ?? [];
+  const appendTemplates = appendTemplateList
+    .map((template) => prompts.render(template, renderVars))
+    .join("\n\n");
+  const appendTemplatePlaceholders = [
+    ...new Set(
+      appendTemplateList.flatMap((template) =>
+        prompts.placeholders(template, renderVars),
+      ),
+    ),
+  ];
   const askForVariant = (
     variant: PromptVariant,
     note?: string,
@@ -99,12 +110,21 @@ function makeTurnPromptFor(
         fragment,
         () => prompts.render(fragment, renderVars),
         note,
-        inlineOnly ? [] : prompts.placeholders(fragment, renderVars),
+        inlineOnly
+          ? []
+          : [
+              ...new Set([
+                ...prompts.placeholders(fragment, renderVars),
+                ...appendTemplatePlaceholders,
+              ]),
+            ],
         changes,
+        appendTemplates,
       ),
       onDelivered: baseline.onDelivered,
     };
   };
+  const causeMessages = [...(spec.appendMessages ?? [])];
   return (
     resumes: boolean,
     note?: string,
@@ -112,7 +132,7 @@ function makeTurnPromptFor(
   ): ChainInstruction => {
     if (resumes && resumedEligible) {
       const resumed = askForVariant("resumed", note, baseline.changes());
-      return appendCauseMessages(spec.appendMessages, {
+      return appendCauseMessages(causeMessages, {
         prompt: resumed.prompt,
         onDelivered: resumed.onDelivered,
         // Lazy: rendering writes the ask's files into the shared step folder.
@@ -139,10 +159,7 @@ function makeTurnPromptFor(
         spec.droppedSession !== undefined ||
         spec.priorSessionDropped === true);
     const variant: PromptVariant = hasPrior ? "resumed-denovo" : "initial";
-    return appendCauseMessages(
-      spec.appendMessages,
-      askForVariant(variant, note),
-    );
+    return appendCauseMessages(causeMessages, askForVariant(variant, note));
   };
 }
 

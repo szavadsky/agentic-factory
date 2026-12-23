@@ -163,6 +163,44 @@ function runsConfiguredPmFlow(): void {
   }, 90_000);
 }
 
+function appendsPmModeToConfiguredPmPrompt(): void {
+  it("appends the PM-mode sections to a configured step using the pm prompt", async () => {
+    const { repo, runtime, harness } = await pmFlowRuntime([
+      { id: "prea", prompt: "pm", alias: "pm" },
+      DERIVE,
+    ]);
+    try {
+      harness.script(
+        (req, ctx) => {
+          expect(promptWithFolder(req)).toContain("## Derive");
+          expect(promptWithFolder(req)).toContain("## Inputs");
+          ctx.writeOutcome(outcome({ summary: "ran the pm prompt" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "prea" }) },
+      );
+      harness.script(
+        (req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "derived alpha" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "pm" }) },
+      );
+
+      const result = await runPmFlow(runtime, {
+        iteration: 1,
+        state: derive([], []),
+        cwd: runtime.paths.goalCheckout,
+      });
+
+      expect(result.status).toBe("done");
+      expect(ranSteps(harness)).toEqual(["prea", "pm"]);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+}
+
 function runsConfigOnlyStepOnRole(): void {
   it("runs a config-only step on its resolved role alias", async () => {
     const { repo, runtime, harness } = await pmFlowRuntime([
@@ -346,6 +384,8 @@ function refusesPmFlowShape(): void {
 
 describe("configured PM flow", () => {
   runsConfiguredPmFlow();
+
+  appendsPmModeToConfiguredPmPrompt();
 
   runsConfigOnlyStepOnRole();
 

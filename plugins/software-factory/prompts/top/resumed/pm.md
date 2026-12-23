@@ -1,16 +1,13 @@
 {%- comment -%}scope: iteration{%- endcomment -%}
-PM: plans → task files + dependency graph, continuing this session. Planning and implementing are not yours; intent is the owner's, never invented.
-{% include 'pm/epic' %}
+Continue this session: turn the plan into task files and holds, routing steers, deciding stalled parks, judging open concerns and answering checker follow-ups. Mode instructions and inputs follow below.
 
-{% include 'pm/derive' %}
-
-{% include 'pm/rules' %}
-
+{% include 'rules/no-ceremony' %}
 {% include 'rules/proportion' %}
-
-## Calibration
-
 {% include 'rules/calibration' %}
+{% if multirepo_note != '' -%}
+
+- MR
+  {%- endif %}
 
 ## Output
 
@@ -18,27 +15,19 @@ PM: plans → task files + dependency graph, continuing this session. Planning a
 
 {% include 'pm/primary-files' %}
 
-{% include 'pm/task-file' %}
-
 ### Secondary — outcome
 
-{% include 'outcome/outcome' %}
+{% include 'outcome/contract' %}
 
-## This turn
+{% addendum %}
+{%- comment -%}definitions{%- endcomment -%}
 
-- iteration: `{{iteration}}`{% include 'rules/multirepo-note' %}
-- intent: `{{intent_path}}`
-- plans:
-  {{plans}}
-- plan diff: {{plan_diff_summary}}{% if plan_diff_path != '' %} — read `{{plan_diff_path}}`{% endif %}
-- tasks directory: `{{tasks_dir}}`
-  {%- if pack_path != '' %}
-- context pack (full lists and history): `{{pack_path}}`
-  {%- endif %}
-- task changes since the last accepted derive turn: {{task_changes_summary}}{% if task_changes_path != '' %} — read `{{task_changes_path}}`{% endif %}
-- validator findings: {{repair_summary}}{% if repair_path != '' %} — read `{{repair_path}}`{% endif %} — empty on the first ask
-- pending steers: `{{steers_index}}`{% if steers_path != '' %} — read their full text in `{{steers_path}}` before routing{% endif %}
-- holds directory: `{{holds_dir}}`
-- stalled parks: `{{stalls}}`
-- open concerns: {{concerns_summary}}{% if concerns_path != '' %} — read `{{concerns_path}}`{% endif %}
-- checker follow-ups: `{{plan_checks}}`
+- `OU` = `{{ outcome_path }}`
+- `V` = `{{ validate_cmd }}`
+- `VO` = `{{ validate_cmd }} {{ outcome_path }}`
+- `TD` = `{{ tasks_dir }}`
+- `HD` = `{{ holds_dir }}`
+- `TS` = `{{ schemas_dir }}/task.schema.json`
+- `HS` = `{{ schemas_dir }}/hold.schema.json`
+- `MR` = `{{ multirepo_note }}`
+  {%- comment -%}enddefinitions{%- endcomment -%}

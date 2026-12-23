@@ -73,6 +73,7 @@ export async function runPmTurn(
     await storePendingTurnSnapshot(runtime, pendingKey, input.snapshot);
   }
   try {
+    const vars = pmTurnVars(runtime, opts, input);
     return await runAgentTurn(runtime, {
       target,
       cwd: opts.cwd,
@@ -82,7 +83,8 @@ export async function runPmTurn(
         round: input.round,
         ...(epic ? { architect: epic } : {}),
       },
-      vars: pmTurnVars(runtime, opts, input),
+      vars,
+      appendTemplates: ["pm-mode"],
       expectation: KERNEL_TURN_STEPS.pm,
       outcomeSchema: kernelStepOutcomeSchema("pm"),
       pmCheck: input.check,

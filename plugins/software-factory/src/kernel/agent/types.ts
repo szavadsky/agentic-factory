@@ -93,6 +93,10 @@ export interface AgentTurnSpec {
    */
   appendMessages?: readonly string[];
   /**
+   * Template names rendered with the turn's prepared vars and appended as cause messages.
+   */
+  appendTemplates?: readonly string[];
+  /**
    * The session was started by another prompt and this turn's resumed
    * template is not written for it, so every leg sends the initial variant.
    * Producers mark known foreign reuse (trivial first implement on the front
