@@ -14,6 +14,7 @@ import path from "node:path";
 import { type PromptLibrary, shellQuote } from "../prompts.js";
 import type {
   PreparedFolderAsk,
+  RecordsRedactor,
   ReferencedChange,
 } from "./launch-folder-types.js";
 
@@ -143,6 +144,7 @@ export function renderPreparedAsk(
     variables?: readonly string[];
     /** Referenced files changed since the owner's last delivered launch. */
     changes?: readonly ReferencedChange[];
+    redact?: RecordsRedactor;
   },
 ): PreparedFolderAsk {
   const sections = preparedSections(
@@ -155,6 +157,7 @@ export function renderPreparedAsk(
       utf8Bytes(b.value) - utf8Bytes(a.value) || a.name.localeCompare(b.name),
   );
   const files: Record<string, string> = {};
+  const redact: RecordsRedactor = options.redact ?? ((text) => text);
   const byName = new Map<string, string>();
   for (const section of sections) {
     const relative = path.posix.join("context", `${section.name}.md`);
@@ -164,7 +167,7 @@ export function renderPreparedAsk(
       options.step,
       relative,
     );
-    files[relative] = section.value;
+    files[relative] = redact(section.value, files);
     byName.set(section.name, absolute);
   }
   let instruction = prompt;
@@ -195,14 +198,14 @@ export function renderPreparedAsk(
       "changes",
       `${index + 1}-${path.basename(change.path)}.diff`,
     );
-    files[relative] = change.diff;
+    files[relative] = redact(change.diff, files);
     const diffFile = path.join(
       options.folderPath,
       "steps",
       options.step,
       relative,
     );
-    return `- \`${change.path}\`: \`${diffFile}\``;
+    return `- \`${redact(change.path, files)}\`: \`${diffFile}\``;
   });
   const folderVars: Record<string, unknown> = {
     ...values,
@@ -212,10 +215,11 @@ export function renderPreparedAsk(
     validate_invocation: validateInvocation,
     changed_refs: changedRefs.join("\n"),
   };
-  const block = options.library
-    .render(LAUNCH_FOLDER_TEMPLATE, folderVars)
-    .trimEnd();
-  const filled = instruction.trimEnd();
+  const block = redact(
+    options.library.render(LAUNCH_FOLDER_TEMPLATE, folderVars).trimEnd(),
+    files,
+  );
+  const filled = redact(instruction.trimEnd(), files);
   return {
     instruction: block === "" ? filled : `${filled}\n\n${block}`,
     files,

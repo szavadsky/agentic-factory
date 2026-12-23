@@ -28,6 +28,7 @@ import {
   overflowed,
 } from "./chain.js";
 import { worktreeHasEdits } from "./chain-resume.js";
+import { deliveredOutcomeFile } from "./launch-folder-records.js";
 import { turnAskMapper } from "./turn-asks.js";
 import { settleLiveProcess } from "./turn-settle.js";
 import {
@@ -85,6 +86,8 @@ export async function retryOverflow(state: AgentTurnState): Promise<void> {
     return;
   // A half-delivered outcome from the failed attempt is not the retry's.
   fs.rmSync(state.outcomePath, { force: true });
+  if (state.launchFolder.outcomePath !== state.outcomePath)
+    fs.rmSync(state.launchFolder.outcomePath, { force: true });
   const retry = await callChain(
     state.runtime,
     state.spec,
@@ -111,7 +114,7 @@ async function readTurnOutcome(
 ): Promise<OutcomeSource | null> {
   const read = () =>
     readDeliveredOutcome(
-      state.outcomePath,
+      deliveredOutcomeFile(state.launchFolder.outcomePath, state.outcomePath),
       state.text,
       state.spec.outcomeSchema ?? outcomeSchema,
     );
@@ -268,7 +271,7 @@ function renderRepairPrompt(
     deliverable: state.deliverable,
     done_allowed: state.spec.expectation === "any" ? "true" : "false",
     findings: state.findings.map((f) => `- ${f}`).join("\n"),
-    outcome_path: state.outcomePath,
+    outcome_path: state.launchFolder.outcomePath,
     validate_cmd: state.launchFolder.validationCommand,
   };
   // The repair shows only the fields this turn can deliver, so a bare done

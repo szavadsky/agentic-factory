@@ -136,9 +136,7 @@ async function prepareTurn(
   started: TurnRecord,
 ): Promise<TurnPreparation> {
   const { timeouts: aliasTimeouts } = spec.target;
-  const renderVars: Record<string, unknown> = {
-    outcome_path: started.outcomePath,
-  };
+  const renderVars: Record<string, unknown> = {};
   // The first ask and every repair show the same filled example, narrowed
   // to the fields this step delivers.
   defineLazyPromptVar(renderVars, "outcome_schema", () =>
@@ -188,6 +186,7 @@ async function prepareTurn(
       spec.vars,
     ),
   });
+  renderVars.outcome_path = launchFolder.outcomePath;
   defineLazyPromptVar(
     renderVars,
     "outcome_schema_path",

@@ -376,7 +376,10 @@ hierarchy:
 - `presets` defines named calibration criteria appended to the shared
   calibration contract; the run layer's `preset` selects one.
 - `recordsGrant` names step ids whose sandboxed turns read the kernel records
-  root read-only; every other turn sees no records under it.
+  root read-only; every other turn sees no records under it. A step outside
+  the grant also gets a launch folder and prompt that never name the records
+  root: its outcome path is inside the launch folder, and the kernel copies
+  the delivered outcome into the turn's record.
 
 ## Run layer — `.factory/run.yaml` or `--run-config`
 
@@ -603,8 +606,10 @@ Every turn ask is assembled as a launch folder: the role render is the
 instruction (its prepared evidence values written as files under the folder
 and referenced by absolute path), and the overlayable
 `top/messages/launch-folder.md` block appended after it names the folder,
-manifest, outcome and validation command. The instruction templates overlay
-per file like any other template.
+manifest, outcome and validation command. For a step outside `recordsGrant`
+the folder and block name no records-root path; the turn writes its outcome
+inside the launch folder. The instruction templates overlay per file like
+any other template.
 
 A resumed turn's block also links a diff file for each file the agent reads by
 path (intent, plans, task file) that changed since the last launch delivered to

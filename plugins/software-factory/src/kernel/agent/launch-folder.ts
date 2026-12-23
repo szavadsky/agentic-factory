@@ -12,35 +12,26 @@ import { stringify as stringifyYaml } from "yaml";
 import { git } from "../../core/git/exec.js";
 import { fieldDescriptionsFromLibrary } from "../field-descriptions.js";
 import {
-  deliverablesForStep,
   invocationSchemaFile,
   invocationSchemas,
 } from "../invocation-schema.js";
 import type {
   DeliverableTarget,
-  InvocationSchemaContract,
   InvocationSchemaEntry,
 } from "../invocation-schema-types.js";
-import {
-  KERNEL_TURN_STEPS,
-  kernelStepOutcomeContract,
-  processStepOutcomeContract,
-} from "../outcome.js";
 import { type PromptLibrary, shellQuote } from "../prompts.js";
 import { MAIN_ARCHITECT } from "../tasks.js";
-import {
-  type GoalPaths,
-  type KernelRuntime,
-  outcomeSchema,
-  type RecordStart,
-} from "../types.js";
+import type { GoalPaths, KernelRuntime, RecordStart } from "../types.js";
 import { renderPreparedAsk } from "./launch-folder-ask.js";
+import { defaultInvocationContract } from "./launch-folder-contract.js";
+import { launchFolderRecords } from "./launch-folder-records.js";
 import { prepareFolderSync, writeTextSync } from "./launch-folder-store.js";
 import type {
   LaunchFolderIdentity,
   LaunchFolderMeta,
   LaunchFolderSessionOptions,
   PreparedFolderAsk,
+  RecordsRedactor,
   ReferencedChange,
 } from "./launch-folder-types.js";
 import {
@@ -141,6 +132,15 @@ export function launchFolderPath(
   );
 }
 
+/** One step's directory inside its identity's launch folder. */
+export function launchStepDir(
+  paths: Pick<GoalPaths, "worktreeRoot">,
+  identity: LaunchFolderIdentity,
+  step: string,
+): string {
+  return path.join(launchFolderPath(paths, identity), "steps", step);
+}
+
 /** Git HEAD of `cwd`, or undefined when `cwd` is not a readable git worktree. */
 export async function currentHeadCommit(
   cwd: string,
@@ -154,37 +154,6 @@ export async function currentHeadCommit(
   } catch {
     return undefined;
   }
-}
-
-function defaultInvocationContract(
-  options: LaunchFolderSessionOptions,
-): InvocationSchemaContract {
-  const isTaskStep = options.identity.kind === "task";
-  let resolved: ReturnType<typeof kernelStepOutcomeContract> | undefined;
-  if (Object.hasOwn(KERNEL_TURN_STEPS, options.step)) {
-    resolved = kernelStepOutcomeContract(
-      options.step as keyof typeof KERNEL_TURN_STEPS,
-    );
-  } else {
-    try {
-      resolved = processStepOutcomeContract(
-        options.step,
-        options.runtime.configs.process,
-      );
-    } catch {
-      resolved = undefined;
-    }
-  }
-  return {
-    step: options.step,
-    prompt: options.promptName,
-    expectation: resolved?.expectation ?? "any",
-    outcomeSchema: resolved?.schema ?? outcomeSchema,
-    isTaskStep,
-    requireChangeSummary: resolved?.requireChangeSummary ?? false,
-    extraFields: resolved?.extraFields ?? [],
-    deliverables: deliverablesForStep(options.step, options.promptName),
-  };
 }
 
 /** One turn's prepared launch folder handle and content writer. */
@@ -204,7 +173,8 @@ export class LaunchFolderSession {
   private readonly identity: LaunchFolderIdentity;
   private readonly step: string;
   private readonly promptName: string;
-  private readonly outcomePath: string;
+  readonly outcomePath: string;
+  private readonly redact?: RecordsRedactor;
   private readonly cwd: string;
   private readonly meta: LaunchFolderMeta;
   private readonly head?: string;
@@ -218,14 +188,20 @@ export class LaunchFolderSession {
     this.identity = options.identity;
     this.step = options.step;
     this.promptName = options.promptName;
-    this.outcomePath = options.outcomePath;
     this.cwd = options.cwd;
     this.meta = options.meta;
     this.head = options.head;
     this.library = options.library;
     this.folderPath = launchFolderPath(options.runtime.paths, options.identity);
     this.manifestPath = path.join(this.folderPath, "manifest.yaml");
-    this.stepDir = path.join(this.folderPath, "steps", options.step);
+    this.stepDir = launchStepDir(
+      options.runtime.paths,
+      options.identity,
+      options.step,
+    );
+    const records = launchFolderRecords(options, this.stepDir);
+    this.outcomePath = records.outcomePath;
+    this.redact = records.redact;
     this.schemasDir = path.join(this.stepDir, "schemas");
     this.outcomeSchemaPath = path.join(
       this.stepDir,
@@ -410,7 +386,8 @@ export class LaunchFolderSession {
   }
 
   private manifestText(values: Readonly<Record<string, unknown>>): string {
-    return stringifyYaml(this.manifestFor(values), { lineWidth: 0 });
+    const text = stringifyYaml(this.manifestFor(values), { lineWidth: 0 });
+    return this.redact ? this.redact(text) : text;
   }
 
   private writeManifest(
@@ -469,6 +446,7 @@ export class LaunchFolderSession {
       validationCommand: this.validationCommand,
       hasExtraDeliverables: this.deliverableTargets.length > 0,
       library: this.library,
+      ...(this.redact ? { redact: this.redact } : {}),
       ...(variables !== undefined ? { variables } : {}),
       ...(changes !== undefined ? { changes } : {}),
     });
@@ -486,6 +464,9 @@ export class LaunchFolderSession {
     } else {
       this.syncFiles(values, rendered.files);
     }
+    // A folder-local outcome sits below the step directory; agents expect its parent to exist, as a record's does.
+    if (this.outcomePath.startsWith(this.stepDir + path.sep))
+      fs.mkdirSync(path.dirname(this.outcomePath), { recursive: true });
     return rendered.instruction;
   }
 }

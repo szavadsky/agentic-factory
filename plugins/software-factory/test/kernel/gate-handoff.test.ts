@@ -3,10 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { task } from "./helpers.js";
+import { folderOf, promptWithFolder } from "./launch-folder-helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 describe("gate-handoff-log", () => {
   it("passes the checks result, tree and log to the reviewer", async () => {
@@ -76,9 +76,19 @@ describe("gate-handoff-log", () => {
         expect(prompts).toHaveLength(1);
         expect(prompts[0]).toContain(checks!.tree);
         const checksLog = runtime.store.records.checksLog(checks!);
-        expect(prompts[0]).toContain(checksLog);
-        expect(fs.existsSync(checksLog)).toBe(true);
-        expect(fs.existsSync(path.join(checksLog, "started.yaml"))).toBe(true);
+        // The reviewer is outside recordsGrant: it is pointed at a folder copy.
+        expect(prompts[0]).toContain(
+          path.join(
+            folderOf(prompts[0]!),
+            "steps",
+            "review",
+            "records",
+            path.basename(checksLog),
+          ),
+        );
+        expect(prompts[0]).not.toContain(checksLog);
+        // The visible ask includes the copied record's own files.
+        expect(prompts[0]).toContain("step: checks");
       },
     });
   }, 60_000);

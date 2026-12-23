@@ -21,6 +21,7 @@ import {
   writeTask,
 } from "./e2e-helpers.js";
 import { goalDirOfOutcome, recordStart } from "./helpers.js";
+import { STAGED_SCOUT_INGESTION } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -37,15 +38,6 @@ const SCOUT_INGESTION = [
   "  - { id: scout, prompt: scout, alias: pm, deliverable: code map, when: [bigger] }",
   "",
 ].join("\n");
-
-/** Ingestion with a custom scout step, whose record the recovery test stages. */
-const STAGED_SCOUT_INGESTION = {
-  ingestion: [
-    { id: "branch" },
-    { id: "front" },
-    { id: "scout", prompt: "scout", alias: "pm" },
-  ],
-};
 
 /** The e2e default with room for the resumed iteration and the goal's close. */
 const THREE_ITERATIONS = DEFAULT_RUN_YAML.replace(

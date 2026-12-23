@@ -217,7 +217,17 @@ describe("factory prompts --dry-run", () => {
 });
 
 describe("factory prompts records paths", () => {
+  it("withholds the records root from a non-granted dry-run render", async () => {
+    const result = await runPrompts(["--dry-run", "--repo", root]);
+
+    expect(result.code).toBe(0);
+    const records = resolveRoots(loadConfigs(root), root).recordsRoot;
+    expect(render(result.out, "digest")).not.toContain(records);
+    expect(render(result.out, "digest")).toContain("<records root withheld>");
+  }, 60_000);
+
   it("keeps the dry-run's records outside the artifact tree", async () => {
+    write(".factory/process.yaml", "recordsGrant: [digest, plancheck]\n");
     const result = await runPrompts(["--dry-run", "--repo", root]);
 
     expect(result.code).toBe(0);

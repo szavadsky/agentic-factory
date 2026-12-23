@@ -56,6 +56,7 @@ export interface LaunchFolderSessionOptions {
   identity: LaunchFolderIdentity;
   step: string;
   promptName: string;
+  /** Record outcome path; non-granted steps are given a folder-local outcome path instead. */
   outcomePath: string;
   cwd: string;
   meta: LaunchFolderMeta;
@@ -80,3 +81,13 @@ export interface ValidationScriptOptions {
   outcomePath?: string;
   deliverables?: readonly DeliverableTarget[];
 }
+
+/**
+ * Replaces the records root in a text. Given `files`, a named record file or
+ * record directory is also copied into it (step-folder relative) and the text
+ * points at the copy, so a step keeps what its ask hands it.
+ */
+export type RecordsRedactor = (
+  text: string,
+  files?: Record<string, string>,
+) => string;

@@ -2,8 +2,9 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { asLaunchTarget, resolveArtifactRoot } from "./config.js";
+import { asLaunchTarget, resolveArtifactRoot, resolveRoots } from "./config.js";
 import { renderPreparedAsk } from "./agent/launch-folder-ask.js";
+import { recordsRootRedactor } from "./agent/launch-folder-records.js";
 import { KERNEL_TURN_PROMPTS } from "./prompt-dry-run-names.js";
 import {
   dryRunInventoryLines,
@@ -228,6 +229,7 @@ const SAMPLE_OUTCOME_FINDING =
 function mappedAskText(
   configs: ConfigBundle,
   library: ReturnType<typeof loadPrompts>,
+  redactRecords: (text: string) => string,
   bareName: string,
   rendered: string,
   promptVars: Record<string, unknown>,
@@ -246,14 +248,18 @@ function mappedAskText(
       : path.join(goalDir, ".folders", bareName, "dry-run");
   const outcomePath =
     typeof promptVars.outcome_path === "string" ? promptVars.outcome_path : "";
+  const step = promptStepOf(configs, bareName);
+  const granted = configs.process.recordsGrant?.includes(step) ?? false;
+  const redact = granted ? undefined : redactRecords;
   const prepared = renderPreparedAsk(rendered, values, {
     folderPath,
     manifestPath: path.join(folderPath, "manifest.yaml"),
-    step: promptStepOf(configs, bareName),
+    step,
     outcomePath,
     validationCommand: validateCmd,
     library,
     variables,
+    ...(redact ? { redact } : {}),
   });
   const bodies = Object.entries(prepared.files)
     .sort(([a], [b]) => a.localeCompare(b))
@@ -295,6 +301,12 @@ function dryRunCore(
   const mappedPrompts = mappedPromptNames(configs);
   const configured = new Set<string>();
   addConfiguredPrompts(configured, configs);
+  const roots = resolveRoots(configs, target);
+  const redactRecords = recordsRootRedactor(roots.recordsRoot, [
+    target.root,
+    roots.worktreeRoot,
+    goal,
+  ]);
   const renderOne = (entry: {
     renderName: string;
     bareName: string;
@@ -336,6 +348,7 @@ function dryRunCore(
         ? mappedAskText(
             configs,
             library,
+            redactRecords,
             bareName,
             rendered,
             promptVars,

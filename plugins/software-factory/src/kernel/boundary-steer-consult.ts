@@ -61,7 +61,6 @@ export async function steeredConsult(
     checkout: runtime.paths.goalCheckout,
     pack_path: runtime.store.pathOf({ area: "goal", rel: pack.rel }),
     digest_path: opts.digestPath ?? "",
-    outcome_path: outcomePath,
     // The child copies its own epic outcome shape, not the renderer's
     // default implementer example.
     outcome_schema: outcomeExampleVar(
@@ -92,6 +91,7 @@ export async function steeredConsult(
       deliverables: ["outcome"],
     },
   });
+  vars.outcome_path = folder.outcomePath;
   vars.outcome_schema_path = folder.outcomeSchemaPath;
   vars.validate_cmd = folder.validationCommand;
   const prompts = runtime.prompts.child(vars);
@@ -107,7 +107,7 @@ export async function steeredConsult(
     plan,
     planBefore: snapshotPlan(plan.path),
     name: subarchitectName(epic),
-    outcomePath,
+    outcomePath: folder.outcomePath,
     prompt,
     promptBytes: Buffer.byteLength(prompt, "utf8"),
     folderPath: folder.folderPath,
