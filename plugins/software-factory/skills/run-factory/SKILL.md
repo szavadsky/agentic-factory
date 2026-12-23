@@ -5,10 +5,12 @@ description: Operate the software factory on a target repository — place the i
 
 # Run the factory
 
-CLI: `bun bin/factory.ts` from the plugin directory; goal commands need
-`--repo <target>` and `--goal <kebab-name>`. State derives from the goal's task
-files and append-only records in the configured artifact store (default: plain
-folder); no daemon or state file to repair.
+CLI: `factory` after `bun add -g github:szavadsky/agentic-factory` (or
+`bunx -p github:szavadsky/agentic-factory factory`); in a source checkout
+run `bun bin/factory.ts` from the plugin directory. Goal commands need
+`--repo <target>` and `--goal <kebab-name>`. State derives from the goal's
+task files and append-only records in the configured artifact store
+(default: plain folder); no daemon or state file to repair.
 
 ## 1. Intent placement
 
@@ -98,7 +100,10 @@ watch it until the first turn dispatches.
 
 ## Release install
 
-- Released plugin: download `software-factory-<version>.tar.gz` from GitHub
+- Install in one line with Bun: `bun add -g github:szavadsky/agentic-factory`
+  (pin `#v<version>`), or `omp plugin install github:szavadsky/agentic-factory`
+  for the omp plugin; run the installed `factory` command.
+- Released tarball: download `software-factory-<version>.tar.gz` from GitHub
   release `v<version>` (`gh release download v<version> -R szavadsky/agentic-factory`),
   extract it, and run `bun <plugin-dir>/bin/factory.js` (Bun only); in a source
   checkout run `bun bin/factory.ts` from the plugin directory. The

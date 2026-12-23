@@ -1,1 +1,0 @@
-- The tests gate runner now reserves bounded retry headroom for its single focused retry of red files (120s default, capped at 25% of smaller external timeouts) so a long sweep cannot starve retry; retry timeouts are now reported as retry deadline exhaustion separately from sweep timeouts, while default `--suite` green sweep bounds remain 600s.

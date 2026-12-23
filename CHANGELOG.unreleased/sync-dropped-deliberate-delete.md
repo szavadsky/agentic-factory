@@ -1,1 +1,0 @@
-- Branch sync no longer reports a task's later delete, move or revert of a file as a dropped goal edit when the sync merge itself kept that edit.

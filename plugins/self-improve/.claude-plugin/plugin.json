@@ -6,8 +6,13 @@
   "author": {
     "name": "Vyacheslav Zavadsky"
   },
-  "repository": "https://github.com/szavadsky/agentic-swarm",
+  "repository": "https://github.com/szavadsky/agentic-factory",
   "license": "MIT",
-  "keywords": ["orchestration", "agents", "self-improvement", "runbook"],
+  "keywords": [
+    "orchestration",
+    "agents",
+    "self-improvement",
+    "runbook"
+  ],
   "skills": "./skills/"
 }

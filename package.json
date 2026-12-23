@@ -1,9 +1,32 @@
 {
   "name": "agentic-swarm",
+  "version": "2.1.0",
+  "bin": {
+    "factory": "./plugins/software-factory/bin/factory.ts"
+  },
+  "omp": {
+    "name": "software-factory",
+    "description": "Agentic software factory: intent, planning, bounded task iterations with review, worktrees, status and dashboard."
+  },
   "private": true,
   "packageManager": "bun@1.4.5",
   "scripts": {
     "lsp:schemas": "bun plugins/software-factory/bin/factory.ts schemas --out plugins/software-factory/config/schemas"
+  },
+  "dependencies": {
+    "@osdlc/file-lock": "^0.5.0",
+    "ajv-draft-04": "^1.0.0",
+    "ctrf": "^0.6.0",
+    "diff": "^9.0.0",
+    "junit-to-ctrf": "^0.2.1",
+    "liquidjs": "^10.31.0",
+    "loglevel": "^1.9.2",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "optionalDependencies": {
+    "@agentclientprotocol/claude-agent-acp": "^0.118.1",
+    "@agentclientprotocol/codex-acp": "^2.16.1"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

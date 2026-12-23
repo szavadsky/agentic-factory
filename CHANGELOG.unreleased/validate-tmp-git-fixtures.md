@@ -1,1 +1,0 @@
-- Launch-root discovery honors `GIT_CEILING_DIRECTORIES` (skipping empty, relative, and unresolvable entries) and `validate` test fixtures set the ceiling to their temp parent so a stray `.git` above `TMPDIR` never turns standalone config checks into repo checks.

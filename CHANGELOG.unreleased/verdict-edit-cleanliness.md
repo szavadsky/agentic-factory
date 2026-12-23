@@ -1,1 +1,0 @@
-- A non-authoring verdict turn (review, adjudicator or decider) that changes the tree now raises a `verdict-edit` decider signal before landing; the stray edit stays in branch history but cannot ride approval into the squash until the author restores the judged tree or the decider records its justification.

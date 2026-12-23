@@ -1,1 +1,0 @@
-- Slow test suites no longer turn red on a busy host: a `--suite` run now allows 1800 s by default (previously 600 s), the `agent-flow` and `merge-landing` gates allow 1800 s (previously 900 s), and spawn-heavy cases carry longer per-test budgets.

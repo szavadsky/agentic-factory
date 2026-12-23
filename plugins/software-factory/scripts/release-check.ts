@@ -13,6 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { packRelease } from "./pack-release.js";
 import { stampScratchOwner } from "../src/core/scratch-owner.js";
+import { walkFiles } from "../src/core/files.js";
 import {
   changelogSection,
   compareVersions,
@@ -167,6 +168,167 @@ function checkUnreleased(root: string, problems: string[]): void {
   }
 }
 
+function isPackageJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function sameDependencyMap(left: unknown, right: unknown): boolean {
+  const normalize = (value: unknown): Record<string, unknown> | undefined => {
+    if (value === undefined || value === null) return {};
+    if (!isPackageJsonObject(value)) return undefined;
+    return value;
+  };
+  const a = normalize(left);
+  const b = normalize(right);
+  if (a === undefined || b === undefined) return false;
+  const aKeys = Object.keys(a).sort();
+  const bKeys = Object.keys(b).sort();
+  if (aKeys.length !== bKeys.length) return false;
+  for (let i = 0; i < aKeys.length; i++) {
+    const key = aKeys[i] as string;
+    if (key !== (bKeys[i] as string)) return false;
+    if (String(a[key]) !== String(b[key])) return false;
+  }
+  return true;
+}
+
+function repoRelative(root: string, file: string): string {
+  return path.relative(root, file).split(path.sep).join("/");
+}
+
+function skillMirrorProblems(
+  root: string,
+  pluginDir: string,
+  problems: string[],
+): void {
+  const rootSkills = path.join(root, "skills");
+  const pluginSkills = path.join(pluginDir, "skills");
+  const rootFiles = new Set(
+    walkFiles(rootSkills, () => true).map((file) =>
+      path.relative(rootSkills, file).split(path.sep).join("/"),
+    ),
+  );
+  const pluginFiles = walkFiles(pluginSkills, () => true).map((file) =>
+    path.relative(pluginSkills, file).split(path.sep).join("/"),
+  );
+  const pluginSet = new Set(pluginFiles);
+  for (const rel of pluginFiles) {
+    const source = path.join(pluginSkills, rel);
+    const mirror = path.join(rootSkills, rel);
+    if (!rootFiles.has(rel)) {
+      problems.push(
+        `skills/${rel} is missing from the root mirror (copy of plugins/software-factory/skills/${rel})`,
+      );
+      continue;
+    }
+    if (!fs.readFileSync(mirror).equals(fs.readFileSync(source))) {
+      problems.push(
+        `skills/${rel} differs from plugins/software-factory/skills/${rel}`,
+      );
+    }
+  }
+  for (const rel of rootFiles) {
+    if (!pluginSet.has(rel)) {
+      problems.push(
+        `skills/${rel} has no plugins/software-factory/skills/${rel} source`,
+      );
+    }
+  }
+}
+
+function readRootPackage(
+  root: string,
+  problems: string[],
+): Record<string, unknown> | undefined {
+  const file = path.join(root, "package.json");
+  if (!fs.existsSync(file)) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (error) {
+    problems.push(
+      `root package.json is not valid JSON: ${(error as Error).message}`,
+    );
+    return undefined;
+  }
+  if (!isPackageJsonObject(parsed)) {
+    problems.push("root package.json is not an object");
+    return undefined;
+  }
+  return parsed;
+}
+
+function rootPackageShapeProblems(
+  root: string,
+  pkg: Record<string, unknown>,
+  version: string,
+  problems: string[],
+): void {
+  if (pkg.version !== version) {
+    problems.push(
+      `root package.json version ${typeof pkg.version === "string" ? pkg.version : String(pkg.version)} does not match plugin manifest version ${version}`,
+    );
+  }
+  if (!isPackageJsonObject(pkg.omp)) {
+    problems.push(`root package.json "omp" is missing or not an object`);
+  }
+  const factoryBin = isPackageJsonObject(pkg.bin) ? pkg.bin.factory : undefined;
+  if (typeof factoryBin !== "string" || factoryBin.length === 0) {
+    problems.push(`root package.json bin.factory is missing`);
+    return;
+  }
+  const target = path.resolve(root, factoryBin);
+  if (!fs.existsSync(target) || !fs.statSync(target).isFile()) {
+    problems.push(
+      `root package.json bin.factory target does not exist: ${repoRelative(root, target)}`,
+    );
+  }
+}
+
+function pluginPackageDependencies(
+  pluginDir: string,
+  problems: string[],
+): Record<string, unknown> | undefined {
+  const file = path.join(pluginDir, "package.json");
+  if (!fs.existsSync(file)) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (error) {
+    problems.push(
+      `plugin package.json is not valid JSON: ${(error as Error).message}`,
+    );
+    return undefined;
+  }
+  if (!isPackageJsonObject(parsed)) {
+    problems.push("plugin package.json is not an object");
+    return undefined;
+  }
+  return parsed;
+}
+
+function checkRootInstall(
+  root: string,
+  pluginDir: string,
+  version: string,
+  problems: string[],
+): void {
+  const rootPkg = readRootPackage(root, problems);
+  if (rootPkg === undefined) return;
+  rootPackageShapeProblems(root, rootPkg, version, problems);
+  const pluginPkg = pluginPackageDependencies(pluginDir, problems);
+  if (pluginPkg !== undefined) {
+    for (const field of ["dependencies", "optionalDependencies"] as const) {
+      if (!sameDependencyMap(rootPkg[field], pluginPkg[field])) {
+        problems.push(
+          `root package.json ${field} do not match plugin package.json ${field}`,
+        );
+      }
+    }
+  }
+  skillMirrorProblems(root, pluginDir, problems);
+}
+
 function smokePacked(pack: PackResult, problems: string[]): void {
   const cli = path.join(pack.dir, "bin", "factory.js");
   if (!fs.existsSync(cli)) {
@@ -248,6 +410,9 @@ export function releaseCheckProblems(
   }
   if (options.allowUnreleased !== true) {
     checkUnreleased(resolvedRoot, problems);
+  }
+  if (version !== undefined) {
+    checkRootInstall(resolvedRoot, pluginDir, version, problems);
   }
   if (version !== undefined && options.skipPack !== true) {
     checkPack(pluginDir, version, options, problems);

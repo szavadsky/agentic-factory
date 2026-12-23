@@ -1,1 +1,0 @@
-- Self-run QA now runs opencode on the free SubQ Savant 1.4 model at max effort, with the OpenCode Go free route as its fallback, replacing the quota-exhausted Muse Ember bindings.
