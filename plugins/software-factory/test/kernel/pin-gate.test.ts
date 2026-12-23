@@ -5,14 +5,14 @@ import os from "node:os";
 import path from "node:path";
 import yaml from "yaml";
 import { writePinGate } from "../../src/cli/commands/promote.js";
-import { parseCliArgs } from "../../src/cli/dispatch.js";
+import { statusGoal } from "../../src/cli/commands/goal.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { pinsRoot } from "../../src/kernel/pins-root.js";
 import {
   PIN_GATE_FILE,
   pinBuildOf,
   pinGateSchema,
-  pinRefusal,
+  pinFinding,
 } from "../../src/kernel/preflight/pin.js";
 import type { PinGate } from "../../src/kernel/preflight/types.js";
 import { createFolderStore } from "../../src/kernel/store.js";
@@ -126,36 +126,25 @@ function runPin(
   return { code: result.status, err: result.stderr };
 }
 
-function overrideRecord(
-  recordsDir: string,
-): { cause?: { detail?: string } } | undefined {
-  return fs
-    .readdirSync(recordsDir)
-    .filter((name) => name.endsWith("-pin-gate-override-r1"))
-    .map(
-      (name) =>
-        yaml.parse(
-          fs.readFileSync(path.join(recordsDir, name, "end.yaml"), "utf8"),
-        ) as { cause?: { detail?: string } },
-    )[0];
-}
-
 describe("pin gate record", () => {
-  it("passes an all-pass pin and names the red gates", () => {
+  it("passes an all-pass pin and warns with the red gates", () => {
     const root = tmpDir("factory-pin-read-");
     try {
       const build = pinDir(root);
-      expect(pinRefusal(build)).toBeUndefined();
+      expect(pinFinding(build)).toBeUndefined();
 
       writeGate(build, { typecheck: "fail" });
-      const typecheckRed = pinRefusal(build)!;
-      expect(typecheckRed).toContain(`pin ${build} cannot launch`);
-      expect(typecheckRed).toContain("gate red: typecheck fail");
-      expect(typecheckRed).not.toContain("tests fail");
-      expect(typecheckRed).toContain("--pin-gate-override");
+      const typecheckRed = pinFinding(build)!;
+      expect(typecheckRed.refuses).toBe(false);
+      expect(typecheckRed.message).toContain(
+        `pin ${build} gate red: typecheck fail`,
+      );
+      expect(typecheckRed.message).not.toContain("tests fail");
 
       writeGate(build, { typecheck: "fail", tests: "fail" });
-      expect(pinRefusal(build)).toContain("typecheck fail, tests fail");
+      expect(pinFinding(build)?.message).toContain(
+        "typecheck fail, tests fail",
+      );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -165,12 +154,12 @@ describe("pin gate record", () => {
     const root = tmpDir("factory-pin-missing-");
     try {
       const build = pinDir(root, REV, null);
-      const refusal = pinRefusal(build)!;
-      expect(refusal).toContain(
+      const finding = pinFinding(build)!;
+      expect(finding.refuses).toBe(true);
+      expect(finding.message).toContain(
         `pin ${build} cannot launch: gate.yaml is missing`,
       );
-      expect(refusal).toContain("built before the gate record");
-      expect(refusal).toContain("--pin-gate-override");
+      expect(finding.message).toContain("built before the gate record");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -180,17 +169,21 @@ describe("pin gate record", () => {
 describe("pin gate record validation", () => {
   it("refuses an unreadable, malformed or copied record instead of trusting it", () => {
     const root = tmpDir("factory-pin-bad-");
+    const refused = (problem: string) => ({
+      refuses: true,
+      message: expect.stringContaining(problem),
+    });
     try {
       const build = pinDir(root);
       fs.writeFileSync(path.join(build, PIN_GATE_FILE), "{not: yaml", "utf8");
-      expect(pinRefusal(build)).toContain("gate.yaml is invalid");
+      expect(pinFinding(build)).toEqual(refused("gate.yaml is invalid"));
 
       writeGate(build, { typecheck: "maybe" as PinGate["typecheck"] });
-      expect(pinRefusal(build)).toContain("gate.yaml is invalid");
+      expect(pinFinding(build)).toEqual(refused("gate.yaml is invalid"));
 
       writeGate(build, { rev: "deadbeefcafe" });
-      expect(pinRefusal(build)).toContain(
-        `records rev deadbeefcafe, not this build ${REV}`,
+      expect(pinFinding(build)).toEqual(
+        refused(`records rev deadbeefcafe, not this build ${REV}`),
       );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
@@ -212,7 +205,7 @@ describe("pin gate record validation", () => {
         tests: "fail",
       });
       expect(Date.parse(gate.at)).toBeGreaterThan(Date.now() - 60_000);
-      expect(pinRefusal(build)).toContain("gate red: tests fail");
+      expect(pinFinding(build)?.message).toContain("gate red: tests fail");
 
       expect(() =>
         writePin(build, "maybe" as PinGate["typecheck"], "pass"),
@@ -220,18 +213,6 @@ describe("pin gate record validation", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  });
-});
-
-describe("pin gate override flag", () => {
-  it("requires a reason and trims it", () => {
-    expect(
-      parseCliArgs(["run", "--pin-gate-override", " owner ruling "])
-        .pinGateOverride,
-    ).toBe("owner ruling");
-    expect(() => parseCliArgs(["run", "--pin-gate-override"])).toThrow(
-      "--pin-gate-override requires a reason",
-    );
   });
 });
 
@@ -291,56 +272,47 @@ describe("factory run under a pin gate", () => {
     }
   }, 60_000);
 
-  it("refuses a red pin before it writes any goal artifact", async () => {
+  it("refuses a pin with no gate record before it writes any goal artifact", async () => {
     const root = tmpDir("factory-pin-refuse-");
     const goal = makeGoal();
     try {
-      const build = pinDir(root, REV, { tests: "fail" });
       await expect(
         runGoal({
           repo: goal.repo.dir,
           goal: "demo",
           iterations: 1,
-          pinBuild: build,
+          pinBuild: pinDir(root, REV, null),
           harnesses: { fake: doneHarness() },
           priceSource: testPriceSource(goal.repo.dir),
         }),
-      ).rejects.toThrow(/gate red: tests fail/);
+      ).rejects.toThrow(/gate\.yaml is missing/);
       expect(fs.existsSync(path.join(goal.goalDir, "records"))).toBe(false);
     } finally {
       cleanup(goal);
       fs.rmSync(root, { recursive: true, force: true });
     }
   }, 60_000);
-});
 
-describe("pin gate override record", () => {
-  it("runs the goal to done under a red pin and records the reason", async () => {
-    const root = tmpDir("factory-pin-override-");
+  it("launches a red pin and shows the red gate as a status warning", async () => {
+    const root = tmpDir("factory-pin-red-");
     const goal = makeGoal();
+    const priceSource = testPriceSource(goal.repo.dir);
     try {
+      const build = pinDir(root, REV, { typecheck: "fail" });
       const result = await runGoal({
         repo: goal.repo.dir,
         goal: "demo",
         iterations: 1,
-        pinBuild: pinDir(root, REV, { typecheck: "fail" }),
-        pinGateOverride: "known red snapshot test, owner promotion ruling",
+        pinBuild: build,
         harnesses: { fake: doneHarness() },
-        priceSource: testPriceSource(goal.repo.dir),
+        priceSource,
       });
-      // The override carries the run past the red gate to a real outcome.
       expect(result.stop).toBe("done");
-
+      const status = await statusGoal(goal.repo.dir, "demo", { priceSource });
+      expect(status.preflightWarnings).toEqual([
+        expect.stringContaining(`pin ${build} gate red: typecheck fail`),
+      ]);
       const records = await recordsIn(goal.recordsDir);
-      const override = records.find(
-        (record) => record.step === "pin-gate-override",
-      );
-      expect(override?.iteration).toBe(0);
-      expect(override?.endedAt).toBeDefined();
-      expect(override?.cause?.detail).toContain(
-        "known red snapshot test, owner promotion ruling",
-      );
-      expect(override?.cause?.detail).toContain("gate red: typecheck fail");
       expect(records.some((record) => record.actor === "agent")).toBe(true);
     } finally {
       cleanup(goal);
@@ -360,7 +332,6 @@ describe("factory run, the binary", () => {
         const { code, err } = runPin(pin, goal);
         expect(code).toBe(1);
         expect(err).toContain(`pin ${pin} cannot launch: gate.yaml is missing`);
-        expect(err).toContain("--pin-gate-override");
         expect(fs.existsSync(path.join(goal.goalDir, "records"))).toBe(false);
       } finally {
         cleanup(goal);
@@ -371,7 +342,7 @@ describe("factory run, the binary", () => {
   );
 
   it.skipIf(process.platform === "win32")(
-    "exits non-zero with the red gates when its pin is recorded red",
+    "warns with the red gates and goes on to pre-flight when its pin is recorded red",
     () => {
       const root = tmpDir("factory-pin-cli-red-");
       const goal = makeGoal();
@@ -379,37 +350,12 @@ describe("factory run, the binary", () => {
         const pin = fakePin(path.join(root, "pins"), REV);
         writeGate(pin, { typecheck: "pass", tests: "fail" });
         const { code, err } = runPin(pin, goal);
-        expect(code).toBe(1);
+        expect(err).toContain("preflight warning: pin");
         expect(err).toContain("gate red: tests fail");
-      } finally {
-        cleanup(goal);
-        fs.rmSync(root, { recursive: true, force: true });
-      }
-    },
-    60_000,
-  );
-});
-
-describe("pin gate override, the binary", () => {
-  it.skipIf(process.platform === "win32")(
-    "continues past the refusal and records the reason",
-    () => {
-      const root = tmpDir("factory-pin-cli-override-");
-      const goal = makeGoal();
-      try {
-        const pin = fakePin(path.join(root, "pins"), REV);
-        writeGate(pin, { typecheck: "fail" });
-        const { code, err } = runPin(pin, goal, [
-          "--pin-gate-override",
-          "known red snapshot test, owner promotion ruling",
-        ]);
-        // The fake harness is not registered in a real launch: pre-flight stops
-        // after the override record proves the pin check was passed.
+        // The fake harness is not registered in a real launch: pre-flight,
+        // which runs after the pin check, is what stops it.
         expect(code).toBe(1);
         expect(err).toContain("pre-flight refused");
-        expect(overrideRecord(goal.recordsDir)?.cause?.detail).toContain(
-          "known red snapshot test, owner promotion ruling",
-        );
       } finally {
         cleanup(goal);
         fs.rmSync(root, { recursive: true, force: true });

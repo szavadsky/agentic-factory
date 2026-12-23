@@ -212,18 +212,6 @@ export const dir: ValueOptionSpec = {
   },
 };
 
-export const pinGateOverride: ValueOptionSpec = {
-  type: "string",
-  flag: "--pin-gate-override",
-  value: "<reason>",
-  description:
-    "Launch from a missing or red pin, settle prompt-contract preflight findings, and record the reason",
-  apply: (result, value) => {
-    if (!value.trim()) throw new Error("--pin-gate-override requires a reason");
-    result.pinGateOverride = value.trim();
-  },
-};
-
 export const intent: ValueOptionSpec = {
   type: "string",
   flag: "--intent",
@@ -440,7 +428,6 @@ export const OPTIONS: readonly OptionSpec[] = [
   probe,
   launch,
   dir,
-  pinGateOverride,
   task,
   merge,
   reason,

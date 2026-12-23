@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { promotePin, writePinGate } from "../../src/cli/commands/promote.js";
-import { pinRefusal } from "../../src/kernel/preflight/pin.js";
+import { pinFinding } from "../../src/kernel/preflight/pin.js";
 import { gateAt } from "../helpers/pin-gate.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
@@ -107,7 +107,7 @@ describe("promote gates a clean export", () => {
         lint: "pass",
         schemaValidation: "pass",
       });
-      expect(pinRefusal(build)).toBeUndefined();
+      expect(pinFinding(build)).toBeUndefined();
       expect(fs.existsSync(path.join(build, "UNCOMMITTED.txt"))).toBe(false);
       expect(fs.realpathSync(path.join(pins, "current"))).toBe(
         fs.realpathSync(build),
@@ -159,7 +159,7 @@ describe("promote prunes old builds", () => {
       expect(builds.length).toBe(1);
       const current = fs.realpathSync(path.join(pins, "current"));
       expect(current).toBe(path.join(pins, builds[0] ?? ""));
-      expect(pinRefusal(current)).toBeUndefined();
+      expect(pinFinding(current)).toBeUndefined();
     } finally {
       repo.cleanup();
       fs.rmSync(pins, { recursive: true, force: true });
@@ -183,7 +183,7 @@ describe("promote treats an empty environment as unset", () => {
         .filter((name) => name !== "current" && !name.startsWith("."));
       expect(builds.length).toBe(5);
       expect(
-        pinRefusal(fs.realpathSync(path.join(pins, "current"))),
+        pinFinding(fs.realpathSync(path.join(pins, "current"))),
       ).toBeUndefined();
     } finally {
       repo.cleanup();
@@ -216,7 +216,7 @@ describe("promote runs every declared gate", () => {
         lint: "pass",
         schemaValidation: "pass",
       });
-      expect(pinRefusal(build)).toContain("gate red: format fail");
+      expect(pinFinding(build)?.message).toContain("gate red: format fail");
       // A red build is recorded, never linked: the launch would read this pin.
       expect(fs.realpathSync(path.join(pins, "current"))).toBe(
         fs.realpathSync(green),
@@ -240,7 +240,7 @@ describe("promote runs every declared gate", () => {
         expect(await runPromote(repo, pins)).toBe(1);
         const build = path.join(pins, rev);
         expect(gateAt(build)[key]).toBe("fail");
-        expect(pinRefusal(build)).toContain("gate red");
+        expect(pinFinding(build)?.message).toContain("gate red");
         expect(fs.existsSync(path.join(pins, "current"))).toBe(false);
       } finally {
         repo.cleanup();

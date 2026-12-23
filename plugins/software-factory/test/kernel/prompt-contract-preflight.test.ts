@@ -4,6 +4,7 @@ import path from "node:path";
 import { statusGoal } from "../../src/cli/commands/goal.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { preflight } from "../../src/kernel/preflight.js";
+import { createFolderStore } from "../../src/kernel/store.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { cleanup, doneHarness, makeGoal } from "./e2e-helpers.js";
 import {
@@ -21,6 +22,11 @@ function writeOverlay(repoDir: string, relative: string, text: string): string {
   return file;
 }
 
+/** The warnings preflight returns for a launch it lets through. */
+async function promptFindings(input: Parameters<typeof preflight>[0]) {
+  return (await preflight(input)).promptFindings ?? [];
+}
+
 const VALID_TOP = [
   "Do TASKFILE in W.",
   "{%- comment -%}definitions{%- endcomment -%}",
@@ -31,7 +37,7 @@ const VALID_TOP = [
 ].join("\n");
 
 describe("prompt contract in launch preflight", () => {
-  it("stops a launch on a broken overlay top, naming its file", async () => {
+  it("warns on an overlay top without a definitions block, naming its file", async () => {
     const f = await preflightFixture();
     try {
       const file = writeOverlay(
@@ -40,8 +46,7 @@ describe("prompt contract in launch preflight", () => {
         "Broken prompt without a definitions block {{ task_path }}\n",
       );
       f.repo.commit("broken prompt overlay");
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual(
+      expect(await promptFindings(f.input)).toContainEqual(
         expect.objectContaining({
           file,
           key: "definitions-block",
@@ -52,7 +57,7 @@ describe("prompt contract in launch preflight", () => {
     }
   });
 
-  it("renders every field file, stopping on a broken overlay field file by name", async () => {
+  it("renders every field file, warning on a broken overlay field file by name", async () => {
     const f = await preflightFixture();
     try {
       const file = writeOverlay(
@@ -61,8 +66,7 @@ describe("prompt contract in launch preflight", () => {
         "Broken field description {{ nope }}\n",
       );
       f.repo.commit("broken field overlay");
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual(
+      expect(await promptFindings(f.input)).toContainEqual(
         expect.objectContaining({
           file,
           key: "field-bijection",
@@ -84,7 +88,7 @@ describe("prompt contract in launch preflight", () => {
     }
   });
 
-  it("reports a missing include in an overlay shadowing a shipped partial, naming the overlay file", async () => {
+  it("refuses a missing include that required prompts need, naming the overlay file", async () => {
     const f = await preflightFixture();
     try {
       const file = writeOverlay(
@@ -97,7 +101,7 @@ describe("prompt contract in launch preflight", () => {
       expect(err.findings).toContainEqual(
         expect.objectContaining({
           file,
-          key: "orphan-include",
+          key: "required-prompt",
           message: expect.stringContaining("rules/absent-partial"),
         }),
       );
@@ -140,8 +144,7 @@ describe("prompt contract in launch preflight", () => {
       write("project_type");
       expect(await preflight(f.input)).toBeDefined();
       const file = write("project_typo");
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual(
+      expect(await promptFindings(f.input)).toContainEqual(
         expect.objectContaining({ file, key: "field-bijection" }),
       );
     } finally {
@@ -149,88 +152,276 @@ describe("prompt contract in launch preflight", () => {
     }
   });
 
-  it("settles only prompt-contract findings under the launch override and returns them", async () => {
+  it("refuses a required role's top that cannot be rendered, naming it", async () => {
     const f = await preflightFixture();
     try {
       const file = writeOverlay(
         f.repo.dir,
         "prompts/top/initial/implementer.md",
-        "Broken prompt without a definitions block {{ task_path }}\n",
+        "Do {{ no_such_variable }}.\n",
       );
-      f.repo.commit("broken prompt overlay");
-      const result = await preflight({
-        ...f.input,
-        launchOverride: "owner accepts the prompt risk",
-      });
-      expect(result.overridden).toContainEqual(
-        expect.objectContaining({
-          file,
-          key: "definitions-block",
-          scope: "prompt-contract",
-        }),
+      f.repo.commit("unrenderable top");
+      const err = await preflightRefusal(f.input);
+      expect(err.findings).toContainEqual(
+        expect.objectContaining({ file, key: "required-prompt" }),
       );
-      const blocked = await preflightRefusal({
-        ...f.input,
-        harnesses: new Map(),
-        launchOverride: "owner accepts the prompt risk",
-      });
-      expect(
-        blocked.findings.some((finding) => finding.scope !== "prompt-contract"),
-      ).toBe(true);
+      expect(err.findings.every((finding) => !finding.scope)).toBe(true);
     } finally {
       f.repo.cleanup();
     }
   });
 
-  it("shows an overridden prompt finding and reason in status", async () => {
+  it("names the include that breaks a required top, not the top", async () => {
+    const f = await preflightFixture();
+    try {
+      const file = writeOverlay(
+        f.repo.dir,
+        "prompts/include/rules/calibration.md",
+        "{{ no_such_variable }}\n",
+      );
+      f.repo.commit("unrenderable include");
+      const err = await preflightRefusal(f.input);
+      expect(err.findings).toContainEqual(
+        expect.objectContaining({ file, key: "required-prompt" }),
+      );
+    } finally {
+      f.repo.cleanup();
+    }
+  });
+
+  it.each(["resumed", "resumed-denovo"])(
+    "refuses a %s top a required role cannot render",
+    async (variant) => {
+      const f = await preflightFixture();
+      try {
+        const file = writeOverlay(
+          f.repo.dir,
+          `prompts/top/${variant}/implementer.md`,
+          "{% if %}\n",
+        );
+        f.repo.commit("unparseable variant top");
+        const err = await preflightRefusal(f.input);
+        expect(err.findings).toContainEqual(
+          expect.objectContaining({ file, key: "required-prompt" }),
+        );
+      } finally {
+        f.repo.cleanup();
+      }
+    },
+  );
+
+  it.each([
+    "review-architect",
+    "architect-review-return",
+    "subarchitect",
+    "decider",
+    "front-type",
+    "subarchitect-host",
+    "subarchitect-agent",
+  ])("refuses an unrenderable %s top, naming it", async (prompt) => {
+    const f = await preflightFixture();
+    try {
+      const file = writeOverlay(
+        f.repo.dir,
+        `prompts/top/initial/${prompt}.md`,
+        "Do {{ no_such_variable }}.\n",
+      );
+      f.repo.commit("unrenderable top");
+      const err = await preflightRefusal(f.input);
+      expect(err.findings).toContainEqual(
+        expect.objectContaining({ file, key: "required-prompt" }),
+      );
+    } finally {
+      f.repo.cleanup();
+    }
+  });
+
+  it.each([
+    ["architect-review-return", "architecture:\n  architectReturn: never\n"],
+    ["subarchitect", "hierarchy:\n  depth: 1\n"],
+    ["subarchitect-host", "hierarchy:\n  depth: 1\n"],
+    ["subarchitect-agent", "hierarchy:\n  depth: 1\n"],
+  ])(
+    "only warns on a broken %s top the process config turns off",
+    async (prompt, processYaml) => {
+      const f = await preflightFixture(undefined, undefined, processYaml);
+      try {
+        const file = writeOverlay(
+          f.repo.dir,
+          `prompts/top/initial/${prompt}.md`,
+          "Do {{ no_such_variable }}.\n",
+        );
+        f.repo.commit("unrenderable unused top");
+        expect(await promptFindings(f.input)).toContainEqual(
+          expect.objectContaining({ file, scope: "prompt-contract" }),
+        );
+      } finally {
+        f.repo.cleanup();
+      }
+    },
+  );
+
+  it("warns on a broken top no configured step renders", async () => {
+    const f = await preflightFixture();
+    try {
+      const file = writeOverlay(
+        f.repo.dir,
+        "prompts/top/initial/nobody.md",
+        "{% if %}\n",
+      );
+      f.repo.commit("unused broken top");
+      expect(await promptFindings(f.input)).toContainEqual(
+        expect.objectContaining({ file, key: "syntax" }),
+      );
+    } finally {
+      f.repo.cleanup();
+    }
+  });
+
+  // Root reads any file, and Windows ignores the mode bits.
+  const canDropRead = process.platform !== "win32" && process.getuid?.() !== 0;
+
+  it.skipIf(!canDropRead)(
+    "refuses an unreadable top of a required role, naming it",
+    async () => {
+      const f = await preflightFixture();
+      const file = writeOverlay(
+        f.repo.dir,
+        "prompts/top/initial/implementer.md",
+        VALID_TOP,
+      );
+      try {
+        f.repo.commit("overlay top");
+        fs.chmodSync(file, 0o000);
+        const err = await preflightRefusal(f.input);
+        expect(err.findings).toContainEqual(
+          expect.objectContaining({ file, key: "required-prompt" }),
+        );
+      } finally {
+        fs.chmodSync(file, 0o644);
+        f.repo.cleanup();
+      }
+    },
+  );
+
+  it.skipIf(!canDropRead)(
+    "warns on an unreadable field file, naming it",
+    async () => {
+      const f = await preflightFixture();
+      const file = writeOverlay(
+        f.repo.dir,
+        "prompts/include/fields/task/slug.md",
+        "Slug.\n",
+      );
+      try {
+        f.repo.commit("overlay field");
+        fs.chmodSync(file, 0o000);
+        expect(await promptFindings(f.input)).toContainEqual(
+          expect.objectContaining({ file, scope: "prompt-contract" }),
+        );
+      } finally {
+        fs.chmodSync(file, 0o644);
+        f.repo.cleanup();
+      }
+    },
+  );
+
+  it("launches with prompt findings, showing them in status and the omitted field on each turn record", async () => {
     const goal = makeGoal();
     const priceSource = testPriceSource(goal.repo.dir);
     try {
-      const file = writeOverlay(
+      const top = writeOverlay(
         goal.repo.dir,
         "prompts/top/initial/implementer.md",
         "Broken prompt without a definitions block {{ task_path }}\n",
       );
-      goal.repo.commit("broken prompt overlay");
+      const field = writeOverlay(
+        goal.repo.dir,
+        "prompts/include/fields/task/slug.md",
+        "Broken field description {{ nope }}\n",
+      );
+      goal.repo.commit("broken prompt overlays");
       const result = await runGoal({
         repo: goal.repo.dir,
         goal: "demo",
         iterations: 1,
-        pinGateOverride: "owner accepts the prompt risk",
         harnesses: { fake: doneHarness() },
         priceSource,
       });
       expect(result.stop).toBe("done");
       const status = await statusGoal(goal.repo.dir, "demo", { priceSource });
-      expect(
-        status.preflightWarnings.some(
-          (warning) =>
-            warning.includes(file) &&
-            warning.includes("definitions-block") &&
-            warning.includes("owner accepts the prompt risk"),
-        ),
-      ).toBe(true);
+      for (const [file, rule] of [
+        [top, "definitions-block"],
+        [field, "field-bijection"],
+      ] as const) {
+        expect(status.preflightWarnings).toContainEqual(
+          expect.stringContaining(`${file}: ${rule}`),
+        );
+      }
+      const turns = (
+        await createFolderStore(
+          goal.goalDir,
+          undefined,
+          {},
+          undefined,
+          goal.recordsDir,
+        ).listRecords()
+      ).filter((record) => record.actor === "agent");
+      expect(turns.length).toBeGreaterThan(0);
+      for (const turn of turns) {
+        expect(turn.undescribedFields).toEqual(["include/fields/task/slug.md"]);
+      }
     } finally {
       cleanup(goal);
     }
   }, 60_000);
+});
 
-  it("attributes an invalid preset calibration addendum to the run config", async () => {
-    const f = await preflightFixture(
-      `${RUN_HEAD_NO_HIGHEST}preset: custom\n`,
-      undefined,
-      'presets:\n  custom:\n    calibration: "{% if broken %}"\n',
-    );
-    try {
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual(
-        expect.objectContaining({
-          file: path.join(f.repo.dir, ".factory", "run.yaml"),
-          key: "syntax",
-        }),
+describe("required-prompt refusal attribution", () => {
+  it.each(["{% if broken %}", "Follow {{ no_such_variable }}."])(
+    "attributes the preset calibration addendum %s to the run config",
+    async (calibration) => {
+      const f = await preflightFixture(
+        `${RUN_HEAD_NO_HIGHEST}preset: custom\n`,
+        undefined,
+        `presets:\n  custom:\n    calibration: "${calibration}"\n`,
       );
-    } finally {
-      f.repo.cleanup();
-    }
-  });
+      try {
+        const err = await preflightRefusal(f.input);
+        const named = err.findings
+          .filter((finding) => finding.key === "required-prompt")
+          .map((finding) => finding.file);
+        expect(new Set(named)).toEqual(
+          new Set([path.join(f.repo.dir, ".factory", "run.yaml")]),
+        );
+      } finally {
+        f.repo.cleanup();
+      }
+    },
+  );
+
+  it.each([
+    "Add {{ no_such_variable }}.\n",
+    "{% include 'rules/absent-x' %}\n",
+  ])(
+    "names the overlay addendum %j that breaks a shipped top, not the top",
+    async (text) => {
+      const f = await preflightFixture();
+      try {
+        const file = writeOverlay(
+          f.repo.dir,
+          "prompts/top/initial/implementer.addendum.md",
+          text,
+        );
+        f.repo.commit("unrenderable addendum");
+        const err = await preflightRefusal(f.input);
+        const named = err.findings
+          .filter((finding) => finding.key === "required-prompt")
+          .map((finding) => finding.file);
+        expect(new Set(named)).toEqual(new Set([file]));
+      } finally {
+        f.repo.cleanup();
+      }
+    },
+  );
 });

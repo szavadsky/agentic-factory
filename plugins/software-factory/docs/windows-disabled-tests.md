@@ -7,7 +7,7 @@ normally on Linux and macOS. Regenerate this list from the Windows CI
 leg's failures; re-enable each test as its root cause is fixed.
 
 CI evidence: run 49421565657, Windows job failures on head `842955e05`
-(218 tests in 94 files).
+(217 tests in 94 files).
 
 ## File-level quarantine
 
@@ -274,11 +274,10 @@ registry below remains for single cases.
 - multi-repo task worktrees > sweeps a repo-xml tree only when its task is terminal and every repo is clean
 - multi-repo task worktrees > sweeps every repo's tester and baseline scratch once the goal is over
 
-## test/kernel/pin-gate.test.ts (3)
+## test/kernel/pin-gate.test.ts (2)
 
 - factory run, the binary > exits non-zero before any goal write when its pin has no gate
-- factory run, the binary > exits non-zero with the red gates when its pin is recorded red
-- pin gate override, the binary > continues past the refusal and records the reason
+- factory run, the binary > warns with the red gates and goes on to pre-flight when its pin is recorded red
 
 ## test/kernel/pm-ladder-baseline.test.ts (1)
 

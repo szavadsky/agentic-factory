@@ -1,2 +1,3 @@
 - Replaced the separate prompt lints with one prompt contract check run in the lint gate over shipped layers and in launch preflight over effective layers, with rendered prompt budgets rebased to current sizes and `factory prompts --dry-run` printing variable inventories and include intersection/superset summaries.
-- `--pin-gate-override <reason>` now also settles prompt-contract preflight findings, recording the finding and reason as a preflight warning visible in status.
+- A launch no longer refuses on prompt-contract findings or on a pin with a red gate record: each shows as a warning in `factory status`. A missing or unreadable pin gate record and a turn prompt that cannot be rendered still refuse. `--pin-gate-override` is removed.
+- A field file that is missing, empty or fails to render no longer stops a launch: the schema field ships without its description and each agent turn record lists the file.

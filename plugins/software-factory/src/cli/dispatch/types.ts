@@ -31,7 +31,6 @@ export interface ParsedArgs {
   launch?: string;
   /** Target directory (`factory rotate fixture multirepo --dir <path>`). */
   dir?: string;
-  pinGateOverride?: string;
   /** `factory accept-sync-drop --task <slug>`. */
   task?: string;
   /** `factory accept-sync-drop --merge <commit>`. */

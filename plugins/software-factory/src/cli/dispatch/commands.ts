@@ -125,7 +125,6 @@ async function runCommand(parsed: ParsedArgs, deps: CliDeps): Promise<number> {
     onInfra: parsed.onInfra,
     stopFile: parsed.stopFile,
     runConfigPath: parsed.runConfig,
-    pinGateOverride: parsed.pinGateOverride,
     harnesses: deps.harnesses,
     harnessFactory:
       deps.harnessFactory ?? (injected ? undefined : createRealHarnesses),

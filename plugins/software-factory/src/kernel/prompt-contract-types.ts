@@ -32,7 +32,7 @@ export interface PromptContractFinding {
   identity?: string;
   /** Set on dead include fragment findings. */
   unreferenced?: boolean;
-  /** Set by config preflight findings so the launch override can scope to them. */
+  /** Set by config preflight findings, which warn at launch. */
   scope?: "prompt-contract";
 }
 

@@ -307,6 +307,7 @@ const rawStepRecordSchema = z
     reportRepo: z.string().optional(),
     diff: z.string().optional(),
     checkoutWrites: z.array(z.string()).optional(),
+    undescribedFields: z.array(z.string()).optional(),
     promptBytes: z.number().int().optional(),
     packBytes: z.number().int().optional(),
     iterationPackBytes: z.number().int().nullable().optional(),

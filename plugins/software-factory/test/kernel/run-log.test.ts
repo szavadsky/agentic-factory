@@ -224,7 +224,6 @@ function launchGoal(goal: ReturnType<typeof makeGoal>, pin: string) {
     goal: "demo",
     iterations: 1,
     pinBuild: pin,
-    pinGateOverride: "test override reason",
     harnesses: { fake: doneHarness() },
     priceSource: testPriceSource(goal.repo.dir),
   });
@@ -240,11 +239,7 @@ function expectTimestampedLogs(recordsDir: string, names: string[]): void {
     for (const line of lines)
       expect(line).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z /);
     expect(
-      lines.some((line) =>
-        line.includes(
-          "launching on the recorded override: test override reason",
-        ),
-      ),
+      lines.some((line) => line.includes("[factory] preflight warning: pin ")),
     ).toBe(true);
   }
 }
@@ -281,7 +276,6 @@ describe("launch priority", () => {
         goal: "demo",
         iterations: 1,
         pinBuild: redPin(root),
-        pinGateOverride: "test override reason",
         harnesses: { fake: doneHarness() },
         priceSource: testPriceSource(goal.repo.dir),
         os: { ...hostOs(), lowerPriority: (n) => void nices.push(n) },
@@ -428,7 +422,6 @@ describe("launch turn boundaries and heartbeat", () => {
         goal: "demo",
         iterations: 1,
         pinBuild: pin,
-        pinGateOverride: "test override reason",
         harnesses: { fake: harness },
         priceSource: testPriceSource(goal.repo.dir),
         runLogHeartbeatMs: 50,

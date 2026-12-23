@@ -21,7 +21,9 @@ step outcomes, holds, class, infra, gate adjudication) live under
 path, with array item properties joined under the array field
 (for example `concerns.kind`); they overlay and take
 addenda like any include, and `factory schemas` attaches them as the JSON
-Schema descriptions, failing on a missing field file.
+Schema descriptions. A field whose file is missing, empty or fails to render
+ships without its description; launch preflight warns with the file's name and
+each agent turn record lists it under `undescribedFields`.
 
 Code and config name top prompts by their bare name (`render("resume")`,
 `prompt: implementer`); the loader resolves a bare name per layer at
@@ -102,7 +104,14 @@ inventory, budgets and orphan checks ignore them.
 
 One contract check (`src/kernel/prompt-contract.ts`) runs in the lint gate
 over the shipped prompt trees and in launch preflight / validate over a
-config's effective layers; findings name the layer file responsible.
+config's effective layers; findings name the layer file responsible. At launch
+a finding warns in `factory status`. The launch is refused only when a
+turn's prompt (or its repair, unfinished-turn or resumed template) cannot be
+rendered at all, or the layers cannot be read. Turn prompts are those of the
+configured steps, of the architecture and hierarchy turns the process config
+leaves on, and of the turns the kernel selects itself (`decider`, `front-type`,
+the subarchitect host). The refusal names the file to fix. `factory validate`
+reports both as findings.
 
 Every top template (`top/initial`, `top/resumed`, `top/resumed-denovo`,
 `top/messages`) ends with a final definitions block:
@@ -214,7 +223,7 @@ with defaults and each include's chains, intersection and superset. A
 shadow in any layer, an addendum, or a calibration/`codingRules` change is
 visible here without launching a turn.
 
-The lint gate runs the same prompt contract check over the shipped prompt trees (`bun scripts/lint.ts`): dead or missing includes, undeclared include variables, definitions blocks, prefix/tone/hydration rules, field bijection, schema file links and rendered budgets all fail there before launch. Launch preflight prompt-contract findings can be settled scoped with `--pin-gate-override <reason>`, recorded as a status preflight warning with the finding and reason.
+The lint gate runs the same prompt contract check over the shipped prompt trees (`bun scripts/lint.ts`): dead or missing includes, undeclared include variables, definitions blocks, prefix/tone/hydration rules, field bijection, schema file links and rendered budgets all fail there before launch.
 The same gate also fails a helper body copied into two files, and a helper
 name two files both define, under `src/` or `scripts/`; a script's `main` is
 its entry point, not a helper.

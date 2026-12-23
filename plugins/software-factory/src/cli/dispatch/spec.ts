@@ -17,7 +17,6 @@ import {
   offline,
   onInfra,
   out,
-  pinGateOverride,
   task,
   merge,
   reason,
@@ -69,7 +68,6 @@ written. An existing intent is never overwritten.`,
       { option: onInfra },
       { option: stopFile },
       { option: runConfig },
-      { option: pinGateOverride },
     ],
     description: `Loads the three config layers, runs pre-flight (models, effort, fallbacks,
 binaries, roots, base gates), takes the goal lock, recovers interrupted records
@@ -77,10 +75,9 @@ and stale worktrees, then alternates one architect boundary with task dispatch.
 Launch bounds (--iterations, --plan-check-rounds, --wall-minutes, --usd,
 --subscription-use) and --on-infra default from the run config; creating the
 stop file (default <goal>/STOP) halts new agentic launches gracefully.
-Launching from a pin requires its gate.yaml to record an all-pass gate;
---pin-gate-override <reason> launches a missing or red pin and records the
-reason in the run's records. It also settles prompt-contract preflight
-findings, recording the finding and the reason.
+Prompt-contract findings and a red pin gate warn in status; a missing or
+unreadable pin gate record, or a required prompt that cannot be rendered,
+refuses the launch.
 State is derived from <artifactRoot>/<goal>/tasks and <recordsRoot>/<goal> (default <worktreeRoot>/.records/<goal>); there is no state
 file. Exit: 0 done, 1 failure, 2 blocked, 3 launch bound / stop file / promote, 130/143 signal.`,
   },

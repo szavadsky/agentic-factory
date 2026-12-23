@@ -7,6 +7,7 @@ import {
   deliverablesForStep,
 } from "../invocation-schema.js";
 import { outcomeExampleVar } from "../outcome-example.js";
+import { DEFAULT_REPAIR_PROMPT } from "../prompt-flow-names.js";
 import {
   defineLazyPromptVar,
   firstAskFragment,
@@ -269,7 +270,7 @@ export async function startTurnState(
     repairPrompt:
       spec.target.repairPrompt ??
       runtime.configs.process.repairPrompt ??
-      "delivery-repair",
+      DEFAULT_REPAIR_PROMPT,
     maxRepairs: Math.max(0, Math.floor(requestedRepairs)),
     repairs: 0,
     outcomeSettled: false,

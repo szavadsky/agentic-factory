@@ -159,6 +159,8 @@ export interface StepRecord {
   diff?: string;
   /** Goal-checkout paths this turn declared it may write; see `RecordStart`. */
   checkoutWrites?: string[];
+  /** Field files whose schema field shipped without its description; see `RecordStart`. */
+  undescribedFields?: string[];
   /** UTF-8 bytes of the first instruction actually dispatched to the harness (agent steps only); absent when every leg skipped. */
   promptBytes?: number;
   /** Legacy: UTF-8 bytes of the retired turn context map (agent steps only); new agent records carry no map. Old records also used this field for the iteration pack size. */
@@ -284,6 +286,8 @@ export interface RecordStart {
   launchReason?: ArchitectReason;
   alias?: string;
   model?: ModelRef;
+  /** Agent turns only: field files whose schema field shipped without its description. */
+  undescribedFields?: string[];
   taskHash?: string;
   /** See `StepRecord.standaloneUpscope`. */
   standaloneUpscope?: boolean;
