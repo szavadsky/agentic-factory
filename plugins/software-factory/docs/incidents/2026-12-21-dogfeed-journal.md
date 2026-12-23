@@ -553,7 +553,7 @@ escape path, and disposition.
       `fs.rmSync(goalDir, { recursive: true, force: true })` over ~15,003
       seeded files under Bun's default hook timeout (QA r1 reproduced 2 fails
       in 4 runs at load 17-22: `a beforeEach/afterEach hook timed out for this
-      test` with all 20 expects executed). Empirically verified on Bun 1.4.5
+      test` with all 20 expects executed). Empirically verified on the then-pinned Bun
       that `setDefaultTimeout` covers both async and synchronous `afterEach`
       hooks with and without `--timeout` (overriding a tighter CLI
       `--timeout`). Verified 5/5 consecutive isolated runs without `--timeout` (17.81s, 9.91s, 10.31s, 8.93s, 6.63s at load 10.87-12.86) and 8/8 concurrent copies (16.61s-17.03s at load 9.57->11.56).
@@ -816,7 +816,7 @@ escape path, and disposition.
   script holding only `await new Promise(() => {})` exits 13 there ("Detected
   unsettled top-level await"). The host's Bun binary was replaced on 2026-12-22
   at 21:31Z, between the green QA round (ended 20:25Z) and the red one (22:20Z),
-  while `package.json` pins `bun@1.4.5`. After the fix both files passed 20/20
+  while `package.json` still pinned the previous release. After the fix both files passed 20/20
   in five consecutive runs (25.9s-35.9s, load 32 -> 15).
 - **Class:** all five buggy (test stubs relied on a never-settling top-level
   await to keep the process alive). None is flaky or load-dependent.

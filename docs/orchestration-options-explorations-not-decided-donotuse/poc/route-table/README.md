@@ -181,7 +181,7 @@ From `loc.test.ts` (line counts include comments and blank lines):
 
 ## How to run
 
-From this folder (Bun 1.4.5, yaml 2.9.1):
+From this folder (then-pinned Bun, yaml 2.9.1):
 
 ```
 bun install

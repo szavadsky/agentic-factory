@@ -36,7 +36,7 @@ and the fold summary is compared with the real `reduceTask` after every record.
 
 ## How to run
 
-From this folder (Bun 1.4.5, xstate 5.33.5, @xstate/graph 3.0.4):
+From this folder (then-pinned Bun, xstate 5.33.5, @xstate/graph 3.0.4):
 
 ```
 bun install

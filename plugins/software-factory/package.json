@@ -32,12 +32,12 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "@types/sarif": "^2.1.7",
     "knip": "^6.56.2",
     "oxc-parser": "^0.163.0",
     "turbo": "2.11.17",
     "typescript": "^7.1.2"
   },
-  "packageManager": "bun@1.4.5"
+  "packageManager": "bun@1.5.0"
 }
