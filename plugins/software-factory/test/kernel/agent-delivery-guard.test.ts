@@ -7,7 +7,7 @@ import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import { frontClassTypesVar } from "../../src/kernel/front-type.js";
 import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
 import { setupAgentRuntime } from "./agent-runtime-fixtures.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const vars = {
   turn: "boundary",
@@ -102,7 +102,7 @@ function registerDeliveryGuardPart5(): void {
       });
 
       expect(fake.calls).toHaveLength(2);
-      const repair = promptWithMap(fake.calls[1]!);
+      const repair = promptWithFolder(fake.calls[1]!);
       expect(repair).not.toContain("verdict:");
       expect(repair).not.toContain("decision:");
       expect(result.outcome?.summary).toBe("recovered");
@@ -119,7 +119,7 @@ function registerDeliveryGuardPart6(): void {
       let repair = "";
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
       fake.script((req, ctx) => {
-        repair = promptWithMap(req);
+        repair = promptWithFolder(req);
         ctx.writeOutcome({
           status: "done",
           summary: "stopped",
@@ -255,7 +255,7 @@ function registerDeliveryGuardPart9(): void {
       const result = await turn();
 
       expect(fake.calls).toHaveLength(4);
-      const repair = promptWithMap(fake.calls[1]!);
+      const repair = promptWithFolder(fake.calls[1]!);
       expect(repair).toContain(`${planPath} does not exist`);
       expect(result.outcome?.status).toBe("failed");
       expect(result.outcome?.summary).toContain(`${planPath} does not exist`);

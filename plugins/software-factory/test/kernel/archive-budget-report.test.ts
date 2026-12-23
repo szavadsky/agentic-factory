@@ -292,7 +292,7 @@ describe("archive budget report", () => {
           packBytes: 444,
           iterationPackBytes: 6789,
         });
-        // An accounting-aware record keeps turn-map bytes out of the pack measure.
+        // An accounting-aware record keeps legacy map bytes out of the pack measure.
         expect((await archiveTerminalTasks(bareStore, 2)).packBytes).toBe(6789);
         await bareStore.appendRecord(architectStart(), {
           usage: usage({ cacheRead: 10 }),

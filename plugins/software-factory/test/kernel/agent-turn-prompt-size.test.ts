@@ -14,7 +14,7 @@ import { makeTmp } from "../helpers/tmp.js";
 import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
 import { runtimeFor, setupAgentRuntime } from "./agent-runtime-fixtures.js";
 import { task } from "./helpers.js";
-import { cleanup, mapPathOf } from "./turn-map-helpers.js";
+import { cleanup } from "./launch-folder-helpers.js";
 
 const vars = {
   turn: "boundary",
@@ -86,7 +86,7 @@ function packFixture(): string {
 }
 
 function agentTurnPromptSizePart2() {
-  it("records pack bytes on architect and PM records", async () => {
+  it("records prompt bytes on architect and PM records", async () => {
     const root = makeTmp("factory-agent-");
     const fake = new FakeHarness({ id: "fake" });
     const runtime = runtimeFor(fake, root);
@@ -95,13 +95,8 @@ function agentTurnPromptSizePart2() {
     await runtime.store.writeFile("iterations/1/context-pack.md", pack);
 
     let architectPromptBytes = 0;
-    let architectMapBytes = 0;
     fake.script((req, ctx) => {
       architectPromptBytes = Buffer.byteLength(req.prompt, "utf8");
-      architectMapBytes = Buffer.byteLength(
-        fs.readFileSync(mapPathOf(req.prompt), "utf8"),
-        "utf8",
-      );
       ctx.writeOutcome({
         status: "done",
         summary: "plan",
@@ -117,19 +112,13 @@ function agentTurnPromptSizePart2() {
       expectation: "architect",
     });
     expect(architect.record.promptBytes).toBe(architectPromptBytes);
-    expect(architect.record.packBytes).toBe(architectMapBytes);
     expect(architect.record.iterationPackBytes).toBe(
       Buffer.byteLength(pack, "utf8"),
     );
 
     let pmPromptBytes = 0;
-    let pmMapBytes = 0;
     fake.script((req, ctx) => {
       pmPromptBytes = Buffer.byteLength(req.prompt, "utf8");
-      pmMapBytes = Buffer.byteLength(
-        fs.readFileSync(mapPathOf(req.prompt), "utf8"),
-        "utf8",
-      );
       ctx.writeOutcome({ status: "done", summary: "tasks" });
       return fakeTurnResult(req);
     });
@@ -141,7 +130,6 @@ function agentTurnPromptSizePart2() {
       expectation: "any",
     });
     expect(pm.record.promptBytes).toBe(pmPromptBytes);
-    expect(pm.record.packBytes).toBe(pmMapBytes);
     expect(pm.record.iterationPackBytes).toBe(Buffer.byteLength(pack, "utf8"));
     await cleanup(root);
   });

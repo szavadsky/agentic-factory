@@ -11,7 +11,7 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -115,7 +115,7 @@ async function exhaustedFailedTaskRouteReachesPart2(
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    expect(promptWithMap(req)).toContain("s1 (mailbox/inbox/s1.md)");
+    expect(promptWithFolder(req)).toContain("s1 (mailbox/inbox/s1.md)");
     editPlan(runtime);
     ctx.writeOutcome(
       outcome({
@@ -176,7 +176,7 @@ function steerPMRoutingPart3() {
           }),
         );
         harness.script((req, ctx) => {
-          expect(promptWithMap(req)).not.toContain("- alpha | merged");
+          expect(promptWithFolder(req)).not.toContain("- alpha | merged");
           fs.appendFileSync(
             path.join(runtime.store.tasksDir, "alpha.md"),
             "\nPM broke frozen.\n",
@@ -194,7 +194,7 @@ function steerPMRoutingPart3() {
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
-          expect(promptWithMap(req)).toContain("frozen");
+          expect(promptWithFolder(req)).toContain("frozen");
           const gammaFile = path.join(runtime.store.tasksDir, "gamma.md");
           fs.appendFileSync(gammaFile, "\nPM amended: edge Z.\n", "utf8");
           writeHold(runtime, "s1", []);

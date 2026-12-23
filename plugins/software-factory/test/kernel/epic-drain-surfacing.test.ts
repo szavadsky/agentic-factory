@@ -42,7 +42,7 @@ import {
 } from "./s2-helpers.js";
 import { ALPHA_PLAN, BETA_PLAN, epicTask, GOAL_PLAN } from "./saga-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const FLAG_ON = { hierarchy: { depth: 2, allowParallelArchitectFlows: true } };
 const FLAG_ON_YAML =
@@ -93,8 +93,8 @@ function epicCheckTurn(
   return (req: Parameters<FakeTurnHandler>[0]): boolean => {
     return (
       whenTurn({ step: PLAN_CHECK_STEP })(req) &&
-      promptWithMap(req).includes(`epics/${epic}.md`) &&
-      !promptWithMap(req).includes(`epics/${other}.md`)
+      promptWithFolder(req).includes(`epics/${epic}.md`) &&
+      !promptWithFolder(req).includes(`epics/${other}.md`)
     );
   };
 }

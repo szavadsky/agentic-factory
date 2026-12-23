@@ -13,7 +13,7 @@ import { task } from "./helpers.js";
 import { whenTurn, writeTask, scriptStallJudgedNothing } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const LIMIT_LINE = "keep old API — live callers depend on it";
 const DEVIATION =
@@ -167,7 +167,7 @@ describe("task contract", () => {
         await writeTask(runtime, task("follower", { scope: ["f.txt"] }));
         harness.script(
           (req: TurnRequest, ctx) => {
-            pmPrompt = promptWithMap(req);
+            pmPrompt = promptWithFolder(req);
             const file = path.join(runtime.store.tasksDir, "follower.md");
             const current = parseTaskFile(
               fs.readFileSync(file, "utf8"),

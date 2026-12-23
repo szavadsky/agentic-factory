@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { asLaunchTarget, resolveArtifactRoot } from "./config.js";
-import { renderTurnMap } from "./agent/turn-map.js";
+import { renderPreparedAsk } from "./agent/launch-folder-ask.js";
 import { KERNEL_TURN_PROMPTS } from "./prompt-dry-run-names.js";
 import {
   dryRunInventoryLines,
@@ -66,7 +66,7 @@ function addConfiguredPrompts(names: Set<string>, configs: ConfigBundle): void {
   names.add(configs.process.repairPrompt ?? "delivery-repair");
 }
 
-/** Bare prompt names whose runtime asks the turn map wraps. */
+/** Bare prompt names whose runtime asks rendered through a launch folder. */
 function mappedPromptNames(configs: ConfigBundle): Set<string> {
   const names = new Set<string>(KERNEL_TURN_PROMPTS);
   addConfiguredPrompts(names, configs);
@@ -224,36 +224,45 @@ function promptOutcome(
 const SAMPLE_OUTCOME_FINDING =
   "- sample outcome finding from the failed attempt";
 
-/** Maps a rendered turn ask to its effective wire instruction and context map. */
+/** Renders a turn ask as its launch-folder instruction plus prepared file bodies. */
 function mappedAskText(
   configs: ConfigBundle,
   library: ReturnType<typeof loadPrompts>,
   bareName: string,
   rendered: string,
   promptVars: Record<string, unknown>,
+  variables: readonly string[],
 ): string {
   const values = { ...library.defaults, ...promptVars };
   const validateCmd =
     typeof values.validate_cmd === "string" && values.validate_cmd
       ? values.validate_cmd
-      : undefined;
+      : "";
+  const goalDir =
+    typeof promptVars.goal_dir === "string" ? promptVars.goal_dir : ".";
+  const folderPath =
+    typeof promptVars.launch_folder === "string" && promptVars.launch_folder
+      ? promptVars.launch_folder
+      : path.join(goalDir, ".folders", bareName, "dry-run");
   const outcomePath =
     typeof promptVars.outcome_path === "string" ? promptVars.outcome_path : "";
-  const cwd =
-    typeof promptVars.worktree === "string" ? promptVars.worktree : "";
-  const mapped = renderTurnMap(
-    rendered,
-    values,
-    {
-      outcomePath,
-      cwd,
-      step: promptStepOf(configs, bareName),
-      promptName: bareName,
-      ...(validateCmd ? { validateCmd } : {}),
-    },
+  const prepared = renderPreparedAsk(rendered, values, {
+    folderPath,
+    manifestPath: path.join(folderPath, "manifest.yaml"),
+    step: promptStepOf(configs, bareName),
+    outcomePath,
+    validationCommand: validateCmd,
     library,
-  );
-  return `${mapped.instruction}\n${mapped.map}`;
+    variables,
+  });
+  const bodies = Object.entries(prepared.files)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, content]) => {
+      const label = path.basename(name, ".md");
+      return `\n## ${label}\n\n${content}`;
+    })
+    .join("");
+  return `${prepared.instruction}${bodies}`;
 }
 
 /** Builds the prompt library and layers and renders every entry, without the contract inventory. */
@@ -324,7 +333,14 @@ function dryRunCore(
     return {
       name: renderName,
       text: mappedPrompts.has(bareName)
-        ? mappedAskText(configs, library, bareName, rendered, promptVars)
+        ? mappedAskText(
+            configs,
+            library,
+            bareName,
+            rendered,
+            promptVars,
+            library.placeholders(renderTarget, promptVars),
+          )
         : rendered,
     };
   };

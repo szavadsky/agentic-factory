@@ -14,7 +14,7 @@ import { workCalls } from "./fake-defaults.js";
 import { trivialFront, writeClass, writePack } from "./front-ladder-helpers.js";
 import { scriptStallLeave } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /** Asserts the pending steer bypassed front and implement for the architect. */
 function expectSteeredToArchitect(
@@ -60,7 +60,7 @@ function registerFrontLadderPart11(): void {
 
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
-        expect(promptWithMap(req)).toContain(
+        expect(promptWithFolder(req)).toContain(
           "- s1 (mailbox/inbox/s1.md): Keep the API stable.",
         );
         ctx.writeOutcome(

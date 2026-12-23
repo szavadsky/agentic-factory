@@ -17,7 +17,7 @@ import {
   occurrences,
 } from "./task-design-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 describe("PM derive carries selected design text", () => {
   it("writes the selected plan text verbatim under the fixed heading", async () => {
@@ -61,7 +61,7 @@ describe("PM derive carries selected design text", () => {
       return fakeTurnResult(req);
     });
     fake.script((req, ctx) => {
-      expect(promptWithMap(req)).toContain(
+      expect(promptWithFolder(req)).toContain(
         'task "alpha" design selector "Missing" names no heading in plan.md',
       );
       pmWriteTaskText(runtime, designTask("Design", "Why: alpha.\n"));
@@ -247,7 +247,7 @@ describe("PM derive carries selected design text", () => {
     });
     let repairPrompt = "";
     fake.script((req, ctx) => {
-      repairPrompt = promptWithMap(req);
+      repairPrompt = promptWithFolder(req);
       pmWriteTaskText(
         runtime,
         designTask(

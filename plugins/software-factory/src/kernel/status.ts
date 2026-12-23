@@ -101,7 +101,7 @@ export function inFlightSlugs(
   return [...slugs].sort();
 }
 
-/** The iteration-pack size from the highest-seq record that carries one, distinct from turn maps. */
+/** The iteration-pack size from the highest-seq record that carries one, distinct from legacy map bytes. */
 function lastPackBytes(records: readonly StepRecord[]): number | undefined {
   let last: { seq: number; packBytes: number } | undefined;
   for (const record of records) {

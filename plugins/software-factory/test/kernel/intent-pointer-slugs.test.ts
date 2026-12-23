@@ -18,7 +18,7 @@ import { writeRecordOutcome } from "./outcome-fixtures.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 import { writePlan } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const STATUS = "- KernelCore — satisfied: src/kernel\n";
 
@@ -255,7 +255,7 @@ describe("architect boundary and dashboard on a pointer intent", () => {
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        expect(promptWithMap(req)).toContain(
+        expect(promptWithFolder(req)).toContain(
           'unknown intent slug "UnknownSlug"',
         );
         ctx.writeOutcome(
@@ -342,7 +342,7 @@ describe("architect boundary and dashboard on a pointer intent", () => {
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        expect(promptWithMap(req)).toContain(
+        expect(promptWithFolder(req)).toContain(
           'unknown intent slug "UnknownSlug"',
         );
         ctx.writeOutcome(

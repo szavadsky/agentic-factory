@@ -23,7 +23,7 @@ import type { KernelRuntime } from "../../src/kernel/types.js";
 import { simpleTask } from "./e2e-helpers.js";
 import { ALIASES } from "./plan-review-fixtures.js";
 import { makeRuntime, setupFlowRepo, whenTurn } from "./s2-helpers.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { outcome } from "./test-env.js";
 
 /** The review fixtures plus the boundary roles a second iteration runs. */
@@ -256,7 +256,7 @@ export async function secondBoundary(
   );
   harness.script(
     (req, ctx) => {
-      returnPrompt?.(promptWithMap(req));
+      returnPrompt?.(promptWithFolder(req));
       ctx.writeOutcome(
         outcome({
           summary: "answered the finding",

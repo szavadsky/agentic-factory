@@ -16,7 +16,6 @@ import {
   validateExpectation,
 } from "../outcome.js";
 import { outcomeExampleVar } from "../outcome-example.js";
-import { outcomeSchemaPathForGoal } from "../outcome-schemas.js";
 import { defineLazyPromptVar } from "../prompts.js";
 import type { RepairAsk } from "../types.js";
 import { outcomeSchema } from "../types.js";
@@ -266,6 +265,7 @@ function renderRepairPrompt(
     done_allowed: state.spec.expectation === "any" ? "true" : "false",
     findings: state.findings.map((f) => `- ${f}`).join("\n"),
     outcome_path: state.outcomePath,
+    validate_cmd: state.launchFolder.validationCommand,
   };
   // The repair shows only the fields this turn can deliver, so a bare done
   // is never asked for a verdict or decision.
@@ -277,11 +277,10 @@ function renderRepairPrompt(
       turnExtraOutcomeFields(state.spec),
     ),
   );
-  defineLazyPromptVar(vars, "outcome_schema_path", () =>
-    outcomeSchemaPathForGoal(
-      state.spec.outcomeSchema ?? outcomeSchema,
-      state.runtime.paths?.goalDir,
-    ),
+  defineLazyPromptVar(
+    vars,
+    "outcome_schema_path",
+    () => state.launchFolder.outcomeSchemaPath,
   );
   // The unfinished ask stands alone in a session that may not have survived:
   // it names the task path and worktree the turn must work on.
@@ -290,30 +289,16 @@ function renderRepairPrompt(
       ? state.runtime.prompts.child(state.spec.vars).child(vars)
       : state.runtime.prompts.child(vars);
   const prompt = scope.render(template);
-  // A repair may land in a fresh session when the turn's session is lost:
-  // the map entry point names the assignment again, and the outcome example
-  // and current findings ride in the map instead of the wire.
+  const used = scope.placeholders(template);
+  // A repair may land in a fresh session when the turn's session is lost: the launch-folder block names the manifest, and the outcome example and current findings become folder files instead of riding on the wire.
   const values: Record<string, unknown> = {
     ...state.runtime.prompts.defaults,
     ...state.spec.vars,
     ...vars,
   };
-  // Memoized per fallback note: the raw render above is reused for every
-  // leg, and each note is applied before mapping so it rides inside the
-  // map. The resumed/fresh distinction does not change this render.
-  const mapAsk = turnAskMapper(
-    () => values,
-    {
-      outcomePath: state.outcomePath,
-      cwd: state.spec.cwd,
-      step: state.spec.meta.step,
-      promptName: template,
-    },
-    (mapPath) => state.turnMaps.push(mapPath),
-    scope,
-  );
+  const mapAsk = turnAskMapper(() => values, state.launchFolder);
   return (_resumes: boolean, note?: string): ChainInstruction =>
-    mapAsk("repair", () => prompt, note);
+    mapAsk("repair", () => prompt, note, used);
 }
 
 function afterRepairMissingOutcome(state: AgentTurnState): boolean {

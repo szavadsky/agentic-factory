@@ -2,19 +2,23 @@
 
 import { reportsUsage } from "../../harness/usage.js";
 import { snapshotPlan } from "../architect-session.js";
+import { deliverablesForStep } from "../invocation-schema.js";
 import { outcomeExampleVar } from "../outcome-example.js";
-import { outcomeSchemaPathForGoal } from "../outcome-schemas.js";
 import { defineLazyPromptVar, firstAskFragment } from "../prompts.js";
 import type { KernelRuntime, TurnRecord } from "../types.js";
 import { outcomeSchema, resolveTurnTimeouts } from "../types.js";
 import { callChain, deliverableOf, measurePack } from "./chain.js";
-import { turnAskMapper, withMappedSteerSession } from "./turn-asks.js";
-import { retireTurnMaps } from "./turn-map-file.js";
+import {
+  currentHeadCommit,
+  LaunchFolderSession,
+  launchIdentityFor,
+} from "./launch-folder.js";
+import { deliverableTargetsFor } from "./launch-folder-validation.js";
+import { turnAskMapper } from "./turn-asks.js";
 import type {
   AgentTurnSpec,
   AgentTurnState,
   ChainInstruction,
-  ChainResult,
   TurnPreparation,
 } from "./types.js";
 
@@ -47,18 +51,50 @@ async function prepareTurn(
       turnExtraOutcomeFields(spec),
     ),
   );
-  defineLazyPromptVar(renderVars, "outcome_schema_path", () =>
-    outcomeSchemaPathForGoal(
-      spec.outcomeSchema ?? outcomeSchema,
-      runtime.paths?.goalDir,
-    ),
-  );
   // The ask is selected per leg: a resumed session renders the role's
   // top/resumed template when one exists, while fresh and dropped-session
   // legs render the bare initial/messages template. A foreign session never
   // resumes. Both variants are memoized so each leg reuses its render.
   const prompts = runtime.prompts.child(spec.vars);
-  const turnMaps: string[] = [];
+  const launchFolder = new LaunchFolderSession({
+    runtime,
+    identity: launchIdentityFor(runtime, spec.meta),
+    step: spec.meta.step,
+    promptName: spec.target.prompt,
+    outcomePath: started.outcomePath,
+    cwd: spec.cwd,
+    meta: spec.meta,
+    head: await currentHeadCommit(spec.cwd),
+    library: prompts,
+    invocationContract: {
+      step: spec.meta.step,
+      prompt: spec.target.prompt,
+      expectation: spec.expectation,
+      outcomeSchema: spec.outcomeSchema ?? outcomeSchema,
+      isTaskStep: Boolean(spec.meta.slug),
+      ...(spec.taskKind !== undefined ? { taskKind: spec.taskKind } : {}),
+      ...(spec.lastCall !== undefined ? { lastCall: spec.lastCall } : {}),
+      ...(spec.requireChangeSummary !== undefined
+        ? { requireChangeSummary: spec.requireChangeSummary }
+        : {}),
+      extraFields: turnExtraOutcomeFields(spec),
+      ...(spec.vars.epics_attributable === undefined
+        ? {}
+        : { epicsAttributable: spec.vars.epics_attributable === "true" }),
+      deliverables: deliverablesForStep(spec.meta.step, spec.target.prompt),
+    },
+    deliverableTargets: deliverableTargetsFor(
+      spec.meta.step,
+      spec.target.prompt,
+      spec.vars,
+    ),
+  });
+  defineLazyPromptVar(
+    renderVars,
+    "outcome_schema_path",
+    () => launchFolder.outcomeSchemaPath,
+  );
+  renderVars.validate_cmd = launchFolder.validationCommand;
   let cachedValues: Record<string, unknown> | undefined;
   const turnValues = (): Record<string, unknown> => {
     cachedValues ??= {
@@ -70,23 +106,18 @@ async function prepareTurn(
   };
   const resumedEligible =
     spec.session !== undefined && spec.foreignSession !== true;
-  const mapAsk = turnAskMapper(
-    turnValues,
-    {
-      outcomePath: started.outcomePath,
-      cwd: spec.cwd,
-      step: spec.meta.step,
-      promptName: spec.target.prompt,
-    },
-    (mapPath) => turnMaps.push(mapPath),
-    prompts,
-  );
+  const mapAsk = turnAskMapper(turnValues, launchFolder);
   const promptFor = (resumes: boolean, note?: string): ChainInstruction => {
     const fragment =
       resumes && resumedEligible
         ? firstAskFragment(runtime.prompts, spec.target.prompt, true)
         : spec.target.prompt;
-    return mapAsk(fragment, () => prompts.render(fragment, renderVars), note);
+    return mapAsk(
+      fragment,
+      () => prompts.render(fragment, renderVars),
+      note,
+      prompts.placeholders(fragment, renderVars),
+    );
   };
   const pack = await measurePack(runtime, spec);
   const timeouts = resolveTurnTimeouts([aliasTimeouts, spec.timeouts]);
@@ -98,7 +129,7 @@ async function prepareTurn(
     spec.expectation === "architect" ? snapshotPlan(spec.vars.plan_path) : null;
   return {
     promptFor,
-    turnMaps,
+    launchFolder,
     pack,
     timeouts,
     planWho,
@@ -112,38 +143,20 @@ export async function startTurnState(
   started: TurnRecord,
 ): Promise<AgentTurnState> {
   const prep = await prepareTurn(runtime, spec, started);
-  // The wrapped spec is what the state keeps, so overflow retries and
-  // repairs steer through this turn's maps too.
-  const derivedSpec = withMappedSteerSession(
-    spec,
+  const derivedSpec: AgentTurnSpec = {
+    ...spec,
+    launchFolder: prep.launchFolder.folderPath,
+  };
+  const first = await callChain(
+    runtime,
+    derivedSpec,
     started.outcomePath,
-    prep.turnMaps,
-    runtime.prompts.child(spec.vars),
+    prep.timeouts,
+    0,
+    prep.promptFor,
+    derivedSpec.session,
+    derivedSpec.droppedSession,
   );
-  let first: ChainResult;
-  try {
-    first = await callChain(
-      runtime,
-      derivedSpec,
-      started.outcomePath,
-      prep.timeouts,
-      0,
-      prep.promptFor,
-      derivedSpec.session,
-      derivedSpec.droppedSession,
-    );
-  } catch (error) {
-    // No turn state exists yet for the caller to retire prep.turnMaps
-    // through: a later leg's render threw after an earlier leg published
-    // its map. Retire only this turn's maps; a retirement failure must
-    // not hide the failure that stopped the chain.
-    try {
-      retireTurnMaps(prep.turnMaps);
-    } catch {
-      // The chain's own failure stays the reported cause.
-    }
-    throw error;
-  }
   const requestedRepairs =
     spec.repairTurns ?? runtime.configs.process.reminders ?? 1;
   return {

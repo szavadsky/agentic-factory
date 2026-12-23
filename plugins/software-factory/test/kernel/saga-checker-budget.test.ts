@@ -11,7 +11,7 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import { makeCause } from "../../src/kernel/cause.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { task } from "./helpers.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { epicOf } from "./saga-turns.js";
 import {
   cleanupFlowRepo,
@@ -53,7 +53,7 @@ function turnStep(req: Parameters<FakeTurnHandler>[0]): string {
 
 /** The checker prompt's plan list names one epic's plan alone. */
 function epicCheck(req: Parameters<FakeTurnHandler>[0], epic: string): boolean {
-  const prompt = promptWithMap(req);
+  const prompt = promptWithFolder(req);
   return (
     turnStep(req) === PLAN_CHECK_STEP &&
     prompt.includes(`epics/${epic}.md`) &&
@@ -63,7 +63,7 @@ function epicCheck(req: Parameters<FakeTurnHandler>[0], epic: string): boolean {
 
 /** The goal checker reads every plan. */
 function goalCheck(req: Parameters<FakeTurnHandler>[0]): boolean {
-  const prompt = promptWithMap(req);
+  const prompt = promptWithFolder(req);
   return (
     turnStep(req) === PLAN_CHECK_STEP &&
     prompt.includes("epics/alpha.md") &&
@@ -124,7 +124,7 @@ function scriptPlanCheckLeave(harness: FakeHarness): void {
     {
       when: (req) =>
         turnStep(req) === "pm" &&
-        !promptWithMap(req).includes("checker follow-ups: `none`"),
+        !promptWithFolder(req).includes("checker follow-ups: `none`"),
     },
   );
 }

@@ -9,7 +9,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { LiveAgents, SessionRef, SubagentInfo } from "../harness/types.js";
-import { retireTurnMaps } from "./agent/turn-map-file.js";
 import { missingPlanFinding, snapshotPlan } from "./architect-session.js";
 import { epicJobDone, parseRegister } from "./boundary-context.js";
 import type {
@@ -368,11 +367,7 @@ async function recordConsult(
         ? { spawns: consult.spawns }
         : {}),
       promptBytes: consult.promptBytes,
-      ...(consult.packBytes !== undefined
-        ? { packBytes: consult.packBytes }
-        : {}),
-      // Accounting-aware record: its packBytes is the turn map, not the
-      // goal iteration pack archive and status report.
+      // Accounting-aware record: agent turns carry no iteration pack measurement.
       iterationPackBytes: null,
     },
   );
@@ -391,29 +386,21 @@ export async function collectSteered(
 ): Promise<{ delivered: Map<string, EpicConsult>; failure?: ConsultFailure }> {
   const delivered = new Map<string, EpicConsult>();
   const target = subarchitectTarget(runtime);
-  try {
-    for (const consult of hosting.consults) {
-      const source = readConsultSource(consult.outcomePath);
-      if (!source) {
-        fs.rmSync(consult.outcomePath, { force: true });
-        continue;
-      }
-      const reading = await readConsult(runtime, consult, source);
-      if (reading.kind === "skip") {
-        fs.rmSync(consult.outcomePath, { force: true });
-        continue;
-      }
-      if (reading.kind === "failure")
-        return { delivered, failure: reading.failure };
-      await recordConsult(runtime, consult, source, opts, target, delivered);
+  for (const consult of hosting.consults) {
+    const source = readConsultSource(consult.outcomePath);
+    if (!source) {
       fs.rmSync(consult.outcomePath, { force: true });
+      continue;
     }
-  } finally {
-    retireTurnMaps(
-      hosting.consults.flatMap((consult) =>
-        consult.mapPath === undefined ? [] : [consult.mapPath],
-      ),
-    );
+    const reading = await readConsult(runtime, consult, source);
+    if (reading.kind === "skip") {
+      fs.rmSync(consult.outcomePath, { force: true });
+      continue;
+    }
+    if (reading.kind === "failure")
+      return { delivered, failure: reading.failure };
+    await recordConsult(runtime, consult, source, opts, target, delivered);
+    fs.rmSync(consult.outcomePath, { force: true });
   }
   return { delivered };
 }

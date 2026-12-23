@@ -4,7 +4,7 @@ import type { FindingSeverity } from "../../core/checks/findings.js";
 import type { Repo } from "../../core/git/repo.js";
 import type { SandboxCommand } from "../../core/os/index.js";
 import type { SemaphoreDeclaration } from "../../core/semaphores-types.js";
-import type { CacheTtl, Harness } from "../../harness/types.js";
+import type { Harness } from "../../harness/types.js";
 import type { PriceSource } from "../openrouter.js";
 import type { PromptLibrary } from "../prompts.js";
 import type { PoolReset } from "../quota-pools.js";
@@ -25,6 +25,7 @@ import type { ArtifactStore } from "./stores.js";
 import type { StoredCauseKind } from "./state.js";
 import type { TaskTypeDefinition, TaskTypeGroup } from "./tasks.js";
 import type { InfraHandlingState } from "../infra-types.js";
+import type { SessionStoreConfig } from "../sessions-types.js";
 
 export type {
   InfraHandlingState,
@@ -336,7 +337,7 @@ export interface RunConfig {
     /** Minimum free bytes in the temporary directory. */
     minTmpFreeBytes?: number;
   };
-  sessions: { dir: string; keepRuns: number; retention: CacheTtl };
+  sessions: SessionStoreConfig;
   /**
    * Kernel records root; empty resolves to `<worktreeRoot>/.records`, and a
    * configured root gets the repository id appended.

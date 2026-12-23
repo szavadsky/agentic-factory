@@ -25,7 +25,7 @@ import {
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const WORKTREE_FILE = "task.txt";
 const APPROVED_CONCERN = "the branch ships on the prior turn's evidence";
@@ -201,7 +201,7 @@ function registerChangesContinues(): void {
         const second = harness.calls.filter(
           (call) => fakeTurnIdentity(call).step === "implement",
         )[1]!;
-        expect(promptWithMap(second)).toContain(
+        expect(promptWithFolder(second)).toContain(
           "write task.txt with the done-when evidence",
         );
         // No reviewer session exists on this flow: a fresh reviewer-alias turn.

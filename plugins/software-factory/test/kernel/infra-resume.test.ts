@@ -22,7 +22,7 @@ import {
   whenTurn,
 } from "./s2-helpers.js";
 import { outcome as outcomeOf } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /** The kernel-appended section: the marker through the end of the pack. */
 function infraSection(pack: string): string {
@@ -73,7 +73,7 @@ function typeFollowUp(goalDir: string) {
     req: Parameters<FakeHarness["turn"]>[0],
     ctx: { writeOutcome(v: unknown): void },
   ) => {
-    expect(promptWithMap(req)).toContain("`feature` or `quick` for task");
+    expect(promptWithFolder(req)).toContain("`feature` or `quick` for task");
     writeTask(goalDir, typedTask("feat", "feat.txt", "feature"));
     ctx.writeOutcome(outcomeOf({ summary: "typed the task" }));
     return Promise.resolve(fakeTurnResult(req));

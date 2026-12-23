@@ -25,7 +25,7 @@ import {
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /** A harness whose capability probe throws; its turns run as the fake's. */
 class ProbeFailsHarness extends FakeHarness {
@@ -272,7 +272,7 @@ describe("checks step bound and last call", () => {
     const turn =
       (file: string, content: string, summary: string): FakeTurnHandler =>
       (req, ctx) => {
-        prompts.push(promptWithMap(req));
+        prompts.push(promptWithFolder(req));
         fs.writeFileSync(path.join(req.cwd!, file), content, "utf8");
         ctx.writeOutcome(outcome({ summary, changeSummary: `add ${file}` }));
         return fakeTurnResult(req);

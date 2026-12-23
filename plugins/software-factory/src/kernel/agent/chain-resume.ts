@@ -58,7 +58,7 @@ export async function worktreeHasEdits(
 
 /**
  * The trimmed note a fallback that continues edited work carries before
- * mapping: it assesses the tree first, and is its own block so it never
+ * launch-folder rendering: it assesses the tree first, and is its own block so it never
  * fuses with the ask's opening line.
  */
 export function fallbackNote(prompts: KernelRuntime["prompts"]): string {
@@ -68,7 +68,7 @@ export function fallbackNote(prompts: KernelRuntime["prompts"]): string {
 /**
  * Prepend `note` to a rendered ask; an ask that already carries it (a
  * relaunch) keeps its single copy. Dedupes against the rendered text, so
- * the caller prepends before any mapping of the ask.
+ * the caller prepends before any launch-folder rendering of the ask.
  */
 export function withFallbackNote(ask: string, note: string): string {
   const text = note.trim();

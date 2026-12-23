@@ -29,7 +29,7 @@ import {
   writePlan,
 } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /** Watch cadence and settle window for the two mid-PM steer tests. */
 const WATCH_TICK_MS = 20;
@@ -93,8 +93,8 @@ function injectedPmTurn(
   return async (req, ctx) => {
     pm.enter();
     try {
-      expect(promptWithMap(req)).toContain("s1");
-      expect(promptWithMap(req)).not.toContain("Add a beta note.");
+      expect(promptWithFolder(req)).toContain("s1");
+      expect(promptWithFolder(req)).not.toContain("Add a beta note.");
       await postSteer(runtime.store, "s2", "Add a beta note.");
       const message = await within(
         injectedOnce,
@@ -102,8 +102,8 @@ function injectedPmTurn(
         "the running PM turn was not steered",
       );
       if (holdMs > 0) await sleep(holdMs);
-      // Live injections arrive as context-map pointers; expand before asserting.
-      const expandedMessage = promptWithMap({ prompt: message });
+      // Live injections arrive as cause messages; expand before asserting.
+      const expandedMessage = promptWithFolder({ prompt: message });
       expect(expandedMessage).toContain("s2");
       expect(expandedMessage).toContain("Add a beta note.");
       amendAlpha(runtime, "alpha stays small, beta note added");
@@ -137,7 +137,7 @@ function queuedPmTurn(
   return async (req, ctx) => {
     pm.enter();
     try {
-      opts.check(promptWithMap(req));
+      opts.check(promptWithFolder(req));
       await opts.before?.();
       amendAlpha(runtime, opts.answer);
       ctx.writeOutcome(

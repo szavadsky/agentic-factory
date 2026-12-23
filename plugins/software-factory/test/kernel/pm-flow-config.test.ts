@@ -20,7 +20,7 @@ import {
   whenTurn,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const PLAN = `# Milestone 1
 
@@ -123,7 +123,7 @@ function scriptPmFlowSteps(runtime: KernelRuntime, harness: FakeHarness): void {
   );
   harness.script(
     (req, ctx) => {
-      expect(promptWithMap(req)).toContain("- alpha | new |");
+      expect(promptWithFolder(req)).toContain("- alpha | new |");
       ctx.writeOutcome(outcome({ summary: "audited the tasks" }));
       return fakeTurnResult(req);
     },

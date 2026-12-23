@@ -29,7 +29,7 @@ import {
 } from "./front-ladder-helpers.js";
 import { scriptStallLeave } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /**
  * A trivial implement turn: the session stays in the front's cwd, so the work
@@ -149,7 +149,7 @@ async function resumesBlockedFrontGoalWaitingPart1(goal: E2EGoal) {
   // No plan before the first architect flow: no PM steer turn; the architect
   // takes the steer directly.
   harness.script((req, ctx) => {
-    expect(promptWithMap(req)).toContain(
+    expect(promptWithFolder(req)).toContain(
       "- s1 (mailbox/inbox/s1.md): The input arrived; close the goal.",
     );
     ctx.writeOutcome(

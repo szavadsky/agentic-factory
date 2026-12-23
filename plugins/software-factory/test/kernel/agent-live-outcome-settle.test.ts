@@ -66,7 +66,12 @@ function configsFor(): {
         iterations: 1,
         planCheckRounds: 2,
       },
-      sessions: { dir: "", keepRuns: 1, retention: "short" },
+      sessions: {
+        dir: "",
+        keepRuns: 1,
+        retention: "short",
+        acpxRetentionHours: 48,
+      },
       records: { dir: "" },
     },
   };

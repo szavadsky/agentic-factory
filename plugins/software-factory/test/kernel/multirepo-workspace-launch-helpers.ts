@@ -13,7 +13,7 @@ import { DEFAULT_RUN_YAML } from "./e2e-helpers.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
 import { cleanupFlowRepo } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 export interface LaunchShapeCase {
   label: string;
@@ -145,7 +145,7 @@ export function scriptTwoRepoGoal(
   let architectCalls = 0;
   harness.script(
     (req, ctx) => {
-      promptsSeen.push(promptWithMap(req));
+      promptsSeen.push(promptWithFolder(req));
       const { step } = fakeTurnIdentity(req);
       if (step === "architect") {
         architectCalls += 1;

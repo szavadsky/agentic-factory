@@ -22,7 +22,7 @@ import {
   writeTask,
 } from "./e2e-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const FRONT_ALIASES = [
   "  architect: { harness: fake, model: fake-architect }",
@@ -99,7 +99,9 @@ function trivialFront(goal: E2EGoal): FakeTurnHandler {
 /** The trivial implement turn: the file goes to the worktree the prompt names. */
 function trivialImplement(): FakeTurnHandler {
   return (req, ctx) => {
-    const match = /### Primary — changes in `([^`]+)`/.exec(promptWithMap(req));
+    const match = /### Primary — changes in `([^`]+)`/.exec(
+      promptWithFolder(req),
+    );
     if (!match?.[1]) throw new Error("implement prompt names no worktree");
     fs.writeFileSync(path.join(match[1], "tiny.txt"), "tiny\n", "utf8");
     ctx.writeOutcome(

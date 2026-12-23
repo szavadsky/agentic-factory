@@ -22,7 +22,7 @@ import {
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 // One coarse gate, like the self repo's former single `package` gate: it is red
 // for whichever file is present and names the reason on stdout.
@@ -252,7 +252,7 @@ describe("E5 inverted — inherited red is matched per failing signature", () =>
         ] as const;
         for (const [file, text, summary] of turns) {
           harness.script((req, ctx) => {
-            promptsSeen.push(promptWithMap(req));
+            promptsSeen.push(promptWithFolder(req));
             fs.writeFileSync(path.join(req.cwd!, file), text, "utf8");
             ctx.writeOutcome(outcome({ summary, changeSummary: summary }));
             return fakeTurnResult(req);

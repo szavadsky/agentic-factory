@@ -20,7 +20,7 @@ import { simpleTask } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { pmWriteTaskText } from "./pm-reconciliation-helpers.js";
 import { makeTestEnv, outcome } from "./test-env.js";
-import { cleanup, promptWithMap } from "./turn-map-helpers.js";
+import { cleanup, promptWithFolder } from "./launch-folder-helpers.js";
 
 function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
   return makeTestEnv(root, {
@@ -147,9 +147,12 @@ describe("PM delta hydration on a resumed derive turn", () => {
         ].map((slug) => [slug, "pending" as TaskStatus]),
       );
 
+      let firstPrompt = "";
       fake.script((req, ctx) => {
-        expect(promptWithMap(req)).toContain("- open task files with status:");
-        expect(promptWithMap(req)).toContain("- u00 |");
+        const firstVisible = promptWithFolder(req);
+        expect(firstVisible).toContain("- open task files with status:");
+        expect(firstVisible).toContain("- u00 |");
+        firstPrompt = firstVisible;
         ctx.writeOutcome(outcome({ summary: "first derive" }));
         return fakeTurnResult(req);
       });
@@ -161,8 +164,6 @@ describe("PM delta hydration on a resumed derive turn", () => {
       expect(firstRun.status).toBe("done");
       const first = (await pmRecords(runtime)).at(-1)!;
       expect(first.session).toBeDefined();
-      expect(first.promptBytes).toBeGreaterThan(0);
-      expect(first.packBytes).toBeGreaterThan(0);
 
       // One change of every kind since the accepted first derive.
       await writeTask(runtime, taskText("added-task"));
@@ -181,7 +182,7 @@ describe("PM delta hydration on a resumed derive turn", () => {
 
       let secondPrompt = "";
       fake.script((req, ctx) => {
-        secondPrompt = promptWithMap(req);
+        secondPrompt = promptWithFolder(req);
         expect(req.session?.id).toBe(first.session!.id);
         expect(req.session?.compacted).toBe(true);
         ctx.writeOutcome(outcome({ summary: "second derive" }));
@@ -193,11 +194,11 @@ describe("PM delta hydration on a resumed derive turn", () => {
         cwd: root,
       });
       expect(secondRun.status).toBe("done");
-      const second = (await pmRecords(runtime)).at(-1)!;
 
-      // Recorded bytes scale with the changes, not the open-task count.
-      expect(second.packBytes!).toBeLessThan(first.packBytes!);
-      expect(second.promptBytes!).toBeLessThanOrEqual(first.promptBytes!);
+      // The visible ask scales with the changes, not the open-task count.
+      expect(Buffer.byteLength(secondPrompt, "utf8")).toBeLessThan(
+        Buffer.byteLength(firstPrompt, "utf8"),
+      );
 
       expect(secondPrompt).toContain(
         "- task changes since the last accepted derive turn:",
@@ -248,7 +249,7 @@ describe("PM delta hydration on a resumed derive turn", () => {
       // derive() registers the created task ready; nothing else changed.
       let secondPrompt = "";
       fake.script((req, ctx) => {
-        secondPrompt = promptWithMap(req);
+        secondPrompt = promptWithFolder(req);
         expect(req.session?.id).toBe(first.session!.id);
         expect(req.session?.compacted).toBe(true);
         ctx.writeOutcome(outcome({ summary: "second derive" }));
@@ -315,7 +316,7 @@ describe("PM delta hydration baselines, fallbacks and scope", () => {
       const prompts: string[] = [];
       for (let round = 0; round < 2; round++) {
         fake.script((req, ctx) => {
-          prompts.push(promptWithMap(req));
+          prompts.push(promptWithFolder(req));
           ctx.writeOutcome(
             outcome({ status: "blocked", summary: "cannot derive" }),
           );
@@ -334,7 +335,7 @@ describe("PM delta hydration baselines, fallbacks and scope", () => {
 
       let thirdPrompt = "";
       fake.script((req, ctx) => {
-        thirdPrompt = promptWithMap(req);
+        thirdPrompt = promptWithFolder(req);
         expect(req.session?.id).toBe(first.session!.id);
         ctx.writeOutcome(outcome({ summary: "third derive" }));
         return fakeTurnResult(req);
@@ -371,7 +372,7 @@ describe("PM delta hydration baselines, fallbacks and scope", () => {
 
       let secondPrompt = "";
       fake.script((req, ctx) => {
-        secondPrompt = promptWithMap(req);
+        secondPrompt = promptWithFolder(req);
         expect(req.session?.id).toBe(first.session!.id);
         ctx.writeOutcome(outcome({ summary: "second derive" }));
         return fakeTurnResult(req);
@@ -403,7 +404,7 @@ describe("PM delta hydration baselines, fallbacks and scope", () => {
 
       let secondPrompt = "";
       fake.script((req, ctx) => {
-        secondPrompt = promptWithMap(req);
+        secondPrompt = promptWithFolder(req);
         expect(req.session).toBeUndefined();
         ctx.writeOutcome(outcome({ summary: "second derive" }));
         return fakeTurnResult(req);
@@ -436,7 +437,7 @@ describe("PM delta hydration baselines, fallbacks and scope", () => {
       const prompts: string[] = [];
       const done = (label: string) =>
         fake.script((req, ctx) => {
-          prompts.push(promptWithMap(req));
+          prompts.push(promptWithFolder(req));
           ctx.writeOutcome(outcome({ summary: label }));
           return fakeTurnResult(req);
         });
@@ -476,7 +477,7 @@ describe("PM delta hydration baselines, fallbacks and scope", () => {
       let epicSessionId: string | undefined;
       fake.script((req, ctx) => {
         epicSessionId = req.session?.id;
-        prompts.push(promptWithMap(req));
+        prompts.push(promptWithFolder(req));
         ctx.writeOutcome(outcome({ summary: "epic second derive" }));
         return fakeTurnResult(req);
       });

@@ -515,3 +515,26 @@ escape path, and disposition.
 - **Disposition:** closed across `store-conflict-timeout-repair` (`71e99d7bb`),
   `turn-end-commit-load-repair` (`f1e738666`), `cicd-repair-8` (`3e49c2449`),
   and `timing-sensitive-budgets-repair`. No cases needed quarantine.
+
+## 17. Nested gate without semaphore inherits enclosing `FACTORY_GATE_CPUS`
+
+- **Symptom:** `test/kernel/semaphores.test.ts` "exports no CPU share to a gate
+  that holds no semaphore" failed inside a semaphore-holding gate run: the
+  nested gate printed the enclosing gate's `FACTORY_GATE_CPUS` (for example
+  `"3"`) instead of `"unset"`.
+- **Evidence:** kernel-run `state-steering` failure in record `00333` (steer
+  `tester-17`). Reproduced directly before the fix with
+  `FACTORY_GATE_CPUS=3 bun test test/kernel/semaphores.test.ts`:
+  `Expected: "unset"`, `Received: "3"` at `test/kernel/semaphores.test.ts:432`.
+- **Class:** buggy (`gateCpusEnv` in `src/kernel/gates-cpus.ts` returned
+  `undefined` instead of `{ [GATE_CPUS_ENV]: undefined }` when a gate held no
+  semaphore, so `runProcess` inherited the parent process's
+  `FACTORY_GATE_CPUS` rather than deleting it; `runGateUnheld` also typed
+  `extraEnv` / `commandEnv` as `Record<string, string>`).
+- **Escape path:** `gateCpusEnv` now matches `gateDeadlineEnv`
+  (`src/kernel/gates-deadline.ts`): when `semaphores` is `undefined` or no
+  held semaphore has a positive limit, it returns
+  `{ [GATE_CPUS_ENV]: undefined }`, which `runProcess` (`src/core/proc.ts`)
+  deletes from the child environment. A semaphore-holding gate still sets its
+  own derived `FACTORY_GATE_CPUS`, overriding any inherited value.
+- **Disposition:** fixed by `gate-cpu-share-clear`.

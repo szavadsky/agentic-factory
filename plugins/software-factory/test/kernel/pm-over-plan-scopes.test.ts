@@ -11,7 +11,7 @@ import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { causeText, task } from "./helpers.js";
 import { pmRuntimeFor } from "./pm-reconciliation-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 function scopedRuntime(): {
   root: string;
@@ -82,10 +82,10 @@ function registerPMOverPlanScopesPart1(): void {
         ["billing", billingPlan],
       ] as const) {
         fake.script((req, ctx) => {
-          expect(promptWithMap(req)).toContain(
+          expect(promptWithFolder(req)).toContain(
             `- epic \`${epic}\`: ${planPath}`,
           );
-          expect(promptWithMap(req)).not.toContain("- goal:");
+          expect(promptWithFolder(req)).not.toContain("- goal:");
           const plan = fs.readFileSync(planPath, "utf8");
           for (const match of plan.matchAll(/^- (\S+) —/gmu)) {
             const slug = match[1]!;
@@ -100,9 +100,9 @@ function registerPMOverPlanScopesPart1(): void {
         });
       }
       fake.script((req, ctx) => {
-        expect(promptWithMap(req)).toContain("- goal:");
-        expect(promptWithMap(req)).not.toContain("- epic `auth`: ");
-        expect(promptWithMap(req)).not.toContain("- epic `billing`: ");
+        expect(promptWithFolder(req)).toContain("- goal:");
+        expect(promptWithFolder(req)).not.toContain("- epic `auth`: ");
+        expect(promptWithFolder(req)).not.toContain("- epic `billing`: ");
         ctx.writeOutcome(outcome({ summary: "no goal-level tasks" }));
         return fakeTurnResult(req);
       });
@@ -134,10 +134,10 @@ function registerPMOverPlanScopesPart2(): void {
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
-        expect(promptWithMap(req)).toContain(
+        expect(promptWithFolder(req)).toContain(
           "epics/auth.md changed during the PM turn; restored",
         );
-        expect(promptWithMap(req)).toContain(
+        expect(promptWithFolder(req)).toContain(
           "epics/billing.md changed during the PM turn; restored",
         );
         ctx.writeOutcome(outcome({ summary: "left the plans alone" }));
@@ -233,7 +233,7 @@ function registerPMOverPlanScopesPart4(): void {
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
-        expect(promptWithMap(req)).toContain(
+        expect(promptWithFolder(req)).toContain(
           "restored: tasks/billing.invoice.md",
         );
         fs.writeFileSync(

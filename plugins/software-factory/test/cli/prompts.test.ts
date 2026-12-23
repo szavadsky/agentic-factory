@@ -53,6 +53,7 @@ const CONFIGURED_PROMPTS = [
   "implementer",
   "infra",
   "intent",
+  "launch-folder",
   "merge-conflict",
   "pack-code-map",
   "pack-debt-register",
@@ -78,8 +79,6 @@ const CONFIGURED_PROMPTS = [
   "subarchitect-agent",
   "subarchitect-host",
   "tester",
-  "turn-map",
-  "turn-map-instruction",
   "unfinished-turn",
 ];
 const RESUMED_PROMPTS = [
@@ -151,16 +150,7 @@ describe("factory prompts --dry-run", () => {
     );
   }, 60_000);
 
-  it("maps turn prompts and renders raw messages, partials and the subagent definition as-is", async () => {
-    write(
-      ".factory/prompts/top/messages/turn-map-instruction.md",
-      "CUSTOM-INSTRUCTION `{{context_map_path}}` §{{context_map_instruction_section}}\n",
-    );
-    write(
-      ".factory/prompts/top/messages/turn-map.md",
-      "CUSTOM-MAP-BODY\n{{context_map_sections}}\n",
-    );
-
+  it("wraps turn prompts in the launch-folder block and renders raw messages, partials and the subagent definition as-is", async () => {
     const result = await runPrompts(["--dry-run", "--repo", root]);
 
     expect(result.code).toBe(0);
@@ -173,8 +163,8 @@ describe("factory prompts --dry-run", () => {
       "top/resumed/implementer",
     ]) {
       const mapped = render(result.out, name);
-      expect(mapped).toContain("CUSTOM-INSTRUCTION");
-      expect(mapped).toContain("CUSTOM-MAP-BODY");
+      expect(mapped).toContain("Prepared for this turn:");
+      expect(mapped).toContain("## Context folder");
     }
     for (const name of [
       "architect-subarchitects",
@@ -190,37 +180,29 @@ describe("factory prompts --dry-run", () => {
       "subarchitect-agent",
     ]) {
       const raw = render(result.out, name);
-      expect(raw).not.toContain("CUSTOM-INSTRUCTION");
-      expect(raw).not.toContain("CUSTOM-MAP-BODY");
+      expect(raw).not.toContain("Prepared for this turn:");
+      expect(raw).not.toContain("## Context folder");
     }
-    expect(render(result.out, "turn-map-instruction")).toContain(
-      "CUSTOM-INSTRUCTION",
-    );
-    const map = render(result.out, "turn-map");
-    expect(map).toContain("CUSTOM-MAP-BODY");
+    const launchFolder = render(result.out, "launch-folder");
+    expect(launchFolder).toContain("## Context folder");
+    expect(launchFolder).toContain("Prepared for this turn:");
   }, 60_000);
 
-  it("honours overlays on both turn-map layers without writing a map", async () => {
+  it("honours an overlay on the launch-folder block without writing a folder", async () => {
     write(
-      ".factory/prompts/top/messages/turn-map-instruction.md",
-      "CUSTOM-INSTRUCTION `{{context_map_path}}` §{{context_map_instruction_section}}\n",
-    );
-    write(
-      ".factory/prompts/top/messages/turn-map.md",
-      "CUSTOM-MAP-BODY\n{{context_map_sections}}\n",
+      ".factory/prompts/top/messages/launch-folder.md",
+      "Prepared for this turn: `{{launch_folder}}`\nCUSTOM-LAUNCH-FOLDER\n",
     );
 
     const result = await runPrompts(["--dry-run", "--repo", root]);
 
     expect(result.code).toBe(0);
     const implementer = render(result.out, "implementer");
-    expect(implementer).toContain("CUSTOM-INSTRUCTION");
-    expect(implementer).toContain("CUSTOM-MAP-BODY");
-    expect(implementer).toContain("## instruction");
-    expect(render(result.out, "turn-map-instruction")).toContain(
-      "CUSTOM-INSTRUCTION",
+    expect(implementer).toContain("CUSTOM-LAUNCH-FOLDER");
+    expect(implementer).toContain("Prepared for this turn:");
+    expect(render(result.out, "launch-folder")).toContain(
+      "CUSTOM-LAUNCH-FOLDER",
     );
-    expect(render(result.out, "turn-map")).toContain("CUSTOM-MAP-BODY");
     expect(fs.existsSync(path.join(root, ".factory/artifacts/dry-run"))).toBe(
       false,
     );

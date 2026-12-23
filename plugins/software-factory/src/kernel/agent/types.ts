@@ -24,13 +24,19 @@ import type {
   RecordStart,
   RepairAsk,
   StepRecord,
+  TaskKind,
   TurnRecord,
 } from "../types.js";
 import type { measurePack } from "./chain.js";
+import type { LaunchFolderSession } from "./launch-folder.js";
 
 export interface AgentTurnSpec {
   target: TurnTarget;
   cwd: string;
+  /** Launch folder granted read-write to this turn's sandbox, set by the kernel. */
+  launchFolder?: string;
+  /** Further host folders this turn's sandbox needs read-write (e.g. hosted consult folders). */
+  extraDirs?: readonly string[];
   /** iteration/slug/step/round/taskHash/base; actor, alias, model come from the target. */
   meta: Omit<RecordStart, "actor" | "alias" | "model">;
   vars: Record<string, string>;
@@ -52,6 +58,8 @@ export interface AgentTurnSpec {
    * example (e.g. `cicdConcern` on development implementer turns).
    */
   extraOutcomeFields?: readonly string[];
+  /** Task kind when this turn executes a task-flow step. */
+  taskKind?: TaskKind;
   /**
    * The task type's output schema; defaults to the kernel outcome schema for
    * kernel turns and legacy tasks.
@@ -90,8 +98,7 @@ export interface AgentTurnSpec {
   waitSignal?: AbortSignal;
   /**
    * Steerable harnesses only: the live children handle is passed through.
-   * Live `steerSession` messages are mapped to the turn's context map
-   * before send.
+   * Live `steerSession` messages are delivered as cause messages.
    */
   onLive?: (agents: LiveAgents) => void;
   /**
@@ -121,44 +128,6 @@ export interface AgentTurnResult {
 }
 
 export type Tier = TurnTarget["tiers"][number];
-
-/** One prepared input as a map section, under its prompt variable's name. */
-export interface TurnMapSection {
-  /** The prompt variable the section carries. */
-  name: string;
-  /** Its exact rendered value. */
-  value: string;
-}
-
-/** The turn facts the map's entry point (assignment, bounds, delivery) names. */
-export interface TurnMapFacts {
-  /** Path to the outcome file. */
-  outcomePath: string;
-  /** Working directory. */
-  cwd: string;
-  /** Step name. */
-  step: string;
-  /** The bare prompt name the instruction rendered from. */
-  promptName: string;
-  /** The `validate_cmd` prompt variable, when the library supplies one. */
-  validateCmd?: string;
-}
-
-/** One rendered instruction and the immediate map it points to, when one was published. */
-export interface MappedAsk {
-  prompt: string;
-  mapPath?: string;
-  /** UTF-8 bytes of the published map file (its content, not any linked files). */
-  mapBytes?: number;
-}
-
-/** The pure render before publishing: the instruction and the map it points to, before the map file is published. */
-export interface RenderedTurnMap {
-  instruction: string;
-  map: string;
-  mapPath: string;
-  mapBytes: number;
-}
 
 /** The worktree's HEAD and porcelain status before the first tier call. */
 export interface GitTreeState {
@@ -200,21 +169,18 @@ export type PickedLeg =
 /** One ask rendered for dispatch and the immediate map bytes it points to. */
 export interface ChainInstruction {
   prompt: string;
-  /** UTF-8 bytes of the map file the instruction points to; absent when it has none. */
-  mapBytes?: number;
 }
 
 /** Actual first dispatched payload of a turn: UTF-8 bytes of the instruction and its map. */
 export interface ChainDispatch {
   promptBytes: number;
-  packBytes?: number;
 }
 
 /**
  * The ask a leg sends: a plain string, an instruction with its map bytes, or a
  * function that selects the initial variant when `resumes` is false and the
  * resumed variant when the leg actually resumes a session. The function also
- * takes the continuation note applied before mapping, when there is one; the
+ * takes the continuation note applied before launch-folder rendering, when there is one; the
  * note is optional so existing string/instruction asks stand unchanged.
  */
 export type ChainAsk =
@@ -226,7 +192,7 @@ export interface AgentTurnState {
   runtime: KernelRuntime;
   spec: AgentTurnSpec;
   started: TurnRecord;
-  turnMaps: string[];
+  launchFolder: LaunchFolderSession;
   outcomePath: string;
   promptFor: (resumes: boolean, note?: string) => ChainInstruction;
   /** First actually dispatched leg, once one ran; absent when every leg skipped. */
@@ -260,7 +226,7 @@ export interface AgentTurnState {
 
 export interface TurnPreparation {
   promptFor: (resumes: boolean, note?: string) => ChainInstruction;
-  turnMaps: string[];
+  launchFolder: LaunchFolderSession;
   pack: Awaited<ReturnType<typeof measurePack>>;
   timeouts: Timeouts;
   planWho: string;

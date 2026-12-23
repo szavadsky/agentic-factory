@@ -28,7 +28,7 @@ import {
   WATCH_TICK_MS,
 } from "./steer-urgent-boundary-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 describe("boundary steers held unprocessed until the next consult", () => {
   it("holds a steer saying 'wait for the boundary' unprocessed through dispatch and boundary PM", async () => {
@@ -93,10 +93,10 @@ describe("boundary steers held unprocessed until the next consult", () => {
 
       harness.script(
         (req, ctx) => {
-          expect(promptWithMap(req)).toContain(
+          expect(promptWithFolder(req)).toContain(
             "s-wait (mailbox/inbox/s-wait.md)",
           );
-          expect(promptWithMap(req)).toContain(
+          expect(promptWithFolder(req)).toContain(
             "s-eval (mailbox/inbox/s-eval.md)",
           );
           editPlan(runtime);
@@ -134,8 +134,8 @@ describe("boundary steers held unprocessed until the next consult", () => {
       );
       expect(pmCalls).toHaveLength(2);
       for (const call of pmCalls) {
-        expect(promptWithMap(call)).not.toContain("s-wait");
-        expect(promptWithMap(call)).not.toContain("s-eval");
+        expect(promptWithFolder(call)).not.toContain("s-wait");
+        expect(promptWithFolder(call)).not.toContain("s-eval");
       }
     } finally {
       cleanupFlowRepo(repo);
@@ -197,7 +197,7 @@ describe("boundary steers held unprocessed until the next consult", () => {
       });
       harness.script(
         (req, ctx) => {
-          expect(promptWithMap(req)).toContain(
+          expect(promptWithFolder(req)).toContain(
             "Validate inputs at the boundary in beta.",
           );
           fs.appendFileSync(

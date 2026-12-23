@@ -12,6 +12,7 @@ import { ensureWorktreeSetup } from "../core/checks/setup.js";
 import type { CheckResult } from "../core/checks/types.js";
 import { git } from "../core/git/exec.js";
 import { preexistingRed } from "./baseline-state.js";
+import { makeCause } from "./cause.js";
 import { devCicdGateCatalog } from "./dev-cicd-gates.js";
 import { CUT_GATES_STEP, judgedTree } from "./gate-tree.js";
 import { recordGoalGateRun } from "./gate-identity-ledger.js";
@@ -27,6 +28,7 @@ import { markInfraGates } from "./infra-gates.js";
 import { finishChecks, finishWithInfraError, startChecks } from "./record.js";
 import { fastTierOnly } from "./slow-fast.js";
 import type {
+  Cause,
   GoalPaths,
   KernelRuntime,
   StepRecord,
@@ -104,10 +106,95 @@ async function recordReusedCut(
   });
 }
 
+async function recordNoBaselineCut(
+  runtime: KernelRuntime,
+  slug: string,
+  meta: { iteration: number; round: number },
+  cause: Cause,
+): Promise<void> {
+  const turn = await startChecks(
+    runtime.store,
+    { iteration: meta.iteration, slug, round: meta.round },
+    { step: CUT_GATES_STEP },
+  );
+  await finishChecks(turn, [], {
+    preexisting: NO_PREEXISTING,
+    cause,
+  });
+}
+
 function cutRepoPaths(runtime: KernelRuntime): readonly GoalPaths[] {
   return runtime.repoPaths && runtime.repoPaths.length > 0
     ? runtime.repoPaths
     : [runtime.paths];
+}
+
+function cutRepos(
+  runtime: KernelRuntime,
+  ensured: EnsuredWorktree,
+): { repoRoot: string; branch: string; startPoint: string }[] {
+  if (!ensured.repos || ensured.repos.length === 0) {
+    return [
+      {
+        repoRoot: runtime.paths.repoRoot,
+        branch: ensured.branch,
+        startPoint: ensured.startPoint,
+      },
+    ];
+  }
+  return ensured.repos.map((entry) => ({
+    repoRoot: entry.repoRoot,
+    branch: entry.branch,
+    startPoint: entry.startPoint,
+  }));
+}
+
+async function refTreeShaOrUndefined(
+  repoRoot: string,
+  ref: string,
+): Promise<string | undefined> {
+  if (!ref) return undefined;
+  const res = await git(repoRoot, ["rev-parse", `${ref}^{tree}`], {
+    allowFail: true,
+  });
+  const tree = res.stdout.trim();
+  return res.code === 0 && tree && !/\s/.test(tree) ? tree : undefined;
+}
+
+async function tryEnsuredHeadTreeTuple(
+  runtime: KernelRuntime,
+  ensured: EnsuredWorktree,
+): Promise<string | undefined> {
+  const trees: string[] = [];
+  for (const repo of cutRepos(runtime, ensured)) {
+    const tree = await refTreeShaOrUndefined(repo.repoRoot, repo.startPoint);
+    if (tree === undefined) return undefined;
+    trees.push(tree);
+  }
+  return trees.join(":");
+}
+
+async function resolveCutTreeTuple(
+  runtime: KernelRuntime,
+  ensured: EnsuredWorktree,
+): Promise<{ tree: string; commits: string } | undefined> {
+  const trees: string[] = [];
+  const commits: string[] = [];
+  for (const repo of cutRepos(runtime, ensured)) {
+    if (!repo.branch || !repo.startPoint) return undefined;
+    const mb = await git(
+      repo.repoRoot,
+      ["merge-base", repo.branch, repo.startPoint],
+      { allowFail: true },
+    );
+    const commit = mb.stdout.trim();
+    if (mb.code !== 0 || !commit || /\s/.test(commit)) return undefined;
+    const tree = await refTreeShaOrUndefined(repo.repoRoot, commit);
+    if (tree === undefined) return undefined;
+    commits.push(commit);
+    trees.push(tree);
+  }
+  return { tree: trees.join(":"), commits: commits.join(":") };
 }
 
 interface CutScratch {
@@ -193,6 +280,7 @@ async function recordFreshCut(
     gateCwd: string;
     only: ReadonlySet<string>;
     setupDirs?: readonly string[];
+    cause?: Cause;
   },
 ): Promise<void> {
   const turn = await startChecks(
@@ -223,6 +311,7 @@ async function recordFreshCut(
     const record = await finishChecks(turn, checks, {
       preexisting: NO_PREEXISTING,
       tree: opts.tree,
+      ...(opts.cause ? { cause: opts.cause } : {}),
     });
     // Record the reds once, linked upstream: an already-open entry keeps its
     // owner and only gains a sighting, so a known failure is counted, not
@@ -234,7 +323,14 @@ async function recordFreshCut(
       gateCatalog: devCicdGateCatalog(runtime),
     });
   } catch (err) {
-    await finishWithInfraError(turn, err, { tree: opts.tree });
+    // Do not stamp a healed tree on an infra failure: `finishWithInfraError`
+    // replaces `cause` with the infra error, so keeping `tree` unset makes the
+    // retry re-heal with its missing-provenance note.
+    await finishWithInfraError(
+      turn,
+      err,
+      opts.cause ? {} : { tree: opts.tree },
+    );
     throw err;
   }
 }
@@ -258,39 +354,78 @@ function cutNeedsRecheck(record: StepRecord | undefined): boolean {
 }
 
 /**
- * A tree-less cut record may fall through only when the pristine worktree
- * still carries the current tree, proving that tree is the one the original
- * cut judged; missing provenance cannot recheck the original cut.
+ * Heals a tree-less cut record instead of blocking the task: judges a fresh
+ * cut on the pristine worktree tree or the commit the branch was cut from
+ * (via merge-base), or records a no-baseline note when that commit cannot be
+ * resolved. Missing provenance is always recorded as a `note` cause.
  */
-async function guardTreelessCutRecord(
+async function resolveTreelessCut(
+  runtime: KernelRuntime,
+  task: TaskFile,
+  ensured: EnsuredWorktree,
+  meta: { iteration: number; round: number },
+  existing: StepRecord,
+): Promise<{ tree: string; cause: Cause } | undefined> {
+  const worktreeTree = await taskTreeTuple(runtime, task.slug, ensured.path);
+  const currentTree = await tryEnsuredHeadTreeTuple(runtime, ensured);
+  if (currentTree !== undefined && worktreeTree === currentTree) {
+    return {
+      tree: currentTree,
+      cause: makeCause(
+        "note",
+        `cut record #${existing.seq} for "${task.slug}" had no recorded tree; judged fresh cut on pristine worktree tree ${currentTree}`,
+      ),
+    };
+  }
+  const resolved = await resolveCutTreeTuple(runtime, ensured);
+  if (resolved !== undefined) {
+    return {
+      tree: resolved.tree,
+      cause: makeCause(
+        "note",
+        `cut record #${existing.seq} for "${task.slug}" had no recorded tree; judged fresh cut on branch cut commit ${resolved.commits}`,
+      ),
+    };
+  }
+  await recordNoBaselineCut(
+    runtime,
+    task.slug,
+    meta,
+    makeCause(
+      "note",
+      `cut record #${existing.seq} for "${task.slug}" had no recorded tree and its branch cut commit could not be resolved; proceeding without a baseline`,
+    ),
+  );
+  return undefined;
+}
+
+async function resolveCutCandidate(
   runtime: KernelRuntime,
   task: TaskFile,
   ensured: EnsuredWorktree,
   meta: { iteration: number; round: number },
   existing: StepRecord | undefined,
-  currentTree: string,
-): Promise<void> {
-  if (!existing || existing.tree !== undefined) return;
-  const worktreeTree = await taskTreeTuple(runtime, task.slug, ensured.path);
-  if (worktreeTree === currentTree) return;
-  const err = new Error(
-    `cut record for "${task.slug}" has no recorded tree; missing provenance cannot recheck the original cut`,
-  );
-  const turn = await startChecks(
-    runtime.store,
-    { iteration: meta.iteration, slug: task.slug, round: meta.round },
-    { step: CUT_GATES_STEP },
-  );
-  await finishWithInfraError(turn, err);
-  throw err;
+): Promise<{ tree: string; cause?: Cause } | undefined> {
+  if (existing && existing.tree === undefined) {
+    return resolveTreelessCut(runtime, task, ensured, meta, existing);
+  }
+  const tree =
+    existing?.tree !== undefined
+      ? existing.tree
+      : await ensuredHeadTreeTuple(runtime, ensured);
+  return {
+    tree,
+    ...(existing?.cause?.kind === "note" ? { cause: existing.cause } : {}),
+  };
 }
 
 /**
  * Ensures the task's cut run exists and is recorded under its slug. A tree
  * another run already judged is reused (`reusedFrom`), never re-run. A stale,
  * incomplete or infra record is re-run in the worktree while it still carries
- * a candidate tree, else the recorded cut tree is materialized in scratch and
- * judged there; pristine cuts are never judged after the task tree moved.
+ * a candidate tree, else the cut tree is materialized in scratch and judged
+ * there; tree-less records heal with a note on the branch cut commit or
+ * proceed without a baseline when that commit cannot be resolved.
  * No-op when the option is off.
  */
 export async function ensureCutBaseline(
@@ -314,53 +449,43 @@ export async function ensureCutBaseline(
   // The recorded tree is the only provenance a recheck may judge, even after
   // the task branch or goal head has moved past it; the current head is a
   // candidate only for a first cut (no recorded tree).
-  const recordedTree = existing?.tree;
-  const currentTree = await ensuredHeadTreeTuple(runtime, ensured);
-  await guardTreelessCutRecord(
+  const candidate = await resolveCutCandidate(
     runtime,
     task,
     ensured,
     meta,
     existing,
-    currentTree,
   );
-  const candidates =
-    recordedTree !== undefined ? [recordedTree] : [currentTree];
-  for (const candidate of candidates) {
-    const judged = judgedTree(records, candidate, NO_PREEXISTING);
+  if (!candidate) return;
+  const causeOpt = candidate.cause ? { cause: candidate.cause } : {};
+  if (!candidate.cause) {
+    const judged = judgedTree(records, candidate.tree, NO_PREEXISTING);
     if (judged) {
-      await recordReusedCut(runtime, task.slug, meta, candidate, judged);
+      await recordReusedCut(runtime, task.slug, meta, candidate.tree, judged);
       return;
     }
   }
   const only = fastTierOnly(runtime).only;
   const taskTree = await taskTreeTuple(runtime, task.slug, ensured.path);
-  if (only.size === 0) {
-    if (existing !== undefined && recordedTree !== undefined) {
-      await recordFreshCut(runtime, task, ensured, meta, {
-        tree: recordedTree,
-        gateCwd: taskWorktreesRoot(runtime, task.slug),
-        only,
-      });
-    }
-    return;
-  }
-  if (candidates.includes(taskTree)) {
+  if (only.size === 0 || candidate.tree === taskTree) {
+    if (only.size === 0 && existing === undefined) return;
     await recordFreshCut(runtime, task, ensured, meta, {
-      tree: taskTree,
+      tree: candidate.tree,
       gateCwd: taskWorktreesRoot(runtime, task.slug),
       only,
+      ...causeOpt,
     });
     return;
   }
-  if (existing === undefined || recordedTree === undefined) return;
-  const scratch = await materializeCutTree(runtime, task, recordedTree);
+  if (existing === undefined) return;
+  const scratch = await materializeCutTree(runtime, task, candidate.tree);
   try {
     await recordFreshCut(runtime, task, ensured, meta, {
-      tree: recordedTree,
+      tree: candidate.tree,
       gateCwd: scratch.root,
       only,
       setupDirs: scratch.dirs,
+      ...causeOpt,
     });
   } finally {
     await removeCutScratch(runtime, scratch.root, scratch.repos);

@@ -41,7 +41,7 @@ import {
 } from "./s2-helpers.js";
 import { PLAN } from "./steer-holds-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -214,7 +214,7 @@ describe("checker turn with PM marks", () => {
       let prompt = "";
       harness.script(
         (req, ctx) => {
-          prompt = promptWithMap(req);
+          prompt = promptWithFolder(req);
           ctx.writeOutcome(
             outcome({
               summary: "checked",
@@ -279,7 +279,7 @@ describe("checker concern chain", () => {
     concerns: object[] = [],
   ): FakeTurnHandler {
     return (req, ctx) => {
-      onPrompt(promptWithMap(req));
+      onPrompt(promptWithFolder(req));
       ctx.writeOutcome(
         outcome({
           summary: "checked",
@@ -318,7 +318,7 @@ describe("checker concern chain", () => {
       let pmPrompt = "";
       harness.script(
         (req, ctx) => {
-          pmPrompt = promptWithMap(req);
+          pmPrompt = promptWithFolder(req);
           const file = path.join(runtime.store.tasksDir, "overlap.md");
           const current = parseTaskFile(
             fs.readFileSync(file, "utf8"),

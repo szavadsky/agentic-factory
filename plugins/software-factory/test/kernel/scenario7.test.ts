@@ -19,7 +19,7 @@ import {
 import { causeText } from "./helpers.js";
 import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const PLAN_1 = `# Milestone 1
 
@@ -147,7 +147,7 @@ function scriptSecondIterationPart1(harness: FakeHarness, goalDir: string) {
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    expect(promptWithMap(req)).toContain(
+    expect(promptWithFolder(req)).toContain(
       'frozen task "alpha" was edited; restored',
     );
     const restored = fs.readFileSync(

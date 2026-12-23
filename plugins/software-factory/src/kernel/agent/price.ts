@@ -101,14 +101,10 @@ function turnRecordEnd(
   const sessionDropped = state.lastResult.orphanSettled === false;
   return {
     ...settled,
-    // The first actually dispatched leg's instruction and immediate map;
-    // a turn whose every leg skipped records neither.
+    // The first actually dispatched leg's instruction bytes; a turn whose
+    // every leg skipped records none.
     ...(state.dispatch ? { promptBytes: state.dispatch.promptBytes } : {}),
-    ...(state.dispatch?.packBytes !== undefined
-      ? { packBytes: state.dispatch.packBytes }
-      : {}),
-    // Distinct from the turn map above: the iteration context pack this
-    // boundary turn read, null on accounting-aware records that measured none.
+    // The iteration context pack this boundary turn read, null when none was measured.
     iterationPackBytes: state.pack?.bytes ?? null,
     ...(pricing.actualModel ? { model: pricing.actualModel } : {}),
     ...(pricing.cachedPrefix ? { cachedPrefix: true } : {}),

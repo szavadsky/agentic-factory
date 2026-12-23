@@ -10,7 +10,7 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { cleanupFlowRepo, makeRuntime, whenTurn } from "./s2-helpers.js";
 import { oneChangeReviewFlows } from "./last-call-flows.js";
 import { ALPHA_BODY, pmCalls, stallSetup } from "./stall-pm-helpers.js";
@@ -132,7 +132,7 @@ async function amendsParkedTaskUnderSlugResumesPart3(
         fs.readFileSync(path.join(req.cwd!, "alpha.txt"), "utf8"),
       ).toContain("alpha");
       // The review history rides the prompt: the last review's findings.
-      expect(promptWithMap(req)).toContain(
+      expect(promptWithFolder(req)).toContain(
         "alpha.txt still misses the alpha line",
       );
       fs.appendFileSync(path.join(req.cwd!, "alpha.txt"), "test\n", "utf8");
@@ -264,7 +264,7 @@ async function runsSecondStallWhenContinuationPart2(
   let secondBrief = "";
   harness.script(
     (req, ctx) => {
-      secondBrief = promptWithMap(req);
+      secondBrief = promptWithFolder(req);
       ctx.writeOutcome(
         outcome({
           summary: "leave alpha-2 for the architect",

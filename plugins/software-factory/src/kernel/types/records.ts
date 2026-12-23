@@ -159,7 +159,7 @@ export interface StepRecord {
   checkoutWrites?: string[];
   /** UTF-8 bytes of the first instruction actually dispatched to the harness (agent steps only); absent when every leg skipped. */
   promptBytes?: number;
-  /** UTF-8 bytes of the immediate turn context map that dispatched instruction points to (agent steps only); absent when it carries no map. Legacy records used this field for the iteration pack size. */
+  /** Legacy: UTF-8 bytes of the retired turn context map (agent steps only); new agent records carry no map. Old records also used this field for the iteration pack size. */
   packBytes?: number;
   /** UTF-8 bytes of the iteration context pack a boundary turn read; null when an accounting-aware record measured none, absent on legacy records (whose packBytes held it). */
   iterationPackBytes?: number | null;
@@ -331,7 +331,7 @@ export interface RecordEnd {
   /** UTF-8 bytes of the first dispatched instruction and its immediate map; absent when no leg dispatched. */
   promptBytes?: number;
   packBytes?: number;
-  /** UTF-8 bytes of the iteration context pack, distinct from the turn map; null when none was measured. */
+  /** UTF-8 bytes of the iteration context pack, distinct from the legacy packBytes map measure; null when none was measured. */
   iterationPackBytes?: number | null;
   transcript?: string;
   /** Child agents the step's session spawned: registry order, then transcript-only children by name. */

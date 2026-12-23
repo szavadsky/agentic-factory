@@ -14,7 +14,7 @@ import {
   writeTask,
 } from "./e2e-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const PLAN = `# Milestone 1
 
@@ -112,7 +112,7 @@ async function writesNoArtifactContentAtTwoPathsPart1(
   // No plan before launch: no PM steer turn; the architect edits the plan
   // (the steer's constraint) and answers the steer.
   harness.script((req, ctx) => {
-    expect(promptWithMap(req)).toContain("Keep the finding short");
+    expect(promptWithFolder(req)).toContain("Keep the finding short");
     fs.writeFileSync(goal.planPath, PLAN, "utf8");
     ctx.writeOutcome(
       outcome({

@@ -23,7 +23,7 @@ import {
 } from "./s2-helpers.js";
 import { writeHold, writePlan } from "./steer-holds-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /** The open concern a task turn leaves behind, as `openConcerns` reads it. */
 export const CONCERN_TEXT = "the retry window drops head names";
@@ -166,7 +166,7 @@ export async function runConcernLadder(
     (req, ctx) => {
       calls += 1;
       if (calls > 1) {
-        retryPrompt = promptWithMap(req);
+        retryPrompt = promptWithFolder(req);
         markSurvived = fs.existsSync(holdPath);
       }
       writeRung(runtime, calls);

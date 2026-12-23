@@ -30,19 +30,16 @@ name under both folders in one layer is an error. A fragment's full identity
 is its path relative to the prompts root without `.md` (for example
 `include/rules/clean-code`, `top/initial/implementer`).
 
-The turn map adds two message templates, `top/messages/turn-map-instruction.md`
-and `top/messages/turn-map.md`. `turn-map-instruction` is the bounded wire
-instruction: it carries the map path, a pointer to the complete ask's
-`instruction` section, the assignment pointers, the outcome and validation
-lines, and the section list. `turn-map` is the map document: the entry
-points, a `## Sections` index giving each section's exact line range and
-byte size, and each section body — with the rendered role ask as the
-`instruction` section and the prepared evidence values as their own
-sections. Both are ordinary templates, so each overlays per file like any
-other template: a more specific layer's `turn-map-instruction.md` or
-`turn-map.md` replaces the shipped file wholesale. In the assembled ask,
-the role render becomes the map's `instruction` section, rather than
-standing alone as the whole message.
+The launch folder adds one message template, `top/messages/launch-folder.md`.
+It renders the block appended after a turn's role instruction: the folder path,
+manifest path, outcome path and validation command. Prepared evidence values
+leave the role render and become files under the folder's
+`steps/<step>/context/`, referenced by absolute path from the instruction; the
+folder also carries `manifest.yaml` and the step's `validate.ts`. The template
+overlays per file like any other template: a more specific layer's
+`launch-folder.md` replaces the shipped file wholesale. In the assembled ask
+the role render is the instruction and the launch-folder block is appended
+after it, with no hash-named map file written.
 
 Templates run in strict mode: an unknown variable or filter is a render error.
 `{% include 'rules/clean-code' %}` inlines `prompts/include/rules/clean-code.md`;
@@ -202,20 +199,16 @@ cd plugins/software-factory
 bun bin/factory.ts prompts --dry-run --repo <path> --out /tmp/prompts --values <file>
 ```
 
-`--values <file>` takes a YAML/JSON variable map supplying the turn values
-the renders need. The command loads the repo, process and run layers and
-renders every prompt the config names (flows, boundary turns, the
-architecture flow, the hierarchy consult, the process repair default, and
-the runtime follow-up messages, blocks and subagent definition): every
-variant (initial, resumed, resumed-denovo) and message is rendered.
-Turn-mapped prompts — step/turn-owned prompts, their repair and unfinished
+The command loads the repo, process and run layers and renders every prompt
+the config names (flows, boundary turns, the architecture flow, the hierarchy
+consult, the process repair default, and the runtime follow-up messages, blocks
+and subagent definition). Turn prompts — step/turn-owned prompts, their repair and unfinished
 asks, the process repair default and top/resumed variants — render as the
-agent-visible ask: the wire instruction plus the mapped contents, rather
-than as the bare role template. Message templates, partials and the
-subagent definition render as their effective raw template. Both wrapper
-templates (`top/messages/turn-map-instruction.md` and
-`top/messages/turn-map.md`) also render on their own and no map file is
-written. It writes one `<name>.md` per render. Without `--out` the same
+agent-visible ask: the role instruction with prepared evidence paths plus the
+launch-folder block and its prepared file bodies, rather than as the bare role
+template. Message templates, partials and the subagent definition render as
+their effective raw template. The launch-folder message template also renders
+on its own and no folder is written. It writes one `<name>.md` per render. Without `--out` the same
 renders go to stdout, and stdout also prints each top's variable inventory
 with defaults and each include's chains, intersection and superset. A
 shadow in any layer, an addendum, or a calibration/`codingRules` change is

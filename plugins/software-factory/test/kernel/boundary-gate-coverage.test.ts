@@ -23,7 +23,7 @@ import { cause, deriveState, task } from "./helpers.js";
 import { cleanupFlowRepo, whenTurn } from "./s2-helpers.js";
 import { writeHold } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const TWO_TASKS = [task("alpha"), task("beta", { deps: ["alpha"] })];
 
@@ -86,8 +86,8 @@ function checkerFollowUpPrompt(
 ): boolean {
   return (
     whenTurn({ step: "pm" })(req) &&
-    promptWithMap(req).includes("checker follow-ups:") &&
-    !promptWithMap(req).includes("checker follow-ups: `none`")
+    promptWithFolder(req).includes("checker follow-ups:") &&
+    !promptWithFolder(req).includes("checker follow-ups: `none`")
   );
 }
 

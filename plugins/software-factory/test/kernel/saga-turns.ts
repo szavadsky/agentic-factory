@@ -10,7 +10,7 @@ import {
   type FakeTurnHandler,
   fakeTurnIdentity,
 } from "../../src/harness/fake/index.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 export function stepOf(req: Parameters<FakeTurnHandler>[0]): string {
   return fakeTurnIdentity(req).step ?? "";
@@ -118,13 +118,13 @@ export function packOf(prompt: string): string {
 
 /** The pack a turn was pointed at, read from disk. */
 export function readPack(req: Parameters<FakeTurnHandler>[0]): string {
-  return fs.readFileSync(packOf(promptWithMap(req)), "utf8");
+  return fs.readFileSync(packOf(promptWithFolder(req)), "utf8");
 }
 
 /** The context data beside the pack a turn was pointed at, read from disk. */
 export function readPackData(req: Parameters<FakeTurnHandler>[0]): string {
   return fs.readFileSync(
-    packOf(promptWithMap(req)).replace(
+    packOf(promptWithFolder(req)).replace(
       /context-pack\.md$/,
       "context-data.json",
     ),

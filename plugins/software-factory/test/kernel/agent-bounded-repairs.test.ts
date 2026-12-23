@@ -5,7 +5,7 @@ import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import { setupAgentRuntime } from "./agent-runtime-fixtures.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const vars = {
   turn: "boundary",
@@ -47,12 +47,12 @@ function registerBoundedRepairsPart7(): void {
         return fakeTurnResult(req);
       });
       fake.script((req) => {
-        firstAsk = promptWithMap(req);
+        firstAsk = promptWithFolder(req);
         fs.writeFileSync(req.outcomePath!, secondBad, "utf8");
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
-        secondAsk = promptWithMap(req);
+        secondAsk = promptWithFolder(req);
         ctx.writeOutcome({ status: "done", summary: "recovered" });
         return fakeTurnResult(req);
       });
@@ -191,7 +191,7 @@ function registerBoundedRepairsPart11(): void {
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
-        firstRepairAsk = promptWithMap(req);
+        firstRepairAsk = promptWithFolder(req);
         ctx.writeOutcome({
           status: "done",
           summary: "still going",
@@ -200,7 +200,7 @@ function registerBoundedRepairsPart11(): void {
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
-        secondRepairAsk = promptWithMap(req);
+        secondRepairAsk = promptWithFolder(req);
         fs.writeFileSync(planPath, "# Plan\n\n## alpha\n", "utf8");
         ctx.writeOutcome({
           status: "done",

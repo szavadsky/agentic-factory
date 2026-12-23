@@ -27,7 +27,7 @@ import {
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /** Drives one real action and returns the freshly derived state. */
 async function step(
@@ -68,7 +68,7 @@ function registerKERNEL0Scenario5RedGatesOnTheMergedResultPart1(): void {
       tasks: [task("task", { scope: ["feature.txt"] })],
       script: (harness) => {
         harness.script((req, ctx) => {
-          expect(promptWithMap(req)).toContain("always-red");
+          expect(promptWithFolder(req)).toContain("always-red");
           fs.writeFileSync(
             path.join(req.cwd!, "feature.txt"),
             "feature\n",
@@ -169,7 +169,7 @@ function scriptRedMergedResultHarness(): FakeHarness {
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    expect(promptWithMap(req)).toContain("poison-gate");
+    expect(promptWithFolder(req)).toContain("poison-gate");
     fs.writeFileSync(path.join(req.cwd!, "fix.txt"), "fix\n", "utf8");
     ctx.writeOutcome(
       outcome({

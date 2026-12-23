@@ -23,7 +23,7 @@ import { noBound } from "../helpers/consult-bound.js";
 import { CONCERN_ID, CONCERN_TEXT, recordRisk } from "./concern-fixtures.js";
 import { withFlow } from "./flow-harness.js";
 import { task } from "./helpers.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { scriptWork, whenTurn, writeTask } from "./s2-helpers.js";
 import { approver } from "./saga-helpers.js";
 import { writeHold, writePlan } from "./steer-holds-helpers.js";
@@ -128,7 +128,7 @@ describe("mid-iteration concern disposition", () => {
         );
         harness.script(
           (req, ctx) => {
-            if (promptWithMap(req).includes(CONCERN_TEXT)) {
+            if (promptWithFolder(req).includes(CONCERN_TEXT)) {
               pmSawBetaRunning = seen.betaStarted && !seen.betaDone;
               pmElapsed = fakeNow - startedAt;
               writeHold(runtime, CONCERN_ID, []);
@@ -152,7 +152,7 @@ describe("mid-iteration concern disposition", () => {
             harness.calls.some(
               (call) =>
                 fakeTurnIdentity(call).step === "pm" &&
-                promptWithMap(call).includes(CONCERN_TEXT),
+                promptWithFolder(call).includes(CONCERN_TEXT),
             ),
           );
           expect(turned).toBe(true);
@@ -165,7 +165,7 @@ describe("mid-iteration concern disposition", () => {
           const concernPmTurns = harness.calls.filter(
             (call) =>
               fakeTurnIdentity(call).step === "pm" &&
-              promptWithMap(call).includes(CONCERN_TEXT),
+              promptWithFolder(call).includes(CONCERN_TEXT),
           );
           expect(concernPmTurns).toHaveLength(1);
           const records = await runtime.store.listRecords();
@@ -223,7 +223,7 @@ describe("mid-iteration concern disposition", () => {
         );
         harness.script(
           (req, ctx) => {
-            if (promptWithMap(req).includes(CONCERN_TEXT)) {
+            if (promptWithFolder(req).includes(CONCERN_TEXT)) {
               pmBeforeGamma = !seen.gammaStarted;
               pmElapsed = fakeNow - startedAt;
               writeHold(runtime, CONCERN_ID, []);

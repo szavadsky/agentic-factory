@@ -290,6 +290,7 @@ export async function runSteeredHost(
       runAgentTurn(runtime, {
         target,
         cwd: runtime.paths.goalCheckout,
+        extraDirs: steered.consults.map((consult) => consult.folderPath),
         meta: {
           iteration: context.iteration,
           step: "subarchitecthost",

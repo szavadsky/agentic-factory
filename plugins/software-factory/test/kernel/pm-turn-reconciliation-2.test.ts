@@ -16,7 +16,7 @@ import {
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { pmLadderSetup, pmSetup } from "./pm-reconciliation-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 function writeInvalidTask(runtime: KernelRuntime): void {
   fs.writeFileSync(
@@ -40,7 +40,7 @@ async function climbsFromBaseTierFailedBlockedPart1(
   });
   fake.script((req, ctx) => {
     expect(req.session).toBeUndefined();
-    expect(promptWithMap(req)).toContain("status failed: plan underivable");
+    expect(promptWithFolder(req)).toContain("status failed: plan underivable");
     ctx.writeOutcome(
       outcome({ status: "blocked", summary: "Which task owns the API?" }),
     );
@@ -49,7 +49,7 @@ async function climbsFromBaseTierFailedBlockedPart1(
   fake.script((req, ctx) => {
     expect(req.session).toBeUndefined();
     expect(req.model.id).toBe("fake-escalation");
-    expect(promptWithMap(req)).toContain(
+    expect(promptWithFolder(req)).toContain(
       "status blocked: Which task owns the API?",
     );
     fs.writeFileSync(
@@ -121,7 +121,7 @@ function registerPMTurnReconciliationPart6(): void {
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        expect(promptWithMap(req)).toContain(
+        expect(promptWithFolder(req)).toContain(
           'depends on missing task or milestone "ghost"',
         );
         fs.writeFileSync(
@@ -163,7 +163,7 @@ function registerPMTurnReconciliationPart7(): void {
       });
       fake.script((req, ctx) => {
         expect(req.session).toBeUndefined();
-        expect(promptWithMap(req)).toContain(
+        expect(promptWithFolder(req)).toContain(
           'depends on missing task or milestone "missing"',
         );
         fs.writeFileSync(

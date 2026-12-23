@@ -24,7 +24,7 @@ import {
   legacyCheck,
   seedCut,
 } from "./gate-identity-replay-guards-helpers.js";
-import { script, task } from "./helpers.js";
+import { task } from "./helpers.js";
 import {
   ensureTaskWorktree,
   taskTreeTuple,
@@ -173,8 +173,10 @@ describe("cut baseline recheck provenance", () => {
       for (const project of workspace.projects) cleanupFlowRepo(project);
     }
   }, 240_000);
+});
 
-  it("sends a tree-less cut record to infra instead of reusing the current judged head", async () => {
+describe("tree-less cut record healing", () => {
+  it("heals a tree-less cut record on the branch cut commit instead of reusing the current judged head", async () => {
     const { repo, goal } = setupFlowRepo({ gateBaseline: true, gates: [] });
     try {
       const runtime = await makeRuntime(repo, goal, {});
@@ -202,32 +204,170 @@ describe("cut baseline recheck provenance", () => {
       repo.git(["commit", "-m", "move task branch"], { cwd: ensured.path });
 
       const ensuredAgain = await ensureTaskWorktree(runtime, file);
-      await expect(
-        ensureCutBaseline(runtime, file, ensuredAgain, {
-          iteration: 1,
-          round: 1,
-        }),
-      ).rejects.toThrow(/no recorded tree/);
-      const cuts = cutsFor(await runtime.store.listRecords());
+      await ensureCutBaseline(runtime, file, ensuredAgain, {
+        iteration: 1,
+        round: 1,
+      });
+      const records = await runtime.store.listRecords();
+      const cuts = cutsFor(records);
       expect(cuts).toHaveLength(2);
-      expect(cuts[0]?.tree).toBeUndefined();
+      expect(cuts[0]?.tree).toBe(cutTree);
       expect(cuts[0]?.reusedFrom).toBeUndefined();
       expect(cuts.some((cut) => cut.reusedFrom === anchor.seq)).toBe(false);
-      expect(cuts[0]?.ok).toBe(false);
-      expect(cuts[0]?.stop?.kind).toBe("infra");
+      expect(cuts[0]?.ok).toBe(true);
+      expect(cuts[0]?.stop).toBeUndefined();
+      expect(cuts[0]?.cause?.kind).toBe("note");
+      expect(cuts[0]?.cause?.detail).toMatch(/no recorded tree/);
       expect(
         (cuts[0]?.checks ?? []).some((check) =>
           (check.output ?? "").includes("current-tree failure"),
         ),
       ).toBe(false);
 
-      const inherited = cutPreexisting(
-        await runtime.store.listRecords(),
-        "alpha",
-      );
+      const inherited = cutPreexisting(records, "alpha");
       expect(
         newGateFailures([anchorCheck], inherited).map((check) => check.name),
       ).toEqual(["unit"]);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 240_000);
+
+  it("heals a tree-less cut record on the branch cut commit after both task and goal moved", async () => {
+    const { repo, goal } = setupFlowRepo({
+      gateBaseline: true,
+      gates: [{ id: "cut-tree", command: "sh cut-check.sh" }],
+    });
+    try {
+      repo.writeFile("cut-marker.txt", "cut\n");
+      repo.writeFile("cut-check.sh", 'test "$(cat cut-marker.txt)" = "cut"\n');
+      repo.commit("cut gate fixture");
+      const runtime = await makeRuntime(repo, goal, {});
+      const file = task("alpha");
+      await writeTask(runtime, file);
+      const ensured = await ensureTaskWorktree(runtime, file);
+      const cutTree = await taskTreeTuple(runtime, "alpha", ensured.path);
+      await seedCut(runtime, [infraCheck("cut-tree")]);
+
+      const checkout = goalCheckout(repo, goal);
+      fs.writeFileSync(path.join(checkout, "cut-marker.txt"), "goal-moved\n");
+      repo.git(["add", "cut-marker.txt"], { cwd: checkout });
+      repo.git(["commit", "-m", "move goal head"], { cwd: checkout });
+
+      fs.writeFileSync(
+        path.join(ensured.path, "cut-marker.txt"),
+        "task-moved\n",
+      );
+      repo.git(["add", "cut-marker.txt"], { cwd: ensured.path });
+      repo.git(["commit", "-m", "move task branch"], { cwd: ensured.path });
+
+      const ensuredAgain = await ensureTaskWorktree(runtime, file);
+      await ensureCutBaseline(runtime, file, ensuredAgain, {
+        iteration: 1,
+        round: 1,
+      });
+      const records = await runtime.store.listRecords();
+      const cuts = cutsFor(records);
+      expect(cuts).toHaveLength(2);
+      expect(cuts[0]?.tree).toBe(cutTree);
+      expect(cuts[0]?.reusedFrom).toBeUndefined();
+      expect(cuts[0]?.stop).toBeUndefined();
+      expect(cuts[0]?.cause?.kind).toBe("note");
+      expect(cuts[0]?.cause?.detail).toMatch(/no recorded tree/);
+      const check = (cuts[0]?.checks ?? []).find(
+        (candidate) => candidate.name === "cut-tree",
+      );
+      expect(check).toBeDefined();
+      expect(isInfraCheck(check!)).toBe(false);
+      expect(check?.ok).toBe(true);
+      expect(cutPreexisting(records, "alpha").size).toBe(0);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 240_000);
+
+  it("proceeds without a baseline when a tree-less cut record's branch has no common cut commit", async () => {
+    const { repo, goal } = setupFlowRepo({ gateBaseline: true, gates: [] });
+    try {
+      const runtime = await makeRuntime(repo, goal, {});
+      const file = task("alpha");
+      await writeTask(runtime, file);
+      const ensured = await ensureTaskWorktree(runtime, file);
+      await seedCut(runtime, [infraCheck("unit")]);
+
+      repo.git(["checkout", "--orphan", "alpha-orphan"], { cwd: ensured.path });
+      fs.writeFileSync(path.join(ensured.path, "orphan.txt"), "orphan\n");
+      repo.git(["add", "orphan.txt"], { cwd: ensured.path });
+      repo.git(["commit", "-m", "orphan branch"], { cwd: ensured.path });
+      repo.git(["branch", "-f", ensured.branch, "alpha-orphan"], {
+        cwd: ensured.path,
+      });
+      repo.git(["checkout", ensured.branch], { cwd: ensured.path });
+
+      const ensuredAgain = await ensureTaskWorktree(runtime, file);
+      await ensureCutBaseline(runtime, file, ensuredAgain, {
+        iteration: 1,
+        round: 1,
+      });
+      let records = await runtime.store.listRecords();
+      let cuts = cutsFor(records);
+      expect(cuts).toHaveLength(2);
+      expect(cuts[0]?.tree).toBeUndefined();
+      expect(cuts[0]?.ok).toBe(true);
+      expect(cuts[0]?.stop).toBeUndefined();
+      expect(cuts[0]?.checks).toEqual([]);
+      expect(cuts[0]?.cause?.kind).toBe("note");
+      expect(cuts[0]?.cause?.detail).toMatch(/could not be resolved/);
+      expect(cutPreexisting(records, "alpha").size).toBe(0);
+
+      await ensureCutBaseline(runtime, file, ensuredAgain, {
+        iteration: 2,
+        round: 1,
+      });
+      records = await runtime.store.listRecords();
+      cuts = cutsFor(records);
+      expect(cuts).toHaveLength(2);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 240_000);
+
+  it("proceeds without a baseline when a tree-less cut record's startPoint cannot be resolved", async () => {
+    const { repo, goal } = setupFlowRepo({ gateBaseline: true, gates: [] });
+    try {
+      const runtime = await makeRuntime(repo, goal, {});
+      const file = task("alpha");
+      await writeTask(runtime, file);
+      const ensured = await ensureTaskWorktree(runtime, file);
+      await seedCut(runtime, [infraCheck("unit")]);
+
+      fs.writeFileSync(path.join(ensured.path, "task-moved.txt"), "task\n");
+      repo.git(["add", "task-moved.txt"], { cwd: ensured.path });
+      repo.git(["commit", "-m", "move task branch"], { cwd: ensured.path });
+
+      const missingStart = "0".repeat(40);
+      const unresolvable = {
+        ...ensured,
+        startPoint: missingStart,
+        repos: ensured.repos.map((entry) => ({
+          ...entry,
+          startPoint: missingStart,
+        })),
+      };
+      await ensureCutBaseline(runtime, file, unresolvable, {
+        iteration: 1,
+        round: 1,
+      });
+      const records = await runtime.store.listRecords();
+      const cuts = cutsFor(records);
+      expect(cuts).toHaveLength(2);
+      expect(cuts[0]?.tree).toBeUndefined();
+      expect(cuts[0]?.ok).toBe(true);
+      expect(cuts[0]?.stop).toBeUndefined();
+      expect(cuts[0]?.checks).toEqual([]);
+      expect(cuts[0]?.cause?.kind).toBe("note");
+      expect(cuts[0]?.cause?.detail).toMatch(/could not be resolved/);
+      expect(cutPreexisting(records, "alpha").size).toBe(0);
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -260,11 +400,83 @@ describe("cut baseline recheck provenance", () => {
       expect(cuts).toHaveLength(2);
       expect(cuts[0]?.tree).toBe(cutTree);
       expect(cuts[0]?.reusedFrom).toBeUndefined();
+      expect(cuts[0]?.cause?.kind).toBe("note");
+      expect(cuts[0]?.cause?.detail).toMatch(/no recorded tree/);
       const check = (cuts[0]?.checks ?? []).find(
         (candidate) => candidate.name === "cut-tree",
       );
       expect(check).toBeDefined();
       if (!isInfraCheck(check!)) expect(check?.ok).toBe(true);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 240_000);
+
+  it("keeps the missing-provenance note across infra-failing healed cut retries", async () => {
+    const { repo, goal } = setupFlowRepo({
+      gateBaseline: true,
+      gates: [{ id: "cut-tree", command: "exit 126" }],
+    });
+    try {
+      repo.writeFile("cut-marker.txt", "cut\n");
+      repo.writeFile("cut-check.sh", 'test "$(cat cut-marker.txt)" = "cut"\n');
+      repo.commit("cut gate fixture");
+      const runtime = await makeRuntime(repo, goal, {});
+      const file = task("alpha");
+      await writeTask(runtime, file);
+      const ensured = await ensureTaskWorktree(runtime, file);
+      const cutTree = await taskTreeTuple(runtime, "alpha", ensured.path);
+      await seedCut(runtime, [infraCheck("cut-tree")]);
+
+      fs.writeFileSync(
+        path.join(ensured.path, "cut-marker.txt"),
+        "task-moved\n",
+      );
+      repo.git(["add", "cut-marker.txt"], { cwd: ensured.path });
+      repo.git(["commit", "-m", "move task branch"], { cwd: ensured.path });
+
+      const ensuredAgain = await ensureTaskWorktree(runtime, file);
+      runtime.configs.repo.setup = ["false"];
+      await expect(
+        ensureCutBaseline(runtime, file, ensuredAgain, {
+          iteration: 1,
+          round: 1,
+        }),
+      ).rejects.toThrow(/cut recheck setup failed/);
+      let cuts = cutsFor(await runtime.store.listRecords());
+      expect(cuts).toHaveLength(2);
+      expect(cuts[0]?.tree).toBeUndefined();
+      expect(cuts[0]?.stop?.kind).toBe("infra");
+
+      runtime.configs.repo.setup = [];
+      await ensureCutBaseline(runtime, file, ensuredAgain, {
+        iteration: 2,
+        round: 1,
+      });
+      cuts = cutsFor(await runtime.store.listRecords());
+      expect(cuts).toHaveLength(3);
+      expect(cuts[0]?.tree).toBe(cutTree);
+      expect(cuts[0]?.cause?.kind).toBe("note");
+      expect((cuts[0]?.checks ?? []).some(isInfraCheck)).toBe(true);
+
+      runtime.configs.repo.gates[0]!.command = "sh cut-check.sh";
+      await ensureCutBaseline(runtime, file, ensuredAgain, {
+        iteration: 3,
+        round: 1,
+      });
+      cuts = cutsFor(await runtime.store.listRecords());
+      expect(cuts).toHaveLength(4);
+      expect(cuts[0]?.tree).toBe(cutTree);
+      expect(cuts[0]?.reusedFrom).toBeUndefined();
+      expect(cuts[0]?.stop).toBeUndefined();
+      expect(cuts[0]?.cause?.kind).toBe("note");
+      expect(cuts[0]?.cause?.detail).toMatch(/no recorded tree/);
+      const check = (cuts[0]?.checks ?? []).find(
+        (candidate) => candidate.name === "cut-tree",
+      );
+      expect(check).toBeDefined();
+      expect(isInfraCheck(check!)).toBe(false);
+      expect(check?.ok).toBe(true);
     } finally {
       cleanupFlowRepo(repo);
     }

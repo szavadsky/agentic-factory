@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
-import { TURN_MAP_MAX_PROMPT_BYTES } from "../../src/kernel/agent/turn-map.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { resumeNote } from "../../src/kernel/flow-context-sessions.js";
 import { loadPromptLibrary } from "../../src/kernel/prompts.js";
@@ -17,20 +16,21 @@ import {
   setupFlowRepo,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { cleanup, mapPathOf, promptWithMap } from "./turn-map-helpers.js";
+import {
+  cleanup,
+  folderOf,
+  promptWithFolder,
+} from "./launch-folder-helpers.js";
 
 function expectNotedAsk(
   req: { prompt: string },
   note: string,
   markers: readonly string[],
 ): string {
-  const visible = promptWithMap(req);
+  const visible = promptWithFolder(req);
   expect(note.length).toBeGreaterThan(0);
   expect(visible.split(note)).toHaveLength(2);
   for (const marker of markers) expect(visible).toContain(marker);
-  expect(Buffer.byteLength(req.prompt, "utf8")).toBeLessThanOrEqual(
-    TURN_MAP_MAX_PROMPT_BYTES,
-  );
   return visible;
 }
 
@@ -120,7 +120,7 @@ function registerFallbackPromptAfterEdits(): void {
 
       await runAgentTurn(t.runtime, spec(t.runtime, t.repo));
 
-      const primaryPrompt = promptWithMap(t.a.calls[0]!);
+      const primaryPrompt = promptWithFolder(t.a.calls[0]!);
       // The fallback prompt is the primary prompt behind one resume note; the
       // note's wording is the prompts' to change.
       const fallbackPrompt = expectNotedAsk(
@@ -152,7 +152,9 @@ function registerFallbackPromptWithoutWork(): void {
 
       await runAgentTurn(t.runtime, spec(t.runtime, t.repo));
 
-      expect(promptWithMap(t.b.calls[0]!)).toBe(promptWithMap(t.a.calls[0]!));
+      expect(promptWithFolder(t.b.calls[0]!)).toBe(
+        promptWithFolder(t.a.calls[0]!),
+      );
     } finally {
       cleanupFlowRepo(t.repo);
     }
@@ -175,7 +177,7 @@ function registerFallbackPromptPastBase(): void {
 
       await runAgentTurn(t.runtime, spec(t.runtime, t.repo, { base }));
 
-      const primaryPrompt = promptWithMap(t.a.calls[0]!);
+      const primaryPrompt = promptWithFolder(t.a.calls[0]!);
       const fallbackPrompt = expectNotedAsk(
         t.b.calls[0]!,
         resumeNote(t.runtime.prompts, "fallback").trim(),
@@ -214,7 +216,7 @@ function registerFallbackPromptRelaunchAlreadyNoted(): void {
         spec(t.runtime, t.repo, { vars: { resume_note } }),
       );
 
-      const primaryPrompt = promptWithMap(t.a.calls[0]!);
+      const primaryPrompt = promptWithFolder(t.a.calls[0]!);
       expect(
         expectNotedAsk(
           t.b.calls[0]!,
@@ -247,7 +249,7 @@ function registerFallbackPromptRepairAfterEdits(): void {
       await runAgentTurn(t.runtime, spec(t.runtime, t.repo, { base }));
 
       const repairCall = t.a.calls[1]!;
-      const repairPrompt = promptWithMap(repairCall);
+      const repairPrompt = promptWithFolder(repairCall);
       const outcomePath = repairCall.outcomePath!;
       const repairLine = repairPrompt
         .split("\n")
@@ -270,13 +272,13 @@ function registerFallbackPromptRepairAfterEdits(): void {
 }
 
 function registerEditedFallbackNearCapNote(): void {
-  it("maps an edited fallback note inside the near-cap ask", async () => {
+  it("renders an overlaid launch-folder block with the edited fallback note", async () => {
     const t = await tierRuntime({
       harness: "a",
       model: "ma",
       fallbacks: [{ harness: "b", model: "mb" }],
     });
-    const fixtureDir = makeTmp("factory-turn-map-overlay-");
+    const fixtureDir = makeTmp("factory-launch-folder-overlay-");
     try {
       fs.mkdirSync(path.join(fixtureDir, "top", "messages"), {
         recursive: true,
@@ -287,97 +289,48 @@ function registerEditedFallbackNearCapNote(): void {
         "utf8",
       );
       fs.writeFileSync(
-        path.join(fixtureDir, "top", "messages", "turn-map-instruction.md"),
-        "Context map prepared for you: `{{context_map_path}}` Read §{{context_map_instruction_section}} in that map in full before acting.\n- worktree: `{{context_map_cwd}}`\n- outcome: `{{outcome_path}}`\n",
+        path.join(fixtureDir, "top", "messages", "launch-folder.md"),
+        "Prepared for this turn: `{{launch_folder}}`\nCUSTOM-FOLDER `{{launch_folder}}` MANIFEST `{{launch_manifest}}` OUTCOME `{{outcome_path}}`\n",
         "utf8",
       );
-      fs.writeFileSync(
-        path.join(fixtureDir, "top", "messages", "turn-map.md"),
-        "# Turn context map\n- worktree: `{{context_map_cwd}}`\n- outcome: `{{outcome_path}}`\n{{context_map_sections}}\n",
-        "utf8",
-      );
-      const buildOverlay = (pad: number) =>
-        loadPromptLibrary({
-          builtinDir: fixtureDir,
-          overrides: {
-            "top/initial/implementer": `${"x".repeat(pad)}\n- worktree: \`{{worktree}}\`\n- findings: \`{{findings}}\`\n`,
-          },
-          defaults: { ...t.runtime.prompts.defaults },
-        });
-      const base = buildOverlay(0);
-      const note = resumeNote(base, "fallback").trim();
+      t.runtime.prompts = loadPromptLibrary({
+        builtinDir: fixtureDir,
+        overrides: {
+          "top/initial/implementer":
+            "- worktree: `{{worktree}}`\n- findings: `{{findings}}`\n",
+        },
+        defaults: { ...t.runtime.prompts.defaults },
+      });
+      const note = resumeNote(t.runtime.prompts, "fallback").trim();
       expect(note.length).toBeGreaterThan(0);
-      const probe = base.child(implementerVars).render("implementer");
-      const targetBytes =
-        TURN_MAP_MAX_PROMPT_BYTES -
-        Math.max(1, Math.floor(Buffer.byteLength(note, "utf8") / 3));
-      const pad = targetBytes - Buffer.byteLength(probe, "utf8");
-      expect(pad).toBeGreaterThan(0);
-      t.runtime.prompts = buildOverlay(pad);
-      expect(
-        Buffer.byteLength(
-          t.runtime.prompts.child(implementerVars).render("implementer"),
-          "utf8",
-        ),
-      ).toBe(targetBytes);
-
       const editedPath = path.join(t.repo.dir, "edited.txt");
-      const paddedAsk = t.runtime.prompts
-        .child(implementerVars)
-        .render("implementer")
-        .trim();
       let primaryWire = "";
-      let primaryMap = "";
       let fallbackPrompt = "";
-      let fallbackMap = "";
       t.a.script((req) => {
         primaryWire = req.prompt;
-        primaryMap = fs.readFileSync(mapPathOf(req.prompt), "utf8");
         fs.writeFileSync(editedPath, "edit\n", "utf8");
         return fakeTurnResult(req, quota());
       });
       t.b.script((req, ctx) => {
         fallbackPrompt = req.prompt;
-        fallbackMap = promptWithMap(req);
         expect(fs.readFileSync(editedPath, "utf8")).toBe("edit\n");
         ctx.writeOutcome(outcome({ summary: "fallback" }));
         return fakeTurnResult(req);
       });
-
       const result = await runAgentTurn(t.runtime, spec(t.runtime, t.repo));
-
       expect(t.a.calls).toHaveLength(1);
       expect(t.b.calls).toHaveLength(1);
-      expect(Buffer.byteLength(primaryWire, "utf8")).toBeLessThanOrEqual(
-        TURN_MAP_MAX_PROMPT_BYTES,
-      );
-      expect(primaryWire).not.toContain("x".repeat(64));
-      expect(primaryMap).toContain("x".repeat(pad));
-      expect(primaryMap).toContain(`- worktree: \`${t.repo.dir}\``);
-      expect(primaryMap).toContain(paddedAsk);
-      expect(primaryMap).not.toContain(note);
-      expect(Buffer.byteLength(fallbackPrompt, "utf8")).toBeLessThanOrEqual(
-        TURN_MAP_MAX_PROMPT_BYTES,
-      );
-      expect(fallbackPrompt).not.toContain("x".repeat(64));
-      expect(fallbackPrompt).not.toContain(note);
-      expect(fallbackMap.split(note)).toHaveLength(2);
-      expect(fallbackMap).toContain("x".repeat(pad));
-      expect(fallbackMap).toContain(`- worktree: \`${t.repo.dir}\``);
-      expect(fs.readFileSync(editedPath, "utf8")).toBe("edit\n");
+      expect(primaryWire).toContain("CUSTOM-FOLDER");
+      expect(primaryWire).not.toContain(note);
+      expect(fallbackPrompt).toContain("CUSTOM-FOLDER");
+      expect(fallbackPrompt).toContain(note);
+      expect(promptWithFolder(t.b.calls[0]!).split(note)).toHaveLength(2);
+      expect(folderOf(primaryWire)).toBe(folderOf(fallbackPrompt));
+      expect(fs.existsSync(folderOf(primaryWire))).toBe(true);
       expect(result.record.promptBytes).toBe(
-        Buffer.byteLength(primaryWire, "utf8"),
+        Buffer.byteLength(t.a.calls[0]!.prompt, "utf8"),
       );
-      expect(result.record.packBytes).toBe(
-        Buffer.byteLength(primaryMap, "utf8"),
-      );
-      const primaryMapPath = mapPathOf(primaryWire);
-      const dispatchedMapPath = mapPathOf(fallbackPrompt);
-      expect(primaryMapPath).toBeDefined();
-      expect(dispatchedMapPath).toBeDefined();
-      expect(primaryMapPath).not.toBe(dispatchedMapPath);
-      expect(fs.existsSync(primaryMapPath!)).toBe(false);
-      expect(fs.existsSync(dispatchedMapPath!)).toBe(false);
+      expect(result.record.packBytes).toBeUndefined();
     } finally {
       cleanupFlowRepo(t.repo);
       await cleanup(fixtureDir);

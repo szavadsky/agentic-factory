@@ -16,7 +16,7 @@ import {
 } from "../../src/kernel/mailbox.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -95,8 +95,8 @@ async function runSettledSteerSecondPass(
 ): Promise<void> {
   let keepAlphaCalls = 0;
   harness.script((req, ctx) => {
-    expect(promptWithMap(req)).toContain(full);
-    if (promptWithMap(req).includes("Keep alpha")) keepAlphaCalls += 1;
+    expect(promptWithFolder(req)).toContain(full);
+    if (promptWithFolder(req).includes("Keep alpha")) keepAlphaCalls += 1;
     ctx.writeOutcome(outcome({ summary: "structured the settled steer" }));
     return fakeTurnResult(req);
   });
@@ -200,7 +200,7 @@ async function leavesTaskAloneWhenSteerIdEqualsPart1(
   writeHold(runtime, "alpha", []);
 
   const ignoreSteer: FakeTurnHandler = (req, ctx) => {
-    expect(promptWithMap(req)).toContain(
+    expect(promptWithFolder(req)).toContain(
       "- alpha (mailbox/inbox/alpha.md): A steer sharing the task slug.",
     );
     editPlan(runtime);
@@ -300,10 +300,10 @@ function registerMidRunSteerHoldsPart5(): void {
         ]),
       );
       harness.script((req, ctx) => {
-        expect(promptWithMap(req)).toContain(
+        expect(promptWithFolder(req)).toContain(
           "- s1 (mailbox/inbox/s1.md): Keep the API stable.",
         );
-        expect(promptWithMap(req)).toContain(
+        expect(promptWithFolder(req)).toContain(
           "- s2 (mailbox/inbox/s2.md): Keep the API stable.",
         );
         editPlan(runtime);

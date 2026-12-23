@@ -435,10 +435,6 @@ registry below remains for single cases.
 - every turn end commits its worktree > a failed turn commits its files and leaves a clean tree
 - every turn end commits its worktree > a timed-out turn commits once its orphan is reaped; the retry sees its files
 
-## test/kernel/turn-map.test.ts (1)
-
-- turn context map > isolates concurrent turns' maps from one another
-
 ## test/kernel/turn-outage-retry.test.ts (2)
 
 - dispatch-side checker outage > an exhausted epic checker ends the wave as a resumable infra stop

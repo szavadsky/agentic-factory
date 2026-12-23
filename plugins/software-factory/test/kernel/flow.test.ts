@@ -23,7 +23,7 @@ import {
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const strongAliases = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -440,7 +440,7 @@ describe("fix-turn no-progress debounce", () => {
           records.some((r) => r.slug === "task" && r.step === "decide"),
         ).toBe(true);
         const deciderPrompt = harness.calls
-          .map((call) => promptWithMap(call) ?? "")
+          .map((call) => promptWithFolder(call) ?? "")
           .find((prompt) => prompt.includes("empty-diff"));
         expect(deciderPrompt).toBeDefined();
         expect(state.tasks.task!.status).toBe("parked");

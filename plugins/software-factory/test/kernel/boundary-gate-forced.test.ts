@@ -21,7 +21,7 @@ import {
 import { task } from "./helpers.js";
 import { cleanupFlowRepo, whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const TWO_TASKS: TaskFile[] = [
   task("alpha"),
@@ -302,7 +302,7 @@ function registerCheckerTests(): void {
 
 function planCheckPm(req: Parameters<typeof fakeTurnResult>[0]): boolean {
   if (!whenTurn({ step: "pm" })(req)) return false;
-  const prompt = promptWithMap(req);
+  const prompt = promptWithFolder(req);
   return (
     prompt.includes("checker follow-ups:") &&
     !prompt.includes("checker follow-ups: `none`")

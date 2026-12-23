@@ -24,7 +24,7 @@ import {
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { writeHold } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const PLAN = "# Plan\n\n## alpha\nDo alpha.\n";
 
@@ -141,7 +141,7 @@ function registerDispatchPassSignalsPart1(): void {
           const identity = fakeTurnIdentity(call);
           return identity.slug === "probe" && identity.step === "implement";
         });
-        expect(probeTurn ? promptWithMap(probeTurn) : undefined).toContain(
+        expect(probeTurn ? promptWithFolder(probeTurn) : undefined).toContain(
           spikeReportPath("probe"),
         );
       },

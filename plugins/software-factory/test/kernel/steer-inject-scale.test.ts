@@ -8,7 +8,6 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import type { LiveAgents, TurnRequest } from "../../src/harness/types.js";
-import { TURN_MAP_MAX_PROMPT_BYTES } from "../../src/kernel/agent/turn-map.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
@@ -30,7 +29,7 @@ import {
   writePlan,
 } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
-import { mapPathOf, promptWithMap } from "./turn-map-helpers.js";
+import { folderOf, promptWithFolder } from "./launch-folder-helpers.js";
 
 const TICK_MS = 20;
 const DEBOUNCE_SECONDS = 0.01;
@@ -86,8 +85,6 @@ function dispatchOnce(runtime: KernelRuntime) {
 interface LiveCapture {
   outcomePath: string;
   message: string;
-  mapPath: string;
-  mapText: string;
 }
 
 /** A live handle that records the message before an optional outcome. */
@@ -97,39 +94,37 @@ function captureAgents(capture: LiveCapture, after?: () => void): LiveAgents {
     steer: async () => {},
     steerSession: async (message) => {
       capture.message = message;
-      try {
-        capture.mapPath = mapPathOf(message);
-        capture.mapText = fs.readFileSync(capture.mapPath, "utf8");
-      } catch {
-        // An unwrapped message has no map; assertions report it after the run.
-      }
       after?.();
     },
   };
 }
 
-/** Asserts the live message points at its current-turn map. */
-function expectLiveMap(capture: LiveCapture): void {
-  expect(Buffer.byteLength(capture.message, "utf8")).toBeLessThanOrEqual(
-    TURN_MAP_MAX_PROMPT_BYTES,
-  );
-  expect(capture.message).toContain("§instruction");
-  expect(capture.mapPath).toBe(mapPathOf(capture.message));
-  expect(path.dirname(capture.mapPath)).toBe(
-    path.dirname(path.resolve(capture.outcomePath)),
-  );
-  expect(capture.mapText).toContain("## instruction");
-  expect(capture.mapText).toContain(LARGE_STEER);
+/** Asserts the live message carries the steer as a cause message. */
+function expectLiveCause(capture: LiveCapture, expected: string): void {
+  expect(capture.message).toContain(expected);
+}
+
+/** Every context-map artifact under a directory tree. */
+function mapFilesUnder(dir: string): string[] {
+  if (!fs.existsSync(dir)) return [];
+  const found: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      found.push(...mapFilesUnder(full));
+    } else if (entry.name.startsWith("context-map-")) {
+      found.push(full);
+    }
+  }
+  return found.sort();
 }
 
 function registerLiveLargeSteer(): void {
-  it("bounds a large multibyte live steer in the current outcome map", async () => {
+  it("delivers a large multibyte live steer as a cause message", async () => {
     expect(Buffer.byteLength(LARGE_STEER, "utf8")).toBeGreaterThan(48 * 1024);
     const capture: LiveCapture = {
       outcomePath: "",
       message: "",
-      mapPath: "",
-      mapText: "",
     };
     const injectedOnce = deferred<string>();
     const agents = captureAgents(capture, () => injectedOnce.resolve("sent"));
@@ -183,13 +178,8 @@ function registerLiveLargeSteer(): void {
       expect(outboxOf(runtime, "s1")).toContain("alpha kept small");
       expect(outboxOf(runtime, "s2")).toContain("beta bounded");
       expect((await stateOf(runtime)).tasks.alpha!.status).toBe("merged");
-      expectLiveMap(capture);
-      expect(fs.existsSync(capture.mapPath)).toBe(false);
-      expect(
-        fs
-          .readdirSync(path.dirname(capture.mapPath))
-          .filter((name) => name.startsWith("context-map-")),
-      ).toEqual([]);
+      expectLiveCause(capture, LARGE_STEER);
+      expect(mapFilesUnder(runtime.store.recordsDir)).toEqual([]);
       const routes = (await runtime.store.listRecords()).filter(
         (record) => record.step === "steer-routes",
       );
@@ -215,8 +205,6 @@ function registerNextRungClaims(): void {
     const capture: LiveCapture = {
       outcomePath: "",
       message: "",
-      mapPath: "",
-      mapText: "",
     };
     const injectedOnce = deferred<string>();
     const agents = captureAgents(capture, () => injectedOnce.resolve("sent"));
@@ -229,17 +217,16 @@ function registerNextRungClaims(): void {
     try {
       const pm = pmGate();
       let rungs = 0;
-      let firstMapGone = false;
-      let secondMap = "";
+      let firstFolder = "";
+      let secondFolder = "";
       const prompts: string[] = [];
       const pmTurn: FakeTurnHandler = async (req, ctx) => {
         pm.enter();
         try {
           rungs += 1;
-          expect(Buffer.byteLength(req.prompt, "utf8")).toBeLessThanOrEqual(
-            TURN_MAP_MAX_PROMPT_BYTES,
-          );
-          prompts.push(promptWithMap(req));
+          prompts.push(promptWithFolder(req));
+          if (rungs === 1) firstFolder = folderOf(req.prompt);
+          else secondFolder = folderOf(req.prompt);
           if (rungs === 1) {
             expect(prompts[0]).not.toContain(LARGE_STEER);
             await postSteer(runtime.store, "s2", LARGE_STEER);
@@ -261,11 +248,6 @@ function registerNextRungClaims(): void {
           } else {
             expect(prompts[1]).toContain(LARGE_STEER);
             expect(prompts[1]).toContain("Keep alpha small.");
-            firstMapGone = !fs.existsSync(capture.mapPath);
-            secondMap = mapPathOf(req.prompt);
-            expect(path.dirname(secondMap)).toBe(
-              path.dirname(path.resolve(req.outcomePath ?? "")),
-            );
             appendAlpha(runtime, "alpha stays small, beta bounded");
             ctx.writeOutcome(
               outcome({
@@ -303,14 +285,15 @@ function registerNextRungClaims(): void {
       expect(pm.maxActive).toBe(1);
       expect(prompts[0]).not.toContain(LARGE_STEER);
       expect(prompts[1]!.split(LARGE_STEER)).toHaveLength(2);
-      expect(fs.existsSync(secondMap)).toBe(false);
+      expect(secondFolder).toBe(firstFolder);
+      expect(fs.existsSync(secondFolder)).toBe(true);
       expect(inboxHas(runtime, "s1")).toBe(false);
       expect(inboxHas(runtime, "s2")).toBe(false);
       expect(outboxOf(runtime, "s1")).toContain("alpha kept small");
       expect(outboxOf(runtime, "s2")).toContain("beta bounded");
       expect((await stateOf(runtime)).tasks.alpha!.status).toBe("merged");
-      expectLiveMap(capture);
-      expect(firstMapGone).toBe(true);
+      expectLiveCause(capture, LARGE_STEER);
+      expect(mapFilesUnder(runtime.store.recordsDir)).toEqual([]);
       const records = await runtime.store.listRecords();
       expect(records.some((record) => record.step === "pm-validate")).toBe(
         true,
@@ -331,8 +314,6 @@ function registerRefusedLargeSteer(): void {
     const capture: LiveCapture = {
       outcomePath: "",
       message: "",
-      mapPath: "",
-      mapText: "",
     };
     const attempted = deferred<void>();
     const refusedWarning = deferred<void>();
@@ -360,7 +341,7 @@ function registerRefusedLargeSteer(): void {
       const firstPm: FakeTurnHandler = async (req, ctx) => {
         pm.enter();
         try {
-          expect(promptWithMap(req)).toContain("Keep alpha small.");
+          expect(promptWithFolder(req)).toContain("Keep alpha small.");
           await postSteer(runtime.store, "s2", LARGE_STEER);
           await within(
             attempted.promise,
@@ -391,7 +372,7 @@ function registerRefusedLargeSteer(): void {
       const secondPm: FakeTurnHandler = async (req, ctx) => {
         pm.enter();
         try {
-          const prompt = promptWithMap(req);
+          const prompt = promptWithFolder(req);
           expect(prompt).toContain(LARGE_STEER);
           expect(prompt).not.toContain("Keep alpha small.");
           appendAlpha(runtime, "beta kept");
@@ -425,8 +406,8 @@ function registerRefusedLargeSteer(): void {
       );
       expect(pm.calls).toBe(2);
       expect(pm.maxActive).toBe(1);
-      expectLiveMap(capture);
-      expect(fs.existsSync(capture.mapPath)).toBe(false);
+      expectLiveCause(capture, LARGE_STEER);
+      expect(mapFilesUnder(runtime.store.recordsDir)).toEqual([]);
       expect(inboxHas(runtime, "s1")).toBe(false);
       expect(inboxHas(runtime, "s2")).toBe(false);
       expect(outboxOf(runtime, "s1")).toContain("alpha amended");
@@ -443,7 +424,7 @@ function registerRefusedLargeSteer(): void {
   }, 60_000);
 }
 
-describe("live steer turn maps", () => {
+describe("live steer cause messages", () => {
   registerLiveLargeSteer();
   registerNextRungClaims();
   registerRefusedLargeSteer();

@@ -115,10 +115,10 @@ watch it until the first turn dispatches.
   delete a file to fall back to the shipped default.
 - Expand prompts: `prompts --dry-run [--repo <path>] [--out <dir>]` renders
   every prompt the loaded config names to stdout, or one `<name>.md` per
-  render under `--out`: turn-mapped prompts as the wire instruction from
-  `turn-map-instruction` plus their mapped contents from `turn-map`, raw
-  message templates, partials and the subagent definition as rendered, and
-  the two map layers themselves. Overlays mirror the tree under
+  render under `--out`: turn prompts as the role instruction plus their
+  launch-folder block and prepared file bodies, raw message templates,
+  partials and the subagent definition as rendered, and the launch-folder
+  template itself. Overlays mirror the tree under
   `.factory/prompts/` (`top/initial/`, `top/messages/`, `include/`). See
   [config.md](config.md#prompt-overrides-and-the-dry-run).
 - Validate configs and overlays: `validate <.factory/repo.yaml|run.yaml|process.yaml>`
@@ -201,17 +201,17 @@ code.
   `include/<path>.md`. A flat file directly in a layer dir is a load error
   naming the path to move it to. A relative `promptsDir` resolves from the
   repo root. See [config.md](config.md#prompt-overrides-and-the-dry-run).
-- `top/messages/turn-map-instruction.md` is the short bounded wire instruction
-  pointing at the map, and `top/messages/turn-map.md` is the context map with
-  the rendered ask as the `instruction` section plus prepared sections; both
-  are overlayable per file like any other template.
+- `top/messages/launch-folder.md` is the overlayable block appended after a
+  turn's role instruction with the launch folder, manifest, outcome and
+  validation command.
 - `<template>.addendum.md` stacks onto its template at the file's addendum marker
   or, without one, at its end; a full template file at a higher layer replaces
   the stack.
 - `factory prompts --dry-run [--repo <path>] [--out <dir>]` renders every prompt
-  the loaded config names without launching a turn: turn-mapped prompts as the
-  wire instruction plus mapped contents, other messages, partials and the
-  subagent definition as their effective raw render, plus both map layers,
+  the loaded config names without launching a turn: turn prompts as the role
+  instruction plus their launch-folder block and prepared file bodies, other
+  messages, partials and the subagent definition as their effective raw
+  render, plus the launch-folder template,
   showing shadows and calibration/`codingRules` edits before a launch.
 - `include/rules/calibration` is the default partial; the process config's
   `calibration` replaces it, and the run's `preset` adds its criteria as a

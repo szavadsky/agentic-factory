@@ -19,6 +19,7 @@ const PRIVATE_SEEDS = [
   "raw/prompt.txt",
   "iterations/1/transcript.jsonl",
   "iterations/1/stream.ndjson",
+  "demo/.gate-identity-ledger.json.tmp.1091558.1797889882416.3313017a0e9d",
 ] as const;
 
 describe("Git commit and revision inspection (§7)", () => {

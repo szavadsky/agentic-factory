@@ -1,9 +1,6 @@
-/** Prompt names rendered by the dry run and their turn-map classification. */
+/** Prompt names rendered by the dry run and their launch-folder classification. */
 
-import {
-  TURN_MAP_INSTRUCTION_TEMPLATE,
-  TURN_MAP_TEMPLATE,
-} from "./agent/turn-map.js";
+import { LAUNCH_FOLDER_TEMPLATE } from "./agent/launch-folder-ask.js";
 import { FRONT_TYPE_PROMPT } from "./front-type.js";
 
 /** Render target for names whose prompt is a shared partial rather than a standalone file. */
@@ -36,7 +33,6 @@ export const RAW_PROMPTS: readonly string[] = [
   "resume",
   "saga-reminder",
   "standalone-upscope",
+  LAUNCH_FOLDER_TEMPLATE,
   "subarchitect-agent",
-  TURN_MAP_INSTRUCTION_TEMPLATE,
-  TURN_MAP_TEMPLATE,
 ];

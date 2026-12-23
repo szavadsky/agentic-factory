@@ -23,7 +23,7 @@ import {
   writePlan,
 } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 export const REPO_BEFORE =
   "# Repo intent\n\nThe factory carries every intent bullet.\nDrop the export requirement.\n";
@@ -65,7 +65,7 @@ export function scriptArchitect(
   opts: { summary: string; answer: string },
 ): void {
   harness.script((req, ctx) => {
-    expect(promptWithMap(req)).toContain("- s1 (mailbox/inbox/s1.md)");
+    expect(promptWithFolder(req)).toContain("- s1 (mailbox/inbox/s1.md)");
     editPlan(runtime);
     ctx.writeOutcome(
       outcome({

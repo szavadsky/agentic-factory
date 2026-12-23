@@ -18,7 +18,7 @@ import { noBound } from "../helpers/consult-bound.js";
 import { makeRuntime, setupFlowRepo, whenTurn } from "./s2-helpers.js";
 import { ALPHA_PLAN, BETA_PLAN, GOAL_PLAN } from "./saga-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 export const FLAG_ON = {
   hierarchy: { depth: 2, allowParallelArchitectFlows: true },
@@ -112,15 +112,15 @@ export function progressChecker(): FakeTurnHandler {
 export function alphaCheck(req: Parameters<FakeTurnHandler>[0]): boolean {
   return (
     whenTurn({ step: PLAN_CHECK_STEP })(req) &&
-    promptWithMap(req).includes("epics/alpha.md") &&
-    !promptWithMap(req).includes("epics/beta.md")
+    promptWithFolder(req).includes("epics/alpha.md") &&
+    !promptWithFolder(req).includes("epics/beta.md")
   );
 }
 
 export function betaCheck(req: Parameters<FakeTurnHandler>[0]): boolean {
   return (
     whenTurn({ step: PLAN_CHECK_STEP })(req) &&
-    promptWithMap(req).includes("epics/beta.md") &&
-    !promptWithMap(req).includes("epics/alpha.md")
+    promptWithFolder(req).includes("epics/beta.md") &&
+    !promptWithFolder(req).includes("epics/alpha.md")
   );
 }

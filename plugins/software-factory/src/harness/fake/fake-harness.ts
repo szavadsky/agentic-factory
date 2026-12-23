@@ -31,8 +31,8 @@ export type {
 } from "./types.js";
 
 /**
- * The agent-visible ask (instruction plus the turn map it points at) captured
- * while the turn runs: the map file is retired once its turn ends, so tests
+ * The agent-visible ask (instruction plus the launch folder it points at) captured
+ * while the turn runs: the folder files may be overwritten by its repairs, so tests
  * asserting on a recorded call read the snapshot instead.
  */
 const visibleAsks = new WeakMap<object, string>();
@@ -43,19 +43,76 @@ export function fakeVisibleAsk(req: object): string | undefined {
 }
 
 /**
- * The ask an agent can read: the instruction plus the turn-map contents its
- * pointer names, when the map exists. A caller judging the ask's content (an
- * already-rendered fragment, a duplicate note, a recorded turn) reads this,
- * never the bare pointer text.
+ * The ask an agent can read: the instruction plus the launch-folder contents its
+ * marker names, when the folder exists. Only the folder's manifest and the
+ * current step named by that manifest are included, so files belonging to
+ * other steps (an already-rendered fragment, say) are not part of the ask. A
+ * caller judging the ask's content (an already-rendered fragment, a duplicate
+ * note, a recorded turn) reads this, never the bare marker text.
  */
 export function visibleAskText(prompt: string): string {
-  const pointer = /Context map prepared for you: `([^`]+)`/.exec(prompt);
-  if (!pointer) return prompt;
+  const marker = /Prepared for this turn: `([^`]+)`/.exec(prompt);
+  if (!marker) return prompt;
+  return `${prompt}\n${readFolderText(marker[1]!)}`;
+}
+
+/** Step named by a launch folder's manifest, when present. */
+function manifestStepOf(folder: string): string | undefined {
   try {
-    return `${prompt}\n${fs.readFileSync(pointer[1]!, "utf8")}`;
+    const text = fs.readFileSync(path.join(folder, "manifest.yaml"), "utf8");
+    const match = /^step:\s*(?:"([^"]+)"|'([^']+)'|([^\s#]+))/m.exec(text);
+    return match?.[1] ?? match?.[2] ?? match?.[3];
   } catch {
-    return prompt;
+    return undefined;
   }
+}
+
+/**
+ * The manifest and current-step files under a launch folder, headers before
+ * bodies, in path order. Files belonging to sibling steps are not this ask.
+ */
+function readFolderText(folder: string): string {
+  const step = manifestStepOf(folder);
+  const roots =
+    step === undefined
+      ? [folder]
+      : [path.join(folder, "manifest.yaml"), path.join(folder, "steps", step)];
+  const files: string[] = [];
+  const walk = (target: string): void => {
+    let stat: fs.Stats;
+    try {
+      stat = fs.statSync(target);
+    } catch {
+      return;
+    }
+    if (stat.isFile()) {
+      files.push(target);
+      return;
+    }
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(target, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(target, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile()) files.push(full);
+    }
+  };
+  for (const root of roots) walk(root);
+  return files
+    .sort()
+    .map((file) => {
+      try {
+        const rel = path.relative(folder, file).split(path.sep).join("/");
+        return `\n## ${rel}\n\n${fs.readFileSync(file, "utf8")}`;
+      } catch {
+        return "";
+      }
+    })
+    .join("");
 }
 
 const DEFAULT_FAKE_CAPS: Caps = {

@@ -33,7 +33,7 @@ import { task } from "./helpers.js";
 import { cleanupFlowRepo, whenTurn, writeTask } from "./s2-helpers.js";
 import { writeHold } from "./steer-holds-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const DEBT_TEXT = "tidy the local helper";
 
@@ -54,7 +54,7 @@ describe("explicit concern disposition", () => {
       harness.script(
         (req, ctx) => {
           pmCalls += 1;
-          prompts.push(promptWithMap(req));
+          prompts.push(promptWithFolder(req));
           if (pmCalls === 1) {
             writeHold(runtime, CONCERN_ID, []);
             writeHold(runtime, idB, []);
@@ -147,7 +147,7 @@ describe("explicit concern disposition", () => {
       harness.script(
         (req, ctx) => {
           pmCalls += 1;
-          prompts.push(promptWithMap(req));
+          prompts.push(promptWithFolder(req));
           if (pmCalls === 1) {
             writeHold(runtime, CONCERN_ID, []);
             ctx.writeOutcome(
@@ -262,7 +262,7 @@ describe("explicit concern disposition", () => {
       harness.script(
         (req, ctx) => {
           pmCalls += 1;
-          prompts.push(promptWithMap(req));
+          prompts.push(promptWithFolder(req));
           if (pmCalls === 1) {
             writeHold(runtime, CONCERN_ID, []);
             ctx.writeOutcome(
@@ -321,7 +321,7 @@ describe("explicit concern disposition", () => {
       harness.script(
         async (req, ctx) => {
           pmCalls += 1;
-          prompts.push(promptWithMap(req));
+          prompts.push(promptWithFolder(req));
           if (pmCalls === 1) {
             writeHold(runtime, CONCERN_ID, []);
             await writeTask(

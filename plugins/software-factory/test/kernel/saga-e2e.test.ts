@@ -24,7 +24,7 @@ import {
 import { approver, epicTask, SAGA_PROCESS } from "./saga-helpers.js";
 import { epicTurn, iterationOf, pmScope, readPack } from "./saga-turns.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /** Two tasks may run at once, so both branches exist before either merge. */
 const CONCURRENT_RUN_YAML = DEFAULT_RUN_YAML.replace(
@@ -141,7 +141,7 @@ function pmTurn(req: TurnRequest, epic: string, iteration: string): boolean {
 function scriptPlanning(ctx: SagaE2ECtx): void {
   ctx.first.script(
     (req, turnedCtx) => {
-      expect(promptWithMap(req)).toContain("## Architect register");
+      expect(promptWithFolder(req)).toContain("## Architect register");
       writeFile(ctx.goal.goalDir, "plan.md", GOAL_PLAN);
       turnedCtx.writeOutcome(
         outcome({ summary: "split into alpha and beta", decision: "continue" }),
@@ -170,8 +170,8 @@ function scriptPlanning(ctx: SagaE2ECtx): void {
   scriptBetaPm(ctx);
   ctx.first.script(
     (req, turnedCtx) => {
-      expect(promptWithMap(req)).toContain("alpha.build");
-      expect(promptWithMap(req)).toContain("beta.build");
+      expect(promptWithFolder(req)).toContain("alpha.build");
+      expect(promptWithFolder(req)).toContain("beta.build");
       // The planning turn is the last of iteration 1; the drain it raises
       // stops the launch before dispatch and the relaunch resumes iteration 1.
       ctx.controller.handleSignal("SIGINT");
@@ -201,7 +201,7 @@ function fileTasks(
 ): void {
   ctx.first.script(
     (req, turnedCtx) => {
-      expect(promptWithMap(req)).toContain(`epics/${epic}.md`);
+      expect(promptWithFolder(req)).toContain(`epics/${epic}.md`);
       fs.mkdirSync(ctx.goal.tasksDir, { recursive: true });
       for (const [slug, file] of tasks) {
         writeFile(ctx.goal.tasksDir, `${slug}.md`, epicTask(slug, epic, file));
@@ -255,7 +255,7 @@ function scriptResumedTasks(ctx: SagaE2ECtx): void {
   );
   ctx.second.script(
     (req, turnedCtx) => {
-      expect(promptWithMap(req)).toContain(SHARED);
+      expect(promptWithFolder(req)).toContain(SHARED);
       turnedCtx.writeOutcome(outcome({ summary: "left the conflict" }));
       return fakeTurnResult(req);
     },
@@ -269,7 +269,7 @@ function scriptResumedTasks(ctx: SagaE2ECtx): void {
   });
   ctx.second.script(
     (req, turnedCtx) => {
-      expect(promptWithMap(req)).toContain(SHARED);
+      expect(promptWithFolder(req)).toContain(SHARED);
       writeFile(req.cwd!, SHARED, "alpha\nbeta\n");
       turnedCtx.writeOutcome(outcome({ summary: "the conflict resolved" }));
       return fakeTurnResult(req);

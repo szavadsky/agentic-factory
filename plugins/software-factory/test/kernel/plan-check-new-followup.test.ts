@@ -27,7 +27,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const PLAN = [
   "# Plan",
@@ -275,7 +275,7 @@ describe("plan-check new follow-up routing", () => {
     const taskPath = path.join(runtime.store.tasksDir, "gamma.md");
     let prompt = "";
     const pmTurn: FakeTurnHandler = (req, ctx) => {
-      prompt = promptWithMap(req);
+      prompt = promptWithFolder(req);
       fs.writeFileSync(taskPath, gamma(patch(id)));
       ctx.writeOutcome(
         outcome({

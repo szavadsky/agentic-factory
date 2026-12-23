@@ -34,7 +34,7 @@ import {
 } from "./concern-fixtures.js";
 import { withFlow } from "./flow-harness.js";
 import { task, waveDispatchState } from "./helpers.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { cleanupFlowRepo, whenTurn, writeTask } from "./s2-helpers.js";
 import { writeHold, writePlan } from "./steer-holds-helpers.js";
 import { outcome } from "./test-env.js";
@@ -64,7 +64,7 @@ describe("fold into an in-flight task", () => {
               "utf8",
             );
           } else {
-            secondPrompt = promptWithMap(req);
+            secondPrompt = promptWithFolder(req);
             writeHold(runtime, CONCERN_ID, []);
           }
           ctx.writeOutcome(outcome({ summary: `pm rung ${pmCalls}` }));
@@ -147,7 +147,7 @@ describe("concern turn batch", () => {
       harness.script(
         (req, ctx) => {
           pmCalls += 1;
-          const effective = promptWithMap(req);
+          const effective = promptWithFolder(req);
           prompts.push(effective);
           for (const id of allIds) {
             if (effective.includes(`- ${id} [`)) writeHold(runtime, id, []);

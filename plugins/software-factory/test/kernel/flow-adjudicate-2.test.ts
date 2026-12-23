@@ -7,7 +7,7 @@ import { expectTaskMerged, task } from "./helpers.js";
 import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 describe("review adjudication", () => {
   it("adjudicates only the last change-bearing review cycle on `last`", async () => {
@@ -41,7 +41,9 @@ describe("review adjudication", () => {
         // Round 1 is not the final change-bearing cycle: no adjudicator runs.
         harness.script(
           (req, ctx) => {
-            expect(promptWithMap(req)).toContain("1. task.txt:1 must say v2");
+            expect(promptWithFolder(req)).toContain(
+              "1. task.txt:1 must say v2",
+            );
             fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
             ctx.writeOutcome(
               outcome({
@@ -70,7 +72,7 @@ describe("review adjudication", () => {
         harness.script(
           (req, ctx) => {
             // The final change-bearing cycle: discard the finding and ship.
-            expect(promptWithMap(req)).toContain(
+            expect(promptWithFolder(req)).toContain(
               "1. task.txt:1 still reads v2",
             );
             ctx.writeOutcome(
@@ -148,7 +150,7 @@ describe("review adjudication", () => {
           );
           harness.script(
             (req, ctx) => {
-              expect(promptWithMap(req)).toContain(finding);
+              expect(promptWithFolder(req)).toContain(finding);
               ctx.writeOutcome(
                 outcome({
                   summary: "the work must not ship",

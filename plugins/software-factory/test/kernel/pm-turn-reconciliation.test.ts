@@ -13,7 +13,7 @@ import { simpleTask } from "./e2e-helpers.js";
 import { cause, causeText } from "./helpers.js";
 import { pmSetup } from "./pm-reconciliation-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 async function restoresFailedRungSTaskWritesFromPart1(
   runtime: KernelRuntime,
@@ -50,8 +50,10 @@ async function restoresFailedRungSTaskWritesFromPart1(
     expect(fs.existsSync(path.join(runtime.store.tasksDir, "b.md"))).toBe(
       false,
     );
-    expect(promptWithMap(req)).toContain('task "b" has no --- frontmatter ---');
-    expect(promptWithMap(req)).toContain(
+    expect(promptWithFolder(req)).toContain(
+      'task "b" has no --- frontmatter ---',
+    );
+    expect(promptWithFolder(req)).toContain(
       "restored: tasks/alpha.md, tasks/b.md",
     );
     ctx.writeOutcome(outcome({ summary: "the snapshot is intact" }));
@@ -261,7 +263,7 @@ function registerPMTurnReconciliationPart4(): void {
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
-        expect(promptWithMap(req)).toContain(
+        expect(promptWithFolder(req)).toContain(
           'task "alpha" was deleted; restored: a task leaves only through the plan\'s cancelled line or a PM decision',
         );
         expect(
@@ -320,7 +322,7 @@ function registerPMTurnReconciliationPart5(): void {
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
-        expect(promptWithMap(req)).toContain(
+        expect(promptWithFolder(req)).toContain(
           "plan.md changed during the PM turn; restored",
         );
         expect(fs.readFileSync(planPath, "utf8")).toBe(plan);

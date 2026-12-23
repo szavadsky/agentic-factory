@@ -17,7 +17,7 @@ import { makeTmp } from "../helpers/tmp.js";
 import { rec, task } from "./helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { outcome } from "./test-env.js";
 
 const CUSTOM_FLOW: FlowDefinition = {
@@ -181,7 +181,7 @@ describe("shared step -> changeSummary contract", () => {
         harness.script(
           (req, ctx) => {
             implCalls += 1;
-            expect(promptWithMap(req)).toContain("changeSummary:");
+            expect(promptWithFolder(req)).toContain("changeSummary:");
             if (implCalls === 1) {
               fs.writeFileSync(
                 path.join(req.cwd!, "alpha.txt"),
@@ -207,7 +207,7 @@ describe("shared step -> changeSummary contract", () => {
         harness.script(
           (req, ctx) => {
             reviewCalls += 1;
-            expect(promptWithMap(req)).toContain("changeSummary:");
+            expect(promptWithFolder(req)).toContain("changeSummary:");
             if (reviewCalls === 1) {
               ctx.writeOutcome(
                 outcome({ summary: "approved", verdict: "approve" }),
@@ -227,7 +227,7 @@ describe("shared step -> changeSummary contract", () => {
         );
         harness.script(
           (req, ctx) => {
-            expect(promptWithMap(req)).not.toContain("changeSummary");
+            expect(promptWithFolder(req)).not.toContain("changeSummary");
             const report = path.join(req.cwd!, ".factory/spikes/probe.md");
             fs.mkdirSync(path.dirname(report), { recursive: true });
             fs.writeFileSync(report, "# Finding\n\nConfirmed.\n", "utf8");
@@ -238,7 +238,7 @@ describe("shared step -> changeSummary contract", () => {
         );
         harness.script(
           (req, ctx) => {
-            expect(promptWithMap(req)).not.toContain("changeSummary");
+            expect(promptWithFolder(req)).not.toContain("changeSummary");
             ctx.writeOutcome(
               outcome({ summary: "spike approved", verdict: "approve" }),
             );

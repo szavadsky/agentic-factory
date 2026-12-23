@@ -19,7 +19,7 @@ import {
   stallWithConcern,
 } from "./concern-fixtures.js";
 import { cause, task } from "./helpers.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -60,7 +60,7 @@ describe("PM prompt mode sections", () => {
       let prompt = "";
       harness.script(
         (req, ctx) => {
-          if (prompt === "") prompt = promptWithMap(req);
+          if (prompt === "") prompt = promptWithFolder(req);
           ctx.writeOutcome(outcome({ summary: "derived nothing" }));
           return fakeTurnResult(req);
         },
@@ -99,7 +99,7 @@ describe("PM prompt mode sections", () => {
       let prompt = "";
       harness.script(
         (req, ctx) => {
-          if (prompt === "") prompt = promptWithMap(req);
+          if (prompt === "") prompt = promptWithFolder(req);
           ctx.writeOutcome(outcome({ summary: "steer reaches the architect" }));
           return fakeTurnResult(req);
         },
@@ -143,7 +143,7 @@ describe("PM prompt mode sections", () => {
       let prompt = "";
       harness.script(
         (req, ctx) => {
-          if (prompt === "") prompt = promptWithMap(req);
+          if (prompt === "") prompt = promptWithFolder(req);
           ctx.writeOutcome(
             outcome({
               summary: "left alpha for the architect",
@@ -174,7 +174,7 @@ describe("PM prompt mode sections", () => {
       let prompt = "";
       harness.script(
         (req, ctx) => {
-          if (prompt === "") prompt = promptWithMap(req);
+          if (prompt === "") prompt = promptWithFolder(req);
           writeHold(runtime, CONCERN_ID, ["gamma"]);
           ctx.writeOutcome(outcome({ summary: "marked the concern" }));
           return fakeTurnResult(req);
@@ -200,7 +200,7 @@ describe("PM prompt mode sections", () => {
       const leave = stallLeave(runtime, { id: CONCERN_ID, slugs: ["gamma"] });
       harness.script(
         (req, ctx) => {
-          if (prompt === "") prompt = promptWithMap(req);
+          if (prompt === "") prompt = promptWithFolder(req);
           return leave(req, ctx);
         },
         { when: whenTurn({ step: "pm" }) },
@@ -230,7 +230,7 @@ describe("PM prompt mode sections", () => {
       let prompt = "";
       harness.script(
         (req, ctx) => {
-          if (prompt === "") prompt = promptWithMap(req);
+          if (prompt === "") prompt = promptWithFolder(req);
           ctx.writeOutcome(
             outcome({
               summary: "left beta for the architect",
@@ -287,7 +287,7 @@ describe("rejected PM edits name the rule and restored files", () => {
       const prompts: string[] = [];
       harness.script(
         (req, ctx) => {
-          prompts.push(promptWithMap(req));
+          prompts.push(promptWithFolder(req));
           if (prompts.length === 1) {
             fs.appendFileSync(betaPath, "\npm was here.\n");
             writeHold(runtime, "s1", []);
@@ -354,7 +354,7 @@ describe("rejected PM edits name the rule and restored files", () => {
       const prompts: string[] = [];
       harness.script(
         (req, ctx) => {
-          prompts.push(promptWithMap(req));
+          prompts.push(promptWithFolder(req));
           if (prompts.length === 1) {
             fs.appendFileSync(alphaPath, "\npm was here.\n");
             ctx.writeOutcome(
@@ -431,7 +431,7 @@ describe("rejected PM edits name the rule and restored files", () => {
       const prompts: string[] = [];
       harness.script(
         async (req, ctx) => {
-          prompts.push(promptWithMap(req));
+          prompts.push(promptWithFolder(req));
           if (prompts.length === 1) {
             await writeTask(
               runtime,

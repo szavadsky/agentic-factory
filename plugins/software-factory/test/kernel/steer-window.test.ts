@@ -37,7 +37,7 @@ import {
   writePlan as writeFlowPlan,
 } from "./steer-holds-helpers.js";
 import { outcome as flowOutcome, outcome } from "./test-env.js";
-import { promptWithMap } from "./turn-map-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const PLAN = `# Milestone 1
 
@@ -67,13 +67,13 @@ describe("steer dropped between the boundary read and dispatch start", () => {
         return fakeTurnResult(req);
       });
       harness.script(async (req, ctx) => {
-        expect(promptWithMap(req)).not.toContain(steer);
+        expect(promptWithFolder(req)).not.toContain(steer);
         writeTask(goal.goalDir, ALPHA);
         ctx.writeOutcome(outcome({ summary: "filed alpha" }));
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        expect(promptWithMap(req)).toContain(steer);
+        expect(promptWithFolder(req)).toContain(steer);
         ctx.writeOutcome(outcome({ summary: "structured the late steer" }));
         return fakeTurnResult(req);
       });
@@ -93,7 +93,7 @@ describe("steer dropped between the boundary read and dispatch start", () => {
 
       expect((await stateOf(goal.goalDir)).tasks.alpha!.status).toBe("merged");
       expect(
-        harness.calls.filter((call) => promptWithMap(call).includes(steer)),
+        harness.calls.filter((call) => promptWithFolder(call).includes(steer)),
       ).toHaveLength(1);
       const records = await store.listRecords();
       expect(records.filter((record) => record.step === "pm")).toHaveLength(2);
@@ -112,7 +112,7 @@ async function boundaryReadSteerPart1() {
   await postSteer(store, "s1", steer);
 
   harness.script((req, ctx) => {
-    expect(promptWithMap(req)).toContain(steer);
+    expect(promptWithFolder(req)).toContain(steer);
     writePlan(goal.goalDir, PLAN);
     ctx.writeOutcome(
       outcome({ summary: "planned alpha", decision: "continue" }),
@@ -156,7 +156,7 @@ async function boundaryReadSteerPart2(
   expect(pm).toHaveLength(1);
   expect(
     harness.calls
-      .filter((call) => promptWithMap(call).includes(steer))
+      .filter((call) => promptWithFolder(call).includes(steer))
       .map((call) => fakeTurnIdentity(call).step),
   ).toEqual(["architect"]);
 }
@@ -192,7 +192,7 @@ async function idleIntentSteerPart1(goal: ReturnType<typeof makeGoal>) {
   // A plan exists: the boundary PM routes the idle steer before the architect.
   harness.script((req, ctx) => {
     expect(fakeTurnIdentity(req).step).toBe("pm");
-    expect(promptWithMap(req)).toContain(steer);
+    expect(promptWithFolder(req)).toContain(steer);
     ctx.writeOutcome(
       outcome({
         summary: "s1 amends the intent",
@@ -204,7 +204,7 @@ async function idleIntentSteerPart1(goal: ReturnType<typeof makeGoal>) {
   harness.script(
     (req, ctx) => {
       expect(fakeTurnIdentity(req).step).toBe("intent");
-      expect(promptWithMap(req)).toContain(steer);
+      expect(promptWithFolder(req)).toContain(steer);
       fs.writeFileSync(
         intentPath,
         "# Goal\n\nBuild the demo.\nExport is in scope.\n",
@@ -226,7 +226,7 @@ async function idleIntentSteerPart2(
   const { harness, store, intentPath } = scope;
   harness.script((req, ctx) => {
     expect(fakeTurnIdentity(req).step).toBe("architect");
-    expect(promptWithMap(req)).toContain("- s1 (mailbox/inbox/s1.md)");
+    expect(promptWithFolder(req)).toContain("- s1 (mailbox/inbox/s1.md)");
     expect(fs.readFileSync(intentPath, "utf8")).toContain(
       "Export is in scope.",
     );
@@ -360,7 +360,7 @@ function steerTurnPm(
   ran: () => void,
 ): FakeTurnHandler {
   return (req, ctx) => {
-    for (const text of texts) expect(promptWithMap(req)).toContain(text);
+    for (const text of texts) expect(promptWithFolder(req)).toContain(text);
     ctx.writeOutcome(
       flowOutcome({
         summary: `routed ${ids.join(", ")}`,
@@ -436,7 +436,8 @@ function registerLongTurnSteerPart2(): void {
         (call) => fakeTurnIdentity(call).step === "pm",
       );
       expect(pm).toHaveLength(1);
-      for (const text of batch) expect(promptWithMap(pm[0]!)).toContain(text);
+      for (const text of batch)
+        expect(promptWithFolder(pm[0]!)).toContain(text);
       expect((await flowTasks(scope.runtime)).tasks.alpha!.status).toBe(
         "merged",
       );
