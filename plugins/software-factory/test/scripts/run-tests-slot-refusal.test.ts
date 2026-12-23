@@ -126,6 +126,8 @@ describe("slot refusal record", () => {
       const result = await withForcedSlotWait(() =>
         cached(pkg, "fast", cache, junit, undefined, slotDir),
       );
+      // Temporary diagnostic: log result.output when code is not 126 (revert after diagnosis).
+      if (result.code !== 126) console.log(result.output);
       expect(result.code).toBe(126);
       expect(result.output).toContain(
         `suite fast: host test slot refusal (infra):`,
