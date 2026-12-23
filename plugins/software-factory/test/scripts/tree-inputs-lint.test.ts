@@ -204,7 +204,9 @@ describe("tree inputs lint", () => {
       `15 ${unchecked}`,
     ]);
   });
+});
 
+describe("tree inputs lint env trace", () => {
   it("fails a read through an environment however it is reached", () => {
     expect(
       addedSource([
@@ -312,6 +314,69 @@ describe("tree inputs lint", () => {
     ).toEqual([`2 ${unchecked}`, `3 ${unchecked}`, `4 ${unchecked}`]);
   });
 
+  it("fails a read through a fallback, rest, property or argument", () => {
+    expect(
+      addedSource([
+        'import { join } from "node:path";',
+        "const p = injected ?? process;",
+        'join(p.env.FACTORY_TREE_ROOT!, "tools/fallback");',
+        "const c = flag ? process.env : injected;",
+        'join(c.FACTORY_TREE_ROOT!, "tools/conditional");',
+        "const { ...r } = process.env;",
+        'join(r.FACTORY_TREE_ROOT!, "tools/rest");',
+        "const copy = { ...process.env };",
+        'join(copy.FACTORY_TREE_ROOT!, "tools/spread");',
+        "const o = { p: process };",
+        'join(o.p.env.FACTORY_TREE_ROOT!, "tools/property");',
+        'const deep = { "a": { process } };',
+        "const { a } = deep;",
+        'join(a.process.env.FACTORY_TREE_ROOT!, "tools/nested");',
+        "const late = {};",
+        "late.self = late;",
+        "late.e = process.env;",
+        'join(late.self.e.FACTORY_TREE_ROOT!, "tools/written");',
+        'const f = (q) => join(q.env.FACTORY_TREE_ROOT!, "tools/argument");',
+        "f(process);",
+        "function g({ env }, [skip], z = config) {",
+        '  join(env.FACTORY_TREE_ROOT!, "tools/declared");',
+        '  join(z.FACTORY_TREE_ROOT!, "tools/second");',
+        "}",
+        "const run = g;",
+        "run(o.p, [], process.env);",
+        'const box = { read(m) { join(m.FACTORY_TREE_ROOT!, "tools/method"); } };',
+        "box.read(process.env);",
+        '((n) => join(n.FACTORY_TREE_ROOT!, "tools/immediate"))(process.env);',
+      ]),
+    ).toEqual([
+      "3 reads tools/fallback",
+      "5 reads tools/conditional",
+      "7 reads tools/rest",
+      "9 reads tools/spread",
+      "11 reads tools/property",
+      "14 reads tools/nested",
+      "18 reads tools/written",
+      "19 reads tools/argument",
+      "22 reads tools/declared",
+      "23 reads tools/second",
+      "27 reads tools/method",
+      "29 reads tools/immediate",
+    ]);
+  });
+
+  it("fails a root it cannot follow out of a property or argument", () => {
+    const unchecked =
+      "uses FACTORY_TREE_ROOT other than to join literal segments onto it (unchecked)";
+    expect(
+      addedSource([
+        "const o = { p: process };",
+        "fs.readdirSync(o.p.env.FACTORY_TREE_ROOT!);",
+        "const f = (q) => fs.readdirSync(q.env.FACTORY_TREE_ROOT!);",
+        "f(injected || process);",
+        "({ FACTORY_TREE_ROOT: o.r } = process.env);",
+      ]),
+    ).toEqual([`2 ${unchecked}`, `3 ${unchecked}`, `5 ${unchecked}`]);
+  });
+
   it("passes a tree root held by something other than the environment", () => {
     expect(
       addedSource([
@@ -325,10 +390,18 @@ describe("tree inputs lint", () => {
         "let p;",
         "p = config;",
         'join(p.env.FACTORY_TREE_ROOT, "tools");',
+        "const q = process && config;",
+        'join(q.env.FACTORY_TREE_ROOT, "tools");',
+        "const o = { own: process, other: config };",
+        'join(o.other.env.FACTORY_TREE_ROOT, "tools");',
+        'const f = (a, b) => join(b.env.FACTORY_TREE_ROOT, "tools");',
+        "f(process, config);",
       ]),
     ).toEqual([]);
   });
+});
 
+describe("tree inputs lint beyond test sources", () => {
   it("fails an INTENT.md link outside the covered trees, present or not", () => {
     withRepo((repo) => {
       const pkg = coveredTree(repo);

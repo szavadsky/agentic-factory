@@ -313,10 +313,7 @@ function treeRootUse(scan: Scan, source: Node): void {
       break;
     case "AssignmentExpression":
       // Written over, or saved back into the environment.
-      if (
-        parent.left === node ||
-        held(scan.names.aliases, parent.left) === ROOT
-      )
+      if (parent.left === node || held(scan.names.aliases, parent.left) & ROOT)
         return;
       break;
     case "VariableDeclarator": {
@@ -376,7 +373,7 @@ function followBinding(
 /** `FACTORY_TREE_ROOT` taken off the environment at `node`, if it is. */
 function treeRootSources(scan: Scan, node: Node): void {
   if (node.type === "MemberExpression") {
-    if (held(scan.names.aliases, node) === ROOT) treeRootUse(scan, node);
+    if (held(scan.names.aliases, node) & ROOT) treeRootUse(scan, node);
     return;
   }
   const found = binding(node);
@@ -384,13 +381,14 @@ function treeRootSources(scan: Scan, node: Node): void {
   // Only a local declaration has a scope that holds every use of the name.
   const followed =
     node.type === "VariableDeclarator" && !isExported(scan.parsed, node);
-  for (const [id, value] of bound(
+  for (const [target, value] of bound(
+    scan.names.aliases,
     found.pattern,
     held(scan.names.aliases, found.from),
   )) {
-    if (value !== ROOT) continue;
-    if (followed) followBinding(scan, id);
-    else scan.findings.push({ node: id, unchecked: TREE_ROOT_USE });
+    if (!(value & ROOT)) continue;
+    if (followed && target.type === "Identifier") followBinding(scan, target);
+    else scan.findings.push({ node: target, unchecked: TREE_ROOT_USE });
   }
 }
 
