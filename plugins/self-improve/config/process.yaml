@@ -18,8 +18,9 @@
 # to the architect's. Both reviews run on the architect's own alias: they are
 # architect-level work, separate turns on the same model.
 # The assessment reads the previous run's kernel records and prepares the
-# flow's pack; every other turn sees no records under that root.
-recordsGrant: [assess]
+# flow's pack, and the launch digest scout distils them; every other turn
+# sees no records under that root.
+recordsGrant: [assess, digest]
 # Software project type: the architect prompt renders the software
 # responsibilities fragment on top of the domain-neutral base.
 projectType: software

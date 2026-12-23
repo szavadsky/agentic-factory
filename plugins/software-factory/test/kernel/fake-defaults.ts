@@ -74,7 +74,7 @@ const infraFallback: FakeTurnHandler = (req, ctx) => {
   const goalDir = goalDirOfOutcome(req.outcomePath!);
   // Unrelated runs keep the configured gates; discovery is exercised by the
   // tests that script this step themselves.
-  const incident = !/- incident evidence:\s*\n\s*none\b/m.test(req.prompt);
+  const incident = req.prompt.includes("## Incident");
   fs.writeFileSync(
     path.join(goalDir, INFRA_FILE),
     incident

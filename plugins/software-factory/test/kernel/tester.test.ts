@@ -213,6 +213,7 @@ describe("tester beside the iteration loop", () => {
       );
       expect(wrapper?.ok).toBe(false);
       expect(wrapper?.checks?.map((check) => check.name)).toEqual(["e2e"]);
+      expect(wrapper?.commit).toMatch(/^[0-9a-f]{40}$/);
     } finally {
       cleanup(goal);
     }

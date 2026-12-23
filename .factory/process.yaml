@@ -4,10 +4,11 @@
 # rotation of adversarial reviews.
 #
 # The assessment reads the previous run's kernel records and prepares the
-# flow's pack, so no pack-preparer turn runs beside it; every other turn sees
-# no records under that root. The run configs in bootstrap/run/ bind the
+# flow's pack, so no pack-preparer turn runs beside it. The launch digest
+# scout distils the same records; every other turn sees no records under
+# that root. The run configs in bootstrap/run/ bind the
 # `assess` alias to a cheap model.
-recordsGrant: [assess]
+recordsGrant: [assess, digest]
 # the assessor prompt is read from the plugin, not copied
 promptsDir: plugins/self-improve/prompts
 architecture:

@@ -307,6 +307,7 @@ async function runTester(
       checks.every((check) => check.ok && !isCleanupUnresolved(check)),
     checks: recordedChecks,
     ...(tree === undefined ? {} : { tree }),
+    ...(head === undefined ? {} : { commit: head }),
     ...(reusedFrom === undefined ? {} : { reusedFrom }),
     ...(failure === undefined ? {} : { cause: makeCause("error", failure) }),
     ...concernOutcome,

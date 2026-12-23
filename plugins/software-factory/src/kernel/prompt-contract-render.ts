@@ -20,6 +20,7 @@ export const CONFIG_STATIC_PROMPT_VARS: ReadonlySet<string> = new Set([
   "depth",
   "gate_commands",
   "gate_tiers",
+  "intent_edit_rules",
   "milestone_fields",
   "multirepo_note",
   "project_type",

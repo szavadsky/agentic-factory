@@ -177,6 +177,7 @@ describe("factory prompts --dry-run", () => {
 
 describe("factory prompts records paths", () => {
   it("withholds the records root from a non-granted dry-run render", async () => {
+    write(".factory/process.yaml", "recordsGrant: []\n");
     const result = await runPrompts(["--dry-run", "--repo", root]);
 
     expect(result.code).toBe(0);

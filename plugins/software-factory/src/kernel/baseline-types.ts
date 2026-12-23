@@ -30,6 +30,18 @@ export interface RepoBaseGateState {
   record?: string;
 }
 
+/** A configured gate the base record did not run. */
+export interface UnrunGate {
+  name: string;
+  /** The tester's last verdict on the gate; absent when it has given none. */
+  tester?: {
+    /** Absent on tester records written before they named their commit. */
+    commit?: string;
+    ok: boolean;
+    failing: string[];
+  };
+}
+
 /** The last recorded base-gate run; absent before pre-flight has checked a base. */
 export interface BaseGateState {
   commit: string;
@@ -39,6 +51,8 @@ export interface BaseGateState {
   record?: string;
   /** One entry per checked repo, manifest repo first; absent for one-repo projects and pre-repo-set records. */
   repos?: readonly RepoBaseGateState[];
+  /** Configured gates the record did not run; absent when it covers every one. */
+  unrun?: readonly UnrunGate[];
 }
 
 /** Runs one repo's base check; the caller supplies the tracked `checkBase` or a test fake. */

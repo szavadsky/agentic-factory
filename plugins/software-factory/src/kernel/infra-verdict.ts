@@ -117,6 +117,7 @@ async function runInfraIncidentTurn(
         cwd: runtime.paths.goalCheckout,
         meta: { iteration, step: "infra", round },
         vars,
+        appendMessages: [runtime.prompts.render("infra-incident").trim()],
         expectation: "any",
         outcomeSchema: generalOutcomeSchema,
         session: resumed,

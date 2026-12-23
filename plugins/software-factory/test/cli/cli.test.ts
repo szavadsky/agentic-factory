@@ -130,7 +130,7 @@ function registerCliDispatchPart1(): void {
           "[--repo <path>]",
           "[--step <id>]",
           "[--run-config <file>]",
-          "[<file>]",
+          "[<file>...]",
         ],
       ],
       ["schemas", ["--out <dir>"]],

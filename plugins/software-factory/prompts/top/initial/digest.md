@@ -1,11 +1,10 @@
-{%- comment -%}scope: iteration{%- endcomment -%}
 Evidence scout: distil prior launch records into a digest. Facts only — no advice or verdicts.
 
 ## Sources
 
-- Goal `mailbox/`, `iterations/`; records `{{records_dir}}`: append-only, one per settled step/round.
+- Mailbox and iterations under `GOAL`; records `RECORDS`: append-only, one per settled step/round.
 - Scope: ended records before this launch matching the digest's `records:`/`scope:` lines; exclude in-flight and current/later iterations.
-- Transcripts: by path; sample, cite, never read whole.
+- Transcripts under `TRANSCRIPTS`: by path; sample, cite, never read whole.
 
 ## Rules
 
@@ -20,11 +19,11 @@ Evidence scout: distil prior launch records into a digest. Facts only — no adv
 
 ## Output
 
-### Primary — digest `{{digest_out_path}}`
+### Primary — digest `DIGEST`
 
 Markdown, at most 80 lines. No previous launch, or no records: write `no previous launch` there and stop. Otherwise:
 
-- Mandatory: keep prefilled scope, table and totals as written; append findings only.
+- Keep the prefilled scope, table and totals as written; append findings only.
 - Loops: repeated `(slug, step)` or failing check, no-progress, rounds; counts and paths.
 - Failures: `status: failed` or `blocked`, stop reasons, parked tasks and causes; cite the record.
 - Interventions: steers, mailbox, manual edits, retries — only when stated; else `none recorded`.
@@ -34,13 +33,18 @@ Markdown, at most 80 lines. No previous launch, or no records: write `no previou
 
 ### Secondary — outcome
 
-{% include 'outcome/outcome' -%}
+{% include 'outcome/report' %}
 
 - `summary`: one paragraph pointing at the digest.
 
 ## This turn
 
-- launch: `{{launch_id}}`
-- goal directory: `{{goal_dir}}`
-- records: `{{records_dir}}`
-- transcripts: `{{transcripts_dir}}`
+{%- comment -%}definitions{%- endcomment -%}
+
+- `LAUNCH` = `{{ launch_id }}`
+- `GOAL` = `{{ goal_dir }}`
+- `RECORDS` = `{{ records_dir }}`
+- `TRANSCRIPTS` = `{{ transcripts_dir }}`
+- `DIGEST` = `{{ digest_out_path }}`
+- `OUTCOME_SCHEMA` = `{{ outcome_schema_path }}`
+  {%- comment -%}enddefinitions{%- endcomment -%}

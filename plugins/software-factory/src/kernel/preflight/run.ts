@@ -17,7 +17,11 @@ import { ensureSiblingGoalCheckouts } from "../worktree/sibling-checkout.js";
 import { PreflightError } from "./checks.js";
 import { baseBranchFindings, uniqueFindings } from "./config.js";
 import { probeLegs } from "./legs.js";
-import { launchBinaries, nonModelFindings } from "./non-model.js";
+import {
+  launchBinaries,
+  nonModelFindings,
+  splitLaunchFindings,
+} from "./non-model.js";
 import type { LaunchShape, PreflightInput, PreflightResult } from "./types.js";
 import { taskWorktreePreflight } from "./worktrees.js";
 
@@ -238,11 +242,9 @@ export async function preflight(
   );
   findings.push(...worktreeFindings);
 
-  const all = uniqueFindings(findings);
-  const promptFindings = all.filter(
-    (finding) => finding.scope === "prompt-contract",
+  const { blocking, promptFindings } = splitLaunchFindings(
+    uniqueFindings(findings),
   );
-  const blocking = all.filter((finding) => finding.scope !== "prompt-contract");
   if (blocking.length > 0) throw new PreflightError(blocking);
 
   // The sibling base gates run against each sibling's `factory/<goal>`, so the

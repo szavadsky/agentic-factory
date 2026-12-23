@@ -1,15 +1,15 @@
+## Calibration
+
+{% include 'rules/calibration' %}
+
 ## Output
 
-### Primary — that one task file in `{{tasks_dir}}`
+### Primary — that one task file in `TASKS`
 
-Write only the task file and the outcome. {% include 'rules/never-change-checkout' %} Schema `{{ schemas_dir }}/task.schema.json`; validate it before ending the turn: `{{validate_cmd}} <file>`.
-
-{% include 'rules/task-frontmatter' %}
-
-For the front's file: `type` ({{class_types}}). {% include 'rules/front-file' %}
+Write only the task file and the outcome. {% include 'rules/never-change-checkout' %} It is `---` frontmatter per `task.schema.yaml` (beside `OUTCOME_SCHEMA`), then a brief body; the context folder's validation command checks it with the outcome. {% include 'rules/front-file' %}
 
 ### Secondary — outcome
 
-{% include 'outcome/outcome' %}
+{% include 'outcome/report' %}
 
-{% include 'turn/front' %}
+## This turn

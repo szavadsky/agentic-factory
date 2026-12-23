@@ -14,7 +14,7 @@ import {
   resolveResumableSession,
   snapshotPlan,
 } from "./architect-session.js";
-import { recordedBaseGates } from "./baseline.js";
+import { recordedBaseGates, withUnrunGates } from "./baseline.js";
 import {
   discardForeignPlanWrites,
   epicPlan,
@@ -44,7 +44,7 @@ import {
   renderContextPack,
 } from "./context-pack.js";
 import { compactSession, subarchitectTarget } from "./flow-context.js";
-import { gateConfigPointer, packGates } from "./infra.js";
+import { gateConfigPointer, packGates, resolveGates } from "./infra.js";
 import { contextCodeMapFields } from "./ingestion.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { readHolds } from "./mailbox.js";
@@ -103,7 +103,11 @@ async function epicPackInput(
     setup: runtime.configs.repo.setup,
     gates,
     repoConfigPath: gateConfigPointer(runtime, gates),
-    baseGates: recordedBaseGates([...opts.records]),
+    baseGates: withUnrunGates(
+      recordedBaseGates(opts.records),
+      opts.records,
+      resolveGates(runtime.store.goalDir, runtime.configs.repo.gates),
+    ),
     ...(testRuntimes ? { testRuntimes } : {}),
     ...funnelSections({
       concernRecords: opts.records,

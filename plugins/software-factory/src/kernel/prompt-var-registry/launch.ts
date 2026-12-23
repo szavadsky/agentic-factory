@@ -42,6 +42,13 @@ export const LAUNCH_PROMPT_VARS: readonly PromptVarDef[] = [
     sample: "dry-run gate_tiers",
   },
   {
+    name: "intent_edit_rules",
+    level: "launch",
+    meaning:
+      "The intent turn's edit-scope rule from the one rule table: edit only the intent file, never the pointer note.",
+    sample: "dry-run intent_edit_rules",
+  },
+  {
     name: "milestone_fields",
     level: "launch",
     meaning:

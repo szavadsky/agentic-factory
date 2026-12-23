@@ -43,6 +43,8 @@ overlays per file like any other template: a more specific layer's
 the role render is the instruction and the launch-folder block is appended
 after it, with no hash-named map file written.
 
+A top carries no launch-cause condition. What one launch cause adds is its own message template, appended after the rendered turn: `intent-annotate` or `intent-carry` (intent turn), `infra-incident` (infra turn with incident evidence), `steward-red-gate` (steward turn with a red gate log). Each refers to the top's declared short names. The `digest-steer` steer gains `digest-steer-repair` while an artifact is unreadable.
+
 Templates run in strict mode: an unknown variable or filter is a render error.
 `{% include 'rules/clean-code' %}` inlines `prompts/include/rules/clean-code.md`;
 a quoted name with one `{{ name }}` in it resolves from the turn's variable,
@@ -114,7 +116,7 @@ those of the configured steps, the architecture and hierarchy turns the
 process config leaves on, the turns the kernel selects itself (`decider`,
 `front-type`, the subarchitect host), and the kernel-sent message templates
 under `top/messages`. The refusal names the file to fix. `factory validate`
-reports both as findings.
+splits them the same way: warnings, and findings that exit 1.
 
 Every top template (`top/initial`, `top/resumed`, `top/resumed-denovo`,
 `top/messages`) ends with a final definitions block:
@@ -181,23 +183,21 @@ file rather than keeping copies at the root.
 
 ## Example
 
-`prompts/top/initial/front.md` includes the shared task-size rule and then
-renders the turn's values:
+A top states what to produce using short names, then declares them in its final definitions block; `prompts/top/initial/scout.md` abridged:
 
 ```liquid
-{% include 'rules/task-size' %}
-{% include 'rules/plan-read-only' %}
+You are the scout: map a goal that needs a plan. Read the intent `INTENT`, then walk the goal checkout `CHECKOUT`.
+
+{% include 'rules/plan-read-only' -%}
 
 ## This turn
 
-- intent: `{{intent_path}}`
-- plan: `{{plan_path}}`
-- tasks: `{{tasks_dir}}`
-- gates:
-{{gate_commands}}
+{%- comment -%}definitions{%- endcomment -%}
+- `INTENT` = `{{ intent_path }}`
+- `CHECKOUT` = `{{ checkout }}`
+{%- comment -%}enddefinitions{%- endcomment -%}
 ```
 
-Each top's definitions block declares its valid names, while
 `src/kernel/prompt-var-registry.ts` keeps each variable's level and sample
 (and its meaning). The lint gate fails a template that references an
 undeclared or unregistered variable, and a registry entry no template

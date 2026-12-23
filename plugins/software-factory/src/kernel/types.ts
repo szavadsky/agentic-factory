@@ -131,7 +131,6 @@ export type {
   RecordStart,
   RefMovePlan,
   RepairAsk,
-  ReviewedHead,
   StepRecord,
   WorkEdits,
 } from "./types/records.js";

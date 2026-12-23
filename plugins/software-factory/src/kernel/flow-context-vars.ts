@@ -10,6 +10,7 @@ import {
   formatBaseGates,
   preexistingRed,
   recordedBaseGates,
+  withUnrunGates,
 } from "./baseline.js";
 import { cutPreexisting } from "./cut-gates.js";
 import { deciderSignalKey } from "./decider-fragments.js";
@@ -31,7 +32,7 @@ import {
   formatFailingChecks,
   newGateFailures,
 } from "./gates.js";
-import { gateCommandsText } from "./infra.js";
+import { gateCommandsText, resolveGates } from "./infra.js";
 import { openUpscopeRaiseText } from "./integrate/upscope-concern.js";
 import { flowStepOutcomeContract } from "./outcome.js";
 import { outcomeExampleVar } from "./outcome-example.js";
@@ -327,7 +328,6 @@ function commonVars(
   defineLazyPromptVar(vars, "gate_commands", () =>
     gateCommandsText(runtime.store.goalDir, runtime.configs.repo.gates),
   );
-  defineLazyPromptVar(vars, "base_gates", () => formatBaseGates(handoff.base));
   defineLazyPromptVar(vars, "checks_result", () => {
     if (!checks?.checks) return CHECK_HANDOFF_DEFAULTS.checks_result;
     const failures = formatFailingChecks(checks.checks) || "pass";
@@ -405,6 +405,15 @@ export function promptVars(
     ),
   );
   vars.resume_note = "";
+  defineLazyPromptVar(vars, "base_gates", () =>
+    formatBaseGates(
+      withUnrunGates(
+        handoff.base,
+        records,
+        resolveGates(runtime.store.goalDir, runtime.configs.repo.gates),
+      ),
+    ),
+  );
   // The standalone escalation ask for the flow's last agent; empty when
   // this task is part of an architect plan. QA/validate findings and the
   // outcome example are deferred until a prompt (or its builder) reads them.

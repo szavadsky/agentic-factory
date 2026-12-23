@@ -1,7 +1,5 @@
 Concern: recorded debt, risk, uncertainty or design choice.
 
-{% include 'fields/outcome/concerns.calibration' %}
-
 `fyi` need not travel. Record only a real limitation worth keeping — never a turn's own success or a restatement of the summary. For `architect`, when in doubt, pick this — the funnel settles what a task can own below the architect. For `owner`, name the default the factory proceeds with, if any.
 
 Calibrate by who acts, not by felt notability: name the action and actor; drop it when neither exists. A mostly-`fyi` set is a log the next stage stops reading, burying blocking entries.

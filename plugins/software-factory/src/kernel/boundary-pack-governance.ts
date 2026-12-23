@@ -4,7 +4,7 @@
  * debts, open records, and the plan review. Split from `boundary-stage.ts`
  * so that file stays under the file-size gate.
  */
-import { recordedBaseGates } from "./baseline.js";
+import { recordedBaseGates, withUnrunGates } from "./baseline.js";
 import { openRecords } from "./boundary-context.js";
 import type { ConsultContext } from "./boundary-types.js";
 import { cicdSkipsForArchitect } from "./cicd-repair.js";
@@ -17,7 +17,7 @@ import {
   upscopeEscalation,
 } from "./context-pack.js";
 import type { ForwardedConcern } from "./context-pack/types.js";
-import { gateConfigPointer, packGates } from "./infra.js";
+import { gateConfigPointer, packGates, resolveGates } from "./infra.js";
 import type { Hold } from "./mailbox.js";
 import { packPlanChecks } from "./pack-plan-checks.js";
 import { latestPlanReview } from "./plan-review-latest.js";
@@ -60,7 +60,11 @@ export async function packGovernance(
   return {
     setup: runtime.configs.repo.setup,
     gates,
-    baseGates: recordedBaseGates(context.records),
+    baseGates: withUnrunGates(
+      recordedBaseGates(context.records),
+      context.records,
+      resolveGates(runtime.store.goalDir, runtime.configs.repo.gates),
+    ),
     cicdConcern: context.state.cicdConcern,
     ...(context.state.cicdCoalesced && context.state.cicdCoalesced.length > 0
       ? { cicdCoalesced: context.state.cicdCoalesced }

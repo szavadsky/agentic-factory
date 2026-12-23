@@ -1,6 +1,7 @@
 /** One-line deterministic summaries for collapsed pack sections. */
 
 import { artifactSummary } from "../agent/prepared-context.js";
+import type { BaseGateState } from "../baseline-types.js";
 import type { ReportView } from "../types.js";
 import { depWaiting, recordedHash, short } from "./append.js";
 import {
@@ -143,9 +144,7 @@ function summarizeInfra(input: ContextPackInput): string {
   return `${base}, ${plural(orphans, "orphaned skip entry", "orphaned skip entries")}`;
 }
 
-function summarizeBaseGates(input: ContextPackInput): string {
-  const base = input.baseGates;
-  if (!base) return "not recorded";
+function summarizeBaseStatus(base: BaseGateState): string {
   if (base.repos && base.repos.length > 1) {
     const green = base.repos.filter((repo) => repo.ok).length;
     const red = base.repos.length - green;
@@ -154,6 +153,14 @@ function summarizeBaseGates(input: ContextPackInput): string {
   if (base.ok) return `base ${short(base.commit)}: green`;
   const failing = base.checks.filter((check) => !check.ok).length;
   return `base ${short(base.commit)}: ${failing} pre-existing ${failing === 1 ? "failure" : "failures"}`;
+}
+
+function summarizeBaseGates(input: ContextPackInput): string {
+  const base = input.baseGates;
+  if (!base) return "not recorded";
+  const status = summarizeBaseStatus(base);
+  if (!base.unrun) return status;
+  return `${status}; not run: ${base.unrun.map((gate) => gate.name).join(", ")}`;
 }
 
 function summarizeTestRuntimes(input: ContextPackInput): string {

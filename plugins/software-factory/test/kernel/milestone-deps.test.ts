@@ -11,7 +11,12 @@ import type {
   PlanCheckFollowUp,
 } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
-import { cancelTask, implement, mergedTask } from "./derive-builders.js";
+import {
+  cancelTask,
+  implement,
+  mergedTask,
+  parkTask,
+} from "./derive-builders.js";
 import { rec, task } from "./helpers.js";
 
 const ORDERED_PLAN = [
@@ -291,5 +296,58 @@ function deriveGatingPart(): void {
     ];
     const state = derive(tasks, mergedTask("m1", 1));
     expect(state.tasks["release"]!.status).toBe("ready");
+  });
+
+  it("unblocks a milestone dependent when a member is cancelled and another lands", () => {
+    const tasks = [
+      task("m1-alpha", { milestone: "m1" }),
+      task("m1-beta", { milestone: "m1" }),
+      task("release", { deps: ["m1"] }),
+    ];
+    const state = derive(tasks, [
+      ...mergedTask("m1-alpha", 1),
+      cancelTask("m1-beta", 5),
+    ]);
+    expect(state.tasks["m1-alpha"]!.status).toBe("merged");
+    expect(state.tasks["m1-beta"]!.status).toBe("cancelled");
+    expect(state.tasks["release"]!.status).toBe("ready");
+  });
+
+  it("unblocks a milestone dependent when every member is cancelled but a continuation of one lands, and holds while no continuation lands", () => {
+    const members = [
+      task("m1-alpha", { milestone: "m1" }),
+      task("m1-beta", { milestone: "m1" }),
+    ];
+    const release = task("release", { deps: ["m1"] });
+    const cancelled = [cancelTask("m1-alpha", 1), cancelTask("m1-beta", 2)];
+    expect(
+      derive([...members, release], cancelled).tasks["release"]!.status,
+    ).toBe("pending");
+    const continuation = task("m1-alpha-continued", { base: "m1-alpha" });
+    expect(
+      derive([...members, continuation, release], cancelled).tasks["release"]!
+        .status,
+    ).toBe("pending");
+    const landed = derive(
+      [...members, continuation, release],
+      [...cancelled, ...mergedTask("m1-alpha-continued", 5)],
+    );
+    expect(landed.tasks["m1-alpha-continued"]!.status).toBe("merged");
+    expect(landed.tasks["release"]!.status).toBe("ready");
+  });
+
+  it("still holds a milestone dependent when a member is parked without a landed continuation even though another member merged", () => {
+    const tasks = [
+      task("m1-alpha", { milestone: "m1" }),
+      task("m1-beta", { milestone: "m1" }),
+      task("release", { deps: ["m1"] }),
+    ];
+    const state = derive(tasks, [
+      ...mergedTask("m1-alpha", 1),
+      parkTask("m1-beta", 5),
+    ]);
+    expect(state.tasks["m1-alpha"]!.status).toBe("merged");
+    expect(state.tasks["m1-beta"]!.status).toBe("parked");
+    expect(state.tasks["release"]!.status).toBe("pending");
   });
 }

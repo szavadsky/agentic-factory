@@ -166,7 +166,7 @@ function deadDepPart4(): void {
     ]);
   });
 
-  it("refuses a milestone dep whose member is cancelled with no continuation", () => {
+  it("refuses a milestone dep whose tasks are all cancelled with no continuation", () => {
     const tasks = [
       task("m1-alpha", { milestone: "m1" }),
       task("release", { deps: ["m1"] }),
@@ -180,8 +180,26 @@ function deadDepPart4(): void {
         ]),
       ),
     ).toEqual([
-      'task "release" depends on milestone "m1", whose task "m1-alpha" is cancelled with no continuation that can land; the edge can never be satisfied',
+      'task "release" depends on milestone "m1", whose tasks are all cancelled with no continuation that can land; the edge can never be satisfied',
     ]);
+  });
+
+  it("accepts a milestone dep with a cancelled member beside a merged member", () => {
+    const tasks = [
+      task("m1-alpha", { milestone: "m1" }),
+      task("m1-beta", { milestone: "m1" }),
+      task("release", { deps: ["m1"] }),
+    ];
+    expect(
+      deadDepFindings(
+        tasks,
+        statusOf([
+          ["m1-alpha", "cancelled"],
+          ["m1-beta", "merged"],
+          ["release", "pending"],
+        ]),
+      ),
+    ).toEqual([]);
   });
 
   it("accepts a milestone dep a continuation still retires", () => {

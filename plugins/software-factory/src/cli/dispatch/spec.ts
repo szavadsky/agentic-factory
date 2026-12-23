@@ -176,7 +176,7 @@ at the next iteration boundary and answers in mailbox/outbox. A leading
   },
   {
     name: "validate",
-    summary: "Validate one schema-enforced file with the gate's validators",
+    summary: "Validate schema-enforced files with the gate's validators",
     options: [
       { option: repo },
       { option: step },
@@ -185,8 +185,8 @@ at the next iteration boundary and answers in mailbox/outbox. A leading
       { option: policy, value: "<file>" },
       { option: offline },
     ],
-    positionals: "[<file>]",
-    description: `Validates one schema-enforced file with the same validators as the
+    positionals: "[<file>...]",
+    description: `Validates each schema-enforced file with the same validators as the
 schema-validation gate: tasks/*.md (with its directory's dependency graph and
 flow existence against the merged process config), class.yaml, outcome.yaml, outcome/*.yaml,
 mailbox/holds/*.yaml, repo.yaml, run.yaml, process.yaml, infra.yaml,
@@ -194,7 +194,7 @@ policy.yaml and rotation-policy.yaml. A repo, process or run file also gets the
 non-model pre-flight checks — required aliases and chains, unregistered alias,
 fallback harnesses, quota pools, task types and trivial-flow follow-ups,
 portability edges, configured executables, writable roots outside the repo —
-without launching a harness or probing a model. --run-config <file> names a run
+without launching a harness or probing a model. Prompt-contract findings warn, as at launch. --run-config <file> names a run
 config explicitly, including a file not named run.yaml, and is the validated
 file when no positional file is given; --policy <file> does the same for a
 rotation policy. A run file also has every routed model (aliases, fallback
@@ -207,7 +207,7 @@ outcome then gets exactly the findings the kernel's post-turn read raises, with
 no kernel record read; schema narrowing violations print as advisory and do not
 fail. Without it, --step overrides the step in the sibling started.yaml; a
 standalone outcome without either gets step-independent checks only.
-Exit: 0 valid, 1 invalid or unknown kind.`,
+Exit: 0 every file valid, 1 any invalid or of unknown kind.`,
   },
   {
     name: "schemas",

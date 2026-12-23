@@ -79,8 +79,12 @@ function stoppedTaskDepFinding(
 
 /**
  * Findings for a milestone dep's members on stopped work no continuation
- * retires. The dependent's own membership reads as live: the cycle check owns
- * that finding.
+ * retires. Parked members are reported per member. Cancelled members are
+ * reported only at the milestone level, as a single finding, when every
+ * member is cancelled and none has a continuation that can land: a lone
+ * cancelled member does not stop the milestone, but an entirely cancelled
+ * one can never be satisfied. The dependent's own membership reads as live:
+ * the cycle check owns that finding.
  */
 function stoppedMilestoneDepFindings(
   taskSlug: string,
@@ -100,14 +104,18 @@ function stoppedMilestoneDepFindings(
       findings.push(
         `task "${taskSlug}" depends on milestone "${dep}", whose task "${member}" is parked with no landed continuation; a parked dependency is satisfied only by one that landed`,
       );
-    } else if (
-      memberStatus === "cancelled" &&
-      !continuationReaches(member, continuations, status, STILL_LIVE, taskSlug)
-    ) {
-      findings.push(
-        `task "${taskSlug}" depends on milestone "${dep}", whose task "${member}" is cancelled with no continuation that can land; the edge can never be satisfied`,
-      );
     }
+  }
+  if (
+    members.length > 0 &&
+    members.every((member) => status.get(member) === "cancelled") &&
+    !members.some((member) =>
+      continuationReaches(member, continuations, status, STILL_LIVE, taskSlug),
+    )
+  ) {
+    findings.push(
+      `task "${taskSlug}" depends on milestone "${dep}", whose tasks are all cancelled with no continuation that can land; the edge can never be satisfied`,
+    );
   }
   return findings;
 }

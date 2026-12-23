@@ -388,6 +388,9 @@ async function runStewardTurn(
       taskHash: materialHash(task),
     },
     vars,
+    ...(candidate.gateLogPath
+      ? { appendMessages: [runtime.prompts.render("steward-red-gate").trim()] }
+      : {}),
     expectation: KERNEL_TURN_STEPS.steward,
     outcomeSchema: kernelStepOutcomeSchema("steward"),
     session: localSession,
