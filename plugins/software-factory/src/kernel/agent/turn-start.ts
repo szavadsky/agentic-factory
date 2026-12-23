@@ -70,6 +70,7 @@ function makeTurnPromptFor(
     variant: PromptVariant,
     note?: string,
     changes?: readonly ReferencedChange[],
+    inlineOnly = false,
   ): ChainInstruction => {
     const fragment = firstAskFragment(
       runtime.prompts,
@@ -81,7 +82,7 @@ function makeTurnPromptFor(
         fragment,
         () => prompts.render(fragment, renderVars),
         note,
-        prompts.placeholders(fragment, renderVars),
+        inlineOnly ? [] : prompts.placeholders(fragment, renderVars),
         changes,
       ),
       onDelivered: baseline.onDelivered,
@@ -94,7 +95,22 @@ function makeTurnPromptFor(
   ): ChainInstruction => {
     if (resumes && resumedEligible) {
       const resumed = askForVariant("resumed", note, baseline.changes());
-      const denovo = askForVariant("resumed-denovo", note);
+      // Fallback-to-initial evidence must not pollute the shared launch
+      // folder's resumed delta, so a bare-prompt denovo stays inline.
+      const denovoFragment = firstAskFragment(
+        runtime.prompts,
+        spec.target.prompt,
+        "resumed-denovo",
+      );
+      const denovoInline =
+        !spec.target.prompt.includes("/") &&
+        denovoFragment === spec.target.prompt;
+      const denovo = askForVariant(
+        "resumed-denovo",
+        note,
+        undefined,
+        denovoInline,
+      );
       return appendCauseMessages(spec.appendMessages, {
         prompt: resumed.prompt,
         onDelivered: resumed.onDelivered,
