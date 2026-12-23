@@ -45,6 +45,18 @@ function firstRun(check: CheckResult): { summary: string; output: string } {
     .firstRun;
 }
 
+/**
+ * A command that kills itself, logging first.
+ * On win32 an MSYS self-kill does not report a killed status, so use
+ * `exit 137` (the 128+signal code a SIGKILL death reports) instead;
+ * elsewhere keep the real `kill -9 $$`.
+ */
+function selfKilled(log: string): string {
+  return process.platform === "win32"
+    ? `echo ${log}; exit 137`
+    : `echo ${log}; kill -9 $$`;
+}
+
 describe("gate run alone", () => {
   it(
     "clears a gate that timed out once with a host-load note",
@@ -69,11 +81,7 @@ describe("gate run alone", () => {
 
   it.each([
     ["cannot start", "echo first-log; exit 127", "echo alone-log; exit 127"],
-    [
-      "is killed by the host",
-      "echo first-log; kill -9 $$",
-      "echo alone-log; kill -9 $$",
-    ],
+    ["is killed by the host", selfKilled("first-log"), selfKilled("alone-log")],
     [
       "has a child killed by the host",
       "echo first-log; sh -c 'kill -9 $$'; exit $?",
