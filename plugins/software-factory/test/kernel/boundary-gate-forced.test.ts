@@ -21,7 +21,7 @@ import {
 import { task } from "./helpers.js";
 import { cleanupFlowRepo, whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
+import { planCheckFollowUpAsked } from "./launch-folder-helpers.js";
 
 const TWO_TASKS: TaskFile[] = [
   task("alpha"),
@@ -302,10 +302,8 @@ function registerCheckerTests(): void {
 }
 
 function planCheckPm(req: Parameters<typeof fakeTurnResult>[0]): boolean {
-  return (
-    whenTurn({ step: "pm" })(req) &&
-    /^- `PC` = (?!none$)/m.test(promptWithFolder(req))
-  );
+  if (!whenTurn({ step: "pm" })(req)) return false;
+  return planCheckFollowUpAsked(req);
 }
 
 describe("boundary consult gate forced and checker paths", () => {
