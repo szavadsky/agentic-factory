@@ -137,6 +137,29 @@ function registerSkipAndDispatchabilityTests(): void {
     }
   }, 120_000);
 
+  it("skips at the gate when pending work depends on a milestone with a cancelled member and a ready member", async () => {
+    const fx = await boundaryFixture({
+      tasks: [
+        task("m1-one", { milestone: "m1" }),
+        task("m1-two", { milestone: "m1" }),
+        task("beta", { deps: ["m1"] }),
+      ],
+    });
+    try {
+      const context = await prepareBoundary(fx.runtime, { relaunch: false });
+      const cancelledMember = context.state.tasks["m1-one"];
+      if (cancelledMember === undefined)
+        throw new Error("m1-one state missing");
+      cancelledMember.status = "cancelled";
+      expect(context.state.tasks["m1-two"]?.status).toBe("ready");
+      expect(context.state.tasks.beta?.status).toBe("pending");
+      const gate = await boundaryGate(context, { checkerRouted: false });
+      expect(gate.consult).toBe(false);
+    } finally {
+      cleanupFlowRepo(fx.repo);
+    }
+  }, 120_000);
+
   it("consults at the gate when an open concern holds the only ready task with productive pending work", async () => {
     const fx = await boundaryFixture({
       tasks: [task("alpha"), task("beta", { deps: ["gamma"] }), task("gamma")],

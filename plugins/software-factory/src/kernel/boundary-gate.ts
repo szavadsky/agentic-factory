@@ -53,7 +53,9 @@ type HeldTest = (slug: string, task: TaskState) => boolean;
 /**
  * Whether the work's dependencies can still resolve through normal dispatch:
  * landed slugs resolve, ready/running slugs resolve unless held or type-blocked,
- * pending slugs resolve when every dependency does, and parked/cancelled slugs
+ * pending slugs resolve when every dependency does, milestone slugs resolve
+ * when every non-cancelled member resolves and at least one member resolves
+ * (a cancelled member counts only if it resolves), and parked/cancelled slugs
  * resolve through a live or landed continuation.
  */
 function dependencyResolver(context: ConsultContext) {
@@ -74,7 +76,14 @@ function dependencyResolver(context: ConsultContext) {
   ): boolean {
     const members = milestones.get(slug);
     if (members === undefined) return false;
-    return members.every((member) => resolvesWith(member, visiting, held));
+    let anyResolved = false;
+    for (const member of members) {
+      const resolved = resolvesWith(member, visiting, held);
+      if (resolved) anyResolved = true;
+      if (state.tasks[member]?.status !== "cancelled" && !resolved)
+        return false;
+    }
+    return anyResolved;
   }
 
   function resolvesPending(

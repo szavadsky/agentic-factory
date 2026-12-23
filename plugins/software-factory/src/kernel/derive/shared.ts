@@ -105,9 +105,11 @@ export function landingFacts(sorted: readonly StepRecord[]): LandingFacts {
  * resolves through a continuation: a live one owes its own work. A parked or
  * cancelled slug with no merged or finished continuation stays unsatisfied.
  *
- * A milestone dep is satisfied when every member task is satisfied the same
- * way. `ignoreMilestones` (a started task keeps its admission) treats a
- * milestone as already satisfied.
+ * A milestone dep is satisfied when at least one member is merged, finished
+ * or retired by a landed continuation and every non-cancelled member is; a
+ * cancelled member with no landed continuation neither blocks it nor counts.
+ * `ignoreMilestones` (a started task keeps its admission) treats a milestone
+ * as already satisfied.
  */
 function depSatisfied(
   slug: string,
@@ -121,15 +123,7 @@ function depSatisfied(
     const members = milestones.get(slug);
     if (members === undefined) return false;
     if (ignoreMilestones) return true;
-    return members.every((member) =>
-      depSatisfied(
-        member,
-        statuses,
-        continuations,
-        milestones,
-        ignoreMilestones,
-      ),
-    );
+    return milestoneSatisfied(members, statuses, continuations, milestones);
   }
   if (status === "merged" || status === "finished") return true;
   if (status !== "parked" && status !== "cancelled") return false;
@@ -148,7 +142,29 @@ function depSatisfied(
   return false;
 }
 
-/** Dependency edges are satisfied by merged work, a landed spike finding, or a merged/finished base continuation; milestone deps are satisfied when all members are. */
+/** A milestone is satisfied when every non-cancelled member is and at least one member is; a cancelled member counts only when satisfied. */
+function milestoneSatisfied(
+  members: readonly string[],
+  statuses: ReadonlyMap<string, TaskStatus>,
+  continuations: ReadonlyMap<string, readonly string[]>,
+  milestones: ReadonlyMap<string, readonly string[]>,
+): boolean {
+  let anySatisfied = false;
+  for (const member of members) {
+    const satisfied = depSatisfied(
+      member,
+      statuses,
+      continuations,
+      milestones,
+      false,
+    );
+    if (satisfied) anySatisfied = true;
+    else if (statuses.get(member) !== "cancelled") return false;
+  }
+  return anySatisfied;
+}
+
+/** Dependency edges are satisfied by merged work, a landed spike finding, or a merged/finished base continuation; milestone deps are satisfied when at least one member is and every non-cancelled member is. */
 export function depsSatisfied(
   task: TaskFile,
   statuses: ReadonlyMap<string, TaskStatus>,

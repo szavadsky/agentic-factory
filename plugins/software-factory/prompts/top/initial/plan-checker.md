@@ -20,9 +20,9 @@ A bullet with a clear goal needs no formal done-when; broad optimization or expl
 
 ## Dependencies
 
-A task's status already accounts for its `deps`. A continuation is a task whose file names the parked or cancelled slug as `base`. A dependency is satisfied when it, or a task continuing it through `base` transitively, is `merged` or `finished`; a milestone slug when every task with that `milestone` is. Never report `missing-dep` for a satisfied dependency.
+A task's status already accounts for its `deps`. A continuation is a task whose file names the parked or cancelled slug as `base`. A dependency is satisfied when it, or a task continuing it through `base` transitively, is `merged` or `finished`; a milestone slug is satisfied when at least one task with that `milestone` is satisfied and every non-cancelled task with that `milestone` is satisfied. Never report `missing-dep` for a satisfied dependency.
 
-`missing-dep` is for a dependency no task file declares as a task or `milestone`, or a cancelled one with no merged or finished continuation. A parked dep with no such continuation is live work, not a missing task: name that slug under `cancel`, never `missing-dep` on its dependent.
+`missing-dep` is for a dependency no task file declares as a task or `milestone`, or a cancelled one with no merged or finished continuation, or a milestone whose every member is cancelled with no continuation that can land. A parked dep with no such continuation is live work, not a missing task: name that slug under `cancel`, never `missing-dep` on its dependent.
 
 ## Concerns
 
